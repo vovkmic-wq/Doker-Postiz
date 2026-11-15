@@ -318,6 +318,121 @@ def test_create_target_uses_dedicated_service_owned_credentials_and_does_not_syn
             select(Target).where(Target.id != added.id))}
 
 
+def test_telegram_owner_setup_to_one_scheduled_send(admin_core, client, monkeypatch):
+    from max_postiz_agent import hub as hub_module
+    from max_postiz_agent.cli import load_env
+    from max_postiz_agent.config import Settings
+    from max_postiz_agent.telegram_publisher import TelegramPublisher
+
+    target_id = "telegram_release_test"
+    destination = "-1001234567890"
+    secret = "123456789:fixture_release_token_00000000000"
+    postiz_calls = postiz_get(admin_core)
+    configured = post(client, {"action": "configure_target", "id": target_id,
+        "expected_binding_hash": None, "expected_config_hash": setup(admin_core)["config_hash"],
+        "target": {"profile_id": "main", "platform": "telegram", "route": "telegram_api",
+                   "destination": destination, "enabled": True, "options": {}}})
+    assert configured.status_code == 200, configured.text
+    assert configured.json()["paused"] is True and configured.json()["restart_required"] is True
+    saved = post(client, request(admin_core, "set_secret", target_id, value=secret))
+    assert saved.status_code == 200 and secret not in saved.text
+    assert len(postiz_calls) == 2
+
+    draft = original()
+    expected_text = draft["title"] + "\n\n" + draft["body"]
+    expected_entities = [{"type": "bold", "offset": 0, "length": len(draft["title"].encode("utf-16-le")) // 2}]
+    chat = {"id": int(destination), "type": "channel"}
+    bot = {"id": 123456789, "is_bot": True}
+    responses = {"getMe": bot, "getChat": chat,
+        "getChatMember": {"user": bot, "status": "administrator", "can_post_messages": True},
+        "sendMessage": {"message_id": 41, "chat": chat, "text": expected_text, "entities": expected_entities}}
+    calls = []
+
+    def respond(request):
+        assert request.url.host == "api.telegram.org"
+        auth, method = request.url.path.rsplit("/", 1)
+        assert auth == "/bot" + secret
+        if method == "sendMessage":
+            assert request.method == "POST"
+            payload = json.loads(request.content)
+            assert payload["chat_id"] == destination
+            assert payload["text"] == expected_text and payload["entities"] == expected_entities
+        else:
+            assert request.method == "GET"
+            if method != "getMe":
+                assert request.url.params["chat_id"] == destination
+            if method == "getChatMember":
+                assert request.url.params["user_id"] == str(bot["id"])
+        calls.append(method)
+        return httpx.Response(200, json={"ok": True, "result": responses[method]})
+
+    init = TelegramPublisher.__init__
+
+    def with_fixture_transport(self, root, options):
+        init(self, root, options, httpx.MockTransport(respond))
+
+    monkeypatch.setattr(TelegramPublisher, "__init__", with_fixture_transport)
+    with admin_core.db.session() as session:
+        token_env = session.get(Target, target_id).options["token_env"]
+    monkeypatch.setenv(token_env, "")
+    monkeypatch.delenv(token_env)
+    root = admin_core.settings.root
+    load_env(root)
+    core = HubService(Settings.load(root), admin_core.db, editor=admin_core.editor,
+                      publisher=admin_core.publisher, http=admin_core.http)
+    try:
+        assert core.worker_id != admin_core.worker_id
+        with TestClient(editorial_app(core)) as api:
+            headers = client[1]
+            setup_response = api.get("/internal/editorial/route-setup", headers=headers)
+            assert setup_response.status_code == 200 and secret not in setup_response.text
+
+            def action(name, ident, **extra):
+                result = api.post("/internal/editorial/route-action", headers=headers,
+                                  json={"action": name, "id": ident, **extra})
+                assert result.status_code == 200, result.text
+                return result.json()
+
+            inspected = action("inspect", target_id)
+            assert inspected["access"]["can_publish"] is True and inspected["delivery_verified"] is False
+            access_calls = ["getMe", "getChat", "getChatMember"]
+            assert calls == access_calls
+
+            created = post((api, headers), request(core, "create_original", target_id,
+                            original=draft, attest_original=True))
+            assert created.status_code == 200, created.text
+            assert created.json()["approval_created"] is False
+            variant_id = created.json()["variant_id"]
+            proof = action("preflight", variant_id)
+            assert proof["destination"] == destination and proof["preflight_only"] is True
+
+            state = ServerState(core)
+            assert state.read()["paused"] is True
+            state.control("start", state.read()["revision"], "fixture_owner", prepare_only=True)
+            assert action("resume", target_id)["paused"] is False
+            due_at = now() + 3600
+            approved = action("approve", variant_id, revision=proof["revision"], content_hash=proof["content_hash"],
+                              due_at=due_at)
+            assert approved["state"] == "approved"
+            assert core.publish_due(platform_routes_only=True) == 0 and calls == access_calls
+            monkeypatch.setattr(hub_module, "now", lambda: due_at + 1)
+            monkeypatch.setattr("max_postiz_agent.db.now", lambda: due_at + 1)
+            assert core.publish_due(platform_routes_only=True) == 1
+            assert core.publish_due(platform_routes_only=True) == 0
+        assert calls == [*access_calls, "sendMessage"]
+        dispatch_id = approved["dispatch_id"]
+        with core.db.session() as session:
+            dispatch = session.get(Dispatch, dispatch_id)
+            assert dispatch.state == "published" and dispatch.external_id == "41"
+            assert dispatch.due_at == due_at and dispatch.verified is False
+            assert dispatch.snapshot["target_id"] == target_id
+        journal = root / "data/telegram-deliveries" / dispatch_id / "journal.json"
+        assert json.loads(journal.read_text(encoding="utf-8"))["state"] == "done"
+    finally:
+        core.routes.close()
+        core.postiz.close()
+
+
 def test_pending_original_edit_revokes_only_old_approval_preserving_frozen_snapshot(admin_core, client):
     core = admin_core
     created = create(core, client)
