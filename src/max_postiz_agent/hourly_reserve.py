@@ -118,11 +118,15 @@ class ReserveServerCycle(ServerCycle):
     def _schedule(self, slot, record):
         self.state.assert_running()
         revision = self.state.read()["revision"]
-        if record["state"] == "automatic_ready" and slot["control_revision"] != revision:
+        if record["state"] == "automatic_ready" and (
+                slot["control_revision"] != revision or slot["due_at"] <= self.clock()):
             try:
                 slot = self.reserve.rebind_assigned_draft(self.cycle, slot, record, revision)
             except AgentError as exc:
                 return self._phase("blocked", record_id=record["id"], last_error={"code": exc.code})
+            if slot["state"] == "missed":
+                return self._phase("reconciling", record_id=record["id"], slot_id=slot["id"],
+                                   slot_state="missed", last_error=None)
         try:
             if record["state"] == "quality_ready":
                 self.cycle.stage_reserve(record["id"])

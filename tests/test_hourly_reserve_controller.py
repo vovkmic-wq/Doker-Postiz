@@ -595,6 +595,44 @@ def test_resume_refuses_changed_assigned_draft_after_pause_and_start(reserve_con
         assert session.query(Dispatch).count() == session.query(TargetApproval).count() == 0
 
 
+@pytest.mark.parametrize("backend", ["reserve_controller", "postgres_reserve"])
+def test_expired_exact_assigned_draft_closes_without_replaying_it(request, backend, monkeypatch):
+    value = request.getfixturevalue(backend)
+    first, slot = assign_without_external(value)
+    draft = value.cycle.stage_reserve(first["id"])
+    post_id = draft["postiz_id"]
+    original_remote = copy.deepcopy(value.posts)
+    monkeypatch.setattr(value.core.postiz, "get_post_fresh", value.core.postiz.get_post)
+    monkeypatch.setattr(value.core.postiz, "integrations_fresh", value.core.postiz.integrations)
+    revision = value.state.read()["revision"]
+    value.state.control("pause", revision, "test-owner")
+    value.state.control("start", revision + 1, "test-owner")
+    value.stamp[0] = slot["due_at"] + 1
+    result = restart_dispatcher(value).run_once()
+    assert result["slot_state"] == "missed"
+    closed = value.store.get(slot["id"])
+    assert closed["due_at"] == slot["due_at"] and closed["dispatch_id"] is None
+    record = value.cycle._load()["records"][0]
+    assert record["state"] == "cancelled" and record["postiz_id"] == post_id
+    assert record["permanent_no_retry"]
+    assert value.posts == original_remote and len(value.writes) == 1
+    with value.core.db.session() as session:
+        assert session.query(Dispatch).count() == session.query(TargetApproval).count() == 0
+        assert session.query(DispatchAttempt).count() == 0
+        with pytest.raises(AgentError, match="PREAPPROVAL_RETIRED_OR_RECONCILING"):
+            value.core._variant(session, first["variant_id"], True)
+    second = {**value.article, "url": "https://science.example.org/article/after-missed/",
+              "original": value.article["original"] + " A second observation."}
+    value.controller.selector = lambda *_args, **kwargs: (
+        copy.deepcopy(second) if len(kwargs["ledger"]["records"]) == 1 else None
+    )
+    value.controller.prepare_once()
+    assert value.controller.run_once()["phase"] == "waiting_dispatch"
+    following = value.cycle._load()["records"][1]
+    assert following["due_at"] // 3600 > slot["due_at"] // 3600
+    assert following["postiz_id"] != post_id and value.posts[post_id] == original_remote[post_id]
+
+
 def test_restart_during_unknown_draft_does_not_repeat_postiz_create(reserve_controller, monkeypatch):
     value = reserve_controller
     record, _ = assign_without_external(value)
