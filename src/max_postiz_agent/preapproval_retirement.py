@@ -15,7 +15,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from sqlalchemy import or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 
-from .article_reserve import RESERVE_CONTRACT, _IDENTITY, _slot_view
+from .article_reserve import EXPIRED_DRAFT_ACTION, RESERVE_CONTRACT, _IDENTITY, _slot_view, expired_draft_audit_id
 from .config import AgentError, fingerprint, inside
 from .db import Approval, Attempt, Audit, Intent, Job, now
 from .hub_models import (
@@ -98,7 +98,8 @@ def mutation_blocked(session, variant_id):
     from .unknown_delivery import retirement_audit
 
     return (session.get(Audit, _id(variant_id, "claim")) is not None
-            or retirement_audit(session, variant_id) is not None)
+            or retirement_audit(session, variant_id) is not None
+            or session.get(Audit, expired_draft_audit_id(variant_id)) is not None)
 
 
 def assert_mutable(session, variant_id):
@@ -110,7 +111,8 @@ def draft_mutation_blocked(session, draft_id):
 
     # Legacy installations may have only the base Service tables. No recovery
     # claim means there is no new fence to resolve through optional Hub tables.
-    if session.scalar(select(Audit.id).where(Audit.action.in_({CLAIM, AUTOMATIC_ACTION, OWNER_ACTION})).limit(1)) is None:
+    if session.scalar(select(Audit.id).where(
+            Audit.action.in_({CLAIM, AUTOMATIC_ACTION, OWNER_ACTION, EXPIRED_DRAFT_ACTION})).limit(1)) is None:
         return False
     return any(
         mutation_blocked(session, variant_id)

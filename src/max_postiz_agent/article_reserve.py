@@ -25,6 +25,7 @@ from .server_models import EditorialControl, EditorialLedger, EditorialPreparati
 from .server_state import CONTROL_ID, LEDGER_ID, require_running
 
 RESERVE_CONTRACT = "article-reserve-v1"
+EXPIRED_DRAFT_ACTION = "reserve_expired_assigned_draft"
 MASS_RELATION_CONTRACT = "milky-way-small-mass-ratio-inversion-v1"
 KNOWN_IMAGE_REJECTIONS = frozenset({
     "ARTICLE_IMAGE_REQUIRED", "ARTICLE_IMAGE_SOURCE_NOT_SUPPORTED", "ARTICLE_IMAGE_RIGHTS_REQUIRED",
@@ -43,6 +44,10 @@ _TRANSITIONS = {
     "published": {"published"},
     "missed": {"missed"},
 }
+
+
+def expired_draft_audit_id(variant_id):
+    return str(uuid5(NAMESPACE_URL, "max-postiz:expired-assigned-draft:" + variant_id))
 
 
 def ready_for_policy(record, policy):
@@ -817,7 +822,7 @@ class ArticleReserveStore:
         return _slot_view(row)
 
     def rebind_assigned_draft(self, cycle, slot, record, expected_revision):
-        """Renew only the assignment fence for the same checked Postiz DRAFT."""
+        """Reconcile an exact Postiz DRAFT before it ever received approval."""
         import time
 
         from .automatic_policy import _eligible_record, automatic_evidence
@@ -848,7 +853,9 @@ class ArticleReserveStore:
                 and integrations[0].get("accountId") == snapshot["destination"]
                 and not integrations[0].get("disabled") and not integrations[0].get("refreshNeeded"))
         policy = cycle._policy_for_record(record)
-        cycle._cadence(policy, slot["due_at"])
+        expired = slot["due_at"] <= now()
+        if not expired:
+            cycle._cadence(policy, slot["due_at"])
         with core.db.session.begin() as session:
             fence_editorial_configuration(session)
             control = self._control(session)
@@ -867,9 +874,10 @@ class ArticleReserveStore:
                     and row.binding == {key: record.get(key) for key in _IDENTITY}
                     and row.text_hash == record.get("reserve_prepared_hash")
                     and row.id == record.get("publication_slot_id")
-                    and row.control_revision < control.revision
+                    and row.control_revision <= control.revision
                     and row.dispatch_id is None and row.delivered_at is None and not row.error
-                    and now() + 30 <= row.due_at <= now() + 3700
+                    and (row.due_at <= now() if expired else
+                         row.control_revision < control.revision and now() + 30 <= row.due_at <= now() + 3700)
                     and not any(record.get(key) is not None for key in ("dispatch_id", "schedule_journal", "due_at"))
                     and draft.state == "draft" and draft.external_id == bridge.post_id
                     and bridge.active and not bridge.error and bridge.variant_id == variant.id
@@ -893,6 +901,24 @@ class ArticleReserveStore:
             require(evidence and evidence["evidence_hash"] == row.evidence_hash)
             _eligible_record(cycle, session, variant, policy, record, reserve_unassigned=True)
             core._quality(session, variant, target)
+            if expired:
+                audit_id = expired_draft_audit_id(variant.id)
+                require(session.get(Audit, audit_id) is None)
+                stamp = now()
+                details = {"record_id": record["id"], "slot_id": row.id, "postiz_id": bridge.post_id,
+                           "due_at": row.due_at, "slot_revision": row.control_revision,
+                           "control_revision": control.revision, "remote_hash": remote_hash,
+                           "snapshot_hash": fingerprint(snapshot), "permanent_no_retry": True}
+                payload = copy.deepcopy(ledger.payload)
+                current = next(item for item in payload["records"] if item["id"] == record["id"])
+                current.update(state="cancelled", error="ARTICLE_RESERVE_DRAFT_EXPIRED",
+                               permanent_no_retry=True, expired_draft_retirement=details)
+                ledger.payload, ledger.revision, ledger.updated_at = payload, ledger.revision + 1, stamp
+                row.state, row.active_target, row.error = "missed", None, "ARTICLE_RESERVE_DRAFT_EXPIRED"
+                row.updated_at = stamp
+                session.add(Audit(id=audit_id, actor="article_reserve", action=EXPIRED_DRAFT_ACTION,
+                                  entity=variant.id, details=details, at=stamp))
+                return _slot_view(row)
             core._check_schedule_limits(session, variant, target, row.due_at, automatic_policy=policy)
             previous = row.control_revision
             row.control_revision, row.updated_at = control.revision, now()

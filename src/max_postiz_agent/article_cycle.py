@@ -1883,6 +1883,8 @@ class HourlyArticleCycle:
                             .order_by((Dispatch.state == "published").desc(), Dispatch.due_at.asc()))
                         if completed:
                             record = by_variant[completed.variant_id]
+            if record["state"] == "cancelled" and record.get("expired_draft_retirement"):
+                return self._view(record)
             if record.get("variant_id"):
                 with self.core.db.session() as session:
                     delivery = session.scalar(select(Dispatch).where(Dispatch.variant_id == record["variant_id"])
