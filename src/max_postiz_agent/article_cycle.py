@@ -1202,13 +1202,16 @@ class HourlyArticleCycle:
         self._save(ledger)
         return self._view(record)
 
-    def _validate_reserve(self, record, *, due_at=None):
+    def _validate_reserve(self, record, *, due_at=None, paused_revision=None):
         """Повторная локальная проверка перед единственным внешним DRAFT."""
         from .article_reserve import ArticleReserveStore
         from .automatic_policy import _eligible_record, automatic_evidence
         from .human_review import source_data
         from .server_state import require_running
-        require_running(self.core)
+        if paused_revision is None:
+            require_running(self.core)
+        elif due_at is not None or type(paused_revision) is not int:
+            raise AgentError("EDITORIAL_REVISION_CONFLICT", 409)
         self._reserve_record(record)
         claim = ArticleReserveStore(self.core).require_preparation(record["reserve_claim"], record["id"], active=False)
         if (claim["state"] != "quality_ready" or record.get("state") != "quality_ready"
@@ -1221,7 +1224,15 @@ class HourlyArticleCycle:
                 raise AgentError("ARTICLE_AUTOMATIC_DATE_INVALID", 409)
             self._cadence(policy, due_at)
         with self.core.db.session() as session:
-            require_running(self.core, session, lock=True)
+            if paused_revision is None:
+                require_running(self.core, session, lock=True)
+            else:
+                from .server_models import EditorialControl
+
+                control = session.scalar(select(EditorialControl).where(
+                    EditorialControl.id == "main").with_for_update())
+                if control is None or not control.paused or control.revision != paused_revision:
+                    raise AgentError("EDITORIAL_REVISION_CONFLICT", 409)
             variant, target = self._unpublished_variant(session, record)
             snapshot = copy.deepcopy(self.core.snapshot(variant, target))
             if (record.get("prepared_hash") != fingerprint(snapshot)

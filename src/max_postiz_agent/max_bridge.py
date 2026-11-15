@@ -83,7 +83,10 @@ class MaxBridge:
         t = self.target(data["target"], data["destination"])
         token = self._seal({"kind": "channel", "target": t.id, "destination": t.destination,
                             "expires": now() + 365 * 86400})
-        return {"id": t.destination, "name": "MAX — " + self.core.settings.channel(t.profile_id)["name"],
+        settings = self.core.settings
+        browser_names = settings.app["max"].get("browser", {}).get("channels", {})
+        name = browser_names.get(t.destination) or settings.channel(t.profile_id)["name"]
+        return {"id": t.destination, "name": "MAX — " + name,
                 "accessToken": token, "refreshToken": "", "expiresIn": 365 * 86400,
                 "picture": "", "username": t.destination}
 
@@ -508,6 +511,10 @@ class MaxBridge:
         with self.core.db.session.begin() as s:
             for link in s.scalars(select(BridgePost)):
                 if target_id is not None and link.target_id != target_id:
+                    continue
+                # A disconnected channel keeps the exact links and approvals of its past deliveries.
+                current_target = targets.get(link.integration_id)
+                if current_target is None or current_target.id != link.target_id:
                     continue
                 if link.post_id not in seen and link.active:
                     try:
