@@ -7,6 +7,8 @@ from sqlalchemy import select
 from .config import AgentError, fingerprint
 from .db import Audit, now
 from .hub_models import Dispatch, Target, TargetApproval, Variant
+from .server_models import EditorialControl
+from .server_state import CONTROL_ID, target_pause_state
 
 ACTOR = "hourly_article_telegram"
 LINK = "hourly_telegram"
@@ -27,7 +29,11 @@ def target_for(core, session, max_target_id, *, lock=False):
             or target.binding_hash != fingerprint({"target": config, "editorial_config": core.settings.hash})
             or target.options.get(OPTION) != max_target_id):
         raise AgentError("ARTICLE_TELEGRAM_TARGET_INVALID", 409)
-    if not target.enabled or target.paused:
+    control = session.get(EditorialControl, CONTROL_ID) if target.paused else None
+    # If a pause races staging, keep the exact approval pair. The sender still
+    # sees the paused destination and never claims its dispatch.
+    if not target.enabled or target.paused and not (
+            control and target_pause_state(control.runtime, target.id)["active"]):
         raise AgentError("ARTICLE_TELEGRAM_TARGET_UNAVAILABLE", 409)
     return target
 

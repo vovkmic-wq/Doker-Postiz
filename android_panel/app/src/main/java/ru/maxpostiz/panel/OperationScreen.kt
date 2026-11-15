@@ -60,6 +60,9 @@ internal fun PlanDialog(state: PanelState, model: PanelViewModel, plan: Operatio
                 Field("Объект", objectName)
                 Field("Действие", actionName(plan.effect) ?: status(plan.effect))
                 Field("План действует до", stamp(plan.expiresAt, state.zone))
+                if (plan.action == "pause_target") {
+                    Notice("Пауза остановит новые отправки в этот канал. Записи в очереди сохранятся.")
+                }
                 if (plan.action == "retire_preapproval_no_send") {
                     Notice("Сервер сверит черновик в Postiz. Если проверка пройдёт, слот закроется, а черновик и история сохранятся.")
                 }
@@ -111,8 +114,8 @@ internal fun CommandCard(title: String, commands: Map<String, Boolean>, state: P
 internal fun actionName(value: String): String? = when (value) {
     "pause_project" -> "Пауза проекта"
     "resume_project" -> "Возобновить проект"
-    "pause_target" -> "Пауза адресата"
-    "resume_target" -> "Возобновить адресата"
+    "pause_target" -> "Поставить канал на паузу"
+    "resume_target" -> "Возобновить канал"
     "hold_item" -> "Заблокировать запись"
     "release_item_hold" -> "Снять блокировку"
     "reconcile_dispatch" -> "Сверить исход"

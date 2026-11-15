@@ -104,6 +104,14 @@ def test_intentional_pause_is_not_a_fault_and_does_not_trigger_empty_reserve_ale
     assert "Сервер работает" not in text
 
 
+def test_manual_channel_pause_is_reported_while_project_is_running():
+    value = snap()
+    value["editorial"]["phase"] = "target_paused"
+    text = report(value)
+    assert "Редакция: работа разрешена" in text
+    assert "Последняя стадия: ожидание снятия паузы с канала" in text
+
+
 @pytest.mark.parametrize("paused,setting", [(False, "работа разрешена"), (True, "пауза")])
 def test_permission_is_separate_from_stale_paused_phase_and_active_preparation(paused, setting):
     value = snap()

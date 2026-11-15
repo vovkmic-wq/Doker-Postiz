@@ -125,17 +125,33 @@ private fun Overview(state: PanelState, model: PanelViewModel) {
         }
     }
     Text("Адресаты", style = MaterialTheme.typography.titleLarge)
-    state.targets.forEach { target ->
+    state.targets.sortedByDescending { it.enabled }.forEach { target ->
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(targetName(target.id, target.platform), style = MaterialTheme.typography.titleMedium)
-                Text(if (!target.enabled) "Отключён" else if (target.paused) "На паузе" else "Активен")
+                Text(targetStatus(target))
+                if (target.hourlyMirrorOf != null) {
+                    Text("Общее расписание с ${targetName(target.hourlyMirrorOf)}")
+                }
                 target.blockers.forEach { Text(blocker(it)) }
-                val targetAction = if (target.paused) "resume_target" else "pause_target"
-                FilledTonalButton(onClick = { model.plan(targetAction, target.id) },
-                    enabled = targetAction in target.actions && targetAction in caps.actions && state.mutationsAvailable,
-                    modifier = Modifier.fillMaxWidth().testTag(targetAction)) {
-                    Text(requireNotNull(actionName(targetAction)))
+                if (target.enabled) {
+                    OutlinedButton(onClick = { model.openTargetQueue(target.id) }, enabled = !state.busy,
+                        modifier = Modifier.fillMaxWidth().testTag("target_queue_${target.id}")) {
+                        Text("Очередь канала")
+                    }
+                }
+                val canPause = target.platform != "max" || target.manualPaused != null
+                if (!canPause && target.enabled && "pause_target" in caps.actions) {
+                    Notice("Для ручной паузы MAX требуется обновление шлюза и обработчика.")
+                }
+                for (action in listOf("pause_target", "resume_target")) {
+                    if (action in target.actions && action in caps.actions && (action != "pause_target" || canPause)) {
+                        FilledTonalButton(onClick = { model.plan(action, target.id) },
+                            enabled = state.mutationsAvailable,
+                            modifier = Modifier.fillMaxWidth().testTag("${action}_${target.id}")) {
+                            Text(requireNotNull(actionName(action)))
+                        }
+                    }
                 }
             }
         }

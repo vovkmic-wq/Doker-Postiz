@@ -198,6 +198,11 @@ internal class PanelViewModel(application: Application) : AndroidViewModel(appli
         loadSection(reset = true, view = state.value.copy(target = target))
     }
 
+    fun openTargetQueue(target: String) = runAction {
+        loadSection(reset = true, view = state.value.copy(section = Section.Queue, target = target,
+            reviewOnly = false, detail = null, detailDispatch = null))
+    }
+
     fun filterReview(reviewOnly: Boolean) = runAction {
         loadSection(reset = true, view = state.value.copy(reviewOnly = reviewOnly))
     }

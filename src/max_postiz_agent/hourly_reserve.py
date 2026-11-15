@@ -9,8 +9,9 @@ from .article_cycle import HourlyArticleCycle
 from .article_reserve import ArticleReserveStore, KNOWN_IMAGE_REJECTIONS, RESERVE_CONTRACT, ready_for_policy
 from .config import AgentError
 from .hub_models import Dispatch, DispatchAttempt
+from .hourly_telegram import OPTION, target_for
 from .server_cycle import ServerCycle, TERMINAL
-from .server_state import validate_settings
+from .server_state import target_pause_state, validate_settings
 
 
 class PreparationState:
@@ -51,8 +52,6 @@ class ReserveServerCycle(ServerCycle):
     def _due(self, settings, policy):
         interval = max(settings["interval_seconds"], policy["min_gap_seconds"])
         earliest = self.cycle._cadence(policy, self.clock(), check_gap=False)
-        from .hourly_telegram import target_for
-
         with self.core.db.session() as session:
             telegram = target_for(self.core, session, policy["target_id"])
         if telegram is not None:
@@ -62,6 +61,11 @@ class ReserveServerCycle(ServerCycle):
         if delivered is not None:
             earliest = max(earliest, delivered + interval + 1)
         return self.reserve.next_available_due(policy["target_id"], max(self.clock() + 120, earliest))
+
+    def _hourly_paused(self, control, primary):
+        targets = [primary, *(entry["id"] for entry in self.core.publishing["targets"]
+                              if entry.get("options", {}).get(OPTION) == primary)]
+        return any(target_pause_state(control["runtime"], target)["active"] for target in targets)
 
     def _observe_slot(self, slot, record):
         # MAX delivery сохраняется до GET Postiz: сбой его API не разрешает замену.
@@ -124,7 +128,10 @@ class ReserveServerCycle(ServerCycle):
 
     def _schedule(self, slot, record):
         self.state.assert_running()
-        revision = self.state.read()["revision"]
+        control = self.state.read()
+        if self._hourly_paused(control, slot["target_id"]):
+            return self._phase("target_paused", record_id=record["id"], last_error=None)
+        revision = control["revision"]
         if record["state"] == "automatic_ready" and (
                 slot["control_revision"] != revision or slot["due_at"] <= self.clock()):
             try:
@@ -212,6 +219,8 @@ class ReserveServerCycle(ServerCycle):
             if len(active) == 1 and active[0]["state"] == "pending":
                 self._resume_pending(record, active[0]["id"], settings, policy)
             return self._observed_phase("waiting_dispatch", record, self.cycle.status(record["id"]))
+        if self._hourly_paused(control, policy["target_id"]):
+            return self._phase("target_paused", last_error=None)
         for record in ledger["records"]:
             if record["state"] in TERMINAL:
                 continue

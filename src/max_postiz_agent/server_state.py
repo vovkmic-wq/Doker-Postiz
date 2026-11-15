@@ -19,6 +19,20 @@ WORKER_LOCK = 599916633322113
 CONFIGURATION_LOCK = 599916633322114
 
 
+def target_pause_state(runtime, target_id):
+    """Ручная пауза отличается от паузы отправителя между слотами."""
+    return runtime.get("mobile_target_pauses", {}).get(target_id, {"active": False, "revision": 0})
+
+
+def set_target_pause(control, target, paused):
+    """Вызывается под блокировкой строки управления и адресата."""
+    previous = target_pause_state(control.runtime, target.id)
+    pauses = {**control.runtime.get("mobile_target_pauses", {}),
+              target.id: {"active": paused, "revision": previous["revision"] + 1}}
+    control.runtime = {**control.runtime, "mobile_target_pauses": pauses}
+    target.paused = paused
+
+
 def fence_editorial_configuration(session):
     """Сериализация проверки настроек и приобретения lease, без снятия паузы."""
     if session.get_bind().dialect.name == "postgresql":
@@ -103,6 +117,7 @@ def require_running(core, session=None, *, lock=False):
            if lock else session.get(EditorialControl, CONTROL_ID))
     if row is not None and row.paused:
         raise AgentError("EDITORIAL_PAUSED", 409)
+    return row
 
 
 class ServerState:

@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
 from max_postiz_agent import __version__
@@ -20,9 +21,13 @@ from max_postiz_agent.config import AgentError, fingerprint
 from max_postiz_agent.db import Audit, Base, Database, uid
 from max_postiz_agent.hourly_reserve import ReserveServerCycle
 from max_postiz_agent.hub_models import Dispatch, DispatchAttempt, RemoteDraft, Target, TargetApproval, Variant
+from max_postiz_agent.mobile_api import mobile_app
+from max_postiz_agent.mobile_domain import MobileDomain
 from max_postiz_agent.server_models import PublicationSlot
 from max_postiz_agent.server_state import DatabaseArticleLedger, ServerState
+from scripts.mobile_test_stand import FixtureAuth
 from test_automatic_policy import Model
+from test_mobile_api import body, headers
 from test_readback_observation import readback as readback
 
 pytest_plugins = ["test_automatic_policy"]
@@ -797,6 +802,39 @@ def test_postiz_pause_and_start_resume_exact_pending_reserve(reserve_controller)
     assert len(value.writes) == 1
 
 
+@pytest.mark.parametrize("backend", ["reserve_controller", "postgres_reserve"])
+def test_mobile_pause_max_survives_pending_observation(request, backend):
+    value = request.getfixturevalue(backend)
+    value.controller.prepare_once()
+    value.controller.run_once()
+    record = value.cycle._load()["records"][0]
+    domain = MobileDomain(value.core)
+    plan = domain.plan("pause_target", "max")
+    domain.execute("pause_target", "max", plan, actor="postiz:mobile:" + "1" * 32,
+                   operation_id=uid(), reason="Пауза канала")
+    value.controller.run_once()
+    with value.core.db.session() as session:
+        assert session.get(Target, "max").paused is True
+        dispatch = session.get(Dispatch, record["dispatch_id"])
+        assert dispatch.state == "pending" and dispatch.attempts == 0
+        assert session.query(DispatchAttempt).count() == 0
+    assert len(value.writes) == 1
+
+
+def test_mobile_pause_between_max_publications_leaves_ready_article_in_reserve(reserve_controller):
+    value = reserve_controller
+    value.controller.prepare_once()
+    domain = MobileDomain(value.core)
+    assert domain.read("targets", filters={})["items"][0]["paused"] is True
+    plan = domain.plan("pause_target", "max")
+    domain.execute("pause_target", "max", plan, actor="postiz:mobile:" + "1" * 32,
+                   operation_id=uid(), reason="Пауза канала")
+
+    assert value.controller.run_once()["phase"] == "target_paused"
+    assert value.cycle._load()["records"][0]["state"] == "quality_ready"
+    assert not value.posts and not value.writes
+
+
 def test_disabling_reserve_does_not_release_unknown_unbound_preparation(reserve_controller):
     value = reserve_controller
     claim = value.store.begin_preparation()
@@ -864,6 +902,62 @@ def configure_hourly_telegram(value, monkeypatch, handler):
     adapter = TelegramPublisher(core.settings.root, options, httpx.MockTransport(handler))
     core.routes.injected["telegram"] = adapter
     return adapter
+
+
+@pytest.mark.parametrize("backend", ["reserve_controller", "postgres_reserve"])
+def test_mobile_api_manages_exact_targets_in_paired_queue(request, backend, monkeypatch):
+    value = request.getfixturevalue(backend)
+    with configure_hourly_telegram(value, monkeypatch, lambda _: pytest.fail("Unexpected Telegram send")).client:
+        value.controller.prepare_once()
+        value.controller.run_once()
+        domain = MobileDomain(value.core)
+        app = mobile_app(value.core.db, domain, FixtureAuth("owner"), environment="test", write_enabled=True)
+        with TestClient(app, headers=headers("owner")) as client:
+            def get(resource, **filters):
+                response = client.get("/mobile/v1/" + resource, params=filters)
+                assert response.status_code == 200
+                return response.json()
+
+            def targets():
+                return {r["id"]: r for r in get("targets")["items"]}
+
+            def make_plan(action, target):
+                response = client.post("/mobile/v1/operation-plans", json={"action": action, "object_id": target})
+                assert response.status_code == 201
+                return response.json()
+
+            def apply(plan, status="succeeded"):
+                response = client.post("/mobile/v1/operations", json=body(plan))
+                assert response.status_code == 202
+                result = response.json()
+                assert result["state"] == status, result["code"]
+                return result
+
+            assert targets()["telegram"]["hourly_mirror_of"] == "max"
+            before = {target: get("queue", target_id=target, state="pending")["items"]
+                      for target in ("max", "telegram")}
+            assert all(len(rows) == 1 and rows[0]["target_id"] == target for target, rows in before.items())
+            assert before["max"][0]["scheduled_at"] == before["telegram"][0]["scheduled_at"]
+
+            for target, other in (("max", "telegram"), ("telegram", "max")):
+                stale = make_plan("pause_target", target)
+                assert apply(make_plan("pause_target", target))["result"]["target_id"] == target
+                value.controller.run_once()
+                current = targets()
+                assert current[target]["paused"] and current[target]["manual_paused"]
+                assert current[target]["available_actions"] == ["resume_target"]
+                assert not current[other]["paused"] and not current[other]["manual_paused"]
+                assert not apply(make_plan("resume_target", target))["result"]["paused"]
+                assert not targets()[target]["manual_paused"]
+                assert apply(stale, status="blocked")["code"] == "MOBILE_PLAN_CHANGED"
+
+            for target in before:
+                after = get("queue", target_id=target, state="pending")["items"]
+                assert after == before[target]
+        with value.core.db.session() as session:
+            assert session.query(DispatchAttempt).count() == 0
+            assert session.query(Dispatch).count() == session.query(TargetApproval).count() == 2
+        assert len(value.writes) == 1
 
 
 @pytest.mark.parametrize("backend", ["reserve_controller", "postgres_reserve"])
