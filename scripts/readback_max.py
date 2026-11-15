@@ -509,6 +509,37 @@ def browser_ledger(facts, settings):
     return path, raw, saved
 
 
+def publication_window(db, ledger, record_id, settings, *, allow_known_future):
+    active = list(db.scalars(select(Dispatch).where(or_(Dispatch.state.in_(ACTIVE),
+        Dispatch.owner.is_not(None), Dispatch.lease_until != 0, Dispatch.lease_until.is_(None)))))
+    future = None
+    if active:
+        require(allow_known_future and len(active) == 1 and active[0].state == 'pending', 'EXTERNAL_OPERATIONS_NOT_CLEAR')
+        matches = [row for row in ledger['records'] if row.get('dispatch_id') == active[0].id]
+        require(len(matches) == 1 and matches[0]['id'] != record_id, 'ONE_DISTINCT_FUTURE_RECORD_REQUIRED')
+        future = exact_publication(db, ledger, matches[0]['id'], settings, pending=True)
+    active_slots = list(db.scalars(select(PublicationSlot).where(PublicationSlot.active_target.is_not(None))))
+    require((not active_slots if future is None else len(active_slots) == 1
+        and active_slots[0].id == future['slot_id']), 'OTHER_ACTIVE_OR_STAGING_SLOT')
+    require(db.scalar(select(func.count()).select_from(BridgePost).where(or_(
+        BridgePost.mutation_owner.is_not(None), BridgePost.mutation_until != 0,
+        BridgePost.mutation_until.is_(None)))) == 0, 'MUTATION_LEASE_PRESENT')
+    require(db.scalar(select(func.count()).select_from(Intent).where(Intent.state.in_(ACTIVE))) == 0,
+        'ACTIVE_LEGACY_INTENT')
+    require(db.scalar(select(func.count()).select_from(RemoteDraft).where(RemoteDraft.state.in_({'creating', 'unknown'}))) == 0,
+        'REMOTE_DRAFT_OUTCOME_UNKNOWN')
+    targets = list(db.scalars(select(Target)))
+    # Telegram Bot API не использует профиль MAX. Записи отправок и аренды
+    # всех каналов уже проверены выше, в том числе для Telegram.
+    require(targets and all(
+        target.paused
+        or (target.platform == 'telegram' and target.route == 'telegram_api')
+        or (future is not None and target.id == 'max_test')
+        for target in targets
+    ), 'OTHER_UNPAUSED_TARGET')
+    return future
+
+
 def print_summary(report, output, expected_future):
     print(json.dumps({'state': report['state'], 'record_id': report['record_id'],
         'report': str(output.relative_to(ROOT)), 'report_sha256': sha(output.read_bytes()),
@@ -562,27 +593,9 @@ def main():
                         verify_historical_records(ledger['records'])
                         report['all_113_historical_records_preserved'] = True
                         published = exact_publication(db, ledger, args.record_id, settings)
-                        active = list(db.scalars(select(Dispatch).where(or_(Dispatch.state.in_(ACTIVE),
-                            Dispatch.owner.is_not(None), Dispatch.lease_until != 0, Dispatch.lease_until.is_(None)))))
-                        future = None
-                        if active:
-                            require(args.allow_known_future and len(active) == 1 and active[0].state == 'pending', 'EXTERNAL_OPERATIONS_NOT_CLEAR')
-                            matches = [row for row in ledger['records'] if row.get('dispatch_id') == active[0].id]
-                            require(len(matches) == 1 and matches[0]['id'] != args.record_id, 'ONE_DISTINCT_FUTURE_RECORD_REQUIRED')
-                            future = exact_publication(db, ledger, matches[0]['id'], settings, pending=True)
-                        active_slots = list(db.scalars(select(PublicationSlot).where(PublicationSlot.active_target.is_not(None))))
-                        require((not active_slots if future is None else len(active_slots) == 1
-                            and active_slots[0].id == future['slot_id']), 'OTHER_ACTIVE_OR_STAGING_SLOT')
-                        require(db.scalar(select(func.count()).select_from(BridgePost).where(or_(
-                            BridgePost.mutation_owner.is_not(None), BridgePost.mutation_until != 0,
-                            BridgePost.mutation_until.is_(None)))) == 0, 'MUTATION_LEASE_PRESENT')
-                        require(db.scalar(select(func.count()).select_from(Intent).where(Intent.state.in_(ACTIVE))) == 0,
-                            'ACTIVE_LEGACY_INTENT')
-                        require(db.scalar(select(func.count()).select_from(RemoteDraft).where(RemoteDraft.state.in_({'creating', 'unknown'}))) == 0,
-                            'REMOTE_DRAFT_OUTCOME_UNKNOWN')
-                        targets = list(db.scalars(select(Target)))
-                        require(targets and all(target.paused or future is not None and target.id == 'max_test' for target in targets),
-                            'OTHER_UNPAUSED_TARGET')
+                        future = publication_window(
+                            db, ledger, args.record_id, settings, allow_known_future=args.allow_known_future,
+                        )
                         if expected_published is UNSET:
                             expected_published, expected_future = copy.deepcopy(published), copy.deepcopy(future)
                         else:

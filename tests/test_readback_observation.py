@@ -5,6 +5,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import text
+
+from max_postiz_agent import __version__
+from max_postiz_agent.hub_models import Dispatch, Target
+from test_four_platform_hub import four_hub as four_hub
+from test_hub import approve, variants
+from test_route_dispatch_postgres import postgres_routes as postgres_routes
 
 
 @pytest.fixture
@@ -72,3 +79,80 @@ def test_stdout_keeps_unknown_sender_even_when_content_verified(tmp_path, monkey
         "status": "unknown", "reason": "SENDER_LIFECYCLE_EVIDENCE_UNAVAILABLE"
     }
     assert message["external_mutations_performed"] == 0
+
+@pytest.fixture
+def telegram_readback_window(readback, four_hub):
+    readback.load_verified_application(__version__)
+    for target_id in ("max", "vk", "pikabu"):
+        four_hub.pause_target(target_id, True)
+    return readback, four_hub
+
+
+def test_idle_telegram_does_not_block_max_readback(telegram_readback_window):
+    readback, core = telegram_readback_window
+    with core.db.session() as session:
+        assert not session.get(Target, "telegram").paused
+        assert readback.publication_window(session, {"records": []}, "max-record", core.settings,
+                                          allow_known_future=False) is None
+        assert not session.get(Target, "telegram").paused
+    assert core.fixture_publishers["telegram"].publications == []
+
+
+@pytest.mark.parametrize(("state", "owner", "lease_until"), [
+    ("sending", "worker", 123),
+    ("unknown", None, 0),
+    ("pending", None, 0),
+    ("cancelled", None, 123),
+])
+def test_telegram_dispatch_and_lease_still_block_readback(telegram_readback_window, state, owner, lease_until):
+    readback, core = telegram_readback_window
+    dispatch_id = approve(core, variants(core)["telegram"])
+    with core.db.session.begin() as session:
+        dispatch = session.get(Dispatch, dispatch_id)
+        dispatch.state, dispatch.owner, dispatch.lease_until = state, owner, lease_until
+    with core.db.session() as session:
+        with pytest.raises(ValueError, match="EXTERNAL_OPERATIONS_NOT_CLEAR"):
+            readback.publication_window(session, {"records": []}, "max-record", core.settings,
+                                        allow_known_future=False)
+        assert session.get(Dispatch, dispatch_id).state == state
+
+
+def test_future_exception_does_not_allow_pending_telegram(telegram_readback_window):
+    readback, core = telegram_readback_window
+    approve(core, variants(core)["telegram"])
+    with core.db.session() as session:
+        with pytest.raises(ValueError, match="ONE_DISTINCT_FUTURE_RECORD_REQUIRED"):
+            readback.publication_window(session, {"records": []}, "max-record", core.settings,
+                                        allow_known_future=True)
+
+
+@pytest.mark.parametrize("target_id", ["max", "vk", "pikabu"])
+def test_other_unpaused_routes_remain_blocked(telegram_readback_window, target_id):
+    readback, core = telegram_readback_window
+    core.pause_target(target_id, False)
+    with core.db.session() as session:
+        with pytest.raises(ValueError, match="OTHER_UNPAUSED_TARGET"):
+            readback.publication_window(session, {"records": []}, "max-record", core.settings,
+                                        allow_known_future=False)
+
+
+def test_readback_checks_telegram_dispatch_in_read_only_postgresql_transaction(readback, postgres_routes):
+    core = postgres_routes
+    readback.load_verified_application(__version__)
+    for target_id in ("max", "vk", "pikabu"):
+        core.pause_target(target_id, True)
+    with core.db.session() as session:
+        session.execute(text("SET TRANSACTION READ ONLY"))
+        assert readback.publication_window(session, {"records": []}, "max-record", core.settings,
+                                          allow_known_future=True) is None
+
+    dispatch_id = approve(core, variants(core)["telegram"])
+    with core.db.session.begin() as session:
+        dispatch = session.get(Dispatch, dispatch_id)
+        dispatch.state, dispatch.owner = "sending", "fixture-worker"
+    with core.db.session() as session:
+        session.execute(text("SET TRANSACTION READ ONLY"))
+        with pytest.raises(ValueError, match="EXTERNAL_OPERATIONS_NOT_CLEAR"):
+            readback.publication_window(session, {"records": []}, "max-record", core.settings,
+                                        allow_known_future=True)
+        assert not session.get(Target, "telegram").paused
