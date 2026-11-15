@@ -12,6 +12,7 @@ import httpx
 import pytest
 from sqlalchemy import create_engine, text
 
+from max_postiz_agent import __version__
 from max_postiz_agent.article_quality import ArticleQuality
 from max_postiz_agent.adapters import Delivery
 from max_postiz_agent.article_reserve import ArticleReserveStore
@@ -22,6 +23,7 @@ from max_postiz_agent.hub_models import Dispatch, DispatchAttempt, RemoteDraft, 
 from max_postiz_agent.server_models import PublicationSlot
 from max_postiz_agent.server_state import DatabaseArticleLedger, ServerState
 from test_automatic_policy import Model
+from test_readback_observation import readback as readback
 
 pytest_plugins = ["test_automatic_policy"]
 
@@ -838,3 +840,136 @@ def test_dispatch_lease_appearing_after_selection_defers_unbound_preparation(res
         lease = session.get(BridgePost, "inflight-post")
         assert lease.mutation_owner == "existing-mutation" and lease.mutation_until == value.stamp[0] + 90
     assert not value.writes
+
+def configure_hourly_telegram(value, monkeypatch, handler):
+    from max_postiz_agent.telegram_publisher import TelegramPublisher
+
+    core = value.core
+    with core.db.session() as session:
+        max_target = session.get(Target, "max")
+        config = next(entry for entry in core.publishing["targets"] if entry["id"] == max_target.id)
+        config.update(route=max_target.route, options=max_target.options)
+    options = {"hourly_mirror_of": "max", "media_layout": "auto", "max_chars": 4096}
+    core.publishing["targets"].append({
+        "id": "telegram", "platform": "telegram", "route": "telegram_api",
+        "profile_id": config["profile_id"], "destination": "@science_test", "enabled": True,
+        "options": options,
+    })
+    (core.settings.root / "config/publishing.json").write_text(json.dumps(core.publishing), encoding="utf-8")
+    core.sync_targets()
+    core.pause_target("telegram", False)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123456:isolated_fixture_token_1234567890")
+    monkeypatch.setattr("max_postiz_agent.db.now", lambda: value.stamp[0])
+    monkeypatch.setattr("max_postiz_agent.hourly_telegram.now", lambda: value.stamp[0])
+    adapter = TelegramPublisher(core.settings.root, options, httpx.MockTransport(handler))
+    core.routes.injected["telegram"] = adapter
+    return adapter
+
+
+@pytest.mark.parametrize("backend", ["reserve_controller", "postgres_reserve"])
+@pytest.mark.parametrize("telegram_unknown", [False, True])
+def test_hourly_article_dispatches_to_both_targets(request, backend, telegram_unknown, monkeypatch):
+    from max_postiz_agent.db import Draft
+
+    value = request.getfixturevalue(backend)
+    calls = []
+
+    def telegram(request):
+        assert request.url.path.endswith("/sendMessage")
+        payload = json.loads(request.content)
+        calls.append(payload)
+        if telegram_unknown:
+            raise httpx.ReadTimeout("fixture")
+        return httpx.Response(200, json={"ok": True, "result": {
+            "chat": {"id": -1001234567890, "type": "channel", "username": "science_test"},
+            "message_id": 101, "text": payload["text"], "entities": payload["entities"],
+        }})
+
+    with configure_hourly_telegram(value, monkeypatch, telegram).client:
+        value.controller.prepare_once()
+        value.controller.run_once()
+        record = value.cycle._load()["records"][0]
+        assert record["state"] == "pending"
+        assert len(value.model_calls) == len(value.writes) == 1
+        with value.core.db.session() as session:
+            assert session.query(Draft).count() == 1
+            primary = session.get(Dispatch, record["dispatch_id"])
+            companion = session.query(Dispatch).filter(Dispatch.id != primary.id).one()
+            companion_id = companion.id
+            assert primary.due_at == companion.due_at
+            assert primary.snapshot["body"] == companion.snapshot["body"]
+            assert primary.snapshot["media"] == companion.snapshot["media"]
+            assert primary.snapshot["sources"] == companion.snapshot["sources"]
+            assert session.query(TargetApproval).count() == 2
+            expected_text = companion.snapshot["body"]
+        value.controller.run_once()
+        assert value.core.publish_due(platform_routes_only=True) == 0 and not calls
+
+        value.stamp[0] = record["due_at"] + 1
+        value.core.publisher.mode = "browser"
+        assert value.core.dispatch_tick() == 1
+        value.posts[record["postiz_id"]]["state"] = "PUBLISHED"
+        value.stamp[0] += 45
+        assert value.core.publish_due(platform_routes_only=True) == (0 if telegram_unknown else 1)
+        assert value.core.publish_due(platform_routes_only=True) == 0
+        value.controller.run_once()
+        assert value.cycle._load()["records"][0]["state"] == "published"
+        with value.core.db.session() as session:
+            companion = session.get(Dispatch, companion_id)
+            assert companion.state == ("unknown" if telegram_unknown else "published")
+            assert companion.attempts == 1
+            assert not session.get(Target, "telegram").paused
+            assert session.query(Dispatch).count() == 2
+        assert [payload["text"] for payload in calls] == [expected_text]
+        if telegram_unknown:
+            assert value.controller.run_once()["phase"] == "blocked"
+        else:
+            _, settings = value.controller._configuration()
+            assert value.controller._due(settings, value.cycle._policy()) == value.stamp[0] + 3601
+
+
+def test_companion_creation_failure_rolls_back_both_approvals(reserve_controller, monkeypatch):
+    value = reserve_controller
+
+    def uncalled(_):
+        pytest.fail("No publication expected")
+
+    with configure_hourly_telegram(value, monkeypatch, uncalled).client:
+        value.controller.prepare_once()
+
+        def refuse(*_):
+            raise AgentError("FIXTURE_COMPANION_FAILURE", 409)
+
+        monkeypatch.setattr("max_postiz_agent.hourly_telegram.create", refuse)
+        with pytest.raises(AgentError, match="FIXTURE_COMPANION_FAILURE"):
+            value.controller.run_once()
+        with value.core.db.session() as session:
+            assert session.query(Dispatch).count() == session.query(TargetApproval).count() == 0
+            assert session.query(Variant).count() == 1
+
+
+@pytest.mark.parametrize("backend", ["reserve_controller", "postgres_reserve"])
+def test_max_readback_accepts_only_exact_idle_future_pair(readback, request, backend, monkeypatch):
+    value = request.getfixturevalue(backend)
+    readback.load_verified_application(__version__)
+    with configure_hourly_telegram(value, monkeypatch, lambda _: pytest.fail("Unexpected send")).client:
+        value.controller.prepare_once()
+        value.controller.run_once()
+        ledger = value.cycle._load()
+        record = ledger["records"][0]
+        slot = value.store.status()["active"][0]
+        # Exercise the dispatch window. Exact MAX content/slot evidence has its own tests.
+        monkeypatch.setattr(readback, "exact_publication", lambda *_, **__: {"slot_id": slot["id"]})
+        with value.core.db.session() as session:
+            for target in session.query(Target).filter(Target.id != "telegram"):
+                target.paused = True
+            future = readback.publication_window(session, ledger, "older", value.core.settings, allow_known_future=True)
+            companion = session.get(Dispatch, future["telegram_dispatch_id"])
+            assert companion.id != record["dispatch_id"] and companion.state == "pending"
+            companion.state = "sending"
+            with pytest.raises(ValueError, match="EXTERNAL_OPERATIONS_NOT_CLEAR"):
+                readback.publication_window(session, ledger, "older", value.core.settings, allow_known_future=True)
+            companion.state = "pending"
+            companion.due_at += 1
+            with pytest.raises(ValueError, match="EXTERNAL_OPERATIONS_NOT_CLEAR"):
+                readback.publication_window(session, ledger, "older", value.core.settings, allow_known_future=True)

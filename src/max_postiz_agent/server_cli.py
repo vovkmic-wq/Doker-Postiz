@@ -126,8 +126,8 @@ def main(argv=None):
                                 schedule_recovery.run_once()
                                 stage = "dispatch_tick"
                             core.dispatch_tick()
-                            # Отдельные согласования новых адресатов не наследуют
-                            # MAX hourly policy; отправляет тот же владелец worker.
+                            # Прямые маршруты исполняют свои согласования, включая
+                            # вторую отправку той же статьи в почасовом резерве.
                             stage = "platform_publish_due"
                             core.publish_due(platform_routes_only=True)
                             stage = "controller"

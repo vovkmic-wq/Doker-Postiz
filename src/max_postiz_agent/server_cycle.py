@@ -62,14 +62,18 @@ class ServerCycle:
 
     def _inventory(self):
         with self.core.db.session() as session:
-            dispatches = list(session.scalars(select(Dispatch).where(Dispatch.state.in_(ACTIVE))))
+            from .hourly_telegram import LINK
+
+            dispatches = list(session.execute(select(Dispatch, Variant).join(Variant).where(
+                Dispatch.state.in_(ACTIVE))))
             leases = session.scalar(select(BridgePost).where(
                 BridgePost.mutation_owner.is_not(None) | (BridgePost.mutation_until != 0)
                 | BridgePost.mutation_until.is_(None)))
             owned = session.scalar(select(Dispatch).where(
                 Dispatch.owner.is_not(None) | (Dispatch.lease_until != 0)))
-            return [{"id": d.id, "variant_id": d.variant_id, "state": d.state}
-                    for d in dispatches], bool(leases or owned)
+            return [{"id": d.id, "variant_id": d.variant_id, "state": d.state,
+                     "telegram_companion": LINK in variant.metadata_json}
+                    for d, variant in dispatches], bool(leases or owned)
 
     def _select(self, settings, ledger, policy):
         if self.selector is not None:

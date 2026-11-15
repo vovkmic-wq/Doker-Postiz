@@ -7,6 +7,7 @@ import re
 from sqlalchemy import or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
+from . import hourly_telegram
 from .adapters import Delivery
 from .article_attribution import illustrated_presentation
 from .config import AgentError, fingerprint, inside, parse_json, validate_schema
@@ -245,6 +246,8 @@ class HubService(Service):
                 raise AgentError("REVISION_CONFLICT", 409)
             from .human_review import hourly
             from .hub_models import BridgePost
+            if hourly_telegram.LINK in v.metadata_json:
+                raise AgentError("ARTICLE_EDIT_IN_POSTIZ_REQUIRED", 409)
             if hourly(v) and (v.metadata_json.get("postiz_post_id") or s.get(RemoteDraft, v.id)
                               or s.scalar(select(BridgePost).where(BridgePost.variant_id == v.id))):
                 # A local edit would diverge from the canonical Postiz editor;
@@ -452,6 +455,19 @@ class HubService(Service):
         if any(abs(dispatch.due_at - due_at) < min_gap for dispatch in previous):
             raise AgentError("SCHEDULE_GAP_TOO_SHORT", 409)
 
+    def _save_approval(self, session, variant, snapshot, due_at, actor):
+        snapshot_hash = fingerprint({"content": snapshot, "due_at": due_at})
+        approval = TargetApproval(variant_id=variant.id, revision=variant.revision,
+                                  snapshot_hash=snapshot_hash, scheduled_at=due_at, actor=actor)
+        session.add(approval)
+        session.flush()
+        dispatch = Dispatch(variant_id=variant.id, approval_id=approval.id, revision=variant.revision,
+                            snapshot_hash=snapshot_hash, snapshot=snapshot, due_at=due_at)
+        session.add(dispatch)
+        variant.state = "approved"
+        self.db.audit(session, actor, "target_approve", variant.id, revision=variant.revision, hash=snapshot_hash)
+        return approval, dispatch
+
     def _approve_variant(self, ident, revision, body_hash, due_at, actor, *, human_confirmed=False,
                          machine_exception_confirmed=False, machine_review_notes="", automatic=False):
         from .human_review import eligible, hourly
@@ -461,6 +477,8 @@ class HubService(Service):
             from .preapproval_retirement import assert_mutable
             assert_mutable(check, variant.id)
             assert_item_unheld(check, variant.id)
+            if hourly_telegram.LINK in variant.metadata_json:
+                raise AgentError("ARTICLE_TELEGRAM_APPROVAL_STALE", 409)
             if automatic:
                 from .automatic_policy import POLICY_ACTOR, eligible as automatic_eligible
                 if actor != POLICY_ACTOR:
@@ -524,19 +542,12 @@ class HubService(Service):
                 raise AgentError("DELIVERY_ALREADY_EXISTS", 409)
             self._check_schedule_limits(s, v, t, due_at,
                                         automatic_policy=policy if human_hourly and automatic else None)
+            pair = hourly_telegram.preflight(self, s, v, t, due_at, policy) if human_hourly and automatic else None
             if human_hourly:
                 t.paused = False
             # Snapshot plus schedule form one immutable approval.
-            h = fingerprint({"content": snapshot, "due_at": due_at})
-            a = TargetApproval(variant_id=v.id, revision=v.revision, snapshot_hash=h,
-                               scheduled_at=due_at, actor=actor)
-            s.add(a)
-            s.flush()
-            d = Dispatch(variant_id=v.id, approval_id=a.id, revision=v.revision,
-                         snapshot_hash=h, snapshot=snapshot, due_at=due_at)
-            s.add(d)
-            v.state = "approved"
-            self.db.audit(s, actor, "target_approve", v.id, revision=v.revision, hash=h)
+            a, d = self._save_approval(s, v, snapshot, due_at, actor)
+            h = d.snapshot_hash
             if human_hourly and automatic:
                 self.db.audit(s, actor, "hourly_article_policy_review", a.id,
                               approval_id=a.id, variant_id=v.id, revision=v.revision,
@@ -559,6 +570,8 @@ class HubService(Service):
                                   machine_exception_confirmed=True, notes=exception_notes,
                                   notes_hash=fingerprint(exception_notes))
             s.flush()
+            if pair is not None:
+                hourly_telegram.create(self, s, pair, d, policy)
             return d.id
 
     def _valid_dispatch(self, s, d):
@@ -574,7 +587,9 @@ class HubService(Service):
         if (not a or a.revoked or a.snapshot_hash != current or d.snapshot_hash != current
                 or frozen != current or d.revision != v.revision or a.revision != v.revision):
             raise AgentError("APPROVAL_STALE", 409)
-        if hourly(v):
+        if hourly_telegram.LINK in v.metadata_json or a.actor == hourly_telegram.ACTOR:
+            hourly_telegram.validate_dispatch(self, s, v, t, d, a)
+        elif hourly(v):
             automatic = v.metadata_json.get("approval_mode") == "automatic"
             if automatic:
                 from .automatic_policy import POLICY_ACTOR, automatic_evidence, check_approval
@@ -900,8 +915,9 @@ class HubService(Service):
                                   evidence=delivery.evidence, verified=row.verified,
                                   snapshot_hash=row.snapshot_hash)
                 from .human_review import hourly
-                if row.state == "published" and row.verified and hourly(self._variant(s, row.variant_id)):
-                    self._target(s, self._variant(s, row.variant_id).target_id).paused = True
+                if (row.state == "published" and row.verified and hourly(locked_variant)
+                        and hourly_telegram.LINK not in locked_variant.metadata_json):
+                    self._target(s, locked_variant.target_id).paused = True
                     # Факт MAX и время попытки сохраняются вместе со слотом, даже
                     # если последующий GET Postiz ещё не подтвердил PUBLISHED.
                     s.flush()
