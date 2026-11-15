@@ -196,7 +196,7 @@ class ArticleReserveStore:
             raise AgentError("ARTICLE_RESERVE_PREPARATION_ACTIVE", 409) from exc
 
     def _preparation(self, session, claim, record_id=None, *, active=True):
-        control = self._control(session)
+        control = self._control(session, running=active)
         if (not isinstance(claim, dict)
                 or not all(isinstance(claim.get(k), str) and claim[k] for k in ("id", "token"))):
             raise AgentError("ARTICLE_RESERVE_CLAIM_LOST", 409)

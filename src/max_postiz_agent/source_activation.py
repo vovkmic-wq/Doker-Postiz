@@ -10,9 +10,10 @@ from sqlalchemy import select, text
 
 from .article_sources import registered_policies
 from .automatic_policy import automatic_evidence
+from .browser_runtime import channel_name
 from .config import AgentError, fingerprint, validate_schema
 from .db import ConfigVersion, Draft, DraftRevision, now
-from .hub_models import BridgePost, Dispatch, Target, TargetApproval
+from .hub_models import BridgePost, Dispatch, RemoteDraft, Target, TargetApproval
 from .mobile_store import MobileOperation
 from .server_cycle import TERMINAL
 from .server_models import (
@@ -67,18 +68,114 @@ def validate_addition(previous, candidate, policy):
 
 def migrate_ready(cycle, candidate, *, expected_config_hash, expected_control_revision):
     """Сохранить старые revisions/QA/claims; новые approvals здесь не создаются."""
+    additions = validate_addition(cycle.core.settings, candidate, cycle._policy())
+    result = _rebind_ready(
+        cycle,
+        candidate,
+        cycle.core.publishing,
+        actor="owner_source_activation",
+        action="source_configuration_added",
+        details={"added_sources": additions},
+        expected_config_hash=expected_config_hash,
+        expected_control_revision=expected_control_revision,
+    )
+    return {"added_sources": additions, **result}
+
+
+def migrate_max_destination(
+    cycle,
+    candidate,
+    publishing,
+    integration,
+    *,
+    expected_destination,
+    expected_config_hash,
+    expected_control_revision,
+):
+    """Switch one logical MAX target offline, using a freshly bound Postiz integration."""
+    core, previous = cycle.core, cycle.core.settings
+    require(
+        previous.root == candidate.root
+        and previous.topic == candidate.topic
+        and previous.sources == candidate.sources
+    )
+    target_id = cycle._policy()["target_id"]
+    old = [item for item in core.publishing["targets"] if item["id"] == target_id]
+    new = [item for item in publishing["targets"] if item["id"] == target_id]
+    require(len(old) == len(new) == 1)
+    old, new = old[0], new[0]
+    destination = new["destination"]
+    integration_id = new.get("options", {}).get("postiz_integration_id")
+    require(
+        old["platform"] == "max"
+        and old["route"] == "max_browser"
+        and old["enabled"]
+        and old["destination"] == expected_destination
+        and destination != expected_destination
+        and bool(integration_id)
+        and integration_id != old["options"].get("postiz_integration_id")
+        and integration.get("identifier") == "max-browser"
+        and integration.get("disabled") is False
+        and integration.get("refreshNeeded") is False
+        and integration.get("accountId") == destination
+        and integration.get("profile") == destination
+        and integration.get("id") == integration_id
+    )
+    expected_publishing = copy.deepcopy(core.publishing)
+    expected = next(item for item in expected_publishing["targets"] if item["id"] == target_id)
+    expected["destination"] = destination
+    expected["options"]["postiz_integration_id"] = integration_id
+    require(expected_publishing == publishing)
+    validate_schema(candidate.root, "publishing.schema.json", publishing)
+    expected_app = copy.deepcopy(previous.app)
+    channels = expected_app["max"]["browser"]["channels"]
+    require(destination not in channels and previous.app["max"]["adapter_mode"] == "browser")
+    channels[destination] = channel_name(candidate, destination)
+    require(expected_app == candidate.app)
+    details = {
+        "previous_destination": expected_destination,
+        "destination": destination,
+        "postiz_integration_id": integration_id,
+    }
+    result = _rebind_ready(
+        cycle,
+        candidate,
+        publishing,
+        actor="owner_max_destination_cutover",
+        action="max_destination_changed",
+        details=details,
+        expected_config_hash=expected_config_hash,
+        expected_control_revision=expected_control_revision,
+        require_paused=True,
+    )
+    return {**details, **result}
+
+
+def _rebind_ready(
+    cycle,
+    candidate,
+    publishing,
+    *,
+    actor,
+    action,
+    details,
+    expected_config_hash,
+    expected_control_revision,
+    require_paused=False,
+):
     core, previous = cycle.core, cycle.core.settings
     require(
         previous.hash == expected_config_hash
         and cycle.reserve_mode
         and type(expected_control_revision) is int
     )
-    additions = validate_addition(previous, candidate, cycle._policy())
     before_ledger = copy.deepcopy(cycle._load())
     ready = [r for r in before_ledger["records"] if r.get("state") == "quality_ready"]
     # Native validators run before acquiring the cross-process configuration lock.
     for record in ready:
-        cycle.validate_reserve(record["id"])
+        cycle._validate_reserve(
+            record, paused_revision=expected_control_revision if require_paused else None
+        )
     changed = []
     try:
         with core.db.session.begin() as session:
@@ -92,7 +189,11 @@ def migrate_ready(cycle, candidate, *, expected_config_hash, expected_control_re
             control = session.scalar(
                 select(EditorialControl).where(EditorialControl.id == "main").with_for_update()
             )
-            require(control is not None and control.revision == expected_control_revision)
+            require(
+                control is not None
+                and control.revision == expected_control_revision
+                and (not require_paused or control.paused)
+            )
             require(
                 not session.scalar(
                     select(Dispatch.id)
@@ -155,17 +256,26 @@ def migrate_ready(cycle, candidate, *, expected_config_hash, expected_control_re
             payload = copy.deepcopy(ledger.payload)
             targets = {t.id: t for t in session.scalars(select(Target).with_for_update())}
             configured = {t["id"]: t for t in core.publishing["targets"]}
+            replacements = {t["id"]: t for t in publishing["targets"]}
             require(set(targets) == set(configured))
             target_changes = {}
+            previous_snapshots = {}
+            for record in ready:
+                variant = core._variant(session, record["variant_id"], True)
+                previous_snapshots[record["id"]] = copy.deepcopy(
+                    core.snapshot(variant, targets[variant.target_id])
+                )
             for ident, target in targets.items():
                 expected = fingerprint(
                     {"target": configured[ident], "editorial_config": previous.hash}
                 )
                 require(target.binding_hash == expected and target.paused is True)
                 replacement = fingerprint(
-                    {"target": configured[ident], "editorial_config": candidate.hash}
+                    {"target": replacements[ident], "editorial_config": candidate.hash}
                 )
                 target_changes[ident] = {"before": expected, "after": replacement}
+                target.destination = replacements[ident]["destination"]
+                target.options = copy.deepcopy(replacements[ident].get("options", {}))
                 target.binding_hash = replacement
             core.settings = candidate
             for record in payload["records"]:
@@ -201,7 +311,8 @@ def migrate_ready(cycle, candidate, *, expected_config_hash, expected_control_re
                         .limit(1)
                     )
                 )
-                original = copy.deepcopy(core.snapshot(variant, target))
+                require(session.get(RemoteDraft, variant.id) is None)
+                original = previous_snapshots[record["id"]]
                 require(
                     record["prepared_hash"]
                     == record["reserve_prepared_hash"]
@@ -232,13 +343,15 @@ def migrate_ready(cycle, candidate, *, expected_config_hash, expected_control_re
                 variant.updated_at = now()
                 core._quality(session, variant, target)
                 require(automatic_evidence(session, variant) == evidence)
-                core._history(session, variant, target, "owner_source_activation")
+                core._history(session, variant, target, actor)
                 updated = fingerprint(core.snapshot(variant, target))
                 record["prepared_hash"] = record["reserve_prepared_hash"] = updated
                 core.db.audit(
                     session,
-                    "owner_source_activation",
-                    "reserve_source_configuration_rebound",
+                    actor,
+                    "reserve_configuration_rebound"
+                    if action == "max_destination_changed"
+                    else "reserve_source_configuration_rebound",
                     record["id"],
                     previous_snapshot=original,
                     previous_hash=fingerprint(original),
@@ -255,12 +368,12 @@ def migrate_ready(cycle, candidate, *, expected_config_hash, expected_control_re
             ledger.updated_at = now()
             core.db.audit(
                 session,
-                "owner_source_activation",
-                "source_configuration_added",
+                actor,
+                action,
                 "main",
                 old_config_hash=previous.hash,
                 new_config_hash=candidate.hash,
-                added_sources=additions,
+                **details,
                 rebound_records=changed,
                 target_bindings=target_changes,
                 previous_ledger_hash=fingerprint(before_ledger),
@@ -271,8 +384,8 @@ def migrate_ready(cycle, candidate, *, expected_config_hash, expected_control_re
     except BaseException:
         core.settings = previous
         raise
+    core.publishing = publishing
     return {
-        "added_sources": additions,
         "rebound_records": changed,
         "old_config_hash": previous.hash,
         "new_config_hash": candidate.hash,
