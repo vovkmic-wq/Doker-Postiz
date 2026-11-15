@@ -816,6 +816,91 @@ class ArticleReserveStore:
             raise AgentError("ARTICLE_RESERVE_ASSIGNMENT_LOST", 409)
         return _slot_view(row)
 
+    def rebind_assigned_draft(self, cycle, slot, record, expected_revision):
+        """Renew only the assignment fence for the same checked Postiz DRAFT."""
+        import time
+
+        from .automatic_policy import _eligible_record, automatic_evidence
+        from .mobile_hold import assert_item_unheld
+        from .server_state import fence_editorial_configuration
+
+        core = self.core
+
+        def require(condition):
+            if not condition:
+                raise AgentError("ARTICLE_RESERVE_DRAFT_RESUME_NOT_SAFE", 409)
+
+        require(record.get("state") == "automatic_ready" and record.get("postiz_id"))
+        with core.db.session() as session:
+            variant = core._variant(session, record["variant_id"])
+            target = core._target(session, variant.target_id)
+            snapshot = copy.deepcopy(core.snapshot(variant, target))
+        observed_at = time.monotonic()
+        remote = core.postiz.get_post_fresh(record["postiz_id"])
+        body, images, _, remote_hash = core.bridge.normalize(remote)
+        require(remote.get("id") == record["postiz_id"] and remote.get("state") == "DRAFT"
+                and remote.get("releaseId") in (None, "") and remote.get("releaseURL") in (None, "")
+                and body == snapshot["body"] and remote_hash == snapshot["metadata"].get("postiz_hash"))
+        require(core.bridge._media(images, target) == snapshot["media"] if images else not snapshot["media"])
+        integrations = [item for item in core.postiz.integrations_fresh()
+                        if item.get("id") == remote["integration"]["id"]]
+        require(len(integrations) == 1 and integrations[0].get("identifier") == "max-browser"
+                and integrations[0].get("accountId") == snapshot["destination"]
+                and not integrations[0].get("disabled") and not integrations[0].get("refreshNeeded"))
+        policy = cycle._policy_for_record(record)
+        cycle._cadence(policy, slot["due_at"])
+        with core.db.session.begin() as session:
+            fence_editorial_configuration(session)
+            control = self._control(session)
+            require(control.revision == expected_revision and time.monotonic() - observed_at <= 20)
+            variant = core._variant(session, record["variant_id"], True)
+            assert_item_unheld(session, variant.id)
+            target = session.scalar(select(Target).where(Target.id == variant.target_id).with_for_update())
+            bridge = session.scalar(select(BridgePost).where(
+                BridgePost.post_id == record["postiz_id"]).with_for_update())
+            draft = session.get(RemoteDraft, variant.id)
+            row = session.scalar(select(PublicationSlot).where(PublicationSlot.id == slot["id"]).with_for_update())
+            ledger = session.scalar(select(EditorialLedger).where(EditorialLedger.id == LEDGER_ID).with_for_update())
+            require(target and bridge and draft and row and ledger and self._record(session, record["id"]) == record)
+            require(_slot_view(row) == slot and row.state == "assigned"
+                    and row.active_target == row.target_id == variant.target_id == policy["target_id"]
+                    and row.binding == {key: record.get(key) for key in _IDENTITY}
+                    and row.text_hash == record.get("reserve_prepared_hash")
+                    and row.id == record.get("publication_slot_id")
+                    and row.control_revision < control.revision
+                    and row.dispatch_id is None and row.delivered_at is None and not row.error
+                    and now() + 30 <= row.due_at <= now() + 3700
+                    and not any(record.get(key) is not None for key in ("dispatch_id", "schedule_journal", "due_at"))
+                    and draft.state == "draft" and draft.external_id == bridge.post_id
+                    and bridge.active and not bridge.error and bridge.variant_id == variant.id
+                    and bridge.target_id == target.id and bridge.remote_state == "DRAFT"
+                    and bridge.remote_hash == remote_hash and bridge.group_id == remote["group"]
+                    and bridge.integration_id == remote["integration"]["id"] == target.options.get("postiz_integration_id")
+                    and snapshot == core.snapshot(variant, target)
+                    and snapshot["metadata"].get("postiz_state") == "DRAFT"
+                    and snapshot["metadata"].get("postiz_post_id") == bridge.post_id
+                    and fingerprint(snapshot) == record["prepared_hash"])
+            require(not session.scalar(select(Dispatch.id).where(
+                (Dispatch.variant_id == variant.id) | Dispatch.state.in_(ACTIVE)
+                | Dispatch.owner.is_not(None) | (Dispatch.lease_until != 0) | Dispatch.lease_until.is_(None)).limit(1))
+                and not session.scalar(select(TargetApproval.id).where(TargetApproval.variant_id == variant.id).limit(1))
+                and not session.scalar(select(RemoteDraft.variant_id).where(
+                    RemoteDraft.state.in_({"creating", "uploading", "scheduling", "unknown"})).limit(1))
+                and not session.scalar(select(BridgePost.post_id).where(
+                    BridgePost.mutation_owner.is_not(None) | (BridgePost.mutation_until != 0)
+                    | BridgePost.mutation_until.is_(None)).limit(1)))
+            evidence = automatic_evidence(session, variant)
+            require(evidence and evidence["evidence_hash"] == row.evidence_hash)
+            _eligible_record(cycle, session, variant, policy, record, reserve_unassigned=True)
+            core._quality(session, variant, target)
+            core._check_schedule_limits(session, variant, target, row.due_at, automatic_policy=policy)
+            previous = row.control_revision
+            row.control_revision, row.updated_at = control.revision, now()
+            core.db.audit(session, "article_reserve", "reserve_assigned_draft_refenced", row.id,
+                previous_revision=previous, control_revision=control.revision, postiz_id=bridge.post_id,
+                due_at=row.due_at, remote_hash=remote_hash, snapshot_hash=fingerprint(snapshot))
+            return _slot_view(row)
+
     def rebind_pending(self, session, record_id, dispatch_id):
         """После полной GET-сверки вернуть fence прежнему QUEUE, без нового POST.
 

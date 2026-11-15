@@ -557,6 +557,44 @@ def test_restart_after_assignment_or_draft_keeps_exact_one_dispatch(reserve_cont
     assert value.cycle._load()["records"][0]["state"] == "pending"
 
 
+@pytest.mark.parametrize("backend", ["reserve_controller", "postgres_reserve"])
+def test_resume_existing_assigned_draft_after_pause_and_start(request, backend, monkeypatch):
+    value = request.getfixturevalue(backend)
+    record, slot = assign_without_external(value)
+    staged = value.cycle.stage_reserve(record["id"])
+    monkeypatch.setattr(value.core.postiz, "get_post_fresh", value.core.postiz.get_post)
+    monkeypatch.setattr(value.core.postiz, "integrations_fresh", value.core.postiz.integrations)
+    revision = value.state.read()["revision"]
+    value.state.control("pause", revision, "test-owner")
+    value.state.control("start", revision + 1, "test-owner")
+    result = restart_dispatcher(value).run_once()
+    assert result["phase"] == "waiting_dispatch"
+    assert value.store.get(slot["id"])["control_revision"] == revision + 2
+    latest = value.cycle._load()["records"][0]
+    assert latest["postiz_id"] == staged["postiz_id"] and latest["due_at"] == slot["due_at"]
+    assert len(value.writes) == 1
+    with value.core.db.session() as session:
+        assert session.query(Dispatch).count() == session.query(TargetApproval).count() == 1
+        assert session.query(DispatchAttempt).count() == 0
+
+
+def test_resume_refuses_changed_assigned_draft_after_pause_and_start(reserve_controller, monkeypatch):
+    value = reserve_controller
+    record, slot = assign_without_external(value)
+    staged = value.cycle.stage_reserve(record["id"])
+    value.posts[staged["postiz_id"]]["content"] += " Изменение после паузы."
+    monkeypatch.setattr(value.core.postiz, "get_post_fresh", value.core.postiz.get_post)
+    revision = value.state.read()["revision"]
+    value.state.control("pause", revision, "test-owner")
+    value.state.control("start", revision + 1, "test-owner")
+    result = restart_dispatcher(value).run_once()
+    assert result["last_error"]["code"] == "ARTICLE_RESERVE_DRAFT_RESUME_NOT_SAFE"
+    assert value.store.get(slot["id"]) == slot
+    assert len(value.writes) == 1
+    with value.core.db.session() as session:
+        assert session.query(Dispatch).count() == session.query(TargetApproval).count() == 0
+
+
 def test_restart_during_unknown_draft_does_not_repeat_postiz_create(reserve_controller, monkeypatch):
     value = reserve_controller
     record, _ = assign_without_external(value)
