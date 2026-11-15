@@ -22,7 +22,9 @@ from .platform_management import _evidence_kind, reconcile
 from .platform_routes import DIRECT_ROUTES
 from .server_api import reddit_capability
 from .server_models import EditorialLedger, EditorialPreparationClaim, PublicationSlot
-from .server_state import CONTROL_ID, LEDGER_ID, ServerState, fence_editorial_configuration
+from .server_state import (
+    CONTROL_ID, LEDGER_ID, ServerState, fence_editorial_configuration, set_target_pause, target_pause_state,
+)
 
 _MAX_RECEIPT_BYTES = 8 * 1024 * 1024
 _MAX_CALENDAR_DAYS = 31
@@ -195,14 +197,23 @@ class MobileDomain:
 
     def _target_view(self, session, control, target):
         action = "resume_target" if target.paused else "pause_target"
-        blocked = []
-        try:
-            self._target_plan(session, control, target, action)
-        except AgentError as error:
-            blocked.append(error.code)
+        manual_pause = target_pause_state(control["runtime"], target.id)["active"]
+        actions, blocked = [], []
+        candidates = [action]
+        if target.paused and not manual_pause and not control["paused"]:
+            candidates.append("pause_target")
+        for candidate in candidates:
+            try:
+                self._target_plan(session, control, target, candidate)
+            except AgentError as error:
+                if candidate == action:
+                    blocked.append(error.code)
+            else:
+                actions.append(candidate)
         return {"id": target.id, "label": target.id, "platform": target.platform,
                 "route": target.route, "paused": target.paused, "enabled": target.enabled,
-                "blocked_reasons": blocked, "available_actions": [] if blocked else [action]}
+                "manual_paused": manual_pause, "hourly_mirror_of": target.options.get("hourly_mirror_of"),
+                "blocked_reasons": [] if actions else blocked, "available_actions": actions}
 
     @staticmethod
     def _dispatch(session, variant):
@@ -562,13 +573,18 @@ class MobileDomain:
     def _target_plan(self, session, control, target, action):
         resume = action == "resume_target"
         _require(target.route in _SUPPORTED_ROUTES, "TARGET_ROUTE_UNSUPPORTED")
-        _require(target.paused == resume, "MOBILE_CONTROL_UNCHANGED")
+        _require(target.enabled, "TARGET_DISABLED")
+        manual = target_pause_state(control["runtime"], target.id)
         if resume:
-            _require(target.enabled, "TARGET_DISABLED")
+            _require(target.paused or manual["active"], "MOBILE_CONTROL_UNCHANGED")
             _require(not control["paused"], "EDITORIAL_PAUSED")
             _require(not self._busy_target(session, target.id), "ARTICLE_RECONCILIATION_REQUIRED")
+        else:
+            _require(not manual["active"], "MOBILE_CONTROL_UNCHANGED")
+            _require(not control["paused"] or not target.paused, "EDITORIAL_PAUSED")
         return {"target_id": target.id, "control_revision": control["revision"],
-                "binding_hash": target.binding_hash, "enabled": target.enabled, "paused": target.paused}
+                "binding_hash": target.binding_hash, "enabled": target.enabled, "paused": target.paused,
+                "pause_revision": manual["revision"]}
 
     def _apply_target(self, action, object_id, plan, actor):
         from .preapproval_retirement import assert_no_unfinished
@@ -584,7 +600,7 @@ class MobileDomain:
             target = session.scalar(select(Target).where(Target.id == object_id).with_for_update())
             _require(control is not None, "EDITORIAL_NOT_INITIALIZED")
             _require(target is not None, "TARGET_NOT_FOUND", 404)
-            current = {"revision": control.revision, "paused": control.paused}
+            current = {"revision": control.revision, "paused": control.paused, "runtime": control.runtime}
             _require(self._target_plan(session, current, target, action) == plan["fence"],
                      "MOBILE_PLAN_CHANGED")
             if resume:
@@ -593,7 +609,7 @@ class MobileDomain:
                 assert_no_unfinished(session)
                 if target.route in {"max_browser", "vk_browser"}:
                     guard_login_resume(self.core, target)
-            target.paused = not resume
+            set_target_pause(control, target, not resume)
             self.core.db.audit(session, actor, "target_pause", target.id, paused=target.paused)
         return {"target_id": object_id, "paused": not resume, "withdraws_existing_queue": False}
 

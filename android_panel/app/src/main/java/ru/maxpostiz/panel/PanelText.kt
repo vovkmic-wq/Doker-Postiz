@@ -6,6 +6,7 @@ internal fun status(value: String?): String? = when (value?.trim()?.lowercase(Lo
     null, "" -> null
     "idle" -> "Ожидает задания"
     "paused" -> "На паузе"
+    "target_paused" -> "Общая очередь ждёт снятия паузы с канала"
     "waiting_dispatch" -> "Ожидание времени публикации"
     "waiting_interval" -> "Ожидание интервала между публикациями"
     "waiting_source", "no_source" -> "Ожидание подходящего источника"
@@ -107,6 +108,7 @@ internal fun blocker(value: String, fallback: String = "Сервер сообщ�
         "MOBILE_OPERATION_NOT_ACCEPTED" -> "Шлюз не принял команду."
         "MOBILE_TARGETS_MUST_BE_PAUSED" -> "Сначала поставьте адресатов на паузу."
         "TARGET_DISABLED" -> "Адресат отключён."
+        "ARTICLE_TELEGRAM_TARGET_UNAVAILABLE" -> "Канал Telegram для общей очереди недоступен."
         "EDITORIAL_PAUSED" -> "Проект на паузе."
         else -> fallback
     }
@@ -122,6 +124,7 @@ internal fun targetName(id: String?, platform: String? = null): String = when (i
     null -> "Адресат не указан"
     "max_test" -> "MAX · тестовый канал"
     "telegram" -> "Telegram"
+    "telegram_kosmonauchpop" -> "Telegram · Космонаучпоп"
     "vk" -> "ВКонтакте"
     "pikabu_main" -> "Пикабу · основной профиль"
     "pikabu_neuro_images" -> "Пикабу · нейроизображения"
@@ -132,4 +135,14 @@ internal fun targetName(id: String?, platform: String? = null): String = when (i
         "pikabu" -> "Пикабу"
         else -> "Адресат"
     }
+}
+
+internal fun targetChoiceName(target: Target): String =
+    targetName(target.id, target.platform) + if (target.enabled) "" else " (отключён)"
+
+internal fun targetStatus(target: Target): String = when {
+    !target.enabled -> "Отключён"
+    target.manualPaused == true -> "Ручная пауза"
+    target.paused -> "На паузе"
+    else -> "Активен"
 }

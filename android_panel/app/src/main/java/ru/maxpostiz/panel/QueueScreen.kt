@@ -22,8 +22,8 @@ import java.time.format.DateTimeFormatter
 internal fun Queue(state: PanelState, model: PanelViewModel) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val current = state.targets.find { it.id == state.target }
-        ChoiceMenu(current?.let { targetName(it.id, it.platform) } ?: "Все адресаты",
-            listOf("Все адресаты" to null) + state.targets.map { targetName(it.id, it.platform) to it.id },
+        ChoiceMenu(current?.let(::targetChoiceName) ?: "Все адресаты",
+            listOf("Все адресаты" to null) + state.targets.map { targetChoiceName(it) to it.id },
             enabled = !state.busy, onSelect = model::filterTarget)
         FilterChip(selected = state.reviewOnly, enabled = !state.busy,
             onClick = { model.filterReview(!state.reviewOnly) }, label = { Text("Требуют сверки") },

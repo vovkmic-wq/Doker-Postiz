@@ -26,10 +26,11 @@ _MOSCOW = timezone(timedelta(hours=3))
 _PLATFORMS = {"max": "MAX", "pikabu": "Пикабу", "vk": "VK", "telegram": "Telegram"}
 _DISPATCH_STATES = {"pending", "sending", "unknown", "published", "published_unverified",
                     "scheduled", "awaiting_manual", "owner_attested", "failed", "retry_wait", "cancelled"}
-_PHASES = {"paused", "idle", "selecting", "translating", "reviewing", "repairing", "scheduling",
+_PHASES = {"paused", "target_paused", "idle", "selecting", "translating", "reviewing", "repairing", "scheduling",
            "waiting_dispatch", "waiting_interval", "waiting_slot", "blocked", "preparing",
            "reserve_satisfied", "reserve_refilled", "quality_ready", "verified", "published"}
-_PHASE_LABELS = {"paused": "пауза", "idle": "ожидание", "selecting": "выбор источника",
+_PHASE_LABELS = {"paused": "пауза", "target_paused": "ожидание снятия паузы с канала",
+                 "idle": "ожидание", "selecting": "выбор источника",
                  "translating": "перевод", "reviewing": "проверка", "repairing": "редактура",
                  "scheduling": "назначение слота", "waiting_dispatch": "ожидание отправки",
                  "waiting_interval": "ожидание интервала", "waiting_slot": "ожидание слота",

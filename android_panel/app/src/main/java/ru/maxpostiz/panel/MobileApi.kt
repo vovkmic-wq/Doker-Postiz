@@ -118,12 +118,14 @@ internal data class QueueItem(
 }
 
 internal data class Target(val id: String, val platform: String?, val paused: Boolean,
-                           val enabled: Boolean, val actions: Set<String>, val blockers: Set<String>) {
+                           val enabled: Boolean, val actions: Set<String>, val blockers: Set<String>,
+                           val manualPaused: Boolean?, val hourlyMirrorOf: String?) {
     companion object {
         fun parse(value: JSONObject) = Target(
             value.getString("id"), value.string("platform"),
             value.optBoolean("paused", true), value.optBoolean("enabled", false), value.strings("available_actions"),
-            value.strings("blocked_reasons"),
+            value.strings("blocked_reasons"), value.opt("manual_paused") as? Boolean,
+            value.string("hourly_mirror_of"),
         )
     }
 }

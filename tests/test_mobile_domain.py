@@ -137,6 +137,23 @@ def test_gateway_without_cgroup_exposes_browser_blocker_only(mobile):
     assert gateway.plan("reconcile_dispatch", telegram["dispatch"])["effect"] == "reconcile_dispatch"
 
 
+def test_pause_keeps_available_target_control_during_global_pause(mobile):
+    ids, _ = _seed(mobile, "telegram", "telegram_api", state="pending")
+    target_id = ids["target"]
+    with mobile.core.db.session.begin() as session:
+        session.get(Target, target_id).paused = False
+    assert mobile.store.read()["paused"] is True
+
+    plan = mobile.plan("pause_target", target_id)
+    mobile.execute("pause_target", target_id, plan, actor=ACTOR,
+                   operation_id=str(uuid4()), reason="Остановить канал")
+
+    target = mobile.read("targets", filters={})["items"][0]
+    assert target["paused"] and target["manual_paused"]
+    assert not target["available_actions"]
+    assert mobile.store.read()["paused"] is True
+
+
 @pytest.mark.parametrize(("platform", "route"), [
     ("telegram", "telegram_api"), ("vk", "vk_browser"), ("pikabu", "pikabu_browser"),
 ])

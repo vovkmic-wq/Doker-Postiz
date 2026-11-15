@@ -155,9 +155,10 @@ class HubService(Service):
 
     def pause_target(self, target_id, paused, actor="owner"):
         with self.db.session.begin() as s:
+            control = None
             if not paused:
                 from .server_models import EditorialControl
-                s.scalar(select(EditorialControl).where(EditorialControl.id == "main").with_for_update())
+                control = s.scalar(select(EditorialControl).where(EditorialControl.id == "main").with_for_update())
                 from .server_maintenance import guard_restart_operation
                 guard_restart_operation(self)
             t = self._target(s, target_id)
@@ -166,7 +167,11 @@ class HubService(Service):
                 guard_login_resume(self, t)
             if not paused and not t.enabled:
                 raise AgentError("TARGET_DISABLED", 409)
-            t.paused = paused
+            from .server_state import set_target_pause, target_pause_state
+            if control is not None and target_pause_state(control.runtime, t.id)["active"]:
+                set_target_pause(control, t, False)
+            else:
+                t.paused = paused
             self.db.audit(s, actor, "target_pause", t.id, paused=paused)
 
     def _target(self, s, ident):
@@ -491,9 +496,9 @@ class HubService(Service):
             raise AgentError("SCHEDULE_INVALID")
         due_at = float(due_at)
         with self.db.session.begin() as s:
-            from .server_state import require_running
+            from .server_state import require_running, target_pause_state
             # Общая пауза и согласование берут Control раньше Variant/Target.
-            require_running(self, s, lock=True)
+            control = require_running(self, s, lock=True)
             v = self._variant(s, ident, True)
             t = s.scalar(select(Target).where(Target.id == v.target_id).with_for_update())
             snapshot = self.snapshot(v, t)
@@ -543,7 +548,7 @@ class HubService(Service):
             self._check_schedule_limits(s, v, t, due_at,
                                         automatic_policy=policy if human_hourly and automatic else None)
             pair = hourly_telegram.preflight(self, s, v, t, due_at, policy) if human_hourly and automatic else None
-            if human_hourly:
+            if human_hourly and not (control and target_pause_state(control.runtime, t.id)["active"]):
                 t.paused = False
             # Snapshot plus schedule form one immutable approval.
             a, d = self._save_approval(s, v, snapshot, due_at, actor)

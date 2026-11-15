@@ -17,7 +17,7 @@ from .db import now
 from .hub import ACTIVE
 from .hub_models import BridgePost, Dispatch, DispatchAttempt, Target, TargetApproval, Variant
 from .mobile_hold import item_is_held
-from .server_state import ServerState, require_running, validate_settings
+from .server_state import ServerState, require_running, target_pause_state, validate_settings
 
 TERMINAL = {"published", "failed", "cancelled", "rejected", "awaiting_human_review"}
 
@@ -169,8 +169,11 @@ class ServerCycle:
     def _resume_pending(self, record, dispatch_id, settings, policy):
         """Возобновить только прежнюю точную отправку после общей паузы."""
         policy = self.cycle._policy_for_record(record)
+        target_id = record.get("target_id")
+        if target_pause_state(self.state.read()["runtime"], target_id)["active"]:
+            return False
         with self.core.db.session() as session:
-            target = session.get(Target, record.get("target_id"))
+            target = session.get(Target, target_id)
             if (target is not None and not target.paused
                     or item_is_held(session, record.get("variant_id"))):
                 return False
@@ -188,7 +191,9 @@ class ServerCycle:
             media_matches = not media
         with self.core.db.session.begin() as session:
             # Порядок согласован с глобальной паузой и отправкой: Control→Variant→Target→Dispatch.
-            require_running(self.core, session, lock=True)
+            control = require_running(self.core, session, lock=True)
+            if control and target_pause_state(control.runtime, target_id)["active"]:
+                return False
             variant = self.core._variant(session, record.get("variant_id"), True)
             if item_is_held(session, variant.id):
                 return False
@@ -417,6 +422,8 @@ class ServerCycle:
             return self._phase("blocked", record_id=record["id"],
                                last_error={"code": "ARTICLE_RECONCILIATION_REQUIRED"})
         ready = [r for r in ledger["records"] if r["state"] == "automatic_ready"]
+        if target_pause_state(control["runtime"], policy["target_id"])["active"]:
+            return self._phase("target_paused", last_error=None)
         slot = int(self.clock() // 3600)
         # Прежний готовый материал может использовать свой занятый текущий час.
         other_claims = [r for r in ledger["records"] if r.get("slot") == slot or r.get("automatic_slot") == slot]

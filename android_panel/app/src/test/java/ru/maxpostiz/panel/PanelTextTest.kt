@@ -2,6 +2,7 @@ package ru.maxpostiz.panel
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.json.JSONObject
 import org.junit.Test
 
 class PanelTextTest {
@@ -36,5 +37,22 @@ class PanelTextTest {
         assertEquals("Пикабу · нейроизображения", targetName("pikabu_neuro_images"))
         assertEquals("ВКонтакте", targetName("new_vk_target", "vk"))
         assertEquals("Адресат", targetName("future_target", "future_platform"))
+    }
+
+    @Test
+    fun enabledTelegramChannelAndDisabledProfileHaveDifferentNames() {
+        val channel = Target.parse(JSONObject("""{
+            "id":"telegram_kosmonauchpop","platform":"telegram","enabled":true,"paused":true,
+            "manual_paused":true,"hourly_mirror_of":"max_test","available_actions":["resume_target"]
+        }"""))
+        val disabled = Target.parse(JSONObject("""{"id":"telegram","platform":"telegram","enabled":false}"""))
+
+        assertEquals("Telegram · Космонаучпоп", targetChoiceName(channel))
+        assertEquals("Telegram (отключён)", targetChoiceName(disabled))
+        assertEquals("Ручная пауза", targetStatus(channel))
+        assertEquals("Отключён", targetStatus(disabled))
+        assertEquals("max_test", channel.hourlyMirrorOf)
+        assertEquals(setOf("resume_target"), channel.actions)
+        assertNull(disabled.manualPaused)
     }
 }
