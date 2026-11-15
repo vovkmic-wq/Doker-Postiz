@@ -466,6 +466,9 @@ def publish(cycle, record, ledger, reviewed_hash, due_at):
                 or automatic_evidence(session, variant) is None):
             raise AgentError("ARTICLE_AUTOMATIC_NOT_READY", 409)
         core._check_schedule_limits(session, variant, target, due, automatic_policy=policy)
+        from .hourly_telegram import preflight
+
+        preflight(core, session, variant, target, due, policy)
         link = session.scalar(select(BridgePost).where(BridgePost.variant_id == variant.id))
         post_id = link.post_id if link else None
     journal = None

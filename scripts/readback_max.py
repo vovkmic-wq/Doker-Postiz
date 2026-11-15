@@ -514,10 +514,32 @@ def publication_window(db, ledger, record_id, settings, *, allow_known_future):
         Dispatch.owner.is_not(None), Dispatch.lease_until != 0, Dispatch.lease_until.is_(None)))))
     future = None
     if active:
-        require(allow_known_future and len(active) == 1 and active[0].state == 'pending', 'EXTERNAL_OPERATIONS_NOT_CLEAR')
-        matches = [row for row in ledger['records'] if row.get('dispatch_id') == active[0].id]
+        require(allow_known_future and len(active) <= 2 and all(d.state == 'pending' for d in active),
+            'EXTERNAL_OPERATIONS_NOT_CLEAR')
+        active_ids = {d.id for d in active}
+        matches = [row for row in ledger['records'] if row.get('dispatch_id') in active_ids]
         require(len(matches) == 1 and matches[0]['id'] != record_id, 'ONE_DISTINCT_FUTURE_RECORD_REQUIRED')
         future = exact_publication(db, ledger, matches[0]['id'], settings, pending=True)
+        if len(active) == 2:
+            from max_postiz_agent.config import AgentError
+            from max_postiz_agent.hourly_telegram import check_pair
+
+            companion = next(d for d in active if d.id != matches[0]['dispatch_id'])
+            require(companion.attempts == 0 and companion.owner is None and companion.lease_until == 0
+                and companion.error is None and companion.verified is False and not companion.external_id
+                and not companion.permalink and not db.scalar(select(DispatchAttempt.id).where(
+                    DispatchAttempt.dispatch_id == companion.id).limit(1)), 'EXTERNAL_OPERATIONS_NOT_CLEAR')
+            variant = db.get(Variant, companion.variant_id)
+            target = db.get(Target, variant.target_id)
+            require(target.enabled and not target.paused, 'EXTERNAL_OPERATIONS_NOT_CLEAR')
+            try:
+                primary = check_pair(db, variant, target, companion, db.get(TargetApproval, companion.approval_id),
+                    snapshot=lambda v, t: HubService.snapshot(None, v, t))
+            except AgentError:
+                require(False, 'EXTERNAL_OPERATIONS_NOT_CLEAR')
+            require(primary.id == matches[0]['dispatch_id'], 'EXTERNAL_OPERATIONS_NOT_CLEAR')
+            future['telegram_dispatch_id'] = companion.id
+            future['telegram_snapshot_hash'] = companion.snapshot_hash
     active_slots = list(db.scalars(select(PublicationSlot).where(PublicationSlot.active_target.is_not(None))))
     require((not active_slots if future is None else len(active_slots) == 1
         and active_slots[0].id == future['slot_id']), 'OTHER_ACTIVE_OR_STAGING_SLOT')

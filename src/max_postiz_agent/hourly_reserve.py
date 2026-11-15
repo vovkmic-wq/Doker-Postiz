@@ -51,6 +51,13 @@ class ReserveServerCycle(ServerCycle):
     def _due(self, settings, policy):
         interval = max(settings["interval_seconds"], policy["min_gap_seconds"])
         earliest = self.cycle._cadence(policy, self.clock(), check_gap=False)
+        from .hourly_telegram import target_for
+
+        with self.core.db.session() as session:
+            telegram = target_for(self.core, session, policy["target_id"])
+        if telegram is not None:
+            earliest = max(earliest, self.cycle._cadence(
+                {**policy, "target_id": telegram.id}, self.clock(), check_gap=False))
         delivered = self.reserve.status(policy["target_id"])["last_delivered_at"]
         if delivered is not None:
             earliest = max(earliest, delivered + interval + 1)
@@ -164,6 +171,8 @@ class ReserveServerCycle(ServerCycle):
         slots = self.reserve.status(policy["target_id"])["active"]
         if leased or any(d["state"] == "sending" for d in active):
             return self._phase("blocked", last_error={"code": "ARTICLE_RECONCILIATION_REQUIRED"})
+        companions = [d for d in active if d.get("telegram_companion")]
+        active = [d for d in active if not d.get("telegram_companion")]
         if any(d["state"] == "unknown" for d in active):
             from .unknown_delivery import release_finished_unknown
 
@@ -190,6 +199,10 @@ class ReserveServerCycle(ServerCycle):
                 return self._observe_slot(slot, record)
             return self._phase("blocked", record_id=record["id"],
                 last_error={"code": "ARTICLE_RECONCILIATION_REQUIRED"})
+        if companions:
+            return self._phase("blocked" if any(d["state"] == "unknown" for d in companions)
+                               else "waiting_dispatch",
+                               last_error={"code": "ARTICLE_OUTSTANDING_DELIVERY"})
         # Исторический exact dispatch заканчивается прежним протоколом; не мигрируем его в резерв.
         if active:
             record = next((r for r in ledger["records"] if any(
