@@ -1111,13 +1111,20 @@ def test_telegram_quarantine_requires_positive_completion(request, backend, dama
 
 
 @pytest.mark.parametrize("backend", ["reserve_controller", "postgres_reserve"])
-def test_telegram_quarantine_restart_cooldown_and_no_retry(request, backend, monkeypatch):
+@pytest.mark.parametrize("known_id", [None, "101"])
+def test_telegram_quarantine_restart_cooldown_and_no_retry(request, backend, known_id, monkeypatch):
     from max_postiz_agent.telegram_unknown import quarantine, disposition
     from max_postiz_agent.preapproval_retirement import assert_draft_mutable
 
     value = request.getfixturevalue(backend)
     adapter, calls, ident = returned_unknown_pair(value, monkeypatch)
     try:
+        # A known component identifier never authorizes continuation of the
+        # uncertain sequence and must survive its local disposition unchanged.
+        with value.core.db.session.begin() as session:
+            original = session.get(Dispatch, ident)
+            original.external_id = known_id
+            original.permalink = "https://t.me/science_test/" + known_id if known_id else None
         journal = value.core.settings.root / "data/telegram-deliveries" / ident / "journal.json"
         before = journal.read_bytes()
         proof = quarantine(value.core, ident)
@@ -1127,6 +1134,7 @@ def test_telegram_quarantine_restart_cooldown_and_no_retry(request, backend, mon
         with value.core.db.session() as session:
             d = session.get(Dispatch, ident)
             assert disposition(session, d) == proof
+            assert d.external_id == known_id
             variant = session.get(Variant, d.variant_id)
             with pytest.raises(AgentError, match="PREAPPROVAL_RETIRED"):
                 assert_draft_mutable(session, variant.draft_id)

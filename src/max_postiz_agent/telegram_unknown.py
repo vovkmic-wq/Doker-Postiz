@@ -101,24 +101,27 @@ def quarantine(core, dispatch_id):
     with core.db.session.begin() as session:
         fence_editorial_configuration(session)
         require_running(core, session, lock=True)
-        dispatch = session.scalar(select(Dispatch).where(Dispatch.id == dispatch_id).with_for_update())
+        dispatch = session.get(Dispatch, dispatch_id)
         _require(dispatch is not None)
+        variant = session.scalar(select(Variant).where(
+            Variant.id == dispatch.variant_id).with_for_update())
+        _require(variant is not None)
+        target = session.scalar(select(Target).where(Target.id == variant.target_id).with_for_update())
+        dispatch = session.scalar(select(Dispatch).where(Dispatch.id == dispatch_id)
+                                  .with_for_update().execution_options(populate_existing=True))
         existing = disposition(session, dispatch)
         if existing is not None:
             return existing
         _require(dispatch.state == "unknown" and dispatch.attempts == 1
-                 and not dispatch.verified and dispatch.external_id is None
-                 and dispatch.permalink is None and dispatch.owner is None and dispatch.lease_until == 0)
+                 and not dispatch.verified and dispatch.owner is None and dispatch.lease_until == 0)
         _require(not session.scalar(select(Dispatch.id).where(
             (Dispatch.state == "sending") | Dispatch.owner.is_not(None)
             | (Dispatch.lease_until != 0) | Dispatch.lease_until.is_(None)).limit(1)))
         _require(not session.scalar(select(BridgePost.variant_id).where(
             BridgePost.mutation_owner.is_not(None) | (BridgePost.mutation_until != 0)
             | BridgePost.mutation_until.is_(None)).limit(1)))
-        variant = session.get(Variant, dispatch.variant_id)
-        _require(variant is not None)
-        target = session.get(Target, variant.target_id)
-        approval = session.get(TargetApproval, dispatch.approval_id)
+        approval = session.scalar(select(TargetApproval).where(
+            TargetApproval.id == dispatch.approval_id).with_for_update())
         _require(target is not None)
         primary = check_pair(session, variant, target, dispatch, approval, snapshot=core.snapshot)
         _require(primary.state == "published" and primary.verified)
