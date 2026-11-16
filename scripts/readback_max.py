@@ -510,8 +510,15 @@ def browser_ledger(facts, settings):
 
 
 def publication_window(db, ledger, record_id, settings, *, allow_known_future):
+    from max_postiz_agent.config import AgentError
+    from max_postiz_agent.telegram_unknown import blocking
+
     active = list(db.scalars(select(Dispatch).where(or_(Dispatch.state.in_(ACTIVE),
         Dispatch.owner.is_not(None), Dispatch.lease_until != 0, Dispatch.lease_until.is_(None)))))
+    try:
+        active = blocking(db, active)
+    except AgentError:
+        require(False, 'EXTERNAL_OPERATIONS_NOT_CLEAR')
     future = None
     if active:
         require(allow_known_future and len(active) <= 2 and all(d.state == 'pending' for d in active),
