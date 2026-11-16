@@ -207,6 +207,16 @@ class ReserveServerCycle(ServerCycle):
             return self._phase("blocked", record_id=record["id"],
                 last_error={"code": "ARTICLE_RECONCILIATION_REQUIRED"})
         if companions:
+            if len(companions) == 1 and companions[0]["state"] == "unknown":
+                from .telegram_unknown import quarantine
+
+                try:
+                    quarantine(self.core, companions[0]["id"])
+                except AgentError as exc:
+                    if exc.code not in {"ARTICLE_RECONCILIATION_REQUIRED", "ARTICLE_TELEGRAM_APPROVAL_STALE"}:
+                        raise
+                else:
+                    return self._phase("reconciling", last_error=None)
             return self._phase("blocked" if any(d["state"] == "unknown" for d in companions)
                                else "waiting_dispatch",
                                last_error={"code": "ARTICLE_OUTSTANDING_DELIVERY"})

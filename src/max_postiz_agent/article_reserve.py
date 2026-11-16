@@ -235,7 +235,10 @@ class ArticleReserveStore:
             require(not session.scalar(select(BridgePost.variant_id).where(
                 BridgePost.mutation_owner.is_not(None) | (BridgePost.mutation_until != 0)
                 | BridgePost.mutation_until.is_(None)).limit(1)))
-            unknown = list(session.scalars(select(Dispatch).where(Dispatch.state == "unknown").limit(2)))
+            from .telegram_unknown import blocking
+
+            unknown = blocking(session, list(session.scalars(
+                select(Dispatch).where(Dispatch.state == "unknown"))))
             if not unknown:
                 return None
             require(len(unknown) == 1)
