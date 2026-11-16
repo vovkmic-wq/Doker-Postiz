@@ -96,6 +96,12 @@ def _id(variant_id, stage):
 
 def mutation_blocked(session, variant_id):
     from .unknown_delivery import retirement_audit
+    from .telegram_unknown import ACTION, draft_blocked
+
+    if session.scalar(select(Audit.id).where(Audit.action == ACTION).limit(1)) is not None:
+        variant = session.get(Variant, variant_id)
+        if variant is not None and draft_blocked(session, variant.draft_id):
+            return True
 
     return (session.get(Audit, _id(variant_id, "claim")) is not None
             or retirement_audit(session, variant_id) is not None
@@ -108,11 +114,12 @@ def assert_mutable(session, variant_id):
 
 def draft_mutation_blocked(session, draft_id):
     from .unknown_delivery import AUTOMATIC_ACTION, OWNER_ACTION
+    from .telegram_unknown import ACTION
 
     # Legacy installations may have only the base Service tables. No recovery
     # claim means there is no new fence to resolve through optional Hub tables.
     if session.scalar(select(Audit.id).where(
-            Audit.action.in_({CLAIM, AUTOMATIC_ACTION, OWNER_ACTION, EXPIRED_DRAFT_ACTION})).limit(1)) is None:
+            Audit.action.in_({CLAIM, AUTOMATIC_ACTION, OWNER_ACTION, EXPIRED_DRAFT_ACTION, ACTION})).limit(1)) is None:
         return False
     return any(
         mutation_blocked(session, variant_id)

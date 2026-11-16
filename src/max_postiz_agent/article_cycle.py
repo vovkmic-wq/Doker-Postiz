@@ -367,6 +367,14 @@ class HourlyArticleCycle:
             if any(d.id not in known for d in deliveries):
                 raise AgentError("ARTICLE_PUBLISH_TIME_UNKNOWN", 409)
         times = [a.created_at for a in attempts]
+        from .telegram_unknown import disposition
+
+        with self.core.db.session() as session:
+            for dispatch in session.scalars(select(Dispatch).join(Variant).where(
+                    Variant.target_id == policy["target_id"], Dispatch.state == "unknown")):
+                quarantine = disposition(session, dispatch)
+                if quarantine is not None:
+                    times.append(quarantine["quarantined_at"])
         earliest = max(times) + policy["min_gap_seconds"] + 1 if times else 0
         if check_gap and stamp < earliest:
             raise AgentError("ARTICLE_HOURLY_GAP", 409)

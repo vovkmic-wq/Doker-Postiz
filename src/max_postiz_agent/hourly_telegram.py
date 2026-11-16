@@ -49,8 +49,10 @@ def preflight(core, session, primary, max_target, due_at, policy):
         raise AgentError("ARTICLE_TELEGRAM_TARGET_INVALID", 409)
     from .hub import ACTIVE
 
-    if session.scalar(select(Dispatch.id).join(Variant).where(
-            Variant.target_id == target.id, Dispatch.state.in_(ACTIVE)).limit(1)):
+    from .telegram_unknown import blocking
+
+    if blocking(session, list(session.scalars(select(Dispatch).join(Variant).where(
+            Variant.target_id == target.id, Dispatch.state.in_(ACTIVE))))):
         raise AgentError("ARTICLE_OUTSTANDING_DELIVERY", 409)
     if session.scalar(select(Variant.id).where(
             Variant.target_id == target.id, Variant.draft_id == primary.draft_id)):
