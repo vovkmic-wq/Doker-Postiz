@@ -360,7 +360,7 @@ class ArticleReserveStore:
                 and row.control_revision == claim["control_revision"] == control.revision
                 and row.record_id == record_id and row.active_key == "models"
                 and row.state in {"preparing", "blocked_unknown"}
-                and row.error in {None, "ARTICLE_QUALITY_REJECTED", "ARTICLE_RECONCILIATION_REQUIRED"}
+                and row.error in {None, "ARTICLE_QUALITY_REJECTED", "ARTICLE_RECONCILIATION_REQUIRED", UNSAFE}
                 and record.get("reserve_claim") == claim and record.get("reserve_contract") == RESERVE_CONTRACT
                 and not record.get("protocol_guard") and not record.get("cancelled_at"))
             binding = {key: record.get(key) for key in ("id", "reserve_contract", "reserve_claim", "input_hash",
@@ -382,7 +382,14 @@ class ArticleReserveStore:
                     and d.snapshot["metadata"].get("record_id") == record_id for d in session.scalars(select(Dispatch)))
                 and not session.scalar(select(PublicationSlot).where(PublicationSlot.record_id == record_id)))
             # Чужая действующая внешняя мутация не закрывается этой операцией.
-            require(not session.scalar(select(Dispatch).where(Dispatch.state.in_(["sending", "unknown"])))
+            from .telegram_unknown import blocking
+
+            try:
+                outstanding = blocking(session, list(session.scalars(select(Dispatch).where(
+                    Dispatch.state.in_(["sending", "unknown"])))))
+            except AgentError as exc:
+                raise AgentError(UNSAFE, 409) from exc
+            require(not outstanding
                 and not session.scalar(select(Dispatch).where(Dispatch.owner.is_not(None)))
                 and not session.scalar(select(Dispatch).where(or_(Dispatch.lease_until != 0, Dispatch.lease_until.is_(None))))
                 and not session.scalar(select(BridgePost).where(BridgePost.mutation_owner.is_not(None)))
