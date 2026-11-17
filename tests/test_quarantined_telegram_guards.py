@@ -32,6 +32,7 @@ def test_max_recovery_inventory_ignores_only_valid_old_telegram_quarantine(
     request, backend, damage, monkeypatch,
 ):
     value = request.getfixturevalue(backend)
+    monkeypatch.setattr("max_postiz_agent.unknown_delivery.now", lambda: value.stamp[0])
     adapter, calls, ident = returned_unknown_pair(value, monkeypatch)
     try:
         quarantine(value.core, ident)
