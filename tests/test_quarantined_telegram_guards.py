@@ -78,6 +78,37 @@ def test_max_recovery_inventory_ignores_only_valid_old_telegram_quarantine(
             current = session.get(Dispatch, record["dispatch_id"])
             assert old.state == current.state == "unknown"
             assert old.attempts == current.attempts == 1
+        if damage is None:
+            from max_postiz_agent.browser_publisher import _save_finished_preclick, PUBLISHER_INVOCATION_FIELD
+            from max_postiz_agent.browser_worker import _snapshot_request, _request_record, save
+            from max_postiz_agent.config import fingerprint
+
+            config = value.core.settings
+            with value.core.db.session() as session:
+                snapshot = session.get(Dispatch, record["dispatch_id"]).snapshot
+            payload, presentation = _snapshot_request(config, record["dispatch_id"], snapshot, snapshot["destination"])
+            authorized = {**payload, **presentation, "dispatch_snapshot_hash": fingerprint(snapshot)}
+            invocation, stamp = "2" * 32, value.stamp[0]
+            path = config.root / "data/browser-publications" / (record["dispatch_id"] + ".json")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            save(path, {**_request_record(config, authorized), "contract": "browser-send-journal-v1",
+                        "state": "preparing", "phase": "session", "send_started": False,
+                        "started_at": stamp - 0.5, PUBLISHER_INVOCATION_FIELD: invocation}, exclusive=True)
+            _save_finished_preclick(config, payload, invocation, stamp - 0.75, stamp - 0.25, "timed_out_reaped")
+            journal_before = path.read_bytes()
+            value.posts[record["postiz_id"]]["state"] = "ERROR"
+            monkeypatch.setattr(value.core.postiz, "get_post_fresh", value.core.postiz.get_post)
+            assert value.controller.run_once()["slot_state"] == "missed"
+            assert path.read_bytes() == journal_before
+            assert value.store.status()["active"] == []
+            with value.core.db.session() as session:
+                old = session.get(Dispatch, ident)
+                current = session.get(Dispatch, record["dispatch_id"])
+                assert old.state == "unknown" and old.attempts == 1 and disposition(session, old)
+                assert current.state == "cancelled" and current.attempts == 1 and not current.verified
+                assert session.query(DispatchAttempt).filter_by(dispatch_id=current.id).one().result == "unknown"
+            archived = value.cycle._load()["records"][1]
+            assert archived["permanent_no_retry"] and archived["original_external_result"] == "UNKNOWN"
     finally:
         adapter.close()
 
