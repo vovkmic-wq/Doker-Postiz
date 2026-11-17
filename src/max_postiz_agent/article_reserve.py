@@ -243,8 +243,8 @@ class ArticleReserveStore:
                 return None
             require(len(unknown) == 1)
             dispatch = unknown[0]
-            require(not session.scalar(select(Dispatch.id).where(
-                Dispatch.id != dispatch.id, Dispatch.state.in_(ACTIVE)).limit(1)))
+            require(not blocking(session, list(session.scalars(select(Dispatch).where(
+                Dispatch.id != dispatch.id, Dispatch.state.in_(ACTIVE))))))
             require(not session.scalar(select(RemoteDraft.variant_id).where(
                 RemoteDraft.state.in_({"creating", "unknown"})).limit(1)))
             target = session.get(Target, target_id)
