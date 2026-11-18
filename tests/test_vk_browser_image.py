@@ -7,11 +7,13 @@ import re
 import threading
 import time
 from copy import deepcopy
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, quote, urlsplit
 
 import pytest
 from PIL import Image
+
+from browser_fixture_server import browser_fixture_server
 
 from max_postiz_agent import vk_browser_worker as worker
 from max_postiz_agent.config import AgentError
@@ -278,7 +280,7 @@ def native_site(image_case):
                 'document.getElementById("preview").innerHTML=`<div class="attachment" data-testid="posting_preview_attachment_item" style="${c.style}"><img style="position:absolute;width:640px;height:480px" src="${c.origin}/media.png">${img()}</div>`;};'
                 'document.querySelector("[role=switch]").onchange=ev=>ev.target.setAttribute("aria-checked",String(ev.target.checked));'
                 'document.querySelector("[data-testid=posting_submit_button]").onclick=async()=>{await fetch("/publish",{method:"POST",body:JSON.stringify({text:window.caption,story:document.querySelector("[role=switch]").checked})});location.href="/id123456";};</script>')
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = browser_fixture_server(Handler)
     origin = "http://127.0.0.1:" + str(server.server_port)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

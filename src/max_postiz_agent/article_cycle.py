@@ -352,7 +352,9 @@ class HourlyArticleCycle:
                                                        Dispatch.state.in_(ACTIVE))
             if own_variant:
                 query = query.where(Dispatch.variant_id != own_variant)
-            if session.scalar(query) or session.scalar(select(BridgePost).where(
+            from .telegram_unknown import blocking
+
+            if blocking(session, list(session.scalars(query))) or session.scalar(select(BridgePost).where(
                     BridgePost.target_id == target_id, BridgePost.mutation_owner.is_not(None))):
                 raise AgentError("ARTICLE_OUTSTANDING_DELIVERY", 409)
 
@@ -368,14 +370,19 @@ class HourlyArticleCycle:
                 raise AgentError("ARTICLE_PUBLISH_TIME_UNKNOWN", 409)
         times = [a.created_at for a in attempts]
         from .telegram_unknown import disposition
+        from .oom_quarantine import ACTION as DRAINED_ACTION
 
+        interval_times = list(times)
         with self.core.db.session() as session:
             for dispatch in session.scalars(select(Dispatch).join(Variant).where(
-                    Variant.target_id == policy["target_id"], Dispatch.state == "unknown")):
+                    Variant.target_id == policy["target_id"], (Dispatch.state == "unknown")
+                    | Dispatch.id.in_(select(Audit.entity).where(Audit.action == DRAINED_ACTION)))):
                 quarantine = disposition(session, dispatch)
                 if quarantine is not None:
-                    times.append(quarantine["quarantined_at"])
-        earliest = max(times) + policy["min_gap_seconds"] + 1 if times else 0
+                    interval_times.append(quarantine["quarantined_at"])
+                    if dispatch.state != "published":
+                        times.append(quarantine["quarantined_at"])
+        earliest = max(interval_times) + policy["min_gap_seconds"] + 1 if interval_times else 0
         if check_gap and stamp < earliest:
             raise AgentError("ARTICLE_HOURLY_GAP", 409)
         zone = ZoneInfo("Europe/Moscow")
@@ -1890,9 +1897,12 @@ class HourlyArticleCycle:
             if ident is None:
                 by_variant = {item.get("variant_id"): item for item in ledger["records"] if item.get("variant_id")}
                 with self.core.db.session() as session:
-                    active = session.scalar(select(Dispatch).where(Dispatch.variant_id.in_(by_variant),
+                    from .telegram_unknown import blocking
+
+                    outstanding = blocking(session, list(session.scalars(select(Dispatch).where(Dispatch.variant_id.in_(by_variant),
                         Dispatch.state.in_(ACTIVE)).order_by(
-                            Dispatch.state.in_({"sending", "unknown"}).desc(), Dispatch.due_at.asc()))
+                            Dispatch.state.in_({"sending", "unknown"}).desc(), Dispatch.due_at.asc()))))
+                    active = outstanding[0] if outstanding else None
                     if active:
                         record = by_variant[active.variant_id]
                     else:
@@ -1902,6 +1912,14 @@ class HourlyArticleCycle:
                             .order_by((Dispatch.state == "published").desc(), Dispatch.due_at.asc()))
                         if completed:
                             record = by_variant[completed.variant_id]
+            if record.get("pair_quarantine"):
+                from .oom_quarantine import disposition
+
+                with self.core.db.session() as session:
+                    delivery = session.get(Dispatch, record.get("dispatch_id"))
+                    if delivery is None or disposition(session, delivery) is None:
+                        raise AgentError("ARTICLE_RECONCILIATION_REQUIRED", 409)
+                return self._view(record)
             if record["state"] == "cancelled" and record.get("expired_draft_retirement"):
                 return self._view(record)
             if record.get("variant_id"):

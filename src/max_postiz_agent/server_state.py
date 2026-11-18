@@ -115,8 +115,11 @@ def require_running(core, session=None, *, lock=False):
         fence()
     row = (session.scalar(select(EditorialControl).where(EditorialControl.id == CONTROL_ID).with_for_update())
            if lock else session.get(EditorialControl, CONTROL_ID))
-    if row is not None and row.paused:
-        raise AgentError("EDITORIAL_PAUSED", 409)
+    if row is not None:
+        recovery = row.runtime.get("oom_recovery")
+        if (row.paused or ("oom_recovery" in row.runtime
+                           and (not isinstance(recovery, dict) or recovery.get("phase") != "completed"))):
+            raise AgentError("EDITORIAL_PAUSED", 409)
     return row
 
 

@@ -37,6 +37,11 @@ from max_postiz_agent.postiz_http_journal import PostizHttpJournal
 pytest_plugins = ["test_illustrated_article_flow"]
 
 
+def absent_oom_audit(model, _key):
+    assert model is Audit, "Unexpected model requested by the journal validator"
+    return None
+
+
 def snapshot(core):
     with core.db.session() as session:
         return {
@@ -701,7 +706,7 @@ def historical_journal(case, legacy):
 @pytest.mark.parametrize("legacy", [True, False])
 def test_native_legacy_and_rich_journals_bind_exact_historical_snapshot(retirement_case, legacy):
     request, value, dispatch = historical_journal(retirement_case, legacy)
-    session = SimpleNamespace(scalar=lambda _query: "published-attempt")
+    session = SimpleNamespace(scalar=lambda _query: "published-attempt", get=absent_oom_audit)
     recovery._validate_journal(retirement_case.core, session, request, value, dispatch)
     for field, changed in [
         ("request_id", str(uuid4())),
@@ -716,7 +721,7 @@ def test_native_legacy_and_rich_journals_bind_exact_historical_snapshot(retireme
 
 def test_unknown_or_mismatched_journal_schema_is_never_ignored(retirement_case):
     request, value, dispatch = historical_journal(retirement_case, True)
-    session = SimpleNamespace(scalar=lambda _query: "published-attempt")
+    session = SimpleNamespace(scalar=lambda _query: "published-attempt", get=absent_oom_audit)
     for changed in [
         {"request_id": request, "hidden_send": True},
         {**value, "unknown_schema": {}},
@@ -780,10 +785,18 @@ def test_archived_unknown_browser_journal_requires_original_owner_disposition(re
         record["owner_abandonment"]["verified_delivery"] = True
     if corrupted == "journal":
         journal["snapshot_hash"] = "0" * 64
+    def get(model, _key):
+        if model is Audit:
+            return None  # This fixture has the historical owner audit, not an OOM disposition.
+        if model is PublicationSlot:
+            return slot
+        assert model is EditorialLedger, "Unexpected model requested by the journal validator"
+        return SimpleNamespace(payload={"records": [record]})
+
     session = SimpleNamespace(
         scalars=lambda query: ([attempt] if query.column_descriptions[0]["entity"] is DispatchAttempt
                                else [] if corrupted == "missing_audit" else [audit]),
-        get=lambda model, _key: slot if model is PublicationSlot else SimpleNamespace(payload={"records": [record]}),
+        get=get,
     )
     if corrupted:
         with pytest.raises(AgentError):
