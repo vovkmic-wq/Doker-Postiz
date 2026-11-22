@@ -243,8 +243,8 @@ class ArticleReserveStore:
                 return None
             require(len(unknown) == 1)
             dispatch = unknown[0]
-            require(not session.scalar(select(Dispatch.id).where(
-                Dispatch.id != dispatch.id, Dispatch.state.in_(ACTIVE)).limit(1)))
+            require(not blocking(session, list(session.scalars(select(Dispatch).where(
+                Dispatch.id != dispatch.id, Dispatch.state.in_(ACTIVE))))))
             require(not session.scalar(select(RemoteDraft.variant_id).where(
                 RemoteDraft.state.in_({"creating", "unknown"})).limit(1)))
             target = session.get(Target, target_id)
@@ -767,8 +767,10 @@ class ArticleReserveStore:
                     raise AgentError("ARTICLE_RESERVE_RECORD_MISMATCH", 409)
                 self._preparation(session, record.get("reserve_claim"), record["id"], active=False)
                 active = session.scalar(select(PublicationSlot).where(PublicationSlot.active_target == target.id))
-                external = session.scalar(select(Dispatch).join(Variant).where(
-                    Variant.target_id == target.id, Dispatch.state.in_(ACTIVE)))
+                from .telegram_unknown import blocking
+
+                external = blocking(session, list(session.scalars(select(Dispatch).join(Variant).where(
+                    Variant.target_id == target.id, Dispatch.state.in_(ACTIVE)))))
                 owned = session.scalar(select(Dispatch).join(Variant).where(
                     Variant.target_id == target.id,
                     Dispatch.owner.is_not(None) | (Dispatch.lease_until != 0)))
@@ -790,6 +792,15 @@ class ArticleReserveStore:
                 if any(dispatch.id not in known for dispatch in published):
                     raise AgentError("ARTICLE_PUBLISH_TIME_UNKNOWN", 409)
                 times.extend(attempt.created_at for attempt in attempts)
+                from .telegram_unknown import disposition
+                from .oom_quarantine import ACTION as DRAINED_ACTION
+
+                for uncertain in session.scalars(select(Dispatch).join(Variant).where(
+                        Variant.target_id == target.id, (Dispatch.state == "unknown")
+                        | Dispatch.id.in_(select(Audit.entity).where(Audit.action == DRAINED_ACTION)))):
+                    quarantine = disposition(session, uncertain)
+                    if quarantine is not None:
+                        times.append(quarantine["quarantined_at"])
                 if times and due_at < max(times) + interval + 1:
                     raise AgentError("ARTICLE_HOURLY_GAP", 409)
                 if (session.scalar(select(TargetApproval).where(TargetApproval.variant_id == record.get("variant_id")))
@@ -898,9 +909,12 @@ class ArticleReserveStore:
                     and snapshot["metadata"].get("postiz_state") == "DRAFT"
                     and snapshot["metadata"].get("postiz_post_id") == bridge.post_id
                     and fingerprint(snapshot) == record["prepared_hash"])
-            require(not session.scalar(select(Dispatch.id).where(
+            from .telegram_unknown import blocking
+
+            require(not blocking(session, list(session.scalars(select(Dispatch).where(
                 (Dispatch.variant_id == variant.id) | Dispatch.state.in_(ACTIVE)
-                | Dispatch.owner.is_not(None) | (Dispatch.lease_until != 0) | Dispatch.lease_until.is_(None)).limit(1))
+                | Dispatch.owner.is_not(None) | (Dispatch.lease_until != 0) | Dispatch.lease_until.is_(None)))))
+                and not session.scalar(select(Dispatch.id).where(Dispatch.variant_id == variant.id).limit(1))
                 and not session.scalar(select(TargetApproval.id).where(TargetApproval.variant_id == variant.id).limit(1))
                 and not session.scalar(select(RemoteDraft.variant_id).where(
                     RemoteDraft.state.in_({"creating", "uploading", "scheduling", "unknown"})).limit(1))
@@ -974,8 +988,10 @@ class ArticleReserveStore:
         )
         if unsafe:
             raise AgentError("ARTICLE_RESERVE_PENDING_RESUME_NOT_SAFE", 409)
-        if session.scalar(select(Dispatch).join(Variant).where(Variant.target_id == row.target_id,
-                Dispatch.id != dispatch_id, Dispatch.state.in_(ACTIVE))):
+        from .telegram_unknown import blocking
+
+        if blocking(session, list(session.scalars(select(Dispatch).join(Variant).where(Variant.target_id == row.target_id,
+                Dispatch.id != dispatch_id, Dispatch.state.in_(ACTIVE))))):
             raise AgentError("ARTICLE_RESERVE_PENDING_RESUME_NOT_SAFE", 409)
         previous = row.control_revision
         row.control_revision, row.dispatch_id, row.state = control.revision, dispatch_id, "pending"
@@ -1112,11 +1128,13 @@ class ArticleReserveStore:
             previous_remote["state"] = "QUEUE"
             if MaxBridge.normalize(previous_remote)[3] != metadata.get("postiz_hash"):
                 raise AgentError(code, 409)
+            from .telegram_unknown import blocking
+
             if (session.scalar(select(DispatchAttempt).where(DispatchAttempt.dispatch_id == dispatch.id))
-                    or session.scalar(select(Dispatch).join(Variant).where(
+                    or blocking(session, list(session.scalars(select(Dispatch).join(Variant).where(
                         Variant.target_id == target.id, Dispatch.id != dispatch.id,
                         Dispatch.state.in_(ACTIVE) | Dispatch.owner.is_not(None)
-                        | (Dispatch.lease_until != 0) | Dispatch.lease_until.is_(None)))
+                        | (Dispatch.lease_until != 0) | Dispatch.lease_until.is_(None)))))
                     or session.scalar(select(Dispatch).where(Dispatch.variant_id == variant.id,
                         Dispatch.id != dispatch.id))
                     or session.scalar(select(TargetApproval).where(TargetApproval.variant_id == variant.id,
@@ -1272,10 +1290,12 @@ class ArticleReserveStore:
             require(len(attempts) == 1 and attempts[0].result == "failed"
                 and attempts[0].error == "BROWSER_PRECLICK_FAILED"
                 and _stamp(attempts[0].created_at) and row.due_at <= attempts[0].created_at <= now())
-            require(not session.scalar(select(Dispatch).join(Variant).where(
+            from .telegram_unknown import blocking
+
+            require(not blocking(session, list(session.scalars(select(Dispatch).join(Variant).where(
                     Variant.target_id == target.id, Dispatch.id != dispatch.id,
                     Dispatch.state.in_(ACTIVE) | Dispatch.owner.is_not(None)
-                    | (Dispatch.lease_until != 0) | Dispatch.lease_until.is_(None)))
+                    | (Dispatch.lease_until != 0) | Dispatch.lease_until.is_(None)))))
                 and not session.scalar(select(Dispatch).where(Dispatch.variant_id == variant.id, Dispatch.id != dispatch.id))
                 and not session.scalar(select(TargetApproval).where(
                     TargetApproval.variant_id == variant.id, TargetApproval.id != approval.id))

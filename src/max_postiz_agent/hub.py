@@ -530,8 +530,10 @@ class HubService(Service):
                         raise AgentError("ARTICLE_MACHINE_EXCEPTION_NOT_ALLOWED", 409)
                 if due_at < now():
                     raise AgentError("ARTICLE_AUTOMATIC_DATE_INVALID" if automatic else "HUMAN_RESCHEDULE_REQUIRED", 409)
-                if s.scalar(select(Dispatch).join(Variant).where(Variant.target_id == t.id,
-                                                               Dispatch.state.in_(ACTIVE))):
+                from .telegram_unknown import blocking
+
+                if blocking(s, list(s.scalars(select(Dispatch).join(Variant).where(
+                        Variant.target_id == t.id, Dispatch.state.in_(ACTIVE))))):
                     raise AgentError("ARTICLE_OUTSTANDING_DELIVERY", 409)
                 from .hub_models import BridgePost
                 if s.scalar(select(BridgePost).where(BridgePost.target_id == t.id,
@@ -612,8 +614,10 @@ class HubService(Service):
                     self._check_machine_exception_approval(s, v, t, d, a, exception_evidence)
             if now() - d.due_at > 3600:
                 raise AgentError("ARTICLE_AUTOMATIC_SLOT_EXPIRED" if automatic else "HUMAN_RESCHEDULE_REQUIRED", 409)
-            if s.scalar(select(Dispatch).join(Variant).where(
-                    Variant.target_id == t.id, Dispatch.id != d.id, Dispatch.state.in_(ACTIVE))):
+            from .telegram_unknown import blocking
+
+            if blocking(s, list(s.scalars(select(Dispatch).join(Variant).where(
+                    Variant.target_id == t.id, Dispatch.id != d.id, Dispatch.state.in_(ACTIVE))))):
                 raise AgentError("ARTICLE_OUTSTANDING_DELIVERY", 409)
             from .hub_models import BridgePost
             if s.scalar(select(BridgePost).where(BridgePost.target_id == t.id,
@@ -1032,6 +1036,10 @@ class HubService(Service):
             d = s.get(Dispatch, ident)
             if not d or d.state not in {"unknown", "scheduled"}:
                 raise AgentError("DISPATCH_NOT_RECONCILABLE", 409)
+            from .preapproval_retirement import assert_mutable
+            # Browser reconciliation can rewrite its journal before the DB
+            # transaction. Retired history must be fenced before that call.
+            assert_mutable(s, d.variant_id)
             t = self._target(s, d.snapshot["target_id"])
         if t.route == "max_browser":
             result = self.publisher.reconcile(t.destination, d.id)

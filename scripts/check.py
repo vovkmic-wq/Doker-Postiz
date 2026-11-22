@@ -53,7 +53,8 @@ sys.addaudithook(audit)
 # The editable development distribution is deliberately excluded: this process
 # checks the fresh wheel alone, and does not import application dependencies.
 development_sites = {Path(sysconfig.get_path(name)).resolve() for name in ('purelib', 'platlib')}
-sys.path[:] = [p for p in sys.path if Path(p).resolve() not in development_sites]
+sys.path[:] = [p for p in sys.path if Path(p).resolve() not in development_sites
+              and not any(Path(p).resolve().is_relative_to(root) for root in forbidden_roots)]
 sys.path.insert(0, str(site))
 verify = runpy.run_path(str(verifier))['verify_installed_wheel']
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()

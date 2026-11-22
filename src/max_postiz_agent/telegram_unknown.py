@@ -62,7 +62,9 @@ def disposition(session, dispatch):
     """A missing/changed proof fails closed; unknown itself remains unchanged."""
     audit = session.get(Audit, audit_id(dispatch.id))
     if audit is None:
-        return None
+        from .oom_quarantine import disposition as drained_disposition
+
+        return drained_disposition(session, dispatch)
     details = audit.details
     attempt, proof = _proof(session, dispatch)
     approval = session.get(TargetApproval, dispatch.approval_id)
@@ -90,8 +92,11 @@ def blocking(session, dispatches):
 
 
 def draft_blocked(session, draft_id):
+    from .oom_quarantine import ACTION as DRAINED_ACTION
+
     return session.scalar(select(Audit.id).where(
-        Audit.action == ACTION, Audit.details["draft_id"].as_string() == draft_id)) is not None
+        Audit.action.in_({ACTION, DRAINED_ACTION}),
+        Audit.details["draft_id"].as_string() == draft_id)) is not None
 
 
 def quarantine(core, dispatch_id):

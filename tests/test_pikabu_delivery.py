@@ -6,12 +6,14 @@ import io
 import json
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from itertools import count
 from types import SimpleNamespace
 
 import pytest
 from PIL import Image
+
+from browser_fixture_server import browser_fixture_server
 
 from max_postiz_agent import pikabu_browser_worker
 from max_postiz_agent.config import AgentError, fingerprint
@@ -254,7 +256,7 @@ function wrap(p){
             state["posts"] += 1
             self.send(json.dumps({"url": origin + "/story/test_123",
                                   "hang": state["hang_after_click"]}).encode(), "application/json")
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = browser_fixture_server(Handler)
     origin = "http://127.0.0.1:" + str(server.server_port)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
