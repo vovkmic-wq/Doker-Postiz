@@ -1,0 +1,33 @@
+services:
+  madlad:
+    image: max-postiz-madlad-e2:0.15.28
+    build:
+      context: .
+      dockerfile: Dockerfile.madlad
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified local editorial image}
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    network_mode: none
+    tmpfs: [/tmp]
+    volumes:
+      - type: bind
+        source: ${MADLAD_ASSET_DIR:?Set the pinned model artifact directory}
+        target: /artifacts
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MADLAD_CONFIG:?Set the MADLAD config file}
+        target: /config/madlad.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MADLAD_STATE_DIR:?Set the private persistent state directory}
+        target: /data/runtime
+        bind:
+          create_host_path: false
