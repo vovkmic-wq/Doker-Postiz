@@ -1,0 +1,38 @@
+services:
+  fixture-db:
+    image: postgres:16.15-bookworm
+    environment:
+      POSTGRES_DB: editorial_mobile_fixture
+      POSTGRES_USER: mobile_test
+      # Disposable synthetic database on an unpublished internal network.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    tmpfs:
+      - /var/lib/postgresql/data
+    networks: [fixture]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, mobile_test, -d, editorial_mobile_fixture]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  editorial-integration:
+    image: max-postiz-editorial-e1:0.15.28
+    entrypoint: [/opt/venv/bin/python, /inputs/integration.py]
+    depends_on:
+      fixture-db:
+        condition: service_healthy
+    networks: [fixture]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:./inputs/chromium-seccomp.json
+    shm_size: 256m
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=256m
+    volumes:
+      - ./inputs:/inputs:ro
+
+networks:
+  fixture:
+    internal: true
