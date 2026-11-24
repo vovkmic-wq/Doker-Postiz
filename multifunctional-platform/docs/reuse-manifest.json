@@ -1,0 +1,370 @@
+{
+  "source_head": "aed194d8e7521eb51bc77b5263b1fe294aa511c6",
+  "patch_sha256": "84ddf5a945ea54dc2ceb912b68668f1b9013d9d3f855f54dd50eb15bff94be9f",
+  "record_sha256": "6296e3fe713fb53cfab842d427eb7657ac3bbd7582a8353d2bdc868e832800ca",
+  "schema_version": 1,
+  "components": [
+    {
+      "role": "state",
+      "action": "reuse",
+      "target": "editorial-db",
+      "reason": "Existing ledger, claims and CAS",
+      "source": {
+        "src/max_postiz_agent/db.py": "aa8eca30ba9cf7e32f695a311831157c50402edb56974ff025698afecb9266f8",
+        "src/max_postiz_agent/hub.py": "18f75f22b27a0512ac018308062cbbb41df0fca449f3ebe10c37c53423e4fe30",
+        "src/max_postiz_agent/hub_models.py": "65771e2fb24d2f82f15990374b3a7b43c81b35b74043d3dd002173f627ecabc9",
+        "src/max_postiz_agent/server_state.py": "3ca2b2b94fd94f1debdc496b804457a963ad62339c9078a8d8a88e493320c364",
+        "src/max_postiz_agent/server_models.py": "4762d78ecf6f5ac8a14676eddf46e5416830077481ea66f2f2e2360321847176"
+      },
+      "tests": [
+        "tests/test_bridge_mutation_cas.py",
+        "tests/test_ledger_targeted_reads.py"
+      ],
+      "license": "project license not verified",
+      "result": "source verified against production package; integration pending"
+    },
+    {
+      "role": "planning",
+      "action": "adapt",
+      "target": "scheduler",
+      "reason": "Separate launch and ownership from HTTP",
+      "source": {
+        "src/max_postiz_agent/article_reserve.py": "62e19af74a4bc8b761d9c78bc3301bf3ca206b746df16a871150444731f59cce",
+        "src/max_postiz_agent/hourly_reserve.py": "4f9963ffcb76e82c25539fa1b12da768148b72060bfe304f701c03ce627fea69",
+        "src/max_postiz_agent/hourly_telegram.py": "facd43021d612aaf929debae5d67c2d6894692a7e65d7f819706e979807a86c5",
+        "src/max_postiz_agent/server_cli.py": "97e929242959d3bce3aefc5b7b2cc8be54f50fb1d50249a6ba55703cfc92b973"
+      },
+      "tests": [
+        "tests/test_article_reserve_store.py",
+        "tests/test_hourly_reserve_controller.py",
+        "tests/test_dispatch_only_worker.py"
+      ],
+      "license": "project license not verified",
+      "result": "source verified against production package; integration pending"
+    },
+    {
+      "role": "science",
+      "action": "wrap",
+      "target": "prepare-worker",
+      "reason": "Keep scientific rules behind a profile",
+      "source": {
+        "src/max_postiz_agent/article_cycle.py": "0c2f475128c41f6598a70636637635f4d4aaa8553f4079b6458c8deb2b6ced62",
+        "src/max_postiz_agent/server_science.py": "905fce579819fe0f024e58643bcd543ea5d2f1483e57fbfaaf37ead351e584c1",
+        "src/max_postiz_agent/article_sources.py": "4d3d3b02b72b153d3de5be741b1888a8fbebd68217de66b8170e991a3342d338",
+        "src/max_postiz_agent/article_quality.py": "474e1aebc064e1591f3bee543f5cab6cc6a8072b0bb9408e6671f5ef017d06af",
+        "src/max_postiz_agent/article_repair_cycle.py": "08e8ef36ecffa877febd27464463e6a09444f9d0658075423f032c28a7321d38"
+      },
+      "tests": [
+        "tests/test_article_cycle.py",
+        "tests/test_article_quality.py",
+        "tests/test_automatic_article_repair.py"
+      ],
+      "license": "project license not verified",
+      "result": "source verified against production package; integration pending"
+    },
+    {
+      "role": "ingestion",
+      "action": "wrap",
+      "target": "collector-worker",
+      "reason": "Reuse parsers and cursor semantics",
+      "source": {
+        "src/max_postiz_agent/collectors.py": "bc6ed00a8ddd12c5481909fd289344cce4ca11bff39eec61791cb6a18a21553e",
+        "src/max_postiz_agent/json_source.py": "b12ed6c4f7cff163c90127058f41d01ec5e1d88cce0da15fec1be59b2d4d557f",
+        "src/max_postiz_agent/server_sources.py": "85fcb3a44cc4614a9e71b072dc49b8d363dbe820881ee56fb85417aecb1f2dd3"
+      },
+      "tests": [
+        "tests/test_candidate_source_adapters.py",
+        "tests/test_article_sources.py"
+      ],
+      "license": "project license not verified",
+      "result": "source verified against production package; integration pending"
+    },
+    {
+      "role": "models",
+      "action": "adapt",
+      "target": "model-router",
+      "reason": "Move existing clients to service discovery",
+      "source": {
+        "src/max_postiz_agent/adapters.py": "a88fee2cf5460317116dca09252db86dc31bf9d07e933d1190efe1e056baac68",
+        "src/max_postiz_agent/opencode_journal.py": "8eb982964b9912d190dc641cbfe54c36e6e5b2eb13efbed130aaca793344c277",
+        "src/max_postiz_agent/translation.py": "d9dc64056ae09e0ca5eeeb66ec235c72e35524f629f0e27f9077dff97eebaa98",
+        "src/max_postiz_agent/translation_chunks.py": "bbf0ed498e34ae2ede3f6cb20ad21ffdaa61f1cf5341a6deb1b4a06fa8106fbf"
+      },
+      "tests": [
+        "tests/test_article_model_profile.py",
+        "tests/test_madlad_service.py"
+      ],
+      "license": "project license not verified",
+      "result": "source verified against production package; integration pending"
+    },
+    {
+      "role": "delivery",
+      "action": "adapt",
+      "target": "publisher",
+      "reason": "Preserve transport, receipts and browser fencing",
+      "source": {
+        "src/max_postiz_agent/postiz.py": "04f946a3a59fb6d246bbeb6f07d4e3700941b61b706e8950eb5fd6d574680d32",
+        "src/max_postiz_agent/max_bridge.py": "d8e6a1d363f6b4ca069a2dae534b5cc0b6f4741505cc6b6befd46d7f9d80ae0b",
+        "src/max_postiz_agent/browser_publisher.py": "45a7010d89140eb7f54a3baf34a397048d8f05f238426bc3145ec2eec451e688",
+        "src/max_postiz_agent/browser_worker.py": "d5cd61e7fe54985c27568b04cb1f8586fb05183c0a633d6ad5390ecf507f737d",
+        "src/max_postiz_agent/telegram_publisher.py": "3dc1434b84273bfadec591a2cbb8867d32a7c662e0178a68d6fb9b016cb95bfb",
+        "src/max_postiz_agent/telegram_unknown.py": "72b76de6dba0124db3eaee352a02a3b2eaacf2f20002d6970b7dc5528c707772"
+      },
+      "tests": [
+        "tests/test_browser_publishing.py",
+        "tests/test_browser_preclick.py",
+        "tests/test_max_bridge.py"
+      ],
+      "license": "project license not verified",
+      "result": "source verified against production package; integration pending"
+    },
+    {
+      "role": "recovery",
+      "action": "adapt",
+      "target": "recovery-supervisor",
+      "reason": "Replace systemd lifecycle hooks while retaining proofs",
+      "source": {
+        "src/max_postiz_agent/oom_recovery.py": "8b21dc98588fdda47c60f7fd13698aa4e2de2db0b527eebbb18ea08aad604a99",
+        "src/max_postiz_agent/oom_quarantine.py": "d1f7de3763ed30e91f724a593bfbe0a6b737a722489d4fa4d04b73774b82ca50",
+        "src/max_postiz_agent/server_maintenance.py": "3ef66d41169c93ffe95030be87898f3f1ed13c02bd8245ef60a8c62f112b71fb"
+      },
+      "tests": [
+        "tests/test_oom_quarantine.py",
+        "tests/test_automatic_reconcile.py"
+      ],
+      "license": "project license not verified",
+      "result": "source verified against production package; integration pending"
+    },
+    {
+      "role": "media",
+      "action": "wrap",
+      "target": "media-worker",
+      "reason": "Reuse validators and generators behind jobs",
+      "source": {
+        "src/max_postiz_agent/image_pipeline.py": "bab6ced812c3ad77ede6bd3c931e7253eccfa517f36c7d2ab22d2c93818852db",
+        "src/max_postiz_agent/image_schedule.py": "7710c8c57a7cf4c0831093ed4e5273ae54dd0af0a56dce25952f7b136ebdb00b",
+        "src/max_postiz_agent/comfy.py": "05ad9f179909ffa0cb32d642d78db3cd50ac2b2b5fee9038981f3097ee2d0987",
+        "src/max_postiz_agent/video_tools.py": "4e0393dd433dd94a83f1f963b5d025653f06536f2fa6dd162041191a4b7e58a8",
+        "src/max_postiz_agent/media.py": "b305bf56e7bbfc2c4f9ef86dac57182e10e086e3a89477df2619e073015809ee"
+      },
+      "tests": [
+        "tests/test_image_schedule.py",
+        "tests/test_image_pipeline.py"
+      ],
+      "license": "project license not verified",
+      "result": "source verified against production package; integration pending"
+    },
+    {
+      "role": "control",
+      "action": "adapt",
+      "target": "editorial-api",
+      "reason": "Keep APIs, add profile metadata",
+      "source": {
+        "src/max_postiz_agent/server_api.py": "a180102dd95595c1257054b0aca8291e7ae22565d070dc104de195bb54ea49ed"
+      },
+      "tests": [
+        "tests/test_automatic_panel.py",
+        "tests/test_configuration.py"
+      ],
+      "license": "project license not verified",
+      "result": "source verified against production package; integration pending"
+    },
+    {
+      "role": "backup",
+      "action": "reuse",
+      "target": "backup",
+      "reason": "Preserve existing exports and restore checks",
+      "source": {
+        "src/max_postiz_agent/backup.py": "f35510e06c0d6b15d4da4915292a830897965cff52c08dc87e7cb2141b40ef05"
+      },
+      "tests": [
+        "tests/test_api_adapters_backup.py"
+      ],
+      "license": "project license not verified",
+      "result": "source verified against production package; integration pending"
+    },
+    {
+      "role": "postiz",
+      "action": "adapt",
+      "target": "postiz",
+      "reason": "Reuse existing deployment definitions with pinned runtime versions",
+      "source": {
+        "deployment/linux/compose.yaml": "41a43f0e77a200ceb288a5a8a03a895546053b3d0948aff09c1f33df37f0fa5a"
+      },
+      "tests": [
+        "scripts/check.py"
+      ],
+      "license": "review upstream images and dependencies",
+      "result": "source captured; deployed equivalence pending"
+    },
+    {
+      "role": "mobile-gateway",
+      "action": "adapt",
+      "target": "mobile-gateway",
+      "reason": "Reuse existing deployment definitions with pinned runtime versions",
+      "source": {
+        "deployment/mobile/compose.yaml": "485a69f11b60c7d28397c164898e8678411c93d14d68e804217359b972a93e85"
+      },
+      "tests": [
+        "scripts/check.py"
+      ],
+      "license": "review upstream images and dependencies",
+      "result": "source captured; deployed equivalence pending"
+    },
+    {
+      "role": "monitor",
+      "action": "adapt",
+      "target": "monitor",
+      "reason": "Reuse existing deployment definitions with pinned runtime versions",
+      "source": {
+        "deployment/monitor/compose.yaml": "94df8cb44faad41c4f83a239a60032f39f5518f9352102bd6781c8f2bf3921ad"
+      },
+      "tests": [
+        "scripts/check.py"
+      ],
+      "license": "review upstream images and dependencies",
+      "result": "source captured; deployed equivalence pending"
+    },
+    {
+      "role": "madlad",
+      "action": "adapt",
+      "target": "madlad",
+      "reason": "Reuse existing deployment definitions with pinned runtime versions",
+      "source": {
+        "deployment/translation/madlad_service.py": "0991d4cbfe69fa6fe516cc14e0dfc636c7bad52d6b7515385e68caeb03878c61"
+      },
+      "tests": [
+        "scripts/check.py"
+      ],
+      "license": "review upstream images and dependencies",
+      "result": "source captured; deployed equivalence pending"
+    },
+    {
+      "role": "profile-registry",
+      "action": "new",
+      "target": "profile-registry",
+      "reason": "No common profile contract across these domains",
+      "source": {},
+      "tests": [],
+      "license": "project license not verified",
+      "result": "planned"
+    },
+    {
+      "role": "news-events",
+      "action": "new",
+      "target": "news-events",
+      "reason": "Collectors do not implement event clustering and revision TTL",
+      "source": {},
+      "tests": [],
+      "license": "project license not verified",
+      "result": "planned"
+    },
+    {
+      "role": "finance-facts",
+      "action": "new",
+      "target": "finance-facts",
+      "reason": "No verified money, period and provenance gates",
+      "source": {},
+      "tests": [],
+      "license": "project license not verified",
+      "result": "planned"
+    },
+    {
+      "role": "trend-ranking",
+      "action": "new",
+      "target": "trend-ranking",
+      "reason": "Media adapters do not rank evidence by window and region",
+      "source": {},
+      "tests": [],
+      "license": "project license not verified",
+      "result": "planned"
+    },
+    {
+      "role": "recipe-normalization",
+      "action": "new",
+      "target": "recipe-normalization",
+      "reason": "Contract exists; production implementation is unverified",
+      "source": {},
+      "tests": [],
+      "license": "project license not verified",
+      "result": "planned"
+    }
+  ],
+  "contract_files": {
+    "contracts/recipes-v1/CONCEPT.md": "b67de44efcde77c032b579f77d71ae3810984395cb86af8ff7d6c8334088e41d",
+    "contracts/recipes-v1/docs/STAGE0_SOURCE_MANIFEST.md": "86305db8ec426279a8c339e31940380890151fe60b44dc8f422dd73fee18f676",
+    "contracts/recipes-v1/docs/STAGE0_VM_STAND.md": "8ec2cdded3ff3f2382b06adbfe24ab13ba72b72388ec3e847155f631b42dddc9",
+    "contracts/recipes-v1/docs/STAGE1_CONTRACT_FIXATION.md": "f12f4ae908e2b0af429453f4bfb8b81c2ac267fcffb9c837a1e8c541e31817c2",
+    "contracts/recipes-v1/GENERAL_TECHNICAL_SPEC.md": "ab1ce31db714c80b12d46f933199da07e93af3bb6f2dc5bdff6709c74f78d581",
+    "contracts/recipes-v1/IMPLEMENTATION_PLAN.md": "63f6897c6bfdd34fec87a5ed76db7cee24157719c92bb8f50795c339b48b0b54",
+    "contracts/recipes-v1/PROJECT_DESCRIPTION.md": "017ad36d9c7150bdc7196343c4b0d697104cab1bb287e35e2f63058a68d6308a",
+    "contracts/recipes-v1/PROJECT_TRACEABILITY.md": "c5208f0c390c34db57489815c989a9473429c78c80881e90b7bb3c813b591e18",
+    "contracts/recipes-v1/prompts/CONTAINER_IMPLEMENTATION_PROMPT.md": "5d2d6a36f83844eb81398f51a5bc16bf90fea081f6b554ac70cc292f6fa83312",
+    "contracts/recipes-v1/prompts/MASTER_IMPLEMENTATION_PROMPT.md": "f29aa3cad469aa34fc890b90ee7444e08eb4fc10ec7f02d4e04c8f3d4d1c6489",
+    "contracts/recipes-v1/prompts/TRACEABILITY_REVIEW_PROMPT.md": "35816d8213934c759bbf5a9f513c3f87aa6ea31292d90b1ce5523ef7c74fbb88",
+    "contracts/recipes-v1/README.md": "0de4ac048c121397f3a9b0ad7fdd665c3675d62d071a266a6580e10a96bc9da6",
+    "contracts/recipes-v1/specs/CONTAINER_COMMON_REQUIREMENTS.md": "ec18d0700c548926ab1ac60d75b9b4b2321f54bc97e625cd626d7d46c0971929",
+    "contracts/recipes-v1/specs/CONTAINER_REGISTRY.json": "d63ff0a735db8a15a28bd53d5b029dc863a0e8e4709a487a5d7b2bab26dbaa9f",
+    "contracts/recipes-v1/specs/CONTAINER_REGISTRY.md": "f9384ff676a68c27de68e05baeaadf9d5ec4613060c3c25da0039f3b7d4a0ca0",
+    "contracts/recipes-v1/specs/containers/S01-editorial-api.md": "2da5373e7aa2e4369d8aa9c2bd89094337cbfbb659732a861a19d8a8425d8b06",
+    "contracts/recipes-v1/specs/containers/S02-orchestrator.md": "b26e245fc590d28ea7ff7d6b1926dcb12b2e837647d889b2e7ab5a79853123b5",
+    "contracts/recipes-v1/specs/containers/S03-state-store.md": "d6d0516c56b1214d58733936148abfb03179be50b08158c8e69de4d01b1f2e14",
+    "contracts/recipes-v1/specs/containers/S04-job-api.md": "9b28d9a2e1540c3616bf78716007ba164e0d6f97553a1083e1b2c16e50163343",
+    "contracts/recipes-v1/specs/containers/S05-editorial-postgres.md": "7d256fbca5ede5c700c966491613faac0f5821656d38523c9cd3a58e7f955f97",
+    "contracts/recipes-v1/specs/containers/S06-artifact-store.md": "766c10a44ac0272c6f2092efb4dc50f990210fa1db0d1e99fe796088fb6e028e",
+    "contracts/recipes-v1/specs/containers/S07-collector.md": "02cee8ac9315ae5e27fc11f56068474d1ed106ffbc6b3b133cb90ec8cfc68e43",
+    "contracts/recipes-v1/specs/containers/S08-normalizer.md": "c6cd821945b3e0fc479b5bbe61d8f8598449d42c69e6e6062cc75dfe3ac709e0",
+    "contracts/recipes-v1/specs/containers/S09-translator.md": "7bec1293dceb79614108518142c647642e4c83600275dcb0768ebfc75fa0e277",
+    "contracts/recipes-v1/specs/containers/S10-reviewer.md": "40f5787735ce176ef5006bc4fc0126ee73bbd2dd0e397ceeed6f2a8524232304",
+    "contracts/recipes-v1/specs/containers/S11-correction-editor.md": "96d068aeeac3072d8ff2aea6a5cc9af885379eec3459b38c0e03938a7c1af891",
+    "contracts/recipes-v1/specs/containers/S12-model-gateway.md": "101d6e2e6e61445252f5a71c9d80130d83f41c203357a0c3a168aba64c8cb194",
+    "contracts/recipes-v1/specs/containers/S13-opencode.md": "186bc1a87096e5a80e84eae2101e25dcb80649c3b18515fa49e83b2e99afe106",
+    "contracts/recipes-v1/specs/containers/S14-translation-runtime.md": "cb4ce5dedeaf5826d46f9f09a1d88ab870acc6b4f386749e12d0aad17c17fbd9",
+    "contracts/recipes-v1/specs/containers/S15-review-runtime.md": "b3a780a3793e5e0e0d6eeb2511e3d45c4b4e1d0b40b1220b335fe532fee1aa0c",
+    "contracts/recipes-v1/specs/containers/S16-correction-runtime.md": "fdeededfb8e0e5dae3387300dbf5db5ab90252ce87564b5446cb079a2bcd4c95",
+    "contracts/recipes-v1/specs/containers/S17-language-tool.md": "ec571a9f3da79fed4d92afd7f8c90f83266855cd956615ab6040fa64a80c5531",
+    "contracts/recipes-v1/specs/containers/S18-media-worker.md": "5c216b3d804af9d80684b1a3082b5dcde1a7a9114d20de9da74bd27ff8a6fe32",
+    "contracts/recipes-v1/specs/containers/S19-reserve-worker.md": "5f6b77789f01f3d3dee7ef02794fa58262d050c65c58c46ed6cbea8f80892b8b",
+    "contracts/recipes-v1/specs/containers/S20-planner.md": "3192e044db35e98c726866ff50b9838aac4bae8a1b44c3a98756cfb834550142",
+    "contracts/recipes-v1/specs/containers/S21-publisher.md": "b2c8f7e9f5fbc719d2439acd62f43b8783c326fd768d2f50d3249db0dfaab0a0",
+    "contracts/recipes-v1/specs/containers/S22-max-bridge.md": "8b4bc73888141f239831dea08d689904496675608e4a8a4da937e4c1e0b98c30",
+    "contracts/recipes-v1/specs/containers/S23-max-browser.md": "38d92ac4e6d135efdf6118f8913086340b025ddaad44e49594bd14ef4a1ac972",
+    "contracts/recipes-v1/specs/containers/S24-telegram-adapter.md": "c0966426a46d97265fae6297ab735ebdef111b52a32dd92ab8ece29ce4a936cc",
+    "contracts/recipes-v1/specs/containers/S25-max-verifier.md": "1d5b153592afae03071384cf2f5b4f3a8afa8b8953eb98bfb4911eb4a3a3cac9",
+    "contracts/recipes-v1/specs/containers/S26-telegram-verifier.md": "b4f2ef5b4d7b5ff76f1d77f8670d8000ccbb8f9c5111265bf1940993e07e6847",
+    "contracts/recipes-v1/specs/containers/S27-feedback.md": "565f6db4f85057017439fbe28fd11b9e7255e6637cdf925b0c23ae15c1c6c002",
+    "contracts/recipes-v1/specs/containers/S28-campaigns.md": "c0cad594292cb9c81c8022684c31907d6647ff1bcfa736ed824fe5fce219c502",
+    "contracts/recipes-v1/specs/containers/S29-postiz.md": "ac59566f3bb4577967fed3724f6be6e4397821bd462d224eadaab0972c9f21b2",
+    "contracts/recipes-v1/specs/containers/S30-postiz-postgres.md": "3b72bfc5d07f9637dd5620c19a32c440dc9bb4a6812ddca75f531e7a061fbe4a",
+    "contracts/recipes-v1/specs/containers/S31-postiz-redis.md": "fdbf1845cefe7231ad7cd32e630915b57d9f72e546f4074418a4d213e540025a",
+    "contracts/recipes-v1/specs/containers/S32-temporal.md": "26db6ffd36e858c85ccdf4486a1b3a83fc90b9c941d774b64b332000b0898f82",
+    "contracts/recipes-v1/specs/containers/S33-temporal-postgresql.md": "1d64f9435064b119fafa48d344d617ff3c46db90cfea8ac45507435676bdabe4",
+    "contracts/recipes-v1/specs/containers/S34-temporal-elasticsearch.md": "1b8b884500973de4bf458ac0f561baa03dcd533e2a2bc5d66d3844822f5f82bd",
+    "contracts/recipes-v1/specs/containers/S35-temporal-ui.md": "aa4c304a9b8fc2aaf1525ecf284de065e5c1418c16bcdd8489a0f60013e54f33",
+    "contracts/recipes-v1/specs/containers/S36-temporal-admin-tools.md": "246388fa007eed40e471b65cf712ee485f612f0a82e8466dc95e6473256067a6",
+    "contracts/recipes-v1/specs/containers/S37-reverse-proxy.md": "ffe185125dce4b6887a8114ed7d11f295b83f0a6ab92dd197f6516f3ced0b9b6",
+    "contracts/recipes-v1/specs/containers/S38-monitoring.md": "60a8d0ac9f836d4916ff5bf84d067993e28cc012d4a0fe9c76e6a0d124d2b20e",
+    "contracts/recipes-v1/specs/containers/S39-backup.md": "d669ca3d6bb0c476ec26d8ee6f972dfc924f8c335327adb59e324240ab5b744c",
+    "contracts/recipes-v1/specs/containers/S40-migrator.md": "f624d8d6f130756b9b130c746d01ddee307d5a5b5f0bc47bcf3ab418cffba870",
+    "contracts/recipes-v1/specs/containers/S41-test-runner.md": "328405943791ce6b942b24ec3f30a2c08dc837e84b8b125376bbebe18c622d6a",
+    "contracts/recipes-v1/specs/containers/S42-object-store.md": "92e05b6d3ebd01e69ca36546af07796f7b2f3932ec7d5f9f314cc5cf2c5bb179",
+    "contracts/recipes-v1/specs/CONTRACT_CATALOG.md": "c012a14fc6a3222e10018d36f5fb23fa503156fc7cd2d3b08b82afe0a1efb355",
+    "contracts/recipes-v1/specs/integration/check_package.py": "d4b0678ee3f5fb9c4bdeb99205f85c1c6405cff238747bcdc027534b9e93f834",
+    "contracts/recipes-v1/specs/integration/core.json": "d9fe62678aca75428d0a7f3f8747b34416c38ffe26244e88612a056538913d34",
+    "contracts/recipes-v1/specs/integration/CORE_SEMANTICS.md": "8c684a56ea60a3dea125eccd20c9aefa1ddb1f4db7c1ca547db11a9898c5ee03",
+    "contracts/recipes-v1/specs/integration/delivery.json": "727ede328a2f3d66cb638419dedeefde488bb270926d553d8b2fae058277ff59",
+    "contracts/recipes-v1/specs/integration/DELIVERY_SEMANTICS.md": "f9e14e23629d1a0c36f28806e494e131033c46550a06dd337a0780118c0c112d",
+    "contracts/recipes-v1/specs/integration/native.json": "154dcf44f9385b7bb29949f8eef7586a9433439b9c70d09a998528a4156a7d90",
+    "contracts/recipes-v1/specs/integration/NATIVE_INTERFACES.md": "b2b98ba7a016d1de0fbaa5873a7677cc67e8b7b0e1413bc0db8f45895c0100a9",
+    "contracts/recipes-v1/specs/integration/openapi.json": "79c85838e8be1f3fe2beaffaaccc3e7e086d68967dc2e9f2c3d33d90f4fda859",
+    "contracts/recipes-v1/specs/integration/PIPELINE.md": "178fef1731eb182a080f105f9cc269ef26e131d5ead139a336a5b84b0931f000",
+    "contracts/recipes-v1/specs/integration/preparation.json": "915585bad296ac65217b56e7a618c1764ec551c1367bb4bd3a7ffa7c46ba3b43",
+    "contracts/recipes-v1/specs/integration/PREPARATION_SEMANTICS.md": "03a4a79c0668dacc30282a6e5a7e72c49a1c286c85259c41b0b9b3905db618e9",
+    "contracts/recipes-v1/specs/integration/README.md": "48ea0bc84d03c319925ec540e980be7bf0c21b6a2fbc988a0a9fd79fc5981047",
+    "contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json": "4e38ac6333fa7347a05343f7ef67de32675aa6b4f34a19ec7e6c26d915a619c1",
+    "contracts/recipes-v1/specs/integration/schemas.json": "50e46dcd3df1a53a322048007e4e23e66cfd4c5a8a310b0bd74864f537b3e291",
+    "contracts/recipes-v1/specs/integration/shared.json": "acc5d5bf3186d115f3ddf2816b73c10e0da5d33fb695687e69ce9c55d2825820",
+    "contracts/recipes-v1/specs/integration/vectors.json": "a1c0989296e2fe7b787e0fe1d0cad037cf0590e517b9591890e9200443c1bb0c",
+    "contracts/recipes-v1/TECHNICAL_ARCHITECTURE.md": "08a82cfe1cac250dec65a4730f2821ce88dba38a2c1a12eafb30a96e6a37fdc7"
+  }
+}

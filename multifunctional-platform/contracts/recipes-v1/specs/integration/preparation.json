@@ -1,0 +1,4720 @@
+{
+  "schemas": {
+    "PrepVersion": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "version",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "PrepRecipeRevision": {
+      "type": "object",
+      "properties": {
+        "recipe_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "recipe_id",
+        "revision",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "PrepPolicyRef": {
+      "type": "object",
+      "properties": {
+        "policy_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "policy_id",
+        "version",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "PrepTarget": {
+      "type": "object",
+      "properties": {
+        "platform": {
+          "type": "string",
+          "enum": [
+            "max",
+            "telegram"
+          ]
+        },
+        "target_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "platform",
+        "target_id"
+      ],
+      "additionalProperties": false
+    },
+    "PrepFieldKey": {
+      "type": "string",
+      "pattern": "^/(?:title|description|servings|times|ingredients|steps|equipment|notes)(?:/[^/]{1,128}){0,4}$",
+      "maxLength": 512
+    },
+    "PrepIssue": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+        },
+        "field": {
+          "$ref": "#/$defs/PrepFieldKey"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 0,
+          "maxItems": 16
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "PrepRights": {
+      "type": "object",
+      "properties": {
+        "decision": {
+          "type": "string",
+          "enum": [
+            "observed",
+            "verified",
+            "unverified",
+            "denied",
+            "terms_changed"
+          ]
+        },
+        "subject": {
+          "type": "string",
+          "enum": [
+            "text",
+            "photo",
+            "video"
+          ]
+        },
+        "scope": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "reproduce",
+              "translate",
+              "adapt",
+              "commercial_use"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 4,
+          "uniqueItems": true
+        },
+        "rights_holder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "license_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://[^/@?#]+(?:[/?#]|$)",
+          "maxLength": 2048
+        },
+        "terms": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "proof": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "attribution": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "restrictions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "minItems": 0,
+          "maxItems": 32
+        }
+      },
+      "required": [
+        "decision",
+        "subject",
+        "scope",
+        "terms",
+        "restrictions"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "decision": {
+                "const": "verified"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "rights_holder",
+              "proof",
+              "attribution"
+            ],
+            "properties": {
+              "scope": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "PrepSourceMedia": {
+      "type": "object",
+      "properties": {
+        "media_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "photo",
+            "video"
+          ]
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://[^/@?#]+(?:[/?#]|$)",
+          "maxLength": 2048
+        },
+        "observed_in_original": {
+          "type": "boolean"
+        },
+        "rights": {
+          "$ref": "#/$defs/PrepRights"
+        }
+      },
+      "required": [
+        "media_id",
+        "kind",
+        "url",
+        "observed_in_original",
+        "rights"
+      ],
+      "additionalProperties": false
+    },
+    "PrepSourceProfile": {
+      "type": "object",
+      "properties": {
+        "source_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "source_profile": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "access_method": {
+          "type": "string",
+          "enum": [
+            "rss",
+            "api",
+            "html"
+          ]
+        },
+        "query_en": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "cuisines": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "minItems": 0,
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "categories": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "minItems": 0,
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "published_after": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "published_before": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "expected_terms": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "required_scopes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "reproduce",
+              "translate",
+              "adapt",
+              "commercial_use"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "cursor_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "parser": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "max_response_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50000000
+        },
+        "max_pages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 25
+        },
+        "deadline_at": {
+          "$ref": "#/$defs/UtcTime"
+        }
+      },
+      "required": [
+        "source_id",
+        "source_profile",
+        "access_method",
+        "query_en",
+        "cuisines",
+        "categories",
+        "expected_terms",
+        "required_scopes",
+        "cursor_revision",
+        "limit",
+        "parser",
+        "max_response_bytes",
+        "max_pages",
+        "deadline_at"
+      ],
+      "additionalProperties": false
+    },
+    "PrepCollectedCandidate": {
+      "type": "object",
+      "properties": {
+        "recipe": {
+          "$ref": "#/$defs/Recipe"
+        },
+        "canonical_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://[^/@?#]+(?:[/?#]|$)",
+          "maxLength": 2048
+        },
+        "source_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://[^/@?#]+(?:[/?#]|$)",
+          "maxLength": 2048
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "fetched_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "original": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "text_rights": {
+          "$ref": "#/$defs/PrepRights"
+        },
+        "media": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepSourceMedia"
+          },
+          "minItems": 0,
+          "maxItems": 50
+        },
+        "extraction": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "source_identity_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "content_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "recipe_dedup_hash": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "recipe",
+        "canonical_url",
+        "source_url",
+        "author",
+        "fetched_at",
+        "original",
+        "text_rights",
+        "media",
+        "extraction",
+        "source_identity_hash",
+        "content_hash",
+        "recipe_dedup_hash"
+      ],
+      "additionalProperties": false
+    },
+    "PrepSourceSkip": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://[^/@?#]+(?:[/?#]|$)",
+          "maxLength": 2048
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+        },
+        "source_item_key": {
+          "$ref": "#/$defs/Id"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 0,
+          "maxItems": 16
+        }
+      },
+      "required": [
+        "code",
+        "source_item_key",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "PrepCollectOutput": {
+      "type": "object",
+      "properties": {
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepCollectedCandidate"
+          },
+          "minItems": 0,
+          "maxItems": 100
+        },
+        "skips": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepSourceSkip"
+          },
+          "minItems": 0,
+          "maxItems": 100
+        },
+        "page_status": {
+          "type": "string",
+          "enum": [
+            "complete",
+            "partial"
+          ]
+        },
+        "previous_cursor_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "committed_cursor_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "next_cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        }
+      },
+      "required": [
+        "candidates",
+        "skips",
+        "page_status",
+        "previous_cursor_revision",
+        "committed_cursor_revision",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "PrepConversionRules": {
+      "type": "object",
+      "properties": {
+        "unit_standard": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "density_registry": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "rounding_rules": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "fraction_locale": {
+          "type": "string",
+          "enum": [
+            "en-US",
+            "en-GB",
+            "source-declared"
+          ]
+        },
+        "decimal_scale": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12
+        },
+        "rounding": {
+          "type": "string",
+          "enum": [
+            "half_even",
+            "half_up",
+            "down"
+          ]
+        }
+      },
+      "required": [
+        "unit_standard",
+        "rounding_rules",
+        "fraction_locale",
+        "decimal_scale",
+        "rounding"
+      ],
+      "additionalProperties": false
+    },
+    "PrepNormalizeInput": {
+      "type": "object",
+      "properties": {
+        "original": {
+          "$ref": "#/$defs/Recipe"
+        },
+        "original_revision": {
+          "$ref": "#/$defs/PrepRecipeRevision"
+        },
+        "original_asset": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "rules": {
+          "$ref": "#/$defs/PrepConversionRules"
+        }
+      },
+      "required": [
+        "original",
+        "original_revision",
+        "original_asset",
+        "rules"
+      ],
+      "additionalProperties": false
+    },
+    "PrepMeasure": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^-?(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,12})?$"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "source_lexeme": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "value",
+        "unit"
+      ],
+      "additionalProperties": false
+    },
+    "PrepMetricMeasure": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^-?(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,12})?$"
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "g",
+            "kg",
+            "ml",
+            "l",
+            "degC",
+            "piece",
+            "s",
+            "min",
+            "h"
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "unit"
+      ],
+      "additionalProperties": false
+    },
+    "PrepConversionEntry": {
+      "type": "object",
+      "properties": {
+        "field": {
+          "$ref": "#/$defs/PrepFieldKey"
+        },
+        "original": {
+          "$ref": "#/$defs/PrepMeasure"
+        },
+        "converted": {
+          "$ref": "#/$defs/PrepMetricMeasure"
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "identity",
+            "unit_factor",
+            "affine_temperature",
+            "density"
+          ]
+        },
+        "factor": {
+          "type": "string",
+          "pattern": "^-?(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,12})?$"
+        },
+        "offset": {
+          "type": "string",
+          "pattern": "^-?(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,12})?$"
+        },
+        "density_g_per_ml": {
+          "type": "string",
+          "pattern": "^-?(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,12})?$"
+        },
+        "density_evidence": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "precision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12
+        },
+        "tolerance": {
+          "type": "string",
+          "pattern": "^-?(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,12})?$"
+        },
+        "basis": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "formula": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "field",
+        "original",
+        "converted",
+        "method",
+        "formula",
+        "precision",
+        "tolerance",
+        "basis"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "density"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "factor",
+              "density_g_per_ml",
+              "density_evidence"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "affine_temperature"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "factor",
+              "offset"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "unit_factor"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "factor"
+            ]
+          }
+        }
+      ],
+      "examples": [
+        {
+          "field": "/steps/heat-oven/temperature",
+          "original": {
+            "value": "350",
+            "unit": "degF",
+            "source_lexeme": "350 °F"
+          },
+          "converted": {
+            "value": "177",
+            "unit": "degC"
+          },
+          "method": "affine_temperature",
+          "formula": "(value - 32) * 5 / 9",
+          "factor": "0.555555555556",
+          "offset": "-32",
+          "precision": 0,
+          "tolerance": "0.5",
+          "basis": {
+            "asset_id": "fixture-evidence",
+            "revision": 1,
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        }
+      ]
+    },
+    "PrepNormalizeOutput": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "normalized"
+            },
+            "recipe": {
+              "$ref": "#/$defs/Recipe"
+            },
+            "revision": {
+              "$ref": "#/$defs/PrepRecipeRevision"
+            },
+            "rules": {
+              "$ref": "#/$defs/PrepConversionRules"
+            },
+            "conversion_map": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PrepConversionEntry"
+              },
+              "minItems": 0,
+              "maxItems": 2000
+            },
+            "conversion_evidence": {
+              "$ref": "#/$defs/AssetRef"
+            }
+          },
+          "required": [
+            "status",
+            "recipe",
+            "revision",
+            "rules",
+            "conversion_map",
+            "conversion_evidence"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "editor_required"
+            },
+            "original_revision": {
+              "$ref": "#/$defs/PrepRecipeRevision"
+            },
+            "rules": {
+              "$ref": "#/$defs/PrepConversionRules"
+            },
+            "issues": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PrepIssue"
+              },
+              "minItems": 1,
+              "maxItems": 2000
+            },
+            "conversion_evidence": {
+              "$ref": "#/$defs/AssetRef"
+            }
+          },
+          "required": [
+            "status",
+            "original_revision",
+            "rules",
+            "issues",
+            "conversion_evidence"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "PrepTranslationProfile": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "const": "translation"
+        },
+        "route_profile": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "model_alias": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "task_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "prompt": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "prompt_asset": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "segmentation": {
+          "$ref": "#/$defs/PrepVersion"
+        }
+      },
+      "required": [
+        "role",
+        "route_profile",
+        "model_alias",
+        "task_version",
+        "prompt",
+        "prompt_asset",
+        "segmentation"
+      ],
+      "additionalProperties": false
+    },
+    "PrepTranslateInput": {
+      "type": "object",
+      "properties": {
+        "english": {
+          "$ref": "#/$defs/Recipe"
+        },
+        "english_revision": {
+          "$ref": "#/$defs/PrepRecipeRevision"
+        },
+        "original": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "normalized_english": {
+          "$ref": "#/$defs/Recipe"
+        },
+        "normalized_revision": {
+          "$ref": "#/$defs/PrepRecipeRevision"
+        },
+        "conversion_map": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "source_language": {
+          "const": "en"
+        },
+        "target_language": {
+          "const": "ru"
+        },
+        "profile": {
+          "$ref": "#/$defs/PrepTranslationProfile"
+        },
+        "deadline_at": {
+          "$ref": "#/$defs/UtcTime"
+        }
+      },
+      "required": [
+        "english",
+        "english_revision",
+        "original",
+        "normalized_english",
+        "normalized_revision",
+        "conversion_map",
+        "source_language",
+        "target_language",
+        "profile",
+        "deadline_at"
+      ],
+      "additionalProperties": false
+    },
+    "PrepMappedField": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/PrepFieldKey"
+        },
+        "target": {
+          "$ref": "#/$defs/PrepFieldKey"
+        },
+        "segment_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "source_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "target_sha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "segment_id",
+        "source_sha256",
+        "target_sha256"
+      ],
+      "additionalProperties": false
+    },
+    "PrepModelPin": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": [
+            "translation",
+            "review",
+            "correction"
+          ]
+        },
+        "route_profile": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "model_alias": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "native_profile": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "model_manifest_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "backend_contract": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "backend_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "worker_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "weights_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "tokenizer_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "config_sha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "role",
+        "route_profile",
+        "model_alias",
+        "native_profile",
+        "model_manifest_sha256",
+        "backend_contract",
+        "backend_sha256",
+        "worker_sha256",
+        "weights_sha256",
+        "tokenizer_sha256",
+        "config_sha256"
+      ],
+      "additionalProperties": false
+    },
+    "PrepModelBudget": {
+      "type": "object",
+      "properties": {
+        "deadline_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "max_input_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000000
+        },
+        "max_output_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "max_raw_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4000000
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "deadline_at",
+        "max_input_bytes",
+        "max_output_tokens",
+        "max_raw_bytes"
+      ],
+      "additionalProperties": false
+    },
+    "PrepNativeTrace": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "input_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "native_request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "native_session_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "completed_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "finish_reason": {
+          "type": "string",
+          "enum": [
+            "stop",
+            "length",
+            "blocked",
+            "error"
+          ]
+        },
+        "raw_sha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "operation_id",
+        "input_hash",
+        "native_request_id",
+        "completed_at",
+        "finish_reason",
+        "raw_sha256"
+      ],
+      "additionalProperties": false
+    },
+    "PrepModelEvidence": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/PrepModelPin"
+        },
+        "trace": {
+          "$ref": "#/$defs/PrepNativeTrace"
+        },
+        "prompt": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "exact_input": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "raw": {
+          "$ref": "#/$defs/AssetRef"
+        }
+      },
+      "required": [
+        "model",
+        "trace",
+        "prompt",
+        "exact_input",
+        "raw"
+      ],
+      "additionalProperties": false
+    },
+    "PrepTranslateOutput": {
+      "type": "object",
+      "properties": {
+        "candidate": {
+          "$ref": "#/$defs/Recipe"
+        },
+        "candidate_revision": {
+          "$ref": "#/$defs/PrepRecipeRevision"
+        },
+        "english_revision": {
+          "$ref": "#/$defs/PrepRecipeRevision"
+        },
+        "conversion_map": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "complete": {
+          "const": true
+        },
+        "field_mapping": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepMappedField"
+          },
+          "minItems": 1,
+          "maxItems": 2000
+        },
+        "executions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepModelEvidence"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "candidate",
+        "candidate_revision",
+        "english_revision",
+        "conversion_map",
+        "complete",
+        "field_mapping",
+        "executions"
+      ],
+      "additionalProperties": false
+    },
+    "PrepReviewContext": {
+      "type": "object",
+      "properties": {
+        "english": {
+          "$ref": "#/$defs/Recipe"
+        },
+        "english_revision": {
+          "$ref": "#/$defs/PrepRecipeRevision"
+        },
+        "russian": {
+          "$ref": "#/$defs/Recipe"
+        },
+        "russian_revision": {
+          "$ref": "#/$defs/PrepRecipeRevision"
+        },
+        "original": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "conversion_map": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "field_mapping": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepMappedField"
+          },
+          "minItems": 1,
+          "maxItems": 2000
+        },
+        "rights_evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 51
+        },
+        "media_evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 0,
+          "maxItems": 50
+        },
+        "translation_execution": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepModelEvidence"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "english",
+        "english_revision",
+        "russian",
+        "russian_revision",
+        "original",
+        "conversion_map",
+        "field_mapping",
+        "rights_evidence",
+        "media_evidence",
+        "translation_execution"
+      ],
+      "additionalProperties": false
+    },
+    "PrepReviewInput": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/PrepReviewContext"
+        },
+        "rubric": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "review_profile": {
+          "$ref": "#/$defs/PrepModelPin"
+        },
+        "review_prompt": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "language_tool_profile": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "hard_gates_profile": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "budget": {
+          "$ref": "#/$defs/PrepModelBudget"
+        }
+      },
+      "required": [
+        "context",
+        "rubric",
+        "review_profile",
+        "review_prompt",
+        "language_tool_profile",
+        "hard_gates_profile",
+        "budget"
+      ],
+      "additionalProperties": false
+    },
+    "PrepCheckFinding": {
+      "type": "object",
+      "properties": {
+        "field": {
+          "$ref": "#/$defs/PrepFieldKey"
+        },
+        "axis": {
+          "type": "string",
+          "enum": [
+            "meaning",
+            "ingredient",
+            "quantity",
+            "servings",
+            "temperature",
+            "duration",
+            "step_order",
+            "negation",
+            "safety",
+            "language",
+            "rights",
+            "media",
+            "completeness"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "block",
+            "advice",
+            "editor_required"
+          ]
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "source_excerpt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "target_excerpt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      },
+      "required": [
+        "field",
+        "axis",
+        "severity",
+        "code",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "PrepGateResult": {
+      "type": "object",
+      "properties": {
+        "gate": {
+          "type": "string",
+          "enum": [
+            "structure",
+            "complete",
+            "numbers",
+            "units",
+            "links",
+            "russian",
+            "rights",
+            "media",
+            "safety"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pass",
+            "fail",
+            "unverified"
+          ]
+        },
+        "evidence": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepCheckFinding"
+          },
+          "minItems": 0,
+          "maxItems": 200
+        }
+      },
+      "required": [
+        "gate",
+        "status",
+        "evidence",
+        "findings"
+      ],
+      "additionalProperties": false
+    },
+    "PrepLanguageFinding": {
+      "type": "object",
+      "properties": {
+        "rule_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "category_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "offset_utf16": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "length_utf16": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "replacements": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 512
+          },
+          "minItems": 0,
+          "maxItems": 32
+        }
+      },
+      "required": [
+        "rule_id",
+        "category_id",
+        "offset_utf16",
+        "length_utf16",
+        "message",
+        "replacements"
+      ],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "rule_id": "FIXTURE_AGREEMENT",
+          "category_id": "GRAMMAR",
+          "offset_utf16": 3,
+          "length_utf16": 5,
+          "message": "Уточните согласование слов после emoji и пробела.",
+          "replacements": []
+        }
+      ]
+    },
+    "PrepLanguageEvidence": {
+      "type": "object",
+      "properties": {
+        "profile": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "language": {
+          "const": "ru-RU"
+        },
+        "input": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "raw": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepLanguageFinding"
+          },
+          "minItems": 0,
+          "maxItems": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pass",
+            "fail",
+            "unverified"
+          ]
+        }
+      },
+      "required": [
+        "profile",
+        "language",
+        "input",
+        "raw",
+        "findings",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "PrepReviewOutput": {
+      "type": "object",
+      "properties": {
+        "english_revision": {
+          "$ref": "#/$defs/PrepRecipeRevision"
+        },
+        "russian_revision": {
+          "$ref": "#/$defs/PrepRecipeRevision"
+        },
+        "rubric": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "approved",
+            "rejected",
+            "unverified"
+          ]
+        },
+        "review_execution": {
+          "$ref": "#/$defs/PrepModelEvidence"
+        },
+        "language": {
+          "$ref": "#/$defs/PrepLanguageEvidence"
+        },
+        "hard_gates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepGateResult"
+          },
+          "minItems": 1,
+          "maxItems": 32
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepCheckFinding"
+          },
+          "minItems": 0,
+          "maxItems": 2000
+        },
+        "report": {
+          "$ref": "#/$defs/AssetRef"
+        }
+      },
+      "required": [
+        "english_revision",
+        "russian_revision",
+        "rubric",
+        "verdict",
+        "hard_gates",
+        "findings",
+        "report"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "verdict": {
+                "const": "approved"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "review_execution",
+              "language"
+            ],
+            "properties": {
+              "language": {
+                "properties": {
+                  "status": {
+                    "const": "pass"
+                  }
+                }
+              },
+              "hard_gates": {
+                "items": {
+                  "properties": {
+                    "status": {
+                      "const": "pass"
+                    }
+                  }
+                }
+              },
+              "findings": {
+                "items": {
+                  "properties": {
+                    "severity": {
+                      "const": "advice"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "PrepCorrectionAttempt": {
+      "type": "object",
+      "properties": {
+        "attempt_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "parent_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "trace_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "attempt_id",
+        "attempt",
+        "parent_hash",
+        "trace_hash",
+        "operation_id"
+      ],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "attempt_id": "fixture-correction-attempt",
+          "attempt": 2,
+          "parent_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "trace_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "operation_id": "fixture-correct"
+        }
+      ]
+    },
+    "PrepCorrectInput": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/PrepReviewContext"
+        },
+        "rejected_report": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "rejected_raw": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "rubric": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepCheckFinding"
+          },
+          "minItems": 1,
+          "maxItems": 2000
+        },
+        "attempt": {
+          "$ref": "#/$defs/PrepCorrectionAttempt"
+        },
+        "correction_profile": {
+          "$ref": "#/$defs/PrepModelPin"
+        },
+        "correction_prompt": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "budget": {
+          "$ref": "#/$defs/PrepModelBudget"
+        }
+      },
+      "required": [
+        "context",
+        "rejected_report",
+        "rejected_raw",
+        "rubric",
+        "findings",
+        "attempt",
+        "correction_profile",
+        "correction_prompt",
+        "budget"
+      ],
+      "additionalProperties": false
+    },
+    "PrepFieldDiff": {
+      "type": "object",
+      "properties": {
+        "field": {
+          "$ref": "#/$defs/PrepFieldKey"
+        },
+        "before": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8192
+        },
+        "after": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8192
+        },
+        "finding_code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        }
+      },
+      "required": [
+        "field",
+        "before",
+        "after",
+        "finding_code",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "PrepCorrectOutput": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "changed"
+            },
+            "attempt": {
+              "$ref": "#/$defs/PrepCorrectionAttempt"
+            },
+            "candidate": {
+              "$ref": "#/$defs/Recipe"
+            },
+            "candidate_revision": {
+              "$ref": "#/$defs/PrepRecipeRevision"
+            },
+            "field_mapping": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PrepMappedField"
+              },
+              "minItems": 1,
+              "maxItems": 2000
+            },
+            "diff": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PrepFieldDiff"
+              },
+              "minItems": 1,
+              "maxItems": 2000
+            },
+            "execution": {
+              "$ref": "#/$defs/PrepModelEvidence"
+            },
+            "requires_fresh_review": {
+              "const": true
+            }
+          },
+          "required": [
+            "status",
+            "attempt",
+            "candidate",
+            "candidate_revision",
+            "field_mapping",
+            "diff",
+            "execution",
+            "requires_fresh_review"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "no_candidate"
+            },
+            "attempt": {
+              "$ref": "#/$defs/PrepCorrectionAttempt"
+            },
+            "issues": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PrepIssue"
+              },
+              "minItems": 1,
+              "maxItems": 64
+            },
+            "execution": {
+              "$ref": "#/$defs/PrepModelEvidence"
+            }
+          },
+          "required": [
+            "status",
+            "attempt",
+            "issues",
+            "execution"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "PrepMediaInput": {
+      "type": "object",
+      "properties": {
+        "recipe": {
+          "$ref": "#/$defs/Recipe"
+        },
+        "recipe_revision": {
+          "$ref": "#/$defs/PrepRecipeRevision"
+        },
+        "source_snapshot": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "media_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "photo",
+            "video"
+          ]
+        },
+        "original": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "location": {
+                  "const": "asset"
+                },
+                "asset": {
+                  "$ref": "#/$defs/AssetRef"
+                },
+                "source_url": {
+                  "type": "string",
+                  "format": "uri",
+                  "pattern": "^https://[^/@?#]+(?:[/?#]|$)",
+                  "maxLength": 2048
+                }
+              },
+              "required": [
+                "location",
+                "asset"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "location": {
+                  "const": "source_url"
+                },
+                "source_url": {
+                  "type": "string",
+                  "format": "uri",
+                  "pattern": "^https://[^/@?#]+(?:[/?#]|$)",
+                  "maxLength": 2048
+                },
+                "source_profile": {
+                  "$ref": "#/$defs/PrepVersion"
+                },
+                "expected_sha256": {
+                  "$ref": "#/$defs/Sha256"
+                }
+              },
+              "required": [
+                "location",
+                "source_url",
+                "source_profile"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "observed_in_original": {
+          "type": "boolean"
+        },
+        "rights": {
+          "$ref": "#/$defs/PrepRights"
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepTarget"
+          },
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "processor": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "platform_capabilities": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "deadline_at": {
+          "$ref": "#/$defs/UtcTime"
+        }
+      },
+      "required": [
+        "recipe",
+        "recipe_revision",
+        "source_snapshot",
+        "media_id",
+        "kind",
+        "original",
+        "observed_in_original",
+        "rights",
+        "targets",
+        "processor",
+        "platform_capabilities",
+        "deadline_at"
+      ],
+      "additionalProperties": false
+    },
+    "PrepMediaBytes": {
+      "type": "object",
+      "properties": {
+        "asset": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "mime": {
+          "type": "string",
+          "enum": [
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "video/mp4",
+            "video/webm"
+          ]
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500000000
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400000
+        },
+        "codec": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "asset",
+        "mime",
+        "bytes",
+        "width",
+        "height"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mime": {
+                "pattern": "^video/"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "duration_ms",
+              "codec"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "duration_ms"
+                  ]
+                },
+                {
+                  "required": [
+                    "codec"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "PrepMediaDerivative": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/PrepTarget"
+        },
+        "original": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "media": {
+          "$ref": "#/$defs/PrepMediaBytes"
+        },
+        "transform": {
+          "type": "string",
+          "enum": [
+            "identity",
+            "resize",
+            "crop",
+            "transcode",
+            "captions"
+          ]
+        },
+        "parameters": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "processor": {
+          "$ref": "#/$defs/PrepVersion"
+        }
+      },
+      "required": [
+        "target",
+        "original",
+        "media",
+        "transform",
+        "parameters",
+        "processor"
+      ],
+      "additionalProperties": false
+    },
+    "PrepMediaOutput": {
+      "type": "object",
+      "properties": {
+        "recipe_revision": {
+          "$ref": "#/$defs/PrepRecipeRevision"
+        },
+        "media_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "photo",
+            "video"
+          ]
+        },
+        "original": {
+          "$ref": "#/$defs/PrepMediaBytes"
+        },
+        "derivatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepMediaDerivative"
+          },
+          "minItems": 0,
+          "maxItems": 12
+        },
+        "source_snapshot": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "quality": {
+          "type": "string",
+          "enum": [
+            "pass",
+            "fail",
+            "unverified"
+          ]
+        },
+        "dish_match": {
+          "type": "string",
+          "enum": [
+            "confirmed",
+            "mismatch",
+            "unverified"
+          ]
+        },
+        "rights": {
+          "$ref": "#/$defs/PrepRights"
+        },
+        "ready_for": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepTarget"
+          },
+          "minItems": 0,
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "evidence": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepIssue"
+          },
+          "minItems": 0,
+          "maxItems": 64
+        }
+      },
+      "required": [
+        "recipe_revision",
+        "media_id",
+        "kind",
+        "original",
+        "derivatives",
+        "source_snapshot",
+        "quality",
+        "dish_match",
+        "rights",
+        "ready_for",
+        "evidence",
+        "issues"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "ready_for": {
+                "minItems": 1
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "quality": {
+                "const": "pass"
+              },
+              "dish_match": {
+                "const": "confirmed"
+              },
+              "rights": {
+                "properties": {
+                  "decision": {
+                    "const": "verified"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "PrepCalendarEvent": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "local_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "region": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "origin": {
+          "type": "string",
+          "enum": [
+            "audience",
+            "cuisine"
+          ]
+        },
+        "calendar": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "date_source": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "cuisine": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "theme": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      },
+      "required": [
+        "event_id",
+        "local_date",
+        "region",
+        "origin",
+        "calendar",
+        "date_source",
+        "theme",
+        "priority"
+      ],
+      "additionalProperties": false
+    },
+    "PrepHolidayPolicy": {
+      "type": "object",
+      "properties": {
+        "preparation_lead_days": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 366
+        },
+        "publication_lead_days": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 366
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepCalendarEvent"
+          },
+          "minItems": 0,
+          "maxItems": 500
+        }
+      },
+      "required": [
+        "preparation_lead_days",
+        "publication_lead_days",
+        "events"
+      ],
+      "additionalProperties": false
+    },
+    "PrepReadySnapshot": {
+      "type": "object",
+      "properties": {
+        "recipe_revision": {
+          "$ref": "#/$defs/PrepRecipeRevision"
+        },
+        "sealed_snapshot": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "policy": {
+          "$ref": "#/$defs/PrepPolicyRef"
+        },
+        "cuisine": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "not_before": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "ready_for": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepTarget"
+          },
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "rights_evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 51
+        },
+        "conversion_evidence": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "review_report": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "opening_photo": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "media_evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 50
+        },
+        "event_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "reader_request_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "recipe_revision",
+        "sealed_snapshot",
+        "policy",
+        "cuisine",
+        "category",
+        "not_before",
+        "expires_at",
+        "ready_for",
+        "rights_evidence",
+        "conversion_evidence",
+        "review_report",
+        "opening_photo",
+        "media_evidence"
+      ],
+      "additionalProperties": false
+    },
+    "PrepReserveCounts": {
+      "type": "object",
+      "properties": {
+        "ready": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "assigned": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "preparing": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rejected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cancelled": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "ready",
+        "assigned",
+        "preparing",
+        "rejected",
+        "cancelled",
+        "unknown"
+      ],
+      "additionalProperties": false
+    },
+    "PrepReservePolicy": {
+      "type": "object",
+      "properties": {
+        "policy": {
+          "$ref": "#/$defs/PrepPolicyRef"
+        },
+        "target": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 72
+        },
+        "refill_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 72
+        },
+        "maximum": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 72
+        },
+        "parallel_preparation_limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 72
+        },
+        "cuisines": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "minItems": 0,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "categories": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "minItems": 0,
+          "maxItems": 100,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "policy",
+        "target",
+        "refill_at",
+        "maximum",
+        "parallel_preparation_limit",
+        "cuisines",
+        "categories"
+      ],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "policy": {
+            "policy_id": "recipe-reserve",
+            "version": "1.0",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          "target": 48,
+          "refill_at": 24,
+          "maximum": 72,
+          "parallel_preparation_limit": 4,
+          "cuisines": [
+            "грузинская"
+          ],
+          "categories": [
+            "суп"
+          ]
+        }
+      ]
+    },
+    "PrepReserveInput": {
+      "type": "object",
+      "properties": {
+        "reserve_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "as_of": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "limits": {
+          "$ref": "#/$defs/PrepReservePolicy"
+        },
+        "counts": {
+          "$ref": "#/$defs/PrepReserveCounts"
+        },
+        "ready": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepReadySnapshot"
+          },
+          "minItems": 0,
+          "maxItems": 72
+        },
+        "holiday_policy": {
+          "$ref": "#/$defs/PrepHolidayPolicy"
+        },
+        "available_sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepSourceProfile"
+          },
+          "minItems": 0,
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "reserve_id",
+        "expected_revision",
+        "as_of",
+        "limits",
+        "counts",
+        "ready",
+        "holiday_policy",
+        "available_sources"
+      ],
+      "additionalProperties": false
+    },
+    "PrepRefillJob": {
+      "type": "object",
+      "properties": {
+        "task_type": {
+          "const": "collect"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "reservation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "not_before": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "input_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "input": {
+          "$ref": "#/$defs/PrepSourceProfile"
+        }
+      },
+      "required": [
+        "task_type",
+        "operation_id",
+        "idempotency_key",
+        "reservation_id",
+        "not_before",
+        "input_hash",
+        "input"
+      ],
+      "additionalProperties": false
+    },
+    "PrepReserveOutput": {
+      "type": "object",
+      "properties": {
+        "reserve_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "counts": {
+          "$ref": "#/$defs/PrepReserveCounts"
+        },
+        "deficit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 72
+        },
+        "ready_recipes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepRecipeRevision"
+          },
+          "minItems": 0,
+          "maxItems": 72,
+          "uniqueItems": true
+        },
+        "refill_jobs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepRefillJob"
+          },
+          "minItems": 0,
+          "maxItems": 72
+        },
+        "exclusions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepIssue"
+          },
+          "minItems": 0,
+          "maxItems": 2000
+        },
+        "outbox_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 0,
+          "maxItems": 72,
+          "uniqueItems": true
+        },
+        "audit_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "reserve_id",
+        "revision",
+        "counts",
+        "deficit",
+        "ready_recipes",
+        "refill_jobs",
+        "exclusions",
+        "outbox_ids",
+        "audit_id"
+      ],
+      "additionalProperties": false
+    },
+    "PrepTargetWindow": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/PrepTarget"
+        },
+        "paused": {
+          "type": "boolean"
+        },
+        "pause_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_verified_recipe_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "unknown_operations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 0,
+          "maxItems": 200,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "target",
+        "paused",
+        "pause_revision",
+        "unknown_operations"
+      ],
+      "additionalProperties": false
+    },
+    "PrepReaderRequest": {
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "platform": {
+          "type": "string",
+          "enum": [
+            "max",
+            "telegram"
+          ]
+        },
+        "reader_subject_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "identity_scope": {
+          "type": "string",
+          "enum": [
+            "platform",
+            "linked"
+          ]
+        },
+        "verified_link": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "completed_for_reader_day": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reserved_for_reader_day": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "request_id",
+        "platform",
+        "reader_subject_id",
+        "identity_scope",
+        "completed_for_reader_day",
+        "reserved_for_reader_day"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "identity_scope": {
+                "const": "linked"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "verified_link"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "verified_link"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "PrepReaderQuota": {
+      "type": "object",
+      "properties": {
+        "per_reader_per_day": {
+          "const": 1
+        },
+        "plan_percent": {
+          "const": 10
+        },
+        "logical_limit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "reserved": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "completed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "requests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepReaderRequest"
+          },
+          "minItems": 0,
+          "maxItems": 1000
+        }
+      },
+      "required": [
+        "per_reader_per_day",
+        "plan_percent",
+        "logical_limit",
+        "reserved",
+        "completed",
+        "requests"
+      ],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "per_reader_per_day": 1,
+          "plan_percent": 10,
+          "logical_limit": 2,
+          "reserved": 1,
+          "completed": 0,
+          "requests": [
+            {
+              "request_id": "fixture-reader-request",
+              "platform": "max",
+              "reader_subject_id": "fixture-reader-max",
+              "identity_scope": "platform",
+              "completed_for_reader_day": 0,
+              "reserved_for_reader_day": 1
+            }
+          ]
+        }
+      ]
+    },
+    "PrepAdPolicy": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "const": "disabled"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "owner_disabled",
+                "allocation_undefined",
+                "placement_undefined"
+              ]
+            }
+          },
+          "required": [
+            "state",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "const": "enabled"
+            },
+            "allocation": {
+              "const": "shared_logical"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "reserved": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "used": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "owner_decision": {
+              "$ref": "#/$defs/AssetRef"
+            },
+            "placement_policy": {
+              "$ref": "#/$defs/PrepVersion"
+            }
+          },
+          "required": [
+            "state",
+            "allocation",
+            "limit",
+            "reserved",
+            "used",
+            "owner_decision",
+            "placement_policy"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "const": "enabled"
+            },
+            "allocation": {
+              "const": "target_allocations"
+            },
+            "max_limit": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "telegram_limit": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "max_reserved": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "telegram_reserved": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "max_used": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "telegram_used": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "owner_decision": {
+              "$ref": "#/$defs/AssetRef"
+            },
+            "placement_policy": {
+              "$ref": "#/$defs/PrepVersion"
+            }
+          },
+          "required": [
+            "state",
+            "allocation",
+            "max_limit",
+            "telegram_limit",
+            "max_reserved",
+            "telegram_reserved",
+            "max_used",
+            "telegram_used",
+            "owner_decision",
+            "placement_policy"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "examples": [
+        {
+          "state": "disabled",
+          "reason": "allocation_undefined"
+        }
+      ]
+    },
+    "PrepAdSnapshot": {
+      "type": "object",
+      "properties": {
+        "campaign_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "campaign_revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ad_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "creative": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "exact_decision": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "placement_evidence": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "not_before": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepTarget"
+          },
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "campaign_id",
+        "campaign_revision",
+        "ad_id",
+        "creative",
+        "exact_decision",
+        "placement_evidence",
+        "not_before",
+        "expires_at",
+        "targets"
+      ],
+      "additionalProperties": false
+    },
+    "PrepPlanInput": {
+      "type": "object",
+      "properties": {
+        "calendar_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "plan_day": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "timezone": {
+          "type": "string",
+          "pattern": "^(?:UTC|[A-Za-z0-9_.+-]+(?:/[A-Za-z0-9_.+-]+)+)$",
+          "maxLength": 64
+        },
+        "as_of": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "policy": {
+          "$ref": "#/$defs/PrepPolicyRef"
+        },
+        "logical_recipe_plan": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24
+        },
+        "min_recipe_gap_seconds": {
+          "type": "integer",
+          "minimum": 3600
+        },
+        "global_paused": {
+          "type": "boolean"
+        },
+        "global_pause_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "target_windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepTargetWindow"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "holiday_policy": {
+          "$ref": "#/$defs/PrepHolidayPolicy"
+        },
+        "ready_recipes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepReadySnapshot"
+          },
+          "minItems": 0,
+          "maxItems": 72
+        },
+        "reader_quota": {
+          "$ref": "#/$defs/PrepReaderQuota"
+        },
+        "ad_policy": {
+          "$ref": "#/$defs/PrepAdPolicy"
+        },
+        "ad_candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepAdSnapshot"
+          },
+          "minItems": 0,
+          "maxItems": 100
+        },
+        "existing_reservations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepSlot"
+          },
+          "minItems": 0,
+          "maxItems": 56
+        }
+      },
+      "required": [
+        "calendar_id",
+        "expected_revision",
+        "plan_day",
+        "timezone",
+        "as_of",
+        "policy",
+        "logical_recipe_plan",
+        "min_recipe_gap_seconds",
+        "global_paused",
+        "global_pause_revision",
+        "target_windows",
+        "holiday_policy",
+        "ready_recipes",
+        "reader_quota",
+        "ad_policy",
+        "ad_candidates",
+        "existing_reservations"
+      ],
+      "additionalProperties": false
+    },
+    "PrepSlot": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "slot_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "logical_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "target": {
+              "$ref": "#/$defs/PrepTarget"
+            },
+            "schedule_at": {
+              "$ref": "#/$defs/UtcTime"
+            },
+            "timezone": {
+              "type": "string",
+              "pattern": "^(?:UTC|[A-Za-z0-9_.+-]+(?:/[A-Za-z0-9_.+-]+)+)$",
+              "maxLength": 64
+            },
+            "local_day": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            },
+            "reservation_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "snapshot": {
+              "$ref": "#/$defs/AssetRef"
+            },
+            "policy": {
+              "$ref": "#/$defs/PrepPolicyRef"
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "reserved",
+                "paused",
+                "sending",
+                "unknown",
+                "verified",
+                "cancelled"
+              ]
+            },
+            "approval": {
+              "$ref": "#/$defs/AssetRef"
+            },
+            "quota_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              },
+              "minItems": 0,
+              "maxItems": 3,
+              "uniqueItems": true
+            },
+            "publication_type": {
+              "const": "recipe"
+            },
+            "recipe_revision": {
+              "$ref": "#/$defs/PrepRecipeRevision"
+            },
+            "reader_request_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "event_id": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "slot_id",
+            "logical_id",
+            "target",
+            "schedule_at",
+            "timezone",
+            "local_day",
+            "reservation_id",
+            "snapshot",
+            "policy",
+            "state",
+            "quota_ids",
+            "publication_type",
+            "recipe_revision"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "slot_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "logical_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "target": {
+              "$ref": "#/$defs/PrepTarget"
+            },
+            "schedule_at": {
+              "$ref": "#/$defs/UtcTime"
+            },
+            "timezone": {
+              "type": "string",
+              "pattern": "^(?:UTC|[A-Za-z0-9_.+-]+(?:/[A-Za-z0-9_.+-]+)+)$",
+              "maxLength": 64
+            },
+            "local_day": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            },
+            "reservation_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "snapshot": {
+              "$ref": "#/$defs/AssetRef"
+            },
+            "policy": {
+              "$ref": "#/$defs/PrepPolicyRef"
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "reserved",
+                "paused",
+                "sending",
+                "unknown",
+                "verified",
+                "cancelled"
+              ]
+            },
+            "approval": {
+              "$ref": "#/$defs/AssetRef"
+            },
+            "quota_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              },
+              "minItems": 0,
+              "maxItems": 3,
+              "uniqueItems": true
+            },
+            "publication_type": {
+              "const": "ad"
+            },
+            "campaign_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "campaign_revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "ad_id": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "slot_id",
+            "logical_id",
+            "target",
+            "schedule_at",
+            "timezone",
+            "local_day",
+            "reservation_id",
+            "snapshot",
+            "policy",
+            "state",
+            "approval",
+            "quota_ids",
+            "publication_type",
+            "campaign_id",
+            "campaign_revision",
+            "ad_id"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "PrepPlanOutput": {
+      "type": "object",
+      "properties": {
+        "calendar_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "plan_day": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "timezone": {
+          "type": "string",
+          "pattern": "^(?:UTC|[A-Za-z0-9_.+-]+(?:/[A-Za-z0-9_.+-]+)+)$",
+          "maxLength": 64
+        },
+        "logical_recipe_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "logical_reader_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "ad_quota_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "slots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepSlot"
+          },
+          "minItems": 0,
+          "maxItems": 56
+        },
+        "unplanned": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "logical_id": {
+                "$ref": "#/$defs/Id"
+              },
+              "target": {
+                "$ref": "#/$defs/PrepTarget"
+              },
+              "reason": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AssetRef"
+                },
+                "minItems": 0,
+                "maxItems": 16
+              }
+            },
+            "required": [
+              "logical_id",
+              "reason",
+              "evidence"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 200
+        },
+        "ledger_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 0,
+          "maxItems": 80,
+          "uniqueItems": true
+        },
+        "outbox_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 0,
+          "maxItems": 56,
+          "uniqueItems": true
+        },
+        "audit_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "calendar_id",
+        "revision",
+        "plan_day",
+        "timezone",
+        "logical_recipe_count",
+        "logical_reader_count",
+        "ad_quota_count",
+        "slots",
+        "unplanned",
+        "ledger_ids",
+        "outbox_ids",
+        "audit_id"
+      ],
+      "additionalProperties": false
+    },
+    "PrepGatewayRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "job_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "trace_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "input_hash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "pin": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/PrepModelPin"
+                },
+                {
+                  "properties": {
+                    "role": {
+                      "const": "review"
+                    }
+                  }
+                }
+              ]
+            },
+            "exact_prompt": {
+              "$ref": "#/$defs/AssetRef"
+            },
+            "exact_input": {
+              "$ref": "#/$defs/AssetRef"
+            },
+            "budget": {
+              "$ref": "#/$defs/PrepModelBudget"
+            },
+            "expected_format": {
+              "$ref": "#/$defs/PrepVersion"
+            },
+            "session_create_permit": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/CoreEffectPermit"
+                },
+                {
+                  "properties": {
+                    "executor_role": {
+                      "const": "S13"
+                    }
+                  }
+                }
+              ]
+            },
+            "message_submit_permit": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/CoreEffectPermit"
+                },
+                {
+                  "properties": {
+                    "executor_role": {
+                      "const": "S13"
+                    }
+                  }
+                }
+              ]
+            },
+            "runtime_permit": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/CoreEffectPermit"
+                },
+                {
+                  "properties": {
+                    "executor_role": {
+                      "const": "S15"
+                    }
+                  }
+                }
+              ]
+            },
+            "session_binding_key": {
+              "$ref": "#/$defs/Id"
+            },
+            "role": {
+              "const": "review"
+            },
+            "english_revision": {
+              "$ref": "#/$defs/PrepRecipeRevision"
+            },
+            "russian_revision": {
+              "$ref": "#/$defs/PrepRecipeRevision"
+            },
+            "conversion_map": {
+              "$ref": "#/$defs/AssetRef"
+            },
+            "rubric": {
+              "$ref": "#/$defs/PrepVersion"
+            }
+          },
+          "required": [
+            "operation_id",
+            "job_id",
+            "trace_id",
+            "input_hash",
+            "pin",
+            "exact_prompt",
+            "exact_input",
+            "budget",
+            "expected_format",
+            "session_create_permit",
+            "message_submit_permit",
+            "runtime_permit",
+            "session_binding_key",
+            "role",
+            "english_revision",
+            "russian_revision",
+            "conversion_map",
+            "rubric"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "job_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "trace_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "input_hash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "pin": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/PrepModelPin"
+                },
+                {
+                  "properties": {
+                    "role": {
+                      "const": "correction"
+                    }
+                  }
+                }
+              ]
+            },
+            "exact_prompt": {
+              "$ref": "#/$defs/AssetRef"
+            },
+            "exact_input": {
+              "$ref": "#/$defs/AssetRef"
+            },
+            "budget": {
+              "$ref": "#/$defs/PrepModelBudget"
+            },
+            "expected_format": {
+              "$ref": "#/$defs/PrepVersion"
+            },
+            "session_create_permit": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/CoreEffectPermit"
+                },
+                {
+                  "properties": {
+                    "executor_role": {
+                      "const": "S13"
+                    }
+                  }
+                }
+              ]
+            },
+            "message_submit_permit": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/CoreEffectPermit"
+                },
+                {
+                  "properties": {
+                    "executor_role": {
+                      "const": "S13"
+                    }
+                  }
+                }
+              ]
+            },
+            "runtime_permit": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/CoreEffectPermit"
+                },
+                {
+                  "properties": {
+                    "executor_role": {
+                      "const": "S16"
+                    }
+                  }
+                }
+              ]
+            },
+            "session_binding_key": {
+              "$ref": "#/$defs/Id"
+            },
+            "role": {
+              "const": "correction"
+            },
+            "english_revision": {
+              "$ref": "#/$defs/PrepRecipeRevision"
+            },
+            "russian_revision": {
+              "$ref": "#/$defs/PrepRecipeRevision"
+            },
+            "conversion_map": {
+              "$ref": "#/$defs/AssetRef"
+            },
+            "rubric": {
+              "$ref": "#/$defs/PrepVersion"
+            },
+            "rejected_report": {
+              "$ref": "#/$defs/AssetRef"
+            },
+            "rejected_raw": {
+              "$ref": "#/$defs/AssetRef"
+            },
+            "attempt": {
+              "$ref": "#/$defs/PrepCorrectionAttempt"
+            }
+          },
+          "required": [
+            "operation_id",
+            "job_id",
+            "trace_id",
+            "input_hash",
+            "pin",
+            "exact_prompt",
+            "exact_input",
+            "budget",
+            "expected_format",
+            "session_create_permit",
+            "message_submit_permit",
+            "runtime_permit",
+            "session_binding_key",
+            "role",
+            "english_revision",
+            "russian_revision",
+            "conversion_map",
+            "rubric",
+            "rejected_report",
+            "rejected_raw",
+            "attempt"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "PrepOpenCodeRequest": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "job_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "input_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "pin": {
+          "$ref": "#/$defs/PrepModelPin"
+        },
+        "exact_prompt": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "exact_input": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "budget": {
+          "$ref": "#/$defs/PrepModelBudget"
+        },
+        "expected_format": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "session_create_permit": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/CoreEffectPermit"
+            },
+            {
+              "properties": {
+                "executor_role": {
+                  "const": "S13"
+                }
+              }
+            }
+          ]
+        },
+        "message_submit_permit": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/CoreEffectPermit"
+            },
+            {
+              "properties": {
+                "executor_role": {
+                  "const": "S13"
+                }
+              }
+            }
+          ]
+        },
+        "runtime_permit": {
+          "$ref": "#/$defs/CoreEffectPermit"
+        },
+        "session_binding_key": {
+          "$ref": "#/$defs/Id"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "review",
+            "correction"
+          ]
+        },
+        "prompt_text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000000
+        }
+      },
+      "required": [
+        "operation_id",
+        "job_id",
+        "trace_id",
+        "input_hash",
+        "pin",
+        "exact_prompt",
+        "exact_input",
+        "budget",
+        "expected_format",
+        "session_create_permit",
+        "message_submit_permit",
+        "runtime_permit",
+        "session_binding_key",
+        "role",
+        "prompt_text"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "const": "review"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "pin": {
+                "properties": {
+                  "role": {
+                    "const": "review"
+                  }
+                }
+              },
+              "runtime_permit": {
+                "properties": {
+                  "executor_role": {
+                    "const": "S15"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "const": "correction"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "pin": {
+                "properties": {
+                  "role": {
+                    "const": "correction"
+                  }
+                }
+              },
+              "runtime_permit": {
+                "properties": {
+                  "executor_role": {
+                    "const": "S16"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "PrepTranslationRuntimeRequest": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "job_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "input_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "pin": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/PrepModelPin"
+            },
+            {
+              "properties": {
+                "role": {
+                  "const": "translation"
+                }
+              }
+            }
+          ]
+        },
+        "exact_prompt": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "exact_input": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "budget": {
+          "$ref": "#/$defs/PrepModelBudget"
+        },
+        "expected_format": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "execution_permit": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/CoreEffectPermit"
+            },
+            {
+              "properties": {
+                "executor_role": {
+                  "const": "S14"
+                }
+              }
+            }
+          ]
+        },
+        "role": {
+          "const": "translation"
+        },
+        "segment_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "segment_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "segment_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000000
+        },
+        "source_language": {
+          "const": "en"
+        },
+        "target_language": {
+          "const": "ru"
+        }
+      },
+      "required": [
+        "operation_id",
+        "job_id",
+        "trace_id",
+        "input_hash",
+        "pin",
+        "exact_prompt",
+        "exact_input",
+        "budget",
+        "expected_format",
+        "execution_permit",
+        "role",
+        "segment_id",
+        "segment_index",
+        "segment_count",
+        "text",
+        "source_language",
+        "target_language"
+      ],
+      "additionalProperties": false
+    },
+    "PrepReviewRuntimeRequest": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "job_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "input_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "pin": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/PrepModelPin"
+            },
+            {
+              "properties": {
+                "role": {
+                  "const": "review"
+                }
+              }
+            }
+          ]
+        },
+        "exact_prompt": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "exact_input": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "budget": {
+          "$ref": "#/$defs/PrepModelBudget"
+        },
+        "expected_format": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "execution_permit": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/CoreEffectPermit"
+            },
+            {
+              "properties": {
+                "executor_role": {
+                  "const": "S15"
+                }
+              }
+            }
+          ]
+        },
+        "role": {
+          "const": "review"
+        },
+        "prompt_text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000000
+        },
+        "session_binding_key": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "operation_id",
+        "job_id",
+        "trace_id",
+        "input_hash",
+        "pin",
+        "exact_prompt",
+        "exact_input",
+        "budget",
+        "expected_format",
+        "execution_permit",
+        "role",
+        "prompt_text",
+        "session_binding_key"
+      ],
+      "additionalProperties": false
+    },
+    "PrepCorrectionRuntimeRequest": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "job_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "input_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "pin": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/PrepModelPin"
+            },
+            {
+              "properties": {
+                "role": {
+                  "const": "correction"
+                }
+              }
+            }
+          ]
+        },
+        "exact_prompt": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "exact_input": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "budget": {
+          "$ref": "#/$defs/PrepModelBudget"
+        },
+        "expected_format": {
+          "$ref": "#/$defs/PrepVersion"
+        },
+        "execution_permit": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/CoreEffectPermit"
+            },
+            {
+              "properties": {
+                "executor_role": {
+                  "const": "S16"
+                }
+              }
+            }
+          ]
+        },
+        "role": {
+          "const": "correction"
+        },
+        "prompt_text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000000
+        },
+        "session_binding_key": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "operation_id",
+        "job_id",
+        "trace_id",
+        "input_hash",
+        "pin",
+        "exact_prompt",
+        "exact_input",
+        "budget",
+        "expected_format",
+        "execution_permit",
+        "role",
+        "prompt_text",
+        "session_binding_key"
+      ],
+      "additionalProperties": false
+    },
+    "PrepLookupRequest": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "input_hash": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "operation_id",
+        "input_hash"
+      ],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "operation_id": "fixture-model-operation",
+          "input_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ]
+    },
+    "PrepJournalReceipt": {
+      "type": "object",
+      "properties": {
+        "native_request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "native_session_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "recorded_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "journal_record_hash": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "recorded_at",
+        "journal_record_hash"
+      ],
+      "additionalProperties": false
+    },
+    "PrepRawCapture": {
+      "type": "object",
+      "properties": {
+        "bytes_b64": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
+          "minLength": 4,
+          "maxLength": 5333336
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4000000
+        },
+        "mime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "bytes_b64",
+        "sha256",
+        "bytes",
+        "mime"
+      ],
+      "additionalProperties": false
+    },
+    "PrepNativeObservation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "input_hash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "translation",
+                "review",
+                "correction"
+              ]
+            },
+            "journal": {
+              "$ref": "#/$defs/PrepJournalReceipt"
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "accepted",
+                "running"
+              ]
+            }
+          },
+          "required": [
+            "operation_id",
+            "input_hash",
+            "role",
+            "journal",
+            "state"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "input_hash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "translation",
+                "review",
+                "correction"
+              ]
+            },
+            "journal": {
+              "$ref": "#/$defs/PrepJournalReceipt"
+            },
+            "state": {
+              "const": "succeeded"
+            },
+            "trace": {
+              "$ref": "#/$defs/PrepNativeTrace"
+            },
+            "actual_pin": {
+              "$ref": "#/$defs/PrepModelPin"
+            },
+            "raw": {
+              "$ref": "#/$defs/PrepRawCapture"
+            }
+          },
+          "required": [
+            "operation_id",
+            "input_hash",
+            "role",
+            "journal",
+            "state",
+            "trace",
+            "actual_pin",
+            "raw"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "input_hash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "translation",
+                "review",
+                "correction"
+              ]
+            },
+            "journal": {
+              "$ref": "#/$defs/PrepJournalReceipt"
+            },
+            "state": {
+              "const": "failed_known"
+            },
+            "error": {
+              "$ref": "#/$defs/ErrorBody"
+            },
+            "terminal_evidence_hash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "actual_pin": {
+              "$ref": "#/$defs/PrepModelPin"
+            },
+            "raw": {
+              "$ref": "#/$defs/PrepRawCapture"
+            }
+          },
+          "required": [
+            "operation_id",
+            "input_hash",
+            "role",
+            "journal",
+            "state",
+            "error",
+            "terminal_evidence_hash"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "input_hash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "translation",
+                "review",
+                "correction"
+              ]
+            },
+            "journal": {
+              "$ref": "#/$defs/PrepJournalReceipt"
+            },
+            "state": {
+              "const": "unknown"
+            },
+            "error": {
+              "$ref": "#/$defs/ErrorBody"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "ack_lost",
+                "raw_unavailable",
+                "journal_incomplete",
+                "timeout_after_acceptance"
+              ]
+            }
+          },
+          "required": [
+            "operation_id",
+            "input_hash",
+            "role",
+            "journal",
+            "state",
+            "error",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "PrepGatewayObservation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "input_hash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "translation",
+                "review",
+                "correction"
+              ]
+            },
+            "journal": {
+              "$ref": "#/$defs/PrepJournalReceipt"
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "accepted",
+                "running"
+              ]
+            }
+          },
+          "required": [
+            "operation_id",
+            "input_hash",
+            "role",
+            "journal",
+            "state"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "input_hash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "translation",
+                "review",
+                "correction"
+              ]
+            },
+            "journal": {
+              "$ref": "#/$defs/PrepJournalReceipt"
+            },
+            "state": {
+              "const": "succeeded"
+            },
+            "execution": {
+              "$ref": "#/$defs/PrepModelEvidence"
+            }
+          },
+          "required": [
+            "operation_id",
+            "input_hash",
+            "role",
+            "journal",
+            "state",
+            "execution"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "input_hash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "translation",
+                "review",
+                "correction"
+              ]
+            },
+            "journal": {
+              "$ref": "#/$defs/PrepJournalReceipt"
+            },
+            "state": {
+              "const": "failed_known"
+            },
+            "error": {
+              "$ref": "#/$defs/ErrorBody"
+            },
+            "terminal_evidence": {
+              "$ref": "#/$defs/AssetRef"
+            },
+            "execution": {
+              "$ref": "#/$defs/PrepModelEvidence"
+            }
+          },
+          "required": [
+            "operation_id",
+            "input_hash",
+            "role",
+            "journal",
+            "state",
+            "error",
+            "terminal_evidence"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "input_hash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "translation",
+                "review",
+                "correction"
+              ]
+            },
+            "journal": {
+              "$ref": "#/$defs/PrepJournalReceipt"
+            },
+            "state": {
+              "const": "unknown"
+            },
+            "error": {
+              "$ref": "#/$defs/ErrorBody"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "ack_lost",
+                "raw_unavailable",
+                "journal_incomplete",
+                "timeout_after_acceptance"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AssetRef"
+              },
+              "minItems": 0,
+              "maxItems": 8
+            }
+          },
+          "required": [
+            "operation_id",
+            "input_hash",
+            "role",
+            "journal",
+            "state",
+            "error",
+            "reason",
+            "evidence"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "operations": [
+    {
+      "id": "model.infer",
+      "provider": "S12",
+      "callers": [
+        "S10",
+        "S11"
+      ],
+      "method": "POST",
+      "path": "/v1/model-gateway/infer",
+      "request": "PrepGatewayRequest",
+      "response": "PrepGatewayObservation",
+      "contract": "I02",
+      "effect": "external",
+      "semantics": "Фиксирует роль, точный запрос и профиль до передачи заранее выданных разрешений в S13. После начала исходная операция восстанавливается только чтением журнала. Успех означает сохранённый C05 raw и целостный ответ."
+    },
+    {
+      "id": "model.status",
+      "provider": "S12",
+      "callers": [
+        "S10",
+        "S11"
+      ],
+      "method": "POST",
+      "path": "/v1/model-gateway/status",
+      "request": "PrepLookupRequest",
+      "response": "PrepGatewayObservation",
+      "contract": "I02",
+      "effect": "read",
+      "semantics": "Читает исходную модельную операцию по ID и hash. Отдельная сверка может присоединить поздний raw к той же операции через C03/C05."
+    },
+    {
+      "id": "opencode.infer",
+      "provider": "S13",
+      "callers": [
+        "S12"
+      ],
+      "method": "POST",
+      "path": "/v1/opencode/infer",
+      "request": "PrepOpenCodeRequest",
+      "response": "PrepNativeObservation",
+      "contract": "I02",
+      "effect": "external",
+      "semantics": "Журналирует создание одной сессии и передачу одного сообщения под раздельными разрешениями. Профиль review передаёт запрос только S15, профиль correction только S16. Tools, shell, web и произвольный egress отключены."
+    },
+    {
+      "id": "opencode.status",
+      "provider": "S13",
+      "callers": [
+        "S12"
+      ],
+      "method": "POST",
+      "path": "/v1/opencode/status",
+      "request": "PrepLookupRequest",
+      "response": "PrepNativeObservation",
+      "contract": "I02",
+      "effect": "read",
+      "semantics": "Читает исходную привязку сессии и полный сохранённый native ответ. Потеря сессии без доказанного terminal результата оставляет unknown."
+    },
+    {
+      "id": "translation.infer",
+      "provider": "S14",
+      "callers": [
+        "S09"
+      ],
+      "method": "POST",
+      "path": "/v1/translation-runtime/infer",
+      "request": "PrepTranslationRuntimeRequest",
+      "response": "PrepNativeObservation",
+      "contract": "I02",
+      "effect": "external",
+      "semantics": "Исполняет один запечатанный EN→RU сегмент при совпадении manifest и одноразового допуска. Caller проверяет полноту и сохраняет exact raw через C05."
+    },
+    {
+      "id": "translation.status",
+      "provider": "S14",
+      "callers": [
+        "S09"
+      ],
+      "method": "POST",
+      "path": "/v1/translation-runtime/status",
+      "request": "PrepLookupRequest",
+      "response": "PrepNativeObservation",
+      "contract": "I02",
+      "effect": "read",
+      "semantics": "Читает original segment operation и доказанный ответ без нового запуска Candle worker."
+    },
+    {
+      "id": "review-runtime.infer",
+      "provider": "S15",
+      "callers": [
+        "S13"
+      ],
+      "method": "POST",
+      "path": "/v1/review-runtime/infer",
+      "request": "PrepReviewRuntimeRequest",
+      "response": "PrepNativeObservation",
+      "contract": "I02",
+      "effect": "external",
+      "semantics": "Исполняет одну генерацию закреплённым независимым reviewer при совпадении manifest и допуска. Возвращает native bytes без вывода о редакционном согласовании."
+    },
+    {
+      "id": "review-runtime.status",
+      "provider": "S15",
+      "callers": [
+        "S13"
+      ],
+      "method": "POST",
+      "path": "/v1/review-runtime/status",
+      "request": "PrepLookupRequest",
+      "response": "PrepNativeObservation",
+      "contract": "I02",
+      "effect": "read",
+      "semantics": "Читает journal исходного review без новой генерации и без fallback в коррекцию."
+    },
+    {
+      "id": "correction-runtime.infer",
+      "provider": "S16",
+      "callers": [
+        "S13"
+      ],
+      "method": "POST",
+      "path": "/v1/correction-runtime/infer",
+      "request": "PrepCorrectionRuntimeRequest",
+      "response": "PrepNativeObservation",
+      "contract": "I02",
+      "effect": "external",
+      "semantics": "Исполняет одну адресную генерацию для ранее зарезервированной попытки под exact manifest и допуском. Возвращает raw для сохранения до разбора."
+    },
+    {
+      "id": "correction-runtime.status",
+      "provider": "S16",
+      "callers": [
+        "S13"
+      ],
+      "method": "POST",
+      "path": "/v1/correction-runtime/status",
+      "request": "PrepLookupRequest",
+      "response": "PrepNativeObservation",
+      "contract": "I02",
+      "effect": "read",
+      "semantics": "Читает journal исходной коррекции без новой попытки и без изменения исходного отказа."
+    }
+  ],
+  "tasks": [
+    {
+      "type": "collect",
+      "worker": "S07",
+      "producers": [
+        "S02"
+      ],
+      "input": "PrepSourceProfile",
+      "output": "PrepCollectOutput",
+      "contract": "C06",
+      "semantics": "Читает только разрешённый источник. Сохраняет полный оригинал, наблюдения о правах и признаки дубля. C03 меняет cursor после durable кандидатов и evidence, а частичное чтение удерживает необработанную позицию."
+    },
+    {
+      "type": "normalize",
+      "worker": "S08",
+      "producers": [
+        "S02"
+      ],
+      "input": "PrepNormalizeInput",
+      "output": "PrepNormalizeOutput",
+      "contract": "C07",
+      "semantics": "Воспроизводимо преобразует значения, связывая каждое поле с исходной лексемой и формулой. Неоднозначность возвращает editor_required с evidence. Новый рецепт не создаётся из догадки о плотности."
+    },
+    {
+      "type": "translate",
+      "worker": "S09",
+      "producers": [
+        "S02"
+      ],
+      "input": "PrepTranslateInput",
+      "output": "PrepTranslateOutput",
+      "contract": "C08",
+      "semantics": "Сохраняет exact input/raw каждого сегмента до разбора, собирает только полный RU с покрытием полей/шагов и передаёт в review через C03/outbox. Неизвестный сегмент удерживает операцию без повторного запуска."
+    },
+    {
+      "type": "review",
+      "worker": "S10",
+      "producers": [
+        "S02"
+      ],
+      "input": "PrepReviewInput",
+      "output": "PrepReviewOutput",
+      "contract": "C09",
+      "semantics": "Связывает EN/RU, карту единиц, рубрику, независимый native review и LanguageTool. Verdict описывает качество exact ревизии. Отдельная политика S02 решает дальнейший допуск."
+    },
+    {
+      "type": "correct",
+      "worker": "S11",
+      "producers": [
+        "S02"
+      ],
+      "input": "PrepCorrectInput",
+      "output": "PrepCorrectOutput",
+      "contract": "C09",
+      "semantics": "C03 резервирует до двух durable попыток до inference. Изменённый кандидат проходит новые независимые проверки, неизвестная попытка удерживает бюджет, а неизменённый отказ остаётся историей."
+    },
+    {
+      "type": "prepare-media",
+      "worker": "S18",
+      "producers": [
+        "S02"
+      ],
+      "input": "PrepMediaInput",
+      "output": "PrepMediaOutput",
+      "contract": "C02",
+      "semantics": "Сохраняет original/derivative lineage через C05 и отдельно проверяет права, соответствие блюду и готовность каждого адресата. Неизвестная загрузка блокирует повтор, видео допускается только из оригинала."
+    },
+    {
+      "type": "refill-reserve",
+      "worker": "S19",
+      "producers": [
+        "S02"
+      ],
+      "input": "PrepReserveInput",
+      "output": "PrepReserveOutput",
+      "contract": "C10",
+      "semantics": "Считает разные готовые рецепты и сохраняет переходы резерва с outbox пополнения в C03. S02 публикует выведенные collect задания через C04 с сохранённым ключом. Unknown и assigned не образуют свободный ready."
+    },
+    {
+      "type": "plan",
+      "worker": "S20",
+      "producers": [
+        "S02"
+      ],
+      "input": "PrepPlanInput",
+      "output": "PrepPlanOutput",
+      "contract": "C10",
+      "semantics": "Резервирует логические рецепты и площадочные слоты с отдельными рекламными квотами через C03. Проверяет pause, unknown и интервалы по каждому адресату. Outbox и quota reservations фиксируются в той же транзакции."
+    }
+  ]
+}

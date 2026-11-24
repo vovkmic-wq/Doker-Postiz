@@ -1,0 +1,3332 @@
+{
+  "version": "1",
+  "contract_sha256": "7d6970bef71eb45e9b5f8b237ec65cba5dbeb8083972a7e6ebed38626fb76266",
+  "roles": {
+    "S01": {
+      "service": "editorial-api",
+      "spec": "../containers/S01-editorial-api.md",
+      "first_stage": 3,
+      "profile": "core",
+      "provides": [
+        "editorial.evidence",
+        "editorial.inspect",
+        "editorial.overview",
+        "editorial.settings",
+        "editorial.submit"
+      ],
+      "calls": [
+        "state.inspect_command",
+        "state.list",
+        "state.read",
+        "state.read_audit",
+        "state.write",
+        "jobs.cancel",
+        "jobs.inspect",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk",
+        "feedback.ingest",
+        "feedback.inspect",
+        "campaigns.inspect",
+        "monitoring.report"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [
+        "apply-editorial-command"
+      ],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_JOB_API": "S04",
+        "RECEPT_URL_ARTIFACT_STORE": "S06",
+        "RECEPT_URL_FEEDBACK": "S27",
+        "RECEPT_URL_CAMPAIGNS": "S28",
+        "RECEPT_URL_MONITORING": "S38"
+      }
+    },
+    "S02": {
+      "service": "orchestrator",
+      "spec": "../containers/S02-orchestrator.md",
+      "first_stage": 3,
+      "profile": "core",
+      "provides": [],
+      "calls": [
+        "state.ack_outbox",
+        "state.inspect_command",
+        "state.inspect_effect",
+        "state.inspect_job_effects",
+        "state.inspect_outbox",
+        "state.list",
+        "state.read",
+        "state.read_audit",
+        "state.read_outbox",
+        "state.reconcile_effect",
+        "state.write",
+        "jobs.cancel",
+        "jobs.claim",
+        "jobs.complete",
+        "jobs.fail_known",
+        "jobs.handoff",
+        "jobs.heartbeat",
+        "jobs.inspect",
+        "jobs.late_evidence",
+        "jobs.mark_unknown",
+        "jobs.reconcile",
+        "jobs.submit",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk"
+      ],
+      "handles_tasks": [
+        "apply-editorial-command",
+        "advance-workflow"
+      ],
+      "may_write_outbox_for": [
+        "advance-workflow",
+        "collect",
+        "normalize",
+        "translate",
+        "review",
+        "correct",
+        "prepare-media",
+        "refill-reserve",
+        "plan",
+        "project-delivery",
+        "publish",
+        "reconcile-delivery",
+        "evaluate-campaign"
+      ],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_JOB_API": "S04",
+        "RECEPT_URL_ARTIFACT_STORE": "S06"
+      }
+    },
+    "S03": {
+      "service": "state-store",
+      "spec": "../containers/S03-state-store.md",
+      "first_stage": 2,
+      "profile": "core",
+      "provides": [
+        "state.ack_outbox",
+        "state.begin_effect",
+        "state.bind_claim",
+        "state.inspect_binding",
+        "state.inspect_command",
+        "state.inspect_effect",
+        "state.inspect_job_effects",
+        "state.inspect_outbox",
+        "state.list",
+        "state.read",
+        "state.read_audit",
+        "state.read_outbox",
+        "state.reconcile_effect",
+        "state.record_effect",
+        "state.renew_claim",
+        "state.revoke_claim",
+        "state.use_effect",
+        "state.write"
+      ],
+      "calls": [],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I01",
+          "provider": "S05",
+          "callers": [
+            "S03",
+            "S04",
+            "S39",
+            "S40"
+          ],
+          "protocol": "postgresql",
+          "port": 5432,
+          "operations": [
+            "connect",
+            "transaction",
+            "pg_dump",
+            "pg_restore"
+          ]
+        }
+      ],
+      "peer_config": {
+        "RECEPT_URL_EDITORIAL_POSTGRES": "S05"
+      }
+    },
+    "S04": {
+      "service": "job-api",
+      "spec": "../containers/S04-job-api.md",
+      "first_stage": 2,
+      "profile": "core",
+      "provides": [
+        "jobs.cancel",
+        "jobs.claim",
+        "jobs.complete",
+        "jobs.fail_known",
+        "jobs.handoff",
+        "jobs.heartbeat",
+        "jobs.inspect",
+        "jobs.late_evidence",
+        "jobs.mark_unknown",
+        "jobs.reconcile",
+        "jobs.submit"
+      ],
+      "calls": [
+        "state.bind_claim",
+        "state.inspect_binding",
+        "state.inspect_effect",
+        "state.inspect_job_effects",
+        "state.inspect_outbox",
+        "state.renew_claim",
+        "state.revoke_claim"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I01",
+          "provider": "S05",
+          "callers": [
+            "S03",
+            "S04",
+            "S39",
+            "S40"
+          ],
+          "protocol": "postgresql",
+          "port": 5432,
+          "operations": [
+            "connect",
+            "transaction",
+            "pg_dump",
+            "pg_restore"
+          ]
+        }
+      ],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_EDITORIAL_POSTGRES": "S05"
+      }
+    },
+    "S05": {
+      "service": "editorial-postgres",
+      "spec": "../containers/S05-editorial-postgres.md",
+      "first_stage": 2,
+      "profile": "core",
+      "provides": [],
+      "calls": [],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I01",
+          "provider": "S05",
+          "callers": [
+            "S03",
+            "S04",
+            "S39",
+            "S40"
+          ],
+          "protocol": "postgresql",
+          "port": 5432,
+          "operations": [
+            "connect",
+            "transaction",
+            "pg_dump",
+            "pg_restore"
+          ]
+        }
+      ],
+      "peer_config": {}
+    },
+    "S06": {
+      "service": "artifact-store",
+      "spec": "../containers/S06-artifact-store.md",
+      "first_stage": 2,
+      "profile": "core",
+      "provides": [
+        "assets.begin",
+        "assets.export_manifest",
+        "assets.finalize",
+        "assets.head",
+        "assets.import_begin",
+        "assets.import_seal",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.purge",
+        "assets.read_chunk",
+        "assets.write_chunk"
+      ],
+      "calls": [],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I12",
+          "provider": "S42",
+          "callers": [
+            "S06",
+            "S39"
+          ],
+          "protocol": "s3",
+          "port": 9000,
+          "operations": [
+            "PutObject",
+            "GetObject",
+            "HeadObject",
+            "ListObjectVersions",
+            "multipart"
+          ],
+          "optional": true
+        }
+      ],
+      "peer_config": {
+        "RECEPT_URL_OBJECT_STORE": "S42"
+      }
+    },
+    "S07": {
+      "service": "collector",
+      "spec": "../containers/S07-collector.md",
+      "first_stage": 4,
+      "profile": "preparation",
+      "provides": [],
+      "calls": [
+        "state.begin_effect",
+        "state.inspect_command",
+        "state.inspect_effect",
+        "state.read",
+        "state.record_effect",
+        "state.use_effect",
+        "state.write",
+        "jobs.claim",
+        "jobs.complete",
+        "jobs.fail_known",
+        "jobs.heartbeat",
+        "jobs.inspect",
+        "jobs.late_evidence",
+        "jobs.mark_unknown",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk"
+      ],
+      "handles_tasks": [
+        "collect"
+      ],
+      "may_write_outbox_for": [
+        "advance-workflow"
+      ],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_JOB_API": "S04",
+        "RECEPT_URL_ARTIFACT_STORE": "S06"
+      }
+    },
+    "S08": {
+      "service": "normalizer",
+      "spec": "../containers/S08-normalizer.md",
+      "first_stage": 4,
+      "profile": "preparation",
+      "provides": [],
+      "calls": [
+        "state.inspect_command",
+        "state.read",
+        "state.write",
+        "jobs.claim",
+        "jobs.complete",
+        "jobs.fail_known",
+        "jobs.heartbeat",
+        "jobs.inspect",
+        "jobs.late_evidence",
+        "jobs.mark_unknown",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk"
+      ],
+      "handles_tasks": [
+        "normalize"
+      ],
+      "may_write_outbox_for": [
+        "advance-workflow"
+      ],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_JOB_API": "S04",
+        "RECEPT_URL_ARTIFACT_STORE": "S06"
+      }
+    },
+    "S09": {
+      "service": "translator",
+      "spec": "../containers/S09-translator.md",
+      "first_stage": 5,
+      "profile": "preparation",
+      "provides": [],
+      "calls": [
+        "state.begin_effect",
+        "state.inspect_command",
+        "state.inspect_effect",
+        "state.read",
+        "state.write",
+        "jobs.claim",
+        "jobs.complete",
+        "jobs.fail_known",
+        "jobs.heartbeat",
+        "jobs.inspect",
+        "jobs.late_evidence",
+        "jobs.mark_unknown",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk",
+        "translation.infer",
+        "translation.status"
+      ],
+      "handles_tasks": [
+        "translate"
+      ],
+      "may_write_outbox_for": [
+        "advance-workflow"
+      ],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_JOB_API": "S04",
+        "RECEPT_URL_ARTIFACT_STORE": "S06",
+        "RECEPT_URL_TRANSLATION_RUNTIME": "S14"
+      }
+    },
+    "S10": {
+      "service": "reviewer",
+      "spec": "../containers/S10-reviewer.md",
+      "first_stage": 5,
+      "profile": "preparation",
+      "provides": [],
+      "calls": [
+        "state.begin_effect",
+        "state.inspect_command",
+        "state.inspect_effect",
+        "state.read",
+        "state.record_effect",
+        "state.use_effect",
+        "state.write",
+        "jobs.claim",
+        "jobs.complete",
+        "jobs.fail_known",
+        "jobs.heartbeat",
+        "jobs.inspect",
+        "jobs.late_evidence",
+        "jobs.mark_unknown",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk",
+        "model.infer",
+        "model.status"
+      ],
+      "handles_tasks": [
+        "review"
+      ],
+      "may_write_outbox_for": [
+        "advance-workflow"
+      ],
+      "native_bindings": [
+        {
+          "contract": "I03",
+          "provider": "S17",
+          "callers": [
+            "S10"
+          ],
+          "protocol": "http-form",
+          "port": 8010,
+          "operations": [
+            "POST /v2/check"
+          ]
+        }
+      ],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_JOB_API": "S04",
+        "RECEPT_URL_ARTIFACT_STORE": "S06",
+        "RECEPT_URL_MODEL_GATEWAY": "S12",
+        "RECEPT_URL_LANGUAGE_TOOL": "S17"
+      }
+    },
+    "S11": {
+      "service": "correction-editor",
+      "spec": "../containers/S11-correction-editor.md",
+      "first_stage": 5,
+      "profile": "preparation",
+      "provides": [],
+      "calls": [
+        "state.begin_effect",
+        "state.inspect_command",
+        "state.inspect_effect",
+        "state.read",
+        "state.write",
+        "jobs.claim",
+        "jobs.complete",
+        "jobs.fail_known",
+        "jobs.heartbeat",
+        "jobs.inspect",
+        "jobs.late_evidence",
+        "jobs.mark_unknown",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk",
+        "model.infer",
+        "model.status"
+      ],
+      "handles_tasks": [
+        "correct"
+      ],
+      "may_write_outbox_for": [
+        "advance-workflow"
+      ],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_JOB_API": "S04",
+        "RECEPT_URL_ARTIFACT_STORE": "S06",
+        "RECEPT_URL_MODEL_GATEWAY": "S12"
+      }
+    },
+    "S12": {
+      "service": "model-gateway",
+      "spec": "../containers/S12-model-gateway.md",
+      "first_stage": 5,
+      "profile": "ai",
+      "provides": [
+        "model.infer",
+        "model.status"
+      ],
+      "calls": [
+        "state.inspect_effect",
+        "state.read",
+        "state.reconcile_effect",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk",
+        "opencode.infer",
+        "opencode.status"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_ARTIFACT_STORE": "S06",
+        "RECEPT_URL_OPENCODE": "S13"
+      }
+    },
+    "S13": {
+      "service": "opencode",
+      "spec": "../containers/S13-opencode.md",
+      "first_stage": 5,
+      "profile": "ai",
+      "provides": [
+        "opencode.infer",
+        "opencode.status"
+      ],
+      "calls": [
+        "state.inspect_effect",
+        "state.record_effect",
+        "state.use_effect",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk",
+        "review-runtime.infer",
+        "review-runtime.status",
+        "correction-runtime.infer",
+        "correction-runtime.status"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_ARTIFACT_STORE": "S06",
+        "RECEPT_URL_REVIEW_RUNTIME": "S15",
+        "RECEPT_URL_CORRECTION_RUNTIME": "S16"
+      }
+    },
+    "S14": {
+      "service": "translation-runtime",
+      "spec": "../containers/S14-translation-runtime.md",
+      "first_stage": 5,
+      "profile": "ai",
+      "provides": [
+        "translation.infer",
+        "translation.status"
+      ],
+      "calls": [
+        "state.inspect_effect",
+        "state.record_effect",
+        "state.use_effect",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_ARTIFACT_STORE": "S06"
+      }
+    },
+    "S15": {
+      "service": "review-runtime",
+      "spec": "../containers/S15-review-runtime.md",
+      "first_stage": 5,
+      "profile": "ai",
+      "provides": [
+        "review-runtime.infer",
+        "review-runtime.status"
+      ],
+      "calls": [
+        "state.inspect_effect",
+        "state.record_effect",
+        "state.use_effect",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_ARTIFACT_STORE": "S06"
+      }
+    },
+    "S16": {
+      "service": "correction-runtime",
+      "spec": "../containers/S16-correction-runtime.md",
+      "first_stage": 5,
+      "profile": "ai",
+      "provides": [
+        "correction-runtime.infer",
+        "correction-runtime.status"
+      ],
+      "calls": [
+        "state.inspect_effect",
+        "state.record_effect",
+        "state.use_effect",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_ARTIFACT_STORE": "S06"
+      }
+    },
+    "S17": {
+      "service": "language-tool",
+      "spec": "../containers/S17-language-tool.md",
+      "first_stage": 5,
+      "profile": "ai",
+      "provides": [],
+      "calls": [],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I03",
+          "provider": "S17",
+          "callers": [
+            "S10"
+          ],
+          "protocol": "http-form",
+          "port": 8010,
+          "operations": [
+            "POST /v2/check"
+          ]
+        }
+      ],
+      "peer_config": {}
+    },
+    "S18": {
+      "service": "media-worker",
+      "spec": "../containers/S18-media-worker.md",
+      "first_stage": 6,
+      "profile": "preparation",
+      "provides": [],
+      "calls": [
+        "state.begin_effect",
+        "state.inspect_command",
+        "state.inspect_effect",
+        "state.read",
+        "state.record_effect",
+        "state.use_effect",
+        "state.write",
+        "jobs.claim",
+        "jobs.complete",
+        "jobs.fail_known",
+        "jobs.heartbeat",
+        "jobs.inspect",
+        "jobs.late_evidence",
+        "jobs.mark_unknown",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk"
+      ],
+      "handles_tasks": [
+        "prepare-media"
+      ],
+      "may_write_outbox_for": [
+        "advance-workflow"
+      ],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_JOB_API": "S04",
+        "RECEPT_URL_ARTIFACT_STORE": "S06"
+      }
+    },
+    "S19": {
+      "service": "reserve-worker",
+      "spec": "../containers/S19-reserve-worker.md",
+      "first_stage": 7,
+      "profile": "core",
+      "provides": [],
+      "calls": [
+        "state.inspect_command",
+        "state.list",
+        "state.read",
+        "state.write",
+        "jobs.claim",
+        "jobs.complete",
+        "jobs.fail_known",
+        "jobs.heartbeat",
+        "jobs.inspect",
+        "jobs.late_evidence",
+        "jobs.mark_unknown",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk"
+      ],
+      "handles_tasks": [
+        "refill-reserve"
+      ],
+      "may_write_outbox_for": [
+        "advance-workflow"
+      ],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_JOB_API": "S04",
+        "RECEPT_URL_ARTIFACT_STORE": "S06"
+      }
+    },
+    "S20": {
+      "service": "planner",
+      "spec": "../containers/S20-planner.md",
+      "first_stage": 7,
+      "profile": "core",
+      "provides": [],
+      "calls": [
+        "state.inspect_command",
+        "state.list",
+        "state.read",
+        "state.write",
+        "jobs.claim",
+        "jobs.complete",
+        "jobs.fail_known",
+        "jobs.heartbeat",
+        "jobs.inspect",
+        "jobs.late_evidence",
+        "jobs.mark_unknown",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk",
+        "campaigns.inspect"
+      ],
+      "handles_tasks": [
+        "plan"
+      ],
+      "may_write_outbox_for": [
+        "advance-workflow",
+        "project-delivery",
+        "publish"
+      ],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_JOB_API": "S04",
+        "RECEPT_URL_ARTIFACT_STORE": "S06",
+        "RECEPT_URL_CAMPAIGNS": "S28"
+      }
+    },
+    "S21": {
+      "service": "publisher",
+      "spec": "../containers/S21-publisher.md",
+      "first_stage": 8,
+      "profile": "publishing",
+      "provides": [],
+      "calls": [
+        "state.begin_effect",
+        "state.inspect_command",
+        "state.inspect_effect",
+        "state.list",
+        "state.read",
+        "state.read_audit",
+        "state.reconcile_effect",
+        "state.record_effect",
+        "state.use_effect",
+        "state.write",
+        "jobs.cancel",
+        "jobs.claim",
+        "jobs.complete",
+        "jobs.fail_known",
+        "jobs.heartbeat",
+        "jobs.inspect",
+        "jobs.late_evidence",
+        "jobs.mark_unknown",
+        "jobs.reconcile",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk",
+        "postiz.draft",
+        "postiz.queue",
+        "postiz.inspect",
+        "postiz.execute_max",
+        "max.dispatch",
+        "telegram.send",
+        "max_verifier.readback",
+        "telegram_verifier.readback"
+      ],
+      "handles_tasks": [
+        "project-delivery",
+        "publish",
+        "reconcile-delivery"
+      ],
+      "may_write_outbox_for": [
+        "advance-workflow",
+        "publish",
+        "reconcile-delivery"
+      ],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_JOB_API": "S04",
+        "RECEPT_URL_ARTIFACT_STORE": "S06",
+        "RECEPT_URL_MAX_BRIDGE": "S22",
+        "RECEPT_URL_TELEGRAM_ADAPTER": "S24",
+        "RECEPT_URL_MAX_VERIFIER": "S25",
+        "RECEPT_URL_TELEGRAM_VERIFIER": "S26",
+        "RECEPT_URL_POSTIZ": "S29"
+      }
+    },
+    "S22": {
+      "service": "max-bridge",
+      "spec": "../containers/S22-max-bridge.md",
+      "first_stage": 8,
+      "profile": "publishing",
+      "provides": [
+        "max.dispatch"
+      ],
+      "calls": [
+        "max_browser.send",
+        "feedback.ingest"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_MAX_BROWSER": "S23",
+        "RECEPT_URL_FEEDBACK": "S27"
+      }
+    },
+    "S23": {
+      "service": "max-browser",
+      "spec": "../containers/S23-max-browser.md",
+      "first_stage": 8,
+      "profile": "publishing",
+      "provides": [
+        "max_browser.send"
+      ],
+      "calls": [
+        "state.inspect_effect",
+        "state.record_effect",
+        "state.use_effect",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_ARTIFACT_STORE": "S06"
+      }
+    },
+    "S24": {
+      "service": "telegram-adapter",
+      "spec": "../containers/S24-telegram-adapter.md",
+      "first_stage": 8,
+      "profile": "publishing",
+      "provides": [
+        "telegram.send"
+      ],
+      "calls": [
+        "state.inspect_effect",
+        "state.record_effect",
+        "state.use_effect",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk",
+        "feedback.ingest"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_ARTIFACT_STORE": "S06",
+        "RECEPT_URL_FEEDBACK": "S27"
+      }
+    },
+    "S25": {
+      "service": "max-verifier",
+      "spec": "../containers/S25-max-verifier.md",
+      "first_stage": 8,
+      "profile": "publishing",
+      "provides": [
+        "max_verifier.readback"
+      ],
+      "calls": [
+        "state.inspect_effect",
+        "state.read",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.read_chunk",
+        "assets.write_chunk"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_ARTIFACT_STORE": "S06"
+      }
+    },
+    "S26": {
+      "service": "telegram-verifier",
+      "spec": "../containers/S26-telegram-verifier.md",
+      "first_stage": 8,
+      "profile": "publishing",
+      "provides": [
+        "telegram_verifier.readback"
+      ],
+      "calls": [
+        "state.inspect_effect",
+        "state.read",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.read_chunk",
+        "assets.write_chunk"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_ARTIFACT_STORE": "S06"
+      }
+    },
+    "S27": {
+      "service": "feedback",
+      "spec": "../containers/S27-feedback.md",
+      "first_stage": 9,
+      "profile": "feedback",
+      "provides": [
+        "feedback.ingest",
+        "feedback.inspect"
+      ],
+      "calls": [
+        "state.inspect_command",
+        "state.inspect_effect",
+        "state.list",
+        "state.read",
+        "state.reconcile_effect",
+        "state.write",
+        "jobs.cancel",
+        "jobs.claim",
+        "jobs.complete",
+        "jobs.fail_known",
+        "jobs.heartbeat",
+        "jobs.inspect",
+        "jobs.late_evidence",
+        "jobs.mark_unknown",
+        "jobs.reconcile",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk"
+      ],
+      "handles_tasks": [
+        "process-feedback"
+      ],
+      "may_write_outbox_for": [
+        "advance-workflow",
+        "publish",
+        "process-feedback"
+      ],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_JOB_API": "S04",
+        "RECEPT_URL_ARTIFACT_STORE": "S06"
+      }
+    },
+    "S28": {
+      "service": "campaigns",
+      "spec": "../containers/S28-campaigns.md",
+      "first_stage": 10,
+      "profile": "advertising",
+      "provides": [
+        "campaigns.inspect"
+      ],
+      "calls": [
+        "state.inspect_command",
+        "state.list",
+        "state.read",
+        "state.write",
+        "jobs.cancel",
+        "jobs.claim",
+        "jobs.complete",
+        "jobs.fail_known",
+        "jobs.heartbeat",
+        "jobs.inspect",
+        "jobs.late_evidence",
+        "jobs.mark_unknown",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk"
+      ],
+      "handles_tasks": [
+        "evaluate-campaign"
+      ],
+      "may_write_outbox_for": [
+        "advance-workflow"
+      ],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_JOB_API": "S04",
+        "RECEPT_URL_ARTIFACT_STORE": "S06"
+      }
+    },
+    "S29": {
+      "service": "postiz",
+      "spec": "../containers/S29-postiz.md",
+      "first_stage": 3,
+      "profile": "panel",
+      "provides": [
+        "postiz.draft",
+        "postiz.queue",
+        "postiz.inspect",
+        "postiz.execute_max"
+      ],
+      "calls": [
+        "editorial.evidence",
+        "editorial.inspect",
+        "editorial.overview",
+        "editorial.settings",
+        "editorial.submit",
+        "max.dispatch"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I01",
+          "provider": "S30",
+          "callers": [
+            "S29",
+            "S39"
+          ],
+          "protocol": "postgresql",
+          "port": 5432,
+          "operations": [
+            "connect",
+            "transaction",
+            "pg_dump",
+            "pg_restore"
+          ]
+        },
+        {
+          "contract": "I06",
+          "provider": "S31",
+          "callers": [
+            "S29",
+            "S39"
+          ],
+          "protocol": "redis",
+          "port": 6379,
+          "operations": [
+            "postiz-client-subset",
+            "persistence-checkpoint"
+          ]
+        },
+        {
+          "contract": "I07",
+          "provider": "S32",
+          "callers": [
+            "S29",
+            "S35",
+            "S36",
+            "S39"
+          ],
+          "protocol": "temporal-grpc",
+          "port": 7233,
+          "operations": [
+            "workflow-identity-history",
+            "visibility",
+            "diagnostics",
+            "recovery-checkpoint"
+          ]
+        }
+      ],
+      "peer_config": {
+        "RECEPT_URL_EDITORIAL_API": "S01",
+        "RECEPT_URL_MAX_BRIDGE": "S22",
+        "RECEPT_URL_POSTIZ_POSTGRES": "S30",
+        "RECEPT_URL_POSTIZ_REDIS": "S31",
+        "RECEPT_URL_TEMPORAL": "S32"
+      }
+    },
+    "S30": {
+      "service": "postiz-postgres",
+      "spec": "../containers/S30-postiz-postgres.md",
+      "first_stage": 3,
+      "profile": "panel",
+      "provides": [],
+      "calls": [],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I01",
+          "provider": "S30",
+          "callers": [
+            "S29",
+            "S39"
+          ],
+          "protocol": "postgresql",
+          "port": 5432,
+          "operations": [
+            "connect",
+            "transaction",
+            "pg_dump",
+            "pg_restore"
+          ]
+        }
+      ],
+      "peer_config": {}
+    },
+    "S31": {
+      "service": "postiz-redis",
+      "spec": "../containers/S31-postiz-redis.md",
+      "first_stage": 3,
+      "profile": "panel",
+      "provides": [],
+      "calls": [],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I06",
+          "provider": "S31",
+          "callers": [
+            "S29",
+            "S39"
+          ],
+          "protocol": "redis",
+          "port": 6379,
+          "operations": [
+            "postiz-client-subset",
+            "persistence-checkpoint"
+          ]
+        }
+      ],
+      "peer_config": {}
+    },
+    "S32": {
+      "service": "temporal",
+      "spec": "../containers/S32-temporal.md",
+      "first_stage": 3,
+      "profile": "panel",
+      "provides": [],
+      "calls": [],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I01",
+          "provider": "S33",
+          "callers": [
+            "S32",
+            "S39"
+          ],
+          "protocol": "postgresql",
+          "port": 5432,
+          "operations": [
+            "connect",
+            "transaction",
+            "pg_dump",
+            "pg_restore"
+          ]
+        },
+        {
+          "contract": "I07",
+          "provider": "S32",
+          "callers": [
+            "S29",
+            "S35",
+            "S36",
+            "S39"
+          ],
+          "protocol": "temporal-grpc",
+          "port": 7233,
+          "operations": [
+            "workflow-identity-history",
+            "visibility",
+            "diagnostics",
+            "recovery-checkpoint"
+          ]
+        },
+        {
+          "contract": "I08",
+          "provider": "S34",
+          "callers": [
+            "S32",
+            "S39"
+          ],
+          "protocol": "elasticsearch-http",
+          "port": 9200,
+          "operations": [
+            "visibility-index",
+            "snapshot-restore"
+          ]
+        }
+      ],
+      "peer_config": {
+        "RECEPT_URL_TEMPORAL_POSTGRESQL": "S33",
+        "RECEPT_URL_TEMPORAL_ELASTICSEARCH": "S34"
+      }
+    },
+    "S33": {
+      "service": "temporal-postgresql",
+      "spec": "../containers/S33-temporal-postgresql.md",
+      "first_stage": 3,
+      "profile": "panel",
+      "provides": [],
+      "calls": [],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I01",
+          "provider": "S33",
+          "callers": [
+            "S32",
+            "S39"
+          ],
+          "protocol": "postgresql",
+          "port": 5432,
+          "operations": [
+            "connect",
+            "transaction",
+            "pg_dump",
+            "pg_restore"
+          ]
+        }
+      ],
+      "peer_config": {}
+    },
+    "S34": {
+      "service": "temporal-elasticsearch",
+      "spec": "../containers/S34-temporal-elasticsearch.md",
+      "first_stage": 3,
+      "profile": "panel",
+      "provides": [],
+      "calls": [],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I08",
+          "provider": "S34",
+          "callers": [
+            "S32",
+            "S39"
+          ],
+          "protocol": "elasticsearch-http",
+          "port": 9200,
+          "operations": [
+            "visibility-index",
+            "snapshot-restore"
+          ]
+        }
+      ],
+      "peer_config": {}
+    },
+    "S35": {
+      "service": "temporal-ui",
+      "spec": "../containers/S35-temporal-ui.md",
+      "first_stage": 3,
+      "profile": "tools",
+      "provides": [],
+      "calls": [],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I07",
+          "provider": "S32",
+          "callers": [
+            "S29",
+            "S35",
+            "S36",
+            "S39"
+          ],
+          "protocol": "temporal-grpc",
+          "port": 7233,
+          "operations": [
+            "workflow-identity-history",
+            "visibility",
+            "diagnostics",
+            "recovery-checkpoint"
+          ]
+        }
+      ],
+      "peer_config": {
+        "RECEPT_URL_TEMPORAL": "S32"
+      }
+    },
+    "S36": {
+      "service": "temporal-admin-tools",
+      "spec": "../containers/S36-temporal-admin-tools.md",
+      "first_stage": 3,
+      "profile": "tools",
+      "provides": [],
+      "calls": [],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I07",
+          "provider": "S32",
+          "callers": [
+            "S29",
+            "S35",
+            "S36",
+            "S39"
+          ],
+          "protocol": "temporal-grpc",
+          "port": 7233,
+          "operations": [
+            "workflow-identity-history",
+            "visibility",
+            "diagnostics",
+            "recovery-checkpoint"
+          ]
+        }
+      ],
+      "peer_config": {
+        "RECEPT_URL_TEMPORAL": "S32"
+      }
+    },
+    "S37": {
+      "service": "reverse-proxy",
+      "spec": "../containers/S37-reverse-proxy.md",
+      "first_stage": 3,
+      "profile": "edge",
+      "provides": [],
+      "calls": [
+        "editorial.evidence",
+        "editorial.inspect",
+        "editorial.overview",
+        "editorial.settings",
+        "editorial.submit"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I09",
+          "provider": "S37",
+          "callers": [
+            "S41"
+          ],
+          "protocol": "https-edge",
+          "port": 443,
+          "operations": [
+            "GET /",
+            "edge-route-acceptance"
+          ]
+        }
+      ],
+      "peer_config": {
+        "RECEPT_URL_EDITORIAL_API": "S01"
+      }
+    },
+    "S38": {
+      "service": "monitoring",
+      "spec": "../containers/S38-monitoring.md",
+      "first_stage": 3,
+      "profile": "operations",
+      "provides": [
+        "monitoring.report"
+      ],
+      "calls": [
+        "editorial.overview",
+        "state.read"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [],
+      "peer_config": {
+        "RECEPT_URL_EDITORIAL_API": "S01",
+        "RECEPT_URL_STATE_STORE": "S03"
+      }
+    },
+    "S39": {
+      "service": "backup",
+      "spec": "../containers/S39-backup.md",
+      "first_stage": 2,
+      "profile": "maintenance",
+      "provides": [],
+      "calls": [
+        "state.read_audit",
+        "jobs.inspect",
+        "assets.begin",
+        "assets.export_manifest",
+        "assets.finalize",
+        "assets.head",
+        "assets.import_begin",
+        "assets.import_seal",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I01",
+          "provider": "S05",
+          "callers": [
+            "S03",
+            "S04",
+            "S39",
+            "S40"
+          ],
+          "protocol": "postgresql",
+          "port": 5432,
+          "operations": [
+            "connect",
+            "transaction",
+            "pg_dump",
+            "pg_restore"
+          ]
+        },
+        {
+          "contract": "I01",
+          "provider": "S30",
+          "callers": [
+            "S29",
+            "S39"
+          ],
+          "protocol": "postgresql",
+          "port": 5432,
+          "operations": [
+            "connect",
+            "transaction",
+            "pg_dump",
+            "pg_restore"
+          ]
+        },
+        {
+          "contract": "I01",
+          "provider": "S33",
+          "callers": [
+            "S32",
+            "S39"
+          ],
+          "protocol": "postgresql",
+          "port": 5432,
+          "operations": [
+            "connect",
+            "transaction",
+            "pg_dump",
+            "pg_restore"
+          ]
+        },
+        {
+          "contract": "I06",
+          "provider": "S31",
+          "callers": [
+            "S29",
+            "S39"
+          ],
+          "protocol": "redis",
+          "port": 6379,
+          "operations": [
+            "postiz-client-subset",
+            "persistence-checkpoint"
+          ]
+        },
+        {
+          "contract": "I07",
+          "provider": "S32",
+          "callers": [
+            "S29",
+            "S35",
+            "S36",
+            "S39"
+          ],
+          "protocol": "temporal-grpc",
+          "port": 7233,
+          "operations": [
+            "workflow-identity-history",
+            "visibility",
+            "diagnostics",
+            "recovery-checkpoint"
+          ]
+        },
+        {
+          "contract": "I08",
+          "provider": "S34",
+          "callers": [
+            "S32",
+            "S39"
+          ],
+          "protocol": "elasticsearch-http",
+          "port": 9200,
+          "operations": [
+            "visibility-index",
+            "snapshot-restore"
+          ]
+        },
+        {
+          "contract": "I11",
+          "provider": "S39",
+          "callers": [
+            "S41"
+          ],
+          "protocol": "oneshot-files",
+          "port": null,
+          "operations": [
+            "backup",
+            "restore",
+            "backup-verify"
+          ]
+        },
+        {
+          "contract": "I12",
+          "provider": "S42",
+          "callers": [
+            "S06",
+            "S39"
+          ],
+          "protocol": "s3",
+          "port": 9000,
+          "operations": [
+            "PutObject",
+            "GetObject",
+            "HeadObject",
+            "ListObjectVersions",
+            "multipart"
+          ],
+          "optional": true
+        }
+      ],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_JOB_API": "S04",
+        "RECEPT_URL_EDITORIAL_POSTGRES": "S05",
+        "RECEPT_URL_ARTIFACT_STORE": "S06",
+        "RECEPT_URL_POSTIZ_POSTGRES": "S30",
+        "RECEPT_URL_POSTIZ_REDIS": "S31",
+        "RECEPT_URL_TEMPORAL": "S32",
+        "RECEPT_URL_TEMPORAL_POSTGRESQL": "S33",
+        "RECEPT_URL_TEMPORAL_ELASTICSEARCH": "S34",
+        "RECEPT_URL_OBJECT_STORE": "S42"
+      }
+    },
+    "S40": {
+      "service": "migrator",
+      "spec": "../containers/S40-migrator.md",
+      "first_stage": 2,
+      "profile": "maintenance",
+      "provides": [],
+      "calls": [
+        "state.read_audit",
+        "jobs.inspect",
+        "assets.begin",
+        "assets.export_manifest",
+        "assets.finalize",
+        "assets.head",
+        "assets.import_begin",
+        "assets.import_seal",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.purge",
+        "assets.read_chunk",
+        "assets.write_chunk"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I01",
+          "provider": "S05",
+          "callers": [
+            "S03",
+            "S04",
+            "S39",
+            "S40"
+          ],
+          "protocol": "postgresql",
+          "port": 5432,
+          "operations": [
+            "connect",
+            "transaction",
+            "pg_dump",
+            "pg_restore"
+          ]
+        },
+        {
+          "contract": "I11",
+          "provider": "S40",
+          "callers": [
+            "S41"
+          ],
+          "protocol": "oneshot-files",
+          "port": null,
+          "operations": [
+            "migrate-plan",
+            "migrate-apply",
+            "migrate-verify"
+          ]
+        }
+      ],
+      "peer_config": {
+        "RECEPT_URL_STATE_STORE": "S03",
+        "RECEPT_URL_JOB_API": "S04",
+        "RECEPT_URL_EDITORIAL_POSTGRES": "S05",
+        "RECEPT_URL_ARTIFACT_STORE": "S06"
+      }
+    },
+    "S41": {
+      "service": "test-runner",
+      "spec": "../containers/S41-test-runner.md",
+      "first_stage": 1,
+      "profile": "test",
+      "provides": [],
+      "calls": [
+        "editorial.evidence",
+        "editorial.inspect",
+        "editorial.overview",
+        "editorial.settings",
+        "editorial.submit",
+        "assets.begin",
+        "assets.finalize",
+        "assets.head",
+        "assets.inspect_upload",
+        "assets.pin",
+        "assets.read_chunk",
+        "assets.write_chunk",
+        "monitoring.report"
+      ],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I09",
+          "provider": "S37",
+          "callers": [
+            "S41"
+          ],
+          "protocol": "https-edge",
+          "port": 443,
+          "operations": [
+            "GET /",
+            "edge-route-acceptance"
+          ]
+        },
+        {
+          "contract": "I11",
+          "provider": "S39",
+          "callers": [
+            "S41"
+          ],
+          "protocol": "oneshot-files",
+          "port": null,
+          "operations": [
+            "backup",
+            "restore",
+            "backup-verify"
+          ]
+        },
+        {
+          "contract": "I11",
+          "provider": "S40",
+          "callers": [
+            "S41"
+          ],
+          "protocol": "oneshot-files",
+          "port": null,
+          "operations": [
+            "migrate-plan",
+            "migrate-apply",
+            "migrate-verify"
+          ]
+        },
+        {
+          "contract": "I11",
+          "provider": "S41",
+          "callers": [],
+          "protocol": "oneshot-files",
+          "port": null,
+          "operations": [
+            "contract-test"
+          ]
+        }
+      ],
+      "peer_config": {
+        "RECEPT_URL_EDITORIAL_API": "S01",
+        "RECEPT_URL_ARTIFACT_STORE": "S06",
+        "RECEPT_URL_REVERSE_PROXY": "S37",
+        "RECEPT_URL_MONITORING": "S38"
+      }
+    },
+    "S42": {
+      "service": "object-store",
+      "spec": "../containers/S42-object-store.md",
+      "first_stage": 6,
+      "profile": "storage-optional",
+      "provides": [],
+      "calls": [],
+      "handles_tasks": [],
+      "may_write_outbox_for": [],
+      "native_bindings": [
+        {
+          "contract": "I12",
+          "provider": "S42",
+          "callers": [
+            "S06",
+            "S39"
+          ],
+          "protocol": "s3",
+          "port": 9000,
+          "operations": [
+            "PutObject",
+            "GetObject",
+            "HeadObject",
+            "ListObjectVersions",
+            "multipart"
+          ],
+          "optional": true
+        }
+      ],
+      "peer_config": {}
+    }
+  },
+  "operations": {
+    "editorial.evidence": {
+      "id": "editorial.evidence",
+      "provider": "S01",
+      "callers": [
+        "S29",
+        "S37",
+        "S41"
+      ],
+      "method": "POST",
+      "path": "/v1/editorial-api/evidence",
+      "request": "CoreEditorialEvidenceRequest",
+      "response": "CoreEditorialEvidenceReply",
+      "contract": "C14",
+      "effect": "read",
+      "semantics": "Return authorization-filtered immutable evidence refs for exact resource revision and audit IDs. C05 enforces independent content authorization."
+    },
+    "editorial.inspect": {
+      "id": "editorial.inspect",
+      "provider": "S01",
+      "callers": [
+        "S29",
+        "S37",
+        "S41"
+      ],
+      "method": "POST",
+      "path": "/v1/editorial-api/command-status",
+      "request": "CoreEditorialInspectRequest",
+      "response": "CoreEditorialInspectReply",
+      "contract": "C14",
+      "effect": "read",
+      "semantics": "Find a command by id or original actor's idempotency key. Return durable state and exact audit ID with safe user-facing errors."
+    },
+    "editorial.overview": {
+      "id": "editorial.overview",
+      "provider": "S01",
+      "callers": [
+        "S29",
+        "S37",
+        "S41",
+        "S38"
+      ],
+      "method": "POST",
+      "path": "/v1/editorial-api/overview",
+      "request": "CoreEditorialViewRequest",
+      "response": "CoreEditorialViewReply",
+      "contract": "C14",
+      "effect": "read",
+      "semantics": "Return bounded authorized view of reserve, calendar, separate deliveries, recipes, reader requests, campaigns, quotas, errors or verified-source holiday entries. Cursor is tied to the view, filters and identity."
+    },
+    "editorial.settings": {
+      "id": "editorial.settings",
+      "provider": "S01",
+      "callers": [
+        "S29",
+        "S37",
+        "S41"
+      ],
+      "method": "POST",
+      "path": "/v1/editorial-api/settings",
+      "request": "CoreEditorialSettingsRequest",
+      "response": "CoreEditorialSettingsView",
+      "contract": "C14",
+      "effect": "read",
+      "semantics": "Return effective typed settings, scope and revision for authorized readers. Exclude credentials, sessions and native configuration."
+    },
+    "editorial.submit": {
+      "id": "editorial.submit",
+      "provider": "S01",
+      "callers": [
+        "S29",
+        "S37",
+        "S41"
+      ],
+      "method": "POST",
+      "path": "/v1/editorial-api/commands",
+      "request": "CoreEditorialCommandRequest",
+      "response": "CoreEditorialCommandView",
+      "contract": "C14",
+      "effect": "write",
+      "semantics": "Verified person identity and role from the authenticated session. Authorize exact action, CAS affected revision and store command/audit/outbox. Same actor+idempotency key+canonical request returns original command, changed input conflicts."
+    },
+    "state.ack_outbox": {
+      "id": "state.ack_outbox",
+      "provider": "S03",
+      "callers": [
+        "S02"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/ack-outbox",
+      "request": "CoreOutboxAckRequest",
+      "response": "CoreOutboxAckReply",
+      "contract": "C03",
+      "effect": "write",
+      "semantics": "Ack the exact event and correlated durable C04 receipt only; multiple relays may replay the stable idempotency key. Ack does not complete a job."
+    },
+    "state.begin_effect": {
+      "id": "state.begin_effect",
+      "provider": "S03",
+      "callers": [
+        "S07",
+        "S09",
+        "S10",
+        "S11",
+        "S18",
+        "S21"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/begin-effect",
+      "request": "CoreBeginEffectRequest",
+      "response": "CoreBeginEffectReply",
+      "contract": "C03",
+      "effect": "write",
+      "semantics": "Only authenticated original grant owner may prepare effects allowed by the sealed task. Under resource lock, persist exact step operation_id/input_hash, step/index and designated executor. One allowance per job/step/index across queue epochs. Exact replay returns original prepared permit or spent state."
+    },
+    "state.bind_claim": {
+      "id": "state.bind_claim",
+      "provider": "S03",
+      "callers": [
+        "S04"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/bind-claim",
+      "request": "CoreBindClaimRequest",
+      "response": "CoreBindingReply",
+      "contract": "C03",
+      "effect": "write",
+      "semantics": "Only job-api. Bind once by binding_id, lock resource, allocate a monotonic fence and derive not_after from authoritative time. Reject competing grants, epoch reuse, and unsafe replay of a job with a consumed effect. Activation requires exact active binding."
+    },
+    "state.inspect_binding": {
+      "id": "state.inspect_binding",
+      "provider": "S03",
+      "callers": [
+        "S04"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/inspect-binding",
+      "request": "CoreBindingLookup",
+      "response": "CoreBindingReply",
+      "contract": "C03",
+      "effect": "read",
+      "semantics": "Read by the original binding_id after lost ACK. The history survives expiry, replacement and restore; a superseded binding is never returned as active."
+    },
+    "state.inspect_command": {
+      "id": "state.inspect_command",
+      "provider": "S03",
+      "callers": [
+        "S01",
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S27",
+        "S28"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/inspect-command",
+      "request": "CoreStateReceiptRequest",
+      "response": "CoreStateReceiptReply",
+      "contract": "C03",
+      "effect": "read",
+      "semantics": "Resolve lost commit ACK by command_id in original authorized actor scope. Do not allocate a new command_id for this recovery."
+    },
+    "state.inspect_effect": {
+      "id": "state.inspect_effect",
+      "provider": "S03",
+      "callers": [
+        "S02",
+        "S04",
+        "S09",
+        "S10",
+        "S11",
+        "S12",
+        "S18",
+        "S21",
+        "S25",
+        "S26",
+        "S27",
+        "S07",
+        "S14",
+        "S13",
+        "S15",
+        "S16",
+        "S23",
+        "S24"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/inspect-effect",
+      "request": "CoreInspectEffectRequest",
+      "response": "CoreInspectEffectReply",
+      "contract": "C03",
+      "effect": "read",
+      "semantics": "Inspect outcome and consumption for recovery, without returning a consumable permit or proving non-dispatch from a timeout."
+    },
+    "state.inspect_job_effects": {
+      "id": "state.inspect_job_effects",
+      "provider": "S03",
+      "callers": [
+        "S02",
+        "S04"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/inspect-job-effects",
+      "request": "CoreJobEffectsRequest",
+      "response": "CoreJobEffectsReply",
+      "contract": "C03",
+      "effect": "read",
+      "semantics": "Read all allowances and effect outcomes by immutable parent job tuple, including those missing from a worker response. The bounded cursor fixes the effect set at the first read. C04 rechecks after local revocation before classifying."
+    },
+    "state.inspect_outbox": {
+      "id": "state.inspect_outbox",
+      "provider": "S03",
+      "callers": [
+        "S02",
+        "S04"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/inspect-outbox",
+      "request": "CoreOutboxLookupRequest",
+      "response": "CoreOutboxLookupReply",
+      "contract": "C03",
+      "effect": "read",
+      "semantics": "Look up the exact committed outbox event, including acknowledged history. C04 compares stable job key, resource, envelope, schedule and priority before submission."
+    },
+    "state.list": {
+      "id": "state.list",
+      "provider": "S03",
+      "callers": [
+        "S01",
+        "S02",
+        "S19",
+        "S20",
+        "S21",
+        "S27",
+        "S28"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/list",
+      "request": "CoreStateListRequest",
+      "response": "CoreStateListReply",
+      "contract": "C03",
+      "effect": "read",
+      "semantics": "Read a per-kind authorized revision snapshot through a bounded, scoped cursor; cursor excludes subsequently committed rows until a fresh scan."
+    },
+    "state.read": {
+      "id": "state.read",
+      "provider": "S03",
+      "callers": [
+        "S01",
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S12",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S25",
+        "S26",
+        "S27",
+        "S28",
+        "S38"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/read",
+      "request": "CoreStateReadRequest",
+      "response": "CoreStateReadReply",
+      "contract": "C03",
+      "effect": "read",
+      "semantics": "Read an exact immutable revision or latest authorized entity. Missing is explicit; no existence disclosure across scope."
+    },
+    "state.read_audit": {
+      "id": "state.read_audit",
+      "provider": "S03",
+      "callers": [
+        "S01",
+        "S02",
+        "S21",
+        "S39",
+        "S40"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/read-audit",
+      "request": "CoreAuditReadRequest",
+      "response": "CoreAuditReadReply",
+      "contract": "C03",
+      "effect": "read",
+      "semantics": "Return immutable scoped audit events, without tokens, raw content or private platform details."
+    },
+    "state.read_outbox": {
+      "id": "state.read_outbox",
+      "provider": "S03",
+      "callers": [
+        "S02"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/read-outbox",
+      "request": "CoreOutboxReadRequest",
+      "response": "CoreOutboxReadReply",
+      "contract": "C03",
+      "effect": "read",
+      "semantics": "Read unacknowledged jobs in commit position order with bounded pagination; exclusive ownership of the relay is unnecessary."
+    },
+    "state.reconcile_effect": {
+      "id": "state.reconcile_effect",
+      "provider": "S03",
+      "callers": [
+        "S02",
+        "S12",
+        "S21",
+        "S27"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/reconcile-effect",
+      "request": "CoreReconcileEffectRequest",
+      "response": "CoreReconcileEffectReply",
+      "contract": "C03",
+      "effect": "write",
+      "semantics": "Authorized owner classifies recorded unknown or consumed-without-result after the original grant is no longer active. Inconclusive keeps the current state; confirmed or proven_absent closes the evidence record without restoring the spent allowance or granting another send."
+    },
+    "state.record_effect": {
+      "id": "state.record_effect",
+      "provider": "S03",
+      "callers": [
+        "S07",
+        "S14",
+        "S13",
+        "S15",
+        "S16",
+        "S10",
+        "S18",
+        "S21",
+        "S23",
+        "S24"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/record-effect",
+      "request": "CoreRecordEffectRequest",
+      "response": "CoreRecordEffectReply",
+      "contract": "C03",
+      "effect": "write",
+      "semantics": "Only the original designated executor. Persist and pin exact native evidence before recording. Accepted result must match consumed effect, operation and input with current fence. A stale result becomes immutable late evidence without a subject transition. Idempotency by result_id and exact body."
+    },
+    "state.renew_claim": {
+      "id": "state.renew_claim",
+      "provider": "S03",
+      "callers": [
+        "S04"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/renew-claim",
+      "request": "CoreRenewClaimRequest",
+      "response": "CoreBindingReply",
+      "contract": "C03",
+      "effect": "write",
+      "semantics": "Renew only the exact still-active local binding, once per renewal_id; extend from authoritative time, capped by policy. Preserve resource_fence. Never resurrect an expired or revoked grant."
+    },
+    "state.revoke_claim": {
+      "id": "state.revoke_claim",
+      "provider": "S03",
+      "callers": [
+        "S04"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/revoke-claim",
+      "request": "CoreRevokeClaimRequest",
+      "response": "CoreBindingReply",
+      "contract": "C03",
+      "effect": "write",
+      "semantics": "Revoke once, serialize with commit and begin/use_effect, advance resource_fence, keep immutable barrier and every started effect. Exact repeat returns the previous barrier; a still-active later binding is never changed by a stale revoke."
+    },
+    "state.use_effect": {
+      "id": "state.use_effect",
+      "provider": "S03",
+      "callers": [
+        "S07",
+        "S14",
+        "S13",
+        "S15",
+        "S16",
+        "S10",
+        "S18",
+        "S21",
+        "S23",
+        "S24"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/use-effect",
+      "request": "CoreUseEffectRequest",
+      "response": "CoreUseEffectReply",
+      "contract": "C03",
+      "effect": "write",
+      "semantics": "Designated executor consumes once under the same resource lock immediately before external dispatch. A duplicate or lost consume ACK gives no second grant. Expiry, revocation, stale fence or mismatched identity fails closed."
+    },
+    "state.write": {
+      "id": "state.write",
+      "provider": "S03",
+      "callers": [
+        "S01",
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S27",
+        "S28"
+      ],
+      "method": "POST",
+      "path": "/v1/state-store/write",
+      "request": "CoreStateWriteRequest",
+      "response": "CoreCommitReceipt",
+      "contract": "C03",
+      "effect": "write",
+      "semantics": "Apply typed CAS batch; expected_revision 0 creates. Lock all resources in canonical order, validate guards, grant and role, commit every change/audit/dedup/outbox atomically. Same actor+command_id+hash returns original receipt, other input conflicts. See CORE_SEMANTICS.md for write ACL and cross-resource guards."
+    },
+    "jobs.cancel": {
+      "id": "jobs.cancel",
+      "provider": "S04",
+      "callers": [
+        "S01",
+        "S02",
+        "S21",
+        "S27",
+        "S28"
+      ],
+      "method": "POST",
+      "path": "/v1/job-api/cancel",
+      "request": "CoreJobCancelRequest",
+      "response": "CoreJobControlReply",
+      "contract": "C04",
+      "effect": "write",
+      "semantics": "Cancel a scoped accepted job or revoke the active binding after guarding effects. A consumed, sending or unknown operation stays visible and cannot be converted to cancelled by this call."
+    },
+    "jobs.claim": {
+      "id": "jobs.claim",
+      "provider": "S04",
+      "callers": [
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S27",
+        "S28"
+      ],
+      "method": "POST",
+      "path": "/v1/job-api/claim",
+      "request": "CoreJobClaimRequest",
+      "response": "CoreJobClaimReply",
+      "contract": "C04",
+      "effect": "write",
+      "semantics": "Authorize worker task types, atomically reserve job+epoch and persist activating; bind at C03 and return the actual grant/token only after positive confirmation. Exact claim request replay by the same authenticated worker resumes the same handshake. A finished, revoked or expired reservation never returns an active token on replay."
+    },
+    "jobs.complete": {
+      "id": "jobs.complete",
+      "provider": "S04",
+      "callers": [
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S27",
+        "S28"
+      ],
+      "method": "POST",
+      "path": "/v1/job-api/complete",
+      "request": "CoreJobCompleteRequest",
+      "response": "CoreJobFinishReply",
+      "contract": "C04",
+      "effect": "write",
+      "semantics": "Validate the registered task result and active owner. Freeze desired result, obtain C03 revoke barrier, and recheck the complete authoritative effect set and required C03 commit receipts before terminal. Pending or unresolved effects block success. Exact result_id/body repeats return the same outcome."
+    },
+    "jobs.fail_known": {
+      "id": "jobs.fail_known",
+      "provider": "S04",
+      "callers": [
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S27",
+        "S28"
+      ],
+      "method": "POST",
+      "path": "/v1/job-api/fail-known",
+      "request": "CoreJobFailKnownRequest",
+      "response": "CoreJobFinishReply",
+      "contract": "C04",
+      "effect": "write",
+      "semantics": "Require evidence of no unresolved effect and known failure; revoke local binding before terminal. Only the task's published pure retry policy can allow another claim."
+    },
+    "jobs.handoff": {
+      "id": "jobs.handoff",
+      "provider": "S04",
+      "callers": [
+        "S02"
+      ],
+      "method": "POST",
+      "path": "/v1/job-api/handoff",
+      "request": "CoreJobHandoffRequest",
+      "response": "CoreJobControlReply",
+      "contract": "C04",
+      "effect": "write",
+      "semantics": "Persist and serialize handoff, get local revoke barrier before any next epoch. Return to accepted only under task policy and proof of replay safety; otherwise preserve unknown without another permit."
+    },
+    "jobs.heartbeat": {
+      "id": "jobs.heartbeat",
+      "provider": "S04",
+      "callers": [
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S27",
+        "S28"
+      ],
+      "method": "POST",
+      "path": "/v1/job-api/heartbeat",
+      "request": "CoreJobHeartbeatRequest",
+      "response": "CoreJobHeartbeatReply",
+      "contract": "C04",
+      "effect": "write",
+      "semantics": "Check owner, token and revision. Complete renewal after C03 confirms exact binding, use earlier queue/local expiry, and never extend while finishing, revoked, stale or expired."
+    },
+    "jobs.inspect": {
+      "id": "jobs.inspect",
+      "provider": "S04",
+      "callers": [
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S27",
+        "S28",
+        "S01",
+        "S39",
+        "S40"
+      ],
+      "method": "POST",
+      "path": "/v1/job-api/inspect",
+      "request": "CoreJobInspectRequest",
+      "response": "CoreJobInspectReply",
+      "contract": "C04",
+      "effect": "read",
+      "semantics": "Scoped lookup by ID or submitting producer's key after lost ACK; no claim_token or permit_token is returned."
+    },
+    "jobs.late_evidence": {
+      "id": "jobs.late_evidence",
+      "provider": "S04",
+      "callers": [
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S27",
+        "S28"
+      ],
+      "method": "POST",
+      "path": "/v1/job-api/late-evidence",
+      "request": "CoreJobLateEvidenceRequest",
+      "response": "CoreJobLateEvidenceReply",
+      "contract": "C04",
+      "effect": "write",
+      "semantics": "Authenticate original worker and historical claim. Save scoped immutable references and audit, without accepting a result, reviving claim or transitioning job."
+    },
+    "jobs.mark_unknown": {
+      "id": "jobs.mark_unknown",
+      "provider": "S04",
+      "callers": [
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S27",
+        "S28"
+      ],
+      "method": "POST",
+      "path": "/v1/job-api/mark-unknown",
+      "request": "CoreJobMarkUnknownRequest",
+      "response": "CoreJobFinishReply",
+      "contract": "C04",
+      "effect": "write",
+      "semantics": "Record uncertainty and block new activation immediately; preserve effects and wait for C03 revocation barrier before terminal. No auto-retry or replacement."
+    },
+    "jobs.reconcile": {
+      "id": "jobs.reconcile",
+      "provider": "S04",
+      "callers": [
+        "S02",
+        "S21",
+        "S27"
+      ],
+      "method": "POST",
+      "path": "/v1/job-api/reconcile",
+      "request": "CoreJobReconcileRequest",
+      "response": "CoreJobReconcileReply",
+      "contract": "C04",
+      "effect": "write",
+      "semantics": "Only after an unknown job is terminal. Inspect authoritative C03 reconciliation and independent evidence for exact effect IDs. Append the decision, preserve original unknown history, and grant no new execution or publication verification."
+    },
+    "jobs.submit": {
+      "id": "jobs.submit",
+      "provider": "S04",
+      "callers": [
+        "S02"
+      ],
+      "method": "POST",
+      "path": "/v1/job-api/submit",
+      "request": "CoreJobSubmitRequest",
+      "response": "CoreJobSubmitReply",
+      "contract": "C04",
+      "effect": "write",
+      "semantics": "Register the exact committed C03 outbox event verified by event_id. Authorize S02 for the task; validate envelope against the declared input schema and canonical hash. Same producer/key/input returns the existing job even after ACK. Accepted is durable intake only."
+    },
+    "assets.begin": {
+      "id": "assets.begin",
+      "provider": "S06",
+      "callers": [
+        "S01",
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S12",
+        "S13",
+        "S14",
+        "S15",
+        "S16",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S23",
+        "S24",
+        "S25",
+        "S26",
+        "S27",
+        "S28",
+        "S39",
+        "S40",
+        "S41"
+      ],
+      "method": "POST",
+      "path": "/v1/artifact-store/begin",
+      "request": "CoreAssetBeginRequest",
+      "response": "CoreAssetBeginReply",
+      "contract": "C05",
+      "effect": "write",
+      "semantics": "Reserve bounded staging for authenticated producer and operation. Revise uses exact parent CAS, creates a new immutable revision; same operation and canonical spec returns original upload."
+    },
+    "assets.export_manifest": {
+      "id": "assets.export_manifest",
+      "provider": "S06",
+      "callers": [
+        "S39",
+        "S40"
+      ],
+      "method": "POST",
+      "path": "/v1/artifact-store/export-manifest",
+      "request": "CoreAssetExportRequest",
+      "response": "CoreAssetExportReply",
+      "contract": "C05",
+      "effect": "read",
+      "semantics": "List frozen checkpoint metadata and pins in stable order under I11 write barrier. Fetch exact bytes through read_chunk, verify whole manifest and every asset SHA."
+    },
+    "assets.finalize": {
+      "id": "assets.finalize",
+      "provider": "S06",
+      "callers": [
+        "S01",
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S12",
+        "S13",
+        "S14",
+        "S15",
+        "S16",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S23",
+        "S24",
+        "S25",
+        "S26",
+        "S27",
+        "S28",
+        "S39",
+        "S40",
+        "S41"
+      ],
+      "method": "POST",
+      "path": "/v1/artifact-store/finalize",
+      "request": "CoreAssetFinalizeRequest",
+      "response": "CoreAssetRecord",
+      "contract": "C05",
+      "effect": "write",
+      "semantics": "Require full length, expected whole SHA and sniffed allowlisted MIME. Publish immutable metadata only after durable bytes; same upload/operation returns original record after lost ACK."
+    },
+    "assets.head": {
+      "id": "assets.head",
+      "provider": "S06",
+      "callers": [
+        "S01",
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S12",
+        "S13",
+        "S14",
+        "S15",
+        "S16",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S23",
+        "S24",
+        "S25",
+        "S26",
+        "S27",
+        "S28",
+        "S39",
+        "S40",
+        "S41"
+      ],
+      "method": "POST",
+      "path": "/v1/artifact-store/head",
+      "request": "CoreAssetHeadRequest",
+      "response": "CoreAssetRecord",
+      "contract": "C05",
+      "effect": "read",
+      "semantics": "Check authorized exact id/revision/SHA; only finalized integrity-verified metadata is visible."
+    },
+    "assets.import_begin": {
+      "id": "assets.import_begin",
+      "provider": "S06",
+      "callers": [
+        "S39",
+        "S40"
+      ],
+      "method": "POST",
+      "path": "/v1/artifact-store/import-begin",
+      "request": "CoreAssetImportBeginRequest",
+      "response": "CoreAssetBeginReply",
+      "contract": "C05",
+      "effect": "write",
+      "semantics": "In isolated I11 restore accept frozen entry with retained IDs, revisions, hashes, metadata and pins. Transfer and finalize through normal chunk protocol without exposing incomplete import; mismatched existing entries conflict."
+    },
+    "assets.import_seal": {
+      "id": "assets.import_seal",
+      "provider": "S06",
+      "callers": [
+        "S39",
+        "S40"
+      ],
+      "method": "POST",
+      "path": "/v1/artifact-store/import-seal",
+      "request": "CoreAssetImportSealRequest",
+      "response": "CoreAssetImportSealReply",
+      "contract": "C05",
+      "effect": "write",
+      "semantics": "Recompute complete manifest, count, all lengths/SHA and pin set against checkpoint; make imported content readable only after full verification and exclusive cutover readiness."
+    },
+    "assets.inspect_upload": {
+      "id": "assets.inspect_upload",
+      "provider": "S06",
+      "callers": [
+        "S01",
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S12",
+        "S13",
+        "S14",
+        "S15",
+        "S16",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S23",
+        "S24",
+        "S25",
+        "S26",
+        "S27",
+        "S28",
+        "S39",
+        "S40",
+        "S41"
+      ],
+      "method": "POST",
+      "path": "/v1/artifact-store/inspect-upload",
+      "request": "CoreAssetInspectRequest",
+      "response": "CoreAssetInspectReply",
+      "contract": "C05",
+      "effect": "read",
+      "semantics": "Recover original operation by authenticated scope; return staging offset, finalized receipt, expiry or missing, without backend paths."
+    },
+    "assets.pin": {
+      "id": "assets.pin",
+      "provider": "S06",
+      "callers": [
+        "S01",
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S12",
+        "S13",
+        "S14",
+        "S15",
+        "S16",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S23",
+        "S24",
+        "S27",
+        "S28",
+        "S39",
+        "S40",
+        "S41"
+      ],
+      "method": "POST",
+      "path": "/v1/artifact-store/pin",
+      "request": "CoreAssetPin",
+      "response": "CoreAssetPinReply",
+      "contract": "C05",
+      "effect": "write",
+      "semantics": "Before committing a durable reference, pin exact revision under stable reference_id. Exact repeat returns prior receipt. Pin does not authorize use or permit deleting other revisions."
+    },
+    "assets.purge": {
+      "id": "assets.purge",
+      "provider": "S06",
+      "callers": [
+        "S40"
+      ],
+      "method": "POST",
+      "path": "/v1/artifact-store/purge",
+      "request": "CoreAssetPurgeRequest",
+      "response": "CoreAssetPurgeReply",
+      "contract": "C05",
+      "effect": "write",
+      "semantics": "Maintenance-only under checkpoint/writer barrier and verified retention authorization; live, held, historical or unresolved references block. Preserve tombstone and never recycle identity."
+    },
+    "assets.read_chunk": {
+      "id": "assets.read_chunk",
+      "provider": "S06",
+      "callers": [
+        "S01",
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S12",
+        "S13",
+        "S14",
+        "S15",
+        "S16",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S23",
+        "S24",
+        "S25",
+        "S26",
+        "S27",
+        "S28",
+        "S39",
+        "S40",
+        "S41"
+      ],
+      "method": "POST",
+      "path": "/v1/artifact-store/read-chunk",
+      "request": "CoreAssetReadRequest",
+      "response": "CoreAssetReadReply",
+      "contract": "C05",
+      "effect": "read",
+      "semantics": "Return bytes and chunk digest at exact offset for immutable authorized asset. Consumer checks length, all digests and entire asset SHA."
+    },
+    "assets.write_chunk": {
+      "id": "assets.write_chunk",
+      "provider": "S06",
+      "callers": [
+        "S01",
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S12",
+        "S13",
+        "S14",
+        "S15",
+        "S16",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S23",
+        "S24",
+        "S25",
+        "S26",
+        "S27",
+        "S28",
+        "S39",
+        "S40",
+        "S41"
+      ],
+      "method": "POST",
+      "path": "/v1/artifact-store/write-chunk",
+      "request": "CoreAssetChunkRequest",
+      "response": "CoreAssetChunkReply",
+      "contract": "C05",
+      "effect": "write",
+      "semantics": "Accept next contiguous offset and <=262144 decoded bytes. Exact previously stored chunk replay returns previous receipt; changed bytes or offset conflicts. Check base64, length and digest before durable progress."
+    },
+    "model.infer": {
+      "id": "model.infer",
+      "provider": "S12",
+      "callers": [
+        "S10",
+        "S11"
+      ],
+      "method": "POST",
+      "path": "/v1/model-gateway/infer",
+      "request": "PrepGatewayRequest",
+      "response": "PrepGatewayObservation",
+      "contract": "I02",
+      "effect": "external",
+      "semantics": "Фиксирует роль, точный запрос и профиль до передачи заранее выданных разрешений в S13. После начала исходная операция восстанавливается только чтением журнала. Успех означает сохранённый C05 raw и целостный ответ."
+    },
+    "model.status": {
+      "id": "model.status",
+      "provider": "S12",
+      "callers": [
+        "S10",
+        "S11"
+      ],
+      "method": "POST",
+      "path": "/v1/model-gateway/status",
+      "request": "PrepLookupRequest",
+      "response": "PrepGatewayObservation",
+      "contract": "I02",
+      "effect": "read",
+      "semantics": "Читает исходную модельную операцию по ID и hash. Отдельная сверка может присоединить поздний raw к той же операции через C03/C05."
+    },
+    "opencode.infer": {
+      "id": "opencode.infer",
+      "provider": "S13",
+      "callers": [
+        "S12"
+      ],
+      "method": "POST",
+      "path": "/v1/opencode/infer",
+      "request": "PrepOpenCodeRequest",
+      "response": "PrepNativeObservation",
+      "contract": "I02",
+      "effect": "external",
+      "semantics": "Журналирует создание одной сессии и передачу одного сообщения под раздельными разрешениями. Профиль review передаёт запрос только S15, профиль correction только S16. Tools, shell, web и произвольный egress отключены."
+    },
+    "opencode.status": {
+      "id": "opencode.status",
+      "provider": "S13",
+      "callers": [
+        "S12"
+      ],
+      "method": "POST",
+      "path": "/v1/opencode/status",
+      "request": "PrepLookupRequest",
+      "response": "PrepNativeObservation",
+      "contract": "I02",
+      "effect": "read",
+      "semantics": "Читает исходную привязку сессии и полный сохранённый native ответ. Потеря сессии без доказанного terminal результата оставляет unknown."
+    },
+    "translation.infer": {
+      "id": "translation.infer",
+      "provider": "S14",
+      "callers": [
+        "S09"
+      ],
+      "method": "POST",
+      "path": "/v1/translation-runtime/infer",
+      "request": "PrepTranslationRuntimeRequest",
+      "response": "PrepNativeObservation",
+      "contract": "I02",
+      "effect": "external",
+      "semantics": "Исполняет один запечатанный EN→RU сегмент при совпадении manifest и одноразового допуска. Caller проверяет полноту и сохраняет exact raw через C05."
+    },
+    "translation.status": {
+      "id": "translation.status",
+      "provider": "S14",
+      "callers": [
+        "S09"
+      ],
+      "method": "POST",
+      "path": "/v1/translation-runtime/status",
+      "request": "PrepLookupRequest",
+      "response": "PrepNativeObservation",
+      "contract": "I02",
+      "effect": "read",
+      "semantics": "Читает original segment operation и доказанный ответ без нового запуска Candle worker."
+    },
+    "review-runtime.infer": {
+      "id": "review-runtime.infer",
+      "provider": "S15",
+      "callers": [
+        "S13"
+      ],
+      "method": "POST",
+      "path": "/v1/review-runtime/infer",
+      "request": "PrepReviewRuntimeRequest",
+      "response": "PrepNativeObservation",
+      "contract": "I02",
+      "effect": "external",
+      "semantics": "Исполняет одну генерацию закреплённым независимым reviewer при совпадении manifest и допуска. Возвращает native bytes без вывода о редакционном согласовании."
+    },
+    "review-runtime.status": {
+      "id": "review-runtime.status",
+      "provider": "S15",
+      "callers": [
+        "S13"
+      ],
+      "method": "POST",
+      "path": "/v1/review-runtime/status",
+      "request": "PrepLookupRequest",
+      "response": "PrepNativeObservation",
+      "contract": "I02",
+      "effect": "read",
+      "semantics": "Читает journal исходного review без новой генерации и без fallback в коррекцию."
+    },
+    "correction-runtime.infer": {
+      "id": "correction-runtime.infer",
+      "provider": "S16",
+      "callers": [
+        "S13"
+      ],
+      "method": "POST",
+      "path": "/v1/correction-runtime/infer",
+      "request": "PrepCorrectionRuntimeRequest",
+      "response": "PrepNativeObservation",
+      "contract": "I02",
+      "effect": "external",
+      "semantics": "Исполняет одну адресную генерацию для ранее зарезервированной попытки под exact manifest и допуском. Возвращает raw для сохранения до разбора."
+    },
+    "correction-runtime.status": {
+      "id": "correction-runtime.status",
+      "provider": "S16",
+      "callers": [
+        "S13"
+      ],
+      "method": "POST",
+      "path": "/v1/correction-runtime/status",
+      "request": "PrepLookupRequest",
+      "response": "PrepNativeObservation",
+      "contract": "I02",
+      "effect": "read",
+      "semantics": "Читает journal исходной коррекции без новой попытки и без изменения исходного отказа."
+    },
+    "postiz.draft": {
+      "id": "postiz.draft",
+      "provider": "S29",
+      "callers": [
+        "S21"
+      ],
+      "method": "POST",
+      "path": "/v1/postiz/draft",
+      "request": "DeliveryPostizDraftRequest",
+      "response": "DeliveryPostizProjectionReply",
+      "contract": "I05",
+      "effect": "write",
+      "semantics": "Сохраняет инертное представление снимка после подтверждённого use_effect S21. Сохраняет mapping/CAS и не вызывает provider Send."
+    },
+    "postiz.queue": {
+      "id": "postiz.queue",
+      "provider": "S29",
+      "callers": [
+        "S21"
+      ],
+      "method": "POST",
+      "path": "/v1/postiz/queue",
+      "request": "DeliveryPostizQueueRequest",
+      "response": "DeliveryPostizProjectionReply",
+      "contract": "I05",
+      "effect": "write",
+      "semantics": "Сравнивает прежнюю точную версию и показывает слот в календаре. Не создаёт исполняемую публикационную задачу в Postiz."
+    },
+    "postiz.inspect": {
+      "id": "postiz.inspect",
+      "provider": "S29",
+      "callers": [
+        "S21"
+      ],
+      "method": "POST",
+      "path": "/v1/postiz/inspect",
+      "request": "DeliveryPostizInspectRequest",
+      "response": "DeliveryPostizInspectReply",
+      "contract": "I05",
+      "effect": "read",
+      "semantics": "Сверяет durable mapping и точную запись Postiz без новой записи. Нативный PUBLISHED остаётся показанием панели."
+    },
+    "postiz.execute_max": {
+      "id": "postiz.execute_max",
+      "provider": "S29",
+      "callers": [
+        "S21"
+      ],
+      "method": "POST",
+      "path": "/v1/postiz/execute-max",
+      "request": "DeliveryPostizExecuteMaxRequest",
+      "response": "DeliveryTransportReceipt",
+      "contract": "I05",
+      "effect": "external",
+      "semantics": "Проверяет exact inert mapping и передаёт один callback S22 с исходным C03 permit. Нативный scheduler не вызывает этот фасад."
+    },
+    "max.dispatch": {
+      "id": "max.dispatch",
+      "provider": "S22",
+      "callers": [
+        "S21",
+        "S29"
+      ],
+      "method": "POST",
+      "path": "/v1/max-bridge/dispatch",
+      "request": "DeliveryMaxDispatchRequest",
+      "response": "DeliveryTransportReceipt",
+      "contract": "C11",
+      "effect": "external",
+      "semantics": "Принимает S29 для recipe/ad и S21 для reply. Передаёт исходный permit и snapshot в S23. По повтору читает исходный журнал."
+    },
+    "max_browser.send": {
+      "id": "max_browser.send",
+      "provider": "S23",
+      "callers": [
+        "S22"
+      ],
+      "method": "POST",
+      "path": "/v1/max-browser/send",
+      "request": "DeliveryMaxSendRequest",
+      "response": "DeliveryTransportReceipt",
+      "contract": "I04",
+      "effect": "external",
+      "semantics": "Проверяет редактор и адресата, расходует ровно один C03 permit и выполняет один native Send. Возвращает receipt без verified."
+    },
+    "telegram.send": {
+      "id": "telegram.send",
+      "provider": "S24",
+      "callers": [
+        "S21"
+      ],
+      "method": "POST",
+      "path": "/v1/telegram-adapter/send",
+      "request": "DeliveryTelegramSendRequest",
+      "response": "DeliveryTransportReceipt",
+      "contract": "C11",
+      "effect": "external",
+      "semantics": "Проверяет exact Telegram план и расходует один C03 permit для одной нативной публикации. Возвращает receipt без verified."
+    },
+    "max_verifier.readback": {
+      "id": "max_verifier.readback",
+      "provider": "S25",
+      "callers": [
+        "S21"
+      ],
+      "method": "POST",
+      "path": "/v1/max-verifier/readback",
+      "request": "DeliveryMaxReadbackRequest",
+      "response": "DeliveryReadbackReport",
+      "contract": "C11",
+      "effect": "read",
+      "semantics": "Читает MAX с отдельными полномочиями и reload. Возвращает evidence без доступа к Send и без изменения dispatch."
+    },
+    "telegram_verifier.readback": {
+      "id": "telegram_verifier.readback",
+      "provider": "S26",
+      "callers": [
+        "S21"
+      ],
+      "method": "POST",
+      "path": "/v1/telegram-verifier/readback",
+      "request": "DeliveryTelegramReadbackRequest",
+      "response": "DeliveryReadbackReport",
+      "contract": "C11",
+      "effect": "read",
+      "semantics": "Независимо читает Telegram и сверяет все IDs, части и порядок. Не использует результат Send как readback."
+    },
+    "feedback.ingest": {
+      "id": "feedback.ingest",
+      "provider": "S27",
+      "callers": [
+        "S01",
+        "S22",
+        "S24"
+      ],
+      "method": "POST",
+      "path": "/v1/feedback/ingest",
+      "request": "DeliveryFeedbackIngestRequest",
+      "response": "DeliveryFeedbackIngestReply",
+      "contract": "C12",
+      "effect": "write",
+      "semantics": "Принимает только аутентифицированное событие своего источника. Сохраняет dedupe, обращение и outbox одной C03 транзакцией."
+    },
+    "feedback.inspect": {
+      "id": "feedback.inspect",
+      "provider": "S27",
+      "callers": [
+        "S01"
+      ],
+      "method": "POST",
+      "path": "/v1/feedback/inspect",
+      "request": "DeliveryFeedbackInspectRequest",
+      "response": "DeliveryFeedbackInspectReply",
+      "contract": "C12",
+      "effect": "read",
+      "semantics": "Возвращает статус и разрешённые evidence по verified actor. Не раскрывает чужой тред или исходные идентификаторы."
+    },
+    "campaigns.inspect": {
+      "id": "campaigns.inspect",
+      "provider": "S28",
+      "callers": [
+        "S01",
+        "S20"
+      ],
+      "method": "POST",
+      "path": "/v1/campaigns/inspect",
+      "request": "DeliveryCampaignInspectRequest",
+      "response": "DeliveryCampaignInspectReply",
+      "contract": "C13",
+      "effect": "read",
+      "semantics": "Читает версию кампании, квотный учёт и площадочные receipts. Для S20 возвращает только поля, разрешённые planner роли."
+    },
+    "monitoring.report": {
+      "id": "monitoring.report",
+      "provider": "S38",
+      "callers": [
+        "S01",
+        "S41"
+      ],
+      "method": "POST",
+      "path": "/v1/monitoring/report",
+      "request": "NativeMonitoringRequest",
+      "response": "NativeVisibilityReport",
+      "contract": "I10",
+      "effect": "read",
+      "semantics": "Read-only report for the authorized environment. No mutation or readback attestation."
+    }
+  },
+  "tasks": {
+    "apply-editorial-command": {
+      "type": "apply-editorial-command",
+      "worker": "S02",
+      "producers": [
+        "S01"
+      ],
+      "input": "CoreApplyEditorialInput",
+      "output": "CoreApplyEditorialOutput",
+      "contract": "C14",
+      "semantics": "Применяет только уже зарегистрированную точную C14-команду под сохранённой verified identity. Проверяет актуальные полномочия, ревизии и ограничения. Повтор вычисления не выдаёт внешний допуск."
+    },
+    "advance-workflow": {
+      "type": "advance-workflow",
+      "worker": "S02",
+      "producers": [
+        "S02",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S27",
+        "S28"
+      ],
+      "input": "CoreAdvanceWorkflowInput",
+      "output": "CoreAdvanceWorkflowOutput",
+      "contract": "C04",
+      "semantics": "Persisted continuation. S02 waits for the exact predecessor terminal receipt and verifies C03 commit, policy, revision and hashes before emitting the next outbox. Unresolved external effects block new effects."
+    },
+    "collect": {
+      "type": "collect",
+      "worker": "S07",
+      "producers": [
+        "S02"
+      ],
+      "input": "PrepSourceProfile",
+      "output": "PrepCollectOutput",
+      "contract": "C06",
+      "semantics": "Читает только разрешённый источник. Сохраняет полный оригинал, наблюдения о правах и признаки дубля. C03 меняет cursor после durable кандидатов и evidence, а частичное чтение удерживает необработанную позицию."
+    },
+    "normalize": {
+      "type": "normalize",
+      "worker": "S08",
+      "producers": [
+        "S02"
+      ],
+      "input": "PrepNormalizeInput",
+      "output": "PrepNormalizeOutput",
+      "contract": "C07",
+      "semantics": "Воспроизводимо преобразует значения, связывая каждое поле с исходной лексемой и формулой. Неоднозначность возвращает editor_required с evidence. Новый рецепт не создаётся из догадки о плотности."
+    },
+    "translate": {
+      "type": "translate",
+      "worker": "S09",
+      "producers": [
+        "S02"
+      ],
+      "input": "PrepTranslateInput",
+      "output": "PrepTranslateOutput",
+      "contract": "C08",
+      "semantics": "Сохраняет exact input/raw каждого сегмента до разбора, собирает только полный RU с покрытием полей/шагов и передаёт в review через C03/outbox. Неизвестный сегмент удерживает операцию без повторного запуска."
+    },
+    "review": {
+      "type": "review",
+      "worker": "S10",
+      "producers": [
+        "S02"
+      ],
+      "input": "PrepReviewInput",
+      "output": "PrepReviewOutput",
+      "contract": "C09",
+      "semantics": "Связывает EN/RU, карту единиц, рубрику, независимый native review и LanguageTool. Verdict описывает качество exact ревизии. Отдельная политика S02 решает дальнейший допуск."
+    },
+    "correct": {
+      "type": "correct",
+      "worker": "S11",
+      "producers": [
+        "S02"
+      ],
+      "input": "PrepCorrectInput",
+      "output": "PrepCorrectOutput",
+      "contract": "C09",
+      "semantics": "C03 резервирует до двух durable попыток до inference. Изменённый кандидат проходит новые независимые проверки, неизвестная попытка удерживает бюджет, а неизменённый отказ остаётся историей."
+    },
+    "prepare-media": {
+      "type": "prepare-media",
+      "worker": "S18",
+      "producers": [
+        "S02"
+      ],
+      "input": "PrepMediaInput",
+      "output": "PrepMediaOutput",
+      "contract": "C02",
+      "semantics": "Сохраняет original/derivative lineage через C05 и отдельно проверяет права, соответствие блюду и готовность каждого адресата. Неизвестная загрузка блокирует повтор, видео допускается только из оригинала."
+    },
+    "refill-reserve": {
+      "type": "refill-reserve",
+      "worker": "S19",
+      "producers": [
+        "S02"
+      ],
+      "input": "PrepReserveInput",
+      "output": "PrepReserveOutput",
+      "contract": "C10",
+      "semantics": "Считает разные готовые рецепты и сохраняет переходы резерва с outbox пополнения в C03. S02 публикует выведенные collect задания через C04 с сохранённым ключом. Unknown и assigned не образуют свободный ready."
+    },
+    "plan": {
+      "type": "plan",
+      "worker": "S20",
+      "producers": [
+        "S02"
+      ],
+      "input": "PrepPlanInput",
+      "output": "PrepPlanOutput",
+      "contract": "C10",
+      "semantics": "Резервирует логические рецепты и площадочные слоты с отдельными рекламными квотами через C03. Проверяет pause, unknown и интервалы по каждому адресату. Outbox и quota reservations фиксируются в той же транзакции."
+    },
+    "project-delivery": {
+      "type": "project-delivery",
+      "worker": "S21",
+      "producers": [
+        "S02",
+        "S20"
+      ],
+      "input": "DeliveryProjectInput",
+      "output": "DeliveryProjectOutput",
+      "contract": "C11",
+      "semantics": "Показывает exact MAX recipe/ad слот как инертный черновик/календарную запись Postiz. При точном queued атомарно фиксирует mapping и outbox publish; неизвестный исход проекции сверяется отдельно."
+    },
+    "publish": {
+      "type": "publish",
+      "worker": "S21",
+      "producers": [
+        "S02",
+        "S20",
+        "S21",
+        "S27"
+      ],
+      "input": "DeliveryPublishInput",
+      "output": "DeliveryPublishOutput",
+      "contract": "C11",
+      "semantics": "Один job на запечатанные dispatch и target. S21 сверяет решение, слот, pause, lease и интервал и единственный вызывает begin_effect для Send. S27 производит только reply."
+    },
+    "reconcile-delivery": {
+      "type": "reconcile-delivery",
+      "worker": "S21",
+      "producers": [
+        "S02",
+        "S21"
+      ],
+      "input": "DeliveryReconcileInput",
+      "output": "DeliveryReconcileOutput",
+      "contract": "C11",
+      "semantics": "Для Send читает только через независимый verifier, для Postiz mutation сверяет exact projection. Оформляет отдельное решение C03/C04 по исходному эффекту без нового разрешения того же шага."
+    },
+    "process-feedback": {
+      "type": "process-feedback",
+      "worker": "S27",
+      "producers": [
+        "S27"
+      ],
+      "input": "DeliveryFeedbackWorkInput",
+      "output": "DeliveryFeedbackWorkOutput",
+      "contract": "C12",
+      "semantics": "Обрабатывает durable вход без платформенных credentials. Подготавливает шаблонный ответ, эскалацию либо заказ и транзакционный outbox."
+    },
+    "evaluate-campaign": {
+      "type": "evaluate-campaign",
+      "worker": "S28",
+      "producers": [
+        "S02"
+      ],
+      "input": "DeliveryCampaignWorkInput",
+      "output": "DeliveryCampaignWorkOutput",
+      "contract": "C13",
+      "semantics": "Оценивает сохранённую креативную ревизию, exact решения владельца и действующую рекламную политику. При допуске предлагает C10 слоты, не выполняет Send."
+    }
+  }
+}
