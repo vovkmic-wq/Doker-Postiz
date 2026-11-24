@@ -1,0 +1,38 @@
+x-model: &model
+  image: max-postiz-editorial-e1:0.15.28
+  entrypoint: [/opt/venv/bin/python, /runner/llama_entry.py]
+  network_mode: none
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp]
+
+services:
+  qwen:
+    <<: *model
+    environment:
+      LLAMA_ALIAS: qwen35-9b
+      LLAMA_BINARY_SHA256: ${QWEN_BINARY_SHA256:-}
+      LLAMA_WEIGHTS_SHA256: ${QWEN_WEIGHTS_SHA256:-}
+    volumes:
+      - ./llama_entry.py:/runner/llama_entry.py:ro
+      - ${QWEN_ASSETS:?}:/artifacts:ro
+  ministral:
+    <<: *model
+    environment:
+      LLAMA_ALIAS: qwen25-coder-7b
+      LLAMA_BINARY_SHA256: ${MINISTRAL_BINARY_SHA256:-}
+      LLAMA_WEIGHTS_SHA256: ${MINISTRAL_WEIGHTS_SHA256:-}
+    volumes:
+      - ./llama_entry.py:/runner/llama_entry.py:ro
+      - ${MINISTRAL_ASSETS:?}:/artifacts:ro
+  legacy-translation:
+    <<: *model
+    profiles: [legacy]
+    environment:
+      LLAMA_ALIAS: hy-mt2-7b-q8
+      LLAMA_BINARY_SHA256: ${HY_BINARY_SHA256:-}
+      LLAMA_WEIGHTS_SHA256: ${HY_WEIGHTS_SHA256:-}
+    volumes:
+      - ./llama_entry.py:/runner/llama_entry.py:ro
+      - ${HY_ASSETS:?}:/artifacts:ro
