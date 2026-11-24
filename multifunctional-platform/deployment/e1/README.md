@@ -77,7 +77,10 @@ dc config --quiet
 dc up --pull never -d --wait postiz-db editorial-api
 dc run --rm --no-deps --pull never --entrypoint pnpm postiz exec prisma db push --skip-generate --schema ./libraries/nestjs-libraries/src/database/prisma/schema.prisma
 dc up --pull never -d postiz
-dc run --rm --no-deps --pull never editorial-integration
+dc run --rm --no-deps --pull never editorial-integration identity > identity.json
+python3 -c 'import json; from pathlib import Path; x=json.loads(Path("identity.json").read_text()); print("E1_OWNER_ID="+x["owner"]); print("E1_ORG_ID="+x["organization"])' >> postiz.env
+dc up --pull never -d --force-recreate --no-deps --wait editorial-api postiz
+dc run --rm --no-deps --pull never editorial-integration worker
 ```
 
 На VM113 штатный редакционный ASGI API работал через Uvicorn в отдельном
@@ -95,6 +98,52 @@ dc run --rm --no-deps --pull never editorial-integration
 Внешних отправок — ноль. Результат браузера записан как тестовая квитанция
 без признака живой доставки.
 
-Сценарий проверяет раздельные процессы и чтение Postiz. Подготовка научного
-материала, постоянный цикл обработчика и сквозной переход команды из Postiz
-через production bridge остаются открытыми пунктами E1.
+Контроллер Postiz использует разрешённое штатным кодом имя
+`host.docker.internal`. В тесте это DNS-псевдоним контейнера API внутри
+изолированной сети, без привязки к IP хоста. Команда «Пауза» с cookie
+синтетического владельца увеличила ревизию редакции. Повтор команды со
+старой ревизией получил 409. Сценарий проверяет управляющий мост Postiz.
+Публикационный переход из Postiz в реальный канал в этот сценарий не входит.
+
+## Постоянный цикл и научная подготовка
+
+[test_continuous_fixture.py](test_continuous_fixture.py) использует тест
+резерва из снимка 0.15.28, установленный wheel и настоящую PostgreSQL.
+Тест подставляет источник, ответы переводчика, независимой проверки,
+LanguageTool и Postiz. Штатная точка запуска `server_cli.main serve`
+запускает обе фоновые петли через ASGI lifespan. Проверены как минимум
+три прохода планировщика, одна подготовка материала, одна запись pending
+без попытки отправки и остановка петли при завершении lifespan.
+Uvicorn в этой проверке заменён TestClient. Отдельный HTTP API проверен
+в предыдущем сценарии в реальном процессе Uvicorn.
+
+Для повторения поместить исходные `tests/`, `scripts/`, конфигурации,
+схемы, миграции и промпты из снимка в `inputs/science/project/`, а новый
+тест в его `tests/test_e1_continuous_fixture.py`. В `inputs/science/libs/`
+поместить тестовые зависимости из зафиксированного окружения. Сценарий
+на VM113 использовал pytest 9.1.1. Путь Alembic для установленного wheel
+явно подключается из снимка. Из подготовленного изолированного проекта:
+
+```sh
+dc run --rm --no-deps --pull never \
+  -e PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+  -e PYTHONPATH=/inputs/science/libs:/inputs/science/project \
+  -e TEST_DATABASE_URL=postgresql+psycopg://mobile_test@fixture-db:5432/editorial_mobile_fixture \
+  -v "$PWD/inputs/science/project/migrations:/opt/venv/lib/python3.12/migrations:ro" \
+  -v "$PWD/inputs/science/project/alembic.ini:/opt/venv/lib/python3.12/alembic.ini:ro" \
+  --entrypoint /opt/venv/bin/python editorial-integration -m pytest -q -p no:cacheprovider \
+  /inputs/science/project/tests/test_e1_continuous_fixture.py \
+  /inputs/science/project/tests/test_hourly_reserve_controller.py::test_postgres_inflight_models_and_dispatch_use_independent_claims \
+  /inputs/science/project/tests/test_hourly_reserve_controller.py::test_postgres_idle_cycles_do_not_load_full_history
+```
+
+Итог прогона на VM113: 3 passed. Подтверждены автономные петли, научная
+подготовка и независимость claims подготовки и отправки на PostgreSQL.
+Starlette выдала предупреждение об устаревающем TestClient с httpx.
+
+Дополнительно прошли четыре существующих сценария 0.15.28: сохранение источника
+и прав без постановки, единственная синтетическая доставка из резерва,
+удержание слота при unknown и отсчёт интервала от фактической доставки.
+Это покрывает научный сценарий A03 для синтетического E1. Аварийные проверки
+SIGKILL и восстановления из A14–A15 остаются для E2. Контейнеры, сеть и
+временные учётные данные стенда удалены. VM112 подтвердила статус stopped.

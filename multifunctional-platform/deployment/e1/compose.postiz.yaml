@@ -64,6 +64,10 @@ services:
       UPLOAD_DIRECTORY: /uploads
       NEXT_PUBLIC_UPLOAD_DIRECTORY: /uploads
       NODE_OPTIONS: --max-old-space-size=1024
+      EDITORIAL_INTERNAL_URL: http://host.docker.internal:8092/internal/editorial
+      EDITORIAL_INTERNAL_KEY: ${E1_INTERNAL_KEY:?}
+      EDITORIAL_OWNER_USER_ID: ${E1_OWNER_ID:-fixture-owner}
+      EDITORIAL_OWNER_ORGANIZATION_ID: ${E1_ORG_ID:-fixture-organization}
     networks: [fixture]
     tmpfs: [/uploads]
     depends_on:
@@ -80,8 +84,11 @@ services:
     command: [api]
     environment:
       EDITORIAL_INTERNAL_KEY: ${E1_INTERNAL_KEY:?}
-      EDITORIAL_OWNER_USER_ID: fixture-owner
-      EDITORIAL_OWNER_ORGANIZATION_ID: fixture-organization
+      EDITORIAL_OWNER_USER_ID: ${E1_OWNER_ID:-fixture-owner}
+      EDITORIAL_OWNER_ORGANIZATION_ID: ${E1_ORG_ID:-fixture-organization}
+    networks:
+      fixture:
+        aliases: [host.docker.internal]
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8092/health',timeout=2).close()"]
       interval: 2s
@@ -92,3 +99,5 @@ services:
     environment:
       EDITORIAL_INTERNAL_KEY: ${E1_INTERNAL_KEY:?}
       E1_POSTIZ_OWNER_SECRET: ${E1_POSTIZ_OWNER_SECRET:?}
+      E1_OWNER_ID: ${E1_OWNER_ID:-fixture-owner}
+      E1_ORG_ID: ${E1_ORG_ID:-fixture-organization}

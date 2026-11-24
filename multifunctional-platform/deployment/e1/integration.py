@@ -42,6 +42,7 @@ def activate_fixture(core):
         variant = session.get(Variant, dispatch.variant_id)
         target = session.get(Target, variant.target_id)
         target.route = "manual"
+        target.paused = False
         dispatch.due_at = now() - 5
         dispatch.snapshot = core.snapshot(variant, target)
         digest = fingerprint({"content": dispatch.snapshot, "due_at": dispatch.due_at})
@@ -54,8 +55,8 @@ def activate_fixture(core):
 def check_api(core, *, remote=False):
     credentials = {
         "X-Editorial-Key": os.environ.get("EDITORIAL_INTERNAL_KEY") or secrets.token_hex(32),
-        "X-Editorial-Owner": "fixture-owner",
-        "X-Editorial-Organization": "fixture-organization",
+        "X-Editorial-Owner": os.environ.get("E1_OWNER_ID", "fixture-owner"),
+        "X-Editorial-Organization": os.environ.get("E1_ORG_ID", "fixture-organization"),
     }
     os.environ.update(
         EDITORIAL_INTERNAL_KEY=credentials["X-Editorial-Key"],
@@ -75,7 +76,7 @@ def check_api(core, *, remote=False):
         assert response.json()["revision"] >= 1
 
 
-def check_postiz():
+def check_postiz(*, identity_only=False):
     base = "http://postiz:5000"
     password = os.environ["E1_POSTIZ_OWNER_SECRET"]
     owner = {"email": "owner@example.invalid", "password": password, "provider": "LOCAL"}
@@ -104,6 +105,17 @@ def check_postiz():
             "Cookie": "auth=" + cookie["auth"].coded_value,
         }).raise_for_status().json()
         assert user["activated"] and user["publicApi"]
+        if identity_only:
+            print(json.dumps({"owner": user["id"], "organization": user["orgId"]}))
+            return
+        headers = {"Cookie": "auth=" + cookie["auth"].coded_value, "Origin": base}
+        state = api.get("/api/editorial/state", headers=headers).raise_for_status().json()
+        assert state["paused"] is True
+        command = {"action": "pause", "revision": state["revision"]}
+        api.post("/api/editorial/control", headers=headers, json=command).raise_for_status()
+        state = api.get("/api/editorial/state", headers=headers).raise_for_status().json()
+        assert state["paused"] is True and state["revision"] == command["revision"] + 1
+        assert api.post("/api/editorial/control", headers=headers, json=command).status_code == 409
     os.environ["POSTIZ_BASE_URL"] = base + "/api/public/v1"
     os.environ["POSTIZ_API_KEY"] = user["publicApi"]
     client = PostizClient({})
@@ -185,8 +197,12 @@ def check_dispatch(core, *, native=False):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("role", choices=["api", "worker", "embedded"], default="embedded", nargs="?")
+    parser.add_argument("role", choices=["api", "worker", "embedded", "identity"],
+                        default="embedded", nargs="?")
     role = parser.parse_args().role
+    if role == "identity":
+        check_postiz(identity_only=True)
+        return
     with tempfile.TemporaryDirectory(prefix="editorial-e1-") as directory:
         root = Path(directory) / "project"
         shutil.copytree("/inputs/project", root)
@@ -216,7 +232,7 @@ def main():
                       "browser_sandbox": "passed", "synthetic_dispatches": 1,
                       "repeated_dispatches": 0, "external_publications": 0,
                       "separate_processes": role == "worker", "native_max_fixture": role == "worker",
-                      "postiz_http": role == "worker"}))
+                      "postiz_http": role == "worker", "postiz_bridge_pause": role == "worker"}))
 
 
 if __name__ == "__main__":
