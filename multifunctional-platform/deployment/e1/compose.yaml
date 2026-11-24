@@ -1,0 +1,16 @@
+services:
+  editorial-wheel-check:
+    image: max-postiz-editorial-e1:0.15.28
+    build:
+      context: .
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified local image ID or digest}
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
