@@ -55,6 +55,46 @@ PostgreSQL использует одноразовое хранилище в tmp
 режиме offline. Подтверждено: одна попытка, ноль повторов, сохранение
 `unknown`, ноль внешних отправок. Тестовые контейнеры и сеть удалены.
 
-Этот прогон покрывает обработку очереди, ASGI API и браузерный шаг в одном
-сценарии. Отдельные процессы API и обработчика, подготовка научного материала,
-нативный MAX UI и интеграция с Postiz остаются открытыми пунктами E1.
+## Раздельный API, обработчик и Postiz
+
+Для этого сценария добавить [compose.postiz.yaml](compose.postiz.yaml) под
+именем `postiz.yaml`. В `inputs/max-browser.html` используется неизменённая
+HTML-фикстура `browser_page` из `tests/test_browser_publishing.py` в снимке
+0.15.28. Для `postiz.env` с правами 0600 сгенерировать отдельные случайные
+hex-значения `E1_POSTIZ_DB_PASSWORD`, `E1_POSTIZ_JWT_SECRET`,
+`E1_INTERNAL_KEY` и `E1_POSTIZ_OWNER_SECRET`. На стенде переиспользованы
+локальные образы Redis `711ce61d9706`, Temporal `2277dbccadde` и
+Elasticsearch `59cf58dd31db`. Их локальные теги задать через
+`E1_REDIS_IMAGE`, `E1_TEMPORAL_IMAGE` и `E1_ES_IMAGE`.
+
+```sh
+set -eu
+mountpoint -q /srv/max-postiz-e1
+cd /srv/max-postiz-e1/integration
+dc() { docker compose --env-file postiz.env -f compose.yaml -f postiz.yaml -p maxpostiz-e1-native "$@"; }
+trap 'dc down --remove-orphans' EXIT
+dc config --quiet
+dc up --pull never -d --wait postiz-db editorial-api
+dc run --rm --no-deps --pull never --entrypoint pnpm postiz exec prisma db push --skip-generate --schema ./libraries/nestjs-libraries/src/database/prisma/schema.prisma
+dc up --pull never -d postiz
+dc run --rm --no-deps --pull never editorial-integration
+```
+
+На VM113 штатный редакционный ASGI API работал через Uvicorn в отдельном
+контейнере. Одноразовый обработчик прошёл HTTP-проверку API, подключился
+к настоящему Postiz 0.11.3-schedule-journal и штатным клиентом прочитал пустые
+списки интеграций и постов. Для Postiz потребовались явное создание Prisma
+схемы и Elasticsearch для Temporal. Тестовый cookie передан только
+фиксированному внутреннему хосту Postiz, поскольку образ задаёт домен
+из настроек сборки.
+
+Внутри синтетического транспорта вызван штатный `browser_worker.publish` с
+текстом точного снимка из очереди. Навигация MAX перехвачена локальной HTML
+фикстурой. После reload подтверждена одна запись, повтор того же идентификатора
+не создал дубль. Очередь сохранила одну попытку и прежний `unknown`.
+Внешних отправок — ноль. Результат браузера записан как тестовая квитанция
+без признака живой доставки.
+
+Сценарий проверяет раздельные процессы и чтение Postiz. Подготовка научного
+материала, постоянный цикл обработчика и сквозной переход команды из Postiz
+через production bridge остаются открытыми пунктами E1.

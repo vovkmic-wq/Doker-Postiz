@@ -1,0 +1,94 @@
+services:
+  postiz-db:
+    image: postgres:16.15-bookworm
+    environment:
+      POSTGRES_USER: postiz
+      POSTGRES_PASSWORD: ${E1_POSTIZ_DB_PASSWORD:?}
+      POSTGRES_DB: postiz
+    networks: [fixture]
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postiz, -d, postiz]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: ${E1_REDIS_IMAGE:?}
+    networks: [fixture]
+  elasticsearch:
+    image: ${E1_ES_IMAGE:?}
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: 'false'
+      ES_JAVA_OPTS: -Xms128m -Xmx256m
+    networks: [fixture]
+    tmpfs: ["/usr/share/elasticsearch/data:uid=1000,gid=0"]
+    healthcheck:
+      test: [CMD, curl, -fsS, "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=3s"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  temporal:
+    image: ${E1_TEMPORAL_IMAGE:?}
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: postiz
+      POSTGRES_PWD: ${E1_POSTIZ_DB_PASSWORD:?}
+      POSTGRES_SEEDS: postiz-db
+      ENABLE_ES: 'true'
+      ES_SEEDS: elasticsearch
+      ES_VERSION: v7
+    networks: [fixture]
+    depends_on:
+      postiz-db:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+  postiz:
+    image: max-postiz-linux:0.11.3-schedule-journal
+    environment:
+      MAIN_URL: http://postiz:5000
+      FRONTEND_URL: http://postiz:5000
+      NEXT_PUBLIC_BACKEND_URL: http://postiz:5000/api
+      BACKEND_INTERNAL_URL: http://127.0.0.1:3000
+      DATABASE_URL: postgresql://postiz:${E1_POSTIZ_DB_PASSWORD:?}@postiz-db:5432/postiz
+      JWT_SECRET: ${E1_POSTIZ_JWT_SECRET:?}
+      REDIS_URL: redis://redis:6379
+      TEMPORAL_ADDRESS: temporal:7233
+      IS_GENERAL: 'true'
+      NOT_SECURED: 'true'
+      DISABLE_REGISTRATION: 'false'
+      RUN_CRON: ''
+      STORAGE_PROVIDER: local
+      UPLOAD_DIRECTORY: /uploads
+      NEXT_PUBLIC_UPLOAD_DIRECTORY: /uploads
+      NODE_OPTIONS: --max-old-space-size=1024
+    networks: [fixture]
+    tmpfs: [/uploads]
+    depends_on:
+      postiz-db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      temporal:
+        condition: service_started
+  editorial-api:
+    extends:
+      file: ./compose.yaml
+      service: editorial-integration
+    command: [api]
+    environment:
+      EDITORIAL_INTERNAL_KEY: ${E1_INTERNAL_KEY:?}
+      EDITORIAL_OWNER_USER_ID: fixture-owner
+      EDITORIAL_OWNER_ORGANIZATION_ID: fixture-organization
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8092/health',timeout=2).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+  editorial-integration:
+    command: [worker]
+    environment:
+      EDITORIAL_INTERNAL_KEY: ${E1_INTERNAL_KEY:?}
+      E1_POSTIZ_OWNER_SECRET: ${E1_POSTIZ_OWNER_SECRET:?}
