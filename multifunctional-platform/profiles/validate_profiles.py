@@ -1,11 +1,13 @@
-"""Validate inactive profile templates and cross-instance isolation invariants."""
+"""Validate paused profile templates and configurations without activation."""
 
 from __future__ import annotations
 
 import json
+import ipaddress
 from pathlib import Path
 import re
 import sys
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -54,9 +56,32 @@ def validate_profile(profile: dict) -> None:
     except (ZoneInfoNotFoundError, TypeError):
         _fail("unknown timezone")
     if profile["state"] != "paused" or profile["approval"] != {"mode": "manual"}:
-        _fail("template must remain paused and manual until separately activated")
-    if profile["sources"] != [] or profile["publication"].get("targets") != []:
-        _fail("template may not contain sources or external targets")
+        _fail("profile must remain paused and manual until separately activated")
+    if profile["publication"].get("targets") != []:
+        _fail("profile config may not contain external targets; bind them separately")
+    source_ids = set()
+    for source in profile["sources"]:
+        if source["enabled"] is not False:
+            _fail("profile sources must remain disabled until separately activated")
+        if source["source_id"] in source_ids:
+            _fail("source_id values must be unique within a profile")
+        source_ids.add(source["source_id"])
+        parsed = urlsplit(source["url"])
+        if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+                or parsed.fragment):
+            _fail("source URL must be HTTPS without credentials or fragment")
+        hostname = parsed.hostname.rstrip(".").lower()
+        if hostname == "localhost" or hostname.endswith((".localhost", ".local", ".internal")):
+            _fail("source URL may not target local or internal hostnames")
+        try:
+            address = ipaddress.ip_address(hostname.strip("[]"))
+        except ValueError:
+            address = None
+        if address is not None and not address.is_global:
+            _fail("source URL may not target non-public IP addresses")
+        rights = source["rights"]
+        if rights["status"] == "verified" and not rights["evidence_hashes"]:
+            _fail("verified source rights require immutable evidence hashes")
     topics = profile["topics"]
     if not isinstance(topics, dict) or set(topics) != {"include", "exclude", "languages"}:
         _fail("topics has invalid shape")
@@ -90,6 +115,8 @@ def validate_directory(directory: Path) -> list[dict]:
             continue
         value = json.loads(path.read_text(encoding="utf-8"))
         validate_profile(value)
+        if value["sources"]:
+            _fail("starter templates must not contain configured sources")
         if value["instance_id"] in instance_ids:
             _fail("duplicate instance_id")
         instance_ids.add(value["instance_id"])

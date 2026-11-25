@@ -21,6 +21,54 @@ def test_all_profile_templates_are_unique_and_inert():
     assert len({row["instance_id"] for row in result}) == 5
 
 
+def _configured_news(source_url="https://feeds.example.test/news.xml"):
+    profile = json.loads((ROOT / "examples" / "news.json").read_text(encoding="utf-8"))
+    profile["sources"] = [{
+        "source_id": "synthetic-rss",
+        "kind": "rss",
+        "url": source_url,
+        "enabled": False,
+        "rights": {"status": "unknown", "basis": "not yet reviewed", "evidence_hashes": []},
+    }]
+    return profile
+
+
+def test_paused_profile_can_store_disabled_source_with_rights_provenance():
+    validate_profile(_configured_news())
+
+
+def test_starter_template_directory_still_requires_empty_sources(tmp_path):
+    for path in (ROOT / "examples").glob("*.json"):
+        profile = json.loads(path.read_text(encoding="utf-8"))
+        if profile["profile"] == "news":
+            profile = _configured_news()
+        (tmp_path / path.name).write_text(json.dumps(profile), encoding="utf-8")
+    with pytest.raises(ValueError, match="starter templates"):
+        validate_directory(tmp_path)
+
+
+@pytest.mark.parametrize("url", [
+    "http://feeds.example.test/rss", "https://user:pass@feeds.example.test/rss",
+    "https://localhost/rss", "https://127.0.0.1/rss", "https://feeds.example.test/rss#fragment",
+])
+def test_paused_profile_rejects_unsafe_or_ambiguous_source_url(url):
+    profile = _configured_news(url)
+    with pytest.raises(ValueError):
+        validate_profile(profile)
+
+
+def test_paused_profile_rejects_enabled_or_duplicate_sources():
+    profile = _configured_news()
+    source = profile["sources"][0]
+    source["enabled"] = True
+    with pytest.raises(ValueError):
+        validate_profile(profile)
+    source["enabled"] = False
+    profile["sources"].append(copy.deepcopy(source))
+    with pytest.raises(ValueError, match="unique"):
+        validate_profile(profile)
+
+
 def test_dry_run_instance_plan_is_namespace_isolated():
     plan = build_plan(ROOT / "examples")
     assert plan["resources_created"] is False

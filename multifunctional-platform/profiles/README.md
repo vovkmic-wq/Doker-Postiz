@@ -4,7 +4,9 @@
 files under `examples/` are inert templates: they contain no source URLs or
 real publication targets, each instance is paused/manual, and generation is
 disabled. They are examples for future separate copies, not runnable channel
-configurations.
+configurations. A separately stored paused profile revision may contain
+disabled source definitions with explicit rights state; starter-template
+validation still requires an empty source list.
 
 Validate the templates with:
 
@@ -15,9 +17,14 @@ py multifunctional-platform/profiles/instance_plan.py
 ```
 
 The validator checks the full Draft 2020-12 schema before enforcing project
-invariants: templates remain paused/manual, contain no external targets or
-sources, use bounded schedules and known timezones, and contain no secret-like
-keys. It does not configure Postiz or enable any sender. An authenticated
+invariants: revisions remain paused/manual, sources remain disabled, target
+bindings stay outside profile JSON, source URLs cannot contain embedded
+credentials, fragments, local hostnames or non-public IPs, verified rights need
+evidence hashes, schedules remain bounded, and secret-like keys are rejected.
+The checked-in starter-template directory additionally requires empty source
+lists. URL syntax checks do not replace the legacy SafeHTTP DNS/IP and redirect
+guards at fetch time. Storing a source does not start a collector. It does not
+configure Postiz or enable any sender. An authenticated
 profile API adapter and PostgreSQL
 revision/target-owner primitives now exist; activation policy storage, Postiz UI
 integration, cross-instance runtime enforcement, and provisioning remain open E3

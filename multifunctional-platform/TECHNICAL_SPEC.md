@@ -192,7 +192,15 @@ worker. Версионированный DB initializer проверяет schem
 план задаёт отдельную DB namespace для каждой копии. Postiz UI integration,
 Compose provisioning, контроль credentials,
 межсервисная runtime isolation и активация пока не реализованы. Все шаблоны
-paused/manual и не запускают публикации:
+paused/manual и не запускают публикации.
+
+Сохранённая ревизия профиля может содержать описания источников, но каждый
+источник принудительно `enabled=false`; права имеют собственные status/basis и
+evidence hashes. URLs должны быть HTTPS без credentials/fragment, local/internal
+hostnames и non-public literal IP. Это позволяет подготовить конфигурацию, не
+включая fetch. Каталог starter templates отдельно остаётся пустым. Эти проверки
+не заменяют DNS/redirect guards штатного SafeHTTP при будущей активации; сбор,
+источниковый cursor/backoff и runtime integration пока не подключены:
 
 ```yaml
 schema_version: 1

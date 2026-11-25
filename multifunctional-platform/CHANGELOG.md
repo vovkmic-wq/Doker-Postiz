@@ -1,5 +1,20 @@
 # История подпроекта
 
+## 1.0.40 — 2026-11-26, Europe/Moscow
+
+- E3/E4 groundwork: profile registry may store source definitions only when
+  disabled and the instance remains paused/manual. Each source records rights
+  state/basis/evidence hashes; profile JSON still cannot own external targets.
+  URL validation rejects HTTP, embedded credentials, fragments, local/internal
+  hostnames and non-public literal IPs; verified rights require evidence hashes.
+  Starter examples remain source-free and directory validation enforces this.
+- Checks: profile suite — 30 passed, 2 PostgreSQL skipped without DSN; `git diff
+  --check` clean. This stores configuration only: no source fetch, activation,
+  Docker provisioning, Postiz UI integration or external send was performed.
+- ТЗ уточнено: безопасная запись выключенного источника не равна подключённому
+  collector; будущая активация обязана повторно применять SafeHTTP DNS/redirect
+  guards и отдельные runtime/rights checks.
+
 ## 1.0.39 — 2026-11-26, Europe/Moscow
 
 - E2: проверена официальная provenance-attestation следующего upstream CPU x64
