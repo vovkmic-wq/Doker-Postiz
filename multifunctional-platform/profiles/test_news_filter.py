@@ -1,0 +1,78 @@
+"""Contract tests for deterministic NEWS topic and freshness gates."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from news_filter import evaluate_news_candidate
+
+
+PROFILE = json.loads((Path(__file__).parent / "examples" / "news.json").read_text(encoding="utf-8"))
+
+
+def candidate(**updates):
+    value = {
+        "source_id": "source-a",
+        "title": "Новые данные: космос",
+        "text": "Обсерватория открыла новый объект.",
+        "published_at": 900,
+        "language": "ru",
+    }
+    value.update(updates)
+    return value
+
+
+def profile_copy():
+    value = json.loads(json.dumps(PROFILE, ensure_ascii=False))
+    value["topics"]["include"] = ["космос", "робототехника"]
+    value["topics"]["exclude"] = ["политика"]
+    value["sources"] = [{"source_id": "source-a", "enabled": False}]
+    return value
+
+
+def test_news_candidate_matches_topic_and_is_fresh_with_explainable_evidence():
+    result = evaluate_news_candidate(profile_copy(), candidate(), now=1000)
+    assert result == {
+        "accepted": True,
+        "reason_codes": [],
+        "matched_include_terms": ["космос"],
+        "matched_exclude_terms": [],
+        "topic_match_mode": "any",
+        "age_seconds": 100,
+    }
+
+
+@pytest.mark.parametrize(("value", "reason"), [
+    (candidate(source_id="other"), "SOURCE_NOT_CONFIGURED"),
+    (candidate(title="Новый объект", text="данные от обсерватории"), "INCLUDE_TOPICS_NOT_MATCHED"),
+    (candidate(text="Исследование космоса, политика и другие факты."), "EXCLUDED_TOPIC_MATCHED"),
+    (candidate(language="auto"), "LANGUAGE_NOT_ALLOWED_OR_UNKNOWN"),
+    (candidate(published_at=None), "PUBLISHED_AT_MISSING_OR_INVALID"),
+    (candidate(published_at=1001), "PUBLISHED_AT_IN_FUTURE"),
+    (candidate(published_at=-10000), "CANDIDATE_STALE"),
+])
+def test_rejects_unconfigured_unknown_stale_and_excluded_candidates(value, reason):
+    result = evaluate_news_candidate(profile_copy(), value, now=1000)
+    assert result["accepted"] is False
+    assert reason in result["reason_codes"]
+
+
+def test_all_topic_mode_requires_every_include_phrase():
+    profile = profile_copy()
+    profile["topics"]["include"] = ["космос", "робототехника"]
+    profile["profile_options"]["topic_match_mode"] = "all"
+    result = evaluate_news_candidate(profile, candidate(), now=1000)
+    assert result["reason_codes"] == ["INCLUDE_TOPICS_NOT_MATCHED"]
+    assert result["matched_include_terms"] == ["космос"]
+
+
+def test_rejects_wrong_profile_or_invalid_match_mode():
+    profile = profile_copy()
+    profile["profile"] = "finance"
+    with pytest.raises(ValueError, match="PROFILE_KIND_NOT_NEWS"):
+        evaluate_news_candidate(profile, candidate(), now=1000)
+    profile["profile"] = "news"
+    profile["profile_options"]["topic_match_mode"] = "fuzzy"
+    with pytest.raises(ValueError, match="TOPIC_MATCH_MODE_INVALID"):
+        evaluate_news_candidate(profile, candidate(), now=1000)

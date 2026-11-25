@@ -1,0 +1,76 @@
+"""Explainable, deterministic topic/language/freshness gate for NEWS candidates."""
+
+from __future__ import annotations
+
+import re
+import time
+from typing import Any
+
+
+def _terms(value: Any, field: str) -> list[str]:
+    if not isinstance(value, list) or any(not isinstance(item, str) or not item.strip() for item in value):
+        raise ValueError(f"PROFILE_{field.upper()}_INVALID")
+    return [_normalize(item) for item in value]
+
+
+def _normalize(value: str) -> str:
+    return " ".join(re.sub(r"[^\w]+", " ", value.casefold(), flags=re.UNICODE).split())
+
+
+def _matches(text: str, term: str) -> bool:
+    return f" {term} " in f" {text} "
+
+
+def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], *, now: float | None = None) -> dict[str, Any]:
+    """Return acceptance plus stable reason codes; never mutates or fetches input."""
+    if profile.get("profile") != "news":
+        raise ValueError("PROFILE_KIND_NOT_NEWS")
+    if profile.get("state") != "paused":
+        raise ValueError("PROFILE_MUST_REMAIN_PAUSED")
+    source_id = candidate.get("source_id")
+    source = next((item for item in profile.get("sources", [])
+                   if item.get("source_id") == source_id), None)
+    reasons: list[str] = []
+    if source is None:
+        reasons.append("SOURCE_NOT_CONFIGURED")
+
+    text = _normalize(" ".join(str(candidate.get(key, "")) for key in ("title", "text")))
+    include = _terms(profile.get("topics", {}).get("include"), "include_topics")
+    exclude = _terms(profile.get("topics", {}).get("exclude"), "exclude_topics")
+    matched_include = [term for term in include if _matches(text, term)]
+    matched_exclude = [term for term in exclude if _matches(text, term)]
+    mode = profile.get("profile_options", {}).get("topic_match_mode", "any")
+    if mode not in {"any", "all"}:
+        raise ValueError("TOPIC_MATCH_MODE_INVALID")
+    if not include:
+        reasons.append("NO_INCLUDE_TOPICS_CONFIGURED")
+    elif (not matched_include if mode == "any" else len(matched_include) != len(include)):
+        reasons.append("INCLUDE_TOPICS_NOT_MATCHED")
+    if matched_exclude:
+        reasons.append("EXCLUDED_TOPIC_MATCHED")
+
+    language = candidate.get("language")
+    allowed_languages = profile.get("topics", {}).get("languages", [])
+    if not isinstance(language, str) or language == "auto" or language not in allowed_languages:
+        reasons.append("LANGUAGE_NOT_ALLOWED_OR_UNKNOWN")
+
+    published_at = candidate.get("published_at")
+    current_time = time.time() if now is None else now
+    age_seconds = None
+    if isinstance(published_at, bool) or not isinstance(published_at, (int, float)):
+        reasons.append("PUBLISHED_AT_MISSING_OR_INVALID")
+    else:
+        age_seconds = current_time - published_at
+        if age_seconds < 0:
+            reasons.append("PUBLISHED_AT_IN_FUTURE")
+        elif age_seconds > profile.get("freshness", {}).get("max_publish_age_seconds", 0):
+            reasons.append("CANDIDATE_STALE")
+
+    return {
+        "accepted": not reasons,
+        "reason_codes": reasons,
+        "matched_include_terms": matched_include,
+        "matched_exclude_terms": matched_exclude,
+        "topic_match_mode": mode,
+        "age_seconds": age_seconds,
+    }

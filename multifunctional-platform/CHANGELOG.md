@@ -1,5 +1,18 @@
 # История подпроекта
 
+## 1.0.42 — 2026-11-26, Europe/Moscow
+
+- E4 NEWS: добавлен детерминированный тематический и freshness gate с AND/OR
+  режимом, объяснимыми matched terms/reason codes и явной блокировкой stale,
+  missing/future publication time, неизвестного языка, неразрешённого source и
+  исключённых тем. Сетевых вызовов и преобразования времени получения в дату
+  публикации нет.
+- Комплект/ТЗ обновлены до редакции 1.0.2; зафиксирован частичный статус E4.
+- Checks: profile/NEWS suite — 43 passed, 2 PostgreSQL skipped без DSN; Ruff,
+  py_compile и `git diff --check` прошли. NEWS gate пока не подключён к
+  `Service.ingest`; event clustering, corrections, cursor storage и Docker/VM
+  acceptance остаются открытыми.
+
 ## 1.0.41 — 2026-11-26, Europe/Moscow
 
 - E4: расширена схема paused profile source для RSS, HTML и JSON API; настроены

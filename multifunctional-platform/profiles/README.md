@@ -37,6 +37,12 @@ retain bounded pagination options. The adapter is deliberately pure and refuses
 enabled sources; the collector is not yet called, cursors are not persisted by
 the new profile registry, and source rights are not evaluated at runtime.
 
+`news_filter.py` is the deterministic first NEWS gate: it returns matched
+include/exclude terms, topic mode, age and stable rejection reasons for an
+already fetched candidate. Missing/future publication timestamps, stale items,
+unknown language, unconfigured sources and excluded terms reject. It has no
+network or persistence dependency and is not yet wired into `Service.ingest`.
+
 `instance_plan.py` emits a dry-run namespace map for Compose project names,
 private network names, and PostgreSQL/Postiz/assets/raw/receipts/browser/weights
 volumes. It also assigns each instance a distinct logical PostgreSQL database
