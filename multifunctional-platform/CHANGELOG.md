@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.51 — 2026-11-26, Europe/Moscow
+
+- E4/A07: добавлен сквозной offline planner сценарий трёх источников: один
+  publisher repost, независимое подтверждение и последующее обновление факта
+  связаны с тем же event ID; исходные observations остаются в переданной истории.
+- Checks: profile/NEWS + platform-v1 suite — 88 passed, 4 skipped без двух
+  изолированных PostgreSQL DSN; Ruff, py_compile и `git diff --check` прошли.
+  Это синтетический planner test; DB/collector pipeline runtime отдельно остаётся
+  не принятым.
+
 ## 1.0.50 — 2026-11-26, Europe/Moscow
 
 - E4 NEWS: PostgreSQL schema version 3 добавляет cursor revisions и append-only

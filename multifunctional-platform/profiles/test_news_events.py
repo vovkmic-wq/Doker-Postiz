@@ -103,6 +103,36 @@ def test_cross_source_repeat_distinguishes_verified_publisher_groups(source_id, 
     assert result["independent_publisher_groups"] == groups
 
 
+def test_three_sources_share_event_and_later_revision_stays_linked():
+    profile = profile_with_sources()
+    first = plan_news_observation(profile, [], candidate())
+    same_publisher = plan_news_observation(
+        profile, [stored(first)],
+        candidate(source_id="wire-a-copy", external_id="copy-1",
+                  url="https://mirror.example.test/story"),
+    )
+    independent = plan_news_observation(
+        profile, [stored(first), stored(same_publisher)],
+        candidate(source_id="wire-b", external_id="wire-b-1",
+                  url="https://agency-b.example.test/story"),
+    )
+    assert first["decision"] == "new_event"
+    assert same_publisher["decision"] == "same_publisher_repost"
+    assert independent["decision"] == "independent_confirmation"
+    assert {first["event_id"], same_publisher["event_id"], independent["event_id"]} == {
+        first["event_id"]
+    }
+
+    update = plan_news_observation(
+        profile, [stored(first), stored(same_publisher), stored(independent)],
+        candidate(text="Officials describe a revised policy decision and next steps today.",
+                  updated_at=1_200),
+    )
+    assert update["decision"] == "possible_update"
+    assert update["event_id"] == first["event_id"]
+    assert first["observation"]["observation_id"] in update["related_observation_ids"]
+
+
 def test_numeric_conflict_same_url_requires_review_and_never_auto_merges_revisions():
     profile = profile_with_sources()
     initial = plan_news_observation(profile, [], candidate(text="The bank held rates at 4.5 percent."))
