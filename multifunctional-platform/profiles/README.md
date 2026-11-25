@@ -14,10 +14,11 @@ py -m pytest multifunctional-platform/profiles/test_validate_profiles.py -q
 py multifunctional-platform/profiles/instance_plan.py
 ```
 
-The validator rejects active/unpaused templates, external targets, sources,
-short/catch-up schedules, invalid timezones, duplicate instance IDs, and
-secret-like configuration keys. It does not configure Postiz, create databases,
-or enable any sender. An authenticated profile API adapter and PostgreSQL
+The validator checks the full Draft 2020-12 schema before enforcing project
+invariants: templates remain paused/manual, contain no external targets or
+sources, use bounded schedules and known timezones, and contain no secret-like
+keys. It does not configure Postiz or enable any sender. An authenticated
+profile API adapter and PostgreSQL
 revision/target-owner primitives now exist; activation policy storage, Postiz UI
 integration, cross-instance runtime enforcement, and provisioning remain open E3
 work.

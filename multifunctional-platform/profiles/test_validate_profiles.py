@@ -80,6 +80,9 @@ def _add_secret_like_option(profile):
     lambda p: p["publication"].update(targets=[{"platform": "telegram", "target_id": "real-channel"}]),
     lambda p: p.update(sources=[{"url": "https://example.test"}]),
     lambda p: p["publication"].update(min_delivery_interval_seconds=59),
+    lambda p: p["pipeline"].update(review_mode="bypass"),
+    lambda p: p["media"].update(video_generation_enabled="yes"),
+    lambda p: p["budgets"].update(max_repair_attempts=3),
     _add_secret_like_option,
     lambda p: p.update(timezone="Not/AZone"),
 ])

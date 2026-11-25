@@ -1,5 +1,19 @@
 # История подпроекта
 
+## 1.0.35 — 2026-11-26, Europe/Moscow
+
+- E3: `validate_profile` теперь сначала валидирует полный объект через
+  `profile.schema.json` Draft 2020-12 с `FormatChecker`, затем сохраняет прежние
+  дополнительные инварианты (paused/manual, без источников/адресатов, безопасный
+  интервал, timezone и secret-like keys). Dockerfile включает схему. Добавлены
+  регрессии на вложенные unknown field, неверные типы media и repair budget.
+- Использована зависимость `jsonschema` из точного `pyproject.toml` source
+  snapshot версии 0.15.28; тесты запущены в Python 3.12 проектного окружения.
+  Профильные/API/контрактные тесты — 32 passed, 2 PostgreSQL tests skipped без
+  DSN; Ruff, py_compile и `git diff --check` прошли.
+- Образ на VM113 не пересобирался из-за текущей недоступности SSH; runtime
+  проверка изменения остаётся открытой. Отправок и изменений рабочих серверов нет.
+
 ## 1.0.34 — 2026-11-26, Europe/Moscow
 
 - E3: dry-run instance plan теперь включает логическое имя отдельной PostgreSQL

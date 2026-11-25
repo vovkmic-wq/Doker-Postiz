@@ -8,9 +8,14 @@ import re
 import sys
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from jsonschema import Draft202012Validator, FormatChecker
+
 
 PROFILE_IDS = {"science", "news", "recipes", "finance", "trend-media"}
 SECRET_KEYS = {"password", "token", "cookie", "secret", "api_key", "private_key"}
+SCHEMA_PATH = Path(__file__).with_name("profile.schema.json")
+PROFILE_SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+PROFILE_VALIDATOR = Draft202012Validator(PROFILE_SCHEMA, format_checker=FormatChecker())
 
 
 def _fail(message: str) -> None:
@@ -31,6 +36,10 @@ def _check_secret_keys(value, path="$"):
 def validate_profile(profile: dict) -> None:
     if not isinstance(profile, dict):
         _fail("profile must be an object")
+    schema_error = next(iter(PROFILE_VALIDATOR.iter_errors(profile)), None)
+    if schema_error is not None:
+        location = "/".join(str(part) for part in schema_error.absolute_path) or "$"
+        _fail(f"profile does not match schema at {location}: {schema_error.validator}")
     required = {"schema_version", "instance_id", "profile", "timezone", "state", "approval",
                 "topics", "sources", "pipeline", "freshness", "publication", "media", "budgets",
                 "profile_options"}
