@@ -82,6 +82,27 @@ def test_api_command_models_accept_wire_uuid_strings_and_reject_other_values():
             "command_id": "not-a-uuid", "expected_revision": None, "config": read_example()}))
 
 
+def test_unauthenticated_mutations_are_rejected_before_database_access():
+    def forbidden_owner():
+        raise HTTPException(status_code=403, detail={"code": "EDITORIAL_ACCESS_DENIED"})
+
+    def forbidden_database_access():
+        raise AssertionError("database must not be touched before owner authentication")
+
+    app = FastAPI()
+    attach_profile_api(app, connection_factory=forbidden_database_access,
+                       owner_dependency=forbidden_owner)
+    client = TestClient(app)
+    config = read_example()
+    profile_path = f"/internal/editorial/profile-instances/{config['instance_id']}"
+    command = {"command_id": str(uuid.uuid4()), "expected_revision": None, "config": config}
+    binding = {"command_id": str(uuid.uuid4()), "platform": "max", "target_id": "synthetic",
+               "instance_id": config["instance_id"]}
+
+    assert client.put(profile_path, json=command).status_code == 403
+    assert client.post("/internal/editorial/profile-target-bindings", json=binding).status_code == 403
+
+
 def test_existing_postiz_auth_cas_history_and_target_ownership(api_client):
     client = api_client
     path = "/internal/editorial/profile-instances/news-template"
