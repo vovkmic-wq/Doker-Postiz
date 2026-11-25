@@ -1,5 +1,17 @@
 # История подпроекта
 
+## 1.0.56 — 2026-11-26, Europe/Moscow
+
+- E4/F02: добавлен `commit_source_poll_batch()` — одна внешняя PostgreSQL
+  транзакция связывает durable raw receipt, SourceObservation, cursor CAS,
+  event/candidate observations и append-only poll outcome. Вложенные операции
+  используют savepoints; ошибка кандидата откатывает всю страницу, а неизвестный
+  результат внешнего commit требует сверки журнала перед повтором.
+- Checks: новый PostgreSQL rollback/retry acceptance добавлен, локальная NEWS и
+  profile suite проверяются ниже; без `EDITORIAL_NEWS_TEST_DSN` живая транзакционная
+  приёмка пропускается. HTTP fetch worker и подключения к живой БД пока отсутствуют;
+  сетевой сбор и публикация не запускались.
+
 ## 1.0.55 — 2026-11-26, Europe/Moscow
 
 - E2/C05: finalize теперь durable фиксирует intent и exact receipt до rename

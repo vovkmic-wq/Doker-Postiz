@@ -10,7 +10,7 @@ import time
 import pytest
 
 from news_store import (DDL, SCHEMA_META_DDL, SCHEMA_VERSION, NewsStoreError,
-                        commit_source_page, commit_source_poll_outcome,
+                        commit_source_page, commit_source_poll_batch, commit_source_poll_outcome,
                         ddl_sha256, initialize, record_candidate)
 from source_observation import build_source_observation, capture_and_commit
 from source_polling import record_poll_outcome
@@ -249,3 +249,47 @@ def test_postgres_source_poll_state_is_durable_append_only_and_revision_guarded(
                     "WHERE instance_id=%s AND source_id=%s AND poll_id=%s",
                     (config["instance_id"], "source-a", "poll-1"),
                 )
+
+
+def test_postgres_source_page_candidates_cursor_and_poll_are_one_transaction(pg_connection):
+    config = profile("news-atomic-poll-batch")
+    payload = b"synthetic complete RSS page"
+    digest = hashlib.sha256(payload).hexdigest()
+    envelope = build_source_observation(
+        instance_id=config["instance_id"], source_id="source-a", cursor=None,
+        url=config["sources"][0]["url"], fetched_at="2026-11-26T12:00:00Z",
+        raw_sha256=digest, parser_version="rss-v1", rights=config["sources"][0]["rights"],
+        completeness="complete",
+    )
+    receipt = {"asset_id": "raw-batch-1", "sha256": digest, "size_bytes": len(payload)}
+    state = record_poll_outcome(
+        {"min_interval_seconds": 300, "backoff_base_seconds": 30, "backoff_max_seconds": 3600},
+        {}, outcome="success", now=1795694400,
+    )
+    kwargs = {
+        "profile": config,
+        "source_observation": envelope,
+        "raw_receipt": receipt,
+        "next_cursor": {"etag": '"batch-2"'},
+        "expected_cursor_revision": 0,
+        "poll_id": "poll-batch-1",
+        "poll_state": state,
+        "expected_poll_revision": 0,
+    }
+    with pytest.raises(NewsStoreError, match="NEWS_CANDIDATE_INVALID"):
+        commit_source_poll_batch(pg_connection, **kwargs, candidates=[{"source_id": "source-a"}])
+    with pg_connection.cursor() as cursor:
+        cursor.execute("SELECT count(*) FROM editorial_news.source_observations WHERE instance_id=%s",
+                       (config["instance_id"],))
+        assert cursor.fetchone()[0] == 0
+        cursor.execute("SELECT count(*) FROM editorial_news.source_poll_events WHERE instance_id=%s",
+                       (config["instance_id"],))
+        assert cursor.fetchone()[0] == 0
+        cursor.execute("SELECT count(*) FROM editorial_news.source_cursors WHERE instance_id=%s",
+                       (config["instance_id"],))
+        assert cursor.fetchone()[0] == 0
+
+    result = commit_source_poll_batch(pg_connection, **kwargs, candidates=[candidate()])
+    assert result["page"]["cursor_revision"] == 1
+    assert result["poll"]["revision"] == 1
+    assert result["candidates"][0]["persisted"] is True

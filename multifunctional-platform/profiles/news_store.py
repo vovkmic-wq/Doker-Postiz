@@ -497,3 +497,56 @@ def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id
         raise
     except Exception as exc:
         raise NewsStoreError("SOURCE_POLL_COMMIT_UNKNOWN") from exc
+
+
+def commit_source_poll_batch(
+    connection,
+    *,
+    profile: dict[str, Any],
+    source_observation: dict[str, Any],
+    raw_receipt: dict[str, Any],
+    next_cursor: Any,
+    expected_cursor_revision: int,
+    poll_id: str,
+    poll_state: dict[str, Any],
+    expected_poll_revision: int,
+    candidates: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Commit a fetched page, its news candidates and poll state atomically.
+
+    The raw bytes must already have a durable C05 receipt. Nested transaction
+    contexts use savepoints under the outer transaction, so cursor, event
+    clustering, observations and poll journal either commit together or roll
+    back together. This function performs no network access or publication.
+    """
+    if not isinstance(candidates, list):
+        raise NewsStoreError("NEWS_BATCH_INVALID")
+    try:
+        with connection.transaction():
+            page = commit_source_page(
+                connection,
+                profile=profile,
+                observation=source_observation,
+                raw_receipt=raw_receipt,
+                next_cursor=next_cursor,
+                expected_cursor_revision=expected_cursor_revision,
+            )
+            recorded = [
+                record_candidate(connection, profile=profile, candidate=candidate)
+                for candidate in candidates
+            ]
+            poll = commit_source_poll_outcome(
+                connection,
+                profile=profile,
+                source_id=source_observation["source_id"],
+                poll_id=poll_id,
+                state=poll_state,
+                expected_revision=expected_poll_revision,
+            )
+        return {"page": page, "candidates": recorded, "poll": poll}
+    except NewsStoreError:
+        raise
+    except Exception as exc:
+        # An outer transaction error may occur after commit was attempted; callers
+        # must inspect the durable cursor and poll journal before any retry.
+        raise NewsStoreError("NEWS_BATCH_COMMIT_UNKNOWN") from exc
