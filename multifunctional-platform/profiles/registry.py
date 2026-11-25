@@ -88,7 +88,7 @@ def canonical_config(config: dict[str, Any]) -> tuple[bytes, str]:
 
 def initialize(connection) -> None:
     """Initialize or verify the pinned control schema; never upgrade implicitly."""
-    ddl_digest = hashlib.sha256(DDL.encode("utf-8")).hexdigest()
+    ddl_digest = hashlib.sha256((SCHEMA_META_DDL + "\n" + DDL).encode("utf-8")).hexdigest()
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(SCHEMA_META_DDL)

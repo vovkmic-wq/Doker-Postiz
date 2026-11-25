@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.38 — 2026-11-26, Europe/Moscow
+
+- E3: registry initializer теперь считает контрольный SHA-256 по обоим DDL:
+  schema metadata и бизнес-таблицам. Любое изменение формы migration metadata
+  также требует новой явной версии вместо неявного принятия.
+- Regression проверяет точный digest; profile/registry/API suite — 22 passed,
+  2 PostgreSQL skipped без DSN; Ruff, py_compile и `git diff --check` прошли.
+  Реальная БД не подключалась.
+
 ## 1.0.37 — 2026-11-26, Europe/Moscow
 
 - Обновлены статус проекта и ТЗ до редакции 1.0.1: зафиксированы реальные

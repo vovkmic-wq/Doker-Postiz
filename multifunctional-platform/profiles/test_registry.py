@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import uuid
@@ -8,7 +9,7 @@ from contextlib import nullcontext
 
 import pytest
 
-from registry import (DDL, SCHEMA_VERSION, RegistryError, apply_profile_command, bind_target,
+from registry import (DDL, SCHEMA_META_DDL, SCHEMA_VERSION, RegistryError, apply_profile_command, bind_target,
                       canonical_config, get_current_profile, initialize)
 
 
@@ -84,7 +85,8 @@ class SchemaMetaConnection:
 def test_schema_initializer_is_idempotent_and_refuses_implicit_upgrade():
     connection = SchemaMetaConnection()
     initialize(connection)
-    assert connection.meta[0] == SCHEMA_VERSION
+    expected_digest = hashlib.sha256((SCHEMA_META_DDL + "\n" + DDL).encode("utf-8")).hexdigest()
+    assert connection.meta == (SCHEMA_VERSION, expected_digest)
     inserts = sum(statement.startswith("INSERT INTO editorial_control.schema_meta")
                   for statement in connection.statements)
     initialize(connection)
