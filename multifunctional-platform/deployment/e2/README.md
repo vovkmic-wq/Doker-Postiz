@@ -161,12 +161,32 @@ redacted лог и завершение по stop. Затем controller без 
 прогона контейнеры и внутренняя сеть удалены; образ оставлен на тестовом томе.
 Локально прошли 25 тестов supervisor/proxy и Compose config parse.
 
-Это ещё не сквозной тест daemon→PostgreSQL recovery transaction: контейнерный
-probe использовал синтетический результат цикла, а реальный Docker API тест
-проверил lifecycle на паре синтетических контейнеров. Реальная перезагрузка
-VM113 не выполнялась, поскольку на ней активны MAX/Postiz-связанные host-службы.
-Остаются DB-bound permanent loop, reboot recovery, inference Qwen/Ministral/Hy-MT,
-общий model router и Postiz-to-model путь. Внешних отправок не было; VM112 выключена.
+### Сквозная PostgreSQL-транзакция постоянного supervisor
+
+[Offline pytest image](Dockerfile.recovery-test) собирается поверх закреплённого
+E1/recovery image без сети; зависимости тест-раннера закреплены точными hashes
+в [lock-файле](requirements.recovery-test.lock) и устанавливаются из локального
+wheelhouse. На VM113 сценарий
+[run-docker-recovery-daemon-db-fixture.sh](run-docker-recovery-daemon-db-fixture.sh)
+поднимает отдельный PostgreSQL в `internal`-сети и пару синтетических Docker
+контейнеров. Тестовый контейнер не получает Docker socket. Единственный proxy
+разрешает ограниченный набор операций для двух полных ID.
+
+Сквозной сценарий вызвал существующий recovery loop и PostgreSQL-транзакцию
+0.15.28: состояние dispatch не изменилось, synthetic transport вызван ровно
+один раз с `unknown`, durable marker стал `completed`, обе роли получили новые
+здоровые поколения. Docker receipt содержит `external_outcome=unknown` и
+`publication_performed=false`. Каталог receipts находится на временном
+root-owned пути; `/tmp` не проходит проверку доверия. На VM113: `1 passed`
+(одно предупреждение Starlette), тестовый образ
+`sha256:89e4c2a428cfc8d19866b79769b7ba3ac7a23903256f492ee02e2c20815a8f9f`.
+Все временные контейнеры, сети и receipt-каталог удалены. VM112 осталась
+выключенной; активные службы VM113 не менялись.
+
+Реальная перезагрузка VM113 не выполнялась, поскольку на ней активны
+MAX/Postiz-связанные host-службы. Остаются reboot recovery, inference
+Qwen/Ministral/Hy-MT, общий model router и Postiz-to-model путь. Внешних
+отправок не было.
 
 ### Мониторинг и резервная копия
 

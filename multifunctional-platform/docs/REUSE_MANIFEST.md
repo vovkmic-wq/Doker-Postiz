@@ -45,12 +45,20 @@ RECORD, бинарный Git diff и проверенный ZIP-снимок 873
 | Docker entrypoint | adapt | `deployment/e2/madlad_container_entry.py`: `3e12d19348f52d0c2256d100665278001bee98f8c944af4b314cd969eec0f6cf` | MADLAD peers `qwen:8083`, `ministral:8083`; listener `0.0.0.0:18099` только в `ai_internal` | `test_model_network_adapters.py`, реальный inference с синтетическими peers |
 | llama.cpp entrypoint | adapt | `deployment/e2/llama_entry.py`: `0e73e55b90480133f4ab5ac498b33750171590b9b236c61ce640ccf0650f8149` | Существующий бинарник и веса по двум SHA; OpenAI API `:8083/v1`, фиксированные alias, bind интерфейса контейнера | 5 локальных тестов; Compose parse подтверждает internal network без публикации портов |
 | Network fixtures | new, test-only | `deployment/e2/model_peer_fixture.py`, `model_network_probe.py`, `madlad_network_probe.py` | Синтетические `/props` peers и одноразовый offline inference probe; не включаются в продуктовый образ | VM113 DNS + `/props`, затем реальный MADLAD inference без внешней отправки |
-| Recovery supervisor | adapt | `deployment/e2/docker_recovery_daemon.py`: `9d8b886f131670e84774f3687613837616e1ac2de72a326c839313e13efa1c55` | Постоянный signal-aware loop поверх штатного `docker_recovery.run_once`; durable binding checkpoint, bounded backoff, redacted logs | 3 локальных loop tests; isolated runtime probe in E1 image; DB-bound loop and reboot not yet proven |
+| Recovery supervisor | adapt | `deployment/e2/docker_recovery_daemon.py`: `9d8b886f131670e84774f3687613837616e1ac2de72a326c839313e13efa1c55` | Постоянный signal-aware loop поверх штатного `docker_recovery.run_once`; durable binding checkpoint, bounded backoff, redacted logs | 3 локальных loop tests; VM113 probe и DB-bound PostgreSQL transaction `1 passed` через Docker proxy; reboot не проверен |
 | Docker API proxy | new, narrow control plane | `deployment/e2/docker_api_proxy.py`: `42a8348136ed80e63c16c3736356f2d7f47a969b89cb9a479e27313c75e0f8b0` | Единственный процесс с Docker socket; exact two-ID allowlist, project/network/restart validation, internal network inspection, inspect/stop/start/kill/wait only | 14 local policy tests; VM113 controller container crashed/restarted synthetic pair via `Internal=true` proxy network |
 
-Остаток E2: реальные Qwen/Ministral/Hy-MT и общий роутер не приняты; постоянный
-Docker supervisor и reboot recovery ещё не проверены. Эти фикстуры не доказывают
-полный model stack или интеграцию с редакцией.
+### E2. DB-bound recovery loop
+
+| Компонент | Режим | Исходник и SHA-256 | Целевая роль и контракт | Проверка |
+| --- | --- | --- | --- | --- |
+| Recovery transaction | reuse | Установленная 0.15.28: `oom_recovery`, `oom_quarantine`, `oom_supervisor`; адаптер `deployment/e2/docker_recovery.py` | Сохранить штатные планы, fencing, карантин, durable phases и receipt; Docker остаётся lifecycle backend | PostgreSQL-backed VM113 fixture: dispatch unchanged, одна synthetic timeout, marker completed |
+| Pytest image | new, test-only | `deployment/e2/Dockerfile.recovery-test`, `requirements.recovery-test.lock` | Offline test runner на закреплённом recovery image; hashes всех wheel обязательны | VM113 build без сети, image SHA `89e4c2a428cfc8d19866b79769b7ba3ac7a23903256f492ee02e2c20815a8f9f` |
+| Full recovery fixture | adapt, test-only | `deployment/e2/run-docker-recovery-daemon-db-fixture.sh`, `test_docker_recovery_daemon_full.py` | Существующие PostgreSQL fixtures + loop; Docker socket только у proxy, receipts в root-owned временном каталоге | VM113 `1 passed`; обе роли healthy в новых generations, `external_outcome=unknown`, `publication_performed=false` |
+
+Остаток E2: реальные Qwen/Ministral/Hy-MT и общий роутер не приняты; проверка
+recovery после перезагрузки VM113 отложена, потому что на VM активны host-службы.
+Эти фикстуры не доказывают полный model stack или интеграцию с редакцией.
 
 ## Данные и стенд
 

@@ -288,6 +288,37 @@
       "tests": [],
       "license": "project license not verified",
       "result": "planned"
+    },
+    {
+      "role": "recovery-test-image",
+      "action": "new",
+      "target": "recovery-test-runner",
+      "reason": "Pinned pytest wheels installed offline on the recovery image; test-only image, production dependencies unchanged",
+      "source": {
+        "multifunctional-platform/deployment/e2/Dockerfile.recovery-test": "c8debacf4887f80c1579058096678c73a3b48e893b04991b5ef86ba35fcb750d",
+        "multifunctional-platform/deployment/e2/requirements.recovery-test.lock": "a2948ca0de75be916e0ec5ef5ce3d09c5ad0d3fed7106b3c47574884b18bcea8"
+      },
+      "tests": [
+        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon_full.py"
+      ],
+      "license": "project license not verified",
+      "result": "VM113 offline build passed; sha256:89e4c2a428cfc8d19866b79769b7ba3ac7a23903256f492ee02e2c20815a8f9f"
+    },
+    {
+      "role": "db-bound-recovery-fixture",
+      "action": "adapt",
+      "target": "VM113-recovery-acceptance",
+      "reason": "Reuses PostgreSQL fixture, production run_loop/run_once and Docker proxy; no Docker socket in test container",
+      "source": {
+        "multifunctional-platform/deployment/e2/run-docker-recovery-daemon-db-fixture.sh": "4e305581e14e240792f796dd6133cd2573a75f930ba63fdf419a1a8fbc98b909",
+        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon_full.py": "8bb44572fe814dd2c19affe4cbaec6b67773f3e3e3b98b1158f0421fe536af49"
+      },
+      "tests": [
+        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon.py",
+        "multifunctional-platform/deployment/e2/test_docker_api_proxy.py"
+      ],
+      "license": "project license not verified",
+      "result": "VM113 1 passed; database unchanged, one synthetic unknown transport, durable completion and both containers healthy"
     }
   ],
   "contract_files": {

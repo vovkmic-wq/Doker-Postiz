@@ -1,5 +1,21 @@
 # История подпроекта
 
+## 1.0.16 — 2026-11-25, Europe/Moscow
+
+- Добавлен офлайн-собираемый pytest image с lock-файлом и SHA-256 для каждого
+  wheel, а также fixture полного прохода постоянного Docker recovery loop
+  через PostgreSQL 0.15.28 и allowlisted Docker API proxy. Receipt пишется
+  только во временный root-owned каталог; `/tmp` отвергается штатной проверкой.
+- VM113: сборка без сети прошла, image
+  `sha256:89e4c2a428cfc8d19866b79769b7ba3ac7a23903256f492ee02e2c20815a8f9f`;
+  сквозной fixture завершился `1 passed`. Dispatch остался неизменным,
+  synthetic timeout произошёл один раз, marker завершён, обе Docker-роли
+  перезапущены и healthy, receipt подтвердил `external_outcome=unknown` и
+  `publication_performed=false`. Временные контейнеры, сеть и receipts удалены.
+- VM112 осталась выключенной; активные службы VM113 не менялись; реальных
+  отправок не было. Перезагрузка VM113, реальные Qwen/Ministral/Hy-MT,
+  общий router и Postiz-to-model остаются незавершёнными.
+
 ## 1.0.15 — 2026-11-25, Europe/Moscow
 
 - Добавлен постоянный signal-aware Docker recovery loop поверх штатного
