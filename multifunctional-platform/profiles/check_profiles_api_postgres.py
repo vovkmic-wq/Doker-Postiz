@@ -34,11 +34,15 @@ def main() -> None:
     os.environ["EDITORIAL_OWNER_ORGANIZATION_ID"] = "synthetic-test-org"
     app = create_app(object(), store=object(), control_connection_factory=connect)
     client = TestClient(app)
-    headers = {"X-Editorial-Key": os.environ["EDITORIAL_INTERNAL_KEY"],
+    headers = {"X-Editorial-Contract-Version": "1",
+               "X-Editorial-Contract-Digest": (
+                   "sha256:09b3541762dcdca6e3fa5ec58d7b0b6747531f40af7a08838b560d287195da61"),
+               "X-Editorial-Key": os.environ["EDITORIAL_INTERNAL_KEY"],
                "X-Editorial-Owner": os.environ["EDITORIAL_OWNER_USER_ID"],
                "X-Editorial-Organization": os.environ["EDITORIAL_OWNER_ORGANIZATION_ID"]}
     path = "/internal/editorial/profile-instances/news-template"
-    assert client.get(path).status_code == 403
+    assert client.get(path, headers={key: value for key, value in headers.items()
+                                     if key.startswith("X-Editorial-Contract-")}).status_code == 403
     assert client.get("/health").json()["version"] == "0.15.28"
     created = client.put(path, headers=headers, json={
         "command_id": str(uuid.uuid4()), "expected_revision": None, "config": news})

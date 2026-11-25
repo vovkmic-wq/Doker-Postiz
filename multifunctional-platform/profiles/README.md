@@ -52,6 +52,8 @@ control DB URL is supplied at runtime and never stored in this tree. The
 included [Dockerfile](Dockerfile) builds the adapter over the pinned 0.15.28
 image. Routes list, read and update paused profile revisions and claim a MAX or
 Telegram target for one instance. Updates use command ID idempotency and
-expected-revision CAS. This image is not yet wired into Postiz UI, shipped as a
+expected-revision CAS. Every route requires `X-Editorial-Contract-Version` and
+`X-Editorial-Contract-Digest` matching the platform-v1 manifest; unsupported
+contracts fail before database access. This image is not yet wired into Postiz UI, shipped as a
 Compose stack, or used for profile/source/credential provisioning. A separate
 PostgreSQL schema must be initialized before serving requests.

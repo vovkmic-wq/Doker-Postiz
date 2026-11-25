@@ -9,12 +9,19 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.testclient import TestClient
 import pytest
 
-from profiles_api import ProfileCommand, TargetBindingCommand, attach_profile_api
+from profiles_api import (PLATFORM_CONTRACT_DIGEST, PLATFORM_CONTRACT_VERSION, ProfileCommand,
+                          TargetBindingCommand, attach_profile_api)
 from profiles_api_entry import owner_dependency_for
 from registry import initialize
 
 
 EXAMPLES = Path(__file__).parent / "examples"
+CONTRACT_HEADERS = {
+    "X-Editorial-Contract-Version": "1",
+    "X-Editorial-Contract-Digest": (
+        "sha256:09b3541762dcdca6e3fa5ec58d7b0b6747531f40af7a08838b560d287195da61"
+    ),
+}
 
 
 @pytest.fixture
@@ -82,6 +89,13 @@ def test_api_command_models_accept_wire_uuid_strings_and_reject_other_values():
             "command_id": "not-a-uuid", "expected_revision": None, "config": read_example()}))
 
 
+def test_api_contract_identity_matches_pinned_platform_manifest():
+    manifest_path = Path(__file__).parents[1] / "contracts" / "platform-v1" / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert PLATFORM_CONTRACT_VERSION == manifest["contract_version"]
+    assert PLATFORM_CONTRACT_DIGEST == "sha256:" + manifest["schema_sha256_canonical"]
+
+
 def test_unauthenticated_mutations_are_rejected_before_database_access():
     def forbidden_owner():
         raise HTTPException(status_code=403, detail={"code": "EDITORIAL_ACCESS_DENIED"})
@@ -99,16 +113,32 @@ def test_unauthenticated_mutations_are_rejected_before_database_access():
     binding = {"command_id": str(uuid.uuid4()), "platform": "max", "target_id": "synthetic",
                "instance_id": config["instance_id"]}
 
-    assert client.put(profile_path, json=command).status_code == 403
-    assert client.post("/internal/editorial/profile-target-bindings", json=binding).status_code == 403
+    assert client.put(profile_path, headers=CONTRACT_HEADERS, json=command).status_code == 403
+    assert client.post("/internal/editorial/profile-target-bindings", headers=CONTRACT_HEADERS,
+                       json=binding).status_code == 403
+
+
+def test_incompatible_contract_is_rejected_before_database_access():
+    def owner():
+        return "postiz:test-owner"
+
+    def forbidden_database_access():
+        raise AssertionError("database must not be touched for an unsupported contract")
+
+    app = FastAPI()
+    attach_profile_api(app, connection_factory=forbidden_database_access, owner_dependency=owner)
+    headers = {**CONTRACT_HEADERS, "X-Editorial-Contract-Digest": "sha256:" + "0" * 64}
+    response = TestClient(app).get("/internal/editorial/profile-instances", headers=headers)
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "CONTRACT_VERSION_UNSUPPORTED"
 
 
 def test_existing_postiz_auth_cas_history_and_target_ownership(api_client):
     client = api_client
     path = "/internal/editorial/profile-instances/news-template"
-    assert client.get(path).status_code == 403
+    assert client.get(path, headers=CONTRACT_HEADERS).status_code == 403
 
-    headers = {"X-Test-Key": "test-only"}
+    headers = {**CONTRACT_HEADERS, "X-Test-Key": "test-only"}
     config = read_example()
     first = client.put(path, headers=headers, json={
         "command_id": str(uuid.uuid4()), "expected_revision": None, "config": config})

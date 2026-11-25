@@ -1,5 +1,20 @@
 # История подпроекта
 
+## 1.0.32 — 2026-11-26, Europe/Moscow
+
+- E3: profile API теперь требует заголовки `X-Editorial-Contract-Version` и
+  `X-Editorial-Contract-Digest` на list/read/update/target-claim. Неизвестная
+  версия или digest даёт `400 CONTRACT_VERSION_UNSUPPORTED` до обращения к БД.
+  В API acceptance fixture и тестах используется digest platform-v1 manifest;
+  regression проверяет его синхронность со схемой.
+- Проверки: профильные/API тесты — 18 passed, 2 PostgreSQL tests skipped без
+  DSN; Ruff и py_compile изменённых файлов прошли. VM113 сейчас TCP/22 недоступна
+  при источнике Wi-Fi 10.20.30.93; Docker Engine на локальном хосте не запущен.
+  Инфраструктуру/маршрутизацию не менял, отправок нет.
+- Ограничения E3: UI, provisioning, четыре Compose-копии и runtime-isolation
+  acceptance ещё не готовы; контрактная граница пока реализована только для
+  profile API.
+
 ## 1.0.31 — 2026-11-26, Europe/Moscow
 
 - E3: зафиксированы восемь общих JSON Schema Draft 2020-12 контрактов платформы:

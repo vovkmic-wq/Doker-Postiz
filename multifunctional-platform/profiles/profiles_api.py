@@ -4,13 +4,26 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
 
 from registry import RegistryError, apply_profile_command, bind_target, get_current_profile
 
 
 UUID_PATTERN = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+PLATFORM_CONTRACT_VERSION = "1"
+PLATFORM_CONTRACT_DIGEST = (
+    "sha256:09b3541762dcdca6e3fa5ec58d7b0b6747531f40af7a08838b560d287195da61"
+)
+
+
+def require_platform_contract(
+    x_editorial_contract_version: str | None = Header(default=None),
+    x_editorial_contract_digest: str | None = Header(default=None),
+) -> None:
+    if (x_editorial_contract_version != PLATFORM_CONTRACT_VERSION
+            or x_editorial_contract_digest != PLATFORM_CONTRACT_DIGEST):
+        raise HTTPException(status_code=400, detail={"code": "CONTRACT_VERSION_UNSUPPORTED"})
 
 
 class ProfileCommand(BaseModel):
@@ -45,7 +58,8 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
             } else 422
             raise HTTPException(status_code=status, detail={"code": code}) from None
 
-    @app.get("/internal/editorial/profile-instances", dependencies=[Depends(owner_dependency)])
+    @app.get("/internal/editorial/profile-instances",
+             dependencies=[Depends(owner_dependency), Depends(require_platform_contract)])
     def list_instances():
         def query(connection):
             with connection.cursor() as cursor:
@@ -57,7 +71,7 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
         return run(query)
 
     @app.get("/internal/editorial/profile-instances/{instance_id}",
-             dependencies=[Depends(owner_dependency)])
+             dependencies=[Depends(owner_dependency), Depends(require_platform_contract)])
     def read_instance(instance_id: str):
         value = run(lambda connection: get_current_profile(connection, instance_id))
         if value is None:
@@ -66,7 +80,8 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
 
     @app.put("/internal/editorial/profile-instances/{instance_id}")
     def save_instance(instance_id: str, command: ProfileCommand,
-                      actor=Depends(owner_dependency)):  # noqa: B008
+                      actor=Depends(owner_dependency),  # noqa: B008
+                      _contract=Depends(require_platform_contract)):  # noqa: B008
         if command.config.get("instance_id") != instance_id:
             raise HTTPException(status_code=422, detail={"code": "INSTANCE_ID_MISMATCH"})
         return run(lambda connection: apply_profile_command(
@@ -75,7 +90,8 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
 
     @app.post("/internal/editorial/profile-target-bindings")
     def claim_target(command: TargetBindingCommand,
-                     actor=Depends(owner_dependency)):  # noqa: B008
+                     actor=Depends(owner_dependency),  # noqa: B008
+                     _contract=Depends(require_platform_contract)):  # noqa: B008
         return run(lambda connection: bind_target(
             connection, command_id=str(command.command_id), actor=actor, platform=command.platform,
             target_id=command.target_id, instance_id=command.instance_id))
