@@ -123,10 +123,13 @@ cgroup, исходным планом и хешами журналов. Пере
 
 Для повторения положить `docker_recovery.py`, `docker_quarantine.py`,
 `docker_supervisor.py` и `fixture_docker_relay.py` в `inputs/science/libs`,
-а `test_docker_quarantine.py` в `inputs/science/project/tests` стенда E1.
-Запустить `sh run-docker-quarantine-fixture.sh` на VM113.
-Роли в этом сценарии синтетические. Постоянный запуск supervisor
-и восстановление при изменении boot ID ещё предстоит проверить.
+а `test_docker_quarantine.py` и `test_docker_recovery_boot.py` в
+`inputs/science/project/tests` стенда E1. Запустить
+`sh run-docker-quarantine-fixture.sh` на VM113.
+Роли в этом сценарии синтетические. Регрессионный тест с receipt от прежнего
+boot ID прошёл на VM113 и подтвердил отказ до Docker lifecycle; общий прогон —
+`3 passed`. Постоянный запуск supervisor и реальная перезагрузка ВМ ещё
+предстоят.
 
 ### Мониторинг и резервная копия
 

@@ -59,4 +59,5 @@ PYTHONPATH="$PWD/inputs/science/libs" python3 -B inputs/science/libs/fixture_doc
     -v "$PWD/inputs/science/project/migrations:/opt/venv/lib/python3.12/migrations:ro" \
     -v "$PWD/inputs/science/project/alembic.ini:/opt/venv/lib/python3.12/alembic.ini:ro" \
     --entrypoint /opt/venv/bin/python editorial-integration -m pytest -q -p no:cacheprovider \
-    /inputs/science/project/tests/test_docker_quarantine.py
+    /inputs/science/project/tests/test_docker_quarantine.py \
+    /inputs/science/project/tests/test_docker_recovery_boot.py
