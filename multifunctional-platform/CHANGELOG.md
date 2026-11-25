@@ -1,5 +1,17 @@
 # История подпроекта
 
+## 1.0.58 — 2026-11-26, Europe/Moscow
+
+- E4/A06: exact source snapshot 0.15.28 RSS и paginated JSON collectors теперь
+  тестируются с `C05RawAssetAdapter`, а не memory fake. Все synthetic page bodies
+  были финализированы в volume-backed store и прочитаны обратно по asset ID,
+  revision и SHA; manifest source hashes проверены перед запуском. Сетевой вызов
+  выполнялся только через `httpx.MockTransport`.
+- Checks: точный collector suite — 5 passed; итоговая profile suite и статические
+  проверки выполняются перед commit. PostgreSQL/Docker/VM113 приёмка отсутствует;
+  текущий Proxmox SSH отказал в publickey, локальный Docker Desktop daemon выключен.
+  Сетевые маршруты и серверы не менялись.
+
 ## 1.0.57 — 2026-11-26, Europe/Moscow
 
 - E4/C05: добавлен `C05RawAssetAdapter`, реализующий NEWS `RawAssetStore` через

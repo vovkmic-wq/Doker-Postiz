@@ -6,6 +6,7 @@ import hashlib
 import json
 import sys
 import tomllib
+import base64
 from pathlib import Path
 
 import httpx
@@ -13,6 +14,8 @@ import pytest
 
 from legacy_collector_adapter import compile_collector_source
 from source_observation import RawCaptureHTTP
+from artifact_store import VolumeAssetStore
+from artifact_raw_adapter import C05RawAssetAdapter
 
 
 ROOT = Path(__file__).parents[2]
@@ -40,19 +43,6 @@ if (
     pytest.skip("source metadata is not exact version 0.15.28", allow_module_level=True)
 
 
-class MemoryRawStore:
-    def __init__(self):
-        self.data = {}
-
-    def put(self, content, *, expected_sha256):
-        actual = hashlib.sha256(content).hexdigest()
-        if actual != expected_sha256:
-            raise ValueError("RAW_HASH_MISMATCH")
-        asset_id = f"raw-{actual[:12]}"
-        self.data[asset_id] = content
-        return {"asset_id": asset_id, "sha256": actual, "size_bytes": len(content)}
-
-
 class SourceFixture:
     def __init__(self, routes):
         self.routes = routes
@@ -64,7 +54,7 @@ class SourceFixture:
         return httpx.Response(status, content=body, headers=headers, request=request)
 
 
-def test_exact_01528_rss_parser_uses_synthetic_transport_and_raw_capture():
+def test_exact_01528_rss_parser_persists_raw_through_c05_and_synthetic_transport(tmp_path):
     manifest = json.loads(
         (ROOT / "multifunctional-platform" / "docs" / "reuse-manifest.json").read_text(
             encoding="utf-8"
@@ -83,7 +73,10 @@ def test_exact_01528_rss_parser_uses_synthetic_transport_and_raw_capture():
         b"<pubDate>Thu, 26 Nov 2026 11:00:00 GMT</pubDate></item>"
         b"</channel></rss>"
     )
-    raw = MemoryRawStore()
+    raw = C05RawAssetAdapter(
+        VolumeAssetStore(tmp_path / "assets"),
+        principal={"subject": "collector", "write_scopes": ["source"], "read_scopes": ["source"]},
+    )
     fixture = SourceFixture(
         {
             ("GET", "https://93.184.216.34/rss"): (body, {"etag": '"v2"'}, 200),
@@ -101,7 +94,8 @@ def test_exact_01528_rss_parser_uses_synthetic_transport_and_raw_capture():
         "collector": {"max_items_per_run": 10, "language_hint": "en", "full_text": False},
     }
     compiled = compile_collector_source(config)
-    items, cursor = collectors.collect_web(compiled, {}, RawCaptureHTTP(client, raw), ROOT)
+    capture = RawCaptureHTTP(client, raw)
+    items, cursor = collectors.collect_web(compiled, {}, capture, ROOT)
     client.close()
     assert len(items) == 1
     assert (items[0].external_id, items[0].title, items[0].text) == (
@@ -111,7 +105,22 @@ def test_exact_01528_rss_parser_uses_synthetic_transport_and_raw_capture():
     )
     assert "editorial rules" not in items[0].text
     assert cursor == {"etag": '"v2"', "last_modified": None}
-    assert len(raw.data) == 1 and next(iter(raw.data.values())) == body
+    assert len(capture.receipts) == 1
+    receipt = capture.receipts[0]
+    record = raw.store.head(
+        raw.principal,
+        {
+            "asset": {
+                "asset_id": receipt["asset_id"],
+                "revision": receipt["revision"],
+                "sha256": receipt["sha256"],
+            }
+        },
+    )
+    stored = raw.store.read_chunk(
+        raw.principal, {"asset": record["asset"], "offset": 0, "max_bytes": 262144}
+    )
+    assert base64.b64decode(stored["data_base64"]) == body
 
 
 def test_exact_01528_html_parser_uses_bounded_fixture_profile(tmp_path):
@@ -155,7 +164,7 @@ def test_exact_01528_html_parser_uses_bounded_fixture_profile(tmp_path):
     assert items[0].title == "Headline" and items[0].text == "Body text"
 
 
-def test_exact_01528_json_parser_follows_bounded_cursor_without_real_egress():
+def test_exact_01528_json_parser_persists_all_pages_through_c05(tmp_path):
     base = "https://api.example.test/items"
     page_one = json.dumps(
         {"items": [{"id": "a", "text": "one", "url": "/a"}], "next": "page-2"}
@@ -191,22 +200,46 @@ def test_exact_01528_json_parser_follows_bounded_cursor_without_real_egress():
             },
         },
     }
-    raw = MemoryRawStore()
+    raw = C05RawAssetAdapter(
+        VolumeAssetStore(tmp_path / "assets"),
+        principal={"subject": "collector", "write_scopes": ["source"], "read_scopes": ["source"]},
+    )
     capture = RawCaptureHTTP(client, raw)
     items, cursor = collectors.collect_web(compile_collector_source(config), {}, capture, ROOT)
     client.close()
     assert [item.external_id for item in items] == ["a", "b"]
     assert [item.published_at for item in items] == [None, None]
     assert cursor == {"api_url": base, "api_offset": 0}
-    assert len(capture.receipts) == len(raw.data) == 2
+    assert len(capture.receipts) == 2
+    stored_pages = []
+    for receipt in capture.receipts:
+        record = raw.store.head(
+            raw.principal,
+            {
+                "asset": {
+                    "asset_id": receipt["asset_id"],
+                    "revision": receipt["revision"],
+                    "sha256": receipt["sha256"],
+                }
+            },
+        )
+        stored = raw.store.read_chunk(
+            raw.principal, {"asset": record["asset"], "offset": 0, "max_bytes": 262144}
+        )
+        stored_pages.append(base64.b64decode(stored["data_base64"]))
+    assert stored_pages == [page_one, page_two]
 
 
 def test_exact_01528_safe_http_blocks_private_redirect_before_second_request():
-    fixture = SourceFixture({
-        ("GET", "https://93.184.216.34/feed"): (
-            b"", {"location": "http://127.0.0.1/admin"}, 302
-        ),
-    })
+    fixture = SourceFixture(
+        {
+            ("GET", "https://93.184.216.34/feed"): (
+                b"",
+                {"location": "http://127.0.0.1/admin"},
+                302,
+            ),
+        }
+    )
     client = network.SafeHTTP(
         transport=httpx.MockTransport(fixture),
         resolver=lambda host, port, **kwargs: [(None, None, None, None, ("93.184.216.34", port))],
@@ -220,9 +253,11 @@ def test_exact_01528_safe_http_blocks_private_redirect_before_second_request():
 
 
 def test_exact_01528_safe_http_preserves_429_retry_after():
-    fixture = SourceFixture({
-        ("GET", "https://93.184.216.34/feed"): (b"busy", {"retry-after": "120"}, 429),
-    })
+    fixture = SourceFixture(
+        {
+            ("GET", "https://93.184.216.34/feed"): (b"busy", {"retry-after": "120"}, 429),
+        }
+    )
     client = network.SafeHTTP(
         transport=httpx.MockTransport(fixture),
         resolver=lambda host, port, **kwargs: [(None, None, None, None, ("93.184.216.34", port))],
