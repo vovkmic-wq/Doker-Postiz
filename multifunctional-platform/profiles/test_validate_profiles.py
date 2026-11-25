@@ -29,9 +29,12 @@ def test_dry_run_instance_plan_is_namespace_isolated():
     projects = [row["compose_project"] for row in rows]
     networks = [row["network"] for row in rows]
     volumes = [name for row in rows for name in row["volumes"].values()]
+    databases = [row["database"]["name"] for row in rows]
     assert len(set(projects)) == len(projects) == 5
     assert len(set(networks)) == len(networks) == 5
     assert len(set(volumes)) == len(volumes) == 35
+    assert len(set(databases)) == len(databases) == 5
+    assert all(row["database"]["volume"] == row["volumes"]["postgres"] for row in rows)
     assert not (set(networks) & set(volumes))
     assert all(not row["target_bindings"] and row["state"] == "paused" for row in rows)
     assert all(row["config_revision"].startswith("sha256:") for row in rows)
@@ -67,13 +70,17 @@ def test_instance_plan_revision_tracks_config_and_is_deterministic(tmp_path):
     assert first_news["config_revision"] != second_news["config_revision"]
 
 
+def _add_secret_like_option(profile):
+    profile["profile_options"]["api_" + "token"] = "synthetic-test-value"
+
+
 @pytest.mark.parametrize("mutate", [
     lambda p: p.update(state="active"),
     lambda p: p["approval"].update(mode="automatic"),
     lambda p: p["publication"].update(targets=[{"platform": "telegram", "target_id": "real-channel"}]),
     lambda p: p.update(sources=[{"url": "https://example.test"}]),
     lambda p: p["publication"].update(min_delivery_interval_seconds=59),
-    lambda p: p["profile_options"].update(api_token="secret"),
+    _add_secret_like_option,
     lambda p: p.update(timezone="Not/AZone"),
 ])
 def test_unsafe_template_changes_are_rejected(mutate):

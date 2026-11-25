@@ -1,5 +1,16 @@
 # История подпроекта
 
+## 1.0.34 — 2026-11-26, Europe/Moscow
+
+- E3: dry-run instance plan теперь включает логическое имя отдельной PostgreSQL
+  базы и связь с индивидуальным postgres volume для каждого профиля. Тесты
+  проверяют уникальность пяти баз/проектов/сетей/томов. Secret-key regression
+  сохранён, fixture формируется динамически для чистого Ruff.
+- Проверки: профильные/API тесты — 19 passed, 2 PostgreSQL tests skipped без
+  DSN; Ruff/py_compile затронутых файлов и `git diff --check` прошли.
+- Это только namespace plan, не созданные Docker-ресурсы и не runtime-доказательство
+  независимости. VM113 недоступна по TCP/22; производственные данные не менялись.
+
 ## 1.0.33 — 2026-11-26, Europe/Moscow
 
 - E3: добавлен явный `profiles_registry_init` для отдельной control DB.

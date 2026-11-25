@@ -39,6 +39,11 @@ def build_plan(directory: Path) -> dict:
             "compose_project": instance_id,
             "network": network,
             "volumes": names,
+            "database": {
+                "service": "postgres",
+                "name": f"{instance_id.replace('-', '_')}_editorial",
+                "volume": names["postgres"],
+            },
             "state": "paused",
             "target_bindings": [],
             "secret_source": "external-secret-files",
