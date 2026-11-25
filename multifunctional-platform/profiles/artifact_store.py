@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import base64
 import json
 import os
 import re
@@ -179,6 +180,17 @@ class VolumeAssetStore:
                     record TEXT NOT NULL, owner TEXT NOT NULL, scope TEXT NOT NULL,
                     object_name TEXT NOT NULL UNIQUE, PRIMARY KEY(asset_id, revision),
                     UNIQUE(asset_id, sha256)
+                );
+                CREATE TABLE IF NOT EXISTS asset_pins (
+                    asset_id TEXT NOT NULL, revision INTEGER NOT NULL, reference_id TEXT NOT NULL,
+                    scope TEXT NOT NULL, pinned_at TEXT NOT NULL,
+                    PRIMARY KEY(asset_id, revision, reference_id, scope),
+                    FOREIGN KEY(asset_id, revision) REFERENCES assets(asset_id, revision)
+                );
+                CREATE TABLE IF NOT EXISTS export_checkpoints (
+                    checkpoint_id TEXT PRIMARY KEY, manifest_sha256 TEXT NOT NULL,
+                    total_revisions INTEGER NOT NULL, entries_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
                 );
             """)
             columns = {row[1] for row in db.execute("PRAGMA table_info(uploads)")}
@@ -600,3 +612,104 @@ class VolumeAssetStore:
             ):
                 return {"state": "expired", "upload_id": row["upload_id"]}
             return self._upload_view(row)
+
+    def export_manifest(self, principal: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
+        """Freeze a maintenance checkpoint and return one bounded manifest page."""
+        if (
+            not isinstance(request, dict)
+            or set(request) - {"checkpoint_id", "limit", "cursor"}
+            or not {"checkpoint_id", "limit"} <= set(request)
+        ):
+            raise AssetError("INPUT_INVALID")
+        self._principal(principal, "maintenance")
+        checkpoint_id = _id(request["checkpoint_id"])
+        limit = request["limit"]
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 20:
+            raise AssetError("INPUT_INVALID")
+
+        offset = 0
+        with self._db() as db:
+            checkpoint = db.execute(
+                "SELECT * FROM export_checkpoints WHERE checkpoint_id=?", (checkpoint_id,)
+            ).fetchone()
+            if checkpoint is None:
+                rows = db.execute(
+                    "SELECT record,asset_id,revision FROM assets ORDER BY asset_id,revision"
+                ).fetchall()
+                entries = []
+                for row in rows:
+                    record = json.loads(row["record"])
+                    pins = db.execute(
+                        "SELECT reference_id,scope FROM asset_pins "
+                        "WHERE asset_id=? AND revision=? ORDER BY reference_id,scope",
+                        (row["asset_id"], row["revision"]),
+                    ).fetchall()
+                    entries.append(
+                        {
+                            "record": record,
+                            "pins": [
+                                {
+                                    "asset": record["asset"],
+                                    "reference_id": pin["reference_id"],
+                                    "scope": pin["scope"],
+                                }
+                                for pin in pins
+                            ],
+                        }
+                    )
+                entries_json = _canonical(entries)
+                digest = hashlib.sha256(entries_json.encode("utf-8")).hexdigest()
+                created_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+                db.execute(
+                    "INSERT INTO export_checkpoints VALUES(?,?,?,?,?)",
+                    (checkpoint_id, digest, len(entries), entries_json, created_at),
+                )
+                checkpoint = db.execute(
+                    "SELECT * FROM export_checkpoints WHERE checkpoint_id=?", (checkpoint_id,)
+                ).fetchone()
+
+            if request.get("cursor") is not None:
+                token = request["cursor"]
+                if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,512}", token):
+                    raise AssetError("INPUT_INVALID")
+                try:
+                    padded = token + "=" * (-len(token) % 4)
+                    cursor_data = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+                except (ValueError, UnicodeError):
+                    raise AssetError("INPUT_INVALID") from None
+                if (
+                    not isinstance(cursor_data, dict)
+                    or set(cursor_data) != {"checkpoint_id", "offset", "manifest_sha256"}
+                    or cursor_data["checkpoint_id"] != checkpoint_id
+                    or cursor_data["manifest_sha256"] != checkpoint["manifest_sha256"]
+                    or not isinstance(cursor_data["offset"], int)
+                    or isinstance(cursor_data["offset"], bool)
+                    or cursor_data["offset"] < 0
+                ):
+                    raise AssetError("INPUT_INVALID")
+                offset = cursor_data["offset"]
+
+            total = checkpoint["total_revisions"]
+            if offset > total:
+                raise AssetError("INPUT_INVALID")
+            entries = json.loads(checkpoint["entries_json"])
+            page = entries[offset : offset + limit]
+            reply = {
+                "checkpoint_id": checkpoint_id,
+                "manifest_sha256": checkpoint["manifest_sha256"],
+                "total_revisions": total,
+                "entries": page,
+            }
+            next_offset = offset + len(page)
+            if next_offset < total:
+                cursor_data = _canonical(
+                    {
+                        "checkpoint_id": checkpoint_id,
+                        "offset": next_offset,
+                        "manifest_sha256": checkpoint["manifest_sha256"],
+                    }
+                ).encode("utf-8")
+                reply["next_cursor"] = (
+                    base64.urlsafe_b64encode(cursor_data).decode("ascii").rstrip("=")
+                )
+            return reply

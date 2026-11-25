@@ -61,3 +61,7 @@ def attach_artifact_store_api(
     @app.post("/v1/artifact-store/read-chunk")
     def read_chunk(request: dict[str, Any], principal=Depends(principal_dependency)):  # noqa: B008
         return invoke(lambda: store.read_chunk(principal, request))
+
+    @app.post("/v1/artifact-store/export-manifest")
+    def export_manifest(request: dict[str, Any], principal=Depends(principal_dependency)):  # noqa: B008
+        return invoke(lambda: store.export_manifest(principal, request))

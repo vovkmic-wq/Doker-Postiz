@@ -1,5 +1,16 @@
 # История подпроекта
 
+## 1.0.59 — 2026-11-26, Europe/Moscow
+
+- E2/C05: реализован `export-manifest`: maintenance scope фиксирует immutable
+  checkpoint манифеста и выдаёт страницы до 20 records с manifest SHA и cursor.
+  Последующие записи не меняют уже созданный snapshot; маршруты подключены к
+  FastAPI adapter. Export содержит AssetRef/metadata/pins и не раскрывает пути.
+- Checks: 10 C05 tests прошли, включая ACL, pagination, snapshot freeze и
+  повторный export; Ruff/py_compile и общая profile suite выполняются отдельно.
+  Backup/import seal, перенос байтов, signed pins, retention и restore ещё не
+  реализованы. VM113/Docker и PostgreSQL acceptance не выполнялись.
+
 ## 1.0.58 — 2026-11-26, Europe/Moscow
 
 - E4/A06: exact source snapshot 0.15.28 RSS и paginated JSON collectors теперь

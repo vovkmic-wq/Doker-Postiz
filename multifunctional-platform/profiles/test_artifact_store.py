@@ -18,6 +18,7 @@ from source_observation import RawCaptureHTTP, build_source_observation, capture
 OWNER = {"subject": "producer-a", "write_scopes": ["source"], "read_scopes": ["source"]}
 OTHER = {"subject": "producer-b", "write_scopes": ["source"], "read_scopes": ["source"]}
 UNAUTHORIZED = {"subject": "outsider", "write_scopes": [], "read_scopes": []}
+BACKUP = {"subject": "backup", "read_scopes": ["maintenance"], "write_scopes": []}
 BODY = b"synthetic source body"
 
 
@@ -311,3 +312,29 @@ def test_source_raw_capture_uses_c05_and_preserves_exact_bytes(tmp_path):
         commit_page=commit_page,
     )
     assert committed["raw_asset"]["sha256"] == receipt["sha256"]
+
+
+def test_export_checkpoint_is_frozen_paginated_and_requires_maintenance_scope(tmp_path):
+    store = VolumeAssetStore(tmp_path)
+    first = put(store)
+    second = put(store, b"second immutable file", operation="op-2")
+    page_one = store.export_manifest(BACKUP, {"checkpoint_id": "checkpoint-1", "limit": 1})
+    assert page_one["total_revisions"] == 2
+    assert len(page_one["entries"]) == 1
+    assert page_one["next_cursor"]
+    assert page_one["entries"][0]["pins"] == []
+
+    put(store, b"added after checkpoint", operation="op-3")
+    page_two = store.export_manifest(
+        BACKUP,
+        {"checkpoint_id": "checkpoint-1", "limit": 20, "cursor": page_one["next_cursor"]},
+    )
+    assert page_two["total_revisions"] == 2
+    assert len(page_two["entries"]) == 1
+    assert {first["asset"]["asset_id"], second["asset"]["asset_id"]} == {
+        page_one["entries"][0]["record"]["asset"]["asset_id"],
+        page_two["entries"][0]["record"]["asset"]["asset_id"],
+    }
+    assert page_two["manifest_sha256"] == page_one["manifest_sha256"]
+    with pytest.raises(AssetError, match="ACCESS_DENIED"):
+        store.export_manifest(OWNER, {"checkpoint_id": "checkpoint-other", "limit": 10})
