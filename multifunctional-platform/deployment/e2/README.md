@@ -293,3 +293,21 @@ Read-only проверка 25 ноября уточнила причину, по
 Сейчас Docker daemon активен, контейнеров нет. Реальный reboot заденет эти
 работающие сервисы, поэтому его не выполняли. Временный ISO переноса runtime
 отсоединён от VM113 и удалён с Proxmox; SATA CD-ROM теперь `none,media=cdrom`.
+
+25 ноября ещё раз проверены актуальные E2 адаптеры внутри
+`max-postiz-recovery-e2-test:1.0.15` (`sha256:89e4c2a428cfc8d19866b79769b7ba3ac7a23903256f492ee02e2c20815a8f9f`),
+поверх E1 package 0.15.28. Контейнер работал с `--network none`, read-only
+root, временным `/tmp`, без Docker socket; отобранный набор завершился
+`41 passed`. Это отдельные adapter/recovery contract tests, не полный pytest
+набор научного пакета: локальная Windows-коллекция использует исходный package
+0.15.18 и не находит три модуля 0.15.28, которые доступны только в установленном
+образе. Эти зависящие от базы тесты запускались на VM113 в предыдущих database
+fixtures; полный объединённый набор здесь не заявляется.
+
+В тот же день повторно прошёл `/srv/max-postiz-e1/integration/run-backup-fixture.sh`
+с совпадающим SHA-256 скрипта. `E2_BACKUP_RESTORE_OK`; fixture ответил
+`postgresql=passed`, `editorial_api=passed`, `browser_sandbox=passed`,
+`synthetic_dispatches=1`, `repeated_dispatches=0`, `external_publications=0`.
+Восстановленный dispatch snapshot совпал с исходным, запись `unknown` сохранила
+одну попытку. Временные контейнеры/сеть удалены. Тестовый ISO отсоединён и
+удалён; VM113 осталась running, VM112 — stopped.

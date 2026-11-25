@@ -1,5 +1,22 @@
 # История подпроекта
 
+## 1.0.22 — 2026-11-25, Europe/Moscow
+
+- На VM113 в тестовом runner image E2 повторены 41 тест адаптеров/recovery
+  поверх установленного E1 package 0.15.28; контейнер был network-none,
+  read-only, без Docker socket. Отдельно повторён backup/restore fixture:
+  точный скрипт совпал по SHA; `E2_BACKUP_RESTORE_OK`, dispatch snapshot равен,
+  одна запись `unknown`/одна попытка сохранена, external publications=0.
+- Локальный полный pytest collection на Windows не стартовал для трёх модулей,
+  зависящих от 0.15.28 package; исходный worktree содержит 0.15.18. Поэтому
+  указан только отобранный успешный набор VM113 и предыдущий DB fixture, не
+  заявлен полный объединённый прогон.
+- Тестовая ISO-сессия завершена: VM113 sata0 снова `none`, временный ISO/upload
+  удалены, fixture-контейнеры и сеть отсутствуют. VM113 running с 12 ГБ RAM,
+  VM112 stopped; host-службы не перезапускались, внешних публикаций не было.
+- E2 остаётся открытым: model inference по разрешённым хешам и reboot-recovery;
+  E3 пока ограничен inert templates и dry-run namespaces.
+
 ## 1.0.21 — 2026-11-25, Europe/Moscow
 
 - Расширен E3 dry-run: один планировщик namespaces формирует отдельные
