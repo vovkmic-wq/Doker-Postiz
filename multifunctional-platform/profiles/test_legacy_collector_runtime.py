@@ -1,0 +1,199 @@
+"""Exercise pinned 0.15.28 RSS, HTML and JSON collectors without network egress."""
+
+import importlib
+import importlib.util
+import hashlib
+import json
+import sys
+import tomllib
+from pathlib import Path
+
+import httpx
+import pytest
+
+from legacy_collector_adapter import compile_collector_source
+from source_observation import RawCaptureHTTP
+
+
+ROOT = Path(__file__).parents[2]
+PINNED_SOURCE = ROOT / "data" / "platform-e0" / "build-source-20261125"
+PACKAGE_DIR = PINNED_SOURCE / "src" / "max_postiz_agent"
+if not (PINNED_SOURCE / "pyproject.toml").is_file() or not PACKAGE_DIR.is_dir():
+    pytest.skip("exact 0.15.28 source snapshot is not present", allow_module_level=True)
+package_name = "_pinned_max_postiz_agent_01528"
+spec = importlib.util.spec_from_file_location(
+    package_name, PACKAGE_DIR / "__init__.py", submodule_search_locations=[str(PACKAGE_DIR)]
+)
+package = importlib.util.module_from_spec(spec)
+sys.modules[package_name] = package
+spec.loader.exec_module(package)
+collectors = importlib.import_module(f"{package_name}.collectors")
+network = importlib.import_module(f"{package_name}.network")
+if package.__version__ != "0.15.28" or not Path(package.__file__).is_relative_to(PINNED_SOURCE):
+    pytest.skip("source snapshot is not exact version 0.15.28", allow_module_level=True)
+if (
+    tomllib.loads((PINNED_SOURCE / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "version"
+    ]
+    != "0.15.28"
+):
+    pytest.skip("source metadata is not exact version 0.15.28", allow_module_level=True)
+
+
+class MemoryRawStore:
+    def __init__(self):
+        self.data = {}
+
+    def put(self, content, *, expected_sha256):
+        actual = hashlib.sha256(content).hexdigest()
+        if actual != expected_sha256:
+            raise ValueError("RAW_HASH_MISMATCH")
+        asset_id = f"raw-{actual[:12]}"
+        self.data[asset_id] = content
+        return {"asset_id": asset_id, "sha256": actual, "size_bytes": len(content)}
+
+
+class SourceFixture:
+    def __init__(self, routes):
+        self.routes = routes
+        self.requests = []
+
+    def __call__(self, request):
+        self.requests.append(request)
+        body, headers, status = self.routes[(request.method, str(request.url))]
+        return httpx.Response(status, content=body, headers=headers, request=request)
+
+
+def test_exact_01528_rss_parser_uses_synthetic_transport_and_raw_capture():
+    manifest = json.loads(
+        (ROOT / "multifunctional-platform" / "docs" / "reuse-manifest.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    ingestion = next(row for row in manifest["components"] if row["role"] == "ingestion")
+    for relative, expected in ingestion["source"].items():
+        actual = hashlib.sha256((PINNED_SOURCE / relative).read_bytes()).hexdigest()
+        assert actual == expected
+    url = "https://feed.example.test/rss"
+    body = (
+        b"<?xml version='1.0'?><rss version='2.0'><channel><title>Feed</title>"
+        b"<item><guid>n-1</guid><title>Space launch</title><link>"
+        b"https://news.example.test/1</link><description>Rocket launched</description>"
+        b"<pubDate>Thu, 26 Nov 2026 11:00:00 GMT</pubDate></item>"
+        b"</channel></rss>"
+    )
+    raw = MemoryRawStore()
+    fixture = SourceFixture(
+        {
+            ("GET", "https://93.184.216.34/rss"): (body, {"etag": '"v2"'}, 200),
+        }
+    )
+    client = network.SafeHTTP(
+        transport=httpx.MockTransport(fixture),
+        resolver=lambda host, port, **kwargs: [(None, None, None, None, ("93.184.216.34", port))],
+    )
+    config = {
+        "source_id": "feed-1",
+        "kind": "rss",
+        "url": url,
+        "enabled": False,
+        "collector": {"max_items_per_run": 10, "language_hint": "en", "full_text": False},
+    }
+    compiled = compile_collector_source(config)
+    items, cursor = collectors.collect_web(compiled, {}, RawCaptureHTTP(client, raw), ROOT)
+    client.close()
+    assert len(items) == 1
+    assert (items[0].external_id, items[0].title, items[0].text) == (
+        "n-1",
+        "Space launch",
+        "Rocket launched",
+    )
+    assert cursor == {"etag": '"v2"', "last_modified": None}
+    assert len(raw.data) == 1 and next(iter(raw.data.values())) == body
+
+
+def test_exact_01528_html_parser_uses_bounded_fixture_profile(tmp_path):
+    url = "https://news.example.test/latest"
+    body = b"<html><h1>Headline</h1><article><p>Body text</p></article></html>"
+    profile_dir = tmp_path / "config" / "extraction"
+    profile_dir.mkdir(parents=True)
+    (profile_dir / "article.json").write_text(
+        json.dumps(
+            {
+                "title_selector": "h1",
+                "body_selector": "article",
+            }
+        ),
+        encoding="utf-8",
+    )
+    fixture = SourceFixture(
+        {
+            ("GET", "https://93.184.216.34/latest"): (body, {}, 200),
+        }
+    )
+    client = network.SafeHTTP(
+        transport=httpx.MockTransport(fixture),
+        resolver=lambda host, port, **kwargs: [(None, None, None, None, ("93.184.216.34", port))],
+    )
+    config = {
+        "source_id": "html-1",
+        "kind": "html",
+        "url": url,
+        "enabled": False,
+        "collector": {
+            "max_items_per_run": 1,
+            "language_hint": "en",
+            "full_text": True,
+            "extraction_profile": "article",
+        },
+    }
+    items, _ = collectors.collect_web(compile_collector_source(config), {}, client, tmp_path)
+    client.close()
+    assert len(items) == 1
+    assert items[0].title == "Headline" and items[0].text == "Body text"
+
+
+def test_exact_01528_json_parser_follows_bounded_cursor_without_real_egress():
+    base = "https://api.example.test/items"
+    page_one = json.dumps(
+        {"items": [{"id": "a", "text": "one", "url": "/a"}], "next": "page-2"}
+    ).encode()
+    page_two = json.dumps(
+        {"items": [{"id": "b", "text": "two", "url": "/b"}], "next": None}
+    ).encode()
+    fixture = SourceFixture(
+        {
+            ("GET", "https://93.184.216.34/items"): (page_one, {}, 200),
+            ("GET", "https://93.184.216.34/items?cursor=page-2"): (page_two, {}, 200),
+        }
+    )
+    client = network.SafeHTTP(
+        transport=httpx.MockTransport(fixture),
+        resolver=lambda host, port, **kwargs: [(None, None, None, None, ("93.184.216.34", port))],
+    )
+    config = {
+        "source_id": "api-1",
+        "kind": "api",
+        "url": base,
+        "enabled": False,
+        "collector": {
+            "max_items_per_run": 4,
+            "language_hint": "en",
+            "full_text": False,
+            "api": {
+                "items_path": "items",
+                "next_path": "next",
+                "cursor_param": "cursor",
+                "max_pages": 2,
+                "fields": {"id": "id", "text": "text", "url": "url"},
+            },
+        },
+    }
+    raw = MemoryRawStore()
+    capture = RawCaptureHTTP(client, raw)
+    items, cursor = collectors.collect_web(compile_collector_source(config), {}, capture, ROOT)
+    client.close()
+    assert [item.external_id for item in items] == ["a", "b"]
+    assert [item.published_at for item in items] == [None, None]
+    assert cursor == {"api_url": base, "api_offset": 0}
+    assert len(capture.receipts) == len(raw.data) == 2

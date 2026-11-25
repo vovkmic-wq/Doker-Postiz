@@ -104,9 +104,23 @@ def test_json_api_source_compiles_only_bounded_mapping_and_rejects_enabled_sourc
     assert compiled["type"] == "json_api"
     assert compiled["api"]["max_pages"] == 3
     assert compiled["endpoint"] == source["url"]
+    assert compiled["api"]["fields"]["published_at"] == "created_at"
     source["enabled"] = True
     with pytest.raises(ValueError, match="ACTIVATION_NOT_IMPLEMENTED"):
         compile_collector_source(source)
+
+
+def test_json_api_missing_optional_fields_get_absent_paths():
+    source = _configured_news()["sources"][0]
+    source.update(kind="api", collector={
+        "max_items_per_run": 20, "language_hint": "en", "full_text": False,
+        "api": {"items_path": "data.items", "max_pages": 1,
+                "fields": {"id": "id", "text": "summary", "url": "url"}},
+    })
+    compiled = compile_collector_source(source)
+    assert compiled["api"]["fields"]["published_at"].startswith("__editorial_optional_")
+    assert compiled["api"]["fields"]["title"].startswith("__editorial_optional_")
+    assert "published_at" not in source["collector"]["api"]["fields"]
 
 
 def test_html_source_compiles_pinned_extraction_profile():

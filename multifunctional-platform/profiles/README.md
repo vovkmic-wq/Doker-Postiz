@@ -33,9 +33,13 @@ work.
 `legacy_collector_adapter.py` maps the paused profile's RSS, HTML or JSON API
 definition to the input field names consumed by the exact 0.15.28
 `collect_web` implementation (`rss`, `html`, `json_api`). JSON API mappings
-retain bounded pagination options. The adapter is deliberately pure and refuses
-enabled sources; the collector is not yet called, cursors are not persisted by
-the new profile registry, and source rights are not evaluated at runtime.
+retain bounded pagination options. It also supplies safe absent-field paths for
+omitted optional title/publication-date mappings, working around the pinned
+collector's empty-path behavior. The adapter is deliberately pure and refuses
+enabled sources. Synthetic transport tests load only the exact 0.15.28 snapshot,
+verify its pinned source hashes, and exercise RSS, HTML and paginated JSON
+parsing with raw capture; they do not use the network. Cursors are not persisted
+by the new profile registry, and source rights are not evaluated at runtime.
 
 `news_filter.py` is the deterministic first NEWS gate: it returns matched
 include/exclude terms, topic mode, age and stable rejection reasons for an

@@ -1,5 +1,16 @@
 # История подпроекта
 
+## 1.0.48 — 2026-11-26, Europe/Moscow
+
+- E4 NEWS: synthetic transport acceptance вызвал RSS, HTML и paginated JSON
+  collectors непосредственно из закреплённого 0.15.28 source snapshot. Raw
+  ответы сохраняются обёрткой до передачи парсеру; MockTransport не допускает
+  внешнего сетевого egress. Найден и обойдён адаптером empty-path bug 0.15.28
+  для необязательных полей title/publication date; базовый snapshot не менялся.
+- Checks: E4 suite — 84 passed, 3 PostgreSQL skipped без тестовых DSN; Ruff,
+  py_compile и `git diff --check` прошли. Живой сбор, DB cursor CAS, concrete
+  raw object store и runtime activation остаются открытыми.
+
 ## 1.0.47 — 2026-11-26, Europe/Moscow
 
 - E4 NEWS: добавлен контрактный builder `SourceObservation/v1` и raw-first

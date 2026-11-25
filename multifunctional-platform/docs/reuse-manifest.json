@@ -93,7 +93,7 @@
         "tests/test_article_sources.py"
       ],
       "license": "project license not verified",
-      "result": "source hashes verified against exact 0.15.28 snapshot; profile source schema and pure collect_web input adapter added; SourceObservation/v1 capture helper verifies raw receipt before the required observation/cursor CAS commit interface; collector invocation, concrete DB cursor transaction, fetch, and runtime activation remain pending"
+      "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance loads that exact version and exercises pinned RSS/HTML/paginated JSON parsers with raw capture; SourceObservation/v1 helper verifies raw receipt before the required observation/cursor CAS interface; concrete DB cursor transaction, real fetch, and runtime activation remain pending"
     },
     {
       "role": "models",

@@ -11,6 +11,7 @@ from typing import Any
 
 
 KIND_MAP = {"rss": "rss", "html": "html", "api": "json_api"}
+_MISSING_OPTIONAL_FIELD = "__editorial_optional_field_not_configured__"
 
 
 def compile_collector_source(source: dict[str, Any]) -> dict[str, Any]:
@@ -32,5 +33,11 @@ def compile_collector_source(source: dict[str, Any]) -> dict[str, Any]:
     if kind == "html":
         compiled["extraction_profile"] = collector["extraction_profile"]
     if kind == "api":
-        compiled["api"] = collector["api"]
+        api = {**collector["api"], "fields": dict(collector["api"]["fields"])}
+        # 0.15.28's collect_json defaults a missing published_at mapping to an
+        # empty path; its field() then returns the whole row and date parsing fails.
+        # An explicit absent-field path preserves the intended optional semantics.
+        api["fields"].setdefault("published_at", _MISSING_OPTIONAL_FIELD)
+        api["fields"].setdefault("title", _MISSING_OPTIONAL_FIELD)
+        compiled["api"] = api
     return compiled
