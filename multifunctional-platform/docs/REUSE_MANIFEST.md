@@ -33,6 +33,23 @@ RECORD, бинарный Git diff и проверенный ZIP-снимок 873
 образов, весов и моделей. Права на источники контента проверяются отдельно
 при включении каждого профиля.
 
+## E2. Модельный внутренний сетевой контракт
+
+25 ноября 2026, VM113. MADLAD остаётся штатным шлюзом 0.15.28; Docker получает
+только тонкий адаптер и внутреннюю DNS-сеть. Этот шаг не переносит модельные
+веса в Git и не включает хостовый egress.
+
+| Компонент | Режим | Исходник и SHA-256 | Целевая роль и контракт | Проверка |
+| --- | --- | --- | --- | --- |
+| MADLAD service | adapt | E0 `deployment/translation/madlad_service.py`: `0991d4cbfe69fa6fe516cc14e0dfc636c7bad52d6b7515385e68caeb03878c61` | MADLAD 0.15.28, тот же контракт/alias/artifact guard; peer DNS переопределяется только доверенным Docker entrypoint | 30 исходных тестов; один VM113 inference, `returned/complete=true`, утверждённые четыре SHA |
+| Docker entrypoint | adapt | `deployment/e2/madlad_container_entry.py`: `3e12d19348f52d0c2256d100665278001bee98f8c944af4b314cd969eec0f6cf` | MADLAD peers `qwen:8083`, `ministral:8083`; listener `0.0.0.0:18099` только в `ai_internal` | `test_model_network_adapters.py`, реальный inference с синтетическими peers |
+| llama.cpp entrypoint | adapt | `deployment/e2/llama_entry.py`: `0e73e55b90480133f4ab5ac498b33750171590b9b236c61ce640ccf0650f8149` | Существующий бинарник и веса по двум SHA; OpenAI API `:8083/v1`, фиксированные alias, bind интерфейса контейнера | 5 локальных тестов; Compose parse подтверждает internal network без публикации портов |
+| Network fixtures | new, test-only | `deployment/e2/model_peer_fixture.py`, `model_network_probe.py`, `madlad_network_probe.py` | Синтетические `/props` peers и одноразовый offline inference probe; не включаются в продуктовый образ | VM113 DNS + `/props`, затем реальный MADLAD inference без внешней отправки |
+
+Остаток E2: реальные Qwen/Ministral/Hy-MT и общий роутер не приняты; постоянный
+Docker supervisor и reboot recovery ещё не проверены. Эти фикстуры не доказывают
+полный model stack или интеграцию с редакцией.
+
 ## Данные и стенд
 
 Карта опирается на [аудит](../PROJECT_AUDIT.md). Для переноса нужны активная

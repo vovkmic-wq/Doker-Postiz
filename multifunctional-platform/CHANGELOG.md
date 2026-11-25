@@ -1,5 +1,22 @@
 # История подпроекта
 
+## 1.0.13 — 2026-11-25, Europe/Moscow
+
+- Адаптирован внутренний сетевой контракт MADLAD и llama.cpp: фиксированные
+  Docker DNS peers, внутренняя сеть без опубликованных портов и совместимый
+  модельный API на `:8083/v1`. Штатный MADLAD source 0.15.28 сохранён.
+- Локальные 5 adapter-тестов прошли; Docker Compose config подтвердила internal
+  network, `:8083/v1`, aliases и отсутствие host ports. VM113 проверила
+  `/props`/OpenAI-compatible API с синтетическими peers и один реальный MADLAD
+  inference через внутреннюю сеть: `returned`, `complete=true`, 4 утверждённых
+  SHA за 19,35 с. Синтетический probe прошёл `/props`, `/v1/models` и
+  `/v1/chat/completions`; квитанция сохранена на приватном томе VM113.
+  Compose build прошёл с явным `EDITORIAL_BASE`, Docker выдал предупреждение
+  `InvalidDefaultArgInFrom`.
+- Реальные Qwen, Ministral, Hy-MT, постоянный router и Postiz-to-model путь
+  не проверялись. Внешних отправок не было; рабочие серверы не менялись,
+  VM112 осталась выключенной.
+
 ## 1.0.12 — 2026-11-25, Europe/Moscow
 
 - Добавлен регрессионный сценарий: Docker recovery отклоняет receipt с boot ID

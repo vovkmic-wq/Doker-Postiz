@@ -15,6 +15,15 @@ def verify(path, expected):
             raise ValueError("artifact SHA-256 mismatch")
 
 
+def server_argv(binary, weights, alias, port):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", alias):
+        raise ValueError("invalid model alias")
+    if not re.fullmatch(r"[0-9]{1,5}", str(port)) or not 1024 <= int(port) <= 65535:
+        raise ValueError("invalid model port")
+    return [str(binary), "--model", str(weights), "--alias", alias,
+            "--host", "0.0.0.0", "--port", str(port)]
+
+
 def main():
     binary = Path("/artifacts/llama-server")
     weights = Path("/artifacts/model.gguf")
@@ -24,8 +33,12 @@ def main():
     except (OSError, ValueError):
         print("LLAMA_ARTIFACTS_UNVERIFIED", file=sys.stderr)
         return 78
-    os.execv(binary, [str(binary), "--model", str(weights), "--alias", os.environ["LLAMA_ALIAS"],
-                      "--host", "127.0.0.1", "--port", "8083"])
+    try:
+        argv = server_argv(binary, weights, os.environ["LLAMA_ALIAS"], os.environ["LLAMA_PORT"])
+    except (KeyError, ValueError):
+        print("LLAMA_LISTENER_CONFIG_INVALID", file=sys.stderr)
+        return 78
+    os.execv(binary, argv)
 
 
 if __name__ == "__main__":

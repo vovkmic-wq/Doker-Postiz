@@ -3,8 +3,10 @@ FROM ${EDITORIAL_BASE}
 
 # Exact 0.15.28 gateway from the E0 source snapshot, not the older checkout.
 COPY madlad_service.py /opt/models/madlad_service.py
-RUN echo '0991d4cbfe69fa6fe516cc14e0dfc636c7bad52d6b7515385e68caeb03878c61  /opt/models/madlad_service.py' | sha256sum -c -
+COPY madlad_container_entry.py /opt/models/madlad_container_entry.py
+RUN echo '0991d4cbfe69fa6fe516cc14e0dfc636c7bad52d6b7515385e68caeb03878c61  /opt/models/madlad_service.py' | sha256sum -c - \
+    && echo '3e12d19348f52d0c2256d100665278001bee98f8c944af4b314cd969eec0f6cf  /opt/models/madlad_container_entry.py' | sha256sum -c -
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
 USER 10001:10001
-ENTRYPOINT ["/opt/venv/bin/python", "/opt/models/madlad_service.py"]
+ENTRYPOINT ["/opt/venv/bin/python", "/opt/models/madlad_container_entry.py"]
 CMD ["--config", "/config/madlad.json"]

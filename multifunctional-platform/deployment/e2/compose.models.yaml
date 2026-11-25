@@ -11,8 +11,14 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    network_mode: none
     tmpfs: [/tmp]
+    networks: [ai_internal]
+    expose: [18099]
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18099/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
     volumes:
       - type: bind
         source: ${MADLAD_ASSET_DIR:?Set the pinned model artifact directory}
@@ -31,3 +37,7 @@ services:
         target: /data/runtime
         bind:
           create_host_path: false
+
+networks:
+  ai_internal:
+    internal: true
