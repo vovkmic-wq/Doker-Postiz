@@ -16,7 +16,6 @@ from validate_profiles import validate_profile
 
 
 DDL = """
-CREATE SCHEMA IF NOT EXISTS editorial_control;
 CREATE TABLE IF NOT EXISTS editorial_control.instances (
     instance_id text PRIMARY KEY,
     profile_id text NOT NULL,
@@ -60,6 +59,16 @@ CREATE TABLE IF NOT EXISTS editorial_control.target_binding_commands (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 """
+SCHEMA_VERSION = 1
+SCHEMA_META_DDL = """
+CREATE SCHEMA IF NOT EXISTS editorial_control;
+CREATE TABLE IF NOT EXISTS editorial_control.schema_meta (
+    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+    version integer NOT NULL,
+    ddl_sha256 text NOT NULL,
+    initialized_at timestamptz NOT NULL DEFAULT now()
+);
+"""
 
 
 class RegistryError(ValueError):
@@ -78,9 +87,24 @@ def canonical_config(config: dict[str, Any]) -> tuple[bytes, str]:
 
 
 def initialize(connection) -> None:
-    """Create the control schema. Caller transaction controls atomicity."""
-    with connection.cursor() as cursor:
-        cursor.execute(DDL)
+    """Initialize or verify the pinned control schema; never upgrade implicitly."""
+    ddl_digest = hashlib.sha256(DDL.encode("utf-8")).hexdigest()
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(SCHEMA_META_DDL)
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('editorial_control_schema', 0))")
+            cursor.execute("SELECT version, ddl_sha256 FROM editorial_control.schema_meta WHERE singleton=true")
+            existing = cursor.fetchone()
+            if existing and existing != (SCHEMA_VERSION, ddl_digest):
+                raise RegistryError("SCHEMA_MIGRATION_REQUIRED")
+            if existing is None:
+                cursor.execute("SELECT to_regclass('editorial_control.instances')")
+                if cursor.fetchone()[0] is not None:
+                    raise RegistryError("SCHEMA_MIGRATION_REQUIRED")
+            cursor.execute(DDL)
+            if existing is None:
+                cursor.execute("INSERT INTO editorial_control.schema_meta(singleton, version, ddl_sha256) "
+                               "VALUES (true, %s, %s)", (SCHEMA_VERSION, ddl_digest))
 
 
 def apply_profile_command(connection, *, command_id: str, actor: str,

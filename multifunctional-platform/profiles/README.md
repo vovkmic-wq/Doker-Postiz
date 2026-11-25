@@ -56,4 +56,9 @@ expected-revision CAS. Every route requires `X-Editorial-Contract-Version` and
 `X-Editorial-Contract-Digest` matching the platform-v1 manifest; unsupported
 contracts fail before database access. This image is not yet wired into Postiz UI, shipped as a
 Compose stack, or used for profile/source/credential provisioning. A separate
-PostgreSQL schema must be initialized before serving requests.
+PostgreSQL schema must be initialized before serving requests. The image also
+contains the explicit one-shot `python -m profiles_registry_init` command;
+it creates schema version 1 and records the DDL digest. Re-running the same
+initializer is idempotent. A changed or unknown schema version stops with
+`SCHEMA_MIGRATION_REQUIRED`; unversioned existing business tables also require
+an explicit migration, and API startup never migrates the database implicitly.

@@ -20,6 +20,10 @@ def main() -> None:
             with connection.cursor() as cursor:
                 cursor.execute("DROP SCHEMA IF EXISTS editorial_control CASCADE")
         initialize(connection)
+        initialize(connection)
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT version FROM editorial_control.schema_meta WHERE singleton=true")
+            assert cursor.fetchone() == (1,)
         command = str(uuid.uuid4())
         created = apply_profile_command(connection, command_id=command, actor="e3-synthetic-test",
                                         config=config, expected_revision=None)

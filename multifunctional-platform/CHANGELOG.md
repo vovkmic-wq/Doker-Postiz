@@ -1,5 +1,18 @@
 # История подпроекта
 
+## 1.0.33 — 2026-11-26, Europe/Moscow
+
+- E3: добавлен явный `profiles_registry_init` для отдельной control DB.
+  Registry фиксирует schema version 1 и digest DDL, повторный init идемпотентен;
+  неизвестный digest/version и существующая unversioned схема блокируются
+  `SCHEMA_MIGRATION_REQUIRED`. API не запускает DDL/миграции при старте.
+- Dockerfile образа API включает initializer; acceptance script повторно
+  инициализирует disposable PostgreSQL и проверяет schema version. Локальные
+  registry/profile/API тесты — 19 passed, 2 PostgreSQL tests skipped без DSN;
+  Ruff, py_compile и `git diff --check` прошли.
+- Реальная PostgreSQL проверка новой schema metadata ожидает доступности VM113
+  или отдельной локальной test DB. Production DB не затрагивалась.
+
 ## 1.0.32 — 2026-11-26, Europe/Moscow
 
 - E3: profile API теперь требует заголовки `X-Editorial-Contract-Version` и

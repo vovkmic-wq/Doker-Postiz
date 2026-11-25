@@ -4,11 +4,12 @@ import json
 import os
 import uuid
 from pathlib import Path
+from contextlib import nullcontext
 
 import pytest
 
-from registry import (RegistryError, apply_profile_command, bind_target, canonical_config,
-                      get_current_profile, initialize)
+from registry import (DDL, SCHEMA_VERSION, RegistryError, apply_profile_command, bind_target,
+                      canonical_config, get_current_profile, initialize)
 
 
 EXAMPLES = Path(__file__).parent / "examples"
@@ -41,6 +42,65 @@ def test_malformed_command_id_is_rejected_before_database_access():
     with pytest.raises(RegistryError, match="COMMAND_ID_INVALID"):
         apply_profile_command(None, command_id="not-a-uuid", actor="test", config=example(),
                               expected_revision=None)
+
+
+class SchemaMetaCursor:
+    def __init__(self, connection):
+        self.connection = connection
+        self.result = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def execute(self, statement, params=None):
+        self.connection.statements.append(statement)
+        if statement.startswith("SELECT version, ddl_sha256"):
+            self.result = self.connection.meta
+        elif statement.startswith("SELECT to_regclass"):
+            self.result = (("editorial_control.instances" if self.connection.existing_tables else None),)
+        elif statement.startswith("INSERT INTO editorial_control.schema_meta"):
+            self.connection.meta = (params[0], params[1])
+
+    def fetchone(self):
+        return self.result
+
+
+class SchemaMetaConnection:
+    def __init__(self, meta=None, existing_tables=False):
+        self.meta = meta
+        self.existing_tables = existing_tables
+        self.statements = []
+
+    def transaction(self):
+        return nullcontext()
+
+    def cursor(self):
+        return SchemaMetaCursor(self)
+
+
+def test_schema_initializer_is_idempotent_and_refuses_implicit_upgrade():
+    connection = SchemaMetaConnection()
+    initialize(connection)
+    assert connection.meta[0] == SCHEMA_VERSION
+    inserts = sum(statement.startswith("INSERT INTO editorial_control.schema_meta")
+                  for statement in connection.statements)
+    initialize(connection)
+    assert sum(statement.startswith("INSERT INTO editorial_control.schema_meta")
+               for statement in connection.statements) == inserts == 1
+    assert sum(statement == DDL for statement in connection.statements) == 2
+
+    incompatible = SchemaMetaConnection((SCHEMA_VERSION, "old-digest"))
+    with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_REQUIRED"):
+        initialize(incompatible)
+    assert DDL not in incompatible.statements
+
+    unversioned = SchemaMetaConnection(existing_tables=True)
+    with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_REQUIRED"):
+        initialize(unversioned)
+    assert DDL not in unversioned.statements
 
 
 @pytest.fixture
