@@ -11,6 +11,7 @@ Validate the templates with:
 ```powershell
 py multifunctional-platform/profiles/validate_profiles.py
 py -m pytest multifunctional-platform/profiles/test_validate_profiles.py -q
+py multifunctional-platform/profiles/instance_plan.py
 ```
 
 The validator rejects active/unpaused templates, external targets, sources,
@@ -19,3 +20,8 @@ secret-like configuration keys. It does not configure Postiz, create databases,
 or enable any sender. Activation policy storage, profile registry API/UI,
 cross-instance DB/volume enforcement, and runtime provisioning remain open E3
 work.
+
+`instance_plan.py` emits a dry-run namespace map for Compose project names,
+private network names, and PostgreSQL/Postiz/assets/raw/receipts/browser/weights
+volumes. Names are unique per copy; `resources_created` remains false. This is
+not a deployment command and does not prove runtime isolation.

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from validate_profiles import validate_directory, validate_profile
+from instance_plan import build_plan
 
 
 ROOT = Path(__file__).parent
@@ -18,6 +19,20 @@ def test_all_profile_templates_are_unique_and_inert():
         "science", "news", "recipes", "finance", "trend-media"
     }
     assert len({row["instance_id"] for row in result}) == 5
+
+
+def test_dry_run_instance_plan_is_namespace_isolated():
+    plan = build_plan(ROOT / "examples")
+    assert plan["resources_created"] is False
+    rows = plan["instances"]
+    projects = [row["compose_project"] for row in rows]
+    networks = [row["network"] for row in rows]
+    volumes = [name for row in rows for name in row["volumes"].values()]
+    assert len(set(projects)) == len(projects) == 5
+    assert len(set(networks)) == len(networks) == 5
+    assert len(set(volumes)) == len(volumes) == 35
+    assert not (set(networks) & set(volumes))
+    assert all(not row["target_bindings"] and row["state"] == "paused" for row in rows)
 
 
 @pytest.mark.parametrize("mutate", [
