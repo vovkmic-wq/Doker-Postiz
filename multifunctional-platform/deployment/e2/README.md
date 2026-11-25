@@ -133,7 +133,40 @@ cgroup, исходным планом и хешами журналов. Пере
 Роли в этом сценарии синтетические. Регрессионный тест с receipt от прежнего
 boot ID прошёл на VM113 и подтвердил отказ до Docker lifecycle; общий прогон —
 `3 passed`. Постоянный запуск supervisor и реальная перезагрузка ВМ ещё
-предстоят.
+не входили в этот ранний relay-прогон; текущий контейнерный controller test описан ниже.
+
+### Контейнерный supervisor и Docker API proxy
+
+[Recovery supervisor](docker_recovery_daemon.py) вызывает штатный `run_once`
+в постоянном signal-aware цикле. При незавершённых durable-фазах он повторно
+использует сохранённый checkpoint с исходными поколениями контейнеров; ошибки
+логируются без текста исключения и получают ограниченный backoff. После
+перезагрузки старый boot ID остаётся блокирующим и не переснимается автоматически.
+[Контейнерный профиль](compose.supervisor.yaml) отделяет supervisor от
+[узкого Docker API proxy](docker_api_proxy.py): только proxy монтирует socket,
+он разрешает inspect/stop/start/kill/wait только двум полным ID и каждый раз
+сверяет Compose project, network mode и restart policy, принадлежность точной
+сети и её `Internal=true`. Общая controller-сеть
+внутренняя и не публикует порт; приложение и publisher не получают socket.
+Supervisor читает корень проекта и монтирует cgroups read-only, а квитанции
+пишет в отдельный root-owned каталог. Контейнеры ограничены по памяти, CPU и PID.
+
+25 ноября на VM113 собран образ
+`max-postiz-recovery-e2:0.15.28` (`sha256:4f9c7edbae077829818cc3a246c9bfb1f98bb01a1c66466143a1cb023566ede1`).
+Runtime probe в изолированном контейнере подтвердил повтор цикла после ошибки,
+redacted лог и завершение по stop. Затем controller без Docker socket прошёл
+через proxy синтетический crash: worker получил exit 137, обе cgroups стали
+пустыми, оба контейнера запущены с новыми поколениями. Тестовая пара работала
+в сети с `Internal=true`; proxy проверил её принадлежность этой сети. После
+прогона контейнеры и внутренняя сеть удалены; образ оставлен на тестовом томе.
+Локально прошли 25 тестов supervisor/proxy и Compose config parse.
+
+Это ещё не сквозной тест daemon→PostgreSQL recovery transaction: контейнерный
+probe использовал синтетический результат цикла, а реальный Docker API тест
+проверил lifecycle на паре синтетических контейнеров. Реальная перезагрузка
+VM113 не выполнялась, поскольку на ней активны MAX/Postiz-связанные host-службы.
+Остаются DB-bound permanent loop, reboot recovery, inference Qwen/Ministral/Hy-MT,
+общий model router и Postiz-to-model путь. Внешних отправок не было; VM112 выключена.
 
 ### Мониторинг и резервная копия
 

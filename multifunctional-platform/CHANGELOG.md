@@ -1,5 +1,22 @@
 # История подпроекта
 
+## 1.0.15 — 2026-11-25, Europe/Moscow
+
+- Добавлен постоянный signal-aware Docker recovery loop поверх штатного
+  `run_once`, повтор durable binding checkpoint и ограниченный backoff.
+  Контроллер отделён от Docker socket внутренним proxy с allowlist двух точных
+  container IDs и проверкой project/network/restart policy.
+- На VM113 собран recovery image `sha256:4f9c7edbae077829818cc3a246c9bfb1f98bb01a1c66466143a1cb023566ede1`.
+  Runtime probe прошёл после синтетического исключения и завершился по stop;
+  controller через proxy подтвердил SIGKILL (137), drain обеих cgroups и запуск
+  тех же контейнеров в новых поколениях на сети `Internal=true`. Локально 25 тестов прошли; Compose parse
+  и shell syntax прошли. Build выдал `InvalidDefaultArgInFrom` warning, сборка
+  выполнена с явным `EDITORIAL_BASE`. Временные контейнеры и сеть удалены.
+- Сквозной daemon-to-PostgreSQL проход и reboot VM не проверялись; активные
+  host-службы VM113 оставлены без изменения. Реальные Qwen/Ministral/Hy-MT,
+  общий router и Postiz-to-model остаются незавершёнными. Внешних отправок нет;
+  VM112 выключена.
+
 ## 1.0.14 — 2026-11-25, Europe/Moscow
 
 - Проверен официальный CPU x64 архив llama.cpp b12719: SHA-256 совпал с

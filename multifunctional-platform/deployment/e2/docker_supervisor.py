@@ -1,21 +1,83 @@
 """Fixture-only Docker lifecycle and cgroup proof for two explicitly bound containers."""
 
 import argparse
+from http.client import HTTPConnection
 import json
+import os
 from pathlib import Path
 import re
-import subprocess
+import socket
+from urllib.parse import quote, urlsplit
 import time
 
 
-PROJECT = "maxpostiz-e2-supervisor"
+PROJECT = os.environ.get("E2_DOCKER_PROJECT", "maxpostiz-e2-supervisor")
+NETWORK_MODE = os.environ.get("E2_DOCKER_NETWORK_MODE", "none")
+RESTART_POLICY = os.environ.get("E2_DOCKER_RESTART_POLICY", "no")
+DOCKER_HOST = os.environ.get("E2_DOCKER_HOST", "unix:///var/run/docker.sock")
+
+
+class _UnixHTTPConnection(HTTPConnection):
+    def connect(self):
+        stream = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        stream.settimeout(self.timeout)
+        stream.connect(urlsplit(DOCKER_HOST).path)
+        self.sock = stream
+
+
+def _engine(method, path, *, timeout=25):
+    host = urlsplit(DOCKER_HOST)
+    if host.scheme == "tcp" and host.hostname and host.port:
+        connection = HTTPConnection(host.hostname, host.port, timeout=timeout)
+    elif host.scheme == "unix" and host.path:
+        connection = _UnixHTTPConnection("localhost", timeout=timeout)
+    else:
+        raise ValueError("invalid Docker API endpoint")
+    try:
+        connection.request(method, path)
+        response = connection.getresponse()
+        payload = response.read()
+        if response.status not in (200, 204, 304):
+            raise RuntimeError(f"DOCKER_ENGINE_HTTP_{response.status}")
+        return response.status, payload.decode("utf-8")
+    finally:
+        connection.close()
 
 
 def docker(*args):
-    return subprocess.run(
-        ["/usr/bin/docker", "container", *args], check=True, capture_output=True,
-        text=True, timeout=25, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
-    ).stdout.strip()
+    """Narrow Docker Engine API client; intentionally has no exec/create/remove."""
+    if len(args) == 2 and args[0] == "inspect" and re.fullmatch(r"[0-9a-f]{64}", args[1]):
+        _status, body = _engine("GET", f"/containers/{quote(args[1], safe='')}/json")
+        return json.dumps([json.loads(body)])
+    if len(args) == 4 and args[0] == "stop" and args[1] == "--time":
+        if not args[2].isdigit() or not 0 <= int(args[2]) <= 10:
+            raise ValueError("container stop timeout is outside policy")
+        ident = args[3]
+        if not re.fullmatch(r"[0-9a-f]{64}", ident):
+            raise ValueError("full container ID required")
+        _engine("POST", f"/containers/{quote(ident, safe='')}/stop?t={int(args[2])}")
+        return ""
+    if len(args) == 2 and args[0] == "start":
+        ident = args[1]
+        if not re.fullmatch(r"[0-9a-f]{64}", ident):
+            raise ValueError("full container ID required")
+        _engine("POST", f"/containers/{quote(ident, safe='')}/start")
+        return ""
+    if len(args) == 3 and args[:2] == ("kill", "--signal") and args[2] == "KILL":
+        raise ValueError("kill requires an explicitly bound full container ID")
+    if len(args) == 4 and args[:3] == ("kill", "--signal", "KILL"):
+        ident = args[3]
+        if not re.fullmatch(r"[0-9a-f]{64}", ident):
+            raise ValueError("full container ID required")
+        _engine("POST", f"/containers/{quote(ident, safe='')}/kill?signal=KILL")
+        return ""
+    if len(args) == 2 and args[0] == "wait":
+        ident = args[1]
+        if not re.fullmatch(r"[0-9a-f]{64}", ident):
+            raise ValueError("full container ID required")
+        _status, body = _engine("POST", f"/containers/{quote(ident, safe='')}/wait?condition=not-running")
+        return str(json.loads(body)["StatusCode"])
+    raise ValueError("Docker operation is outside the supervisor allowlist")
 
 
 def inspect(ident):
@@ -24,9 +86,9 @@ def inspect(ident):
     spec = json.loads(docker("inspect", ident))[0]
     labels = spec["Config"]["Labels"] or {}
     if (spec["Id"] != ident or labels.get("com.docker.compose.project") != PROJECT
-            or spec["HostConfig"]["NetworkMode"] != "none"
-            or spec["HostConfig"]["RestartPolicy"]["Name"] != "no"):
-        raise ValueError("container is outside the offline supervisor fixture")
+            or spec["HostConfig"]["NetworkMode"] != NETWORK_MODE
+            or spec["HostConfig"]["RestartPolicy"]["Name"] != RESTART_POLICY):
+        raise ValueError("container is outside the pinned supervisor boundary")
     return spec
 
 

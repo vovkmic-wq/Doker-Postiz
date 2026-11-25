@@ -1,0 +1,10 @@
+ARG EDITORIAL_BASE
+FROM ${EDITORIAL_BASE}
+
+USER root
+COPY --chown=0:0 docker_supervisor.py docker_recovery.py docker_quarantine.py \
+    docker_recovery_daemon.py docker_api_proxy.py /opt/e2/
+RUN chmod 0555 /opt/e2/*.py
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/opt/e2
+ENTRYPOINT ["/opt/venv/bin/python", "/opt/e2/docker_recovery_daemon.py"]
