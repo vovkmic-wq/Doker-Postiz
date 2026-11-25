@@ -8,10 +8,11 @@ from typing import Any
 
 from news_events import MAX_HISTORY, canonical_news_url
 from news_pipeline import plan_news_candidate
+from source_observation import validate_source_observation
 from validate_profiles import validate_profile
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 SCHEMA_META_DDL = """
 CREATE SCHEMA IF NOT EXISTS editorial_news;
 CREATE TABLE IF NOT EXISTS editorial_news.schema_meta (
@@ -57,6 +58,27 @@ CREATE INDEX IF NOT EXISTS news_observations_url
     ON editorial_news.observations(instance_id, canonical_url, received_at DESC);
 CREATE INDEX IF NOT EXISTS news_observations_source_external
     ON editorial_news.observations(instance_id, source_id, external_id, received_at DESC);
+CREATE TABLE IF NOT EXISTS editorial_news.source_cursors (
+    instance_id text NOT NULL,
+    source_id text NOT NULL,
+    cursor_state jsonb NOT NULL,
+    cursor_revision bigint NOT NULL CHECK (cursor_revision >= 1),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (instance_id, source_id)
+);
+CREATE TABLE IF NOT EXISTS editorial_news.source_observations (
+    instance_id text NOT NULL,
+    observation_hash text NOT NULL,
+    source_id text NOT NULL,
+    raw_asset_id text NOT NULL,
+    raw_sha256 text NOT NULL,
+    raw_size_bytes bigint NOT NULL CHECK (raw_size_bytes >= 0),
+    observation jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (instance_id, observation_hash)
+);
+CREATE INDEX IF NOT EXISTS source_observations_recent
+    ON editorial_news.source_observations(instance_id, source_id, created_at DESC);
 CREATE OR REPLACE FUNCTION editorial_news.reject_history_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -220,3 +242,118 @@ def record_candidate(connection, *, profile: dict[str, Any],
         raise
     except (KeyError, TypeError, ValueError):
         raise NewsStoreError("NEWS_CANDIDATE_INVALID") from None
+
+
+def commit_source_page(
+    connection,
+    *,
+    profile: dict[str, Any],
+    observation: dict[str, Any],
+    raw_receipt: dict[str, Any],
+    next_cursor: Any,
+    expected_cursor_revision: int,
+) -> dict[str, Any]:
+    """Atomically append a source observation and CAS the per-source cursor.
+
+    The raw asset must already be durable. This transaction never fetches a
+    source or enables a profile; it only records an externally supplied capture.
+    """
+    try:
+        validate_profile(profile)
+        validate_source_observation(observation)
+        instance_id = profile["instance_id"]
+        source_id = observation["source_id"]
+        configured = any(row["source_id"] == source_id for row in profile["sources"])
+        if (
+            not configured
+            or observation.get("contract") != "SourceObservation/v1"
+            or observation.get("instance_id") != instance_id
+        ):
+            raise ValueError
+        raw_hash = observation["raw_hash"]
+        digest = raw_hash.removeprefix("sha256:")
+        if (
+            len(digest) != 64
+            or any(char not in "0123456789abcdef" for char in digest)
+            or raw_receipt.get("sha256") != digest
+            or not raw_receipt.get("asset_id")
+            or not isinstance(raw_receipt.get("size_bytes"), int)
+            or raw_receipt["size_bytes"] < 0
+        ):
+            raise ValueError
+        if type(expected_cursor_revision) is not int or expected_cursor_revision < 0:
+            raise ValueError
+        cursor_json = json.dumps(
+            next_cursor, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
+        if len(cursor_json.encode("utf-8")) > 8192:
+            raise ValueError
+        observation_json = json.dumps(
+            observation, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
+        observation_hash = hashlib.sha256(observation_json.encode("utf-8")).hexdigest()
+        observation_cursor = observation.get("cursor")
+        if observation_cursor is not None and (
+            not isinstance(observation_cursor, str) or len(observation_cursor) > 2048
+        ):
+            raise ValueError
+    except (KeyError, TypeError, ValueError, AttributeError):
+        raise NewsStoreError("SOURCE_OBSERVATION_INVALID") from None
+
+    try:
+        with connection.transaction():
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                    (f"editorial_news:cursor:{instance_id}:{source_id}",),
+                )
+                cursor.execute(
+                    "SELECT cursor_revision FROM editorial_news.source_cursors "
+                    "WHERE instance_id=%s AND source_id=%s FOR UPDATE",
+                    (instance_id, source_id),
+                )
+                existing = cursor.fetchone()
+                actual_revision = existing[0] if existing else 0
+                if actual_revision != expected_cursor_revision:
+                    raise NewsStoreError("SOURCE_CURSOR_REVISION_CONFLICT")
+                cursor.execute(
+                    "INSERT INTO editorial_news.source_observations "
+                    "(instance_id, observation_hash, source_id, raw_asset_id, raw_sha256, "
+                    "raw_size_bytes, observation) VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb) "
+                    "ON CONFLICT (instance_id, observation_hash) DO NOTHING",
+                    (
+                        instance_id,
+                        observation_hash,
+                        source_id,
+                        raw_receipt["asset_id"],
+                        digest,
+                        raw_receipt["size_bytes"],
+                        observation_json,
+                    ),
+                )
+                new_revision = expected_cursor_revision + 1
+                cursor.execute(
+                    "INSERT INTO editorial_news.source_cursors "
+                    "(instance_id, source_id, cursor_state, cursor_revision) "
+                    "VALUES (%s, %s, %s::jsonb, %s) "
+                    "ON CONFLICT (instance_id, source_id) DO UPDATE "
+                    "SET cursor_state=EXCLUDED.cursor_state, cursor_revision=EXCLUDED.cursor_revision, "
+                    "updated_at=now() WHERE editorial_news.source_cursors.cursor_revision=%s "
+                    "RETURNING cursor_revision",
+                    (instance_id, source_id, cursor_json, new_revision, expected_cursor_revision),
+                )
+                updated = cursor.fetchone()
+                if not updated or updated[0] != new_revision:
+                    raise NewsStoreError("SOURCE_CURSOR_REVISION_CONFLICT")
+        return {
+            "instance_id": instance_id,
+            "source_id": source_id,
+            "cursor": next_cursor,
+            "cursor_revision": new_revision,
+            "observation_hash": observation_hash,
+        }
+    except NewsStoreError:
+        raise
+    except Exception as exc:
+        # Preserve database errors for conservative reconciliation; never retry here.
+        raise NewsStoreError("SOURCE_PAGE_COMMIT_UNKNOWN") from exc

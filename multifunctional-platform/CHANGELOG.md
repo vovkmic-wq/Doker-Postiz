@@ -1,5 +1,21 @@
 # История подпроекта
 
+## 1.0.50 — 2026-11-26, Europe/Moscow
+
+- E4 NEWS: PostgreSQL schema version 3 добавляет cursor revisions и append-only
+  source observation receipts. `commit_source_page()` атомарно пишет envelope +
+  raw asset reference и двигает source cursor под per-source advisory lock и
+  revision CAS; источник должен быть в профиле, но остаётся paused/disabled.
+- Добавлен rollback-only PG acceptance для raw-first write, cursor advance и
+  stale revision. Живое выполнение требует изолированного DSN, текущая среда его
+  не предоставляет; DB schema compatibility с версиями ниже 3 требует явной
+  миграции и initializer откажет без неё.
+- `SourceObservation/v1` нормализует профильные rights hashes в контрактный
+  формат `sha256:` и проверяется перед raw write и транзакцией.
+- Checks: profile/NEWS + platform-v1 suite — 87 passed, 4 skipped (три DB DSN
+  отсутствуют, один control-DB fixture); Ruff, py_compile и `git diff --check`
+  прошли. Транзакционный SQL acceptance не выполнен.
+
 ## 1.0.49 — 2026-11-26, Europe/Moscow
 
 - E4 NEWS/A06: добавлены проверки точного SafeHTTP 0.15.28, блокирующие redirect

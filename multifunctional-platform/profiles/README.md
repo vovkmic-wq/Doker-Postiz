@@ -78,14 +78,23 @@ observation without an event foreign key. The opt-in integration test requires
 rolls its transaction back. It was skipped locally because no DSN is configured;
 the store is not wired into the 0.15.28 service or Docker image.
 
-`source_observation.py` builds the platform `SourceObservation/v1` envelope and
-provides a raw-first commit boundary: it verifies the byte hash and durable raw
-store receipt before invoking the caller's atomic observation-plus-cursor CAS
-transaction. A failed raw write or invalid commit receipt cannot be reported as
-an advanced cursor. This is currently an interface/helper only: there is no
-concrete raw object store, cursor table, database transaction adapter, or call
-from the pinned collector yet. Acceptance uses synthetic bytes and a memory
-store; it does not enable source fetching.
+Schema version 3 adds per-instance/per-source cursor revisions and a source-page
+receipt table. `commit_source_page()` records an observation and advances its
+cursor with one PostgreSQL transaction, advisory lock and revision CAS. It
+requires the exact source to exist in the paused profile and a raw asset receipt
+whose SHA/size was checked by `capture_and_commit()` first. Its optional
+PostgreSQL acceptance test proves the paired write and stale-revision rejection;
+it is skipped until an isolated `EDITORIAL_NEWS_TEST_DSN` is configured. This
+still does not call the collector from a persistent worker or implement
+durable poll/backoff scheduling.
+
+`source_observation.py` builds and validates the platform `SourceObservation/v1`
+envelope, normalizing source-rights hashes to the platform contract format. Its
+raw-first boundary checks bytes and durable raw-store receipt before calling the
+atomic observation-plus-cursor CAS transaction in `news_store.py`. The raw
+object store itself and persistent collector worker are not implemented;
+acceptance uses synthetic bytes and a memory store and does not enable source
+fetching.
 
 `instance_plan.py` emits a dry-run namespace map for Compose project names,
 private network names, and PostgreSQL/Postiz/assets/raw/receipts/browser/weights

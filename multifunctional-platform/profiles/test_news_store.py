@@ -1,5 +1,6 @@
 """Append-only NEWS persistence tests; PostgreSQL cases use a rollback fixture."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -8,7 +9,9 @@ import time
 
 import pytest
 
-from news_store import DDL, SCHEMA_META_DDL, SCHEMA_VERSION, NewsStoreError, ddl_sha256, initialize, record_candidate
+from news_store import (DDL, SCHEMA_META_DDL, SCHEMA_VERSION, NewsStoreError,
+                        commit_source_page, ddl_sha256, initialize, record_candidate)
+from source_observation import build_source_observation, capture_and_commit
 
 
 ROOT = Path(__file__).parent
@@ -165,3 +168,46 @@ def test_postgres_append_only_dedup_and_instance_isolation(pg_connection):
             with pg_connection.transaction():
                 with pg_connection.cursor() as cursor:
                     cursor.execute(statement, params)
+
+
+def test_postgres_source_observation_and_cursor_advance_are_atomic(pg_connection):
+    config = profile("news-source-cursor")
+    payload = b"synthetic source response"
+    digest = hashlib.sha256(payload).hexdigest()
+    envelope = build_source_observation(
+        instance_id=config["instance_id"], source_id="source-a", cursor=None,
+        url=config["sources"][0]["url"], fetched_at="2026-11-26T12:00:00Z",
+        raw_sha256=digest, parser_version="rss-v1", rights=config["sources"][0]["rights"],
+        completeness="complete",
+    )
+
+    class FixtureRawStore:
+        def put(self, content, *, expected_sha256):
+            assert content == payload
+            return {"asset_id": "fixture-raw-1", "sha256": expected_sha256,
+                    "size_bytes": len(content)}
+
+    result = capture_and_commit(
+        content=payload, raw_store=FixtureRawStore(), observation=envelope,
+        next_cursor={"etag": '"next"'}, expected_cursor_revision=0,
+        commit_page=lambda observation, receipt, cursor, revision: commit_source_page(
+            pg_connection, profile=config, observation=observation, raw_receipt=receipt,
+            next_cursor=cursor, expected_cursor_revision=revision,
+        ),
+    )
+    assert result["cursor_revision"] == 1
+    with pg_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT cursor_state, cursor_revision FROM editorial_news.source_cursors "
+            "WHERE instance_id=%s AND source_id=%s", (config["instance_id"], "source-a"))
+        assert cursor.fetchone() == ({"etag": '"next"'}, 1)
+        cursor.execute(
+            "SELECT raw_sha256, raw_size_bytes FROM editorial_news.source_observations "
+            "WHERE instance_id=%s AND observation_hash=%s",
+            (config["instance_id"], result["observation_hash"]))
+        assert cursor.fetchone() == (digest, len(payload))
+    with pytest.raises(NewsStoreError, match="SOURCE_CURSOR_REVISION_CONFLICT"):
+        commit_source_page(pg_connection, profile=config, observation=envelope,
+                           raw_receipt={"asset_id": "fixture-raw-1", "sha256": digest,
+                                        "size_bytes": len(payload)},
+                           next_cursor={"etag": '"other"'}, expected_cursor_revision=0)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from datetime import datetime
 from typing import Any, Callable, Protocol
 from urllib.parse import urlsplit
@@ -55,6 +56,33 @@ def _validate_url(url: str) -> None:
         raise ValueError("OBSERVATION_URL_INVALID")
 
 
+def _contract_rights(rights: dict[str, Any]) -> dict[str, Any]:
+    if (
+        not isinstance(rights, dict)
+        or rights.get("status") not in {"verified", "restricted", "unknown", "rejected"}
+        or not isinstance(rights.get("basis"), str)
+        or not rights["basis"].strip()
+        or len(rights["basis"]) > 512
+    ):
+        raise ValueError("OBSERVATION_RIGHTS_INVALID")
+    evidence = rights.get("evidence_hashes")
+    if not isinstance(evidence, list):
+        raise ValueError("OBSERVATION_RIGHTS_INVALID")
+    hashes = []
+    for item in evidence:
+        digest = item.removeprefix("sha256:") if isinstance(item, str) else ""
+        if not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise ValueError("OBSERVATION_RIGHTS_INVALID")
+        hashes.append(f"sha256:{digest}")
+    if len(set(hashes)) != len(hashes):
+        raise ValueError("OBSERVATION_RIGHTS_INVALID")
+    result = {"status": rights["status"], "basis": rights["basis"], "evidence_hashes": hashes}
+    if rights.get("license_url"):
+        _validate_url(rights["license_url"])
+        result["license_url"] = rights["license_url"]
+    return result
+
+
 def build_source_observation(
     *,
     instance_id: str,
@@ -70,22 +98,23 @@ def build_source_observation(
     updated_at: str | None = None,
 ) -> dict[str, Any]:
     """Construct the platform-v1 envelope and validate its local invariants."""
-    if not instance_id or not source_id or len(instance_id) > 128 or len(source_id) > 128:
+    if (
+        not isinstance(instance_id, str)
+        or not isinstance(source_id, str)
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", instance_id)
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", source_id)
+    ):
         raise ValueError("OBSERVATION_ID_INVALID")
     if cursor is not None and (not isinstance(cursor, str) or len(cursor) > 2048):
         raise ValueError("OBSERVATION_CURSOR_INVALID")
     _validate_url(url)
     if len(raw_sha256) != 64 or any(char not in "0123456789abcdef" for char in raw_sha256):
         raise ValueError("OBSERVATION_RAW_HASH_INVALID")
-    if not parser_version or len(parser_version) > 64:
+    if not isinstance(parser_version, str) or not re.fullmatch(
+        r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}", parser_version
+    ):
         raise ValueError("OBSERVATION_PARSER_VERSION_INVALID")
-    if not isinstance(rights, dict) or rights.get("status") not in {
-        "verified",
-        "restricted",
-        "unknown",
-        "rejected",
-    }:
-        raise ValueError("OBSERVATION_RIGHTS_INVALID")
+    contract_rights = _contract_rights(rights)
     if completeness not in {"complete", "partial", "truncated", "unknown"}:
         raise ValueError("OBSERVATION_COMPLETENESS_INVALID")
     result = {
@@ -97,7 +126,7 @@ def build_source_observation(
         "fetched_at": _utc_timestamp(fetched_at),
         "raw_hash": f"sha256:{raw_sha256}",
         "parser_version": parser_version,
-        "rights": rights,
+        "rights": contract_rights,
         "completeness": completeness,
     }
     if published_at is not None:
@@ -107,25 +136,49 @@ def build_source_observation(
     return result
 
 
+def validate_source_observation(value: dict[str, Any]) -> None:
+    """Reject envelopes that cannot be reproduced exactly by the v1 builder."""
+    try:
+        expected = build_source_observation(
+            instance_id=value["instance_id"],
+            source_id=value["source_id"],
+            cursor=value["cursor"],
+            url=value["url"],
+            fetched_at=value["fetched_at"],
+            raw_sha256=value["raw_hash"].removeprefix("sha256:"),
+            parser_version=value["parser_version"],
+            rights=value["rights"],
+            completeness=value["completeness"],
+            published_at=value.get("published_at"),
+            updated_at=value.get("updated_at"),
+        )
+    except (KeyError, TypeError, ValueError, AttributeError):
+        raise ValueError("SOURCE_OBSERVATION_INVALID") from None
+    if expected != value:
+        raise ValueError("SOURCE_OBSERVATION_INVALID")
+
+
 def capture_and_commit(
     *,
     content: bytes,
     raw_store: RawAssetStore,
     observation: dict[str, Any],
-    next_cursor: str | None,
+    next_cursor: Any,
     expected_cursor_revision: int,
-    commit_page: Callable[[dict[str, Any], str | None, int], dict[str, Any]],
+    commit_page: Callable[[dict[str, Any], dict[str, Any], str | None, int], dict[str, Any]],
 ) -> dict[str, Any]:
     """Persist raw bytes first; then atomically commit observation and cursor.
 
     ``commit_page`` must store the observation and perform cursor compare-and-swap
-    in one database transaction. It must return the committed cursor revision and
-    cursor. A failure before that call cannot advance the cursor.
+    in one database transaction. It receives the verified raw-store receipt and
+    must return the committed cursor revision, cursor, and canonical observation
+    hash. A failure before that call cannot advance the cursor.
     """
     if not isinstance(content, bytes):
         raise ValueError("RAW_CONTENT_MUST_BE_BYTES")
-    if not isinstance(expected_cursor_revision, int) or expected_cursor_revision < 0:
+    if type(expected_cursor_revision) is not int or expected_cursor_revision < 0:
         raise ValueError("CURSOR_REVISION_INVALID")
+    validate_source_observation(observation)
     digest = hashlib.sha256(content).hexdigest()
     if observation.get("raw_hash") != f"sha256:{digest}":
         raise ValueError("RAW_HASH_MISMATCH")
@@ -137,7 +190,7 @@ def capture_and_commit(
         or not receipt.get("asset_id")
     ):
         raise ValueError("RAW_STORE_RECEIPT_INVALID")
-    result = commit_page(observation, next_cursor, expected_cursor_revision)
+    result = commit_page(observation, receipt, next_cursor, expected_cursor_revision)
     if (
         not isinstance(result, dict)
         or result.get("cursor_revision") != expected_cursor_revision + 1

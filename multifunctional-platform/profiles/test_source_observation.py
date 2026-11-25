@@ -50,8 +50,9 @@ def test_observation_matches_platform_v1_schema_and_capture_commits_after_raw():
     raw = MemoryRawStore()
     calls = []
 
-    def commit(value, cursor, revision):
+    def commit(value, receipt, cursor, revision):
         assert raw.data  # raw bytes are durable before any cursor transaction
+        assert receipt["sha256"] == HASH
         calls.append((value, cursor, revision))
         body = json.dumps(value, ensure_ascii=False, sort_keys=True,
                           separators=(",", ":")).encode("utf-8")
@@ -64,6 +65,19 @@ def test_observation_matches_platform_v1_schema_and_capture_commits_after_raw():
     assert result["cursor_revision"] == 5
     assert result["cursor"] == "cursor-next"
     assert calls[0][2] == 4
+
+
+def test_profile_rights_are_normalized_to_platform_contract_hashes():
+    result = build_source_observation(
+        instance_id="news-demo", source_id="source-1", cursor=None,
+        url="https://example.test/news", fetched_at="2026-11-26T12:00:00Z",
+        raw_sha256=HASH, parser_version="rss-v1",
+        rights={"status": "verified", "basis": "synthetic grant",
+                "evidence_hashes": ["b" * 64], "allowed_uses": ["summary"]},
+        completeness="complete",
+    )
+    assert result["rights"] == {"status": "verified", "basis": "synthetic grant",
+                                "evidence_hashes": ["sha256:" + "b" * 64]}
 
 
 def test_raw_hash_or_store_receipt_failure_never_calls_cursor_commit():
