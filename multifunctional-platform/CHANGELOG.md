@@ -1,5 +1,18 @@
 # История подпроекта
 
+## 1.0.23 — 2026-11-25, Europe/Moscow
+
+- Завершена отдельная E0 проверка сборки 0.15.28 из точного source snapshot
+  SHA `7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab`.
+  `pyproject.toml` и `__init__.py` внутри снимка согласованы по версии; build
+  выполнен с зафиксированными в файле среды build 1.6.1/setuptools 84.2.1/
+  wheel 0.48.0 без обновления зависимостей.
+- Сравнены все 212 файлов исходного и rebuilt wheel: content SHA каждого
+  совпадает, внутренние RECORD прошли проверку (0 hash/size errors). Общие
+  archive SHA различаются, поэтому byte-identical ZIP не заявляется.
+- Snapshot распакован и собран только под ignored `data/platform-e0/`.
+  Рабочие checkout, VM112/VM113 и службы не менялись; внешних отправок нет.
+
 ## 1.0.22 — 2026-11-25, Europe/Moscow
 
 - На VM113 в тестовом runner image E2 повторены 41 тест адаптеров/recovery
