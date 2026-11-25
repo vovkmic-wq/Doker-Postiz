@@ -1,5 +1,18 @@
 # История подпроекта
 
+## 1.0.17 — 2026-11-25, Europe/Moscow
+
+- Проверен более новый официальный llama.cpp b12711 Ubuntu x64 CPU runtime.
+  `gh attestation verify` на GitHub CLI 2.97.0 подтвердил SLSA provenance,
+  доверенный issuer и subject digest; digest архива совпал с release metadata:
+  `ba1b86ce6e6ac6e8c850fcc35cad1683b3d6e21d4f1de472d289df42119652d8`.
+- Найдено неустранённое расхождение: tag `b12711` указывает на
+  `f20c5907c00c1a7edc32209aa97df992152b10b8`, provenance — на
+  `abca6920035ed77c1d80eaf23d066e9d3a7c5b23` из `refs/heads/master`.
+  Файл и provenance сохранены в ignored `data/platform-e2/`, но runtime не
+  запускается и не допускается как сборка из tag. Hy-MT/Qwen/Ministral inference
+  не выполнялся; VM113/рабочие службы не менялись, отправок нет, VM112 выключена.
+
 ## 1.0.16 — 2026-11-25, Europe/Moscow
 
 - Добавлен офлайн-собираемый pytest image с lock-файлом и SHA-256 для каждого

@@ -229,6 +229,16 @@ GitHub attestation ссылается на workflow `release-publish.yml` и и�
 Проверка контейнерной glibc-совместимости и запуск Hy-MT ожидают разрешённый
 артефакт с успешно проверяемой provenance и закреплёнными хешами.
 
+25 ноября проверен более новый CPU x64 архив llama.cpp b12711.
+GitHub CLI 2.97.0 подтвердил SLSA attestation, её issuer и subject digest;
+SHA-256 архива — `ba1b86ce6e6ac6e8c850fcc35cad1683b3d6e21d4f1de472d289df42119652d8`.
+Однако release tag `b12711` указывает на commit
+`f20c5907c00c1a7edc32209aa97df992152b10b8`, а provenance — на source commit
+`abca6920035ed77c1d80eaf23d066e9d3a7c5b23` из `refs/heads/master`.
+Поэтому совпадение подписи и файла не доказывает сборку именно из опубликованного
+tag. Архив и manifest оставлены в ignored `data/platform-e2/`; он не распакован
+на VM113 и не запускается до разрешения этого расхождения.
+
 ### Внутренняя сеть моделей и реальный MADLAD
 
 Исходник MADLAD 0.15.28 сохранён без изменений, SHA-256

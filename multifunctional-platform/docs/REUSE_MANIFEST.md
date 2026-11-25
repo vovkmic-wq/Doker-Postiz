@@ -58,6 +58,8 @@ RECORD, бинарный Git diff и проверенный ZIP-снимок 873
 
 Остаток E2: реальные Qwen/Ministral/Hy-MT и общий роутер не приняты; проверка
 recovery после перезагрузки VM113 отложена, потому что на VM активны host-службы.
+CPU runtime b12711 имеет проверяемую SLSA attestation и совпадающий subject hash,
+но provenance source commit не совпадает с release tag; запуск заблокирован.
 Эти фикстуры не доказывают полный model stack или интеграцию с редакцией.
 
 ## Данные и стенд
