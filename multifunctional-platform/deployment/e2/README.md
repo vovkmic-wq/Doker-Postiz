@@ -285,3 +285,11 @@ asset digest и проверяемую подпись. Verifier теперь т�
 скорость упала до десятков KB/s и оценка превысила сутки; неполный файл
 не используется. Фактический Hy-MT/Qwen/Ministral inference остаётся
 незавершённым. VM112 оставлена выключенной, VM113 не перезапускалась.
+
+Read-only проверка 25 ноября уточнила причину, по которой reboot test отложен:
+на VM113 активны host-службы `max-postiz-madlad-tunnel`, `max-postiz-opencode`,
+`max-postiz-translation`, `max-postiz-spelling`, `max-postiz-display`,
+`max-postiz-novnc` и `max-postiz-vnc`, а также соответствующие процессы.
+Сейчас Docker daemon активен, контейнеров нет. Реальный reboot заденет эти
+работающие сервисы, поэтому его не выполняли. Временный ISO переноса runtime
+отсоединён от VM113 и удалён с Proxmox; SATA CD-ROM теперь `none,media=cdrom`.
