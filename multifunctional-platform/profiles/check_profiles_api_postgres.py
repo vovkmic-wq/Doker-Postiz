@@ -74,6 +74,10 @@ def main() -> None:
               "target_id": "synthetic-channel", "instance_id": "news-template"}
     assert client.post("/internal/editorial/profile-target-bindings", headers=headers,
                        json=target).json()["result"] == "bound"
+    target_list = client.get("/internal/editorial/profile-target-bindings", headers=headers)
+    assert target_list.status_code == 200
+    assert [(row["platform"], row["target_id"], row["instance_id"])
+            for row in target_list.json()] == [("max", "synthetic-channel", "news-template")]
     target["command_id"] = str(uuid.uuid4())
     target["instance_id"] = "finance-template"
     conflict = client.post("/internal/editorial/profile-target-bindings", headers=headers, json=target)

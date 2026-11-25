@@ -47,18 +47,18 @@ check is `check_registry_postgres.py`; the pytest integration case runs only
 when `EDITORIAL_CONTROL_TEST_DSN` is set. HTTP access is provided separately by
 the API adapter below.
 
-`profiles_api.py` adds authenticated profile list/read/update and target-bind
-routes to a FastAPI app. `profiles_api_entry.py` reuses the owner dependency
+`profiles_api.py` adds authenticated profile list/read/update and target
+bind/list routes to a FastAPI app. `profiles_api_entry.py` reuses the owner dependency
 already mounted by the exact 0.15.28 `server_api.editorial_app`; it builds the
 core through the non-activating, no-migration `server_cli.build` path and starts
 an API-only app. It does not start editorial or publisher workers. The separate
 control DB URL is supplied at runtime and never stored in this tree. The
 included [Dockerfile](Dockerfile) builds the adapter over the pinned 0.15.28
-image. Routes list, read and update paused profile revisions and claim a MAX or
-Telegram target for one instance. Updates use command ID idempotency and
+image. Routes list, read and update paused profile revisions, list target
+ownership and claim a MAX or Telegram target for one instance. Updates use command ID idempotency and
 expected-revision CAS. Every route requires `X-Editorial-Contract-Version` and
 `X-Editorial-Contract-Digest` matching the platform-v1 manifest; unsupported
-contracts fail before database access. This image is not yet wired into Postiz UI, shipped as a
+contracts fail before database access. This image is not yet wired into Postiz UI or shipped as a
 Compose stack, or used for profile/source/credential provisioning. A separate
 PostgreSQL schema must be initialized before serving requests. The image also
 contains the explicit one-shot `python -m profiles_registry_init` command;

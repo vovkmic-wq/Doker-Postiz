@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.36 — 2026-11-26, Europe/Moscow
+
+- E3: добавлен authenticated read-only endpoint со списком владельцев физических
+  MAX/Telegram targets. Он использует прежний глобальный unique key и не имеет
+  release/transfer mutation. API/PostgreSQL acceptance проверяет synthetic
+  binding readback, а permission test — запрет чтения без owner auth.
+- Проверки в Python 3.12: профильные/API/контрактные тесты — 32 passed, 2
+  PostgreSQL skipped без DSN; Ruff/py_compile/diff-check прошли. На VM113 новый
+  endpoint не запускался, Docker/DB acceptance остаются открытыми.
+
 ## 1.0.35 — 2026-11-26, Europe/Moscow
 
 - E3: `validate_profile` теперь сначала валидирует полный объект через

@@ -116,6 +116,8 @@ def test_unauthenticated_mutations_are_rejected_before_database_access():
     assert client.put(profile_path, headers=CONTRACT_HEADERS, json=command).status_code == 403
     assert client.post("/internal/editorial/profile-target-bindings", headers=CONTRACT_HEADERS,
                        json=binding).status_code == 403
+    assert client.get("/internal/editorial/profile-target-bindings",
+                      headers=CONTRACT_HEADERS).status_code == 403
 
 
 def test_incompatible_contract_is_rejected_before_database_access():
@@ -179,6 +181,10 @@ def test_existing_postiz_auth_cas_history_and_target_ownership(api_client):
               "target_id": "synthetic-channel", "instance_id": "news-template"}
     assert client.post("/internal/editorial/profile-target-bindings", headers=headers,
                        json=target).json()["result"] == "bound"
+    bindings = client.get("/internal/editorial/profile-target-bindings", headers=headers)
+    assert bindings.status_code == 200 and len(bindings.json()) == 1
+    assert {key: bindings.json()[0][key] for key in ("platform", "target_id", "instance_id")} == {
+        "platform": "max", "target_id": "synthetic-channel", "instance_id": "news-template"}
     target["command_id"] = str(uuid.uuid4())
     target["instance_id"] = "finance-template"
     conflict = client.post("/internal/editorial/profile-target-bindings", headers=headers, json=target)

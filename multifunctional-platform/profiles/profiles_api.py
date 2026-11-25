@@ -78,6 +78,19 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
             raise HTTPException(status_code=404, detail={"code": "INSTANCE_UNKNOWN"})
         return value
 
+    @app.get("/internal/editorial/profile-target-bindings",
+             dependencies=[Depends(owner_dependency), Depends(require_platform_contract)])
+    def list_target_bindings():
+        def query(connection):
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT platform, target_id, instance_id, bound_at "
+                               "FROM editorial_control.target_bindings "
+                               "ORDER BY platform, target_id")
+                rows = cursor.fetchall()
+            return [{"platform": row[0], "target_id": row[1], "instance_id": row[2],
+                     "bound_at": row[3]} for row in rows]
+        return run(query)
+
     @app.put("/internal/editorial/profile-instances/{instance_id}")
     def save_instance(instance_id: str, command: ProfileCommand,
                       actor=Depends(owner_dependency),  # noqa: B008
