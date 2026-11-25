@@ -199,8 +199,14 @@ paused/manual и не запускают публикации.
 evidence hashes. URLs должны быть HTTPS без credentials/fragment, local/internal
 hostnames и non-public literal IP. Это позволяет подготовить конфигурацию, не
 включая fetch. Каталог starter templates отдельно остаётся пустым. Эти проверки
-не заменяют DNS/redirect guards штатного SafeHTTP при будущей активации; сбор,
-источниковый cursor/backoff и runtime integration пока не подключены:
+не заменяют DNS/redirect guards штатного SafeHTTP.
+
+Для E4 добавлены pure SourceObservation builder/validation, PostgreSQL schema v3
+с cursor revision CAS и source-specific rate-limit/exponential-backoff planner.
+Точный collector snapshot 0.15.28 проходил только синтетический HTTP transport.
+DB integration test пропущен без отдельного DSN; raw object store, persistent
+poll state, collector worker и wiring collector → raw → DB cursor/backoff
+остаются незакрытыми:
 
 Для NEWS подготовлен append-only PostgreSQL store-код с отдельной schema,
 DDL digest, per-instance advisory lock и durable event/observation records.

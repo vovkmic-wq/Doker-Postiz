@@ -123,6 +123,16 @@ def test_json_api_missing_optional_fields_get_absent_paths():
     assert "published_at" not in source["collector"]["api"]["fields"]
 
 
+def test_source_polling_policy_rejects_backoff_max_below_base():
+    profile = _configured_news()
+    profile["sources"][0]["collector"]["polling"] = {
+        "min_interval_seconds": 300, "backoff_base_seconds": 120,
+        "backoff_max_seconds": 60,
+    }
+    with pytest.raises(ValueError, match="source polling policy is outside bounds"):
+        validate_profile(profile)
+
+
 def test_html_source_compiles_pinned_extraction_profile():
     profile = _configured_news()
     source = profile["sources"][0]

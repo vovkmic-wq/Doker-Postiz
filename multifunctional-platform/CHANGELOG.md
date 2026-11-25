@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.52 — 2026-11-26, Europe/Moscow
+
+- E4/F02: добавлен source polling policy с настраиваемым per-source minimum
+  interval, exponential backoff, cap, Retry-After seconds/HTTP-date parsing,
+  visible due lag и reset после success/not-modified. Profile validation
+  проверяет интервалы и соотношение base/max; planner не запускает запросы.
+- Checks: profile/NEWS + platform-v1 suite — 96 passed, 4 DB tests skipped без
+  DSN; Ruff, py_compile и `git diff --check` прошли. Durable poll-state и worker
+  wiring остаются открытыми.
+
 ## 1.0.51 — 2026-11-26, Europe/Moscow
 
 - E4/A07: добавлен сквозной offline planner сценарий трёх источников: один

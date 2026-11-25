@@ -75,6 +75,13 @@ def validate_profile(profile: dict) -> None:
             _fail("JSON API sources require an explicit field and pagination mapping")
         if source["kind"] != "api" and collector.get("api") is not None:
             _fail("API collector options are valid only for api sources")
+        polling = collector.get("polling", {})
+        interval = polling.get("min_interval_seconds", profile["freshness"]["poll_interval_seconds"])
+        backoff_base = polling.get("backoff_base_seconds", 30)
+        backoff_max = polling.get("backoff_max_seconds", 3600)
+        if (not 60 <= interval <= 86400 or not 1 <= backoff_base <= 3600
+                or not backoff_base <= backoff_max <= 86400):
+            _fail("source polling policy is outside bounds")
         parsed = urlsplit(source["url"])
         if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
                 or parsed.fragment):

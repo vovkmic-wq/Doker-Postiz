@@ -86,7 +86,11 @@ whose SHA/size was checked by `capture_and_commit()` first. Its optional
 PostgreSQL acceptance test proves the paired write and stale-revision rejection;
 it is skipped until an isolated `EDITORIAL_NEWS_TEST_DSN` is configured. This
 still does not call the collector from a persistent worker or implement
-durable poll/backoff scheduling.
+durable poll/backoff scheduling. The pure `source_polling.py` planner applies
+per-source minimum intervals, capped exponential backoff, numeric/HTTP-date
+Retry-After and visible due lag; profile configuration can override interval,
+base and maximum within bounds. Poll outcomes are not durably stored or wired to
+a worker, so this remains planning logic rather than an active rate limiter.
 
 `source_observation.py` builds and validates the platform `SourceObservation/v1`
 envelope, normalizing source-rights hashes to the platform contract format. Its
@@ -94,7 +98,8 @@ raw-first boundary checks bytes and durable raw-store receipt before calling the
 atomic observation-plus-cursor CAS transaction in `news_store.py`. The raw
 object store itself and persistent collector worker are not implemented;
 acceptance uses synthetic bytes and a memory store and does not enable source
-fetching.
+fetching. Cursor persistence is present in NEWS storage but not wired to the
+collector adapter or profile registry.
 
 `instance_plan.py` emits a dry-run namespace map for Compose project names,
 private network names, and PostgreSQL/Postiz/assets/raw/receipts/browser/weights

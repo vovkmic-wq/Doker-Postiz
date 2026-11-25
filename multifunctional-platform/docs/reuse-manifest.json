@@ -93,7 +93,7 @@
         "tests/test_article_sources.py"
       ],
       "license": "project license not verified",
-      "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance loads that exact version and exercises pinned RSS/HTML/paginated JSON parsers with raw capture; SourceObservation/v1 helper and schema-v3 PostgreSQL transaction implement raw receipt + append-only observation + cursor CAS; DB acceptance is skipped without isolated DSN, while persistent worker, backoff, real fetch, and runtime activation remain pending"
+      "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance loads that exact version and exercises pinned RSS/HTML/paginated JSON parsers with raw capture; SourceObservation/v1 helper and schema-v3 PostgreSQL transaction implement raw receipt + append-only observation + cursor CAS; pure bounded per-source backoff planner added; DB acceptance is skipped without isolated DSN, while persistent raw store/worker/poll-state wiring, real fetch, and runtime activation remain pending"
     },
     {
       "role": "models",
