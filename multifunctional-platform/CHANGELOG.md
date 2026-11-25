@@ -1,5 +1,16 @@
 # История подпроекта
 
+## 1.0.39 — 2026-11-26, Europe/Moscow
+
+- E2: проверена официальная provenance-attestation следующего upstream CPU x64
+  кандидата llama.cpp b12723. Release tag указывает на source commit прежней
+  b12711 attestation, однако attestation самого b12723 указывает на другой
+  commit `master`; зафиксированы subject digest и причина отказа от допуска.
+- Проверки: сопоставлены официальный release tag, attestation workflow/source
+  и subject для Ubuntu x64 CPU. Архив не скачивался и не запускался; VM113,
+  рабочие серверы и VM112 не менялись. Runtime lock остаётся закрытым, inference
+  Qwen/Ministral/Hy-MT не выполнен.
+
 ## 1.0.38 — 2026-11-26, Europe/Moscow
 
 - E3: registry initializer теперь считает контрольный SHA-256 по обоим DDL:

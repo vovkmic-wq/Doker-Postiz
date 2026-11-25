@@ -252,6 +252,21 @@ SHA-256 архива — `ba1b86ce6e6ac6e8c850fcc35cad1683b3d6e21d4f1de472d289df
 tag. Архив и manifest оставлены в ignored `data/platform-e2/`; он не распакован
 на VM113 и не запускается до разрешения этого расхождения.
 
+26 ноября проверен следующий CPU x64 релиз b12723. Подписанный release tag
+указывает на `abca6920035ed77c1d80eaf23d066e9d3a7c5b23` — тот же commit,
+который упомянут в attestation b12711. Но собственная SLSA attestation b12723
+указывает на `2e2f5a03730e4549377762b740c012fbcc1473bb` из `refs/heads/master`,
+а не на commit тега. Для `llama-b12723-bin-ubuntu-x64.tar.gz` attestation
+содержит subject SHA-256
+`51b4360c54a0f6d10e0b3deab6ad893982a9bbf8da05d307b518488552259cf4`.
+Следовательно, архив имеет опубликованную digest-attestation, но текущая
+проверка происхождения не связывает эту сборку с подписанным tag. b12723 не
+заменяет закрытый runtime lock и не разрешён для исполнения. Сверены только
+официальные страницы [релиза](https://github.com/ggml-org/llama.cpp/releases/tag/b12723)
+и [attestation](https://github.com/ggml-org/llama.cpp/attestations/72185389);
+скачивание и запуск не выполнялись. Требуются provenance, сходящаяся с точным
+tag/source, и отдельная проверка совместимости на изолированной VM113.
+
 ### Внутренняя сеть моделей и реальный MADLAD
 
 Исходник MADLAD 0.15.28 сохранён без изменений, SHA-256
