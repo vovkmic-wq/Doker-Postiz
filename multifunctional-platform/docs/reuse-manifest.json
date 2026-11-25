@@ -5,6 +5,22 @@
   "schema_version": 1,
   "components": [
     {
+      "role": "profile-control",
+      "action": "adapt",
+      "target": "profile-registry",
+      "reason": "Wrap the strict 0.15.28 revision CAS and audit primitives without widening the scientific settings schema",
+      "source": {
+        "src/max_postiz_agent/server_state.py": "3ca2b2b94fd94f1debdc496b804457a963ad62339c9078a8d8a88e493320c364",
+        "src/max_postiz_agent/server_api.py": "a180102dd95595c1257054b0aca8291e7ae22565d070dc104de195bb54ea49ed",
+        "src/max_postiz_agent/db.py": "aa8eca30ba9cf7e32f695a311831157c50402edb56974ff025698afecb9266f8"
+      },
+      "tests": [
+        "tests/test_server_state.py"
+      ],
+      "license": "project license not verified",
+      "result": "exact 0.15.28 source hashes verified; profile registry adapter and integration tests pending"
+    },
+    {
       "role": "state",
       "action": "reuse",
       "target": "editorial-db",

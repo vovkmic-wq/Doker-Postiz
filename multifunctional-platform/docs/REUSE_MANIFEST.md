@@ -44,6 +44,26 @@ Archive содержит 873 безопасных по пути записи; и
 образов, весов и моделей. Права на источники контента проверяются отдельно
 при включении каждого профиля.
 
+## E3. Управление конфигурацией: граница переиспользования 0.15.28
+
+25 ноября 2026, Europe/Moscow. Хеши ниже рассчитаны по сохранённому source
+snapshot 0.15.28, а не по старому checkout. Это read-only аудит кандидатов для
+E3; приложение и VM113 не изменялись.
+
+| Исходник 0.15.28 | SHA-256 | Переиспользуемое поведение | Действие E3 |
+| --- | --- | --- | --- |
+| `src/max_postiz_agent/server_state.py` | `3ca2b2b94fd94f1debdc496b804457a963ad62339c9078a8d8a88e493320c364` | CAS по ожидаемому revision, запрет менять настройки без паузы, actor audit и hash сохранённых настроек | Обернуть контрактом профиля; не менять существующий научный цикл |
+| `src/max_postiz_agent/server_api.py` | `a180102dd95595c1257054b0aca8291e7ae22565d070dc104de195bb54ea49ed` | Owner-protected GET/PUT settings и versioned control request | Переиспользовать auth/request pattern; новые endpoints требуют собственного scope и revision |
+| `src/max_postiz_agent/db.py` | `aa8eca30ba9cf7e32f695a311831157c50402edb56974ff025698afecb9266f8` | SQLAlchemy DB/session и аудит | Переиспользовать DB primitives через отдельные таблицы/миграцию |
+
+Ограничение: `validate_settings()` в `server_state.py` строго принимает текущую
+научную схему (`source`, interval, reserve, NASA/Reddit). Нельзя добавлять туда
+поля news/recipes/finance/media или ослаблять этот validator. Универсальные
+profile revisions, command IDs, receipts и RBAC scope должны храниться и
+валидироваться отдельным versioned profile-registry adapter; точка интеграции
+и миграция ещё не реализованы. Запись внесена в машиночитаемый
+[`reuse-manifest.json`](reuse-manifest.json).
+
 ## E2. Модельный внутренний сетевой контракт
 
 25 ноября 2026, VM113. MADLAD остаётся штатным шлюзом 0.15.28; Docker получает
