@@ -68,6 +68,14 @@ def test_same_canonical_url_is_never_counted_as_independent_confirmation():
     assert result["reason_codes"] == ["SAME_CANONICAL_URL_ALREADY_SEEN"]
 
 
+def test_timestamp_change_preserves_a_distinct_observation_even_when_content_is_same():
+    profile = profile_with_sources()
+    initial = plan_news_observation(profile, [], candidate())
+    later = plan_news_observation(profile, [stored(initial)], candidate(updated_at=1_200))
+    assert later["decision"] == "duplicate"
+    assert later["observation"]["observation_id"] != initial["observation"]["observation_id"]
+
+
 def test_changed_same_url_is_possible_update_and_preserves_previous_revision_reference():
     profile = profile_with_sources()
     initial = plan_news_observation(profile, [], candidate())

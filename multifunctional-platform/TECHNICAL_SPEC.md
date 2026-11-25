@@ -202,6 +202,11 @@ hostnames и non-public literal IP. Это позволяет подготови
 не заменяют DNS/redirect guards штатного SafeHTTP при будущей активации; сбор,
 источниковый cursor/backoff и runtime integration пока не подключены:
 
+Для NEWS подготовлен append-only PostgreSQL store-код с отдельной schema,
+DDL digest, per-instance advisory lock и durable event/observation records.
+Его PostgreSQL acceptance требует `EDITORIAL_NEWS_TEST_DSN` в изолированной
+тестовой БД и пока не выполнен; штатный collector/service к store не подключён.
+
 ```yaml
 schema_version: 1
 instance_id: news-demo

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -23,7 +24,7 @@ def _sha256(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-def _canonical_url(value: str) -> str:
+def canonical_news_url(value: str) -> str:
     try:
         parts = urlsplit(value)
         if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
@@ -83,14 +84,14 @@ def plan_news_observation(
     external_id = candidate.get("external_id")
     if not isinstance(external_id, str) or not external_id.strip():
         raise ValueError("NEWS_EXTERNAL_ID_REQUIRED")
-    url = _canonical_url(candidate.get("url", ""))
+    url = canonical_news_url(candidate.get("url", ""))
     published_at = candidate.get("published_at")
     if (isinstance(published_at, bool) or not isinstance(published_at, (int, float))
-            or published_at <= 0):
+            or not math.isfinite(published_at) or published_at <= 0):
         raise ValueError("PUBLISHED_AT_REQUIRED")
     updated_at = candidate.get("updated_at")
     if updated_at is not None and (isinstance(updated_at, bool) or not isinstance(updated_at, (int, float))
-                                   or updated_at <= 0):
+                                   or not math.isfinite(updated_at) or updated_at <= 0):
         raise ValueError("UPDATED_AT_INVALID")
 
     normalized = {"title": _normalize(title), "text": _normalize(text)}
@@ -98,7 +99,10 @@ def plan_news_observation(
     publisher_group = source.get("publisher_group")
     group_evidence = source.get("publisher_group_evidence_hash")
     group_is_verified = bool(publisher_group and group_evidence)
-    observation_id = _sha256("\0".join((source_id, external_id, url, text_hash)))
+    observation_id = _sha256("\0".join((
+        source_id, external_id, url, text_hash, format(float(published_at), ".6f"),
+        "" if updated_at is None else format(float(updated_at), ".6f"),
+    )))
     observation = {
         "observation_id": observation_id,
         "source_id": source_id,
@@ -115,7 +119,7 @@ def plan_news_observation(
 
     matches: list[tuple[dict[str, Any], str, float]] = []
     for prior in history:
-        if not isinstance(prior, dict) or not prior.get("event_id"):
+        if not isinstance(prior, dict) or "event_id" not in prior:
             raise ValueError("NEWS_HISTORY_RECORD_INVALID")
         prior_title, prior_text = prior.get("title"), prior.get("text")
         if (not isinstance(prior_title, str) or len(prior_title) > MAX_TITLE_CHARS
@@ -123,7 +127,7 @@ def plan_news_observation(
             raise ValueError("NEWS_HISTORY_RECORD_INVALID")
         prior_norm = {"title": _normalize(prior_title), "text": _normalize(prior_text)}
         try:
-            prior_url = _canonical_url(prior.get("url", ""))
+            prior_url = canonical_news_url(prior.get("url", ""))
         except ValueError:
             raise ValueError("NEWS_HISTORY_RECORD_INVALID") from None
         exact_identity = (prior_url == url or
@@ -142,8 +146,8 @@ def plan_news_observation(
         elif same_content or (same_published_window and similarity >= similarity_threshold):
             matches.append((prior, "content_similarity", similarity))
 
-    event_ids = {row[0]["event_id"] for row in matches}
-    if len(event_ids) > 1:
+    event_ids = {row[0]["event_id"] for row in matches if row[0]["event_id"] is not None}
+    if len(event_ids) > 1 or any(row[0]["event_id"] is None for row in matches):
         return {"decision": "ambiguous_cluster_review", "reason_codes": ["MULTIPLE_EVENT_MATCHES"],
                 "event_id": None, "observation": observation, "related_observation_ids":
                 sorted(row[0].get("observation_id", "") for row in matches)}
@@ -172,7 +176,7 @@ def plan_news_observation(
         decision, reasons = "conflict_review", ["NUMERIC_FACTS_DIFFER"]
     elif exact_duplicate and any(row.get("source_id") == source_id for row in related):
         decision, reasons = "duplicate", ["SAME_SOURCE_CONTENT_ALREADY_SEEN"]
-    elif exact_duplicate and any(_canonical_url(row["url"]) == url for row in related):
+    elif exact_duplicate and any(canonical_news_url(row["url"]) == url for row in related):
         decision, reasons = "duplicate", ["SAME_CANONICAL_URL_ALREADY_SEEN"]
     elif exact_duplicate and group_is_verified and publisher_group in groups:
         decision, reasons = "same_publisher_repost", ["PUBLISHER_GROUP_ALREADY_SEEN"]

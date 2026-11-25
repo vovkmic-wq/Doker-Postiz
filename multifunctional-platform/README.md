@@ -5,8 +5,8 @@
 VM113; E2 остаётся частичным; в E3 реализованы локальные registry/API/contracts,
 но Compose provisioning, Postiz UI и runtime-isolation acceptance ещё не завершены.
 E4 начат: есть локальные gates конфигурации источников, NEWS topic/freshness
-filter и append-only event-cluster planner, но сбор, persistent event history,
-updates/corrections, UI и runtime acceptance открыты.
+filter, append-only event planner и PostgreSQL store code; DB acceptance,
+collector wiring, updates/corrections, UI и runtime acceptance открыты.
 E5–E8 не начаты. Полный перенос и production cutover не выполнены.
 
 Один развиваемый продукт, общие образы и несколько независимых экземпляров:

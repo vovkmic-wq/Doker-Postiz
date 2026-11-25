@@ -1,5 +1,17 @@
 # История подпроекта
 
+## 1.0.44 — 2026-11-26, Europe/Moscow
+
+- E4 NEWS: добавлен versioned PostgreSQL store для per-instance event/observation
+  history. DDL digest и schema version проверяются без implicit migration;
+  planner вызывается под instance advisory lock, stable observation ID не
+  записывается повторно, PostgreSQL triggers запрещают UPDATE/DELETE истории,
+  ambiguous observation сохраняется без event foreign key. Добавлен opt-in rollback-only PostgreSQL
+  acceptance test с жёстким `_test`/`_fixture` DB-name gate.
+- Checks: profile/NEWS suite — 60 passed, 3 PostgreSQL skipped без DSN; Ruff,
+  py_compile, schema JSON parse и `git diff --check` прошли. Реальная PostgreSQL
+  приёмка и интеграция store с 0.15.28 service/Docker не выполнены.
+
 ## 1.0.43 — 2026-11-26, Europe/Moscow
 
 - E4 NEWS: добавлен append-only planner событий. Стабильные URL/content/ID

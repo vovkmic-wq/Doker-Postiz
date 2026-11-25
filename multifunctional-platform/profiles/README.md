@@ -52,6 +52,16 @@ is a configuration reference, not independent verification of the evidence
 artifact. Persistence, review UI, correction publication and collector wiring
 remain open.
 
+`news_store.py` adds a versioned PostgreSQL schema for per-instance events and
+append-only observations. `initialize()` refuses unknown/unversioned DDL;
+`record_candidate()` serializes per-instance planning under a transaction
+advisory lock and deduplicates stable observation IDs. Database triggers reject
+UPDATE/DELETE on event and observation history. Ambiguous plans retain an
+observation without an event foreign key. The opt-in integration test requires
+`EDITORIAL_NEWS_TEST_DSN` whose database name ends in `_test` or `_fixture`, and
+rolls its transaction back. It was skipped locally because no DSN is configured;
+the store is not wired into the 0.15.28 service or Docker image.
+
 `instance_plan.py` emits a dry-run namespace map for Compose project names,
 private network names, and PostgreSQL/Postiz/assets/raw/receipts/browser/weights
 volumes. It also assigns each instance a distinct logical PostgreSQL database
