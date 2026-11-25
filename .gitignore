@@ -6,6 +6,8 @@ __pycache__/
 .ruff_cache/
 .coverage
 data/
+llama-b12711-bin-ubuntu-x64.tar.gz
+libgomp1_12.2.0-14+deb12u1_amd64.deb
 .test-state/
 .test-tmp/
 .env

@@ -1,6 +1,11 @@
 x-model: &model
-  image: max-postiz-editorial-e1:0.15.28
-  entrypoint: [/opt/venv/bin/python, /runner/llama_entry.py]
+  image: max-postiz-llama-runtime:b12711-abca692
+  build:
+    context: .
+    dockerfile: llama-runtime-context/Dockerfile
+    network: none
+    args:
+      EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified local editorial image}
   read_only: true
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
@@ -13,20 +18,28 @@ services:
     environment:
       LLAMA_ALIAS: qwen35-9b
       LLAMA_PORT: 8083
+      LLAMA_THREADS: ${LLAMA_THREADS:-2}
+      LLAMA_CONTEXT_SIZE: ${LLAMA_CONTEXT_SIZE:-512}
+      LLAMA_BATCH_SIZE: ${LLAMA_BATCH_SIZE:-128}
+      LLAMA_UBATCH_SIZE: ${LLAMA_UBATCH_SIZE:-32}
+      LD_LIBRARY_PATH: /runtime
       LLAMA_BINARY_SHA256: ${QWEN_BINARY_SHA256:-}
       LLAMA_WEIGHTS_SHA256: ${QWEN_WEIGHTS_SHA256:-}
     volumes:
-      - ./llama_entry.py:/runner/llama_entry.py:ro
       - ${QWEN_ASSETS:?}:/artifacts:ro
   ministral:
     <<: *model
     environment:
       LLAMA_ALIAS: qwen25-coder-7b
       LLAMA_PORT: 8083
+      LLAMA_THREADS: ${LLAMA_THREADS:-2}
+      LLAMA_CONTEXT_SIZE: ${LLAMA_CONTEXT_SIZE:-512}
+      LLAMA_BATCH_SIZE: ${LLAMA_BATCH_SIZE:-128}
+      LLAMA_UBATCH_SIZE: ${LLAMA_UBATCH_SIZE:-32}
+      LD_LIBRARY_PATH: /runtime
       LLAMA_BINARY_SHA256: ${MINISTRAL_BINARY_SHA256:-}
       LLAMA_WEIGHTS_SHA256: ${MINISTRAL_WEIGHTS_SHA256:-}
     volumes:
-      - ./llama_entry.py:/runner/llama_entry.py:ro
       - ${MINISTRAL_ASSETS:?}:/artifacts:ro
   legacy-translation:
     <<: *model
@@ -34,10 +47,14 @@ services:
     environment:
       LLAMA_ALIAS: hy-mt2-7b-q8
       LLAMA_PORT: 8083
+      LLAMA_THREADS: ${LLAMA_THREADS:-2}
+      LLAMA_CONTEXT_SIZE: ${LLAMA_CONTEXT_SIZE:-512}
+      LLAMA_BATCH_SIZE: ${LLAMA_BATCH_SIZE:-128}
+      LLAMA_UBATCH_SIZE: ${LLAMA_UBATCH_SIZE:-32}
+      LD_LIBRARY_PATH: /runtime
       LLAMA_BINARY_SHA256: ${HY_BINARY_SHA256:-}
       LLAMA_WEIGHTS_SHA256: ${HY_WEIGHTS_SHA256:-}
     volumes:
-      - ./llama_entry.py:/runner/llama_entry.py:ro
       - ${HY_ASSETS:?}:/artifacts:ro
 
 networks:
