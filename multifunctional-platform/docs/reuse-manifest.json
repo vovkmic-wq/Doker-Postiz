@@ -93,7 +93,7 @@
         "tests/test_article_sources.py"
       ],
       "license": "project license not verified",
-      "result": "source verified against production package; integration pending"
+      "result": "source hashes verified against exact 0.15.28 snapshot; profile source schema and pure collect_web input adapter added with offline tests; fetch, persistent cursor integration, and runtime activation remain pending"
     },
     {
       "role": "models",

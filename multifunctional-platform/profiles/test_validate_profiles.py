@@ -8,6 +8,7 @@ import pytest
 
 from validate_profiles import validate_directory, validate_profile
 from instance_plan import build_plan
+from legacy_collector_adapter import compile_collector_source
 
 
 ROOT = Path(__file__).parent
@@ -28,13 +29,21 @@ def _configured_news(source_url="https://feeds.example.test/news.xml"):
         "kind": "rss",
         "url": source_url,
         "enabled": False,
-        "rights": {"status": "unknown", "basis": "not yet reviewed", "evidence_hashes": []},
+        "collector": {"max_items_per_run": 50, "language_hint": "auto", "full_text": False},
+        "rights": {"status": "unknown", "basis": "not yet reviewed", "evidence_hashes": [],
+                    "allowed_uses": []},
     }]
     return profile
 
 
 def test_paused_profile_can_store_disabled_source_with_rights_provenance():
-    validate_profile(_configured_news())
+    profile = _configured_news()
+    validate_profile(profile)
+    compiled = compile_collector_source(profile["sources"][0])
+    assert compiled == {
+        "id": "synthetic-rss", "type": "rss", "endpoint": "https://feeds.example.test/news.xml",
+        "max_items_per_run": 50, "language_hint": "auto", "full_text": False,
+    }
 
 
 def test_starter_template_directory_still_requires_empty_sources(tmp_path):
@@ -67,6 +76,52 @@ def test_paused_profile_rejects_enabled_or_duplicate_sources():
     profile["sources"].append(copy.deepcopy(source))
     with pytest.raises(ValueError, match="unique"):
         validate_profile(profile)
+
+
+def test_json_api_source_compiles_only_bounded_mapping_and_rejects_enabled_source():
+    source = _configured_news()["sources"][0]
+    source.update(kind="api", collector={
+        "max_items_per_run": 20, "language_hint": "en", "full_text": False,
+        "api": {"items_path": "data.items", "next_path": "data.next",
+                "cursor_param": "cursor", "max_pages": 3,
+                "fields": {"id": "id", "text": "summary", "url": "url",
+                           "published_at": "created_at"}},
+    })
+    profile = _configured_news()
+    profile["sources"] = [source]
+    validate_profile(profile)
+    compiled = compile_collector_source(source)
+    assert compiled["type"] == "json_api"
+    assert compiled["api"]["max_pages"] == 3
+    assert compiled["endpoint"] == source["url"]
+    source["enabled"] = True
+    with pytest.raises(ValueError, match="ACTIVATION_NOT_IMPLEMENTED"):
+        compile_collector_source(source)
+
+
+def test_html_source_compiles_pinned_extraction_profile():
+    profile = _configured_news()
+    source = profile["sources"][0]
+    source.update(kind="html", collector={
+        "max_items_per_run": 1, "language_hint": "en", "full_text": True,
+        "extraction_profile": "public_article_v1",
+    })
+    validate_profile(profile)
+    compiled = compile_collector_source(source)
+    assert compiled["type"] == "html"
+    assert compiled["extraction_profile"] == "public_article_v1"
+    assert compiled["full_text"] is True
+
+
+def test_source_rights_require_evidence_for_verified_uses():
+    profile = _configured_news()
+    rights = profile["sources"][0]["rights"]
+    rights["status"] = "verified"
+    rights["allowed_uses"] = ["full_translation"]
+    with pytest.raises(ValueError, match="evidence hashes"):
+        validate_profile(profile)
+    rights["evidence_hashes"] = ["a" * 64]
+    validate_profile(profile)
 
 
 def test_dry_run_instance_plan_is_namespace_isolated():

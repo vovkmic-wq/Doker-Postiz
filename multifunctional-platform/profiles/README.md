@@ -30,6 +30,13 @@ revision/target-owner primitives now exist; activation policy storage, Postiz UI
 integration, cross-instance runtime enforcement, and provisioning remain open E3
 work.
 
+`legacy_collector_adapter.py` maps the paused profile's RSS, HTML or JSON API
+definition to the input field names consumed by the exact 0.15.28
+`collect_web` implementation (`rss`, `html`, `json_api`). JSON API mappings
+retain bounded pagination options. The adapter is deliberately pure and refuses
+enabled sources; the collector is not yet called, cursors are not persisted by
+the new profile registry, and source rights are not evaluated at runtime.
+
 `instance_plan.py` emits a dry-run namespace map for Compose project names,
 private network names, and PostgreSQL/Postiz/assets/raw/receipts/browser/weights
 volumes. It also assigns each instance a distinct logical PostgreSQL database

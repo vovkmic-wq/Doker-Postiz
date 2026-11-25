@@ -1,5 +1,21 @@
 # История подпроекта
 
+## 1.0.41 — 2026-11-26, Europe/Moscow
+
+- E4: расширена схема paused profile source для RSS, HTML и JSON API; настроены
+  bounded items/pages, язык, full-text option, HTML extraction profile и API
+  field/cursor mapping. Rights дополняются разрешёнными uses; использование
+  требует verified status с evidence hashes.
+- Добавлен pure adapter `legacy_collector_adapter.py`, который преобразует
+  поля в точный `collect_web` input shape 0.15.28 и запрещает enabled source.
+  Reuse manifest связывает адаптер с hashes `collectors.py` и `json_source.py`
+  из source snapshot. Collect/fetch/cursor persistence и runtime rights gate
+  ещё не подключены.
+- Checks: profile suite — 33 passed, 2 PostgreSQL skipped без DSN; Ruff,
+  py_compile, JSON parsing и `git diff --check` прошли. Три SHA-256 reused source
+  modules совпали с exact 0.15.28 snapshot. PostgreSQL/runtime collector acceptance
+  не выполнялись.
+
 ## 1.0.40 — 2026-11-26, Europe/Moscow
 
 - E3/E4 groundwork: profile registry may store source definitions only when

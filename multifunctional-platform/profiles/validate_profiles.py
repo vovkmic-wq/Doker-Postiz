@@ -66,6 +66,13 @@ def validate_profile(profile: dict) -> None:
         if source["source_id"] in source_ids:
             _fail("source_id values must be unique within a profile")
         source_ids.add(source["source_id"])
+        collector = source["collector"]
+        if source["kind"] == "html" and not collector.get("extraction_profile"):
+            _fail("HTML sources require a pinned extraction profile")
+        if source["kind"] == "api" and not collector.get("api"):
+            _fail("JSON API sources require an explicit field and pagination mapping")
+        if source["kind"] != "api" and collector.get("api") is not None:
+            _fail("API collector options are valid only for api sources")
         parsed = urlsplit(source["url"])
         if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
                 or parsed.fragment):
@@ -82,6 +89,8 @@ def validate_profile(profile: dict) -> None:
         rights = source["rights"]
         if rights["status"] == "verified" and not rights["evidence_hashes"]:
             _fail("verified source rights require immutable evidence hashes")
+        if rights["status"] != "verified" and rights["allowed_uses"]:
+            _fail("source uses require verified rights evidence")
     topics = profile["topics"]
     if not isinstance(topics, dict) or set(topics) != {"include", "exclude", "languages"}:
         _fail("topics has invalid shape")

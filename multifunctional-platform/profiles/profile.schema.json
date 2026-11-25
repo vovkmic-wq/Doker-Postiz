@@ -13,7 +13,61 @@
     "state": {"const": "paused"},
     "approval": {"type": "object", "additionalProperties": false, "required": ["mode"], "properties": {"mode": {"const": "manual"}}},
     "topics": {"type": "object", "additionalProperties": false, "required": ["include", "exclude", "languages"], "properties": {"include": {"type": "array", "items": {"type": "string", "minLength": 1}}, "exclude": {"type": "array", "items": {"type": "string", "minLength": 1}}, "languages": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"}}}},
-    "sources": {"type": "array", "maxItems": 100, "items": {"type": "object", "additionalProperties": false, "required": ["source_id", "kind", "url", "enabled", "rights"], "properties": {"source_id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$"}, "kind": {"enum": ["rss", "api", "html"]}, "url": {"type": "string", "format": "uri", "maxLength": 2048}, "enabled": {"const": false}, "rights": {"type": "object", "additionalProperties": false, "required": ["status", "basis", "evidence_hashes"], "properties": {"status": {"enum": ["verified", "restricted", "unknown", "rejected"]}, "basis": {"type": "string", "minLength": 1, "maxLength": 512}, "license_url": {"type": "string", "format": "uri"}, "evidence_hashes": {"type": "array", "items": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "uniqueItems": true}}}}}},
+    "sources": {
+      "type": "array", "maxItems": 100,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["source_id", "kind", "url", "enabled", "collector", "rights"],
+        "properties": {
+          "source_id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$"},
+          "kind": {"enum": ["rss", "api", "html"]},
+          "url": {"type": "string", "format": "uri", "maxLength": 2048},
+          "enabled": {"const": false},
+          "collector": {
+            "type": "object", "additionalProperties": false,
+            "required": ["max_items_per_run", "language_hint", "full_text"],
+            "properties": {
+              "max_items_per_run": {"type": "integer", "minimum": 1, "maximum": 1000},
+              "language_hint": {"type": "string", "pattern": "^(auto|[a-z]{2,3}(-[A-Za-z0-9]+)*)$"},
+              "full_text": {"type": "boolean"},
+              "extraction_profile": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$"},
+              "api": {
+                "type": "object", "additionalProperties": false,
+                "required": ["items_path", "fields"],
+                "properties": {
+                  "items_path": {"type": "string", "maxLength": 256},
+                  "next_path": {"type": "string", "maxLength": 256},
+                  "cursor_param": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+                  "max_pages": {"type": "integer", "minimum": 1, "maximum": 20},
+                  "fields": {
+                    "type": "object", "additionalProperties": false,
+                    "required": ["id", "text", "url"],
+                    "properties": {
+                      "id": {"type": "string", "minLength": 1, "maxLength": 256},
+                      "text": {"type": "string", "minLength": 1, "maxLength": 256},
+                      "url": {"type": "string", "minLength": 1, "maxLength": 256},
+                      "title": {"type": "string", "maxLength": 256},
+                      "published_at": {"type": "string", "maxLength": 256}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "rights": {
+            "type": "object", "additionalProperties": false,
+            "required": ["status", "basis", "evidence_hashes", "allowed_uses"],
+            "properties": {
+              "status": {"enum": ["verified", "restricted", "unknown", "rejected"]},
+              "basis": {"type": "string", "minLength": 1, "maxLength": 512},
+              "license_url": {"type": "string", "format": "uri"},
+              "evidence_hashes": {"type": "array", "items": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "uniqueItems": true},
+              "allowed_uses": {"type": "array", "uniqueItems": true, "items": {"enum": ["link", "summary", "quote", "full_translation", "full_repost", "image", "video"]}}
+            }
+          }
+        }
+      }
+    },
     "pipeline": {"type": "object", "additionalProperties": false, "required": ["translation", "independent_review"], "properties": {"translation": {"enum": ["when_needed", "required", "none"]}, "independent_review": {"enum": ["required", "optional", "none"]}}},
     "freshness": {"type": "object", "additionalProperties": false, "required": ["poll_interval_seconds", "max_publish_age_seconds"], "properties": {"poll_interval_seconds": {"type": "integer", "minimum": 60, "maximum": 86400}, "max_publish_age_seconds": {"type": "integer", "minimum": 60, "maximum": 157680000}}},
     "publication": {"type": "object", "additionalProperties": false, "required": ["min_delivery_interval_seconds", "missed_slot_policy", "route_mode", "targets"], "properties": {"min_delivery_interval_seconds": {"type": "integer", "minimum": 3600}, "missed_slot_policy": {"const": "skip"}, "route_mode": {"const": "independent"}, "targets": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["platform", "target_id"], "properties": {"platform": {"enum": ["max", "telegram"]}, "target_id": {"type": "string", "minLength": 1}}}}}},
