@@ -1,5 +1,21 @@
 # История подпроекта
 
+## 1.0.45 — 2026-11-26, Europe/Moscow
+
+- E4 NEWS: запись observation теперь объединяет explainable topic/freshness
+  фильтр с event planner и per-instance PostgreSQL store. Результат gate
+  сохраняется отдельно от event decision; даже отказной кандидат сохраняется
+  для истории/dedupe, но не допускается к подготовке. Неизвестные/непроверенные
+  права или отсутствие разрешённого content use блокируют gate. Допуск к
+  подготовке дополнительно блокируют paused профиль, выключенный source и
+  любой event decision, кроме нового события; никаких worker side effects нет.
+- DDL обновлён до schema version 2 с явным gate verdict/reason history; версия 1
+  без отдельной миграции не меняется на месте, initializer завершится
+  `SCHEMA_MIGRATION_REQUIRED`.
+- Checks: profile/NEWS suite — 61 passed, 3 PostgreSQL skipped без DSN; Ruff,
+  py_compile и `git diff --check` прошли. Gate/store связаны на уровне кода,
+  но тест PostgreSQL, collector runtime и Docker/VM integration не выполнены.
+
 ## 1.0.44 — 2026-11-26, Europe/Moscow
 
 - E4 NEWS: добавлен versioned PostgreSQL store для per-instance event/observation

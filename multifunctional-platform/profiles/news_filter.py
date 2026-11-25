@@ -33,6 +33,13 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
     reasons: list[str] = []
     if source is None:
         reasons.append("SOURCE_NOT_CONFIGURED")
+    else:
+        rights = source.get("rights", {})
+        if rights.get("status") != "verified":
+            reasons.append("SOURCE_RIGHTS_NOT_VERIFIED")
+        if not set(rights.get("allowed_uses", ())) & {
+                "summary", "quote", "full_translation", "full_repost"}:
+            reasons.append("SOURCE_USE_NOT_PERMITTED")
 
     text = _normalize(" ".join(str(candidate.get(key, "")) for key in ("title", "text")))
     include = _terms(profile.get("topics", {}).get("include"), "include_topics")

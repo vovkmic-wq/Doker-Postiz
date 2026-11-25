@@ -27,7 +27,11 @@ def profile_copy():
     value = json.loads(json.dumps(PROFILE, ensure_ascii=False))
     value["topics"]["include"] = ["космос", "робототехника"]
     value["topics"]["exclude"] = ["политика"]
-    value["sources"] = [{"source_id": "source-a", "enabled": False}]
+    value["sources"] = [{
+        "source_id": "source-a", "enabled": False,
+        "rights": {"status": "verified", "basis": "test fixture",
+                   "evidence_hashes": ["a" * 64], "allowed_uses": ["summary"]},
+    }]
     return value
 
 
@@ -76,3 +80,14 @@ def test_rejects_wrong_profile_or_invalid_match_mode():
     profile["profile_options"]["topic_match_mode"] = "fuzzy"
     with pytest.raises(ValueError, match="TOPIC_MATCH_MODE_INVALID"):
         evaluate_news_candidate(profile, candidate(), now=1000)
+
+
+def test_unknown_source_rights_block_candidate_even_when_topics_match():
+    profile = profile_copy()
+    profile["sources"][0]["rights"]["status"] = "unknown"
+    profile["sources"][0]["rights"]["allowed_uses"] = []
+    result = evaluate_news_candidate(profile, candidate(), now=1000)
+    assert result["accepted"] is False
+    assert set(result["reason_codes"]) == {
+        "SOURCE_RIGHTS_NOT_VERIFIED", "SOURCE_USE_NOT_PERMITTED",
+    }

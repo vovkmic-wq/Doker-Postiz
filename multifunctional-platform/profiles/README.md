@@ -42,6 +42,13 @@ include/exclude terms, topic mode, age and stable rejection reasons for an
 already fetched candidate. Missing/future publication timestamps, stale items,
 unknown language, unconfigured sources and excluded terms reject. It has no
 network or persistence dependency and is not yet wired into `Service.ingest`.
+It also blocks use when source rights are not verified or no allowed content use
+is recorded. The store persists this gate result alongside the event decision;
+a rejected candidate remains in history for deduplication/audit but is not
+eligible for preparation. Preparation eligibility also requires an active
+profile, an enabled source and a new unreviewed event; current revisions are
+paused/manual, so the store reports these lifecycle blockers and never starts
+preparation.
 
 `news_events.py` creates an append-only event decision plan from a bounded
 history: stable URL/identity/content comparisons, configured publisher groups,

@@ -7,10 +7,11 @@ import json
 from typing import Any
 
 from news_events import MAX_HISTORY, canonical_news_url, plan_news_observation
+from news_filter import evaluate_news_candidate
 from validate_profiles import validate_profile
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 SCHEMA_META_DDL = """
 CREATE SCHEMA IF NOT EXISTS editorial_news;
 CREATE TABLE IF NOT EXISTS editorial_news.schema_meta (
@@ -43,6 +44,8 @@ CREATE TABLE IF NOT EXISTS editorial_news.observations (
     publisher_group_evidence_hash text,
     decision text NOT NULL,
     reason_codes jsonb NOT NULL,
+    gate_accepted boolean NOT NULL,
+    gate_reason_codes jsonb NOT NULL,
     received_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (instance_id, observation_id),
     FOREIGN KEY (instance_id, event_id)
@@ -179,6 +182,7 @@ def record_candidate(connection, *, profile: dict[str, Any],
                     (f"editorial_news:{instance_id}",),
                 )
                 history = _history(cursor, instance_id, candidate)
+                gate = evaluate_news_candidate(profile, candidate)
                 plan = plan_news_observation(profile, history, candidate)
                 event_id = plan["event_id"]
                 observation = plan["observation"]
@@ -192,8 +196,10 @@ def record_candidate(connection, *, profile: dict[str, Any],
                     "INSERT INTO editorial_news.observations "
                     "(instance_id, observation_id, event_id, source_id, external_id, canonical_url, "
                     "title, body, text_hash, published_at, updated_at, publisher_group, "
-                    "publisher_group_evidence_hash, decision, reason_codes) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb) "
+                    "publisher_group_evidence_hash, decision, reason_codes, gate_accepted, "
+                    "gate_reason_codes) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+                    "%s::jsonb, %s, %s::jsonb) "
                     "ON CONFLICT (instance_id, observation_id) DO NOTHING "
                     "RETURNING observation_id",
                     (instance_id, observation["observation_id"], event_id, observation["source_id"],
@@ -201,13 +207,29 @@ def record_candidate(connection, *, profile: dict[str, Any],
                      observation["text"], observation["text_hash"], observation["published_at"],
                      observation["updated_at"], observation["publisher_group"],
                      observation["publisher_group_evidence_hash"], plan["decision"],
-                     json.dumps(plan["reason_codes"], ensure_ascii=False)),
+                     json.dumps(plan["reason_codes"], ensure_ascii=False), gate["accepted"],
+                     json.dumps(gate["reason_codes"], ensure_ascii=False)),
                 )
                 inserted = cursor.fetchone() is not None
                 if not inserted and plan["decision"] != "duplicate":
                     plan = {**plan, "decision": "duplicate",
                             "reason_codes": ["OBSERVATION_ALREADY_RECORDED"]}
-                return {**plan, "persisted": inserted, "instance_id": instance_id}
+                configured_source = next(
+                    (row for row in profile["sources"]
+                     if row["source_id"] == observation["source_id"]), None,
+                )
+                blockers = []
+                if profile["state"] != "active":
+                    blockers.append("PROFILE_NOT_ACTIVE")
+                if configured_source is None or configured_source["enabled"] is not True:
+                    blockers.append("SOURCE_NOT_ENABLED")
+                if not gate["accepted"]:
+                    blockers.extend(gate["reason_codes"])
+                if plan["decision"] != "new_event":
+                    blockers.append("EVENT_REQUIRES_REVIEW")
+                return {**plan, "gate": gate, "preparation_blockers": blockers,
+                        "eligible_for_preparation": not blockers,
+                        "persisted": inserted, "instance_id": instance_id}
     except NewsStoreError:
         raise
     except (KeyError, TypeError, ValueError):
