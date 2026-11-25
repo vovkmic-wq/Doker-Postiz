@@ -74,6 +74,15 @@ observation without an event foreign key. The opt-in integration test requires
 rolls its transaction back. It was skipped locally because no DSN is configured;
 the store is not wired into the 0.15.28 service or Docker image.
 
+`source_observation.py` builds the platform `SourceObservation/v1` envelope and
+provides a raw-first commit boundary: it verifies the byte hash and durable raw
+store receipt before invoking the caller's atomic observation-plus-cursor CAS
+transaction. A failed raw write or invalid commit receipt cannot be reported as
+an advanced cursor. This is currently an interface/helper only: there is no
+concrete raw object store, cursor table, database transaction adapter, or call
+from the pinned collector yet. Acceptance uses synthetic bytes and a memory
+store; it does not enable source fetching.
+
 `instance_plan.py` emits a dry-run namespace map for Compose project names,
 private network names, and PostgreSQL/Postiz/assets/raw/receipts/browser/weights
 volumes. It also assigns each instance a distinct logical PostgreSQL database

@@ -1,5 +1,17 @@
 # История подпроекта
 
+## 1.0.47 — 2026-11-26, Europe/Moscow
+
+- E4 NEWS: добавлен контрактный builder `SourceObservation/v1` и raw-first
+  commit boundary. SHA исходного ответа и receipt durable raw store проверяются
+  до вызова интерфейса атомарной записи observation + cursor CAS; некорректный
+  hash/receipt/commit завершается fail-closed.
+- Checks: synthetic tests проверяют platform-v1 schema, порядок raw → cursor,
+  неверные hash/receipt и UTC/URL/completeness guards; acceptance прошёл,
+  конкретный object store, DB cursor transaction и вызов pinned collector не
+  реализованы. Реального сетевого сбора нет.
+
+
 ## 1.0.46 — 2026-11-26, Europe/Moscow
 
 - E4 NEWS: вынесена чистая композиция filter → event planner → lifecycle gate
