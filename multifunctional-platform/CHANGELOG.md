@@ -1,5 +1,20 @@
 # История подпроекта
 
+## 1.0.54 — 2026-11-26, Europe/Moscow
+
+- E2/C05: добавлен локальный volume-backed AssetStore: scope ACL от проверенного
+  principal, immutable asset revisions, upload operation idempotency, chunk SHA,
+  contiguous offsets, whole-object SHA/MIME/size gates, durable per-chunk staging,
+  atomic file finalize и ограниченное чтение. Добавлен FastAPI adapter на C05
+  begin/write/finalize/inspect/head/read endpoints. Hashing применяет те же
+  SHA-256 примитивы и правила целостности, что закреплены в reuse manifest для
+  source snapshot 0.15.28; никакой код иной версии не импортируется.
+- Checks: семь синтетических unit/API tests прошли, Ruff и py_compile прошли.
+  VM113/Docker acceptance в этом изменении не проводилась; реальных отправок и
+  изменений рабочих серверов нет. S06 остаётся незавершённым: нет pins,
+  export/import/checkpoint, retention purge, готового runtime auth provider,
+  crash-reconcile для orphan bytes и проверенного backup/restore или A→B→A.
+
 ## 1.0.53 — 2026-11-26, Europe/Moscow
 
 - E4/F02: schema version 4 добавляет durable source poll state с отдельным

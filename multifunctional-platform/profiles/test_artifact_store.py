@@ -1,0 +1,193 @@
+"""Synthetic acceptance checks for the local-volume C05 backend slice."""
+
+import base64
+import hashlib
+import json
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from artifact_store import AssetError, VolumeAssetStore
+from artifact_store_api import attach_artifact_store_api
+
+
+OWNER = {"subject": "producer-a", "write_scopes": ["source"], "read_scopes": ["source"]}
+OTHER = {"subject": "producer-b", "write_scopes": ["source"], "read_scopes": ["source"]}
+UNAUTHORIZED = {"subject": "outsider", "write_scopes": [], "read_scopes": []}
+BODY = b"synthetic source body"
+
+
+def spec(data=BODY, media="text/plain"):
+    return {
+        "byte_length": len(data),
+        "media_type": media,
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "metadata": {
+            "kind": "source_original",
+            "scope": "source",
+            "privacy": "public_source",
+            "source_url": "https://example.test/item",
+            "rights_evidence": [],
+        },
+    }
+
+
+def put(store, data=BODY, media="text/plain", operation="op-1"):
+    started = store.begin(
+        OWNER,
+        {
+            "mode": "create",
+            "operation_id": operation,
+            "trace_id": "trace-1",
+            "spec": spec(data, media),
+        },
+    )
+    upload = started["upload"]
+    store.write_chunk(
+        OWNER,
+        {
+            "upload_id": upload["upload_id"],
+            "offset": 0,
+            "byte_length": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "data_base64": base64.b64encode(data).decode(),
+        },
+    )
+    return store.finalize(OWNER, {"upload_id": upload["upload_id"], "operation_id": operation})
+
+
+def test_begin_chunk_finalize_read_and_receipt_are_stable(tmp_path):
+    store = VolumeAssetStore(tmp_path)
+    record = put(store)
+    assert record["integrity"] == "verified"
+    assert store.head(OWNER, {"asset": record["asset"]}) == record
+    read = store.read_chunk(OWNER, {"asset": record["asset"], "offset": 0, "max_bytes": 100})
+    assert base64.b64decode(read["data_base64"]) == BODY
+    assert read["eof"] is True
+    finalized = store.begin(
+        OWNER, {"mode": "create", "operation_id": "op-1", "trace_id": "trace-1", "spec": spec()}
+    )
+    assert finalized == {"state": "finalized", "record": record}
+
+
+def test_operation_id_is_idempotent_only_for_same_spec(tmp_path):
+    store = VolumeAssetStore(tmp_path)
+    request = {"mode": "create", "operation_id": "op-1", "trace_id": "trace-1", "spec": spec()}
+    first = store.begin(OWNER, request)
+    assert store.begin(OWNER, request) == first
+    with pytest.raises(AssetError, match="INPUT_CONFLICT"):
+        store.begin(OWNER, {**request, "spec": spec(b"different")})
+
+
+def test_incomplete_and_wrong_mime_never_publish(tmp_path):
+    store = VolumeAssetStore(tmp_path)
+    started = store.begin(
+        OWNER, {"mode": "create", "operation_id": "op-1", "trace_id": "trace-1", "spec": spec()}
+    )
+    with pytest.raises(AssetError, match="ASSET_INCOMPLETE"):
+        store.finalize(OWNER, {"upload_id": started["upload"]["upload_id"], "operation_id": "op-1"})
+    with pytest.raises(AssetError, match="MEDIA_TYPE_REJECTED"):
+        put(store, media="image/png", operation="op-2")
+    assert store.inspect_upload(OWNER, "op-2")["state"] == "staging"
+
+
+def test_acl_blocks_foreign_reader_and_writer(tmp_path):
+    store = VolumeAssetStore(tmp_path)
+    record = put(store)
+    assert store.head(OTHER, {"asset": record["asset"]}) == record
+    with pytest.raises(AssetError, match="ACCESS_DENIED"):
+        store.head(UNAUTHORIZED, {"asset": record["asset"]})
+    started = store.begin(
+        OWNER, {"mode": "create", "operation_id": "op-2", "trace_id": "trace-2", "spec": spec(b"x")}
+    )
+    with pytest.raises(AssetError, match="ACCESS_DENIED"):
+        store.write_chunk(
+            OTHER,
+            {
+                "upload_id": started["upload"]["upload_id"],
+                "offset": 0,
+                "byte_length": 1,
+                "sha256": hashlib.sha256(b"x").hexdigest(),
+                "data_base64": base64.b64encode(b"x").decode(),
+            },
+        )
+
+
+def test_revision_is_immutable_and_parent_uses_cas(tmp_path):
+    store = VolumeAssetStore(tmp_path)
+    first = put(store)
+    data = b"revised source body"
+
+    def staged(operation, content):
+        start = store.begin(
+            OWNER,
+            {
+                "mode": "revise",
+                "operation_id": operation,
+                "trace_id": operation,
+                "spec": spec(content),
+                "parent": first["asset"],
+            },
+        )["upload"]
+        store.write_chunk(
+            OWNER,
+            {
+                "upload_id": start["upload_id"],
+                "offset": 0,
+                "byte_length": len(content),
+                "sha256": hashlib.sha256(content).hexdigest(),
+                "data_base64": base64.b64encode(content).decode(),
+            },
+        )
+        return start["upload_id"]
+
+    upload_id = staged("op-revise", data)
+    stale_id = staged("op-stale", b"another revision")
+    second = store.finalize(OWNER, {"upload_id": upload_id, "operation_id": "op-revise"})
+    assert second["asset"]["asset_id"] == first["asset"]["asset_id"]
+    assert second["asset"]["revision"] == first["asset"]["revision"] + 1
+    assert store.head(OWNER, {"asset": first["asset"]}) == first
+    with pytest.raises(AssetError, match="INPUT_CONFLICT"):
+        store.finalize(OWNER, {"upload_id": stale_id, "operation_id": "op-stale"})
+
+
+def test_persisted_manifest_has_no_physical_path_or_supplied_filename(tmp_path):
+    store = VolumeAssetStore(tmp_path)
+    record = put(store)
+    serialized = json.dumps(record)
+    assert str(tmp_path) not in serialized
+    assert "filename" not in serialized
+
+
+def test_http_routes_reuse_authenticated_principal_dependency(tmp_path):
+    app = FastAPI()
+    attach_artifact_store_api(
+        app, store=VolumeAssetStore(tmp_path), principal_dependency=lambda: OWNER
+    )
+    client = TestClient(app)
+    response = client.post(
+        "/v1/artifact-store/begin",
+        json={
+            "mode": "create",
+            "operation_id": "http-op",
+            "trace_id": "http-trace",
+            "spec": spec(),
+        },
+    )
+    assert response.status_code == 200
+    upload = response.json()["upload"]
+    assert (
+        client.post(
+            "/v1/artifact-store/finalize",
+            json={"upload_id": upload["upload_id"], "operation_id": "http-op"},
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            "/v1/artifact-store/head",
+            json={"asset": {"asset_id": "missing", "revision": 1, "sha256": "0" * 64}},
+        ).status_code
+        == 404
+    )
