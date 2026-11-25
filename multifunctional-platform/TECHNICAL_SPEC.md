@@ -185,9 +185,12 @@ read-only weights/cache и инфраструктура наблюдения. Cr
 
 Ниже целевая структура. Безопасные конфигурационные шаблоны профилей и их
 проверка реализованы в `profiles/`; `instance_plan.py` добавляет канонические
-SHA-256 ревизии dry-run конфигурации и общего плана. Runtime registry на
-PostgreSQL/API/UI, атомарные mutations и активация пока не реализованы. Все
-шаблоны paused/manual и не запускают публикации:
+SHA-256 ревизии dry-run конфигурации и общего плана. Добавлены PostgreSQL
+registry-примитивы для неизменяемых revisions и уникального target owner, а также
+API adapter на базе owner auth exact 0.15.28; он остаётся API-only и не запускает
+worker. Postiz UI integration, Compose provisioning, контроль credentials,
+межсервисная runtime isolation и активация пока не реализованы. Все шаблоны
+paused/manual и не запускают публикации:
 
 ```yaml
 schema_version: 1

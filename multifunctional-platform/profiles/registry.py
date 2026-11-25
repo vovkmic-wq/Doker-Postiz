@@ -97,7 +97,10 @@ def apply_profile_command(connection, *, command_id: str, actor: str,
         raise RegistryError("COMMAND_ID_INVALID") from None
     if not isinstance(actor, str) or not actor.strip() or len(actor) > 128:
         raise RegistryError("ACTOR_INVALID")
-    raw, revision = canonical_config(config)
+    try:
+        raw, revision = canonical_config(config)
+    except (TypeError, ValueError):
+        raise RegistryError("PROFILE_INVALID") from None
     instance_id = config["instance_id"]
 
     with connection.transaction():

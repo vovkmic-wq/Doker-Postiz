@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import uuid
+
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.testclient import TestClient
+import pytest
+
+from profiles_api import ProfileCommand, TargetBindingCommand, attach_profile_api
+from profiles_api_entry import owner_dependency_for
+from registry import initialize
+
+
+EXAMPLES = Path(__file__).parent / "examples"
+
+
+@pytest.fixture
+def api_client():
+    dsn = os.environ.get("EDITORIAL_CONTROL_TEST_DSN")
+    if not dsn:
+        pytest.skip("EDITORIAL_CONTROL_TEST_DSN is not configured")
+    psycopg = pytest.importorskip("psycopg")
+    connection = psycopg.connect(dsn)
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute("DROP SCHEMA IF EXISTS editorial_control CASCADE")
+    initialize(connection)
+    connection.close()
+
+    def connect():
+        return psycopg.connect(dsn)
+
+    def owner(x_test_key: str | None = Header(default=None)):
+        if x_test_key != "test-only":
+            raise HTTPException(status_code=403, detail={"code": "EDITORIAL_ACCESS_DENIED"})
+        return "postiz:test-owner"
+
+    app = FastAPI()
+    attach_profile_api(app, connection_factory=connect, owner_dependency=owner)
+    try:
+        yield TestClient(app)
+    finally:
+        with connect() as cleanup:
+            with cleanup.cursor() as cursor:
+                cursor.execute("DROP SCHEMA IF EXISTS editorial_control CASCADE")
+
+
+def read_example(name="news.json"):
+    return json.loads((EXAMPLES / name).read_text(encoding="utf-8"))
+
+
+def test_api_entry_reuses_owner_dependency_from_existing_route():
+    from fastapi import Depends
+
+    app = FastAPI()
+
+    def owner():
+        return "postiz:test-owner"
+
+    app.get("/internal/editorial/state", dependencies=[Depends(owner)])(lambda: {"ok": True})
+    assert owner_dependency_for(app) is owner
+
+    empty = FastAPI()
+    with pytest.raises(RuntimeError, match="POSTIZ_OWNER_ROUTE_NOT_FOUND"):
+        owner_dependency_for(empty)
+
+
+def test_api_command_models_accept_wire_uuid_strings_and_reject_other_values():
+    command_id = str(uuid.uuid4())
+    value = ProfileCommand.model_validate_json(json.dumps({
+        "command_id": command_id, "expected_revision": None, "config": read_example()}))
+    assert value.command_id == command_id
+    binding = TargetBindingCommand.model_validate_json(json.dumps({
+        "command_id": command_id, "platform": "max", "target_id": "synthetic",
+        "instance_id": "news-template"}))
+    assert binding.command_id == command_id
+    with pytest.raises(ValueError):
+        ProfileCommand.model_validate_json(json.dumps({
+            "command_id": "not-a-uuid", "expected_revision": None, "config": read_example()}))
+
+
+def test_existing_postiz_auth_cas_history_and_target_ownership(api_client):
+    client = api_client
+    path = "/internal/editorial/profile-instances/news-template"
+    assert client.get(path).status_code == 403
+
+    headers = {"X-Test-Key": "test-only"}
+    config = read_example()
+    first = client.put(path, headers=headers, json={
+        "command_id": str(uuid.uuid4()), "expected_revision": None, "config": config})
+    assert first.status_code == 200, first.text
+    created = first.json()
+    assert created["result"] == "created" and created["revision"].startswith("sha256:")
+
+    loaded = client.get(path, headers=headers)
+    assert loaded.status_code == 200
+    assert loaded.json()["config"] == config
+    assert loaded.json()["config"]["state"] == "paused"
+    assert client.get("/internal/editorial/profile-instances", headers=headers).json() == [{
+        "instance_id": "news-template", "profile": "news", "revision": created["revision"],
+        "state": "paused"}]
+
+    revised = json.loads(json.dumps(config, ensure_ascii=False))
+    revised["topics"]["include"] = ["космос"]
+    update = client.put(path, headers=headers, json={
+        "command_id": str(uuid.uuid4()), "expected_revision": created["revision"], "config": revised})
+    assert update.status_code == 200 and update.json()["result"] == "updated"
+    invalid = json.loads(json.dumps(revised, ensure_ascii=False))
+    invalid["state"] = "active"
+    rejected = client.put(path, headers=headers, json={
+        "command_id": str(uuid.uuid4()), "expected_revision": update.json()["revision"],
+        "config": invalid})
+    assert rejected.status_code == 422
+    assert rejected.json()["detail"]["code"] == "PROFILE_INVALID"
+    stale = client.put(path, headers=headers, json={
+        "command_id": str(uuid.uuid4()), "expected_revision": created["revision"], "config": config})
+    assert stale.status_code == 409 and stale.json()["detail"]["code"] == "REVISION_CONFLICT"
+
+    finance = read_example("finance.json")
+    finance_create = client.put("/internal/editorial/profile-instances/finance-template",
+                                headers=headers, json={
+        "command_id": str(uuid.uuid4()), "expected_revision": None, "config": finance})
+    assert finance_create.status_code == 200
+    target = {"command_id": str(uuid.uuid4()), "platform": "max",
+              "target_id": "synthetic-channel", "instance_id": "news-template"}
+    assert client.post("/internal/editorial/profile-target-bindings", headers=headers,
+                       json=target).json()["result"] == "bound"
+    target["command_id"] = str(uuid.uuid4())
+    target["instance_id"] = "finance-template"
+    conflict = client.post("/internal/editorial/profile-target-bindings", headers=headers, json=target)
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"]["code"] == "TARGET_ALREADY_OWNED"

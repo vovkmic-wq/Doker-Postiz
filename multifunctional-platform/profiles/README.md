@@ -17,8 +17,9 @@ py multifunctional-platform/profiles/instance_plan.py
 The validator rejects active/unpaused templates, external targets, sources,
 short/catch-up schedules, invalid timezones, duplicate instance IDs, and
 secret-like configuration keys. It does not configure Postiz, create databases,
-or enable any sender. Activation policy storage, profile registry API/UI,
-cross-instance DB/volume enforcement, and runtime provisioning remain open E3
+or enable any sender. An authenticated profile API adapter and PostgreSQL
+revision/target-owner primitives now exist; activation policy storage, Postiz UI
+integration, cross-instance runtime enforcement, and provisioning remain open E3
 work.
 
 `instance_plan.py` emits a dry-run namespace map for Compose project names,
@@ -27,7 +28,7 @@ volumes. Each profile gets a canonical SHA-256 `config_revision`; the complete
 plan gets a `plan_revision`. Formatting-only JSON changes do not change these
 IDs, while a configuration change does. `resources_created` remains false.
 This is not a deployment command and does not prove runtime isolation or provide
-the still-required HTTP API/UI.
+the still-required Postiz UI integration.
 
 `registry.py` adds a separate PostgreSQL control-schema primitive for validated
 inactive revisions. It stores canonical JSON revisions, immutable command
@@ -36,7 +37,21 @@ require the caller's expected revision. The existing validator remains strict:
 all records stay paused/manual and contain no sources, external targets or
 secrets. `bind_target` adds a unique central ownership record for a physical MAX
 or Telegram destination; the binding API has no release/transfer operation.
-The module does not activate profiles, allocate Docker resources, connect
-ownership to Postiz credentials, or expose an HTTP endpoint. The disposable
-PostgreSQL acceptance check is `check_registry_postgres.py`; the pytest
-integration case runs only when `EDITORIAL_CONTROL_TEST_DSN` is set.
+The registry module does not activate profiles, allocate Docker resources, or
+connect ownership to Postiz credentials. Its disposable PostgreSQL acceptance
+check is `check_registry_postgres.py`; the pytest integration case runs only
+when `EDITORIAL_CONTROL_TEST_DSN` is set. HTTP access is provided separately by
+the API adapter below.
+
+`profiles_api.py` adds authenticated profile list/read/update and target-bind
+routes to a FastAPI app. `profiles_api_entry.py` reuses the owner dependency
+already mounted by the exact 0.15.28 `server_api.editorial_app`; it builds the
+core through the non-activating, no-migration `server_cli.build` path and starts
+an API-only app. It does not start editorial or publisher workers. The separate
+control DB URL is supplied at runtime and never stored in this tree. The
+included [Dockerfile](Dockerfile) builds the adapter over the pinned 0.15.28
+image. Routes list, read and update paused profile revisions and claim a MAX or
+Telegram target for one instance. Updates use command ID idempotency and
+expected-revision CAS. This image is not yet wired into Postiz UI, shipped as a
+Compose stack, or used for profile/source/credential provisioning. A separate
+PostgreSQL schema must be initialized before serving requests.

@@ -1,5 +1,25 @@
 # История подпроекта
 
+## 1.0.29 — 2026-11-26, Europe/Moscow
+
+- E3: добавлен API adapter, расширяющий FastAPI app из исходного пакета 0.15.28.
+  Он извлекает и переиспользует уже подключённый owner dependency, строит core
+  через штатный non-activating/no-migration `server_cli.build`, работает в API-only
+  режиме и не запускает обработчик/отправителя. Добавлены маршруты списка,
+  чтения/обновления paused-профилей и уникального claim MAX/Telegram target.
+- Добавлен Dockerfile поверх `max-postiz-editorial-e1:0.15.28`. На VM113
+  собран тестовый image `max-postiz-profile-api-e3:0.15.28`, SHA-256 image ID
+  `1299c7388d755dfd190b16d9c289642e99642e6868210bd2a5d9ed8a16b54282`.
+  Сквозной TestClient/PostgreSQL сценарий на этом image прошёл: owner auth,
+  create/update, CAS stale rejection, invalid active state, revision history,
+  unique target owner; profile schema/DB/roles — только synthetic.
+- Локально: lint для изменённых файлов прошёл, профильные/API тесты — 15 passed, 2 PostgreSQL
+  теста пропущены без DSN; тестовый VM113 image использовал точный пакет 0.15.28.
+  Ограничения: сервис пока не включён в Compose stack и UI Postiz, использует
+  отдельный control DB, миграционный runner/credentials binding/provisioning
+  отсутствуют. Реальных адресатов, отправок и активных профилей не было. VM112
+  не включалась, host-службы VM113 и рабочие серверы не менялись.
+
 ## 1.0.28 — 2026-11-26, Europe/Moscow
 
 - E2: добавлен pinned manifest трёх model artifacts. Для Qwen 3.5 9B и
