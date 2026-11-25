@@ -1,6 +1,6 @@
 # Техническое задание: многофункциональная редакционная платформа в Docker
 
-Версия документа **1.0.0**, 24 ноября 2026, Europe/Moscow.
+Версия документа **1.0.1**, 26 ноября 2026, Europe/Moscow.
 Статус: спецификация реализации. Основание: поручение владельца, уточнение о
 максимальном переиспользовании кода, [живой аудит](PROJECT_AUDIT.md),
 [правила проекта](../AGENTS.md). Версия документа не является версией Python-пакета.
@@ -188,7 +188,9 @@ read-only weights/cache и инфраструктура наблюдения. Cr
 SHA-256 ревизии dry-run конфигурации и общего плана. Добавлены PostgreSQL
 registry-примитивы для неизменяемых revisions и уникального target owner, а также
 API adapter на базе owner auth exact 0.15.28; он остаётся API-only и не запускает
-worker. Postiz UI integration, Compose provisioning, контроль credentials,
+worker. Версионированный DB initializer проверяет schema/DDL digest, а dry-run
+план задаёт отдельную DB namespace для каждой копии. Postiz UI integration,
+Compose provisioning, контроль credentials,
 межсервисная runtime isolation и активация пока не реализованы. Все шаблоны
 paused/manual и не запускают публикации:
 
@@ -406,7 +408,12 @@ runtime-политики фиксируются на этапе 0; истори�
 | `DeliveryReceipt/v1` | dispatch/attempt/part IDs, snapshot hash, transport, native IDs, outcome, accepted/delivered/verified timestamps, evidence |
 | `RecoveryReceipt/v1` | policy/scope, plan/generation, boot ID, pinned containers/processes, stop proof, journal hashes, fence и результат |
 
-Новая HTTP-граница имеет OpenAPI, JSON Schema, версию и contract digest;
+Общие схемы восьми логических envelopes вынесены в
+[`contracts/platform-v1`](contracts/platform-v1/README.md); canonical digest
+проверяется manifest-тестом. Profile registry API требует версию и digest этих
+контрактов в заголовках. Это пока не подключает новые envelopes ко всем сервисам:
+доменные payload schemas и их адаптеры вводятся на профильных этапах. Полная
+новая HTTP-граница должна иметь OpenAPI, JSON Schema, версию и contract digest;
 ошибки разделяются на validation/auth/conflict/unavailable/unknown. Внутренний
 Python-вызов не требуется превращать в HTTP без изоляционной необходимости.
 Передача больших assets — по внутренней ссылке/ключу объекта и SHA, не inline JSON.
