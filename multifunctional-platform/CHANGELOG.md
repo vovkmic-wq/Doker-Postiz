@@ -1,5 +1,18 @@
 # История подпроекта
 
+## 1.0.31 — 2026-11-26, Europe/Moscow
+
+- E3: зафиксированы восемь общих JSON Schema Draft 2020-12 контрактов платформы:
+  ContentItem, SourceObservation, Job, QualityEvidence, MediaAsset,
+  PublicationSnapshot, DeliveryReceipt и RecoveryReceipt. Семантики рецептурного
+  integration package остаются источником доменных C01–C14/I01–I12, без копии
+  recipe ядра. Добавлены manifest с canonical SHA-256 и валидируемые примеры.
+- Проверки: schema check и contract suite — 10 passed; manifest сообщает 8
+  контрактов и digest `sha256:09b3541762dcdca6e3fa5ec58d7b0b6747531f40af7a08838b560d287195da61`;
+  Ruff passed. PostgreSQL/VM не использовались.
+- Ограничения: эти схемы не заменяют предметные payload schemas, права или
+  authorization/delivery проверки и не доказывают runtime isolation.
+
 ## 1.0.30 — 2026-11-26, Europe/Moscow
 
 - E3: добавлен локальный regression-тест, что profile update и target claim

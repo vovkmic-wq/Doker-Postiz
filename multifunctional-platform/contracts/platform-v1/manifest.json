@@ -1,0 +1,15 @@
+{
+  "contract_version": "1",
+  "contracts": [
+    "ContentItem/v1",
+    "DeliveryReceipt/v1",
+    "Job/v1",
+    "MediaAsset/v1",
+    "PublicationSnapshot/v1",
+    "QualityEvidence/v1",
+    "RecoveryReceipt/v1",
+    "SourceObservation/v1"
+  ],
+  "schema_file": "schemas.json",
+  "schema_sha256_canonical": "09b3541762dcdca6e3fa5ec58d7b0b6747531f40af7a08838b560d287195da61"
+}
