@@ -6,8 +6,8 @@ import hashlib
 import json
 from typing import Any
 
-from news_events import MAX_HISTORY, canonical_news_url, plan_news_observation
-from news_filter import evaluate_news_candidate
+from news_events import MAX_HISTORY, canonical_news_url
+from news_pipeline import plan_news_candidate
 from validate_profiles import validate_profile
 
 
@@ -182,8 +182,7 @@ def record_candidate(connection, *, profile: dict[str, Any],
                     (f"editorial_news:{instance_id}",),
                 )
                 history = _history(cursor, instance_id, candidate)
-                gate = evaluate_news_candidate(profile, candidate)
-                plan = plan_news_observation(profile, history, candidate)
+                plan = plan_news_candidate(profile, history, candidate)
                 event_id = plan["event_id"]
                 observation = plan["observation"]
                 if event_id is not None:
@@ -207,28 +206,15 @@ def record_candidate(connection, *, profile: dict[str, Any],
                      observation["text"], observation["text_hash"], observation["published_at"],
                      observation["updated_at"], observation["publisher_group"],
                      observation["publisher_group_evidence_hash"], plan["decision"],
-                     json.dumps(plan["reason_codes"], ensure_ascii=False), gate["accepted"],
-                     json.dumps(gate["reason_codes"], ensure_ascii=False)),
+                     json.dumps(plan["reason_codes"], ensure_ascii=False),
+                     plan["gate"]["accepted"],
+                     json.dumps(plan["gate"]["reason_codes"], ensure_ascii=False)),
                 )
                 inserted = cursor.fetchone() is not None
                 if not inserted and plan["decision"] != "duplicate":
                     plan = {**plan, "decision": "duplicate",
                             "reason_codes": ["OBSERVATION_ALREADY_RECORDED"]}
-                configured_source = next(
-                    (row for row in profile["sources"]
-                     if row["source_id"] == observation["source_id"]), None,
-                )
-                blockers = []
-                if profile["state"] != "active":
-                    blockers.append("PROFILE_NOT_ACTIVE")
-                if configured_source is None or configured_source["enabled"] is not True:
-                    blockers.append("SOURCE_NOT_ENABLED")
-                if not gate["accepted"]:
-                    blockers.extend(gate["reason_codes"])
-                if plan["decision"] != "new_event":
-                    blockers.append("EVENT_REQUIRES_REVIEW")
-                return {**plan, "gate": gate, "preparation_blockers": blockers,
-                        "eligible_for_preparation": not blockers,
+                return {**plan,
                         "persisted": inserted, "instance_id": instance_id}
     except NewsStoreError:
         raise

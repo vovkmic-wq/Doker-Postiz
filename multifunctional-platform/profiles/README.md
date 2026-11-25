@@ -59,6 +59,11 @@ is a configuration reference, not independent verification of the evidence
 artifact. Persistence, review UI, correction publication and collector wiring
 remain open.
 
+`news_pipeline.py` combines the rights/topic/freshness verdict, event decision
+and lifecycle gates without database, network or publisher side effects. The
+same function is called by `news_store.py`; offline tests exercise the combined
+flow, including paused-profile/source-disabled blockers.
+
 `news_store.py` adds a versioned PostgreSQL schema for per-instance events and
 append-only observations. `initialize()` refuses unknown/unversioned DDL;
 `record_candidate()` serializes per-instance planning under a transaction

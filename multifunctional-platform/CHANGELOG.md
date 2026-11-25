@@ -1,5 +1,16 @@
 # История подпроекта
 
+## 1.0.46 — 2026-11-26, Europe/Moscow
+
+- E4 NEWS: вынесена чистая композиция filter → event planner → lifecycle gate
+  в `news_pipeline.py`; PostgreSQL store вызывает ту же функцию. Она возвращает
+  причинные blockers и не запускает preparation при paused профиле, выключенном
+  source, недостаточных правах, stale/unknown кандидате или event review.
+- Добавлены offline интеграционные contract-тесты полной композиции без DB и
+  network. Checks: suite — 64 passed, 3 PostgreSQL skipped без DSN; Ruff,
+  py_compile, `git diff --check` прошли. DB-backed execution по-прежнему не
+  подтверждён, service/collector wiring и Docker/VM acceptance открыты.
+
 ## 1.0.45 — 2026-11-26, Europe/Moscow
 
 - E4 NEWS: запись observation теперь объединяет explainable topic/freshness
