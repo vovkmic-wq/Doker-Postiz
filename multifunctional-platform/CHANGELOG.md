@@ -1,5 +1,17 @@
 # История подпроекта
 
+## 1.0.14 — 2026-11-25, Europe/Moscow
+
+- Проверен официальный CPU x64 архив llama.cpp b12719: SHA-256 совпал с
+  digest GitHub Releases. Attestation указывает на workflow репозитория, но
+  ссылается на исходный commit, отличный от ref тега; `gh attestation verify`
+  завершилась ошибкой issuer. Архив оставлен в ignored runtime data,
+  не распаковывался и не исполнялся; использовать как утверждённую сборку
+  нельзя до разрешения provenance и закрепления runtime hashes.
+- Без тестов VM113: проверка ограничена метаданными релиза, digest и attestation.
+  Hy-MT/Qwen/Ministral inference не выполнялся; внешних отправок нет,
+  рабочие серверы не менялись, VM112 выключена.
+
 ## 1.0.13 — 2026-11-25, Europe/Moscow
 
 - Адаптирован внутренний сетевой контракт MADLAD и llama.cpp: фиксированные
