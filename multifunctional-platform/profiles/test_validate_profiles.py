@@ -78,6 +78,16 @@ def test_paused_profile_rejects_enabled_or_duplicate_sources():
         validate_profile(profile)
 
 
+def test_publisher_group_requires_linked_evidence_hash():
+    profile = _configured_news()
+    source = profile["sources"][0]
+    source["publisher_group"] = "example-agency"
+    with pytest.raises(ValueError, match="publisher group identity"):
+        validate_profile(profile)
+    source["publisher_group_evidence_hash"] = "b" * 64
+    validate_profile(profile)
+
+
 def test_json_api_source_compiles_only_bounded_mapping_and_rejects_enabled_source():
     source = _configured_news()["sources"][0]
     source.update(kind="api", collector={

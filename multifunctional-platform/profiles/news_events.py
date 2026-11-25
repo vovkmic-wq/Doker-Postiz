@@ -1,0 +1,195 @@
+"""Deterministic event-cluster planning with immutable observation output."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+
+CLUSTER_WINDOW_SECONDS = 48 * 60 * 60
+SIMILARITY_THRESHOLD = 0.86
+MAX_HISTORY = 500
+MAX_TITLE_CHARS = 2_000
+MAX_TEXT_CHARS = 20_000
+
+
+def _normalize(value: str) -> str:
+    return " ".join(re.sub(r"[^\w]+", " ", value.casefold(), flags=re.UNICODE).split())
+
+
+def _sha256(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _canonical_url(value: str) -> str:
+    try:
+        parts = urlsplit(value)
+        if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
+            raise ValueError
+        host = parts.hostname.lower()
+        port = parts.port
+    except ValueError as exc:
+        raise ValueError("CANDIDATE_URL_INVALID") from exc
+    if port not in (None, 443):
+        host = f"{host}:{port}"
+    query = [(key, item) for key, item in parse_qsl(parts.query, keep_blank_values=True)
+             if not key.casefold().startswith("utm_") and key.casefold() not in {"fbclid", "gclid"}]
+    return urlunsplit(("https", host, parts.path or "/", urlencode(sorted(query)), ""))
+
+
+def _facts(value: str) -> set[str]:
+    return set(re.findall(r"(?<!\w)[+-]?\d+(?:[.,]\d+)?%?(?!\w)", value))
+
+
+def _similarity(left: dict[str, str], right: dict[str, str]) -> float:
+    def jaccard(a: str, b: str) -> float:
+        left_tokens, right_tokens = set(a.split()), set(b.split())
+        union = left_tokens | right_tokens
+        return len(left_tokens & right_tokens) / len(union) if union else 0.0
+
+    title = jaccard(left["title"], right["title"])
+    body = jaccard(left["text"], right["text"])
+    return 0.7 * title + 0.3 * body
+
+
+def plan_news_observation(
+    profile: dict[str, Any], history: list[dict[str, Any]], candidate: dict[str, Any], *,
+    cluster_window_seconds: int = CLUSTER_WINDOW_SECONDS,
+    similarity_threshold: float = SIMILARITY_THRESHOLD,
+) -> dict[str, Any]:
+    """Plan append/update classification; caller persists observation, never overwrites history.
+
+    Approximate clustering is deterministic and conservative. Conflicting numeric
+    facts and multi-cluster matches require review rather than an automatic merge.
+    """
+    if profile.get("profile") != "news":
+        raise ValueError("PROFILE_KIND_NOT_NEWS")
+    if not isinstance(history, list) or len(history) > MAX_HISTORY:
+        raise ValueError("NEWS_HISTORY_LIMIT_EXCEEDED")
+    if not 0.5 <= similarity_threshold <= 1 or not 60 <= cluster_window_seconds <= 30 * 86400:
+        raise ValueError("NEWS_CLUSTER_POLICY_INVALID")
+
+    source_id = candidate.get("source_id")
+    source = next((row for row in profile.get("sources", [])
+                   if row.get("source_id") == source_id), None)
+    if source is None:
+        raise ValueError("SOURCE_NOT_CONFIGURED")
+    title, text = candidate.get("title"), candidate.get("text")
+    if (not isinstance(title, str) or not title.strip() or len(title) > MAX_TITLE_CHARS
+            or not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT_CHARS):
+        raise ValueError("NEWS_CANDIDATE_TEXT_INVALID")
+    external_id = candidate.get("external_id")
+    if not isinstance(external_id, str) or not external_id.strip():
+        raise ValueError("NEWS_EXTERNAL_ID_REQUIRED")
+    url = _canonical_url(candidate.get("url", ""))
+    published_at = candidate.get("published_at")
+    if (isinstance(published_at, bool) or not isinstance(published_at, (int, float))
+            or published_at <= 0):
+        raise ValueError("PUBLISHED_AT_REQUIRED")
+    updated_at = candidate.get("updated_at")
+    if updated_at is not None and (isinstance(updated_at, bool) or not isinstance(updated_at, (int, float))
+                                   or updated_at <= 0):
+        raise ValueError("UPDATED_AT_INVALID")
+
+    normalized = {"title": _normalize(title), "text": _normalize(text)}
+    text_hash = _sha256(normalized["title"] + "\n" + normalized["text"])
+    publisher_group = source.get("publisher_group")
+    group_evidence = source.get("publisher_group_evidence_hash")
+    group_is_verified = bool(publisher_group and group_evidence)
+    observation_id = _sha256("\0".join((source_id, external_id, url, text_hash)))
+    observation = {
+        "observation_id": observation_id,
+        "source_id": source_id,
+        "external_id": external_id,
+        "url": url,
+        "title": title,
+        "text": text,
+        "text_hash": text_hash,
+        "published_at": published_at,
+        "updated_at": updated_at,
+        "publisher_group": publisher_group if group_is_verified else None,
+        "publisher_group_evidence_hash": group_evidence if group_is_verified else None,
+    }
+
+    matches: list[tuple[dict[str, Any], str, float]] = []
+    for prior in history:
+        if not isinstance(prior, dict) or not prior.get("event_id"):
+            raise ValueError("NEWS_HISTORY_RECORD_INVALID")
+        prior_title, prior_text = prior.get("title"), prior.get("text")
+        if (not isinstance(prior_title, str) or len(prior_title) > MAX_TITLE_CHARS
+                or not isinstance(prior_text, str) or len(prior_text) > MAX_TEXT_CHARS):
+            raise ValueError("NEWS_HISTORY_RECORD_INVALID")
+        prior_norm = {"title": _normalize(prior_title), "text": _normalize(prior_text)}
+        try:
+            prior_url = _canonical_url(prior.get("url", ""))
+        except ValueError:
+            raise ValueError("NEWS_HISTORY_RECORD_INVALID") from None
+        exact_identity = (prior_url == url or
+                          (prior.get("source_id") == source_id
+                           and prior.get("external_id") == external_id))
+        similarity = _similarity(normalized, prior_norm)
+        same_content = (normalized["title"] == prior_norm["title"]
+                        and normalized["text"] == prior_norm["text"])
+        same_published_window = (
+            isinstance(prior.get("published_at"), (int, float))
+            and not isinstance(prior.get("published_at"), bool)
+            and abs(published_at - prior["published_at"]) <= cluster_window_seconds
+        )
+        if exact_identity:
+            matches.append((prior, "exact_identity", similarity))
+        elif same_content or (same_published_window and similarity >= similarity_threshold):
+            matches.append((prior, "content_similarity", similarity))
+
+    event_ids = {row[0]["event_id"] for row in matches}
+    if len(event_ids) > 1:
+        return {"decision": "ambiguous_cluster_review", "reason_codes": ["MULTIPLE_EVENT_MATCHES"],
+                "event_id": None, "observation": observation, "related_observation_ids":
+                sorted(row[0].get("observation_id", "") for row in matches)}
+
+    if not matches:
+        event_id = "event-" + _sha256(url + "\0" + text_hash)[:32]
+        return {"decision": "new_event", "reason_codes": ["NO_EXISTING_EVENT_MATCH"],
+                "event_id": event_id, "observation": observation,
+                "related_observation_ids": [], "independent_publisher_groups":
+                [publisher_group] if group_is_verified else []}
+
+    event_id = next(iter(event_ids))
+    related = [row[0] for row in matches]
+    related_ids = sorted(row.get("observation_id", "") for row in related)
+    prior_hashes = {row.get("text_hash") for row in related}
+    fact_conflict = any(_facts(row.get("text", "")) != _facts(text)
+                        for row in related if _facts(row.get("text", "")) or _facts(text))
+    groups = {
+        row["publisher_group"] for row in related
+        if row.get("publisher_group") and row.get("publisher_group_evidence_hash")
+    }
+    independent_groups = sorted(groups | ({publisher_group} if group_is_verified else set()))
+    exact_duplicate = text_hash in prior_hashes
+
+    if fact_conflict:
+        decision, reasons = "conflict_review", ["NUMERIC_FACTS_DIFFER"]
+    elif exact_duplicate and any(row.get("source_id") == source_id for row in related):
+        decision, reasons = "duplicate", ["SAME_SOURCE_CONTENT_ALREADY_SEEN"]
+    elif exact_duplicate and any(_canonical_url(row["url"]) == url for row in related):
+        decision, reasons = "duplicate", ["SAME_CANONICAL_URL_ALREADY_SEEN"]
+    elif exact_duplicate and group_is_verified and publisher_group in groups:
+        decision, reasons = "same_publisher_repost", ["PUBLISHER_GROUP_ALREADY_SEEN"]
+    elif exact_duplicate and group_is_verified:
+        decision, reasons = "independent_confirmation", ["NEW_VERIFIED_PUBLISHER_GROUP"]
+    elif exact_duplicate:
+        decision, reasons = "confirmation_unverified", ["PUBLISHER_GROUP_NOT_VERIFIED"]
+    elif any(kind == "exact_identity" for _, kind, _ in matches):
+        prior_updated = max((row.get("updated_at") or row.get("published_at") or 0 for row in related),
+                            default=0)
+        current_updated = updated_at or published_at
+        decision = "possible_update" if current_updated > prior_updated else "older_revision_seen"
+        reasons = ["CHANGED_CONTENT_SAME_IDENTITY", "REVIEW_REQUIRED"]
+    else:
+        decision, reasons = "related_event_observation", ["SIMILAR_EVENT_DIFFERENT_URL"]
+
+    return {"decision": decision, "reason_codes": reasons, "event_id": event_id,
+            "observation": observation, "related_observation_ids": related_ids,
+            "fact_conflict": fact_conflict,
+            "independent_publisher_groups": independent_groups}

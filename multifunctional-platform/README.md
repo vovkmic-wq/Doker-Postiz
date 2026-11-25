@@ -4,8 +4,9 @@
 Статус: реализация E0–E8 ведётся в отдельной ветке. E1 синтетически проверен на
 VM113; E2 остаётся частичным; в E3 реализованы локальные registry/API/contracts,
 но Compose provisioning, Postiz UI и runtime-isolation acceptance ещё не завершены.
-E4 начат: есть локальные gates конфигурации источников и NEWS topic/freshness
-filter, но сбор, event clustering, обновления, UI и runtime acceptance открыты.
+E4 начат: есть локальные gates конфигурации источников, NEWS topic/freshness
+filter и append-only event-cluster planner, но сбор, persistent event history,
+updates/corrections, UI и runtime acceptance открыты.
 E5–E8 не начаты. Полный перенос и production cutover не выполнены.
 
 Один развиваемый продукт, общие образы и несколько независимых экземпляров:

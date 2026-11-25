@@ -43,6 +43,15 @@ already fetched candidate. Missing/future publication timestamps, stale items,
 unknown language, unconfigured sources and excluded terms reject. It has no
 network or persistence dependency and is not yet wired into `Service.ingest`.
 
+`news_events.py` creates an append-only event decision plan from a bounded
+history: stable URL/identity/content comparisons, configured publisher groups,
+possible updates and numeric conflicts. It refuses ambiguous matches across
+multiple event IDs and never overwrites a prior observation. Publisher-group
+independence is used only when the profile carries a paired evidence hash; this
+is a configuration reference, not independent verification of the evidence
+artifact. Persistence, review UI, correction publication and collector wiring
+remain open.
+
 `instance_plan.py` emits a dry-run namespace map for Compose project names,
 private network names, and PostgreSQL/Postiz/assets/raw/receipts/browser/weights
 volumes. It also assigns each instance a distinct logical PostgreSQL database

@@ -66,6 +66,8 @@ def validate_profile(profile: dict) -> None:
         if source["source_id"] in source_ids:
             _fail("source_id values must be unique within a profile")
         source_ids.add(source["source_id"])
+        if bool(source.get("publisher_group")) != bool(source.get("publisher_group_evidence_hash")):
+            _fail("publisher group identity requires its evidence hash")
         collector = source["collector"]
         if source["kind"] == "html" and not collector.get("extraction_profile"):
             _fail("HTML sources require a pinned extraction profile")

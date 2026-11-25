@@ -23,6 +23,8 @@
           "kind": {"enum": ["rss", "api", "html"]},
           "url": {"type": "string", "format": "uri", "maxLength": 2048},
           "enabled": {"const": false},
+          "publisher_group": {"type": "string", "pattern": "^[a-z][a-z0-9._-]{1,63}$"},
+          "publisher_group_evidence_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
           "collector": {
             "type": "object", "additionalProperties": false,
             "required": ["max_items_per_run", "language_hint", "full_text"],
