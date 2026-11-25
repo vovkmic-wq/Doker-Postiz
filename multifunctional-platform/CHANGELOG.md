@@ -1,5 +1,17 @@
 # История подпроекта
 
+## 1.0.57 — 2026-11-26, Europe/Moscow
+
+- E4/C05: добавлен `C05RawAssetAdapter`, реализующий NEWS `RawAssetStore` через
+  volume-backed AssetStore 1.0.54. Source response сохраняется с детерминированной
+  операцией, immutable asset ref, MIME/size/whole-SHA проверкой и повторным чтением;
+  synthetic сценарий связывает `RawCaptureHTTP` и `capture_and_commit` с тем же
+  устойчивым receipt. Исторический body не публикуется и не отправляется наружу.
+- Checks: targeted source-observation + C05 suite проходит; полная NEWS/profile
+  suite и ограничения проверяются отдельно. Реальный source egress и PostgreSQL
+  batch transaction не выполнялись; синтетический callback не доказывает runtime
+  worker или живую атомарность DB.
+
 ## 1.0.56 — 2026-11-26, Europe/Moscow
 
 - E4/F02: добавлен `commit_source_poll_batch()` — одна внешняя PostgreSQL

@@ -11,6 +11,8 @@ from fastapi.testclient import TestClient
 import artifact_store
 from artifact_store import AssetError, VolumeAssetStore
 from artifact_store_api import attach_artifact_store_api
+from artifact_raw_adapter import C05RawAssetAdapter
+from source_observation import RawCaptureHTTP, build_source_observation, capture_and_commit
 
 
 OWNER = {"subject": "producer-a", "write_scopes": ["source"], "read_scopes": ["source"]}
@@ -247,3 +249,65 @@ def test_http_routes_reuse_authenticated_principal_dependency(tmp_path):
         ).status_code
         == 404
     )
+
+
+def test_source_raw_capture_uses_c05_and_preserves_exact_bytes(tmp_path):
+    store = VolumeAssetStore(tmp_path)
+    raw_store = C05RawAssetAdapter(store, principal=OWNER)
+
+    class SyntheticHTTP:
+        def get(self, url, headers=None):
+            return 200, BODY, {"etag": '"synthetic"'}, url
+
+    capture = RawCaptureHTTP(SyntheticHTTP(), raw_store)
+    status, content, headers, url = capture.get("https://feed.example.test/rss")
+    assert (status, content, headers["etag"], url) == (
+        200,
+        BODY,
+        '"synthetic"',
+        "https://feed.example.test/rss",
+    )
+    receipt = capture.receipts[0]
+    ref = {
+        "asset_id": receipt["asset_id"],
+        "revision": receipt["revision"],
+        "sha256": receipt["sha256"],
+    }
+    record = store.head(OWNER, {"asset": ref})
+    data = store.read_chunk(OWNER, {"asset": record["asset"], "offset": 0, "max_bytes": 262144})
+    assert base64.b64decode(data["data_base64"]) == BODY
+    assert receipt["size_bytes"] == len(BODY)
+
+    envelope = build_source_observation(
+        instance_id="news-c05-test",
+        source_id="feed-1",
+        cursor=None,
+        url=url,
+        fetched_at="2026-11-26T12:00:00Z",
+        raw_sha256=receipt["sha256"],
+        parser_version="rss-v1",
+        rights={"status": "unknown", "basis": "synthetic fixture", "evidence_hashes": []},
+        completeness="complete",
+    )
+
+    def commit_page(observation, raw_receipt, cursor, revision):
+        assert raw_receipt["asset_id"] == receipt["asset_id"]
+        return {
+            "cursor_revision": revision + 1,
+            "cursor": cursor,
+            "observation_hash": hashlib.sha256(
+                json.dumps(
+                    observation, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+                ).encode()
+            ).hexdigest(),
+        }
+
+    committed = capture_and_commit(
+        content=BODY,
+        raw_store=raw_store,
+        observation=envelope,
+        next_cursor={"etag": '"synthetic"'},
+        expected_cursor_revision=0,
+        commit_page=commit_page,
+    )
+    assert committed["raw_asset"]["sha256"] == receipt["sha256"]
