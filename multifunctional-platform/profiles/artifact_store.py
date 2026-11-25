@@ -166,6 +166,7 @@ class VolumeAssetStore:
                     operation_id TEXT NOT NULL, trace_id TEXT NOT NULL, spec TEXT NOT NULL,
                     mode TEXT NOT NULL, parent TEXT, next_offset INTEGER NOT NULL DEFAULT 0,
                     expires_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'staging', record TEXT,
+                    pending_record TEXT, pending_object TEXT,
                     UNIQUE(owner, operation_id)
                 );
                 CREATE TABLE IF NOT EXISTS chunks (
@@ -180,6 +181,11 @@ class VolumeAssetStore:
                     UNIQUE(asset_id, sha256)
                 );
             """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(uploads)")}
+            if "pending_record" not in columns:
+                db.execute("ALTER TABLE uploads ADD COLUMN pending_record TEXT")
+            if "pending_object" not in columns:
+                db.execute("ALTER TABLE uploads ADD COLUMN pending_object TEXT")
 
     def _db(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.db_path, timeout=10, isolation_level="IMMEDIATE")
@@ -370,11 +376,58 @@ class VolumeAssetStore:
                 raise AssetError("ACCESS_DENIED")
             if row["state"] == "finalized":
                 return json.loads(row["record"])
+            if row["state"] == "finalizing":
+                record = json.loads(row["pending_record"])
+                object_name = row["pending_object"]
+                target = self.objects / object_name
+                assembled = self.stage / upload_id / "assembled.bin"
+                if target.is_symlink() or (assembled.exists() and assembled.is_symlink()):
+                    raise AssetError("STORAGE_INVALID")
+                if not target.exists():
+                    if not assembled.is_file():
+                        raise AssetError("ASSET_INCOMPLETE")
+                    digest = hashlib.sha256(assembled.read_bytes()).hexdigest()
+                    if (
+                        digest != record["asset"]["sha256"]
+                        or assembled.stat().st_size != record["byte_length"]
+                    ):
+                        raise AssetError("HASH_MISMATCH")
+                    os.replace(assembled, target)
+                digest = hashlib.sha256(target.read_bytes()).hexdigest()
+                if (
+                    digest != record["asset"]["sha256"]
+                    or target.stat().st_size != record["byte_length"]
+                ):
+                    raise AssetError("HASH_MISMATCH")
+                db.execute(
+                    "INSERT OR IGNORE INTO assets VALUES(?,?,?,?,?,?,?)",
+                    (
+                        record["asset"]["asset_id"],
+                        record["asset"]["revision"],
+                        record["asset"]["sha256"],
+                        _canonical(record),
+                        row["owner"],
+                        row["scope"],
+                        object_name,
+                    ),
+                )
+                existing = db.execute(
+                    "SELECT record FROM assets WHERE asset_id=? AND revision=?",
+                    (record["asset"]["asset_id"], record["asset"]["revision"]),
+                ).fetchone()
+                if not existing or existing["record"] != _canonical(record):
+                    raise AssetError("INPUT_CONFLICT")
+                db.execute(
+                    "UPDATE uploads SET state='finalized',record=? WHERE upload_id=?",
+                    (_canonical(record), upload_id),
+                )
+                return record
             spec = json.loads(row["spec"])
             upload_dir = self.stage / upload_id
             if upload_dir.is_symlink() or not upload_dir.is_dir():
                 raise AssetError("ASSET_INCOMPLETE")
-            path = upload_dir / ("assembled-" + uuid.uuid4().hex)
+            path = upload_dir / "assembled.bin"
+            path.unlink(missing_ok=True)
             data_hash = hashlib.sha256()
             assembled_size = 0
             with path.open("xb") as output:
@@ -444,27 +497,28 @@ class VolumeAssetStore:
             target = self.objects / object_name
             if target.exists():
                 raise AssetError("INPUT_CONFLICT")
+            db.execute(
+                "UPDATE uploads SET state='finalizing',pending_record=?,pending_object=? WHERE upload_id=?",
+                (_canonical(record), object_name, upload_id),
+            )
+            db.commit()
             os.replace(path, target)
-            try:
-                db.execute(
-                    "INSERT INTO assets VALUES(?,?,?,?,?,?,?)",
-                    (
-                        asset_id,
-                        revision,
-                        spec["sha256"],
-                        _canonical(record),
-                        row["owner"],
-                        row["scope"],
-                        object_name,
-                    ),
-                )
-                db.execute(
-                    "UPDATE uploads SET state='finalized',record=? WHERE upload_id=?",
-                    (_canonical(record), upload_id),
-                )
-            except Exception:
-                # An orphan object is deliberately not readable without a committed manifest row.
-                raise
+            db.execute(
+                "INSERT INTO assets VALUES(?,?,?,?,?,?,?)",
+                (
+                    asset_id,
+                    revision,
+                    spec["sha256"],
+                    _canonical(record),
+                    row["owner"],
+                    row["scope"],
+                    object_name,
+                ),
+            )
+            db.execute(
+                "UPDATE uploads SET state='finalized',record=? WHERE upload_id=?",
+                (_canonical(record), upload_id),
+            )
             return record
 
     @staticmethod

@@ -1,5 +1,17 @@
 # История подпроекта
 
+## 1.0.55 — 2026-11-26, Europe/Moscow
+
+- E2/C05: finalize теперь durable фиксирует intent и exact receipt до rename
+  объекта. Повтор после сбоя между rename и manifest commit проверяет существующий
+  объект по размеру/SHA и завершает ту же запись; добавлена schema-safe миграция
+  двух pending-полей и synthetic crash-window test. Идентификатор/receipt не
+  пересоздаются после потерянного ответа.
+- Checks: 8 AssetStore unit/API tests прошли, включая инъекцию сбоя после rename;
+  Ruff прошёл. Отдельный orphan inventory для старых/непривязанных файлов,
+  snapshot barrier, backup/restore и cross-volume crash acceptance ещё нужны.
+  VM113 и рабочие серверы не затрагивались.
+
 ## 1.0.54 — 2026-11-26, Europe/Moscow
 
 - E2/C05: добавлен локальный volume-backed AssetStore: scope ACL от проверенного

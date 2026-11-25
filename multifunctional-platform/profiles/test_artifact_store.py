@@ -8,6 +8,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+import artifact_store
 from artifact_store import AssetError, VolumeAssetStore
 from artifact_store_api import attach_artifact_store_api
 
@@ -150,6 +151,61 @@ def test_revision_is_immutable_and_parent_uses_cas(tmp_path):
     assert store.head(OWNER, {"asset": first["asset"]}) == first
     with pytest.raises(AssetError, match="INPUT_CONFLICT"):
         store.finalize(OWNER, {"upload_id": stale_id, "operation_id": "op-stale"})
+
+
+def test_finalize_recovers_after_crash_between_object_rename_and_manifest_commit(
+    tmp_path, monkeypatch
+):
+    store = VolumeAssetStore(tmp_path)
+    started = store.begin(
+        OWNER,
+        {
+            "mode": "create",
+            "operation_id": "recover-op",
+            "trace_id": "trace-recover",
+            "spec": spec(),
+        },
+    )["upload"]
+    store.write_chunk(
+        OWNER,
+        {
+            "upload_id": started["upload_id"],
+            "offset": 0,
+            "byte_length": len(BODY),
+            "sha256": hashlib.sha256(BODY).hexdigest(),
+            "data_base64": base64.b64encode(BODY).decode(),
+        },
+    )
+    replace = artifact_store.os.replace
+    crashed = False
+
+    def fail_after_rename(source, target):
+        nonlocal crashed
+        replace(source, target)
+        if not crashed:
+            crashed = True
+            raise OSError("synthetic crash after durable object rename")
+
+    monkeypatch.setattr(artifact_store.os, "replace", fail_after_rename)
+    with pytest.raises(OSError, match="synthetic crash"):
+        store.finalize(OWNER, {"upload_id": started["upload_id"], "operation_id": "recover-op"})
+    monkeypatch.setattr(artifact_store.os, "replace", replace)
+    recovered = store.finalize(
+        OWNER, {"upload_id": started["upload_id"], "operation_id": "recover-op"}
+    )
+    assert recovered["integrity"] == "verified"
+    assert (
+        store.finalize(OWNER, {"upload_id": started["upload_id"], "operation_id": "recover-op"})
+        == recovered
+    )
+    assert (
+        base64.b64decode(
+            store.read_chunk(OWNER, {"asset": recovered["asset"], "offset": 0, "max_bytes": 100})[
+                "data_base64"
+            ]
+        )
+        == BODY
+    )
 
 
 def test_persisted_manifest_has_no_physical_path_or_supplied_filename(tmp_path):
