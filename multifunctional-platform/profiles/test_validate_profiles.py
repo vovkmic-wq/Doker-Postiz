@@ -24,6 +24,7 @@ def test_all_profile_templates_are_unique_and_inert():
 def test_dry_run_instance_plan_is_namespace_isolated():
     plan = build_plan(ROOT / "examples")
     assert plan["resources_created"] is False
+    assert plan["plan_revision"].startswith("sha256:")
     rows = plan["instances"]
     projects = [row["compose_project"] for row in rows]
     networks = [row["network"] for row in rows]
@@ -33,6 +34,37 @@ def test_dry_run_instance_plan_is_namespace_isolated():
     assert len(set(volumes)) == len(volumes) == 35
     assert not (set(networks) & set(volumes))
     assert all(not row["target_bindings"] and row["state"] == "paused" for row in rows)
+    assert all(row["config_revision"].startswith("sha256:") for row in rows)
+
+
+def test_instance_plan_revision_tracks_config_and_is_deterministic(tmp_path):
+    source = ROOT / "examples"
+    first_dir = tmp_path / "first"
+    second_dir = tmp_path / "second"
+    first_dir.mkdir()
+    second_dir.mkdir()
+    for path in source.glob("*.json"):
+        content = path.read_bytes()
+        (first_dir / path.name).write_bytes(content)
+        (second_dir / path.name).write_bytes(content)
+
+    first = build_plan(first_dir)
+    same = build_plan(first_dir)
+    assert first["plan_revision"] == same["plan_revision"]
+
+    changed_path = second_dir / "news.json"
+    changed = json.loads(changed_path.read_text(encoding="utf-8"))
+    changed_path.write_text(json.dumps(changed, ensure_ascii=False, indent=2), encoding="utf-8")
+    reformatted = build_plan(second_dir)
+    assert first["plan_revision"] == reformatted["plan_revision"]
+
+    changed["topics"]["include"].append("квантовые вычисления")
+    changed_path.write_text(json.dumps(changed, ensure_ascii=False), encoding="utf-8")
+    second = build_plan(second_dir)
+    assert first["plan_revision"] != second["plan_revision"]
+    first_news = next(row for row in first["instances"] if row["profile"] == "news")
+    second_news = next(row for row in second["instances"] if row["profile"] == "news")
+    assert first_news["config_revision"] != second_news["config_revision"]
 
 
 @pytest.mark.parametrize("mutate", [

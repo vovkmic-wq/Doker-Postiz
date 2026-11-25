@@ -23,5 +23,8 @@ work.
 
 `instance_plan.py` emits a dry-run namespace map for Compose project names,
 private network names, and PostgreSQL/Postiz/assets/raw/receipts/browser/weights
-volumes. Names are unique per copy; `resources_created` remains false. This is
-not a deployment command and does not prove runtime isolation.
+volumes. Each profile gets a canonical SHA-256 `config_revision`; the complete
+plan gets a `plan_revision`. Formatting-only JSON changes do not change these
+IDs, while a configuration change does. `resources_created` remains false.
+This is not a deployment command and does not prove runtime isolation or provide
+the still-required PostgreSQL registry/API/UI.

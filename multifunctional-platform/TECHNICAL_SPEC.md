@@ -184,8 +184,10 @@ read-only weights/cache и инфраструктура наблюдения. Cr
 сохранения; команда содержит expected revision, actor и уникальный command ID.
 
 Ниже целевая структура. Безопасные конфигурационные шаблоны профилей и их
-проверка реализованы в `profiles/`; runtime registry/API/UI и активация пока
-не реализованы. Все шаблоны paused/manual и не запускают публикации:
+проверка реализованы в `profiles/`; `instance_plan.py` добавляет канонические
+SHA-256 ревизии dry-run конфигурации и общего плана. Runtime registry на
+PostgreSQL/API/UI, атомарные mutations и активация пока не реализованы. Все
+шаблоны paused/manual и не запускают публикации:
 
 ```yaml
 schema_version: 1

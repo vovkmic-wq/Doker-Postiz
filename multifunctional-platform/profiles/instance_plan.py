@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -27,9 +28,14 @@ def build_plan(directory: Path) -> dict:
             raise ValueError("namespace collision across profile instances")
         all_names.update(names.values())
         all_names.add(network)
+        config_path = directory / entry["file"]
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        canonical = json.dumps(config, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        config_sha256 = hashlib.sha256(canonical).hexdigest()
         rows.append({
             "instance_id": instance_id,
             "profile": entry["profile"],
+            "config_revision": f"sha256:{config_sha256}",
             "compose_project": instance_id,
             "network": network,
             "volumes": names,
@@ -39,7 +45,10 @@ def build_plan(directory: Path) -> dict:
         })
     if len({row["compose_project"] for row in rows}) != len(rows):
         raise ValueError("duplicate Compose project name")
-    return {"plan_version": 1, "resources_created": False, "instances": rows}
+    plan = {"plan_version": 1, "resources_created": False, "instances": rows}
+    plan_bytes = json.dumps(plan, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    plan["plan_revision"] = f"sha256:{hashlib.sha256(plan_bytes).hexdigest()}"
+    return plan
 
 
 if __name__ == "__main__":
