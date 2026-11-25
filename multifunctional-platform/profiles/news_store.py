@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import re
 from typing import Any
 
 from news_events import MAX_HISTORY, canonical_news_url
@@ -12,7 +14,7 @@ from source_observation import validate_source_observation
 from validate_profiles import validate_profile
 
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 SCHEMA_META_DDL = """
 CREATE SCHEMA IF NOT EXISTS editorial_news;
 CREATE TABLE IF NOT EXISTS editorial_news.schema_meta (
@@ -79,6 +81,31 @@ CREATE TABLE IF NOT EXISTS editorial_news.source_observations (
 );
 CREATE INDEX IF NOT EXISTS source_observations_recent
     ON editorial_news.source_observations(instance_id, source_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS editorial_news.source_poll_state (
+    instance_id text NOT NULL,
+    source_id text NOT NULL,
+    state jsonb NOT NULL,
+    revision bigint NOT NULL CHECK (revision >= 1),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (instance_id, source_id)
+);
+CREATE TABLE IF NOT EXISTS editorial_news.source_poll_events (
+    instance_id text NOT NULL,
+    source_id text NOT NULL,
+    poll_id text NOT NULL,
+    state_revision bigint NOT NULL CHECK (state_revision >= 1),
+    outcome text NOT NULL CHECK (outcome IN ('success', 'not_modified', 'failure')),
+    outcome_at double precision NOT NULL,
+    next_poll_at double precision NOT NULL,
+    error_code text,
+    state_hash text NOT NULL,
+    state jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (instance_id, source_id, poll_id),
+    UNIQUE (instance_id, source_id, state_revision)
+);
+CREATE INDEX IF NOT EXISTS source_poll_events_recent
+    ON editorial_news.source_poll_events(instance_id, source_id, outcome_at DESC);
 CREATE OR REPLACE FUNCTION editorial_news.reject_history_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -97,6 +124,12 @@ BEGIN
                    AND tgrelid = 'editorial_news.observations'::regclass) THEN
         CREATE TRIGGER news_observations_immutable
         BEFORE UPDATE OR DELETE ON editorial_news.observations
+        FOR EACH ROW EXECUTE FUNCTION editorial_news.reject_history_mutation();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'news_source_poll_events_immutable'
+                   AND tgrelid = 'editorial_news.source_poll_events'::regclass) THEN
+        CREATE TRIGGER news_source_poll_events_immutable
+        BEFORE UPDATE OR DELETE ON editorial_news.source_poll_events
         FOR EACH ROW EXECUTE FUNCTION editorial_news.reject_history_mutation();
     END IF;
 END;
@@ -357,3 +390,110 @@ def commit_source_page(
     except Exception as exc:
         # Preserve database errors for conservative reconciliation; never retry here.
         raise NewsStoreError("SOURCE_PAGE_COMMIT_UNKNOWN") from exc
+
+
+def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id: str,
+                               poll_id: str, state: dict[str, Any],
+                               expected_revision: int) -> dict[str, Any]:
+    """Persist a bounded poll result and append its immutable attempt record."""
+    try:
+        validate_profile(profile)
+        if not any(row["source_id"] == source_id for row in profile["sources"]):
+            raise ValueError
+        if (not isinstance(poll_id, str)
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", poll_id)):
+            raise ValueError
+        if type(expected_revision) is not int or expected_revision < 0:
+            raise ValueError
+        outcome = state["last_outcome"]
+        outcome_at = state["last_attempt_at"]
+        next_poll_at = state["next_poll_at"]
+        failures = state["consecutive_failures"]
+        required_state_keys = {"consecutive_failures", "last_attempt_at", "last_success_at",
+                               "next_poll_at", "last_error_code", "last_outcome"}
+        if outcome not in {"success", "not_modified", "failure"}:
+            raise ValueError
+        allowed_state_keys = required_state_keys | ({"backoff_seconds"} if outcome == "failure" else set())
+        if set(state) != allowed_state_keys:
+            raise ValueError
+        if (not isinstance(outcome_at, (int, float)) or isinstance(outcome_at, bool)
+                or not math.isfinite(outcome_at)
+                or not isinstance(next_poll_at, (int, float)) or isinstance(next_poll_at, bool)
+                or not math.isfinite(next_poll_at)
+                or type(failures) is not int or not 0 <= failures <= 32):
+            raise ValueError
+        if outcome == "failure" and failures < 1:
+            raise ValueError
+        error_code = state.get("last_error_code")
+        if outcome == "failure" and (
+            not isinstance(error_code, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", error_code)
+        ):
+            raise ValueError
+        if outcome != "failure" and (error_code is not None or failures != 0):
+            raise ValueError
+        last_success = state["last_success_at"]
+        if last_success is not None and (
+            not isinstance(last_success, (int, float)) or isinstance(last_success, bool)
+            or not math.isfinite(last_success)
+        ):
+            raise ValueError
+        if outcome == "failure" and (
+            type(state["backoff_seconds"]) is not int
+            or not 1 <= state["backoff_seconds"] <= 86400
+        ):
+            raise ValueError
+        state_json = json.dumps(state, ensure_ascii=False, sort_keys=True,
+                                separators=(",", ":"))
+        state_hash = hashlib.sha256(state_json.encode("utf-8")).hexdigest()
+        if len(state_json.encode("utf-8")) > 8192:
+            raise ValueError
+    except (KeyError, TypeError, ValueError, AttributeError):
+        raise NewsStoreError("SOURCE_POLL_STATE_INVALID") from None
+
+    instance_id = profile["instance_id"]
+    try:
+        with connection.transaction():
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                    (f"editorial_news:poll:{instance_id}:{source_id}",),
+                )
+                cursor.execute(
+                    "SELECT revision FROM editorial_news.source_poll_state "
+                    "WHERE instance_id=%s AND source_id=%s FOR UPDATE",
+                    (instance_id, source_id),
+                )
+                existing = cursor.fetchone()
+                actual_revision = existing[0] if existing else 0
+                if actual_revision != expected_revision:
+                    raise NewsStoreError("SOURCE_POLL_REVISION_CONFLICT")
+                new_revision = expected_revision + 1
+                cursor.execute(
+                    "INSERT INTO editorial_news.source_poll_events "
+                    "(instance_id, source_id, poll_id, state_revision, outcome, outcome_at, "
+                    "next_poll_at, error_code, state_hash, state) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb) "
+                    "ON CONFLICT DO NOTHING "
+                    "RETURNING poll_id",
+                    (instance_id, source_id, poll_id, new_revision, outcome, outcome_at,
+                     next_poll_at, state.get("last_error_code"), state_hash, state_json),
+                )
+                if cursor.fetchone() is None:
+                    raise NewsStoreError("SOURCE_POLL_ID_CONFLICT")
+                cursor.execute(
+                    "INSERT INTO editorial_news.source_poll_state "
+                    "(instance_id, source_id, state, revision) VALUES (%s, %s, %s::jsonb, %s) "
+                    "ON CONFLICT (instance_id, source_id) DO UPDATE "
+                    "SET state=EXCLUDED.state, revision=EXCLUDED.revision, updated_at=now() "
+                    "WHERE editorial_news.source_poll_state.revision=%s RETURNING revision",
+                    (instance_id, source_id, state_json, new_revision, expected_revision),
+                )
+                updated = cursor.fetchone()
+                if not updated or updated[0] != new_revision:
+                    raise NewsStoreError("SOURCE_POLL_REVISION_CONFLICT")
+        return {"instance_id": instance_id, "source_id": source_id, "poll_id": poll_id,
+                "state": state, "revision": new_revision, "state_hash": state_hash}
+    except NewsStoreError:
+        raise
+    except Exception as exc:
+        raise NewsStoreError("SOURCE_POLL_COMMIT_UNKNOWN") from exc

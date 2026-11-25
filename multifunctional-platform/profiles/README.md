@@ -78,19 +78,22 @@ observation without an event foreign key. The opt-in integration test requires
 rolls its transaction back. It was skipped locally because no DSN is configured;
 the store is not wired into the 0.15.28 service or Docker image.
 
-Schema version 3 adds per-instance/per-source cursor revisions and a source-page
-receipt table. `commit_source_page()` records an observation and advances its
-cursor with one PostgreSQL transaction, advisory lock and revision CAS. It
-requires the exact source to exist in the paused profile and a raw asset receipt
-whose SHA/size was checked by `capture_and_commit()` first. Its optional
-PostgreSQL acceptance test proves the paired write and stale-revision rejection;
-it is skipped until an isolated `EDITORIAL_NEWS_TEST_DSN` is configured. This
-still does not call the collector from a persistent worker or implement
-durable poll/backoff scheduling. The pure `source_polling.py` planner applies
-per-source minimum intervals, capped exponential backoff, numeric/HTTP-date
-Retry-After and visible due lag; profile configuration can override interval,
-base and maximum within bounds. Poll outcomes are not durably stored or wired to
-a worker, so this remains planning logic rather than an active rate limiter.
+Schema version 4 adds per-instance/per-source cursor revisions, source-page
+receipts, a latest poll-state row and append-only poll-event journal.
+`commit_source_page()` records an observation and advances its cursor in one
+PostgreSQL transaction with advisory lock and revision CAS. It requires the
+exact source in the paused profile and a raw receipt whose SHA/size was checked
+by `capture_and_commit()` first. `commit_source_poll_outcome()` stores the
+planner state and poll event atomically with a separate poll-state CAS. Its
+rollback-only PostgreSQL acceptance tests require an isolated
+`EDITORIAL_NEWS_TEST_DSN` and are skipped locally without it. Schema versions
+below 4 require an explicit migration; initialization refuses implicit upgrades.
+
+The pure `source_polling.py` planner applies per-source minimum intervals,
+capped exponential backoff, numeric/HTTP-date Retry-After and visible due lag;
+profile configuration can override interval, base and maximum within bounds.
+Poll outcomes can be durably journaled, but the planner/store are not wired to a
+persistent collector worker, so this is not yet an active rate limiter.
 
 `source_observation.py` builds and validates the platform `SourceObservation/v1`
 envelope, normalizing source-rights hashes to the platform contract format. Its

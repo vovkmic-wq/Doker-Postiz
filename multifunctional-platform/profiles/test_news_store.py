@@ -10,8 +10,10 @@ import time
 import pytest
 
 from news_store import (DDL, SCHEMA_META_DDL, SCHEMA_VERSION, NewsStoreError,
-                        commit_source_page, ddl_sha256, initialize, record_candidate)
+                        commit_source_page, commit_source_poll_outcome,
+                        ddl_sha256, initialize, record_candidate)
 from source_observation import build_source_observation, capture_and_commit
+from source_polling import record_poll_outcome
 
 
 ROOT = Path(__file__).parent
@@ -211,3 +213,39 @@ def test_postgres_source_observation_and_cursor_advance_are_atomic(pg_connection
                            raw_receipt={"asset_id": "fixture-raw-1", "sha256": digest,
                                         "size_bytes": len(payload)},
                            next_cursor={"etag": '"other"'}, expected_cursor_revision=0)
+
+
+def test_postgres_source_poll_state_is_durable_append_only_and_revision_guarded(pg_connection):
+    config = profile("news-poll-state")
+    policy = {"min_interval_seconds": 60, "backoff_base_seconds": 30,
+              "backoff_max_seconds": 300}
+    state = record_poll_outcome(policy, {}, outcome="failure", now=1000,
+                                error_code="SOURCE_HTTP_429", retry_after="120")
+    stored = commit_source_poll_outcome(
+        pg_connection, profile=config, source_id="source-a", poll_id="poll-1",
+        state=state, expected_revision=0,
+    )
+    assert stored["revision"] == 1
+    with pg_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT state, revision FROM editorial_news.source_poll_state "
+            "WHERE instance_id=%s AND source_id=%s", (config["instance_id"], "source-a"))
+        assert cursor.fetchone() == (state, 1)
+        cursor.execute(
+            "SELECT count(*) FROM editorial_news.source_poll_events "
+            "WHERE instance_id=%s AND source_id=%s", (config["instance_id"], "source-a"))
+        assert cursor.fetchone()[0] == 1
+    with pytest.raises(NewsStoreError, match="SOURCE_POLL_REVISION_CONFLICT"):
+        commit_source_poll_outcome(
+            pg_connection, profile=config, source_id="source-a", poll_id="poll-2",
+            state=state, expected_revision=0,
+        )
+    psycopg = pytest.importorskip("psycopg")
+    with pytest.raises(psycopg.Error, match="NEWS_HISTORY_IMMUTABLE"):
+        with pg_connection.transaction():
+            with pg_connection.cursor() as cursor:
+                cursor.execute(
+                    "DELETE FROM editorial_news.source_poll_events "
+                    "WHERE instance_id=%s AND source_id=%s AND poll_id=%s",
+                    (config["instance_id"], "source-a", "poll-1"),
+                )

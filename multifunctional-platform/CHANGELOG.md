@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.53 — 2026-11-26, Europe/Moscow
+
+- E4/F02: schema version 4 добавляет durable source poll state с отдельным
+  revision CAS и append-only poll-event journal. `commit_source_poll_outcome()`
+  атомарно сохраняет ограниченный planner state и event; события защищены от
+  UPDATE/DELETE. Версии ниже 4 требуют явной миграции.
+- Checks: profile/NEWS + platform-v1 suite — 96 passed, 5 PostgreSQL tests
+  skipped без DSN; Ruff, py_compile и `git diff --check` прошли. Полный
+  collector/raw/cursor/poll wiring пока не соединён.
+
 ## 1.0.52 — 2026-11-26, Europe/Moscow
 
 - E4/F02: добавлен source polling policy с настраиваемым per-source minimum
