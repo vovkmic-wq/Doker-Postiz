@@ -199,6 +199,19 @@ Qwen/Ministral/Hy-MT, общий model router и Postiz-to-model путь. Вн�
 
 ### Допуск реальных Qwen, Ministral и Hy-MT на VM113
 
+26 ноября для Qwen и Ministral найдены точные репозитории HF, commit revisions,
+размеры и SHA-256; manifest закреплён в [models.lock.json](models.lock.json).
+Read-only hash существующих файлов совпал с этими pins. Hy-MT остаётся pinned
+по исходному lock 0.15.28. Эти наблюдения подтверждают источники и hashes, но
+не означают, что веса скопированы или запускались на VM113.
+
+Проверка QGA показала, что VM113 сейчас не имеет сетевого интерфейса или
+внешнего маршрута. `qm guest exec --pass-stdin` ограничен 1 MiB за вызов; такой
+канал не используется для переноса multi-GB весов. Сетевые параметры VM113 и
+рабочих серверов не менялись. Manifest явно оставляет `vm113_staged=false` и
+`inference_approved=false`; CPU runtime lock также остаётся закрытым, пока не
+принят отдельный закреплённый runtime путь.
+
 Проверенный экземпляр Hy-MT2 7B Q8 на OMV совпадает с
 `deployment/translation/models.lock.json` по SHA-256 и размеру
 7 981 928 896 байт. Штатный бинарник OMV относится к сборке для CUDA/K2200.

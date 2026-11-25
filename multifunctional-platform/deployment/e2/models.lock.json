@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "artifacts": {
+    "qwen35-9b": {
+      "repository": "mradermacher/Qwen3.5-9B-abliterated-GGUF",
+      "revision": "219c0e3a107f29b7c3e64bc716d4f0697baab5c2",
+      "file": "Qwen3.5-9B-abliterated.Q4_K_M.gguf",
+      "size_bytes": 5627045216,
+      "sha256": "19fadda28b2f4bd939fb4590db978acf8f0d6da274ac7ea8f7f2cdc92f1470a4",
+      "license": "apache-2.0",
+      "observed_existing_copy": {
+        "date": "2026-11-26",
+        "sha256_match": true,
+        "size_bytes_match": true
+      }
+    },
+    "ministral3-8b-abliterated-k2200": {
+      "repository": "mradermacher/Ministral-3-8B-Instruct-2512-BF16-abliterated-GGUF",
+      "revision": "c0528d4b4f98e77723c50a50c4b8f6dbba35b50b",
+      "file": "Ministral-3-8B-Instruct-2512-BF16-abliterated.Q4_K_M.gguf",
+      "size_bytes": 5198387680,
+      "sha256": "be5068ea6a5f25a1ec62020d24eafff994b9e75cf893406c375dd1f151a49c3e",
+      "license": "apache-2.0",
+      "observed_existing_copy": {
+        "date": "2026-11-26",
+        "sha256_match": true,
+        "size_bytes_match": true
+      }
+    },
+    "hy-mt2-7b-q8": {
+      "repository": "tencent/Hy-MT2-7B-GGUF",
+      "revision": "ab8472660ac61fac25f1af43fac2599d52a8a775",
+      "file": "HY-MT2-7B-Q8_0.gguf",
+      "size_bytes": 7981928896,
+      "sha256": "58b3ad55dd6f6fa08c695cddc34fb5f8f708a844f78ae10508071914b0ed67c0",
+      "license": "apache-2.0",
+      "observed_existing_copy": null
+    }
+  },
+  "vm113_staged": false,
+  "inference_approved": false
+}

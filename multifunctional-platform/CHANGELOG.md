@@ -1,5 +1,20 @@
 # История подпроекта
 
+## 1.0.28 — 2026-11-26, Europe/Moscow
+
+- E2: добавлен pinned manifest трёх model artifacts. Для Qwen 3.5 9B и
+  Ministral 3 8B read-only SHA-256 и размер существующих копий совпали с
+  точными HF revisions; Hy-MT сохранён по lock из source snapshot 0.15.28.
+  Добавлен тест, блокирующий mutable revisions и незафиксированные hashes.
+- VM113 read-only проверка подтвердила отсутствие сетевого интерфейса/маршрута;
+  передача через QGA ограничена 1 MiB на вызов. VM network settings не менялись,
+  multi-GB модели не переносились. В manifest стоят `vm113_staged=false` и
+  `inference_approved=false`; реальный model inference не выполнялся.
+- Проверки: lint прошёл; профильный набор и manifest — 14 passed, 1 DSN-зависимый
+  PostgreSQL тест пропущен; JSON и diff checks чистые. Внешних вызовов
+  inference/публикаций нет. Требуются изолированный разрешённый путь переноса и
+  одобренный runtime artifact для продолжения model tests.
+
 ## 1.0.27 — 2026-11-26, Europe/Moscow
 
 - E3: добавлен PostgreSQL control-registry для неизменяемых ревизий безопасных
