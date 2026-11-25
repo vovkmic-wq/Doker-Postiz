@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.49 — 2026-11-26, Europe/Moscow
+
+- E4 NEWS/A06: добавлены проверки точного SafeHTTP 0.15.28, блокирующие redirect
+  в loopback до второго запроса и подтверждающие сохранение Retry-After на 429;
+  RSS fixture также подтверждает удаление script-разметки из извлекаемого текста.
+- Checks: E4 suite — 86 passed, 3 PostgreSQL skipped без тестовых DSN; Ruff,
+  py_compile и `git diff --check` прошли. MockTransport исключил внешний egress;
+  live source fetch, bounded persisted backoff и runtime activation не выполнены.
+
 ## 1.0.48 — 2026-11-26, Europe/Moscow
 
 - E4 NEWS: synthetic transport acceptance вызвал RSS, HTML и paginated JSON
