@@ -11,11 +11,15 @@ done
 clean() {
     dc down --remove-orphans
     docker ps -aq --filter "label=com.docker.compose.project=$project" | xargs -r docker rm -f >/dev/null
+    if [ -n "${control:-}" ]; then
+        find "$control" -maxdepth 1 -type f -delete
+        rmdir "$control"
+    fi
 }
 trap clean EXIT
 dc up --pull never -d --wait fixture-db
-worker=$(docker run -d --network none --label "com.docker.compose.project=$project" --entrypoint /bin/sleep max-postiz-editorial-e1:0.15.28 120)
-gateway=$(docker run -d --network none --label "com.docker.compose.project=$project" --entrypoint /bin/sleep max-postiz-editorial-e1:0.15.28 120)
+worker=$(docker run -d --network none --label "com.docker.compose.project=$project" --health-cmd true --health-interval 1s --entrypoint /bin/sleep max-postiz-editorial-e1:0.15.28 120)
+gateway=$(docker run -d --network none --label "com.docker.compose.project=$project" --health-cmd true --health-interval 1s --entrypoint /bin/sleep max-postiz-editorial-e1:0.15.28 120)
 export E2_DOCKER_STOPPED_FIXTURE
 E2_DOCKER_STOPPED_FIXTURE=$(PYTHONPATH="$PWD/inputs/science/libs" python3 -B - "$worker" "$gateway" <<'PY'
 import json
@@ -43,8 +47,13 @@ for binding in bindings.values():
 print(json.dumps(dict(bindings=bindings, states=states)))
 PY
 )
-dc run --rm --no-deps --pull never \
+control=$(mktemp -d "$PWD/docker-relay.XXXXXX")
+chown 10001:10001 "$control"
+PYTHONPATH="$PWD/inputs/science/libs" python3 -B inputs/science/libs/fixture_docker_relay.py \
+    "$control" "$worker" "$gateway" \
+    docker compose -f compose.yaml -p maxpostiz-e2-receipt run --rm --no-deps --pull never \
     -e E2_DOCKER_STOPPED_FIXTURE -e PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+    -e E2_DOCKER_CONTROL_DIR=/e2-control -v "$control:/e2-control" \
     -e PYTHONPATH=/inputs/science/libs:/inputs/science/project \
     -e TEST_DATABASE_URL=postgresql+psycopg://mobile_test@fixture-db:5432/editorial_mobile_fixture \
     -v "$PWD/inputs/science/project/migrations:/opt/venv/lib/python3.12/migrations:ro" \
