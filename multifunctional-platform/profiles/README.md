@@ -27,4 +27,16 @@ volumes. Each profile gets a canonical SHA-256 `config_revision`; the complete
 plan gets a `plan_revision`. Formatting-only JSON changes do not change these
 IDs, while a configuration change does. `resources_created` remains false.
 This is not a deployment command and does not prove runtime isolation or provide
-the still-required PostgreSQL registry/API/UI.
+the still-required HTTP API/UI.
+
+`registry.py` adds a separate PostgreSQL control-schema primitive for validated
+inactive revisions. It stores canonical JSON revisions, immutable command
+records and the current revision pointer; command IDs are idempotent and updates
+require the caller's expected revision. The existing validator remains strict:
+all records stay paused/manual and contain no sources, external targets or
+secrets. `bind_target` adds a unique central ownership record for a physical MAX
+or Telegram destination; the binding API has no release/transfer operation.
+The module does not activate profiles, allocate Docker resources, connect
+ownership to Postiz credentials, or expose an HTTP endpoint. The disposable
+PostgreSQL acceptance check is `check_registry_postgres.py`; the pytest
+integration case runs only when `EDITORIAL_CONTROL_TEST_DSN` is set.

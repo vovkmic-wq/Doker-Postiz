@@ -1,5 +1,25 @@
 # История подпроекта
 
+## 1.0.27 — 2026-11-26, Europe/Moscow
+
+- E3: добавлен PostgreSQL control-registry для неизменяемых ревизий безопасных
+  профилей, idempotency command ID, optimistic CAS по expected revision и
+  чтения текущей ревизии. Добавлена уникальная привязка физического MAX/
+  Telegram target к одной копии с idempotent command ID; освобождение и
+  перенос привязки не реализованы. Реестр принимает только строгую схему
+  paused/manual без источников, адресатов и секретов; активация/провижининг
+  отсутствуют.
+- Добавлены unit и disposable PostgreSQL проверки, обновлено описание границ
+  реестра. Локально: 13 passed, 1 PostgreSQL тест пропущен без DSN; отдельно
+  на VM113 в ephemeral PostgreSQL прошли create, повтор команды, update/CAS,
+  stale revision rejection, сохранение истории и запрет двойного владельца
+  синтетического target. Runner использовал только
+  `max-postiz-editorial-e1:0.15.28`; контейнер и internal network удалены.
+- Ограничения: это DB-примитив, не HTTP API/UI, миграционный rollout, runtime
+  isolation/credential binding или provisioning четырёх копий. Модели не
+  запускались и E2 inference остаётся открытым. VM112 не включалась; рабочие
+  службы/БД не менялись; внешних отправок не было.
+
 ## 1.0.26 — 2026-11-25, Europe/Moscow
 
 - E3 reuse-manifest дополнен точными SHA исходников `server_state.py`,
