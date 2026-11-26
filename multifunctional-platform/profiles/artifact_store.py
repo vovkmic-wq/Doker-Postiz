@@ -58,6 +58,12 @@ def _canonical(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
+def _utc_iso(value: datetime) -> str:
+    if value.tzinfo is None:
+        raise AssetError("STORAGE_INVALID")
+    return value.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
 def _id(value: str) -> str:
     if not isinstance(value, str) or not _ID.fullmatch(value):
         raise AssetError("INPUT_INVALID")
@@ -348,7 +354,7 @@ class VolumeAssetStore:
                     _canonical(spec),
                     mode,
                     _canonical(parent) if parent else None,
-                    (now + timedelta(hours=24)).isoformat(),
+                    _utc_iso(now + timedelta(hours=24)),
                 ),
             )
             return {
@@ -358,7 +364,7 @@ class VolumeAssetStore:
                     "byte_length": spec["byte_length"],
                     "next_offset": 0,
                     "chunk_limit": self.chunk_limit,
-                    "expires_at": (now + timedelta(hours=24)).isoformat(),
+                    "expires_at": _utc_iso(now + timedelta(hours=24)),
                 },
             }
 
@@ -367,6 +373,7 @@ class VolumeAssetStore:
         if row["state"] == "finalized":
             return {"state": "finalized", "record": json.loads(row["record"])}
         spec = json.loads(row["spec"])
+        expires_at = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))
         return {
             "state": "staging",
             "upload": {
@@ -374,7 +381,7 @@ class VolumeAssetStore:
                 "byte_length": spec["byte_length"],
                 "next_offset": row["next_offset"],
                 "chunk_limit": CHUNK_LIMIT,
-                "expires_at": row["expires_at"],
+                "expires_at": _utc_iso(expires_at),
             },
         }
 
@@ -945,7 +952,7 @@ class VolumeAssetStore:
             if existing_entry:
                 raise AssetError("INPUT_CONFLICT")
             upload_id = "upl-" + uuid.uuid4().hex
-            expires_at = (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat()
+            expires_at = _utc_iso(datetime.now(timezone.utc) + timedelta(hours=24))
             trace_id = "import-" + hashlib.sha256(checkpoint_id.encode()).hexdigest()[:32]
             db.execute(
                 "INSERT INTO uploads(upload_id,owner,scope,operation_id,trace_id,spec,mode,parent,expires_at) "

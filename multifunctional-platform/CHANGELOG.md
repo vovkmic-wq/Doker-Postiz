@@ -1,5 +1,21 @@
 # История подпроекта
 
+## 1.0.128 — 2026-11-26, Europe/Moscow
+
+- E5/C05: added a runnable S06 Artifact Store boundary on the exact 0.15.28
+  base, strict contract-bound role/operation auth, credential hash allowlist,
+  Ed25519 pins, health checks and isolated Compose/build artifacts. Added
+  cross-container S08→S06 C05 smoke tooling.
+- VM113 S06 inspection found the contract requires UTC `Z`, while the store
+  emitted `+00:00`. The unknown begin result was reconciled using inspect-upload:
+  one staging operation at offset 0 and no finalized asset. Evidence volume is
+  retained; timestamp formatting and contract tests were fixed.
+- Checks: 23 focused C05/S06 tests passed; Ruff and diff checks passed. A
+  preliminary exact-base image built, but final post-fix HTTP acceptance is open.
+- Limits: rebuild and repeat upload/finalize/pin/read/idempotency smoke remain;
+  C14 identity issuance, object storage, retention authorization/restore and
+  S03/S04 runtime are not implemented. No external sends; VM112 remains stopped.
+
 ## 1.0.127 — 2026-11-26, Europe/Moscow
 
 - E5: repeated the read-only VM113 inventory through Proxmox/QGA. VM112 is

@@ -1,0 +1,19 @@
+ARG EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28
+FROM ${EDITORIAL_BASE}
+
+RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'; print(p.__file__)"
+
+WORKDIR /opt/artifact-store
+COPY multifunctional-platform/profiles/artifact_store.py ./
+COPY multifunctional-platform/profiles/artifact_store_api.py ./
+COPY multifunctional-platform/profiles/artifact_store_service.py ./
+COPY multifunctional-platform/contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json ./contracts/recipes-v1/specs/integration/
+COPY multifunctional-platform/contracts/recipes-v1/specs/integration/openapi.json ./contracts/recipes-v1/specs/integration/
+COPY multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json ./contracts/recipes-v1/specs/integration/
+USER root
+RUN mkdir -p /var/lib/s06 && chown 10001:10001 /var/lib/s06
+
+ENV PYTHONPATH=/opt/artifact-store PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
+USER 10001:10001
+EXPOSE 18006
+ENTRYPOINT ["/opt/venv/bin/python", "-m", "artifact_store_service"]

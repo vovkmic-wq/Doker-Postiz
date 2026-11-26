@@ -775,6 +775,35 @@
       ],
       "license": "project-authored adapters and tests over the pinned project image and recipes-v1 contracts",
       "result": "VM113 build used base image ID sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971 and produced sha256:e771a320e23aa72fb15340280556d78a89e3dd9e29efdb95b7278a86def81a5f; bounded no-network C07/C05 smoke passed with synthetic recipe. Full C03/C04/S06/PostgreSQL and Compose acceptance remain open."
+    },
+    {
+      "role": "recipe-artifact-store-s06-service",
+      "action": "wrap",
+      "target": "S06-C05-0.15.28",
+      "reason": "Expose the existing immutable C05 volume store through the pinned Recept S06 HTTP contract, preserving its asset IDs, hashes, SQLite manifest and filesystem backend.",
+      "source": {
+        "multifunctional-platform/profiles/artifact_store.py": "46d68ca6c500a8704f4552d67bccc669fb0710c004754ad83be22c9656b7bf90",
+        "multifunctional-platform/profiles/artifact_store_api.py": "5d2d0b84e03f7825c0d30c7a0cea573eb1a881f8aa978e7b995cf146f398fcdf",
+        "multifunctional-platform/profiles/artifact_store_service.py": "840998cc8e6f495c64f04fe0133397fce011b1f4d787b8b2c8f181409b52414a",
+        "multifunctional-platform/profiles/Dockerfile.artifact-store": "f841f27c5b0945dab0846364b9b8decd6e6dde1b83b28bbb390fbb5d782cb9b0",
+        "multifunctional-platform/profiles/compose.artifact-store.yaml": "730464bca171f07acbbab20f40f7bf7f53e2c79330b5d185d7bfdc13e0bf4568",
+        "multifunctional-platform/profiles/test_artifact_store.py": "a4553bdcc8c53291abb6bcfb24caa6e69f81b0f21857805bf86ed2c8b9299fe6",
+        "multifunctional-platform/profiles/test_artifact_store_service.py": "fab7ab397a57b6aff4cf2b52c88a1f6ac153db3a03013bff6bc573d862c8e574",
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json": "8f8e651a0118cd3cd780606dfee94b078e45a235f6d291ee1cae50c48c5f612e",
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/openapi.json": "df85859ca0bec293c78f273051a55ac7a97e1049de3ee5813aae0c22366d5492",
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json": "0b7f1a5cddc23d6c06417adebf991cbfc4115e537da2db33369215922bfbe30a",
+        "multifunctional-platform/deployment/e5/build_vm113_artifact_store.sh": "f877fc67ff83d659e100ed59d3e230b6f42e08af75475a52881b980c83a4f9f9",
+        "multifunctional-platform/deployment/e5/run_vm113_artifact_store_smoke.sh": "5f8f5a098902fd742fef8fd4261d869238e7bbbf4919babebd8a31fc247bb2ec",
+        "multifunctional-platform/deployment/e5/artifact_store_http_smoke.py": "3865b7614dc3369e7b1efff0f698d2cdfdaa518f1a6085785ed30e3e2862d798",
+        "multifunctional-platform/deployment/e5/inspect_vm113_artifact_upload.py": "2591c7c9cffc184dbc2062da63ab7fb4ec6dd98aea38afd33558b5c8d895489f"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_artifact_store.py",
+        "multifunctional-platform/profiles/test_artifact_store_service.py",
+        "multifunctional-platform/profiles/test_recept_asset_store.py"
+      ],
+      "license": "project-authored service adapter over the pinned internal contracts and exact 0.15.28 base; external media rights remain independently governed",
+      "result": "23 focused C05/S06 tests passed. First VM113 cross-container attempt reconciled to exact staging offset 0 and no asset; strict UTC Z response defect fixed in source. Post-fix build/HTTP acceptance remains open; static credential hash file is test-only, C14 identity, S03/S04, object backend, retention authorization and restore remain unimplemented."
     }
   ],
   "contract_files": {

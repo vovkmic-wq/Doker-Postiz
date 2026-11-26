@@ -261,6 +261,12 @@ S08 Docker image build и offline C07/C05 smoke подтверждены на VM
 0.15.28 base ([evidence](deployment/e5/README.md)). Density registry,
 translation/QA, полная readiness, service-to-service PostgreSQL acceptance и
 recipe corpus acceptance остаются открытыми.
+На 0.15.28 base добавлен runnable S06 HTTP service над существующим C05 volume
+store; contract-bound auth/health и изолированный Compose реализованы. Первый
+реальный VM113 запрос показал strict UTC `Z` mismatch; C05 `inspect-upload`
+подтвердил staging offset 0 без финального asset. Код и contract tests исправлены;
+post-fix S06 image rebuild и S08 HTTP upload/finalize/pin/read acceptance ещё
+не выполнены. S03/S04 runtime и C14 identity issuance остаются открытыми.
 `recipe_portion_scale.py` adds a pure `RecipePortionScale/v1` operation over the
 same pinned C02 Recipe schema. It scales servings and structured ingredient
 quantities with Decimal ratio evidence, preserves units/steps, and returns an

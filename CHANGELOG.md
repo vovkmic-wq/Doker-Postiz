@@ -1,5 +1,23 @@
 # История версий
 
+## Многофункциональная платформа 1.3.27 — 2026-11-26, Europe/Moscow
+
+- E5/C05: добавлен запускаемый S06 Artifact Store на контрактной базе 0.15.28,
+  с role/operation allowlist, проверкой contract digest, хешами сервисных
+  credentials, Ed25519 pin signing, health endpoints и изолированным Compose.
+  Добавлен HTTP smoke через настоящий S08 client.
+- Проверка S06 на VM113 обнаружила несовпадение `+00:00`/UTC `Z` в C05 upload
+  receipt. Неизвестный результат сверён `inspect-upload`: ровно одна запись
+  `staging`, offset 0, без asset; запись и тестовый volume сохранены. Формат
+  времени исправлен, контрактные unit tests теперь проверяют begin/inspect.
+- Checks: 23 focused C05/S06 tests passed; Ruff и `git diff --check` passed.
+  Предварительный образ на exact base 0.15.28 собран, но межконтейнерная C05
+  приёмка не завершена после найденного дефекта.
+- Limits: после исправления нужны rebuild и повторный S08→S06 upload/finalize/
+  pin/read/idempotency smoke. Идентичность пока задаётся локальным allowlist
+  хешей, object-store/retention authorization/restore ещё не реализованы;
+  S03/S04 отсутствуют. VM112 остановлена, отправок не было.
+
 ## Многофункциональная платформа 1.3.26 — 2026-11-26, Europe/Moscow
 
 - E5: повторно сверено read-only состояние VM113 через Proxmox/QGA. VM112

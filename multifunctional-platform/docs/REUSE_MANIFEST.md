@@ -393,3 +393,23 @@ Read-only inventory VM113 через Proxmox/QGA после сборки под�
 есть. C03/C04/S06 runtime acceptance может начаться только после реализации и
 сборки их настоящих entrypoints на exact 0.15.28 base. Состояние VM и контейнеров
 не менялось.
+
+### E5/C05. Запускаемый S06 HTTP service
+
+`profiles/artifact_store_service.py` оборачивает готовые `VolumeAssetStore` и
+`artifact_store_api.py`, не создавая второе хранилище. Входные операции
+проверяются по закреплённым ROLE_HANDOFFS/OpenAPI/schema hashes, service role и
+caller allowlist; токены хранятся только в виде SHA-256, права чтения/записи
+ограничены известными C05 scopes. Pin выпускается отдельным Ed25519 signer.
+Точный E1 image 0.15.28 закреплён в Dockerfile; Compose использует только
+internal Recept network и private volumes/secrets. Unit HTTP auth, contract
+datetime и прежние C05/S08-adapter regressions: 23 passed.
+
+На VM113 предварительный service image прошёл health probe. Первая попытка C05
+begin завершилась для клиента unknown; точный `inspect-upload` и SQLite read-only
+показали одну staging запись с `next_offset=0`, asset count 0. Сохранены данные
+и runtime report; отправки не было. Причиной стало отличие контрактного UTC `Z`
+от прежнего store `+00:00`; формат исправлен в коде. Нужны rebuild и повторная
+сквозная acceptance. Статический hash allowlist пока тестовый provisioner, не
+C14 identity; object-store, retention authorization, restore и S03/S04 runtime
+остаются открытыми.

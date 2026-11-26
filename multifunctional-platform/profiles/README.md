@@ -303,6 +303,19 @@ portion result, exact ratio map and one next revision. See
 [`deployment/e5/README.md`](../deployment/e5/README.md). Full S03/S04/S06 HTTP,
 PostgreSQL claims/CAS, translation and complete Compose acceptance remain open.
 
+`artifact_store_service.py` now exposes the existing volume-backed C05 store as
+S06 HTTP. It checks the pinned Recept contract digest and provider/caller role
+for every operation, maps a SHA-256 token allowlist to bounded storage scopes,
+and signs pins with a separately mounted Ed25519 key. Its Dockerfile is pinned
+to the exact E1 `0.15.28` image; Compose has no published port and requires the
+operator's internal Recept network. The synthetic service test and existing
+artifact-store/adapter regressions pass. VM113 exposed a UTC timestamp format
+drift in the first cross-container call; code now emits contract-valid `Z` and
+contract-schema tests pass. Rebuild and repeat live S08→S06 acceptance remain
+pending. This slice does not issue C14 identities; the local hashed token file
+is a development provisioner. S3 backend, retention authorization, backup/
+restore, and S03/S04 runtime are still absent.
+
 ## Finance profile (E6 groundwork)
 
 [`FINANCE.md`](FINANCE.md) records the provenance, Decimal, freshness, and

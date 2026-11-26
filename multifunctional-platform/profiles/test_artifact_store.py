@@ -3,8 +3,10 @@
 import base64
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
+from jsonschema import Draft202012Validator
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -78,6 +80,32 @@ def test_begin_chunk_finalize_read_and_receipt_are_stable(tmp_path):
         OWNER, {"mode": "create", "operation_id": "op-1", "trace_id": "trace-1", "spec": spec()}
     )
     assert finalized == {"state": "finalized", "record": record}
+
+
+def test_begin_and_inspect_upload_replies_match_pinned_contract_datetime(tmp_path):
+    contract = json.loads(
+        (Path(__file__).parents[1]
+         / "contracts/recipes-v1/specs/integration/schemas.json").read_text(encoding="utf-8")
+    )
+    store = VolumeAssetStore(tmp_path)
+    request = {
+        "mode": "create",
+        "operation_id": "contract-time-op",
+        "trace_id": "contract-time-trace",
+        "spec": spec(),
+    }
+    begin = store.begin(OWNER, request)
+    inspect = store.inspect_upload(OWNER, request["operation_id"])
+    validator = Draft202012Validator({
+        "$defs": contract["$defs"], "$ref": "#/$defs/CoreAssetBeginReply"
+    })
+    assert list(validator.iter_errors(begin)) == []
+    inspect_validator = Draft202012Validator({
+        "$defs": contract["$defs"], "$ref": "#/$defs/CoreAssetInspectReply"
+    })
+    assert list(inspect_validator.iter_errors(inspect)) == []
+    assert begin == inspect
+    assert begin["upload"]["expires_at"].endswith("Z")
 
 
 def test_operation_id_is_idempotent_only_for_same_spec(tmp_path):

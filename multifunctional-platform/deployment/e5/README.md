@@ -60,3 +60,21 @@ data root имеет 98 GiB свободно; системный root разде
 реальные C03/C04/S06 service entrypoints на разрешённой базе 0.15.28; запускать
 его на mocks нельзя. Эта инвентаризация read-only и не меняла контейнеры,
 системные службы, сети, VM или данные.
+
+## S06 HTTP acceptance attempt
+
+Предварительный image `max-postiz-artifact-store-e5:0.15.28-df02dd0` собран
+на VM113 с exact base ID выше. Health/readiness внутри контейнера проходили;
+тестовая сеть была Docker `internal`, наружные порты не публиковались. S08
+client контейнер подключался только к этому S06 и выполнил read-only readiness.
+
+Первая write-цепочка C05 `begin` вернула S08 `REMOTE_WRITE_OUTCOME_UNKNOWN`.
+Повтора begin, chunk, finalize или pin не делали. Сверка S06 `inspect-upload`
+для exact deterministic operation показала `state=staging`, `next_offset=0`;
+отдельное чтение SQLite только в `mode=ro&immutable=1` подтвердило `assets=0`.
+Staging row, test volume, завершённые контейнеры и отчёты сохранены.
+Причина контракта найдена в timestamp: backend выдавал `+00:00`, pinned schema
+требует UTC `Z`. Код исправлен и контрактные локальные тесты проходят. Этот
+предварительный image не является принятым S06; требуется rebuild исправленного
+источника и новая сквозная проверка с новым изолированным volume/operation.
+VM112 всё время оставалась `stopped`; внешних отправок не было.
