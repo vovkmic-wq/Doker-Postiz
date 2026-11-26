@@ -1,5 +1,10 @@
 # История подпроекта
 
+## 1.0.145 — 2026-11-26, Europe/Moscow
+
+- Исправлена недостоверная фраза о VM113 SSH: адрес `.45` относится к VM112. VM113 доступна только через Proxmox/QGA; authenticated read-only query отклонён shell guard, Docker daemon отсутствует.
+- Ограничения: VM113 текущее состояние не проверено в этой сессии; прежний успешный evidence сохраняется как исторический.
+
 ## 1.0.144 — 2026-11-26, Europe/Moscow
 
 - TECHNICAL_SPEC уточнён по E4: `news_poll_worker` подключён к NEWS store через legacy adapter и атомарный cursor/poll/candidate commit; отсутствует DB/runtime acceptance.

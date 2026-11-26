@@ -1,5 +1,11 @@
 # История версий
 
+## Многофункциональная платформа 1.3.44 — 2026-11-26, Europe/Moscow
+
+- Исправлена точность VM113 runtime записи: сетевой probe `10.20.30.45` относился к VM112 и не доказывал состояние VM113. Proxmox hosts доступны по Wi-Fi TCP, но authenticated read-only QGA command не прошёл shell guard.
+- Проверки: адрес сверён с PROJECT_AUDIT/VM112 mapping; VM113 identity/runtime не утверждается.
+- Ограничения: VM113 schema v4 acceptance остаётся незакрытой; рабочие серверы не изменялись.
+
 ## Многофункциональная платформа 1.3.43 — 2026-11-26, Europe/Moscow
 
 - Исправлена устаревшая формулировка E4 в TECHNICAL_SPEC: NEWS worker уже связывает collector 0.15.28, legacy adapter и атомарный NEWS store; отсутствует изолированная PostgreSQL acceptance, а не исходный wiring.

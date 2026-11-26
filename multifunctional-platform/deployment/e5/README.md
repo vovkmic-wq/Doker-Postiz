@@ -269,6 +269,10 @@ claim lifecycle, outbox acknowledgement и полный effect lifecycle. Доб
 signed bounded scan cursors, exact executor result receipt, pin verification,
 late-evidence event и reconciliation gate. Локально: 29 focused tests и оба
 контрактных package checker прошли. Это не подтверждает PostgreSQL v4 runtime:
-Docker daemon в рабочей среде недоступен, VM113 не отвечает на текущий SSH probe;
-последняя подтверждённая VM113 схема остаётся v3/12 из 18 операций. Не запускать
-образ v4 до отдельного успешного migration/smoke прогона в изолированной БД.
+Docker daemon в рабочей среде недоступен. Уточнение сетевой инвентаризации:
+10.20.30.45 — VM112, поэтому SSH probe этого адреса не является проверкой VM113.
+VM113 не имеет гостевого LAN IPv4; TCP к Proxmox 10.20.30.142/143 доступен по Wi-Fi,
+но credential-backed read-only QGA запрос в этой сессии не выполнен: shell guard
+отклонил передачу локального password-file. Последнее положительное VM113 evidence
+в этой ветке — schema v3/12 из 18 операций. Не запускать образ v4 до отдельного
+успешного migration/smoke прогона в изолированной БД.
