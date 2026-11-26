@@ -76,6 +76,20 @@ change the paused profile, activate a collector or perform network I/O. This is
 the persistence read boundary needed by a future poll worker; runtime activation,
 fetch-time rights enforcement and PostgreSQL acceptance remain open.
 
+`news_poll_worker.py` now supplies a one-shot execution boundary for an
+already persisted polling activation. It rebuilds and verifies the exact
+activation plan against the pinned profile revision/hash, serializes one
+instance/source with a PostgreSQL advisory lock, checks durable due/backoff
+state, invokes the exact 0.15.28 collector adapter through `SafeHTTP`, and
+persists successful raw bytes through C05 before the existing atomic NEWS
+candidate/cursor/poll transaction. Parse/fetch failures retain any captured raw
+receipt and write a bounded failure event without advancing the cursor. A 304
+updates only poll state and is ignored if activation changed. This worker does
+not prepare content or publish. Synthetic tests cover success, invalid source
+data, due/lock gates and 304. A long-running container/scheduler, rights
+revalidation at fetch time, PostgreSQL acceptance and VM113 runtime remain
+unverified.
+
 `news_filter.py` is the deterministic first NEWS gate: it returns matched
 include/exclude terms, topic mode, age and stable rejection reasons for an
 already fetched candidate. Missing/future publication timestamps, stale items,

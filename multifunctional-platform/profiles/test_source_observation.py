@@ -122,8 +122,10 @@ def test_raw_capture_does_not_retain_previous_body_after_not_modified_response()
     capture = RawCaptureHTTP(HTTP(), MemoryRawStore())
     capture.get("https://example.test/news")
     assert capture.last_capture["content"] == BODY
+    assert capture.last_status == 200
     capture.get("https://example.test/news")
     assert capture.last_capture is None
+    assert capture.last_status == 304
 
 
 @pytest.mark.parametrize("changes,code", [

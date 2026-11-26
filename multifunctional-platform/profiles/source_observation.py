@@ -21,10 +21,13 @@ class RawCaptureHTTP:
         self.raw_store = raw_store
         self.receipts: list[dict[str, Any]] = []
         self.last_capture: dict[str, Any] | None = None
+        self.last_status: int | None = None
 
     def get(self, url: str, headers: dict[str, str] | None = None):
         self.last_capture = None
+        self.last_status = None
         status, content, response_headers, final_url = self.http.get(url, headers)
+        self.last_status = status
         if status == 200:
             digest = hashlib.sha256(content).hexdigest()
             receipt = self.raw_store.put(content, expected_sha256=digest)

@@ -1,0 +1,294 @@
+"""One-shot NEWS worker integration with the exact 0.15.28 collector and fakes."""
+
+from __future__ import annotations
+
+import importlib
+import importlib.util
+import json
+import sys
+import tomllib
+import uuid
+from pathlib import Path
+
+import httpx
+import pytest
+
+from artifact_raw_adapter import C05RawAssetAdapter
+from artifact_store import VolumeAssetStore
+from news_poll_worker import poll_activated_source
+from news_store import NewsStoreError
+from profile_activation import compile_source_activation
+from registry import canonical_config
+
+
+ROOT = Path(__file__).parents[2]
+PINNED_SOURCE = ROOT / "data" / "platform-e0" / "build-source-20261125"
+PACKAGE_DIR = PINNED_SOURCE / "src" / "max_postiz_agent"
+if not (PINNED_SOURCE / "pyproject.toml").is_file() or not PACKAGE_DIR.is_dir():
+    pytest.skip("exact 0.15.28 source snapshot is not present", allow_module_level=True)
+package_name = "_pinned_max_postiz_agent_01528_worker"
+spec = importlib.util.spec_from_file_location(
+    package_name, PACKAGE_DIR / "__init__.py", submodule_search_locations=[str(PACKAGE_DIR)]
+)
+package = importlib.util.module_from_spec(spec)
+sys.modules[package_name] = package
+spec.loader.exec_module(package)
+collectors = importlib.import_module(f"{package_name}.collectors")
+network = importlib.import_module(f"{package_name}.network")
+assert package.__version__ == "0.15.28"
+assert tomllib.loads((PINNED_SOURCE / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == "0.15.28"
+
+
+NOW = 1795694400.0
+FEED_URL = "https://feed.example.test/rss"
+FEED = b"""<?xml version='1.0'?><rss version='2.0'><channel><title>Feed</title>
+<item><guid>news-1</guid><title>Synthetic news</title><link>https://news.example.test/1</link>
+<description>Fresh synthetic article body</description><pubDate>Thu, 26 Nov 2026 11:00:00 GMT</pubDate>
+<updated>Thu, 26 Nov 2026 11:30:00 GMT</updated></item></channel></rss>"""
+
+
+class SourceFixture:
+    def __init__(self, response):
+        self.response = response
+        self.requests = []
+
+    def __call__(self, request):
+        self.requests.append(request)
+        return httpx.Response(self.response[0], content=self.response[1],
+                              headers=self.response[2], request=request)
+
+
+class LockConnection:
+    def __init__(self, lock=True):
+        self.lock = lock
+        self.calls = []
+
+    def cursor(self):
+        return LockCursor(self)
+
+
+class LockCursor:
+    def __init__(self, connection):
+        self.connection = connection
+        self.result = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def execute(self, statement, params=None):
+        self.connection.calls.append(statement)
+        self.result = (self.connection.lock,)
+
+    def fetchone(self):
+        return self.result
+
+
+def profile_record():
+    profile = json.loads((ROOT / "multifunctional-platform/profiles/examples/news.json").read_text(
+        encoding="utf-8"))
+    profile["sources"] = [{
+        "source_id": "feed-one", "kind": "rss", "url": FEED_URL, "enabled": False,
+        "collector": {"max_items_per_run": 10, "language_hint": "en", "full_text": False},
+        "rights": {"status": "verified", "basis": "synthetic test grant",
+                   "evidence_hashes": ["a" * 64], "allowed_uses": ["summary"]},
+    }]
+    _, revision = canonical_config(profile)
+    return {"config": profile, "revision": revision}
+
+
+def activation_for(record):
+    command_id = str(uuid.uuid4())
+    plan = compile_source_activation(
+        record["config"], profile_revision=record["revision"],
+        expected_profile_revision=record["revision"], command_id=command_id,
+        actor="synthetic-owner", state="polling", source_ids=["feed-one"],
+    )
+    return {"activation_revision": 1, "profile_revision": record["revision"],
+            "state": "polling", "source_ids": ["feed-one"],
+            "plan_sha256": plan["plan_sha256"], "command_id": command_id,
+            "actor": "synthetic-owner"}
+
+
+def make_http(status=200, body=FEED, headers=None):
+    fixture = SourceFixture((status, body, headers or {"etag": '"feed-v1"'}))
+    http = network.SafeHTTP(
+        transport=httpx.MockTransport(fixture),
+        resolver=lambda host, port, **kwargs: [
+            (None, None, None, None, ("93.184.216.34", port))
+        ],
+    )
+    return fixture, http
+
+
+def snapshot():
+    return {"instance_id": "news-template", "source_id": "feed-one", "cursor": None,
+            "cursor_revision": 0,
+            "poll_state": {"consecutive_failures": 0, "last_attempt_at": None,
+                           "last_success_at": None, "next_poll_at": 0,
+                           "last_error_code": None, "last_outcome": "success"},
+            "poll_revision": 0}
+
+
+def test_one_shot_worker_uses_pinned_collector_and_commits_c05_receipt(monkeypatch, tmp_path):
+    import news_poll_worker as worker
+
+    record = profile_record()
+    activation = activation_for(record)
+    fixture, http = make_http()
+    raw = C05RawAssetAdapter(
+        VolumeAssetStore(tmp_path / "c05"),
+        principal={"subject": "news-worker", "write_scopes": ["source"],
+                   "read_scopes": ["source"]},
+    )
+    seen = {}
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: snapshot())
+
+    def commit(connection, **kwargs):
+        seen.update(kwargs)
+        return {"page": {"cursor_revision": 1}, "candidates": [{"persisted": True}],
+                "poll": {"revision": 1}}
+
+    monkeypatch.setattr(worker, "commit_legacy_poll_batch", commit)
+    connection = LockConnection()
+    result = poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation, connection=connection, http=http,
+        raw_store=raw, root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
+    )
+    http.close()
+
+    assert result["status"] == "success" and result["items_seen"] == 1
+    assert result["cursor_revision"] == 1 and result["poll_revision"] == 1
+    assert fixture.requests and all(request.method == "GET" for request in fixture.requests)
+    assert seen["source_observation"]["parser_version"] == "max-postiz-agent-0.15.28.collect_web-v1"
+    assert seen["items"][0].updated_at == 1795692600
+    assert seen["raw_receipt"]["sha256"] == seen["source_observation"]["raw_hash"].removeprefix("sha256:")
+    assert seen["items"][0].external_id == "news-1"
+    assert connection.calls.count("SELECT pg_advisory_unlock(hashtextextended(%s, 0))") == 1
+
+
+def test_worker_records_bad_item_with_receipted_raw_without_advancing_cursor(monkeypatch, tmp_path):
+    import news_poll_worker as worker
+
+    record = profile_record()
+    activation = activation_for(record)
+    bad_feed = (FEED.replace(b"<pubDate>Thu, 26 Nov 2026 11:00:00 GMT</pubDate>", b"")
+                .replace(b"<updated>Thu, 26 Nov 2026 11:30:00 GMT</updated>", b""))
+    _, http = make_http(body=bad_feed)
+    raw = C05RawAssetAdapter(
+        VolumeAssetStore(tmp_path / "c05"),
+        principal={"subject": "news-worker", "write_scopes": ["source"],
+                   "read_scopes": ["source"]},
+    )
+    seen = {}
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: snapshot())
+
+    def commit(connection, **kwargs):
+        seen.update(kwargs)
+        return {"page": {"cursor_revision": 1}, "candidates": [],
+                "poll": {"revision": 1}}
+
+    monkeypatch.setattr(worker, "commit_legacy_poll_batch", commit)
+    result = poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        raw_store=raw, root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
+    )
+    http.close()
+
+    assert result["status"] == "failed"
+    assert result["error_code"] == "LEGACY_ITEM_PUBLISHED_AT_INVALID"
+    assert seen["source_observation"]["completeness"] == "unknown"
+    assert seen["raw_receipt"]["sha256"] == seen["source_observation"]["raw_hash"].removeprefix("sha256:")
+    assert seen["next_cursor"] is None and seen["poll_state"]["last_outcome"] == "failure"
+
+
+def test_worker_requires_current_activation_and_source_lock_before_fetch(monkeypatch):
+    record = profile_record()
+    activation = activation_for(record)
+    fixture, http = make_http()
+    with pytest.raises(NewsStoreError, match="POLL_ACTIVATION_INACTIVE"):
+        poll_activated_source(
+            profile_record=record, activation={**activation, "state": "paused"},
+            source_id="feed-one", activation_reader=lambda: activation,
+            connection=LockConnection(), http=http, raw_store=object(), root=ROOT,
+            collector=collectors.collect_web, now=lambda: NOW,
+        )
+    busy = LockConnection(lock=False)
+    result = poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation, connection=busy, http=http,
+        raw_store=object(), root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
+    )
+    http.close()
+    assert result == {"status": "busy", "source_id": "feed-one"}
+    assert fixture.requests == []
+
+
+def test_worker_not_due_never_fetches_or_writes(monkeypatch):
+    import news_poll_worker as worker
+
+    record = profile_record()
+    activation = activation_for(record)
+    current = snapshot()
+    current["poll_state"]["next_poll_at"] = NOW + 120
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: current)
+    fixture, http = make_http()
+    result = poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        raw_store=object(), root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
+    )
+    http.close()
+    assert result["status"] == "not_due" and result["delay_seconds"] == 120
+    assert fixture.requests == []
+
+
+def test_worker_304_commits_not_modified_without_raw_asset(monkeypatch):
+    import news_poll_worker as worker
+
+    record = profile_record()
+    activation = activation_for(record)
+    current = snapshot()
+    current["cursor"] = {"etag": '"feed-v1"', "last_modified": None}
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: current)
+    committed = {}
+    monkeypatch.setattr(worker, "commit_source_poll_outcome",
+                        lambda connection, **kwargs: committed.update(kwargs) or {"revision": 1})
+    fixture, http = make_http(status=304, body=b"")
+    result = poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        raw_store=object(), root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
+    )
+    http.close()
+    assert result["status"] == "not_modified"
+    assert committed["state"]["last_outcome"] == "not_modified"
+    assert fixture.requests[0].headers.get("If-None-Match") == '"feed-v1"'
+
+
+def test_worker_does_not_commit_304_after_activation_changes(monkeypatch):
+    import news_poll_worker as worker
+
+    record = profile_record()
+    activation = activation_for(record)
+    current = snapshot()
+    current["cursor"] = {"etag": '"feed-v1"', "last_modified": None}
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: current)
+    commits = []
+    monkeypatch.setattr(worker, "commit_source_poll_outcome",
+                        lambda *args, **kwargs: commits.append(kwargs))
+    calls = iter((activation, {**activation, "activation_revision": 2, "state": "paused",
+                               "source_ids": []}))
+    fixture, http = make_http(status=304, body=b"")
+    result = poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: next(calls), connection=LockConnection(), http=http,
+        raw_store=object(), root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
+    )
+    http.close()
+    assert result["status"] == "activation_changed"
+    assert fixture.requests and commits == []

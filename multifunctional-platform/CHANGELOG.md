@@ -1,5 +1,17 @@
 # История подпроекта
 
+## 1.0.113 — 2026-11-26, Europe/Moscow
+
+- E4: добавлен одноразовый NEWS poll worker: проверяет закреплённую активацию
+  и ревизию профиля, берёт per-source advisory lock, вызывает collector только
+  через 0.15.28 adapter, хранит сырой ответ в C05 и атомарно записывает
+  кандидатов/курсор/poll state. Добавлены safe failure/backoff и 304 handling;
+  результат 304 не коммитится после смены активации.
+- Checks: profiles suite — 276 passed, 9 skipped без изолированных PostgreSQL
+  DSN; Ruff прошёл. Synthetic HTTP/DB/C05 фейки; внешних запросов и отправок нет.
+- Limits: worker пока не оформлен постоянным контейнером/планировщиком; DB
+  acceptance и запуск на VM113 не подтверждены.
+
 ## 1.0.112 — 2026-11-26, Europe/Moscow
 
 - E3: control registry schema v2 добавляет CAS/idempotent poll-only activation,

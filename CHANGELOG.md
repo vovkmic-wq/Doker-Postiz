@@ -1,5 +1,15 @@
 # История версий
 
+## Многофункциональная платформа 1.3.12 — 2026-11-26, Europe/Moscow
+
+- E4: добавлен синтетически проверяемый одноразовый NEWS poll worker с
+  activation/revision guard, per-source lock, C05 receipt, атомарной записью
+  результата через существующий store и ограниченной обработкой 304/failure.
+- Checks: profiles suite — 276 passed, 9 skipped без изолированных PostgreSQL
+  DSN; Ruff прошёл. Внешних запросов/отправок нет.
+- Limits: worker container/scheduler, PostgreSQL acceptance и VM113 runtime
+  остаются открытыми.
+
 ## Многофункциональная платформа 1.3.11 — 2026-11-26, Europe/Moscow
 
 - E3: добавлены durable source-poll activation в control schema v2, owner API,
