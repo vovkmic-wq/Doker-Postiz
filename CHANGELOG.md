@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.67 — 2026-11-26: полный локальный regression E2
+
+- E2 suite из deployment пройден на точных исходниках и тестовых фикстурах 0.15.28 с VM113-equivalent `-p conftest`: 57 passed, 3 PostgreSQL skipped без `TEST_DATABASE_URL`. Вместе с профильной suite 366 passed общий локальный результат — 423 passed, 14 skipped.
+- Ограничения: без локального Docker daemon это не container runtime acceptance; PostgreSQL recovery DB fixture VM113 ранее failed и требует read-only проверки cleanup/обновлённого error code до повтора. VM112 выключена, внешних отправок нет.
+
 ## 1.3.66 — 2026-11-26: ограничение E2 model peer probe
 
 - Probe Qwen/Ministral теперь обращается только к закреплённым Docker DNS hostnames, порту 8083 и трём путям API; использует `httpx` с `trust_env=false`, redirect off и 64 KiB лимитом ответа. Добавлены synthetic tests на redirect, URL и oversized body.

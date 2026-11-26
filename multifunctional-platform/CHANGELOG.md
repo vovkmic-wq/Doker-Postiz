@@ -1,5 +1,10 @@
 # История подпроекта
 
+## 1.0.160 — 2026-11-26, Europe/Moscow
+
+- Полный E2 unit/regression suite с pinned 0.15.28 source/tests и тем же `-p conftest`, что в fixture: 57 passed, 3 PostgreSQL tests skipped без отдельного DSN. Combined profiles + E2: 423 passed, 14 skipped.
+- Ограничения: локальные unit checks не доказывают VM113 Docker runtime; предыдущая VM113 PostgreSQL recovery fixture завершилась `AgentError`, независимый cleanup check ещё не выполнен. VM112 выключена, отправок нет.
+
 ## 1.0.159 — 2026-11-26, Europe/Moscow
 
 - E2 model peer probe закреплён на двух внутренних DNS именах, порту 8083 и разрешённых путях; `httpx` отключает ambient proxy и redirects, потоковый ответ ограничен 64 KiB. Unit coverage проверяет redirect, malformed URL и oversized response.
