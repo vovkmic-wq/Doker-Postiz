@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.169 — 2026-11-26, Europe/Moscow
+
+- E1 build теперь проверяет в Dockerfile конкретный SHA-256 wheel 0.15.28 до offline/no-deps installation; локальный `SHA256SUMS` не может подменить ожидаемый пакет. Добавлен статический wheel-pin contract test; README обновлён.
+- Проверки: локальный wheel SHA совпал с pin; E1 contract test `1 passed`, Ruff clean, статический Compose config passed.
+- Ограничения: Docker build и VM113 rebuild не проводились; рабочие серверы и VM112 не тронуты.
+
 ## 1.0.168 — 2026-11-26, Europe/Moscow
 
 - Полная профильная регрессия и E2 suite повторены на отдельном venv с editable snapshot 0.15.28; import/module metadata сверены с `0.15.28`.

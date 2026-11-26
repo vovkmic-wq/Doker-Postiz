@@ -958,6 +958,28 @@
       ],
       "license": "project license not verified",
       "result": "14 synthetic runner/image gate tests pass; compose config parses; input is bounded regular files, read-only, and the output receipt is exclusive and non-publishable; no Docker build, FFmpeg video acceptance, licensed collection or generator"
+    },
+    {
+      "role": "e1-pinned-wheel-build",
+      "action": "adapt",
+      "target": "E1-exact-0.15.28-application-image",
+      "reason": "The build previously trusted a context-local SHA256SUMS file; pin the approved wheel bytes in Dockerfile and assert exact imported and distribution versions after offline installation",
+      "source": {
+        "multifunctional-platform/deployment/e1/Dockerfile": "71ab4b373b0340dd7d23935a3c69c24d59420344f3e8134b3808b1d375ed1f93",
+        "multifunctional-platform/deployment/e1/test_wheel_pin.py": "abbb27f4b87de753d1096c4cf3b5ad8b475acdd4fa2e5c68273b426e2ff97ae2",
+        "multifunctional-platform/deployment/e1/README.md": "06b2bcc56f93425fc2af8c5876c52c0f1af2ecc0e3900fec76394270983a5740",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "0c4c6033b34fadfdd2882403c06274b3b4307a6cbd8db56628b59af0f9fafbec"
+      },
+      "tests": [
+        "multifunctional-platform/deployment/e1/test_wheel_pin.py"
+      ],
+      "license": "project license not verified",
+      "result": "approved wheel hash verified locally; static contract test passes, Ruff clean and Compose config parses; Docker build and VM113 image rebuild are not confirmed",
+      "pinned_reuse": {
+        "package_version": "0.15.28",
+        "wheel": "data/platform-e0/max_postiz_agent-0.15.28-py3-none-any.whl",
+        "wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446"
+      }
     }
   ],
   "contract_files": {

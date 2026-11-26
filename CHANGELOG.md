@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.76 — 2026-11-26: жёсткая фиксация E1 wheel 0.15.28
+
+- E1 Dockerfile теперь сверяет wheel по закреплённому SHA-256, а не доверяет заменяемому `SHA256SUMS`; сохраняются offline/no-deps install и runtime assertions версии 0.15.28. Добавлен статический build-contract test.
+- Проверки: локальный wheel SHA совпал `95a6f020…d5c446`; E1 contract test `1 passed`, Ruff clean, Compose config passed.
+- Ограничения: Docker build и VM113 image rebuild не выполнялись; рабочие серверы/VM112 не менялись.
+
 ## 1.3.75 — 2026-11-26: полный локальный профильный regression на source 0.15.28
 
 - Создан ignored isolated venv из `data/platform-e0/build-source-20261125` и подтверждены package/module metadata `0.15.28`; source code older package versions не использовался.

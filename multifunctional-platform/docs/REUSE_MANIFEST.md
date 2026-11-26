@@ -113,6 +113,15 @@ static Compose validation pass. FFmpeg-backed video runtime, image build, rights
 licensed collection and generation backend remain unaccepted. The machine
 manifest records the source/test hashes.
 
+## E1. Exact application wheel build guard — 26 ноября 2026
+
+`deployment/e1/Dockerfile` now pins the SHA-256 of the only accepted application
+wheel `max_postiz_agent-0.15.28-py3-none-any.whl` directly in the build. A local
+`SHA256SUMS` file can no longer redefine which package bytes are installed; pip
+remains offline/no-deps and the image asserts both imported module and installed
+metadata version `0.15.28`. The test verifies this build contract. Local wheel
+hash matches the pinned digest; Docker build and VM113 re-build remain pending.
+
 ## E7. Trend scoring — 26 ноября 2026
 
 `profiles/trend_scoring.py` не найден в исходном 0.15.28: добавлен pure
