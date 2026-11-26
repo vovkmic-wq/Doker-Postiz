@@ -7,7 +7,9 @@ application image and dispatches only an explicit role allowlist through
 `platform_entry.py`: profile API, news polling, finance import, recipe
 normalization, media QA, MAX bridge/browser, artifact store, and state store.
 The shared dispatcher also includes the one-shot profile-control schema
-initializer used by each new isolated instance.
+initializer and per-instance login provisioner. Every role checks both module
+and installed distribution metadata before dispatch and refuses anything other
+than 0.15.28.
 The same image digest can therefore be run with different commands per role.
 The build asserts both the imported `max-postiz-agent` module and distribution
 metadata are exactly `0.15.28`; its Dockerfile-specific ignore file excludes
@@ -225,9 +227,13 @@ IDs, while a configuration change does. `resources_created` remains false.
 This is not a deployment command and does not prove runtime isolation; Postiz
 UI configuration is a separate owner-only layer described below.
 
-`py multifunctional-platform/profiles/instance_plan.py multifunctional-platform/profiles/examples news-template`
-prints a deterministic
-per-instance Compose manifest. `compose.control-plane.yaml` defines the one
+`py multifunctional-platform/profiles/instance_plan.py multifunctional-platform/profiles/examples --render-set sha256:<platform-image-id> docker.io/library/postgres:17@sha256:<64-lowercase-hex> <empty-output-dir>`
+prints a deterministic, secret-free Compose set for the control plane and all
+five instances plus a JSON hash record. Both platform and PostgreSQL references
+must be immutable image IDs or digest references; mutable tags are rejected.
+Generated platform images must already exist locally and use `pull_policy: never`.
+The source `compose.control-plane.yaml` contains fail-closed render-required image
+markers and is not directly runnable. Rendered `compose.control-plane.yaml` defines the one
 shared profile-registry database and its private internal network. Start and
 initialize that control plane once before generating instance manifests. Each
 instance manifest bind-mounts its PostgreSQL data, app state, assets, logs and
@@ -236,20 +242,36 @@ directory; only its API joins the control plane and the separate internal BFF
 network `editorial-api-<instance_id>`. Directory names
 derive from the validated immutable instance ID, preventing two different IDs
 from sharing a host path. The instance
-application DSN must target its own `postgres` service/database, while the
-control DSN must target `profile-control-postgres/editorial_control`; both are
-checked before connections.
+application DSN must target its own `postgres` service/database. The control
+database has a bootstrap administrator DSN mounted only into one-shot schema
+and central role-init containers. Per-instance application stacks never receive
+the shared administrator DSN. The control-plane host registers each API login
+with its separate API DSN, for example through the opt-in `provision` service
+profile, setting `EDITORIAL_PROFILE_CONTROL_INSTANCE_ID` and
+`EDITORIAL_PROFILE_CONTROL_API_DSN_FILE` for the one instance being provisioned,
+before starting that instance. Use the generated `provision-role.yaml` alongside
+`control-plane.yaml` with `--profile provision run --rm profile-control-role-init`;
+this generated file is stored with the control-plane deployment artifacts, not
+included in the instance stack command. The API receives only a dedicated
+`api_<instance_id>` login and its separate DSN. PostgreSQL RLS binds each login to one instance by
+`session_user`, so changing request parameters cannot widen its data scope. The
+API role password must differ from the administrator password. The control schema
+v2→v3 migration is explicit and digest-gated.
 
 A one-shot `editorial-db-init` uses the existing 0.15.28 schema, paused state
 and article-ledger initialization path, without invoking the server migration
-path that can inspect remote Postiz queue state. The API waits for that init.
-The control schema is initialized once by the separate control-plane Compose.
-Both manifests require the same verified 0.15.28 image ID/digest and an
-approved PostgreSQL image digest. Set `EDITORIAL_CONTROL_NETWORK_NAME` to the
+path that can inspect remote Postiz queue state. `profile-control-role-init`
+creates or rotates the instance-scoped non-superuser login before the API starts;
+the administrator secret is not mounted into the long-lived API. The control
+schema is initialized once by the separate control-plane Compose, whose own
+offline image-check must pass before schema changes. Both manifests require the
+same verified 0.15.28 image ID/digest and an approved PostgreSQL image digest.
+Set `EDITORIAL_CONTROL_NETWORK_NAME` to the
 same stable private network in both Compose environments, `EDITORIAL_ROOT_DIR`
 to the instance's 0.15.28 config directory, `EDITORIAL_INSTANCE_DATA_ROOT` to a
 persistent local data root, and provide ignored local files for
-both DSNs, database passwords, internal API key, owner ID and organization ID.
+the administrator DSN, per-instance control API DSN, local app DB DSN and
+passwords, internal API key, owner ID and organization ID.
 For migration, stage the audited source data into these per-instance paths
 before bringing the Compose project up; a new empty instance gets empty paths.
 The manifests publish no ports and configure

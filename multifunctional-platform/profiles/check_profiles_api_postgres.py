@@ -12,11 +12,14 @@ import psycopg
 
 from max_postiz_agent import __version__
 from profiles_api_entry import create_app
-from registry import initialize
+from registry import initialize, validate_disposable_test_database
 
 
 def main() -> None:
     dsn = os.environ["EDITORIAL_CONTROL_TEST_DSN"]
+    validate_disposable_test_database(
+        dsn, disposable_marker=os.environ.get("EDITORIAL_CONTROL_TEST_DISPOSABLE", ""),
+    )
     examples = Path(__file__).parent / "examples"
     news = json.loads((examples / "news.json").read_text(encoding="utf-8"))
     finance = json.loads((examples / "finance.json").read_text(encoding="utf-8"))

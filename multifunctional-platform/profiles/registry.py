@@ -108,8 +108,9 @@ BEGIN
 END;
 $$;
 """
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 SCHEMA_V1_DDL_SHA256 = "aab68fee9018c137d77ca1c7eaf6bd32938673308d420074b1a78ae86d637fd2"
+SCHEMA_V2_DDL_SHA256 = "fa9514cec9c0f97d1282516c3cda803b503193ac97240c0bd5cebc1a8d583d8b"
 SCHEMA_META_DDL = """
 CREATE SCHEMA IF NOT EXISTS editorial_control;
 CREATE TABLE IF NOT EXISTS editorial_control.schema_meta (
@@ -118,6 +119,97 @@ CREATE TABLE IF NOT EXISTS editorial_control.schema_meta (
     ddl_sha256 text NOT NULL,
     initialized_at timestamptz NOT NULL DEFAULT now()
 );
+"""
+
+SAFE_DATABASE_DSN_KEYS = frozenset({
+    "host", "port", "dbname", "user", "password", "sslmode", "sslrootcert",
+    "sslcert", "sslkey", "sslpassword", "sslcrl", "sslcrldir",
+    "ssl_min_protocol_version", "ssl_max_protocol_version", "connect_timeout",
+    "application_name", "channel_binding", "gssencmode",
+})
+
+INSTANCE_RLS_DDL = """
+CREATE TABLE IF NOT EXISTS editorial_control.api_role_instances (
+    role_name name PRIMARY KEY,
+    instance_id text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE OR REPLACE FUNCTION editorial_control.current_instance_id()
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, editorial_control AS $$
+    SELECT instance_id::text FROM editorial_control.api_role_instances
+    WHERE role_name = session_user::name
+$$;
+CREATE OR REPLACE FUNCTION editorial_control.reject_immutable_registry_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'PROFILE_REGISTRY_HISTORY_IMMUTABLE';
+END;
+$$;
+REVOKE ALL ON editorial_control.api_role_instances FROM PUBLIC;
+REVOKE ALL ON FUNCTION editorial_control.current_instance_id() FROM PUBLIC;
+REVOKE ALL ON FUNCTION editorial_control.reject_immutable_registry_mutation() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION editorial_control.current_instance_id() TO PUBLIC;
+GRANT USAGE ON SCHEMA editorial_control TO PUBLIC;
+
+ALTER TABLE editorial_control.instances ENABLE ROW LEVEL SECURITY;
+ALTER TABLE editorial_control.instances FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS instance_scope ON editorial_control.instances;
+CREATE POLICY instance_scope ON editorial_control.instances
+    USING (instance_id = editorial_control.current_instance_id())
+    WITH CHECK (instance_id = editorial_control.current_instance_id());
+ALTER TABLE editorial_control.profile_revisions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE editorial_control.profile_revisions FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS instance_scope ON editorial_control.profile_revisions;
+CREATE POLICY instance_scope ON editorial_control.profile_revisions
+    USING (instance_id = editorial_control.current_instance_id())
+    WITH CHECK (instance_id = editorial_control.current_instance_id());
+ALTER TABLE editorial_control.commands ENABLE ROW LEVEL SECURITY;
+ALTER TABLE editorial_control.commands FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS instance_scope ON editorial_control.commands;
+CREATE POLICY instance_scope ON editorial_control.commands
+    USING (instance_id = editorial_control.current_instance_id())
+    WITH CHECK (instance_id = editorial_control.current_instance_id());
+ALTER TABLE editorial_control.target_bindings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE editorial_control.target_bindings FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS instance_scope ON editorial_control.target_bindings;
+CREATE POLICY instance_scope ON editorial_control.target_bindings
+    USING (instance_id = editorial_control.current_instance_id())
+    WITH CHECK (instance_id = editorial_control.current_instance_id());
+ALTER TABLE editorial_control.target_binding_commands ENABLE ROW LEVEL SECURITY;
+ALTER TABLE editorial_control.target_binding_commands FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS instance_scope ON editorial_control.target_binding_commands;
+CREATE POLICY instance_scope ON editorial_control.target_binding_commands
+    USING (instance_id = editorial_control.current_instance_id())
+    WITH CHECK (instance_id = editorial_control.current_instance_id());
+ALTER TABLE editorial_control.profile_activation_state ENABLE ROW LEVEL SECURITY;
+ALTER TABLE editorial_control.profile_activation_state FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS instance_scope ON editorial_control.profile_activation_state;
+CREATE POLICY instance_scope ON editorial_control.profile_activation_state
+    USING (instance_id = editorial_control.current_instance_id())
+    WITH CHECK (instance_id = editorial_control.current_instance_id());
+ALTER TABLE editorial_control.profile_activation_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE editorial_control.profile_activation_events FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS instance_scope ON editorial_control.profile_activation_events;
+CREATE POLICY instance_scope ON editorial_control.profile_activation_events
+    USING (instance_id = editorial_control.current_instance_id())
+    WITH CHECK (instance_id = editorial_control.current_instance_id());
+
+DROP TRIGGER IF EXISTS immutable_history ON editorial_control.profile_revisions;
+CREATE TRIGGER immutable_history BEFORE UPDATE OR DELETE ON editorial_control.profile_revisions
+    FOR EACH ROW EXECUTE FUNCTION editorial_control.reject_immutable_registry_mutation();
+DROP TRIGGER IF EXISTS immutable_history ON editorial_control.commands;
+CREATE TRIGGER immutable_history BEFORE UPDATE OR DELETE ON editorial_control.commands
+    FOR EACH ROW EXECUTE FUNCTION editorial_control.reject_immutable_registry_mutation();
+DROP TRIGGER IF EXISTS immutable_history ON editorial_control.target_bindings;
+CREATE TRIGGER immutable_history BEFORE UPDATE OR DELETE ON editorial_control.target_bindings
+    FOR EACH ROW EXECUTE FUNCTION editorial_control.reject_immutable_registry_mutation();
+DROP TRIGGER IF EXISTS immutable_history ON editorial_control.target_binding_commands;
+CREATE TRIGGER immutable_history BEFORE UPDATE OR DELETE ON editorial_control.target_binding_commands
+    FOR EACH ROW EXECUTE FUNCTION editorial_control.reject_immutable_registry_mutation();
+DROP TRIGGER IF EXISTS immutable_history ON editorial_control.profile_activation_events;
+CREATE TRIGGER immutable_history BEFORE UPDATE OR DELETE ON editorial_control.profile_activation_events
+    FOR EACH ROW EXECUTE FUNCTION editorial_control.reject_immutable_registry_mutation();
 """
 
 
@@ -129,6 +221,41 @@ class RegistryError(ValueError):
         self.code = code
 
 
+def validate_database_conninfo(
+    dsn: str, *, expected_db: str, expected_host: str, expected_user: str,
+) -> dict[str, str]:
+    """Validate a libpq DSN without accepting service, hostaddr, or routing overrides."""
+    from psycopg.conninfo import conninfo_to_dict
+
+    parsed = conninfo_to_dict(dsn)
+    if set(parsed) - SAFE_DATABASE_DSN_KEYS:
+        raise RegistryError("DATABASE_DSN_OPTION_UNSUPPORTED")
+    if parsed.get("dbname") != expected_db:
+        raise RegistryError("DATABASE_NAME_MISMATCH")
+    if parsed.get("host") != expected_host:
+        raise RegistryError("DATABASE_HOST_MISMATCH")
+    if parsed.get("user") != expected_user:
+        raise RegistryError("DATABASE_USER_MISMATCH")
+    if parsed.get("port", "5432") != "5432":
+        raise RegistryError("DATABASE_PORT_MISMATCH")
+    return parsed
+
+
+def validate_disposable_test_database(dsn: str, *, disposable_marker: str) -> dict[str, str]:
+    """Require an explicit disposable marker and a test-only database name before destructive checks."""
+    if disposable_marker != "1":
+        raise RegistryError("TEST_DATABASE_DISPOSABLE_MARKER_REQUIRED")
+    from psycopg.conninfo import conninfo_to_dict
+
+    parsed = conninfo_to_dict(dsn)
+    if set(parsed) - SAFE_DATABASE_DSN_KEYS:
+        raise RegistryError("TEST_DATABASE_DSN_OPTION_UNSUPPORTED")
+    dbname = parsed.get("dbname", "")
+    if not dbname.endswith(("_test", "_fixture")):
+        raise RegistryError("TEST_DATABASE_NAME_NOT_DISPOSABLE")
+    return parsed
+
+
 def canonical_config(config: dict[str, Any]) -> tuple[bytes, str]:
     validate_profile(config)
     raw = json.dumps(config, ensure_ascii=False, sort_keys=True,
@@ -138,7 +265,9 @@ def canonical_config(config: dict[str, Any]) -> tuple[bytes, str]:
 
 def initialize(connection) -> None:
     """Initialize or verify the pinned control schema; never upgrade implicitly."""
-    ddl_digest = hashlib.sha256((SCHEMA_META_DDL + "\n" + DDL).encode("utf-8")).hexdigest()
+    ddl_digest = hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL).encode("utf-8")
+    ).hexdigest()
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(SCHEMA_META_DDL)
@@ -152,6 +281,7 @@ def initialize(connection) -> None:
                 if cursor.fetchone()[0] is not None:
                     raise RegistryError("SCHEMA_MIGRATION_REQUIRED")
             cursor.execute(DDL)
+            cursor.execute(INSTANCE_RLS_DDL)
             if existing is None:
                 cursor.execute("INSERT INTO editorial_control.schema_meta(singleton, version, ddl_sha256) "
                                "VALUES (true, %s, %s)", (SCHEMA_VERSION, ddl_digest))
@@ -159,14 +289,14 @@ def initialize(connection) -> None:
 
 def migrate_v1_to_v2(connection) -> None:
     """Explicitly add the activation journal to a verified v1 control schema."""
-    ddl_digest = hashlib.sha256((SCHEMA_META_DDL + "\n" + DDL).encode("utf-8")).hexdigest()
+    ddl_digest = SCHEMA_V2_DDL_SHA256
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(SCHEMA_META_DDL)
             cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('editorial_control_schema', 0))")
             cursor.execute("SELECT version, ddl_sha256 FROM editorial_control.schema_meta WHERE singleton=true FOR UPDATE")
             existing = cursor.fetchone()
-            if existing == (SCHEMA_VERSION, ddl_digest):
+            if existing == (2, ddl_digest):
                 return
             if existing != (1, SCHEMA_V1_DDL_SHA256):
                 raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
@@ -175,12 +305,134 @@ def migrate_v1_to_v2(connection) -> None:
                 raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
             cursor.execute(DDL)
             cursor.execute(
-                "UPDATE editorial_control.schema_meta SET version=%s, ddl_sha256=%s "
+                "UPDATE editorial_control.schema_meta SET version=2, ddl_sha256=%s "
                 "WHERE singleton=true AND version=1 AND ddl_sha256=%s",
-                (SCHEMA_VERSION, ddl_digest, SCHEMA_V1_DDL_SHA256),
+                (ddl_digest, SCHEMA_V1_DDL_SHA256),
             )
             if cursor.rowcount != 1:
                 raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+
+
+def migrate_v2_to_v3(connection) -> None:
+    """Add database-enforced instance row isolation to the verified v2 registry."""
+    ddl_digest = hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL).encode("utf-8")
+    ).hexdigest()
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(SCHEMA_META_DDL)
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('editorial_control_schema', 0))")
+            cursor.execute(
+                "SELECT version, ddl_sha256 FROM editorial_control.schema_meta "
+                "WHERE singleton=true FOR UPDATE"
+            )
+            existing = cursor.fetchone()
+            if existing == (3, ddl_digest):
+                return
+            if existing != (2, SCHEMA_V2_DDL_SHA256):
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+            cursor.execute("SELECT to_regclass('editorial_control.instances')")
+            if cursor.fetchone()[0] is None:
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+            cursor.execute(INSTANCE_RLS_DDL)
+            cursor.execute(
+                "UPDATE editorial_control.schema_meta SET version=3, ddl_sha256=%s "
+                "WHERE singleton=true AND version=2 AND ddl_sha256=%s",
+                (ddl_digest, SCHEMA_V2_DDL_SHA256),
+            )
+            if cursor.rowcount != 1:
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+
+
+def api_role_name(instance_id: str) -> str:
+    """Return the deterministic least-privilege DB login for one profile instance."""
+    if not isinstance(instance_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id):
+        raise RegistryError("INSTANCE_ID_INVALID")
+    return "api_" + instance_id.replace("-", "_")
+
+
+def provision_instance_api_role(connection, *, instance_id: str, password: str) -> str:
+    """Create/rotate one nonprivileged, RLS-scoped database login for an instance."""
+    from psycopg import sql
+
+    role_name = api_role_name(instance_id)
+    if not isinstance(password, str) or len(password) < 32 or "\n" in password or "\r" in password:
+        raise RegistryError("API_ROLE_PASSWORD_INVALID")
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT role_name FROM editorial_control.api_role_instances WHERE instance_id=%s",
+                (instance_id,),
+            )
+            mapped = cursor.fetchone()
+            if mapped is not None and mapped[0] != role_name:
+                raise RegistryError("API_ROLE_MAPPING_CONFLICT")
+            cursor.execute(
+                "SELECT instance_id FROM editorial_control.api_role_instances WHERE role_name=%s",
+                (role_name,),
+            )
+            mapped_instance = cursor.fetchone()
+            if mapped_instance is not None and mapped_instance[0] != instance_id:
+                raise RegistryError("API_ROLE_MAPPING_CONFLICT")
+            cursor.execute(
+                "SELECT rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls "
+                "FROM pg_roles WHERE rolname=%s", (role_name,),
+            )
+            existing_role = cursor.fetchone()
+            if existing_role:
+                cursor.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_shdepend "
+                    "WHERE refclassid='pg_authid'::regclass "
+                    "AND refobjid=(SELECT oid FROM pg_roles WHERE rolname=%s) "
+                    "AND deptype='o')", (role_name,),
+                )
+                if cursor.fetchone()[0]:
+                    raise RegistryError("API_ROLE_OWNS_DATABASE_OBJECT")
+            statement = "ALTER ROLE" if existing_role else "CREATE ROLE"
+            cursor.execute(sql.SQL(
+                "{} {} LOGIN PASSWORD {} NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
+                "NOREPLICATION NOBYPASSRLS"
+            ).format(sql.SQL(statement), sql.Identifier(role_name), sql.Literal(password)))
+            cursor.execute(
+                "SELECT granted.rolname, member.rolname FROM pg_auth_members membership "
+                "JOIN pg_roles granted ON granted.oid=membership.roleid "
+                "JOIN pg_roles member ON member.oid=membership.member "
+                "WHERE member.rolname=%s OR granted.rolname=%s", (role_name, role_name),
+            )
+            for granted_role, member_role in cursor.fetchall():
+                if member_role == role_name:
+                    cursor.execute(sql.SQL("REVOKE {} FROM {}").format(
+                        sql.Identifier(granted_role), sql.Identifier(role_name),
+                    ))
+                else:
+                    cursor.execute(sql.SQL("REVOKE {} FROM {}").format(
+                        sql.Identifier(role_name), sql.Identifier(member_role),
+                    ))
+            cursor.execute(
+                "INSERT INTO editorial_control.api_role_instances(role_name, instance_id) "
+                "VALUES (%s, %s) ON CONFLICT (role_name) DO UPDATE "
+                "SET instance_id=EXCLUDED.instance_id WHERE "
+                "editorial_control.api_role_instances.instance_id=EXCLUDED.instance_id",
+                (role_name, instance_id),
+            )
+            if cursor.rowcount != 1:
+                raise RegistryError("API_ROLE_MAPPING_CONFLICT")
+            cursor.execute(sql.SQL("GRANT USAGE ON SCHEMA editorial_control TO {}")
+                           .format(sql.Identifier(role_name)))
+            table_privileges = {
+                "instances": "SELECT, INSERT, UPDATE",
+                "profile_revisions": "SELECT, INSERT",
+                "commands": "SELECT, INSERT",
+                "target_bindings": "SELECT, INSERT",
+                "target_binding_commands": "SELECT, INSERT",
+                "profile_activation_state": "SELECT, INSERT, UPDATE",
+                "profile_activation_events": "SELECT, INSERT",
+            }
+            for table, privileges in table_privileges.items():
+                cursor.execute(sql.SQL("GRANT {} ON editorial_control.{} TO {}")
+                               .format(sql.SQL(privileges), sql.Identifier(table),
+                                       sql.Identifier(role_name)))
+    return role_name
 
 
 def apply_profile_command(connection, *, command_id: str, actor: str,

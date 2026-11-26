@@ -269,11 +269,17 @@ class PostgresStateStore:
         self.permit_key = permit_key
 
     def ready(self) -> bool:
+        """Return whether the required C03 schema version is installed."""
         with self.connection_factory() as conn, conn.cursor() as cur:
             cur.execute("SELECT version FROM s03.schema_version WHERE version = 4")
             return cur.fetchone() is not None
 
     def bind_claim(self, request: dict[str, Any], principal: dict[str, str]) -> dict[str, Any]:
+        """Durably bind one job epoch to a fenced resource lease.
+
+        An identical request ID/binding replays its receipt; conflicting reuse,
+        active claims, or reused epochs raise ``StateStoreError``.
+        """
         resource = request["resource"]
         binding_id = request["binding_id"]
         request_hash = digest(request)
@@ -312,6 +318,7 @@ class PostgresStateStore:
             return reply
 
     def inspect_binding(self, resource: dict[str, str], binding_id: str) -> dict[str, Any]:
+        """Read a claim binding for the exact resource; return ``missing`` if absent."""
         with self.connection_factory() as conn, conn.cursor(row_factory=_dict_row()) as cur:
             cur.execute("SELECT * FROM s03.claim_binding WHERE binding_id=%s AND kind=%s AND resource_id=%s",
                         (binding_id, resource["kind"], resource["id"]))
@@ -321,6 +328,11 @@ class PostgresStateStore:
         return _binding_reply(row, now) if row else {"state": "missing"}
 
     def renew_claim(self, request: dict[str, Any], principal: dict[str, str]) -> dict[str, Any]:
+        """Extend an active, current-fence claim once for the supplied renewal ID.
+
+        Exact request replay returns the existing binding; stale or conflicting
+        claims raise ``StateStoreError``.
+        """
         proof = request["binding"]
         resource = proof["resource"]
         request_hash = digest(request)
@@ -360,6 +372,7 @@ class PostgresStateStore:
             return reply
 
     def revoke_claim(self, request: dict[str, Any], principal: dict[str, str]) -> dict[str, Any]:
+        """Revoke a claim, advance its resource fence, and persist the barrier receipt."""
         proof = request["binding"]
         resource = proof["resource"]
         request_hash = digest(request)
@@ -399,6 +412,12 @@ class PostgresStateStore:
             return reply
 
     def begin_effect(self, request: dict[str, Any], principal: dict[str, str]) -> dict[str, Any]:
+        """Create or inspect a single-use effect allowance under the active claim.
+
+        Durable effect identity and step uniqueness prevent conflicting reuse;
+        missing permit signing material or invalid/stale claims raise
+        ``StateStoreError``.
+        """
         if not self.permit_key:
             raise StateStoreError("PERMIT_KEY_UNAVAILABLE", 503)
         proof = request["grant"]
@@ -778,6 +797,7 @@ class PostgresStateStore:
             return reply
 
     def read(self, resource: dict[str, str], revision: int | None = None) -> dict[str, Any]:
+        """Read the current resource head or one exact historical revision."""
         with self.connection_factory() as conn, conn.cursor(row_factory=_dict_row()) as cur:
             if revision is None:
                 cur.execute("SELECT kind,resource_id,revision,record_hash,record,updated_at FROM s03.resource_head WHERE kind=%s AND resource_id=%s",
@@ -789,6 +809,7 @@ class PostgresStateStore:
         return {"state": "found", "entry": _record_to_entry(row)} if row else {"state": "missing"}
 
     def inspect_command(self, command_id: str, principal: dict[str, str]) -> dict[str, Any]:
+        """Read the command receipt visible to its original principal."""
         with self.connection_factory() as conn, conn.cursor(row_factory=_dict_row()) as cur:
             cur.execute("SELECT principal_role,principal_subject,receipt FROM s03.command_receipt WHERE command_id=%s",
                         (command_id,))
@@ -821,6 +842,13 @@ class PostgresStateStore:
         return reply
 
     def write(self, request: dict[str, Any], principal: dict[str, str]) -> dict[str, Any]:
+        """Atomically persist authorized state changes, audit rows, and outbox events.
+
+        ``command_id`` is replay-safe only for the same principal and exact
+        request hash. Conflicts, stale revisions, and failed authorization raise
+        ``StateStoreError``; service writes fail closed while the claim barrier
+        is unavailable.
+        """
         actor = request["actor"]
         role = principal["role"]
         if actor["kind"] == "service":

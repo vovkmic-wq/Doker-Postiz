@@ -8,7 +8,10 @@ import pytest
 import yaml
 
 from validate_profiles import validate_directory, validate_profile
-from instance_plan import build_plan, render_instance_compose
+from instance_plan import (
+    build_plan, render_compose_set, render_instance_compose,
+    render_role_provision_compose, write_compose_set,
+)
 from profiles_api_entry import _database_environment, load_owner_credentials, validate_database_dsn
 from legacy_collector_adapter import compile_collector_source
 
@@ -241,10 +244,14 @@ def test_instance_plan_revision_tracks_config_and_is_deterministic(tmp_path):
 
 def test_instance_compose_manifest_is_scoped_private_and_secret_safe():
     root = ROOT / "examples"
-    first = render_instance_compose(root, "news-template")
-    second = render_instance_compose(root, "recipes-template")
+    image = "sha256:" + "a" * 64
+    postgres = "docker.io/library/postgres:17@sha256:" + "d" * 64
+    first = render_instance_compose(root, "news-template", image, postgres)
+    second = render_instance_compose(root, "recipes-template", image, postgres)
+    first_compose = yaml.safe_load(first)
     assert "name: news-template" in first and "name: recipes-template" in second
-    assert "EDITORIAL_PLATFORM_IMAGE" in first
+    assert f"image: {image}" in first
+    assert "EDITORIAL_PLATFORM_IMAGE" not in first
     assert 'command: ["profile-api"]' in first
     assert "internal: true" in first
     assert "/news-template/postgres" in first
@@ -258,9 +265,13 @@ def test_instance_compose_manifest_is_scoped_private_and_secret_safe():
     assert "EDITORIAL_CONTROL_NETWORK_NAME" in first
     assert "name: editorial-api-news-template" in first
     assert "name: editorial-api-recipes-template" in second
-    assert 'image: ${EDITORIAL_PLATFORM_IMAGE' in first
-    assert 'image: ${EDITORIAL_PLATFORM_IMAGE' in second
     assert "profile-control-init" not in first
+    assert "profile-control-role-init" not in first
+    assert "profile_control_admin_dsn" not in first
+    assert "PROFILE_CONTROL_DATABASE_USER: api_news_template" in first
+    assert "profile_control_admin_dsn" not in first_compose["services"]["profile-api"]["secrets"]
+    assert all("profile_control_admin_dsn" not in service.get("secrets", [])
+               for service in first_compose["services"].values())
     assert "EDITORIAL_POSTGRES_PASSWORD_FILE" in first
     assert "EDITORIAL_DATABASE_NAME: news_template_editorial" in first
     assert "PROFILE_CONTROL_DATABASE_NAME: editorial_control" in first
@@ -270,9 +281,73 @@ def test_instance_compose_manifest_is_scoped_private_and_secret_safe():
     assert "news-template" not in second
 
 
+@pytest.mark.parametrize("image", [
+    "max-postiz-editorial-platform:0.15.28",
+    "latest",
+    "repo@sha256:ABCDEF",
+    "repo@sha256:" + "g" * 64,
+])
+def test_instance_compose_rejects_mutable_or_invalid_platform_image(image):
+    with pytest.raises(ValueError, match="IMMUTABLE_DIGEST"):
+        render_instance_compose(
+            ROOT / "examples", "news-template", image, "sha256:" + "d" * 64,
+        )
+
+
 def test_instance_compose_rejects_unknown_profile_id():
     with pytest.raises(ValueError, match="exactly one"):
-        render_instance_compose(ROOT / "examples", "missing-template")
+        render_instance_compose(
+            ROOT / "examples", "missing-template", "sha256:" + "a" * 64,
+            "sha256:" + "d" * 64,
+        )
+
+
+@pytest.mark.parametrize("postgres", ["postgres:latest", "registry:5443/postgres:17", "postgres"])
+def test_instance_compose_rejects_mutable_postgres_image(postgres):
+    with pytest.raises(ValueError, match="POSTGRES_IMAGE_MUST_BE_IMMUTABLE_DIGEST"):
+        render_instance_compose(
+            ROOT / "examples", "news-template", "sha256:" + "a" * 64, postgres,
+        )
+
+
+def test_compose_set_uses_one_immutable_pin_for_every_service():
+    pin = "registry.example:5443/editorial/platform:0.15.28@sha256:" + "b" * 64
+    postgres = "docker.io/library/postgres:17@sha256:" + "d" * 64
+    rendered = render_compose_set(ROOT / "examples", pin, postgres)
+    assert len(rendered) == 11
+    assert all(pin in content for content in rendered.values())
+    assert all("EDITORIAL_PLATFORM_IMAGE" not in content for content in rendered.values())
+    assert all("RENDER_REQUIRED_" not in content for content in rendered.values())
+    assert all(postgres in content for name, content in rendered.items()
+               if name == "control-plane.yaml" or name.endswith("/compose.yaml"))
+    control = yaml.safe_load(rendered["control-plane.yaml"])
+    assert control["services"]["platform-image-check"]["image"] == pin
+    for name, content in rendered.items():
+        if name == "control-plane.yaml":
+            continue
+        compose = yaml.safe_load(content)
+        if name.endswith("/provision-role.yaml"):
+            role_init = compose["services"]["profile-control-role-init"]
+            assert role_init["profiles"] == ["provision"]
+            assert "profile_control_admin_dsn" in role_init["secrets"]
+            assert "editorial-platform" not in compose
+            continue
+        assert compose["services"]["profile-api"]["image"] == pin
+        assert compose["services"]["editorial-db-init"]["image"] == pin
+
+
+def test_compose_set_writer_records_hashes_and_refuses_existing_content(tmp_path):
+    output = tmp_path / "generated"
+    pin = "sha256:" + "c" * 64
+    postgres = "sha256:" + "d" * 64
+    record = write_compose_set(ROOT / "examples", pin, postgres, output)
+    assert record["platform_image"] == pin
+    assert record["postgres_image"] == postgres
+    plan = json.loads((output / "plan.json").read_text(encoding="utf-8"))
+    assert plan == record
+    assert len(record["compose_sha256"]) == 11
+    with pytest.raises(ValueError, match="NOT_EMPTY"):
+        write_compose_set(ROOT / "examples", pin, postgres, output)
 
 
 def test_instance_database_dsn_must_stay_in_its_compose_boundary():
@@ -287,6 +362,21 @@ def test_instance_database_dsn_must_stay_in_its_compose_boundary():
     with pytest.raises(ValueError, match="DATABASE_USER_MISMATCH"):
         validate_database_dsn("host=postgres dbname=news_template_editorial user=profile_control",
                               expected_db="news_template_editorial", expected_host="postgres")
+    validate_database_dsn(
+        "host=profile-control-postgres dbname=editorial_control user=api_news_template",
+        expected_db="editorial_control", expected_host="profile-control-postgres",
+        expected_user="api_news_template",
+    )
+    for route_override in (
+        "hostaddr=10.20.30.95", "service=production", "target_session_attrs=read-write",
+        "port=6432",
+    ):
+        with pytest.raises(ValueError):
+            validate_database_dsn(
+                f"host=profile-control-postgres dbname=editorial_control user=api_news_template {route_override}",
+                expected_db="editorial_control", expected_host="profile-control-postgres",
+                expected_user="api_news_template",
+            )
 
 
 def test_instance_core_database_environment_is_validated(tmp_path):
@@ -310,10 +400,29 @@ def test_control_plane_compose_has_one_internal_shared_database():
     initializer = compose["services"]["profile-control-init"]
     assert db["environment"]["POSTGRES_DB"] == "editorial_control"
     assert db["environment"]["POSTGRES_USER"] == "profile_control"
+    assert db["environment"]["POSTGRES_PASSWORD_FILE"] == "/run/secrets/control_postgres_password"
     assert "ports" not in db
     assert initializer["depends_on"]["profile-control-postgres"]["condition"] == "service_healthy"
     assert compose["networks"]["control"]["internal"] is True
     assert "control_data" in compose["volumes"]
+    assert "profile_control_admin_dsn" in compose["secrets"]
+    assert "profile_control_dsn" not in compose["secrets"]
+    assert "profile_control_admin_dsn" in initializer["secrets"]
+    assert "profile-control-role-init" not in compose["services"]
+    assert "profile_control_api_dsn" not in compose["secrets"]
+
+
+def test_role_provision_compose_is_separate_scoped_and_opt_in():
+    image = "sha256:" + "e" * 64
+    rendered = render_role_provision_compose("news-template", image)
+    compose = yaml.safe_load(rendered)
+    service = compose["services"]["profile-control-role-init"]
+    assert service["image"] == image
+    assert service["profiles"] == ["provision"]
+    assert service["command"] == ["profile-control-role-init", "--instance-id", "news-template"]
+    assert service["depends_on"]["profile-control-init"]["condition"] == "service_completed_successfully"
+    assert set(service["secrets"]) == {"profile_control_admin_dsn", "profile_control_api_dsn"}
+    assert "news-template/profile_control_dsn" in compose["secrets"]["profile_control_api_dsn"]["file"]
 
 
 def test_owner_credentials_are_loaded_from_files_without_disclosing_values(tmp_path):

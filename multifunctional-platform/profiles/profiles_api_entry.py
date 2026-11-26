@@ -11,20 +11,15 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
 from profiles_api import attach_profile_api
+from registry import api_role_name, validate_database_conninfo
 
 
 def validate_database_dsn(dsn: str, *, expected_db: str, expected_host: str,
                           expected_user: str = "editorial") -> None:
     """Refuse a DSN that crosses the Compose instance boundary."""
-    from psycopg.conninfo import conninfo_to_dict
-
-    parsed = conninfo_to_dict(dsn)
-    if parsed.get("dbname") != expected_db:
-        raise ValueError("DATABASE_NAME_MISMATCH")
-    if parsed.get("host") != expected_host:
-        raise ValueError("DATABASE_HOST_MISMATCH")
-    if parsed.get("user") != expected_user:
-        raise ValueError("DATABASE_USER_MISMATCH")
+    validate_database_conninfo(
+        dsn, expected_db=expected_db, expected_host=expected_host, expected_user=expected_user,
+    )
 
 
 def load_owner_credentials(environment: dict[str, str] | None = None) -> None:
@@ -113,10 +108,13 @@ def main() -> int:
     validate_database_dsn(local_dsn,
                           expected_db=os.environ["EDITORIAL_DATABASE_NAME"],
                           expected_host="postgres")
+    control_user = os.environ["PROFILE_CONTROL_DATABASE_USER"]
+    if control_user != api_role_name(instance_id):
+        raise ValueError("PROFILE_CONTROL_DATABASE_USER_MISMATCH")
     validate_database_dsn(control_dsn,
                           expected_db=os.environ["PROFILE_CONTROL_DATABASE_NAME"],
                           expected_host=os.environ["PROFILE_CONTROL_DATABASE_HOST"],
-                          expected_user="profile_control")
+                          expected_user=control_user)
     load_owner_credentials()
     host = os.environ.get("PROFILE_API_HOST", "127.0.0.1")
     port = int(os.environ.get("PROFILE_API_PORT", "18092"))

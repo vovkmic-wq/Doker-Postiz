@@ -83,7 +83,7 @@ def test_platform_image_compose_runs_only_the_offline_version_check():
 
 def test_shared_image_exposes_only_the_documented_role_names():
     assert set(platform_entry.ROLE_MODULES) == {
-        "profile-api", "profile-control-init", "editorial-db-init", "news-poll",
+        "profile-api", "profile-control-init", "profile-control-role-init", "editorial-db-init", "news-poll",
         "finance-ingest", "recipe-normalizer",
         "media-qa", "max-bridge", "max-browser", "artifact-store", "state-store",
     }

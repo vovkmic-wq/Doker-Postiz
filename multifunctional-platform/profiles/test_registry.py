@@ -11,7 +11,10 @@ import pytest
 
 from registry import (DDL, SCHEMA_META_DDL, SCHEMA_VERSION, RegistryError, apply_profile_command, bind_target,
                       canonical_config, get_current_profile, get_source_polling_activation, initialize,
-                      migrate_v1_to_v2, SCHEMA_V1_DDL_SHA256, set_source_polling_activation)
+                      migrate_v1_to_v2, migrate_v2_to_v3, SCHEMA_V1_DDL_SHA256,
+                      SCHEMA_V2_DDL_SHA256, api_role_name, provision_instance_api_role,
+                      INSTANCE_RLS_DDL, set_source_polling_activation,
+                      validate_disposable_test_database)
 
 
 EXAMPLES = Path(__file__).parent / "examples"
@@ -76,7 +79,8 @@ class SchemaMetaCursor:
         elif statement.startswith("INSERT INTO editorial_control.schema_meta"):
             self.connection.meta = (params[0], params[1])
         elif statement.startswith("UPDATE editorial_control.schema_meta"):
-            self.connection.meta = (params[0], params[1])
+            target_version = 2 if "SET version=2" in statement else 3
+            self.connection.meta = (target_version, params[0])
             self.rowcount = 1
 
     def fetchone(self):
@@ -99,7 +103,9 @@ class SchemaMetaConnection:
 def test_schema_initializer_is_idempotent_and_refuses_implicit_upgrade():
     connection = SchemaMetaConnection()
     initialize(connection)
-    expected_digest = hashlib.sha256((SCHEMA_META_DDL + "\n" + DDL).encode("utf-8")).hexdigest()
+    expected_digest = hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL).encode("utf-8")
+    ).hexdigest()
     assert connection.meta == (SCHEMA_VERSION, expected_digest)
     inserts = sum(statement.startswith("INSERT INTO editorial_control.schema_meta")
                   for statement in connection.statements)
@@ -107,6 +113,7 @@ def test_schema_initializer_is_idempotent_and_refuses_implicit_upgrade():
     assert sum(statement.startswith("INSERT INTO editorial_control.schema_meta")
                for statement in connection.statements) == inserts == 1
     assert sum(statement == DDL for statement in connection.statements) == 2
+    assert sum(statement == INSTANCE_RLS_DDL for statement in connection.statements) == 2
 
     incompatible = SchemaMetaConnection((SCHEMA_VERSION, "old-digest"))
     with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_REQUIRED"):
@@ -122,8 +129,7 @@ def test_schema_initializer_is_idempotent_and_refuses_implicit_upgrade():
 def test_registry_v1_to_v2_migration_requires_pinned_source_and_updates_digest():
     connection = SchemaMetaConnection((1, SCHEMA_V1_DDL_SHA256), existing_tables=True)
     migrate_v1_to_v2(connection)
-    expected_digest = hashlib.sha256((SCHEMA_META_DDL + "\n" + DDL).encode("utf-8")).hexdigest()
-    assert connection.meta == (SCHEMA_VERSION, expected_digest)
+    assert connection.meta == (2, SCHEMA_V2_DDL_SHA256)
     assert DDL in connection.statements
 
     incompatible = SchemaMetaConnection((1, "f" * 64), existing_tables=True)
@@ -132,11 +138,60 @@ def test_registry_v1_to_v2_migration_requires_pinned_source_and_updates_digest()
     assert DDL not in incompatible.statements
 
 
+def test_registry_v2_to_v3_migration_requires_pinned_source_and_enables_rls():
+    connection = SchemaMetaConnection((2, SCHEMA_V2_DDL_SHA256), existing_tables=True)
+    migrate_v2_to_v3(connection)
+    expected_digest = hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL).encode("utf-8")
+    ).hexdigest()
+    assert connection.meta == (3, expected_digest)
+    assert INSTANCE_RLS_DDL in connection.statements
+
+    incompatible = SchemaMetaConnection((2, "f" * 64), existing_tables=True)
+    with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_SOURCE_MISMATCH"):
+        migrate_v2_to_v3(incompatible)
+    assert INSTANCE_RLS_DDL not in incompatible.statements
+
+
+def test_api_database_roles_are_deterministic_and_instance_scoped():
+    assert api_role_name("news-template") == "api_news_template"
+    for invalid in ("News-template", "ab", "contains_underscore", "bad/name"):
+        with pytest.raises(RegistryError, match="INSTANCE_ID_INVALID"):
+            api_role_name(invalid)
+    with pytest.raises(RegistryError, match="API_ROLE_PASSWORD_INVALID"):
+        provision_instance_api_role(None, instance_id="news-template", password="short")
+    assert "session_user" in INSTANCE_RLS_DDL
+    assert "FORCE ROW LEVEL SECURITY" in INSTANCE_RLS_DDL
+    assert "BYPASSRLS" not in INSTANCE_RLS_DDL
+
+
+def test_destructive_postgres_checks_require_disposable_marker_and_database_name():
+    with pytest.raises(RegistryError, match="TEST_DATABASE_DISPOSABLE_MARKER_REQUIRED"):
+        validate_disposable_test_database(
+            "host=localhost dbname=editorial_control user=test",
+            disposable_marker="",
+        )
+    with pytest.raises(RegistryError, match="TEST_DATABASE_NAME_NOT_DISPOSABLE"):
+        validate_disposable_test_database(
+            "host=localhost dbname=editorial_control user=test",
+            disposable_marker="1",
+        )
+    accepted = validate_disposable_test_database(
+        "host=localhost dbname=editorial_control_test user=test",
+        disposable_marker="1",
+    )
+    assert accepted["dbname"] == "editorial_control_test"
+
+
 @pytest.fixture
 def pg_connection():
     dsn = os.environ.get("EDITORIAL_CONTROL_TEST_DSN")
     if not dsn:
         pytest.skip("EDITORIAL_CONTROL_TEST_DSN is not configured")
+    marker = os.environ.get("EDITORIAL_CONTROL_TEST_DISPOSABLE")
+    if marker != "1":
+        pytest.skip("EDITORIAL_CONTROL_TEST_DISPOSABLE=1 is required for destructive schema tests")
+    validate_disposable_test_database(dsn, disposable_marker=marker)
     psycopg = pytest.importorskip("psycopg")
     connection = psycopg.connect(dsn)
     try:
@@ -178,6 +233,123 @@ def test_pg_cas_idempotency_and_history(pg_connection):
     with pg_connection.cursor() as cursor:
         cursor.execute("SELECT count(*) FROM editorial_control.profile_revisions")
         assert cursor.fetchone()[0] == 2
+
+
+def test_pg_api_role_cannot_read_or_write_another_instance(pg_connection):
+    suffix = uuid.uuid4().hex[:12]
+    first = example("news.json")
+    first["instance_id"] = "news-test-" + suffix
+    first_result = apply_profile_command(
+        pg_connection, command_id=str(uuid.uuid4()), actor="admin", config=first,
+        expected_revision=None,
+    )
+    second = json.loads(json.dumps(first, ensure_ascii=False))
+    second["instance_id"] = "recipes-test-" + suffix
+    apply_profile_command(
+        pg_connection, command_id=str(uuid.uuid4()), actor="admin", config=second,
+        expected_revision=None,
+    )
+    role_name = provision_instance_api_role(
+        pg_connection, instance_id=first["instance_id"], password="x" * 40,
+    )
+    admin = pg_connection.info
+    api_dsn = (
+        f"host={admin.host} port={admin.port} dbname={admin.dbname} "
+        f"user={role_name} password={'x' * 40}"
+    )
+    try:
+        with psycopg.connect(api_dsn, autocommit=True) as scoped:
+            assert get_current_profile(scoped, first["instance_id"])["revision"] == first_result["revision"]
+            assert get_current_profile(scoped, second["instance_id"]) is None
+            with scoped.cursor() as cursor:
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    cursor.execute("SELECT * FROM editorial_control.api_role_instances")
+            for history_table in (
+                "profile_revisions", "commands", "target_bindings",
+                "target_binding_commands", "profile_activation_events",
+            ):
+                with scoped.cursor() as cursor:
+                    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                        cursor.execute(
+                            f"UPDATE editorial_control.{history_table} SET actor='tampered' "
+                            "WHERE instance_id=%s", (first["instance_id"],),
+                        )
+            with scoped.cursor() as cursor:
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    cursor.execute(
+                        "INSERT INTO editorial_control.instances(instance_id, profile_id, current_revision) "
+                        "VALUES (%s, 'news', 'sha256:' || repeat('a', 64))",
+                        (second["instance_id"],),
+                    )
+    finally:
+        from psycopg import sql
+
+        with pg_connection.cursor() as cursor:
+            cursor.execute("DELETE FROM editorial_control.api_role_instances WHERE role_name=%s", (role_name,))
+            cursor.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role_name)))
+            cursor.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role_name)))
+
+
+def test_pg_v2_to_v3_migration_preserves_rows_and_enables_forced_rls(pg_connection):
+    config = example()
+    with pg_connection.transaction():
+        with pg_connection.cursor() as cursor:
+            cursor.execute("DROP SCHEMA editorial_control CASCADE")
+            cursor.execute(SCHEMA_META_DDL)
+            cursor.execute(DDL)
+            cursor.execute(
+                "INSERT INTO editorial_control.schema_meta(singleton, version, ddl_sha256) "
+                "VALUES (true, 2, %s)", (SCHEMA_V2_DDL_SHA256,),
+            )
+    migrated = apply_profile_command(
+        pg_connection, command_id=str(uuid.uuid4()), actor="migration-test",
+        config=config, expected_revision=None,
+    )
+    assert migrated["result"] == "created"
+    migrate_v2_to_v3(pg_connection)
+    migrate_v2_to_v3(pg_connection)
+    assert get_current_profile(pg_connection, config["instance_id"])["revision"] == migrated["revision"]
+    with pg_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid IN ("
+            "'editorial_control.instances'::regclass, "
+            "'editorial_control.profile_revisions'::regclass, "
+            "'editorial_control.commands'::regclass, "
+            "'editorial_control.target_bindings'::regclass, "
+            "'editorial_control.target_binding_commands'::regclass, "
+            "'editorial_control.profile_activation_state'::regclass, "
+            "'editorial_control.profile_activation_events'::regclass)"
+        )
+        security_flags = cursor.fetchall()
+        assert len(security_flags) == 7
+        assert all(row == (True, True) for row in security_flags)
+        cursor.execute(
+            "SELECT version, ddl_sha256 FROM editorial_control.schema_meta WHERE singleton=true"
+        )
+        version, digest = cursor.fetchone()
+        assert version == 3 and digest != SCHEMA_V2_DDL_SHA256
+
+
+def test_pg_role_with_preexisting_object_ownership_is_rejected(pg_connection):
+    import psycopg
+    from psycopg import sql
+
+    instance_id = "owner-test-" + uuid.uuid4().hex[:12]
+    role_name = api_role_name(instance_id)
+    schema_name = "owned_" + uuid.uuid4().hex[:12]
+    with pg_connection.cursor() as cursor:
+        cursor.execute(sql.SQL("CREATE ROLE {} LOGIN").format(sql.Identifier(role_name)))
+        cursor.execute(sql.SQL("CREATE SCHEMA {} AUTHORIZATION {}").format(
+            sql.Identifier(schema_name), sql.Identifier(role_name),
+        ))
+    try:
+        with pytest.raises(RegistryError, match="API_ROLE_OWNS_DATABASE_OBJECT"):
+            provision_instance_api_role(pg_connection, instance_id=instance_id,
+                                        password="p" * 40)
+    finally:
+        with pg_connection.cursor() as cursor:
+            cursor.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema_name)))
+            cursor.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role_name)))
 
     binding_id = str(uuid.uuid4())
     assert bind_target(pg_connection, command_id=binding_id, actor="test", platform="max",

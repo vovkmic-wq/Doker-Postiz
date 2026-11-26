@@ -40,7 +40,10 @@ _RECEPT_PEERS = {
 
 
 def recept_services_from_environment(environ: dict[str, str]) -> dict[str, str]:
-    """Allow only contract service-discovery URLs; reject arbitrary peers."""
+    """Return the fixed S08 peer map; reject URLs outside the service contract.
+
+    Raises ``RecipeWorkerError`` when an environment override changes a peer.
+    """
     services = {}
     for variable, (service, expected_url) in _RECEPT_PEERS.items():
         if environ.get(variable, expected_url) != expected_url:
@@ -63,6 +66,10 @@ class RecipeNormalizerRunner:
         wait: Callable[[float], None] = time.sleep,
         journal=None,
     ):
+        """Bind the runner to its client, worker, lease, and optional durable claim journal.
+
+        Raises ``RecipeWorkerError`` for an invalid worker identity or lease.
+        """
         if not isinstance(worker_id, str) or not _WORKER_ID.fullmatch(worker_id):
             raise RecipeWorkerError("WORKER_ID_INVALID")
         if (
@@ -80,7 +87,12 @@ class RecipeNormalizerRunner:
         self.journal = journal
 
     def run_once(self, request_id: str | None = None) -> tuple[dict[str, Any] | None, int, bool]:
-        """Return result, delay in milliseconds, and whether to reuse request_id."""
+        """Claim and process at most one normalize job.
+
+        Returns ``(result, delay_ms, reuse_request_id)``. An activating claim
+        reuses its request ID; errors, including unresolved completion state,
+        propagate to the caller and are not retried here.
+        """
         request_id = request_id or self.request_id_factory()
         claim = self.client.post(
             "jobs.claim",
@@ -103,6 +115,12 @@ class RecipeNormalizerRunner:
         return result, 0, False
 
     def run_forever(self, stop: threading.Event, readiness=None) -> None:
+        """Run the claim loop until stopped, persisting an in-flight claim ID.
+
+        The journal owns only the request ID, not job state. Exceptions escape
+        to the process supervisor; an uncertain API write is not resubmitted
+        under a new ID by this loop.
+        """
         request_id = self.journal.load() if self.journal else None
         while not stop.is_set():
             if readiness and not readiness.refresh():
@@ -122,6 +140,7 @@ class RecipeNormalizerRunner:
                 stop.wait(delay_ms / 1000)
 
     def _wait_for_terminal(self, claim: dict[str, Any], result_id: str) -> None:
+        """Observe the claimed job's C04 barrier without issuing another completion."""
         job_id = claim["envelope"]["job_id"]
         while True:
             inspected = self.client.post("jobs.inspect", {"by": "job_id", "job_id": job_id})
@@ -146,6 +165,10 @@ class ClaimRequestJournal:
         self.path = Path(path)
 
     def load(self) -> str | None:
+        """Return the persisted claim request ID, or ``None`` when absent.
+
+        Raises ``RecipeWorkerError`` when the journal is invalid or unreadable.
+        """
         if self.path.is_symlink() or self.path.parent.is_symlink():
             raise RecipeWorkerError("CLAIM_JOURNAL_INVALID")
         try:
@@ -166,6 +189,7 @@ class ClaimRequestJournal:
         return request_id
 
     def save(self, request_id: str) -> None:
+        """Durably replace the journal with one validated claim request ID."""
         if not isinstance(request_id, str) or not _REQUEST_ID.fullmatch(request_id):
             raise RecipeWorkerError("CLAIM_REQUEST_ID_INVALID")
         if self.path.is_symlink() or self.path.parent.is_symlink():
@@ -193,6 +217,7 @@ class ClaimRequestJournal:
             raise RecipeWorkerError("CLAIM_JOURNAL_WRITE_FAILED") from None
 
     def clear(self) -> None:
+        """Remove the claim request ID after the loop resolves that claim."""
         if self.path.is_symlink() or self.path.parent.is_symlink():
             raise RecipeWorkerError("CLAIM_JOURNAL_INVALID")
         try:
@@ -215,6 +240,7 @@ class S08Readiness:
         self.ready = False
 
     def refresh(self) -> bool:
+        """Refresh readiness from read-only dependency inspections; return its state."""
         try:
             state = self.client.post(
                 "state.inspect_command", {"command_id": _HEALTH_STATE_COMMAND_ID}
@@ -260,9 +286,11 @@ class S08HealthServer:
         return server
 
     def start(self) -> None:
+        """Start the loopback health HTTP server thread."""
         self.thread.start()
 
     def close(self) -> None:
+        """Stop and close the health server, then wait briefly for its thread."""
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=2)
@@ -291,6 +319,11 @@ def _reject_local_signing(_payload: bytes) -> bytes:
 
 
 def build_runner_from_environment() -> tuple[RecipeNormalizerRunner, ReceptHTTPClient]:
+    """Build S08 clients from pinned service URLs and file-backed credentials.
+
+    Returns the runner and shared HTTP client; configuration and credential
+    errors propagate to the caller.
+    """
     worker_id = os.environ.get("S08_WORKER_ID", "recipe-normalizer-1")
     lease_seconds = int(os.environ.get("S08_LEASE_SECONDS", "60"))
     token = _read_secret(os.environ["RECEPT_TOKEN_FILE"])

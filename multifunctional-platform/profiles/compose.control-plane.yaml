@@ -1,7 +1,18 @@
 name: editorial-profile-control
 services:
+  platform-image-check:
+    image: RENDER_REQUIRED_EDITORIAL_PLATFORM_IMAGE
+    pull_policy: never
+    command: ["version-check"]
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=8m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
   profile-control-postgres:
-    image: ${EDITORIAL_POSTGRES_IMAGE:?Set an approved PostgreSQL image by digest}
+    image: RENDER_REQUIRED_EDITORIAL_POSTGRES_IMAGE
     environment:
       POSTGRES_DB: editorial_control
       POSTGRES_USER: profile_control
@@ -19,19 +30,22 @@ services:
       retries: 5
     restart: unless-stopped
   profile-control-init:
-    image: ${EDITORIAL_PLATFORM_IMAGE:?Set the verified shared 0.15.28 image ID or digest}
+    image: RENDER_REQUIRED_EDITORIAL_PLATFORM_IMAGE
+    pull_policy: never
     command: ["profile-control-init"]
     environment:
-      PROFILE_CONTROL_DATABASE_URL_FILE: /run/secrets/profile_control_dsn
+      PROFILE_CONTROL_DATABASE_URL_FILE: /run/secrets/profile_control_admin_dsn
       PROFILE_CONTROL_DATABASE_NAME: editorial_control
       PROFILE_CONTROL_DATABASE_HOST: profile-control-postgres
     secrets:
-      - profile_control_dsn
+      - profile_control_admin_dsn
     networks:
       - control
     depends_on:
       profile-control-postgres:
         condition: service_healthy
+      platform-image-check:
+        condition: service_completed_successfully
     restart: "no"
     read_only: true
     tmpfs:
@@ -47,5 +61,5 @@ volumes:
 secrets:
   control_postgres_password:
     file: ${EDITORIAL_CONTROL_POSTGRES_PASSWORD_FILE:?Set an ignored local control DB password file}
-  profile_control_dsn:
-    file: ${EDITORIAL_PROFILE_CONTROL_DSN_FILE:?Set an ignored local control DSN file}
+  profile_control_admin_dsn:
+    file: ${EDITORIAL_PROFILE_CONTROL_DSN_FILE:?Set an ignored local control DB DSN file}

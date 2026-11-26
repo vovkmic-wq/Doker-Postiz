@@ -995,6 +995,26 @@ compilation and the Postiz overlay suite pass (102 tests). This is not a built
 or deployed Postiz image; environment wiring, central control DB ACL and
 multi-instance runtime acceptance remain open.
 
+E3 control-plane isolation hardening 26.11.2026: review found that route-level
+instance scoping alone did not protect the shared registry from a compromised
+API process holding a superuser DSN. The control schema is now version 3 with
+`session_user`-bound PostgreSQL row-level security across all instance rows;
+each API gets a dedicated non-superuser login mapped to one immutable instance.
+The bootstrap administrator DSN is limited to one-shot central control-plane
+schema init and separate opt-in role-provision overlays; normal control-plane
+startup needs no API DSN and the admin credential is never mounted in per-instance stacks.
+Upgrades from the verified v2 DDL require explicit digest-gated
+`--migrate-v2-to-v3`. Compose set generation embeds the same validated immutable
+image ID/digest in the control plane and all five instance stacks, with
+`pull_policy: never`. PostgreSQL images are also independently digest-pinned;
+the source control-plane manifest contains fail-closed render-required markers.
+Provisioning rejects an API credential that matches the administrator password.
+Control-plane schema startup first runs offline
+module/distribution version check. Focused Windows suite: 67 passed, 5 PostgreSQL
+acceptance cases skipped without `EDITORIAL_CONTROL_TEST_DSN`; those skips include
+live role/RLS cross-instance and v2-to-v3 migration probes. Docker/VM113 acceptance
+is still pending; no database was migrated and no service/VM settings changed.
+
 E3 UI-network follow-up 26.11.2026: `Dockerfile.editorial` now copies both
 profiles UI modules, and `compose.profiles-ui.yaml` supplies per-instance
 identity, owner IDs and the BFF internal key from a file secret. The BFF reads

@@ -11,20 +11,32 @@
       "reason": "Wrap the strict 0.15.28 revision CAS and audit primitives without widening the scientific settings schema",
       "source": {
         "multifunctional-platform/profiles/Dockerfile": "dbeb4e04a1d3eb7380663ef49473c96b3221a4f29d4c98ad441c5ea27b8625bd",
-        "multifunctional-platform/profiles/registry.py": "470e83c8291a70f6a87a1a2ed08b1231dc843bacf233054efbca1b9d45c8a4c1",
+        "multifunctional-platform/profiles/registry.py": "cc279da47a828117cbd96a76dee3ec6d8bfc74eae7c8a5dd4a15c7504c7719bc",
         "multifunctional-platform/profiles/profiles_api.py": "f970fad17f7d6f618345b3c0bbf9d94adb6290ede5bc9746b3219973135ff11e",
-        "multifunctional-platform/profiles/profiles_registry_init.py": "a8d049ce1e317e7f22f0b6932034be2afe8be26f826dad75d5603d0f73c7c3b5",
-        "multifunctional-platform/profiles/test_registry.py": "26836ea345a7daa2b9896a591fe8a824c9669c72f666a620d7bf32a2336fd325",
+        "multifunctional-platform/profiles/profiles_registry_init.py": "d6e37caa50ba71592f21bf9593680d98197f8231272bb39f41ecf19c55d9ff7c",
+        "multifunctional-platform/profiles/test_registry.py": "4a999330032a9fecbe9693c2bb449cc9fcb078dd83d3fcc617c5ee810539cdfa",
         "multifunctional-platform/profiles/test_profiles_api.py": "2625f21ecf6e0734bb7f8b0b2027ad50066cac61abe2b92d773573330eab0153",
         "src/max_postiz_agent/server_state.py": "3ca2b2b94fd94f1debdc496b804457a963ad62339c9078a8d8a88e493320c364",
         "src/max_postiz_agent/server_api.py": "a180102dd95595c1257054b0aca8291e7ae22565d070dc104de195bb54ea49ed",
-        "src/max_postiz_agent/db.py": "aa8eca30ba9cf7e32f695a311831157c50402edb56974ff025698afecb9266f8"
+        "src/max_postiz_agent/db.py": "aa8eca30ba9cf7e32f695a311831157c50402edb56974ff025698afecb9266f8",
+        "multifunctional-platform/profiles/profiles_api_entry.py": "02ecac316968240d7a883eef19115b05dd2a12d3dcff82d3fb33bf32731b8cf3",
+        "multifunctional-platform/profiles/profiles_registry_role_init.py": "267db63790c021c2ae84ce036340c1f3753a1f930d7019b71c72e5ca8ea8ed84",
+        "multifunctional-platform/profiles/instance_plan.py": "252e7a06ad04794e0ec99913390abb26179264f8a310d285aaa387b3b8d4a5ec",
+        "multifunctional-platform/profiles/compose.control-plane.yaml": "73793824dfbf7303d87031e037d545d5f2207620518a39ba7455d0c311654c56",
+        "multifunctional-platform/profiles/platform_entry.py": "2c1180a00cc86187ea99a34b82c896bb5b33e1968d168401c04a92c25bd3a751",
+        "multifunctional-platform/profiles/test_validate_profiles.py": "2eafa78887ae33e0b4999395d2f188731b79210c395059cf580baa64427f1012",
+        "multifunctional-platform/profiles/test_platform_entry.py": "edd011eaca4c51ec77675cdc507bdfb70e953a6b9568a50ccdf9e75a6fd1f166",
+        "multifunctional-platform/profiles/check_registry_postgres.py": "d59d81543ca024f964a02a83305a0540866b19bc659d9372a3460d0e6716baf8",
+        "multifunctional-platform/profiles/check_profiles_api_postgres.py": "a5332b70294ae571d7eeb193ad00ade282b80401b5e5e3bb655771d9c48ec4ea"
       },
       "tests": [
+        "multifunctional-platform/profiles/test_platform_entry.py",
+        "multifunctional-platform/profiles/test_registry.py",
+        "multifunctional-platform/profiles/test_validate_profiles.py",
         "tests/test_server_state.py"
       ],
       "license": "project license not verified",
-      "result": "exact 0.15.28 owner auth source remains pinned; control registry schema v2 adds exact-revision polling activation, append-only events, CAS/idempotency and an explicit v1 DDL-pinned migration; owner API GET/PUT added; PostgreSQL integration skipped without isolated DSN and worker/UI wiring remain pending"
+      "result": "Schema v3 adds session_user-bound RLS for all per-instance rows, dedicated non-superuser API roles, append-only history enforcement, strict DSN route allowlist, and explicit digest-pinned v2-to-v3 migration. Separate per-instance opt-in provisioning overlays keep administrator DSN out of instance stacks and normal control-plane startup; provisioning requires an instance ID and rejects password reuse. Compose generator pins control plane and all five instances to immutable 0.15.28 and PostgreSQL images. Windows focused suite 67 passed; five PostgreSQL integration tests skipped without disposable test DSN; database and VM acceptance pending."
     },
     {
       "role": "profile-source-activation-policy",

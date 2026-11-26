@@ -1,5 +1,33 @@
 # История подпроекта
 
+## 1.0.198 — 2026-11-26, Europe/Moscow
+
+- E3: control registry schema v3 enforces per-instance PostgreSQL RLS by login;
+  API receives a dedicated restricted role, while administrator DSN is mounted
+  only in one-shot provisioning/init containers. Added explicit digest-gated
+  v2-to-v3 migration and strict DSN route validation. API role provisioning
+  uses a separate per-instance opt-in Compose overlay alongside the central
+  control plane; normal control-plane startup needs no API DSN, and instance
+  stacks never receive the administrator DSN. Provisioning requires an explicit
+  instance ID and rejects password reuse. Generated control-plane plus
+  five-instance Compose set pins platform and PostgreSQL images by digest; the
+  source control-plane template fails closed until rendered. It records file
+  hashes and refuses a nonempty output directory. Restored the existing bootstrap
+  DB username to avoid breaking its named-volume upgrade path.
+- Added source docstrings for state/artifact/recipe helpers (docstring_generator).
+- Checks: focused 0.15.28 venv suite, 67 passed and 5 PostgreSQL integration
+  cases skipped; py_compile and `git diff --check` passed.
+- Limits: PostgreSQL role/RLS/migration execution, Docker Compose/runtime and
+  VM113 acceptance remain pending; no DB migration, server/VM changes or sends.
+
+## 1.0.197 — 2026-11-26, Europe/Moscow
+
+- Уточнена документация публичных и побочно-эффектных API state store,
+  recipe normalizer runner и artifact store: владение состоянием, идемпотентность,
+  ограничения повтора при неопределённом результате и основные ошибки.
+- Проверки: ручной просмотр точных сигнатур и diff; `git diff --check`.
+- Ограничения: поведение не менялось; тесты и runtime-проверки не запускались.
+
 ## 1.0.195 — 2026-11-26, Europe/Moscow
 
 - Проверен QEMU Guest Agent VM113 через Proxmox shell: гостевая ОС Ubuntu 24.04.5 LTS, `qm guest exec` вернул `QGA_OK`; системный Python не импортирует `max_postiz_agent`.

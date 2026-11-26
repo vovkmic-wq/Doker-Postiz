@@ -13,6 +13,7 @@ ROLE_MODULES = {
     "profile-api": "profiles_api_entry",
     "editorial-db-init": "profiles_app_db_init",
     "profile-control-init": "profiles_registry_init",
+    "profile-control-role-init": "profiles_registry_role_init",
     "news-poll": "news_poll_runner",
     "finance-ingest": "finance_ingest_runner",
     "recipe-normalizer": "recipe_normalizer_runner",
@@ -24,16 +25,23 @@ ROLE_MODULES = {
 }
 
 
-def dispatch(role: str, arguments: Sequence[str] = ()) -> int:
-    """Run one allowlisted role; never accept an arbitrary module or command."""
-    if role == "version-check":
+def _base_version_is_exact() -> bool:
+    """Require the inherited app module and installed distribution to be 0.15.28."""
+    try:
         import max_postiz_agent
 
-        module_version = max_postiz_agent.__version__
-        distribution_version = importlib.metadata.version("max-postiz-agent")
-        if module_version != "0.15.28" or distribution_version != "0.15.28":
-            print("PLATFORM_BASE_VERSION_MISMATCH", file=sys.stderr)
-            return 78
+        return (max_postiz_agent.__version__ == "0.15.28"
+                and importlib.metadata.version("max-postiz-agent") == "0.15.28")
+    except (ImportError, importlib.metadata.PackageNotFoundError):
+        return False
+
+
+def dispatch(role: str, arguments: Sequence[str] = ()) -> int:
+    """Run one allowlisted role; never accept an arbitrary module or command."""
+    if not _base_version_is_exact():
+        print("PLATFORM_BASE_VERSION_MISMATCH", file=sys.stderr)
+        return 78
+    if role == "version-check":
         print(json.dumps({"application_version": "0.15.28", "status": "ready"},
                          sort_keys=True))
         return 0

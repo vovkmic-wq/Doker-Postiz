@@ -1,5 +1,18 @@
 # Этап E0. Исходная база и переиспользование
 
+## E3 control-plane hardening — 26 ноября 2026
+
+`reuse-manifest.json` содержит текущие SHA-256 исходников `profile-control` для
+schema-v3 RLS, ограниченных per-instance API-ролей, строгой проверки DSN,
+миграции v2→v3 и генератора полного Compose-набора с закреплёнными platform и
+PostgreSQL images. Provisioning выполняется отдельным per-instance overlay
+вместе с центральным control-plane; обычный запуск не требует API DSN, admin DSN
+не передаётся экземплярам, а совпадающие admin/API пароли отклоняются.
+Исторические hashes проверенной базы 0.15.28 сохранены. Локально: 67 тестов
+прошли; 5 PostgreSQL integration тестов пропущены, поскольку отдельный
+disposable test DSN не настроен. Миграция БД, Docker runtime и VM113 acceptance
+не подтверждены.
+
 ## E3. Postiz owner UI и BFF — 26 ноября 2026
 
 Переиспользованы owner cookie/origin checks, internal identity forwarding и

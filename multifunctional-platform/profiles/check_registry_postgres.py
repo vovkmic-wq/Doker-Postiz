@@ -9,11 +9,15 @@ import uuid
 
 import psycopg
 
-from registry import RegistryError, apply_profile_command, bind_target, get_current_profile, initialize
+from registry import (RegistryError, apply_profile_command, bind_target, get_current_profile,
+                      initialize, validate_disposable_test_database)
 
 
 def main() -> None:
     dsn = os.environ["EDITORIAL_CONTROL_TEST_DSN"]
+    validate_disposable_test_database(
+        dsn, disposable_marker=os.environ.get("EDITORIAL_CONTROL_TEST_DISPOSABLE", ""),
+    )
     config = json.loads((Path(__file__).parent / "examples" / "news.json").read_text(encoding="utf-8"))
     with psycopg.connect(dsn) as connection:
         with connection.transaction():
@@ -23,7 +27,7 @@ def main() -> None:
         initialize(connection)
         with connection.cursor() as cursor:
             cursor.execute("SELECT version FROM editorial_control.schema_meta WHERE singleton=true")
-            assert cursor.fetchone() == (1,)
+            assert cursor.fetchone() == (3,)
         command = str(uuid.uuid4())
         created = apply_profile_command(connection, command_id=command, actor="e3-synthetic-test",
                                         config=config, expected_revision=None)

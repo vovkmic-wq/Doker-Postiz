@@ -5,37 +5,46 @@ from __future__ import annotations
 import os
 import argparse
 from pathlib import Path
-from psycopg.conninfo import conninfo_to_dict
 
-from registry import initialize, migrate_v1_to_v2
+from registry import (RegistryError, initialize, migrate_v1_to_v2, migrate_v2_to_v3,
+                      validate_database_conninfo)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--migrate-v1-to-v2", action="store_true",
                         help="explicitly migrate the verified v1 registry to v2 activation tables")
+    parser.add_argument("--migrate-v2-to-v3", action="store_true",
+                        help="explicitly add the verified v3 instance RLS boundary")
     args = parser.parse_args()
+    if args.migrate_v1_to_v2 and args.migrate_v2_to_v3:
+        parser.error("select one explicit migration at a time")
     import psycopg
 
     secret_file = Path(os.environ["PROFILE_CONTROL_DATABASE_URL_FILE"])
     dsn = secret_file.read_text(encoding="utf-8").strip()
     if not dsn or "\n" in dsn or "\r" in dsn:
         raise ValueError("PROFILE_CONTROL_DATABASE_SECRET_INVALID")
-    parsed_dsn = conninfo_to_dict(dsn)
     expected_db = os.environ["PROFILE_CONTROL_DATABASE_NAME"]
     expected_host = os.environ.get("PROFILE_CONTROL_DATABASE_HOST", "postgres")
-    if parsed_dsn.get("dbname") != expected_db:
-        raise ValueError("PROFILE_CONTROL_DATABASE_NAME_MISMATCH")
-    if parsed_dsn.get("host") != expected_host:
-        raise ValueError("PROFILE_CONTROL_DATABASE_HOST_MISMATCH")
-    if parsed_dsn.get("user") != "profile_control":
-        raise ValueError("PROFILE_CONTROL_DATABASE_USER_MISMATCH")
+    try:
+        validate_database_conninfo(
+            dsn, expected_db=expected_db, expected_host=expected_host,
+            expected_user="profile_control",
+        )
+    except RegistryError as error:
+        raise ValueError("PROFILE_CONTROL_" + error.code) from None
     with psycopg.connect(dsn) as connection:
         if args.migrate_v1_to_v2:
             migrate_v1_to_v2(connection)
+            schema_version = 2
+        elif args.migrate_v2_to_v3:
+            migrate_v2_to_v3(connection)
+            schema_version = 3
         else:
             initialize(connection)
-    print("PROFILE_CONTROL_SCHEMA_READY:v2")
+            schema_version = 3
+    print(f"PROFILE_CONTROL_SCHEMA_READY:v{schema_version}")
     return 0
 
 

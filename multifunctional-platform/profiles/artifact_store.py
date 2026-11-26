@@ -304,6 +304,12 @@ class VolumeAssetStore:
         return principal["subject"], scope
 
     def begin(self, principal: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
+        """Create or inspect an immutable-asset upload owned by the principal.
+
+        Reusing an operation ID with the same specification returns its upload;
+        changed inputs raise ``AssetError``. The returned staging state is
+        durable metadata, not proof that bytes were finalized.
+        """
         if not isinstance(request, dict) or request.get("mode") not in {"create", "revise"}:
             raise AssetError("INPUT_INVALID")
         mode = request["mode"]
@@ -386,6 +392,11 @@ class VolumeAssetStore:
         }
 
     def write_chunk(self, principal: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
+        """Persist the next hash-checked chunk for the caller's staging upload.
+
+        An exact offset/hash replay is idempotent; conflicting or out-of-order
+        chunks raise ``AssetError``. Success returns the next byte offset.
+        """
         if not isinstance(request, dict) or set(request) != {
             "upload_id",
             "offset",
@@ -466,6 +477,12 @@ class VolumeAssetStore:
             }
 
     def finalize(self, principal: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
+        """Verify staged bytes and durably finalize the immutable asset record.
+
+        Repeating the same upload/operation resolves the stored finalization
+        state; validation, ownership, storage, or digest failures raise
+        ``AssetError`` and do not authorize a different operation ID.
+        """
         if not isinstance(request, dict) or set(request) != {"upload_id", "operation_id"}:
             raise AssetError("INPUT_INVALID")
         upload_id = _id(request["upload_id"])
@@ -689,7 +706,11 @@ class VolumeAssetStore:
         signer,
         key_id: str,
     ) -> dict[str, Any]:
-        """Persist and Ed25519-sign an immutable asset reference pin."""
+        """Persist and Ed25519-sign an immutable asset reference pin.
+
+        An exact reference replay returns its receipt; conflicting reuse or
+        signing/authorization failures raise ``AssetError``.
+        """
         if not isinstance(request, dict) or set(request) != {"asset", "reference_id", "scope"}:
             raise AssetError("INPUT_INVALID")
         asset = self._ref(request["asset"])
@@ -769,6 +790,7 @@ class VolumeAssetStore:
         return ref
 
     def head(self, principal: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
+        """Return metadata for an authorized immutable asset reference."""
         if not isinstance(request, dict) or set(request) != {"asset"}:
             raise AssetError("INPUT_INVALID")
         ref = self._ref(request["asset"])
@@ -785,6 +807,7 @@ class VolumeAssetStore:
             return json.loads(row["record"])
 
     def read_chunk(self, principal: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
+        """Read one bounded, authorized asset byte range with integrity metadata."""
         if not isinstance(request, dict) or set(request) != {"asset", "offset", "max_bytes"}:
             raise AssetError("INPUT_INVALID")
         record = self.head(principal, {"asset": request["asset"]})
@@ -826,6 +849,7 @@ class VolumeAssetStore:
         }
 
     def inspect_upload(self, principal: dict[str, Any], operation_id: str) -> dict[str, Any]:
+        """Inspect this principal's upload by operation ID without advancing it."""
         _id(operation_id)
         owner = principal.get("subject") if isinstance(principal, dict) else None
         with self._db() as db:
@@ -843,7 +867,11 @@ class VolumeAssetStore:
             return self._upload_view(row)
 
     def import_begin(self, principal: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
-        """Stage one exact immutable manifest entry while preserving its ref."""
+        """Stage one exact immutable manifest entry while preserving its ref.
+
+        The returned session is incomplete until sealed; malformed or conflicting
+        checkpoint data raises ``AssetError``.
+        """
         if not isinstance(request, dict) or set(request) != {
             "checkpoint_id",
             "manifest_sha256",
@@ -986,7 +1014,11 @@ class VolumeAssetStore:
             }
 
     def import_seal(self, principal: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
-        """Verify a complete imported checkpoint and every referenced byte object."""
+        """Verify a complete imported checkpoint and every referenced byte object.
+
+        An exact sealed checkpoint replays its receipt; a different operation
+        or manifest conflicts with the durable session and raises ``AssetError``.
+        """
         if not isinstance(request, dict) or set(request) != {
             "checkpoint_id",
             "manifest_sha256",
@@ -1076,7 +1108,11 @@ class VolumeAssetStore:
         *,
         retention_authorizer,
     ) -> dict[str, Any]:
-        """Retire one asset only after I11 proof and an exact current checkpoint."""
+        """Retire one asset only after I11 proof and an exact current checkpoint.
+
+        The operation ID is bound to its request; conflicts and unmet retention
+        gates raise ``AssetError``. The receipt records the durable retirement.
+        """
         if not isinstance(request, dict) or set(request) != {
             "asset",
             "operation_id",
@@ -1283,7 +1319,11 @@ class VolumeAssetStore:
             }
 
     def export_manifest(self, principal: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
-        """Freeze a maintenance checkpoint and return one bounded manifest page."""
+        """Freeze a maintenance checkpoint and return one bounded manifest page.
+
+        Subsequent pages use the checkpoint cursor; invalid cursors or an active
+        retention operation raise ``AssetError``.
+        """
         if (
             not isinstance(request, dict)
             or set(request) - {"checkpoint_id", "limit", "cursor"}
