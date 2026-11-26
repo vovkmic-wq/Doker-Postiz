@@ -2247,3 +2247,14 @@
   Ruff/compileall, JSON и source-hash проверки прошли.
 - Ограничения не изменились: только синтетический historical preview без DB,
   provider, runtime VM113, approval или публикаций.
+
+## 1.0.213 — 2026-11-27, Europe/Moscow
+
+- Исправлено устаревшее описание E5: C04 `normalize` уже dispatch-ит
+  `RecipePortionScale/v1` через C05 по `target_servings`; scale evidence проходит
+  через S08/C03 и остаётся на редакторское ревью. Тело кода не менялось.
+- Синхронизированы текущие README hashes в reuse-manifest.
+- Проверки: 22 recipe scale/rules asset/S08 claim-commit теста прошли на exact
+  0.15.28; `git diff --check` прошёл.
+- Ограничения: это сверка документации и синтетических тестов; полный DB,
+  Docker и live workflow E5 остаются незавершёнными.

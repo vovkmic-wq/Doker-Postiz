@@ -1134,3 +1134,12 @@ wildcard; тест теперь отдельно называется «нет �
 passed; полный exact 0.15.28 profiles suite: 445 passed, 14 PostgreSQL skipped,
 1 существующее предупреждение. Входы остаются synthetic/historical; preview
 непубликуемый, E6 runtime не принят.
+
+#### E5 portion scaling documentation reconciliation — 27 ноября 2026
+
+Обновлён `profiles/README.md`: он ошибочно говорил, что C04 normalize не
+вызывает `RecipePortionScale/v1`. В коде уже существовал dispatch через
+`C05RecipeRulesAdapter` по точному `target_servings` и тест S08→C03/C04, который
+проверяет commit одной revision с scale evidence. Поведение кода не менялось.
+Проверки на exact 0.15.28: portion scale + rules asset + S08 scenario — 22
+passed. Это не подтверждает полное DB/Compose acceptance E5.

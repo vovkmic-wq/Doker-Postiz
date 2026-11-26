@@ -693,3 +693,14 @@ matching facts. Added malformed digest syntax cases and repeated verification:
 focused finance suite: 28 passed; complete exact 0.15.28 profiles suite: 445
 passed, 14 PostgreSQL skips and 1 existing warning. The preview remains limited
 to synthetic historical facts and never publishable.
+
+## E5 README reconciliation — 27 November 2026
+
+Corrected the recipe profile README: the C04 `normalize` path does dispatch the
+existing `RecipePortionScale/v1` through `C05RecipeRulesAdapter` when
+`target_servings` is present, and the S08/C03 workflow retains the scale evidence
+for review. The helper continues to reject unstructured quantities and never
+infers density. Verification: `test_recipe_portion_scale.py`,
+`test_recipe_rules_asset.py`, and the S08 portion-scale claim/commit scenario —
+22 passed on exact 0.15.28. This reconciles docs to the already tested behavior;
+it does not establish full C03/C04 database or Docker runtime acceptance.
