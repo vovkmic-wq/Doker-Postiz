@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.64 — 2026-11-26, Europe/Moscow
+
+- E2/C05: добавлена regression-проверка, что активный подписанный pin блокирует
+  purge до обращения к retention authorizer. Это дополняет crash recovery,
+  stale-checkpoint и tombstone сценарии предыдущего изменения.
+- Checks: profile suite — 104 passed, 6 skipped без PostgreSQL DSN; Ruff,
+  py_compile и `git diff --check` прошли. Остальные ограничения C05 из 1.0.63
+  сохраняются; VM113/production runtime не запускались и не менялись.
+
 ## 1.0.63 — 2026-11-26, Europe/Moscow
 
 - E2/C05: добавлен maintenance purge с exact-current export checkpoint,

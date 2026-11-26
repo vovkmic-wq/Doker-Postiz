@@ -536,6 +536,33 @@ def test_purge_rejects_stale_checkpoint_before_authorization(tmp_path):
     assert called is False
 
 
+def test_purge_blocks_pinned_asset_before_authorization(tmp_path):
+    store = VolumeAssetStore(tmp_path)
+    record = put(store)
+    evidence = put(store, b"rights evidence", operation="op-evidence")
+    store.pin(
+        OWNER,
+        {"asset": record["asset"], "reference_id": "live-material-1", "scope": "source"},
+        signer=lambda payload: b"s" * 64,
+        key_id="test-key-v1",
+    )
+    store.export_manifest(BACKUP, {"checkpoint_id": "purge-checkpoint", "limit": 20})
+    called = False
+
+    def authorize(auth_id, proof_request):
+        nonlocal called
+        called = True
+        return _retention_proof(auth_id, proof_request)
+
+    with pytest.raises(AssetError, match="RETENTION_BLOCKED"):
+        store.purge(
+            IMPORTER,
+            _purge_request(record, evidence),
+            retention_authorizer=authorize,
+        )
+    assert called is False
+
+
 def test_purge_recovers_after_object_unlink_crash_without_reauthorization(tmp_path, monkeypatch):
     store = VolumeAssetStore(tmp_path)
     record = put(store)
