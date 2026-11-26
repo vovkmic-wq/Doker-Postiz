@@ -152,9 +152,10 @@ an explicit migration, and API startup never migrates the database implicitly.
 input Recipe revision SHA, pinned conversion-rules bundle and C05 evidence ref;
 uses `Decimal`; preserves servings, source lexemes and step text; and returns
 either an immutable next Recipe revision plus conversion map or
-`editor_required` issues. The current registry covers metric base units and
-Fahrenheit-to-Celsius only. Unknown cups/ounces and unsupported units are not
-guessed. The `recipe_rules_asset.py` adapter stores the pinned rules bundle
+`editor_required` issues. V1 remains immutable; v2 adds explicitly labeled
+avoirdupois ounce, U.S. measuring cup/fluid ounce, imperial fluid ounce and
+250 ml metric cup alongside metric base units and Fahrenheit-to-Celsius.
+Generic `cup`, `oz` and `fl_oz` remain ambiguous. The `recipe_rules_asset.py` adapter stores the pinned rules bundle
 through the existing C05 volume store, verifies its receipt, pins it with the
 injected signing key, verifies the signed payload with the configured trusted
 public key and feeds that exact asset ref to the pure C07 function.
@@ -162,4 +163,7 @@ It does not consume a C04 claim, persist the conversion result, or run as a
 container worker. Synthetic tests validate both output variants against
 `PrepNormalizeOutput`, verify the Ed25519 pin, and prove C05 persistence and
 idempotency. Durable claims/CAS, conversion-map storage and worker wiring remain
-open. The signing key is supplied by the runtime and is never stored in source.
+open. `fraction_locale` must match the contract enum; the normalizer preserves
+fraction/decimal source lexemes but never parses a missing structured quantity
+from free text. The signing key is supplied by runtime and is never stored in
+source.

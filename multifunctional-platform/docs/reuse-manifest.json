@@ -304,18 +304,24 @@
         "contract": "c6cd821945b3e0fc479b5bbe61d8f8598449d42c69e6e6062cc75dfe3ac709e0",
         "source_0.15.28_translation": "d9dc64056ae09e0ca5eeeb66ec235c72e35524f629f0e27f9077dff97eebaa98",
         "source_0.15.28_editorial": "b33dcf63ceaafa6258661eb5c5dedec9448119dc40be46e6d79da2a8485fd10b",
-        "implementation": "b7f75d6c92d7bbcad5e1360c36ea78ed03705c71306e83d6620092111a67fb4a",
+        "implementation": "fae28c393ee70236e7247d04d18e7d9d73c00e3828dd6dc8beb529f70cca2b8c",
         "rules_bundle": "2fb4e658114a21205e295f22cd7230542d977e01cda6535fa19c5f0ecc02eb7f",
-        "synthetic_tests": "74d8844e4dab7777413617d44555279bbecc441d3e7deab987dea626bc91ba72",
-        "rules_adapter": "5b967d3655d4b207ebd7fb7a67741c60f12d82863c3857365947736501e7dde8",
-        "rules_adapter_tests": "bcf3b471d1ec8dfd59eb88761105525e2c8a6e0eeb4797dd0456926301e165fb"
+        "synthetic_tests": "c5a12c76e62ab4ccc6fd1da52fcaf1f1344a631a26dda2e735d6469cbc2f5218",
+        "rules_adapter": "6099f00b4270aa4457828bbb35efd3d2c13d2187b6810fbbc288cd221f3ba1c3",
+        "rules_adapter_tests": "350264da8e2bf684cc22260847d10650abf12c95d063e16cb60d6f54bbcdef99",
+        "rules_bundle_v2": "e462c970409ecc3f36832eb03d6205f3e9eff1f132e4446b1d55b9b44cdb534a"
       },
       "tests": [
         "multifunctional-platform/profiles/test_recipe_normalizer.py",
         "multifunctional-platform/profiles/test_recipe_rules_asset.py"
       ],
       "license": "project license not verified",
-      "result": "local pure Decimal C07 normalization with exact-ratio Fahrenheit conversion; pinned rules bundle is stored/read/idempotently reused via existing C05 volume store, protected by signed preparation-scope pin whose signature is verified with injected trusted public key; 12 synthetic tests; durable C03/C04 claim/CAS, conversion result persistence, density standards, worker/image, corpus and VM113 acceptance remain pending"
+      "result": "local pure Decimal C07 normalization preserves immutable v1 and adds v2 with explicit labeled units and pinned official source snapshots; C05 stores both versions under separate verified signed pins; contract fraction_locale is validated, source lexemes are preserved without inferring missing quantities; 17 synthetic tests; durable C03/C04 claim/CAS, conversion result persistence, density standards, worker/image, corpus and VM113 acceptance remain pending",
+      "source_snapshots": {
+        "nist-hb44-2026": "f6f782b95f10c559769b1742c4b718622cb61380a007a66279603afa0be72010",
+        "uk-units-measurement-regulations-1995": "7272d855bb246b029ad6c820de6634103cb244dc089456308616a35c22286cbd",
+        "nsw-health-metric-cup-cookbook": "8e7d794632de28843f50b749adf8e4c51d2bc0c7ba15c4b755dedc3eff8aff70"
+      }
     },
     {
       "role": "recovery-test-image",

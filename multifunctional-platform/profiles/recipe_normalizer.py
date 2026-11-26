@@ -13,6 +13,10 @@ from typing import Any
 
 RULES_PATH = Path(__file__).with_name("recipe_conversion_rules_v1.json")
 RULES_BUNDLE_SHA256 = "2fb4e658114a21205e295f22cd7230542d977e01cda6535fa19c5f0ecc02eb7f"
+RULES_V2_PATH = Path(__file__).with_name("recipe_conversion_rules_v2.json")
+RULES_V2_BUNDLE_SHA256 = "e462c970409ecc3f36832eb03d6205f3e9eff1f132e4446b1d55b9b44cdb534a"
+LEGACY_RULES_VERSION = "recipe-metric-core-v1"
+RULES_DEFAULT_VERSION = "recipe-cooking-measures-v2"
 _ROUNDING = {
     "half_even": ROUND_HALF_EVEN,
     "half_up": ROUND_HALF_UP,
@@ -46,23 +50,46 @@ def _canonical(value: Any) -> bytes:
         raise RecipeNormalizationError("INVALID_INPUT") from None
 
 
-def _load_rules() -> tuple[dict[str, Any], str, str, str]:
+def rules_path_for(version: str) -> Path:
+    if version == LEGACY_RULES_VERSION:
+        return RULES_PATH
+    if version == RULES_DEFAULT_VERSION:
+        return RULES_V2_PATH
+    raise RecipeNormalizationError("HASH_MISMATCH")
+
+
+def rules_sha256_for(version: str) -> str:
+    if version == LEGACY_RULES_VERSION:
+        return RULES_BUNDLE_SHA256
+    if version == RULES_DEFAULT_VERSION:
+        return RULES_V2_BUNDLE_SHA256
+    raise RecipeNormalizationError("HASH_MISMATCH")
+
+
+def _load_rules(version: str = LEGACY_RULES_VERSION) -> tuple[dict[str, Any], str, str, str]:
     try:
-        raw = RULES_PATH.read_bytes()
+        path = rules_path_for(version)
+        expected_sha = rules_sha256_for(version)
+        raw = path.read_bytes()
         bundle = json.loads(raw)
         if _canonical(bundle) + b"\n" != raw:
             raise ValueError("non-canonical registry")
-        if hashlib.sha256(raw).hexdigest() != RULES_BUNDLE_SHA256:
+        if hashlib.sha256(raw).hexdigest() != expected_sha:
             raise ValueError("unpinned registry")
         units = bundle["unit_standard"]
         rounding = bundle["rounding"]
-        if set(units) != {"version", "units"} or set(rounding) != {
+        if units.get("version") != version:
+            raise ValueError("registry version mismatch")
+        expected_unit_keys = {"version", "units"}
+        if set(units) != expected_unit_keys or set(rounding) != {
             "version",
             "half_even",
             "half_up",
             "down",
         }:
             raise ValueError("invalid registry shape")
+        if version == RULES_DEFAULT_VERSION:
+            _validate_source_snapshots(bundle.get("source_snapshots"))
         return (
             bundle,
             hashlib.sha256(raw).hexdigest(),
@@ -71,6 +98,37 @@ def _load_rules() -> tuple[dict[str, Any], str, str, str]:
         )
     except (OSError, ValueError, KeyError, TypeError):
         raise RecipeNormalizationError("HASH_MISMATCH") from None
+
+
+def _validate_source_snapshots(sources: Any) -> None:
+    if not isinstance(sources, list) or not sources:
+        raise ValueError("source evidence missing")
+    seen: set[str] = set()
+    for source in sources:
+        if not isinstance(source, dict) or set(source) != {
+            "source_id",
+            "url",
+            "sha256",
+            "locator",
+            "facts",
+        }:
+            raise ValueError("invalid source evidence")
+        if (
+            not isinstance(source["source_id"], str)
+            or not source["source_id"]
+            or source["source_id"] in seen
+            or not isinstance(source["url"], str)
+            or not source["url"].startswith("https://")
+            or not isinstance(source["sha256"], str)
+            or not _SHA.fullmatch(source["sha256"])
+            or not isinstance(source["locator"], str)
+            or not source["locator"]
+            or not isinstance(source["facts"], list)
+            or not source["facts"]
+            or any(not isinstance(fact, str) or not fact for fact in source["facts"])
+        ):
+            raise ValueError("invalid source evidence")
+        seen.add(source["source_id"])
 
 
 def _valid_ref(value: Any) -> bool:
@@ -251,11 +309,18 @@ def normalize_recipe(
         not isinstance(rules["decimal_scale"], int)
         or isinstance(rules["decimal_scale"], bool)
         or not 0 <= rules["decimal_scale"] <= 12
+        or not isinstance(rules["fraction_locale"], str)
+        or rules["fraction_locale"] not in {"en-US", "en-GB", "source-declared"}
     ):
         raise RecipeNormalizationError("INVALID_INPUT")
-    if rules["rounding"] not in _ROUNDING:
+    if not isinstance(rules["rounding"], str) or rules["rounding"] not in _ROUNDING:
         raise RecipeNormalizationError("INVALID_INPUT")
-    bundle, bundle_sha, units_sha, rounding_sha = _load_rules()
+    version = (
+        rules["unit_standard"].get("version") if isinstance(rules["unit_standard"], dict) else None
+    )
+    if not isinstance(version, str):
+        raise RecipeNormalizationError("INVALID_INPUT")
+    bundle, bundle_sha, units_sha, rounding_sha = _load_rules(version)
     expected_unit = {"version": bundle["unit_standard"]["version"], "sha256": units_sha}
     expected_rounding = {"version": bundle["rounding"]["version"], "sha256": rounding_sha}
     if rules["unit_standard"] != expected_unit or rules["rounding_rules"] != expected_rounding:

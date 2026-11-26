@@ -215,13 +215,18 @@ Store сохраняет отдельный verdict topic/freshness/rights gate;
 Его PostgreSQL acceptance требует `EDITORIAL_NEWS_TEST_DSN` в изолированной
 тестовой БД и пока не выполнен; штатный collector/service к store не подключён.
 
-Для E5 добавлен pure C07 normalizer с фиксированным SHA conversion-rules bundle,
+Для E5 добавлен pure C07 normalizer с versioned conversion-rules bundles,
 арифметикой `Decimal`, exact recipe revision hash и проверяемой conversion map.
-Пока покрыт metric core и Fahrenheit→Celsius; неоднозначные/неизвестные units
-возвращают `editor_required`. Адаптер сохраняет закреплённый rules bundle
-в C05 и проверяет SHA receipt; durable C03/C04 claim/CAS и запись результата
-в C05 пока не подключены. Recipe worker, density/volume standards, перевод/QA,
-Docker image и corpus acceptance остаются открытыми.
+Существующие v1 metric rules сохранены без изменений; v2 добавляет только явно
+указанные avoirdupois ounce, U.S. measuring cup/fluid ounce, imperial fluid
+ounce и metric cup. Generic `cup`, `oz` и `fl_oz` остаются неоднозначными и
+возвращают `editor_required`. Для v2 зафиксированы SHA официальных источников.
+`fraction_locale` валидируется по C07; исходная дробная лексема сохраняется,
+но без структурированного decimal quantity нормализатор не извлекает из неё
+число и возвращает `NUMBER_PARSE_FAILED`.
+Адаптер сохраняет и подписанно закрепляет rules bundle в C05; durable C03/C04
+claim/CAS и запись результата в C05 пока не подключены. Recipe worker, density
+registry, перевод/QA, Docker image и corpus acceptance остаются открытыми.
 
 ```yaml
 schema_version: 1

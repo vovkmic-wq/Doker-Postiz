@@ -162,4 +162,10 @@ VM113 в текущей конфигурации не проходит оцен�
 
 | Компонент | Режим | Исходник и SHA-256 | Целевая роль и контракт | Проверка |
 | --- | --- | --- | --- | --- |
-| Recipe unit conversion | new | Контракт `S08-normalizer.md`: `c6cd821945b3e0fc479b5bbe61d8f8598449d42c69e6e6062cc75dfe3ac709e0`; source 0.15.28 `translation.py`: `d9dc64056ae09e0ca5eeeb66ec235c72e35524f629f0e27f9077dff97eebaa98`, `editorial.py`: `b33dcf63ceaafa6258661eb5c5dedec9448119dc40be46e6d79da2a8485fd10b` | C07 pure Decimal normalizer; exact F→C ratio. Reuses C05 volume store and signs/verifies a retention pin for the rules asset; unknown cup/ounce units require editor. | 12 C07/C05 synthetic tests; output validates against `PrepNormalizeOutput`, rules receipt is read back and idempotent. No C03/C04 claim/CAS, conversion-result persistence, density registry, container worker/image, recipe corpus or VM acceptance. |
+| Recipe unit conversion | new | Контракт `S08-normalizer.md`: `c6cd821945b3e0fc479b5bbe61d8f8598449d42c69e6e6062cc75dfe3ac709e0`; source 0.15.28 `translation.py`: `d9dc64056ae09e0ca5eeeb66ec235c72e35524f629f0e27f9077dff97eebaa98`, `editorial.py`: `b33dcf63ceaafa6258661eb5c5dedec9448119dc40be46e6d79da2a8485fd10b` | C07 pure Decimal normalizer, exact F→C ratio. V1 rules preserved; v2 adds explicitly labeled U.S./imperial/metric measures with official snapshot SHA pins. C05 stores and signs/verifies a retention pin. Generic cup/oz stay ambiguous. | 17 C07/C05 synthetic tests; output validates against `PrepNormalizeOutput`, rules receipt is read back/idempotent and pin signature verified. No C03/C04 claim/CAS, conversion-result persistence, product-density registry, container worker/image, recipe corpus or VM acceptance. |
+
+Пакет snapshots NIST HB44-2026, UK SI 1995/1804 и NSW Health metric-cup
+сохранён только в игнорируемом `data/platform-e5/unit-sources/`. SHA каждого
+снимка закреплён в `recipe_conversion_rules_v2.json` и `reuse-manifest.json`;
+проверка локальных байтов совпала. Прежний URL Australian Bureau of Statistics
+на дату проверки перенаправил на главную страницу и в v2 evidence не используется.

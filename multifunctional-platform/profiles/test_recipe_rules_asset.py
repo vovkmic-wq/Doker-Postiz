@@ -41,7 +41,7 @@ def test_pinned_rules_are_persisted_as_one_verified_c05_asset(tmp_path):
     second = adapter.ensure_rules_asset()
 
     assert first == second
-    assert first["sha256"] == recipe_normalizer.RULES_BUNDLE_SHA256
+    assert first["sha256"] == recipe_normalizer.RULES_V2_BUNDLE_SHA256
     record = store.head(PREPARATION, {"asset": first})
     assert record["integrity"] == "verified"
     assert record["metadata"]["kind"] == "policy_definition"
@@ -52,13 +52,13 @@ def test_pinned_rules_are_persisted_as_one_verified_c05_asset(tmp_path):
     assert exported["entries"][0]["pins"] == [
         {
             "asset": first,
-            "reference_id": "recipe-normalizer-rules-v1",
+            "reference_id": "recipe-normalizer-rules-v2",
             "scope": "preparation",
         }
     ]
     persisted_pin = store.pin(
         PREPARATION,
-        {"asset": first, "reference_id": "recipe-normalizer-rules-v1", "scope": "preparation"},
+        {"asset": first, "reference_id": "recipe-normalizer-rules-v2", "scope": "preparation"},
         signer=signing_key.sign,
         key_id="synthetic-recipe-rules-key",
     )
@@ -74,21 +74,40 @@ def test_rules_asset_receipt_matches_exact_bundle_bytes(tmp_path):
     store = VolumeAssetStore(tmp_path / "c05")
     adapter, _ = adapter_for(store)
     asset = adapter.ensure_rules_asset()
-    raw = recipe_normalizer.RULES_PATH.read_bytes()
+    raw = recipe_normalizer.rules_path_for(recipe_normalizer.RULES_DEFAULT_VERSION).read_bytes()
     assert hashlib.sha256(raw).hexdigest() == asset["sha256"]
     read = store.read_chunk(PREPARATION, {"asset": asset, "offset": 0, "max_bytes": len(raw)})
     assert base64.b64decode(read["data_base64"]) == raw
 
 
+def test_v1_and_v2_rule_assets_are_preserved_and_pinned_separately(tmp_path):
+    store = VolumeAssetStore(tmp_path / "c05")
+    adapter, _ = adapter_for(store)
+
+    old_v1 = adapter.ensure_rules_asset(recipe_normalizer.LEGACY_RULES_VERSION)
+    current_v2 = adapter.ensure_rules_asset(recipe_normalizer.RULES_DEFAULT_VERSION)
+    assert old_v1 == adapter.ensure_rules_asset(recipe_normalizer.LEGACY_RULES_VERSION)
+    assert current_v2 == adapter.ensure_rules_asset(recipe_normalizer.RULES_DEFAULT_VERSION)
+    assert old_v1["sha256"] == recipe_normalizer.RULES_BUNDLE_SHA256
+    assert current_v2["sha256"] == recipe_normalizer.RULES_V2_BUNDLE_SHA256
+    assert old_v1["asset_id"] != current_v2["asset_id"]
+
+    exported = store.export_manifest(BACKUP, {"checkpoint_id": "both-rules-export", "limit": 20})
+    references = {pin["reference_id"] for entry in exported["entries"] for pin in entry["pins"]}
+    assert references == {"recipe-normalizer-rules-v1", "recipe-normalizer-rules-v2"}
+
+
 def test_c05_rules_asset_is_consumed_as_c07_conversion_evidence(tmp_path):
     store = VolumeAssetStore(tmp_path / "c05")
     adapter, _ = adapter_for(store)
-    request, _ = request_fixture()
+    request, _ = request_fixture(recipe_normalizer.RULES_DEFAULT_VERSION)
 
     result = adapter.normalize(request)
 
     assert result["status"] == "normalized"
-    assert result["conversion_evidence"] == adapter.ensure_rules_asset()
+    assert result["conversion_evidence"] == adapter.ensure_rules_asset(
+        recipe_normalizer.RULES_DEFAULT_VERSION
+    )
 
 
 def test_invalid_c05_pin_signature_blocks_normalization(tmp_path):

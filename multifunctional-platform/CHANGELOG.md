@@ -917,3 +917,28 @@
 - Checks: C05 adapter — 4 passed; profile suite — 117 passed, 6 skipped; Ruff,
   py_compile, contract package, JSON и diff checks прошли. Остаются открытыми C03/C04 claims/CAS, запись conversion result, worker/Docker, corpus
   и VM113 acceptance. Отправок нет, рабочие серверы не менялись, VM112 выключена.
+
+## 1.0.73 — 2026-11-26, Europe/Moscow
+
+- E5/C07: сохранён неизменный rules v1; добавлен v2 с явными units oz_av,
+  fl_oz_us, cup_us_measuring, fl_oz_imperial и cup_metric_250. Источники
+  NIST HB44-2026, UK SI 1995/1804 и NSW Health снабжены URL/locator/SHA;
+  локальные снимки в ignored `data/platform-e5/unit-sources/` совпали с pin.
+  Общие cup/oz/fl_oz по-прежнему требуют редактора. C05 хранит обе версии
+  отдельно и фиксирует раздельные retention pins.
+- Валидация текущего ABS URL показала redirect на homepage; его snapshot
+  исключён, предыдущая исследовательская заметка уточнена этой записью.
+  Checks: C07/C05 — 15 passed; profile suite — 120 passed, 6 skipped; Ruff,
+  py_compile, contract package, JSON, source hashes и diff checks прошли.
+  Версия пакета 0.15.28 и runtime рабочих серверов не менялись.
+
+## 1.0.74 — 2026-11-26, Europe/Moscow
+
+- E5/C07: `fraction_locale` теперь проходит enum/type gate. Сохраняется исходная
+  дробная/decimal лексема, но без структурированного decimal quantity число из
+  текста не извлекается; возвращается `NUMBER_PARSE_FAILED`. Добавлены тесты
+  на 1 1/2 cup с заранее структурированным quantity и отказ без него.
+- Checks: C07/C05 — 17 passed; profile suite — 122 passed, 6 skipped; Ruff,
+  py_compile, contract package, JSON and diff checks passed. Claims/CAS,
+  conversion-result persistence, worker/Docker, corpus and VM113 acceptance
+  remain open; no sends or server changes.

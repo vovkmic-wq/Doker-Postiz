@@ -21,14 +21,14 @@ OUTPUT_VALIDATOR = Draft202012Validator(
 )
 
 
-def request_fixture():
+def request_fixture(version=recipe_normalizer.LEGACY_RULES_VERSION):
     value = next(
         case["value"]
         for case in VECTORS["schema_cases"]
         if case["id"] == "normalizer-input" and case["schema"] == "PrepNormalizeInput"
     )
     request = copy.deepcopy(value)
-    bundle, bundle_sha, units_sha, rounding_sha = recipe_normalizer._load_rules()
+    bundle, bundle_sha, units_sha, rounding_sha = recipe_normalizer._load_rules(version)
     request["rules"]["unit_standard"] = {
         "version": bundle["unit_standard"]["version"],
         "sha256": units_sha,
@@ -124,6 +124,84 @@ def test_mass_and_volume_unit_factors_are_decimal_and_preserve_other_fields():
         "lexeme": "0.5 l",
     }
     assert not list(OUTPUT_VALIDATOR.iter_errors(result))
+
+
+def test_versioned_mass_and_volume_standards_convert_only_explicit_units():
+    cases = [
+        ("oz_av", "1", "28.35", "g"),
+        ("fl_oz_us", "1", "29.57", "ml"),
+        ("cup_us_measuring", "1", "236.59", "ml"),
+        ("fl_oz_imperial", "1", "28.41", "ml"),
+        ("cup_metric_250", "1", "250", "ml"),
+    ]
+    for unit, quantity, expected, target in cases:
+        request, evidence = request_fixture(recipe_normalizer.RULES_DEFAULT_VERSION)
+        request["original"]["ingredients"][0]["amount"] = {
+            "quantity": quantity,
+            "unit": unit,
+            "lexeme": f"{quantity} {unit}",
+        }
+        update_recipe_revision(request)
+        result = normalize_recipe(request, conversion_evidence=evidence)
+        assert result["status"] == "normalized", unit
+        assert result["recipe"]["ingredients"][0]["amount"]["quantity"] == expected, unit
+        assert result["recipe"]["ingredients"][0]["amount"]["unit"] == target, unit
+        assert not list(OUTPUT_VALIDATOR.iter_errors(result))
+
+
+def test_generic_cup_and_ounce_remain_ambiguous_in_cooking_registry():
+    for unit in ("cup", "oz", "fl_oz"):
+        request, evidence = request_fixture(recipe_normalizer.RULES_DEFAULT_VERSION)
+        request["original"]["ingredients"][0]["amount"] = {
+            "quantity": "1",
+            "unit": unit,
+            "lexeme": f"1 {unit}",
+        }
+        update_recipe_revision(request)
+        result = normalize_recipe(request, conversion_evidence=evidence)
+        assert result["status"] == "editor_required", unit
+        assert result["issues"][0]["code"] == "UNIT_AMBIGUOUS"
+        assert not list(OUTPUT_VALIDATOR.iter_errors(result))
+
+
+def test_fraction_lexeme_is_preserved_but_structured_quantity_drives_conversion():
+    request, evidence = request_fixture(recipe_normalizer.RULES_DEFAULT_VERSION)
+    request["original"]["ingredients"][0]["amount"] = {
+        "quantity": "1.5",
+        "unit": "cup_us_measuring",
+        "lexeme": "1 1/2 U.S. measuring cups",
+    }
+    update_recipe_revision(request)
+
+    result = normalize_recipe(request, conversion_evidence=evidence)
+
+    amount = result["recipe"]["ingredients"][0]["amount"]
+    assert amount["quantity"] == "354.88"
+    assert amount["unit"] == "ml"
+    assert amount["lexeme"] == "1 1/2 U.S. measuring cups"
+    assert not list(OUTPUT_VALIDATOR.iter_errors(result))
+
+
+def test_lexeme_without_structured_quantity_is_not_guessed_and_locale_is_pinned():
+    request, evidence = request_fixture(recipe_normalizer.RULES_DEFAULT_VERSION)
+    request["original"]["ingredients"][0]["amount"] = {
+        "unit": "cup_us_measuring",
+        "lexeme": "1,5 U.S. measuring cups",
+    }
+    update_recipe_revision(request)
+    result = normalize_recipe(request, conversion_evidence=evidence)
+    assert result["status"] == "editor_required"
+    assert result["issues"][0]["code"] == "NUMBER_PARSE_FAILED"
+
+    for locale in ("guess-from-lexeme", []):
+        request, evidence = request_fixture(recipe_normalizer.RULES_DEFAULT_VERSION)
+        request["rules"]["fraction_locale"] = locale
+        try:
+            normalize_recipe(request, conversion_evidence=evidence)
+        except RecipeNormalizationError as error:
+            assert error.code == "INVALID_INPUT"
+        else:
+            raise AssertionError("invalid fraction locale must fail closed")
 
 
 def test_unverified_cup_is_editor_required_and_original_is_unchanged():

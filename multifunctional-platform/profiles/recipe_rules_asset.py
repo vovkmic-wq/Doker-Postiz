@@ -33,14 +33,23 @@ class C05RecipeRulesAdapter:
 
     def normalize(self, request: dict[str, Any]) -> dict[str, Any]:
         """Persist registry evidence, then call the pure C07 compute function."""
-        evidence = self.ensure_rules_asset()
+        rules = request.get("rules") if isinstance(request, dict) else None
+        unit_rules = rules.get("unit_standard") if isinstance(rules, dict) else None
+        version = unit_rules.get("version") if isinstance(unit_rules, dict) else None
+        if not isinstance(version, str):
+            raise ValueError("RULES_VERSION_REQUIRED")
+        evidence = self.ensure_rules_asset(version)
         return recipe_normalizer.normalize_recipe(request, conversion_evidence=evidence)
 
-    def ensure_rules_asset(self) -> dict[str, Any]:
-        raw = recipe_normalizer.RULES_PATH.read_bytes()
-        _, expected_sha, _, _ = recipe_normalizer._load_rules()
+    def ensure_rules_asset(
+        self, version: str = recipe_normalizer.RULES_DEFAULT_VERSION
+    ) -> dict[str, Any]:
+        path = recipe_normalizer.rules_path_for(version)
+        expected_digest = recipe_normalizer.rules_sha256_for(version)
+        raw = path.read_bytes()
+        _, expected_sha, _, _ = recipe_normalizer._load_rules(version)
         digest = hashlib.sha256(raw).hexdigest()
-        if digest != expected_sha or digest != recipe_normalizer.RULES_BUNDLE_SHA256:
+        if digest != expected_sha or digest != expected_digest:
             raise ValueError("RULES_BUNDLE_HASH_MISMATCH")
 
         operation_id = "recipe-rules-" + digest[:40]
@@ -113,7 +122,7 @@ class C05RecipeRulesAdapter:
     def _pin(self, asset: dict[str, Any]) -> None:
         request = {
             "asset": asset,
-            "reference_id": "recipe-normalizer-rules-v1",
+            "reference_id": self._pin_reference_id(asset["sha256"]),
             "scope": "preparation",
         }
         pin = self.store.pin(self.principal, request, signer=self.signer, key_id=self.key_id)
@@ -136,6 +145,14 @@ class C05RecipeRulesAdapter:
             self.verifier(signature_bytes, payload)
         except Exception:
             raise ValueError("RULES_ASSET_PIN_SIGNATURE_INVALID") from None
+
+    @staticmethod
+    def _pin_reference_id(digest: str) -> str:
+        if digest == recipe_normalizer.RULES_BUNDLE_SHA256:
+            return "recipe-normalizer-rules-v1"
+        if digest == recipe_normalizer.RULES_V2_BUNDLE_SHA256:
+            return "recipe-normalizer-rules-v2"
+        raise ValueError("RULES_BUNDLE_HASH_MISMATCH")
 
     @staticmethod
     def _receipt(record: Any, digest: str, size: int) -> dict[str, Any]:
