@@ -1,5 +1,16 @@
 # История версий
 
+## Многофункциональная платформа 1.3.22 — 2026-11-26, Europe/Moscow
+
+- E5/A09: добавлен pure `RecipePortionScale/v1` поверх закреплённой Recipe
+  schema: Decimal ratio, точная map numerator/denominator, без изменения units,
+  шагов и температур; неполная структурированная порция блокирует весь результат.
+- Checks: portion-scale — 12 passed, focused C07/C05/packaging — 35 passed;
+  полный profiles suite — 319 passed, 11 PostgreSQL skipped; Ruff, recipes-v1
+  package (42 roles/281 schemas/68 HTTP ops), platform contracts and diff check passed.
+- Limits: helper включён в pinned normalizer image, но не диспетчеризуется C04
+  worker; density/volume-to-mass corpus, Docker/VM113 runtime остаются открыты.
+
 ## Многофункциональная платформа 1.3.21 — 2026-11-26, Europe/Moscow
 
 - E4/A08: переведён NEWS store на schema v5 с сохранением requested text use.

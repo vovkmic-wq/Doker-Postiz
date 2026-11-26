@@ -10,6 +10,7 @@ def test_normalizer_image_copies_every_imported_local_profile_module():
     dockerfile = (ROOT / "Dockerfile.normalizer").read_text(encoding="utf-8")
     required = {
         "recipe_normalizer.py",
+        "recipe_portion_scale.py",
         "artifact_store.py",
         "recipe_task_contract.py",
         "recept_http.py",

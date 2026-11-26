@@ -1,5 +1,16 @@
 # История подпроекта
 
+## 1.0.123 — 2026-11-26, Europe/Moscow
+
+- E5/A09: added pure `RecipePortionScale/v1` over the pinned C02 Recipe model.
+  It scales servings and structured ingredient quantities with Decimal, records
+  exact ratio evidence, preserves units/steps and fails closed on lexical-only
+  quantities. The module is added to the exact 0.15.28 normalizer image.
+- Checks: portion-scale 12 passed; focused C07/C05/packaging 35 passed; profiles
+  suite 319 passed / 11 PostgreSQL skipped; Ruff, recipes-v1 package, platform
+  contracts and diff check passed.
+- Limits: no C04 task dispatch yet, no density corpus, Docker or VM113 runtime.
+
 ## 1.0.122 — 2026-11-26, Europe/Moscow
 
 - E4/A08: NEWS schema v5 durably records the exact requested text use; added

@@ -259,6 +259,12 @@ C05 adapter к контрактным S06 HTTP operations; synthetic acceptance 
 upload, finalize, receipt и pin. Сам S06 сервер/Compose/runtime ещё не запущены.
 Density registry, перевод/QA, полная readiness, Docker image и corpus acceptance
 остаются открытыми.
+`recipe_portion_scale.py` adds a pure `RecipePortionScale/v1` operation over the
+same pinned C02 Recipe schema. It scales servings and structured ingredient
+quantities with Decimal ratio evidence, preserves units/steps, and returns an
+editor blocker instead of a partial recipe when a quantity is not structured.
+The module is included in the normalizer image, but is not yet dispatched by the
+C04 `normalize` task; the typed S08 operation/claim integration remains open.
 Пакет recipes-v1 обновлён до 1.1.0: у `normalize` и `translate` envelope теперь
 несёт обязательный `workflow_id`, включённый в `input_hash`. Это точный источник
 идентификатора для продолжения `advance-workflow`; старый digest не совпадает.

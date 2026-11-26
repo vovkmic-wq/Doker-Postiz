@@ -288,6 +288,15 @@ VM113 в текущей конфигурации не проходит оцен�
 | --- | --- | --- | --- | --- |
 | Recipe unit conversion | new | Контракт `S08-normalizer.md`: `c6cd821945b3e0fc479b5bbe61d8f8598449d42c69e6e6062cc75dfe3ac709e0`; source 0.15.28 `translation.py`: `d9dc64056ae09e0ca5eeeb66ec235c72e35524f629f0e27f9077dff97eebaa98`, `editorial.py`: `b33dcf63ceaafa6258661eb5c5dedec9448119dc40be46e6d79da2a8485fd10b` | C07 pure Decimal normalizer, exact F→C ratio. V1 rules preserved; v2 adds explicitly labeled U.S./imperial/metric measures with official snapshot SHA pins. C05 stores and signs/verifies retention pins for both rules and exact output/conversion-map assets, with source asset provenance. Generic cup/oz stay ambiguous. | 18 C07/C05 synthetic tests; output validates against `PrepNormalizeOutput`, rules/map receipts read back, replay returns the same map asset, and pin signature verifies. Density standards/corpus and VM acceptance remain open. |
 
+Дополнительно добавлен `profiles/recipe_portion_scale.py` — pure
+`RecipePortionScale/v1` над тем же pinned C02 Recipe schema. `Decimal` ratio
+масштабирует servings и только структурированные количества; в conversion map
+записываются numerator/denominator, округление и source asset. Единицы, шаги,
+температуры, права и media остаются неизменны; при unstructured quantity whole
+result блокируется. 12 synthetic tests прошли и модуль добавлен в exact 0.15.28
+normalizer image. Пока это не отдельный C04 task type и worker не диспетчеризует
+его; плотность/volume→mass, recipe corpus и VM acceptance не закрыты.
+
 26 ноября добавлен `profiles/recipe_task_contract.py`: он проверяет SHA
 закреплённого `schemas.json` и целиком валидирует C07-вход до первой C05-записи,
 а вычисленный результат — до сохранения conversion map. Активный C04 claim

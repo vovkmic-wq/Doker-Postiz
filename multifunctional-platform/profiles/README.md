@@ -265,6 +265,14 @@ fraction/decimal source lexemes but never parses a missing structured quantity
 from free text. The signing key is supplied by runtime and is never stored in
 source.
 
+`recipe_portion_scale.py` provides a separate pure `RecipePortionScale/v1`
+operation over the pinned C02 Recipe schema. It scales servings and structured
+ingredient quantities using exact Decimal numerator/denominator evidence,
+preserves units and cooking steps, and blocks the whole result when any supplied
+quantity is not structured. It does not convert volume to mass or infer density.
+The helper is packaged in the normalizer image, but the existing C04 `normalize`
+task does not dispatch this operation yet.
+
 `recipe_task_contract.py` checks the exact pinned contract schema digest before
 accepting a full `PrepNormalizeInput`; it validates that input before rules or
 map assets are written and validates `PrepNormalizeOutput` before persistence.

@@ -338,7 +338,7 @@
       "role": "recipe-normalization",
       "action": "new",
       "target": "recipe-normalization",
-      "reason": "Implement C07 against S08 using only exact 0.15.28 verified provenance; deterministic unit conversion is the only new domain compute",
+      "reason": "Implement C07 units and deterministic portion scaling over the pinned Recipe schema; 0.15.28 has no matching domain calculator",
       "source": {
         "contract": "c6cd821945b3e0fc479b5bbe61d8f8598449d42c69e6e6062cc75dfe3ac709e0",
         "source_0.15.28_translation": "d9dc64056ae09e0ca5eeeb66ec235c72e35524f629f0e27f9077dff97eebaa98",
@@ -348,14 +348,17 @@
         "synthetic_tests": "c5a12c76e62ab4ccc6fd1da52fcaf1f1344a631a26dda2e735d6469cbc2f5218",
         "rules_adapter": "5c014f10319b3a76d3ddcc129ebe962771ca68ab52f3a4ca7240a7fb5f05193c",
         "rules_adapter_tests": "b70325d065e3ccbd769c680212cdf577743aae99a9440dbd8df4d71b17faf6ff",
-        "rules_bundle_v2": "e462c970409ecc3f36832eb03d6205f3e9eff1f132e4446b1d55b9b44cdb534a"
+        "rules_bundle_v2": "e462c970409ecc3f36832eb03d6205f3e9eff1f132e4446b1d55b9b44cdb534a",
+        "multifunctional-platform/profiles/recipe_portion_scale.py": "047163dbae0f2fee401311a4495f5d8df4b80ea3d850b39c2df046171f760173",
+        "multifunctional-platform/profiles/test_recipe_portion_scale.py": "5b4f1dd36a5a7ef399f69809dcdbd9814d9dfa8f0a7ffbaed477c0bcb9cfdc53"
       },
       "tests": [
         "multifunctional-platform/profiles/test_recipe_normalizer.py",
+        "multifunctional-platform/profiles/test_recipe_portion_scale.py",
         "multifunctional-platform/profiles/test_recipe_rules_asset.py"
       ],
       "license": "project license not verified",
-      "result": "C07 Decimal normalization preserves immutable v1 and adds explicit labeled v2 units; C05 persists and pins exact complete PrepNormalizeOutput as quality_evidence and conversion map separately, preserving source asset provenance; 18 C07/C05 focused cases pass; density registry, recipe corpus, runtime and VM acceptance remain open",
+      "result": "C07 Decimal normalization preserves immutable v1 and adds explicit labeled v2 units; C05 persists and pins exact complete PrepNormalizeOutput as quality_evidence and conversion map separately, preserving source asset provenance; 18 C07/C05 conversion cases plus 12 pure portion-scaling cases pass; the scaling helper is packaged but not yet dispatched by a C04 task; density, volume-to-mass corpus, runtime and VM acceptance remain open",
       "source_snapshots": {
         "nist-hb44-2026": "f6f782b95f10c559769b1742c4b718622cb61380a007a66279603afa0be72010",
         "uk-units-measurement-regulations-1995": "7272d855bb246b029ad6c820de6634103cb244dc089456308616a35c22286cbd",
@@ -494,10 +497,11 @@
       "target": "S08-container-runtime",
       "reason": "Reuse the exact 0.15.28 editorial image as base and add only the worker entrypoint, contract assets, secrets and claim journal volume; the built image digest is pending Docker daemon access",
       "source": {
-        "multifunctional-platform/profiles/Dockerfile.normalizer": "5dd1fd66b71e2e9587c40675a69e8e8b0a858e29e3beed315a10635c1d3017dc",
+        "multifunctional-platform/profiles/Dockerfile.normalizer": "de9587578df02ee09395d59c6729af6a06fd034855df4d7c74c1f4a78f6dc851",
         "multifunctional-platform/profiles/compose.normalizer.yaml": "baba5568a7e877cb632200aa7d60b0de633fae3fea2987926d8685596cdb79d8",
         "multifunctional-platform/profiles/recipe_normalizer_runner.py": "ff2554922798887d82caf75bc511854b29d998719d96b27e9ae9a9f0ea692f55",
-        "multifunctional-platform/profiles/test_recipe_normalizer_container.py": "25fe3802aa4772965670b21f6264ce1d1658f547f769c807bcd2fdfdfe50683e"
+        "multifunctional-platform/profiles/test_recipe_normalizer_container.py": "5fc55c728fcc8a4ad0c9e90c8b651654ebaa4fafdcdc509a04f9bbe10dd34849",
+        "multifunctional-platform/profiles/recipe_portion_scale.py": "047163dbae0f2fee401311a4495f5d8df4b80ea3d850b39c2df046171f760173"
       },
       "tests": [
         "multifunctional-platform/profiles/test_recipe_normalizer_runner.py",
@@ -697,7 +701,7 @@
         "multifunctional-platform/profiles/test_news_pipeline.py": "4a68a09945bd6358efb190aafb5b9fb62e271bdf034e6e605c0bcb07cd09a0d5",
         "multifunctional-platform/profiles/test_news_store.py": "41c73598c0785e3918bdc027f517bd6953ed9715ffdc4ab45f67ddb67f889545",
         "multifunctional-platform/profiles/README.md": "bef6ad1df7608d8a802558a6ec97fb04bd8900afbe27581a7f48802fc6a3ab08",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "e0052f17a99d8401d412c30333ed748d6ff723058f6cc68c02e43b2e79c9fb19",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "f835bb1f275733ae2624d29b48f50a74456a906265549507d375f490f2762b14",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "93ea664e83a739b2b9e9a0b7b0cd33bccfe0368cc7e923fb2102d0b5a5c170ac",
         "multifunctional-platform/profiles/test_news_filter.py": "9d9f44aaceebe779cd9f902aeb185e2f6c0d78832673d68c337eb2d7c0bb04fe"
       },
