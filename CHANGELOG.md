@@ -1,5 +1,12 @@
 # Changelog
 
+## Многофункциональная платформа 1.3.48 — 2026-11-26, Europe/Moscow
+
+- Разведены issuer S21 и executor S23 в helper выдачи one-time permit из effect_plan; добавлены schema-checked синтетические Recept HTTP прогоны обоих principals.
+- Проверки: полный profiles suite — 348 passed, 11 PostgreSQL skipped; Ruff и py_compile прошли.
+- Ограничения: helper и relay пока не подключены к S21/S22/S23 production-коду; runtime/VM113 acceptance отсутствует.
+
+
 ## Многофункциональная платформа 1.3.47 — 2026-11-26, Europe/Moscow
 
 - EffectExecutor дополнен проверкой точной привязки permit и вызова к effect_plan до обращения к S03.

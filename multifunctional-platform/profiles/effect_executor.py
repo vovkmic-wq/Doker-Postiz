@@ -17,6 +17,65 @@ class EffectExecutionError(RuntimeError):
         self.effect_id = effect_id
 
 
+def begin_planned_effect(*, state_client, issuer_role: str, claim: dict[str, Any],
+                         effect_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """S21-side permit issuance from its active claim; the permit is relayed onward.
+
+    The issuer and executor are deliberately separate principals. This function
+    only prepares the durable C03 permit and returns it with its exact plan entry;
+    the executor service must consume and record it under its own role.
+    """
+    if getattr(state_client, "role", issuer_role) != issuer_role:
+        raise ValueError("EFFECT_ISSUER_ROLE_MISMATCH")
+    if not isinstance(claim, dict) or claim.get("state") != "active":
+        raise ValueError("EFFECT_CLAIM_INVALID")
+    envelope, grant, proof = (claim.get("envelope"), claim.get("grant"), claim.get("proof"))
+    if not all(isinstance(value, dict) for value in (envelope, grant, proof)):
+        raise ValueError("EFFECT_CLAIM_INVALID")
+    if (
+        envelope.get("job_id") != grant.get("job_id")
+        or envelope.get("operation_id") != grant.get("operation_id")
+        or envelope.get("input_hash") != grant.get("input_hash")
+        or proof.get("job_id") != grant.get("job_id")
+        or proof.get("queue_epoch") != grant.get("queue_epoch")
+    ):
+        raise ValueError("EFFECT_CLAIM_BINDING_MISMATCH")
+    plan = envelope.get("effect_plan")
+    if not isinstance(plan, list):
+        raise ValueError("EFFECT_PLAN_MISSING")
+    matches = [item for item in plan if isinstance(item, dict)
+               and item.get("effect_id") == effect_id]
+    if len(matches) != 1:
+        raise ValueError("EFFECT_PLAN_ENTRY_NOT_UNIQUE")
+    entry = matches[0]
+    begin_request = {
+        "effect_id": entry.get("effect_id"), "kind": entry.get("kind"),
+        "step": entry.get("step"), "step_index": entry.get("step_index"),
+        "operation_id": entry.get("operation_id"), "input_hash": entry.get("input_hash"),
+        "trace_id": envelope.get("trace_id"),
+        "grant": {key: grant[key] for key in (
+            "resource", "binding_id", "job_id", "queue_epoch", "operation_id",
+            "input_hash", "resource_fence") if key in grant},
+        "executor_role": entry.get("executor_role"),
+        "executor_identity": entry.get("executor_identity"),
+    }
+    begun = state_client.post("state.begin_effect", begin_request)
+    if not isinstance(begun, dict):
+        raise ValueError("EFFECT_BEGIN_REPLY_INVALID")
+    if begun.get("state") == "spent":
+        raise EffectExecutionError("EFFECT_ALREADY_SPENT", effect_id)
+    if begun.get("state") != "prepared" or not isinstance(begun.get("permit"), dict):
+        raise ValueError("EFFECT_BEGIN_REPLY_INVALID")
+    permit = begun["permit"]
+    if (permit.get("effect_id") != entry.get("effect_id")
+            or permit.get("operation_id") != entry.get("operation_id")
+            or permit.get("input_hash") != entry.get("input_hash")
+            or permit.get("executor_role") != entry.get("executor_role")
+            or permit.get("executor_identity") != entry.get("executor_identity")):
+        raise ValueError("EFFECT_PERMIT_BINDING_MISMATCH")
+    return permit, entry
+
+
 def _unknown_outcome(code: str, message: str) -> dict[str, Any]:
     return {
         "state": "unknown",

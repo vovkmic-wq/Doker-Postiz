@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.149 — 2026-11-26, Europe/Moscow
+
+- Разделены роли выдачи и исполнения C03 permit: S21 получает permit из exact active claim, S23 остаётся отдельным consume/callback/record executor.
+- Проверки: полный profiles suite — 348 passed, 11 PostgreSQL skipped; включая ReceptHTTPClient для S21/S23 и их разные разрешённые операции.
+- Ограничения: helper ещё не подключён к S21→S22→S23 runtime relay; VM113/DB acceptance отсутствует, внешних действий не было.
+
+
 ## 1.0.148 — 2026-11-26, Europe/Moscow
 
 - EffectExecutor сверяет permit и аргументы шага с точной записью effect_plan до обращения к S03; добавлен mismatch test.

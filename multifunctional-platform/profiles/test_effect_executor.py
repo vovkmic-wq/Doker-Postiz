@@ -3,7 +3,7 @@
 import pytest
 import httpx
 
-from effect_executor import EffectExecutionError, EffectExecutor
+from effect_executor import EffectExecutionError, EffectExecutor, begin_planned_effect
 from recept_http import ReceptHTTPClient, ReceptOutcomeUnknown
 
 
@@ -33,15 +33,22 @@ def permit():
 class FakeStateClient:
     role = "S23"
 
-    def __init__(self, *, use_reply=None, fail_use=False, fail_record=False):
+    def __init__(self, *, use_reply=None, begin_reply=None, fail_use=False,
+                 fail_begin=False, fail_record=False):
         self.calls = []
         self.use_reply = use_reply or {"state": "granted_once", "effect_id": permit()["effect_id"],
                                        "consumed_at": "2026-11-26T12:00:01Z"}
+        self.begin_reply = begin_reply or {"state": "prepared", "permit": permit()}
+        self.fail_begin = fail_begin
         self.fail_use = fail_use
         self.fail_record = fail_record
 
     def post(self, operation, payload):
         self.calls.append((operation, payload))
+        if operation == "state.begin_effect" and self.fail_begin:
+            raise ReceptOutcomeUnknown(operation)
+        if operation == "state.begin_effect":
+            return self.begin_reply
         if operation == "state.use_effect" and self.fail_use:
             raise ReceptOutcomeUnknown(operation)
         if operation == "state.use_effect":
@@ -141,11 +148,18 @@ def test_effect_executor_rejects_permit_for_another_identity_before_network():
     assert client.calls == []
 
 
-def test_effect_executor_uses_pinned_role_client_and_schema_checked_s03_routes():
-    requests = []
+def test_s21_issues_and_s23_consumes_exact_plan_permit_over_pinned_clients():
+    issuer_requests = []
+    executor_requests = []
 
-    def respond(request):
-        requests.append(request)
+    def issuer_respond(request):
+        issuer_requests.append(request)
+        assert request.url.path == "/v1/state-store/begin-effect"
+        return httpx.Response(200, json={"state": "prepared", "permit": permit()},
+                              request=request)
+
+    def executor_respond(request):
+        executor_requests.append(request)
         if request.url.path == "/v1/state-store/use-effect":
             return httpx.Response(200, json={
                 "state": "granted_once", "effect_id": "effect-executor-1",
@@ -167,29 +181,41 @@ def test_effect_executor_uses_pinned_role_client_and_schema_checked_s03_routes()
                 "grant_binding_id": "binding-executor-1", "resource_fence": 3,
             }}, request=request)
 
-    client = ReceptHTTPClient(
+    issuer = ReceptHTTPClient(
+        role="S21", services={"state-store": "http://state-store:8000"},
+        tokens={"publisher": "synthetic-publisher-token"},
+        client=httpx.Client(transport=httpx.MockTransport(issuer_respond)),
+    )
+    executor_client = ReceptHTTPClient(
         role="S23", services={"state-store": "http://state-store:8000"},
         tokens={"max-browser": "synthetic-max-browser-token"},
-        client=httpx.Client(transport=httpx.MockTransport(respond)),
+        client=httpx.Client(transport=httpx.MockTransport(executor_respond)),
     )
-    executor = EffectExecutor(state_client=client, executor_role="S23",
+    executor = EffectExecutor(state_client=executor_client, executor_role="S23",
                               executor_identity="max-browser-test")
     try:
+        one_time_permit, entry = begin_planned_effect(
+            state_client=issuer, issuer_role="S21", claim=active_claim(),
+            effect_id="effect-executor-1")
         result = executor.run_once(
-            permit=permit(), plan_entry=plan_entry(), kind="publish_send", step="max_send", step_index=0,
+            permit=one_time_permit, plan_entry=entry, kind=entry["kind"],
+            step=entry["step"], step_index=entry["step_index"],
             execute=lambda: {"outcome": {"state": "unknown", "evidence": [], "error": {
                 "code": "EXECUTOR_OUTCOME_UNKNOWN", "category": "internal",
                 "message": "The external operation result could not be confirmed.",
                 "recovery": "reconcile"}}},
         )
     finally:
-        client.close()
+        issuer.close()
+        executor_client.close()
     assert result["state"] == "applied"
-    assert [request.url.path for request in requests] == [
+    assert [request.url.path for request in issuer_requests] == [
+        "/v1/state-store/begin-effect"]
+    assert [request.url.path for request in executor_requests] == [
         "/v1/state-store/use-effect", "/v1/state-store/record-effect"]
-    assert all(request.headers["X-Recept-Contract-SHA256"]
-               == "9f87e76b95577d402938e1b152065d4266a4dd3aa6a97a25fb1509d128db7657"
-               for request in requests)
+    expected_contract = "9f87e76b95577d402938e1b152065d4266a4dd3aa6a97a25fb1509d128db7657"
+    assert all(request.headers["X-Recept-Contract-SHA256"] == expected_contract
+               for request in issuer_requests + executor_requests)
 
 
 def test_effect_executor_rejects_plan_mismatch_before_network():
@@ -201,3 +227,76 @@ def test_effect_executor_rejects_plan_mismatch_before_network():
                           kind="publish_send", step="max_send", step_index=0,
                           execute=lambda: {"outcome": {}})
     assert client.calls == []
+
+
+def active_claim():
+    return {
+        "state": "active",
+        "envelope": {
+            "job_id": "job-effect-1", "operation_id": "parent-op-1",
+            "input_hash": "c" * 64, "trace_id": "trace-effect-1",
+            "effect_plan": [plan_entry()],
+        },
+        "grant": {
+            "resource": {"kind": "recipe", "id": "recipe-effect-1"},
+            "binding_id": "binding-executor-1", "job_id": "job-effect-1",
+            "queue_epoch": 2, "operation_id": "parent-op-1",
+            "input_hash": "c" * 64, "worker_id": "publisher-worker-test",
+            "resource_fence": 3, "not_after": "2026-11-26T12:00:30Z",
+        },
+        "proof": {"job_id": "job-effect-1", "queue_epoch": 2,
+                  "claim_token": "B" * 43, "expected_revision": 1},
+    }
+
+
+class FakeIssuerClient:
+    role = "S21"
+
+    def __init__(self, *, reply=None, unknown=False):
+        self.calls = []
+        self.reply = reply or {"state": "prepared", "permit": permit()}
+        self.unknown = unknown
+
+    def post(self, operation, payload):
+        self.calls.append((operation, payload))
+        if self.unknown:
+            raise ReceptOutcomeUnknown(operation)
+        return self.reply
+
+
+def test_begin_planned_effect_builds_bound_request_and_returns_exact_plan():
+    issuer = FakeIssuerClient()
+    claimed = active_claim()
+    result_permit, entry = begin_planned_effect(
+        state_client=issuer, issuer_role="S21", claim=claimed,
+        effect_id="effect-executor-1")
+    assert result_permit == permit()
+    assert entry == plan_entry()
+    assert [name for name, _ in issuer.calls] == ["state.begin_effect"]
+    request = issuer.calls[0][1]
+    assert request["trace_id"] == "trace-effect-1"
+    assert request["executor_role"] == "S23"
+    assert request["grant"] == {
+        "resource": claimed["grant"]["resource"], "binding_id": "binding-executor-1",
+        "job_id": "job-effect-1", "queue_epoch": 2, "operation_id": "parent-op-1",
+        "input_hash": "c" * 64, "resource_fence": 3,
+    }
+
+
+def test_begin_planned_effect_rejects_spent_and_unknown_without_retry():
+    for issuer in (
+        FakeIssuerClient(reply={"state": "spent", "effect": {"state": "consumed"}}),
+        FakeIssuerClient(unknown=True),
+    ):
+        with pytest.raises((EffectExecutionError, ReceptOutcomeUnknown)):
+            begin_planned_effect(state_client=issuer, issuer_role="S21",
+                                 claim=active_claim(), effect_id="effect-executor-1")
+        assert [name for name, _ in issuer.calls] == ["state.begin_effect"]
+
+
+def test_begin_planned_effect_rejects_wrong_issuer_role_before_network():
+    issuer = FakeIssuerClient()
+    with pytest.raises(ValueError, match="EFFECT_ISSUER_ROLE_MISMATCH"):
+        begin_planned_effect(state_client=issuer, issuer_role="S23",
+                             claim=active_claim(), effect_id="effect-executor-1")
+    assert issuer.calls == []

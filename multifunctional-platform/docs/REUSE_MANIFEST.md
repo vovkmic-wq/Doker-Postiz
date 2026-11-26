@@ -469,12 +469,13 @@ late evidence без отката и `reconcile_effect` после прекра�
 идентификаторы контрактных ревизий. PostgreSQL v4 runtime/VM113 rollout и S02/S04
 producer/relay/job-api wiring остаются открыты; runtime readiness не заявляется.
 
-Добавлен общий `profiles/effect_executor.py`: он сначала consume-ит точный permit
-через `ReceptHTTPClient`, затем вызывает callback один раз и фиксирует результат;
-ошибка/timeout превращаются в `unknown`, а неизвестная запись результата запрещает
-повтор callback. Synthetic HTTP-тест использует pinned client и contract schemas.
-Helper ещё не подключён к C04/S04 active-claim delivery, поэтому внешние workers пока
-не исполняют этот путь автоматически.
+`profiles/effect_executor.py` разделяет principals: S21 `begin_planned_effect` выдаёт
+permit из exact active claim/effect_plan; S23 executor через свой pinned
+`ReceptHTTPClient` consume-ит его, вызывает callback один раз и фиксирует результат.
+Spent/unknown begin/use не запускают callback; ошибка/timeout становится `unknown`,
+а неизвестная запись результата запрещает повтор. Синтетические contract tests
+проверяют S21 и S23 отдельно. Helper ещё не подключён к S21→S22→S23 service relay,
+поэтому внешние workers пока не исполняют этот путь автоматически.
 
 Contract gap закрыт на уровне исходного интерфейса аддитивной версией `recipes-v1`
 1.3.0: строгий `TaskEnvelope.effect_plan` закрепляет точный план и входит в parent
