@@ -319,6 +319,10 @@
         "policy_version": {
           "$ref": "#/$defs/Id"
         },
+        "workflow_id": {
+          "$ref": "#/$defs/Id",
+          "description": "Stable workflow resource identity carried across stages; required for normalize and translate tasks."
+        },
         "task_type": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]{0,63}$",
@@ -417,6 +421,9 @@
             }
           },
           "then": {
+            "required": [
+              "workflow_id"
+            ],
             "properties": {
               "payload": {
                 "$ref": "#/$defs/PrepNormalizeInput"
@@ -433,6 +440,9 @@
             }
           },
           "then": {
+            "required": [
+              "workflow_id"
+            ],
             "properties": {
               "payload": {
                 "$ref": "#/$defs/PrepTranslateInput"

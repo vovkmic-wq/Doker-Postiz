@@ -77,4 +77,24 @@ def validate_c07_active_claim(claim: Any) -> dict[str, Any]:
         or proof["expected_revision"] != envelope["payload"]["original_revision"]["revision"]
     ):
         raise ReceptClientError("NORMALIZE_CLAIM_BINDING_MISMATCH")
+    identity = {
+        "contract_version": envelope["contract_version"],
+        "task_type": envelope["task_type"],
+        "policy_version": envelope["policy_version"],
+        "payload": envelope["payload"],
+        "recipe_id": recipe_id,
+        "workflow_id": envelope["workflow_id"],
+    }
+    try:
+        canonical = json.dumps(
+            identity,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError):
+        raise ReceptClientError("NORMALIZE_CLAIM_INPUT_HASH_INVALID") from None
+    if hashlib.sha256(canonical).hexdigest() != envelope["input_hash"]:
+        raise ReceptClientError("NORMALIZE_CLAIM_INPUT_HASH_MISMATCH")
     return claim

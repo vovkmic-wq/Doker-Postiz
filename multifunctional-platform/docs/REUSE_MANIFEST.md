@@ -206,3 +206,16 @@ service-token; локальные `principal`, signer и key ID не попад�
 Подпись выпускает S06 и независимо проверяет прежний C05 adapter. Синтетический
 S06-through-C05 прогон дважды прошёл загрузку и повторное закрепление; runtime
 S06, Docker и VM acceptance остаются незакрытыми.
+
+### E5. Recept contract 1.1.0
+
+26 ноября обнаружено, что `advance-workflow` требует `workflow_id`, но прежний
+`TaskEnvelope` его не передавал, а C03 workflow record не связывает ID с
+Recipe. Вместо вывода ID по соглашению envelope `normalize` и `translate`
+теперь требуют явный `workflow_id`; он входит в canonical `input_hash`, а
+PIPELINE требует S02 сохранять его при продолжении. OpenAPI package version поднята до 1.1.0;
+header major остаётся `1`, клиенты отвергают прежний digest. SHA обеих редакций
+сохранены в [recipes-contract-revisions.json](recipes-contract-revisions.json).
+Контрактный checker подтвердил прежний состав интерфейса (42 роли, 281 схему,
+68 HTTP-операций); vectors и Recept client проверяют новый digest. Это изменение
+ещё не развёрнуто на VM113 и не доказывает C03/C04 runtime.

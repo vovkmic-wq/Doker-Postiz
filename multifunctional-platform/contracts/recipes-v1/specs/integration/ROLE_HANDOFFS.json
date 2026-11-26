@@ -1,6 +1,6 @@
 {
   "version": "1",
-  "contract_sha256": "7d6970bef71eb45e9b5f8b237ec65cba5dbeb8083972a7e6ebed38626fb76266",
+  "contract_sha256": "3920364c5179a5b1fe9d3dbc369c9c8d168375fb182bb1a1387bbece56081970",
   "roles": {
     "S01": {
       "service": "editorial-api",

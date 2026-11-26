@@ -1,5 +1,24 @@
 # История подпроекта
 
+## 1.0.84 — 2026-11-26, Europe/Moscow
+
+- После добавления `workflow_id` envelope validator пересчитывает JCS `input_hash`
+  по точным contract-полям и отклоняет несогласованный C04 grant/proof даже при
+  одинаковом поддельном hash в обоих местах. В synthetic fixtures добавлена
+  проверка обязательного workflow ID.
+- Checks: весь `profiles/` — 141 passed, 6 skipped без isolated PostgreSQL DSN;
+  contract package — 42 роли, 281 схема, 68 HTTP operations; Ruff и diff check
+  прошли. VM113/runtime не проверялись.
+
+## 1.0.83 — 2026-11-26, Europe/Moscow
+
+- E5/C07: recipes contract обновлён до OpenAPI 1.1.0: `normalize` и `translate`
+  envelope содержат обязательный `workflow_id`, он входит в canonical
+  `input_hash` и передаётся S02 в `advance-workflow`. Это устраняет связь
+  workflow → Recipe без неявных ID-конвенций. Исторические SHA 1.0.0 сохранены.
+- Перезакреплены contract artifact hashes в Recept client. Проверки: 17
+  targeted passed, contract package check passed; VM/runtime ещё не проверялись.
+
 ## 1.0.82 — 2026-11-26, Europe/Moscow
 
 - Повторный полный профильный набор после C04 claim binding: 139 passed,

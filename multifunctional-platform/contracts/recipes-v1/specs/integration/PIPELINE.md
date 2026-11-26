@@ -4,7 +4,7 @@
 
 ## Граница задания и результат
 
-1. Автор предметной транзакции записывает изменение и outbox в C03. Право автора указывается в `tasks[тип].producers`. S02 переносит сохранённое событие в `jobs.submit` как relay с тем же envelope, ключом и временем. Автор события и relay проверяются раздельно.
+1. Автор предметной транзакции записывает изменение и outbox в C03. Право автора указывается в `tasks[тип].producers`. S02 переносит сохранённое событие в `jobs.submit` как relay с тем же envelope, ключом и временем. Автор события и relay проверяются раздельно. `workflow_id` — стабильный ID workflow ресурса; он передаётся в task envelope и входит в `input_hash`, а S02 сохраняет его во всех продолжениях.
 2. Worker вызывает `jobs.claim` только для своего типа. Он приступает к работе после ответа `active` с C04 proof и C03 grant. Переход `activating` разрешает только повтор чтения прежнего handshake. Сервис авторизуется собственной учётной записью.
 3. Worker получает исходную ревизию и точные артефакты через C03/C05. Внешний эффект проходит через `begin_effect`, проверку exact входа и однократное `use_effect` у назначенного исполнителя. Для прямого чтения без эффекта применяются отдельные правила операции.
 4. Worker записывает результат своей стадии в C03 с актуальным fence и сохраняет audit/evidence. При продолжении он записывает `advance-workflow` в том же commit. Затем передаёт результат в C04 по точному job/operation/hash, с commit IDs и effect IDs. Окончательный C04 receipt требует барьера и проверки всех эффектов.
@@ -17,8 +17,8 @@
 | Предшественник | Продолжение | Обязательная привязка |
 | --- | --- | --- |
 | `refill-reserve` S19 | `collect` S07 | S02 берёт разрешённый `PrepSourceProfile` для каждого `refill_jobs`. Повтор использует тот же source/cursor и ключ задачи. |
-| `collect` S07 | `normalize` S08 | `candidates[].recipe`, оригинал и закреплённая ревизия передаются в `PrepNormalizeInput.original`, `original_asset` и `original_revision`. Политика преобразований берётся из зафиксированных настроек. |
-| `normalize` S08 | `translate` S09 | В `PrepTranslateInput.english` идёт исходная EN ревизия. `normalized_english`, `normalized_revision` и `conversion_map` связываются с результатом S08. `editor_required` создаёт блокировку редактора. |
+| `collect` S07 | `normalize` S08 | `candidates[].recipe`, оригинал и закреплённая ревизия передаются в `PrepNormalizeInput.original`, `original_asset` и `original_revision`; task envelope содержит `workflow_id`. Политика преобразований берётся из зафиксированных настроек. |
+| `normalize` S08 | `translate` S09 | В `PrepTranslateInput.english` идёт исходная EN ревизия. `normalized_english`, `normalized_revision` и `conversion_map` связываются с результатом S08. S02 передаёт тот же `workflow_id`; `editor_required` создаёт блокировку редактора. |
 | `translate` S09 | `review` S10 | Полный RU `candidate`, его ревизия, EN, карта конверсии и raw evidence формируют `PrepReviewContext`. Проверяющий использует собственный закреплённый профиль. |
 | `review` S10 | `prepare-media` S18 или `correct` S11 | Approved с полной evidence продвигает точный RU к медиа. При подходящем содержательном отказе `correct` получает EN/RU, exact findings и durable попытку 1 или 2. Исправленный кандидат снова проходит `review`. |
 | `prepare-media` S18 | `refill-reserve` S19 | Полная проверка текста, конверсий, прав и нужных медиа даёт `PrepReadySnapshot` по exact revision, policy, `review_report`, `opening_photo` и `media_evidence`. S02 фиксирует пригодность. |

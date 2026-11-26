@@ -364,6 +364,33 @@
       "result": "One synthetic end-to-end run drives the unchanged C05 recipe adapter through the S06 contract client; upload, finalize and pin receipts are schema checked and signed pin verifies; no S06 server, Docker or VM acceptance claimed"
     },
     {
+      "role": "recipes-contract-1.1.0",
+      "action": "extend",
+      "target": "workflow-aware-task-envelope",
+      "reason": "Supply preparation workers with the durable workflow identity required by advance-workflow; retain exact prior contract hashes and reject stale digests",
+      "source": {
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/shared.json": "4417f00072c73229bb08f8addaf8c487ba50c1c2b8bdc864177686683f832cb1",
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/check_package.py": "b1928b6cbc548083164c1c42993b7413934bebae42cfc194441a71b5871503d0",
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/vectors.json": "b418418bce83384e8034699cc377205c3c7179364370d75bdb5235ffc5fa9672",
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/PIPELINE.md": "265e79d6fe2acc824674936b7fbef836fba53853e32f5bf37031bc1932de5d04",
+        "multifunctional-platform/profiles/recept_http.py": "38f36aa625e7a15e6360dca95dc242a98e53d9cf4ca59bf65aaebf40d2957ae5",
+        "multifunctional-platform/profiles/recipe_task_contract.py": "6aa3e2aacc39f8bc6d2bbd273946c76a2d335e6c443fa51598d3b8e6131f2f06",
+        "multifunctional-platform/profiles/test_recipe_task_contract.py": "b248c619cba04d0d2a8f26306c2e2435b311131223580e3f9250f0934209d53f",
+        "multifunctional-platform/profiles/test_recept_http.py": "31a6d5d501c3ca5752b96e2a5d6d077b71a3ad89e05bcb649a29553418d05f0d",
+        "previous_contract_sha256": "7d6970bef71eb45e9b5f8b237ec65cba5dbeb8083972a7e6ebed38626fb76266",
+        "contract_sha256": "3920364c5179a5b1fe9d3dbc369c9c8d168375fb182bb1a1387bbece56081970",
+        "openapi_sha256": "41afc434d255b6445a6d1dcd7ea0a7201326765925f8ee3d5684ecadf22fae8f",
+        "schemas_sha256": "79ab70add4b64e3eb5abb37bc2f93190081bfa39a4ab2e2ca552c689f64b87c5"
+      },
+      "tests": [
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/check_package.py",
+        "multifunctional-platform/profiles/test_recipe_task_contract.py",
+        "multifunctional-platform/profiles/test_recept_http.py"
+      ],
+      "license": "contract package is project-authored; reused runtime remains pinned to exact 0.15.28",
+      "result": "1.1.0 requires explicit workflow_id for normalize and translate and binds it into input_hash; full profiles suite 141 passed/6 PostgreSQL skips; branch-only, no VM or live API deployment"
+    },
+    {
       "role": "recovery-test-image",
       "action": "new",
       "target": "recovery-test-runner",

@@ -233,6 +233,9 @@ Recipe asset в rights evidence и подписанный retention pin. Idempot
 к контрактным S06 HTTP operations; синтетическая acceptance проверила upload,
 finalize, receipt и pin. Сам S06 сервер/Compose/runtime ещё не запущены. Recipe worker,
 density registry, перевод/QA, Docker image и corpus acceptance остаются открытыми.
+Пакет recipes-v1 обновлён до 1.1.0: у `normalize` и `translate` envelope теперь
+несёт обязательный `workflow_id`, включённый в `input_hash`. Это точный источник
+идентификатора для продолжения `advance-workflow`; старый digest не совпадает.
 
 ```yaml
 schema_version: 1

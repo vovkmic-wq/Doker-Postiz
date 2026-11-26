@@ -187,3 +187,9 @@ claim envelope, grant, proof, and task. Contract errors use stable codes and
 omit instance values. This is a local C07 boundary check only; claim handshake,
 Recipe CAS/outbox, terminal C04 receipt, and a runnable S08 image are still
 required for worker acceptance.
+
+The pinned recipes contract is now 1.1.0 (major HTTP contract header remains
+`1`). `TaskEnvelope.workflow_id` is mandatory for `normalize` and `translate`,
+participates in the task input hash, and is retained by S02 continuation. This
+supplies S08 the exact identity needed by `advance-workflow`; clients pinned to
+the prior digest reject the changed schema before making calls.

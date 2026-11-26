@@ -203,7 +203,7 @@ def verify_and_derive():
             'responses': responses,
         }}
     api = {
-        'openapi': '3.1.0', 'info': {'title': 'MAX postiz recept internal APIs', 'version': '1.0.0'},
+        'openapi': '3.1.0', 'info': {'title': 'MAX postiz recept internal APIs', 'version': '1.1.0'},
         'jsonSchemaDialect': DIALECT, 'x-contract-sha256': digest,
         'security': [{'serviceToken': []}],
         'components': {'securitySchemes': {'serviceToken': {'type': 'http', 'scheme': 'bearer'}}},

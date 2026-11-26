@@ -1,6 +1,8 @@
 """Pinned C07 input/output boundary checks for the recipe worker adapter."""
 
 import copy
+import hashlib
+import json
 
 import pytest
 
@@ -40,6 +42,17 @@ def test_c07_contract_rejects_extra_result_fields():
 def active_claim():
     request, _ = request_fixture()
     recipe_id = request["original"]["recipe_id"]
+    identity = {
+        "contract_version": "1",
+        "task_type": "normalize",
+        "policy_version": "policy-preparation-v1",
+        "payload": request,
+        "recipe_id": recipe_id,
+        "workflow_id": "workflow-normalize-1",
+    }
+    task_hash = hashlib.sha256(
+        json.dumps(identity, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
     return {
         "state": "active",
         "envelope": {
@@ -47,10 +60,11 @@ def active_claim():
             "job_id": "job-normalize-1",
             "operation_id": "operation-normalize-1",
             "trace_id": "trace-normalize-1",
-            "input_hash": "a" * 64,
+            "input_hash": task_hash,
             "policy_version": "policy-preparation-v1",
             "task_type": "normalize",
             "recipe_id": recipe_id,
+            "workflow_id": "workflow-normalize-1",
             "payload": request,
         },
         "proof": {
@@ -65,7 +79,7 @@ def active_claim():
             "job_id": "job-normalize-1",
             "queue_epoch": 7,
             "operation_id": "operation-normalize-1",
-            "input_hash": "a" * 64,
+            "input_hash": task_hash,
             "worker_id": "worker-normalizer-1",
             "resource_fence": 11,
             "not_after": "2026-11-26T12:00:00Z",
@@ -77,6 +91,13 @@ def active_claim():
 def test_c07_active_claim_cross_binds_proof_grant_and_task():
     claim = active_claim()
     assert validate_c07_active_claim(claim) is claim
+
+
+def test_c07_active_claim_requires_workflow_identity():
+    claim = active_claim()
+    del claim["envelope"]["workflow_id"]
+    with pytest.raises(ReceptClientError, match="NORMALIZE_CLAIM_INVALID"):
+        validate_c07_active_claim(claim)
 
 
 @pytest.mark.parametrize(
@@ -91,4 +112,12 @@ def test_c07_active_claim_rejects_cross_binding_mismatch(path, value):
     claim = active_claim()
     claim[path[0]][path[1]] = value
     with pytest.raises(ReceptClientError, match="NORMALIZE_CLAIM_BINDING_MISMATCH"):
+        validate_c07_active_claim(claim)
+
+
+def test_c07_active_claim_recomputes_input_hash():
+    claim = active_claim()
+    claim["envelope"]["input_hash"] = "b" * 64
+    claim["grant"]["input_hash"] = "b" * 64
+    with pytest.raises(ReceptClientError, match="NORMALIZE_CLAIM_INPUT_HASH_MISMATCH"):
         validate_c07_active_claim(claim)
