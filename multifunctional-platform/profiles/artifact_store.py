@@ -394,8 +394,10 @@ class VolumeAssetStore:
         offset = request["offset"]
         if (
             not isinstance(offset, int)
+            or isinstance(offset, bool)
             or offset < 0
             or not isinstance(request["byte_length"], int)
+            or isinstance(request["byte_length"], bool)
             or not 1 <= request["byte_length"] <= self.chunk_limit
         ):
             raise AssetError("INPUT_INVALID")
@@ -782,8 +784,10 @@ class VolumeAssetStore:
         offset, limit = request["offset"], request["max_bytes"]
         if (
             not isinstance(offset, int)
+            or isinstance(offset, bool)
             or offset < 0
             or not isinstance(limit, int)
+            or isinstance(limit, bool)
             or not 1 <= limit <= self.chunk_limit
         ):
             raise AssetError("INPUT_INVALID")

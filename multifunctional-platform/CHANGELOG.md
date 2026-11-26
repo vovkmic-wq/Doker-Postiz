@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.66 — 2026-11-26, Europe/Moscow
+
+- E2/C05: `write-chunk` и `read-chunk` теперь отклоняют JSON boolean в целочисленных
+  полях offset/byte_length/max_bytes. Python трактовал `true` как `1`, что
+  расходилось с контрактным integer типом; добавлен regression без фиксации chunk.
+- Checks: C05 — 19 passed; профильная suite — 105 passed, 6 skipped без PostgreSQL
+  DSN; Ruff, py_compile и `git diff --check` прошли. VM113 runtime недоступен по
+  последнему известному адресу, изменения стенда/рабочих серверов не выполнялись.
+
 ## 1.0.65 — 2026-11-26, Europe/Moscow
 
 - E2: перепроверены официальные Ubuntu x64 CPU release/provenance кандидаты

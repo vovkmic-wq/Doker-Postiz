@@ -101,6 +101,35 @@ def test_incomplete_and_wrong_mime_never_publish(tmp_path):
     assert store.inspect_upload(OWNER, "op-2")["state"] == "staging"
 
 
+def test_chunk_integer_fields_reject_json_booleans(tmp_path):
+    store = VolumeAssetStore(tmp_path)
+    data = b"x"
+    started = store.begin(
+        OWNER,
+        {"mode": "create", "operation_id": "bool-op", "trace_id": "bool-trace", "spec": spec(data)},
+    )["upload"]
+    chunk = {
+        "upload_id": started["upload_id"],
+        "offset": 0,
+        "byte_length": True,
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "data_base64": base64.b64encode(data).decode(),
+    }
+    with pytest.raises(AssetError, match="INPUT_INVALID"):
+        store.write_chunk(OWNER, chunk)
+    chunk["byte_length"] = 1
+    chunk["offset"] = True
+    with pytest.raises(AssetError, match="INPUT_INVALID"):
+        store.write_chunk(OWNER, chunk)
+    assert store.inspect_upload(OWNER, "bool-op")["upload"]["next_offset"] == 0
+
+    record = put(store, operation="bool-read-op")
+    with pytest.raises(AssetError, match="INPUT_INVALID"):
+        store.read_chunk(OWNER, {"asset": record["asset"], "offset": True, "max_bytes": 1})
+    with pytest.raises(AssetError, match="INPUT_INVALID"):
+        store.read_chunk(OWNER, {"asset": record["asset"], "offset": 0, "max_bytes": True})
+
+
 def test_acl_blocks_foreign_reader_and_writer(tmp_path):
     store = VolumeAssetStore(tmp_path)
     record = put(store)
