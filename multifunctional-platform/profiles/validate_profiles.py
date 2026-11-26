@@ -96,6 +96,25 @@ def validate_profile(profile: dict) -> None:
         if address is not None and not address.is_global:
             _fail("source URL may not target non-public IP addresses")
         rights = source["rights"]
+        if bool(rights.get("license_url")) != bool(rights.get("license_terms_sha256")):
+            _fail("license URL and pinned terms hash must be configured together")
+        if rights.get("license_url"):
+            license = urlsplit(rights["license_url"])
+            license_host = (license.hostname or "").rstrip(".").lower()
+            if (license.scheme != "https" or not license_host or license.username
+                    or license.password or license.fragment
+                    or license_host == "localhost"
+                    or license_host.endswith((".localhost", ".local", ".internal"))):
+                _fail("license URL must be public HTTPS without credentials or fragment")
+            try:
+                license_address = ipaddress.ip_address(license_host.strip("[]"))
+            except ValueError:
+                license_address = None
+            if license_address is not None and not license_address.is_global:
+                _fail("license URL may not target non-public IP addresses")
+        if (rights.get("license_terms_sha256")
+                and rights["license_terms_sha256"] not in rights["evidence_hashes"]):
+            _fail("pinned license terms hash must be included in immutable rights evidence")
         if rights["status"] == "verified" and not rights["evidence_hashes"]:
             _fail("verified source rights require immutable evidence hashes")
         if rights["status"] != "verified" and rights["allowed_uses"]:

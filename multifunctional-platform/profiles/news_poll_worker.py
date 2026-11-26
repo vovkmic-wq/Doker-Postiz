@@ -7,6 +7,7 @@ activation. Source, cursor and poll outcome remain scoped to one instance.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
@@ -217,6 +218,20 @@ def poll_activated_source(
 
         try:
             parse = collector or _default_collector()
+            rights = source["rights"]
+            license_url = rights.get("license_url")
+            if license_url:
+                expected_terms = rights.get("license_terms_sha256")
+                if (not isinstance(expected_terms, str)
+                        or not re.fullmatch(r"[a-f0-9]{64}", expected_terms)):
+                    raise NewsStoreError("SOURCE_LICENSE_PIN_INVALID")
+                status, terms, _headers, final_url = capture_http.get(license_url)
+                if status != 200:
+                    raise NewsStoreError("SOURCE_LICENSE_TERMS_UNAVAILABLE")
+                if final_url != license_url:
+                    raise NewsStoreError("SOURCE_LICENSE_URL_CHANGED")
+                if hashlib.sha256(terms).hexdigest() != expected_terms:
+                    raise NewsStoreError("SOURCE_LICENSE_TERMS_CHANGED")
             items, next_cursor = parse(
                 compile_collector_source(source), snapshot["cursor"] or {}, capture_http, root
             )

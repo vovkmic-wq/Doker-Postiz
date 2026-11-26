@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import hashlib
 import json
 import sys
 import tomllib
@@ -170,6 +171,79 @@ def test_one_shot_worker_uses_pinned_collector_and_commits_c05_receipt(monkeypat
     assert seen["raw_receipt"]["sha256"] == seen["source_observation"]["raw_hash"].removeprefix("sha256:")
     assert seen["items"][0].external_id == "news-1"
     assert connection.calls.count("SELECT pg_advisory_unlock(hashtextextended(%s, 0))") == 1
+
+
+@pytest.mark.parametrize(("terms", "expected_status", "expected_error"), [
+    (b"Synthetic license terms v1", "success", None),
+    (b"Synthetic license terms v2", "failed", "SOURCE_LICENSE_TERMS_CHANGED"),
+])
+def test_worker_revalidates_pinned_license_terms_before_collection(
+        monkeypatch, tmp_path, terms, expected_status, expected_error):
+    import news_poll_worker as worker
+
+    license_url = "https://license.example.test/terms"
+    terms_v1 = b"Synthetic license terms v1"
+    record = profile_record()
+    rights = record["config"]["sources"][0]["rights"]
+    rights.update({"license_url": license_url,
+                   "license_terms_sha256": hashlib.sha256(terms_v1).hexdigest()})
+    rights["evidence_hashes"].append(rights["license_terms_sha256"])
+    _, record["revision"] = canonical_config(record["config"])
+    activation = activation_for(record)
+    requests = []
+
+    def respond(request):
+        requests.append(str(request.url))
+        if request.url.path == "/terms":
+            return httpx.Response(200, content=terms, request=request)
+        return httpx.Response(200, content=FEED, headers={"etag": '"feed-v1"'}, request=request)
+
+    http = network.SafeHTTP(
+        transport=httpx.MockTransport(respond),
+        resolver=lambda host, port, **kwargs: [
+            (None, None, None, None, ("93.184.216.34", port))
+        ],
+    )
+    raw = C05RawAssetAdapter(
+        VolumeAssetStore(tmp_path / "c05-license"),
+        principal={"subject": "news-worker", "write_scopes": ["source"],
+                   "read_scopes": ["source"]},
+    )
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: snapshot())
+    seen = {}
+
+    def commit(connection, **kwargs):
+        seen.update(kwargs)
+        if "state" in kwargs:
+            return {"revision": 1}
+        return {"page": {"cursor_revision": 1}, "candidates": [], "poll": {"revision": 1}}
+
+    monkeypatch.setattr(worker, "commit_legacy_poll_batch", commit)
+    monkeypatch.setattr(worker, "commit_source_poll_outcome", commit)
+    parsed = []
+
+    def collector(*args):
+        parsed.append(True)
+        return collectors.collect_web(*args)
+
+    result = poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        raw_store=raw, root=ROOT, collector=collector, now=lambda: NOW,
+    )
+    http.close()
+
+    assert result["status"] == expected_status
+    assert result.get("error_code") == expected_error
+    assert requests[0].endswith("/terms")
+    assert any(request.endswith("/rss") for request in requests) is (expected_status == "success")
+    assert bool(parsed) is (expected_status == "success")
+    assert seen["raw_pages"]
+    assert any(page["receipt"]["sha256"] == hashlib.sha256(terms).hexdigest()
+               for page in seen["raw_pages"])
+    if expected_status == "failed":
+        assert result["cursor_revision"] == 0
+        assert seen["state"]["last_outcome"] == "failure"
 
 
 def test_worker_records_bad_item_with_receipted_raw_without_advancing_cursor(monkeypatch, tmp_path):

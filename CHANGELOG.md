@@ -1,5 +1,16 @@
 # История версий
 
+## Многофункциональная платформа 1.3.19 — 2026-11-26, Europe/Moscow
+
+- E4/A08: NEWS source profile can pin the exact license terms URL and SHA-256;
+  the 0.15.28 worker re-fetches terms through SafeHTTP, captures a C05 receipt,
+  and fails closed on unavailable/redirected/changed terms without cursor advance.
+- Checks: focused worker/profile tests 45 passed; complete profiles suite
+  299 passed, 10 skipped for missing isolated PostgreSQL DSNs; Ruff and pinned
+  source/reuse manifest checks passed.
+- Limits: synthetic response bytes only; no live license, PostgreSQL, Docker,
+  or VM113 runtime acceptance. No real sends; servers unchanged.
+
 ## Многофункциональная платформа 1.3.18 — 2026-11-26, Europe/Moscow
 
 - E4/A07: added PostgreSQL acceptance scenario for a three-source event cluster,

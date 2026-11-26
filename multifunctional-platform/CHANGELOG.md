@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.120 — 2026-11-26, Europe/Moscow
+
+- E4/A08: added opt-in exact license terms pinning and fail-closed NEWS poll
+  revalidation through the pinned 0.15.28 SafeHTTP adapter. Terms response gets
+  a durable C05 receipt; mismatch/unavailable/redirect leaves cursor unchanged.
+- Checks: focused tests 45 passed; profiles suite 299 passed / 10 skipped for
+  missing isolated PostgreSQL DSNs; Ruff passed; pinned source/reuse hashes pass.
+- Limits: no live license fetch, DB, Docker or VM113 acceptance. No sends.
+
 ## 1.0.119 — 2026-11-26, Europe/Moscow
 
 - E4/A07: added isolated PostgreSQL acceptance for three-source clustering,

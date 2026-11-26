@@ -98,8 +98,13 @@ not prepare content or publish. Synthetic tests cover success, invalid source
 data, due/lock gates and 304. `news_poll_runner.py` adds a persistent cycle
 process that remains idle for paused instances and re-reads activation between
 source calls. Synthetic worker coverage includes 429 Retry-After, private
-redirect rejection and malformed JSON on page two. Rights revalidation against
-changed external license terms, PostgreSQL acceptance and VM113 runtime remain
+redirect rejection and malformed JSON on page two. If a source pins both
+`rights.license_url` and an exact `rights.license_terms_sha256` (also listed in
+immutable `evidence_hashes`), the worker fetches that URL through the pinned
+SSRF-protected transport and stores a C05 receipt before collecting the feed.
+Non-200 responses, URL changes and hash mismatches fail closed and retain the
+raw receipt without advancing the source cursor. This is opt-in for reviewed
+terms snapshots; live license, PostgreSQL acceptance and VM113 runtime remain
 unverified. The runner is packaged
 and emits bounded `poll_lag_seconds` with each source outcome for operator logs;
 on the exact pinned base by `Dockerfile.news-poll-worker` and

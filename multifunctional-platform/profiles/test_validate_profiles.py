@@ -158,6 +158,36 @@ def test_source_rights_require_evidence_for_verified_uses():
     validate_profile(profile)
 
 
+def test_license_terms_url_and_pin_are_paired_and_evidence_backed():
+    profile = _configured_news()
+    rights = profile["sources"][0]["rights"]
+    rights.update(license_url="https://licenses.example.test/terms",
+                  license_terms_sha256="b" * 64)
+    with pytest.raises(ValueError, match="included in immutable rights evidence"):
+        validate_profile(profile)
+    rights["evidence_hashes"].append("b" * 64)
+    validate_profile(profile)
+    rights.pop("license_terms_sha256")
+    with pytest.raises(ValueError, match="configured together"):
+        validate_profile(profile)
+
+
+@pytest.mark.parametrize("url", [
+    "http://licenses.example.test/terms",
+    "https://localhost/terms",
+    "https://127.0.0.1/terms",
+    "https://user@licenses.example.test/terms",
+    "https://licenses.example.test/terms#fragment",
+])
+def test_license_terms_url_must_be_public_https_without_credentials_or_fragment(url):
+    profile = _configured_news()
+    rights = profile["sources"][0]["rights"]
+    rights.update(license_url=url, license_terms_sha256="b" * 64)
+    rights["evidence_hashes"].append("b" * 64)
+    with pytest.raises(ValueError, match="license URL"):
+        validate_profile(profile)
+
+
 def test_dry_run_instance_plan_is_namespace_isolated():
     plan = build_plan(ROOT / "examples")
     assert plan["resources_created"] is False

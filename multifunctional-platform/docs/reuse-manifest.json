@@ -118,15 +118,18 @@
         "multifunctional-platform/profiles/rss_update_metadata.py": "00edb292c665e48aac7c0056e027d358122923e7627e4329082d3c44ea6f304d",
         "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "6b4378a333d1c2b413c2359ba5459dc8fb40465f9fbd5860aa9358a5c2074f21",
         "multifunctional-platform/profiles/test_source_observation.py": "e626c25f8bbc888259977d2227dfa82f5a65159ae45ec98686fe770da6ac918b",
-        "multifunctional-platform/profiles/news_poll_worker.py": "fee05e25a2b7ae45ccd19f658fbdf96f24bb6e399963d413e37b4d0747546d2a",
-        "multifunctional-platform/profiles/test_news_poll_worker.py": "43355090312e179905a1ed3f46d1d6e3c284c01e23c332cb3460f32c8c119e80",
+        "multifunctional-platform/profiles/news_poll_worker.py": "8c24d22b62ad1ddf27536fe33fac7333e14345c9cc3e46ebc2fee55054ece3a5",
+        "multifunctional-platform/profiles/test_news_poll_worker.py": "2a5c558aa969934b40abfd4057c2aeda0ce32d82a2592d2379f334f6ea151109",
         "multifunctional-platform/profiles/news_store.py": "19aa54d10a7614c36aee179f69e479396c5d8e51258d04ce38451b7dbeca1e2f",
         "multifunctional-platform/profiles/test_news_store.py": "6a838a406cb7c77c4be0c289842648417defe2350f224da761b96454dfef8463",
         "multifunctional-platform/profiles/news_poll_runner.py": "13c96296c0ffae860873572371dbecfc7e5fcc59786c8db0881bfd52b8545900",
         "multifunctional-platform/profiles/test_news_poll_runner.py": "e52dfdb75749fbffa762a2d61593495adbbee0d8712268d38823c43984d97621",
         "multifunctional-platform/profiles/Dockerfile.news-poll-worker": "f430d9be22cf84f8d0794a434d7a511ba98636913cf60d8a2189f7b495611e93",
         "multifunctional-platform/profiles/compose.news-poll-worker.yaml": "18da0ffcbfea9492599ecec31b958b5ca0fd66575a88d39ca8344707f5f1ec1f",
-        "multifunctional-platform/profiles/test_news_poll_container.py": "d492b8d7372d5d33641e388768e96a98a82345986a964c110de3b60d35742e67"
+        "multifunctional-platform/profiles/test_news_poll_container.py": "d492b8d7372d5d33641e388768e96a98a82345986a964c110de3b60d35742e67",
+        "multifunctional-platform/profiles/validate_profiles.py": "60b925306711431cac31b38f154651b16f7c58a0fea32ab51faa6da2f05be7d5",
+        "multifunctional-platform/profiles/test_validate_profiles.py": "cf47b7bcee31f0fac3eb38affd60799039117a900881f8fa79395057f5806103",
+        "multifunctional-platform/profiles/profile.schema.json": "4bcb304de0c3656f4496c34f10043482f346555f50e62191fdf43bb8f6c8a6bc"
       },
       "tests": [
         "tests/test_candidate_source_adapters.py",
@@ -139,7 +142,7 @@
         "multifunctional-platform/profiles/test_news_poll_container.py"
       ],
       "license": "project license not verified",
-      "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance exercises pinned RSS/HTML/paginated JSON parsers; SourceObservation/v1 and schema-v4 PostgreSQL store support append-only raw receipts, candidate/event persistence, cursor CAS and poll-state/event CAS; one-shot worker plus persistent paused-safe runner package added; all bounded collector response pages are retained and atomically referenced in the store, success commits candidates/cursor/poll state together, parse failures retain captured pages without cursor revision change, 304 updates poll state only and HTTP 429 uses Retry-After with bounded backoff, private redirects are rejected, and malformed later pages retain prior receipts without cursor advance; worker checks activation/profile hashes and source advisory lock and exposes poll_lag_seconds; 288 profile tests pass locally with 9 isolated-DB tests skipped; Docker YAML/static checks pass, but image build/runtime, PostgreSQL acceptance, VM113 deployment, network isolation, changed-license revalidation and live fetch remain pending"
+      "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance exercises pinned RSS/HTML/paginated JSON parsers; SourceObservation/v1 and schema-v4 PostgreSQL store support append-only raw receipts, candidate/event persistence, cursor CAS and poll-state/event CAS; one-shot worker plus persistent paused-safe runner package added; all bounded collector response pages are retained and atomically referenced in the store, success commits candidates/cursor/poll state together, parse failures retain captured pages without cursor revision change, 304 updates poll state only and HTTP 429 uses Retry-After with bounded backoff, private redirects are rejected, and malformed later pages retain prior receipts without cursor advance; worker checks activation/profile hashes and source advisory lock and exposes poll_lag_seconds; synthetic source-license revalidation now fails closed on unavailable/changed terms and preserves C05 evidence without cursor advance; 45 focused worker/profile tests pass locally; full suite/runtime status recorded in CHANGELOG; Docker YAML/static checks pass, but image build/runtime, PostgreSQL acceptance, VM113 deployment, network isolation, live license acceptance remains pending"
     },
     {
       "role": "models",
@@ -693,7 +696,7 @@
         "multifunctional-platform/profiles/test_news_events.py": "16a77c5cb2cab58022e60877e8241900188b81131236ab0db53df70b50a46922",
         "multifunctional-platform/profiles/test_news_pipeline.py": "4a68a09945bd6358efb190aafb5b9fb62e271bdf034e6e605c0bcb07cd09a0d5",
         "multifunctional-platform/profiles/test_news_store.py": "6a838a406cb7c77c4be0c289842648417defe2350f224da761b96454dfef8463",
-        "multifunctional-platform/profiles/README.md": "a79d78f5bf3664354a75b6f379ebb806e9f518ce643b840692afc38969dea40b",
+        "multifunctional-platform/profiles/README.md": "544c81b9db544d440c76a53ae8767a61a3d8e6afbfb2ff16f83b397062fb2ba3",
         "multifunctional-platform/TECHNICAL_SPEC.md": "d929e01d5bc42b0d637a54d24dbf2cf02e64d78b85c168cabc7832523581ac79",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "75d281e8ee451f5b71110993ccc56fa6c5abd4fe20dae9d411211cfe1c825828"
       },
@@ -703,7 +706,7 @@
         "multifunctional-platform/profiles/test_news_store.py"
       ],
       "license": "project-authored event/store logic; exact 0.15.28 collector adapter remains separately pinned",
-      "result": "Pure tests cover exact identity, duplicates, same/independent publisher groups, 3-source cluster, linked updates, numeric conflicts, multi-cluster ambiguity and freshness. PostgreSQL A07 rollback acceptance was added for 3-source persistence, update lineage and stale rejection, but is skipped until isolated EDITORIAL_NEWS_TEST_DSN is supplied; no publisher or delivery is involved."
+      "result": "Pure tests cover exact identity, duplicates, same/independent publisher groups, 3-source cluster, linked updates, numeric conflicts, multi-cluster ambiguity and freshness. PostgreSQL A07 rollback acceptance was added for 3-source persistence, update lineage and stale rejection, but is skipped until isolated EDITORIAL_NEWS_TEST_DSN is supplied; no publisher or delivery is involved. Source license terms are revalidated by the NEWS poll worker only when an exact reviewed URL/hash is pinned; runtime and live terms checks remain pending."
     }
   ],
   "contract_files": {
