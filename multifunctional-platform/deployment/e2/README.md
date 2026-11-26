@@ -382,3 +382,23 @@ source commit расходятся. Поэтому это проверяемый
 Архив не скачивался и не запускался, VM113 не менялась, model inference не
 выполнялся. E2 остаётся открытым до появления provenance, которая связывает
 точный подписанный tag с артефактом.
+
+
+### Проверка 26 ноября 2026
+
+Локальная регрессия E2 запущена с `PYTHONPATH`, закреплённым на точном
+source/tests snapshot 0.15.28, и `-p conftest`: 43 passed, 3 PostgreSQL tests
+skipped без `TEST_DATABASE_URL`; synthetic только. Docker Engine в текущей Windows
+среде недоступен (Docker Desktop Linux engine pipe отсутствует), поэтому никакой
+контейнер или inference в этой итерации не запускался. VM113 не менялась, VM112
+не включалась.
+
+Повторно сверены upstream CPU архивы llama.cpp. Attestation b12711
+(https://github.com/ggml-org/llama.cpp/attestations/71965502) подтверждает digest,
+но source commit `abca692...` отличается от signed release tag commit `f20c590...`.
+Актуальная на 26 ноября b12758 также имеет расхождение: tag commit `5a09582...`,
+attestation source `07ba74...`; CPU asset digest находится в официальной
+attestation (https://github.com/ggml-org/llama.cpp/attestations/72531814). По
+зафиксированному E2 критерию source/tag equality это не утверждённый runtime. Ни
+архив, ни модельные веса не распаковывались и не исполнялись; Qwen, Ministral и
+Hy-MT inference остаётся открытым.

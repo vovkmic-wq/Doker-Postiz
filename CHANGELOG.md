@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.61 — 2026-11-26: повторная E2-проверка runtime и recovery
+
+- E2 локально: regression suite supervisor/proxy/model locks — 43 passed, 3 PostgreSQL сценария skipped без `TEST_DATABASE_URL`, exact 0.15.28 source/tests snapshot. README дополняет проверку CPU attestation: официальные b12711 и b12758 assets имеют digest, но source commit не совпадает с подписанным release-tag commit; кандидат не исполнялся и не допускается как утверждённый runtime.
+- Проверки: профильные 366 passed/11 DB skipped; E2 43 passed/3 DB skipped; рецептурный и platform contract check, Ruff, py_compile, reuse-manifest hashes и `git diff --check` прошли в предыдущей итерации.
+- Ограничения: Docker Engine отсутствует, VM113 runtime/DB/crash acceptance не повторены; модели не запускались, реальных отправок и изменений работающих серверов нет.
+
 ## 1.3.60 — 2026-11-26: повторная проверка binding перед native click
 
 - S23 получает read-only право вызвать `state.inspect_binding`; S04 остаётся единственным binder. `S03PreclickGuard` проверяет active binding/fence, consumed effect и expiry непосредственно перед native click; отсутствие/ошибка доказательства закрывает эффект. Контракт recipes-v1 обновлён до 1.3.1, старый 1.3.0 сохранён в истории.
