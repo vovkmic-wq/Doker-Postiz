@@ -37,27 +37,34 @@ def _bounded_json(value: Any, *, limit: int, code: str) -> Any:
     return value
 
 
+def _finite_number(value: Any) -> bool:
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+
 def _validate_poll_state(value: Any) -> None:
     required = {"consecutive_failures", "last_attempt_at", "last_success_at",
                 "next_poll_at", "last_error_code", "last_outcome"}
     if not isinstance(value, dict):
         raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
     outcome = value.get("last_outcome")
+    if not isinstance(outcome, str) or outcome not in {"success", "not_modified", "failure"}:
+        raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
     allowed = required | ({"backoff_seconds"} if outcome == "failure" else set())
-    if outcome not in {"success", "not_modified", "failure"} or set(value) != allowed:
+    if set(value) != allowed:
         raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
     failures = value.get("consecutive_failures")
     if type(failures) is not int or not 0 <= failures <= 32:
         raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
     for key in ("last_attempt_at", "next_poll_at"):
-        item = value.get(key)
-        if (not isinstance(item, (int, float)) or isinstance(item, bool)
-                or not math.isfinite(item)):
+        if not _finite_number(value.get(key)):
             raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
     last_success = value.get("last_success_at")
-    if (last_success is not None and
-            (not isinstance(last_success, (int, float)) or isinstance(last_success, bool)
-             or not math.isfinite(last_success))):
+    if last_success is not None and not _finite_number(last_success):
         raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
     error_code = value.get("last_error_code")
     if outcome == "failure":

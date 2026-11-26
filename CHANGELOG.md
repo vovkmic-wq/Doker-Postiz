@@ -1,5 +1,13 @@
 # История версий
 
+## Многофункциональная платформа 1.3.5 — 2026-11-26, Europe/Moscow
+
+- E4: ужесточена классификация повреждённого poll state для необычных JSON
+  outcome и переполненных integer timestamps.
+- Checks: profiles suite — 241 passed, 8 skipped без isolated PostgreSQL DSN;
+  Ruff и `git diff --check` прошли.
+- Limits: PostgreSQL acceptance и collector runtime остаются открытыми.
+
 ## Многофункциональная платформа 1.3.4 — 2026-11-26, Europe/Moscow
 
 - E2: добавлена свежая проверка b12751 Ubuntu x64 CPU provenance; SHA subject

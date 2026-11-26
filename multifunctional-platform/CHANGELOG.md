@@ -1,5 +1,13 @@
 # История подпроекта
 
+## 1.0.106 — 2026-11-26, Europe/Moscow
+
+- E4: snapshot reader now handles non-string/unhashable outcomes and oversized
+  integer timestamps as stable invalid-state errors, never as generic DB errors.
+- Checks: profiles suite — 241 passed, 8 skipped without isolated PostgreSQL
+  DSNs; Ruff and `git diff --check` passed.
+- Limits: no PostgreSQL integration or worker/runtime activation.
+
 ## 1.0.105 — 2026-11-26, Europe/Moscow
 
 - E2: повторно проверен официальный llama.cpp b12751 CPU x64 candidate и

@@ -92,6 +92,7 @@ def test_invalid_persisted_poll_state_fails_closed():
 @pytest.mark.parametrize("changes", [
     {"consecutive_failures": True},
     {"last_attempt_at": float("nan")},
+    {"last_attempt_at": 10**1000},
     {"next_poll_at": "later"},
     {"last_error_code": "unsafe code"},
     {"backoff_seconds": 0},
@@ -102,6 +103,15 @@ def test_invalid_poll_state_values_fail_closed(changes):
              "last_error_code": "SOURCE_HTTP_503", "last_outcome": "failure",
              "backoff_seconds": 30}
     state.update(changes)
+    connection = Connection((None, None, state, 1))
+    with pytest.raises(NewsStoreError, match="SOURCE_POLL_STATE_INVALID"):
+        load_source_poll_snapshot(connection, profile=profile(), source_id="source-a")
+
+
+def test_unhashable_outcome_is_reported_as_invalid_state():
+    state = {"consecutive_failures": 0, "last_attempt_at": 100.0,
+             "last_success_at": 100.0, "next_poll_at": 200.0,
+             "last_error_code": None, "last_outcome": ["success"]}
     connection = Connection((None, None, state, 1))
     with pytest.raises(NewsStoreError, match="SOURCE_POLL_STATE_INVALID"):
         load_source_poll_snapshot(connection, profile=profile(), source_id="source-a")
