@@ -744,6 +744,37 @@
       ],
       "license": "project-authored composition over the pinned recipes-v1 contract; external recipe rights are unaffected",
       "result": "Synthetic C07/C05 integration validated; exact contract 1.2.0 pinned. Full profiles suite and deployment/VM acceptance remain separate."
+    },
+    {
+      "role": "recipe-normalizer-e5-vm113-image",
+      "action": "wrap",
+      "target": "S08-Docker-normalizer-0.15.28",
+      "reason": "Reuse the existing 0.15.28 E1 image and verified C07/C05 code; add a pinned S08 runtime image and an offline container smoke because no S08 Docker image had been built on VM113.",
+      "source": {
+        "multifunctional-platform/profiles/Dockerfile.normalizer": "de9587578df02ee09395d59c6729af6a06fd034855df4d7c74c1f4a78f6dc851",
+        "multifunctional-platform/profiles/recipe_normalizer.py": "fae28c393ee70236e7247d04d18e7d9d73c00e3828dd6dc8beb529f70cca2b8c",
+        "multifunctional-platform/profiles/recipe_portion_scale.py": "047163dbae0f2fee401311a4495f5d8df4b80ea3d850b39c2df046171f760173",
+        "multifunctional-platform/profiles/recipe_task_contract.py": "6aa3e2aacc39f8bc6d2bbd273946c76a2d335e6c443fa51598d3b8e6131f2f06",
+        "multifunctional-platform/profiles/recept_http.py": "e4315829bdc1f0510dd57c3b5449cc6383c179cd4b358f7d7a67a1c2bda5a207",
+        "multifunctional-platform/profiles/recept_asset_store.py": "4021aa3c5cabd8cbb1b88522f9a037dd3bda233db0c60729bac8dcedaf9d2620",
+        "multifunctional-platform/profiles/recipe_rules_asset.py": "090c45e9f82e7bdea47be864d0b519673065c803764590bca1af0fbaacdf8e37",
+        "multifunctional-platform/profiles/artifact_store.py": "4f1fba46a50093192928c01bccc15b4e6aba6e5ef19ba118dc0c7d839a86729c",
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json": "8f8e651a0118cd3cd780606dfee94b078e45a235f6d291ee1cae50c48c5f612e",
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/openapi.json": "df85859ca0bec293c78f273051a55ac7a97e1049de3ee5813aae0c22366d5492",
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json": "0b7f1a5cddc23d6c06417adebf991cbfc4115e537da2db33369215922bfbe30a",
+        "multifunctional-platform/deployment/e5/normalizer_container_smoke.py": "836edba964299f6e42587123a0adfb7682b1433a7f7f0f10ec5f55d327c4b972",
+        "multifunctional-platform/deployment/e5/build_vm113_normalizer.sh": "edbc6c4dfbeab92ffb5126ae0809621639a06979ac1904f5b2f2753336e575ef",
+        "multifunctional-platform/deployment/e5/run_vm113_normalizer_smoke.sh": "1bf3aeb98da9b014d21104458edde9aa1514e2b62fe75bd1d4cc41a88a32b905",
+        "multifunctional-platform/deployment/e5/README.md": "c75055c6bd3aa917cb9164772adb7c021404747c37da0507367680c0fac28851"
+      },
+      "tests": [
+        "multifunctional-platform/deployment/e5/normalizer_container_smoke.py",
+        "multifunctional-platform/profiles/test_recipe_portion_scale.py",
+        "multifunctional-platform/profiles/test_recipe_rules_asset.py",
+        "multifunctional-platform/profiles/test_recipe_normalizer_worker.py"
+      ],
+      "license": "project-authored adapters and tests over the pinned project image and recipes-v1 contracts",
+      "result": "VM113 build used base image ID sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971 and produced sha256:e771a320e23aa72fb15340280556d78a89e3dd9e29efdb95b7278a86def81a5f; bounded no-network C07/C05 smoke passed with synthetic recipe. Full C03/C04/S06/PostgreSQL and Compose acceptance remain open."
     }
   ],
   "contract_files": {

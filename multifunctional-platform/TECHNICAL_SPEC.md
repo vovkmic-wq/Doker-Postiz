@@ -257,8 +257,10 @@ fenced C03 Recipe/workflow/outbox commit, сохраняет C05 evidence, св�
 не доказывают живую транзакцию/конкуренцию. `ReceptAssetStore` подключает тот же
 C05 adapter к контрактным S06 HTTP operations; synthetic acceptance проверила
 upload, finalize, receipt и pin. Сам S06 сервер/Compose/runtime ещё не запущены.
-Density registry, перевод/QA, полная readiness, Docker image и corpus acceptance
-остаются открытыми.
+S08 Docker image build и offline C07/C05 smoke подтверждены на VM113 с exact
+0.15.28 base ([evidence](deployment/e5/README.md)). Density registry,
+translation/QA, полная readiness, service-to-service PostgreSQL acceptance и
+recipe corpus acceptance остаются открытыми.
 `recipe_portion_scale.py` adds a pure `RecipePortionScale/v1` operation over the
 same pinned C02 Recipe schema. It scales servings and structured ingredient
 quantities with Decimal ratio evidence, preserves units/steps, and returns an

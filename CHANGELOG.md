@@ -1,5 +1,17 @@
 # История версий
 
+## Многофункциональная платформа 1.3.25 — 2026-11-26, Europe/Moscow
+
+- E5/S08: на VM113 собран изолированный normalizer image поверх сверенного
+  image ID базы 0.15.28; ID результата `sha256:e771a320e23aa72fb15340280556d78a89e3dd9e29efdb95b7278a86def81a5f`.
+  Добавлены воспроизводимые build/smoke scripts и отчет о ресурсах/границах.
+- Checks: VM113 exact package gate и offline C07/C05 smoke прошли; 1 новая
+  ревизия, 4 порции, точная serving ratio map. Повторный build сохранил image ID;
+  `sh -n`, Ruff и `git diff --check` прошли.
+- Limits: полный C04/C03/S06/PostgreSQL runtime, перевод и полный Compose ещё
+  открыты. VM112 проверена `stopped`; host-службы VM113 активны и не менялись;
+  внешних отправок не было.
+
 ## Многофункциональная платформа 1.3.24 — 2026-11-26, Europe/Moscow
 
 - E5/A09: добавлен сквозной synthetic S08/C03/C04 сценарий с `target_servings`.

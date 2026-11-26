@@ -297,8 +297,11 @@ socket. Before `jobs.claim`, it fsyncs the stable request ID into a dedicated
 volume; after an unknown claim ACK, restart replays that same request ID, as
 required by C04. An empty/finally handled claim clears the journal. Active jobs
 remain fenced by C03/C04; `finishing` is observed without another completion.
-Compose syntax validates locally, but Docker build/start on VM113 has not been
-confirmed because the local Docker daemon is unavailable and VM113 timed out.
+The S08 image was built on VM113 from the exact 0.15.28 E1 base with
+`--network=none`; a bounded, offline C07/C05 smoke verified the package version,
+portion result, exact ratio map and one next revision. See
+[`deployment/e5/README.md`](../deployment/e5/README.md). Full S03/S04/S06 HTTP,
+PostgreSQL claims/CAS, translation and complete Compose acceptance remain open.
 
 ## Finance profile (E6 groundwork)
 

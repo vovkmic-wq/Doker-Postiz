@@ -375,3 +375,14 @@ E5/A09 дополнительно подключает закреплённый 
 C07 `normalize` задаче через необязательный `target_servings`. Точная схема,
 компоновка conversion map и проверки отдельно записаны в актуальной source-hash
 таблице `reuse-manifest.json`; прежние политики и результаты не переоцениваются.
+
+### E5/S08. VM113 image build and offline smoke
+
+26 ноября 2026, Europe/Moscow. Из проверенной версии ветки собран отдельный
+`max-postiz-recipe-normalizer-e5:0.15.28-6c101d6` поверх точного E1 image
+0.15.28. Результат и база закреплены Docker image IDs; build повторён без сети,
+ID остался прежним. Изолированный контейнер проверил версию пакета и синтетический
+C07 через C05: точные порции, ratio map и одну следующую Recipe revision.
+Команды, ресурсный снимок и границы доказательства: [deployment/e5/README.md](../deployment/e5/README.md).
+Полный S03/S04/S06, PostgreSQL claims/CAS, translation/QA, readiness и Compose
+ещё не подтверждены. VM112 остановлена; host-сервисы VM113 не менялись.

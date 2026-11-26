@@ -1,5 +1,16 @@
 # История подпроекта
 
+## 1.0.126 — 2026-11-26, Europe/Moscow
+
+- E5/S08: built the normalizer image on VM113 on the pinned 0.15.28 base.
+  Added repeatable build and offline smoke scripts plus resource/provenance notes.
+  Image ID: `sha256:e771a320e23aa72fb15340280556d78a89e3dd9e29efdb95b7278a86def81a5f`.
+- Checks: package gate and C07/C05 synthetic smoke passed in the bounded
+  no-network container; repeat build retained the image ID; shell syntax, Ruff
+  and diff check passed.
+- Limits: full C03/C04/S06/PostgreSQL and Compose acceptance remain open. VM112
+  was verified stopped; VM113 host services were left active; no external sends.
+
 ## 1.0.125 — 2026-11-26, Europe/Moscow
 
 - E5/A09: added a synthetic S08/C03/C04 path for `target_servings`. It proves
