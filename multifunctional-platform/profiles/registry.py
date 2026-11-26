@@ -257,6 +257,7 @@ def validate_disposable_test_database(dsn: str, *, disposable_marker: str) -> di
 
 
 def canonical_config(config: dict[str, Any]) -> tuple[bytes, str]:
+    """Validate a profile and return its canonical UTF-8 bytes and content revision."""
     validate_profile(config)
     raw = json.dumps(config, ensure_ascii=False, sort_keys=True,
                      separators=(",", ":"), allow_nan=False).encode("utf-8")
@@ -527,6 +528,7 @@ def apply_profile_command(connection, *, command_id: str, actor: str,
 
 
 def get_current_profile(connection, instance_id: str) -> dict[str, Any] | None:
+    """Read the current immutable profile revision, or return ``None`` if absent."""
     with connection.cursor() as cursor:
         cursor.execute(
             "SELECT r.config, i.current_revision FROM editorial_control.instances i "

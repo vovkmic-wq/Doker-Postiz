@@ -246,13 +246,13 @@ application DSN must target its own `postgres` service/database. The control
 database has a bootstrap administrator DSN mounted only into one-shot schema
 and central role-init containers. Per-instance application stacks never receive
 the shared administrator DSN. The control-plane host registers each API login
-with its separate API DSN, for example through the opt-in `provision` service
-profile, setting `EDITORIAL_PROFILE_CONTROL_INSTANCE_ID` and
-`EDITORIAL_PROFILE_CONTROL_API_DSN_FILE` for the one instance being provisioned,
-before starting that instance. Use the generated `provision-role.yaml` alongside
+with its separate API DSN through the generated `provision-role.yaml`, which
+selects the instance ID and secret file at render time. Use that overlay alongside
 `control-plane.yaml` with `--profile provision run --rm profile-control-role-init`;
 this generated file is stored with the control-plane deployment artifacts, not
-included in the instance stack command. The API receives only a dedicated
+included in the instance stack command. Do not set selector environment variables
+on the base control-plane Compose: the generated overlay already pins both selectors.
+The API receives only a dedicated
 `api_<instance_id>` login and its separate DSN. PostgreSQL RLS binds each login to one instance by
 `session_user`, so changing request parameters cannot widen its data scope. The
 API role password must differ from the administrator password. The control schema

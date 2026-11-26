@@ -1,5 +1,45 @@
 # История подпроекта
 
+## 1.0.202 — 2026-11-26, Europe/Moscow
+
+- Синхронизированы обе provenance-записи `test_validate_profiles.py` с текущим
+  SHA-256; устаревшее расхождение manifest вызывало ложный отказ exact-source
+  regression test. Уточнён тест secret mount через объявленный Compose secret.
+- Проверки: Ruff `profiles` clean; вся `profiles` suite на pinned source/wheel
+  0.15.28 — 414 passed, 14 PostgreSQL integration skipped, 1 deprecation warning;
+  `git diff --check`.
+- Ограничения: 14 DB checks и Docker/Compose/VM113 acceptance открыты. QGA
+  подтвердил отсутствие переданного archive target; runtime test на VM113 не
+  запускался, VM112 и рабочие серверы не менялись.
+
+## 1.0.201 — 2026-11-26, Europe/Moscow
+
+- Исправлены lint findings в E3 registry tests: psycopg импортируется в нужном
+  тесте, имена SQL-таблиц оформляются через `psycopg.sql.Identifier`, synthetic
+  пароль и путь secret-файла явно помечены как тестовые значения.
+- Проверки: Ruff для `multifunctional-platform/profiles` — без замечаний;
+  точная venv/wheel/source 0.15.28 subset suite — 67 passed, 5 PostgreSQL cases
+  skipped; `git diff --check`.
+- Ограничения: PostgreSQL role/RLS/migration, Compose и VM113 acceptance
+  остаются неподтверждёнными; свежая Proxmox инвентаризация через CUA
+  завершилась timeout, конфигурации VM и рабочие серверы не менялись.
+
+## 1.0.200 — 2026-11-26, Europe/Moscow
+
+- Исправлена инструкция provisioning E3: выбор экземпляра и secret file задаёт
+  сгенерированный overlay, а не неиспользуемые переменные окружения Compose.
+- Проверки: сверка документации с генератором `instance_plan.py`; `git diff --check`.
+- Ограничения: документационная правка; Docker/Compose и PostgreSQL acceptance
+  остаются открытыми.
+
+## 1.0.199 — 2026-11-26, Europe/Moscow
+
+- Дополнены docstrings для нормализации профиля в стабильные bytes/revision,
+  чтения текущей неизменяемой версии и построения сухого изолированного плана.
+- Проверки: просмотр последних E3 diff и точных реализаций; `git diff --check`.
+- Ограничения: только документация, поведение и версия пакета 0.15.28 не менялись;
+  тесты и runtime не запускались.
+
 ## 1.0.198 — 2026-11-26, Europe/Moscow
 
 - E3: control registry schema v3 enforces per-instance PostgreSQL RLS by login;

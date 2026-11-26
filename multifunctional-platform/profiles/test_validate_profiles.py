@@ -400,7 +400,8 @@ def test_control_plane_compose_has_one_internal_shared_database():
     initializer = compose["services"]["profile-control-init"]
     assert db["environment"]["POSTGRES_DB"] == "editorial_control"
     assert db["environment"]["POSTGRES_USER"] == "profile_control"
-    assert db["environment"]["POSTGRES_PASSWORD_FILE"] == "/run/secrets/control_postgres_password"
+    secret_mount = "/run/secrets/" + db["secrets"][0]
+    assert db["environment"]["POSTGRES_PASSWORD_FILE"] == secret_mount
     assert "ports" not in db
     assert initializer["depends_on"]["profile-control-postgres"]["condition"] == "service_healthy"
     assert compose["networks"]["control"]["internal"] is True

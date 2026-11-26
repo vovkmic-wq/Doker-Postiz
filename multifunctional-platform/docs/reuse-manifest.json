@@ -24,7 +24,7 @@
         "multifunctional-platform/profiles/instance_plan.py": "252e7a06ad04794e0ec99913390abb26179264f8a310d285aaa387b3b8d4a5ec",
         "multifunctional-platform/profiles/compose.control-plane.yaml": "73793824dfbf7303d87031e037d545d5f2207620518a39ba7455d0c311654c56",
         "multifunctional-platform/profiles/platform_entry.py": "2c1180a00cc86187ea99a34b82c896bb5b33e1968d168401c04a92c25bd3a751",
-        "multifunctional-platform/profiles/test_validate_profiles.py": "2eafa78887ae33e0b4999395d2f188731b79210c395059cf580baa64427f1012",
+        "multifunctional-platform/profiles/test_validate_profiles.py": "78f8096d77a7ca08f7119773197b82bd05d58247f2470163467e92c99c5c42f8",
         "multifunctional-platform/profiles/test_platform_entry.py": "edd011eaca4c51ec77675cdc507bdfb70e953a6b9568a50ccdf9e75a6fd1f166",
         "multifunctional-platform/profiles/check_registry_postgres.py": "d59d81543ca024f964a02a83305a0540866b19bc659d9372a3460d0e6716baf8",
         "multifunctional-platform/profiles/check_profiles_api_postgres.py": "a5332b70294ae571d7eeb193ad00ade282b80401b5e5e3bb655771d9c48ec4ea"
@@ -140,7 +140,7 @@
         "multifunctional-platform/profiles/compose.news-poll-worker.yaml": "18da0ffcbfea9492599ecec31b958b5ca0fd66575a88d39ca8344707f5f1ec1f",
         "multifunctional-platform/profiles/test_news_poll_container.py": "d492b8d7372d5d33641e388768e96a98a82345986a964c110de3b60d35742e67",
         "multifunctional-platform/profiles/validate_profiles.py": "60b925306711431cac31b38f154651b16f7c58a0fea32ab51faa6da2f05be7d5",
-        "multifunctional-platform/profiles/test_validate_profiles.py": "6b1dbd719a94bc4cb1ce1f5be0669724b3f423c0dd18b73e0f56a8fe308b6cf9",
+        "multifunctional-platform/profiles/test_validate_profiles.py": "78f8096d77a7ca08f7119773197b82bd05d58247f2470163467e92c99c5c42f8",
         "multifunctional-platform/profiles/profile.schema.json": "4bcb304de0c3656f4496c34f10043482f346555f50e62191fdf43bb8f6c8a6bc"
       },
       "tests": [

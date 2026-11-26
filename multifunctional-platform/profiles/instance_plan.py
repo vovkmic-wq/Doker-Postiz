@@ -35,6 +35,11 @@ def validate_postgres_image(postgres_image: str) -> None:
 
 
 def build_plan(directory: Path) -> dict:
+    """Build a hashed, paused namespace plan without creating deployment resources.
+
+    Raises ``ValueError`` when profile validation or cross-instance namespace
+    checks fail; the plan records intended names only and reads no secret values.
+    """
     entries = validate_directory(directory)
     rows = []
     all_names = set()

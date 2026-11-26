@@ -159,7 +159,9 @@ def test_api_database_roles_are_deterministic_and_instance_scoped():
         with pytest.raises(RegistryError, match="INSTANCE_ID_INVALID"):
             api_role_name(invalid)
     with pytest.raises(RegistryError, match="API_ROLE_PASSWORD_INVALID"):
-        provision_instance_api_role(None, instance_id="news-template", password="short")
+        provision_instance_api_role(
+            None, instance_id="news-template", password="short",  # noqa: S106 - synthetic invalid test input
+        )
     assert "session_user" in INSTANCE_RLS_DDL
     assert "FORCE ROW LEVEL SECURITY" in INSTANCE_RLS_DDL
     assert "BYPASSRLS" not in INSTANCE_RLS_DDL
@@ -236,6 +238,9 @@ def test_pg_cas_idempotency_and_history(pg_connection):
 
 
 def test_pg_api_role_cannot_read_or_write_another_instance(pg_connection):
+    import psycopg
+    from psycopg import sql
+
     suffix = uuid.uuid4().hex[:12]
     first = example("news.json")
     first["instance_id"] = "news-test-" + suffix
@@ -271,8 +276,9 @@ def test_pg_api_role_cannot_read_or_write_another_instance(pg_connection):
                 with scoped.cursor() as cursor:
                     with pytest.raises(psycopg.errors.InsufficientPrivilege):
                         cursor.execute(
-                            f"UPDATE editorial_control.{history_table} SET actor='tampered' "
-                            "WHERE instance_id=%s", (first["instance_id"],),
+                            sql.SQL("UPDATE editorial_control.{} SET actor='tampered' "
+                                    "WHERE instance_id=%s").format(sql.Identifier(history_table)),
+                            (first["instance_id"],),
                         )
             with scoped.cursor() as cursor:
                 with pytest.raises(psycopg.errors.InsufficientPrivilege):
@@ -331,7 +337,6 @@ def test_pg_v2_to_v3_migration_preserves_rows_and_enables_forced_rls(pg_connecti
 
 
 def test_pg_role_with_preexisting_object_ownership_is_rejected(pg_connection):
-    import psycopg
     from psycopg import sql
 
     instance_id = "owner-test-" + uuid.uuid4().hex[:12]
