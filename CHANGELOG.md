@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.75 — 2026-11-26: полный локальный профильный regression на source 0.15.28
+
+- Создан ignored isolated venv из `data/platform-e0/build-source-20261125` и подтверждены package/module metadata `0.15.28`; source code older package versions не использовался.
+- Проверки: profiles `377 passed, 11 skipped`; E2 `57 passed, 3 skipped`; полный Ruff profiles/E1/E2 — clean. Python 3.12.0, pytest 9.2.0, Ruff 0.17.6.
+- Ограничения: 14 пропусков — только из-за отдельных PostgreSQL DSN; Windows Docker Engine и VM113 runtime не доступны в этом прогоне. Это не Docker/DB acceptance; рабочие серверы и VM112 не менялись.
+
 ## 1.3.74 — 2026-11-26: Ruff cleanup in media QA runner
 
 - Удалён неиспользуемый `hashlib` import из E7 runner; поведение не менялось.

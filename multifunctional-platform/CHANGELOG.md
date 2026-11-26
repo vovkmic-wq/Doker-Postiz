@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.168 — 2026-11-26, Europe/Moscow
+
+- Полная профильная регрессия и E2 suite повторены на отдельном venv с editable snapshot 0.15.28; import/module metadata сверены с `0.15.28`.
+- Результаты: profiles `377 passed, 11 skipped`; E2 `57 passed, 3 skipped`; полный Ruff profiles/E1/E2 clean. Python 3.12.0, pytest 9.2.0, Ruff 0.17.6.
+- Ограничения: пропуски требуют отдельных тестовых PostgreSQL DSN; Docker Desktop Engine отсутствует, VM113 runtime не запускался. Рабочие серверы не менялись, VM112 выключена.
+
 ## 1.0.167 — 2026-11-26, Europe/Moscow
 
 - Удалён неиспользуемый import из E7 media QA runner; обновлён source SHA в machine reuse manifest.
