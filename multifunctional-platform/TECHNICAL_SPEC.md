@@ -262,10 +262,14 @@ policy. Покрытие сигналами, независимыми publisher 
 региональное наблюдение не даёт global coverage. `trend_store.py` сохраняет
 подтверждённые observations в versioned append-only PostgreSQL schema, с
 immutable history, per-instance lock и bounded replay read. Scoring повторно
-использует тот же валидатор наблюдения. Schema v2 добавляет immutable score
+использует тот же валидатор наблюдения. Schema v3 добавляет immutable score
 receipts с точными policy hash, observation IDs/fingerprints и результатом;
 replay загружает те же строки, проверяет их fingerprints и пересчитывает score.
-Окно выборки можно задать точно. Offline/fake tests не заменяют PostgreSQL
+Окно выборки можно задать точно. `trend_selection.py` отбирает темы только из
+целых актуальных receipts по профилю score/confidence/region, категориям и
+cooldown. Store сериализует выбор под instance lock и сохраняет неизменяемый
+selection run и topic history; operation ID возвращает прежний receipt при
+повторе/неизвестном ACK. Offline/fake tests не заменяют PostgreSQL
 acceptance, требующий отдельный `EDITORIAL_TREND_TEST_DSN`; live providers,
 исторические observations, selection policy, media generation и QA открыты.
 

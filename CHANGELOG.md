@@ -1,5 +1,15 @@
 # История версий
 
+## Многофункциональная платформа 1.2.5 — 2026-11-26, Europe/Moscow
+
+- E7: profile-driven deterministic topic selection, durable per-instance
+  cooldown history, immutable selection receipts and operation-ID retry
+  reconciliation added over exact score snapshots.
+- Schema v3; profiles suite — 208 passed, 8 skipped; focused trend — 28 passed,
+  1 skipped. Ruff, targeted formatting and contract package checks passed.
+- PostgreSQL runtime test remains skipped; live sources and media jobs/generation
+  remain open. No schema migration or server changes were made.
+
 ## Многофункциональная платформа 1.2.4 — 2026-11-26, Europe/Moscow
 
 - E7: schema v2 сохраняет точный score receipt и позволяет replay по

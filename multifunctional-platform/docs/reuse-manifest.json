@@ -509,7 +509,7 @@
       "source": {
         "multifunctional-platform/profiles/trend_scoring.py": "728a1d0722d74735fd8f00c8815e1262bf785950f76d2bc21c7400335351a68d",
         "multifunctional-platform/profiles/test_trend_scoring.py": "9c36e589304f25bc3214790bc5ddfb3496633ef3c06a10d3d474630bb0050106",
-        "multifunctional-platform/profiles/TREND_MEDIA.md": "55137ece416e9306322d59babb9af6b3dcea36723875a5705775fc8ae401f24e"
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "6d4856eb2ce94380a6cafea1605229e330bc11cba78c49e7f3b993de5566a6d3"
       },
       "tests": [
         "multifunctional-platform/profiles/test_trend_scoring.py"
@@ -523,23 +523,39 @@
       "target": "E7-trend-observation-history",
       "reason": "0.15.28 has no per-instance immutable trend observation history or bounded score replay store",
       "source": {
-        "multifunctional-platform/profiles/trend_store.py": "ea205698d0f38da725588884e6ba2835bbec53733756233a201751addf4a137c",
+        "multifunctional-platform/profiles/trend_store.py": "4e22f56f0e9b6ad028e43562aea9d7a0672d39b2069fb4176ede569278df8943",
         "multifunctional-platform/profiles/trend_scoring.py": "728a1d0722d74735fd8f00c8815e1262bf785950f76d2bc21c7400335351a68d",
-        "multifunctional-platform/profiles/test_trend_store.py": "7b3ff6c9f12eeabb0b652e53f0599ea28f163b1a66f42110f0ffbe17949b7b3d",
-        "multifunctional-platform/profiles/TREND_MEDIA.md": "55137ece416e9306322d59babb9af6b3dcea36723875a5705775fc8ae401f24e",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "2a5ae1e089a5cb591b5df3f92820eac80d909d2a90ec91dd56cfa9508f5ca4fd"
+        "multifunctional-platform/profiles/test_trend_store.py": "db19009bcb73e46e74e828ac0357654a6923ca172f0ab1fa008221ddd626793d",
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "6d4856eb2ce94380a6cafea1605229e330bc11cba78c49e7f3b993de5566a6d3",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "d2c4f83b982ef092eddded4696b9823b9c9fb68e13361a5063746a979e977450",
+        "multifunctional-platform/profiles/trend_selection.py": "23ac221bacde66b4d205581456cd0b9572c9c8134aa8a2f658049043ef09e383"
       },
       "tests": [
         "multifunctional-platform/profiles/test_trend_store.py"
       ],
       "license": "project license not verified",
-      "result": "8 synthetic trend-store tests pass; schema v2 stores validated immutable observations and exact policy/input/result score receipts; replay checks input IDs/fingerprints and receipt hash; isolated PostgreSQL acceptance skipped without EDITORIAL_TREND_TEST_DSN; providers, popularity policy and media pipeline remain open",
+      "result": "8 synthetic persistence/selection-store tests pass; schema v3 stores immutable observations, score and selection receipts; exact score/selection replay, input hashes, per-instance topic cooldown, category limits and operation-ID idempotency verified offline; isolated PostgreSQL acceptance skipped without EDITORIAL_TREND_TEST_DSN; live providers/media remain open",
       "schema": {
         "editorial_trend": {
-          "version": 2,
-          "ddl_sha256": "819aec0156b7682477645174fae704a44beaff3a812dbc0bce8b925f6818d1b0"
+          "version": 3,
+          "ddl_sha256": "eaa9a5c7566eadf118b98d18949f27ab0626b4c23d6e78b3a9719b3ee0d18150"
         }
       }
+    },
+    {
+      "role": "trend-topic-selection",
+      "action": "new",
+      "target": "E7-profile-topic-selection",
+      "reason": "0.15.28 has no deterministic selection stage for freshness, evidence score/confidence, topic diversity and repeat cooldown",
+      "source": {
+        "multifunctional-platform/profiles/trend_selection.py": "23ac221bacde66b4d205581456cd0b9572c9c8134aa8a2f658049043ef09e383",
+        "multifunctional-platform/profiles/test_trend_selection.py": "0a09068a0d1ec88fc7b90b81ac49401397eb02d82de6537604ad0f810692449e"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_trend_selection.py"
+      ],
+      "license": "project license not verified",
+      "result": "7 synthetic tests pass for receipt integrity, score age/confidence, cooldown, category diversity and deterministic order; popularity still depends on permitted verified observations"
     }
   ],
   "contract_files": {

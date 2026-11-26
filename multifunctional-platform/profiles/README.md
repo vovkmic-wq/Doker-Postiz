@@ -231,6 +231,9 @@ licensed providers, collector, and publication route remain unconnected.
 `trend_scoring.py` calculation and append-only `trend_store.py` persistence.
 Synthetic tests cover coverage/confidence, regional/source scope, instance
 separation, idempotency, immutable history, exact-policy score receipts and
-replay integrity. PostgreSQL acceptance requires an isolated trend test DSN and
+replay integrity. `trend_selection.py` filters verified score receipts by
+profile limits, diversity and cooldown; `record_selection()` saves selection
+history with operation-ID idempotency so repeated commands reconcile to the
+same receipt. PostgreSQL acceptance requires an isolated trend test DSN and
 remains unrun; approved providers, live observations, licensed image collection,
 generation and media QA are still open.

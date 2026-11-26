@@ -12,10 +12,13 @@ from trend_store import (
     ddl_sha256,
     initialize,
     load_observations,
+    load_selection_receipt,
     load_score_snapshot,
     record_observation,
     record_score,
+    record_selection,
     replay_score_snapshot,
+    replay_selection,
 )
 
 
@@ -131,6 +134,59 @@ class FakeCursor:
                     if instance == params[0] and stored_id == snapshot_id
                 )
                 self.one = (fingerprint, payload)
+        elif "SELECT request_sha256, selection_id FROM editorial_trend.selection_runs" in statement:
+            item = self.connection.selection_operations.get((params[0], params[1]))
+            self.one = (item["request_sha256"], item["selection_id"]) if item else None
+        elif statement.startswith("INSERT INTO editorial_trend.selection_runs"):
+            (
+                instance,
+                selection_id,
+                operation_id,
+                request_hash,
+                fingerprint,
+                selected_at,
+                payload,
+            ) = params
+            op_key = (instance, operation_id)
+            if op_key not in self.connection.selection_operations:
+                self.connection.selection_runs[(instance, selection_id)] = {
+                    "request_sha256": request_hash,
+                    "fingerprint": fingerprint,
+                    "payload": json.loads(payload),
+                }
+                self.connection.selection_operations[op_key] = {
+                    "request_sha256": request_hash,
+                    "selection_id": selection_id,
+                }
+                self.one = (selection_id,)
+        elif statement.startswith(
+            "SELECT request_sha256, fingerprint_sha256, payload FROM editorial_trend.selection_runs"
+        ):
+            item = self.connection.selection_runs.get((params[0], params[1]))
+            self.one = (
+                (item["request_sha256"], item["fingerprint"], item["payload"]) if item else None
+            )
+        elif statement.startswith(
+            "SELECT topic_id, selected_at FROM editorial_trend.selected_topics"
+        ):
+            instance, cutoff = params
+            self.rows = [
+                (row["topic_id"], row["selected_at"])
+                for row in self.connection.selected_topics
+                if row["instance_id"] == instance and row["selected_at"] >= cutoff
+            ]
+        elif statement.startswith("INSERT INTO editorial_trend.selected_topics"):
+            instance, selection_id, topic_id, snapshot_id, category, selected_at = params
+            self.connection.selected_topics.append(
+                {
+                    "instance_id": instance,
+                    "selection_id": selection_id,
+                    "topic_id": topic_id,
+                    "snapshot_id": snapshot_id,
+                    "category": category,
+                    "selected_at": selected_at,
+                }
+            )
         elif statement.startswith(
             "SELECT fingerprint_sha256, payload FROM editorial_trend.observations"
         ):
@@ -165,6 +221,9 @@ class FakeConnection:
         self.fingerprints = {}
         self.scores = {}
         self.score_fingerprints = {}
+        self.selection_runs = {}
+        self.selection_operations = {}
+        self.selected_topics = []
         self.statements = []
 
     def transaction(self):
@@ -183,6 +242,41 @@ def record(connection, row, *, instance="trend-a"):
         window_seconds=3600,
         ttl_seconds=300,
     )
+
+
+def stored_topic_score(connection, topic_id):
+    row = observation(
+        f"obs-{topic_id}",
+        topic_id=topic_id,
+        topic_label=topic_id.replace("-", " ").title(),
+        source_id=f"source-{topic_id}",
+        publisher_group=f"publisher-{topic_id}",
+        source_url=f"https://{topic_id}.example.test/trends",
+    )
+    record(connection, row)
+    score_policy = {
+        "version": "trend-score-v1",
+        "topic_id": topic_id,
+        "region": "US",
+        "language": "en",
+        "window_seconds": 3600,
+        "ttl_seconds": 300,
+        "min_independent_sources": 1,
+        "min_regions": 1,
+        "weights": {
+            "level": "0.35",
+            "growth": "0.35",
+            "freshness": "0.15",
+            "relevance": "0.15",
+        },
+    }
+    return record_score(
+        connection,
+        instance_id="trend-a",
+        observations=[row],
+        policy=score_policy,
+        now=NOW,
+    )["snapshot_id"]
 
 
 def test_initializer_is_versioned_idempotent_and_rejects_unknown_schema():
@@ -385,6 +479,79 @@ def test_score_receipt_payload_tampering_is_detected_on_read():
         load_score_snapshot(connection, instance_id="trend-a", snapshot_id=receipt["snapshot_id"])
 
 
+def test_selection_retries_are_idempotent_and_topic_cooldown_is_durable():
+    connection = FakeConnection()
+    score_ids = [
+        stored_topic_score(connection, "topic-alpha"),
+        stored_topic_score(connection, "topic-beta"),
+    ]
+    selection_policy = {
+        "version": "trend-selection-v1",
+        "region": "US",
+        "language": "en",
+        "max_topics": 2,
+        "max_score_age_seconds": 3600,
+        "cooldown_seconds": 3600,
+        "min_score": "0.5",
+        "min_confidence": "0.5",
+        "max_per_category": 1,
+        "topic_categories": {"topic-alpha": "science", "topic-beta": "culture"},
+    }
+    first = record_selection(
+        connection,
+        instance_id="trend-a",
+        operation_id="selection-command-1",
+        score_snapshot_ids=score_ids,
+        policy=selection_policy,
+        now=NOW,
+    )
+    retry = record_selection(
+        connection,
+        instance_id="trend-a",
+        operation_id="selection-command-1",
+        score_snapshot_ids=score_ids,
+        policy=selection_policy,
+        now=NOW,
+    )
+    replay = replay_selection(connection, instance_id="trend-a", selection_id=first["selection_id"])
+
+    assert first["persisted"] is True
+    assert retry["persisted"] is False
+    assert retry["selection_id"] == first["selection_id"]
+    assert replay["matches_recorded"] is True
+    assert len(connection.selected_topics) == 2
+    assert (
+        len(
+            load_selection_receipt(
+                connection, instance_id="trend-a", selection_id=first["selection_id"]
+            )["selection"]["selected"]
+        )
+        == 2
+    )
+
+    changed_policy = {**selection_policy, "min_score": "0.6"}
+    with pytest.raises(TrendStoreError, match="TREND_SELECTION_OPERATION_CONFLICT"):
+        record_selection(
+            connection,
+            instance_id="trend-a",
+            operation_id="selection-command-1",
+            score_snapshot_ids=score_ids,
+            policy=changed_policy,
+            now=NOW,
+        )
+    later = record_selection(
+        connection,
+        instance_id="trend-a",
+        operation_id="selection-command-2",
+        score_snapshot_ids=score_ids,
+        policy=selection_policy,
+        now=NOW.replace(minute=5),
+    )
+    assert later["selection"]["selected"] == []
+    assert {item["reason"] for item in later["selection"]["rejected"]} == {"TOPIC_COOLDOWN"}
+    assert len(connection.selected_topics) == 2
+
+
 def test_postgres_store_isolated_transaction_and_immutable_history():
     dsn = os.environ.get("EDITORIAL_TREND_TEST_DSN")
     if not dsn:
@@ -436,6 +603,36 @@ def test_postgres_store_isolated_transaction_and_immutable_history():
                     now=NOW,
                 )
                 assert receipt["persisted"] and receipt["state"] == "scored"
+                selection_policy = {
+                    "version": "trend-selection-v1",
+                    "region": "global",
+                    "language": "en",
+                    "max_topics": 1,
+                    "max_score_age_seconds": 3600,
+                    "cooldown_seconds": 3600,
+                    "min_score": "0.5",
+                    "min_confidence": "0.5",
+                    "max_per_category": 1,
+                    "topic_categories": {"topic-ai": "science"},
+                }
+                selected = record_selection(
+                    connection,
+                    instance_id="trend-a",
+                    operation_id="trend-fixture-selection",
+                    score_snapshot_ids=[receipt["snapshot_id"]],
+                    policy=selection_policy,
+                    now=NOW,
+                )
+                retry = record_selection(
+                    connection,
+                    instance_id="trend-a",
+                    operation_id="trend-fixture-selection",
+                    score_snapshot_ids=[receipt["snapshot_id"]],
+                    policy=selection_policy,
+                    now=NOW,
+                )
+                assert selected["persisted"] and not retry["persisted"]
+                assert retry["selection_id"] == selected["selection_id"]
                 with connection.cursor() as cursor:
                     cursor.execute(
                         "SELECT count(*) FROM editorial_trend.observations WHERE instance_id=%s",
@@ -447,11 +644,35 @@ def test_postgres_store_isolated_transaction_and_immutable_history():
                         ("trend-a",),
                     )
                     assert cursor.fetchone()[0] == 1
+                    cursor.execute(
+                        "SELECT count(*) FROM editorial_trend.selection_runs WHERE instance_id=%s",
+                        ("trend-a",),
+                    )
+                    assert cursor.fetchone()[0] == 1
+                    cursor.execute(
+                        "SELECT count(*) FROM editorial_trend.selected_topics WHERE instance_id=%s",
+                        ("trend-a",),
+                    )
+                    assert cursor.fetchone()[0] == 1
                 with pytest.raises(psycopg.Error, match="TREND_HISTORY_IMMUTABLE"):
                     with connection.transaction():
                         with connection.cursor() as cursor:
                             cursor.execute(
                                 "DELETE FROM editorial_trend.observations WHERE instance_id=%s",
+                                ("trend-a",),
+                            )
+                with pytest.raises(psycopg.Error, match="TREND_HISTORY_IMMUTABLE"):
+                    with connection.transaction():
+                        with connection.cursor() as cursor:
+                            cursor.execute(
+                                "DELETE FROM editorial_trend.selected_topics WHERE instance_id=%s",
+                                ("trend-a",),
+                            )
+                with pytest.raises(psycopg.Error, match="TREND_HISTORY_IMMUTABLE"):
+                    with connection.transaction():
+                        with connection.cursor() as cursor:
+                            cursor.execute(
+                                "DELETE FROM editorial_trend.selection_runs WHERE instance_id=%s",
                                 ("trend-a",),
                             )
                 with pytest.raises(psycopg.Error, match="TREND_HISTORY_IMMUTABLE"):

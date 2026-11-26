@@ -5,13 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from trend_scoring import score_trend, validate_trend_observation
+from trend_selection import select_trends
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 _INSTANCE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 SCHEMA_META_DDL = """
 CREATE SCHEMA IF NOT EXISTS editorial_trend;
@@ -54,6 +55,31 @@ CREATE TABLE IF NOT EXISTS editorial_trend.score_snapshots (
 );
 CREATE INDEX IF NOT EXISTS trend_score_snapshots_recent
     ON editorial_trend.score_snapshots(instance_id, topic_id, score_at DESC);
+CREATE TABLE IF NOT EXISTS editorial_trend.selection_runs (
+    instance_id text NOT NULL,
+    selection_id text NOT NULL,
+    operation_id text NOT NULL,
+    request_sha256 text NOT NULL,
+    fingerprint_sha256 text NOT NULL,
+    selected_at timestamptz NOT NULL,
+    payload jsonb NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (instance_id, selection_id),
+    UNIQUE (instance_id, operation_id)
+);
+CREATE TABLE IF NOT EXISTS editorial_trend.selected_topics (
+    instance_id text NOT NULL,
+    selection_id text NOT NULL,
+    topic_id text NOT NULL,
+    score_snapshot_id text NOT NULL,
+    category text NOT NULL,
+    selected_at timestamptz NOT NULL,
+    PRIMARY KEY (instance_id, selection_id, topic_id),
+    FOREIGN KEY (instance_id, selection_id)
+      REFERENCES editorial_trend.selection_runs(instance_id, selection_id)
+);
+CREATE INDEX IF NOT EXISTS trend_selected_topics_recent
+    ON editorial_trend.selected_topics(instance_id, topic_id, selected_at DESC);
 CREATE OR REPLACE FUNCTION editorial_trend.reject_history_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -72,6 +98,18 @@ BEGIN
                    AND tgrelid = 'editorial_trend.score_snapshots'::regclass) THEN
         CREATE TRIGGER trend_scores_immutable
         BEFORE UPDATE OR DELETE ON editorial_trend.score_snapshots
+        FOR EACH ROW EXECUTE FUNCTION editorial_trend.reject_history_mutation();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trend_selection_runs_immutable'
+                   AND tgrelid = 'editorial_trend.selection_runs'::regclass) THEN
+        CREATE TRIGGER trend_selection_runs_immutable
+        BEFORE UPDATE OR DELETE ON editorial_trend.selection_runs
+        FOR EACH ROW EXECUTE FUNCTION editorial_trend.reject_history_mutation();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trend_selected_topics_immutable'
+                   AND tgrelid = 'editorial_trend.selected_topics'::regclass) THEN
+        CREATE TRIGGER trend_selected_topics_immutable
+        BEFORE UPDATE OR DELETE ON editorial_trend.selected_topics
         FOR EACH ROW EXECUTE FUNCTION editorial_trend.reject_history_mutation();
     END IF;
 END;
@@ -439,7 +477,7 @@ def load_score_snapshot(connection, *, instance_id: str, snapshot_id: str) -> di
         actual = hashlib.sha256(basis.encode("utf-8")).hexdigest()
         if actual != fingerprint or snapshot_id != "score-" + actual[:40]:
             raise TrendStoreError("TREND_SCORE_RECORD_INVALID")
-        return value
+        return {"snapshot_id": snapshot_id, **value}
     except TrendStoreError:
         raise
     except Exception as exc:
@@ -494,3 +532,265 @@ def replay_score_snapshot(connection, *, instance_id: str, snapshot_id: str) -> 
         raise TrendStoreError("TREND_SCORE_REPLAY_FAILED") from exc
     matches = _canonical(result) == _canonical(snapshot.get("score"))
     return {"snapshot_id": snapshot_id, "score": result, "matches_recorded": matches}
+
+
+def _timestamp_text(value: Any) -> str:
+    if isinstance(value, str):
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    elif isinstance(value, datetime):
+        parsed = value
+    else:
+        raise TrendStoreError("TREND_SELECTION_HISTORY_INVALID")
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise TrendStoreError("TREND_SELECTION_HISTORY_INVALID")
+    return parsed.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def record_selection(
+    connection,
+    *,
+    instance_id: str,
+    operation_id: str,
+    score_snapshot_ids: list[str],
+    policy: dict[str, Any],
+    now: datetime,
+) -> dict[str, Any]:
+    """Select from durable score receipts and atomically record topic cooldown history."""
+    if not isinstance(instance_id, str) or not _INSTANCE_ID.fullmatch(instance_id):
+        raise TrendStoreError("TREND_INSTANCE_ID_INVALID")
+    if not isinstance(operation_id, str) or not re.fullmatch(
+        r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", operation_id
+    ):
+        raise TrendStoreError("TREND_SELECTION_OPERATION_ID_INVALID")
+    if (
+        not isinstance(score_snapshot_ids, list)
+        or not score_snapshot_ids
+        or len(score_snapshot_ids) > 10000
+        or any(
+            not isinstance(item, str) or not re.fullmatch(r"score-[a-f0-9]{40}", item)
+            for item in score_snapshot_ids
+        )
+        or len(set(score_snapshot_ids)) != len(score_snapshot_ids)
+    ):
+        raise TrendStoreError("TREND_SCORE_RECEIPTS_INVALID")
+    try:
+        # Validate policy and caller time before reading/locking mutable history.
+        select_trends([], now=now, policy=policy, recent_selections=[])
+        ordered_ids = sorted(score_snapshot_ids)
+        request_payload = {
+            "instance_id": instance_id,
+            "operation_id": operation_id,
+            "score_snapshot_ids": ordered_ids,
+            "policy": policy,
+            "now": now.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"),
+        }
+        request_hash = hashlib.sha256(_canonical(request_payload).encode("utf-8")).hexdigest()
+    except TrendStoreError:
+        raise
+    except ValueError:
+        raise TrendStoreError("TREND_SELECTION_INPUT_INVALID") from None
+    except Exception as exc:
+        raise TrendStoreError("TREND_SELECTION_INPUT_INVALID") from exc
+
+    def prior_attempt(cursor):
+        cursor.execute(
+            "SELECT request_sha256, selection_id FROM editorial_trend.selection_runs "
+            "WHERE instance_id=%s AND operation_id=%s FOR SHARE",
+            (instance_id, operation_id),
+        )
+        existing = cursor.fetchone()
+        if not existing:
+            return None
+        if existing[0] != request_hash:
+            raise TrendStoreError("TREND_SELECTION_OPERATION_CONFLICT")
+        prior = load_selection_receipt(
+            connection, instance_id=instance_id, selection_id=existing[1]
+        )
+        return {
+            "instance_id": instance_id,
+            "selection_id": existing[1],
+            "selection": prior["selection"],
+            "persisted": False,
+        }
+
+    try:
+        with connection.cursor() as cursor:
+            prior = prior_attempt(cursor)
+        if prior:
+            return prior
+        receipts = [
+            load_score_snapshot(connection, instance_id=instance_id, snapshot_id=item)
+            for item in ordered_ids
+        ]
+    except TrendStoreError:
+        raise
+    except Exception as exc:
+        raise TrendStoreError("TREND_SELECTION_INPUT_INVALID") from exc
+
+    try:
+        with connection.transaction():
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                    (f"editorial_trend:{instance_id}",),
+                )
+                prior = prior_attempt(cursor)
+                if prior:
+                    return prior
+                cutoff = now.astimezone(timezone.utc) - timedelta(
+                    seconds=policy["cooldown_seconds"]
+                )
+                cursor.execute(
+                    "SELECT topic_id, selected_at FROM editorial_trend.selected_topics "
+                    "WHERE instance_id=%s AND selected_at >= %s "
+                    "ORDER BY selected_at DESC, topic_id",
+                    (instance_id, cutoff),
+                )
+                recent = [
+                    {"topic_id": row[0], "selected_at": _timestamp_text(row[1])}
+                    for row in cursor.fetchall()
+                ]
+                selection = select_trends(
+                    receipts, now=now, policy=policy, recent_selections=recent
+                )
+                payload = {
+                    "selection": selection,
+                    "policy": policy,
+                    "instance_id": instance_id,
+                    "operation_id": operation_id,
+                    "request_sha256": request_hash,
+                    "score_snapshot_ids": ordered_ids,
+                    "recent_selections": recent,
+                }
+                payload_json = _canonical(payload)
+                fingerprint = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
+                selection_id = "selection-" + fingerprint[:40]
+                cursor.execute(
+                    "INSERT INTO editorial_trend.selection_runs "
+                    "(instance_id, selection_id, operation_id, request_sha256, "
+                    "fingerprint_sha256, selected_at, payload) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb) "
+                    "ON CONFLICT (instance_id, operation_id) DO NOTHING "
+                    "RETURNING selection_id",
+                    (
+                        instance_id,
+                        selection_id,
+                        operation_id,
+                        request_hash,
+                        fingerprint,
+                        now,
+                        payload_json,
+                    ),
+                )
+                inserted = cursor.fetchone()
+                if not inserted:
+                    prior = prior_attempt(cursor)
+                    if not prior:
+                        raise TrendStoreError("TREND_SELECTION_COMMIT_UNKNOWN")
+                    return prior
+                for item in selection["selected"]:
+                    cursor.execute(
+                        "INSERT INTO editorial_trend.selected_topics "
+                        "(instance_id, selection_id, topic_id, score_snapshot_id, category, selected_at) "
+                        "VALUES (%s, %s, %s, %s, %s, %s)",
+                        (
+                            instance_id,
+                            selection_id,
+                            item["topic_id"],
+                            item["snapshot_id"],
+                            item["category"],
+                            now,
+                        ),
+                    )
+                return {
+                    "instance_id": instance_id,
+                    "selection_id": selection_id,
+                    "selection": selection,
+                    "persisted": True,
+                }
+    except TrendStoreError:
+        raise
+    except Exception as exc:
+        raise TrendStoreError("TREND_SELECTION_COMMIT_UNKNOWN") from exc
+
+
+def load_selection_receipt(connection, *, instance_id: str, selection_id: str) -> dict[str, Any]:
+    """Load one immutable selection receipt and verify its stored payload digest."""
+    if not isinstance(instance_id, str) or not _INSTANCE_ID.fullmatch(instance_id):
+        raise TrendStoreError("TREND_INSTANCE_ID_INVALID")
+    if not isinstance(selection_id, str) or not re.fullmatch(
+        r"selection-[a-f0-9]{40}", selection_id
+    ):
+        raise TrendStoreError("TREND_SELECTION_ID_INVALID")
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT request_sha256, fingerprint_sha256, payload "
+                "FROM editorial_trend.selection_runs "
+                "WHERE instance_id=%s AND selection_id=%s",
+                (instance_id, selection_id),
+            )
+            row = cursor.fetchone()
+        if not row:
+            raise TrendStoreError("TREND_SELECTION_NOT_FOUND")
+        request_hash, fingerprint, raw = row
+        payload = json.loads(raw) if isinstance(raw, str) else raw
+        if (
+            not isinstance(payload, dict)
+            or hashlib.sha256(_canonical(payload).encode("utf-8")).hexdigest() != fingerprint
+            or selection_id != "selection-" + fingerprint[:40]
+        ):
+            raise TrendStoreError("TREND_SELECTION_RECEIPT_INVALID")
+        request_payload = {
+            "instance_id": instance_id,
+            "operation_id": payload.get("operation_id"),
+            "score_snapshot_ids": payload.get("score_snapshot_ids"),
+            "policy": payload.get("policy"),
+            "now": payload.get("selection", {}).get("selected_at"),
+        }
+        expected_request = hashlib.sha256(_canonical(request_payload).encode("utf-8")).hexdigest()
+        if (
+            payload.get("instance_id") != instance_id
+            or payload.get("request_sha256") != request_hash
+            or request_hash != expected_request
+        ):
+            raise TrendStoreError("TREND_SELECTION_RECEIPT_INVALID")
+        return {"selection_id": selection_id, **payload}
+    except TrendStoreError:
+        raise
+    except Exception as exc:
+        raise TrendStoreError("TREND_SELECTION_READ_FAILED") from exc
+
+
+def replay_selection(connection, *, instance_id: str, selection_id: str) -> dict[str, Any]:
+    """Recompute the exact stored selection using its frozen score IDs and history."""
+    receipt = load_selection_receipt(connection, instance_id=instance_id, selection_id=selection_id)
+    try:
+        score_ids = receipt["score_snapshot_ids"]
+        policy = receipt["policy"]
+        history = receipt["recent_selections"]
+        if (
+            not isinstance(score_ids, list)
+            or not isinstance(policy, dict)
+            or not isinstance(history, list)
+        ):
+            raise ValueError
+        scores = [
+            load_score_snapshot(connection, instance_id=instance_id, snapshot_id=item)
+            for item in score_ids
+        ]
+        result = select_trends(
+            scores,
+            now=datetime.fromisoformat(receipt["selection"]["selected_at"].replace("Z", "+00:00")),
+            policy=policy,
+            recent_selections=history,
+        )
+    except TrendStoreError:
+        raise
+    except Exception as exc:
+        raise TrendStoreError("TREND_SELECTION_REPLAY_FAILED") from exc
+    return {
+        "selection_id": selection_id,
+        "selection": result,
+        "matches_recorded": _canonical(result) == _canonical(receipt.get("selection")),
+    }

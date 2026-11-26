@@ -4,8 +4,12 @@
 `trend_store.py` adds an append-only, per-instance PostgreSQL history and exact
 score receipts containing the policy, input IDs/fingerprints, and result. Replay
 reloads those exact observations and verifies the stored result fingerprint.
-Neither module queries trend platforms, collects images, generates media, or
-publishes. A score is evidence for editorial selection; it is not itself a
+`trend_selection.py` applies a versioned profile policy for score age, minimum
+score/confidence, category diversity and topic cooldown. `record_selection()`
+serializes selection under an instance lock, persists immutable run/topic
+receipts, and replays the same operation ID after an unknown database ACK.
+These modules do not query trend platforms, collect images, generate media, or
+publish. A score is evidence for editorial selection; it is not itself a
 claim that a topic is popular.
 
 ## Required observation
@@ -45,10 +49,11 @@ so the exact result can be serialized to JSON without float conversion.
 `test_trend_scoring.py` and `test_trend_store.py` use synthetic fixtures and
 check deterministic replay, regional scope, source independence, missing
 signals, stale data, rights gates, immutable persistence, exact-window reads,
-score receipt replay, tamper detection and instance separation.
+score receipt replay, tamper detection, topic cooldown, category diversity and
+idempotent selection operations.
 The PostgreSQL acceptance case requires `EDITORIAL_TREND_TEST_DSN` ending in
 `_test` or `_fixture`; it is skipped when that isolated database is absent.
-The database schema is version 2; a version mismatch fails closed and requires
+The database schema is version 3; a version mismatch fails closed and requires
 an explicit migration. There are no approved live trend providers, popularity
 threshold/selection policy, licensed image collector, generation backend or
 media QA. Never label synthetic scores as current popularity.

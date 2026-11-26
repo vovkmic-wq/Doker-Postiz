@@ -40,16 +40,20 @@ confidence. Хеши модуля и synthetic tests записаны отдел
 ## E7. Persistent trend observations — 26 ноября 2026
 
 Для набора наблюдений по темам в 0.15.28 не найден общий append-only store;
-добавлен отдельный `editorial_trend` schema v2 с точным DDL digest,
-per-instance advisory lock, immutable observation/score history и bounded
-replay reads. Повтор evidence payload становится duplicate; переписывание ID
-блокируется. Score receipt сохраняет точную policy, её hash, input IDs и
-fingerprints, расчёт и time; replay сверяет исходные fingerprints и результат.
-Окно выборки фильтруется точно. Общий `validate_trend_observation()` boundary
-блокирует unverified rights, malformed evidence, URL, windows и counts.
-Synthetic/Fake PostgreSQL boundary tests проходят. Реальная PostgreSQL проверка
-требует isolated `EDITORIAL_TREND_TEST_DSN` и пропущена; live providers,
-popularity policy и media jobs ещё не реализованы.
+добавлен отдельный `editorial_trend` schema v3 с точным DDL digest,
+per-instance advisory lock, immutable observation/score/selection history и
+bounded replay reads. Повтор evidence payload становится duplicate;
+переписывание ID блокируется. Score receipt сохраняет точную policy, её hash,
+input IDs/fingerprints, расчёт и time; replay сверяет исходные fingerprints и
+результат. `trend_selection.py` отбирает только валидные и свежие receipts по
+profile score/confidence, категории и cooldown. Selection store сериализует
+операции per-instance, фиксирует topic history атомарно, а повтор operation ID
+с тем же request hash возвращает прежний immutable receipt. Общий
+`validate_trend_observation()` boundary блокирует unverified rights, malformed
+evidence, URL, windows и counts. Synthetic/Fake PostgreSQL boundary tests
+проходят; реальная PostgreSQL проверка требует isolated
+`EDITORIAL_TREND_TEST_DSN` и пропущена. Live providers, licensed media jobs,
+generation и QA ещё не реализованы.
 
 24 ноября 2026, Europe/Moscow. Ветка `codex/multifunctional-platform-e0`.
 

@@ -1,5 +1,19 @@
 # История подпроекта
 
+## 1.0.96 — 2026-11-26, Europe/Moscow
+
+- E7: added `trend-selection-v1` for receipt integrity, score freshness,
+  score/confidence thresholds, profile category diversity and cooldown.
+- PostgreSQL schema v3 now stores immutable selection runs and selected-topic
+  history under an instance lock. Operation IDs bind request hash; retry returns
+  the same receipt, changed input under the same ID conflicts. Exact selections
+  can be replayed from score receipts and frozen recent history.
+- Checks: focused trend tests — 28 passed, 1 skipped; profiles suite — 208
+  passed, 8 skipped; targeted Ruff/format, contract package check passed.
+- Limits: isolated PostgreSQL acceptance skipped without
+  `EDITORIAL_TREND_TEST_DSN`; no live provider, image/video job, or generation
+  backend is connected. Schema v2 requires explicit migration to v3.
+
 ## 1.0.95 — 2026-11-26, Europe/Moscow
 
 - E7: schema v2 now stores immutable scoring receipts binding exact policy,
