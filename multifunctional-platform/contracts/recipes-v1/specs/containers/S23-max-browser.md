@@ -34,7 +34,9 @@
 `profiles/max_browser_service.py` реализует `/v1/max-browser/send` по закреплённому
 recipes-v1 1.3.0: S22 credential hash authentication, контрактная валидация request и
 receipt, ограничение тела, сверка dispatch/snapshot hash/target lease, C03
-`inspect_effect → use_effect → callback → record_effect` и обязательный pre-click guard.
+`inspect_effect → use_effect → callback → record_effect` и обязательный pre-click guard. Lease/permit expiry проверяются до C03 обращения и
+повторно непосредственно перед native callback; если срок истекает после consume,
+callback не запускается, а состояние остаётся unknown для reconcile.
 Callback принимает точный request; любой неизвестный исход закрывает ответ как
 reconcile, не повторяя native действие. Пока callback передаётся извне, он не связан
 с `BrowserMax` из точного 0.15.28 source; ручной login, browser volume, image build,

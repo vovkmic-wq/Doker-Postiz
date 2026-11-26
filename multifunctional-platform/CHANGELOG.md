@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.153 — 2026-11-26, Europe/Moscow
+
+- S23 проверяет UTC expiry lease и permit до C03 запроса и повторно непосредственно перед native callback; истечение между проверками блокирует callback и сохраняет effect как unknown.
+- Проверки: полный profiles suite — 358 passed, 11 PostgreSQL skipped, с явным PYTHONPATH исходников 0.15.28; Ruff и py_compile прошли.
+- Ограничения: нативный BrowserMax callback и контейнерный/runtime relay не подключены; тесты используют синтетический transport.
+
+
 ## 1.0.152 — 2026-11-26, Europe/Moscow
 
 - Добавлен contract-bound FastAPI ingress S23 `/v1/max-browser/send`, S22 credential gate, body limit, C11 snapshot hash/target check, C03 inspect/use/record adapter и обязательный pre-click guard callback.

@@ -876,3 +876,10 @@ that effect gate. Full local profile suite: 356 passed, 11 database acceptance s
 run with explicit PYTHONPATH to the approved 0.15.28 source. It remains source-level:
 there is no native BrowserMax callback wiring, S22 relay, Docker image/runtime or VM113
 acceptance; no send was attempted.
+
+
+S23 expiry fence 26.11.2026: `EffectBoundMaxBrowserSend` сверяет `lease.not_after` и
+`permit.not_after` по aware UTC clock до начала C03 barrier и повторяет эту проверку
+после consume непосредственно перед pre-click guard/native callback. Если срок истёк
+между стадиями, callback не запускается, а consumed effect фиксируется как `unknown`
+для сверки; он не повторяется автоматически. Synthetic time-advance test подтверждён.

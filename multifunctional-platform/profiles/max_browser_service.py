@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -78,17 +79,34 @@ class EffectBoundMaxBrowserSend:
 
     def __init__(self, *, state_client, executor_identity: str,
                  native_send: Callable[[dict[str, Any]], dict[str, Any]],
-                 preclick_guard: Callable[[dict[str, Any]], bool], schemas: dict[str, Any]):
+                 preclick_guard: Callable[[dict[str, Any]], bool], schemas: dict[str, Any],
+                 clock: Callable[[], datetime] | None = None):
         self.effect = EffectExecutor(state_client=state_client, executor_role="S23",
                                      executor_identity=executor_identity)
         self.identity = executor_identity
         self.native_send = native_send
         self.preclick_guard = preclick_guard
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.receipt_validator = _validator(schemas, "DeliveryTransportReceipt")
+
+    def _assert_effect_window_open(self, request: dict[str, Any]) -> None:
+        now = self.clock()
+        if now.tzinfo is None:
+            raise ValueError("S23_CLOCK_MUST_BE_TIMEZONE_AWARE")
+        try:
+            lease_until = datetime.fromisoformat(request["lease"]["not_after"].replace("Z", "+00:00"))
+            permit_until = datetime.fromisoformat(request["permit"]["not_after"].replace("Z", "+00:00"))
+        except (AttributeError, TypeError, ValueError):
+            raise ValueError("DELIVERY_EXPIRY_INVALID") from None
+        if (lease_until.tzinfo is None or permit_until.tzinfo is None
+                or now.astimezone(timezone.utc) >= lease_until.astimezone(timezone.utc)
+                or now.astimezone(timezone.utc) >= permit_until.astimezone(timezone.utc)):
+            raise ValueError("DELIVERY_EFFECT_EXPIRED")
 
     def __call__(self, request: dict[str, Any]) -> dict[str, Any]:
         snapshot = request["snapshot"]
         body = snapshot["body"]
+        self._assert_effect_window_open(request)
         body_hash = hashlib.sha256(_canonical(body)).hexdigest()
         if (body_hash != snapshot["snapshot_hash"]
                 or body_hash != snapshot["snapshot_asset"]["sha256"]
@@ -104,6 +122,7 @@ class EffectBoundMaxBrowserSend:
         def execute_once() -> dict[str, Any]:
             if self.preclick_guard(request) is not True:
                 raise RuntimeError("MAX_PRECLICK_GUARD_REJECTED")
+            self._assert_effect_window_open(request)
             native = self.native_send(request)
             if not isinstance(native, dict) or not isinstance(native.get("outcome"), dict):
                 raise ValueError("MAX_NATIVE_RESULT_INVALID")

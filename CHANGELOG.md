@@ -1,5 +1,12 @@
 # Changelog
 
+## Многофункциональная платформа 1.3.52 — 2026-11-26, Europe/Moscow
+
+- Добавлена повторная expiry-проверка delivery lease и C03 permit непосредственно перед native callback; если lease истекла после consume, внешний callback не вызывается и эффект фиксируется unknown.
+- Проверки: profiles suite — 358 passed, 11 PostgreSQL skipped; PYTHONPATH закреплён на точном source 0.15.28; Ruff, py_compile и diff-check прошли.
+- Ограничения: S22 relay, native BrowserMax callback, Docker/VM113 acceptance не подключены.
+
+
 ## Многофункциональная платформа 1.3.51 — 2026-11-26, Europe/Moscow
 
 - Реализован S23 contract-bound `/v1/max-browser/send` с S22 auth, snapshot/lease проверкой, one-time effect adapter и pre-click gate.

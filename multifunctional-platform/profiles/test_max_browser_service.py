@@ -5,6 +5,7 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
+from datetime import datetime, timezone
 
 from max_browser_service import (
     CONTRACT_SHA256,
@@ -128,6 +129,7 @@ def make_effect_handler(calls):
     return EffectBoundMaxBrowserSend(
         state_client=FakeS23StateClient(), executor_identity="max-browser-test",
         schemas=schemas, preclick_guard=lambda request: True,
+        clock=lambda: datetime(2026, 11, 26, 12, 0, 10, tzinfo=timezone.utc),
         native_send=lambda request: (calls.append(request) or {
             "outcome": {"state": "succeeded", "evidence": [asset("native-result")]},
             "asset_pin_receipts": [{"synthetic": True}],
@@ -148,6 +150,7 @@ def test_effect_bound_send_checks_snapshot_then_records_one_synthetic_callback()
         }),
         schemas=json.loads((__import__("pathlib").Path(__file__).parents[1]
                            / "contracts/recipes-v1/specs/integration/schemas.json").read_text()),
+        clock=lambda: datetime(2026, 11, 26, 12, 0, 10, tzinfo=timezone.utc),
     )
     request = send_request()
     receipt = handler(request)
@@ -165,6 +168,7 @@ def test_effect_bound_send_rejects_changed_snapshot_without_state_or_native_call
     handler = EffectBoundMaxBrowserSend(
         state_client=state, executor_identity="max-browser-test", schemas=schemas,
         preclick_guard=lambda request: True,
+        clock=lambda: datetime(2026, 11, 26, 12, 0, 10, tzinfo=timezone.utc),
         native_send=lambda request: calls.append(request) or {},
     )
     request = send_request()
@@ -229,6 +233,7 @@ def test_preclick_guard_blocks_native_callback_after_permit_consume():
     handler = EffectBoundMaxBrowserSend(
         state_client=state, executor_identity="max-browser-test", schemas=schemas,
         preclick_guard=lambda request: False,
+        clock=lambda: datetime(2026, 11, 26, 12, 0, 10, tzinfo=timezone.utc),
         native_send=lambda request: calls.append(request) or {},
     )
     with pytest.raises(RuntimeError, match="MAX_EFFECT_RESULT_NOT_DURABLE"):
@@ -247,3 +252,42 @@ def test_s23_app_cannot_be_composed_without_the_effect_gate():
             credentials=[{"token_sha256": hashlib.sha256(credential.encode()).hexdigest(),
                           "role": "S22", "subject": "bridge-test"}],
         )
+
+
+def test_expired_mutation_lease_or_permit_stops_before_state_access():
+    state = FakeS23StateClient()
+    calls = []
+    schemas = json.loads((__import__("pathlib").Path(__file__).parents[1]
+                          / "contracts/recipes-v1/specs/integration/schemas.json").read_text())
+    handler = EffectBoundMaxBrowserSend(
+        state_client=state, executor_identity="max-browser-test", schemas=schemas,
+        preclick_guard=lambda request: True,
+        clock=lambda: datetime(2026, 11, 26, 12, 1, 0, tzinfo=timezone.utc),
+        native_send=lambda request: calls.append(request) or {},
+    )
+    with pytest.raises(ValueError, match="DELIVERY_EFFECT_EXPIRED"):
+        handler(send_request())
+    assert calls == []
+    assert state.calls == []
+
+
+def test_lease_expiring_between_preflight_and_native_call_blocks_click():
+    state = FakeS23StateClient()
+    calls = []
+    instants = iter([
+        datetime(2026, 11, 26, 12, 0, 10, tzinfo=timezone.utc),
+        datetime(2026, 11, 26, 12, 1, 0, tzinfo=timezone.utc),
+    ])
+    schemas = json.loads((__import__("pathlib").Path(__file__).parents[1]
+                          / "contracts/recipes-v1/specs/integration/schemas.json").read_text())
+    handler = EffectBoundMaxBrowserSend(
+        state_client=state, executor_identity="max-browser-test", schemas=schemas,
+        preclick_guard=lambda request: True, clock=lambda: next(instants),
+        native_send=lambda request: calls.append(request) or {},
+    )
+    with pytest.raises(RuntimeError, match="MAX_EFFECT_RESULT_NOT_DURABLE"):
+        handler(send_request())
+    assert calls == []
+    assert state.calls[-1][1]["outcome"]["state"] == "unknown"
+    assert [name for name, _ in state.calls] == [
+        "state.inspect_effect", "state.use_effect", "state.record_effect"]

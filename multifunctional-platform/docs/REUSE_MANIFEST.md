@@ -492,6 +492,7 @@ acceptance; producer/relay/job-api wiring и VM113 schema v4 rollout остаю�
 Добавлен `profiles/max_browser_service.py`: контрактный FastAPI `/v1/max-browser/send`,
 S22 service credential hash gate, schema validation, body limit, exact snapshot hash и
 target lease binding. `EffectBoundMaxBrowserSend` использует C03 inspect/use/record и
-обязательный pre-click guard до переданного native callback. Synthetic tests проверяют
-валидацию входа/receipt и отсутствие callback при hash/guard отказе. Source/runtime
+обязательный pre-click guard до переданного native callback; expiry lease и permit проверяется
+также повторно после consume. Synthetic tests проверяют валидацию входа/receipt,
+hash/guard отказы и истечение срока между preflight и callback. Source/runtime
 сборка ещё не подключает 0.15.28 `BrowserMax`, S22 relay или browser profile.
