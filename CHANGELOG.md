@@ -1,5 +1,11 @@
 # История версий
 
+## Многофункциональная платформа 1.3.45 — 2026-11-26, Europe/Moscow
+
+- Machine reuse manifest дополнен точными source hashes для текущего S03 C03 effect ledger и всех обновлённых active contract files. Архивный контракт 1.2.0 сохранён отдельно; историческая запись VM113 12/18 явно отделена от текущего source inventory 18/18.
+- Проверки: manifest JSON parsed; оба package checker, 337 профильных tests/11 DB skips и `git diff --check` подтверждены в этой ветке.
+- Ограничения: S03 v4 runtime/VM113 и producer/relay/job-api wiring не подтверждены.
+
 ## Многофункциональная платформа 1.3.44 — 2026-11-26, Europe/Moscow
 
 - Исправлена точность VM113 runtime записи: сетевой probe `10.20.30.45` относился к VM112 и не доказывал состояние VM113. Proxmox hosts доступны по Wi-Fi TCP, но authenticated read-only QGA command не прошёл shell guard.

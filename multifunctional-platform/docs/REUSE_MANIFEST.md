@@ -452,19 +452,22 @@ VM113 проверена S02 `state.ack_outbox`: exact repeat возвращае
 другой input конфликтует, S01 получает 403. Следом реализованы durable
 bind/inspect/renew/revoke claims: fence monotonicity, resource/job-epoch
 serialization, expiry, stale revoke barrier и claim event ledger прошли VM113
-PostgreSQL acceptance. Доступны только 12/18 HTTP операций; readiness остаётся
-503 `S03_INCOMPLETE` из-за шести effect operations. Service actor writes остаются
-fail closed, так как active claim пока не связан с commit/use-effect transaction.
-См. evidence и ограничения в
-`deployment/e5/README.md`.
+PostgreSQL acceptance в ранее зафиксированном runtime snapshot. В тот момент были
+доступны 12/18 HTTP операций, readiness была `503 S03_INCOMPLETE`, а service writes
+оставались fail closed. Это историческая runtime запись; она не описывает последующие
+source changes. См. evidence и ограничения в `deployment/e5/README.md`.
 
-### C03 one-time effect slice — код есть, runtime acceptance отсутствует
+### C03 effect ledger — current source status 26 ноября 2026
 
-На ветке реализованы schema v4 для durable effect allowance/event ledger и
-`begin_effect`, `use_effect`, `inspect_effect`: точный task snapshot, однократный
-consume под resource lock, HMAC permit из secret-file, stable replay и удаление
-bearer token из persisted audit. Это увеличивает source-side operation inventory
-до 15/18. VM113 image/DB ещё не обновлялись; runtime остаётся 12/18.
+Source dispatcher теперь покрывает 18/18 C03 операций. Schema v4 содержит durable
+effect allowance/event ledger; `begin/use/inspect`, HMAC одноразовый permit,
+`inspect_job_effects` с scope-bound HMAC cursor, executor-bound `record_effect`,
+late evidence без отката и `reconcile_effect` после прекращения исходного claim.
+Контракт 1.3.0 закрепляет optional strict `effect_plan` в parent hash; неизменённый
+1.2.0 сохранён в `contracts/recipes-v1.2.0/`. Профильный source/unit suite: 337 passed;
+11 DB tests skipped без выделенных DSN. Machine manifest содержит текущие hashes и
+идентификаторы контрактных ревизий. PostgreSQL v4 runtime/VM113 rollout и S02/S04
+producer/relay/job-api wiring остаются открыты; runtime readiness не заявляется.
 
 Contract gap закрыт на уровне исходного интерфейса аддитивной версией `recipes-v1`
 1.3.0: строгий `TaskEnvelope.effect_plan` закрепляет точный план и входит в parent

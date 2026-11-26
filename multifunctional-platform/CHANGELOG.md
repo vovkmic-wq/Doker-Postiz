@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.146 — 2026-11-26, Europe/Moscow
+
+- Reuse manifest содержит SHA-256 текущих S03 effect source/tests/schema и активных contract package файлов; исторические VM113 12/18 results отделены от локального source 18/18.
+- Проверки: JSON parse и полные проверки branch подтверждены.
+- Ограничения: database/runtime acceptance и S02/S04 effect wiring не выполнены.
+
 ## 1.0.145 — 2026-11-26, Europe/Moscow
 
 - Исправлена недостоверная фраза о VM113 SSH: адрес `.45` относится к VM112. VM113 доступна только через Proxmox/QGA; authenticated read-only query отклонён shell guard, Docker daemon отсутствует.

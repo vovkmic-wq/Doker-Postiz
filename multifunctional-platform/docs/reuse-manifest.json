@@ -804,6 +804,32 @@
       ],
       "license": "project-authored service adapter over the pinned internal contracts and exact 0.15.28 base; external media rights remain independently governed",
       "result": "Corrected S06 image built on VM113 from exact E1 0.15.28 base: sha256:7e1268866a9f5f0916a618012a138438997515554eb2485813724f971bbec2de. Repeated offline build retained ID. Actual internal-network S08 HTTP C05 upload/finalize/pin/readback verified exact bytes SHA and Ed25519 pin; deterministic repeat returned same asset/pin. Earlier unknown begin was reconciled as staging offset 0/no asset before fix. Full C04/C03/S03/S04/PostgreSQL workflow remains open; credential hashes were synthetic test provisioning only."
+    },
+    {
+      "role": "state-store-s03-c03-effect-ledger",
+      "action": "extend",
+      "target": "S03-C03-18-operations-on-exact-0.15.28-runtime",
+      "reason": "Complete the pinned C03 effect ledger with exact parent-task snapshots, one-time HMAC permits, executor-bound results, late evidence, reconciliation and bounded effect-history scans without changing the 0.15.28 base.",
+      "source": {
+        "multifunctional-platform/profiles/state_store_service.py": "11b3774368b21763c0489a7ea37ea4b5bda5f267a37b80586fe5264540783ecd",
+        "multifunctional-platform/profiles/state_store_schema.sql": "787308b37fe5197731912e145316a43eab7c767d160d49749593441ec2fc9727",
+        "multifunctional-platform/profiles/state_store_migrate.py": "f1e6376a35fc389fd190761450bdbe51a719eb30ecf0866c0262ef3b10a88b9b",
+        "multifunctional-platform/profiles/Dockerfile.state-store": "f5811bf9a68e67afa8721e52fa70d846d28054548fa37db75f0bbc2ada984af9",
+        "multifunctional-platform/profiles/compose.state-store.yaml": "3d4d45fc76275352971fe24e815e09676ec2b1d39a3f9d1b3a781a4056fa0992",
+        "multifunctional-platform/profiles/test_state_store_service.py": "1c0d01dcf8af7721980f785ee0a271c05d5aa480647792ce0b6832428595ff97",
+        "multifunctional-platform/deployment/e5/state_store_effect_http_smoke.py": "d8097af0605296e3b5aae0ba60745312e5cf5343fe0a992b252a126478b24928",
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json": "a6dd9905d06e29a12a165405ca8058ca412fdd62bee81d1a02757e5b17e50833",
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/openapi.json": "2deceab9dcc20d680932a86853123bd7f984927ba46823e16ea1dd89bf348d36",
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json": "616047ed9866cf73aa02f209147df331b6f14d29a01a45305a80c8c90122905c",
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/shared.json": "99cd3f971e85bd578ca3ecd6f7aec2c0e5c0ded9d4cfdbe1c7390e26b3e31915"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_state_store_service.py",
+        "multifunctional-platform/profiles/test_recept_http.py",
+        "multifunctional-platform/profiles/test_recipe_task_contract.py"
+      ],
+      "license": "project-authored PostgreSQL/API adapter and tests over the preserved 0.15.28 package and recipes-v1 contracts",
+      "result": "Source dispatcher implements 18/18 C03 operations; full profiles suite 337 passed and 11 PostgreSQL integration cases skipped without isolated DSNs. Active contract 1.3.0 pins effect_plan; exact 1.2.0 package is archived. No S03 schema v4 runtime rollout, producer/relay/job-api effect wiring, real send, crash/concurrency PostgreSQL acceptance, or VM113 current-state proof."
     }
   ],
   "contract_files": {
@@ -829,7 +855,7 @@
     "contracts/recipes-v1/specs/containers/S05-editorial-postgres.md": "7d256fbca5ede5c700c966491613faac0f5821656d38523c9cd3a58e7f955f97",
     "contracts/recipes-v1/specs/containers/S06-artifact-store.md": "766c10a44ac0272c6f2092efb4dc50f990210fa1db0d1e99fe796088fb6e028e",
     "contracts/recipes-v1/specs/containers/S07-collector.md": "02cee8ac9315ae5e27fc11f56068474d1ed106ffbc6b3b133cb90ec8cfc68e43",
-    "contracts/recipes-v1/specs/containers/S08-normalizer.md": "861132559c86465a1dc8fc73afb2090d23fe73b76bddcb4ebe3a8817669e50eb",
+    "contracts/recipes-v1/specs/containers/S08-normalizer.md": "e2105e8254d01c2ab58dc68e1d6e9c9310ad8dcc4d2409ed257dbc06eafe83f0",
     "contracts/recipes-v1/specs/containers/S09-translator.md": "7bec1293dceb79614108518142c647642e4c83600275dcb0768ebfc75fa0e277",
     "contracts/recipes-v1/specs/containers/S10-reviewer.md": "40f5787735ce176ef5006bc4fc0126ee73bbd2dd0e397ceeed6f2a8524232304",
     "contracts/recipes-v1/specs/containers/S11-correction-editor.md": "96d068aeeac3072d8ff2aea6a5cc9af885379eec3459b38c0e03938a7c1af891",
@@ -865,22 +891,22 @@
     "contracts/recipes-v1/specs/containers/S41-test-runner.md": "328405943791ce6b942b24ec3f30a2c08dc837e84b8b125376bbebe18c622d6a",
     "contracts/recipes-v1/specs/containers/S42-object-store.md": "92e05b6d3ebd01e69ca36546af07796f7b2f3932ec7d5f9f314cc5cf2c5bb179",
     "contracts/recipes-v1/specs/CONTRACT_CATALOG.md": "c012a14fc6a3222e10018d36f5fb23fa503156fc7cd2d3b08b82afe0a1efb355",
-    "contracts/recipes-v1/specs/integration/check_package.py": "9a5259c40464127abeed629ee47fe92a3a67da1121427d87535601c488ffdefb",
+    "contracts/recipes-v1/specs/integration/check_package.py": "7c2ad2077ac22ef16275c5bab3af308773db34b7b3499779d53d01109aaa3ff9",
     "contracts/recipes-v1/specs/integration/core.json": "d9fe62678aca75428d0a7f3f8747b34416c38ffe26244e88612a056538913d34",
     "contracts/recipes-v1/specs/integration/CORE_SEMANTICS.md": "8c684a56ea60a3dea125eccd20c9aefa1ddb1f4db7c1ca547db11a9898c5ee03",
     "contracts/recipes-v1/specs/integration/delivery.json": "727ede328a2f3d66cb638419dedeefde488bb270926d553d8b2fae058277ff59",
     "contracts/recipes-v1/specs/integration/DELIVERY_SEMANTICS.md": "f9e14e23629d1a0c36f28806e494e131033c46550a06dd337a0780118c0c112d",
     "contracts/recipes-v1/specs/integration/native.json": "154dcf44f9385b7bb29949f8eef7586a9433439b9c70d09a998528a4156a7d90",
     "contracts/recipes-v1/specs/integration/NATIVE_INTERFACES.md": "b2b98ba7a016d1de0fbaa5873a7677cc67e8b7b0e1413bc0db8f45895c0100a9",
-    "contracts/recipes-v1/specs/integration/openapi.json": "df85859ca0bec293c78f273051a55ac7a97e1049de3ee5813aae0c22366d5492",
+    "contracts/recipes-v1/specs/integration/openapi.json": "2deceab9dcc20d680932a86853123bd7f984927ba46823e16ea1dd89bf348d36",
     "contracts/recipes-v1/specs/integration/PIPELINE.md": "265e79d6fe2acc824674936b7fbef836fba53853e32f5bf37031bc1932de5d04",
     "contracts/recipes-v1/specs/integration/preparation.json": "1473015202ed760c20ac97e7662ad1259ae55166e23e777e1965244909d5a46f",
     "contracts/recipes-v1/specs/integration/PREPARATION_SEMANTICS.md": "6ba297eef3c107443696254b61cec1ca715d5baa84f9db3efaa6f2227f0023c5",
-    "contracts/recipes-v1/specs/integration/README.md": "4d41fac2fbc33924f1ae1d13395ee2fdfcd3d43e0de887ea68e8a9320182530a",
-    "contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json": "8f8e651a0118cd3cd780606dfee94b078e45a235f6d291ee1cae50c48c5f612e",
-    "contracts/recipes-v1/specs/integration/schemas.json": "0b7f1a5cddc23d6c06417adebf991cbfc4115e537da2db33369215922bfbe30a",
-    "contracts/recipes-v1/specs/integration/shared.json": "4417f00072c73229bb08f8addaf8c487ba50c1c2b8bdc864177686683f832cb1",
-    "contracts/recipes-v1/specs/integration/vectors.json": "b418418bce83384e8034699cc377205c3c7179364370d75bdb5235ffc5fa9672",
+    "contracts/recipes-v1/specs/integration/README.md": "0a9d38d8623277b10b389983122264ea3f9e889f8878c610494ee225392a0e8f",
+    "contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json": "a6dd9905d06e29a12a165405ca8058ca412fdd62bee81d1a02757e5b17e50833",
+    "contracts/recipes-v1/specs/integration/schemas.json": "616047ed9866cf73aa02f209147df331b6f14d29a01a45305a80c8c90122905c",
+    "contracts/recipes-v1/specs/integration/shared.json": "99cd3f971e85bd578ca3ecd6f7aec2c0e5c0ded9d4cfdbe1c7390e26b3e31915",
+    "contracts/recipes-v1/specs/integration/vectors.json": "e14f45e4dafd8438318d4e7383640e5806fa82aa65d0bca0e49be3ed191387d3",
     "contracts/recipes-v1/TECHNICAL_ARCHITECTURE.md": "08a82cfe1cac250dec65a4730f2821ce88dba38a2c1a12eafb30a96e6a37fdc7"
   },
   "verified_base": {
