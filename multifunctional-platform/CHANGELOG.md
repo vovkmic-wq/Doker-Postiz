@@ -1,5 +1,13 @@
 # История подпроекта
 
+## 1.0.80 — 2026-11-26, Europe/Moscow
+
+- Повторно проверен весь набор `profiles/` после C07 contract gate: 135 passed,
+  6 skipped без DSN изолированных PostgreSQL; одна upstream Starlette/httpx
+  deprecation warning. Пропуски не засчитываются как PostgreSQL acceptance.
+- Ограничения без изменений: C03/C04 worker и транзакционный Recipe/outbox
+  integration не реализованы; VM113 недоступна, локальный Docker daemon выключен.
+
 ## 1.0.79 — 2026-11-26, Europe/Moscow
 
 - E5/C07: нормализатор теперь проверяет полный `PrepNormalizeInput` до записи
