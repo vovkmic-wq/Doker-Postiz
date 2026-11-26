@@ -942,7 +942,7 @@
       "target": "E7-no-network-media-qa-container",
       "reason": "Reuse the existing 0.15.28-derived image and video byte verifiers; add only the missing bounded offline container entrypoint and exclusive QA receipt output",
       "source": {
-        "multifunctional-platform/profiles/media_qa_runner.py": "763948ba8f2a7c673545c1a6ba21ef55f7d39aea7a2636ffe9e2fd03700714fd",
+        "multifunctional-platform/profiles/media_qa_runner.py": "b863874a9f695497b61273195e346fe09d5b59dea07c02d98d5d62cabac518b9",
         "multifunctional-platform/profiles/Dockerfile.media-qa": "1503fb49506df253ee101bf61ddfb7a0185f3d35d3eff55154ec339638c8f9ae",
         "multifunctional-platform/profiles/compose.media-qa.yaml": "be8839f14e2a90397681bd9396aee79c8f8899924eba9c9acc8799aa1e902747",
         "multifunctional-platform/profiles/test_media_qa_runner.py": "a9186c63e2c1f7c3b0e1a8de0c8629cedfa783b154f1747735af213d1ac26af5",

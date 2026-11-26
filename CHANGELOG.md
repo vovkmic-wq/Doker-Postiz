@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.74 — 2026-11-26: Ruff cleanup in media QA runner
+
+- Удалён неиспользуемый `hashlib` import из E7 runner; поведение не менялось.
+- Проверки: isolated exact-0.15.28 environment; full Ruff profiles/E1/E2 clean; media runner/image tests `14 passed`.
+- Ограничения: Docker build/runtime и реальные media backend acceptance не запускались; VM112 и рабочие серверы не менялись.
+
 ## 1.3.73 — 2026-11-26: E1 runbook pinned to 0.15.28 image
 
 - Удалена активная инструкция собирать E1 wheel check поверх старого 0.15.22 mobile tag. Runbook теперь закрепляет ранее проверенный immutable image digest с приложением 0.15.28 и запрещает fallback на старый тег/исходники.

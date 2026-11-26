@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.167 — 2026-11-26, Europe/Moscow
+
+- Удалён неиспользуемый import из E7 media QA runner; обновлён source SHA в machine reuse manifest.
+- Проверки: полный Ruff profiles/E1/E2 clean; media QA + candidate gate — 15 passed в isolated env из exact source 0.15.28.
+- Ограничения: runtime Docker/video backend не запускались; VM112 и рабочие серверы не менялись, отправок нет.
+
 ## 1.0.166 — 2026-11-26, Europe/Moscow
 
 - E1 deployment runbook переведён на immutable digest ранее проверенного exact-0.15.28 runtime image; команды больше не предлагают старый 0.15.22 mobile image как build base или fallback.
