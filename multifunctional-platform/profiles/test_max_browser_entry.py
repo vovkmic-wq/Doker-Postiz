@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -69,3 +70,21 @@ def test_runtime_refuses_duplicate_secret_json_keys(tmp_path, monkeypatch):
         assert str(exc) == "S23_CREDENTIALS_INVALID"
     else:
         raise AssertionError("duplicate credential keys must fail closed")
+
+
+def test_compose_keeps_s23_internal_and_initializes_named_volume_as_nonroot():
+    import yaml
+
+    compose = Path(__file__).with_name("compose.max-browser.yaml")
+    document = yaml.safe_load(compose.read_text(encoding="utf-8"))
+    service = document["services"]["max-browser"]
+    initializer = document["services"]["browser-state-init"]
+    assert service["image"] == initializer["image"] == "max-postiz-max-browser:0.15.28"
+    assert service["user"] == "10001:10001"
+    assert "ports" not in service
+    assert service["read_only"] is True
+    assert service["depends_on"]["browser-state-init"]["condition"] == "service_completed_successfully"
+    assert initializer["network_mode"] == "none"
+    assert initializer["user"] == "0:0"
+    assert initializer["cap_drop"] == ["ALL"]
+    assert initializer["cap_add"] == ["CHOWN"]

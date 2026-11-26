@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.177 — 2026-11-26, Europe/Moscow
+
+- S23 Compose закрепляет UID 10001 и предварительно назначает owner named browser volume отдельным offline одноразовым контейнером с `CAP_CHOWN`; добавлен static contract test.
+- Проверки: 8 focused tests, profiles + portable E2 442 passed/11 DB skips, Ruff и Compose config passed.
+- Ограничения: Linux Docker build/volume init runtime и VM113 не запускались.
+
 ## 1.0.176 — 2026-11-26, Europe/Moscow
 
 - Добавлен сквозной синтетический S21→S22→S23 scenario: caller mapping, contract HTTP relay, S23 authentication, C03 inspect/use/record и ровно один fake native call.

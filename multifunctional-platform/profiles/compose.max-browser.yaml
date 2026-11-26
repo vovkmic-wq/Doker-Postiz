@@ -17,6 +17,10 @@ services:
       - s23_ingress_credentials
       - s23_state_token
       - s23_asset_token
+    depends_on:
+      browser-state-init:
+        condition: service_completed_successfully
+    user: "10001:10001"
     volumes:
       - ${S23_PROJECT_CONFIG_DIR:?Set the exact 0.15.28 project config directory}:/run/editorial/project:ro
       - s23_browser_state:/run/editorial/project/data
@@ -41,6 +45,21 @@ services:
     pids_limit: 128
     mem_limit: 3g
     cpus: 2.0
+
+  browser-state-init:
+    image: max-postiz-max-browser:0.15.28
+    entrypoint: [/usr/bin/chown]
+    command: [-R, 10001:10001, /state]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    read_only: true
+    volumes:
+      - s23_browser_state:/state
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 16
 
 networks:
   max_bridge:

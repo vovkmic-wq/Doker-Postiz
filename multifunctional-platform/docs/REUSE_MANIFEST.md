@@ -558,11 +558,13 @@ suite теперь `13 passed`; full profiles + portable E2 `441 passed`, 11 DB 
 secret files. `Dockerfile.max-browser` и `compose.max-browser.yaml` закрепляют
 приложение 0.15.28, запускают UID 10001, не публикуют host port, сохраняют
 browser state в отдельном named volume и присоединяют сервис только к трём
-заранее созданным сетям. Динамический внешний egress MAX намеренно не разрешён.
+заранее созданным сетям. Offline initializer с единственной `CHOWN` capability
+подготавливает owner volume до старта UID 10001. Динамический внешний egress MAX
+намеренно не разрешён.
 
 Runtime wiring тестирует только health startup на синтетических secret files,
-без вызова browser callback; startup/assets/effect/S23/S22 focused tests: 34 passed.
-Profiles + portable E2 suite: 440 passed, 11 PostgreSQL skips; Ruff clean; Compose
+без вызова browser callback; startup/assets/effect/S23/S22 focused tests: 35 passed.
+Profiles + portable E2 suite: 442 passed, 11 PostgreSQL skips; Ruff clean; Compose
 `config --quiet` прошёл. Образ не собран и VM113 не обновлялась; для запуска всё
 ещё нужны отдельные C03/C05 credentials, точный проектный config и последующий
 сетевой/browser acceptance без реальной отправки.

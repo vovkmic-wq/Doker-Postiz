@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.84 — 2026-11-26: безопасная инициализация S23 browser volume
+
+- S23 Compose теперь явно запускает основной сервис под UID 10001 и ждёт отдельный одноразовый initializer named volume без сети с единственной `CHOWN` capability.
+- Проверки: S23/S22 focused tests `8 passed`; profiles + portable E2 `442 passed, 11 skipped`; Ruff clean; Compose config --quiet passed.
+- Ограничения: Docker build и actual Linux volume mount не проверялись; initializer не означает browser/MAX readiness или внешнюю публикацию.
+
 ## 1.3.83 — 2026-11-26: synthetic S21→S22→S23 chain
 
 - Добавлен end-to-end synthetic test S21 caller → S22 relay → S23 S22-authenticated ingress → C03 inspect/use/record → mock native callback. Transport поля `ingress`/`postiz` не передаются исполнителю.

@@ -923,9 +923,10 @@ E1/S23 container wiring 26.11.2026: добавлен `max_browser_entry.py`, к�
 строит `BrowserNativeAdapter.from_installed_01528`, отдельные Recept clients для
 S03 и S06 и C05 asset bridge; handler остаётся `EffectBoundMaxBrowserSend` с
 pre-click C03 guard. Dockerfile и Compose используют только приложение 0.15.28,
-изолированный browser volume и service networks без host port. Синтетический
-health startup не вызывает browser/native transport; focused suite 34 passed,
-profiles + portable E2 regression 440 passed/11 DB skips, Ruff и Compose config passed.
+изолированный browser volume с pre-start owner initialization и service networks без
+host port. Синтетический health startup не вызывает browser/native transport;
+focused suite 35 passed, profiles + portable E2 regression 442 passed/11 DB skips,
+Ruff и Compose config passed.
 Это scaffold: Docker build и VM113 runtime не проверены; внешний egress к MAX
 не включён, secrets/project config не подключены. E9 и реальные отправки не
 выполнялись.
@@ -935,7 +936,7 @@ S21→S22→S23 synthetic chain follow-up 26.11.2026: `test_max_bridge_relay.py`
 authenticated S23 FastAPI route в fake C03 client. Проверено `inspect_effect` →
 `use_effect` → `record_effect`, mock native callback вызван один раз, receipt
 вернулся обратно caller; transport-only caller fields удалены на границе S22.
-Весь profiles + portable E2 набор: 441 passed, 11 PostgreSQL skips; Ruff clean.
+Весь profiles + portable E2 набор: 442 passed, 11 PostgreSQL skips; Ruff clean.
 Это не Docker, Postiz account или browser/max acceptance.
 
 E1/S23 native adapter update 26.11.2026: `profiles/max_browser_native_adapter.py`
