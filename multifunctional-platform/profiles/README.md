@@ -163,30 +163,34 @@ The same adapter can use `ReceptAssetStore`, a narrow S08→S06 bridge over the
 contract HTTP client, while retaining `VolumeAssetStore` for local tests.
 Synthetic acceptance drove S06 begin/chunk/finalize/pin twice and verified the
 same receipt; it did not start the S06 service or prove Docker/VM runtime.
-`normalize_and_persist()` additionally writes the exact canonical conversion-map
-array as a C05 `conversion_map` asset; the full `PrepNormalizeOutput` remains its
-returned task result. The asset binds the source Recipe as rights evidence,
-and signs a dedicated retention pin for that result. Its idempotency key binds
-the complete request hash plus normalizer/adapter source hashes. A replay
-returns the same result ref; a changed input has a different operation ID. This adapter
-still does not consume a C04 claim or commit the next Recipe revision/outbox in
-C03, and it is not yet a container worker. Synthetic tests validate outputs
-against `PrepNormalizeOutput`, verify the Ed25519 pin and C05 receipts, and
-prove result persistence/idempotency. Durable claims/CAS and worker wiring remain
-open. `fraction_locale` must match the contract enum; the normalizer preserves
+`normalize_and_persist()` writes the exact canonical C07 output as C05
+`quality_evidence` and, for normalized results, the conversion map as a separate
+`conversion_map` asset. Both carry the source Recipe as rights evidence and
+receive signed retention pins. Idempotency keys bind the complete request hash
+plus normalizer/adapter source hashes. The S08 worker consumes only an already
+active, cross-bound C04 claim, verifies the exact current Recipe revision, then
+commits the next Recipe revision (or an editorial rejection) and continuation
+outbox atomically through C03 before completing the same C04 job. If the process
+crashes after C03, it inspects the deterministic command, verifies the commit,
+reloads the exact C07 output from pinned C05 evidence and only then completes
+C04; it never recomputes or repeats the C03 write. Before completion it inspects
+C04: an exact terminal result is reconciled, an unchanged active lease may
+continue, and `finishing` or any conflicting state is held for reconciliation
+without another completion call. Synthetic fake-client tests cover normalized,
+editor-required, commit-before-completion recovery and repeated terminal reads.
+This is not live C03/C04 or VM/Docker acceptance. `fraction_locale` must match the contract enum; the normalizer preserves
 fraction/decimal source lexemes but never parses a missing structured quantity
 from free text. The signing key is supplied by runtime and is never stored in
 source.
 
-`recipe_task_contract.py` now checks the exact pinned contract schema digest
-before accepting a full `PrepNormalizeInput`; it validates that input before
-rules or map assets are written and validates `PrepNormalizeOutput` before the
-map write. It also validates active C04 claim schema and cross-binds the job,
-operation, input hash, recipe resource, queue epoch, and expected revision across
-claim envelope, grant, proof, and task. Contract errors use stable codes and
-omit instance values. This is a local C07 boundary check only; claim handshake,
-Recipe CAS/outbox, terminal C04 receipt, and a runnable S08 image are still
-required for worker acceptance.
+`recipe_task_contract.py` checks the exact pinned contract schema digest before
+accepting a full `PrepNormalizeInput`; it validates that input before rules or
+map assets are written and validates `PrepNormalizeOutput` before persistence.
+It also validates the active C04 claim and cross-binds job, operation, input
+hash, recipe resource, workflow, queue epoch and expected revision across claim
+envelope, grant, proof and task. Contract errors use stable codes and omit
+instance values. S08 orchestration now has a synthetic C03/C04 acceptance path;
+live service, container and VM acceptance remain open.
 
 The pinned recipes contract is now 1.1.0 (major HTTP contract header remains
 `1`). `TaskEnvelope.workflow_id` is mandatory for `normalize` and `translate`,

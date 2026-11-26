@@ -1,5 +1,18 @@
 # История версий
 
+## Многофункциональная платформа 1.1.2 — 2026-11-26, Europe/Moscow
+
+- Добавлен S08 worker: проверка активного C04 claim, сверка Recipe, атомарная
+  запись C03 с outbox continuation и завершение C04; recovery после окна
+  commit-before-complete использует точный C07 output из C05. Перед C04 complete
+  добавлена сверка jobs.inspect; finishing/conflicting состояния не повторяются.
+- C05 сохраняет результат C07 как `quality_evidence`; `editor_required`
+  завершается как rejected без изменения Recipe и без continuation.
+- Проверки: C05/worker синтетический набор — 10 passed; весь profiles suite —
+  145 passed, 6 пропущено без тестовых PostgreSQL DSN; Ruff check/format целевых файлов.
+  Реальная проверка C03/C04, VM113 и Docker пока не выполнена; активные
+  серверы не менялись, внешних отправок нет, VM112 не включалась.
+
 ## 0.15.18 / документация платформы 1.0.11 — 2026-11-25, Europe/Moscow
 
 - E2 на VM113: два теста автоматического восстановления с Docker после

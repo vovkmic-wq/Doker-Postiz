@@ -35,15 +35,21 @@ class C05RecipeRulesAdapter:
 
     def normalize(self, request: dict[str, Any]) -> dict[str, Any]:
         """Persist registry evidence, then call the pure C07 compute function."""
+        return self.normalize_with_pin_receipts(request)[0]
+
+    def normalize_with_pin_receipts(
+        self, request: dict[str, Any]
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """Return the result and exact C05 pin receipts required by C03."""
         validate_c07_task(request)
         rules = request.get("rules") if isinstance(request, dict) else None
         unit_rules = rules.get("unit_standard") if isinstance(rules, dict) else None
         version = unit_rules.get("version") if isinstance(unit_rules, dict) else None
         if not isinstance(version, str):
             raise ValueError("RULES_VERSION_REQUIRED")
-        evidence = self.ensure_rules_asset(version)
+        evidence, pin_receipt = self.ensure_rules_asset_with_pin(version)
         result = recipe_normalizer.normalize_recipe(request, conversion_evidence=evidence)
-        return validate_c07_result(result)
+        return validate_c07_result(result), [pin_receipt]
 
     def normalize_and_persist(self, request: dict[str, Any]) -> dict[str, Any]:
         """Compute C07 and persist its exact result as an idempotent C05 asset.
@@ -52,14 +58,12 @@ class C05RecipeRulesAdapter:
         identical replay can only recover the same immutable result asset.
         This does not commit a C03 recipe revision or complete a C04 job.
         """
-        result = self.normalize(request)
+        result, pin_receipts = self.normalize_with_pin_receipts(request)
         input_sha = hashlib.sha256(recipe_normalizer._canonical(request)).hexdigest()
         implementation_sha = hashlib.sha256(
             Path(recipe_normalizer.__file__).read_bytes()
         ).hexdigest()
         adapter_sha = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-        raw = recipe_normalizer._canonical(result["conversion_map"]) + b"\n"
-        digest = hashlib.sha256(raw).hexdigest()
         operation_identity = hashlib.sha256(
             recipe_normalizer._canonical(
                 {
@@ -71,6 +75,57 @@ class C05RecipeRulesAdapter:
         ).hexdigest()
         operation_id = "recipe-normalize-" + operation_identity[:40]
         trace_id = "recipe-normalize-sha256-" + operation_identity[:32]
+        result_raw = recipe_normalizer._canonical(result) + b"\n"
+        result_asset, result_pin = self._persist_asset(
+            raw=result_raw,
+            operation_id="recipe-normalize-output-" + operation_identity[:40],
+            trace_id=trace_id,
+            # C05's pinned schema has no normalization_result kind. Keep the
+            # complete C07 output as quality evidence; S08 uses this kind to
+            # recover it across the C03/C04 crash window.
+            kind="quality_evidence",
+            # C05 detects UTF-8 text as text/plain; JSON media is intentionally
+            # not accepted by the current immutable asset contract.
+            media_type="text/plain",
+            rights_evidence=[request["original_asset"]],
+            pin_reference_id="recipe-normalization-output-" + operation_identity,
+        )
+        pin_receipts.append(result_pin)
+        asset = None
+        if result["status"] == "normalized":
+            raw = recipe_normalizer._canonical(result["conversion_map"]) + b"\n"
+            asset, map_pin = self._persist_asset(
+                raw=raw,
+                operation_id=operation_id,
+                trace_id=trace_id,
+                kind="conversion_map",
+                media_type="text/plain",
+                rights_evidence=[request["original_asset"]],
+                pin_reference_id="recipe-normalization-result-" + operation_identity,
+            )
+            pin_receipts.append(map_pin)
+        return {
+            "result": result,
+            "asset": asset,
+            "result_asset": result_asset,
+            "asset_pin_receipts": pin_receipts,
+            "input_sha256": input_sha,
+            "normalizer_sha256": implementation_sha,
+            "adapter_sha256": adapter_sha,
+        }
+
+    def _persist_asset(
+        self,
+        *,
+        raw: bytes,
+        operation_id: str,
+        trace_id: str,
+        kind: str,
+        media_type: str,
+        rights_evidence: list[dict[str, Any]],
+        pin_reference_id: str,
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        digest = hashlib.sha256(raw).hexdigest()
         begin = self.store.begin(
             self.principal,
             {
@@ -79,27 +134,20 @@ class C05RecipeRulesAdapter:
                 "trace_id": trace_id,
                 "spec": {
                     "byte_length": len(raw),
-                    "media_type": "text/plain",
+                    "media_type": media_type,
                     "sha256": digest,
                     "metadata": {
-                        "kind": "conversion_map",
+                        "kind": kind,
                         "scope": "preparation",
                         "privacy": "internal",
-                        "rights_evidence": [request["original_asset"]],
+                        "rights_evidence": rights_evidence,
                     },
                 },
             },
         )
         if begin.get("state") == "finalized":
             asset = self._receipt(begin.get("record"), digest, len(raw))
-            self._pin_asset(asset, "recipe-normalization-result-" + operation_identity)
-            return {
-                "result": result,
-                "asset": asset,
-                "input_sha256": input_sha,
-                "normalizer_sha256": implementation_sha,
-                "adapter_sha256": adapter_sha,
-            }
+            return asset, self._pin_asset(asset, pin_reference_id)
 
         upload = begin.get("upload")
         if not isinstance(upload, dict):
@@ -143,18 +191,18 @@ class C05RecipeRulesAdapter:
             {"upload_id": upload_id, "operation_id": operation_id},
         )
         asset = self._receipt(record, digest, len(raw))
-        self._pin_asset(asset, "recipe-normalization-result-" + operation_identity)
-        return {
-            "result": result,
-            "asset": asset,
-            "input_sha256": input_sha,
-            "normalizer_sha256": implementation_sha,
-            "adapter_sha256": adapter_sha,
-        }
+        return asset, self._pin_asset(asset, pin_reference_id)
 
     def ensure_rules_asset(
         self, version: str = recipe_normalizer.RULES_DEFAULT_VERSION
     ) -> dict[str, Any]:
+        """Ensure the immutable registry exists and return its AssetRef."""
+        return self.ensure_rules_asset_with_pin(version)[0]
+
+    def ensure_rules_asset_with_pin(
+        self, version: str = recipe_normalizer.RULES_DEFAULT_VERSION
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Return the exact C05 retention pin alongside the registry ref."""
         path = recipe_normalizer.rules_path_for(version)
         expected_digest = recipe_normalizer.rules_sha256_for(version)
         raw = path.read_bytes()
@@ -183,8 +231,7 @@ class C05RecipeRulesAdapter:
         started = self.store.begin(self.principal, request)
         if started.get("state") == "finalized":
             asset = self._receipt(started.get("record"), digest, len(raw))
-            self._pin(asset)
-            return asset
+            return asset, self._pin(asset)
 
         upload = started.get("upload")
         if not isinstance(upload, dict):
@@ -227,13 +274,12 @@ class C05RecipeRulesAdapter:
             {"upload_id": upload.get("upload_id"), "operation_id": operation_id},
         )
         asset = self._receipt(record, digest, len(raw))
-        self._pin(asset)
-        return asset
+        return asset, self._pin(asset)
 
-    def _pin(self, asset: dict[str, Any]) -> None:
-        self._pin_asset(asset, self._pin_reference_id(asset["sha256"]))
+    def _pin(self, asset: dict[str, Any]) -> dict[str, Any]:
+        return self._pin_asset(asset, self._pin_reference_id(asset["sha256"]))
 
-    def _pin_asset(self, asset: dict[str, Any], reference_id: str) -> None:
+    def _pin_asset(self, asset: dict[str, Any], reference_id: str) -> dict[str, Any]:
         request = {
             "asset": asset,
             "reference_id": reference_id,
@@ -259,6 +305,7 @@ class C05RecipeRulesAdapter:
             self.verifier(signature_bytes, payload)
         except Exception:
             raise ValueError("RULES_ASSET_PIN_SIGNATURE_INVALID") from None
+        return pin
 
     @staticmethod
     def _pin_reference_id(digest: str) -> str:

@@ -210,6 +210,37 @@ def test_c07_result_is_persisted_exactly_and_replay_recovers_same_asset(tmp_path
     assert hashlib.sha256(raw).hexdigest() == first["asset"]["sha256"]
 
 
+def test_editor_required_output_is_durable_with_its_c05_pin(tmp_path):
+    store = VolumeAssetStore(tmp_path / "c05")
+    adapter, _ = adapter_for(store)
+    request, _ = request_fixture(recipe_normalizer.RULES_DEFAULT_VERSION)
+    source_ref = seed_source_asset(store, b"synthetic ambiguous recipe")
+    request["original_asset"] = source_ref
+    request["original"]["source"]["original"] = source_ref
+    request["original"]["ingredients"][0]["amount"] = {
+        "quantity": "1",
+        "unit": "cup",
+        "lexeme": "1 cup",
+    }
+    update_recipe_revision(request)
+
+    saved = adapter.normalize_and_persist(request)
+
+    assert saved["result"]["status"] == "editor_required"
+    assert saved["asset"] is None
+    assert len(saved["asset_pin_receipts"]) == 2
+    record = store.head(PREPARATION, {"asset": saved["result_asset"]})
+    assert record["integrity"] == "verified"
+    assert record["metadata"]["kind"] == "quality_evidence"
+    read = store.read_chunk(
+        PREPARATION,
+        {"asset": saved["result_asset"], "offset": 0, "max_bytes": record["byte_length"]},
+    )
+    raw = base64.b64decode(read["data_base64"])
+    assert json.loads(raw) == saved["result"]
+    assert hashlib.sha256(raw).hexdigest() == saved["result_asset"]["sha256"]
+
+
 def test_invalid_c05_pin_signature_blocks_normalization(tmp_path):
     class TamperedPinStore(VolumeAssetStore):
         def pin(self, principal, request, *, signer, key_id):
