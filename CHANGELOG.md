@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.77 — 2026-11-26: S22 one-shot relay к S23
+
+- Добавлен внутренний HTTP relay S22: проверка exact Recept contract, caller role/ingress, ограниченного JSON и единственный вызов S23. Потерянный ACK возвращается как `unknown` для сверки без retry; добавлены Dockerfile/Compose без host ports.
+- В `ReceptHTTPClient` разрешены операции `x-effect=external` с тем же schema validation и консервативной классификацией неизвестного результата. Образ требует базу с приложением 0.15.28.
+- Проверки на закреплённом 0.15.28 окружении: relay + Recept client `12 passed`; Ruff clean; Compose config и YAML-структура прошли.
+- Ограничения: только синтетический downstream; Docker image не собран, VM113 не проверена, Postiz/S23 network и secrets не настроены. Живых отправок и изменений рабочих серверов нет; VM112 не включалась.
+
 ## 1.3.76 — 2026-11-26: жёсткая фиксация E1 wheel 0.15.28
 
 - E1 Dockerfile теперь сверяет wheel по закреплённому SHA-256, а не доверяет заменяемому `SHA256SUMS`; сохраняются offline/no-deps install и runtime assertions версии 0.15.28. Добавлен статический build-contract test.

@@ -980,6 +980,25 @@
         "wheel": "data/platform-e0/max_postiz_agent-0.15.28-py3-none-any.whl",
         "wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446"
       }
+    },
+    {
+      "role": "S22-max-bridge-relay",
+      "action": "adapt",
+      "target": "S22-to-S23-one-shot-relay",
+      "reason": "Reuse the pinned recipes-v1 ReceptHTTPClient and contract; the existing S23 executor lacked an authenticated S22 HTTP caller.",
+      "source": {
+        "multifunctional-platform/profiles/recept_http.py": "21c57ab88687f196657c6346c543361c10388d38b4dc7a1b0a698bfc12596c57",
+        "multifunctional-platform/profiles/max_bridge_relay.py": "b01bca14fcd86bcd4003634c398e8c66d3e3bb1189173dbaa1ee6c9413a340d4",
+        "multifunctional-platform/profiles/test_max_bridge_relay.py": "a4fc77fb66fa8381d0f481e6d289d991cf11c641fd825ebc867ffd9a4eaad977",
+        "multifunctional-platform/profiles/Dockerfile.max-bridge": "9a3dbce061eab18dc0922d9c429256abb21e4575afe5d476da506556f356cf51",
+        "multifunctional-platform/profiles/compose.max-bridge.yaml": "da6b447c53883bfd1ad902100f6c3345dc1abfbd2350988d509eebb8930f9fc3"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_max_bridge_relay.py",
+        "multifunctional-platform/profiles/test_recept_http.py"
+      ],
+      "license": "project-authored relay adapter; package license not independently verified",
+      "result": "12 synthetic tests passed on exact 0.15.28 project environment; one-shot transport, schema validation and unknown reconciliation covered; Docker build and VM113 runtime remain unverified"
     }
   ],
   "contract_files": {

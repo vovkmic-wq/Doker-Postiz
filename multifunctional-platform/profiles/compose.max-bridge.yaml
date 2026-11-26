@@ -1,0 +1,43 @@
+services:
+  max-bridge:
+    image: max-postiz-max-bridge:0.15.28
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.max-bridge
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}
+    environment:
+      S22_INGRESS_CREDENTIALS_FILE: /run/secrets/s22_ingress_credentials
+      S22_TO_S23_TOKEN_FILE: /run/secrets/s22_to_s23_token
+    secrets:
+      - s22_ingress_credentials
+      - s22_to_s23_token
+    networks:
+      - editorial_internal
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18022/health/live', timeout=2).read()"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 512m
+
+networks:
+  editorial_internal:
+    external: true
+    name: ${EDITORIAL_INTERNAL_NETWORK:?Set the verified internal Postiz/S23 network}
+
+secrets:
+  s22_ingress_credentials:
+    file: ${S22_INGRESS_CREDENTIALS_FILE:?Set ignored inbound caller token-hash file}
+  s22_to_s23_token:
+    file: ${S22_TO_S23_TOKEN_FILE:?Set ignored S22 service-token file}

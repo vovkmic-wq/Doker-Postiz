@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.170 — 2026-11-26, Europe/Moscow
+
+- Добавлен S22 contract-bound relay в S23 с проверкой токена по SHA-256, фиксированными caller ingress/endpoint, проверкой schema и одноразовым POST; unknown результат не повторяется. Добавлены isolated Dockerfile и Compose без публикации host port.
+- `ReceptHTTPClient` получил поддержку `external` POST как effect который может быть выполнен: schema проверки сохраняются, HTTP/network uncertainty классифицируется как unknown.
+- Проверки: S22 + Recept client `12 passed` на отдельном окружении source/package 0.15.28; Ruff clean; Compose config --quiet и YAML structure passed.
+- Ограничения: синтетический транспорт; сборка контейнера/VM113/реальная сеть не проверены. Отправок нет, рабочие серверы не менялись, VM112 оставлена выключенной.
+
 ## 1.0.169 — 2026-11-26, Europe/Moscow
 
 - E1 build теперь проверяет в Dockerfile конкретный SHA-256 wheel 0.15.28 до offline/no-deps installation; локальный `SHA256SUMS` не может подменить ожидаемый пакет. Добавлен статический wheel-pin contract test; README обновлён.

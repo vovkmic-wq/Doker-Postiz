@@ -525,3 +525,20 @@ target lease binding. `EffectBoundMaxBrowserSend` использует C03 inspe
 также повторно после consume. Synthetic tests проверяют валидацию входа/receipt,
 hash/guard отказы и истечение срока между preflight и callback. Source/runtime
 сборка ещё не подключает 0.15.28 `BrowserMax`, S22 relay или browser profile.
+
+## S22 relay к S23 — source-only, 26 ноября 2026
+
+Добавлены `profiles/max_bridge_relay.py`, `Dockerfile.max-bridge` и
+`compose.max-bridge.yaml`. S22 проверяет токен по hash, точный caller/ingress,
+Recept contract и schema, затем передаёт S23 только поля effect request. На
+сетевую/протокольную неопределённость возвращает `unknown` с reconcile и не
+повторяет POST. Переработка `recept_http.py` разрешает contract operation с
+`x-effect=external` и относит его сетевые ошибки, некорректные успешные ответы,
+5xx и redirect к неизвестному результату.
+
+Синтетический relay/client suite: 12 passed; Ruff clean; Compose config
+`--quiet` прошёл. Образ использует только base image с версией приложения
+0.15.28 и не публикует порт на host. Docker build, VM113 runtime, реальные
+Postiz/S23 связи и любые отправки не проверялись; network membership и локальные
+secret files остаются эксплуатационными предусловиями. Hashes добавлены в
+machine manifest.

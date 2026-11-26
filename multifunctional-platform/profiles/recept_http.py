@@ -140,8 +140,13 @@ class ReceptHTTPClient:
 
     def post(self, operation_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         operation = self._operation(operation_id)
-        if operation.get("method") != "POST" or operation.get("x-effect") not in {"read", "write"}:
+        if operation.get("method") != "POST" or operation.get("x-effect") not in {
+            "read",
+            "write",
+            "external",
+        }:
             raise ReceptClientError("OPERATION_UNSUPPORTED")
+        effect_may_have_committed = operation["x-effect"] in {"write", "external"}
         if not isinstance(payload, dict):
             raise ReceptClientError("REQUEST_BODY_INVALID")
         body = _canonical(payload)
@@ -169,22 +174,22 @@ class ReceptHTTPClient:
                 follow_redirects=False,
             )
         except httpx.HTTPError:
-            if operation["x-effect"] == "write":
+            if effect_may_have_committed:
                 raise ReceptOutcomeUnknown(operation_id) from None
             raise ReceptReadFailed("REMOTE_READ_FAILED") from None
         if 200 <= response.status_code < 300:
             if len(response.content) > MAX_JSON_BYTES:
-                if operation["x-effect"] == "write":
+                if effect_may_have_committed:
                     raise ReceptOutcomeUnknown(operation_id)
                 raise ReceptReadFailed("REMOTE_RESPONSE_TOO_LARGE")
             try:
                 result = response.json()
             except (json.JSONDecodeError, ValueError):
-                if operation["x-effect"] == "write":
+                if effect_may_have_committed:
                     raise ReceptOutcomeUnknown(operation_id) from None
                 raise ReceptReadFailed("REMOTE_RESPONSE_INVALID") from None
             if not isinstance(result, dict):
-                if operation["x-effect"] == "write":
+                if effect_may_have_committed:
                     raise ReceptOutcomeUnknown(operation_id)
                 raise ReceptReadFailed("REMOTE_RESPONSE_INVALID")
             response_errors = list(self._validator(operation, "responses").iter_errors(result))
@@ -194,7 +199,7 @@ class ReceptHTTPClient:
                 raise ReceptReadFailed("REMOTE_RESPONSE_INVALID")
             return result
         if response.status_code >= 500 or 300 <= response.status_code < 400:
-            if operation["x-effect"] == "write":
+            if effect_may_have_committed:
                 raise ReceptOutcomeUnknown(operation_id)
             raise ReceptReadFailed("REMOTE_READ_FAILED")
         try:
