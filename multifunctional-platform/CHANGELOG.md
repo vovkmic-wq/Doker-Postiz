@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.98 — 2026-11-26, Europe/Moscow
+
+- E7: added metadata-only media candidate gate for image/video evidence, policy
+  dimensions/size/duration, provenance and declared QA assertions. Pass remains
+  explicitly review-only and non-publishable.
+- Checks: focused media gate — 9 passed; full profiles suite — 223 passed, 8 skipped; contract package check passed
+  (42 roles, 281 schemas, 68 HTTP operations).
+- Limits: no byte inspection, actual QA, live rights/trend verification, generator
+  backend or publication.
+
 ## 1.0.97 — 2026-11-26, Europe/Moscow
 
 - E6: added evidence-only finance bulletin rendering on validated 0.15.28-derived

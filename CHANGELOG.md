@@ -1,5 +1,14 @@
 # История версий
 
+## Многофункциональная платформа 1.2.7 — 2026-11-26, Europe/Moscow
+
+- E7: added metadata-only media candidate evidence gate bound to trend receipt,
+  rights/credit, file metadata and declared QA evidence; outcome remains review-only.
+- Checks: media gate — 9 passed; full profiles suite — 223 passed, 8 skipped; contract package check passed
+  (42 roles, 281 schemas, 68 HTTP operations).
+- Limits: no byte inspection, live rights/trend verification, actual visual/video QA,
+  generator, Postiz integration or publication.
+
 ## Многофункциональная платформа 1.2.6 — 2026-11-26, Europe/Moscow
 
 - E6: evidence-only finance bulletin renderer added over pinned finance fact

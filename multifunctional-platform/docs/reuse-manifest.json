@@ -572,6 +572,22 @@
       ],
       "license": "project license not verified",
       "result": "6 synthetic tests pass; exact Decimal values and source provenance are rendered, stale/delayed/close states are labeled, all conflicting values are blocked including partners beyond display limit; no provider, PostgreSQL connection, approval, Postiz mutation or publication"
+    },
+    {
+      "role": "trend-media-candidate-gate",
+      "action": "new",
+      "target": "E7-media-metadata-evidence-gate",
+      "reason": "Pinned 0.15.28 provides reusable artifact storage but no profile policy gate that binds trend, rights, media metadata and QA evidence before editorial review",
+      "source": {
+        "multifunctional-platform/profiles/media_candidate_gate.py": "1cc4d268caa257fff652254902b64d669854899107e9fcacbaa83014a4bc51fd",
+        "multifunctional-platform/profiles/test_media_candidate_gate.py": "ddd83e409c3bdbb093db0463e708bcb80b3f598474361dbb556ad4c96de20bfa",
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "b277c95214248ae10d8e492cf28c1084f570cf6a9d09970b8f7160ffa4be39be"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_media_candidate_gate.py"
+      ],
+      "license": "project license not verified",
+      "result": "9 synthetic tests pass; validates declared media type/size/dimensions/duration, hashes, source/credit, rights and required QA assertions; returns review-only/non-publishable receipt; does not inspect bytes, verify rights, confirm trend receipt, run QA or publish"
     }
   ],
   "contract_files": {

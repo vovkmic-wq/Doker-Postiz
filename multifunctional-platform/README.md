@@ -15,8 +15,9 @@ Docker runtime, живые сервисы, concurrency, recipe corpus и пол�
 примитивы, versioned append-only PostgreSQL store и детерминированный рендерер
 финансового бюллетеня с синтетическими тестами; живой PostgreSQL acceptance,
 поставщики/лицензии, ingestion и pipeline ещё не подключены. E7 начат: есть
-deterministic trend scoring и synthetic tests; live observations, лицензированные
-изображения, генерация/QA и pipeline открыты.
+trend scoring/selection и metadata-only media candidate gate с synthetic tests;
+live observations/providers, лицензированные изображения, генерация и фактическое
+QA/pipeline открыты.
 E8 не начат. Полный перенос и production cutover не выполнены.
 
 Один развиваемый продукт, общие образы и несколько независимых экземпляров:
