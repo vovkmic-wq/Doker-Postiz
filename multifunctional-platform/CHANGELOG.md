@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.154 — 2026-11-26, Europe/Moscow
+
+- E1/S23: recipes-v1 1.3.1 добавляет S23 read-only `state.inspect_binding`; S04 остаётся единственным binder. `S03PreclickGuard` перед native click сверяет binding/fence, consumed effect и expiry. E2 local supervisor/proxy/model-lock suite: 43 passed, 3 PostgreSQL tests skipped без отдельного `TEST_DATABASE_URL`, тесты используют точный source/tests snapshot 0.15.28. README фиксирует, что attestation CPU llama.cpp b12711/b12758 подтверждает digest, но source commit не совпадает с commit подписанного release tag; кандидаты не исполнялись.
+- Проверки: profiles suite — 366 passed, 11 DB skipped; E2 suite — 43 passed, 3 DB skipped; recipe/platform contract checks, Ruff, py_compile, manifest source SHA и diff check прошли.
+- Ограничения: Docker Engine недоступен, новая VM113/container/DB/crash/model inference acceptance не выполнена; VM112 оставлена выключенной, транспорт синтетический, реальных отправок и изменений рабочих серверов нет.
+
 ## 1.0.153 — 2026-11-26, Europe/Moscow
 
 - S23 проверяет UTC expiry lease и permit до C03 запроса и повторно непосредственно перед native callback; истечение между проверками блокирует callback и сохраняет effect как unknown.
