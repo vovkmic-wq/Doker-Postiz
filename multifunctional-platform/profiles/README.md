@@ -228,6 +228,8 @@ licensed providers, collector, and publication route remain unconnected.
 ## Trend media (E7 groundwork)
 
 [`TREND_MEDIA.md`](TREND_MEDIA.md) documents the deterministic, versioned
-`trend_scoring.py` calculation. Synthetic tests cover coverage/confidence and
-regional/source scope; approved providers, persistent observations, licensed
-image collection, generation, and media QA are still open.
+`trend_scoring.py` calculation and append-only `trend_store.py` persistence.
+Synthetic tests cover coverage/confidence, regional/source scope, instance
+separation, idempotency and immutable history. PostgreSQL acceptance requires
+an isolated trend test DSN and remains unrun; approved providers, live
+observations, licensed image collection, generation and media QA are still open.

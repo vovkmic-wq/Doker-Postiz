@@ -37,6 +37,20 @@ confidence. Хеши модуля и synthetic tests записаны отдел
 активирует источник и не делает сетевых запросов; полный worker и DB acceptance
 остаётся открытым.
 
+## E7. Persistent trend observations — 26 ноября 2026
+
+Для набора наблюдений по темам в 0.15.28 не найден общий append-only store;
+добавлен отдельный `editorial_trend` schema с точным DDL digest,
+per-instance advisory lock, immutable history и replay read с ограничением
+количества строк. Повтор того же evidence content становится duplicate;
+попытка изменить существующий observation ID блокируется. Используется общий
+`validate_trend_observation()` scoring boundary, поэтому неизвестные права,
+неверные evidence hashes, URL, окна или counts не попадут в историю.
+Synthetic/Fake PostgreSQL boundary тесты прошли. Реальная PostgreSQL проверка
+требует изолированный `EDITORIAL_TREND_TEST_DSN` и в этом checkout пропущена;
+live trend providers, текущие observations, popularity policy и media jobs
+ещё не реализованы.
+
 24 ноября 2026, Europe/Moscow. Ветка `codex/multifunctional-platform-e0`.
 
 VM112 отвечает `ready` и сообщает 0.15.28. На чтение сверены 220 записей с SHA

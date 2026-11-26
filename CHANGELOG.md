@@ -1,5 +1,14 @@
 # История версий
 
+## Многофункциональная платформа 1.2.3 — 2026-11-26, Europe/Moscow
+
+- E7: persisted validated trend observations в отдельной immutable,
+  versioned PostgreSQL schema; добавлены replay read, per-instance scope и
+  duplicate/conflict gates. Scoring использует тот же валидатор.
+- Profiles suite — 196 passed, 8 skipped без изолированных DSN; Ruff,
+  formatting и contract package check прошли. Live providers и media generation
+  не подключены; PostgreSQL acceptance не запускался.
+
 ## Многофункциональная платформа 1.2.2 — 2026-11-26, Europe/Moscow
 
 - E4: Item exact 0.15.28 проходит validated batch adapter в существующую

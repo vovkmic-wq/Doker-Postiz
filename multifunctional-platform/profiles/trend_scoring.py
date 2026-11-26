@@ -179,6 +179,31 @@ def _validate_observation(
     }
 
 
+def validate_trend_observation(
+    observation: dict[str, Any],
+    *,
+    now: datetime,
+    window_seconds: int,
+    ttl_seconds: int,
+) -> dict[str, Any]:
+    """Validate one immutable input row before it enters the durable trend store."""
+    if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise TrendScoringError("TREND_CHECK_TIME_INVALID")
+    if (
+        type(window_seconds) is not int
+        or not 60 <= window_seconds <= 604800
+        or type(ttl_seconds) is not int
+        or not 1 <= ttl_seconds <= 604800
+    ):
+        raise TrendScoringError("TREND_POLICY_INVALID")
+    return _validate_observation(
+        observation,
+        now=now,
+        window_seconds=window_seconds,
+        ttl_seconds=ttl_seconds,
+    )
+
+
 def score_trend(
     observations: list[dict[str, Any]],
     *,
@@ -252,7 +277,9 @@ def score_trend(
         raise TrendScoringError("TREND_OBSERVATIONS_INVALID")
 
     validated = [
-        _validate_observation(item, now=now, window_seconds=window_seconds, ttl_seconds=ttl_seconds)
+        validate_trend_observation(
+            item, now=now, window_seconds=window_seconds, ttl_seconds=ttl_seconds
+        )
         for item in observations
     ]
     matching = [

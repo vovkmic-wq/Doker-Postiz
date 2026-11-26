@@ -1,9 +1,11 @@
 # E7. Trend scoring groundwork
 
-`trend_scoring.py` implements the deterministic observation-to-score step only.
-It does not query trend platforms, collect images, generate media, or publish.
-The score is evidence for editorial selection; it is not itself a claim that a
-topic is popular.
+`trend_scoring.py` implements deterministic observation validation and scoring;
+`trend_store.py` adds an append-only, per-instance PostgreSQL history with exact
+schema digest, immutable rows and bounded replay reads. Neither module queries
+trend platforms, collects images, generates media, or publishes. A score is
+evidence for editorial selection; it is not itself a claim that a topic is
+popular.
 
 ## Required observation
 
@@ -39,9 +41,11 @@ so the exact result can be serialized to JSON without float conversion.
 
 ## Acceptance boundary
 
-`test_trend_scoring.py` uses synthetic fixtures and checks deterministic replay,
-regional scope, source independence, missing signals, stale data, rights gates,
-and invalid windows/weights. There are no approved live trend providers, no DB
-event store, no popularity threshold/selection policy, no licensed image
-collector, and no generation backend or media QA. Never label synthetic scores
-as current popularity.
+`test_trend_scoring.py` and `test_trend_store.py` use synthetic fixtures and
+check deterministic replay, regional scope, source independence, missing
+signals, stale data, rights gates, immutable persistence and instance separation.
+The PostgreSQL acceptance case requires `EDITORIAL_TREND_TEST_DSN` ending in
+`_test` or `_fixture`; it is skipped when that isolated database is absent.
+There are no approved live trend providers, popularity threshold/selection
+policy, licensed image collector, generation backend or media QA. Never label
+synthetic scores as current popularity.

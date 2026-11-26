@@ -259,8 +259,12 @@ Decimal-значения, market/observation/receive times, live/delayed/close f
 per-source normalization, clipped growth, freshness и relevance; веса закрепляет
 policy. Покрытие сигналами, независимыми publisher groups, регионами и freshness
 отдельно входит в confidence. Stale observations не участвуют в score; одно
-региональное наблюдение не даёт global coverage. Тесты synthetic; live providers,
-persistent observations, выбор изображений, image/video generation и QA открыты.
+региональное наблюдение не даёт global coverage. `trend_store.py` сохраняет
+подтверждённые observations в versioned append-only PostgreSQL schema, с
+immutable history, per-instance lock и bounded replay read. Scoring повторно
+использует тот же валидатор наблюдения. Offline/fake tests не заменяют PostgreSQL
+acceptance, требующий отдельный `EDITORIAL_TREND_TEST_DSN`; live providers,
+исторические observations, selection policy, media generation и QA открыты.
 
 ```yaml
 schema_version: 1

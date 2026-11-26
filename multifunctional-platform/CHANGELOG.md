@@ -1,5 +1,16 @@
 # История подпроекта
 
+## 1.0.94 — 2026-11-26, Europe/Moscow
+
+- E7: добавлена пер-instance append-only PostgreSQL история трендовых
+  observations, version/DDL digest guard, exact-content dedupe, immutable trigger
+  и ограниченное чтение для replay. Общий валидатор теперь вызывается и до
+  persistence, и при scoring.
+- Checks: profiles suite — 196 passed, 8 skipped без изолированных DSN;
+  Ruff, форматирование и recipes contract package check прошли.
+- Ограничения: PostgreSQL acceptance `EDITORIAL_TREND_TEST_DSN` не настроен;
+  provider, live collection, topic selection, media jobs/generation/QA открыты.
+
 ## 1.0.93 — 2026-11-26, Europe/Moscow
 
 - E4: подключён adapter exact 0.15.28 Item → fully validated NEWS batch →
