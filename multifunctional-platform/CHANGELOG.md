@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.180 — 2026-11-26, Europe/Moscow
+
+- Повторно проверен официальный llama.cpp b12776 CPU artifact: подписанный tag commit `e38ea71` не совпадает с provenance source commit `b671865c7bd44c8c2d4709b5f707bd55f7f612fd`; SHA-256 артефакта записан в E2 runbook, но не принят как runtime.
+- Проверки: официальный GitHub release и SLSA attestation 72639188; локальный запуск не выполнялся.
+- Ограничения: утверждённая CPU-сборка пока не найдена; архив и веса не скачивались, модельный inference открыт.
+
 ## 1.0.179 — 2026-11-26, Europe/Moscow
 
 - Уточнена команда локального запуска E2 recovery fixture tests: helper и фикстуры берутся из утверждённого source/tests snapshot 0.15.28 через `PYTHONPATH` и `-p conftest`; три теста собраны и пропущены без отдельного `TEST_DATABASE_URL`.

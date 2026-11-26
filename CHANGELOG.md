@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.87 — 2026-11-26: повторная проверка CPU runtime provenance
+
+- Официальный llama.cpp b12776 CPU asset не прошёл source/tag equality: tag `e38ea71`, attested source `b671865c7bd44c8c2d4709b5f707bd55f7f612fd`; SHA-256 сохранён в E2 runbook.
+- Проверки: release и GitHub SLSA attestation 72639188 сверены; скачивания и запуска не было.
+- Ограничения: approved llama.cpp CPU runtime и inference моделей не подтверждены; рабочие серверы, VM113 и VM112 не менялись.
+
 ## 1.3.86 — 2026-11-26: воспроизводимый запуск E2 recovery fixture tests
 
 - Уточнена загрузка фикстур из exact source/tests snapshot 0.15.28; удалена ошибочная причина исключения тестов из-за отсутствующего helper.

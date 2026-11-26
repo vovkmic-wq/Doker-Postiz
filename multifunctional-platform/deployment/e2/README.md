@@ -474,3 +474,14 @@ python -m pytest -p conftest -q `
 Это устраняет ошибочную диагностику об отсутствующем helper module, но не
 подтверждает PostgreSQL/Docker recovery. Никаких контейнеров, БД или серверов
 эта локальная команда не меняет.
+
+### Повторная проверка llama.cpp CPU provenance — 26 ноября 2026
+
+На официальной странице releases самый новый опубликованный на момент проверки
+релиз — b12776; его подписанный tag указывает commit `e38ea71`. Официальная
+SLSA attestation `72639188` для `llama-b12776-bin-ubuntu-x64.tar.gz` указывает
+source commit `b671865c7bd44c8c2d4709b5f707bd55f7f612fd` и SHA-256
+`27e18f608c7cd1e2f86d70f91bde4299e795113c0065322f6339cbe5135e79c2`.
+Короткий tag commit и полный attested source commit различаются; runtime не
+утверждён по действующему критерию source/tag equality. Архив не скачивался,
+`models.lock.json` не менялся, inference не выполнялся.
