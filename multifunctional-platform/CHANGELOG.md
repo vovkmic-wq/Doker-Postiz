@@ -2258,3 +2258,14 @@
   0.15.28; `git diff --check` прошёл.
 - Ограничения: это сверка документации и синтетических тестов; полный DB,
   Docker и live workflow E5 остаются незавершёнными.
+
+## 1.0.214 — 2026-11-27, Europe/Moscow
+
+- E6 preview дополнительно блокирует facts с `received_at > batch.checked_at`;
+  точное равенство допускается. Повторная ревизия подтвердила, что receipt
+  не может датироваться раньше входящих фактов.
+- Проверки exact 0.15.28: finance subset — 28 passed; profiles — 445 passed,
+  14 PostgreSQL skipped, 1 warning; Ruff/compileall прошли; code review без
+  actionable замечаний.
+- Ограничения: синтетический offline preview; DB/provider/VM113 runtime и
+  публикаций нет.

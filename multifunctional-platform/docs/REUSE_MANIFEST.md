@@ -704,3 +704,13 @@ infers density. Verification: `test_recipe_portion_scale.py`,
 `test_recipe_rules_asset.py`, and the S08 portion-scale claim/commit scenario —
 22 passed on exact 0.15.28. This reconciles docs to the already tested behavior;
 it does not establish full C03/C04 database or Docker runtime acceptance.
+
+## E6 batch time-order hardening — 27 November 2026
+
+Historical preview now also requires every fact's normalized `received_at` to
+be no later than the batch `checked_at`. The validator already guarantees both
+values are timezone-aware; the comparison uses absolute instants and permits an
+equal boundary. A regression case rejects a fact received 30 minutes after its
+batch check time. Focused finance tests: 28 passed; full exact 0.15.28 profiles
+suite: 445 passed, 14 PostgreSQL skips, 1 existing deprecation warning. Code
+review found no issue; no database/provider/runtime or external transport ran.

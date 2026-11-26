@@ -199,7 +199,7 @@ def test_renderer_order_is_stable_and_source_hash_change_changes_receipt():
     assert changed_preview["evidence_sha256"] != ordered["evidence_sha256"]
 
 
-def test_preview_rejects_fact_receipt_after_evaluation_clock():
-    future_received = fact(received_at="2026-11-27T12:30:00Z")
-    with pytest.raises(FinancePreviewError, match="FINANCE_FACT_GATE_FAILED"):
+def test_preview_rejects_fact_receipt_after_batch_check_time():
+    future_received = fact(received_at="2026-11-27T11:30:00Z")
+    with pytest.raises(FinancePreviewError, match="FINANCE_PREVIEW_FACT_AFTER_BATCH_CHECK"):
         preview(batch([future_received]))

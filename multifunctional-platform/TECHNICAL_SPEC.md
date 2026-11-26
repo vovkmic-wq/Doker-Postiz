@@ -1143,3 +1143,12 @@ passed; полный exact 0.15.28 profiles suite: 445 passed, 14 PostgreSQL ski
 проверяет commit одной revision с scale evidence. Поведение кода не менялось.
 Проверки на exact 0.15.28: portion scale + rules asset + S08 scenario — 22
 passed. Это не подтверждает полное DB/Compose acceptance E5.
+
+#### E6 batch timestamp ordering — 27 ноября 2026
+
+Preview дополнительно проверяет, что каждый нормализованный `received_at` не
+позже `batch.checked_at`. Это предотвращает batch receipt, который по времени
+предшествует включённому в него факту; равные инстанты допустимы. Focused finance
+suite — 28 passed; весь exact 0.15.28 profiles suite — 445 passed, 14 skipped,
+1 warning. Read-only code review подтвердил timezone-aware сравнение. DB/provider
+и runtime acceptance не проводились.

@@ -645,11 +645,11 @@
         "multifunctional-platform/profiles/finance_batch.py": "550667b55368f361fe473beebdc9e07ce8805f52a41cca7eec94651038cf6260",
         "multifunctional-platform/profiles/finance_bulletin.py": "7cfc3f52f3076e88b072751175e78b7413393cf54d9856499bb4b13b8841d19b",
         "multifunctional-platform/profiles/finance_facts.py": "e9ed5d5dcaf74af67bb589f6d1c178824513f520fdcd2fda148581ad58bd1ce2",
-        "multifunctional-platform/profiles/finance_preview.py": "5ac7d97691c37b94ee06996b655de7cefa227aedb1e4290adccc74331b0b88f0",
+        "multifunctional-platform/profiles/finance_preview.py": "806835c661f5c121bf19311d28b66113a0efe8fabc27547e241feacb395b0b8d",
         "multifunctional-platform/profiles/README.md": "72589da1650939a0b4b7e95198fb23e3aba94df14650eb9fc1fb1013a953d789",
         "multifunctional-platform/profiles/test_finance_batch.py": "3ac6ed4a254256ff636d0d62f1a3566badb4f1ef4267f038d48760f62b0f29ed",
         "multifunctional-platform/profiles/test_finance_bulletin.py": "4c9b57a3b1212c7c288589af0027f9aa4888eca54173d3408df986f25f61963a",
-        "multifunctional-platform/profiles/test_finance_preview.py": "4e3cd9a99b9f95f27124cca57a2d551645db78b28b5db5117b3d2a2cdedb3937"
+        "multifunctional-platform/profiles/test_finance_preview.py": "d440096af44dad930c61335c7578fc07f56fbbb04dc51000bc6f67e3d88d29e5"
       },
       "tests": [
         "multifunctional-platform/profiles/test_finance_batch.py",
@@ -751,8 +751,8 @@
         "multifunctional-platform/profiles/test_news_pipeline.py": "d006b0a40a4485346c1579d02ba2956bd1e942002cf2113b9feecffcea5f6e0e",
         "multifunctional-platform/profiles/test_news_store.py": "70f62330e6639e9a4a3935f9dcb744cadbfa2587095de64cc8cbdf590af89d17",
         "multifunctional-platform/profiles/README.md": "72589da1650939a0b4b7e95198fb23e3aba94df14650eb9fc1fb1013a953d789",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "cdf73f8729f7b86a2d70653fe66dd01dc54becba2d9a28214985be65ffcf9830",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "7e2fd1210f388d85cd756f63b3e85c42bfd0e4f3638a9ec7855799d030817d6f",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "e1f1bdcf43291e23d0682225be85b1261765a6b5d99da0bb0e2c5902f1620b55",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "697435f6115c5d01b781a3850c29077e491690e9727f874acd77f6319b683aa2",
         "multifunctional-platform/profiles/test_news_filter.py": "3c8fce6fd13bbea638a181e9e8a3820e8a23705e1f912b92b0bba0a70f3f1d2c"
       },
       "tests": [

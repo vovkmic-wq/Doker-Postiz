@@ -53,6 +53,12 @@ def build_finance_historical_preview(
     facts = batch["facts"]
     if not facts or any(fact["availability"] != "historical" for fact in facts):
         raise FinancePreviewError("FINANCE_PREVIEW_HISTORICAL_ONLY")
+    if any(
+        datetime.fromisoformat(fact["received_at"].replace("Z", "+00:00"))
+        > batch["checked_at"]
+        for fact in facts
+    ):
+        raise FinancePreviewError("FINANCE_PREVIEW_FACT_AFTER_BATCH_CHECK")
     try:
         rendered = build_finance_bulletin(facts, now=checked_now, policy=policy)
     except FinanceBulletinError as exc:
