@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import httpx
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,8 +13,10 @@ from max_browser_service import (
     EffectBoundMaxBrowserSend,
     create_app,
 )
-from max_browser_native_adapter import BrowserNativeAdapter, _canonical
-from recept_http import CONTRACT_VERSION
+from max_browser_native_adapter import (
+    BrowserNativeAdapter, S03PreclickGuard, _canonical,
+)
+from recept_http import CONTRACT_VERSION, ReceptHTTPClient
 
 
 def asset(asset_id, digest="a" * 64):
@@ -146,6 +149,78 @@ def test_native_adapter_rejects_image_hash_mismatch_before_worker(tmp_path):
     with pytest.raises(ValueError, match="MAX_BROWSER_IMAGE_ASSET_INVALID"):
         adapter(request)
     assert calls == []
+
+
+def test_s03_guard_rechecks_active_binding_and_consumed_effect_before_click():
+    request = send_request()
+    grant = request["grant"]
+    permit = request["permit"]
+
+    class State:
+        def __init__(self, *, binding_state="active", effect_state="consumed", fence=3):
+            self.calls = []
+            self.binding_state = binding_state
+            self.effect_state = effect_state
+            self.fence = fence
+
+        def post(self, operation, payload):
+            self.calls.append((operation, payload))
+            if operation == "state.inspect_binding":
+                return {"state": self.binding_state, "grant": {
+                    **grant, "resource_fence": self.fence,
+                    "worker_id": "max-browser-test",
+                    "not_after": "2026-11-26T12:00:20Z",
+                }}
+            if operation == "state.inspect_effect":
+                return {"state": "found", "effect": {
+                    "state": self.effect_state, "effect_id": permit["effect_id"],
+                    "operation_id": permit["operation_id"], "input_hash": permit["input_hash"],
+                    "executor_role": "S23", "executor_identity": "max-browser-test",
+                    "grant_binding_id": grant["binding_id"], "resource_fence": self.fence,
+                    "resource": grant["resource"],
+                }}
+            raise AssertionError(operation)
+
+    def clock():
+        return datetime(2026, 11, 26, 12, 0, 10, tzinfo=timezone.utc)
+
+    state = State()
+    assert S03PreclickGuard(state, clock=clock)(request) is True
+    assert [name for name, _ in state.calls] == [
+        "state.inspect_binding", "state.inspect_effect"]
+    assert S03PreclickGuard(State(binding_state="expired"), clock=clock)(request) is False
+    assert S03PreclickGuard(State(fence=4), clock=clock)(request) is False
+    assert S03PreclickGuard(State(effect_state="recorded"), clock=clock)(request) is False
+
+
+def test_s23_role_client_can_read_c03_binding_from_pinned_contract():
+    grant = {
+        "resource": {"kind": "recipe", "id": "recipe-1"},
+        "binding_id": "binding-executor-1", "job_id": "job-effect-1",
+        "queue_epoch": 2, "operation_id": "parent-op-1", "input_hash": "c" * 64,
+        "worker_id": "max-browser-test", "resource_fence": 3,
+        "not_after": "2026-11-26T12:00:20Z",
+    }
+    seen = []
+
+    def transport(request):
+        seen.append(request)
+        return httpx.Response(200, json={"state": "active", "grant": grant})
+
+    http = httpx.Client(transport=httpx.MockTransport(transport))
+    client = ReceptHTTPClient(
+        role="S23", services={"state-store": "http://state-store:8000"},
+        tokens={"max-browser": "synthetic-s23-token"}, client=http,
+    )
+    try:
+        result = client.post("state.inspect_binding", {
+            "resource": grant["resource"], "binding_id": grant["binding_id"],
+        })
+    finally:
+        client.close()
+        http.close()
+    assert result == {"state": "active", "grant": grant}
+    assert seen[0].url.path == "/v1/state-store/inspect-binding"
 
 
 class FakeS23StateClient:

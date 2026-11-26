@@ -1,6 +1,6 @@
 {
   "version": "1",
-  "contract_sha256": "9f87e76b95577d402938e1b152065d4266a4dd3aa6a97a25fb1509d128db7657",
+  "contract_sha256": "523940db1f6c5f4fab2aee80f0a8d9fcea2db8a5c8c4163f4c6c0f7182f27e6a",
   "roles": {
     "S01": {
       "service": "editorial-api",
@@ -914,6 +914,7 @@
         "max_browser.send"
       ],
       "calls": [
+        "state.inspect_binding",
         "state.inspect_effect",
         "state.record_effect",
         "state.use_effect",
@@ -1957,7 +1958,8 @@
       "id": "state.inspect_binding",
       "provider": "S03",
       "callers": [
-        "S04"
+        "S04",
+        "S23"
       ],
       "method": "POST",
       "path": "/v1/state-store/inspect-binding",
@@ -1965,7 +1967,7 @@
       "response": "CoreBindingReply",
       "contract": "C03",
       "effect": "read",
-      "semantics": "Read by the original binding_id after lost ACK. The history survives expiry, replacement and restore; a superseded binding is never returned as active."
+      "semantics": "Read the original binding after lost ACK or immediately before an external effect. History survives expiry, replacement and restore; S23 may use the active state and exact resource fence as a final pre-click guard. A superseded binding is never active."
     },
     "state.inspect_command": {
       "id": "state.inspect_command",

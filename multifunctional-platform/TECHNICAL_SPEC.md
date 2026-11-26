@@ -909,3 +909,16 @@ writer uses S06 begin/write_chunk/finalize/pin with publishing scope and restric
 cover successful multi-chunk media read, tampered chunk rejection, and evidence pin.
 The native adapter can receive this bridge directly. This proves the local contract
 mapping only; no deployed credentials, S06 service or MAX transport were invoked.
+
+E1/S23 C03 pre-click fence update 26.11.2026: contract `recipes-v1` 1.3.1
+adds the exact S23 caller to read-only `state.inspect_binding`; S04 remains the
+only binding writer/revoker. `S03PreclickGuard` now re-reads that binding after
+effect consumption and immediately before browser click, comparing resource,
+binding ID, job, queue epoch, operation, input hash and fence; it also confirms
+that the same S23 effect is still consumed and both lease/permit/binding expiries
+are live. Read errors, revocation, replacement, stale fence or malformed evidence
+block click. `from_installed_01528` requires the state client and constructs this
+guard itself, preventing a production factory caller from injecting a permissive
+callback. The role client test proves the 1.3.1 ACL accepts only the exact read.
+Synthetic/profile tests and package checks pass; the contract and image are not
+deployed, so Docker/VM113 acceptance remains pending.

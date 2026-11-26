@@ -2,7 +2,7 @@
 
 Дата: 2026-11-26, Europe/Moscow. Версия документа: 1.3.
 Статус: contract-bound HTTP ingress и one-time effect adapter реализованы с synthetic callbacks; native browser session, S22 relay и Docker/VM runtime не подключены.
-Профиль: `publishing`. Первый этап: 8. Контракты: C01, C11, I04.
+Профиль: `publishing`. Первый этап: 8. Контракты: C01, C03, C11, I04.
 Зависимости: `state-store`, `artifact-store`.
 Обязательны [общие требования](../CONTAINER_COMMON_REQUIREMENTS.md), [каталог контрактов](../CONTRACT_CATALOG.md) и [общее ТЗ](../../GENERAL_TECHNICAL_SPEC.md).
 
@@ -32,7 +32,7 @@
 ## Текущая реализация source-level
 
 `profiles/max_browser_service.py` реализует `/v1/max-browser/send` по закреплённому
-recipes-v1 1.3.0: S22 credential hash authentication, контрактная валидация request и
+recipes-v1 1.3.1: S22 credential hash authentication, контрактная валидация request и
 receipt, ограничение тела, сверка dispatch/snapshot hash/target lease, C03
 `inspect_effect → use_effect → callback → record_effect` и обязательный pre-click guard. Lease/permit expiry проверяются до C03 обращения и
 повторно непосредственно перед native callback; если срок истекает после consume,
@@ -41,6 +41,12 @@ Callback принимает точный request; любой неизвестн�
 reconcile, не повторяя native действие. Пока callback передаётся извне, он не связан
 с `BrowserMax` из точного 0.15.28 source; ручной login, browser volume, image build,
 S22 internal relay и UI/crash acceptance не выполнены.
+
+Перед click guard повторно читает `state.inspect_binding` и `state.inspect_effect`:
+binding обязана оставаться active с исходными resource/binding/job/epoch/operation/
+input/fence, а effect — быть consumed для того же S23 executor. Любая ошибка чтения,
+revocation, expiry или смена fence блокирует click. S23 получает только read-доступ
+к `state.inspect_binding`; bind/revoke/renew остаются у S04.
 
 ## Вход и выход
 

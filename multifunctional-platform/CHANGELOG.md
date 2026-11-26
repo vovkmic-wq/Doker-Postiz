@@ -1778,3 +1778,16 @@
   py_compile, рецептурный package check, manifest SHA и diff check прошли.
 - Ограничение остаётся прежним: integration выполнена через synthetic C05/worker,
   а не через Docker или VM113; реальных отправок и изменений рабочих серверов нет.
+
+## 1.0.81 — 2026-11-26, Europe/Moscow
+
+- E1/S23: recipes-v1 1.3.1 расширяет caller ACL только для `state.inspect_binding`
+  (S23 read); создание, продление и отзыв binding остаются у S04. `S03PreclickGuard`
+  повторно сверяет активный grant/fence и consumed effect у C03 непосредственно
+  перед click, а также сроки binding/lease/permit. Любое расхождение или ошибка
+  чтения блокирует click. Factory использует только 0.15.28 и теперь сам создаёт
+  guard из обязательного S03 client, исключая production-подмену на разрешающий callback.
+- Проверки: 365 profile passed, 11 DB skips без отдельного DSN; 33 focused;
+  Ruff/py_compile и генерация контрактов прошли. Итоговый manifest check ещё
+  повторяется после последней записи хешей. Docker/VM113 не подключены; реальных
+  отправок и обновления работающих серверов нет.

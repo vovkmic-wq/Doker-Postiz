@@ -8,7 +8,7 @@ from pathlib import Path
 
 import httpx
 
-CONTRACT_SHA256 = "9f87e76b95577d402938e1b152065d4266a4dd3aa6a97a25fb1509d128db7657"
+CONTRACT_SHA256 = "523940db1f6c5f4fab2aee80f0a8d9fcea2db8a5c8c4163f4c6c0f7182f27e6a"
 
 
 def main() -> None:

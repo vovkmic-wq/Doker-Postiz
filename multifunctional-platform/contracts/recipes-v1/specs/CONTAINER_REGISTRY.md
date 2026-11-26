@@ -32,7 +32,7 @@
 | S20 | `planner` | core | 7 | C01, C02, C03, C10 | [ТЗ S20](containers/S20-planner.md) |
 | S21 | `publisher` | publishing | 8 | C01, C03, C04, C11 | [ТЗ S21](containers/S21-publisher.md) |
 | S22 | `max-bridge` | publishing | 8 | C01, C11 | [ТЗ S22](containers/S22-max-bridge.md) |
-| S23 | `max-browser` | publishing | 8 | C01, C11, I04 | [ТЗ S23](containers/S23-max-browser.md) |
+| S23 | `max-browser` | publishing | 8 | C01, C03, C11, I04 | [ТЗ S23](containers/S23-max-browser.md) |
 | S24 | `telegram-adapter` | publishing | 8 | C01, C11 | [ТЗ S24](containers/S24-telegram-adapter.md) |
 | S25 | `max-verifier` | publishing | 8 | C01, C11 | [ТЗ S25](containers/S25-max-verifier.md) |
 | S26 | `telegram-verifier` | publishing | 8 | C01, C11 | [ТЗ S26](containers/S26-telegram-verifier.md) |

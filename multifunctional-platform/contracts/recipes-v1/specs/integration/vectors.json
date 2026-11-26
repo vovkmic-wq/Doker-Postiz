@@ -583,6 +583,11 @@
           "provider": "S03"
         },
         {
+          "caller": "S23",
+          "operation": "state.inspect_binding",
+          "provider": "S03"
+        },
+        {
           "caller": "S21",
           "operation": "max_verifier.readback",
           "provider": "S25"
@@ -605,6 +610,11 @@
         {
           "caller": "S23",
           "operation": "state.use_effect",
+          "provider": "S03"
+        },
+        {
+          "caller": "S23",
+          "operation": "state.inspect_binding",
           "provider": "S03"
         }
       ]

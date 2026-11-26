@@ -23,6 +23,59 @@ def _canonical(value: Any) -> bytes:
                       separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 
+class S03PreclickGuard:
+    """Re-read the consumed effect and its original active binding before Send."""
+
+    def __init__(self, state_client, *, clock: Callable[[], datetime] | None = None):
+        self.state_client = state_client
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+
+    def __call__(self, request: dict[str, Any]) -> bool:
+        try:
+            now = self.clock()
+            if now.tzinfo is None:
+                return False
+            for expiry in (request["lease"]["not_after"], request["permit"]["not_after"]):
+                until = datetime.fromisoformat(expiry.replace("Z", "+00:00"))
+                if until.tzinfo is None or now.astimezone(timezone.utc) >= until.astimezone(timezone.utc):
+                    return False
+
+            grant = request["grant"]
+            binding = self.state_client.post("state.inspect_binding", {
+                "resource": grant["resource"], "binding_id": grant["binding_id"],
+            })
+            current = binding.get("grant") if isinstance(binding, dict) else None
+            if not isinstance(current, dict) or binding.get("state") != "active":
+                return False
+            binding_fields = ("resource", "binding_id", "job_id", "queue_epoch",
+                              "operation_id", "input_hash", "resource_fence")
+            if any(current.get(key) != grant.get(key) for key in binding_fields):
+                return False
+            current_until = datetime.fromisoformat(current["not_after"].replace("Z", "+00:00"))
+            if (current_until.tzinfo is None
+                    or now.astimezone(timezone.utc) >= current_until.astimezone(timezone.utc)):
+                return False
+
+            permit = request["permit"]
+            inspected = self.state_client.post("state.inspect_effect", {
+                "effect_id": permit["effect_id"], "operation_id": permit["operation_id"],
+            })
+            effect = inspected.get("effect") if isinstance(inspected, dict) else None
+            if not isinstance(effect, dict) or inspected.get("state") != "found":
+                return False
+            expected = {
+                "state": "consumed", "effect_id": permit["effect_id"],
+                "operation_id": permit["operation_id"], "input_hash": permit["input_hash"],
+                "executor_role": "S23", "executor_identity": permit["executor_identity"],
+                "grant_binding_id": grant["binding_id"],
+                "resource_fence": grant["resource_fence"], "resource": grant["resource"],
+            }
+            return all(effect.get(key) == value for key, value in expected.items())
+        except Exception:
+            # Any failed read or malformed proof blocks the click.
+            return False
+
+
 class BrowserNativeAdapter:
     """Use browser_worker.publish with a C03/C11 pre-click guard.
 
@@ -82,6 +135,10 @@ class BrowserNativeAdapter:
         if (max_postiz_agent.__version__ != "0.15.28"
                 or importlib.metadata.version("max-postiz-agent") != "0.15.28"):
             raise RuntimeError("MAX_POSTIZ_BASE_VERSION_MISMATCH")
+        state_client = dependencies.pop("state_client", None)
+        if state_client is None or "preclick_guard" in dependencies:
+            raise RuntimeError("S23_PRECLICK_GUARD_BINDING_REQUIRED")
+        guard = S03PreclickGuard(state_client, clock=dependencies.get("clock"))
         settings = Settings.load(root)
         if settings.app.get("max", {}).get("adapter_mode") != "browser":
             raise RuntimeError("BROWSER_MODE_NOT_ENABLED")
@@ -89,7 +146,8 @@ class BrowserNativeAdapter:
             settings=settings, browser_publish=publish,
             read_preclick_failure=read_preclick_failure,
             image_dimensions=_image_dimensions, fingerprint=fingerprint,
-            illustrated_presentation=illustrated_presentation, **dependencies,
+            illustrated_presentation=illustrated_presentation,
+            preclick_guard=guard, **dependencies,
         )
 
     def __call__(self, request: dict[str, Any]) -> dict[str, Any]:

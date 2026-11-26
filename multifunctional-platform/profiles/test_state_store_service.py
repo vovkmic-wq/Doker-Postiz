@@ -197,6 +197,47 @@ def test_begin_and_use_effect_routes_validate_contract_and_role():
         assert consumed.status_code == 200 and consumed.json()["state"] == "granted_once"
 
 
+def test_s23_can_inspect_active_binding_read_only_and_s21_is_denied():
+    from fastapi.testclient import TestClient
+
+    active = {"state": "active", "grant": {
+        "resource": {"kind": "recipe", "id": "recipe-binding"},
+        "binding_id": "binding-active", "job_id": "job-active", "queue_epoch": 2,
+        "operation_id": "operation-active", "input_hash": "a" * 64,
+        "worker_id": "max-browser-test", "resource_fence": 3,
+        "not_after": "2026-11-26T12:00:20Z",
+    }}
+
+    class BindingStore:
+        def inspect_binding(self, resource, binding_id):
+            assert resource == active["grant"]["resource"]
+            assert binding_id == active["grant"]["binding_id"]
+            return active
+
+    tokens = {"browser": "synthetic-browser-lookup", "publisher": "synthetic-publisher-lookup"}
+    credentials = [
+        {"token_sha256": hashlib.sha256(tokens["browser"].encode()).hexdigest(),
+         "role": "S23", "subject": "max-browser-test"},
+        {"token_sha256": hashlib.sha256(tokens["publisher"].encode()).hexdigest(),
+         "role": "S21", "subject": "publisher-test"},
+    ]
+    app = service.create_app(store=BindingStore(), credentials=credentials,
+                             contract_dir=CONTRACT_DIR)
+    common = {"X-Recept-Contract": service.CONTRACT_VERSION,
+              "X-Recept-Contract-SHA256": service.CONTRACT_SHA256}
+    payload = {"resource": active["grant"]["resource"],
+               "binding_id": active["grant"]["binding_id"]}
+    with TestClient(app) as client:
+        accepted = client.post("/v1/state-store/inspect-binding",
+                               headers={**common, "Authorization": "Bearer " + tokens["browser"]},
+                               json=payload)
+        denied = client.post("/v1/state-store/inspect-binding",
+                             headers={**common, "Authorization": "Bearer " + tokens["publisher"]},
+                             json=payload)
+    assert accepted.status_code == 200 and accepted.json() == active
+    assert denied.status_code == 403
+
+
 def test_record_effect_route_is_executor_scoped_and_contract_validated():
     from fastapi.testclient import TestClient
 

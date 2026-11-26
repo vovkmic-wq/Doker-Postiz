@@ -44,6 +44,17 @@
       },
       "change": "Optional strict TaskEnvelope.effect_plan pins each permitted effect identity and is included in input_hash; 1.2.0 is preserved unchanged under contracts/recipes-v1.2.0/.",
       "status": "branch-only-not-deployed"
+    },
+    {
+      "openapi_version": "1.3.1",
+      "contract_sha256": "523940db1f6c5f4fab2aee80f0a8d9fcea2db8a5c8c4163f4c6c0f7182f27e6a",
+      "artifacts": {
+        "ROLE_HANDOFFS.json": "82c5f90efc67bf0a48f3e91ca56c5fe767d15ae9a1677f4364c198085d157515",
+        "openapi.json": "6080f743993cf7326656051aaa916db3508256807e1981bdb1394c9ee6934a88",
+        "schemas.json": "616047ed9866cf73aa02f209147df331b6f14d29a01a45305a80c8c90122905c"
+      },
+      "change": "S23 is authorized for read-only state.inspect_binding and rechecks the active C03 binding/fence and consumed effect before native Send.",
+      "status": "branch-only-not-deployed"
     }
   ]
 }

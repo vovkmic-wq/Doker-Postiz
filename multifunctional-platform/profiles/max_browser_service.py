@@ -19,7 +19,7 @@ from recept_http import CONTRACT_ARTIFACT_SHA256, CONTRACT_VERSION
 
 
 CONTRACT_DIR = Path(__file__).parents[1] / "contracts" / "recipes-v1" / "specs" / "integration"
-CONTRACT_SHA256 = "9f87e76b95577d402938e1b152065d4266a4dd3aa6a97a25fb1509d128db7657"
+CONTRACT_SHA256 = "523940db1f6c5f4fab2aee80f0a8d9fcea2db8a5c8c4163f4c6c0f7182f27e6a"
 MAX_BODY_BYTES = 16 * 1024 * 1024
 _SUBJECT = re.compile(r"^[a-z][a-z0-9._:-]{0,127}$")
 
@@ -171,7 +171,7 @@ def create_app(*, handler: EffectBoundMaxBrowserSend,
                            and item["post"].get("operationId") == "max_browser.send"), None)
     operation_path, operation = operation_item if operation_item else (None, None)
     handoff = handoffs.get("operations", {}).get("max_browser.send", {})
-    if (not operation or openapi.get("info", {}).get("version") != "1.3.0"
+    if (not operation or openapi.get("info", {}).get("version") != "1.3.1"
             or operation_path != "/v1/max-browser/send"
             or operation.get("x-provider") != "S23"
             or operation.get("x-callers") != ["S22"]

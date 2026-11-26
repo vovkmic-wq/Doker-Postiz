@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.60 — 2026-11-26: повторная проверка binding перед native click
+
+- S23 получает read-only право вызвать `state.inspect_binding`; S04 остаётся единственным binder. `S03PreclickGuard` проверяет active binding/fence, consumed effect и expiry непосредственно перед native click; отсутствие/ошибка доказательства закрывает эффект. Контракт recipes-v1 обновлён до 1.3.1, старый 1.3.0 сохранён в истории.
+- Проверки: профильный набор на точном source 0.15.28 — 366 passed, 11 skipped без изолированных PostgreSQL DSN; recipe package и platform-v1 contracts прошли; Ruff, py_compile, reuse-manifest source hashes и `git diff --check` прошли.
+- Ограничения: Docker Engine недоступен в текущей среде, VM113 не проверена в этой итерации; реальных отправок и изменений рабочих серверов нет.
+
 ## Многофункциональная платформа 1.3.52 — 2026-11-26, Europe/Moscow
 
 - Добавлена повторная expiry-проверка delivery lease и C03 permit непосредственно перед native callback; если lease истекла после consume, внешний callback не вызывается и эффект фиксируется unknown.
@@ -8832,3 +8838,17 @@
   SHA verification and `git diff --check` прошли.
 - Проверен только synthetic transport. Runtime Docker/VM113 и независимый MAX
   readback остаются открыты; никаких внешних Send или серверных изменений.
+
+## 1.3.59 — 2026-11-26: C03 pre-click fencing for S23
+
+- Выпущен branch-only `recipes-v1` OpenAPI 1.3.1: S23 получил только read
+  `state.inspect_binding`; S04 остаётся единственным writer/revoker. Обновлены
+  contract artifacts, клиенты/сервисы S03/S06/S23 и ревизионный журнал.
+- `S03PreclickGuard` перед click повторно подтверждает active binding, исходные
+  поля claim/fence, consumed effect и сроки lease/permit. Любая ошибка чтения,
+  смена fence, expiry/revoke или malformed proof блокирует Send. Factory точного
+  0.15.28 требует S03 client и строит fail-closed guard самостоятельно.
+- Checks: full profiles — 365 passed, 11 skipped без test PostgreSQL DSN;
+  focused S03/S23/recept-http — 33 passed; Ruff, py_compile, contract check,
+  manifest hashes и diff check пройдут после обновления итогового reuse manifest.
+  Новая контрактная версия не развернута; отправок не было.
