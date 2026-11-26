@@ -1,5 +1,13 @@
 # История подпроекта
 
+## 1.0.100 — 2026-11-26, Europe/Moscow
+
+- E7: image byte verification now follows pinned 0.15.28 `inspect_image`
+  constraints (JPEG/PNG, 10 MiB, 40M pixels) and binds actual hash/MIME/size/dims.
+- Checks: focused media tests — 11 passed; profiles suite — 225 passed, 8 skipped; contract package check passed
+  (42 roles, 281 schemas, 68 HTTP operations).
+- Limits: synthetic files only; no rights/trend proof, visual relevance or video QA.
+
 ## 1.0.99 — 2026-11-26, Europe/Moscow
 
 - E7: Pillow now decodes/verifies image bytes and binds actual hash, MIME and

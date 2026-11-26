@@ -8,8 +8,8 @@ reloads those exact observations and verifies the stored result fingerprint.
 score/confidence, category diversity and topic cooldown. `media_candidate_gate.py`
 validates declared asset identity, media type/size/dimensions/duration, rights and
 credit fields, trend/QA evidence hashes, and required QA assertions. For image
-bytes, `verify_image_bytes()` uses Pillow to decode/verify the file and bind its
-SHA-256, MIME type and dimensions to the candidate receipt. A passing result
+bytes, `verify_image_bytes()` uses Pillow to decode/verify JPEG/PNG bytes, apply the pinned 10 MiB and 40-million-pixel
+limits, and bind actual byte length, SHA-256, MIME type and dimensions to the receipt. A passing result
 is explicitly review-only and never publishable. `record_selection()`
 serializes selection under an instance lock, persists immutable run/topic
 receipts, and replays the same operation ID after an unknown database ACK.

@@ -20,6 +20,17 @@ facts/conflicts и immutable triggers. Оба компонента зареги�
 manifest. Это не source-provider integration, live data, license review или
 DB runtime acceptance; PostgreSQL test пропущен без отдельного DSN.
 
+## E7. Media candidate and image byte gate — 26 ноября 2026
+
+`media_candidate_gate.py` keeps metadata evidence explicitly review-only and
+non-publishable. Its image byte verifier adapts the exact `inspect_image` behavior
+from pinned 0.15.28 `media.py` SHA
+`b305bf56e7bbfc2c4f9ef86dac57182e10e086e3a89477df2619e073015809ee`: JPEG/PNG,
+10 MiB cap, 40-million-pixel cap, Pillow decode/verify and exact content hash. The
+receipt binds the actual byte length, hash, MIME and dimensions to the candidate.
+Synthetic tests verify mismatch/corruption rejection. It does not establish rights,
+trend popularity, visual relevance or video QA.
+
 ## E7. Trend scoring — 26 ноября 2026
 
 `profiles/trend_scoring.py` не найден в исходном 0.15.28: добавлен pure

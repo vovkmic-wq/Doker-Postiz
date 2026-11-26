@@ -23,7 +23,9 @@ class MediaCandidateError(ValueError):
         self.code = code
 
 
-def verify_image_bytes(candidate: dict[str, Any], content: bytes) -> dict[str, Any]:
+def verify_image_bytes(
+    candidate: dict[str, Any], content: bytes, *, max_bytes: int = 10_485_760
+) -> dict[str, Any]:
     """Verify image bytes against candidate digest/type/dimensions using Pillow.
 
     Rights, trend relevance and visual quality remain separate human/evidence
@@ -31,18 +33,28 @@ def verify_image_bytes(candidate: dict[str, Any], content: bytes) -> dict[str, A
     """
     if not isinstance(candidate, dict) or not isinstance(content, bytes):
         raise MediaCandidateError("MEDIA_FILE_INVALID")
-    if not 1 <= len(content) <= 100_000_000:
+    if type(max_bytes) is not int or not 1 <= max_bytes <= 100_000_000:
+        raise MediaCandidateError("MEDIA_POLICY_INVALID")
+    if not 1 <= len(content) <= max_bytes:
         raise MediaCandidateError("MEDIA_SIZE_REJECTED")
+    if candidate.get("byte_length") != len(content):
+        raise MediaCandidateError("MEDIA_SIZE_MISMATCH")
     if hashlib.sha256(content).hexdigest() != candidate.get("sha256"):
         raise MediaCandidateError("MEDIA_HASH_MISMATCH")
     try:
         from PIL import Image, UnidentifiedImageError
 
         with Image.open(io.BytesIO(content)) as image:
-            actual_type = Image.MIME.get(image.format)
+            image_format = image.format
+            actual_type = Image.MIME.get(image_format)
             width, height = image.size
+            if image_format not in {"JPEG", "PNG"} or width * height > 40_000_000:
+                raise MediaCandidateError("MEDIA_FILE_INVALID")
             image.verify()
-        if actual_type != candidate.get("media_type"):
+        if actual_type != candidate.get("media_type") or actual_type not in {
+            "image/jpeg",
+            "image/png",
+        }:
             raise MediaCandidateError("MEDIA_TYPE_REJECTED")
         if width != candidate.get("width") or height != candidate.get("height"):
             raise MediaCandidateError("MEDIA_DIMENSIONS_MISMATCH")

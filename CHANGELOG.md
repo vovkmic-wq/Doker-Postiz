@@ -1,5 +1,14 @@
 # История версий
 
+## Многофункциональная платформа 1.2.9 — 2026-11-26, Europe/Moscow
+
+- E7: image verifier aligned to exact 0.15.28 inspect_image limits and formats
+  (JPEG/PNG, 10 MiB, 40M pixels); binds real length/hash/MIME/dimensions.
+- Checks: focused media tests — 11 passed; profiles suite — 225 passed, 8 skipped; contract package check passed
+  (42 roles, 281 schemas, 68 HTTP operations).
+- Limits: synthetic files only; no rights, trend, visual relevance, video QA,
+  generator, runtime deployment or publication.
+
 ## Многофункциональная платформа 1.2.8 — 2026-11-26, Europe/Moscow
 
 - E7: extended media gate with real Pillow image byte decode/verify and exact

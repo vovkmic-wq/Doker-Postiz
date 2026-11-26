@@ -122,10 +122,19 @@ def test_image_bytes_reject_hash_or_dimension_mismatch_and_corruption():
     output = io.BytesIO()
     Image.new("RGB", (1200, 800), color="navy").save(output, format="PNG")
     content = output.getvalue()
-    item = candidate(sha256=hashlib.sha256(content).hexdigest())
+    item = candidate(sha256=hashlib.sha256(content).hexdigest(), byte_length=len(content))
     with pytest.raises(MediaCandidateError, match="MEDIA_DIMENSIONS_MISMATCH"):
         verify_image_bytes({**item, "width": 1201}, content)
     with pytest.raises(MediaCandidateError, match="MEDIA_HASH_MISMATCH"):
-        verify_image_bytes(item, content + b"tampered")
+        verify_image_bytes(item, bytes([content[0] ^ 1]) + content[1:])
+    with pytest.raises(MediaCandidateError, match="MEDIA_SIZE_MISMATCH"):
+        verify_image_bytes({**item, "byte_length": len(content) + 1}, content)
     with pytest.raises(MediaCandidateError, match="MEDIA_FILE_INVALID"):
-        verify_image_bytes({**item, "sha256": hashlib.sha256(b"bad").hexdigest()}, b"bad")
+        verify_image_bytes(
+            {
+                **item,
+                "sha256": hashlib.sha256(b"bad").hexdigest(),
+                "byte_length": len(b"bad"),
+            },
+            b"bad",
+        )
