@@ -218,7 +218,8 @@ def main():
             if role != "worker":
                 seed(core)
             if role == "api":
-                uvicorn.run(editorial_app(core, ServerState(core)), host="0.0.0.0", port=8092,
+                uvicorn.run(editorial_app(core, ServerState(core)), host="0.0.0.0",  # noqa: S104 - Docker-only internal fixture network
+                            port=8092,
                             access_log=False, proxy_headers=False)
                 return
             check_api(core, remote=role == "worker")

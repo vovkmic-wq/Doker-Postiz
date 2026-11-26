@@ -53,7 +53,7 @@ def main():
                     print(json.dumps({"model": service.MODEL, "complete": True,
                                       "synthetic_peers": True, "external_publications": 0}))
             finally:
-                for server, thread in zip(servers, threads):
+                for server, thread in zip(servers, threads, strict=True):
                     server.shutdown()
                     thread.join()
                 translator.close()

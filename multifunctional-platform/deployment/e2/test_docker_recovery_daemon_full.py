@@ -11,7 +11,7 @@ import docker_recovery_daemon
 import docker_supervisor
 from max_postiz_agent import oom_recovery
 from max_postiz_agent.hub_models import Dispatch
-from test_docker_quarantine import postgres_reserve, reserve_controller  # noqa: F401
+from test_docker_quarantine import postgres_reserve, reserve_controller  # noqa: F401,F811
 from test_oom_quarantine import database_snapshot, unknown_pair
 
 
@@ -19,7 +19,7 @@ pytest_plugins = ["test_automatic_policy"]
 
 
 def test_persistent_loop_applies_stock_postgres_recovery_via_docker_proxy(
-        postgres_reserve, monkeypatch):
+        postgres_reserve, monkeypatch):  # noqa: F811 - fixture imported for pytest registration
     value = postgres_reserve
     adapter, calls, _primary, _companion = unknown_pair(value, monkeypatch)
     worker_id = os.environ["E2_RECOVERY_WORKER_ID"]

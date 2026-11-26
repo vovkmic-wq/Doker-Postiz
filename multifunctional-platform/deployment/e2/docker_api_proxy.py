@@ -163,7 +163,7 @@ def main():
         restart_policy=os.environ.get("E2_DOCKER_RESTART_POLICY", ""),
         network_name=os.environ.get("E2_DOCKER_NETWORK_NAME", ""),
     )
-    server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("E2_DOCKER_PROXY_PORT", "2375"))),
+    server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("E2_DOCKER_PROXY_PORT", "2375"))),  # noqa: S104 - controller-private container network only
                                  handler_for(policy))
     try:
         server.serve_forever(poll_interval=0.5)

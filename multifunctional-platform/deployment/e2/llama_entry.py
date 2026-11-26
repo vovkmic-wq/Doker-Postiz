@@ -35,7 +35,7 @@ def server_argv(binary, weights, alias, port, *, threads=2, context=512,
     batch = _bounded_integer(batch, "batch size", 1, 4096)
     ubatch = _bounded_integer(ubatch, "micro-batch size", 1, batch)
     return [str(binary), "--model", str(weights), "--alias", alias,
-            "--host", "0.0.0.0", "--port", str(port),
+            "--host", "0.0.0.0", "--port", str(port),  # noqa: S104 - private AI Docker network only
             "--threads", str(threads), "--ctx-size", str(context),
             "--batch-size", str(batch), "--ubatch-size", str(ubatch),
             "--n-gpu-layers", "0", "--parallel", "1"]
@@ -61,7 +61,7 @@ def main():
     except (KeyError, ValueError):
         print("LLAMA_LISTENER_CONFIG_INVALID", file=sys.stderr)
         return 78
-    os.execv(binary, argv)
+    os.execv(binary, argv)  # noqa: S606 - direct process replacement, no shell
 
 
 if __name__ == "__main__":

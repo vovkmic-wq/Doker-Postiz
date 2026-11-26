@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.159 — 2026-11-26, Europe/Moscow
+
+- E2 model peer probe закреплён на двух внутренних DNS именах, порту 8083 и разрешённых путях; `httpx` отключает ambient proxy и redirects, потоковый ответ ограничен 64 KiB. Unit coverage проверяет redirect, malformed URL и oversized response.
+- Проверки на pinned 0.15.28: combined profiles + `test_model_network_adapters`, model locks и recovery daemon — 395 passed, 11 PostgreSQL skipped; Ruff для profiles/E1/E2 чистый, py_compile прошёл.
+- Ограничения: VM113 Docker probe после обновления не запускался; прежняя recovery DB fixture остаётся failed с непроверенным состоянием cleanup. VM112 выключена, реальных отправок нет.
+
 ## 1.0.158 — 2026-11-26, Europe/Moscow
 
 - E0 повторно сверён: 873 snapshot hashes совпали с baseline; wheel metadata — 0.15.28, 212 RECORD entries без ошибок. E1 integration/Postiz и E2 model/supervisor Compose прошли статический `docker compose config --quiet` с синтетическим env; profile suite — 366 passed, 11 PostgreSQL skips.

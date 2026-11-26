@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.66 — 2026-11-26: ограничение E2 model peer probe
+
+- Probe Qwen/Ministral теперь обращается только к закреплённым Docker DNS hostnames, порту 8083 и трём путям API; использует `httpx` с `trust_env=false`, redirect off и 64 KiB лимитом ответа. Добавлены synthetic tests на redirect, URL и oversized body.
+- E1/E2/profile Ruff полный проход: чисто; combined profile + targeted E2 regression — 395 passed, 11 PostgreSQL skipped; py_compile прошёл. Проставлены пояснения для намеренных bind-all listeners только во внутренних Docker-сетях; `execv` остаётся shell-free.
+- Ограничения: статические и unit-проверки не заменяют VM113 Docker runtime; предыдущий E2 PostgreSQL recovery остаётся failed и его cleanup не сверялся read-only. VM112 выключена, отправок нет.
+
 ## 1.3.65 — 2026-11-26: повторный аудит E0 и Compose конфигураций
 
 - Повторно проверен закреплённый источник 0.15.28: 873/873 baseline-файлов совпали; wheel `max_postiz_agent` имеет версию 0.15.28, все 212 RECORD entries прошли SHA/size.

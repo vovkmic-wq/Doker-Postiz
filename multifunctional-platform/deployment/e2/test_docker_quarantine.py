@@ -12,7 +12,7 @@ import docker_recovery
 from max_postiz_agent import oom_recovery
 from max_postiz_agent.config import AgentError
 from max_postiz_agent.hub_models import Dispatch
-from test_hourly_reserve_controller import postgres_reserve, reserve_controller  # noqa: F401
+from test_hourly_reserve_controller import postgres_reserve, reserve_controller  # noqa: F401,F811
 from test_oom_quarantine import database_snapshot, plan_for, unknown_pair
 
 
@@ -43,7 +43,8 @@ def fixture_relay(bindings):
     return request
 
 
-def test_automatic_docker_recovery_resumes_after_partial_start(postgres_reserve, monkeypatch, tmp_path):
+def test_automatic_docker_recovery_resumes_after_partial_start(
+        postgres_reserve, monkeypatch, tmp_path):  # noqa: F811 - fixture imported for pytest registration
     value = postgres_reserve
     adapter, calls, primary, _ = unknown_pair(value, monkeypatch)
     try:
@@ -110,7 +111,8 @@ def test_automatic_docker_recovery_resumes_after_partial_start(postgres_reserve,
         adapter.close()
 
 
-def test_docker_receipt_uses_stock_quarantine(postgres_reserve, monkeypatch, tmp_path):
+def test_docker_receipt_uses_stock_quarantine(
+        postgres_reserve, monkeypatch, tmp_path):  # noqa: F811 - fixture imported for pytest registration
     value = postgres_reserve
     core = value.core
     adapter, calls, primary, companion = unknown_pair(value, monkeypatch)

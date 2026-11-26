@@ -6,7 +6,7 @@ import sys
 
 
 PEER_PROPS = ("http://qwen:8083/props", "http://ministral:8083/props")
-LISTEN_ADDRESS = ("0.0.0.0", 18099)
+LISTEN_ADDRESS = ("0.0.0.0", 18099)  # noqa: S104 - private AI Docker network only
 SERVICE_PATH = Path("/opt/models/madlad_service.py")
 
 

@@ -294,9 +294,13 @@ release commit `62d6c8c` расходится с source commit [attestation
 слушает на `0.0.0.0:18099` внутри приватной сети. [Общая точка запуска
 llama.cpp](llama_entry.py) проверяет alias/port и слушает на интерфейсе своего
 контейнера. OpenAI-compatible API обоих model peers остаётся на `:8083/v1`;
-произвольный peer URL не задаётся конфигурацией.
+произвольный peer URL не задаётся конфигурацией. Network probe проверяет схему,
+порт, DNS hostname и путь по allowlist, отключает proxy из окружения и redirects;
+каждый ответ ограничен 64 KiB.
 
-Локальный `pytest` для `test_model_network_adapters.py` завершился `5 passed`.
+Локальные `test_model_network_adapters.py`, `test_models_lock.py` и
+`test_docker_recovery_daemon.py` прошли на snapshot 0.15.28: `29 passed`.
+Синтетические тесты отдельно проверяют redirect и отклонение oversized body.
 `docker compose config --quiet` и проверка итоговой конфигурации подтвердили
 внутреннюю сеть, отсутствие `network_mode` и host-published ports. На VM113
 отдельная Docker-сеть с синтетическими peers подтвердила service DNS, `/props`,
