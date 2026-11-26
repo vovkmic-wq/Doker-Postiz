@@ -133,7 +133,7 @@
         "multifunctional-platform/profiles/news_poll_worker.py": "8c24d22b62ad1ddf27536fe33fac7333e14345c9cc3e46ebc2fee55054ece3a5",
         "multifunctional-platform/profiles/test_news_poll_worker.py": "2a5c558aa969934b40abfd4057c2aeda0ce32d82a2592d2379f334f6ea151109",
         "multifunctional-platform/profiles/news_store.py": "0bde4693b4d2e87ce1c03b61ae9fa7e7aef2c7c7a69a7325121af83776bcf70d",
-        "multifunctional-platform/profiles/test_news_store.py": "41c73598c0785e3918bdc027f517bd6953ed9715ffdc4ab45f67ddb67f889545",
+        "multifunctional-platform/profiles/test_news_store.py": "70f62330e6639e9a4a3935f9dcb744cadbfa2587095de64cc8cbdf590af89d17",
         "multifunctional-platform/profiles/news_poll_runner.py": "13c96296c0ffae860873572371dbecfc7e5fcc59786c8db0881bfd52b8545900",
         "multifunctional-platform/profiles/test_news_poll_runner.py": "e52dfdb75749fbffa762a2d61593495adbbee0d8712268d38823c43984d97621",
         "multifunctional-platform/profiles/Dockerfile.news-poll-worker": "f430d9be22cf84f8d0794a434d7a511ba98636913cf60d8a2189f7b495611e93",
@@ -720,17 +720,17 @@
       "target": "news-events",
       "reason": "The exact 0.15.28 collectors parse sources but do not provide an immutable per-instance NEWS event cluster, update lineage, or topic/freshness decision journal",
       "source": {
-        "multifunctional-platform/profiles/news_events.py": "2b4429586f9ae20fd5f6ee133553eeb05319bea87798cda45ef76065114a89cf",
-        "multifunctional-platform/profiles/news_pipeline.py": "31672785d24ff077771a6e286dc46302d113aef1a30b2faa0cd6090663fea8e2",
-        "multifunctional-platform/profiles/news_filter.py": "a178768d855e3e67c9b29c2b780d3703e699e43bcde8b498abf2495762b2a3f8",
+        "multifunctional-platform/profiles/news_events.py": "59bfaf02b137820b59c4aa59bc338001c8ccc7785beb3d3e4eaebb9bfe4e4156",
+        "multifunctional-platform/profiles/news_pipeline.py": "1db87eb5c9c3104ab11a7b33d061d88f76471fb6a002a95c259bbd94f685bb32",
+        "multifunctional-platform/profiles/news_filter.py": "bca223e59f4d82a721b9c476ce840903b157b8bd104256ee6ad1a8c2eab2f215",
         "multifunctional-platform/profiles/news_store.py": "0bde4693b4d2e87ce1c03b61ae9fa7e7aef2c7c7a69a7325121af83776bcf70d",
-        "multifunctional-platform/profiles/test_news_events.py": "16a77c5cb2cab58022e60877e8241900188b81131236ab0db53df70b50a46922",
-        "multifunctional-platform/profiles/test_news_pipeline.py": "4a68a09945bd6358efb190aafb5b9fb62e271bdf034e6e605c0bcb07cd09a0d5",
-        "multifunctional-platform/profiles/test_news_store.py": "41c73598c0785e3918bdc027f517bd6953ed9715ffdc4ab45f67ddb67f889545",
+        "multifunctional-platform/profiles/test_news_events.py": "d87c64cc8f4cfa4bc48155f57835e5ac14d6a0a05cb6ec6c4054017550e565cd",
+        "multifunctional-platform/profiles/test_news_pipeline.py": "a2356759283e891f2ba3b37bfd066570f8293ba1376f6705601e70f68c93cc28",
+        "multifunctional-platform/profiles/test_news_store.py": "70f62330e6639e9a4a3935f9dcb744cadbfa2587095de64cc8cbdf590af89d17",
         "multifunctional-platform/profiles/README.md": "a4c99da7585798e39993a8381897050cc2cde5bddd714306f26182d68b3c4519",
         "multifunctional-platform/TECHNICAL_SPEC.md": "08e7805e491464d6c1e5a11f91f5d644aa1ad3f5fde2e618b8f0e3f61ebc857d",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "1a294ecf76e10767011f55163131080b04c6c3fd1ad326c23cccdef6866be7aa",
-        "multifunctional-platform/profiles/test_news_filter.py": "9d9f44aaceebe779cd9f902aeb185e2f6c0d78832673d68c337eb2d7c0bb04fe"
+        "multifunctional-platform/profiles/test_news_filter.py": "3c8fce6fd13bbea638a181e9e8a3820e8a23705e1f912b92b0bba0a70f3f1d2c"
       },
       "tests": [
         "multifunctional-platform/profiles/test_news_events.py",

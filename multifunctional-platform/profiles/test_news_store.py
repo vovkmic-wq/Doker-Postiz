@@ -259,13 +259,18 @@ class _RollbackFixture(Exception):
 
 def test_postgres_append_only_dedup_and_instance_isolation(pg_connection):
     first_profile = profile("news-fixture-a")
-    initial = record_candidate(pg_connection, profile=first_profile, candidate=candidate())
+    replayable_candidate = candidate()
+    initial = record_candidate(
+        pg_connection, profile=first_profile, candidate=replayable_candidate,
+    )
     assert initial["decision"] == "new_event" and initial["persisted"] is True
     assert initial["gate"]["accepted"] is True
     assert initial["eligible_for_preparation"] is False
     assert set(initial["preparation_blockers"]) == {"PROFILE_NOT_ACTIVE", "SOURCE_NOT_ENABLED"}
 
-    replay = record_candidate(pg_connection, profile=first_profile, candidate=candidate())
+    replay = record_candidate(
+        pg_connection, profile=first_profile, candidate=replayable_candidate,
+    )
     assert replay["decision"] == "duplicate" and replay["persisted"] is False
 
     copy_profile = profile("news-fixture-b")

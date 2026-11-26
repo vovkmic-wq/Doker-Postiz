@@ -191,8 +191,18 @@ def plan_news_observation(
     elif exact_duplicate:
         decision, reasons = "confirmation_unverified", ["PUBLISHER_GROUP_NOT_VERIFIED"]
     elif any(kind == "exact_identity" for _, kind, _ in matches):
-        prior_updated = max((row.get("updated_at") or row.get("published_at") or 0 for row in related),
-                            default=0)
+        prior_updated_values = []
+        for row, kind, _ in matches:
+            if kind != "exact_identity":
+                continue
+            prior_published = row.get("published_at")
+            prior_updated = row.get("updated_at")
+            if (not _finite_number(prior_published) or prior_published <= 0
+                    or (prior_updated is not None and
+                        (not _finite_number(prior_updated) or prior_updated < prior_published))):
+                raise ValueError("NEWS_HISTORY_RECORD_INVALID")
+            prior_updated_values.append(prior_updated if prior_updated is not None else prior_published)
+        prior_updated = max(prior_updated_values, default=0)
         current_updated = updated_at or published_at
         decision = "possible_update" if current_updated > prior_updated else "older_revision_seen"
         reasons = ["CHANGED_CONTENT_SAME_IDENTITY", "REVIEW_REQUIRED"]

@@ -2178,3 +2178,32 @@
 - VM113: точный pinned E1 image digest подтвердил metadata/import `max-postiz-agent 0.15.28`; штатный `editorial-agent --help` завершился кодом 0. Dockerfile/compose platform слоя продолжает наследовать только image 0.15.28; root checkout исходников более старой версии не использовался для runtime smoke.
 - Проверки: `docker image inspect`; изолированные disposable containers `pip show`, import/version; нативный entrypoint smoke с `--pull=never`, `--network none`, read-only rootfs, ресурсными лимитами, без capabilities и без привилегий. Никакие API, БД, миграции, recovery или отправки не запускались.
 - Ограничения: это базовый E1 image smoke, не Docker build/acceptance полного платформенного стека, PostgreSQL, моделей или сетевой интеграции. SSH по-прежнему недоступен; использован QGA. VM112, рабочие серверы, сеть и диски не менялись; внешних отправок нет.
+
+## 1.0.208 — 2026-11-27, Europe/Moscow
+
+- Для E4 NEWS добавлено детерминированное `news-update-review-v1` предложение
+  по exact-identity обновлению: lineage предыдущих наблюдений и хешей,
+  текущий снимок, changed fields, digest профиля и evidence свежести. `updated_at`
+  проверяется и используется для freshness; устаревшие обновления остаются
+  только retrospective review. Обновление не допускается к подготовке/публикации.
+- Исправлены тестовая дедупликация с динамическим временем и SHA изменённых
+  NEWS-файлов в reuse-manifest.
+- Проверки: NEWS focused — 61 passed, 6 PostgreSQL cases skipped; Ruff,
+  compileall прошли. Первый полный profiles suite: 423 passed, 14 skipped,
+  1 failed на устаревшем SHA манифеста; повторный запуск требуется.
+- Ограничения: DB acceptance пропущена без `EDITORIAL_NEWS_TEST_DSN`; VM113,
+  publisher и внешние отправки не использовались; E4 не завершён.
+
+## 1.0.209 — 2026-11-27, Europe/Moscow
+
+- После review усилены NEWS update lineage checks: исторические snapshots
+  пересчитываются против observation_id/text_hash/canonical URL; watermark
+  берётся только из exact-identity наблюдений. Старый first-seen материал не
+  использует свежее updated_at для подготовки, включая default-clock store path.
+- Добавлены регрессии на tampered history, cross-source watermark, default clock
+  и границы TTL 7200/7201 секунд; reuse-manifest SHA синхронизированы.
+- Проверки exact 0.15.28: полный profiles suite — 430 passed, 14 skipped без
+  PostgreSQL DSN, 1 Starlette/httpx warning; NEWS subset — 67 passed, 6 skipped;
+  Ruff и compileall прошли.
+- Ограничения: PostgreSQL DB acceptance и runtime на VM113 не выполнены;
+  publisher и внешние отправки не запускались. E4 остаётся незавершённым.

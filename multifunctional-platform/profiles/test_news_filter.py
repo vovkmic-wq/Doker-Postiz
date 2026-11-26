@@ -45,7 +45,34 @@ def test_news_candidate_matches_topic_and_is_fresh_with_explainable_evidence():
         "matched_exclude_terms": [],
         "topic_match_mode": "any",
         "age_seconds": 100,
+        "freshness_timestamp": 900,
+        "freshness_timestamp_field": "published_at",
     }
+
+
+def test_recent_source_update_uses_updated_at_for_freshness_without_changing_original_time():
+    result = evaluate_news_candidate(
+        profile_copy(), candidate(published_at=100, updated_at=9_900), now=10_000,
+    )
+    assert result["accepted"] is True
+    assert result["age_seconds"] == 100
+    assert result["freshness_timestamp"] == 9_900
+    assert result["freshness_timestamp_field"] == "updated_at"
+
+
+@pytest.mark.parametrize("updated_at,reason", [
+    (True, "UPDATED_AT_INVALID"),
+    (0, "UPDATED_AT_INVALID"),
+    (float("inf"), "UPDATED_AT_INVALID"),
+    (899, "UPDATED_AT_BEFORE_PUBLISHED_AT"),
+    (1001, "PUBLISHED_AT_IN_FUTURE"),
+])
+def test_update_timestamp_is_validated_and_cannot_bypass_freshness(updated_at, reason):
+    result = evaluate_news_candidate(
+        profile_copy(), candidate(published_at=900, updated_at=updated_at), now=1000,
+    )
+    assert result["accepted"] is False
+    assert reason in result["reason_codes"]
 
 
 @pytest.mark.parametrize(("value", "reason"), [

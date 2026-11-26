@@ -82,11 +82,22 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
     if not _finite_number(current_time):
         raise ValueError("CURRENT_TIME_INVALID")
     age_seconds = None
+    freshness_timestamp = published_at
+    freshness_timestamp_field = "published_at"
     if not _finite_number(published_at):
         reasons.append("PUBLISHED_AT_MISSING_OR_INVALID")
     else:
+        updated_at = candidate.get("updated_at")
+        if updated_at is not None:
+            if not _finite_number(updated_at) or updated_at <= 0:
+                reasons.append("UPDATED_AT_INVALID")
+            elif updated_at < published_at:
+                reasons.append("UPDATED_AT_BEFORE_PUBLISHED_AT")
+            else:
+                freshness_timestamp = updated_at
+                freshness_timestamp_field = "updated_at"
         try:
-            age_seconds = current_time - published_at
+            age_seconds = current_time - freshness_timestamp
         except OverflowError:
             age_seconds = None
         if age_seconds is None or not _finite_number(age_seconds):
@@ -104,4 +115,6 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
         "matched_exclude_terms": matched_exclude,
         "topic_match_mode": mode,
         "age_seconds": age_seconds,
+        "freshness_timestamp": freshness_timestamp,
+        "freshness_timestamp_field": freshness_timestamp_field,
     }

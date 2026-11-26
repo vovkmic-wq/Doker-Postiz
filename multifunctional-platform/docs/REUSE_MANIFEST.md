@@ -621,3 +621,32 @@ NIC, host network и VM112 не менялись; внешних эффекто�
 Внутри VM113 проверен закреплённый образ `sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971`. `pip show`, импорт установленного модуля и `__version__` подтвердили `max-postiz-agent 0.15.28`; `docker image inspect` подтвердил штатный entrypoint `/opt/venv/bin/editorial-agent`, CMD `--help`, UID/GID `10001:10001`. Нативный `editorial-agent --help` завершился кодом 0.
 
 Проверка контейнера выполнялась с `--pull=never`, `--network none`, `--read-only`, tmpfs только для `/tmp`, лимитами памяти/CPU/PID, `no-new-privileges` и без capabilities. Никакие команды сервиса, БД, миграции, восстановления или отправки не запускались. Это подтверждает только базовый E1 image/runtime smoke на VM113, не сборку/приёмку платформенных образов, Compose, БД, моделей или API. SSH остаётся недоступен; использовался QEMU Guest Agent. VM112 и рабочие серверы не менялись.
+
+## NEWS update review — 27 November 2026
+
+The E4 NEWS planner now builds a deterministic `news-update-review-v1` proposal
+for exact-identity revisions. It binds the event, prior observation IDs and
+hashes, current observation snapshot, changed fields, profile digest, and
+freshness evidence. `updated_at` is validated and used for freshness when
+present; older source versions and expired updates cannot be presented as fresh.
+Conflicts and ambiguous identity remain blocked. The proposal requires editor
+review and explanation and is never eligible for preparation or publication.
+This extends project-authored NEWS logic; the existing 0.15.28 source adapters
+and append-only store remain unchanged. Focused offline suite: 61 passed, 6
+PostgreSQL cases skipped without `EDITORIAL_NEWS_TEST_DSN`; first full profiles
+suite reported 423 passed, 14 skipped, 1 failed due to an outdated reuse-manifest
+hash, which has been corrected; full rerun pending. Ruff and compileall passed.
+No VM, DB, external transport, or publisher was used.
+
+## NEWS review hardening follow-up — 27 November 2026
+
+Review fixes now prevent first-seen old articles from using a recent `updated_at`
+to enter preparation, including the default clock path used by the store. Update
+watermarks use exact-identity history only; prior snapshots are recomputed and
+checked against stored observation and text hashes. The cross-source fixture now
+uses valid timestamps. TTL boundary tests cover exactly 7200 seconds as current
+and 7201 seconds as retrospective-only. Exact 0.15.28 profiles suite: 430 passed,
+14 PostgreSQL cases skipped, 1 existing Starlette/httpx deprecation warning;
+focused NEWS suite: 67 passed, 6 PostgreSQL skips; Ruff and compileall passed.
+The previous transient manifest-hash failure was resolved by updating the
+current-source hashes. No database, VM, publisher, or external transport ran.

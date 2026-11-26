@@ -1050,3 +1050,36 @@ primitive only: the project regression suite, current source bundle, API role
 connection/RLS, and runtime Compose remain untested on VM113. The rebuilt bundle
 still resides only in ignored local staging because the browser rejected local
 file URLs; no workaround was used.
+
+#### E4 progress: update review proposal — 27 ноября 2026
+
+Для NEWS-02/03 добавлен чистый планировщик `news-update-review-v1`: при exact
+identity изменённая версия связывается с точными ID/хешами предыдущих
+наблюдений и снимком новой версии. В результат входят изменённые поля,
+хеш профиля, причины и временное доказательство свежести. Если источник задаёт
+`updated_at`, оно валидируется и используется для возраста; время раньше
+`published_at`, нечисловое, бесконечное или нулевое блокирует кандидата.
+Устаревшая поправка доступна только как retrospective review; конфликт,
+двусмысленная связь и более старая версия не дают review-предложения.
+Все предложения требуют редакторского решения и пояснения и всегда имеют
+`eligible_for_preparation=false` и `publish_as_fresh=false`. Этот срез не меняет
+схему или API, не сохраняет черновик и не вызывает отправку. Целевые тесты:
+61 passed, 6 PostgreSQL tests skipped без изолированной DSN; Ruff и compileall
+прошли. Полный profiles suite на первом прогоне дал 423 passed, 14 skipped,
+1 failed из-за устаревшего SHA `test_news_store.py` в reuse-manifest; SHA
+обновлён, повторный полный прогон ещё требуется. Поэтому этап E4 и DB/runtime
+приёмка остаются незавершёнными.
+
+#### E4 NEWS review hardening — 27 ноября 2026
+
+По результатам независимого code/test review закрыты дополнительные edge cases:
+впервые обнаруженная старая статья не становится подготовленной только потому,
+что source `updated_at` свежее; проверка выполняется и при стандартном вызове
+store без аргумента `now`. Watermark ревизии считается по `exact_identity`
+наблюдениям, а prior snapshot пересчитывается для проверки observation_id,
+text_hash и canonical URL перед созданием proposal. Границы TTL проверены:
+ровно 7200 секунд — текущая ревизия, 7201 — только retrospective review.
+Исправлен cross-source fixture с невозможным временем обновления.
+Final exact-0.15.28 profiles run: 430 passed, 14 пропусков PostgreSQL без DSN,
+1 известное предупреждение Starlette/httpx; focused NEWS — 67 passed, 6 skipped;
+Ruff и compileall прошли. DB и VM runtime acceptance остаются открытыми.

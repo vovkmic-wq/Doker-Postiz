@@ -186,3 +186,19 @@ def test_oversized_timestamp_in_history_is_ignored_for_time_window_matching():
         candidate(external_id="new", url="https://different.example.test/story"),
     )
     assert result["decision"] == "new_event"
+
+
+def test_similar_other_source_timestamp_does_not_suppress_exact_source_update():
+    profile = profile_with_sources()
+    initial = plan_news_observation(profile, [], candidate(published_at=100))
+    other = plan_news_observation(
+        profile, [], candidate(source_id="wire-b", external_id="other", published_at=200,
+                               url="https://other.example.test/story"),
+    )
+    history = [stored(initial), {**stored(other), "event_id": initial["event_id"]}]
+    update = plan_news_observation(
+        profile, history,
+        candidate(text="Officials describe the latest policy decision and next steps today.",
+                  published_at=100, updated_at=150),
+    )
+    assert update["decision"] == "possible_update"
