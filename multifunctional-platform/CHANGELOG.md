@@ -1,5 +1,21 @@
 # История подпроекта
 
+## 1.0.137 — 2026-11-26, Europe/Moscow
+
+- E5/S03: claim lifecycle endpoints и PostgreSQL v3 migration; monotonic fencing,
+  сериализация конкурирующих ресурсов/queue epochs, lease renewal, revocation
+  barrier и 10 append-only synthetic events подтверждены на VM113.
+- Проверки: 6 S03 unit tests, Ruff, py_compile, YAML; VM113 exact-0.15.28 image
+  `sha256:4e2b12d8a755ed7f7689ccda4a81d824f85532f70c11f0205aebd4c30c228be8`;
+  migration v3 and claims smoke passed, test containers stopped.
+- Ограничения: 12/18 C03 operations; шесть effect operations, commit-bound grant
+  validation, S04/C04 workflow и restore остаются открытыми. Синтетика, no sends;
+  VM112 выключена, рабочие host-службы не менялись.
+- Полный `scripts/check.py` пропущен, поскольку текущие исходники checkout —
+  0.15.18; запуск противоречил бы требованию использовать только 0.15.28.
+  Использованы focused S03 проверки и Docker acceptance на exact 0.15.28;
+  общая suite для исходников 0.15.28 остаётся непроверенной.
+
 ## 1.0.136 — 2026-11-26, Europe/Moscow
 
 - E5/S03: smoke расширен synthetic outbox событием и проверкой S02 ack,

@@ -1,5 +1,23 @@
 # История версий
 
+## Многофункциональная платформа 1.3.36 — 2026-11-26, Europe/Moscow
+
+- E5/S03: добавлены PostgreSQL-backed bind/inspect/renew/revoke claims,
+  monotonic resource fence, сериализация resource и `(job_id, queue_epoch)`,
+  expiry/revocation barriers и append-only claim event ledger. Migration v3.
+- Проверки: 6 unit tests, Ruff, py_compile, YAML и diff check; VM113 migration v3
+  exit 0, PostgreSQL HTTP acceptance прошёл concurrency, replay, renew/revoke,
+  stale revoke, expiry и event counts. Образ exact 0.15.28:
+  `sha256:4e2b12d8a755ed7f7689ccda4a81d824f85532f70c11f0205aebd4c30c228be8`.
+- Ограничения: S03 readiness 12/18; шесть effect operations отсутствуют.
+  Service writes всё ещё fail closed без проверки claim в write transaction;
+  C04/S04, C14 и backup/restore не завершены. VM112 stopped, рабочие службы
+  не менялись, внешних эффектов не было.
+- Полный `scripts/check.py` не запускался: исходники этого checkout имеют
+  версию 0.15.18, запуск нарушил бы ограничение «только 0.15.28». Использованы
+  focused проверки S03 и Docker acceptance на закреплённом 0.15.28; общая suite
+  для исходников 0.15.28 остаётся непроверенной.
+
 ## Многофункциональная платформа 1.3.35 — 2026-11-26, Europe/Moscow
 
 - E5/S03: на VM113 собран новый exact-0.15.28 образ и выполнен S01 outbox → S02

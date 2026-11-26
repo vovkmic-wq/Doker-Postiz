@@ -1,6 +1,7 @@
 """Focused checks for the contract-bound C03 service layer."""
 
 import hashlib
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -21,9 +22,28 @@ def test_contract_is_pinned_and_unfinished_operations_are_reported():
     app = service.create_app(store=object(), credentials=credentials, contract_dir=CONTRACT_DIR)
     assert "state.write" in app.state.supported_operations
     assert "state.ack_outbox" in app.state.supported_operations
+    assert "state.bind_claim" in app.state.supported_operations
+    assert "state.inspect_binding" in app.state.supported_operations
+    assert "state.renew_claim" in app.state.supported_operations
+    assert "state.revoke_claim" in app.state.supported_operations
     assert "state.ack_outbox" not in app.state.missing_operations
-    assert "state.bind_claim" in app.state.missing_operations
+    assert "state.bind_claim" not in app.state.missing_operations
     assert "state.begin_effect" in app.state.missing_operations
+
+
+def test_claim_reply_preserves_revocation_barrier_and_marks_expiry():
+    now = datetime.now(timezone.utc)
+    row = {"state": "active", "kind": "recipe", "resource_id": "recipe-claim-test",
+           "binding_id": "binding-claim-test", "job_id": "job-claim-test", "queue_epoch": 1,
+           "operation_id": "op-claim-test", "input_hash": "a" * 64, "worker_id": "worker-test",
+           "resource_fence": 7, "not_after": now - timedelta(seconds=1), "barrier": None}
+    expired = service._binding_reply(row, now)
+    assert expired["state"] == "expired" and expired["grant"]["resource_fence"] == 7
+    row["state"] = "revoked"
+    row["barrier"] = {"resource": {"kind": "recipe", "id": "recipe-claim-test"},
+                      "binding_id": "binding-claim-test", "resource_fence": 8,
+                      "blocked_at": service.utc_text(now)}
+    assert service._binding_reply(row, now) == {"state": "revoked", "barrier": row["barrier"]}
 
 
 def test_outbox_ack_is_contract_gated_to_s02_and_returns_correlated_receipt():

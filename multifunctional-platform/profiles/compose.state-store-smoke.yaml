@@ -4,9 +4,12 @@ services:
     secrets:
       - s03_smoke_token
       - s02_smoke_token
+      - s04_smoke_token
 
 secrets:
   s03_smoke_token:
     file: ${S03_SMOKE_TOKEN_SECRET_FILE:?Set an ignored synthetic smoke token file}
   s02_smoke_token:
     file: ${S02_SMOKE_TOKEN_SECRET_FILE:?Set an ignored synthetic S02 smoke token file}
+  s04_smoke_token:
+    file: ${S04_SMOKE_TOKEN_SECRET_FILE:?Set an ignored synthetic S04 smoke token file}

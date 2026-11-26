@@ -97,13 +97,12 @@ PostgreSQL image ID:
 Оба тестовых Compose проекта остановлены после проверки, данные сохранены.
 
 Это пока только частичный S03. На первом срезе были доступны 7 из 18 операций;
-после подключения ack-outbox доступны 8. Readiness намеренно возвращает 503
-`S03_INCOMPLETE`. Записи новых service actors
-заблокированы, пока нет claim bind/renew/revoke и полного fencing; отсутствуют
-полная матрица переходов, C14 identity, C04 outbox acknowledgement по receipt,
-backup/restore и S04. Синтетический smoke не доказывает завершённый C03/C04
-workflow. VM112 осталась `stopped`, активных тестовых контейнеров нет; пять
-ранее работавших host-служб VM113 не менялись, реальные отправки не выполнялись.
+после ack-outbox — 8, после claim lifecycle — 12. Readiness намеренно возвращает
+503 `S03_INCOMPLETE`: остаются шесть effect lifecycle операций. Записи новых
+service actors всё ещё fail closed: claim binding пока не проверяется и не
+потребляется в той же транзакции, что `state.write`; отсутствуют полная transition
+matrix, C14 identity, S04 job API, полный C04 receipt workflow и backup/restore.
+Синтетический smoke не доказывает завершённый C03/C04 workflow.
 
 ### S03 ack_outbox acceptance на VM113
 
@@ -136,6 +135,50 @@ health_ready=503 S03_INCOMPLETE
 secret-файлы должны принадлежать UID 10001 с ограниченными правами. Итоговые S03
 и PostgreSQL контейнеры остановлены; test volumes и отчёты сохранены. VM112
 `stopped`, VM113 host-службы active, реальные отправки не выполнялись.
+
+### S03 claim lifecycle acceptance на VM113
+
+26 ноября 2026, schema migration v3. Source archive SHA-256:
+`b3e6726ada862c4fe8eb451c30b002226f7f5f36e887bcd791ad4c74c1907468`.
+Image `max-postiz-state-store-e5:0.15.28-s03-claims-v5` собран офлайн на exact
+base `sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971`;
+wheel/package gate прошёл на `0.15.28`. Image ID:
+`sha256:4e2b12d8a755ed7f7689ccda4a81d824f85532f70c11f0205aebd4c30c228be8`.
+v3 migration дважды выполнялась на тестовой p4 DB, обе завершились с exit 0.
+
+S04 synthetic credential прошёл через API на внутренней сети. PostgreSQL-backed
+smoke проверил: один winner из двух параллельных bind на ресурс; повтор bind и
+renew; монотонный fence при revoke; запрет stale revoke менять successor;
+глобальную уникальность `(job_id, queue_epoch)` для разных ресурсов; expiry,
+отказ renewal после expiry и новый fence для successor. Append-only claim_event
+содержит ровно пять bind, один renew и четыре revoke для прогона; идемпотентные
+replay не добавили лишних событий:
+
+```text
+S03_CLAIMS=passed concurrent_bind=one_winner epoch_reuse=blocked bind_replay=stable renew_replay=stable revoke_barrier=advanced stale_revoke=blocked expiry_no_resurrection=passed event_ledger=10 run=1dc1d078ce3446
+health_ready=503 S03_INCOMPLETE missing=state.begin_effect,state.inspect_effect,state.inspect_job_effects,state.reconcile_effect,state.record_effect,state.use_effect
+```
+
+После применения v3 повторная acceptance на одном v5 container прошла обеими
+частями: S01/S02 outbox и затем claims под S04 synthetic identity:
+
+```text
+S03_HTTP=passed concurrent_cas=one_winner idempotent_replay=passed audit=single S02_ack=passed exact_replay=passed mismatch=409 wrong_role=403 run=9982ae39a0434ca0
+S03_CLAIMS=passed concurrent_bind=one_winner epoch_reuse=blocked bind_replay=stable renew_replay=stable revoke_barrier=advanced stale_revoke=blocked expiry_no_resurrection=passed event_ledger=10 run=b28450c4a84145
+```
+
+Контейнер использовал UID/GID 10001, read-only root, `cap_drop: ALL`,
+`no-new-privileges`, лимиты 768 MiB/1 CPU/128 PIDs и внутреннюю сеть без host
+ports. После acceptance контейнеры остановлены, DB volumes и следы прогонов
+сохранены. Ранее v3 smoke выявил отсутствовавший fence в claim event; исправление
+проверено на v5. Все пять VM113 host-служб остались active, VM112 — stopped.
+Этот slice не выполнял внешних эффектов, публикаций или обращений к адресатам.
+
+Полный `scripts/check.py` намеренно не запускался: исходники текущего checkout
+имеют версию 0.15.18, а запуск нарушил бы ограничение использовать только
+0.15.28. Здесь зафиксированы focused проверки S03 и runtime acceptance на
+закреплённом Docker base 0.15.28. Общая suite на соответствующем source checkout
+остаётся непроверенной; старые версии продукта для неё не использовались.
 
 ## Повторная read-only инвентаризация VM113
 

@@ -69,3 +69,87 @@ CREATE TABLE IF NOT EXISTS s03.outbox_event (
 );
 
 INSERT INTO s03.schema_version(version) VALUES (1) ON CONFLICT DO NOTHING;
+INSERT INTO s03.schema_version(version) VALUES (2) ON CONFLICT DO NOTHING;
+INSERT INTO s03.schema_version(version) VALUES (3) ON CONFLICT DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS s03.resource_fence (
+    kind text NOT NULL,
+    resource_id text NOT NULL,
+    fence bigint NOT NULL CHECK (fence > 0),
+    PRIMARY KEY (kind, resource_id)
+);
+
+CREATE TABLE IF NOT EXISTS s03.claim_binding (
+    binding_id text PRIMARY KEY,
+    kind text NOT NULL,
+    resource_id text NOT NULL,
+    job_id text NOT NULL,
+    queue_epoch bigint NOT NULL CHECK (queue_epoch > 0),
+    operation_id text NOT NULL,
+    input_hash char(64) NOT NULL,
+    worker_id text NOT NULL,
+    resource_fence bigint NOT NULL CHECK (resource_fence > 0),
+    not_after timestamptz NOT NULL,
+    request_hash char(64) NOT NULL,
+    state text NOT NULL DEFAULT 'active' CHECK (state IN ('active','revoked')),
+    revocation_id text UNIQUE,
+    revoked_at timestamptz,
+    barrier jsonb,
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    UNIQUE (job_id, queue_epoch),
+    UNIQUE (kind, resource_id, resource_fence),
+    CHECK ((state='revoked' AND revocation_id IS NOT NULL AND revoked_at IS NOT NULL AND barrier IS NOT NULL)
+        OR (state='active' AND revocation_id IS NULL AND revoked_at IS NULL AND barrier IS NULL))
+);
+CREATE INDEX IF NOT EXISTS claim_binding_resource_lookup
+    ON s03.claim_binding(kind, resource_id, not_after DESC);
+
+CREATE TABLE IF NOT EXISTS s03.claim_renewal (
+    binding_id text NOT NULL REFERENCES s03.claim_binding(binding_id),
+    renewal_id text NOT NULL,
+    request_hash char(64) NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (binding_id, renewal_id)
+);
+
+CREATE TABLE IF NOT EXISTS s03.claim_revocation (
+    binding_id text NOT NULL REFERENCES s03.claim_binding(binding_id),
+    revocation_id text NOT NULL,
+    request_hash char(64) NOT NULL,
+    reply jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (binding_id, revocation_id)
+);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='s03.resource_fence'::regclass
+                   AND conname='resource_fence_safe_integer') THEN
+        ALTER TABLE s03.resource_fence
+            ADD CONSTRAINT resource_fence_safe_integer CHECK (fence <= 9007199254740991);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='s03.claim_binding'::regclass
+                   AND conname='claim_binding_safe_fence') THEN
+        ALTER TABLE s03.claim_binding
+            ADD CONSTRAINT claim_binding_safe_fence CHECK (resource_fence <= 9007199254740991);
+    END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS s03.claim_event (
+    sequence bigserial PRIMARY KEY,
+    binding_id text NOT NULL REFERENCES s03.claim_binding(binding_id),
+    kind text NOT NULL,
+    resource_id text NOT NULL,
+    job_id text NOT NULL,
+    queue_epoch bigint NOT NULL,
+    resource_fence bigint NOT NULL CHECK (resource_fence BETWEEN 1 AND 9007199254740991),
+    action text NOT NULL CHECK (action IN ('bind','renew','revoke')),
+    actor_role text NOT NULL,
+    actor_subject text NOT NULL,
+    request_hash char(64) NOT NULL,
+    request jsonb NOT NULL,
+    reply jsonb NOT NULL,
+    occurred_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX IF NOT EXISTS claim_event_binding_cursor
+    ON s03.claim_event(binding_id, sequence);

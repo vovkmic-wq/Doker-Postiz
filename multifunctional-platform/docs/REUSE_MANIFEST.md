@@ -433,7 +433,11 @@ jsonschema). PostgreSQL schema и HTTP service entrypoint новые; ORM/оче
 эффекты не соответствуют рецептурному C03 контракту. На VM113 exact-base image
 прошёл миграцию v1 и синтетический CAS/idempotency/read/audit smoke. Затем на
 VM113 проверена S02 `state.ack_outbox`: exact repeat возвращает исходную квитанцию,
-другой input конфликтует, S01 получает 403. Доступны только 8/18 HTTP операций;
-readiness остаётся 503 `S03_INCOMPLETE`, service actor
-writes fail closed без durable claims. См. evidence и ограничения в
+другой input конфликтует, S01 получает 403. Следом реализованы durable
+bind/inspect/renew/revoke claims: fence monotonicity, resource/job-epoch
+serialization, expiry, stale revoke barrier и claim event ledger прошли VM113
+PostgreSQL acceptance. Доступны только 12/18 HTTP операций; readiness остаётся
+503 `S03_INCOMPLETE` из-за шести effect operations. Service actor writes остаются
+fail closed, так как active claim пока не связан с commit/use-effect transaction.
+См. evidence и ограничения в
 `deployment/e5/README.md`.

@@ -9,7 +9,7 @@ import json
 import os
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -20,9 +20,12 @@ from jsonschema import Draft202012Validator, FormatChecker
 CONTRACT_VERSION = "1"
 CONTRACT_SHA256 = "3b875bf7becfc468df530ec55942b4d149e334460e24cf91761a3949800f5ed9"
 MAX_BODY_BYTES = 16 * 1024 * 1024
+MAX_SAFE_INTEGER = 9007199254740991
 SERVICE_SUBJECT = re.compile(r"^[a-z][a-z0-9._:-]{0,127}$")
 SUPPORTED = {
-    "state.ack_outbox", "state.inspect_command", "state.inspect_outbox",
+    "state.ack_outbox", "state.bind_claim", "state.inspect_binding",
+    "state.inspect_command", "state.inspect_outbox", "state.renew_claim",
+    "state.revoke_claim",
     "state.list", "state.read", "state.read_audit", "state.read_outbox",
     "state.write",
 }
@@ -154,6 +157,59 @@ def _record_to_entry(row: dict[str, Any]) -> dict[str, Any]:
             "record": row["record"]}
 
 
+def _binding_reply(row: dict[str, Any] | None, now: datetime) -> dict[str, Any]:
+    if not row:
+        return {"state": "missing"}
+    if row["state"] == "revoked":
+        return {"state": "revoked", "barrier": row["barrier"]}
+    grant = {"resource": {"kind": row["kind"], "id": row["resource_id"]},
+             "binding_id": row["binding_id"], "job_id": row["job_id"],
+             "queue_epoch": row["queue_epoch"], "operation_id": row["operation_id"],
+             "input_hash": row["input_hash"].strip(), "worker_id": row["worker_id"],
+             "resource_fence": row["resource_fence"], "not_after": utc_text(row["not_after"])}
+    return {"state": "expired" if row["not_after"] <= now else "active", "grant": grant}
+
+
+def _proof_matches(row: dict[str, Any], proof: dict[str, Any]) -> bool:
+    return (row["kind"] == proof["resource"]["kind"]
+            and row["resource_id"] == proof["resource"]["id"]
+            and row["binding_id"] == proof["binding_id"]
+            and row["job_id"] == proof["job_id"]
+            and row["queue_epoch"] == proof["queue_epoch"]
+            and row["operation_id"] == proof["operation_id"]
+            and hmac.compare_digest(row["input_hash"].strip(), proof["input_hash"])
+            and row["resource_fence"] == proof["resource_fence"])
+
+
+def _advance_resource_fence(cur: Any, resource: dict[str, str]) -> int:
+    cur.execute("SELECT fence FROM s03.resource_fence WHERE kind=%s AND resource_id=%s FOR UPDATE",
+                (resource["kind"], resource["id"]))
+    row = cur.fetchone()
+    if row and row["fence"] >= MAX_SAFE_INTEGER:
+        raise StateStoreError("FENCE_EXHAUSTED", 503)
+    if not row:
+        cur.execute("INSERT INTO s03.resource_fence(kind,resource_id,fence) VALUES(%s,%s,1) RETURNING fence",
+                    (resource["kind"], resource["id"]))
+    else:
+        cur.execute("UPDATE s03.resource_fence SET fence=fence+1 WHERE kind=%s AND resource_id=%s RETURNING fence",
+                    (resource["kind"], resource["id"]))
+    return cur.fetchone()["fence"]
+
+
+def _record_claim_event(cur: Any, *, action: str, request: dict[str, Any],
+                        reply: dict[str, Any], principal: dict[str, str]) -> None:
+    binding = request.get("binding") or request
+    resource = binding["resource"]
+    resource_fence = binding.get("resource_fence")
+    if resource_fence is None:
+        resource_fence = reply.get("grant", reply.get("barrier", {})).get("resource_fence")
+    cur.execute("INSERT INTO s03.claim_event(binding_id,kind,resource_id,job_id,queue_epoch,resource_fence,action,actor_role,actor_subject,request_hash,request,reply) "
+                "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (binding["binding_id"], resource["kind"], resource["id"], binding["job_id"],
+                 binding["queue_epoch"], resource_fence, action, principal["role"],
+                 principal["subject"], digest(request), _jsonb(request), _jsonb(reply)))
+
+
 class PostgresStateStore:
     """Transactional C03 repository. DDL is installed only by explicit migration."""
 
@@ -163,8 +219,133 @@ class PostgresStateStore:
 
     def ready(self) -> bool:
         with self.connection_factory() as conn, conn.cursor() as cur:
-            cur.execute("SELECT version FROM s03.schema_version WHERE version = 1")
+            cur.execute("SELECT version FROM s03.schema_version WHERE version = 3")
             return cur.fetchone() is not None
+
+    def bind_claim(self, request: dict[str, Any], principal: dict[str, str]) -> dict[str, Any]:
+        resource = request["resource"]
+        binding_id = request["binding_id"]
+        request_hash = digest(request)
+        with self.connection_factory() as conn, conn.cursor(row_factory=_dict_row()) as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                        (resource["kind"] + ":" + resource["id"],))
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                        ("binding:" + binding_id,))
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                        ("job-epoch:" + request["job_id"] + ":" + str(request["queue_epoch"]),))
+            cur.execute("SELECT clock_timestamp() AS now")
+            now = cur.fetchone()["now"]
+            cur.execute("SELECT * FROM s03.claim_binding WHERE binding_id=%s FOR UPDATE", (binding_id,))
+            prior = cur.fetchone()
+            if prior:
+                if prior["request_hash"].strip() != request_hash:
+                    raise StateStoreError("INPUT_CONFLICT", 409)
+                return _binding_reply(prior, now)
+            cur.execute("SELECT 1 FROM s03.claim_binding WHERE kind=%s AND resource_id=%s AND state='active' AND not_after>%s FOR UPDATE",
+                        (resource["kind"], resource["id"], now))
+            if cur.fetchone():
+                raise StateStoreError("CLAIM_ALREADY_ACTIVE", 409)
+            cur.execute("SELECT 1 FROM s03.claim_binding WHERE job_id=%s AND queue_epoch=%s",
+                        (request["job_id"], request["queue_epoch"]))
+            if cur.fetchone():
+                raise StateStoreError("CLAIM_EPOCH_REUSED", 409)
+            fence = _advance_resource_fence(cur, resource)
+            not_after = now + timedelta(seconds=request["lease_seconds"])
+            cur.execute("INSERT INTO s03.claim_binding(binding_id,kind,resource_id,job_id,queue_epoch,operation_id,input_hash,worker_id,resource_fence,not_after,request_hash) "
+                        "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
+                        (binding_id, resource["kind"], resource["id"], request["job_id"],
+                         request["queue_epoch"], request["operation_id"], request["input_hash"],
+                         request["worker_id"], fence, not_after, request_hash))
+            reply = _binding_reply(cur.fetchone(), now)
+            _record_claim_event(cur, action="bind", request=request, reply=reply, principal=principal)
+            return reply
+
+    def inspect_binding(self, resource: dict[str, str], binding_id: str) -> dict[str, Any]:
+        with self.connection_factory() as conn, conn.cursor(row_factory=_dict_row()) as cur:
+            cur.execute("SELECT * FROM s03.claim_binding WHERE binding_id=%s AND kind=%s AND resource_id=%s",
+                        (binding_id, resource["kind"], resource["id"]))
+            row = cur.fetchone()
+            cur.execute("SELECT clock_timestamp() AS now")
+            now = cur.fetchone()["now"]
+        return _binding_reply(row, now) if row else {"state": "missing"}
+
+    def renew_claim(self, request: dict[str, Any], principal: dict[str, str]) -> dict[str, Any]:
+        proof = request["binding"]
+        resource = proof["resource"]
+        request_hash = digest(request)
+        with self.connection_factory() as conn, conn.cursor(row_factory=_dict_row()) as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                        (resource["kind"] + ":" + resource["id"],))
+            cur.execute("SELECT * FROM s03.claim_binding WHERE binding_id=%s FOR UPDATE",
+                        (proof["binding_id"],))
+            binding = cur.fetchone()
+            if not binding or not _proof_matches(binding, proof):
+                raise StateStoreError("CLAIM_NOT_FOUND", 404)
+            cur.execute("SELECT request_hash FROM s03.claim_renewal WHERE binding_id=%s AND renewal_id=%s",
+                        (proof["binding_id"], request["renewal_id"]))
+            prior = cur.fetchone()
+            if prior:
+                if prior["request_hash"].strip() != request_hash:
+                    raise StateStoreError("INPUT_CONFLICT", 409)
+                cur.execute("SELECT clock_timestamp() AS now")
+                return _binding_reply(binding, cur.fetchone()["now"])
+            cur.execute("SELECT clock_timestamp() AS now")
+            now = cur.fetchone()["now"]
+            if binding["state"] != "active" or binding["not_after"] <= now:
+                raise StateStoreError("CLAIM_NOT_ACTIVE", 409)
+            cur.execute("SELECT fence FROM s03.resource_fence WHERE kind=%s AND resource_id=%s FOR UPDATE",
+                        (resource["kind"], resource["id"]))
+            current_fence = cur.fetchone()
+            if not current_fence or current_fence["fence"] != binding["resource_fence"]:
+                raise StateStoreError("STALE_FENCE", 409)
+            not_after = now + timedelta(seconds=request["lease_seconds"])
+            cur.execute("UPDATE s03.claim_binding SET not_after=%s WHERE binding_id=%s RETURNING *",
+                        (not_after, proof["binding_id"]))
+            updated = cur.fetchone()
+            reply = _binding_reply(updated, now)
+            cur.execute("INSERT INTO s03.claim_renewal(binding_id,renewal_id,request_hash) VALUES(%s,%s,%s)",
+                        (proof["binding_id"], request["renewal_id"], request_hash))
+            _record_claim_event(cur, action="renew", request=request, reply=reply, principal=principal)
+            return reply
+
+    def revoke_claim(self, request: dict[str, Any], principal: dict[str, str]) -> dict[str, Any]:
+        proof = request["binding"]
+        resource = proof["resource"]
+        request_hash = digest(request)
+        with self.connection_factory() as conn, conn.cursor(row_factory=_dict_row()) as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                        (resource["kind"] + ":" + resource["id"],))
+            cur.execute("SELECT * FROM s03.claim_binding WHERE binding_id=%s FOR UPDATE",
+                        (proof["binding_id"],))
+            binding = cur.fetchone()
+            if not binding or not _proof_matches(binding, proof):
+                raise StateStoreError("CLAIM_NOT_FOUND", 404)
+            cur.execute("SELECT request_hash,reply FROM s03.claim_revocation WHERE binding_id=%s AND revocation_id=%s",
+                        (proof["binding_id"], request["revocation_id"]))
+            prior = cur.fetchone()
+            if prior:
+                if prior["request_hash"].strip() != request_hash:
+                    raise StateStoreError("INPUT_CONFLICT", 409)
+                return prior["reply"]
+            if binding["state"] == "revoked":
+                raise StateStoreError("CLAIM_ALREADY_REVOKED", 409)
+            cur.execute("SELECT fence FROM s03.resource_fence WHERE kind=%s AND resource_id=%s FOR UPDATE",
+                        (resource["kind"], resource["id"]))
+            current_fence = cur.fetchone()
+            if not current_fence or current_fence["fence"] != binding["resource_fence"]:
+                raise StateStoreError("STALE_FENCE", 409)
+            cur.execute("SELECT clock_timestamp() AS now")
+            now = cur.fetchone()["now"]
+            new_fence = _advance_resource_fence(cur, resource)
+            barrier = {"resource": resource, "binding_id": proof["binding_id"],
+                       "resource_fence": new_fence, "blocked_at": utc_text(now)}
+            reply = {"state": "revoked", "barrier": barrier}
+            cur.execute("UPDATE s03.claim_binding SET state='revoked',revocation_id=%s,revoked_at=%s,barrier=%s WHERE binding_id=%s",
+                        (request["revocation_id"], now, _jsonb(barrier), proof["binding_id"]))
+            cur.execute("INSERT INTO s03.claim_revocation(binding_id,revocation_id,request_hash,reply) VALUES(%s,%s,%s,%s)",
+                        (proof["binding_id"], request["revocation_id"], request_hash, _jsonb(reply)))
+            _record_claim_event(cur, action="revoke", request=request, reply=reply, principal=principal)
+            return reply
 
     def read(self, resource: dict[str, str], revision: int | None = None) -> dict[str, Any]:
         with self.connection_factory() as conn, conn.cursor(row_factory=_dict_row()) as cur:
@@ -566,6 +747,14 @@ def create_app(*, store: PostgresStateStore, credentials: list[dict[str, Any]],
                 reply = store.list(payload["kind"], payload["limit"], payload.get("cursor"))
             elif op_id == "state.inspect_command":
                 reply = store.inspect_command(payload["command_id"], principal)
+            elif op_id == "state.bind_claim":
+                reply = store.bind_claim(payload, principal)
+            elif op_id == "state.inspect_binding":
+                reply = store.inspect_binding(payload["resource"], payload["binding_id"])
+            elif op_id == "state.renew_claim":
+                reply = store.renew_claim(payload, principal)
+            elif op_id == "state.revoke_claim":
+                reply = store.revoke_claim(payload, principal)
             elif op_id == "state.write":
                 reply = store.write(payload, principal)
             elif op_id == "state.read_audit":
