@@ -249,6 +249,13 @@ Decimal-значения, market/observation/receive times, live/delayed/close f
 `EDITORIAL_FINANCE_TEST_DSN`. Разрешённые поставщики/условия, poller, фактические
 финансовые данные и публикационный pipeline не реализованы.
 
+Для E7 добавлен `profiles/trend_scoring.py` с формулой `trend-score-v1`:
+per-source normalization, clipped growth, freshness и relevance; веса закрепляет
+policy. Покрытие сигналами, независимыми publisher groups, регионами и freshness
+отдельно входит в confidence. Stale observations не участвуют в score; одно
+региональное наблюдение не даёт global coverage. Тесты synthetic; live providers,
+persistent observations, выбор изображений, image/video generation и QA открыты.
+
 ```yaml
 schema_version: 1
 instance_id: news-demo

@@ -1,5 +1,14 @@
 # История версий
 
+## Многофункциональная платформа 1.1.9 — 2026-11-26, Europe/Moscow
+
+- Начат E7: deterministic trend scoring с source-normalized signals,
+  freshness, independent source/region coverage и confidence; опубликован
+  `TREND_MEDIA.md`.
+- Synthetic trend tests — 12 passed; profiles suite — 185 passed, 7 PostgreSQL
+  skips без isolated DSNs. Live popular-topic sources, images, generation и
+  runtime не подключены.
+
 ## Многофункциональная платформа 1.1.8 — 2026-11-26, Europe/Moscow
 
 - E6 дополнен versioned append-only PostgreSQL store для финансовых facts и

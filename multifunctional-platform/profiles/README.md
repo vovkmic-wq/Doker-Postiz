@@ -216,3 +216,10 @@ confirmed because the local Docker daemon is unavailable and VM113 timed out.
 conflict gates in `finance_facts.py` and the versioned PostgreSQL store contract
 in `finance_store.py`. The tests are offline/synthetic; live database acceptance,
 licensed providers, collector, and publication route remain unconnected.
+
+## Trend media (E7 groundwork)
+
+[`TREND_MEDIA.md`](TREND_MEDIA.md) documents the deterministic, versioned
+`trend_scoring.py` calculation. Synthetic tests cover coverage/confidence and
+regional/source scope; approved providers, persistent observations, licensed
+image collection, generation, and media QA are still open.

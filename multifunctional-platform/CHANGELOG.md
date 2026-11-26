@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.90 — 2026-11-26, Europe/Moscow
+
+- Начат E7: `trend-score-v1` оценивает verified observations с per-source
+  normalization, clipped growth, freshness, relevance и явными coverage/
+  confidence. Stale данные исключаются; региональная выборка не выдаётся за
+  global. Добавлены спецификация и synthetic regressions.
+- Trend tests — 12 passed; весь profiles suite — 185 passed, 7 skipped без
+  isolated PostgreSQL DSNs. Live sources, database, popularity threshold,
+  licensed image collector, generation и QA остаются открытыми.
+
 ## 1.0.89 — 2026-11-26, Europe/Moscow
 
 - E6: добавлен versioned PostgreSQL event store для append-only финансовых

@@ -11,6 +11,14 @@ facts/conflicts и immutable triggers. Оба компонента зареги�
 manifest. Это не source-provider integration, live data, license review или
 DB runtime acceptance; PostgreSQL test пропущен без отдельного DSN.
 
+## E7. Trend scoring — 26 ноября 2026
+
+`profiles/trend_scoring.py` не найден в исходном 0.15.28: добавлен pure
+`trend-score-v1` с источнико-локальными normalized signals, покрытием и
+confidence. Хеши модуля и synthetic tests записаны отдельным component в
+`reuse-manifest.json`. Проверки не подтверждают live popularity, права источников,
+сбор изображений или генерацию.
+
 24 ноября 2026, Europe/Moscow. Ветка `codex/multifunctional-platform-e0`.
 
 VM112 отвечает `ready` и сообщает 0.15.28. На чтение сверены 220 записей с SHA

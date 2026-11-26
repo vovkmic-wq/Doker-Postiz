@@ -14,7 +14,9 @@ Docker runtime, живые сервисы, concurrency, recipe corpus и пол�
 приёмка открыты. E6 начат: есть чистые Decimal/provenance/freshness/conflict
 примитивы и versioned append-only PostgreSQL store с синтетическими тестами;
 живой PostgreSQL acceptance, поставщики/лицензии, ingestion и pipeline ещё не
-подключены. E7–E8 не начаты. Полный перенос и production cutover не выполнены.
+подключены. E7 начат: есть pure deterministic trend scoring и synthetic tests;
+live observations, лицензированные изображения, генерация/QA и pipeline открыты.
+E8 не начат. Полный перенос и production cutover не выполнены.
 
 Один развиваемый продукт, общие образы и несколько независимых экземпляров:
 новости по темам, рецепты, финансовый вестник, изображения и видео по трендам.
