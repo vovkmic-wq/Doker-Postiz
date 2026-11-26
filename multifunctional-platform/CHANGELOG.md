@@ -1760,3 +1760,21 @@
   ранее перечисленные ограничения без объявления live интеграции.
 - Реальный браузерный transport не запускался. Синтетические и контрактные
   проверки кода указаны в предыдущих changelog entries; рабочие серверы не менялись.
+
+## 1.0.79 — 2026-11-26, Europe/Moscow
+
+- E1/S23: добавлен `C05BrowserAssets` поверх готового `ReceptAssetStore`. Снимок
+  медиа читается через S06 чанками с проверкой хеша, EOF, длины, MIME и полного SHA.
+  Квитанция ограничена 128 KiB, сохраняется как restricted `delivery_evidence` и
+  pin-ится S06 в `publishing`; локального ключа подписи нет. `BrowserNativeAdapter`
+  теперь принимает bridge единым объектом. Manifest обновлён семью SHA.
+- Checks: C05/S23 — 13 passed, Ruff прошёл. Docker/VM113 acceptance и live service
+  не запускались; реальные отправки и изменения рабочих серверов отсутствуют.
+
+## 1.0.80 — 2026-11-26, Europe/Moscow
+
+- E1/S23+C05: общий полный профильный набор после C05 bridge — 363 passed,
+  11 skipped без отдельной тестовой PostgreSQL. S23/C05 — 13 passed; Ruff,
+  py_compile, рецептурный package check, manifest SHA и diff check прошли.
+- Ограничение остаётся прежним: integration выполнена через synthetic C05/worker,
+  а не через Docker или VM113; реальных отправок и изменений рабочих серверов нет.

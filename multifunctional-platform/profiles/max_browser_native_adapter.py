@@ -40,8 +40,9 @@ class BrowserNativeAdapter:
         image_dimensions: Callable[[Path], list[int]],
         fingerprint: Callable[[Any], str],
         illustrated_presentation: Callable[[Any], bool],
-        asset_reader: Callable[[dict[str, Any]], tuple[bytes, str]],
-        evidence_writer: Callable[[dict[str, Any]], tuple[dict[str, Any], dict[str, Any]]],
+        asset_reader: Callable[[dict[str, Any]], tuple[bytes, str]] | None = None,
+        evidence_writer: Callable[[dict[str, Any]], tuple[dict[str, Any], dict[str, Any]]] | None = None,
+        asset_bridge=None,
         preclick_guard: Callable[[dict[str, Any]], bool],
         clock: Callable[[], datetime] | None = None,
         max_image_bytes: int = _MAX_IMAGE_BYTES,
@@ -52,6 +53,11 @@ class BrowserNativeAdapter:
         self.image_dimensions = image_dimensions
         self.fingerprint = fingerprint
         self.illustrated_presentation = illustrated_presentation
+        if asset_bridge is not None:
+            asset_reader = asset_reader or asset_bridge.read_image
+            evidence_writer = evidence_writer or asset_bridge.write_evidence
+        if not callable(asset_reader) or not callable(evidence_writer):
+            raise ValueError("S23_C05_ASSET_BRIDGE_REQUIRED")
         self.asset_reader = asset_reader
         self.evidence_writer = evidence_writer
         self.preclick_guard = preclick_guard

@@ -8813,3 +8813,22 @@
 - Проверки документации: контроль структуры и ссылок остаётся в пакетном check;
   исходный профильный набор/ruff/py_compile зафиксированы в 1.3.55. Живого
   транспорта и изменений серверов не было.
+
+## 1.3.57 — 2026-11-26: S23 receipt evidence через C05
+
+- Реализован `C05BrowserAssets` поверх закреплённого `ReceptAssetStore`: чтение
+  изображения из S06 проверяет точный asset ref, права по S06 API, размер/MIME,
+  offset/EOF, SHA каждого чанка и итоговый SHA. Bounded delivery evidence
+  загружается через S06 и закрепляется в scope `publishing`; signing key остаётся
+  только у S06. S23 принимает bridge как единый asset dependency.
+- Checks: C05/S23 synthetic tests — 13 passed; Ruff изменённых файлов прошёл.
+  VM113/Docker, сетевой S06 и native browser runtime не проверялись; отправок нет.
+
+## 1.3.58 — 2026-11-26: S23 + C05 bridge final checks
+
+- Полный `multifunctional-platform/profiles`: 363 passed, 11 skipped (тестовые
+  PostgreSQL DSN не заданы). S23/C05 adapter group: 13 passed. Ruff, py_compile,
+  recipes-v1 package check (39/4/68/12/42/16/282/15/13), 7-file reuse-manifest
+  SHA verification and `git diff --check` прошли.
+- Проверен только synthetic transport. Runtime Docker/VM113 и независимый MAX
+  readback остаются открыты; никаких внешних Send или серверных изменений.

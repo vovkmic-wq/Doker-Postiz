@@ -841,17 +841,20 @@
       "reason": "Add the missing contract-bound S22-to-S23 HTTP boundary, snapshot binding, and one-time C03 effect gate without importing or mutating browser credentials.",
       "source": {
         "multifunctional-platform/profiles/max_browser_service.py": "77d1698d9a967563d00ba4cb7bcad9b431307b290cea275d00d0834ab83b2563",
-        "multifunctional-platform/profiles/max_browser_native_adapter.py": "b1528ab0108f425bdf470cf2fb18b5a237254fcd5816a89e2b93a652fffb4b09",
+        "multifunctional-platform/profiles/max_browser_native_adapter.py": "2d67677ef0609653c7707cb061c3aa79ed36319121f04e9cc8c90241709c27fd",
+        "multifunctional-platform/profiles/max_browser_assets.py": "f777781f348c860ae2d0191b59e71e57cb8fef81b33435117fc65bd3fe95fa6a",
         "multifunctional-platform/profiles/effect_executor.py": "990ffa26559cad5bc0e1cd5a13390818baae364b150255e0d5643faec204eeb8",
-        "multifunctional-platform/profiles/test_max_browser_service.py": "3c4350a8b97eb178a6f6f3c9460c9cc6c5534a5c588d8467999cd713c9ed4ba3",
+        "multifunctional-platform/profiles/test_max_browser_service.py": "1d2d66804c32f5db91996e57021fd25cceab97ac6844f4e2aaf4fa88ce14d1da",
+        "multifunctional-platform/profiles/test_max_browser_assets.py": "72433fe631ff1ee8f4e6b530123934b834ecfe34449842684c038dce7d0978e7",
         "multifunctional-platform/profiles/test_effect_executor.py": "a33761b9d12830eb5339fe2f8ce8b9677bb6be3f86e1b7f9ac85e3cb5d673eb4"
       },
       "tests": [
         "multifunctional-platform/profiles/test_max_browser_service.py",
+        "multifunctional-platform/profiles/test_max_browser_assets.py",
         "multifunctional-platform/profiles/test_effect_executor.py"
       ],
       "license": "project-authored adapter; native transport binds only to verified installed max-postiz-agent 0.15.28; no runtime wiring or credentials included",
-      "result": "S23 HTTP endpoint retains exact request/receipt and C03 one-time gates; BrowserNativeAdapter maps exact 0.15.28 browser_worker.publish and read_preclick_failure, binds C11 pre-click guard, verifies image SHA and v2 rendering, serializes writes per profile, and requires S06 evidence pinning. Synthetic boundary tests pass. Production wiring, Docker/runtime/VM113 acceptance and live delivery remain unverified."
+      "result": "S23 HTTP endpoint validates exact requests/receipts and C03 one-time effect; BrowserNativeAdapter binds verified 0.15.28 browser_worker.publish and pre-click proof; C05BrowserAssets reuses S06 API for chunk-verified media and restricted delivery-evidence upload/pin. Synthetic tests pass. Runtime image/config, S22 relay, VM113 acceptance and live MAX readback remain unverified."
     }
   ],
   "contract_files": {

@@ -103,6 +103,10 @@ def test_native_adapter_binds_01528_worker_and_preclick_guard_without_sending(tm
 
     evidence = asset("receipt-evidence-1", "b" * 64)
     pin = {"pin": {"reference_id": "synthetic"}, "signature": "synthetic"}
+    asset_bridge = type("AssetBridge", (), {
+        "read_image": lambda _self, ref: (image, "image/png"),
+        "write_evidence": lambda _self, value: (evidence, pin),
+    })()
     adapter = BrowserNativeAdapter(
         settings=type("Settings", (), {"root": tmp_path})(),
         browser_publish=worker,
@@ -110,8 +114,7 @@ def test_native_adapter_binds_01528_worker_and_preclick_guard_without_sending(tm
         image_dimensions=lambda path: [1600, 900],
         fingerprint=lambda value: hashlib.sha256(_canonical(value)).hexdigest(),
         illustrated_presentation=lambda value: value == "article-illustrated-v2",
-        asset_reader=lambda ref: (image, "image/png"),
-        evidence_writer=lambda value: (evidence, pin),
+        asset_bridge=asset_bridge,
         preclick_guard=lambda value: True,
         clock=lambda: datetime(2026, 11, 26, 12, 0, 10, tzinfo=timezone.utc),
     )

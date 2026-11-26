@@ -899,3 +899,13 @@ This supersedes the preceding statement that there was no native callback adapte
 but does not mean production/runtime wiring: Docker image, durable S06 client,
 S22 relay, VM113 acceptance and real browser readback remain unverified. No live
 transport was called.
+
+E1/S23 C05 evidence bridge update 26.11.2026: `profiles/max_browser_assets.py`
+reuses `ReceptAssetStore` to call S06 `assets.head/read_chunk` for media, verifying
+chunk offsets, sizes, per-chunk SHA, final SHA, exact asset reference, MIME and
+bounded length before handing bytes to the exact 0.15.28 worker adapter. Its evidence
+writer uses S06 begin/write_chunk/finalize/pin with publishing scope and restricted
+`delivery_evidence` metadata; S06 remains the signing authority. Synthetic tests
+cover successful multi-chunk media read, tampered chunk rejection, and evidence pin.
+The native adapter can receive this bridge directly. This proves the local contract
+mapping only; no deployed credentials, S06 service or MAX transport were invoked.
