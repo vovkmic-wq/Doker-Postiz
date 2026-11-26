@@ -65,3 +65,11 @@ def attach_artifact_store_api(
     @app.post("/v1/artifact-store/export-manifest")
     def export_manifest(request: dict[str, Any], principal=Depends(principal_dependency)):  # noqa: B008
         return invoke(lambda: store.export_manifest(principal, request))
+
+    @app.post("/v1/artifact-store/import-begin")
+    def import_begin(request: dict[str, Any], principal=Depends(principal_dependency)):  # noqa: B008
+        return invoke(lambda: store.import_begin(principal, request))
+
+    @app.post("/v1/artifact-store/import-seal")
+    def import_seal(request: dict[str, Any], principal=Depends(principal_dependency)):  # noqa: B008
+        return invoke(lambda: store.import_seal(principal, request))

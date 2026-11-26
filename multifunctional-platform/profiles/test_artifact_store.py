@@ -19,6 +19,11 @@ OWNER = {"subject": "producer-a", "write_scopes": ["source"], "read_scopes": ["s
 OTHER = {"subject": "producer-b", "write_scopes": ["source"], "read_scopes": ["source"]}
 UNAUTHORIZED = {"subject": "outsider", "write_scopes": [], "read_scopes": []}
 BACKUP = {"subject": "backup", "read_scopes": ["maintenance"], "write_scopes": []}
+IMPORTER = {
+    "subject": "restore-agent",
+    "read_scopes": ["maintenance", "source"],
+    "write_scopes": ["maintenance", "source"],
+}
 BODY = b"synthetic source body"
 
 
@@ -250,6 +255,8 @@ def test_http_routes_reuse_authenticated_principal_dependency(tmp_path):
         ).status_code
         == 404
     )
+    assert client.post("/v1/artifact-store/import-begin", json={}).status_code == 422
+    assert client.post("/v1/artifact-store/import-seal", json={}).status_code == 422
 
 
 def test_source_raw_capture_uses_c05_and_preserves_exact_bytes(tmp_path):
@@ -338,3 +345,97 @@ def test_export_checkpoint_is_frozen_paginated_and_requires_maintenance_scope(tm
     assert page_two["manifest_sha256"] == page_one["manifest_sha256"]
     with pytest.raises(AssetError, match="ACCESS_DENIED"):
         store.export_manifest(OWNER, {"checkpoint_id": "checkpoint-other", "limit": 10})
+
+
+def test_export_import_seal_preserves_ids_metadata_and_exact_bytes(tmp_path):
+    source = VolumeAssetStore(tmp_path / "source")
+    destination = VolumeAssetStore(tmp_path / "destination")
+    original_records = [
+        put(source),
+        put(source, b"another exact source payload", operation="op-2"),
+    ]
+    page = source.export_manifest(BACKUP, {"checkpoint_id": "restore-checkpoint", "limit": 20})
+    assert page["total_revisions"] == 2
+
+    for index, entry in enumerate(page["entries"]):
+        record = entry["record"]
+        begin = destination.import_begin(
+            IMPORTER,
+            {
+                "checkpoint_id": page["checkpoint_id"],
+                "manifest_sha256": page["manifest_sha256"],
+                "operation_id": f"restore-op-{index}",
+                "entry": entry,
+            },
+        )
+        upload = begin["upload"]
+        offset = 0
+        while offset < record["byte_length"]:
+            size = min(262144, record["byte_length"] - offset)
+            block = source.read_chunk(
+                OWNER, {"asset": record["asset"], "offset": offset, "max_bytes": size}
+            )
+            raw = base64.b64decode(block["data_base64"])
+            destination.write_chunk(
+                IMPORTER,
+                {
+                    "upload_id": upload["upload_id"],
+                    "offset": offset,
+                    "byte_length": len(raw),
+                    "sha256": hashlib.sha256(raw).hexdigest(),
+                    "data_base64": base64.b64encode(raw).decode(),
+                },
+            )
+            offset += len(raw)
+        restored = destination.finalize(
+            IMPORTER,
+            {"upload_id": upload["upload_id"], "operation_id": f"restore-op-{index}"},
+        )
+        assert restored == record
+        if index == 0:
+            with pytest.raises(AssetError, match="ASSET_INCOMPLETE"):
+                destination.import_seal(
+                    IMPORTER,
+                    {
+                        "checkpoint_id": page["checkpoint_id"],
+                        "manifest_sha256": page["manifest_sha256"],
+                        "total_revisions": page["total_revisions"],
+                        "operation_id": "premature-seal",
+                    },
+                )
+
+    seal_request = {
+        "checkpoint_id": page["checkpoint_id"],
+        "manifest_sha256": page["manifest_sha256"],
+        "total_revisions": page["total_revisions"],
+        "operation_id": "restore-seal-1",
+    }
+    sealed = destination.import_seal(IMPORTER, seal_request)
+    assert sealed["state"] == "verified"
+    assert destination.import_seal(IMPORTER, seal_request) == sealed
+    for record in original_records:
+        assert destination.head(IMPORTER, {"asset": record["asset"]}) == record
+        readback = destination.read_chunk(
+            IMPORTER, {"asset": record["asset"], "offset": 0, "max_bytes": 262144}
+        )
+        assert (
+            hashlib.sha256(base64.b64decode(readback["data_base64"])).hexdigest()
+            == record["asset"]["sha256"]
+        )
+
+
+def test_empty_export_checkpoint_can_be_imported_and_sealed(tmp_path):
+    source = VolumeAssetStore(tmp_path / "empty-source")
+    destination = VolumeAssetStore(tmp_path / "empty-destination")
+    manifest = source.export_manifest(BACKUP, {"checkpoint_id": "empty-checkpoint", "limit": 20})
+    assert manifest["entries"] == [] and manifest["total_revisions"] == 0
+    seal = destination.import_seal(
+        IMPORTER,
+        {
+            "checkpoint_id": manifest["checkpoint_id"],
+            "manifest_sha256": manifest["manifest_sha256"],
+            "total_revisions": 0,
+            "operation_id": "empty-seal",
+        },
+    )
+    assert seal["state"] == "verified"

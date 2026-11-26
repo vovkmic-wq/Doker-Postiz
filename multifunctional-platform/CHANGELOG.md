@@ -1,5 +1,18 @@
 # История подпроекта
 
+## 1.0.60 — 2026-11-26, Europe/Moscow
+
+- E2/C05: добавлены `import-begin` и `import-seal` с maintenance/write и
+  per-asset scope gates. Импорт сохраняет исходные asset ID, revisions, exact
+  records и bytes; seal сверяет полный canonical manifest, наличие каждой
+  finalized revision и SHA всех объектов. Добавлен empty-checkpoint seal и
+  FastAPI routes; stream hashing ограничивает RAM при 1 GiB объектах, Base64 body
+  ограничен контрактным максимумом, local volume symlink-пути отклоняются.
+- Checks: profile suite — 98 passed, 6 PostgreSQL tests skipped без DSN; Ruff,
+  py_compile и `git diff --check` прошли. Synthetic A→export→B→import→seal проверяет
+  IDs/metadata/bytes и запрет раннего seal. Реальные volume/VM113 restore, signed
+  pins, retention purge и A→B→A на разных backend ещё не приняты.
+
 ## 1.0.59 — 2026-11-26, Europe/Moscow
 
 - E2/C05: реализован `export-manifest`: maintenance scope фиксирует immutable

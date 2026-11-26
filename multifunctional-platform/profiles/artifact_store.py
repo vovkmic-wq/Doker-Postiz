@@ -90,6 +90,16 @@ def _sniff(data: bytes) -> str:
     return "application/octet-stream"
 
 
+def _hash_file(path: Path) -> tuple[int, str]:
+    digest = hashlib.sha256()
+    byte_length = 0
+    with path.open("rb") as stream:
+        while block := stream.read(1024 * 1024):
+            digest.update(block)
+            byte_length += len(block)
+    return byte_length, digest.hexdigest()
+
+
 def _validate_spec(spec: dict[str, Any]) -> None:
     if not isinstance(spec, dict) or set(spec) != {
         "byte_length",
@@ -159,6 +169,14 @@ class VolumeAssetStore:
         self.stage.mkdir(parents=True, exist_ok=True)
         self.objects.mkdir(parents=True, exist_ok=True)
         self.db_path = self.root / "manifest.sqlite3"
+        if (
+            self.stage.is_symlink()
+            or self.objects.is_symlink()
+            or self.stage.resolve().parent != self.root
+            or self.objects.resolve().parent != self.root
+            or self.db_path.is_symlink()
+        ):
+            raise ValueError("ARTIFACT_STORE_PATH_INVALID")
         with self._db() as db:
             db.executescript("""
                 PRAGMA journal_mode=WAL;
@@ -191,6 +209,17 @@ class VolumeAssetStore:
                     checkpoint_id TEXT PRIMARY KEY, manifest_sha256 TEXT NOT NULL,
                     total_revisions INTEGER NOT NULL, entries_json TEXT NOT NULL,
                     created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS import_sessions (
+                    checkpoint_id TEXT PRIMARY KEY, manifest_sha256 TEXT NOT NULL,
+                    sealed_total INTEGER, seal_operation_id TEXT, sealed_at TEXT
+                );
+                CREATE TABLE IF NOT EXISTS import_entries (
+                    checkpoint_id TEXT NOT NULL, asset_id TEXT NOT NULL, revision INTEGER NOT NULL,
+                    upload_id TEXT NOT NULL UNIQUE, entry_json TEXT NOT NULL,
+                    PRIMARY KEY(checkpoint_id, asset_id, revision),
+                    FOREIGN KEY(checkpoint_id) REFERENCES import_sessions(checkpoint_id),
+                    FOREIGN KEY(upload_id) REFERENCES uploads(upload_id)
                 );
             """)
             columns = {row[1] for row in db.execute("PRAGMA table_info(uploads)")}
@@ -321,7 +350,10 @@ class VolumeAssetStore:
         ):
             raise AssetError("INPUT_INVALID")
         try:
-            chunk = base64.b64decode(request["data_base64"], validate=True)
+            encoded = request["data_base64"]
+            if not isinstance(encoded, str) or len(encoded) > 349_528:
+                raise ValueError
+            chunk = base64.b64decode(encoded, validate=True)
         except (binascii.Error, ValueError, TypeError):
             raise AssetError("INPUT_INVALID") from None
         digest = hashlib.sha256(chunk).hexdigest()
@@ -398,18 +430,15 @@ class VolumeAssetStore:
                 if not target.exists():
                     if not assembled.is_file():
                         raise AssetError("ASSET_INCOMPLETE")
-                    digest = hashlib.sha256(assembled.read_bytes()).hexdigest()
+                    assembled_size, digest = _hash_file(assembled)
                     if (
                         digest != record["asset"]["sha256"]
-                        or assembled.stat().st_size != record["byte_length"]
+                        or assembled_size != record["byte_length"]
                     ):
                         raise AssetError("HASH_MISMATCH")
                     os.replace(assembled, target)
-                digest = hashlib.sha256(target.read_bytes()).hexdigest()
-                if (
-                    digest != record["asset"]["sha256"]
-                    or target.stat().st_size != record["byte_length"]
-                ):
+                object_size, digest = _hash_file(target)
+                if digest != record["asset"]["sha256"] or object_size != record["byte_length"]:
                     raise AssetError("HASH_MISMATCH")
                 db.execute(
                     "INSERT OR IGNORE INTO assets VALUES(?,?,?,?,?,?,?)",
@@ -429,6 +458,7 @@ class VolumeAssetStore:
                 ).fetchone()
                 if not existing or existing["record"] != _canonical(record):
                     raise AssetError("INPUT_CONFLICT")
+                self._persist_import_pins(db, upload_id, record)
                 db.execute(
                     "UPDATE uploads SET state='finalized',record=? WHERE upload_id=?",
                     (_canonical(record), upload_id),
@@ -478,9 +508,36 @@ class VolumeAssetStore:
             if detected != spec["media_type"]:
                 path.unlink(missing_ok=True)
                 raise AssetError("MEDIA_TYPE_REJECTED")
-            if row["mode"] == "create":
+            imported_entry = None
+            if row["mode"] == "import":
+                imported_entry = db.execute(
+                    "SELECT entry_json FROM import_entries WHERE upload_id=?", (upload_id,)
+                ).fetchone()
+                if not imported_entry:
+                    path.unlink(missing_ok=True)
+                    raise AssetError("INPUT_CONFLICT")
+                imported_entry = json.loads(imported_entry["entry_json"])
+                record = imported_entry["record"]
+                asset_id = record["asset"]["asset_id"]
+                revision = record["asset"]["revision"]
+                if (
+                    record["asset"]["sha256"] != spec["sha256"]
+                    or record["byte_length"] != spec["byte_length"]
+                    or record["media_type"] != spec["media_type"]
+                    or record["metadata"] != spec["metadata"]
+                ):
+                    path.unlink(missing_ok=True)
+                    raise AssetError("HASH_MISMATCH")
+                existing = db.execute(
+                    "SELECT record FROM assets WHERE asset_id=? AND revision=?",
+                    (asset_id, revision),
+                ).fetchone()
+                if existing:
+                    path.unlink(missing_ok=True)
+                    raise AssetError("ASSET_IMMUTABLE")
+            elif row["mode"] == "create":
                 asset_id, revision = "asset-" + uuid.uuid4().hex, 1
-            else:
+            elif row["mode"] == "revise":
                 parent = json.loads(row["parent"])
                 asset_id, revision = parent["asset_id"], parent["revision"] + 1
                 latest = db.execute(
@@ -493,18 +550,22 @@ class VolumeAssetStore:
                     or latest["sha256"] != parent["sha256"]
                 ):
                     raise AssetError("INPUT_CONFLICT")
-            now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-            asset_ref = {"asset_id": asset_id, "revision": revision, "sha256": spec["sha256"]}
-            record = {
-                "asset": asset_ref,
-                "byte_length": spec["byte_length"],
-                "media_type": spec["media_type"],
-                "metadata": spec["metadata"],
-                "metadata_revision": 1,
-                "integrity": "verified",
-                "receipt_id": "rcpt-" + uuid.uuid4().hex,
-                "finalized_at": now,
-            }
+            else:
+                path.unlink(missing_ok=True)
+                raise AssetError("INPUT_CONFLICT")
+            if imported_entry is None:
+                now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+                asset_ref = {"asset_id": asset_id, "revision": revision, "sha256": spec["sha256"]}
+                record = {
+                    "asset": asset_ref,
+                    "byte_length": spec["byte_length"],
+                    "media_type": spec["media_type"],
+                    "metadata": spec["metadata"],
+                    "metadata_revision": 1,
+                    "integrity": "verified",
+                    "receipt_id": "rcpt-" + uuid.uuid4().hex,
+                    "finalized_at": now,
+                }
             object_name = f"{asset_id}-{revision}-{spec['sha256']}"
             target = self.objects / object_name
             if target.exists():
@@ -527,6 +588,8 @@ class VolumeAssetStore:
                     object_name,
                 ),
             )
+            if imported_entry is not None:
+                self._persist_import_pins(db, upload_id, record)
             db.execute(
                 "UPDATE uploads SET state='finalized',record=? WHERE upload_id=?",
                 (_canonical(record), upload_id),
@@ -534,12 +597,40 @@ class VolumeAssetStore:
             return record
 
     @staticmethod
+    def _persist_import_pins(
+        db: sqlite3.Connection, upload_id: str, record: dict[str, Any]
+    ) -> None:
+        imported = db.execute(
+            "SELECT entry_json FROM import_entries WHERE upload_id=?", (upload_id,)
+        ).fetchone()
+        if not imported:
+            return
+        pinned_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        entry = json.loads(imported["entry_json"])
+        for pin in entry["pins"]:
+            db.execute(
+                "INSERT OR IGNORE INTO asset_pins(asset_id,revision,reference_id,scope,pinned_at) "
+                "VALUES(?,?,?,?,?)",
+                (
+                    record["asset"]["asset_id"],
+                    record["asset"]["revision"],
+                    pin["reference_id"],
+                    pin["scope"],
+                    pinned_at,
+                ),
+            )
+
+    @staticmethod
     def _ref(ref: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(ref, dict) or set(ref) != {"asset_id", "revision", "sha256"}:
             raise AssetError("INPUT_INVALID")
         _id(ref["asset_id"])
         _sha(ref["sha256"])
-        if not isinstance(ref["revision"], int) or ref["revision"] < 1:
+        if (
+            not isinstance(ref["revision"], int)
+            or isinstance(ref["revision"], bool)
+            or ref["revision"] < 1
+        ):
             raise AssetError("INPUT_INVALID")
         return ref
 
@@ -612,6 +703,233 @@ class VolumeAssetStore:
             ):
                 return {"state": "expired", "upload_id": row["upload_id"]}
             return self._upload_view(row)
+
+    def import_begin(self, principal: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
+        """Stage one exact immutable manifest entry while preserving its ref."""
+        if not isinstance(request, dict) or set(request) != {
+            "checkpoint_id",
+            "manifest_sha256",
+            "operation_id",
+            "entry",
+        }:
+            raise AssetError("INPUT_INVALID")
+        checkpoint_id = _id(request["checkpoint_id"])
+        manifest_sha = _sha(request["manifest_sha256"])
+        operation_id = _id(request["operation_id"])
+        entry = request["entry"]
+        if not isinstance(entry, dict) or set(entry) != {"record", "pins"}:
+            raise AssetError("INPUT_INVALID")
+        record = entry["record"]
+        if not isinstance(record, dict) or set(record) != {
+            "asset",
+            "byte_length",
+            "media_type",
+            "metadata",
+            "metadata_revision",
+            "integrity",
+            "receipt_id",
+            "finalized_at",
+        }:
+            raise AssetError("INPUT_INVALID")
+        asset = self._ref(record["asset"])
+        spec = {key: record[key] for key in ("byte_length", "media_type", "metadata")}
+        spec["sha256"] = asset["sha256"]
+        _validate_spec(spec)
+        if (
+            record["integrity"] != "verified"
+            or record["metadata_revision"] != 1
+            or not isinstance(record["receipt_id"], str)
+            or not _ID.fullmatch(record["receipt_id"])
+        ):
+            raise AssetError("INPUT_INVALID")
+        try:
+            finalized_at = datetime.fromisoformat(record["finalized_at"].replace("Z", "+00:00"))
+            if finalized_at.tzinfo is None:
+                raise ValueError
+        except (AttributeError, TypeError, ValueError):
+            raise AssetError("INPUT_INVALID") from None
+        pins = entry["pins"]
+        if not isinstance(pins, list) or len(pins) > 1000:
+            raise AssetError("INPUT_INVALID")
+        normalized_pins = []
+        for pin in pins:
+            if not isinstance(pin, dict) or set(pin) != {"asset", "reference_id", "scope"}:
+                raise AssetError("INPUT_INVALID")
+            if self._ref(pin["asset"]) != asset or pin["scope"] not in SCOPES:
+                raise AssetError("INPUT_INVALID")
+            _id(pin["reference_id"])
+            normalized_pins.append(pin)
+        if len({_canonical(pin) for pin in normalized_pins}) != len(normalized_pins):
+            raise AssetError("INPUT_INVALID")
+
+        owner, scope = self._principal(principal, record["metadata"]["scope"], write=True)
+        self._principal(principal, "maintenance", write=True)
+        if spec["byte_length"] > self.max_upload_bytes:
+            raise AssetError("CONTENT_TOO_LARGE")
+        entry_json = _canonical({"record": record, "pins": normalized_pins})
+        with self._db() as db:
+            session = db.execute(
+                "SELECT * FROM import_sessions WHERE checkpoint_id=?", (checkpoint_id,)
+            ).fetchone()
+            if session is None:
+                db.execute(
+                    "INSERT INTO import_sessions(checkpoint_id,manifest_sha256) VALUES(?,?)",
+                    (checkpoint_id, manifest_sha),
+                )
+            elif session["manifest_sha256"] != manifest_sha or session["sealed_at"] is not None:
+                raise AssetError("INPUT_CONFLICT")
+
+            prior = db.execute(
+                "SELECT * FROM uploads WHERE owner=? AND operation_id=?", (owner, operation_id)
+            ).fetchone()
+            if prior:
+                imported = db.execute(
+                    "SELECT entry_json,checkpoint_id FROM import_entries WHERE upload_id=?",
+                    (prior["upload_id"],),
+                ).fetchone()
+                if (
+                    prior["mode"] != "import"
+                    or prior["spec"] != _canonical(spec)
+                    or not imported
+                    or imported["entry_json"] != entry_json
+                    or imported["checkpoint_id"] != checkpoint_id
+                ):
+                    raise AssetError("INPUT_CONFLICT")
+                if prior["state"] == "finalized":
+                    return {"state": "finalized", "record": json.loads(prior["record"])}
+                return {"state": "staging", "upload": self._upload_view(prior)["upload"]}
+
+            existing = db.execute(
+                "SELECT record FROM assets WHERE asset_id=? AND revision=?",
+                (asset["asset_id"], asset["revision"]),
+            ).fetchone()
+            if existing:
+                if existing["record"] == _canonical(record):
+                    raise AssetError("INPUT_CONFLICT")
+                raise AssetError("ASSET_IMMUTABLE")
+            existing_entry = db.execute(
+                "SELECT entry_json FROM import_entries WHERE checkpoint_id=? AND asset_id=? AND revision=?",
+                (checkpoint_id, asset["asset_id"], asset["revision"]),
+            ).fetchone()
+            if existing_entry:
+                raise AssetError("INPUT_CONFLICT")
+            upload_id = "upl-" + uuid.uuid4().hex
+            expires_at = (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat()
+            trace_id = "import-" + hashlib.sha256(checkpoint_id.encode()).hexdigest()[:32]
+            db.execute(
+                "INSERT INTO uploads(upload_id,owner,scope,operation_id,trace_id,spec,mode,parent,expires_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?)",
+                (
+                    upload_id,
+                    owner,
+                    scope,
+                    operation_id,
+                    trace_id,
+                    _canonical(spec),
+                    "import",
+                    _canonical({"checkpoint_id": checkpoint_id}),
+                    expires_at,
+                ),
+            )
+            db.execute(
+                "INSERT INTO import_entries(checkpoint_id,asset_id,revision,upload_id,entry_json) "
+                "VALUES(?,?,?,?,?)",
+                (checkpoint_id, asset["asset_id"], asset["revision"], upload_id, entry_json),
+            )
+            return {
+                "state": "staging",
+                "upload": {
+                    "upload_id": upload_id,
+                    "byte_length": spec["byte_length"],
+                    "next_offset": 0,
+                    "chunk_limit": self.chunk_limit,
+                    "expires_at": expires_at,
+                },
+            }
+
+    def import_seal(self, principal: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
+        """Verify a complete imported checkpoint and every referenced byte object."""
+        if not isinstance(request, dict) or set(request) != {
+            "checkpoint_id",
+            "manifest_sha256",
+            "total_revisions",
+            "operation_id",
+        }:
+            raise AssetError("INPUT_INVALID")
+        checkpoint_id = _id(request["checkpoint_id"])
+        manifest_sha = _sha(request["manifest_sha256"])
+        operation_id = _id(request["operation_id"])
+        total = request["total_revisions"]
+        if not isinstance(total, int) or isinstance(total, bool) or total < 0:
+            raise AssetError("INPUT_INVALID")
+        self._principal(principal, "maintenance", write=True)
+        with self._db() as db:
+            session = db.execute(
+                "SELECT * FROM import_sessions WHERE checkpoint_id=?", (checkpoint_id,)
+            ).fetchone()
+            if session is None and total == 0 and manifest_sha == hashlib.sha256(b"[]").hexdigest():
+                sealed_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+                db.execute(
+                    "INSERT INTO import_sessions(checkpoint_id,manifest_sha256,sealed_total,seal_operation_id,sealed_at) "
+                    "VALUES(?,?,?,?,?)",
+                    (checkpoint_id, manifest_sha, 0, operation_id, sealed_at),
+                )
+                return {
+                    "state": "verified",
+                    "checkpoint_id": checkpoint_id,
+                    "manifest_sha256": manifest_sha,
+                    "total_revisions": 0,
+                    "sealed_at": sealed_at,
+                }
+            if not session or session["manifest_sha256"] != manifest_sha:
+                raise AssetError("INPUT_CONFLICT")
+            if session["sealed_at"] is not None:
+                if session["seal_operation_id"] != operation_id or session["sealed_total"] != total:
+                    raise AssetError("INPUT_CONFLICT")
+                return {
+                    "state": "verified",
+                    "checkpoint_id": checkpoint_id,
+                    "manifest_sha256": manifest_sha,
+                    "total_revisions": total,
+                    "sealed_at": session["sealed_at"],
+                }
+            rows = db.execute(
+                "SELECT i.entry_json,i.upload_id,u.state,a.object_name,a.record "
+                "FROM import_entries i JOIN uploads u ON u.upload_id=i.upload_id "
+                "LEFT JOIN assets a ON a.asset_id=i.asset_id AND a.revision=i.revision "
+                "WHERE i.checkpoint_id=? ORDER BY i.asset_id,i.revision",
+                (checkpoint_id,),
+            ).fetchall()
+            if len(rows) != total or any(
+                row["state"] != "finalized" or not row["object_name"] for row in rows
+            ):
+                raise AssetError("ASSET_INCOMPLETE")
+            entries = [json.loads(row["entry_json"]) for row in rows]
+            actual_manifest = hashlib.sha256(_canonical(entries).encode("utf-8")).hexdigest()
+            if actual_manifest != manifest_sha:
+                raise AssetError("HASH_MISMATCH")
+            for row, entry in zip(rows, entries, strict=True):
+                record = entry["record"]
+                if row["record"] != _canonical(record):
+                    raise AssetError("INPUT_CONFLICT")
+                object_path = self.objects / row["object_name"]
+                if object_path.is_symlink() or not object_path.is_file():
+                    raise AssetError("ASSET_INCOMPLETE")
+                object_size, object_sha = _hash_file(object_path)
+                if object_size != record["byte_length"] or object_sha != record["asset"]["sha256"]:
+                    raise AssetError("HASH_MISMATCH")
+            sealed_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            db.execute(
+                "UPDATE import_sessions SET sealed_total=?,seal_operation_id=?,sealed_at=? WHERE checkpoint_id=?",
+                (total, operation_id, sealed_at, checkpoint_id),
+            )
+            return {
+                "state": "verified",
+                "checkpoint_id": checkpoint_id,
+                "manifest_sha256": manifest_sha,
+                "total_revisions": total,
+                "sealed_at": sealed_at,
+            }
 
     def export_manifest(self, principal: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
         """Freeze a maintenance checkpoint and return one bounded manifest page."""
