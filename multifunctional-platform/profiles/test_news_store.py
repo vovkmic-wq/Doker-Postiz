@@ -172,7 +172,7 @@ def profile(instance_id):
 def candidate(source_id="source-a", url="https://article.example.test/story"):
     return {"source_id": source_id, "external_id": "fixture-1", "url": url,
             "title": "Central bank statement", "text": "Officials discuss current policy.",
-            "published_at": time.time() - 60}
+            "language": "en", "published_at": time.time() - 60}
 
 
 @pytest.fixture
@@ -246,6 +246,53 @@ def test_postgres_append_only_dedup_and_instance_isolation(pg_connection):
             with pg_connection.transaction():
                 with pg_connection.cursor() as cursor:
                     cursor.execute(statement, params)
+
+
+def test_postgres_a07_three_sources_update_and_expired_candidate_remain_auditable(pg_connection):
+    config = profile("news-a07-three-sources")
+    base_source = config["sources"][0]
+    config["sources"] = [
+        base_source,
+        {**base_source, "source_id": "source-b", "url": "https://feed-b.example.test/rss",
+         "publisher_group": "agency-b", "publisher_group_evidence_hash": "c" * 64},
+        {**base_source, "source_id": "source-c", "url": "https://feed-c.example.test/rss",
+         "publisher_group": "agency-c", "publisher_group_evidence_hash": "d" * 64},
+    ]
+    first = record_candidate(pg_connection, profile=config, candidate=candidate())
+    second_item = candidate("source-b", "https://agency-b.example.test/central-bank")
+    second_item["external_id"] = "fixture-b"
+    second = record_candidate(pg_connection, profile=config, candidate=second_item)
+    third_item = candidate("source-c", "https://agency-c.example.test/central-bank")
+    third_item["external_id"] = "fixture-c"
+    third = record_candidate(pg_connection, profile=config, candidate=third_item)
+
+    assert first["decision"] == "new_event"
+    assert second["decision"] == "independent_confirmation"
+    assert third["decision"] == "independent_confirmation"
+    assert {first["event_id"], second["event_id"], third["event_id"]} == {first["event_id"]}
+    assert third["independent_publisher_groups"] == ["agency-a", "agency-b", "agency-c"]
+
+    changed = candidate(text="Officials published a revised central bank policy statement.")
+    changed["updated_at"] = first["observation"]["published_at"] + 60
+    update = record_candidate(pg_connection, profile=config, candidate=changed)
+    assert update["decision"] == "possible_update"
+    assert update["event_id"] == first["event_id"]
+    assert first["observation"]["observation_id"] in update["related_observation_ids"]
+
+    stale = candidate()
+    stale["published_at"] = time.time() - config["freshness"]["max_publish_age_seconds"] - 1
+    expired = record_candidate(pg_connection, profile=config, candidate=stale)
+    assert expired["gate"]["accepted"] is False
+    assert "CANDIDATE_STALE" in expired["gate"]["reason_codes"]
+    assert expired["eligible_for_preparation"] is False
+    assert expired["persisted"] is True
+
+    with pg_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT count(DISTINCT event_id), count(*) FROM editorial_news.observations WHERE instance_id=%s",
+            (config["instance_id"],),
+        )
+        assert cursor.fetchone() == (1, 5)
 
 
 def test_postgres_source_observation_and_cursor_advance_are_atomic(pg_connection):

@@ -19,6 +19,17 @@ React страниц и статическая Docker isolation проверка
 включить в неё только изолированные Postiz/API/DB компоненты. Hashes new source
 files занесены в [machine reuse manifest](reuse-manifest.json).
 
+## E4. A07 durable NEWS acceptance — 26 ноября 2026
+
+Добавлен PostgreSQL rollback fixture для трёх разных источников одного события,
+различения независимых publisher groups, связанного update по exact identity и
+сохранения stale observation при отказе freshness gate. Также исправлено поле
+language в NEWS PostgreSQL candidate fixture, иначе integration acceptance
+отклонялся бы до проверки кластера. Pure offline tests уже покрывают cluster,
+update, conflicting numeric facts, duplicate и multi-cluster ambiguity. Новый
+DB-сценарий не запущен: `EDITORIAL_NEWS_TEST_DSN` отсутствует. Он не доказывает
+реальный сбор/доставку; профили остаются paused/manual.
+
 ## Версионная сверка source manifest — 26 ноября 2026
 
 После требования использовать только 0.15.28 девять компонентных ссылок на

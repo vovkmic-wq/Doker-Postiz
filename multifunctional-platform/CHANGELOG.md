@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.119 — 2026-11-26, Europe/Moscow
+
+- E4/A07: added isolated PostgreSQL acceptance for three-source clustering,
+  independent publisher counts, linked exact-identity updates and stale gate;
+  corrected the PostgreSQL candidate fixture's missing language field.
+- Checks: profiles suite — 291 passed, 10 PostgreSQL cases skipped without
+  isolated DSNs; Ruff, contract and diff checks passed.
+- Limits: A07 database acceptance remains unrun because
+  `EDITORIAL_NEWS_TEST_DSN` is not configured; synthetic tests only.
+
 ## 1.0.118 — 2026-11-26, Europe/Moscow
 
 - E3: Postiz owner page now manages paused/manual instances, exact revisions,

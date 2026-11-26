@@ -121,7 +121,7 @@
         "multifunctional-platform/profiles/news_poll_worker.py": "fee05e25a2b7ae45ccd19f658fbdf96f24bb6e399963d413e37b4d0747546d2a",
         "multifunctional-platform/profiles/test_news_poll_worker.py": "43355090312e179905a1ed3f46d1d6e3c284c01e23c332cb3460f32c8c119e80",
         "multifunctional-platform/profiles/news_store.py": "19aa54d10a7614c36aee179f69e479396c5d8e51258d04ce38451b7dbeca1e2f",
-        "multifunctional-platform/profiles/test_news_store.py": "cf5cd61fa1e055ea2f4f2bafef09a5f377c9f4e027ad21fb0a496c80ea6f2c97",
+        "multifunctional-platform/profiles/test_news_store.py": "6a838a406cb7c77c4be0c289842648417defe2350f224da761b96454dfef8463",
         "multifunctional-platform/profiles/news_poll_runner.py": "13c96296c0ffae860873572371dbecfc7e5fcc59786c8db0881bfd52b8545900",
         "multifunctional-platform/profiles/test_news_poll_runner.py": "e52dfdb75749fbffa762a2d61593495adbbee0d8712268d38823c43984d97621",
         "multifunctional-platform/profiles/Dockerfile.news-poll-worker": "f430d9be22cf84f8d0794a434d7a511ba98636913cf60d8a2189f7b495611e93",
@@ -306,16 +306,6 @@
       "action": "new",
       "target": "profile-registry",
       "reason": "No common profile contract across these domains",
-      "source": {},
-      "tests": [],
-      "license": "project license not verified",
-      "result": "planned"
-    },
-    {
-      "role": "news-events",
-      "action": "new",
-      "target": "news-events",
-      "reason": "Collectors do not implement event clustering and revision TTL",
       "source": {},
       "tests": [],
       "license": "project license not verified",
@@ -689,6 +679,31 @@
           "reuse server_cli.build with activate=false and initialize=false"
         ]
       }
+    },
+    {
+      "role": "news-events",
+      "action": "new",
+      "target": "news-events",
+      "reason": "The exact 0.15.28 collectors parse sources but do not provide an immutable per-instance NEWS event cluster, update lineage, or topic/freshness decision journal",
+      "source": {
+        "multifunctional-platform/profiles/news_events.py": "2b4429586f9ae20fd5f6ee133553eeb05319bea87798cda45ef76065114a89cf",
+        "multifunctional-platform/profiles/news_pipeline.py": "31672785d24ff077771a6e286dc46302d113aef1a30b2faa0cd6090663fea8e2",
+        "multifunctional-platform/profiles/news_filter.py": "62990d109eec5f39727c9e823be8b878f72026459cb9d8b3f1e81610006c2395",
+        "multifunctional-platform/profiles/news_store.py": "19aa54d10a7614c36aee179f69e479396c5d8e51258d04ce38451b7dbeca1e2f",
+        "multifunctional-platform/profiles/test_news_events.py": "16a77c5cb2cab58022e60877e8241900188b81131236ab0db53df70b50a46922",
+        "multifunctional-platform/profiles/test_news_pipeline.py": "4a68a09945bd6358efb190aafb5b9fb62e271bdf034e6e605c0bcb07cd09a0d5",
+        "multifunctional-platform/profiles/test_news_store.py": "6a838a406cb7c77c4be0c289842648417defe2350f224da761b96454dfef8463",
+        "multifunctional-platform/profiles/README.md": "a79d78f5bf3664354a75b6f379ebb806e9f518ce643b840692afc38969dea40b",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "d929e01d5bc42b0d637a54d24dbf2cf02e64d78b85c168cabc7832523581ac79",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "75d281e8ee451f5b71110993ccc56fa6c5abd4fe20dae9d411211cfe1c825828"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_news_events.py",
+        "multifunctional-platform/profiles/test_news_pipeline.py",
+        "multifunctional-platform/profiles/test_news_store.py"
+      ],
+      "license": "project-authored event/store logic; exact 0.15.28 collector adapter remains separately pinned",
+      "result": "Pure tests cover exact identity, duplicates, same/independent publisher groups, 3-source cluster, linked updates, numeric conflicts, multi-cluster ambiguity and freshness. PostgreSQL A07 rollback acceptance was added for 3-source persistence, update lineage and stale rejection, but is skipped until isolated EDITORIAL_NEWS_TEST_DSN is supplied; no publisher or delivery is involved."
     }
   ],
   "contract_files": {

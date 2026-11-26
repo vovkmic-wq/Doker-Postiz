@@ -1,5 +1,16 @@
 # История версий
 
+## Многофункциональная платформа 1.3.18 — 2026-11-26, Europe/Moscow
+
+- E4/A07: added PostgreSQL acceptance scenario for a three-source event cluster,
+  independent publisher groups, exact-identity update and durable stale-candidate
+  rejection. Fixed the NEWS PostgreSQL fixture to provide its required language.
+- Checks: profiles suite — 291 passed, 10 skipped because isolated PostgreSQL
+  DSNs are absent; existing pure cluster and freshness tests remain passing;
+  Ruff, contracts, source hashes and diff check pass.
+- Limits: the new A07 PostgreSQL scenario was collected but skipped without
+  `EDITORIAL_NEWS_TEST_DSN`; no DB or VM runtime was performed.
+
 ## Многофункциональная платформа 1.3.17 — 2026-11-26, Europe/Moscow
 
 - E3: добавлена owner-only Postiz-страница управления независимыми профилями,
