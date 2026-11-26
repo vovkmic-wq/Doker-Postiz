@@ -1038,3 +1038,15 @@ execution (67 passed, 5 database skips), but browser policy blocks reading its
 local file into the Proxmox console; it has not been sent to VM113. No database,
 VM, working server, or outbound transport was changed; E3 DB/runtime acceptance
 remains open.
+
+E3 PostgreSQL grant-mechanism smoke 26.11.2026: VM113 ran a disposable
+PostgreSQL 16.15 container by pinned local image ID with `--network none`,
+read-only rootfs and tmpfs-only database state. `DROP OWNED` changed direct
+schema/table/sequence/function privilege checks from true to false; the function
+check explicitly removed PostgreSQL's default `PUBLIC EXECUTE` grant first.
+Container was stopped with `--rm`, and a read-back found no matching container;
+VM112 stayed stopped and VM113 stayed running. This proves the native PostgreSQL
+primitive only: the project regression suite, current source bundle, API role
+connection/RLS, and runtime Compose remain untested on VM113. The rebuilt bundle
+still resides only in ignored local staging because the browser rejected local
+file URLs; no workaround was used.

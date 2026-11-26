@@ -1,5 +1,16 @@
 # История подпроекта
 
+## 1.0.207 — 2026-11-26, Europe/Moscow
+
+- Зафиксирован VM113 PostgreSQL 16.15 smoke для семантики `DROP OWNED` на
+  временных grants schema/table/sequence/function; отмечено влияние стандартного
+  `PUBLIC EXECUTE` и чистое удаление контейнера.
+- Проверки: QGA read-back показал `before=true`, `after=false` для прямых grants;
+  container был `--network none`, `--read-only`, tmpfs-only и удалён; VM112
+  осталась stopped, VM113 running; `git diff --check`.
+- Ограничения: это не запуск кода проекта и не проверка regression suite, API/RLS,
+  Compose или доставленного source bundle; пакет остаётся 0.15.28.
+
 ## 1.0.206 — 2026-11-26, Europe/Moscow
 
 - Дополнен E3 progress record: зафиксированы очистка stale grants перед
