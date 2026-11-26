@@ -883,3 +883,19 @@ S23 expiry fence 26.11.2026: `EffectBoundMaxBrowserSend` сверяет `lease.n
 после consume непосредственно перед pre-click guard/native callback. Если срок истёк
 между стадиями, callback не запускается, а consumed effect фиксируется как `unknown`
 для сверки; он не повторяется автоматически. Synthetic time-advance test подтверждён.
+
+E1/S23 native adapter update 26.11.2026: `profiles/max_browser_native_adapter.py`
+now binds the ingress to the exact verified `max_postiz_agent 0.15.28`
+`browser_worker.publish` and `read_preclick_failure`. It enforces the canonical
+C11 text hash, article-illustrated-v2 title/media shape, S06 asset byte SHA, image
+MIME/dimensions and runtime-root staging; serializes writes to one persistent
+browser profile; passes the C03/C11 pre-click guard into the native worker; and
+accepts a known pre-click failure only if the worker's journal proof SHA matches.
+Confirmed worker output is still `published_unverified` until independent MAX
+readback. Evidence requires S06 persistence and pin receipts. Synthetic S23 tests
+(10) and full profile suite (360 passed, 11 skipped for absent isolated DB DSNs),
+Ruff, py_compile, recipes-v1 package check and platform-v1 contract check passed.
+This supersedes the preceding statement that there was no native callback adapter,
+but does not mean production/runtime wiring: Docker image, durable S06 client,
+S22 relay, VM113 acceptance and real browser readback remain unverified. No live
+transport was called.
