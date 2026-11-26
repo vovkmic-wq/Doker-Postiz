@@ -464,3 +464,116 @@ def test_pin_is_ed25519_signed_idempotent_and_included_in_export(tmp_path):
     assert exported["entries"][0]["pins"] == [
         {"asset": record["asset"], "reference_id": "news-observation-1", "scope": "source"}
     ]
+
+
+def _retention_proof(authorization_id, request):
+    return {
+        "verified": True,
+        "decision": "approved",
+        "authorization_id": authorization_id,
+        "asset": request["asset"],
+        "checkpoint_id": request["checkpoint_id"],
+        "unreferenced_evidence": request["unreferenced_evidence"],
+        "decision_sha256": "a" * 64,
+        "writer_barrier": True,
+        "references_clear": True,
+        "holds_clear": True,
+        "historical_refs_clear": True,
+        "unknown_refs_clear": True,
+    }
+
+
+def _purge_request(record, evidence_record, checkpoint="purge-checkpoint"):
+    return {
+        "asset": record["asset"],
+        "operation_id": "purge-op-1",
+        "checkpoint_id": checkpoint,
+        "authorization_id": "retention-auth-1",
+        "unreferenced_evidence": [evidence_record["asset"]],
+    }
+
+
+def test_purge_requires_exact_checkpoint_and_authorized_proof(tmp_path):
+    store = VolumeAssetStore(tmp_path)
+    record = put(store)
+    evidence = put(store, b"rights evidence", operation="op-evidence")
+    store.export_manifest(BACKUP, {"checkpoint_id": "purge-checkpoint", "limit": 20})
+    request = _purge_request(record, evidence)
+    called = []
+
+    def authorize(auth_id, proof_request):
+        called.append((auth_id, proof_request))
+        return _retention_proof(auth_id, proof_request)
+
+    result = store.purge(IMPORTER, request, retention_authorizer=authorize)
+    assert result["state"] == "retired"
+    assert result["asset"] == record["asset"]
+    assert len(called) == 1
+    with pytest.raises(AssetError, match="ASSET_RETIRED"):
+        store.head(OWNER, {"asset": record["asset"]})
+    manifest = store.export_manifest(BACKUP, {"checkpoint_id": "after-purge", "limit": 20})
+    assert len(manifest["entries"]) == 1
+    assert manifest["entries"][0]["record"]["asset"] == evidence["asset"]
+    assert store.purge(IMPORTER, request, retention_authorizer=authorize) == result
+    assert len(called) == 1
+
+
+def test_purge_rejects_stale_checkpoint_before_authorization(tmp_path):
+    store = VolumeAssetStore(tmp_path)
+    record = put(store)
+    evidence = put(store, b"rights evidence", operation="op-evidence")
+    store.export_manifest(BACKUP, {"checkpoint_id": "purge-checkpoint", "limit": 20})
+    put(store, b"new asset after checkpoint", operation="op-2")
+    called = False
+
+    def authorize(auth_id, proof_request):
+        nonlocal called
+        called = True
+        return _retention_proof(auth_id, proof_request)
+
+    with pytest.raises(AssetError, match="CHECKPOINT_STALE"):
+        store.purge(IMPORTER, _purge_request(record, evidence), retention_authorizer=authorize)
+    assert called is False
+
+
+def test_purge_recovers_after_object_unlink_crash_without_reauthorization(tmp_path, monkeypatch):
+    store = VolumeAssetStore(tmp_path)
+    record = put(store)
+    evidence = put(store, b"rights evidence", operation="op-evidence")
+    store.export_manifest(BACKUP, {"checkpoint_id": "purge-checkpoint", "limit": 20})
+    request = _purge_request(record, evidence)
+    calls = 0
+
+    def authorize(auth_id, proof_request):
+        nonlocal calls
+        calls += 1
+        return _retention_proof(auth_id, proof_request)
+
+    original_unlink = type(store.objects.joinpath("dummy")).unlink
+    crashed = False
+
+    def fail_after_unlink(path, *args, **kwargs):
+        nonlocal crashed
+        result = original_unlink(path, *args, **kwargs)
+        if path.parent == store.objects and not crashed:
+            crashed = True
+            raise OSError("synthetic crash after object unlink")
+        return result
+
+    monkeypatch.setattr(type(store.objects.joinpath("dummy")), "unlink", fail_after_unlink)
+    with pytest.raises(OSError, match="synthetic crash"):
+        store.purge(IMPORTER, request, retention_authorizer=authorize)
+    monkeypatch.setattr(type(store.objects.joinpath("dummy")), "unlink", original_unlink)
+    recovered = store.purge(IMPORTER, request, retention_authorizer=None)
+    assert recovered["state"] == "retired"
+    assert calls == 1
+
+
+def test_purge_http_route_fails_closed_without_retention_authorizer(tmp_path):
+    app = FastAPI()
+    attach_artifact_store_api(
+        app, store=VolumeAssetStore(tmp_path), principal_dependency=lambda: IMPORTER
+    )
+    response = TestClient(app).post("/v1/artifact-store/purge", json={})
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "RETENTION_AUTHORIZER_UNAVAILABLE"

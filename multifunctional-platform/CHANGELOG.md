@@ -1,5 +1,18 @@
 # История подпроекта
 
+## 1.0.63 — 2026-11-26, Europe/Moscow
+
+- E2/C05: добавлен maintenance purge с exact-current export checkpoint,
+  fail-closed callback для отдельного I11 retention authorization, проверкой
+  pins/retention/rights references и durable pending/tombstone audit. Физический
+  объект удаляется только после записи pending; повтор операции завершает
+  восстановление без повторной авторизации. Export исключает tombstone, новые
+  ссылки на удалённые asset отклоняются.
+- Checks: C05 suite — 17 passed; полная profile suite — 103 passed, 6 skipped
+  из-за отсутствующих PostgreSQL DSN; Ruff, py_compile и `git diff --check`
+  прошли. Остались runtime wiring I11 authorizer, перенос tombstone в backup,
+  production volume/ACL и VM113 Docker acceptance; живые серверы не менялись.
+
 ## 1.0.62 — 2026-11-26, Europe/Moscow
 
 - Проверка среза C05 pin 1.0.61 завершена: профильная suite — 99 passed,

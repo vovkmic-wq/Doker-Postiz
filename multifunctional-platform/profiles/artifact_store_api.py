@@ -16,6 +16,7 @@ def attach_artifact_store_api(
     principal_dependency: Callable[..., Any],
     pin_signer: Callable[[bytes], bytes] | None = None,
     pin_key_id: str | None = None,
+    retention_authorizer: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
 ) -> None:
     """Mount upload/read routes; caller must provide authenticated scope claims."""
 
@@ -27,9 +28,17 @@ def attach_artifact_store_api(
             status = {
                 "ACCESS_DENIED": 403,
                 "ASSET_NOT_FOUND": 404,
+                "CHECKPOINT_NOT_FOUND": 404,
+                "ASSET_RETIRED": 410,
                 "ASSET_INCOMPLETE": 409,
                 "ASSET_IMMUTABLE": 409,
                 "INPUT_CONFLICT": 409,
+                "CHECKPOINT_STALE": 409,
+                "RETENTION_BLOCKED": 409,
+                "RETENTION_NOT_AUTHORIZED": 403,
+                "RETENTION_OPERATION_IN_PROGRESS": 409,
+                "RETENTION_AUTHORIZATION_UNAVAILABLE": 503,
+                "RETENTION_AUTHORIZER_UNAVAILABLE": 503,
                 "CONTENT_TOO_LARGE": 413,
                 "MEDIA_TYPE_REJECTED": 415,
                 "HASH_MISMATCH": 422,
@@ -81,3 +90,13 @@ def attach_artifact_store_api(
         if pin_signer is None or pin_key_id is None:
             raise HTTPException(status_code=503, detail={"code": "PIN_SIGNING_UNAVAILABLE"})
         return invoke(lambda: store.pin(principal, request, signer=pin_signer, key_id=pin_key_id))
+
+    @app.post("/v1/artifact-store/purge")
+    def purge(request: dict[str, Any], principal=Depends(principal_dependency)):  # noqa: B008
+        if retention_authorizer is None:
+            raise HTTPException(
+                status_code=503, detail={"code": "RETENTION_AUTHORIZER_UNAVAILABLE"}
+            )
+        return invoke(
+            lambda: store.purge(principal, request, retention_authorizer=retention_authorizer)
+        )

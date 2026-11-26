@@ -196,7 +196,8 @@ class VolumeAssetStore:
                 CREATE TABLE IF NOT EXISTS assets (
                     asset_id TEXT NOT NULL, revision INTEGER NOT NULL, sha256 TEXT NOT NULL,
                     record TEXT NOT NULL, owner TEXT NOT NULL, scope TEXT NOT NULL,
-                    object_name TEXT NOT NULL UNIQUE, PRIMARY KEY(asset_id, revision),
+                    object_name TEXT NOT NULL UNIQUE, retired_at TEXT, purging_operation_id TEXT,
+                    PRIMARY KEY(asset_id, revision),
                     UNIQUE(asset_id, sha256)
                 );
                 CREATE TABLE IF NOT EXISTS asset_pins (
@@ -221,6 +222,13 @@ class VolumeAssetStore:
                     FOREIGN KEY(checkpoint_id) REFERENCES import_sessions(checkpoint_id),
                     FOREIGN KEY(upload_id) REFERENCES uploads(upload_id)
                 );
+                CREATE TABLE IF NOT EXISTS purge_audit (
+                    operation_id TEXT PRIMARY KEY, request_json TEXT NOT NULL,
+                    authorization_id TEXT NOT NULL, decision_sha256 TEXT NOT NULL,
+                    audit_id TEXT NOT NULL UNIQUE, asset_id TEXT NOT NULL,
+                    revision INTEGER NOT NULL, object_name TEXT NOT NULL,
+                    state TEXT NOT NULL, retired_at TEXT
+                );
             """)
             columns = {row[1] for row in db.execute("PRAGMA table_info(uploads)")}
             if "pending_record" not in columns:
@@ -232,12 +240,47 @@ class VolumeAssetStore:
                 db.execute("ALTER TABLE asset_pins ADD COLUMN key_id TEXT")
             if "signature" not in pin_columns:
                 db.execute("ALTER TABLE asset_pins ADD COLUMN signature TEXT")
+            asset_columns = {row[1] for row in db.execute("PRAGMA table_info(assets)")}
+            if "retired_at" not in asset_columns:
+                db.execute("ALTER TABLE assets ADD COLUMN retired_at TEXT")
+            if "purging_operation_id" not in asset_columns:
+                db.execute("ALTER TABLE assets ADD COLUMN purging_operation_id TEXT")
 
     def _db(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.db_path, timeout=10, isolation_level="IMMEDIATE")
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
+        db.execute("BEGIN IMMEDIATE")
         return db
+
+    @staticmethod
+    def _current_manifest_entries(db: sqlite3.Connection) -> list[dict[str, Any]]:
+        rows = db.execute(
+            "SELECT record,asset_id,revision FROM assets "
+            "WHERE retired_at IS NULL AND purging_operation_id IS NULL ORDER BY asset_id,revision"
+        ).fetchall()
+        entries = []
+        for row in rows:
+            record = json.loads(row["record"])
+            pins = db.execute(
+                "SELECT reference_id,scope FROM asset_pins "
+                "WHERE asset_id=? AND revision=? ORDER BY reference_id,scope",
+                (row["asset_id"], row["revision"]),
+            ).fetchall()
+            entries.append(
+                {
+                    "record": record,
+                    "pins": [
+                        {
+                            "asset": record["asset"],
+                            "reference_id": pin["reference_id"],
+                            "scope": pin["scope"],
+                        }
+                        for pin in pins
+                    ],
+                }
+            )
+        return entries
 
     @staticmethod
     def _principal(
@@ -276,6 +319,8 @@ class VolumeAssetStore:
             if parent["sha256"] == spec["sha256"]:
                 raise AssetError("ASSET_IMMUTABLE")
             self.head(principal, {"asset": parent})
+        for evidence_ref in spec["metadata"]["rights_evidence"]:
+            self.head(principal, {"asset": evidence_ref})
         now = datetime.now(timezone.utc)
         with self._db() as db:
             prior = db.execute(
@@ -446,7 +491,8 @@ class VolumeAssetStore:
                 if digest != record["asset"]["sha256"] or object_size != record["byte_length"]:
                     raise AssetError("HASH_MISMATCH")
                 db.execute(
-                    "INSERT OR IGNORE INTO assets VALUES(?,?,?,?,?,?,?)",
+                    "INSERT OR IGNORE INTO assets(asset_id,revision,sha256,record,owner,scope,object_name) "
+                    "VALUES(?,?,?,?,?,?,?)",
                     (
                         record["asset"]["asset_id"],
                         record["asset"]["revision"],
@@ -582,7 +628,8 @@ class VolumeAssetStore:
             db.commit()
             os.replace(path, target)
             db.execute(
-                "INSERT INTO assets VALUES(?,?,?,?,?,?,?)",
+                "INSERT INTO assets(asset_id,revision,sha256,record,owner,scope,object_name) "
+                "VALUES(?,?,?,?,?,?,?)",
                 (
                     asset_id,
                     revision,
@@ -723,6 +770,8 @@ class VolumeAssetStore:
             ).fetchone()
             if not row:
                 raise AssetError("ASSET_NOT_FOUND")
+            if row["retired_at"] is not None or row["purging_operation_id"] is not None:
+                raise AssetError("ASSET_RETIRED")
             self._principal(principal, row["scope"])
             return json.loads(row["record"])
 
@@ -1009,6 +1058,219 @@ class VolumeAssetStore:
                 "sealed_at": sealed_at,
             }
 
+    def purge(
+        self,
+        principal: dict[str, Any],
+        request: dict[str, Any],
+        *,
+        retention_authorizer,
+    ) -> dict[str, Any]:
+        """Retire one asset only after I11 proof and an exact current checkpoint."""
+        if not isinstance(request, dict) or set(request) != {
+            "asset",
+            "operation_id",
+            "checkpoint_id",
+            "authorization_id",
+            "unreferenced_evidence",
+        }:
+            raise AssetError("INPUT_INVALID")
+        self._principal(principal, "maintenance", write=True)
+        asset = self._ref(request["asset"])
+        operation_id = _id(request["operation_id"])
+        checkpoint_id = _id(request["checkpoint_id"])
+        authorization_id = _id(request["authorization_id"])
+        evidence = request["unreferenced_evidence"]
+        if not isinstance(evidence, list) or not 1 <= len(evidence) <= 64:
+            raise AssetError("INPUT_INVALID")
+        evidence = [self._ref(ref) for ref in evidence]
+        refs = [asset, *evidence]
+        if len({_canonical(ref) for ref in refs}) != len(refs):
+            raise AssetError("INPUT_INVALID")
+        request_json = _canonical(
+            {
+                "asset": asset,
+                "operation_id": operation_id,
+                "checkpoint_id": checkpoint_id,
+                "authorization_id": authorization_id,
+                "unreferenced_evidence": evidence,
+            }
+        )
+
+        with self._db() as db:
+            prior = db.execute(
+                "SELECT * FROM purge_audit WHERE operation_id=?", (operation_id,)
+            ).fetchone()
+            if prior:
+                if prior["request_json"] != request_json:
+                    raise AssetError("INPUT_CONFLICT")
+                if prior["state"] == "retired":
+                    return {
+                        "state": "retired",
+                        "asset": asset,
+                        "audit_id": prior["audit_id"],
+                        "retired_at": prior["retired_at"],
+                    }
+                row = db.execute(
+                    "SELECT object_name,retired_at FROM assets WHERE asset_id=? AND revision=? AND sha256=?",
+                    (asset["asset_id"], asset["revision"], asset["sha256"]),
+                ).fetchone()
+                if not row:
+                    raise AssetError("ASSET_NOT_FOUND")
+                object_name = row["object_name"]
+                audit_id = prior["audit_id"]
+            else:
+                checkpoint = db.execute(
+                    "SELECT entries_json,manifest_sha256 FROM export_checkpoints WHERE checkpoint_id=?",
+                    (checkpoint_id,),
+                ).fetchone()
+                if not checkpoint:
+                    raise AssetError("CHECKPOINT_NOT_FOUND")
+                current_entries = self._current_manifest_entries(db)
+                if (
+                    checkpoint["entries_json"] != _canonical(current_entries)
+                    or checkpoint["manifest_sha256"]
+                    != hashlib.sha256(_canonical(current_entries).encode("utf-8")).hexdigest()
+                ):
+                    raise AssetError("CHECKPOINT_STALE")
+                entry_refs = {
+                    _canonical(entry["record"]["asset"]): entry["record"]
+                    for entry in current_entries
+                }
+                for ref in refs:
+                    if _canonical(ref) not in entry_refs:
+                        raise AssetError("ASSET_NOT_FOUND")
+                target_row = db.execute(
+                    "SELECT * FROM assets WHERE asset_id=? AND revision=? AND sha256=?",
+                    (asset["asset_id"], asset["revision"], asset["sha256"]),
+                ).fetchone()
+                if not target_row or target_row["retired_at"] or target_row["purging_operation_id"]:
+                    raise AssetError("ASSET_RETIRED" if target_row else "ASSET_NOT_FOUND")
+
+                now = datetime.now(timezone.utc)
+                for ref in refs:
+                    target_meta = entry_refs[_canonical(ref)]["metadata"]
+                    retention_until = target_meta.get("retention_until")
+                    if retention_until:
+                        try:
+                            deadline = datetime.fromisoformat(
+                                retention_until.replace("Z", "+00:00")
+                            )
+                        except (AttributeError, TypeError, ValueError):
+                            raise AssetError("RETENTION_BLOCKED") from None
+                        if deadline.tzinfo is None or deadline > now:
+                            raise AssetError("RETENTION_BLOCKED")
+                    pins = db.execute(
+                        "SELECT 1 FROM asset_pins WHERE asset_id=? AND revision=? LIMIT 1",
+                        (ref["asset_id"], ref["revision"]),
+                    ).fetchone()
+                    if pins:
+                        raise AssetError("RETENTION_BLOCKED")
+
+                retiring = {(ref["asset_id"], ref["revision"]) for ref in refs}
+                for row in db.execute(
+                    "SELECT asset_id,revision,record FROM assets WHERE retired_at IS NULL"
+                ):
+                    record = json.loads(row["record"])
+                    for evidence_ref in record.get("metadata", {}).get("rights_evidence", []):
+                        if (evidence_ref["asset_id"], evidence_ref["revision"]) in retiring:
+                            raise AssetError("RETENTION_BLOCKED")
+                for upload in db.execute(
+                    "SELECT spec FROM uploads WHERE state IN ('staging','finalizing')"
+                ):
+                    spec = json.loads(upload["spec"])
+                    for evidence_ref in spec["metadata"].get("rights_evidence", []):
+                        if (evidence_ref["asset_id"], evidence_ref["revision"]) in retiring:
+                            raise AssetError("RETENTION_BLOCKED")
+
+                auth_request = {
+                    "authorization_id": authorization_id,
+                    "asset": asset,
+                    "checkpoint_id": checkpoint_id,
+                    "unreferenced_evidence": evidence,
+                }
+                if not callable(retention_authorizer):
+                    raise AssetError("RETENTION_AUTHORIZER_UNAVAILABLE")
+                try:
+                    proof = retention_authorizer(authorization_id, auth_request)
+                except Exception:
+                    raise AssetError("RETENTION_AUTHORIZATION_UNAVAILABLE") from None
+                if (
+                    not isinstance(proof, dict)
+                    or proof.get("verified") is not True
+                    or proof.get("decision") != "approved"
+                    or proof.get("authorization_id") != authorization_id
+                    or proof.get("asset") != asset
+                    or proof.get("checkpoint_id") != checkpoint_id
+                    or proof.get("unreferenced_evidence") != evidence
+                    or not isinstance(proof.get("decision_sha256"), str)
+                    or not _SHA.fullmatch(proof["decision_sha256"])
+                    or proof.get("writer_barrier") is not True
+                    or proof.get("references_clear") is not True
+                    or proof.get("holds_clear") is not True
+                    or proof.get("historical_refs_clear") is not True
+                    or proof.get("unknown_refs_clear") is not True
+                ):
+                    raise AssetError("RETENTION_NOT_AUTHORIZED")
+                object_name = target_row["object_name"]
+                object_path = self.objects / object_name
+                if object_path.is_symlink() or not object_path.is_file():
+                    raise AssetError("ASSET_INCOMPLETE")
+                object_size, object_sha = _hash_file(object_path)
+                record = json.loads(target_row["record"])
+                if object_size != record["byte_length"] or object_sha != asset["sha256"]:
+                    raise AssetError("HASH_MISMATCH")
+                audit_id = "audit-" + uuid.uuid4().hex
+                proof_hash = hashlib.sha256(_canonical(proof).encode("utf-8")).hexdigest()
+                db.execute(
+                    "INSERT INTO purge_audit VALUES(?,?,?,?,?,?,?,?,?,NULL)",
+                    (
+                        operation_id,
+                        request_json,
+                        authorization_id,
+                        proof_hash,
+                        audit_id,
+                        asset["asset_id"],
+                        asset["revision"],
+                        object_name,
+                        "purging",
+                    ),
+                )
+                db.execute(
+                    "UPDATE assets SET purging_operation_id=? WHERE asset_id=? AND revision=? AND retired_at IS NULL",
+                    (operation_id, asset["asset_id"], asset["revision"]),
+                )
+                db.commit()
+
+            object_path = self.objects / object_name
+            if object_path.is_symlink():
+                raise AssetError("STORAGE_INVALID")
+            if object_path.exists():
+                object_size, object_sha = _hash_file(object_path)
+                row = db.execute(
+                    "SELECT record FROM assets WHERE asset_id=? AND revision=?",
+                    (asset["asset_id"], asset["revision"]),
+                ).fetchone()
+                record = json.loads(row["record"])
+                if object_size != record["byte_length"] or object_sha != asset["sha256"]:
+                    raise AssetError("HASH_MISMATCH")
+                object_path.unlink()
+            retired_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            db.execute(
+                "UPDATE assets SET retired_at=?,purging_operation_id=NULL "
+                "WHERE asset_id=? AND revision=? AND purging_operation_id=?",
+                (retired_at, asset["asset_id"], asset["revision"], operation_id),
+            )
+            db.execute(
+                "UPDATE purge_audit SET state='retired',retired_at=? WHERE operation_id=?",
+                (retired_at, operation_id),
+            )
+            return {
+                "state": "retired",
+                "asset": asset,
+                "audit_id": audit_id,
+                "retired_at": retired_at,
+            }
+
     def export_manifest(self, principal: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
         """Freeze a maintenance checkpoint and return one bounded manifest page."""
         if (
@@ -1025,34 +1287,13 @@ class VolumeAssetStore:
 
         offset = 0
         with self._db() as db:
+            if db.execute("SELECT 1 FROM purge_audit WHERE state='purging' LIMIT 1").fetchone():
+                raise AssetError("RETENTION_OPERATION_IN_PROGRESS")
             checkpoint = db.execute(
                 "SELECT * FROM export_checkpoints WHERE checkpoint_id=?", (checkpoint_id,)
             ).fetchone()
             if checkpoint is None:
-                rows = db.execute(
-                    "SELECT record,asset_id,revision FROM assets ORDER BY asset_id,revision"
-                ).fetchall()
-                entries = []
-                for row in rows:
-                    record = json.loads(row["record"])
-                    pins = db.execute(
-                        "SELECT reference_id,scope FROM asset_pins "
-                        "WHERE asset_id=? AND revision=? ORDER BY reference_id,scope",
-                        (row["asset_id"], row["revision"]),
-                    ).fetchall()
-                    entries.append(
-                        {
-                            "record": record,
-                            "pins": [
-                                {
-                                    "asset": record["asset"],
-                                    "reference_id": pin["reference_id"],
-                                    "scope": pin["scope"],
-                                }
-                                for pin in pins
-                            ],
-                        }
-                    )
+                entries = self._current_manifest_entries(db)
                 entries_json = _canonical(entries)
                 digest = hashlib.sha256(entries_json.encode("utf-8")).hexdigest()
                 created_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
