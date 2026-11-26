@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.71 — 2026-11-26: E7 media byte-QA container
+
+- Существующие image/video QA обёрнуты в отдельную одноразовую роль на pinned 0.15.28: вход только read-only, сеть `none`, ограничения ресурсов, output receipt создаётся без перезаписи и всегда `publishable=false`.
+- Проверки: synthetic runner + image gate `14 passed`; py_compile и `docker compose config --quiet` прошли; hashes внесены в reuse manifest.
+- Ограничения: Docker build/runtime и FFmpeg video tests в текущем Windows env не выполнены (`imageio_ffmpeg` отсутствует); licensed collection, генератор и права не подключены. Это не завершение E7. VM112 выключена, рабочие серверы и отправки не затронуты.
+
 ## 1.3.70 — 2026-11-26: изолированный E6 staged finance importer
 
 - Добавлены строгая проверка canonical batch SHA-256, ограниченный одноразовый импортёр в существующую append-only finance-схему и Docker Compose роль на точной базе 0.15.28. Пакет монтируется read-only; DSN только через secret-file; нет provider egress, Postiz или отправки.

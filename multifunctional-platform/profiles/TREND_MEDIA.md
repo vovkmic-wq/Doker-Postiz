@@ -21,6 +21,15 @@ These modules do not query trend platforms, collect images, generate media, or
 publish. A score is evidence for editorial selection; it is not itself a
 claim that a topic is popular.
 
+`media_qa_runner.py` packages the existing image byte verifier and pinned video
+QA into a one-shot container contract. It reads only `candidate.json` and
+`asset.bin` from a read-only mount, enforces bounded regular-file reads, runs
+without a network, and creates one exclusive `qa-receipt.json` in a separate
+output mount. The receipt is marked `publishable=false`; no rights, visual
+relevance, trend truth or approval is inferred. `Dockerfile.media-qa` asserts
+the inherited application package is exactly 0.15.28. This is QA container
+preparation, not media-generation or licensed-source acceptance.
+
 ## Required observation
 
 An observation binds one topic ID and label to a source, publisher group, region,

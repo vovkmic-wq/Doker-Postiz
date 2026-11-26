@@ -103,6 +103,14 @@ decode, black/freeze diagnostics, three sampled frame fingerprints and visual si
 Four synthetic video QA tests pass. Neither verifier establishes rights, trend truth or
 editorial relevance; no generation backend is connected.
 
+`media_qa_runner.py` wraps both verifiers in `Dockerfile.media-qa` and
+`compose.media-qa.yaml`. It uses the exact 0.15.28 base, no network, bounded
+read-only input and an exclusive output receipt that cannot be overwritten;
+the receipt is never publishable. Fourteen synthetic runner/image-gate tests and
+static Compose validation pass. FFmpeg-backed video runtime, image build, rights,
+licensed collection and generation backend remain unaccepted. The machine
+manifest records the source/test hashes.
+
 ## E7. Trend scoring — 26 ноября 2026
 
 `profiles/trend_scoring.py` не найден в исходном 0.15.28: добавлен pure

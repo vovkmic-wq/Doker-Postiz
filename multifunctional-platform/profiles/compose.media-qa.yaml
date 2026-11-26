@@ -1,0 +1,24 @@
+services:
+  media-qa:
+    image: max-postiz-media-qa:0.15.28
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.media-qa
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}
+    volumes:
+      - ${EDITORIAL_MEDIA_QA_INPUT_DIR:?Set a staged media candidate directory}:/run/media:ro
+      - ${EDITORIAL_MEDIA_QA_OUTPUT_DIR:?Set an isolated receipt output directory}:/run/output:rw
+    network_mode: none
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=256m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 2g
+    cpus: "2.0"
+    restart: "no"
+

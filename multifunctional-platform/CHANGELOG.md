@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.164 — 2026-11-26, Europe/Moscow
+
+- E7: существующие image-byte verifier и pinned video QA обёрнуты в one-shot `media_qa_runner.py`, image/container files основаны на 0.15.28. Вход читается с read-only mount с byte limits; сеть отключена; receipt открывается эксклюзивно и всегда `publishable=false`.
+- Проверки: runner/image synthetic suite — 14 passed; py_compile и статическая Compose-конфигурация прошли. Source/test hashes записаны в machine reuse manifest.
+- Ограничения: видео-FFmpeg suite не запущена на локальном Windows из-за отсутствующего `imageio_ffmpeg`; Docker build/runtime, разрешённые изображения, генератор, права и визуальная релевантность не приняты. Этап E7 остаётся открытым; VM112 и рабочие серверы не менялись, отправок нет.
+
 ## 1.0.163 — 2026-11-26, Europe/Moscow
 
 - E6: добавлены `finance_batch.py`, one-shot `finance_ingest_runner.py`, exact-0.15.28 Dockerfile и отдельная Compose роль для записи owner-staged пакета в существующую `editorial_finance` schema. Проверяются canonical SHA-256, bounded input/count, instance scope, aware time/TTL, exact fact shape и duplicate IDs; DB store переиспользуется без нового persistence-кода.

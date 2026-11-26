@@ -332,6 +332,15 @@ acceptance, требующий отдельный `EDITORIAL_TREND_TEST_DSN`; li
 Технические image/video byte checks реализованы на synthetic files, но не заменяют
 проверку прав/тематической релевантности или acceptance на реальном разрешённом ассете.
 
+E7 container increment 26.11.2026: `media_qa_runner.py` now wraps the existing
+0.15.28-derived image byte verifier and FFmpeg video QA in a one-shot Docker role.
+The role is network-isolated, non-root, read-only except for an exclusive receipt
+directory, and bounds/validates regular input files. Synthetic runner + image
+gate tests pass; Compose config parses. Receipt explicitly remains
+`publishable=false`. This does not provide licensed collection, prompt/model
+generation, trend evidence or live video backend acceptance; local video test
+dependencies and Docker runtime are unavailable in this checkout.
+
 ```yaml
 schema_version: 1
 instance_id: news-demo
