@@ -243,7 +243,7 @@ def test_instance_compose_manifest_is_scoped_private_and_secret_safe():
     first = render_instance_compose(root, "news-template")
     second = render_instance_compose(root, "recipes-template")
     assert "name: news-template" in first and "name: recipes-template" in second
-    assert "image: max-postiz-editorial-platform:0.15.28" in first
+    assert "EDITORIAL_PLATFORM_IMAGE" in first
     assert 'command: ["profile-api"]' in first
     assert 'command: ["profile-control-init"]' in first
     assert "condition: service_completed_successfully" in first

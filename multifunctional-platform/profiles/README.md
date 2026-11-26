@@ -224,13 +224,14 @@ UI configuration is a separate owner-only layer described below.
 
 `py multifunctional-platform/profiles/instance_plan.py multifunctional-platform/profiles/examples news-template`
 prints a deterministic
-per-instance Compose manifest. It uses the shared
-`max-postiz-editorial-platform:0.15.28` image, a private internal network, and a
+per-instance Compose manifest. It requires the same verified 0.15.28 image ID
+or digest for every role, a private internal network, and a
 dedicated PostgreSQL database/volume. The API checks that its DSN names this
 instance's database and the Compose `postgres` service before opening
 connections. A one-shot initializer creates the versioned control schema, and
 the API waits for its successful completion. The manifest has no published
 ports, external targets, collectors, or send command. Set
+`EDITORIAL_PLATFORM_IMAGE` to the verified shared image ID/digest,
 `EDITORIAL_POSTGRES_IMAGE` to an approved digest,
 `EDITORIAL_ROOT_DIR` to that instance's exact 0.15.28 config directory, and the
 two ignored local secret-file paths before using Compose. Rendering creates no

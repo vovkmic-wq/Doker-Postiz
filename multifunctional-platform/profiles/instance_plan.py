@@ -12,7 +12,6 @@ from validate_profiles import validate_directory
 
 
 VOLUME_ROLES = ("postgres", "postiz", "assets", "raw", "receipts", "browser", "weights")
-PLATFORM_IMAGE = "max-postiz-editorial-platform:0.15.28"
 
 
 def build_plan(directory: Path) -> dict:
@@ -87,7 +86,7 @@ services:
       retries: 5
     restart: unless-stopped
   profile-api:
-    image: {PLATFORM_IMAGE}
+    image: ${{EDITORIAL_PLATFORM_IMAGE:?Set the verified shared 0.15.28 image ID or digest}}
     command: ["profile-api"]
     environment:
       EDITORIAL_ROOT: /srv/editorial
@@ -114,7 +113,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
   profile-control-init:
-    image: {PLATFORM_IMAGE}
+    image: ${{EDITORIAL_PLATFORM_IMAGE:?Set the verified shared 0.15.28 image ID or digest}}
     command: ["profile-control-init"]
     environment:
       PROFILE_CONTROL_DATABASE_URL_FILE: /run/secrets/profile_control_dsn

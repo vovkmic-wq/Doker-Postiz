@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.95 — 2026-11-26: закрепление общего image digest для экземпляров
+
+- Per-instance Compose требует передать один и тот же проверенный image ID/digest 0.15.28 для API и schema initializer, чтобы сохранить identity image между копиями.
+- ТЗ уточняет: сгенерированный Compose остаётся review scaffold до runtime acceptance.
+- Проверки: профили + доступная часть E2 — 460 passed, 11 skipped в окружении 0.15.28; generated Compose `config --quiet`, Ruff, `git diff --check`.
+- Ограничения: ресурсы не создавались, VM113 не менялась; два E2 теста исключены из-за отсутствующего fixture импорта, PostgreSQL сценарии требуют DSN.
+
 ## 1.3.94 — 2026-11-26: генерация изолированного Compose экземпляра
 
 - Добавлен per-instance Compose renderer на точном shared application image 0.15.28 с собственной внутренней сетью и именованным PostgreSQL volume/database; секреты задаются только локальными файлами.

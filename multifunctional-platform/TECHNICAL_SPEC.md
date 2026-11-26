@@ -193,9 +193,11 @@ worker. Версионированный DB initializer проверяет schem
 защищённую source-poll activation с immutable command history; owner API принимает
 только exact profile revision и source IDs с проверенными rights/content-use
 evidence. Активация разрешает polling scope, но не подготовку или публикацию.
-Явная миграция v1→v2 проверяет pinned прежний DDL digest. Postiz UI integration,
-Compose provisioning, контроль credentials, межсервисная runtime isolation и
-подключение worker остаются незавершёнными. Профильные шаблоны остаются
+Явная миграция v1→v2 проверяет pinned прежний DDL digest. Static per-instance
+Compose rendering is available as a reviewable scaffold; it is not deployment
+acceptance. Postiz UI integration, runtime provisioning, контроль credentials,
+межсервисная runtime isolation и подключение worker остаются незавершёнными.
+Профильные шаблоны остаются
 paused/manual и не запускают публикации.
 
 Сохранённая ревизия профиля может содержать описания источников, но каждый
