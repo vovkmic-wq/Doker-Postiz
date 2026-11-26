@@ -5,13 +5,13 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
-from trend_scoring import validate_trend_observation
+from trend_scoring import score_trend, validate_trend_observation
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 _INSTANCE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 SCHEMA_META_DDL = """
 CREATE SCHEMA IF NOT EXISTS editorial_trend;
@@ -38,6 +38,22 @@ CREATE TABLE IF NOT EXISTS editorial_trend.observations (
 );
 CREATE INDEX IF NOT EXISTS trend_observations_window
     ON editorial_trend.observations(instance_id, topic_id, observed_at DESC);
+CREATE TABLE IF NOT EXISTS editorial_trend.score_snapshots (
+    instance_id text NOT NULL,
+    snapshot_id text NOT NULL,
+    topic_id text NOT NULL,
+    score_version text NOT NULL,
+    policy_sha256 text NOT NULL,
+    score_at timestamptz NOT NULL,
+    input_observation_ids jsonb NOT NULL,
+    fingerprint_sha256 text NOT NULL,
+    payload jsonb NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (instance_id, snapshot_id),
+    UNIQUE (instance_id, fingerprint_sha256)
+);
+CREATE INDEX IF NOT EXISTS trend_score_snapshots_recent
+    ON editorial_trend.score_snapshots(instance_id, topic_id, score_at DESC);
 CREATE OR REPLACE FUNCTION editorial_trend.reject_history_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -50,6 +66,12 @@ BEGIN
                    AND tgrelid = 'editorial_trend.observations'::regclass) THEN
         CREATE TRIGGER trend_observations_immutable
         BEFORE UPDATE OR DELETE ON editorial_trend.observations
+        FOR EACH ROW EXECUTE FUNCTION editorial_trend.reject_history_mutation();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trend_scores_immutable'
+                   AND tgrelid = 'editorial_trend.score_snapshots'::regclass) THEN
+        CREATE TRIGGER trend_scores_immutable
+        BEFORE UPDATE OR DELETE ON editorial_trend.score_snapshots
         FOR EACH ROW EXECUTE FUNCTION editorial_trend.reject_history_mutation();
     END IF;
 END;
@@ -205,6 +227,8 @@ def load_observations(
     instance_id: str,
     topic_id: str,
     limit: int = 1000,
+    window_start: str | None = None,
+    window_end: str | None = None,
 ) -> list[dict[str, Any]]:
     """Read a bounded deterministic topic history for score replay."""
     if not isinstance(instance_id, str) or not _INSTANCE_ID.fullmatch(instance_id):
@@ -213,21 +237,40 @@ def load_observations(
         raise TrendStoreError("TREND_TOPIC_ID_INVALID")
     if type(limit) is not int or not 1 <= limit <= 10000:
         raise TrendStoreError("TREND_HISTORY_LIMIT_INVALID")
+    if (window_start is None) != (window_end is None):
+        raise TrendStoreError("TREND_WINDOW_FILTER_INVALID")
+    if window_start is not None:
+        try:
+            start = datetime.fromisoformat(window_start.replace("Z", "+00:00"))
+            end = datetime.fromisoformat(window_end.replace("Z", "+00:00"))
+            if start.tzinfo is None or end.tzinfo is None or end <= start:
+                raise ValueError
+        except (AttributeError, TypeError, ValueError):
+            raise TrendStoreError("TREND_WINDOW_FILTER_INVALID") from None
     try:
         with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT payload FROM editorial_trend.observations "
-                "WHERE instance_id=%s AND topic_id=%s "
-                "ORDER BY observed_at DESC, observation_id LIMIT %s",
-                (instance_id, topic_id, limit),
+            query = (
+                "SELECT fingerprint_sha256, payload FROM editorial_trend.observations "
+                "WHERE instance_id=%s AND topic_id=%s"
             )
+            params: tuple[Any, ...] = (instance_id, topic_id)
+            if window_start is not None:
+                query += " AND payload->>'window_start'=%s AND payload->>'window_end'=%s"
+                params += (window_start, window_end)
+            query += " ORDER BY observed_at DESC, observation_id LIMIT %s"
+            cursor.execute(query, (*params, limit))
             rows = cursor.fetchall()
         result = []
-        for row in rows:
-            value = row[0]
+        for fingerprint, payload in rows:
+            value = payload
             if isinstance(value, str):
                 value = json.loads(value)
             if not isinstance(value, dict):
+                raise TrendStoreError("TREND_HISTORY_RECORD_INVALID")
+            identity = dict(value)
+            identity.pop("observation_id", None)
+            actual = hashlib.sha256(_canonical(identity).encode("utf-8")).hexdigest()
+            if actual != fingerprint:
                 raise TrendStoreError("TREND_HISTORY_RECORD_INVALID")
             result.append(value)
         return result
@@ -235,3 +278,219 @@ def load_observations(
         raise
     except Exception as exc:
         raise TrendStoreError("TREND_HISTORY_READ_FAILED") from exc
+
+
+def record_score(
+    connection,
+    *,
+    instance_id: str,
+    observations: list[dict[str, Any]],
+    policy: dict[str, Any],
+    now: datetime,
+) -> dict[str, Any]:
+    """Score exact durable inputs and append the immutable policy/result snapshot."""
+    if not isinstance(instance_id, str) or not _INSTANCE_ID.fullmatch(instance_id):
+        raise TrendStoreError("TREND_INSTANCE_ID_INVALID")
+    try:
+        if not isinstance(observations, list) or not observations or len(observations) > 10000:
+            raise ValueError("TREND_OBSERVATIONS_INVALID")
+        if any(
+            not isinstance(item, dict)
+            or not isinstance(item.get("observation_id"), str)
+            or not item["observation_id"]
+            for item in observations
+        ):
+            raise ValueError("TREND_OBSERVATION_ID_INVALID")
+        ordered_observations = sorted(observations, key=lambda item: item["observation_id"])
+        if len({item["observation_id"] for item in ordered_observations}) != len(
+            ordered_observations
+        ):
+            raise ValueError("TREND_OBSERVATION_ID_DUPLICATE")
+        result = score_trend(ordered_observations, now=now, policy=policy)
+        policy_json = _canonical(policy)
+        policy_hash = hashlib.sha256(policy_json.encode("utf-8")).hexdigest()
+        input_rows = []
+        for observation in ordered_observations:
+            identity = dict(observation)
+            identity.pop("observation_id")
+            fingerprint = hashlib.sha256(_canonical(identity).encode("utf-8")).hexdigest()
+            input_rows.append((observation["observation_id"], fingerprint))
+        input_rows.sort()
+        score_time = now.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        score_payload = {
+            "score": result,
+            "policy": json.loads(policy_json),
+            "policy_sha256": policy_hash,
+            "score_at": score_time,
+            "input_observation_ids": [row[0] for row in input_rows],
+            "input_fingerprints": [row[1] for row in input_rows],
+        }
+        payload_json = _canonical(score_payload)
+        fingerprint_basis = _canonical(
+            {
+                "score_at": score_time,
+                "policy_sha256": policy_hash,
+                "input_observation_ids": score_payload["input_observation_ids"],
+                "input_fingerprints": [row[1] for row in input_rows],
+                "score": result,
+            }
+        )
+        fingerprint = hashlib.sha256(fingerprint_basis.encode("utf-8")).hexdigest()
+        snapshot_id = "score-" + fingerprint[:40]
+    except (KeyError, TypeError, ValueError, AttributeError):
+        raise TrendStoreError("TREND_SCORE_INPUT_INVALID") from None
+
+    try:
+        with connection.transaction():
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                    (f"editorial_trend:{instance_id}",),
+                )
+                for observation_id, expected_fingerprint in input_rows:
+                    cursor.execute(
+                        "SELECT fingerprint_sha256 FROM editorial_trend.observations "
+                        "WHERE instance_id=%s AND observation_id=%s FOR SHARE",
+                        (instance_id, observation_id),
+                    )
+                    stored = cursor.fetchone()
+                    if not stored or stored[0] != expected_fingerprint:
+                        raise TrendStoreError("TREND_SCORE_INPUT_NOT_DURABLE")
+                cursor.execute(
+                    "INSERT INTO editorial_trend.score_snapshots "
+                    "(instance_id, snapshot_id, topic_id, score_version, policy_sha256, "
+                    "score_at, input_observation_ids, fingerprint_sha256, payload) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s::jsonb) "
+                    "ON CONFLICT (instance_id, fingerprint_sha256) DO NOTHING "
+                    "RETURNING snapshot_id",
+                    (
+                        instance_id,
+                        snapshot_id,
+                        policy["topic_id"],
+                        result["score_version"],
+                        policy_hash,
+                        now,
+                        _canonical(score_payload["input_observation_ids"]),
+                        fingerprint,
+                        payload_json,
+                    ),
+                )
+                inserted = cursor.fetchone()
+                if inserted:
+                    return {
+                        "instance_id": instance_id,
+                        "snapshot_id": snapshot_id,
+                        "state": result["state"],
+                        "persisted": True,
+                        "policy_sha256": policy_hash,
+                        "input_observation_ids": score_payload["input_observation_ids"],
+                    }
+                cursor.execute(
+                    "SELECT snapshot_id FROM editorial_trend.score_snapshots "
+                    "WHERE instance_id=%s AND fingerprint_sha256=%s FOR SHARE",
+                    (instance_id, fingerprint),
+                )
+                existing = cursor.fetchone()
+                if not existing:
+                    raise TrendStoreError("TREND_SCORE_COMMIT_UNKNOWN")
+                return {
+                    "instance_id": instance_id,
+                    "snapshot_id": existing[0],
+                    "state": result["state"],
+                    "persisted": False,
+                    "policy_sha256": policy_hash,
+                    "input_observation_ids": score_payload["input_observation_ids"],
+                }
+    except TrendStoreError:
+        raise
+    except Exception as exc:
+        raise TrendStoreError("TREND_SCORE_COMMIT_UNKNOWN") from exc
+
+
+def load_score_snapshot(connection, *, instance_id: str, snapshot_id: str) -> dict[str, Any]:
+    """Read one immutable scoring receipt by exact per-instance snapshot ID."""
+    if not isinstance(instance_id, str) or not _INSTANCE_ID.fullmatch(instance_id):
+        raise TrendStoreError("TREND_INSTANCE_ID_INVALID")
+    if not isinstance(snapshot_id, str) or not re.fullmatch(r"score-[a-f0-9]{40}", snapshot_id):
+        raise TrendStoreError("TREND_SCORE_ID_INVALID")
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT fingerprint_sha256, payload FROM editorial_trend.score_snapshots "
+                "WHERE instance_id=%s AND snapshot_id=%s",
+                (instance_id, snapshot_id),
+            )
+            row = cursor.fetchone()
+        if not row:
+            raise TrendStoreError("TREND_SCORE_NOT_FOUND")
+        fingerprint, payload = row
+        value = json.loads(payload) if isinstance(payload, str) else payload
+        if not isinstance(value, dict):
+            raise TrendStoreError("TREND_SCORE_RECORD_INVALID")
+        basis = _canonical(
+            {
+                "score_at": value.get("score_at"),
+                "policy_sha256": value.get("policy_sha256"),
+                "input_observation_ids": value.get("input_observation_ids"),
+                "input_fingerprints": value.get("input_fingerprints"),
+                "score": value.get("score"),
+            }
+        )
+        actual = hashlib.sha256(basis.encode("utf-8")).hexdigest()
+        if actual != fingerprint or snapshot_id != "score-" + actual[:40]:
+            raise TrendStoreError("TREND_SCORE_RECORD_INVALID")
+        return value
+    except TrendStoreError:
+        raise
+    except Exception as exc:
+        raise TrendStoreError("TREND_SCORE_READ_FAILED") from exc
+
+
+def replay_score_snapshot(connection, *, instance_id: str, snapshot_id: str) -> dict[str, Any]:
+    """Recompute one receipt from its exact stored input IDs and policy snapshot."""
+    snapshot = load_score_snapshot(connection, instance_id=instance_id, snapshot_id=snapshot_id)
+    input_ids = snapshot.get("input_observation_ids")
+    fingerprints = snapshot.get("input_fingerprints")
+    policy = snapshot.get("policy")
+    if (
+        not isinstance(input_ids, list)
+        or not input_ids
+        or len(input_ids) > 10000
+        or not isinstance(fingerprints, list)
+        or len(fingerprints) != len(input_ids)
+        or not isinstance(policy, dict)
+        or any(not isinstance(item, str) or not item for item in input_ids)
+        or len(set(input_ids)) != len(input_ids)
+        or any(
+            not isinstance(item, str) or not re.fullmatch(r"[a-f0-9]{64}", item)
+            for item in fingerprints
+        )
+    ):
+        raise TrendStoreError("TREND_SCORE_RECORD_INVALID")
+    policy_hash = hashlib.sha256(_canonical(policy).encode("utf-8")).hexdigest()
+    if policy_hash != snapshot.get("policy_sha256"):
+        raise TrendStoreError("TREND_SCORE_RECORD_INVALID")
+    observations = []
+    try:
+        with connection.cursor() as cursor:
+            for observation_id, expected_fingerprint in zip(input_ids, fingerprints, strict=True):
+                cursor.execute(
+                    "SELECT fingerprint_sha256, payload FROM editorial_trend.observations "
+                    "WHERE instance_id=%s AND observation_id=%s",
+                    (instance_id, observation_id),
+                )
+                row = cursor.fetchone()
+                if not row or row[0] != expected_fingerprint:
+                    raise TrendStoreError("TREND_SCORE_INPUT_NOT_DURABLE")
+                value = json.loads(row[1]) if isinstance(row[1], str) else row[1]
+                if not isinstance(value, dict):
+                    raise TrendStoreError("TREND_HISTORY_RECORD_INVALID")
+                observations.append(value)
+        score_at = datetime.fromisoformat(snapshot["score_at"].replace("Z", "+00:00"))
+        result = score_trend(observations, now=score_at, policy=policy)
+    except TrendStoreError:
+        raise
+    except Exception as exc:
+        raise TrendStoreError("TREND_SCORE_REPLAY_FAILED") from exc
+    matches = _canonical(result) == _canonical(snapshot.get("score"))
+    return {"snapshot_id": snapshot_id, "score": result, "matches_recorded": matches}

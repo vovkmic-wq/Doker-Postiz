@@ -1,5 +1,15 @@
 # История версий
 
+## Многофункциональная платформа 1.2.4 — 2026-11-26, Europe/Moscow
+
+- E7: schema v2 сохраняет точный score receipt и позволяет replay по
+  неизменным observation IDs/fingerprints и policy; добавлена проверка
+  целостности receipt и exact-window выборка.
+- Profiles suite: 200 passed, 8 skipped; focused trend — 20 passed, 1 skipped;
+  Ruff lint, changed-file formatting и contract package check passed.
+- PostgreSQL acceptance, live provider, media collection/generation/QA не
+  выполнены. Реальные БД и серверы не менялись; schema v1 не мигрировали.
+
 ## Многофункциональная платформа 1.2.3 — 2026-11-26, Europe/Moscow
 
 - E7: persisted validated trend observations в отдельной immutable,

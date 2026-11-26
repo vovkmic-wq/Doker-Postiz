@@ -1,5 +1,18 @@
 # История подпроекта
 
+## 1.0.95 — 2026-11-26, Europe/Moscow
+
+- E7: schema v2 now stores immutable scoring receipts binding exact policy,
+  input observation IDs/fingerprints, UTC score time and result. Replay reloads
+  exact durable inputs, verifies hashes and recomputes the recorded score;
+  reads can filter an exact observation window.
+- Checks: focused trend tests — 20 passed, 1 skipped without isolated DSN;
+  profiles suite — 200 passed, 8 skipped; Ruff lint, changed-file format and
+  contract package checks passed.
+- Limits: PostgreSQL runtime test remains skipped; no live trend source,
+  selection policy, media collection/generation or QA is connected. Version 1
+  schema requires explicit migration to v2; no database was migrated.
+
 ## 1.0.94 — 2026-11-26, Europe/Moscow
 
 - E7: добавлена пер-instance append-only PostgreSQL история трендовых

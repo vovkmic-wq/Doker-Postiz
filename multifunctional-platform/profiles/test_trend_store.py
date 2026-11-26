@@ -8,7 +8,15 @@ import os
 import pytest
 
 from trend_store import DDL, SCHEMA_META_DDL, SCHEMA_VERSION, TrendStoreError
-from trend_store import ddl_sha256, initialize, load_observations, record_observation
+from trend_store import (
+    ddl_sha256,
+    initialize,
+    load_observations,
+    load_score_snapshot,
+    record_observation,
+    record_score,
+    replay_score_snapshot,
+)
 
 
 NOW = datetime(2026, 11, 26, 12, 0, tzinfo=timezone.utc)
@@ -68,6 +76,12 @@ class FakeCursor:
         elif "SELECT fingerprint_sha256 FROM editorial_trend.observations" in statement:
             item = self.connection.rows.get((params[0], params[1]))
             self.one = (item["fingerprint"],) if item else None
+        elif (
+            "WHERE instance_id=%s AND observation_id=%s" in statement
+            and "editorial_trend.observations" in statement
+        ):
+            item = self.connection.rows.get((params[0], params[1]))
+            self.one = (item["fingerprint"], item["payload"]) if item else None
         elif statement.startswith("INSERT INTO editorial_trend.observations"):
             instance, obs_id, topic, source, publisher, observed_at, fingerprint, payload = params
             key = (instance, obs_id)
@@ -87,15 +101,54 @@ class FakeCursor:
         elif "SELECT observation_id FROM editorial_trend.observations" in statement:
             obs_id = self.connection.fingerprints.get((params[0], params[1]))
             self.one = (obs_id,) if obs_id else None
-        elif statement.startswith("SELECT payload FROM editorial_trend.observations"):
-            instance, topic, limit = params
+        elif statement.startswith("INSERT INTO editorial_trend.score_snapshots"):
+            (
+                instance,
+                snapshot_id,
+                topic,
+                version,
+                policy_hash,
+                score_at,
+                ids,
+                fingerprint,
+                payload,
+            ) = params
+            existing = self.connection.score_fingerprints.get((instance, fingerprint))
+            if not existing:
+                self.connection.scores[(instance, snapshot_id)] = json.loads(payload)
+                self.connection.score_fingerprints[(instance, fingerprint)] = snapshot_id
+                self.one = (snapshot_id,)
+        elif "SELECT snapshot_id FROM editorial_trend.score_snapshots" in statement:
+            snapshot_id = self.connection.score_fingerprints.get((params[0], params[1]))
+            self.one = (snapshot_id,) if snapshot_id else None
+        elif "SELECT fingerprint_sha256, payload FROM editorial_trend.score_snapshots" in statement:
+            payload = self.connection.scores.get((params[0], params[1]))
+            if payload:
+                snapshot_id = params[1]
+                fingerprint = next(
+                    digest
+                    for (instance, digest), stored_id in self.connection.score_fingerprints.items()
+                    if instance == params[0] and stored_id == snapshot_id
+                )
+                self.one = (fingerprint, payload)
+        elif statement.startswith(
+            "SELECT fingerprint_sha256, payload FROM editorial_trend.observations"
+        ):
+            instance, topic = params[:2]
+            window = params[2:4] if len(params) == 5 else None
+            limit = params[-1]
             matches = [
                 row
                 for (row_instance, _), row in self.connection.rows.items()
-                if row_instance == instance and row["topic"] == topic
+                if row_instance == instance
+                and row["topic"] == topic
+                and (
+                    window is None
+                    or (row["payload"]["window_start"], row["payload"]["window_end"]) == window
+                )
             ]
             matches.sort(key=lambda item: item["observed_at"], reverse=True)
-            self.rows = [(row["payload"],) for row in matches[:limit]]
+            self.rows = [(row["fingerprint"], row["payload"]) for row in matches[:limit]]
 
     def fetchone(self):
         return self.one
@@ -110,6 +163,8 @@ class FakeConnection:
         self.initialized = initialized
         self.rows = {}
         self.fingerprints = {}
+        self.scores = {}
+        self.score_fingerprints = {}
         self.statements = []
 
     def transaction(self):
@@ -160,6 +215,23 @@ def test_observation_is_durable_idempotent_and_instance_scoped():
     assert len(connection.rows) == 2
     loaded = load_observations(connection, instance_id="trend-a", topic_id="topic-ai")
     assert loaded == [observation()]
+    assert (
+        load_observations(
+            connection,
+            instance_id="trend-a",
+            topic_id="topic-ai",
+            window_start="2026-11-26T11:00:00Z",
+            window_end="2026-11-26T12:00:00Z",
+        )
+        == loaded
+    )
+    with pytest.raises(TrendStoreError, match="TREND_WINDOW_FILTER_INVALID"):
+        load_observations(
+            connection,
+            instance_id="trend-a",
+            topic_id="topic-ai",
+            window_start="2026-11-26T11:00:00Z",
+        )
 
 
 def test_observation_id_cannot_be_rewritten_and_invalid_rights_are_not_stored():
@@ -181,6 +253,138 @@ def test_identical_payload_with_different_id_resolves_to_existing_observation():
     assert len(connection.rows) == 1
 
 
+def test_exact_durable_inputs_create_idempotent_replayable_score_receipt():
+    connection = FakeConnection()
+    rows = [
+        observation("obs-a"),
+        observation("obs-b", source_id="source-b", publisher_group="publisher-b", region="GB"),
+        observation("obs-c", source_id="source-c", publisher_group="publisher-c", region="JP"),
+    ]
+    for row in rows:
+        record(connection, row)
+    policy = {
+        "version": "trend-score-v1",
+        "topic_id": "topic-ai",
+        "region": "global",
+        "language": "en",
+        "window_seconds": 3600,
+        "ttl_seconds": 300,
+        "min_independent_sources": 3,
+        "min_regions": 2,
+        "weights": {
+            "level": "0.35",
+            "growth": "0.35",
+            "freshness": "0.15",
+            "relevance": "0.15",
+        },
+    }
+
+    first = record_score(
+        connection, instance_id="trend-a", observations=rows, policy=policy, now=NOW
+    )
+    duplicate = record_score(
+        connection, instance_id="trend-a", observations=list(reversed(rows)), policy=policy, now=NOW
+    )
+    replay = replay_score_snapshot(
+        connection, instance_id="trend-a", snapshot_id=first["snapshot_id"]
+    )
+
+    assert first["persisted"] is True and first["state"] == "scored"
+    assert duplicate["persisted"] is False
+    assert duplicate["snapshot_id"] == first["snapshot_id"]
+    assert replay["matches_recorded"] is True
+    assert (
+        replay["score"]
+        == load_score_snapshot(connection, instance_id="trend-a", snapshot_id=first["snapshot_id"])[
+            "score"
+        ]
+    )
+
+
+def test_score_rejects_duplicate_observation_ids_before_persistence():
+    connection = FakeConnection()
+    row = observation()
+    record(connection, row)
+    policy = {
+        "version": "trend-score-v1",
+        "topic_id": "topic-ai",
+        "region": "global",
+        "language": "en",
+        "window_seconds": 3600,
+        "ttl_seconds": 300,
+        "min_independent_sources": 1,
+        "min_regions": 1,
+        "weights": {
+            "level": "0.35",
+            "growth": "0.35",
+            "freshness": "0.15",
+            "relevance": "0.15",
+        },
+    }
+    with pytest.raises(TrendStoreError, match="TREND_SCORE_INPUT_INVALID"):
+        record_score(
+            connection,
+            instance_id="trend-a",
+            observations=[row, row],
+            policy=policy,
+            now=NOW,
+        )
+    assert connection.scores == {}
+
+
+def test_score_receipt_requires_every_input_to_be_durable():
+    connection = FakeConnection()
+    rows = [
+        observation("obs-a"),
+        observation("obs-b", source_id="source-b", publisher_group="publisher-b", region="GB"),
+        observation("obs-c", source_id="source-c", publisher_group="publisher-c", region="JP"),
+    ]
+    for row in rows[:2]:
+        record(connection, row)
+    policy = {
+        "version": "trend-score-v1",
+        "topic_id": "topic-ai",
+        "region": "global",
+        "language": "en",
+        "window_seconds": 3600,
+        "ttl_seconds": 300,
+        "min_independent_sources": 3,
+        "min_regions": 2,
+        "weights": {"level": "0.35", "growth": "0.35", "freshness": "0.15", "relevance": "0.15"},
+    }
+    with pytest.raises(TrendStoreError, match="TREND_SCORE_INPUT_NOT_DURABLE"):
+        record_score(connection, instance_id="trend-a", observations=rows, policy=policy, now=NOW)
+    assert connection.scores == {}
+
+
+def test_score_receipt_payload_tampering_is_detected_on_read():
+    connection = FakeConnection()
+    rows = [
+        observation("obs-a"),
+        observation("obs-b", source_id="source-b", publisher_group="publisher-b", region="GB"),
+        observation("obs-c", source_id="source-c", publisher_group="publisher-c", region="JP"),
+    ]
+    for row in rows:
+        record(connection, row)
+    policy = {
+        "version": "trend-score-v1",
+        "topic_id": "topic-ai",
+        "region": "global",
+        "language": "en",
+        "window_seconds": 3600,
+        "ttl_seconds": 300,
+        "min_independent_sources": 3,
+        "min_regions": 2,
+        "weights": {"level": "0.35", "growth": "0.35", "freshness": "0.15", "relevance": "0.15"},
+    }
+    receipt = record_score(
+        connection, instance_id="trend-a", observations=rows, policy=policy, now=NOW
+    )
+    connection.scores[("trend-a", receipt["snapshot_id"])]["score"]["score"] = "0"
+    with pytest.raises(TrendStoreError, match="TREND_SCORE_RECORD_INVALID"):
+        load_score_snapshot(connection, instance_id="trend-a", snapshot_id=receipt["snapshot_id"])
+
+
 def test_postgres_store_isolated_transaction_and_immutable_history():
     dsn = os.environ.get("EDITORIAL_TREND_TEST_DSN")
     if not dsn:
@@ -196,11 +400,50 @@ def test_postgres_store_isolated_transaction_and_immutable_history():
         try:
             with connection.transaction():
                 initialize(connection)
-                assert record(connection, observation())["persisted"]
-                assert record(connection, observation())["state"] == "duplicate"
+                rows = [
+                    observation("obs-a"),
+                    observation(
+                        "obs-b", source_id="source-b", publisher_group="publisher-b", region="GB"
+                    ),
+                    observation(
+                        "obs-c", source_id="source-c", publisher_group="publisher-c", region="JP"
+                    ),
+                ]
+                for row in rows:
+                    assert record(connection, row)["persisted"]
+                    assert record(connection, row)["state"] == "duplicate"
+                policy = {
+                    "version": "trend-score-v1",
+                    "topic_id": "topic-ai",
+                    "region": "global",
+                    "language": "en",
+                    "window_seconds": 3600,
+                    "ttl_seconds": 300,
+                    "min_independent_sources": 3,
+                    "min_regions": 2,
+                    "weights": {
+                        "level": "0.35",
+                        "growth": "0.35",
+                        "freshness": "0.15",
+                        "relevance": "0.15",
+                    },
+                }
+                receipt = record_score(
+                    connection,
+                    instance_id="trend-a",
+                    observations=rows,
+                    policy=policy,
+                    now=NOW,
+                )
+                assert receipt["persisted"] and receipt["state"] == "scored"
                 with connection.cursor() as cursor:
                     cursor.execute(
                         "SELECT count(*) FROM editorial_trend.observations WHERE instance_id=%s",
+                        ("trend-a",),
+                    )
+                    assert cursor.fetchone()[0] == 3
+                    cursor.execute(
+                        "SELECT count(*) FROM editorial_trend.score_snapshots WHERE instance_id=%s",
                         ("trend-a",),
                     )
                     assert cursor.fetchone()[0] == 1
@@ -209,6 +452,13 @@ def test_postgres_store_isolated_transaction_and_immutable_history():
                         with connection.cursor() as cursor:
                             cursor.execute(
                                 "DELETE FROM editorial_trend.observations WHERE instance_id=%s",
+                                ("trend-a",),
+                            )
+                with pytest.raises(psycopg.Error, match="TREND_HISTORY_IMMUTABLE"):
+                    with connection.transaction():
+                        with connection.cursor() as cursor:
+                            cursor.execute(
+                                "DELETE FROM editorial_trend.score_snapshots WHERE instance_id=%s",
                                 ("trend-a",),
                             )
                 raise _RollbackFixture()

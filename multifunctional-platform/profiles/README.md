@@ -230,6 +230,7 @@ licensed providers, collector, and publication route remain unconnected.
 [`TREND_MEDIA.md`](TREND_MEDIA.md) documents the deterministic, versioned
 `trend_scoring.py` calculation and append-only `trend_store.py` persistence.
 Synthetic tests cover coverage/confidence, regional/source scope, instance
-separation, idempotency and immutable history. PostgreSQL acceptance requires
-an isolated trend test DSN and remains unrun; approved providers, live
-observations, licensed image collection, generation and media QA are still open.
+separation, idempotency, immutable history, exact-policy score receipts and
+replay integrity. PostgreSQL acceptance requires an isolated trend test DSN and
+remains unrun; approved providers, live observations, licensed image collection,
+generation and media QA are still open.
