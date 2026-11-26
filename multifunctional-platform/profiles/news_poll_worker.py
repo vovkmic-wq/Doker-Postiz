@@ -136,28 +136,24 @@ def _commit_failure(connection, *, profile, source, capture, snapshot, policy,
                     poll_id: str, now: float, error_code: str, retry_after: str | None):
     state = _failure_state(policy, snapshot["poll_state"], now=now,
                            error_code=error_code, retry_after=retry_after)
+    observation = None
     if capture is not None:
         observation = _source_observation(
             profile=profile, source=source, capture=capture, cursor=snapshot["cursor"],
             now=now, completeness="unknown",
         )
-        # Preserve the receipted raw response on a parse/normalization failure.
-        # The cursor value does not advance, so the next bounded poll re-reads it.
-        result = commit_legacy_poll_batch(
-            connection, source_id=source["source_id"], items=[], profile=profile,
-            source_observation=observation, raw_receipt=capture["receipt"],
-            next_cursor=snapshot["cursor"], expected_cursor_revision=snapshot["cursor_revision"],
-            poll_id=poll_id, poll_state=state,
-            expected_poll_revision=snapshot["poll_revision"],
-        )
-    else:
-        result = commit_source_poll_outcome(
-            connection, profile=profile, source_id=source["source_id"], poll_id=poll_id,
-            state=state, expected_revision=snapshot["poll_revision"],
-        )
+    # A failed parse retains its raw receipt/history but does not increment the
+    # source cursor revision. The next poll must re-read the same page.
+    result = commit_source_poll_outcome(
+        connection, profile=profile, source_id=source["source_id"], poll_id=poll_id,
+        state=state, expected_revision=snapshot["poll_revision"],
+        source_observation=observation,
+        raw_receipt=(capture["receipt"] if capture is not None else None),
+    )
     return {"status": "failed", "error_code": error_code, "poll_id": poll_id,
             "next_poll_at": state["next_poll_at"], "committed": True,
-            "revision": result.get("poll", result).get("revision")}
+            "revision": result["revision"],
+            "cursor_revision": snapshot["cursor_revision"]}
 
 
 def _default_collector():

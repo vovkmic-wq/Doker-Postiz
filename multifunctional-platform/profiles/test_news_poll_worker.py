@@ -188,10 +188,9 @@ def test_worker_records_bad_item_with_receipted_raw_without_advancing_cursor(mon
 
     def commit(connection, **kwargs):
         seen.update(kwargs)
-        return {"page": {"cursor_revision": 1}, "candidates": [],
-                "poll": {"revision": 1}}
+        return {"revision": 1}
 
-    monkeypatch.setattr(worker, "commit_legacy_poll_batch", commit)
+    monkeypatch.setattr(worker, "commit_source_poll_outcome", commit)
     result = poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
         activation_reader=lambda: activation, connection=LockConnection(), http=http,
@@ -201,9 +200,10 @@ def test_worker_records_bad_item_with_receipted_raw_without_advancing_cursor(mon
 
     assert result["status"] == "failed"
     assert result["error_code"] == "LEGACY_ITEM_PUBLISHED_AT_INVALID"
+    assert result["cursor_revision"] == 0
     assert seen["source_observation"]["completeness"] == "unknown"
     assert seen["raw_receipt"]["sha256"] == seen["source_observation"]["raw_hash"].removeprefix("sha256:")
-    assert seen["next_cursor"] is None and seen["poll_state"]["last_outcome"] == "failure"
+    assert seen["state"]["last_outcome"] == "failure"
 
 
 def test_worker_requires_current_activation_and_source_lock_before_fetch(monkeypatch):

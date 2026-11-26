@@ -1,0 +1,51 @@
+services:
+  news-poll-worker:
+    image: max-postiz-news-poll-worker:0.15.28
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.news-poll-worker
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}
+    environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set one isolated profile instance ID}
+      EDITORIAL_POLL_TICK_SECONDS: ${EDITORIAL_POLL_TICK_SECONDS:-30}
+      EDITORIAL_CONTROL_DSN_FILE: /run/secrets/control_dsn
+      EDITORIAL_NEWS_DSN_FILE: /run/secrets/news_dsn
+      EDITORIAL_SOURCE_ROOT: /etc/editorial/source-config
+      EDITORIAL_RAW_ASSET_ROOT: /var/lib/news-raw
+    secrets:
+      - control_dsn
+      - news_dsn
+    volumes:
+      - news_raw_assets:/var/lib/news-raw
+      - ${EDITORIAL_SOURCE_CONFIG:?Set an immutable extraction-config directory}:/etc/editorial/source-config:ro
+    networks:
+      - editorial
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -m, news_poll_runner, --healthcheck]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  editorial:
+    external: true
+    name: ${EDITORIAL_INTERNAL_NETWORK:?Set isolated internal network name}
+
+secrets:
+  control_dsn:
+    file: ${EDITORIAL_CONTROL_DSN_SECRET_FILE:?Set ignored local control DSN file}
+  news_dsn:
+    file: ${EDITORIAL_NEWS_DSN_SECRET_FILE:?Set ignored local NEWS DSN file}
+
+volumes:
+  news_raw_assets:

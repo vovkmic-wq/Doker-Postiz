@@ -73,8 +73,8 @@ configured source, returning their current CAS revisions (zero for absent rows).
 It validates stored-state size, shape, finite timestamps, failure counts,
 backoff bounds and stable error codes, and refuses unknown sources. It does not
 change the paused profile, activate a collector or perform network I/O. This is
-the persistence read boundary needed by a future poll worker; runtime activation,
-fetch-time rights enforcement and PostgreSQL acceptance remain open.
+the persistence read boundary used by the poll worker; it does not itself
+activate sources or perform network I/O.
 
 `news_poll_worker.py` now supplies a one-shot execution boundary for an
 already persisted polling activation. It rebuilds and verifies the exact
@@ -86,9 +86,16 @@ candidate/cursor/poll transaction. Parse/fetch failures retain any captured raw
 receipt and write a bounded failure event without advancing the cursor. A 304
 updates only poll state and is ignored if activation changed. This worker does
 not prepare content or publish. Synthetic tests cover success, invalid source
-data, due/lock gates and 304. A long-running container/scheduler, rights
-revalidation at fetch time, PostgreSQL acceptance and VM113 runtime remain
-unverified.
+data, due/lock gates and 304. `news_poll_runner.py` adds a persistent cycle
+process that remains idle for paused instances and re-reads activation between
+source calls. Rights revalidation against changed external license terms,
+PostgreSQL acceptance and VM113 runtime remain unverified. The runner is packaged
+on the exact pinned base by `Dockerfile.news-poll-worker` and
+`compose.news-poll-worker.yaml`; these scaffolds have only static and synthetic
+checks and have not been built or started. The Compose raw volume uses the local C05-compatible
+`VolumeAssetStore`; it is not a remote S06 endpoint. The image/Compose have only
+static and synthetic checks so far, and the external network must be proven
+internal at deployment.
 
 `news_filter.py` is the deterministic first NEWS gate: it returns matched
 include/exclude terms, topic mode, age and stable rejection reasons for an

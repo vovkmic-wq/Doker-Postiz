@@ -207,20 +207,19 @@ hostnames и non-public literal IP. Это позволяет подготови
 
 Для E4 добавлены pure SourceObservation builder/validation, PostgreSQL schema v4
 с cursor CAS, durable poll-state CAS/event history и source-specific
-rate-limit/exponential-backoff planner. Точный collector snapshot 0.15.28
-проходил только синтетический HTTP transport. DB integration test пропущен без
-отдельного DSN; постоянный raw object store, collector worker и фактический
-runtime остаются незакрытыми. Новый adapter сопоставляет Item только из точного
-collector 0.15.28 с NEWS candidate и передаёт полностью валидированный batch в
-`commit_source_poll_batch()`, который атомарно фиксирует source raw receipt,
-candidates/events, cursor CAS и poll outcome. Synthetic tests проверяют call
-boundary и отказ до обращения к store при неполном Item; PostgreSQL acceptance
-пропущен без отдельного DSN. Durable poll-only activation API подготовлена
-отдельно в E3, но не вызывает этот collector adapter. Активный collector worker,
-внешняя проверка rights evidence и живой сбор не подключены. Добавленный read-only
-`news_poll_snapshot.py` возвращает cursor и poll state совместно, с revisions
-для CAS; повреждённые timestamp, backoff, failure count и error code отклоняются
-до планирования следующего обхода:
+rate-limit/exponential-backoff planner. Новый one-shot `news_poll_worker.py`
+связывает durable poll-only activation E3 с exact 0.15.28 collector, SafeHTTP,
+C05 raw receipt и существующей атомарной NEWS transaction. Успешный batch
+фиксирует observation, candidates/events, cursor CAS и poll outcome; parse/fetch
+failure сохраняет сырой receipt и failure event без изменения cursor revision;
+304 обновляет только poll state. Activation/profile revision перепроверяется
+до коммита, источники сериализованы PostgreSQL advisory lock. Тесты используют
+только синтетические HTTP/C05/DB boundaries. PostgreSQL acceptance пропущен без
+изолированного DSN; runner, Dockerfile и Compose scaffold добавлены, но сборка/
+запуск на VM113 и живой сбор остаются незакрытыми. Rights evidence и allowlist задаются
+точным профилем, но проверка изменения внешних условий лицензии при каждом fetch
+ещё не реализована. `news_poll_snapshot.py` возвращает cursor и poll state
+совместно с CAS revisions и отклоняет повреждённые timestamp/backoff/failure state:
 
 Для NEWS подготовлен append-only PostgreSQL store-код с отдельной schema,
 DDL digest, per-instance advisory lock и durable event/observation records.

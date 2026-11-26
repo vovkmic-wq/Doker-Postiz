@@ -1,0 +1,150 @@
+"""Long-running, poll-only NEWS process wrapper around one-shot worker calls."""
+
+from __future__ import annotations
+
+import argparse
+import importlib.metadata
+import json
+import os
+import re
+import time
+from pathlib import Path
+from typing import Any, Callable
+
+from artifact_raw_adapter import C05RawAssetAdapter
+from artifact_store import VolumeAssetStore
+from news_poll_worker import load_poll_authorization, poll_activated_source
+
+
+def _read_secret(env_name: str) -> str:
+    value = os.environ.get(env_name)
+    if not value:
+        raise RuntimeError(f"{env_name}_MISSING")
+    path = Path(value)
+    if path.is_symlink() or not path.is_file():
+        raise RuntimeError(f"{env_name}_INVALID")
+    secret = path.read_text(encoding="utf-8").strip()
+    if not secret or "\n" in secret or "\r" in secret:
+        raise RuntimeError(f"{env_name}_INVALID")
+    return secret
+
+
+def _validate_runtime(instance_id: str, tick_seconds: int) -> None:
+    if not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id):
+        raise ValueError("EDITORIAL_INSTANCE_ID_INVALID")
+    if type(tick_seconds) is not int or not 5 <= tick_seconds <= 300:
+        raise ValueError("EDITORIAL_POLL_TICK_INVALID")
+
+
+def run_cycle(
+    *,
+    instance_id: str,
+    control_connect: Callable[[], Any],
+    news_connect: Callable[[], Any],
+    http_factory: Callable[[], Any],
+    raw_store,
+    source_root: Path,
+    authorization_loader=load_poll_authorization,
+    poll=poll_activated_source,
+) -> list[dict[str, Any]]:
+    """Run one pass for sources in the current durable polling activation."""
+    with control_connect() as control:
+        profile_record, activation = authorization_loader(control, instance_id)
+    if activation.get("state") != "polling":
+        return [{"status": "paused", "instance_id": instance_id}]
+
+    outcomes = []
+    for source_id in activation.get("source_ids", []):
+        def current_activation():
+            with control_connect() as control:
+                _, current = authorization_loader(control, instance_id)
+                return current
+
+        http = http_factory()
+        try:
+            with news_connect() as news:
+                outcome = poll(
+                    profile_record=profile_record,
+                    activation=activation,
+                    source_id=source_id,
+                    activation_reader=current_activation,
+                    connection=news,
+                    http=http,
+                    raw_store=raw_store,
+                    root=source_root,
+                )
+            outcomes.append(outcome)
+        finally:
+            http.close()
+    return outcomes
+
+
+def _pinned_runtime() -> None:
+    import max_postiz_agent
+
+    if (max_postiz_agent.__version__ != "0.15.28"
+            or importlib.metadata.version("max-postiz-agent") != "0.15.28"):
+        raise RuntimeError("PINNED_COLLECTOR_VERSION_MISMATCH")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--once", action="store_true")
+    parser.add_argument("--healthcheck", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        _pinned_runtime()
+        if args.healthcheck:
+            return 0
+        import psycopg
+        from max_postiz_agent.network import SafeHTTP
+
+        instance_id = os.environ["EDITORIAL_INSTANCE_ID"]
+        tick_seconds = int(os.environ.get("EDITORIAL_POLL_TICK_SECONDS", "30"))
+        _validate_runtime(instance_id, tick_seconds)
+        control_dsn = _read_secret("EDITORIAL_CONTROL_DSN_FILE")
+        news_dsn = _read_secret("EDITORIAL_NEWS_DSN_FILE")
+        source_root = Path(os.environ["EDITORIAL_SOURCE_ROOT"]).resolve(strict=True)
+        if not source_root.is_dir():
+            raise RuntimeError("EDITORIAL_SOURCE_ROOT_INVALID")
+        raw_root = Path(os.environ.get("EDITORIAL_RAW_ASSET_ROOT", "/var/lib/news-raw"))
+        raw_store = C05RawAssetAdapter(
+            VolumeAssetStore(raw_root),
+            principal={"subject": f"news-worker:{instance_id}",
+                       "write_scopes": ["source"], "read_scopes": ["source"]},
+        )
+        def control_connect():
+            return psycopg.connect(control_dsn)
+
+        def news_connect():
+            return psycopg.connect(news_dsn)
+
+        while True:
+            cycle_failed = False
+            try:
+                outcomes = run_cycle(
+                    instance_id=instance_id,
+                    control_connect=control_connect,
+                    news_connect=news_connect,
+                    http_factory=SafeHTTP,
+                    raw_store=raw_store,
+                    source_root=source_root,
+                )
+                for outcome in outcomes:
+                    print(json.dumps(outcome, sort_keys=True, separators=(",", ":")), flush=True)
+            except Exception as exc:
+                cycle_failed = True
+                code = getattr(exc, "code", None)
+                if not isinstance(code, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", code):
+                    code = "POLL_CYCLE_FAILED"
+                print(json.dumps({"status": "error", "code": code}, separators=(",", ":")),
+                      flush=True)
+            if args.once:
+                return 1 if cycle_failed else 0
+            time.sleep(tick_seconds)
+    except Exception:
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

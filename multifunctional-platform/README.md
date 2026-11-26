@@ -5,8 +5,10 @@
 VM113; E2 остаётся частичным; в E3 реализованы локальные registry/API/contracts,
 но Compose provisioning, Postiz UI и runtime-isolation acceptance ещё не завершены.
 E4 начат: есть локальные gates конфигурации источников, NEWS topic/freshness
-filter, append-only event planner и PostgreSQL store code; DB acceptance,
-collector wiring, updates/corrections, UI и runtime acceptance открыты.
+filter, append-only event planner/store, durable poll activation и синтетически
+проверенные one-shot/persistent poll worker с Dockerfile/Compose scaffold.
+PostgreSQL acceptance, Docker/VM113 runtime, внешняя перепроверка прав,
+updates/corrections, UI и end-to-end acceptance открыты.
 E5 начат: локальный C07 normalizer поддерживает versioned metric core и явно
 названные US/imperial/metric units через `Decimal`; правила сохраняются и
 закрепляются через C05. Worker локально реализует C03/C04 claim/recovery, но

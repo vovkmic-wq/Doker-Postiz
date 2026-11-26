@@ -394,8 +394,15 @@ def commit_source_page(
 
 def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id: str,
                                poll_id: str, state: dict[str, Any],
-                               expected_revision: int) -> dict[str, Any]:
-    """Persist a bounded poll result and append its immutable attempt record."""
+                               expected_revision: int,
+                               source_observation: dict[str, Any] | None = None,
+                               raw_receipt: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Persist a poll result, optionally attaching a raw parse-failure receipt.
+
+    Failure observations are stored without changing the source cursor. The raw
+    bytes must already have a durable C05 receipt, and receipt plus poll event
+    commit atomically.
+    """
     try:
         validate_profile(profile)
         if not any(row["source_id"] == source_id for row in profile["sources"]):
@@ -447,6 +454,24 @@ def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id
         state_hash = hashlib.sha256(state_json.encode("utf-8")).hexdigest()
         if len(state_json.encode("utf-8")) > 8192:
             raise ValueError
+        if (source_observation is None) != (raw_receipt is None):
+            raise ValueError
+        observation_json = observation_hash = None
+        if source_observation is not None:
+            validate_source_observation(source_observation)
+            digest = source_observation["raw_hash"].removeprefix("sha256:")
+            if (source_observation["instance_id"] != profile["instance_id"]
+                    or source_observation["source_id"] != source_id
+                    or not isinstance(raw_receipt, dict)
+                    or raw_receipt.get("sha256") != digest
+                    or not isinstance(raw_receipt.get("asset_id"), str)
+                    or not raw_receipt["asset_id"]
+                    or type(raw_receipt.get("size_bytes")) is not int
+                    or raw_receipt["size_bytes"] < 0):
+                raise ValueError
+            observation_json = json.dumps(source_observation, ensure_ascii=False,
+                                          sort_keys=True, separators=(",", ":"))
+            observation_hash = hashlib.sha256(observation_json.encode("utf-8")).hexdigest()
     except (KeyError, TypeError, ValueError, AttributeError):
         raise NewsStoreError("SOURCE_POLL_STATE_INVALID") from None
 
@@ -454,6 +479,16 @@ def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id
     try:
         with connection.transaction():
             with connection.cursor() as cursor:
+                if source_observation is not None:
+                    cursor.execute(
+                        "INSERT INTO editorial_news.source_observations "
+                        "(instance_id, observation_hash, source_id, raw_asset_id, raw_sha256, "
+                        "raw_size_bytes, observation) VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb) "
+                        "ON CONFLICT (instance_id, observation_hash) DO NOTHING",
+                        (instance_id, observation_hash, source_id, raw_receipt["asset_id"],
+                         source_observation["raw_hash"].removeprefix("sha256:"),
+                         raw_receipt["size_bytes"], observation_json),
+                    )
                 cursor.execute(
                     "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
                     (f"editorial_news:poll:{instance_id}:{source_id}",),

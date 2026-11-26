@@ -57,6 +57,41 @@ class InitConnection:
         return InitCursor(self)
 
 
+class FailureReceiptCursor:
+    def __init__(self, connection):
+        self.connection = connection
+        self.result = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def execute(self, statement, params=None):
+        self.connection.statements.append(statement)
+        if statement.startswith("SELECT revision FROM editorial_news.source_poll_state"):
+            self.result = (0,)
+        elif statement.startswith("INSERT INTO editorial_news.source_poll_events"):
+            self.result = ("poll-failure-1",)
+        elif statement.startswith("INSERT INTO editorial_news.source_poll_state"):
+            self.result = (1,)
+
+    def fetchone(self):
+        return self.result
+
+
+class FailureReceiptConnection:
+    def __init__(self):
+        self.statements = []
+
+    def transaction(self):
+        return nullcontext()
+
+    def cursor(self):
+        return FailureReceiptCursor(self)
+
+
 def test_initializer_is_versioned_idempotent_and_rejects_implicit_upgrade():
     connection = InitConnection()
     initialize(connection)
@@ -76,6 +111,33 @@ def test_initializer_is_versioned_idempotent_and_rejects_implicit_upgrade():
         initialize(unversioned)
     assert DDL not in unversioned.statements
     assert SCHEMA_META_DDL in connection.statements
+
+
+def test_parse_failure_receipt_and_poll_event_commit_without_cursor_change():
+    config = profile("news-parse-failure-receipt")
+    payload = b"synthetic malformed RSS"
+    digest = hashlib.sha256(payload).hexdigest()
+    observation = build_source_observation(
+        instance_id=config["instance_id"], source_id="source-a", cursor=None,
+        url=config["sources"][0]["url"], fetched_at="2026-11-26T12:00:00Z",
+        raw_sha256=digest, parser_version="max-postiz-agent-0.15.28.collect_web-v1",
+        rights=config["sources"][0]["rights"], completeness="unknown",
+    )
+    state = record_poll_outcome(
+        {"min_interval_seconds": 300, "backoff_base_seconds": 30, "backoff_max_seconds": 3600},
+        {}, outcome="failure", now=1795694400, error_code="RSS_PARSE_FAILED",
+    )
+    connection = FailureReceiptConnection()
+    result = commit_source_poll_outcome(
+        connection, profile=config, source_id="source-a", poll_id="poll-failure-1",
+        state=state, expected_revision=0, source_observation=observation,
+        raw_receipt={"asset_id": "raw-failure-1", "sha256": digest,
+                     "size_bytes": len(payload)},
+    )
+    assert result["revision"] == 1
+    assert any(statement.startswith("INSERT INTO editorial_news.source_observations")
+               for statement in connection.statements)
+    assert not any("source_cursors" in statement for statement in connection.statements)
 
 
 def profile(instance_id):

@@ -52,9 +52,14 @@ confidence. Хеши модуля и synthetic tests записаны отдел
 повторно использует feedparser по тем же сохранённым байтам и добавляет дату
 только при совпадении SHA/размера durable receipt; `304` очищает transient capture.
 У существующего `commit_source_poll_batch()` есть атомарная
-граница для raw receipt, candidates, cursor и poll journal. Новый adapter не
-активирует источник и не делает сетевых запросов; полный worker и DB acceptance
-остаётся открытым.
+граница для raw receipt, candidates, cursor и poll journal. Добавленный
+`news_poll_worker.py` исполняет один authorized poll: проверяет точную
+activation/profile revision, берёт per-source advisory lock, зовёт collector
+0.15.28 через SafeHTTP и C05, затем коммитит валидный batch. Parse failure
+сохраняет raw receipt и poll event без изменения cursor revision; 304 изменяет
+только poll state и не коммитится при изменившейся activation. Synthetic worker
+и fake-store tests проходят. Persistent runner и Dockerfile/Compose scaffold
+добавлены; Docker build, PostgreSQL acceptance и VM113 runtime остаются открытыми.
 
 ## E7. Persistent trend observations — 26 ноября 2026
 

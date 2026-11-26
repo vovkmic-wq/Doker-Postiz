@@ -1,5 +1,20 @@
 # История подпроекта
 
+## 1.0.114 — 2026-11-26, Europe/Moscow
+
+- E4 correction: parse/normalization failure now writes its C05 raw receipt and
+  immutable poll failure event in one NEWS transaction without touching the
+  source cursor. The prior adapter path could increment cursor revision while
+  retaining the old cursor value; a regression test now guards this boundary.
+- E4: added a paused-safe persistent runner, exact-version worker image and
+  isolated Compose service with DSN secrets, read-only root, non-root UID and
+  dedicated persistent raw-asset volume. The runner only reads activation and
+  polls sources; it has no publication transport.
+- Checks: profiles suite — 284 passed, 9 skipped without isolated PostgreSQL
+  DSNs; Ruff, platform contracts and reuse-manifest hashes passed. Synthetic only.
+- Limits: Docker build, PostgreSQL-backed transaction and VM113 runtime remain
+  unverified; the external network must be verified internal by deployment.
+
 ## 1.0.113 — 2026-11-26, Europe/Moscow
 
 - E4: добавлен одноразовый NEWS poll worker: проверяет закреплённую активацию

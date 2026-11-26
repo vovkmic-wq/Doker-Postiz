@@ -118,18 +118,28 @@
         "multifunctional-platform/profiles/rss_update_metadata.py": "00edb292c665e48aac7c0056e027d358122923e7627e4329082d3c44ea6f304d",
         "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "6b4378a333d1c2b413c2359ba5459dc8fb40465f9fbd5860aa9358a5c2074f21",
         "multifunctional-platform/profiles/test_source_observation.py": "6cf4559699c7273c6d97c1b54799435ade4a5226d634772a94eef4a04b894f23",
-        "multifunctional-platform/profiles/news_poll_worker.py": "49144a22f34d15faad8f62975d24b8bfd56b4eb249afb4b13ca8994b48244198",
-        "multifunctional-platform/profiles/test_news_poll_worker.py": "d7490e6b82b81415bbf742cf366bed2e940c5674b73da9b31005e9bc0638a047"
+        "multifunctional-platform/profiles/news_poll_worker.py": "e5ea9c262e251ac6c8ed9af77c8dfa065837236d797fe0e75b73a946d3cf2250",
+        "multifunctional-platform/profiles/test_news_poll_worker.py": "65cf773b17ed30fab132bb579bd94c4492ac297db12f4934df775daa9cd9828c",
+        "multifunctional-platform/profiles/news_store.py": "dc304d41050c75c830d11b7748ec6eaaf5e6723659cbbe3c841c0eeda2d3f443",
+        "multifunctional-platform/profiles/test_news_store.py": "a98acb8b94d5d987d561599e19a0e5d507f28fcbe5b8fb4758c0490fb55d8654",
+        "multifunctional-platform/profiles/news_poll_runner.py": "13c96296c0ffae860873572371dbecfc7e5fcc59786c8db0881bfd52b8545900",
+        "multifunctional-platform/profiles/test_news_poll_runner.py": "e52dfdb75749fbffa762a2d61593495adbbee0d8712268d38823c43984d97621",
+        "multifunctional-platform/profiles/Dockerfile.news-poll-worker": "f430d9be22cf84f8d0794a434d7a511ba98636913cf60d8a2189f7b495611e93",
+        "multifunctional-platform/profiles/compose.news-poll-worker.yaml": "18da0ffcbfea9492599ecec31b958b5ca0fd66575a88d39ca8344707f5f1ec1f",
+        "multifunctional-platform/profiles/test_news_poll_container.py": "d492b8d7372d5d33641e388768e96a98a82345986a964c110de3b60d35742e67"
       },
       "tests": [
         "tests/test_candidate_source_adapters.py",
         "tests/test_article_sources.py",
         "multifunctional-platform/profiles/test_legacy_collector_runtime.py",
         "multifunctional-platform/profiles/test_source_observation.py",
-        "multifunctional-platform/profiles/test_news_poll_worker.py"
+        "multifunctional-platform/profiles/test_news_poll_worker.py",
+        "multifunctional-platform/profiles/test_news_store.py",
+        "multifunctional-platform/profiles/test_news_poll_runner.py",
+        "multifunctional-platform/profiles/test_news_poll_container.py"
       ],
       "license": "project license not verified",
-      "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance loads that exact version and exercises pinned RSS/HTML/paginated JSON parsers with raw capture; SourceObservation/v1 helper and schema-v4 PostgreSQL transactions implement raw receipt + append-only observation + cursor CAS and durable poll-state/event CAS; pure bounded per-source backoff planner and one-shot activated NEWS poll worker added; worker validates exact activation/profile hashes, uses per-source advisory lock, records C05 raw receipt and atomically commits validated candidates/cursor/poll state; 304 and failure paths tested synthetically; PostgreSQL acceptance is skipped without isolated DSN, while long-running worker container/scheduler, fetch-time rights revalidation, live fetch and VM113 runtime remain pending"
+      "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance loads that exact version and exercises pinned RSS/HTML/paginated JSON parsers with raw capture; SourceObservation/v1 and schema-v4 PostgreSQL store support raw receipts, append-only observations, cursor CAS and durable poll-state/event CAS; one-shot activated worker plus persistent paused-safe runner and pinned Dockerfile/Compose scaffold added; worker checks activation/profile hashes and advisory lock, uses C05-compatible persistent VolumeAssetStore, commits parse failure receipt/event without advancing cursor, and does not publish; 284 profile tests pass locally with 9 isolated-DB tests skipped; Docker Compose YAML/static checks pass, but Docker build/runtime, PostgreSQL acceptance, VM113 deployment, external network isolation, changed-license revalidation and live fetch remain pending"
     },
     {
       "role": "models",

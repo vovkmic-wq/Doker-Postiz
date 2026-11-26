@@ -1,5 +1,16 @@
 # История версий
 
+## Многофункциональная платформа 1.3.13 — 2026-11-26, Europe/Moscow
+
+- E4 correction: raw parse-failure receipt and failure/backoff event now commit
+  without advancing cursor revision; regression test covers the store boundary.
+- E4: added cycle runner plus pinned 0.15.28 Dockerfile and isolated Compose
+  profile for activated sources, with secret-file DSNs and durable raw volume.
+- Checks: profiles suite — 284 passed, 9 skipped without isolated PostgreSQL
+  DSNs; Ruff, platform contract checker and reuse-manifest hash checks passed.
+- Limits: Docker build, actual PostgreSQL and VM113 runtime are not confirmed;
+  isolated external network topology still needs runtime proof.
+
 ## Многофункциональная платформа 1.3.12 — 2026-11-26, Europe/Moscow
 
 - E4: добавлен синтетически проверяемый одноразовый NEWS poll worker с
