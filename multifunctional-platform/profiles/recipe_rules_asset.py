@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -21,11 +22,13 @@ class C05RecipeRulesAdapter:
         *,
         principal: dict[str, Any],
         signer: Callable[[bytes], bytes],
+        verifier: Callable[[bytes, bytes], None],
         key_id: str,
     ):
         self.store = store
         self.principal = principal
         self.signer = signer
+        self.verifier = verifier
         self.key_id = key_id
 
     def normalize(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -123,6 +126,16 @@ class C05RecipeRulesAdapter:
             or not pin["signature"]
         ):
             raise ValueError("RULES_ASSET_PIN_INVALID")
+        unsigned = {key: value for key, value in pin.items() if key != "signature"}
+        try:
+            signature = pin["signature"]
+            signature_bytes = base64.urlsafe_b64decode(signature + "=" * (-len(signature) % 4))
+            payload = json.dumps(
+                unsigned, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+            ).encode("utf-8")
+            self.verifier(signature_bytes, payload)
+        except Exception:
+            raise ValueError("RULES_ASSET_PIN_SIGNATURE_INVALID") from None
 
     @staticmethod
     def _receipt(record: Any, digest: str, size: int) -> dict[str, Any]:

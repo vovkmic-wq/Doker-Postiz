@@ -907,3 +907,13 @@
   точные source snapshots/hashes и precision/tolerance. Generic cup/oz остаются
   `editor_required`; существующие rules v1 и хеш не менялись.
 
+
+## 1.0.72 — 2026-11-26, Europe/Moscow
+
+- E5/C07: адаптер теперь проверяет Ed25519 pin подпись через обязательный
+  verifier, связанный с configured trusted public key. Невалидная подпись
+  блокирует C07 до использования C05 evidence; добавлен regression на
+  подменённый ответ store. Закрытый signing key остаётся у runtime.
+- Checks: C05 adapter — 4 passed; profile suite — 117 passed, 6 skipped; Ruff,
+  py_compile, contract package, JSON и diff checks прошли. Остаются открытыми C03/C04 claims/CAS, запись conversion result, worker/Docker, corpus
+  и VM113 acceptance. Отправок нет, рабочие серверы не менялись, VM112 выключена.

@@ -156,7 +156,8 @@ either an immutable next Recipe revision plus conversion map or
 Fahrenheit-to-Celsius only. Unknown cups/ounces and unsupported units are not
 guessed. The `recipe_rules_asset.py` adapter stores the pinned rules bundle
 through the existing C05 volume store, verifies its receipt, pins it with the
-injected signing key and feeds that exact asset ref to the pure C07 function.
+injected signing key, verifies the signed payload with the configured trusted
+public key and feeds that exact asset ref to the pure C07 function.
 It does not consume a C04 claim, persist the conversion result, or run as a
 container worker. Synthetic tests validate both output variants against
 `PrepNormalizeOutput`, verify the Ed25519 pin, and prove C05 persistence and

@@ -5,6 +5,7 @@ import hashlib
 import json
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+import pytest
 from artifact_store import VolumeAssetStore
 from recipe_rules_asset import C05RecipeRulesAdapter
 from test_recipe_normalizer import request_fixture
@@ -26,6 +27,7 @@ def adapter_for(store):
         store,
         principal=PREPARATION,
         signer=signing_key.sign,
+        verifier=signing_key.public_key().verify,
         key_id="synthetic-recipe-rules-key",
     )
     return adapter, signing_key
@@ -87,3 +89,16 @@ def test_c05_rules_asset_is_consumed_as_c07_conversion_evidence(tmp_path):
 
     assert result["status"] == "normalized"
     assert result["conversion_evidence"] == adapter.ensure_rules_asset()
+
+
+def test_invalid_c05_pin_signature_blocks_normalization(tmp_path):
+    class TamperedPinStore(VolumeAssetStore):
+        def pin(self, principal, request, *, signer, key_id):
+            result = super().pin(principal, request, signer=signer, key_id=key_id)
+            return {**result, "signature": "A" * len(result["signature"])}
+
+    store = TamperedPinStore(tmp_path / "c05")
+    adapter, _ = adapter_for(store)
+
+    with pytest.raises(ValueError, match="RULES_ASSET_PIN_SIGNATURE_INVALID"):
+        adapter.ensure_rules_asset()
