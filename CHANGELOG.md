@@ -1,5 +1,13 @@
 # История версий
 
+## Многофункциональная платформа 1.1.7 — 2026-11-26, Europe/Moscow
+
+- Начат E6: pure finance gates с provenance/rights hashes, точным Decimal,
+  freshness и конфликтами, без live provider или отправок.
+- Finance tests — 11 passed; весь profiles suite — 170 passed, 6 PostgreSQL
+  skipped. Лицензионные источники, DB store, ingestion и pipeline остаются
+  следующими этапами.
+
 ## Многофункциональная платформа 1.1.6 — 2026-11-26, Europe/Moscow
 
 - S08 получил loopback-only liveness/readiness endpoints, Docker healthcheck,

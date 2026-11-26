@@ -1,5 +1,14 @@
 # Этап E0. Исходная база и переиспользование
 
+## E6. Finance facts groundwork — 26 ноября 2026
+
+`profiles/finance_facts.py` — новая pure implementation; 0.15.28 не содержал
+нужного provenance/freshness/conflict API и копирование старого кода не подходит.
+Фиксированный набор полей, content/rights hashes, ISO currency, явные три времени,
+freshness states, конфликт и Decimal-функции покрыты синтетическими тестами.
+Файл и тест зарегистрированы как `finance-facts-core` в JSON manifest. Это не
+source-provider integration, live data, license review, DB event store или pipeline.
+
 24 ноября 2026, Europe/Moscow. Ветка `codex/multifunctional-platform-e0`.
 
 VM112 отвечает `ready` и сообщает 0.15.28. На чтение сверены 220 записей с SHA

@@ -9,9 +9,11 @@ filter, append-only event planner и PostgreSQL store code; DB acceptance,
 collector wiring, updates/corrections, UI и runtime acceptance открыты.
 E5 начат: локальный C07 normalizer поддерживает versioned metric core и явно
 названные US/imperial/metric units через `Decimal`; правила сохраняются и
-закрепляются через C05. Worker,
-C03/C04 claim/CAS, запись conversion result, recipe corpus и Docker acceptance
-открыты. E6–E8 не начаты. Полный перенос и production cutover не выполнены.
+закрепляются через C05. Worker локально реализует C03/C04 claim/recovery, но
+Docker runtime, живые сервисы, concurrency, recipe corpus и полная readiness
+приёмка открыты. E6 начат: есть чистые Decimal/provenance/freshness/conflict
+примитивы с синтетическими тестами; поставщики, права, DB integration и pipeline
+ещё не подключены. E7–E8 не начаты. Полный перенос и production cutover не выполнены.
 
 Один развиваемый продукт, общие образы и несколько независимых экземпляров:
 новости по темам, рецепты, финансовый вестник, изображения и видео по трендам.

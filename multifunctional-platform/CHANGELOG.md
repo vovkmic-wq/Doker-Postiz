@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.88 — 2026-11-26, Europe/Moscow
+
+- Начат E6: добавлен pure finance fact core со строгой provenance/rights hashes,
+  ISO currency, явными market/observed/received times, freshness для live/
+  delayed/close/historical, сохранением конфликтов и раздельной Decimal
+  арифметикой процентов и процентных пунктов. Добавлены руководство и manifest.
+- Synthetic finance tests — 11 passed; весь profiles suite — 170 passed,
+  6 PostgreSQL skipped без isolated DSN. Поставщики, лицензии, DB, collector,
+  live quotes и pipeline не подключены; публикаций нет.
+
 ## 1.0.87 — 2026-11-26, Europe/Moscow
 
 - S08: добавлены loopback-only `/health/live` и fail-closed `/health/ready` с

@@ -209,3 +209,10 @@ required by C04. An empty/finally handled claim clears the journal. Active jobs
 remain fenced by C03/C04; `finishing` is observed without another completion.
 Compose syntax validates locally, but Docker build/start on VM113 has not been
 confirmed because the local Docker daemon is unavailable and VM113 timed out.
+
+## Finance profile (E6 groundwork)
+
+[`FINANCE.md`](FINANCE.md) records the provenance, Decimal, freshness, and
+conflict gates implemented in `finance_facts.py`. The module has offline
+synthetic tests only; it does not connect to a licensed provider, database,
+collector, or publication route.

@@ -466,6 +466,22 @@
       ],
       "license": "project license not verified",
       "result": "Compose config and YAML parse validate; static packaging tests check required modules, contract assets, 0.15.28 base, non-root/read-only/secrets/claim volume; Docker build/start, image digest, internal network isolation, health/readiness and VM113 remain unverified"
+    },
+    {
+      "role": "finance-facts-core",
+      "action": "new",
+      "target": "E6-provenance-freshness-conflict-gates",
+      "reason": "The exact 0.15.28 package has no finance fact contract; add a pure Decimal/provenance boundary without provider or publication side effects",
+      "source": {
+        "multifunctional-platform/profiles/finance_facts.py": "659112fe4dad6d319c6deac4e4c812731712c216b64e96ad6eb37c7593f14d27",
+        "multifunctional-platform/profiles/FINANCE.md": "0f27753aafd3b983d7295eda2ac7fc8d0170c52ec6cf0b2394028f38f1beae8e",
+        "multifunctional-platform/profiles/test_finance_facts.py": "42c9dd9e15043ac27ba7155467c8f07e3b5cd238ed5f0da23b7ef5ab8611a487"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_finance_facts.py"
+      ],
+      "license": "project license not verified",
+      "result": "11 offline synthetic tests; no licensed provider, live quote, DB, collector or publication integration"
     }
   ],
   "contract_files": {

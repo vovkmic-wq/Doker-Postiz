@@ -228,14 +228,24 @@ ounce и metric cup. Generic `cup`, `oz` и `fl_oz` остаются неодн�
 сохраняет точный массив `conversion_map` отдельным C05 asset, а полный
 `PrepNormalizeOutput` возвращает вызывающему worker. Артефакт связывает исходный
 Recipe asset в rights evidence и подписанный retention pin. Idempotency key из hashes входа,
-нормализатора и адаптера. Durable C03/C04 claim/CAS, commit новой Recipe revision
-и outbox пока не подключены. `ReceptAssetStore` подключает тот же C05 adapter
-к контрактным S06 HTTP operations; синтетическая acceptance проверила upload,
-finalize, receipt и pin. Сам S06 сервер/Compose/runtime ещё не запущены. Recipe worker,
-density registry, перевод/QA, Docker image и corpus acceptance остаются открытыми.
+нормализатора и адаптера. Локальный S08 worker связывает активный C04 claim с
+fenced C03 Recipe/workflow/outbox commit, сохраняет C05 evidence, сверяет
+неизвестный C03 ACK и завершает тот же C04 job. Синтетические fake-client тесты
+не доказывают живую транзакцию/конкуренцию. `ReceptAssetStore` подключает тот же
+C05 adapter к контрактным S06 HTTP operations; synthetic acceptance проверила
+upload, finalize, receipt и pin. Сам S06 сервер/Compose/runtime ещё не запущены.
+Density registry, перевод/QA, полная readiness, Docker image и corpus acceptance
+остаются открытыми.
 Пакет recipes-v1 обновлён до 1.1.0: у `normalize` и `translate` envelope теперь
 несёт обязательный `workflow_id`, включённый в `input_hash`. Это точный источник
 идентификатора для продолжения `advance-workflow`; старый digest не совпадает.
+
+Для E6 добавлен чистый `profiles/finance_facts.py`: строгая provenance-модель,
+Decimal-значения, market/observation/receive times, live/delayed/close freshness,
+конфликт без выбора источника и раздельные relative-percent/percentage-point
+вычисления. Только синтетические unit tests; разрешённые поставщики/условия,
+PostgreSQL event store, poller, фактические финансовые данные и публикационный
+pipeline не реализованы.
 
 ```yaml
 schema_version: 1
