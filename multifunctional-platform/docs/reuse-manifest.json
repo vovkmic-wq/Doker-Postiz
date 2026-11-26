@@ -88,15 +88,19 @@
         "src/max_postiz_agent/json_source.py": "b12ed6c4f7cff163c90127058f41d01ec5e1d88cce0da15fec1be59b2d4d557f",
         "src/max_postiz_agent/server_sources.py": "85fcb3a44cc4614a9e71b072dc49b8d363dbe820881ee56fb85417aecb1f2dd3",
     "multifunctional-platform/profiles/legacy_collector_adapter.py": "43e1c5de86ff88130c27996bdbda0e1554b54c2876a86babccf27936083cd242",
-    "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "ae4312ef86d3bf1d1b6def735e682d0b04266ca28aa8c821ef7173f4074c4c85"
+    "multifunctional-platform/profiles/source_observation.py": "e973858411e5b592c133b550884c5dab0a3e855f2ef74f02c83970aa72c1ca6d",
+    "multifunctional-platform/profiles/rss_update_metadata.py": "00edb292c665e48aac7c0056e027d358122923e7627e4329082d3c44ea6f304d",
+    "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "6b4378a333d1c2b413c2359ba5459dc8fb40465f9fbd5860aa9358a5c2074f21",
+    "multifunctional-platform/profiles/test_source_observation.py": "caf3cc3dfd252291842c5ef708fac850bd7c3853ed5aa90f4117675dfb69cd4d"
       },
       "tests": [
         "tests/test_candidate_source_adapters.py",
         "tests/test_article_sources.py",
-        "multifunctional-platform/profiles/test_legacy_collector_runtime.py"
+      "multifunctional-platform/profiles/test_legacy_collector_runtime.py",
+      "multifunctional-platform/profiles/test_source_observation.py"
       ],
       "license": "project license not verified",
-    "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance loads that exact version and exercises pinned RSS/HTML/paginated JSON parsers with raw capture; SourceObservation/v1 helper and schema-v4 PostgreSQL transactions implement raw receipt + append-only observation + cursor CAS and durable poll-state/event CAS; pure bounded per-source backoff planner added; DB acceptance is skipped without isolated DSN, while persistent raw store/worker/wiring, real fetch, and runtime activation remain pending; exact 0.15.28 Item mapper validates full batch before existing atomic NEWS poll transaction and preserves optional updated_at when the Item supplies it; PostgreSQL acceptance, active worker, rights verification, live fetch and runtime activation remain pending"
+    "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance loads that exact version and exercises pinned RSS/HTML/paginated JSON parsers with raw capture; SourceObservation/v1 helper and schema-v4 PostgreSQL transactions implement raw receipt + append-only observation + cursor CAS and durable poll-state/event CAS; pure bounded per-source backoff planner added; DB acceptance is skipped without isolated DSN, while persistent raw store/worker/wiring, real fetch, and runtime activation remain pending; exact 0.15.28 Item mapper validates full batch before existing atomic NEWS poll transaction; C05-backed RSS/Atom metadata adapter restores updated_at omitted by pinned Item while verifying exact raw receipt, and capture state clears after 304; PostgreSQL acceptance, active worker, rights verification, live fetch and runtime activation remain pending"
     },
     {
       "role": "models",

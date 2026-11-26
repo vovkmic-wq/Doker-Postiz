@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.109 — 2026-11-26, Europe/Moscow
+
+- E4: C05-verified RSS/Atom metadata adapter recovers `updated_at` omitted by
+  exact 0.15.28 collector Item; transient raw capture is cleared for each response,
+  including 304, and reuse-manifest hashes/tests were refreshed.
+- Checks: profiles suite — 255 passed, 8 skipped without isolated PostgreSQL
+  DSNs; Ruff, contract checker and `git diff --check` passed.
+- Limits: only synthetic feed and raw store; NEWS worker/PostgreSQL/VM runtime remain open.
+
 ## 1.0.108 — 2026-11-26, Europe/Moscow
 
 - E4: exact 0.15.28 Item adapter preserves validated optional `updated_at` into

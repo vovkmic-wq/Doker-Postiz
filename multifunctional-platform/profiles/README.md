@@ -50,6 +50,12 @@ transaction boundary. This is an opt-in callable adapter, not an active worker:
 it does not fetch, enable sources, verify source rights, prepare drafts or publish.
 PostgreSQL acceptance remains unverified without the isolated NEWS test DSN.
 
+For RSS/Atom, `rss_update_metadata.py` reuses feedparser on the same captured
+bytes after `RawCaptureHTTP` has verified and persisted the C05 receipt. It adds
+`updated_at` only when the receipt hash/size match; it never substitutes fetch
+time or publication time. The transient capture is cleared on each new response,
+including 304, and is not part of returned public receipts.
+
 `news_poll_snapshot.py` reads the durable cursor and poll state together for one
 configured source, returning their current CAS revisions (zero for absent rows).
 It validates stored-state size, shape, finite timestamps, failure counts,

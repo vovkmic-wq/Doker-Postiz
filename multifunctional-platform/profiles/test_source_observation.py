@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from source_observation import build_source_observation, capture_and_commit
+from source_observation import RawCaptureHTTP, build_source_observation, capture_and_commit
 
 
 BODY = b"synthetic news response"
@@ -106,6 +106,24 @@ def test_unverified_cursor_commit_fails_closed():
                            next_cursor="cursor-next", expected_cursor_revision=4,
                            commit_page=lambda *_: {"cursor": "other", "cursor_revision": 5,
                                                    "observation_hash": "wrong"})
+
+
+def test_raw_capture_does_not_retain_previous_body_after_not_modified_response():
+    class HTTP:
+        def __init__(self):
+            self.responses = iter([
+                (200, BODY, {"etag": '"v1"'}, "https://example.test/news"),
+                (304, b"", {"etag": '"v1"'}, "https://example.test/news"),
+            ])
+
+        def get(self, url, headers=None):
+            return next(self.responses)
+
+    capture = RawCaptureHTTP(HTTP(), MemoryRawStore())
+    capture.get("https://example.test/news")
+    assert capture.last_capture["content"] == BODY
+    capture.get("https://example.test/news")
+    assert capture.last_capture is None
 
 
 @pytest.mark.parametrize("changes,code", [

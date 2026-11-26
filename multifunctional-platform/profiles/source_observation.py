@@ -20,8 +20,10 @@ class RawCaptureHTTP:
         self.http = http
         self.raw_store = raw_store
         self.receipts: list[dict[str, Any]] = []
+        self.last_capture: dict[str, Any] | None = None
 
     def get(self, url: str, headers: dict[str, str] | None = None):
+        self.last_capture = None
         status, content, response_headers, final_url = self.http.get(url, headers)
         if status == 200:
             digest = hashlib.sha256(content).hexdigest()
@@ -34,6 +36,16 @@ class RawCaptureHTTP:
             ):
                 raise ValueError("RAW_STORE_RECEIPT_INVALID")
             self.receipts.append(receipt)
+            # Keep one transient response reference for adapters that extract
+            # metadata omitted by the pinned parser. Raw remains durably stored
+            # first, and the value is never returned in a public receipt.
+            self.last_capture = {
+                "requested_url": url,
+                "final_url": final_url,
+                "status": status,
+                "content": content,
+                "receipt": receipt,
+            }
         return status, content, response_headers, final_url
 
 

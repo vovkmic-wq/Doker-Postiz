@@ -1,5 +1,13 @@
 # История версий
 
+## Многофункциональная платформа 1.3.8 — 2026-11-26, Europe/Moscow
+
+- E4: RSS/Atom update dates now come from the same C05-receipted response bytes;
+  stale in-memory capture is cleared on 304. Exact 0.15.28 parser remains unchanged.
+- Checks: profiles suite — 255 passed, 8 skipped без isolated PostgreSQL DSN;
+  Ruff, platform-v1 contract checker и `git diff --check` прошли.
+- Limits: synthetic-only source metadata; live collector/database/runtime not verified.
+
 ## Многофункциональная платформа 1.3.7 — 2026-11-26, Europe/Moscow
 
 - E4: candidate adapter now retains and validates `updated_at` when a pinned

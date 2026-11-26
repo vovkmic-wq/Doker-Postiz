@@ -48,6 +48,9 @@ confidence. Хеши модуля и synthetic tests записаны отдел
 `legacy_collector_adapter.py` теперь маппит результат `Item` точного 0.15.28
 в ограниченный NEWS candidate, переносит `updated_at`, если точный `Item` его
 предоставляет, и отклоняет отсутствующую/неверную дату или необработанное медиа.
+Для RSS/Atom, где pinned collector не отдаёт `updated_at`, C05-backed helper
+повторно использует feedparser по тем же сохранённым байтам и добавляет дату
+только при совпадении SHA/размера durable receipt; `304` очищает transient capture.
 У существующего `commit_source_poll_batch()` есть атомарная
 граница для raw receipt, candidates, cursor и poll journal. Новый adapter не
 активирует источник и не делает сетевых запросов; полный worker и DB acceptance

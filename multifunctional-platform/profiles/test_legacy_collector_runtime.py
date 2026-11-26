@@ -21,6 +21,7 @@ from legacy_collector_adapter import (
 from source_observation import RawCaptureHTTP
 from artifact_store import VolumeAssetStore
 from artifact_raw_adapter import C05RawAssetAdapter
+from rss_update_metadata import RSSMetadataError, attach_rss_updated_at
 
 
 ROOT = Path(__file__).parents[2]
@@ -271,6 +272,48 @@ def test_exact_01528_rss_parser_persists_raw_through_c05_and_synthetic_transport
         raw.principal, {"asset": record["asset"], "offset": 0, "max_bytes": 262144}
     )
     assert base64.b64decode(stored["data_base64"]) == body
+
+
+def test_exact_01528_atom_update_time_is_bound_to_durable_raw_receipt(tmp_path):
+    url = "https://feed.example.test/atom"
+    body = b"""<?xml version='1.0' encoding='utf-8'?>
+    <feed xmlns='http://www.w3.org/2005/Atom'>
+      <title>Fixture</title><id>urn:feed:fixture</id>
+      <updated>2026-11-26T11:00:00Z</updated>
+      <entry><id>urn:story:1</id><title>Central bank update</title>
+        <link href='https://news.example.test/story-1'/>
+        <published>2026-11-26T10:00:00Z</published>
+        <updated>2026-11-26T10:45:00Z</updated>
+        <summary>Officials published a revised statement.</summary>
+      </entry>
+    </feed>"""
+    raw = C05RawAssetAdapter(
+        VolumeAssetStore(tmp_path / "assets"),
+        principal={"subject": "collector", "write_scopes": ["source"], "read_scopes": ["source"]},
+    )
+    fixture = SourceFixture({
+        ("GET", "https://93.184.216.34/atom"): (body, {}, 200),
+    })
+    client = network.SafeHTTP(
+        transport=httpx.MockTransport(fixture),
+        resolver=lambda host, port, **kwargs: [(None, None, None, None, ("93.184.216.34", port))],
+    )
+    source = {
+        "source_id": "feed-atom", "kind": "rss", "url": url, "enabled": False,
+        "collector": {"max_items_per_run": 10, "language_hint": "en", "full_text": False},
+    }
+    capture = RawCaptureHTTP(client, raw)
+    items, _ = collectors.collect_web(compile_collector_source(source), {}, capture, ROOT)
+    client.close()
+    assert len(items) == 1
+    assert items[0].published_at < 1795689900
+    assert attach_rss_updated_at(items, capture.last_capture) == 1
+    assert candidate_from_legacy_item("feed-atom", items[0])["updated_at"] == 1795689900
+
+    tampered = dict(capture.last_capture)
+    tampered["content"] = body + b" "
+    with pytest.raises(RSSMetadataError, match="RSS_RAW_RECEIPT_MISMATCH"):
+        attach_rss_updated_at(items, tampered)
 
 
 def test_exact_01528_html_parser_uses_bounded_fixture_profile(tmp_path):
