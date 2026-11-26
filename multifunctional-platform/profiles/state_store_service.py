@@ -22,7 +22,7 @@ CONTRACT_SHA256 = "3b875bf7becfc468df530ec55942b4d149e334460e24cf91761a3949800f5
 MAX_BODY_BYTES = 16 * 1024 * 1024
 SERVICE_SUBJECT = re.compile(r"^[a-z][a-z0-9._:-]{0,127}$")
 SUPPORTED = {
-    "state.inspect_command", "state.inspect_outbox",
+    "state.ack_outbox", "state.inspect_command", "state.inspect_outbox",
     "state.list", "state.read", "state.read_audit", "state.read_outbox",
     "state.write",
 }

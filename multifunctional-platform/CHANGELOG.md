@@ -1,5 +1,16 @@
 # История подпроекта
 
+## 1.0.135 — 2026-11-26, Europe/Moscow
+
+- E5/S03: открыт контрактный endpoint `state.ack_outbox` для S02; запрос
+  проверяет точные event/idempotency/job/input значения, повтор остаётся
+  идемпотентным.
+- Проверки: HTTP auth test подтверждает S02 success и S01 403; S03 unit suite,
+  Ruff, py_compile и diff checks.
+- Ограничения: VM113/PostgreSQL acceptance этого endpoint ещё не выполнена;
+  полный C03 и readiness остаются incomplete. Только synthetic данные, без
+  реальных отправок, VM112 выключена.
+
 ## 1.0.134 — 2026-11-26, Europe/Moscow
 
 - E5/S03+S05: исправлен bootstrap паролей DB-ролей через временный SQL в tmpfs;

@@ -20,8 +20,46 @@ def test_contract_is_pinned_and_unfinished_operations_are_reported():
                     "role": "S01", "subject": "test-editor"}]
     app = service.create_app(store=object(), credentials=credentials, contract_dir=CONTRACT_DIR)
     assert "state.write" in app.state.supported_operations
+    assert "state.ack_outbox" in app.state.supported_operations
+    assert "state.ack_outbox" not in app.state.missing_operations
     assert "state.bind_claim" in app.state.missing_operations
     assert "state.begin_effect" in app.state.missing_operations
+
+
+def test_outbox_ack_is_contract_gated_to_s02_and_returns_correlated_receipt():
+    from fastapi.testclient import TestClient
+
+    class AckStore:
+        def __init__(self):
+            self.request = None
+
+        def ack_outbox(self, request):
+            self.request = request
+            return {"event_id": request["event_id"], "job_id": request["job_id"],
+                    "acked_at": "2026-11-26T12:00:00Z"}
+
+    raw_tokens = {"relay": "synthetic-relay-token", "editor": "synthetic-editor-token"}
+    credentials = [
+        {"token_sha256": hashlib.sha256(token.encode()).hexdigest(), "role": role,
+         "subject": f"test-{role.lower()}"}
+        for role, token in (("S02", raw_tokens["relay"]), ("S01", raw_tokens["editor"]))
+    ]
+    store = AckStore()
+    app = service.create_app(store=store, credentials=credentials, contract_dir=CONTRACT_DIR)
+    headers = {"X-Recept-Contract": service.CONTRACT_VERSION,
+               "X-Recept-Contract-SHA256": service.CONTRACT_SHA256,
+               "Authorization": f"Bearer {raw_tokens['relay']}"}
+    payload = {"event_id": "event-ack-test-1", "idempotency_key": "outbox-ack-test-1",
+               "job_id": "job-ack-test-1", "input_hash": "a" * 64}
+    with TestClient(app) as client:
+        accepted = client.post("/v1/state-store/ack-outbox", json=payload, headers=headers)
+        assert accepted.status_code == 200
+        assert accepted.json() == {"event_id": payload["event_id"], "job_id": payload["job_id"],
+                                   "acked_at": "2026-11-26T12:00:00Z"}
+        assert store.request == payload
+        denied = client.post("/v1/state-store/ack-outbox", json=payload,
+                             headers={**headers, "Authorization": f"Bearer {raw_tokens['editor']}"})
+        assert denied.status_code == 403
 
 
 def test_state_write_hash_excludes_signature_but_not_pin_identity():
