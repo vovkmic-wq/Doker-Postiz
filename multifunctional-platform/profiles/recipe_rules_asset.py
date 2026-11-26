@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+from collections.abc import Callable
 from typing import Any
 
 from artifact_store import VolumeAssetStore
@@ -14,9 +15,18 @@ import recipe_normalizer
 class C05RecipeRulesAdapter:
     """Create or reuse one immutable preparation-scoped rules asset."""
 
-    def __init__(self, store: VolumeAssetStore, *, principal: dict[str, Any]):
+    def __init__(
+        self,
+        store: VolumeAssetStore,
+        *,
+        principal: dict[str, Any],
+        signer: Callable[[bytes], bytes],
+        key_id: str,
+    ):
         self.store = store
         self.principal = principal
+        self.signer = signer
+        self.key_id = key_id
 
     def normalize(self, request: dict[str, Any]) -> dict[str, Any]:
         """Persist registry evidence, then call the pure C07 compute function."""
@@ -49,7 +59,9 @@ class C05RecipeRulesAdapter:
         }
         started = self.store.begin(self.principal, request)
         if started.get("state") == "finalized":
-            return self._receipt(started.get("record"), digest, len(raw))
+            asset = self._receipt(started.get("record"), digest, len(raw))
+            self._pin(asset)
+            return asset
 
         upload = started.get("upload")
         if not isinstance(upload, dict):
@@ -91,7 +103,26 @@ class C05RecipeRulesAdapter:
             self.principal,
             {"upload_id": upload.get("upload_id"), "operation_id": operation_id},
         )
-        return self._receipt(record, digest, len(raw))
+        asset = self._receipt(record, digest, len(raw))
+        self._pin(asset)
+        return asset
+
+    def _pin(self, asset: dict[str, Any]) -> None:
+        request = {
+            "asset": asset,
+            "reference_id": "recipe-normalizer-rules-v1",
+            "scope": "preparation",
+        }
+        pin = self.store.pin(self.principal, request, signer=self.signer, key_id=self.key_id)
+        if (
+            not isinstance(pin, dict)
+            or pin.get("pin") != request
+            or pin.get("issuer") != "artifact-store"
+            or pin.get("key_id") != self.key_id
+            or not isinstance(pin.get("signature"), str)
+            or not pin["signature"]
+        ):
+            raise ValueError("RULES_ASSET_PIN_INVALID")
 
     @staticmethod
     def _receipt(record: Any, digest: str, size: int) -> dict[str, Any]:

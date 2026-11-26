@@ -882,3 +882,15 @@
   без PostgreSQL DSN; Ruff, py_compile, contract package, JSON и diff checks
   проходят. VM113 недоступна по SSH; Docker/VM acceptance открыты. Рабочие
   серверы не менялись, внешних отправок нет, VM112 не включалась.
+
+## 1.0.70 — 2026-11-26, Europe/Moscow
+
+- E5/C07: C05 rules asset теперь фиксируется подписанным pin с lifetime
+  retention, scope `preparation` и внедрённым runtime signing key. Повторный
+  pin сверяется по точной ссылке, подписи и key ID; локальная проверка
+  подтверждает Ed25519 и включение pin в C05 export manifest.
+- Checks: адаптер C05 — 3 passed; полная suite и diff проверки выполняются.
+  Production signing key не хранится в коде. Claims/CAS, conversion result
+  persistence, worker/Docker и VM113 acceptance остаются открытыми; внешних
+  отправок и изменений рабочих серверов нет, VM112 не включалась.
+

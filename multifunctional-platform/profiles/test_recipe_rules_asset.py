@@ -1,7 +1,10 @@
 """C05 persistence checks for the pinned recipe conversion-rules bundle."""
 
+import base64
 import hashlib
+import json
 
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from artifact_store import VolumeAssetStore
 from recipe_rules_asset import C05RecipeRulesAdapter
 from test_recipe_normalizer import request_fixture
@@ -14,11 +17,23 @@ PREPARATION = {
     "read_scopes": ["preparation"],
     "write_scopes": ["preparation"],
 }
+BACKUP = {"subject": "backup", "read_scopes": ["maintenance"], "write_scopes": []}
+
+
+def adapter_for(store):
+    signing_key = Ed25519PrivateKey.generate()
+    adapter = C05RecipeRulesAdapter(
+        store,
+        principal=PREPARATION,
+        signer=signing_key.sign,
+        key_id="synthetic-recipe-rules-key",
+    )
+    return adapter, signing_key
 
 
 def test_pinned_rules_are_persisted_as_one_verified_c05_asset(tmp_path):
     store = VolumeAssetStore(tmp_path / "c05")
-    adapter = C05RecipeRulesAdapter(store, principal=PREPARATION)
+    adapter, signing_key = adapter_for(store)
 
     first = adapter.ensure_rules_asset()
     second = adapter.ensure_rules_asset()
@@ -31,22 +46,41 @@ def test_pinned_rules_are_persisted_as_one_verified_c05_asset(tmp_path):
     assert record["metadata"]["scope"] == "preparation"
     assert record["metadata"]["privacy"] == "internal"
     assert record["receipt_id"]
+    exported = store.export_manifest(BACKUP, {"checkpoint_id": "recipe-rules-export", "limit": 20})
+    assert exported["entries"][0]["pins"] == [
+        {
+            "asset": first,
+            "reference_id": "recipe-normalizer-rules-v1",
+            "scope": "preparation",
+        }
+    ]
+    persisted_pin = store.pin(
+        PREPARATION,
+        {"asset": first, "reference_id": "recipe-normalizer-rules-v1", "scope": "preparation"},
+        signer=signing_key.sign,
+        key_id="synthetic-recipe-rules-key",
+    )
+    signature = base64.urlsafe_b64decode(persisted_pin["signature"] + "==")
+    unsigned = {key: value for key, value in persisted_pin.items() if key != "signature"}
+    signing_key.public_key().verify(
+        signature,
+        json.dumps(unsigned, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(),
+    )
 
 
 def test_rules_asset_receipt_matches_exact_bundle_bytes(tmp_path):
     store = VolumeAssetStore(tmp_path / "c05")
-    asset = C05RecipeRulesAdapter(store, principal=PREPARATION).ensure_rules_asset()
+    adapter, _ = adapter_for(store)
+    asset = adapter.ensure_rules_asset()
     raw = recipe_normalizer.RULES_PATH.read_bytes()
     assert hashlib.sha256(raw).hexdigest() == asset["sha256"]
     read = store.read_chunk(PREPARATION, {"asset": asset, "offset": 0, "max_bytes": len(raw)})
-    import base64
-
     assert base64.b64decode(read["data_base64"]) == raw
 
 
 def test_c05_rules_asset_is_consumed_as_c07_conversion_evidence(tmp_path):
     store = VolumeAssetStore(tmp_path / "c05")
-    adapter = C05RecipeRulesAdapter(store, principal=PREPARATION)
+    adapter, _ = adapter_for(store)
     request, _ = request_fixture()
 
     result = adapter.normalize(request)
