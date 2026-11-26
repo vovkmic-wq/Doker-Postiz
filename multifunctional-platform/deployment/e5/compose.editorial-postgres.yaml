@@ -1,0 +1,50 @@
+services:
+  editorial-postgres:
+    image: ${EDITORIAL_POSTGRES_IMAGE:?Set the verified PostgreSQL 16.15 image ID}
+    environment:
+      POSTGRES_DB: editorial
+      POSTGRES_USER: editorial_admin
+      POSTGRES_PASSWORD_FILE: /run/secrets/editorial_admin_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=trust --encoding=UTF8 --locale=C.UTF-8
+      S03_PASSWORD_FILE: /run/secrets/s03_password
+      S04_PASSWORD_FILE: /run/secrets/s04_password
+    secrets:
+      - editorial_admin_password
+      - s03_password
+      - s04_password
+    volumes:
+      - editorial_pgdata:/var/lib/postgresql/data
+      - ./S05-init-roles.sh:/docker-entrypoint-initdb.d/10-editorial-roles.sh:ro
+    networks:
+      - editorial_storage
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" && psql -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -Atqc "SELECT count(*) = 2 FROM pg_roles WHERE rolname IN (''s03_state_store'',''s04_job_api'')" | grep -qx t'
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    stop_grace_period: 60s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+      - /var/run/postgresql:rw,noexec,nosuid,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  editorial_storage:
+    internal: true
+
+volumes:
+  editorial_pgdata:
+
+secrets:
+  editorial_admin_password:
+    file: ${EDITORIAL_ADMIN_PASSWORD_FILE:?Set ignored local admin password file}
+  s03_password:
+    file: ${S03_PASSWORD_FILE:?Set ignored local S03 password file}
+  s04_password:
+    file: ${S04_PASSWORD_FILE:?Set ignored local S04 password file}
