@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.193 — 2026-11-26, Europe/Moscow
+
+- Сверен официальный llama.cpp b12777 CPU x64 release с SLSA attestation: подписанный tag commit `caea914e9d05153aa32b96a846dca543e7cb16be`, source repository digest `436d7e81ca593e294761428b4fe3d6cafef6800f`, asset SHA-256 `15b16eebaaee6beaa652fe7eb8ae7be142d3a364884f8a11d569ba5965717730`.
+- Проверки: values сверены с release/attestation страницами; equality gate отвергает кандидата; runtime/model lock не менялись; inference и отправки отсутствуют.
+- Ограничения: утверждённый CPU runtime не найден, E2 inference остаётся открытым; серверы и VM112 не менялись.
+
 ## 1.0.192 — 2026-11-26, Europe/Moscow
 
 - Повторен полный сбор profiles + E2 с `tests/conftest.py` из точного source snapshot 0.15.28: два Docker recovery файла коллекционируются, их три PostgreSQL теста пропускаются только без `TEST_DATABASE_URL`; ошибочное исключение модулей устранено.

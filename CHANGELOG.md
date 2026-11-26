@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.100 — 2026-11-26: повторная проверка llama.cpp provenance
+
+- Проверен официальный CPU bundle llama.cpp b12777: signed release commit и source digest attestation различаются, поэтому существующий runtime verifier корректно оставляет запуск закрытым.
+- Проверки: release tag, official SLSA attestation subject SHA и исходный commit сопоставлены; verifier/model locks не менялись, bundle/inference не запускались.
+- Ограничения: утверждённая CPU-сборка для E2 не найдена; приложение остаётся 0.15.28, рабочие серверы не менялись.
+
 ## 1.3.99 — 2026-11-26: полный сбор профилей и E2
 
 - Уточнён статус двух Docker recovery E2 тестов: при загрузке точного `tests/conftest.py` и source/tests snapshot 0.15.28 они собираются; прежнее исключение из-за import больше не требуется.

@@ -486,6 +486,20 @@ source commit `b671865c7bd44c8c2d4709b5f707bd55f7f612fd` и SHA-256
 утверждён по действующему критерию source/tag equality. Архив не скачивался,
 `models.lock.json` не менялся, inference не выполнялся.
 
+### Повторная проверка последнего CPU bundle b12777 — 26 ноября 2026
+
+Официальный release tag b12777 подписан и указывает на commit
+`caea914e9d05153aa32b96a846dca543e7cb16be`. Официальная GitHub attestation
+`72699160` включает `llama-b12777-bin-ubuntu-x64.tar.gz` с SHA-256
+`15b16eebaaee6beaa652fe7eb8ae7be142d3a364884f8a11d569ba5965717730`, но
+указывает source repository digest `436d7e81ca593e294761428b4fe3d6cafef6800f`.
+Source digest не равен подписанному release commit. Поэтому b12777 также не
+проходит закреплённый `verify_runtime.py` gate; `runtime.lock.json` и
+`models.lock.json` не изменены, bundle не скачивался и не исполнялся, inference
+не выполнялся. [Release](https://github.com/ggml-org/llama.cpp/releases/tag/b12777),
+[attestation](https://github.com/ggml-org/llama.cpp/attestations/72699160),
+[signed tag commit](https://github.com/ggml-org/llama.cpp/commit/caea914e9d05153aa32b96a846dca543e7cb16be).
+
 ### Local recovery/verifier regression — 26 ноября 2026
 
 С exact application source snapshot 0.15.28 и его `tests/conftest.py` выполнены
