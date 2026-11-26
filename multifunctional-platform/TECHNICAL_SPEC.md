@@ -235,8 +235,11 @@ DDL digest, per-instance advisory lock и durable event/observation records.
 Store сохраняет отдельный verdict topic/freshness/rights gate, включая exact
 requested text use для новых observations; отказной кандидат остаётся в истории,
 но не допускается к подготовке.
+Штатный `news_poll_worker.py` подключает точный 0.15.28 collector к этому store
+через `legacy_collector_adapter.commit_legacy_poll_batch` → `commit_source_poll_batch`,
+объединяя candidates, raw receipts, cursor CAS и poll journal в одной транзакции.
 Его PostgreSQL acceptance требует `EDITORIAL_NEWS_TEST_DSN` в изолированной
-тестовой БД и пока не выполнен; штатный collector/service к store не подключён.
+тестовой БД и пока не выполнен; worker/Compose runtime на VM113 также не принят.
 
 Для E5 добавлен pure C07 normalizer с versioned conversion-rules bundles,
 арифметикой `Decimal`, exact recipe revision hash и проверяемой conversion map.

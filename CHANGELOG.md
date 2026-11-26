@@ -1,5 +1,11 @@
 # История версий
 
+## Многофункциональная платформа 1.3.43 — 2026-11-26, Europe/Moscow
+
+- Исправлена устаревшая формулировка E4 в TECHNICAL_SPEC: NEWS worker уже связывает collector 0.15.28, legacy adapter и атомарный NEWS store; отсутствует изолированная PostgreSQL acceptance, а не исходный wiring.
+- Проверки: подтверждено чтением `news_poll_worker.py`/`legacy_collector_adapter.py`; полный профильный suite 337 passed, 11 skipped по отсутствующим DB DSN.
+- Ограничения: NEWS PostgreSQL/Compose/VM113 acceptance остаётся открытой.
+
 ## Многофункциональная платформа 1.3.42 — 2026-11-26, Europe/Moscow
 
 - E0–E7 regression evidence обновлён полным локальным прогоном `multifunctional-platform/profiles`.

@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.144 — 2026-11-26, Europe/Moscow
+
+- TECHNICAL_SPEC уточнён по E4: `news_poll_worker` подключён к NEWS store через legacy adapter и атомарный cursor/poll/candidate commit; отсутствует DB/runtime acceptance.
+- Проверки: полный профильный suite ранее завершился 337 passed, 11 PostgreSQL skips.
+- Ограничения: изолированный DSN и VM113/Docker runtime недоступны.
+
 ## 1.0.143 — 2026-11-26, Europe/Moscow
 
 - Полный локальный regression run для `profiles`: 337 passed, 11 skipped. Все skips требуют isolated PostgreSQL DSN для finance, news, control registry или trend store.
