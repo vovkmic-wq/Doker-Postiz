@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.105 — 2026-11-26, Europe/Moscow
+
+- E2: повторно проверен официальный llama.cpp b12751 CPU x64 candidate и
+  SLSA subject digest; tag/source commit mismatch подтверждён, `approved_for_execution`
+  остаётся false, скачивания и запуска нет.
+- Checks: сверены upstream release commit `532d674`, attestation 72410348 и
+  Ubuntu x64 subject SHA-256; lock не менялся.
+- Limits: no approved CPU runtime, VM113 inference/reboot acceptance remains open.
+
 ## 1.0.104 — 2026-11-26, Europe/Moscow
 
 - E4: snapshot reader теперь зеркально проверяет durable poll-state invariants:

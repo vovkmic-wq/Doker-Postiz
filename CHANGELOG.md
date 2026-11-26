@@ -1,5 +1,13 @@
 # История версий
 
+## Многофункциональная платформа 1.3.4 — 2026-11-26, Europe/Moscow
+
+- E2: добавлена свежая проверка b12751 Ubuntu x64 CPU provenance; SHA subject
+  подтверждён, но release tag commit отличается от attested source commit.
+- Checks: официальный upstream release и attestation 72410348 сверены; runtime
+  lock оставлен `approved_for_execution=false`, никаких артефактов не запускали.
+- Limits: совместимая утверждённая CPU-сборка и реальные model inference не найдены.
+
 ## Многофункциональная платформа 1.3.3 — 2026-11-26, Europe/Moscow
 
 - E4: укреплена fail-closed валидация durable NEWS poll state перед будущим
