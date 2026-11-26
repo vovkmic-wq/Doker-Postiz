@@ -4,9 +4,11 @@ FROM ${EDITORIAL_BASE}
 USER root
 COPY llama-runtime-context/runtime.lock.json /tmp/runtime.lock.json
 COPY llama-runtime-context/verify_runtime.py /tmp/verify_runtime.py
+COPY llama_entry.py /opt/e2/llama_entry.py
+RUN /opt/venv/bin/python /tmp/verify_runtime.py \
+      --check-lock --lock /tmp/runtime.lock.json
 COPY llama-b12711-bin-ubuntu-x64.tar.gz /tmp/llama-runtime.tar.gz
 COPY libgomp1_12.2.0-14+deb12u1_amd64.deb /tmp/libgomp1.deb
-COPY llama_entry.py /opt/e2/llama_entry.py
 RUN /opt/venv/bin/python /tmp/verify_runtime.py \
       --archive /tmp/llama-runtime.tar.gz --lock /tmp/runtime.lock.json \
       --libgomp-deb /tmp/libgomp1.deb \

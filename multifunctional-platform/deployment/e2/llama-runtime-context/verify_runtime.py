@@ -19,6 +19,18 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def load_approved_lock(lock_path):
+    lock = json.loads(Path(lock_path).read_text(encoding="utf-8"))
+    if not isinstance(lock, dict) or lock.get("approved_for_execution") is not True:
+        raise ValueError("runtime artifact is not approved for execution")
+    if (lock.get("attestation_verified") is not True
+            or lock.get("release_tag_matches_attestation_source") is not True
+            or not isinstance(lock.get("release_tag_commit"), str)
+            or lock.get("release_tag_commit") != lock.get("attestation_source_commit")):
+        raise ValueError("runtime provenance is not approved for execution")
+    return lock
+
+
 def safe_members(archive):
     with tarfile.open(archive, "r:gz") as package:
         members = package.getmembers()
@@ -37,9 +49,7 @@ def safe_members(archive):
 
 
 def install(archive, libgomp_deb, lock_path, destination):
-    lock = json.loads(lock_path.read_text(encoding="utf-8"))
-    if lock.get("approved_for_execution") is not True:
-        raise ValueError("runtime artifact is not approved for execution")
+    lock = load_approved_lock(lock_path)
     if sha256(archive) != lock["artifact_sha256"]:
         raise ValueError("runtime archive SHA-256 mismatch")
     if sha256(libgomp_deb) != lock["libgomp_deb_sha256"]:
@@ -86,11 +96,19 @@ def install(archive, libgomp_deb, lock_path, destination):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--archive", type=Path, required=True)
-    parser.add_argument("--libgomp-deb", type=Path, required=True)
+    parser.add_argument("--check-lock", action="store_true")
+    parser.add_argument("--archive", type=Path)
+    parser.add_argument("--libgomp-deb", type=Path)
     parser.add_argument("--lock", type=Path, required=True)
-    parser.add_argument("--destination", type=Path, required=True)
+    parser.add_argument("--destination", type=Path)
     args = parser.parse_args()
+    if args.check_lock:
+        lock = load_approved_lock(args.lock)
+        print(json.dumps({"approved_for_execution": True,
+                          "release_tag": lock["release_tag"]}, sort_keys=True))
+        return
+    if args.archive is None or args.libgomp_deb is None or args.destination is None:
+        parser.error("--archive, --libgomp-deb and --destination are required")
     count = install(args.archive, args.libgomp_deb, args.lock, args.destination)
     print(json.dumps({"runtime": "llama.cpp-cpu-b12711", "pinned_files": count,
                       "dynamic_dependencies": "resolved", "inference_performed": False}))

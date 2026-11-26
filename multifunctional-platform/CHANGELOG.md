@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.183 — 2026-11-26, Europe/Moscow
+
+- E2 verifier теперь требует подтверждённую attestation и равенство полного release tag commit и source commit, даже при `approved_for_execution=true`; Dockerfile проверяет lock до копирования runtime archive.
+- Проверки: profiles + E2 на exact source/wheel 0.15.28 — 445 passed, 14 skipped; новые тесты provenance mismatch и порядка Dockerfile прошли.
+- Ограничения: lock текущего llama runtime остаётся запрещённым, образ не собирался; 14 пропусков требуют выделенных PostgreSQL DSN, VM113/Compose runtime не менялись.
+
 ## 1.0.182 — 2026-11-26, Europe/Moscow
 
 - Повторно выполнен полный локальный набор `profiles` + `deployment/e2` на точном исходном снимке и wheel приложения 0.15.28.

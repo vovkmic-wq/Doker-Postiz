@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.90 — 2026-11-26: E2 runtime provenance gate до Docker COPY
+
+- Verifier требует `attestation_verified`, строгий boolean approval и совпадение полных release/source commits; Dockerfile валидирует lock до добавления runtime archive в image build layers.
+- Проверки: полный profiles + E2 на exact app 0.15.28 — 445 passed, 14 skipped; `git diff --check`.
+- Ограничения: текущая CPU-сборка остаётся запрещённой, Docker build/VM113 не запускались; рабочие серверы не менялись, VM112 не включалась.
+
 ## 1.3.89 — 2026-11-26: полный локальный Profiles + E2 regression
 
 - На точном source snapshot и wheel `max-postiz-agent 0.15.28` повторён набор `multifunctional-platform/profiles` + `deployment/e2`.
