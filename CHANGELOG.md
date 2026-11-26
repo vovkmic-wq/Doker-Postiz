@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.65 — 2026-11-26: повторный аудит E0 и Compose конфигураций
+
+- Повторно проверен закреплённый источник 0.15.28: 873/873 baseline-файлов совпали; wheel `max_postiz_agent` имеет версию 0.15.28, все 212 RECORD entries прошли SHA/size.
+- Статическая нормализация E1 integration+Postiz overlay и E2 model+supervisor Compose прошла с синтетическими переменными окружения. Профильная suite: 366 passed, 11 PostgreSQL skips.
+- Ограничения: Docker daemon Windows недоступен, `compose config` не запускает сервисы; VM113 E2 recovery остаётся failed, независимая read-only проверка cleanup не выполнена. VM112 выключена, отправок и изменений рабочих серверов нет.
+
 ## 1.3.64 — 2026-11-26: повторная профильная регрессия на базе 0.15.28
 
 - Повторно выполнен весь набор `multifunctional-platform/profiles` с `PYTHONPATH` точного исходного снимка пакета 0.15.28: 366 passed, 11 skipped, 1 предупреждение Starlette. Пропуски относятся только к PostgreSQL-сценариям без изолированных тестовых DSN.

@@ -1,5 +1,10 @@
 # История подпроекта
 
+## 1.0.158 — 2026-11-26, Europe/Moscow
+
+- E0 повторно сверён: 873 snapshot hashes совпали с baseline; wheel metadata — 0.15.28, 212 RECORD entries без ошибок. E1 integration/Postiz и E2 model/supervisor Compose прошли статический `docker compose config --quiet` с синтетическим env; profile suite — 366 passed, 11 PostgreSQL skips.
+- Ограничения: это локальный статический анализ, Docker daemon не запущен; VM113 recovery failure и состояние его cleanup ещё не проверены повторно. VM112 выключена, реальных отправок нет.
+
 ## 1.0.157 — 2026-11-26, Europe/Moscow
 
 - Повторная профильная регрессия на исходном снимке пакета 0.15.28: 366 passed, 11 PostgreSQL tests skipped без изолированных DSN, 1 Starlette warning.
