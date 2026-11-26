@@ -1,5 +1,18 @@
 # История подпроекта
 
+## 1.0.216 — 2026-11-27, Europe/Moscow
+
+- Ужесточён E7 адаптер по реальным структурам C05 и 0.15.28 media QA: строгие
+  поля/типы для метаданных и полные поля image/video receipt, decode-флаг,
+  три frame fingerprint, допустимые review flags и соответствие flags состоянию.
+  Добавлены проверки malformed references и невалидных границ без возврата
+  payload в сообщениях ошибок.
+- Проверки exact 0.15.28: E7 adapter tests — 27 passed; весь `profiles` —
+  472 passed, 14 PostgreSQL integration skipped без DSN, 1 существующее warning;
+  Ruff прошёл.
+- Ограничения: всё ещё review-only, непубликуемо; проверка происхождения
+  квитанций остаётся обязанностью вызывающего сервиса. Runtime и серверы не менялись.
+
 ## 1.0.215 — 2026-11-27, Europe/Moscow
 
 - Добавлен review-only адаптер C05 и `media-byte-qa-v1` к существующему

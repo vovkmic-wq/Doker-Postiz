@@ -113,6 +113,57 @@ def test_video_adapter_preserves_duration_and_byte_qa_review_flags():
     assert "VIDEO_BYTE_QA_FLAGS_REQUIRE_REVIEW" in result["blockers"]
 
 
+@pytest.mark.parametrize(("field", "value"), [
+    ("kind", []), ("scope", []), ("privacy", {}),
+    ("source_url", "file:///private"), ("credit", 7),
+    ("retention_until", "2026-11-27T12:00:00+03:00"),
+])
+def test_malformed_c05_metadata_returns_stable_receipt_error(field, value):
+    record = c05_record()
+    record["metadata"][field] = value
+    with pytest.raises(MediaAssetAdapterError, match="C05_RECEIPT_INVALID"):
+        adapt(record)
+
+
+@pytest.mark.parametrize(("ref_change",), [
+    ({"asset_id": ""},), ({"asset_id": []},), ({"revision": True},),
+    ({"sha256": "not-a-hash"},),
+])
+def test_invalid_rights_reference_is_rejected_without_payload_echo(ref_change):
+    ref = {"asset_id": "license-1", "revision": 1, "sha256": "b" * 64}
+    ref.update(ref_change)
+    with pytest.raises(MediaAssetAdapterError, match="C05_RIGHTS_REFS_INVALID"):
+        adapt(c05_record(rights_refs=[ref]))
+
+
+@pytest.mark.parametrize(("receipt_change", "state"), [
+    ({"decoded": False}, "video_bytes_verified"),
+    ({"frame_fingerprints": ["broken"] * 3}, "video_bytes_verified"),
+    ({"flags": [{"private": "value"}]}, "review_required"),
+    ({"duration_seconds": float("inf")}, "video_bytes_verified"),
+])
+def test_incomplete_or_malformed_video_receipt_is_rejected(receipt_change, state):
+    record = c05_record("video", "video/mp4")
+    if "duration_seconds" in receipt_change:
+        receipt = qa_result("video", state)
+        receipt["receipt"].update(receipt_change)
+        raw = json.dumps(receipt["receipt"], ensure_ascii=False, sort_keys=True,
+                         separators=(",", ":")).encode("utf-8")
+        receipt["receipt_sha256"] = hashlib.sha256(raw).hexdigest()
+    else:
+        receipt = qa_result("video", state, receipt_changes=receipt_change)
+    with pytest.raises(MediaAssetAdapterError, match="MEDIA_RECEIPT_INVALID"):
+        adapt(record, receipt)
+
+
+def test_video_state_must_match_review_flags():
+    record = c05_record("video", "video/mp4")
+    receipt = qa_result("video", "video_bytes_verified",
+                        receipt_changes={"flags": ["BLACK_FRAMES_REVIEW"]})
+    with pytest.raises(MediaAssetAdapterError, match="MEDIA_QA_STATE_INVALID"):
+        adapt(record, receipt)
+
+
 @pytest.mark.parametrize(("c05_change", "qa_change", "code"), [
     ({"integrity": "unverified"}, None, "C05_RECEIPT_INVALID"),
     ({"byte_length": 129}, None, "MEDIA_RECEIPT_BINDING_MISMATCH"),

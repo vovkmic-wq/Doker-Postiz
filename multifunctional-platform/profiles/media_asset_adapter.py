@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from collections.abc import Callable
 from datetime import datetime
@@ -11,6 +12,7 @@ from typing import Any
 
 
 _SHA = re.compile(r"^[a-f0-9]{64}$")
+_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _C05_FIELDS = {
     "asset", "byte_length", "media_type", "metadata", "metadata_revision",
     "integrity", "receipt_id", "finalized_at",
@@ -68,7 +70,8 @@ def adapt_c05_media_asset(
         raise MediaAssetAdapterError("C05_RECEIPT_INVALID")
     asset = c05_record.get("asset")
     if (not isinstance(asset, dict) or set(asset) != {"asset_id", "revision", "sha256"}
-            or not isinstance(asset.get("asset_id"), str) or not asset["asset_id"]
+            or not isinstance(asset.get("asset_id"), str)
+            or not _ID.fullmatch(asset["asset_id"])
             or type(asset.get("revision")) is not int or asset["revision"] < 1):
         raise MediaAssetAdapterError("C05_RECEIPT_INVALID")
     _digest(asset.get("sha256"))
@@ -86,14 +89,30 @@ def adapt_c05_media_asset(
             or not {"kind", "scope", "privacy", "rights_evidence"} <= set(metadata)
             or set(metadata) - {"kind", "scope", "privacy", "rights_evidence",
                                 "source_url", "credit", "retention_until"}
-            or metadata.get("kind") not in {"photo", "video"}):
+            or not isinstance(metadata.get("kind"), str)
+            or metadata["kind"] not in {"photo", "video"}
+            or not isinstance(metadata.get("scope"), str)
+            or metadata.get("scope") not in {
+                "source", "preparation", "editorial", "publishing", "feedback",
+                "advertising", "maintenance",
+            }
+            or not isinstance(metadata.get("privacy"), str)
+            or metadata.get("privacy") not in {"public_source", "internal", "restricted"}
+            or ("source_url" in metadata and (
+                not isinstance(metadata["source_url"], str)
+                or not metadata["source_url"].startswith(("https://", "http://")))
+            )
+            or ("credit" in metadata and not isinstance(metadata["credit"], str))
+            or ("retention_until" in metadata
+                and not _utc_timestamp(metadata["retention_until"]))):
         raise MediaAssetAdapterError("C05_RECEIPT_INVALID")
 
     if (not isinstance(qa_result, dict)
             or set(qa_result) != {"version", "kind", "state", "publishable", "receipt", "receipt_sha256"}
             or qa_result.get("version") != "media-byte-qa-v1"
             or qa_result.get("publishable") is not False
-            or qa_result.get("kind") not in {"image", "video"}
+            or not isinstance(qa_result.get("kind"), str)
+            or qa_result["kind"] not in {"image", "video"}
             or not isinstance(qa_result.get("receipt"), dict)):
         raise MediaAssetAdapterError("MEDIA_QA_RECEIPT_INVALID")
     receipt = qa_result["receipt"]
@@ -103,7 +122,7 @@ def adapt_c05_media_asset(
     if qa_result["kind"] != expected_kind:
         raise MediaAssetAdapterError("MEDIA_KIND_MISMATCH")
     allowed_types = {"image/jpeg", "image/png"} if expected_kind == "image" else {"video/mp4"}
-    if c05_record["media_type"] not in allowed_types:
+    if not isinstance(c05_record["media_type"], str) or c05_record["media_type"] not in allowed_types:
         raise MediaAssetAdapterError("MEDIA_KIND_MISMATCH")
     for key, expected in (
         ("asset_id", asset["asset_id"]), ("revision", asset["revision"]),
@@ -115,6 +134,30 @@ def adapt_c05_media_asset(
     if (type(receipt.get("width")) is not int or receipt["width"] < 1
             or type(receipt.get("height")) is not int or receipt["height"] < 1):
         raise MediaAssetAdapterError("MEDIA_RECEIPT_INVALID")
+    if expected_kind == "image":
+        if (set(receipt) != {"asset_id", "revision", "sha256", "media_type", "byte_length",
+                             "width", "height", "check"}
+                or receipt.get("check") != "pillow-decode-and-verify-v1"):
+            raise MediaAssetAdapterError("MEDIA_RECEIPT_INVALID")
+    else:
+        if (set(receipt) != {"asset_id", "revision", "sha256", "byte_length", "media_type",
+                             "duration_seconds", "width", "height", "has_audio", "decoded",
+                             "frame_fingerprints", "flags", "qa_version", "elapsed_seconds"}
+                or receipt.get("decoded") is not True
+                or not isinstance(receipt.get("has_audio"), bool)
+                or receipt.get("qa_version") != "pinned-video-tools-adapter-v1"
+                or not isinstance(receipt.get("frame_fingerprints"), list)
+                or len(receipt["frame_fingerprints"]) != 3
+                or any(not isinstance(frame, str) or not re.fullmatch(r"[0-9a-f]{22}", frame)
+                       for frame in receipt["frame_fingerprints"])
+                or not isinstance(receipt.get("flags"), list)
+                or any(not isinstance(flag, str)
+                       or flag not in {"BLACK_FRAMES_REVIEW", "FROZEN_SCENE_REVIEW"}
+                       for flag in receipt["flags"])
+                or type(receipt.get("elapsed_seconds")) not in {int, float}
+                or not math.isfinite(receipt["elapsed_seconds"])
+                or receipt["elapsed_seconds"] < 0):
+            raise MediaAssetAdapterError("MEDIA_RECEIPT_INVALID")
 
     blockers = ["RIGHTS_NOT_INDEPENDENTLY_VERIFIED", "VISUAL_REVIEW_PENDING",
                 "TREND_RELEVANCE_PENDING", "DUPLICATE_REVIEW_PENDING"]
@@ -136,8 +179,12 @@ def adapt_c05_media_asset(
     if expected_kind == "video":
         duration = receipt.get("duration_seconds")
         if (type(duration) not in {int, float} or isinstance(duration, bool)
-                or not 0 < duration <= 86_400 or round(duration * 1000) < 1):
+                or not math.isfinite(duration) or not 0 < duration <= 86_400
+                or round(duration * 1000) < 1):
             raise MediaAssetAdapterError("MEDIA_RECEIPT_INVALID")
+        expected_state = "review_required" if receipt["flags"] else "video_bytes_verified"
+        if qa_result.get("state") != expected_state:
+            raise MediaAssetAdapterError("MEDIA_QA_STATE_INVALID")
         media_asset["duration_ms"] = round(duration * 1000)
         if qa_result.get("state") == "review_required":
             blockers.append("VIDEO_BYTE_QA_FLAGS_REQUIRE_REVIEW")
@@ -153,7 +200,10 @@ def adapt_c05_media_asset(
     for ref in rights_refs:
         if not isinstance(ref, dict) or set(ref) != {"asset_id", "revision", "sha256"}:
             raise MediaAssetAdapterError("C05_RIGHTS_REFS_INVALID")
-        _digest(ref.get("sha256"))
+        if not isinstance(ref.get("asset_id"), str) or not _ID.fullmatch(ref["asset_id"]):
+            raise MediaAssetAdapterError("C05_RIGHTS_REFS_INVALID")
+        if not isinstance(ref.get("sha256"), str) or not _SHA.fullmatch(ref["sha256"]):
+            raise MediaAssetAdapterError("C05_RIGHTS_REFS_INVALID")
         if type(ref.get("revision")) is not int or ref["revision"] < 1:
             raise MediaAssetAdapterError("C05_RIGHTS_REFS_INVALID")
         rights_hashes.append("sha256:" + ref["sha256"])

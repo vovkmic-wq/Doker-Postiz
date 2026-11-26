@@ -131,10 +131,11 @@ manifest records the source/test hashes.
 `profiles/media_asset_adapter.py` combines a finalized C05 receipt and the
 exact `media-byte-qa-v1` receipt into the existing `MediaAsset/v1` contract.
 It binds exact identity, content SHA, byte length, MIME, dimensions, bounded
-video duration and receipt lineage, then calls the injected pinned schema
-validator. Rights remain `unknown`, QA remains `pending`, and output remains
+video duration, QA field set/decode/fingerprint/flag consistency and receipt
+lineage, then calls the injected pinned schema validator. Rights remain `unknown`,
+QA remains `pending`, and output remains
 `review_only`/`publishable=false`; source rights references are recorded only
-as provenance hashes. Twelve synthetic tests pass against the existing schema
+as provenance hashes. Twenty-seven synthetic tests pass against the existing schema
 in the exact 0.15.28 environment. The adapter is not packaged into a runtime
 service and does not prove rights, trend relevance, image quality, generation,
 or publication. The caller must authenticate the C05/QA receipt origins; a
