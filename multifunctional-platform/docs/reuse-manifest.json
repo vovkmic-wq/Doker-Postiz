@@ -473,15 +473,30 @@
       "target": "E6-provenance-freshness-conflict-gates",
       "reason": "The exact 0.15.28 package has no finance fact contract; add a pure Decimal/provenance boundary without provider or publication side effects",
       "source": {
-        "multifunctional-platform/profiles/finance_facts.py": "659112fe4dad6d319c6deac4e4c812731712c216b64e96ad6eb37c7593f14d27",
-        "multifunctional-platform/profiles/FINANCE.md": "0f27753aafd3b983d7295eda2ac7fc8d0170c52ec6cf0b2394028f38f1beae8e",
-        "multifunctional-platform/profiles/test_finance_facts.py": "42c9dd9e15043ac27ba7155467c8f07e3b5cd238ed5f0da23b7ef5ab8611a487"
+        "multifunctional-platform/profiles/finance_facts.py": "e9ed5d5dcaf74af67bb589f6d1c178824513f520fdcd2fda148581ad58bd1ce2",
+        "multifunctional-platform/profiles/FINANCE.md": "8d7b9e1f4d4340d9c6ba1e18d8898a4b669f147a0c6d81e64403fd1ce3579e15",
+        "multifunctional-platform/profiles/test_finance_facts.py": "4945c0d77555bc62057aba1eb0c3c09e174c127c0271fcc7fa7e34aa2866c409"
       },
       "tests": [
         "multifunctional-platform/profiles/test_finance_facts.py"
       ],
       "license": "project license not verified",
       "result": "11 offline synthetic tests; no licensed provider, live quote, DB, collector or publication integration"
+    },
+    {
+      "role": "finance-fact-store",
+      "action": "new",
+      "target": "E6-finance-postgres-events",
+      "reason": "Reuse the NEWS store transaction/versioning patterns while keeping finance data in its own per-instance schema; no 0.15.28 finance ledger exists",
+      "source": {
+        "multifunctional-platform/profiles/finance_store.py": "4eed0ff2482d810438c07dff81605c92bdc40baf5ba8aafa2e09da461be8ebdb",
+        "multifunctional-platform/profiles/test_finance_store.py": "0a165db3cbc0483358796bce1cf38b10cf9106f1bff6c71c037a0abaf9a5ba3a"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_finance_store.py"
+      ],
+      "license": "project license not verified",
+      "result": "three synthetic fake-connection persistence tests pass; isolated PostgreSQL acceptance is gated by EDITORIAL_FINANCE_TEST_DSN and was skipped"
     }
   ],
   "contract_files": {

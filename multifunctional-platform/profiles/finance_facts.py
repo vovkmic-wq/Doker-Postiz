@@ -79,7 +79,14 @@ def _validate_source(source: Any) -> dict[str, str]:
     source_id = _text(source["source_id"], "FINANCE_SOURCE_INVALID")
     url = _text(source["url"], "FINANCE_SOURCE_INVALID", limit=2048)
     parts = urlsplit(url)
-    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
+    if (
+        parts.scheme != "https"
+        or not parts.hostname
+        or parts.username
+        or parts.password
+        or parts.query
+        or parts.fragment
+    ):
         raise FinanceFactError("FINANCE_SOURCE_INVALID")
     if not isinstance(source["content_sha256"], str) or not _SHA256.fullmatch(
         source["content_sha256"]

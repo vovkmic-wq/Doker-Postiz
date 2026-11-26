@@ -59,6 +59,15 @@ def test_fact_requires_exact_shape_currency_time_and_rights_provenance():
         validate_financial_fact(fact(received_at="2026-11-26T11:58:00Z"))
     with pytest.raises(FinanceFactError, match="FINANCE_RIGHTS_UNVERIFIED"):
         validate_financial_fact(fact(source={**fact()["source"], "rights_status": "unknown"}))
+    with pytest.raises(FinanceFactError, match="FINANCE_SOURCE_INVALID"):
+        validate_financial_fact(
+            fact(
+                source={
+                    **fact()["source"],
+                    "url": "https://data.example.test/feed?tracking=synthetic",
+                }
+            )
+        )
 
 
 def test_fact_rejects_naive_timestamps_and_non_finite_decimals():

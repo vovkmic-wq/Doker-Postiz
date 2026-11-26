@@ -243,9 +243,11 @@ Density registry, перевод/QA, полная readiness, Docker image и cor
 Для E6 добавлен чистый `profiles/finance_facts.py`: строгая provenance-модель,
 Decimal-значения, market/observation/receive times, live/delayed/close freshness,
 конфликт без выбора источника и раздельные relative-percent/percentage-point
-вычисления. Только синтетические unit tests; разрешённые поставщики/условия,
-PostgreSQL event store, poller, фактические финансовые данные и публикационный
-pipeline не реализованы.
+вычисления. Versioned PostgreSQL store сохраняет append-only facts/conflicts
+по instance, дедуплицирует exact повтор и блокирует переписывание fact ID.
+Синтетические store tests прошли; отдельный PostgreSQL acceptance пропущен без
+`EDITORIAL_FINANCE_TEST_DSN`. Разрешённые поставщики/условия, poller, фактические
+финансовые данные и публикационный pipeline не реализованы.
 
 ```yaml
 schema_version: 1

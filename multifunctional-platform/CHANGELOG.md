@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.89 — 2026-11-26, Europe/Moscow
+
+- E6: добавлен versioned PostgreSQL event store для append-only финансовых
+  фактов и снимков конфликтов, с instance advisory lock, exact dedupe,
+  immutability triggers и отказом при неявной миграции. Повтор конфликтного
+  факта сохраняет blocked состояние; current claim сбрасывается.
+- Finance unit/fake-store tests — 14 passed; отдельный PostgreSQL test skipped
+  без `EDITORIAL_FINANCE_TEST_DSN`. Весь profiles suite — 173 passed, 7 skips.
+  Живой provider, DB, ingestion и публикационная цепочка остаются открытыми.
+
 ## 1.0.88 — 2026-11-26, Europe/Moscow
 
 - Начат E6: добавлен pure finance fact core со строгой provenance/rights hashes,

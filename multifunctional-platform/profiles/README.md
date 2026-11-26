@@ -213,6 +213,6 @@ confirmed because the local Docker daemon is unavailable and VM113 timed out.
 ## Finance profile (E6 groundwork)
 
 [`FINANCE.md`](FINANCE.md) records the provenance, Decimal, freshness, and
-conflict gates implemented in `finance_facts.py`. The module has offline
-synthetic tests only; it does not connect to a licensed provider, database,
-collector, or publication route.
+conflict gates in `finance_facts.py` and the versioned PostgreSQL store contract
+in `finance_store.py`. The tests are offline/synthetic; live database acceptance,
+licensed providers, collector, and publication route remain unconnected.

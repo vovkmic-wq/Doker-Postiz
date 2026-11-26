@@ -1,13 +1,15 @@
 # Этап E0. Исходная база и переиспользование
 
-## E6. Finance facts groundwork — 26 ноября 2026
+## E6. Finance facts and store — 26 ноября 2026
 
 `profiles/finance_facts.py` — новая pure implementation; 0.15.28 не содержал
 нужного provenance/freshness/conflict API и копирование старого кода не подходит.
-Фиксированный набор полей, content/rights hashes, ISO currency, явные три времени,
-freshness states, конфликт и Decimal-функции покрыты синтетическими тестами.
-Файл и тест зарегистрированы как `finance-facts-core` в JSON manifest. Это не
-source-provider integration, live data, license review, DB event store или pipeline.
+Строгие поля, content/rights hashes, ISO currency, три времени, freshness,
+конфликты и Decimal-функции закрыты синтетическими тестами. Новый PostgreSQL
+store использует schema/DDL hash, instance lock, exact dedupe, append-only
+facts/conflicts и immutable triggers. Оба компонента зарегистрированы в JSON
+manifest. Это не source-provider integration, live data, license review или
+DB runtime acceptance; PostgreSQL test пропущен без отдельного DSN.
 
 24 ноября 2026, Europe/Moscow. Ветка `codex/multifunctional-platform-e0`.
 

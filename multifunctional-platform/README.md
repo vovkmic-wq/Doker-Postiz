@@ -12,8 +12,9 @@ E5 начат: локальный C07 normalizer поддерживает versio
 закрепляются через C05. Worker локально реализует C03/C04 claim/recovery, но
 Docker runtime, живые сервисы, concurrency, recipe corpus и полная readiness
 приёмка открыты. E6 начат: есть чистые Decimal/provenance/freshness/conflict
-примитивы с синтетическими тестами; поставщики, права, DB integration и pipeline
-ещё не подключены. E7–E8 не начаты. Полный перенос и production cutover не выполнены.
+примитивы и versioned append-only PostgreSQL store с синтетическими тестами;
+живой PostgreSQL acceptance, поставщики/лицензии, ingestion и pipeline ещё не
+подключены. E7–E8 не начаты. Полный перенос и production cutover не выполнены.
 
 Один развиваемый продукт, общие образы и несколько независимых экземпляров:
 новости по темам, рецепты, финансовый вестник, изображения и видео по трендам.

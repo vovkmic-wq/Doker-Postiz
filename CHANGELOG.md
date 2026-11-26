@@ -1,5 +1,12 @@
 # История версий
 
+## Многофункциональная платформа 1.1.8 — 2026-11-26, Europe/Moscow
+
+- E6 дополнен versioned append-only PostgreSQL store для финансовых facts и
+  конфликтов с instance isolation, exact dedupe и immutable history.
+- Finance tests — 14 passed, 1 PostgreSQL skipped; profiles suite — 173 passed,
+  7 PostgreSQL skips. Живой поставщик/БД и ingestion не проверялись.
+
 ## Многофункциональная платформа 1.1.7 — 2026-11-26, Europe/Moscow
 
 - Начат E6: pure finance gates с provenance/rights hashes, точным Decimal,
