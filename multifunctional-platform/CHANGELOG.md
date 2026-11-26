@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.141 — 2026-11-26, Europe/Moscow
+
+- E5/S03: `inspect_job_effects` фиксирует effect ledger scope по parent job,
+  operation и input hash; HMAC cursor закрепляет watermark сканирования и offset.
+  Реализован HTTP dispatch, покрыты paging, scope mismatch и cursor tampering.
+- Проверки: 10 S03 unit tests, Ruff, py_compile и `git diff --check` прошли.
+- Ограничения: две effect операции и producer/relay/job-api wiring незавершены;
+  Docker/VM113/PostgreSQL acceptance недоступна, runtime не менялся.
+
 ## 1.0.140 — 2026-11-26, Europe/Moscow
 
 - Добавлен аддитивный strict contract `recipes-v1` 1.3.0 с `effect_plan` в

@@ -24,7 +24,7 @@ MAX_SAFE_INTEGER = 9007199254740991
 SERVICE_SUBJECT = re.compile(r"^[a-z][a-z0-9._:-]{0,127}$")
 SUPPORTED = {
     "state.ack_outbox", "state.begin_effect", "state.bind_claim", "state.inspect_binding",
-    "state.inspect_command", "state.inspect_outbox", "state.renew_claim",
+    "state.inspect_command", "state.inspect_job_effects", "state.inspect_outbox", "state.renew_claim",
     "state.revoke_claim", "state.inspect_effect", "state.use_effect",
     "state.list", "state.read", "state.read_audit", "state.read_outbox",
     "state.write",
@@ -98,6 +98,26 @@ def _decode_cursor(value: str, *, kind: str) -> dict[str, Any]:
     if not isinstance(parsed, dict) or parsed.get("kind") != kind:
         raise StateStoreError("INVALID_INPUT", 400)
     return parsed
+
+
+def _encode_signed_cursor(value: dict[str, Any], key: bytes, *, namespace: str) -> str:
+    payload = canonical(value)
+    signature = hmac.new(key, namespace.encode() + b"\0" + payload, hashlib.sha256).hexdigest()
+    return base64.urlsafe_b64encode(canonical({"payload": value, "signature": signature})).decode().rstrip("=")
+
+
+def _decode_signed_cursor(value: str, key: bytes, *, kind: str, namespace: str) -> dict[str, Any]:
+    try:
+        wrapper = json.loads(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)))
+        payload = wrapper["payload"]
+        signature = wrapper["signature"]
+    except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+        raise StateStoreError("INVALID_INPUT", 400) from None
+    expected = hmac.new(key, namespace.encode() + b"\0" + canonical(payload), hashlib.sha256).hexdigest()
+    if (not isinstance(payload, dict) or not hmac.compare_digest(signature, expected)
+            or payload.get("kind") != kind):
+        raise StateStoreError("INVALID_INPUT", 400)
+    return payload
 
 
 def _load_contract(directory: Path) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
@@ -537,6 +557,52 @@ class PostgresStateStore:
                         (effect_id, operation_id))
             row = cur.fetchone()
         return {"state": "found", "effect": _effect_view(row)} if row else {"state": "missing"}
+
+    def inspect_job_effects(self, request: dict[str, Any]) -> dict[str, Any]:
+        scope = {"job_id": request["job_id"], "operation_id": request["operation_id"],
+                 "input_hash": request["input_hash"]}
+        after = 0
+        if request.get("cursor"):
+            if not self.permit_key:
+                raise StateStoreError("PERMIT_KEY_UNAVAILABLE", 503)
+            decoded = _decode_signed_cursor(request["cursor"], self.permit_key,
+                                            kind="job-effects", namespace="job-effects-v1")
+            if (any(decoded.get(key) != value for key, value in scope.items())
+                    or not isinstance(decoded.get("watermark"), int)
+                    or not isinstance(decoded.get("after"), int)
+                    or decoded["watermark"] < 0 or decoded["after"] < 0):
+                raise StateStoreError("INVALID_INPUT", 400)
+            watermark, after = decoded["watermark"], decoded["after"]
+        else:
+            with self.connection_factory() as conn, conn.cursor(row_factory=_dict_row()) as cur:
+                cur.execute("SELECT COALESCE(MAX(e.sequence),0) AS watermark "
+                            "FROM s03.effect_event e JOIN s03.effect_allowance a USING(effect_id) "
+                            "WHERE a.job_id=%s AND a.parent_operation_id=%s AND a.parent_input_hash=%s "
+                            "AND e.action='begin'", (request["job_id"], request["operation_id"],
+                                                       request["input_hash"]))
+                watermark = cur.fetchone()["watermark"]
+        with self.connection_factory() as conn, conn.cursor(row_factory=_dict_row()) as cur:
+            cur.execute("SELECT a.*,b.sequence AS begin_sequence FROM s03.effect_allowance a "
+                        "JOIN LATERAL (SELECT MIN(sequence) AS sequence FROM s03.effect_event "
+                        "WHERE effect_id=a.effect_id AND action='begin') b ON b.sequence IS NOT NULL "
+                        "WHERE a.job_id=%s AND a.parent_operation_id=%s AND a.parent_input_hash=%s "
+                        "AND b.sequence<=%s AND b.sequence>%s ORDER BY b.sequence LIMIT %s",
+                        (request["job_id"], request["operation_id"], request["input_hash"],
+                         watermark, after, request["limit"] + 1))
+            rows = cur.fetchall()
+        next_cursor = None
+        if len(rows) > request["limit"]:
+            rows = rows[:request["limit"]]
+            if not self.permit_key:
+                raise StateStoreError("PERMIT_KEY_UNAVAILABLE", 503)
+            next_cursor = _encode_signed_cursor({"kind": "job-effects", **scope,
+                                                 "watermark": watermark,
+                                                 "after": rows[-1]["begin_sequence"]}, self.permit_key,
+                                                namespace="job-effects-v1")
+        reply = {"effects": [_effect_view(row) for row in rows]}
+        if next_cursor:
+            reply["next_cursor"] = next_cursor
+        return reply
 
     def use_effect(self, request: dict[str, Any], principal: dict[str, str]) -> dict[str, Any]:
         permit = request["permit"]
@@ -1002,6 +1068,8 @@ def create_app(*, store: PostgresStateStore, credentials: list[dict[str, Any]],
                 reply = store.begin_effect(payload, principal)
             elif op_id == "state.inspect_effect":
                 reply = store.inspect_effect(payload["effect_id"], payload["operation_id"])
+            elif op_id == "state.inspect_job_effects":
+                reply = store.inspect_job_effects(payload)
             elif op_id == "state.use_effect":
                 reply = store.use_effect(payload, principal)
             elif op_id == "state.write":

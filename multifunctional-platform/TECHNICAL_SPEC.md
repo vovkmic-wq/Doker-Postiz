@@ -825,3 +825,11 @@ deployment/cutover/rollback runbooks, схему данных/сетей и CHAN
 Успех документационного этапа означает связное ТЗ и проверенные сведения,
 а не успешную будущую контейнеризацию или гарантию качества всех автоматически
 созданных материалов. Каждая из этих возможностей принимается своим сценарием.
+
+Срез E5/S03 26.11.2026: реализованы `state.begin_effect`, `state.use_effect`,
+`state.inspect_effect` и `state.inspect_job_effects`. Скан effect history привязан к
+точным `job_id/parent operation_id/parent input_hash`; первый запрос фиксирует
+watermark, подписанный HMAC cursor фиксирует дальнейшие страницы и отклоняет
+подмену scope/cursor. 10 focused S03 unit tests проходят. Это source/unit evidence:
+`record_effect`, `reconcile_effect`, S02/S04 consumer wiring и PostgreSQL acceptance
+не завершены; VM113 не обновлялась, внешний эффект не выполнялся.

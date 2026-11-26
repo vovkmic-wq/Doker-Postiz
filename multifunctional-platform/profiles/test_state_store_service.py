@@ -30,9 +30,10 @@ def test_contract_is_pinned_and_unfinished_operations_are_reported():
     assert "state.bind_claim" not in app.state.missing_operations
     assert "state.begin_effect" not in app.state.missing_operations
     assert "state.inspect_effect" not in app.state.missing_operations
+    assert "state.inspect_job_effects" not in app.state.missing_operations
     assert "state.use_effect" not in app.state.missing_operations
     assert set(app.state.missing_operations) == {
-        "state.inspect_job_effects", "state.reconcile_effect", "state.record_effect"}
+        "state.reconcile_effect", "state.record_effect"}
 
 
 def test_effect_permit_is_stable_and_view_never_exposes_it():
@@ -72,6 +73,80 @@ def test_effect_audit_redacts_capability_but_retains_exact_request_hash():
     assert "raw-capability" not in str(cursor.args[5].obj)
     assert "reply-capability" not in str(cursor.args[6].obj)
     assert "permit_token_sha256" in str(cursor.args[6].obj["permit"])
+
+
+def test_job_effect_scan_uses_fixed_watermark_and_parent_scope():
+    now = datetime(2026, 11, 26, 12, 0, tzinfo=timezone.utc)
+    base = {"state": "prepared", "kind": "publish_send", "operation_id": "step-op",
+            "input_hash": "b" * 64, "executor_role": "S23", "executor_identity": "browser-test",
+            "job_id": "job-effects", "step": "max_send", "resource_kind": "recipe",
+            "resource_id": "recipe-effects", "grant_binding_id": "binding-effects",
+            "resource_fence": 3, "created_at": now, "permit_not_after": now,
+            "step_index": 0}
+    first = {**base, "effect_id": "effect-1", "begin_sequence": 4}
+    second = {**base, "effect_id": "effect-2", "begin_sequence": 7}
+
+    class Cursor:
+        def __init__(self, rows):
+            self.rows = rows
+            self.query = ""
+            self.args = None
+
+        def execute(self, query, args):
+            self.query, self.args = query, args
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def fetchone(self):
+            return {"watermark": 8}
+
+        def fetchall(self):
+            return self.rows
+
+    class Connection:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def cursor(self, **_):
+            cursor = Cursor(self.rows)
+            cursors.append(cursor)
+            return cursor
+
+    cursors = []
+    batches = [[], [first, second], [second]]
+    key = b"synthetic-permit-key-32-bytes-long"
+    store = service.PostgresStateStore(lambda: Connection(batches.pop(0)), permit_key=key)
+    request = {"job_id": "job-effects", "operation_id": "parent-op", "input_hash": "a" * 64,
+               "limit": 1}
+    page1 = store.inspect_job_effects(request)
+    assert [item["effect_id"] for item in page1["effects"]] == ["effect-1"]
+    cursor = service._decode_signed_cursor(page1["next_cursor"], key,
+                                           kind="job-effects", namespace="job-effects-v1")
+    assert cursor == {"kind": "job-effects", "job_id": "job-effects", "operation_id": "parent-op",
+                      "input_hash": "a" * 64, "watermark": 8, "after": 4}
+    page2 = store.inspect_job_effects({**request, "cursor": page1["next_cursor"]})
+    assert [item["effect_id"] for item in page2["effects"]] == ["effect-2"]
+    assert cursors[0].args == ("job-effects", "parent-op", "a" * 64)
+    assert cursors[1].args == ("job-effects", "parent-op", "a" * 64, 8, 0, 2)
+    assert cursors[2].args == ("job-effects", "parent-op", "a" * 64, 8, 4, 2)
+    with pytest.raises(service.StateStoreError, match="INVALID_INPUT"):
+        store.inspect_job_effects({**request, "cursor": service._encode_signed_cursor({
+            "kind": "job-effects", "job_id": "other-job", "operation_id": "parent-op",
+            "input_hash": "a" * 64, "watermark": 8, "after": 4}, key,
+            namespace="job-effects-v1")})
+    tampered = page1["next_cursor"][:-1] + ("A" if page1["next_cursor"][-1] != "A" else "B")
+    with pytest.raises(service.StateStoreError, match="INVALID_INPUT"):
+        store.inspect_job_effects({**request, "cursor": tampered})
 
 
 def test_begin_and_use_effect_routes_validate_contract_and_role():

@@ -1,5 +1,15 @@
 # История версий
 
+## Многофункциональная платформа 1.3.40 — 2026-11-26, Europe/Moscow
+
+- E5/S03: реализован `state.inspect_job_effects` по точному parent job tuple;
+  пагинация фиксирует исходный watermark и защищена HMAC cursor подписью,
+  подмена cursor и смена scope отклоняются. Операция подключена в dispatch.
+- Проверки: 10 S03 unit tests прошли; Ruff, py_compile и `git diff --check` прошли.
+- Ограничения: остальные две C03 effect операции (`record_effect`, `reconcile_effect`)
+  и S02/S04 consumer wiring открыты. Docker daemon и VM113 не доступны; PostgreSQL
+  runtime acceptance не проводилась.
+
 ## Многофункциональная платформа 1.3.39 — 2026-11-26, Europe/Moscow
 
 - E5/S03: контракт `recipes-v1` 1.3.0 добавляет строгий необязательный
