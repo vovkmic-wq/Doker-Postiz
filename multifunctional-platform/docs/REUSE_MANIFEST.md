@@ -752,3 +752,14 @@ equal boundary. A regression case rejects a fact received 30 minutes after its
 batch check time. Focused finance tests: 28 passed; full exact 0.15.28 profiles
 suite: 445 passed, 14 PostgreSQL skips, 1 existing deprecation warning. Code
 review found no issue; no database/provider/runtime or external transport ran.
+
+## E0. Exact 0.15.28 baseline replay — 27 ноября 2026
+
+The pinned source snapshot `data/platform-e0/build-source-20261125` was checked
+with its isolated Python 3.12.0 virtual environment using the canonical
+`scripts/check.py`. Environment/dependency checks, installed-wheel provenance,
+lint, formatting, JavaScript, isolated Chromium startup, full pytest and diff
+check all passed. Pytest: 8,462 passed, 216 skipped, 0 failed/errors, one warning.
+Skips cover Linux/POSIX-only cases on Windows and PostgreSQL cases without an
+explicit disposable DSN. This verifies the exact 0.15.28 baseline regression
+suite, not platform Docker/VM, DB acceptance, or live services.

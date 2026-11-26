@@ -1183,3 +1183,14 @@ identity; весь профильно-E8 набор из извлечённог�
 14 PostgreSQL tests skipped без isolated DSNs, 1 существующее warning. Это
 локальная rehearsal: передача в VM113, runtime/DB/restore, recovery, UI/browser,
 72h soak и внешний мониторинг ещё не приняты.
+
+#### E0 canonical 0.15.28 regression baseline — 27 ноября 2026
+
+В закреплённом source snapshot `0.15.28` (`data/platform-e0/build-source-20261125`)
+повторно выполнен штатный `scripts/check.py` в его изолированном Python 3.12.0
+venv. Все стадии завершились `passed`: проверка среды/lock-файлов, dependencies,
+точная installed wheel, lint, format, JavaScript, Chromium smoke, полный pytest и
+diff. Полный набор: 8462 passed, 216 skipped, 0 failed/errors, одно warning.
+Пропуски включают Linux/POSIX сценарии на Windows и PostgreSQL без явной тестовой
+DSN. Это усиливает E0 baseline evidence, но не закрывает Linux VM, PostgreSQL,
+Docker, runtime integration или внешние сервисы.

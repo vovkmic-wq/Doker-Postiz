@@ -27,6 +27,17 @@
   Ограничения: bundle ещё не передан в VM113; Docker, isolated DB/restore,
   recovery, UI/browser, 72h soak и внешний мониторинг не приняты.
 
+## 1.0.226 — 2026-11-27, Europe/Moscow
+
+- Повторно выполнен канонический `scripts/check.py` из проверенного source
+  snapshot 0.15.28 на Python 3.12.0. Среда, dependency check, installed-wheel
+  hash/provenance, lint, format, JavaScript, Chromium smoke, pytest и diff check
+  завершились `passed`.
+- Полный набор: 8462 passed, 216 skipped, 0 failed / errors, 1 warning.
+  Пропуски относятся к Windows-only ограничениям Linux/POSIX сценариев и
+  отсутствующей тестовой PostgreSQL DSN. Это подтверждает E0 regression baseline;
+  не подтверждает Linux/VM, DB, Docker, production или внешние сервисы.
+
 ## 1.0.223 — 2026-11-27, Europe/Moscow
 
 - Зафиксирована гонка при публикации extraction target: используется атомарный
