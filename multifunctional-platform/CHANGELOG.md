@@ -1,5 +1,17 @@
 # История подпроекта
 
+## 1.0.93 — 2026-11-26, Europe/Moscow
+
+- E4: подключён adapter exact 0.15.28 Item → fully validated NEWS batch →
+  existing atomic PostgreSQL poll commit. Validation failure occurs before the
+  store call; adapter does not fetch or activate sources.
+- Исправлена pinned provenance test: vendor source paths проверяются в snapshot
+  0.15.28, локальные adapter paths — в checkout. Targeted collector tests — 12
+  passed; profiles suite — 192 passed, 7 skipped без isolated DSN. При первом
+  запуске обнаружен и устранён неверный путь проверки manifest hash.
+- Ограничения: PostgreSQL acceptance, persistent collector worker, source
+  activation/rights verification и runtime integration не проверены.
+
 ## 1.0.92 — 2026-11-26, Europe/Moscow
 
 - Повторно закреплены component source hashes по verified 0.15.28 snapshot;

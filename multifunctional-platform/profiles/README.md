@@ -42,9 +42,12 @@ parsing with raw capture; they do not use the network. Cursors are not persisted
 by the new profile registry, and source rights are not evaluated at runtime.
 `candidate_from_legacy_item()` maps only the exact 0.15.28 Item fields into a NEWS
 candidate; missing dates and unhandled media are rejected before a caller can
-advance the cursor. The result can be passed to `commit_source_poll_batch()` so
-the raw observation, candidates, cursor CAS and poll event share one transaction.
-There is still no active collector worker or source activation.
+advance the cursor. `commit_legacy_poll_batch()` validates the full candidate
+batch before delegating to `commit_source_poll_batch()`, so the durable raw
+receipt, candidate/event rows, cursor CAS and poll event use the existing single
+transaction boundary. This is an opt-in callable adapter, not an active worker:
+it does not fetch, enable sources, verify source rights, prepare drafts or publish.
+PostgreSQL acceptance remains unverified without the isolated NEWS test DSN.
 
 `news_filter.py` is the deterministic first NEWS gate: it returns matched
 include/exclude terms, topic mode, age and stable rejection reasons for an

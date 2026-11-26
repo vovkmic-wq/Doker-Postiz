@@ -1,5 +1,15 @@
 # История версий
 
+## Многофункциональная платформа 1.2.2 — 2026-11-26, Europe/Moscow
+
+- E4: Item exact 0.15.28 проходит validated batch adapter в существующую
+  атомарную NEWS poll transaction; неполный batch не обращается к store.
+- Исправлен hash test: 0.15.28 vendor-файлы сверяются с закреплённым snapshot,
+  новые локальные файлы — с текущей веткой. Targeted tests — 12 passed;
+  profiles suite — 192 passed, 7 skipped без изолированного PostgreSQL DSN.
+- Рабочие серверы и VM112 не затронуты; нет активного worker/source fetch,
+  PostgreSQL acceptance и Docker/VM runtime проверки.
+
 ## Многофункциональная платформа 1.2.1 — 2026-11-26, Europe/Moscow
 
 - Корректно восстановлены девять machine reuse hashes по exact 0.15.28 source

@@ -107,3 +107,42 @@ def candidates_from_legacy_items(source_id: str, items: list[Any]) -> list[dict[
     if not isinstance(items, list) or len(items) > 1000:
         raise ValueError("LEGACY_ITEM_BATCH_INVALID")
     return [candidate_from_legacy_item(source_id, item) for item in items]
+
+
+def commit_legacy_poll_batch(
+    connection,
+    *,
+    source_id: str,
+    items: list[Any],
+    profile: dict[str, Any],
+    source_observation: dict[str, Any],
+    raw_receipt: dict[str, Any],
+    next_cursor: Any,
+    expected_cursor_revision: int,
+    poll_id: str,
+    poll_state: dict[str, Any],
+    expected_poll_revision: int,
+) -> dict[str, Any]:
+    """Adapt a complete legacy result and atomically persist it through NEWS storage.
+
+    Candidate validation completes before opening the database transaction. The
+    existing NEWS store owns cursor/poll CAS and atomic persistence; this wrapper
+    neither fetches a source nor changes profile activation or publication state.
+    """
+    candidates = candidates_from_legacy_items(source_id, items)
+    try:
+        from news_store import commit_source_poll_batch
+    except ImportError as exc:
+        raise RuntimeError("NEWS_STORE_UNAVAILABLE") from exc
+    return commit_source_poll_batch(
+        connection,
+        profile=profile,
+        source_observation=source_observation,
+        raw_receipt=raw_receipt,
+        next_cursor=next_cursor,
+        expected_cursor_revision=expected_cursor_revision,
+        poll_id=poll_id,
+        poll_state=poll_state,
+        expected_poll_revision=expected_poll_revision,
+        candidates=candidates,
+    )

@@ -206,11 +206,13 @@ hostnames и non-public literal IP. Это позволяет подготови
 rate-limit/exponential-backoff planner. Точный collector snapshot 0.15.28
 проходил только синтетический HTTP transport. DB integration test пропущен без
 отдельного DSN; постоянный raw object store, collector worker и фактический
-runtime остаются незакрытыми. Новый чистый adapter сопоставляет Item только из
-точного collector 0.15.28 с NEWS candidate; его можно передать в
+runtime остаются незакрытыми. Новый adapter сопоставляет Item только из точного
+collector 0.15.28 с NEWS candidate и передаёт полностью валидированный batch в
 `commit_source_poll_batch()`, который атомарно фиксирует source raw receipt,
-candidates/events, cursor CAS и poll outcome. Синтетические tests доказывают
-маппинг; PostgreSQL acceptance пропущен без отдельного DSN:
+candidates/events, cursor CAS и poll outcome. Synthetic tests проверяют call
+boundary и отказ до обращения к store при неполном Item; PostgreSQL acceptance
+пропущен без отдельного DSN. Активный collector worker, source activation,
+rights verification и живой сбор не подключены:
 
 Для NEWS подготовлен append-only PostgreSQL store-код с отдельной schema,
 DDL digest, per-instance advisory lock и durable event/observation records.

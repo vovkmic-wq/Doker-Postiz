@@ -15,6 +15,7 @@ import pytest
 from legacy_collector_adapter import (
     candidates_from_legacy_items,
     candidate_from_legacy_item,
+    commit_legacy_poll_batch,
     compile_collector_source,
 )
 from source_observation import RawCaptureHTTP
@@ -71,6 +72,80 @@ def test_exact_01528_item_maps_to_news_candidate_without_enabling_collection():
     assert candidates_from_legacy_items("source-a", [item]) == [candidate]
 
 
+def test_legacy_poll_adapter_commits_only_after_validating_complete_batch(monkeypatch):
+    item = collectors.Item(
+        external_id="item-1",
+        title="Headline",
+        text="Body",
+        url="https://news.example.test/item-1",
+        published_at=1795694400.0,
+        language="en",
+    )
+    seen = {}
+
+    def commit(connection, **kwargs):
+        seen["connection"] = connection
+        seen.update(kwargs)
+        return {"committed": True}
+
+    store = importlib.import_module("news_store")
+    monkeypatch.setattr(store, "commit_source_poll_batch", commit)
+    connection = object()
+    context = {
+        "profile": {"instance_id": "news-test"},
+        "source_observation": {"source_id": "source-a"},
+        "raw_receipt": {"asset_id": "raw-1"},
+        "next_cursor": {"etag": "next"},
+        "expected_cursor_revision": 4,
+        "poll_id": "poll-5",
+        "poll_state": {"state": "success"},
+        "expected_poll_revision": 2,
+    }
+
+    result = commit_legacy_poll_batch(connection, source_id="source-a", items=[item], **context)
+
+    assert result == {"committed": True}
+    assert seen["connection"] is connection
+    assert seen["candidates"] == [candidate_from_legacy_item("source-a", item)]
+    assert seen["expected_cursor_revision"] == 4
+    assert seen["expected_poll_revision"] == 2
+
+
+def test_legacy_poll_adapter_rejects_invalid_batch_before_store(monkeypatch):
+    called = False
+
+    def commit(*args, **kwargs):
+        nonlocal called
+        called = True
+        return {}
+
+    store = importlib.import_module("news_store")
+    monkeypatch.setattr(store, "commit_source_poll_batch", commit)
+    invalid = collectors.Item(
+        external_id="item-1",
+        title="Headline",
+        text="Body",
+        url="https://news.example.test/item-1",
+        published_at=None,
+        language="en",
+    )
+    with pytest.raises(ValueError, match="LEGACY_ITEM_PUBLISHED_AT_INVALID"):
+        commit_legacy_poll_batch(
+            object(),
+            source_id="source-a",
+            items=[invalid],
+            profile={},
+            source_observation={},
+            raw_receipt={},
+            next_cursor=None,
+            expected_cursor_revision=0,
+            poll_id="poll-1",
+            poll_state={},
+            expected_poll_revision=0,
+        )
+    assert called is False
+
+
 @pytest.mark.parametrize(
     ("changes", "error"),
     [
@@ -117,7 +192,8 @@ def test_exact_01528_rss_parser_persists_raw_through_c05_and_synthetic_transport
     )
     ingestion = next(row for row in manifest["components"] if row["role"] == "ingestion")
     for relative, expected in ingestion["source"].items():
-        actual = hashlib.sha256((PINNED_SOURCE / relative).read_bytes()).hexdigest()
+        root = ROOT if relative.startswith("multifunctional-platform/") else PINNED_SOURCE
+        actual = hashlib.sha256((root / relative).read_bytes()).hexdigest()
         assert actual == expected
     url = "https://feed.example.test/rss"
     body = (
