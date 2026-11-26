@@ -844,3 +844,11 @@ late-evidence без отката состояния и reconciliation толь�
 исходного grant. 29 focused profile/contract tests и package check 1.3.0/архивного
 1.2.0 прошли. PostgreSQL v4 acceptance, конкуренция/сбой, C04 S02/S04 producer-
 consumer wiring и VM113 rollout остаются незавершёнными; рабочие службы не менялись.
+
+E5/S03 executor-side slice 26.11.2026: `profiles/effect_executor.py` связывает
+pinned `ReceptHTTPClient` с одноразовым external callback: `use_effect` должен
+вернуть `granted_once` до callback; spent/unknown use не запускает его; callback
+ошибка записывается как `unknown`; после неизвестного `record_effect` повтор
+callback запрещён. Synthetic HTTP transport прошёл обе contract schemas. Helper
+пока не включён в S04 active-claim delivery, значит producer/relay/job API wiring
+и runtime acceptance остаются открыты.

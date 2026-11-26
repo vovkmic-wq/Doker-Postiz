@@ -1,5 +1,11 @@
 # История версий
 
+## Многофункциональная платформа 1.3.46 — 2026-11-26, Europe/Moscow
+
+- E5/S03: добавлен общий executor-side gate для pin-bound effect permits поверх pinned `ReceptHTTPClient`; сначала durable consume, затем ровно один callback, затем outcome record. Unknown не ведёт к повтору.
+- Проверки: полный profiles suite 344 passed, 11 PostgreSQL skips; Ruff/py_compile и contract-bound HTTP test прошли.
+- Ограничения: S04 active-claim permit delivery ещё не подключён; runtime и PostgreSQL acceptance не выполнены.
+
 ## Многофункциональная платформа 1.3.45 — 2026-11-26, Europe/Moscow
 
 - Machine reuse manifest дополнен точными source hashes для текущего S03 C03 effect ledger и всех обновлённых active contract files. Архивный контракт 1.2.0 сохранён отдельно; историческая запись VM113 12/18 явно отделена от текущего source inventory 18/18.

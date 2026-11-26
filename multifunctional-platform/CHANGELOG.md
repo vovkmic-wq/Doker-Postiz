@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.147 — 2026-11-26, Europe/Moscow
+
+- Добавлен `EffectExecutor` и синтетический HTTP contract test для последовательности `use_effect → one callback → record_effect`, включая unknown/spent stop rules.
+- Проверки: 344 profiles tests passed, 11 isolated PostgreSQL tests skipped; Ruff и py_compile прошли.
+- Ограничения: helper пока не подключён к S04 active claim; live DB/VM113 acceptance отсутствует.
+
 ## 1.0.146 — 2026-11-26, Europe/Moscow
 
 - Reuse manifest содержит SHA-256 текущих S03 effect source/tests/schema и активных contract package файлов; исторические VM113 12/18 results отделены от локального source 18/18.
