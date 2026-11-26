@@ -54,9 +54,13 @@ production cutover.
 - Ранее на VM113 были проверены E1 сценарии и части E2. Read-only срез Proxmox
   от 26 ноября 2026 подтверждает VM113 `running`, 12 GiB RAM и VM112 `stopped`;
   SSH из Windows недоступен из-за отсутствия NIC, но read-only команды через QEMU
-  Guest Agent теперь подтверждены. В guest `/usr/bin/python3` пакет
-  `max_postiz_agent` не найден; точный runtime 0.15.28 и тесты на самой VM113
-  пока не подтверждены. Docker Engine на Windows не запущен.
+  Guest Agent теперь подтверждены. В системном `/usr/bin/python3` пакет
+  `max_postiz_agent` отсутствует. Отдельная проверка точного E1 образа
+  `sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971`
+  внутри VM113 подтвердила metadata/import 0.15.28; штатный
+  `editorial-agent --help` завершился кодом 0. Проверка была без сети,
+  с read-only rootfs и лимитами ресурсов. Это smoke образа, не приёмка
+  платформенного Compose-стека/БД. Docker Engine на Windows не запущен.
 - Полный локальный `scripts/check.py` для точного snapshot/wheel 0.15.28 завершился
   кодом 0: 8 462 passed, 216 skipped, 0 failed; это не VM113/Docker/DB/live acceptance.
 - VM112 в рамках текущей разработки не запускалась и не изменялась. Текущее

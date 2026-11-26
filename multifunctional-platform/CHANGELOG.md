@@ -2046,3 +2046,9 @@
   Ruff/py_compile и генерация контрактов прошли. Итоговый manifest check ещё
   повторяется после последней записи хешей. Docker/VM113 не подключены; реальных
   отправок и обновления работающих серверов нет.
+
+## 1.0.196 — 2026-11-26, Europe/Moscow
+
+- VM113: точный pinned E1 image digest подтвердил metadata/import `max-postiz-agent 0.15.28`; штатный `editorial-agent --help` завершился кодом 0. Dockerfile/compose platform слоя продолжает наследовать только image 0.15.28; root checkout исходников более старой версии не использовался для runtime smoke.
+- Проверки: `docker image inspect`; изолированные disposable containers `pip show`, import/version; нативный entrypoint smoke с `--pull=never`, `--network none`, read-only rootfs, ресурсными лимитами, без capabilities и без привилегий. Никакие API, БД, миграции, recovery или отправки не запускались.
+- Ограничения: это базовый E1 image smoke, не Docker build/acceptance полного платформенного стека, PostgreSQL, моделей или сетевой интеграции. SSH по-прежнему недоступен; использован QGA. VM112, рабочие серверы, сеть и диски не менялись; внешних отправок нет.
