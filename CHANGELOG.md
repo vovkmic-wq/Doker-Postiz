@@ -1,5 +1,14 @@
 # История версий
 
+## Многофункциональная платформа 1.3.37 — 2026-11-26, Europe/Moscow
+
+- E0: повторно проверен pinned source snapshot 0.15.28: 873/873 файла совпали
+  с baseline; wheel metadata — 0.15.28, целостность 212 entries/RECORD без
+  ошибок. Collector synthetic tests: 26 passed. Dirty source worktree не менялся.
+- Ограничение: шесть статических UI-файлов source отличаются от установленного
+  RECORD по LF-сверке; установленные bytes соответствуют RECORD. Эти UI-файлы
+  не использованы. Это не доказывает общий runtime или production acceptance.
+
 ## Многофункциональная платформа 1.3.36 — 2026-11-26, Europe/Moscow
 
 - E5/S03: добавлены PostgreSQL-backed bind/inspect/renew/revoke claims,

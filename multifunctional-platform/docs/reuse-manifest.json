@@ -882,5 +882,24 @@
     "contracts/recipes-v1/specs/integration/shared.json": "4417f00072c73229bb08f8addaf8c487ba50c1c2b8bdc864177686683f832cb1",
     "contracts/recipes-v1/specs/integration/vectors.json": "b418418bce83384e8034699cc377205c3c7179364370d75bdb5235ffc5fa9672",
     "contracts/recipes-v1/TECHNICAL_ARCHITECTURE.md": "08a82cfe1cac250dec65a4730f2821ce88dba38a2c1a12eafb30a96e6a37fdc7"
+  },
+  "verified_base": {
+    "package_version": "0.15.28",
+    "source_head": "aed194d8e7521eb51bc77b5263b1fe294aa511c6",
+    "source_patch_sha256": "84ddf5a945ea54dc2ceb912b68668f1b9013d9d3f855f54dd50eb15bff94be9f",
+    "source_archive_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
+    "source_file_hashes_verified": 873,
+    "wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+    "wheel_record_sha256": "6296e3fe713fb53cfab842d427eb7657ac3bbd7582a8353d2bdc868e832800ca",
+    "wheel_record_entries_verified": 212,
+    "source_installed_lf_exceptions": [
+      "max_postiz_agent/hub_static/app.js",
+      "max_postiz_agent/hub_static/index.html",
+      "max_postiz_agent/hub_static/style.css",
+      "max_postiz_agent/static/dashboard.js",
+      "max_postiz_agent/static/index.html",
+      "max_postiz_agent/static/style.css"
+    ],
+    "exceptions_policy": "Installed bytes match RECORD; source bytes differ under LF comparison; not reused by this work."
   }
 }

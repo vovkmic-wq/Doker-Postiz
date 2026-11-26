@@ -51,6 +51,22 @@ PostgreSQL, Docker и VM113 не подтверждены; публикаций 
 каталога контрактов совпадают. Корневой package source не использован для новой
 разработки или восстановления хешей.
 
+### Повторный integrity audit exact 0.15.28
+
+26 ноября 2026: прочитан только ignored snapshot и сохранённые release artifacts;
+отдельное dirty source worktree не менялось. Все 873 source-файла совпали с
+`data/platform-e0/baseline.json` (0 расхождений). `pyproject.toml` и модульная
+версия согласованы на 0.15.28. Wheel metadata подтверждает 0.15.28; проверены
+212 entries/RECORD, 0 ошибок размера или SHA-256. Синтетические runtime тесты
+collector дали 26 passed.
+
+Baseline также перечисляет шесть package UI-файлов, где source bytes не совпали
+с установленным RECORD при проверке с LF: три `hub_static` и три `static` файла.
+Во всех шести случаях сами установленные bytes совпадали с RECORD; дополнительных
+установленных файлов нет. Эти UI-файлы не использовались для текущей разработки.
+Поэтому source snapshot и wheel подтверждены как артефакты версии 0.15.28, но
+source-to-installed идентичность этих шести файлов не заявляется.
+
 ## E6. Finance facts and store — 26 ноября 2026
 
 `profiles/finance_facts.py` — новая pure implementation; 0.15.28 не содержал

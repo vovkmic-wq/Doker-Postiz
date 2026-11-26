@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.138 — 2026-11-26, Europe/Moscow
+
+- E0: повторный аудит закреплённого 0.15.28 snapshot: 873 source hashes совпали,
+  wheel metadata и package version — 0.15.28, 212 wheel RECORD entries валидны;
+  26 synthetic collector tests прошли. Соседнее dirty дерево не изменялось.
+- Ограничение: шесть статических UI-файлов source и установленный RECORD
+  расходятся при LF-сверке; установленные файлы RECORD-valid, в текущей работе
+  они не переиспользуются. Это не runtime/production acceptance.
+
 ## 1.0.137 — 2026-11-26, Europe/Moscow
 
 - E5/S03: claim lifecycle endpoints и PostgreSQL v3 migration; monotonic fencing,
