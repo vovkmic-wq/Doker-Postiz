@@ -169,3 +169,21 @@ VM113 в текущей конфигурации не проходит оцен�
 снимка закреплён в `recipe_conversion_rules_v2.json` и `reuse-manifest.json`;
 проверка локальных байтов совпала. Прежний URL Australian Bureau of Statistics
 на дату проверки перенаправил на главную страницу и в v2 evidence не используется.
+
+## E1/E5. Внутренний Recept HTTP transport
+
+26 ноября 2026, Europe/Moscow. Добавлен `profiles/recept_http.py`: новый
+контрактный клиент адаптирует HTTPX lifecycle из точного исходника 0.15.28
+`src/max_postiz_agent/adapters.py` (SHA-256
+`a88fee2cf5460317116dca09252db86dc31bf9d07e933d1190efe1e056baac68`). Слой
+маршрутизирует операцию к service provider, ограничивает её одновременными
+allowlist caller role и `ROLE_HANDOFFS`, валидирует request/response через
+закреплённые JSON Schemas и сверяет SHA исходных contract artifacts. Credentials
+передаются только через Bearer header; env proxy и redirects отключены.
+
+При потере ответа, 3xx или невалидном 2xx после write клиент выдаёт
+`REMOTE_WRITE_OUTCOME_UNKNOWN` и не повторяет POST. Это только транспортный
+примитив с synthetic `httpx.MockTransport`; он не является реализацией серверов
+C03/C04/C05 и не доказывает работу VM или доставку. `test_recept_http.py` проверяет
+заголовки, provider route, role/schema rejection, pins, redaction error details
+и отсутствие повторов.

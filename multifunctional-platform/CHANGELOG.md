@@ -1,5 +1,20 @@
 # История подпроекта
 
+## 1.0.76 — 2026-11-26, Europe/Moscow
+
+- E1/E5: добавлен role-aware HTTP transport для Recept API. Он сверяет закреплённые
+  SHA `ROLE_HANDOFFS`, OpenAPI и schemas, проверяет операцию и JSON по caller role,
+  маршрутизирует запрос к service provider и ставит контрактные headers. POST
+  никогда не повторяется; потерянный/redirected/невалидный write response
+  классифицируется как unknown для сверки исходной операции.
+- Reuse: адаптирован HTTPX lifecycle/transport pattern из точного 0.15.28
+  `src/max_postiz_agent/adapters.py`; права Recept операций и схемы остаются
+  привязанными к импортированному contract v1. Проверки только synthetic.
+- Checks: Recept HTTP — 8 passed; profile suite — 131 passed, 6 skipped without
+  isolated PostgreSQL DSNs; Ruff, py_compile, contract package, JSON/hash and diff
+  checks passed.
+  VM113/VM112 and working servers unchanged; no real sends.
+
 ## 1.0.75 — 2026-11-26, Europe/Moscow
 
 - E5/C07: добавлен путь `normalize_and_persist()`: точный канонический результат

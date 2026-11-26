@@ -324,6 +324,25 @@
       }
     },
     {
+      "role": "recept-http-contract-client",
+      "action": "adapt",
+      "target": "internal-api-transport",
+      "reason": "Wrap the exact 0.15.28 HTTPX transport lifecycle in the pinned recipes-v1 contract; no existing 0.15.28 adapter implements its role registry and failure semantics",
+      "source": {
+        "src/max_postiz_agent/adapters.py": "a88fee2cf5460317116dca09252db86dc31bf9d07e933d1190efe1e056baac68",
+        "recipes-v1/ROLE_HANDOFFS.json": "4e38ac6333fa7347a05343f7ef67de32675aa6b4f34a19ec7e6c26d915a619c1",
+        "recipes-v1/openapi.json": "79c85838e8be1f3fe2beaffaaccc3e7e086d68967dc2e9f2c3d33d90f4fda859",
+        "recipes-v1/schemas.json": "50e46dcd3df1a53a322048007e4e23e66cfd4c5a8a310b0bd74864f537b3e291",
+        "implementation": "591dfccc8591063f8c545e16a5084cf5e7a6e7e6a13fe57b083263dd82252d5f",
+        "synthetic_tests": "5bac39afe3f4f060badcd5951eba66d7836b665432daead2baff10faa1e819fc"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_recept_http.py"
+      ],
+      "license": "project license not verified",
+      "result": "Eight synthetic HTTPX tests prove pinned provider routing, contract headers, role allowlist, request/response schema validation, rejection of modified schema artifacts, redacted error details and no POST retries; no C03/C04/C05 service or VM runtime acceptance claimed"
+    },
+    {
       "role": "recovery-test-image",
       "action": "new",
       "target": "recovery-test-runner",
