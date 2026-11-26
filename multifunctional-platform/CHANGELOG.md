@@ -894,3 +894,16 @@
   persistence, worker/Docker и VM113 acceptance остаются открытыми; внешних
   отправок и изменений рабочих серверов нет, VM112 не включалась.
 
+## 1.0.71 — 2026-11-26, Europe/Moscow
+
+- Уточнение к записи 1.0.70: проверка не осталась выполняться. Повторный полный
+  прогон завершился: profile suite — 116 passed, 6 skipped; Ruff, py_compile,
+  пакетный контракт, JSON и diff checks прошли.
+- Для следующего C07 набора сверены первичные стандарты: [NIST HB44-2026](https://nvlpubs.nist.gov/nistpubs/hb/2026/NIST.HB.44-2026.pdf)
+  задаёт avoirdupois ounce 28.349523125 g и связь measuring cup = 8 US fl oz;
+  [UK Units of Measurement Regulations 1995](https://www.legislation.gov.uk/uksi/1995/1804/made)
+  задают imperial fl oz 28.4130625 ml; [Australian Bureau of Statistics](https://www.abs.gov.au/ausstats/abs%40.nsf/Lookup/by%20Subject/4363.0~2017-18~Main%20Features~Sugar%20sweetened%20and%20diet%20consumption~43)
+  указывает metric cup 250 ml. Эти таблицы пока не включены: нужно закрепить
+  точные source snapshots/hashes и precision/tolerance. Generic cup/oz остаются
+  `editor_required`; существующие rules v1 и хеш не менялись.
+
