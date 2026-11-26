@@ -1,0 +1,541 @@
+{
+  "schemas": {
+    "NativeRunSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "1"
+        },
+        "run_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "environment_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "mode": {
+          "enum": [
+            "backup",
+            "restore",
+            "migrate-plan",
+            "migrate-apply",
+            "contract-test",
+            "backup-verify",
+            "migrate-verify"
+          ]
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^S(?:0[1-9]|[1-3][0-9]|4[0-2])$"
+          },
+          "minItems": 1,
+          "maxItems": 42
+        },
+        "contract_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "input_bundle": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "expected_source_revision": {
+          "$ref": "#/$defs/Id"
+        },
+        "planned_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "suite_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "targets_manifest": {
+          "$ref": "#/$defs/AssetRef"
+        }
+      },
+      "required": [
+        "version",
+        "run_id",
+        "environment_id",
+        "mode",
+        "roles",
+        "contract_sha256",
+        "planned_at"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "enum": [
+                  "restore",
+                  "backup-verify",
+                  "migrate-apply",
+                  "migrate-verify"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "input_bundle"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "migrate-apply"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "expected_source_revision"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "contract-test"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "suite_id",
+              "seed",
+              "targets_manifest"
+            ]
+          }
+        }
+      ]
+    },
+    "NativeRunReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "1"
+        },
+        "run_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "mode": {
+          "enum": [
+            "backup",
+            "restore",
+            "migrate-plan",
+            "migrate-apply",
+            "contract-test",
+            "backup-verify",
+            "migrate-verify"
+          ]
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "failed",
+            "unknown"
+          ]
+        },
+        "started_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "finished_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/Id"
+              },
+              "status": {
+                "enum": [
+                  "passed",
+                  "failed",
+                  "skipped"
+                ]
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AssetRef"
+                },
+                "minItems": 0,
+                "maxItems": 32
+              }
+            },
+            "required": [
+              "id",
+              "status"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 1000
+        },
+        "manifest": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "error": {
+          "$ref": "#/$defs/ErrorBody"
+        }
+      },
+      "required": [
+        "version",
+        "run_id",
+        "mode",
+        "status",
+        "started_at",
+        "finished_at",
+        "checks"
+      ]
+    },
+    "NativeBackupComponent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "type": "string",
+          "pattern": "^S(?:0[1-9]|[1-3][0-9]|4[0-2])$"
+        },
+        "image_digest": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "format": {
+          "enum": [
+            "pg-custom",
+            "redis-native",
+            "temporal-workflow-native",
+            "visibility-snapshot",
+            "asset-manifest",
+            "role-archive"
+          ]
+        },
+        "format_version": {
+          "$ref": "#/$defs/Id"
+        },
+        "checkpoint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "asset": {
+          "$ref": "#/$defs/AssetRef"
+        }
+      },
+      "required": [
+        "role",
+        "image_digest",
+        "format",
+        "format_version",
+        "checkpoint",
+        "asset"
+      ]
+    },
+    "NativeBackupManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "1"
+        },
+        "environment_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "run_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "contract_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "created_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "checkpoint_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NativeBackupComponent"
+          },
+          "minItems": 1,
+          "maxItems": 1024
+        }
+      },
+      "required": [
+        "version",
+        "environment_id",
+        "run_id",
+        "contract_sha256",
+        "created_at",
+        "checkpoint_id",
+        "components"
+      ]
+    },
+    "NativeMonitoringRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "environment_id"
+      ]
+    },
+    "NativeVisibilityReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "service": {
+          "const": "S38"
+        },
+        "environment_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "as_of": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "health": {
+          "enum": [
+            "ready",
+            "degraded",
+            "not_ready"
+          ]
+        },
+        "open_unknown": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 0,
+          "maxItems": 32
+        }
+      },
+      "required": [
+        "service",
+        "environment_id",
+        "as_of",
+        "health",
+        "open_unknown",
+        "evidence"
+      ]
+    }
+  },
+  "operations": [
+    {
+      "id": "monitoring.report",
+      "provider": "S38",
+      "callers": [
+        "S01",
+        "S41"
+      ],
+      "method": "POST",
+      "path": "/v1/monitoring/report",
+      "request": "NativeMonitoringRequest",
+      "response": "NativeVisibilityReport",
+      "contract": "I10",
+      "effect": "read",
+      "semantics": "Read-only report for the authorized environment. No mutation or readback attestation."
+    }
+  ],
+  "tasks": [],
+  "bindings": [
+    {
+      "contract": "I01",
+      "provider": "S05",
+      "callers": [
+        "S03",
+        "S04",
+        "S39",
+        "S40"
+      ],
+      "protocol": "postgresql",
+      "port": 5432,
+      "operations": [
+        "connect",
+        "transaction",
+        "pg_dump",
+        "pg_restore"
+      ]
+    },
+    {
+      "contract": "I01",
+      "provider": "S30",
+      "callers": [
+        "S29",
+        "S39"
+      ],
+      "protocol": "postgresql",
+      "port": 5432,
+      "operations": [
+        "connect",
+        "transaction",
+        "pg_dump",
+        "pg_restore"
+      ]
+    },
+    {
+      "contract": "I01",
+      "provider": "S33",
+      "callers": [
+        "S32",
+        "S39"
+      ],
+      "protocol": "postgresql",
+      "port": 5432,
+      "operations": [
+        "connect",
+        "transaction",
+        "pg_dump",
+        "pg_restore"
+      ]
+    },
+    {
+      "contract": "I03",
+      "provider": "S17",
+      "callers": [
+        "S10"
+      ],
+      "protocol": "http-form",
+      "port": 8010,
+      "operations": [
+        "POST /v2/check"
+      ]
+    },
+    {
+      "contract": "I06",
+      "provider": "S31",
+      "callers": [
+        "S29",
+        "S39"
+      ],
+      "protocol": "redis",
+      "port": 6379,
+      "operations": [
+        "postiz-client-subset",
+        "persistence-checkpoint"
+      ]
+    },
+    {
+      "contract": "I07",
+      "provider": "S32",
+      "callers": [
+        "S29",
+        "S35",
+        "S36",
+        "S39"
+      ],
+      "protocol": "temporal-grpc",
+      "port": 7233,
+      "operations": [
+        "workflow-identity-history",
+        "visibility",
+        "diagnostics",
+        "recovery-checkpoint"
+      ]
+    },
+    {
+      "contract": "I08",
+      "provider": "S34",
+      "callers": [
+        "S32",
+        "S39"
+      ],
+      "protocol": "elasticsearch-http",
+      "port": 9200,
+      "operations": [
+        "visibility-index",
+        "snapshot-restore"
+      ]
+    },
+    {
+      "contract": "I09",
+      "provider": "S37",
+      "callers": [
+        "S41"
+      ],
+      "protocol": "https-edge",
+      "port": 443,
+      "operations": [
+        "GET /",
+        "edge-route-acceptance"
+      ]
+    },
+    {
+      "contract": "I11",
+      "provider": "S39",
+      "callers": [
+        "S41"
+      ],
+      "protocol": "oneshot-files",
+      "port": null,
+      "operations": [
+        "backup",
+        "restore",
+        "backup-verify"
+      ]
+    },
+    {
+      "contract": "I11",
+      "provider": "S40",
+      "callers": [
+        "S41"
+      ],
+      "protocol": "oneshot-files",
+      "port": null,
+      "operations": [
+        "migrate-plan",
+        "migrate-apply",
+        "migrate-verify"
+      ]
+    },
+    {
+      "contract": "I11",
+      "provider": "S41",
+      "callers": [],
+      "protocol": "oneshot-files",
+      "port": null,
+      "operations": [
+        "contract-test"
+      ]
+    },
+    {
+      "contract": "I12",
+      "provider": "S42",
+      "callers": [
+        "S06",
+        "S39"
+      ],
+      "protocol": "s3",
+      "port": 9000,
+      "operations": [
+        "PutObject",
+        "GetObject",
+        "HeadObject",
+        "ListObjectVersions",
+        "multipart"
+      ],
+      "optional": true
+    }
+  ]
+}

@@ -1,0 +1,693 @@
+{
+  "schemas": {
+    "Id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$"
+    },
+    "Sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "UtcTime": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?Z$"
+    },
+    "DecimalText": {
+      "type": "string",
+      "maxLength": 44,
+      "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
+    },
+    "AssetRef": {
+      "type": "object",
+      "properties": {
+        "asset_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "asset_id",
+        "revision",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "RecipeAmount": {
+      "type": "object",
+      "properties": {
+        "quantity": {
+          "$ref": "#/$defs/DecimalText"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "lexeme": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "lexeme"
+      ],
+      "additionalProperties": false
+    },
+    "RecipeIngredient": {
+      "type": "object",
+      "properties": {
+        "ingredient_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "amount": {
+          "$ref": "#/$defs/RecipeAmount"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "ingredient_id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "RecipeStep": {
+      "type": "object",
+      "properties": {
+        "step_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100000
+        },
+        "duration_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 31536000
+        },
+        "temperature": {
+          "$ref": "#/$defs/RecipeAmount"
+        }
+      },
+      "required": [
+        "step_id",
+        "position",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "RecipeProvenance": {
+      "type": "object",
+      "properties": {
+        "source_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://",
+          "maxLength": 4096
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "original": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "fetched_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "extractor_version": {
+          "$ref": "#/$defs/Id"
+        },
+        "terms": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "rights_evidence": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          }
+        }
+      },
+      "required": [
+        "source_id",
+        "url",
+        "original",
+        "fetched_at",
+        "extractor_version",
+        "rights_evidence"
+      ],
+      "additionalProperties": false
+    },
+    "RecipeMedia": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "photo",
+            "video"
+          ]
+        },
+        "asset": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "original": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "rights_evidence": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          }
+        },
+        "credit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "kind",
+        "asset",
+        "original",
+        "rights_evidence"
+      ],
+      "additionalProperties": false
+    },
+    "Recipe": {
+      "type": "object",
+      "properties": {
+        "recipe_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "language": {
+          "enum": [
+            "en",
+            "ru"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "cuisine": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "servings": {
+          "$ref": "#/$defs/DecimalText"
+        },
+        "ingredients": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/RecipeIngredient"
+          }
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/RecipeStep"
+          }
+        },
+        "duration_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 31536000
+        },
+        "equipment": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "source": {
+          "$ref": "#/$defs/RecipeProvenance"
+        },
+        "media": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/RecipeMedia"
+          }
+        }
+      },
+      "required": [
+        "recipe_id",
+        "revision",
+        "language",
+        "title",
+        "cuisine",
+        "category",
+        "ingredients",
+        "steps",
+        "equipment",
+        "source",
+        "media"
+      ],
+      "additionalProperties": false
+    },
+    "TaskEnvelope": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "const": "1"
+        },
+        "job_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "input_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "policy_version": {
+          "$ref": "#/$defs/Id"
+        },
+        "workflow_id": {
+          "$ref": "#/$defs/Id",
+          "description": "Stable workflow resource identity carried across stages; required for normalize and translate tasks."
+        },
+        "task_type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$",
+          "enum": [
+            "apply-editorial-command",
+            "advance-workflow",
+            "collect",
+            "normalize",
+            "translate",
+            "review",
+            "correct",
+            "prepare-media",
+            "refill-reserve",
+            "plan",
+            "project-delivery",
+            "publish",
+            "reconcile-delivery",
+            "process-feedback",
+            "evaluate-campaign"
+          ]
+        },
+        "recipe_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "payload": {
+          "type": "object",
+          "description": "Required strict schema selected by task_type from tasks registry."
+        }
+      },
+      "required": [
+        "contract_version",
+        "job_id",
+        "operation_id",
+        "trace_id",
+        "input_hash",
+        "policy_version",
+        "task_type",
+        "payload"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "task_type": {
+                "const": "apply-editorial-command"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/CoreApplyEditorialInput"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task_type": {
+                "const": "advance-workflow"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/CoreAdvanceWorkflowInput"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task_type": {
+                "const": "collect"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/PrepSourceProfile"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task_type": {
+                "const": "normalize"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "workflow_id"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/PrepNormalizeInput"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task_type": {
+                "const": "translate"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "workflow_id"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/PrepTranslateInput"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task_type": {
+                "const": "review"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/PrepReviewInput"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task_type": {
+                "const": "correct"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/PrepCorrectInput"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task_type": {
+                "const": "prepare-media"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/PrepMediaInput"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task_type": {
+                "const": "refill-reserve"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/PrepReserveInput"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task_type": {
+                "const": "plan"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/PrepPlanInput"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task_type": {
+                "const": "project-delivery"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/DeliveryProjectInput"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task_type": {
+                "const": "publish"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/DeliveryPublishInput"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task_type": {
+                "const": "reconcile-delivery"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/DeliveryReconcileInput"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task_type": {
+                "const": "process-feedback"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/DeliveryFeedbackWorkInput"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "task_type": {
+                "const": "evaluate-campaign"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "#/$defs/DeliveryCampaignWorkInput"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ErrorBody": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,95}$"
+        },
+        "category": {
+          "enum": [
+            "validation",
+            "auth",
+            "conflict",
+            "policy",
+            "dependency",
+            "timeout",
+            "internal"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "recovery": {
+          "enum": [
+            "fix_input",
+            "resolve_conflict",
+            "wait",
+            "inspect",
+            "reconcile",
+            "operator",
+            "none"
+          ]
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "code",
+        "category",
+        "message",
+        "recovery"
+      ],
+      "additionalProperties": false
+    },
+    "ServiceHealth": {
+      "type": "object",
+      "properties": {
+        "service": {
+          "type": "string",
+          "pattern": "^S(?:0[1-9]|[1-3][0-9]|4[0-2])$"
+        },
+        "state": {
+          "enum": [
+            "live",
+            "ready",
+            "not_ready"
+          ]
+        },
+        "contract_version": {
+          "const": "1"
+        },
+        "contract_sha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "service",
+        "state",
+        "contract_version",
+        "contract_sha256"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "operations": [],
+  "tasks": []
+}

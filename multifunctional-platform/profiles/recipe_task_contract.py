@@ -85,6 +85,8 @@ def validate_c07_active_claim(claim: Any) -> dict[str, Any]:
         "recipe_id": recipe_id,
         "workflow_id": envelope["workflow_id"],
     }
+    if "effect_plan" in envelope:
+        identity["effect_plan"] = envelope["effect_plan"]
     try:
         canonical = json.dumps(
             identity,

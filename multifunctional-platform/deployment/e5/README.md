@@ -197,13 +197,13 @@ check прошли. Это не PostgreSQL acceptance: Docker Desktop недос
 Синтетический `S03_PERMIT_KEY_SECRET_FILE` должен быть отдельным ignored-файлом,
 доступным UID 10001 с режимом 0400; production ключ не копируется в тестовый контур.
 
-Текущий контракт `recipes-v1` 1.2.0 строго запрещает `effect_plan` в
-`TaskEnvelope`; service поэтому не выдаёт permit штатному envelope без точного
-плана, включённого в parent hash. Test-only HTTP fixture строит такой snapshot
-непосредственно в disposable DB и ещё не запускался. Осталось выпустить
-совместимую аддитивную версию task contract и провести S02/S04 producer/relay
-acceptance. На VM113 остаётся ранее задеплоенный schema v3, 12/18 операций;
-рабочие службы и внешние адресаты не менялись.
+Активный контракт `recipes-v1` 1.3.0 допускает необязательный строгий `effect_plan`
+в `TaskEnvelope`; план включается в parent hash. Точная версия 1.2.0 сохранена
+неизменной в `contracts/recipes-v1.2.0/`. Service валидирует сохранённый envelope
+по активной схеме перед выдачей permit. Test-only HTTP fixture строит synthetic
+snapshot в disposable DB; PostgreSQL acceptance для v4 ещё не выполнена. Остаются
+S02/S04 producer/relay wiring и VM113 schema v4 rollout. Рабочие службы и
+внешние адресаты не менялись.
 
 ## Повторная read-only инвентаризация VM113
 
@@ -257,7 +257,7 @@ VM112 всё время оставалась `stopped`; внешних отпр�
 ```
 
 Это подтверждает реальную Docker HTTP границу S08→S06/C05 на VM113 для synthetic
-asset и контракт 1.2.0. Это не полный S08 job из C04 и не C03/S04/PostgreSQL
+asset, выполненную на контракте 1.2.0 до аддитивного выпуска 1.3.0. Это не полный S08 job из C04 и не C03/S04/PostgreSQL
 workflow. S06 test container остановлен после smoke; VM113 не имеет активных
 тестовых контейнеров. Все пять ранее работающих host-служб остаются active,
 VM112 — `stopped`; тестовые volumes и prior staging reconciliation сохранены.

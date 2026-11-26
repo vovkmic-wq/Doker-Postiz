@@ -33,6 +33,17 @@
       },
       "change": "Optional target_servings composes RecipePortionScale/v1 with C07 unit normalization under the existing exact normalize task; one next revision and an editor gate without partial results.",
       "status": "branch-only-not-deployed"
+    },
+    {
+      "openapi_version": "1.3.0",
+      "contract_sha256": "9f87e76b95577d402938e1b152065d4266a4dd3aa6a97a25fb1509d128db7657",
+      "artifacts": {
+        "ROLE_HANDOFFS.json": "a6dd9905d06e29a12a165405ca8058ca412fdd62bee81d1a02757e5b17e50833",
+        "openapi.json": "2deceab9dcc20d680932a86853123bd7f984927ba46823e16ea1dd89bf348d36",
+        "schemas.json": "616047ed9866cf73aa02f209147df331b6f14d29a01a45305a80c8c90122905c"
+      },
+      "change": "Optional strict TaskEnvelope.effect_plan pins each permitted effect identity and is included in input_hash; 1.2.0 is preserved unchanged under contracts/recipes-v1.2.0/.",
+      "status": "branch-only-not-deployed"
     }
   ]
 }

@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from jsonschema import Draft202012Validator, FormatChecker
 
 CONTRACT_VERSION = "1"
-CONTRACT_SHA256 = "3b875bf7becfc468df530ec55942b4d149e334460e24cf91761a3949800f5ed9"
+CONTRACT_SHA256 = "9f87e76b95577d402938e1b152065d4266a4dd3aa6a97a25fb1509d128db7657"
 MAX_BODY_BYTES = 16 * 1024 * 1024
 MAX_SAFE_INTEGER = 9007199254740991
 SERVICE_SUBJECT = re.compile(r"^[a-z][a-z0-9._:-]{0,127}$")
@@ -103,9 +103,9 @@ def _decode_cursor(value: str, *, kind: str) -> dict[str, Any]:
 def _load_contract(directory: Path) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     names = ("ROLE_HANDOFFS.json", "openapi.json", "schemas.json")
     expected = {
-        "ROLE_HANDOFFS.json": "8f8e651a0118cd3cd780606dfee94b078e45a235f6d291ee1cae50c48c5f612e",
-        "openapi.json": "df85859ca0bec293c78f273051a55ac7a97e1049de3ee5813aae0c22366d5492",
-        "schemas.json": "0b7f1a5cddc23d6c06417adebf991cbfc4115e537da2db33369215922bfbe30a",
+        "ROLE_HANDOFFS.json": "a6dd9905d06e29a12a165405ca8058ca412fdd62bee81d1a02757e5b17e50833",
+        "openapi.json": "2deceab9dcc20d680932a86853123bd7f984927ba46823e16ea1dd89bf348d36",
+        "schemas.json": "616047ed9866cf73aa02f209147df331b6f14d29a01a45305a80c8c90122905c",
     }
     try:
         data = {name: (directory / name).read_bytes() for name in names}
@@ -116,7 +116,7 @@ def _load_contract(directory: Path) -> tuple[dict[str, Any], dict[str, Any], dic
         raise RuntimeError("S03_CONTRACT_HASH_MISMATCH") from None
     if (handoffs.get("contract_sha256") != CONTRACT_SHA256
             or openapi.get("x-contract-sha256") != CONTRACT_SHA256
-            or openapi.get("info", {}).get("version") != "1.2.0"):
+            or openapi.get("info", {}).get("version") != "1.3.0"):
         raise RuntimeError("S03_CONTRACT_DIGEST_MISMATCH")
     return handoffs, openapi, schemas
 
@@ -435,6 +435,10 @@ class PostgresStateStore:
                 raise StateStoreError("TASK_SNAPSHOT_UNAVAILABLE", 409)
             task_row = task_rows[0]
             task = task_row["envelope"]
+            try:
+                _validate_schema(task, "TaskEnvelope")
+            except Exception as exc:
+                raise StateStoreError("TASK_SNAPSHOT_INVALID", 409) from exc
             if (not task_row["acked_at"] or task_row["ack_job_id"] != proof["job_id"]
                     or task_row["ack_input_hash"].strip() != proof["input_hash"]
                     or task.get("operation_id") != proof["operation_id"]

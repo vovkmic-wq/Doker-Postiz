@@ -1,0 +1,766 @@
+{
+  "document_version": "1.2",
+  "date_moscow": "2026-11-06",
+  "status": "specification_only",
+  "note": "Это реестр целевых ролей и ТЗ, не Compose-конфигурация. dependencies обозначают штатные логические зависимости; готовность для операции и сетевые права уточняются в ТЗ. Профили являются архитектурными группами и ещё не объявлены Docker Compose profiles.",
+  "development_environment": {
+    "requirement_id": "DEV-VM-01",
+    "spec": "../GENERAL_TECHNICAL_SPEC.md#dev-vm-01",
+    "applies_to": "all_services",
+    "execution_scope": "guest_vm",
+    "allowed_physical_hosts": [
+      "10.20.30.142",
+      "10.20.30.143"
+    ],
+    "placement_modes": [
+      "single_host",
+      "both_hosts"
+    ],
+    "dual_host_topologies": [
+      "isolated_stands",
+      "distributed_stand"
+    ],
+    "selection_stage": 0
+  },
+  "services": [
+    {
+      "id": "S01",
+      "service": "editorial-api",
+      "title": "Редакционное API",
+      "profile": "core",
+      "first_stage": 3,
+      "contracts": [
+        "C01",
+        "C14"
+      ],
+      "dependencies": [
+        "state-store",
+        "job-api",
+        "artifact-store"
+      ],
+      "spec": "containers/S01-editorial-api.md",
+      "kind": "service"
+    },
+    {
+      "id": "S02",
+      "service": "orchestrator",
+      "title": "Оркестратор редакционного цикла",
+      "profile": "core",
+      "first_stage": 3,
+      "contracts": [
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C14"
+      ],
+      "dependencies": [
+        "state-store",
+        "job-api"
+      ],
+      "spec": "containers/S02-orchestrator.md",
+      "kind": "service"
+    },
+    {
+      "id": "S03",
+      "service": "state-store",
+      "title": "Сервис предметного состояния",
+      "profile": "core",
+      "first_stage": 2,
+      "contracts": [
+        "C01",
+        "C02",
+        "C03"
+      ],
+      "dependencies": [
+        "editorial-postgres"
+      ],
+      "spec": "containers/S03-state-store.md",
+      "kind": "service"
+    },
+    {
+      "id": "S04",
+      "service": "job-api",
+      "title": "Сохраняемая очередь заданий",
+      "profile": "core",
+      "first_stage": 2,
+      "contracts": [
+        "C01",
+        "C03",
+        "C04"
+      ],
+      "dependencies": [
+        "editorial-postgres",
+        "state-store"
+      ],
+      "spec": "containers/S04-job-api.md",
+      "kind": "service"
+    },
+    {
+      "id": "S05",
+      "service": "editorial-postgres",
+      "title": "База данных кулинарной редакции",
+      "profile": "core",
+      "first_stage": 2,
+      "contracts": [
+        "C03",
+        "C04",
+        "I01"
+      ],
+      "dependencies": [],
+      "spec": "containers/S05-editorial-postgres.md",
+      "kind": "service"
+    },
+    {
+      "id": "S06",
+      "service": "artifact-store",
+      "title": "Сервис артефактов",
+      "profile": "core",
+      "first_stage": 2,
+      "contracts": [
+        "C01",
+        "C05"
+      ],
+      "dependencies": [],
+      "spec": "containers/S06-artifact-store.md",
+      "kind": "service"
+    },
+    {
+      "id": "S07",
+      "service": "collector",
+      "title": "Сборщик готовых рецептов",
+      "profile": "preparation",
+      "first_stage": 4,
+      "contracts": [
+        "C01",
+        "C02",
+        "C05",
+        "C06"
+      ],
+      "dependencies": [
+        "state-store",
+        "job-api",
+        "artifact-store"
+      ],
+      "spec": "containers/S07-collector.md",
+      "kind": "service"
+    },
+    {
+      "id": "S08",
+      "service": "normalizer",
+      "title": "Нормализатор рецептов и единиц",
+      "profile": "preparation",
+      "first_stage": 4,
+      "contracts": [
+        "C01",
+        "C02",
+        "C07"
+      ],
+      "dependencies": [
+        "state-store",
+        "job-api"
+      ],
+      "spec": "containers/S08-normalizer.md",
+      "kind": "service"
+    },
+    {
+      "id": "S09",
+      "service": "translator",
+      "title": "Сервис перевода",
+      "profile": "preparation",
+      "first_stage": 5,
+      "contracts": [
+        "C01",
+        "C02",
+        "C08",
+        "C05"
+      ],
+      "dependencies": [
+        "state-store",
+        "job-api",
+        "translation-runtime",
+        "artifact-store"
+      ],
+      "spec": "containers/S09-translator.md",
+      "kind": "service"
+    },
+    {
+      "id": "S10",
+      "service": "reviewer",
+      "title": "Независимая проверка перевода",
+      "profile": "preparation",
+      "first_stage": 5,
+      "contracts": [
+        "C01",
+        "C02",
+        "C09",
+        "C05"
+      ],
+      "dependencies": [
+        "state-store",
+        "job-api",
+        "model-gateway",
+        "language-tool",
+        "artifact-store"
+      ],
+      "spec": "containers/S10-reviewer.md",
+      "kind": "service"
+    },
+    {
+      "id": "S11",
+      "service": "correction-editor",
+      "title": "Адресная коррекция перевода",
+      "profile": "preparation",
+      "first_stage": 5,
+      "contracts": [
+        "C01",
+        "C02",
+        "C09",
+        "C05"
+      ],
+      "dependencies": [
+        "state-store",
+        "job-api",
+        "model-gateway",
+        "artifact-store"
+      ],
+      "spec": "containers/S11-correction-editor.md",
+      "kind": "service"
+    },
+    {
+      "id": "S12",
+      "service": "model-gateway",
+      "title": "Шлюз моделей",
+      "profile": "ai",
+      "first_stage": 5,
+      "contracts": [
+        "C01",
+        "C08",
+        "C09",
+        "I02",
+        "C05"
+      ],
+      "dependencies": [
+        "state-store",
+        "opencode",
+        "artifact-store"
+      ],
+      "spec": "containers/S12-model-gateway.md",
+      "kind": "service"
+    },
+    {
+      "id": "S13",
+      "service": "opencode",
+      "title": "Адаптируемый runtime OpenCode",
+      "profile": "ai",
+      "first_stage": 5,
+      "contracts": [
+        "I02"
+      ],
+      "dependencies": [
+        "review-runtime",
+        "correction-runtime",
+        "state-store",
+        "artifact-store"
+      ],
+      "spec": "containers/S13-opencode.md",
+      "kind": "service"
+    },
+    {
+      "id": "S14",
+      "service": "translation-runtime",
+      "title": "Runtime модели перевода",
+      "profile": "ai",
+      "first_stage": 5,
+      "contracts": [
+        "C08",
+        "I02"
+      ],
+      "dependencies": [
+        "state-store",
+        "artifact-store"
+      ],
+      "spec": "containers/S14-translation-runtime.md",
+      "kind": "service"
+    },
+    {
+      "id": "S15",
+      "service": "review-runtime",
+      "title": "Runtime независимой модели проверки",
+      "profile": "ai",
+      "first_stage": 5,
+      "contracts": [
+        "C09",
+        "I02"
+      ],
+      "dependencies": [
+        "state-store",
+        "artifact-store"
+      ],
+      "spec": "containers/S15-review-runtime.md",
+      "kind": "service"
+    },
+    {
+      "id": "S16",
+      "service": "correction-runtime",
+      "title": "Runtime модели коррекции",
+      "profile": "ai",
+      "first_stage": 5,
+      "contracts": [
+        "C09",
+        "I02"
+      ],
+      "dependencies": [
+        "state-store",
+        "artifact-store"
+      ],
+      "spec": "containers/S16-correction-runtime.md",
+      "kind": "service"
+    },
+    {
+      "id": "S17",
+      "service": "language-tool",
+      "title": "Проверка русского языка",
+      "profile": "ai",
+      "first_stage": 5,
+      "contracts": [
+        "C09",
+        "I03"
+      ],
+      "dependencies": [],
+      "spec": "containers/S17-language-tool.md",
+      "kind": "service"
+    },
+    {
+      "id": "S18",
+      "service": "media-worker",
+      "title": "Подготовка фото и оригинального видео",
+      "profile": "preparation",
+      "first_stage": 6,
+      "contracts": [
+        "C01",
+        "C02",
+        "C05"
+      ],
+      "dependencies": [
+        "state-store",
+        "job-api",
+        "artifact-store"
+      ],
+      "spec": "containers/S18-media-worker.md",
+      "kind": "service"
+    },
+    {
+      "id": "S19",
+      "service": "reserve-worker",
+      "title": "Управление готовым резервом",
+      "profile": "core",
+      "first_stage": 7,
+      "contracts": [
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C10"
+      ],
+      "dependencies": [
+        "state-store",
+        "job-api"
+      ],
+      "spec": "containers/S19-reserve-worker.md",
+      "kind": "service"
+    },
+    {
+      "id": "S20",
+      "service": "planner",
+      "title": "Календарь и распределение слотов",
+      "profile": "core",
+      "first_stage": 7,
+      "contracts": [
+        "C01",
+        "C02",
+        "C03",
+        "C10"
+      ],
+      "dependencies": [
+        "state-store",
+        "job-api"
+      ],
+      "spec": "containers/S20-planner.md",
+      "kind": "service"
+    },
+    {
+      "id": "S21",
+      "service": "publisher",
+      "title": "Владелец доставки публикаций",
+      "profile": "publishing",
+      "first_stage": 8,
+      "contracts": [
+        "C01",
+        "C03",
+        "C04",
+        "C11"
+      ],
+      "dependencies": [
+        "state-store",
+        "job-api",
+        "postiz"
+      ],
+      "spec": "containers/S21-publisher.md",
+      "kind": "service"
+    },
+    {
+      "id": "S22",
+      "service": "max-bridge",
+      "title": "Мост Postiz к MAX",
+      "profile": "publishing",
+      "first_stage": 8,
+      "contracts": [
+        "C01",
+        "C11"
+      ],
+      "dependencies": [
+        "state-store",
+        "max-browser"
+      ],
+      "spec": "containers/S22-max-bridge.md",
+      "kind": "service"
+    },
+    {
+      "id": "S23",
+      "service": "max-browser",
+      "title": "Браузерный транспорт MAX",
+      "profile": "publishing",
+      "first_stage": 8,
+      "contracts": [
+        "C01",
+        "C11",
+        "I04"
+      ],
+      "dependencies": [
+        "state-store",
+        "artifact-store"
+      ],
+      "spec": "containers/S23-max-browser.md",
+      "kind": "service"
+    },
+    {
+      "id": "S24",
+      "service": "telegram-adapter",
+      "title": "Адаптер доставки Telegram",
+      "profile": "publishing",
+      "first_stage": 8,
+      "contracts": [
+        "C01",
+        "C11"
+      ],
+      "dependencies": [
+        "state-store",
+        "artifact-store"
+      ],
+      "spec": "containers/S24-telegram-adapter.md",
+      "kind": "service"
+    },
+    {
+      "id": "S25",
+      "service": "max-verifier",
+      "title": "Независимая сверка доставки MAX",
+      "profile": "publishing",
+      "first_stage": 8,
+      "contracts": [
+        "C01",
+        "C11"
+      ],
+      "dependencies": [
+        "state-store",
+        "artifact-store"
+      ],
+      "spec": "containers/S25-max-verifier.md",
+      "kind": "service"
+    },
+    {
+      "id": "S26",
+      "service": "telegram-verifier",
+      "title": "Независимая сверка доставки Telegram",
+      "profile": "publishing",
+      "first_stage": 8,
+      "contracts": [
+        "C01",
+        "C11"
+      ],
+      "dependencies": [
+        "state-store",
+        "artifact-store"
+      ],
+      "spec": "containers/S26-telegram-verifier.md",
+      "kind": "service"
+    },
+    {
+      "id": "S27",
+      "service": "feedback",
+      "title": "Обращения и ответы читателям",
+      "profile": "feedback",
+      "first_stage": 9,
+      "contracts": [
+        "C01",
+        "C03",
+        "C04",
+        "C12"
+      ],
+      "dependencies": [
+        "state-store",
+        "job-api"
+      ],
+      "spec": "containers/S27-feedback.md",
+      "kind": "service"
+    },
+    {
+      "id": "S28",
+      "service": "campaigns",
+      "title": "Рекламные кампании",
+      "profile": "advertising",
+      "first_stage": 10,
+      "contracts": [
+        "C01",
+        "C03",
+        "C04",
+        "C10",
+        "C13"
+      ],
+      "dependencies": [
+        "state-store",
+        "job-api"
+      ],
+      "spec": "containers/S28-campaigns.md",
+      "kind": "service"
+    },
+    {
+      "id": "S29",
+      "service": "postiz",
+      "title": "Панель и адаптированная платформа Postiz",
+      "profile": "panel",
+      "first_stage": 3,
+      "contracts": [
+        "C11",
+        "C14",
+        "I05"
+      ],
+      "dependencies": [
+        "postiz-postgres",
+        "postiz-redis",
+        "temporal",
+        "editorial-api"
+      ],
+      "spec": "containers/S29-postiz.md",
+      "kind": "service"
+    },
+    {
+      "id": "S30",
+      "service": "postiz-postgres",
+      "title": "Собственная база данных Postiz",
+      "profile": "panel",
+      "first_stage": 3,
+      "contracts": [
+        "I01"
+      ],
+      "dependencies": [],
+      "spec": "containers/S30-postiz-postgres.md",
+      "kind": "service"
+    },
+    {
+      "id": "S31",
+      "service": "postiz-redis",
+      "title": "Зависимость Redis для Postiz",
+      "profile": "panel",
+      "first_stage": 3,
+      "contracts": [
+        "I06"
+      ],
+      "dependencies": [],
+      "spec": "containers/S31-postiz-redis.md",
+      "kind": "service"
+    },
+    {
+      "id": "S32",
+      "service": "temporal",
+      "title": "Движок workflow Postiz",
+      "profile": "panel",
+      "first_stage": 3,
+      "contracts": [
+        "I07"
+      ],
+      "dependencies": [
+        "temporal-postgresql",
+        "temporal-elasticsearch"
+      ],
+      "spec": "containers/S32-temporal.md",
+      "kind": "service"
+    },
+    {
+      "id": "S33",
+      "service": "temporal-postgresql",
+      "title": "База истории Temporal",
+      "profile": "panel",
+      "first_stage": 3,
+      "contracts": [
+        "I01",
+        "I07"
+      ],
+      "dependencies": [],
+      "spec": "containers/S33-temporal-postgresql.md",
+      "kind": "service"
+    },
+    {
+      "id": "S34",
+      "service": "temporal-elasticsearch",
+      "title": "Индекс видимости Temporal",
+      "profile": "panel",
+      "first_stage": 3,
+      "contracts": [
+        "I08"
+      ],
+      "dependencies": [],
+      "spec": "containers/S34-temporal-elasticsearch.md",
+      "kind": "service"
+    },
+    {
+      "id": "S35",
+      "service": "temporal-ui",
+      "title": "Диагностический интерфейс Temporal",
+      "profile": "tools",
+      "first_stage": 3,
+      "contracts": [
+        "I07"
+      ],
+      "dependencies": [
+        "temporal"
+      ],
+      "spec": "containers/S35-temporal-ui.md",
+      "kind": "service"
+    },
+    {
+      "id": "S36",
+      "service": "temporal-admin-tools",
+      "title": "Административные инструменты Temporal",
+      "profile": "tools",
+      "first_stage": 3,
+      "contracts": [
+        "I07"
+      ],
+      "dependencies": [
+        "temporal"
+      ],
+      "spec": "containers/S36-temporal-admin-tools.md",
+      "kind": "tools-only"
+    },
+    {
+      "id": "S37",
+      "service": "reverse-proxy",
+      "title": "Единая точка HTTP-доступа",
+      "profile": "edge",
+      "first_stage": 3,
+      "contracts": [
+        "C14",
+        "I09"
+      ],
+      "dependencies": [
+        "editorial-api",
+        "postiz"
+      ],
+      "spec": "containers/S37-reverse-proxy.md",
+      "kind": "service"
+    },
+    {
+      "id": "S38",
+      "service": "monitoring",
+      "title": "Контроль состояния редакции",
+      "profile": "operations",
+      "first_stage": 3,
+      "contracts": [
+        "C01",
+        "C14",
+        "I10"
+      ],
+      "dependencies": [
+        "editorial-api",
+        "state-store"
+      ],
+      "spec": "containers/S38-monitoring.md",
+      "kind": "service"
+    },
+    {
+      "id": "S39",
+      "service": "backup",
+      "title": "Резервирование и проверка восстановления",
+      "profile": "maintenance",
+      "first_stage": 2,
+      "contracts": [
+        "C03",
+        "C04",
+        "C05",
+        "I01",
+        "I11"
+      ],
+      "dependencies": [
+        "state-store",
+        "job-api",
+        "artifact-store"
+      ],
+      "spec": "containers/S39-backup.md",
+      "kind": "scheduled-or-oneshot"
+    },
+    {
+      "id": "S40",
+      "service": "migrator",
+      "title": "Одноразовые миграции",
+      "profile": "maintenance",
+      "first_stage": 2,
+      "contracts": [
+        "C03",
+        "C04",
+        "I01",
+        "I11"
+      ],
+      "dependencies": [
+        "editorial-postgres"
+      ],
+      "spec": "containers/S40-migrator.md",
+      "kind": "scheduled-or-oneshot"
+    },
+    {
+      "id": "S41",
+      "service": "test-runner",
+      "title": "Контрактная и интеграционная приёмка",
+      "profile": "test",
+      "first_stage": 1,
+      "contracts": [
+        "C01",
+        "C14",
+        "I11"
+      ],
+      "dependencies": [],
+      "spec": "containers/S41-test-runner.md",
+      "kind": "test-only"
+    },
+    {
+      "id": "S42",
+      "service": "object-store",
+      "title": "Подключаемое объектное хранилище",
+      "profile": "storage-optional",
+      "first_stage": 6,
+      "contracts": [
+        "C05",
+        "I12"
+      ],
+      "dependencies": [],
+      "spec": "containers/S42-object-store.md",
+      "kind": "service"
+    }
+  ],
+  "integration": {
+    "wire_version": "1",
+    "handoff": "integration/ROLE_HANDOFFS.json",
+    "authority": "integration/README.md",
+    "dependencies_are": "baseline logical prerequisites; operation ACL and full call graph are in ROLE_HANDOFFS.json"
+  }
+}

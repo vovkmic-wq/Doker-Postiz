@@ -1,5 +1,15 @@
 # История версий
 
+## Многофункциональная платформа 1.3.39 — 2026-11-26, Europe/Moscow
+
+- E5/S03: контракт `recipes-v1` 1.3.0 добавляет строгий необязательный
+  `TaskEnvelope.effect_plan`, включаемый в parent input hash; точный пакет 1.2.0
+  сохранён в `multifunctional-platform/contracts/recipes-v1.2.0/`. Сервисы
+  закреплены на новом digest и валидируют сохранённый envelope до выдачи permit.
+- Проверки: активный package checker (39 примеров, 4 hash vectors, 282 schemas), архивный 1.2.0 checker (39 примеров, 3 vectors, 281 schema), 26 профильных тестов, Ruff, py_compile и `git diff --check` прошли. Docker daemon недоступен, VM113 SSH probe не прошёл; runtime не обновлялась, внешних эффектов нет.
+- Ограничения: producer/relay/job-api wiring, PostgreSQL acceptance и VM113 schema
+  v4 rollout не завершены. Только исходный контракт; live flow не подтверждён.
+
 ## Многофункциональная платформа 1.3.38 — 2026-11-26, Europe/Moscow
 
 - E5/S03: source-side C03 effect ledger v4, `begin/use/inspect_effect`, HMAC

@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.140 — 2026-11-26, Europe/Moscow
+
+- Добавлен аддитивный strict contract `recipes-v1` 1.3.0 с `effect_plan` в
+  `TaskEnvelope` и parent hash; неизменённый пакет 1.2.0 архивирован. Обновлены
+  проверки digest/schema, manifest и реестр contract revisions.
+- Проверки: оба package checker прошли; 26 профильных тестов, Ruff, py_compile и `git diff --check` прошли. Docker daemon и VM113 в этой сессии недоступны.
+- Ограничения: PostgreSQL/VM113 acceptance, producer/relay/job-api wiring и
+  deployment schema v4 не завершены; реальных отправок не было.
+
 ## 1.0.139 — 2026-11-26, Europe/Moscow
 
 - E5/S03 source implementation: schema v4 durable effect allowance/events and

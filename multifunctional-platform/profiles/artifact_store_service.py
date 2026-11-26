@@ -19,7 +19,7 @@ from artifact_store_api import attach_artifact_store_api
 
 
 CONTRACT_VERSION = "1"
-CONTRACT_SHA256 = "3b875bf7becfc468df530ec55942b4d149e334460e24cf91761a3949800f5ed9"
+CONTRACT_SHA256 = "9f87e76b95577d402938e1b152065d4266a4dd3aa6a97a25fb1509d128db7657"
 _PACKAGED_CONTRACT_DIR = Path(__file__).parent / "contracts/recipes-v1/specs/integration"
 CONTRACT_DIR = (_PACKAGED_CONTRACT_DIR if _PACKAGED_CONTRACT_DIR.is_dir()
                 else Path(__file__).parents[1] / "contracts/recipes-v1/specs/integration")
@@ -39,9 +39,9 @@ def _contract_operations() -> dict[tuple[str, str], dict[str, Any]]:
     except (OSError, json.JSONDecodeError):
         raise RuntimeError("S06_CONTRACT_UNAVAILABLE") from None
     expected_hashes = {
-        "ROLE_HANDOFFS.json": "8f8e651a0118cd3cd780606dfee94b078e45a235f6d291ee1cae50c48c5f612e",
-        "openapi.json": "df85859ca0bec293c78f273051a55ac7a97e1049de3ee5813aae0c22366d5492",
-        "schemas.json": "0b7f1a5cddc23d6c06417adebf991cbfc4115e537da2db33369215922bfbe30a",
+        "ROLE_HANDOFFS.json": "a6dd9905d06e29a12a165405ca8058ca412fdd62bee81d1a02757e5b17e50833",
+        "openapi.json": "2deceab9dcc20d680932a86853123bd7f984927ba46823e16ea1dd89bf348d36",
+        "schemas.json": "616047ed9866cf73aa02f209147df331b6f14d29a01a45305a80c8c90122905c",
     }
     if (any(hashlib.sha256(artifacts[name]).hexdigest() != digest
             for name, digest in expected_hashes.items())

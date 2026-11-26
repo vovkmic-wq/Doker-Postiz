@@ -466,10 +466,9 @@ consume под resource lock, HMAC permit из secret-file, stable replay и у�
 bearer token из persisted audit. Это увеличивает source-side operation inventory
 до 15/18. VM113 image/DB ещё не обновлялись; runtime остаётся 12/18.
 
-Принципиальный contract gap: закреплённый `recipes-v1` 1.2.0 не содержит
-`effect_plan` в `TaskEnvelope`, а его strict schema запрещает добавление поля.
-Поэтому штатно созданный task не проходит effect-plan gate и не получает permit.
-Тестовый HTTP сценарий готовит synthetic snapshot прямой записью в disposable
-DB; он не является контрактной acceptance. Следующий шаг — аддитивная версия
-task contract, которая закрепит план шагов в parent input hash и обновит producer/
-relay/job-api handoff. Пока этого нет, effect permit для рабочих задач не выдаётся.
+Contract gap закрыт на уровне исходного интерфейса аддитивной версией `recipes-v1`
+1.3.0: строгий `TaskEnvelope.effect_plan` закрепляет точный план и входит в parent
+input hash. Исходный 1.2.0 пакет сохранён неизменным в `contracts/recipes-v1.2.0/`.
+Сервисы сверяют новый digest и schema. Synthetic fixture пока не прошёл PostgreSQL
+acceptance; producer/relay/job-api wiring и VM113 schema v4 rollout остаются открыты,
+поэтому live workflow не подтверждён и внешние эффекты не разрешены.

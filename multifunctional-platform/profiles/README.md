@@ -282,7 +282,7 @@ envelope, grant, proof and task. Contract errors use stable codes and omit
 instance values. S08 orchestration now has a synthetic C03/C04 acceptance path;
 live service, container and VM acceptance remain open.
 
-The pinned recipes contract is now 1.2.0 (major HTTP contract header remains
+The pinned recipes contract is now 1.3.0; the exact 1.2.0 package is archived at `contracts/recipes-v1.2.0/` (major HTTP contract header remains
 `1`). `TaskEnvelope.workflow_id` is mandatory for `normalize` and `translate`,
 participates in the task input hash, and is retained by S02 continuation. This
 supplies S08 the exact identity needed by `advance-workflow`; clients pinned to

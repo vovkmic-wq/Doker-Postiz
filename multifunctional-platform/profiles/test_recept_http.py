@@ -51,7 +51,7 @@ def test_role_operation_routes_to_provider_with_pinned_contract_headers():
     assert request.headers["X-Recept-Contract"] == "1"
     assert (
         request.headers["X-Recept-Contract-SHA256"]
-        == "3b875bf7becfc468df530ec55942b4d149e334460e24cf91761a3949800f5ed9"
+        == "9f87e76b95577d402938e1b152065d4266a4dd3aa6a97a25fb1509d128db7657"
     )
     assert request.content == json.dumps(
         VALID_WRITE,
