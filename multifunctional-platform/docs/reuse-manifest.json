@@ -1103,7 +1103,7 @@
         "multifunctional-platform/deployment/e8/README.md": "3822d0ee1737014ad19d08652976387fcb1bedcc7077e46d804f476c715866f2",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "6e979bf49c82664c039e53e88df714cb51ad3fd532c1852af18f4700707e4066",
         "multifunctional-platform/TECHNICAL_SPEC.md": "b543a8a1171e9da8e8c306698355ee81debe5ce1a6e10f09db16c1b32dac9a51",
-        "multifunctional-platform/CHANGELOG.md": "07cf10259986e369fd05426ae1a97e1f3377c13e3c73a6d8812ad5fd26a6308a"
+        "multifunctional-platform/CHANGELOG.md": "51ee3fd80e8d97a2e5a87d5adc1c7346cd545dc3df6a44749152ede319a988fa"
       },
       "tests": [
         "multifunctional-platform/deployment/e8/test_source_bundle.py"

@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.220 — 2026-11-27, Europe/Moscow
+
+- Локально собран bundle commit `a0cc0071f8df2f8956b11726b71572c372f5b450`:
+  4 485 656 байт, 2 120 файлов / 28 544 251 исходный байт. Независимый
+  повторный SHA совпал: `c2fbdff512d933557715e6c4ba159114924042a1c46d701e996a2e4dd5e31e7b`;
+  verifier сообщил `verified`, после извлечения из bundle общий `profiles` + E8
+  offline suite: 489 passed, 14 PostgreSQL tests skipped, 1 existing warning.
+- Ограничения: это локальная transfer rehearsal; VM113 не получила этот bundle,
+  на VM не выполнялись hash read-back, source tests или runtime tests.
+
 ## 1.0.219 — 2026-11-27, Europe/Moscow
 
 - E8 source bundle smoke выявил, что синтетический unit-test private-key маркера
