@@ -10,6 +10,7 @@
       "target": "profile-registry",
       "reason": "Wrap the strict 0.15.28 revision CAS and audit primitives without widening the scientific settings schema",
       "source": {
+        "multifunctional-platform/profiles/Dockerfile": "84b514b9252bcbe38fa82c93ad0970250ff108d088cab9063f24aa850a3fd097",
         "src/max_postiz_agent/server_state.py": "3ca2b2b94fd94f1debdc496b804457a963ad62339c9078a8d8a88e493320c364",
         "src/max_postiz_agent/server_api.py": "a180102dd95595c1257054b0aca8291e7ae22565d070dc104de195bb54ea49ed",
         "src/max_postiz_agent/db.py": "aa8eca30ba9cf7e32f695a311831157c50402edb56974ff025698afecb9266f8"
@@ -18,7 +19,7 @@
         "tests/test_server_state.py"
       ],
       "license": "project license not verified",
-      "result": "exact 0.15.28 source hashes verified; profile registry adapter and integration tests pending"
+      "result": "exact 0.15.28 source hashes verified; profile API image now fails the build unless both imported package and wheel metadata are 0.15.28; profile registry activation and integration tests pending"
     },
     {
       "role": "state",
@@ -462,17 +463,17 @@
       "target": "S08-container-runtime",
       "reason": "Reuse the exact 0.15.28 editorial image as base and add only the worker entrypoint, contract assets, secrets and claim journal volume; the built image digest is pending Docker daemon access",
       "source": {
-        "multifunctional-platform/profiles/Dockerfile.normalizer": "9d23ae1d0569b19214965103c4f94c1299559f381ce74a685bf24b760590c3de",
+        "multifunctional-platform/profiles/Dockerfile.normalizer": "5dd1fd66b71e2e9587c40675a69e8e8b0a858e29e3beed315a10635c1d3017dc",
         "multifunctional-platform/profiles/compose.normalizer.yaml": "baba5568a7e877cb632200aa7d60b0de633fae3fea2987926d8685596cdb79d8",
         "multifunctional-platform/profiles/recipe_normalizer_runner.py": "ff2554922798887d82caf75bc511854b29d998719d96b27e9ae9a9f0ea692f55",
-        "multifunctional-platform/profiles/test_recipe_normalizer_container.py": "314b0f1a5ff3879f2f14fc4199c0a8185d255d21f5bc31810c4ccdd314e89a27"
+        "multifunctional-platform/profiles/test_recipe_normalizer_container.py": "b70e69e4333fcdd0629ea77dfa76b63d95bc72f7f5b60e840245d16d50fac264"
       },
       "tests": [
         "multifunctional-platform/profiles/test_recipe_normalizer_runner.py",
         "multifunctional-platform/profiles/test_recipe_normalizer_container.py"
       ],
       "license": "project license not verified",
-      "result": "Compose config and YAML parse validate; static packaging tests check required modules, contract assets, 0.15.28 base, non-root/read-only/secrets/claim volume; Docker build/start, image digest, internal network isolation, health/readiness and VM113 remain unverified"
+      "result": "Compose config and YAML parse validate; static packaging tests check required modules, contract assets, import and wheel metadata both equal 0.15.28, non-root/read-only/secrets/claim volume; Docker build/start, image digest, internal network isolation, health/readiness and VM113 remain unverified"
     },
     {
       "role": "finance-facts-core",

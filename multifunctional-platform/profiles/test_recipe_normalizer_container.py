@@ -32,11 +32,21 @@ def test_normalizer_image_is_pinned_nonroot_and_contract_complete():
     dockerfile = (ROOT / "Dockerfile.normalizer").read_text(encoding="utf-8")
 
     assert "ARG EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28" in dockerfile
+    assert "p.__version__ == '0.15.28'" in dockerfile
+    assert "m.version('max-postiz-agent') == '0.15.28'" in dockerfile
     assert "USER 10001:10001" in dockerfile
     assert 'ENTRYPOINT ["/opt/venv/bin/python", "-m", "recipe_normalizer_runner"]' in dockerfile
     assert "contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json" in dockerfile
     assert "contracts/recipes-v1/specs/integration/openapi.json" in dockerfile
     assert "contracts/recipes-v1/specs/integration/schemas.json" in dockerfile
+
+
+def test_shared_profile_api_image_rejects_a_non_01528_base():
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+
+    assert "ARG EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28" in dockerfile
+    assert "p.__version__ == '0.15.28'" in dockerfile
+    assert "m.version('max-postiz-agent') == '0.15.28'" in dockerfile
 
 
 def test_normalizer_compose_keeps_claim_state_and_secrets_out_of_image():

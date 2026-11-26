@@ -1,5 +1,12 @@
 # История версий
 
+## Многофункциональная платформа 1.3.9 — 2026-11-26, Europe/Moscow
+
+- В profile API и recipe worker Dockerfiles добавлен build-time guard: активный
+  пакет и wheel metadata должны совпадать с единственной разрешённой версией 0.15.28.
+- Checks: `test_recipe_normalizer_container.py` — 4 passed; Ruff и `git diff --check` прошли; JSON reuse manifest валиден, новые SHA записаны.
+- Limits: Docker build/runtime на изолированной VM113 не запускались.
+
 ## Многофункциональная платформа 1.3.8 — 2026-11-26, Europe/Moscow
 
 - E4: RSS/Atom update dates now come from the same C05-receipted response bytes;

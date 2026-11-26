@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.110 — 2026-11-26, Europe/Moscow
+
+- E1/E3/E5: profile API и recipe worker образы теперь завершают сборку с ошибкой,
+  если импортируемый пакет или wheel metadata не равны строго 0.15.28.
+- Checks: `test_recipe_normalizer_container.py` — 4 passed; Ruff и `git diff --check` прошли; reuse manifest JSON разобран, новые SHA записаны.
+- Limits: Docker build/runtime на VM113 в этом наборе изменений не запускались.
+
 ## 1.0.109 — 2026-11-26, Europe/Moscow
 
 - E4: C05-verified RSS/Atom metadata adapter recovers `updated_at` omitted by
