@@ -579,15 +579,15 @@
       "target": "E7-media-metadata-evidence-gate",
       "reason": "Pinned 0.15.28 provides reusable artifact storage but no profile policy gate that binds trend, rights, media metadata and QA evidence before editorial review",
       "source": {
-        "multifunctional-platform/profiles/media_candidate_gate.py": "1cc4d268caa257fff652254902b64d669854899107e9fcacbaa83014a4bc51fd",
-        "multifunctional-platform/profiles/test_media_candidate_gate.py": "ddd83e409c3bdbb093db0463e708bcb80b3f598474361dbb556ad4c96de20bfa",
-        "multifunctional-platform/profiles/TREND_MEDIA.md": "b277c95214248ae10d8e492cf28c1084f570cf6a9d09970b8f7160ffa4be39be"
+        "multifunctional-platform/profiles/media_candidate_gate.py": "7955e6064f2e4c1432ca36586beb2fea958b44153063a0097a9a574baa7a3104",
+        "multifunctional-platform/profiles/test_media_candidate_gate.py": "00626c7918a61b0e6e68f840104cc5a58379425666c6b7e399b060e9af4a2ffa",
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "2508ffd91f46652a7d8e5766d5cdbf11aff6ee8ec218e52ca43914cffa1c1b93"
       },
       "tests": [
         "multifunctional-platform/profiles/test_media_candidate_gate.py"
       ],
       "license": "project license not verified",
-      "result": "9 synthetic tests pass; validates declared media type/size/dimensions/duration, hashes, source/credit, rights and required QA assertions; returns review-only/non-publishable receipt; does not inspect bytes, verify rights, confirm trend receipt, run QA or publish"
+      "result": "11 synthetic tests pass; metadata gate returns review-only/non-publishable receipt; Pillow decodes and verifies image bytes and binds actual SHA-256/MIME/dimensions; does not prove rights, trend popularity, visual relevance, run video QA or publish"
     }
   ],
   "contract_files": {

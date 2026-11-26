@@ -1,10 +1,16 @@
 """Synthetic E7 media candidate evidence gate tests."""
 
 import copy
+import hashlib
+import io
 
 import pytest
 
-from media_candidate_gate import MediaCandidateError, evaluate_media_candidate
+from media_candidate_gate import (
+    MediaCandidateError,
+    evaluate_media_candidate,
+    verify_image_bytes,
+)
 
 
 def policy(**changes):
@@ -93,3 +99,33 @@ def test_metadata_is_not_claimed_as_file_or_rights_verification():
     assert result["state"] == "ready_for_editorial_review_only"
     assert result["publishable"] is False
     assert "ready_for_editorial_review_only" in result["evidence"]["disposition"]
+
+
+def test_actual_image_bytes_are_decoded_and_bound_to_digest_and_dimensions():
+    from PIL import Image
+
+    output = io.BytesIO()
+    Image.new("RGB", (1200, 800), color="navy").save(output, format="PNG")
+    content = output.getvalue()
+    item = candidate(sha256=hashlib.sha256(content).hexdigest(), byte_length=len(content))
+
+    receipt = verify_image_bytes(item, content)
+
+    assert receipt["state"] == "image_bytes_verified"
+    assert receipt["receipt"]["width"] == 1200
+    assert receipt["receipt"]["height"] == 800
+
+
+def test_image_bytes_reject_hash_or_dimension_mismatch_and_corruption():
+    from PIL import Image
+
+    output = io.BytesIO()
+    Image.new("RGB", (1200, 800), color="navy").save(output, format="PNG")
+    content = output.getvalue()
+    item = candidate(sha256=hashlib.sha256(content).hexdigest())
+    with pytest.raises(MediaCandidateError, match="MEDIA_DIMENSIONS_MISMATCH"):
+        verify_image_bytes({**item, "width": 1201}, content)
+    with pytest.raises(MediaCandidateError, match="MEDIA_HASH_MISMATCH"):
+        verify_image_bytes(item, content + b"tampered")
+    with pytest.raises(MediaCandidateError, match="MEDIA_FILE_INVALID"):
+        verify_image_bytes({**item, "sha256": hashlib.sha256(b"bad").hexdigest()}, b"bad")

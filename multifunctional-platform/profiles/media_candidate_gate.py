@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import re
 from typing import Any
@@ -20,6 +21,50 @@ class MediaCandidateError(ValueError):
     def __init__(self, code: str):
         super().__init__(code)
         self.code = code
+
+
+def verify_image_bytes(candidate: dict[str, Any], content: bytes) -> dict[str, Any]:
+    """Verify image bytes against candidate digest/type/dimensions using Pillow.
+
+    Rights, trend relevance and visual quality remain separate human/evidence
+    gates. The byte buffer is bounded before decoding.
+    """
+    if not isinstance(candidate, dict) or not isinstance(content, bytes):
+        raise MediaCandidateError("MEDIA_FILE_INVALID")
+    if not 1 <= len(content) <= 100_000_000:
+        raise MediaCandidateError("MEDIA_SIZE_REJECTED")
+    if hashlib.sha256(content).hexdigest() != candidate.get("sha256"):
+        raise MediaCandidateError("MEDIA_HASH_MISMATCH")
+    try:
+        from PIL import Image, UnidentifiedImageError
+
+        with Image.open(io.BytesIO(content)) as image:
+            actual_type = Image.MIME.get(image.format)
+            width, height = image.size
+            image.verify()
+        if actual_type != candidate.get("media_type"):
+            raise MediaCandidateError("MEDIA_TYPE_REJECTED")
+        if width != candidate.get("width") or height != candidate.get("height"):
+            raise MediaCandidateError("MEDIA_DIMENSIONS_MISMATCH")
+    except MediaCandidateError:
+        raise
+    except (OSError, UnidentifiedImageError, ValueError):
+        raise MediaCandidateError("MEDIA_FILE_INVALID") from None
+    receipt = {
+        "asset_id": candidate.get("asset_id"),
+        "revision": candidate.get("revision"),
+        "sha256": hashlib.sha256(content).hexdigest(),
+        "media_type": actual_type,
+        "byte_length": len(content),
+        "width": width,
+        "height": height,
+        "check": "pillow-decode-and-verify-v1",
+    }
+    return {
+        "state": "image_bytes_verified",
+        "receipt": receipt,
+        "receipt_sha256": hashlib.sha256(_canonical(receipt).encode("utf-8")).hexdigest(),
+    }
 
 
 def _canonical(value: Any) -> str:

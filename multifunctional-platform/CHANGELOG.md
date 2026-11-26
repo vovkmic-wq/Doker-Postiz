@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.99 — 2026-11-26, Europe/Moscow
+
+- E7: Pillow now decodes/verifies image bytes and binds actual hash, MIME and
+  dimensions into the media evidence receipt; separate from declared QA metadata.
+- Checks: focused media tests — 11 passed; full profiles suite — 225 passed, 8 skipped; contract package check passed
+  (42 roles, 281 schemas, 68 HTTP operations).
+- Limits: no rights/legal or trend verification, visual relevance review, video QA,
+  generator backend or publication.
+
 ## 1.0.98 — 2026-11-26, Europe/Moscow
 
 - E7: added metadata-only media candidate gate for image/video evidence, policy

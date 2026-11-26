@@ -1,5 +1,14 @@
 # История версий
 
+## Многофункциональная платформа 1.2.8 — 2026-11-26, Europe/Moscow
+
+- E7: extended media gate with real Pillow image byte decode/verify and exact
+  SHA/MIME/dimension binding; metadata assertions remain separate from actual bytes.
+- Checks: focused media tests — 11 passed; full profiles suite — 225 passed, 8 skipped; contract package check passed
+  (42 roles, 281 schemas, 68 HTTP operations).
+- Limits: no rights/legal review, trend source verification, visual relevance review,
+  video QA, generator, Postiz integration or publication.
+
 ## Многофункциональная платформа 1.2.7 — 2026-11-26, Europe/Moscow
 
 - E7: added metadata-only media candidate evidence gate bound to trend receipt,

@@ -7,7 +7,9 @@ reloads those exact observations and verifies the stored result fingerprint.
 `trend_selection.py` applies a versioned profile policy for score age, minimum
 score/confidence, category diversity and topic cooldown. `media_candidate_gate.py`
 validates declared asset identity, media type/size/dimensions/duration, rights and
-credit fields, trend/QA evidence hashes, and required QA assertions. A passing result
+credit fields, trend/QA evidence hashes, and required QA assertions. For image
+bytes, `verify_image_bytes()` uses Pillow to decode/verify the file and bind its
+SHA-256, MIME type and dimensions to the candidate receipt. A passing result
 is explicitly review-only and never publishable. `record_selection()`
 serializes selection under an instance lock, persists immutable run/topic
 receipts, and replays the same operation ID after an unknown database ACK.
@@ -58,6 +60,6 @@ The PostgreSQL acceptance case requires `EDITORIAL_TREND_TEST_DSN` ending in
 `_test` or `_fixture`; it is skipped when that isolated database is absent.
 The database schema is version 3; a version mismatch fails closed and requires
 an explicit migration. There are no approved live trend providers, licensed image collector, generation
-backend or actual file/video QA. The media candidate gate validates submitted
-metadata and assertions only; it does not inspect bytes, prove rights, verify a trend
-receipt or perform visual review. Never label synthetic scores as current popularity.
+backend or actual file/video QA. The metadata gate does not prove rights, verify a trend receipt or perform visual
+review. Image byte integrity/dimensions are verified separately; video byte QA,
+rights verification and visual relevance still require independent evidence/review. Never label synthetic scores as current popularity.
