@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import argparse
+from pathlib import Path
+from psycopg.conninfo import conninfo_to_dict
 
 from registry import initialize, migrate_v1_to_v2
 
@@ -15,7 +17,17 @@ def main() -> int:
     args = parser.parse_args()
     import psycopg
 
-    dsn = os.environ["PROFILE_CONTROL_DATABASE_URL"]
+    secret_file = Path(os.environ["PROFILE_CONTROL_DATABASE_URL_FILE"])
+    dsn = secret_file.read_text(encoding="utf-8").strip()
+    if not dsn or "\n" in dsn or "\r" in dsn:
+        raise ValueError("PROFILE_CONTROL_DATABASE_SECRET_INVALID")
+    parsed_dsn = conninfo_to_dict(dsn)
+    expected_db = os.environ["PROFILE_CONTROL_DATABASE_NAME"]
+    expected_host = os.environ.get("PROFILE_CONTROL_DATABASE_HOST", "postgres")
+    if parsed_dsn.get("dbname") != expected_db:
+        raise ValueError("PROFILE_CONTROL_DATABASE_NAME_MISMATCH")
+    if parsed_dsn.get("host") != expected_host:
+        raise ValueError("PROFILE_CONTROL_DATABASE_HOST_MISMATCH")
     with psycopg.connect(dsn) as connection:
         if args.migrate_v1_to_v2:
             migrate_v1_to_v2(connection)

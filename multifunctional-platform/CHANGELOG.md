@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.187 — 2026-11-26, Europe/Moscow
+
+- Добавлен текстовый генератор изолированного Compose манифеста для каждого валидированного профиля: общий image 0.15.28, отдельные project/database/volume, только внутренняя сеть, API без опубликованного порта и локальные файлы секретов.
+- Подключён существующий one-shot initializer control schema; API ожидает его успешного завершения. API и initializer сверяют DSN host/database со своей Compose-границей.
+- Проверки: профили и E2 — 460 passed, 11 skipped на подтверждённом окружении 0.15.28 (11 отсутствующих DB DSN; исключены два теста с отсутствующим импортом); Compose config и Ruff прошли.
+- Ограничения: манифест не запускался; PostgreSQL image требует утверждённый digest, БД/API и изоляция на VM113 не проверялись.
+
 ## 1.0.186 — 2026-11-26, Europe/Moscow
 
 - Добавлен общий `Dockerfile.platform` на exact application 0.15.28 с allowlisted dispatcher для API, news, finance, recipes, media QA, MAX bridge/browser, artifact store и state store; build context исключает tests/data/private artifacts.

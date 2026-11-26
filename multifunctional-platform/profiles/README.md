@@ -6,6 +6,8 @@
 application image and dispatches only an explicit role allowlist through
 `platform_entry.py`: profile API, news polling, finance import, recipe
 normalization, media QA, MAX bridge/browser, artifact store, and state store.
+The shared dispatcher also includes the one-shot profile-control schema
+initializer used by each new isolated instance.
 The same image digest can therefore be run with different commands per role.
 The build asserts both the imported `max-postiz-agent` module and distribution
 metadata are exactly `0.15.28`; its Dockerfile-specific ignore file excludes
@@ -20,10 +22,10 @@ docker compose -f multifunctional-platform/profiles/compose.platform-image.yaml 
 
 Set `EDITORIAL_BASE` only to the verified 0.15.28 E1 image ID/digest. The
 `version-check` command verifies module and distribution versions in the built
-image. This adds the common image and role dispatcher; isolated per-instance
-Compose provisioning, PostgreSQL-backed cross-instance tests, and VM113 build
-acceptance remain open. Docker build/runtime were not run in this Windows
-environment.
+image. This adds the common image and role dispatcher. Per-instance Compose
+rendering is documented below, while PostgreSQL-backed cross-instance tests
+and VM113 build acceptance remain open. Docker build/runtime were not run in
+this Windows environment.
 
 `profile.schema.json` defines the version 1 configuration shape. The five JSON
 files under `examples/` are inert templates: they contain no source URLs or
@@ -219,6 +221,21 @@ plan gets a `plan_revision`. Formatting-only JSON changes do not change these
 IDs, while a configuration change does. `resources_created` remains false.
 This is not a deployment command and does not prove runtime isolation; Postiz
 UI configuration is a separate owner-only layer described below.
+
+`py multifunctional-platform/profiles/instance_plan.py multifunctional-platform/profiles/examples news-template`
+prints a deterministic
+per-instance Compose manifest. It uses the shared
+`max-postiz-editorial-platform:0.15.28` image, a private internal network, and a
+dedicated PostgreSQL database/volume. The API checks that its DSN names this
+instance's database and the Compose `postgres` service before opening
+connections. A one-shot initializer creates the versioned control schema, and
+the API waits for its successful completion. The manifest has no published
+ports, external targets, collectors, or send command. Set
+`EDITORIAL_POSTGRES_IMAGE` to an approved digest,
+`EDITORIAL_ROOT_DIR` to that instance's exact 0.15.28 config directory, and the
+two ignored local secret-file paths before using Compose. Rendering creates no
+Docker resources; runtime isolation still needs acceptance with separate
+databases and clients.
 
 `registry.py` adds a separate PostgreSQL control-schema primitive for validated
 inactive revisions. It stores canonical JSON revisions, immutable command

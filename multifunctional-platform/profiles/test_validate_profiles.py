@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from validate_profiles import validate_directory, validate_profile
-from instance_plan import build_plan
+from instance_plan import build_plan, render_instance_compose
+from profiles_api_entry import validate_control_dsn
 from legacy_collector_adapter import compile_collector_source
 
 
@@ -235,6 +236,41 @@ def test_instance_plan_revision_tracks_config_and_is_deterministic(tmp_path):
     first_news = next(row for row in first["instances"] if row["profile"] == "news")
     second_news = next(row for row in second["instances"] if row["profile"] == "news")
     assert first_news["config_revision"] != second_news["config_revision"]
+
+
+def test_instance_compose_manifest_is_scoped_private_and_secret_safe():
+    root = ROOT / "examples"
+    first = render_instance_compose(root, "news-template")
+    second = render_instance_compose(root, "recipes-template")
+    assert "name: news-template" in first and "name: recipes-template" in second
+    assert "image: max-postiz-editorial-platform:0.15.28" in first
+    assert 'command: ["profile-api"]' in first
+    assert 'command: ["profile-control-init"]' in first
+    assert "condition: service_completed_successfully" in first
+    assert "internal: true" in first
+    assert "postgres_data:/var/lib/postgresql/data" in first
+    assert "EDITORIAL_POSTGRES_PASSWORD_FILE" in first
+    assert "PROFILE_CONTROL_DATABASE_NAME: news_template_editorial" in first
+    assert "PROFILE_CONTROL_DATABASE_HOST: postgres" in first
+    assert "EDITORIAL_POSTGRES_PASSWORD_FILE" in first
+    assert "targets" not in first and 'command: ["profile-api"]' in first
+    assert "news-template" not in second
+
+
+def test_instance_compose_rejects_unknown_profile_id():
+    with pytest.raises(ValueError, match="exactly one"):
+        render_instance_compose(ROOT / "examples", "missing-template")
+
+
+def test_instance_database_dsn_must_stay_in_its_compose_boundary():
+    validate_control_dsn("host=postgres dbname=news_template_editorial user=editorial",
+                          expected_db="news_template_editorial", expected_host="postgres")
+    with pytest.raises(ValueError, match="DATABASE_NAME_MISMATCH"):
+        validate_control_dsn("host=postgres dbname=recipes_template_editorial",
+                             expected_db="news_template_editorial", expected_host="postgres")
+    with pytest.raises(ValueError, match="DATABASE_HOST_MISMATCH"):
+        validate_control_dsn("host=other-db dbname=news_template_editorial",
+                             expected_db="news_template_editorial", expected_host="postgres")
 
 
 def _add_secret_like_option(profile):

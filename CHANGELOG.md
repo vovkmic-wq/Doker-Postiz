@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.94 — 2026-11-26: генерация изолированного Compose экземпляра
+
+- Добавлен per-instance Compose renderer на точном shared application image 0.15.28 с собственной внутренней сетью и именованным PostgreSQL volume/database; секреты задаются только локальными файлами.
+- Подключён существующий one-shot initializer registry schema; API стартует после него и оба процесса проверяют ожидаемые database/host из DSN.
+- Проверки: профили + доступная часть E2 — 460 passed, 11 skipped на подтверждённом приложении 0.15.28; Compose config/Ruff прошли. Два тестовых файла исключены из-за отсутствующего модуля fixture; 11 PostgreSQL cases пропущены без DSN.
+- Ограничения: ресурсы не создавались, Docker/VM113 не запускались, runtime isolation и PostgreSQL image digest остаются к проверке; отправок и изменений рабочих серверов не было. Локальное `.venv` 0.15.18 не использовалось.
+
 ## 1.3.93 — 2026-11-26: общий multi-role image для профилей
 
 - Добавлен один application image с allowlisted commands для profile API и имеющихся worker/service modules; версия приложения проверяется как 0.15.28 до копирования исходников.

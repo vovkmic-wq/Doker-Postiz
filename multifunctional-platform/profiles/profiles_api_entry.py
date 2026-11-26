@@ -11,6 +11,17 @@ from fastapi.routing import APIRoute
 from profiles_api import attach_profile_api
 
 
+def validate_control_dsn(dsn: str, *, expected_db: str | None, expected_host: str | None) -> None:
+    """Refuse a DSN that crosses the Compose instance boundary."""
+    from psycopg.conninfo import conninfo_to_dict
+
+    parsed = conninfo_to_dict(dsn)
+    if expected_db and parsed.get("dbname") != expected_db:
+        raise ValueError("PROFILE_CONTROL_DATABASE_NAME_MISMATCH")
+    if expected_host and parsed.get("host") != expected_host:
+        raise ValueError("PROFILE_CONTROL_DATABASE_HOST_MISMATCH")
+
+
 def owner_dependency_for(app: FastAPI):
     """Reuse the exact owner auth dependency already mounted by 0.15.28."""
     routes = [route for route in app.routes
@@ -51,6 +62,8 @@ def main() -> int:
     dsn = secret_path.read_text(encoding="utf-8").strip()
     if not dsn or "\n" in dsn or "\r" in dsn:
         raise ValueError("PROFILE_CONTROL_DATABASE_SECRET_INVALID")
+    validate_control_dsn(dsn, expected_db=os.environ.get("PROFILE_CONTROL_DATABASE_NAME"),
+                         expected_host=os.environ.get("PROFILE_CONTROL_DATABASE_HOST"))
     host = os.environ.get("PROFILE_API_HOST", "127.0.0.1")
     port = int(os.environ.get("PROFILE_API_PORT", "18092"))
     if not 1024 <= port <= 65535:

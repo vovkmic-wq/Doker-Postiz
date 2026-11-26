@@ -11,6 +11,7 @@ from collections.abc import Sequence
 
 ROLE_MODULES = {
     "profile-api": "profiles_api_entry",
+    "profile-control-init": "profiles_registry_init",
     "news-poll": "news_poll_runner",
     "finance-ingest": "finance_ingest_runner",
     "recipe-normalizer": "recipe_normalizer_runner",
