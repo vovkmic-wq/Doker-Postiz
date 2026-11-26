@@ -279,6 +279,19 @@ test('profiles Postiz route and client compile as part of the pinned editorial o
   assert.ok(patcher.includes("'profiles.page.tsx': 'apps/frontend/src/app/(app)/(site)/profiles/page.tsx'"));
 });
 
+test('profile management UI stays fixed to one configured instance', () => {
+  const page = fs.readFileSync(path.join(__dirname, 'profiles.page.tsx'), 'utf8');
+  const panel = fs.readFileSync(path.join(__dirname, 'profiles-panel.tsx'), 'utf8');
+  assert.match(page, /process\.env\.EDITORIAL_INSTANCE_ID/);
+  assert.match(page, /process\.env\.EDITORIAL_INSTANCE_PROFILE/);
+  assert.match(panel, /ProfileInstancesPanel\(\{ instanceId, profile \}/);
+  assert.match(panel, /instance_id: selected/);
+  assert.match(panel, /value=\{newId\} readOnly/);
+  assert.match(panel, /value=\{newProfile\} readOnly/);
+  assert.doesNotMatch(panel, /setNewId|setNewProfile/);
+  assert.match(panel, /не согласует и не отправляет публикации/);
+});
+
 test('four-route actions reject arbitrary publish, URL/credential keys, malformed IDs and stale schedules', async () => {
   const { instance, calls } = controller();
   const due = Math.floor(Date.now() / 1000) + 3600;

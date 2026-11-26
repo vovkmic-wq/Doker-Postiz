@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.97 — 2026-11-26: UI одного экземпляра
+
+- UI редакции получает фиксированный instance/profile из server env и больше не разрешает создавать ID или менять профиль вручную; API дополнительно ограничивает те же операции своей областью.
+- Проверки: overlay TypeScript/контрактный набор — 102 passed; актуальные Python profiles/E2 были 464 passed, 11 DB skips до UI правки.
+- Ограничения: actual Postiz image/build/network wiring и four-copy runtime acceptance не выполнены; внешних отправок не было.
+
 ## 1.3.96 — 2026-11-26: central registry и отдельные экземпляры
 
 - Compose переработан вокруг единой control-plane БД и отдельной PostgreSQL/state/media/logs/queue для каждого экземпляра; app DSN привязана к своей базе, а API ограничен своим immutable `instance_id`.

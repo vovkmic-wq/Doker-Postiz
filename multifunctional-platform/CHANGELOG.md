@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.190 — 2026-11-26, Europe/Moscow
+
+- Postiz profiles UI теперь привязана к фиксированному server-side instance ID/profile kind; произвольные ID и смена профиля из соседних копий UI удалены.
+- Добавлен тест, гарантирующий single-instance поведение; provenance hashes UI и overlay tests обновлены.
+- Проверки: Postiz editorial overlay — 102 passed; earlier exact 0.15.28 profiles/E2 regression — 464 passed, 11 PostgreSQL skips; Docker/VM113 не запускались.
+- Ограничения: Postiz image не собран/не развернут, env wiring UI и runtime isolation не подтверждены.
+
 ## 1.0.189 — 2026-11-26, Europe/Moscow
 
 - Разделены central profile-control Compose и per-instance Compose: единственный control DB/network, отдельные application PostgreSQL и persistent state/media/logs/queue paths для каждой копии.

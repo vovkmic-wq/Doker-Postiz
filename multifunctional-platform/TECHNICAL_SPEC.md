@@ -985,3 +985,12 @@ guard itself, preventing a production factory caller from injecting a permissive
 callback. The role client test proves the 1.3.1 ACL accepts only the exact read.
 Synthetic/profile tests and package checks pass; the contract and image are not
 deployed, so Docker/VM113 acceptance remains pending.
+
+E3 single-instance UI scope update 26.11.2026: the Postiz profiles route now
+loads its immutable instance ID and profile kind from server environment and
+allows initializing/editing only that one profile. The owner BFF retains its
+session/origin/RBAC checks; the API independently rejects cross-instance reads,
+edits, activations and target bindings before DB access. Exact-source UI
+compilation and the Postiz overlay suite pass (102 tests). This is not a built
+or deployed Postiz image; environment wiring, central control DB ACL and
+multi-instance runtime acceptance remain open.

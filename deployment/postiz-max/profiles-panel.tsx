@@ -40,11 +40,11 @@ function starter(profile: string, instanceId: string) {
     budgets: { max_parallel_preparations: 1, max_repair_attempts: 0 }, profile_options: {} };
 }
 
-export function ProfileInstancesPanel() {
+export function ProfileInstancesPanel({ instanceId, profile }: { instanceId: string; profile: string }) {
   const [instances, setInstances] = useState<Instance[]>([]), [bindings, setBindings] = useState<Binding[]>([]);
-  const [selected, setSelected] = useState(''), [record, setRecord] = useState<ProfileResult | null>(null);
+  const [selected, setSelected] = useState(instanceId), [record, setRecord] = useState<ProfileResult | null>(null);
   const [activation, setActivation] = useState<Activation | null>(null), [json, setJson] = useState('');
-  const [newId, setNewId] = useState(''), [newProfile, setNewProfile] = useState('news');
+  const [newId] = useState(instanceId), [newProfile] = useState(profile);
   const [targetPlatform, setTargetPlatform] = useState<'max' | 'telegram'>('max'), [targetId, setTargetId] = useState('');
   const [sourceIds, setSourceIds] = useState<string[]>([]), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -55,13 +55,20 @@ export function ProfileInstancesPanel() {
     ]);
     setInstances(list); setBindings(targetBindings);
     if (!instanceId) { setRecord(null); setActivation(null); setJson(''); return; }
-    const value = await request<ProfileResult>(`profile-instances/${encodeURIComponent(instanceId)}`);
+    let value: ProfileResult;
+    try { value = await request<ProfileResult>(`profile-instances/${encodeURIComponent(instanceId)}`); }
+    catch (reason) {
+      if (reason instanceof Error && reason.message === 'INSTANCE_UNKNOWN') {
+        setSelected(instanceId); setRecord(null); setActivation(null); setJson(''); return;
+      }
+      throw reason;
+    }
     const active = await request<Activation>(`profile-instances/${encodeURIComponent(instanceId)}/activation`);
     setSelected(instanceId); setRecord(value); setActivation(active); setSourceIds(active.source_ids);
     setJson(JSON.stringify(value.config, null, 2));
   }, [selected]);
 
-  useEffect(() => { refresh('').catch(reason => setError(reason instanceof Error ? reason.message : 'EDITORIAL_SERVICE_UNAVAILABLE')); }, []); // initial owner-only read
+  useEffect(() => { refresh(instanceId).catch(reason => setError(reason instanceof Error ? reason.message : 'EDITORIAL_SERVICE_UNAVAILABLE')); }, [instanceId, refresh]);
 
   async function run(action: () => Promise<void>) {
     setBusy(true); setError(''); setNotice('');
@@ -72,25 +79,19 @@ export function ProfileInstancesPanel() {
 
   return <main style={{ maxWidth: 1050, margin: '32px auto', padding: 24 }}>
     <h1>Экземпляры редакции</h1>
-    <p>Настройки и источники сохраняются отдельно по instance ID. Все новые экземпляры остаются на паузе; эта страница не согласует и не отправляет публикации.</p>
+    <p>Эта панель управляет только экземпляром {instanceId}. Настройки остаются на паузе; панель не согласует и не отправляет публикации.</p>
     {error && <p role="alert">Операция не выполнена: {error}</p>}
     {notice && <p role="status">{notice}</p>}
     <section aria-label="Сохранённые экземпляры">
-      <label>Экземпляр <select value={selected} disabled={busy} onChange={event => {
-        const value = event.target.value; setSelected(value);
-        if (value) refresh(value).catch(reason => setError(reason instanceof Error ? reason.message : 'EDITORIAL_SERVICE_UNAVAILABLE'));
-        else { setRecord(null); setActivation(null); setJson(''); }
-      }}><option value="">Выберите экземпляр</option>{instances.map(item => <option key={item.instance_id} value={item.instance_id}>
-        {item.instance_id} · {item.profile} · paused · polling: {item.polling_state}</option>)}</select></label>
+      <label>Экземпляр <select value={selected} disabled><option value={instanceId}>{instanceId} · {profile}
+        {instances[0] ? ` · paused · polling: ${instances[0].polling_state}` : ' · не создан'}</option></select></label>
       <button type="button" disabled={busy} onClick={() => run(() => refresh())}>Обновить</button>
     </section>
 
     <section aria-label="Создать экземпляр">
       <h2>Новый экземпляр</h2>
-      <label>ID <input value={newId} maxLength={48} pattern="[a-z][a-z0-9-]{2,47}" onChange={event => setNewId(event.target.value)} /></label>
-      <label>Профиль <select value={newProfile} onChange={event => setNewProfile(event.target.value)}>
-        {['science', 'news', 'recipes', 'finance', 'trend-media'].map(item => <option key={item}>{item}</option>)}
-      </select></label>
+      <label>ID <input value={newId} readOnly /></label>
+      <label>Профиль <input value={newProfile} readOnly /></label>
       <button type="button" disabled={busy || !/^[a-z][a-z0-9-]{2,47}$/.test(newId) || instances.some(item => item.instance_id === newId)}
         onClick={() => run(async () => {
           const config = starter(newProfile, newId);
@@ -98,7 +99,7 @@ export function ProfileInstancesPanel() {
             command_id: commandId(), expected_revision: null, config,
           });
           setNotice(`Создан paused экземпляр ${saved.instance_id}, ревизия ${saved.revision}.`);
-          await refresh(saved.instance_id); setNewId('');
+          await refresh(saved.instance_id);
         })}>Создать на паузе</button>
     </section>
 

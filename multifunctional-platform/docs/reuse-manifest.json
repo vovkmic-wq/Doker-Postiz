@@ -666,10 +666,10 @@
       "reason": "The pinned 0.15.28 application supplies owner auth and the API app but no multi-instance registry UI; adapt its owner dependency and existing Postiz BFF rather than replacing the app or auth layer",
       "source": {
         "deployment/postiz-max/editorial.controller.ts": "38fb5306af70bc2bd75fe05d4139de6c14964bbf56e25eae18320a6d64ca0e70",
-        "deployment/postiz-max/profiles.page.tsx": "b9e73fa9cd760c9af6243327760b7e19472f4bb5270883fd4331425af1923990",
-        "deployment/postiz-max/profiles-panel.tsx": "e35c5a0cc0bf670f2ca6a07990284cf0e2a3645371e1231a9e3a1366033780bc",
+        "deployment/postiz-max/profiles.page.tsx": "3e1d2bc1b28a1fc880cd58ecd2631e774b3bb6a82779fd7a354e2da8f81fc6be",
+        "deployment/postiz-max/profiles-panel.tsx": "de03b911f1b2ebcaf1d29140a85ad3cb9094e9f1ec02c1f5df5e7af3fb48bfb3",
         "deployment/postiz-max/patch-editorial.cjs": "03153884c8b706ebba6b77862ff2efcd261b20b6fb23661d484b0d38afbc3244",
-        "deployment/postiz-max/test-editorial-contract.cjs": "bfda0506ae554ecf646a97235f4d4903d64aaf2e0be171e9c4b128583371fd1b",
+        "deployment/postiz-max/test-editorial-contract.cjs": "cb12acbbafc3fd4a164ec2bf6ff63f3def76be55b0d35dfd0fad97f5f1afc944",
         "multifunctional-platform/profiles/profiles_api.py": "f970fad17f7d6f618345b3c0bbf9d94adb6290ede5bc9746b3219973135ff11e",
         "multifunctional-platform/profiles/profiles_api_entry.py": "9db31cfd3164d0e3f2be56a82432916929a849eca2219ee1ff76dee67dc29076",
         "multifunctional-platform/profiles/Dockerfile": "dbeb4e04a1d3eb7380663ef49473c96b3221a4f29d4c98ad441c5ea27b8625bd",
