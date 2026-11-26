@@ -263,8 +263,11 @@ Density registry, перевод/QA, полная readiness, Docker image и cor
 same pinned C02 Recipe schema. It scales servings and structured ingredient
 quantities with Decimal ratio evidence, preserves units/steps, and returns an
 editor blocker instead of a partial recipe when a quantity is not structured.
-The module is included in the normalizer image, but is not yet dispatched by the
-C04 `normalize` task; the typed S08 operation/claim integration remains open.
+The module is dispatched by the existing C04 `normalize` task through optional
+`target_servings`. Its exact payload hash covers the requested servings; portion
+scaling and unit normalization are composed into one next recipe revision and
+one conversion map. Editor-required results carry no partial recipe. Runtime
+container and VM113 acceptance remain open.
 Пакет recipes-v1 обновлён до 1.1.0: у `normalize` и `translate` envelope теперь
 несёт обязательный `workflow_id`, включённый в `input_hash`. Это точный источник
 идентификатора для продолжения `advance-workflow`; старый digest не совпадает.

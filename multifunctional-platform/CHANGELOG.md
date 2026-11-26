@@ -1,5 +1,16 @@
 # История подпроекта
 
+## 1.0.124 — 2026-11-26, Europe/Moscow
+
+- E5/A09: optional `target_servings` is now part of the existing C07 normalize
+  payload. S08 composes portion scaling and unit normalization into one next
+  revision and conversion map; editor-required returns the unchanged source
+  revision and no partial recipe.
+- Checks: profiles suite 321 passed / 11 skipped without isolated DB DSNs;
+  Ruff, recipes-v1 package checker and diff check passed.
+- Limits: Docker daemon unavailable; no VM113/runtime or isolated DB acceptance.
+  No live sends or working-server changes.
+
 ## 1.0.123 — 2026-11-26, Europe/Moscow
 
 - E5/A09: added pure `RecipePortionScale/v1` over the pinned C02 Recipe model.

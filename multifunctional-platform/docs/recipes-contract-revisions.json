@@ -22,6 +22,17 @@
       },
       "change": "TaskEnvelope.workflow_id is required for normalize and translate and is part of input_hash; S02 carries that identity through advance-workflow.",
       "status": "branch-only-not-deployed"
+    },
+    {
+      "openapi_version": "1.2.0",
+      "contract_sha256": "3b875bf7becfc468df530ec55942b4d149e334460e24cf91761a3949800f5ed9",
+      "artifacts": {
+        "ROLE_HANDOFFS.json": "8f8e651a0118cd3cd780606dfee94b078e45a235f6d291ee1cae50c48c5f612e",
+        "openapi.json": "df85859ca0bec293c78f273051a55ac7a97e1049de3ee5813aae0c22366d5492",
+        "schemas.json": "0b7f1a5cddc23d6c06417adebf991cbfc4115e537da2db33369215922bfbe30a"
+      },
+      "change": "Optional target_servings composes RecipePortionScale/v1 with C07 unit normalization under the existing exact normalize task; one next revision and an editor gate without partial results.",
+      "status": "branch-only-not-deployed"
     }
   ]
 }

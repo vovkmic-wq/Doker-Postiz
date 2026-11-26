@@ -1,5 +1,15 @@
 # История версий
 
+## Многофункциональная платформа 1.3.23 — 2026-11-26, Europe/Moscow
+
+- E5/A09: опциональный `target_servings` подключён к штатному C07 normalize.
+  Масштабирование объединяется с нормализацией единиц в одной ревизии и точной
+  conversion map; при отказе возвращается editor-required без частичного рецепта.
+- Checks: profiles suite — 321 passed, 11 пропущены без изолированных DB DSNs;
+  Ruff, recipes-v1 package check and diff check passed.
+- Ограничения: Docker daemon недоступен; VM113/runtime acceptance и DB-backed
+  claim/restore остаются незавершёнными. Живых отправок и изменений серверов нет.
+
 ## Многофункциональная платформа 1.3.22 — 2026-11-26, Europe/Moscow
 
 - E5/A09: добавлен pure `RecipePortionScale/v1` поверх закреплённой Recipe

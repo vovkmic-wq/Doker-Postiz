@@ -152,6 +152,49 @@ def test_c05_rules_asset_is_consumed_as_c07_conversion_evidence(tmp_path):
     )
 
 
+def test_c07_normalize_composes_portion_scale_with_one_revision(tmp_path):
+    store = VolumeAssetStore(tmp_path / "c05")
+    adapter, _ = adapter_for(store)
+    request, _ = request_fixture(recipe_normalizer.RULES_DEFAULT_VERSION)
+    source_ref = seed_source_asset(store, b"synthetic portion-scale source")
+    request["original_asset"] = source_ref
+    request["original"]["source"]["original"] = source_ref
+    request["original"]["servings"] = "2"
+    request["original"]["ingredients"][0]["amount"] = {
+        "quantity": "100", "unit": "g", "lexeme": "100 g"
+    }
+    update_recipe_revision(request)
+    request["target_servings"] = "4"
+
+    result = adapter.normalize(request)
+
+    assert result["status"] == "normalized"
+    assert result["recipe"]["revision"] == request["original"]["revision"] + 1
+    assert result["recipe"]["servings"] == "4"
+    assert result["recipe"]["ingredients"][0]["amount"]["quantity"] == "200"
+    assert result["conversion_map"][0]["field"] == "/servings"
+    assert result["conversion_map"][0]["factor_ratio"] == {
+        "numerator": "4", "denominator": "2"
+    }
+
+
+def test_c07_portion_scale_editor_gate_does_not_return_partial_recipe(tmp_path):
+    store = VolumeAssetStore(tmp_path / "c05")
+    adapter, _ = adapter_for(store)
+    request, _ = request_fixture(recipe_normalizer.RULES_DEFAULT_VERSION)
+    source_ref = seed_source_asset(store, b"synthetic unstructured source")
+    request["original_asset"] = source_ref
+    request["original"]["source"]["original"] = source_ref
+    update_recipe_revision(request)
+    request["target_servings"] = "0"
+
+    result = adapter.normalize(request)
+
+    assert result["status"] == "editor_required"
+    assert result["original_revision"] == request["original_revision"]
+    assert result["issues"][0]["code"] == "SERVINGS_NOT_SCALABLE"
+
+
 def test_c07_result_is_persisted_exactly_and_replay_recovers_same_asset(tmp_path):
     store = VolumeAssetStore(tmp_path / "c05")
     adapter, _ = adapter_for(store)

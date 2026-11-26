@@ -12,6 +12,7 @@ from typing import Any
 from artifact_store import VolumeAssetStore
 
 import recipe_normalizer
+from recipe_portion_scale import CONTRACT as PORTION_SCALE_CONTRACT, scale_recipe_portions
 from recipe_task_contract import validate_c07_result, validate_c07_task
 
 
@@ -48,7 +49,62 @@ class C05RecipeRulesAdapter:
         if not isinstance(version, str):
             raise ValueError("RULES_VERSION_REQUIRED")
         evidence, pin_receipt = self.ensure_rules_asset_with_pin(version)
-        result = recipe_normalizer.normalize_recipe(request, conversion_evidence=evidence)
+        portion_map: list[dict[str, Any]] = []
+        normalize_request = request
+        if "target_servings" in request:
+            scaled = scale_recipe_portions(
+                {
+                    "contract": PORTION_SCALE_CONTRACT,
+                    "original": request["original"],
+                    "original_revision": request["original_revision"],
+                    "original_asset": request["original_asset"],
+                    "target_servings": request["target_servings"],
+                    "decimal_scale": rules.get("decimal_scale", 3),
+                    "rounding": rules.get("rounding", "half_up"),
+                }
+            )
+            if scaled["status"] == "editor_required":
+                return validate_c07_result(
+                    {
+                        "status": "editor_required",
+                        "original_revision": request["original_revision"],
+                        "rules": rules,
+                        "issues": [
+                            {
+                                "code": issue["code"],
+                                "field": issue["field"],
+                                "message": "Portion scaling requires editor review.",
+                                "evidence": [],
+                            }
+                            for issue in scaled["issues"]
+                        ],
+                        "conversion_evidence": evidence,
+                    }
+                ), [pin_receipt]
+            portion_map = scaled["conversion_map"]
+            scaled_recipe = scaled["recipe"]
+            # C07 creates one next C03 revision even though scaling and unit
+            # conversion are composed as two pure transformations.
+            scaled_recipe["revision"] = request["original_revision"]["revision"]
+            normalize_request = {
+                "rules": rules,
+                "original_asset": request["original_asset"],
+                "original": scaled_recipe,
+                "original_revision": {
+                    "recipe_id": scaled_recipe["recipe_id"],
+                    "revision": scaled_recipe["revision"],
+                    "sha256": hashlib.sha256(
+                        recipe_normalizer._canonical(scaled_recipe)
+                    ).hexdigest(),
+                },
+            }
+        result = recipe_normalizer.normalize_recipe(
+            normalize_request, conversion_evidence=evidence
+        )
+        if result["status"] == "editor_required":
+            result["original_revision"] = request["original_revision"]
+        else:
+            result["conversion_map"] = portion_map + result["conversion_map"]
         return validate_c07_result(result), [pin_receipt]
 
     def normalize_and_persist(self, request: dict[str, Any]) -> dict[str, Any]:

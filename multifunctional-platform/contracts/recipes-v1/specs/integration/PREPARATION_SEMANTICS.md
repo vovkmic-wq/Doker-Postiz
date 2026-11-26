@@ -44,3 +44,12 @@
 - Реклама `disabled` до подтверждённых владельцем allocation и правил размещения. Схема поддерживает согласуемый общий лимит логических объявлений или явные площадочные части с суммой не более четырёх. В первом режиме согласованные площадочные копии делят один рекламный счётчик, во втором каждая учитывается на своей площадке. Креатив, даты, targets и допуск проверяются по exact snapshot. Реклама занимает дополнительные слоты и не вытесняет рецепты. Для recipe допускается резерв до согласования, C11 требует точного согласования до отправки.
 
 Воспроизводимые проверки должны включать неопределённую плотность, неодинаковые hash при том же operation ID, таймаут после native acceptance, сообщение с emoji перед находкой LT, третью попытку коррекции, неизвестную загрузку, два одновременных назначения последней квоты, паузу одной площадки и рекламу при невыбранном allocation. Исполняемые модели, native pins для целевых образов и A → B → A проверяются отдельно в гостевой ВМ.
+# Portion scaling
+
+The `normalize` task may include `target_servings`. It is bound by the normal
+task input hash. S08 uses the pinned `RecipePortionScale/v1` computation before
+unit conversion, combines both conversion maps, and emits exactly one next
+recipe revision. Scaling preserves units and steps and does not infer
+unstructured quantities. A failed scaling gate returns `editor_required` with
+the original revision and no partial recipe. The explicit serving ratio is
+retained in the conversion map for reproducibility.
