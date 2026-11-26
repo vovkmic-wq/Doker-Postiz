@@ -22,6 +22,21 @@
       "result": "exact 0.15.28 source hashes verified; profile API image now fails the build unless both imported package and wheel metadata are 0.15.28; profile registry activation and integration tests pending"
     },
     {
+      "role": "profile-source-activation-policy",
+      "action": "new",
+      "target": "E3-poll-only-activation-plan",
+      "reason": "No existing profile API or 0.15.28 module binds an explicit source-poll request to an immutable paused profile revision and its rights evidence",
+      "source": {
+        "multifunctional-platform/profiles/profile_activation.py": "f600d22a18b28995dbeb3a880fda4b7c4cc99c0bf17b4983a37f8e0adde0fdac",
+        "multifunctional-platform/profiles/test_profile_activation.py": "be212359ff3f29de08749eca5867baa897a2d3192841a49a9d2274df51465321"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_profile_activation.py"
+      ],
+      "license": "project-authored adapter; source project license not independently verified",
+      "result": "pure planner binds exact profile/source hashes, actor and command ID; verified rights and content use are required; no persistence, fetch, preparation or publication; PostgreSQL/API/worker integration remains pending"
+    },
+    {
       "role": "state",
       "action": "reuse",
       "target": "editorial-db",

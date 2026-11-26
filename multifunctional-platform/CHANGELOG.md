@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.111 — 2026-11-26, Europe/Moscow
+
+- E3: добавлен pure source-poll activation planner, связывающий выбор источника
+  с exact paused profile revision, actor, command ID, rights и hash source config;
+  план даёт только capability `fetch_sources` и не выполняет I/O.
+- Checks: `test_profile_activation.py` — 12 passed; Ruff прошёл; hash источников
+  добавлен в reuse manifest.
+- Limits: durable activation journal/API и worker wiring ещё не подключены.
+
 ## 1.0.110 — 2026-11-26, Europe/Moscow
 
 - E1/E3/E5: profile API и recipe worker образы теперь завершают сборку с ошибкой,

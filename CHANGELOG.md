@@ -1,5 +1,12 @@
 # История версий
 
+## Многофункциональная платформа 1.3.10 — 2026-11-26, Europe/Moscow
+
+- E3: создан pure poll-only activation planner с exact revision/source hash,
+  owner/command binding и правовым gate; без persistence, fetch или публикации.
+- Checks: `test_profile_activation.py` — 12 passed; Ruff прошёл; reuse hashes обновлены.
+- Limits: API/DB lifecycle и NEWS worker ещё не интегрированы.
+
 ## Многофункциональная платформа 1.3.9 — 2026-11-26, Europe/Moscow
 
 - В profile API и recipe worker Dockerfiles добавлен build-time guard: активный

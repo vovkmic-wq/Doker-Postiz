@@ -30,6 +30,16 @@ revision/target-owner primitives now exist; activation policy storage, Postiz UI
 integration, cross-instance runtime enforcement, and provisioning remain open E3
 work.
 
+`profile_activation.py` adds the pure E3 poll-only activation policy boundary.
+It binds a requested `paused`/`polling` state to the exact current profile hash,
+owner actor, command ID, selected source IDs and per-source config hashes.
+Polling requires verified rights evidence and at least one allowed content use
+(`summary`, `full_translation` or `full_repost`). The output grants only
+`fetch_sources`; it does not mutate the immutable paused profile, persist a
+command, fetch a URL, prepare content, bind a target or publish. The PostgreSQL
+activation journal/API and worker wiring remain required before this plan can
+authorize runtime work.
+
 `legacy_collector_adapter.py` maps the paused profile's RSS, HTML or JSON API
 definition to the input field names consumed by the exact 0.15.28
 `collect_web` implementation (`rss`, `html`, `json_api`). JSON API mappings
