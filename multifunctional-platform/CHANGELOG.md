@@ -1,5 +1,26 @@
 # История подпроекта
 
+## 1.0.222 — 2026-11-27, Europe/Moscow
+
+- После E8 verifier hardening прогнан общий регрессионный набор профилей и
+  transfer tooling из текущего исходного дерева.
+- Проверки точного 0.15.28: 495 passed, 14 PostgreSQL integration tests skipped
+  без DSN, 1 существующее warning; `git diff --check` прошёл.
+- Ограничения: эти проверки не заменяют VM113 transfer/read-back, DB-кейсы,
+  backup/restore, recovery, UI/browser и soak; серверы не менялись.
+
+## 1.0.221 — 2026-11-27, Europe/Moscow
+
+- Закрыты два edge case E8 verifier: обязательные pinned version files теперь
+  проверяются явно, TOML/Python version parse failures возвращаются стабильным
+  `BundleError`; извлечение выполняется в staging sibling и публикуется только
+  атомарным rename после полного успеха. При ошибке временный каталог удаляется.
+- Добавлены самосогласованные negative bundles без `pyproject`/`__init__`, с
+  malformed version metadata, а также failure injection для записи при extraction.
+- Проверки точного 0.15.28: E8 suite — 23 passed; Ruff и compileall прошли.
+- Ограничения: актуальный commit bundle будет пересобран после фиксации; VM113
+  transfer/read-back и runtime acceptance не заявляются.
+
 ## 1.0.220 — 2026-11-27, Europe/Moscow
 
 - Локально собран bundle commit `a0cc0071f8df2f8956b11726b71572c372f5b450`:

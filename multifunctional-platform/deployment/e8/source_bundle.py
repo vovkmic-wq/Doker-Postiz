@@ -201,19 +201,26 @@ def _zip_source(path: Path) -> tuple[dict[str, bytes], str]:
         raise BundleError("BUNDLE_PINNED_SOURCE_INVALID") from None
     if not result:
         raise BundleError("BUNDLE_PINNED_SOURCE_EMPTY")
+    _validate_pinned_version(result)
+    return result, digest
+
+
+def _validate_pinned_version(files: dict[str, bytes]) -> None:
+    """Проверить наличие обоих файлов версии и разобрать их без traceback."""
     try:
-        project = tomllib.loads(result["pyproject.toml"].decode("utf-8"))
+        project = tomllib.loads(files["pyproject.toml"].decode("utf-8"))
         package_version = ast.literal_eval(
             next(line.split("=", 1)[1].strip() for line in
-                 result["src/max_postiz_agent/__init__.py"].decode("utf-8").splitlines()
+                 files["src/max_postiz_agent/__init__.py"].decode("utf-8").splitlines()
                  if line.startswith("__version__ ="))
         )
     except (KeyError, UnicodeError, StopIteration, SyntaxError, ValueError):
         raise BundleError("BUNDLE_PINNED_VERSION_INVALID") from None
-    if (project.get("project", {}).get("version") != PACKAGE_VERSION
-            or package_version != PACKAGE_VERSION):
+    project_info = project.get("project")
+    if not isinstance(project_info, dict):
+        raise BundleError("BUNDLE_PINNED_VERSION_INVALID")
+    if (project_info.get("version") != PACKAGE_VERSION or package_version != PACKAGE_VERSION):
         raise BundleError("BUNDLE_PINNED_VERSION_MISMATCH")
-    return result, digest
 
 
 def _add_parents(names: set[str], name: str) -> None:
@@ -487,29 +494,28 @@ def verify_bundle(archive_path: Path, sidecar_path: Path, *, expected_commit: st
         _add_parents(expected_dirs, name)
     if dirs != expected_dirs:
         raise BundleError("BUNDLE_DIRECTORY_SET_MISMATCH")
-    source_project = tomllib.loads(files["pyproject.toml"].decode("utf-8"))
-    init_version = ast.literal_eval(next(
-        line.split("=", 1)[1].strip()
-        for line in files["src/max_postiz_agent/__init__.py"].decode("utf-8").splitlines()
-        if line.startswith("__version__ =")
-    ))
-    if (source_project.get("project", {}).get("version") != PACKAGE_VERSION
-            or init_version != PACKAGE_VERSION):
-        raise BundleError("BUNDLE_PINNED_VERSION_MISMATCH")
+    _validate_pinned_version(files)
     if extract_to is not None:
         destination = extract_to.resolve()
         if destination.exists():
             raise BundleError("BUNDLE_EXTRACTION_TARGET_EXISTS")
-        destination.mkdir(parents=True)
+        if not destination.parent.is_dir():
+            raise BundleError("BUNDLE_EXTRACTION_PARENT_MISSING")
+        stage: Path | None = None
         try:
+            stage = Path(tempfile.mkdtemp(prefix=f".{destination.name}.stage-",
+                                          dir=destination.parent))
             for name, content in sorted(files.items()):
-                target = destination.joinpath(*PurePosixPath(name).parts)
+                target = stage.joinpath(*PurePosixPath(name).parts)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
+            os.rename(stage, destination)
+            stage = None
         except OSError:
             import shutil
 
-            shutil.rmtree(destination, ignore_errors=True)
+            if stage is not None:
+                shutil.rmtree(stage, ignore_errors=True)
             raise BundleError("BUNDLE_EXTRACTION_FAILED") from None
     return {"state": "verified", "file_count": len(files), "total_bytes": total,
             "platform_commit": expected_commit, "package_version": PACKAGE_VERSION,

@@ -50,6 +50,56 @@ def read_sidecar(path):
     return json.loads(Path(str(path) + ".manifest.json").read_text(encoding="utf-8"))
 
 
+def rewrite_consistent_archive(archive_path, sidecar_path, *, remove=(), replace=None):
+    """Rebuild a bundle with matching manifest/receipt hashes for verifier edge cases."""
+    replace = {} if replace is None else replace
+    with tarfile.open(archive_path, "r:xz") as archive:
+        files = {member.name: archive.extractfile(member).read()
+                 for member in archive.getmembers() if member.isfile()}
+    internal = json.loads(files.pop(source_bundle.INTERNAL_MANIFEST))
+    for name in remove:
+        files.pop(name)
+    files.update(replace)
+    rows = []
+    for row in internal["files"]:
+        name = row["path"]
+        if name in files:
+            rows.append({"path": name, "size": len(files[name]),
+                         "sha256": hashlib.sha256(files[name]).hexdigest(),
+                         "origin": row["origin"]})
+    internal["files"] = rows
+    internal["file_count"] = len(rows)
+    internal["total_bytes"] = sum(row["size"] for row in rows)
+    internal_content = source_bundle._canonical(internal) + b"\n"
+    files[source_bundle.INTERNAL_MANIFEST] = internal_content
+
+    directory_names = set()
+    for name in files:
+        source_bundle._add_parents(directory_names, name)
+    with tarfile.open(archive_path, "w:xz", format=tarfile.PAX_FORMAT, preset=6) as archive:
+        for name in sorted(directory_names):
+            member = tarfile.TarInfo(name + "/")
+            member.type = tarfile.DIRTYPE
+            member.mode = 0o755
+            archive.addfile(member)
+        for name, content in sorted(files.items()):
+            member = tarfile.TarInfo(name)
+            member.size = len(content)
+            member.mode = 0o644
+            archive.addfile(member, io.BytesIO(content))
+
+    sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
+    archive_bytes = archive_path.read_bytes()
+    with tarfile.open(archive_path, "r:xz") as archive:
+        member_count = len(archive.getmembers())
+    sidecar.update({"archive_name": archive_path.name, "archive_size": len(archive_bytes),
+                    "archive_sha256": hashlib.sha256(archive_bytes).hexdigest(),
+                    "member_count": member_count,
+                    "internal_manifest_sha256": hashlib.sha256(internal_content).hexdigest()})
+    sidecar_path.write_text(json.dumps(sidecar), encoding="utf-8")
+    return sidecar["archive_sha256"]
+
+
 def test_bundle_build_verify_and_extract_are_exact(tmp_path, monkeypatch):
     repo, source, commit = make_fixture(tmp_path, monkeypatch)
     archive = tmp_path / "bundle.tar.xz"
@@ -179,6 +229,63 @@ def test_duplicate_internal_manifest_rows_are_rejected(tmp_path, monkeypatch):
     with pytest.raises(BundleError, match="BUNDLE_MANIFEST_INVALID"):
         verify_bundle(rebuilt, receipt_path, expected_commit=commit,
                       expected_sha256=sidecar["archive_sha256"])
+
+
+@pytest.mark.parametrize("required_path", [
+    "pyproject.toml", "src/max_postiz_agent/__init__.py",
+])
+def test_self_consistent_bundle_missing_pinned_version_file_is_rejected(
+    tmp_path, monkeypatch, required_path
+):
+    repo, source, commit = make_fixture(tmp_path, monkeypatch)
+    archive = tmp_path / "bundle.tar.xz"
+    build_bundle(repo, archive, source_archive=source)
+    sidecar = Path(str(archive) + ".manifest.json")
+    expected_sha = rewrite_consistent_archive(archive, sidecar, remove=[required_path])
+    with pytest.raises(BundleError, match="BUNDLE_PINNED_VERSION_INVALID"):
+        verify_bundle(archive, sidecar, expected_commit=commit, expected_sha256=expected_sha)
+
+
+@pytest.mark.parametrize(("path", "content"), [
+    ("pyproject.toml", b"[project\nversion=\"0.15.28\"\n"),
+    ("pyproject.toml", b'project = "not-a-table"\n'),
+    ("src/max_postiz_agent/__init__.py", b"__version__ = [\n"),
+])
+def test_malformed_pinned_version_files_return_stable_rejection(
+    tmp_path, monkeypatch, path, content
+):
+    repo, source, commit = make_fixture(tmp_path, monkeypatch)
+    archive = tmp_path / "bundle.tar.xz"
+    build_bundle(repo, archive, source_archive=source)
+    sidecar = Path(str(archive) + ".manifest.json")
+    expected_sha = rewrite_consistent_archive(archive, sidecar, replace={path: content})
+    with pytest.raises(BundleError, match="BUNDLE_PINNED_VERSION_INVALID"):
+        verify_bundle(archive, sidecar, expected_commit=commit, expected_sha256=expected_sha)
+
+
+def test_extraction_write_failure_removes_staging_directory(tmp_path, monkeypatch):
+    repo, source, commit = make_fixture(tmp_path, monkeypatch)
+    archive = tmp_path / "bundle.tar.xz"
+    receipt = build_bundle(repo, archive, source_archive=source)
+    sidecar = Path(str(archive) + ".manifest.json")
+    destination = tmp_path / "extracted"
+    original_write = Path.write_bytes
+    writes = 0
+
+    def fail_second_write(path, content):
+        nonlocal writes
+        if any(part.startswith(".extracted.stage-") for part in path.parts):
+            writes += 1
+            if writes == 2:
+                raise OSError("synthetic disk failure")
+        return original_write(path, content)
+
+    monkeypatch.setattr(Path, "write_bytes", fail_second_write)
+    with pytest.raises(BundleError, match="BUNDLE_EXTRACTION_FAILED"):
+        verify_bundle(archive, sidecar, expected_commit=commit,
+                      expected_sha256=receipt["archive_sha256"], extract_to=destination)
+    assert not destination.exists()
+    assert not list(tmp_path.glob(".extracted.stage-*"))
 
 
 @pytest.mark.parametrize("name", [

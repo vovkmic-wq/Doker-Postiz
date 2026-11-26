@@ -47,7 +47,8 @@ reservation lock; inspect the output directory before removing a stale lock.
 Acceptance is currently offline and synthetic: `test_source_bundle.py` tests
 build/extract, dirty-tree refusal, independent checksum and commit mismatch,
 truncated XZ, private markers, unsafe paths, TAR links/duplicates, duplicate
-manifest rows and concurrent-output protection. This does not establish secure
+manifest rows, malformed/missing pinned version files, extraction rollback and
+concurrent-output protection (23 tests). This does not establish secure
 transfer or VM113 execution, a database backup/restore, service recovery, or
 the E8 soak criteria. Transfer must be followed by an independently read-back
 SHA and file count on the guest before guest-side tests are reported.
