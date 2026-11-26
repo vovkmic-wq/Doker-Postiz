@@ -57,7 +57,7 @@ def build_plan(directory: Path) -> dict:
 
 
 def render_instance_compose(directory: Path, instance_id: str) -> str:
-    """Render a paused API + private PostgreSQL instance; no Docker resources are created."""
+    """Render one isolated instance attached to the separately managed control plane."""
     plan = build_plan(directory)
     matches = [row for row in plan["instances"] if row["instance_id"] == instance_id]
     if len(matches) != 1:
@@ -76,7 +76,11 @@ services:
     secrets:
       - postgres_password
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - type: bind
+        source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/postgres
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: true
     networks:
       - private
     healthcheck:
@@ -85,24 +89,97 @@ services:
       timeout: 3s
       retries: 5
     restart: unless-stopped
+  editorial-db-init:
+    image: ${{EDITORIAL_PLATFORM_IMAGE:?Set the verified shared 0.15.28 image ID or digest}}
+    command: ["editorial-db-init"]
+    environment:
+      EDITORIAL_ROOT: /srv/editorial
+      EDITORIAL_INSTANCE_ID: {row["instance_id"]}
+      EDITORIAL_DATABASE_URL_FILE: /run/secrets/editorial_database_url
+      EDITORIAL_DATABASE_NAME: {db_name}
+    secrets:
+      - editorial_database_url
+    volumes:
+      - ${{EDITORIAL_ROOT_DIR:?Set an instance-local 0.15.28 configuration directory}}:/srv/editorial:ro
+      - type: bind
+        source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/state
+        target: /srv/editorial/data/state
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/media
+        target: /srv/editorial/data/media
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/logs
+        target: /srv/editorial/data/logs
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/hourly-articles
+        target: /srv/editorial/data/hourly-articles
+        bind:
+          create_host_path: true
+    networks:
+      - private
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
   profile-api:
     image: ${{EDITORIAL_PLATFORM_IMAGE:?Set the verified shared 0.15.28 image ID or digest}}
     command: ["profile-api"]
     environment:
       EDITORIAL_ROOT: /srv/editorial
+      EDITORIAL_DATABASE_URL_FILE: /run/secrets/editorial_database_url
+      EDITORIAL_DATABASE_NAME: {db_name}
       PROFILE_CONTROL_DATABASE_URL_FILE: /run/secrets/profile_control_dsn
-      PROFILE_CONTROL_DATABASE_NAME: {db_name}
-      PROFILE_CONTROL_DATABASE_HOST: postgres
+      PROFILE_CONTROL_DATABASE_NAME: editorial_control
+      PROFILE_CONTROL_DATABASE_HOST: profile-control-postgres
+      EDITORIAL_INTERNAL_KEY_FILE: /run/secrets/editorial_internal_key
+      EDITORIAL_OWNER_USER_ID_FILE: /run/secrets/editorial_owner_user_id
+      EDITORIAL_OWNER_ORGANIZATION_ID_FILE: /run/secrets/editorial_owner_organization_id
       PROFILE_API_HOST: 0.0.0.0
       PROFILE_API_PORT: "18092"
     secrets:
       - profile_control_dsn
+      - editorial_database_url
+      - editorial_internal_key
+      - editorial_owner_user_id
+      - editorial_owner_organization_id
     volumes:
       - ${{EDITORIAL_ROOT_DIR:?Set an instance-local 0.15.28 configuration directory}}:/srv/editorial:ro
+      - type: bind
+        source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/state
+        target: /srv/editorial/data/state
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/media
+        target: /srv/editorial/data/media
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/logs
+        target: /srv/editorial/data/logs
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/hourly-articles
+        target: /srv/editorial/data/hourly-articles
+        bind:
+          create_host_path: true
     networks:
       - private
+      - control
     depends_on:
-      profile-control-init:
+      editorial-db-init:
         condition: service_completed_successfully
     expose:
       - "18092"
@@ -112,36 +189,25 @@ services:
       - /tmp:uid=10001,gid=10001,mode=1777,size=16m
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-  profile-control-init:
-    image: ${{EDITORIAL_PLATFORM_IMAGE:?Set the verified shared 0.15.28 image ID or digest}}
-    command: ["profile-control-init"]
-    environment:
-      PROFILE_CONTROL_DATABASE_URL_FILE: /run/secrets/profile_control_dsn
-      PROFILE_CONTROL_DATABASE_NAME: {db_name}
-      PROFILE_CONTROL_DATABASE_HOST: postgres
-    secrets:
-      - profile_control_dsn
-    networks:
-      - private
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: "no"
-    read_only: true
-    tmpfs:
-      - /tmp:uid=10001,gid=10001,mode=1777,size=8m
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
 networks:
   private:
     internal: true
-volumes:
-  postgres_data:
+  control:
+    external: true
+    name: ${{EDITORIAL_CONTROL_NETWORK_NAME:?Start the separate profile control plane first}}
 secrets:
   postgres_password:
     file: ${{EDITORIAL_POSTGRES_PASSWORD_FILE:?Set an ignored local password file}}
   profile_control_dsn:
     file: ${{EDITORIAL_PROFILE_CONTROL_DSN_FILE:?Set an ignored local database DSN file}}
+  editorial_database_url:
+    file: ${{EDITORIAL_DATABASE_URL_FILE:?Set an ignored local application database DSN file}}
+  editorial_internal_key:
+    file: ${{EDITORIAL_INTERNAL_KEY_FILE:?Set an ignored local owner key file}}
+  editorial_owner_user_id:
+    file: ${{EDITORIAL_OWNER_USER_ID_FILE:?Set an ignored local owner ID file}}
+  editorial_owner_organization_id:
+    file: ${{EDITORIAL_OWNER_ORGANIZATION_ID_FILE:?Set an ignored local organization ID file}}
 '''
 
 

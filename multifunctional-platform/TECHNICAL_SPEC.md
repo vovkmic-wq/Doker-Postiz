@@ -193,10 +193,16 @@ worker. Версионированный DB initializer проверяет schem
 защищённую source-poll activation с immutable command history; owner API принимает
 только exact profile revision и source IDs с проверенными rights/content-use
 evidence. Активация разрешает polling scope, но не подготовку или публикацию.
-Явная миграция v1→v2 проверяет pinned прежний DDL digest. Static per-instance
-Compose rendering is available as a reviewable scaffold; it is not deployment
-acceptance. Postiz UI integration, runtime provisioning, контроль credentials,
-межсервисная runtime isolation и подключение worker остаются незавершёнными.
+Явная миграция v1→v2 проверяет pinned прежний DDL digest. Compose scaffolds now
+separate the single central profile-control database/network from each instance's
+own application PostgreSQL and persistent state/assets/logs/queue bind paths.
+The per-instance API is scope-limited to its immutable `instance_id`; it verifies
+both DSNs and loads owner credentials from local secret files. A safe one-shot
+application initializer reuses exact 0.15.28 schema/state/ledger routines without
+calling the remote queue reconciliation path. These are reviewable manifests,
+not deployment acceptance. Postiz UI integration, runtime provisioning, control
+credential/ACL isolation, cross-instance runtime tests and worker wiring remain
+unfinished.
 Профильные шаблоны остаются
 paused/manual и не запускают публикации.
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.96 — 2026-11-26: central registry и отдельные экземпляры
+
+- Compose переработан вокруг единой control-plane БД и отдельной PostgreSQL/state/media/logs/queue для каждого экземпляра; app DSN привязана к своей базе, а API ограничен своим immutable `instance_id`.
+- Добавлен безопасный one-shot app DB initialization на 0.15.28, локальные bind data paths и загрузка owner auth из ignored secret files; reuse hashes синхронизированы.
+- Проверки: exact 0.15.28 profiles + доступная часть E2 — 464 passed, 11 PostgreSQL skips; Compose config для control-plane и 4 профилей, Ruff, `git diff --check`.
+- Ограничения: Docker runtime и VM113 недоступны в текущем окружении; два E2 модуля имеют отсутствующий fixture import; central DB ACL и UI/runtime изоляция ещё не приняты.
+
 ## 1.3.95 — 2026-11-26: закрепление общего image digest для экземпляров
 
 - Per-instance Compose требует передать один и тот же проверенный image ID/digest 0.15.28 для API и schema initializer, чтобы сохранить identity image между копиями.

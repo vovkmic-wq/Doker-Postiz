@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import json
 from pathlib import Path
+import re
 
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
@@ -11,15 +13,34 @@ from fastapi.routing import APIRoute
 from profiles_api import attach_profile_api
 
 
-def validate_control_dsn(dsn: str, *, expected_db: str | None, expected_host: str | None) -> None:
+def validate_database_dsn(dsn: str, *, expected_db: str, expected_host: str,
+                          expected_user: str = "editorial") -> None:
     """Refuse a DSN that crosses the Compose instance boundary."""
     from psycopg.conninfo import conninfo_to_dict
 
     parsed = conninfo_to_dict(dsn)
-    if expected_db and parsed.get("dbname") != expected_db:
-        raise ValueError("PROFILE_CONTROL_DATABASE_NAME_MISMATCH")
-    if expected_host and parsed.get("host") != expected_host:
-        raise ValueError("PROFILE_CONTROL_DATABASE_HOST_MISMATCH")
+    if parsed.get("dbname") != expected_db:
+        raise ValueError("DATABASE_NAME_MISMATCH")
+    if parsed.get("host") != expected_host:
+        raise ValueError("DATABASE_HOST_MISMATCH")
+    if parsed.get("user") != expected_user:
+        raise ValueError("DATABASE_USER_MISMATCH")
+
+
+def load_owner_credentials(environment: dict[str, str] | None = None) -> None:
+    """Load required API owner identity/key from mounted secret files without logging values."""
+    values = os.environ if environment is None else environment
+    fields = (
+        ("EDITORIAL_INTERNAL_KEY", "EDITORIAL_INTERNAL_KEY_FILE", 32),
+        ("EDITORIAL_OWNER_USER_ID", "EDITORIAL_OWNER_USER_ID_FILE", 1),
+        ("EDITORIAL_OWNER_ORGANIZATION_ID", "EDITORIAL_OWNER_ORGANIZATION_ID_FILE", 1),
+    )
+    for name, path_key, minimum in fields:
+        secret_path = Path(values[path_key])
+        value = secret_path.read_text(encoding="utf-8").strip()
+        if len(value) < minimum or "\n" in value or "\r" in value:
+            raise ValueError("EDITORIAL_OWNER_CREDENTIAL_INVALID")
+        values[name] = value
 
 
 def owner_dependency_for(app: FastAPI):
@@ -35,21 +56,44 @@ def owner_dependency_for(app: FastAPI):
     return owners[0]
 
 
-def create_app(core, *, control_connection_factory, store=None) -> FastAPI:
+def create_app(core, *, control_connection_factory, store=None,
+               scope_instance_id: str | None = None) -> FastAPI:
     """Extend existing internal API while keeping its auth and API-only behavior."""
     from max_postiz_agent.server_api import editorial_app
 
     app = editorial_app(core, store)
     attach_profile_api(app, connection_factory=control_connection_factory,
-                       owner_dependency=owner_dependency_for(app))
+                       owner_dependency=owner_dependency_for(app),
+                       scope_instance_id=scope_instance_id)
     return app
 
 
-def build_core(root: Path):
-    """Use the existing 0.15.28 non-activating, no-migration service builder."""
+def _database_environment(root: Path) -> str:
+    app = json.loads((root / "config" / "app.json").read_text(encoding="utf-8-sig"))
+    for key, expected in (("state_dir", "data/state"), ("media_dir", "data/media"),
+                          ("logs_dir", "data/logs")):
+        if app.get(key) != expected:
+            raise ValueError("EDITORIAL_INSTANCE_LAYOUT_UNSUPPORTED")
+    database_env = app.get("database_url_env")
+    if database_env != "DATABASE_URL":
+        raise ValueError("EDITORIAL_DATABASE_ENV_INVALID")
+    return database_env
+
+
+def build_core(root: Path, *, database_url: str, initialize: bool = False):
+    """Use only the existing 0.15.28 builder; initialization is a one-shot migration role."""
+    database_env = _database_environment(root)
     from max_postiz_agent.server_cli import build
 
-    return build(root.resolve(strict=True), activate=False, initialize=False)
+    previous = os.environ.get(database_env)
+    os.environ[database_env] = database_url
+    try:
+        return build(root.resolve(strict=True), activate=False, initialize=initialize)
+    finally:
+        if previous is None:
+            os.environ.pop(database_env, None)
+        else:
+            os.environ[database_env] = previous
 
 
 def main() -> int:
@@ -58,21 +102,32 @@ def main() -> int:
     from max_postiz_agent.server_state import ServerState
 
     root = Path(os.environ["EDITORIAL_ROOT"])
-    secret_path = Path(os.environ["PROFILE_CONTROL_DATABASE_URL_FILE"])
-    dsn = secret_path.read_text(encoding="utf-8").strip()
-    if not dsn or "\n" in dsn or "\r" in dsn:
-        raise ValueError("PROFILE_CONTROL_DATABASE_SECRET_INVALID")
-    validate_control_dsn(dsn, expected_db=os.environ.get("PROFILE_CONTROL_DATABASE_NAME"),
-                         expected_host=os.environ.get("PROFILE_CONTROL_DATABASE_HOST"))
+    instance_id = os.environ["EDITORIAL_INSTANCE_ID"]
+    if not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id):
+        raise ValueError("EDITORIAL_INSTANCE_ID_INVALID")
+    local_dsn = Path(os.environ["EDITORIAL_DATABASE_URL_FILE"]).read_text(encoding="utf-8").strip()
+    control_dsn = Path(os.environ["PROFILE_CONTROL_DATABASE_URL_FILE"]).read_text(encoding="utf-8").strip()
+    for dsn in (local_dsn, control_dsn):
+        if not dsn or "\n" in dsn or "\r" in dsn:
+            raise ValueError("EDITORIAL_DATABASE_SECRET_INVALID")
+    validate_database_dsn(local_dsn,
+                          expected_db=os.environ["EDITORIAL_DATABASE_NAME"],
+                          expected_host="postgres")
+    validate_database_dsn(control_dsn,
+                          expected_db=os.environ["PROFILE_CONTROL_DATABASE_NAME"],
+                          expected_host=os.environ["PROFILE_CONTROL_DATABASE_HOST"],
+                          expected_user="profile_control")
+    load_owner_credentials()
     host = os.environ.get("PROFILE_API_HOST", "127.0.0.1")
     port = int(os.environ.get("PROFILE_API_PORT", "18092"))
     if not 1024 <= port <= 65535:
         raise ValueError("PROFILE_API_PORT_INVALID")
-    core = build_core(root)
+    core = build_core(root, database_url=local_dsn)
     try:
         store = ServerState(core)
         store.read()
-        app = create_app(core, store=store, control_connection_factory=lambda: psycopg.connect(dsn))
+        app = create_app(core, store=store, scope_instance_id=instance_id,
+                         control_connection_factory=lambda: psycopg.connect(control_dsn))
         uvicorn.run(app, host=host, port=port, access_log=False, log_level="warning")
     finally:
         core.close()

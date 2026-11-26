@@ -28,6 +28,8 @@ def main() -> int:
         raise ValueError("PROFILE_CONTROL_DATABASE_NAME_MISMATCH")
     if parsed_dsn.get("host") != expected_host:
         raise ValueError("PROFILE_CONTROL_DATABASE_HOST_MISMATCH")
+    if parsed_dsn.get("user") != "profile_control":
+        raise ValueError("PROFILE_CONTROL_DATABASE_USER_MISMATCH")
     with psycopg.connect(dsn) as connection:
         if args.migrate_v1_to_v2:
             migrate_v1_to_v2(connection)

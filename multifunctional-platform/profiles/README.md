@@ -224,19 +224,34 @@ UI configuration is a separate owner-only layer described below.
 
 `py multifunctional-platform/profiles/instance_plan.py multifunctional-platform/profiles/examples news-template`
 prints a deterministic
-per-instance Compose manifest. It requires the same verified 0.15.28 image ID
-or digest for every role, a private internal network, and a
-dedicated PostgreSQL database/volume. The API checks that its DSN names this
-instance's database and the Compose `postgres` service before opening
-connections. A one-shot initializer creates the versioned control schema, and
-the API waits for its successful completion. The manifest has no published
-ports, external targets, collectors, or send command. Set
-`EDITORIAL_PLATFORM_IMAGE` to the verified shared image ID/digest,
-`EDITORIAL_POSTGRES_IMAGE` to an approved digest,
-`EDITORIAL_ROOT_DIR` to that instance's exact 0.15.28 config directory, and the
-two ignored local secret-file paths before using Compose. Rendering creates no
-Docker resources; runtime isolation still needs acceptance with separate
-databases and clients.
+per-instance Compose manifest. `compose.control-plane.yaml` defines the one
+shared profile-registry database and its private internal network. Start and
+initialize that control plane once before generating instance manifests. Each
+instance manifest bind-mounts its PostgreSQL data, app state, assets, logs and
+article queue from a dedicated `{EDITORIAL_INSTANCE_DATA_ROOT}/<instance_id>/`
+directory; only its API joins the external control network. Directory names
+derive from the validated immutable instance ID, preventing two different IDs
+from sharing a host path. The instance
+application DSN must target its own `postgres` service/database, while the
+control DSN must target `profile-control-postgres/editorial_control`; both are
+checked before connections.
+
+A one-shot `editorial-db-init` uses the existing 0.15.28 schema, paused state
+and article-ledger initialization path, without invoking the server migration
+path that can inspect remote Postiz queue state. The API waits for that init.
+The control schema is initialized once by the separate control-plane Compose.
+Both manifests require the same verified 0.15.28 image ID/digest and an
+approved PostgreSQL image digest. Set `EDITORIAL_CONTROL_NETWORK_NAME` to the
+same stable private network in both Compose environments, `EDITORIAL_ROOT_DIR`
+to the instance's 0.15.28 config directory, `EDITORIAL_INSTANCE_DATA_ROOT` to a
+persistent local data root, and provide ignored local files for
+both DSNs, database passwords, internal API key, owner ID and organization ID.
+For migration, stage the audited source data into these per-instance paths
+before bringing the Compose project up; a new empty instance gets empty paths.
+The manifests publish no ports and configure
+no external targets, collectors, or send command. Rendering creates no Docker
+resources; runtime isolation still needs acceptance with separate databases
+and clients.
 
 `registry.py` adds a separate PostgreSQL control-schema primitive for validated
 inactive revisions. It stores canonical JSON revisions, immutable command

@@ -52,11 +52,13 @@ class SourceActivationCommand(BaseModel):
     source_ids: list[StrictStr] = Field(max_length=100)
 
 
-def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], owner_dependency) -> None:
+def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], owner_dependency,
+                       scope_instance_id: str | None = None) -> None:
     """Mount profile routes on the existing authenticated Postiz API app.
 
     Connections are short-lived and supplied by the caller from the isolated
-    profile-control database. Activation is polling-only; this adapter never sends.
+    profile-control database. An optional instance scope limits reads and writes;
+    activation is polling-only and this adapter never sends.
     """
     def run(action):
         try:
@@ -71,18 +73,27 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
             } else 500 if code in {"ACTIVATION_COMMIT_UNKNOWN", "ACTIVATION_EVENT_CORRUPT"} else 422
             raise HTTPException(status_code=status, detail={"code": code}) from None
 
+    def enforce_instance_scope(instance_id: str) -> None:
+        if scope_instance_id is not None and instance_id != scope_instance_id:
+            raise HTTPException(status_code=404, detail={"code": "INSTANCE_UNKNOWN"})
+
     @app.get("/internal/editorial/profile-instances",
              dependencies=[Depends(owner_dependency), Depends(require_platform_contract)])
     def list_instances():
         def query(connection):
             with connection.cursor() as cursor:
-                cursor.execute(
+                statement = (
                     "SELECT i.instance_id, i.profile_id, i.current_revision, "
                     "COALESCE(a.state, 'paused'), COALESCE(a.activation_revision, 0), "
                     "COALESCE(jsonb_array_length(a.source_ids), 0) "
                     "FROM editorial_control.instances i LEFT JOIN editorial_control.profile_activation_state a "
-                    "USING(instance_id) ORDER BY i.instance_id"
+                    "USING(instance_id)"
                 )
+                if scope_instance_id is None:
+                    cursor.execute(statement + " ORDER BY i.instance_id")
+                else:
+                    cursor.execute(statement + " WHERE i.instance_id = %s ORDER BY i.instance_id",
+                                   (scope_instance_id,))
                 rows = cursor.fetchall()
             return [{"instance_id": row[0], "profile": row[1], "revision": row[2],
                      "profile_state": "paused", "polling_state": row[3],
@@ -94,6 +105,7 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
     def read_activation(instance_id: str,
                         _owner=Depends(owner_dependency),  # noqa: B008
                         _contract=Depends(require_platform_contract)):  # noqa: B008
+        enforce_instance_scope(instance_id)
         value = run(lambda connection: get_source_polling_activation(connection, instance_id))
         if value is None:
             raise HTTPException(status_code=404, detail={"code": "INSTANCE_UNKNOWN"})
@@ -103,6 +115,7 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
     def set_activation(instance_id: str, command: SourceActivationCommand,
                        actor=Depends(owner_dependency),  # noqa: B008
                        _contract=Depends(require_platform_contract)):  # noqa: B008
+        enforce_instance_scope(instance_id)
         return run(lambda connection: set_source_polling_activation(
             connection, command_id=command.command_id, actor=actor, instance_id=instance_id,
             expected_profile_revision=command.expected_profile_revision,
@@ -112,6 +125,7 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
     @app.get("/internal/editorial/profile-instances/{instance_id}",
              dependencies=[Depends(owner_dependency), Depends(require_platform_contract)])
     def read_instance(instance_id: str):
+        enforce_instance_scope(instance_id)
         value = run(lambda connection: get_current_profile(connection, instance_id))
         if value is None:
             raise HTTPException(status_code=404, detail={"code": "INSTANCE_UNKNOWN"})
@@ -122,9 +136,12 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
     def list_target_bindings():
         def query(connection):
             with connection.cursor() as cursor:
-                cursor.execute("SELECT platform, target_id, instance_id, bound_at "
-                               "FROM editorial_control.target_bindings "
-                               "ORDER BY platform, target_id")
+                statement = "SELECT platform, target_id, instance_id, bound_at FROM editorial_control.target_bindings"
+                if scope_instance_id is None:
+                    cursor.execute(statement + " ORDER BY platform, target_id")
+                else:
+                    cursor.execute(statement + " WHERE instance_id = %s ORDER BY platform, target_id",
+                                   (scope_instance_id,))
                 rows = cursor.fetchall()
             return [{"platform": row[0], "target_id": row[1], "instance_id": row[2],
                      "bound_at": row[3]} for row in rows]
@@ -134,6 +151,7 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
     def save_instance(instance_id: str, command: ProfileCommand,
                       actor=Depends(owner_dependency),  # noqa: B008
                       _contract=Depends(require_platform_contract)):  # noqa: B008
+        enforce_instance_scope(instance_id)
         if command.config.get("instance_id") != instance_id:
             raise HTTPException(status_code=422, detail={"code": "INSTANCE_ID_MISMATCH"})
         return run(lambda connection: apply_profile_command(
@@ -144,6 +162,7 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
     def claim_target(command: TargetBindingCommand,
                      actor=Depends(owner_dependency),  # noqa: B008
                      _contract=Depends(require_platform_contract)):  # noqa: B008
+        enforce_instance_scope(command.instance_id)
         return run(lambda connection: bind_target(
             connection, command_id=str(command.command_id), actor=actor, platform=command.platform,
             target_id=command.target_id, instance_id=command.instance_id))

@@ -1,0 +1,51 @@
+name: editorial-profile-control
+services:
+  profile-control-postgres:
+    image: ${EDITORIAL_POSTGRES_IMAGE:?Set an approved PostgreSQL image by digest}
+    environment:
+      POSTGRES_DB: editorial_control
+      POSTGRES_USER: profile_control
+      POSTGRES_PASSWORD_FILE: /run/secrets/control_postgres_password
+    secrets:
+      - control_postgres_password
+    volumes:
+      - control_data:/var/lib/postgresql/data
+    networks:
+      - control
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U profile_control -d editorial_control"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+  profile-control-init:
+    image: ${EDITORIAL_PLATFORM_IMAGE:?Set the verified shared 0.15.28 image ID or digest}
+    command: ["profile-control-init"]
+    environment:
+      PROFILE_CONTROL_DATABASE_URL_FILE: /run/secrets/profile_control_dsn
+      PROFILE_CONTROL_DATABASE_NAME: editorial_control
+      PROFILE_CONTROL_DATABASE_HOST: profile-control-postgres
+    secrets:
+      - profile_control_dsn
+    networks:
+      - control
+    depends_on:
+      profile-control-postgres:
+        condition: service_healthy
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=8m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+networks:
+  control:
+    name: ${EDITORIAL_CONTROL_NETWORK_NAME:?Set a stable private network name}
+    internal: true
+volumes:
+  control_data:
+secrets:
+  control_postgres_password:
+    file: ${EDITORIAL_CONTROL_POSTGRES_PASSWORD_FILE:?Set an ignored local control DB password file}
+  profile_control_dsn:
+    file: ${EDITORIAL_PROFILE_CONTROL_DSN_FILE:?Set an ignored local control DSN file}

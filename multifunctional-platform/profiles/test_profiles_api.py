@@ -173,6 +173,33 @@ def test_incompatible_contract_is_rejected_before_database_access():
     assert response.json()["detail"]["code"] == "CONTRACT_VERSION_UNSUPPORTED"
 
 
+def test_instance_scoped_api_hides_other_instance_before_database_access():
+    def owner(x_test_key: str | None = Header(default=None)):
+        if x_test_key != "test-only":
+            raise HTTPException(status_code=403, detail={"code": "EDITORIAL_ACCESS_DENIED"})
+        return "postiz:test-owner"
+
+    def forbidden_database_access():
+        raise AssertionError("another instance must be rejected before database access")
+
+    app = FastAPI()
+    attach_profile_api(app, connection_factory=forbidden_database_access,
+                       owner_dependency=owner, scope_instance_id="news-template")
+    client = TestClient(app)
+    headers = {**CONTRACT_HEADERS, "X-Test-Key": "test-only"}
+    assert client.get("/internal/editorial/profile-instances/recipes-template",
+                      headers=headers).status_code == 404
+    assert client.get("/internal/editorial/profile-instances/recipes-template/activation",
+                      headers=headers).status_code == 404
+    config = read_example("recipes.json")
+    assert client.put("/internal/editorial/profile-instances/recipes-template", headers=headers,
+                      json={"command_id": str(uuid.uuid4()), "expected_revision": None,
+                            "config": config}).status_code == 404
+    assert client.post("/internal/editorial/profile-target-bindings", headers=headers,
+                       json={"command_id": str(uuid.uuid4()), "platform": "max",
+                             "target_id": "synthetic-target", "instance_id": "recipes-template"}).status_code == 404
+
+
 def test_existing_postiz_auth_cas_history_and_target_ownership(api_client):
     client = api_client
     path = "/internal/editorial/profile-instances/news-template"

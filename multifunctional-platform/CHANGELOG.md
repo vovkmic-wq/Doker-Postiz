@@ -1,5 +1,13 @@
 # История подпроекта
 
+## 1.0.189 — 2026-11-26, Europe/Moscow
+
+- Разделены central profile-control Compose и per-instance Compose: единственный control DB/network, отдельные application PostgreSQL и persistent state/media/logs/queue paths для каждой копии.
+- Добавлена безопасная one-shot инициализация app schema/paused state/article ledger через существующие API 0.15.28 без server migration, которая может читать remote Postiz queue; API DSN проверяются, credentials читаются из local secret files.
+- Ограничен API scope до своего `instance_id` для профилей и target bindings; обновлён provenance manifest для изменённых source/test файлов.
+- Проверки: profiles + доступный E2 набор — 464 passed, 11 PostgreSQL skips; два E2 файла исключены из-за отсутствующего fixture import; четыре instance manifests и control-plane `docker compose config --quiet`; Ruff.
+- Ограничения: контейнеры/VM113 не запускались; центральные credential ACL, Postiz UI интеграция и runtime cross-instance acceptance остаются незавершёнными.
+
 ## 1.0.188 — 2026-11-26, Europe/Moscow
 
 - Per-instance Compose теперь требует один проверенный shared 0.15.28 image ID/digest для API и initializer; добавлено уточнение статического scaffold статуса в ТЗ.
