@@ -47,3 +47,17 @@ def test_runtime_dockerfile_checks_lock_before_copying_unapproved_archive():
     dockerfile = Path(__file__).with_name("llama-runtime-context") / "Dockerfile"
     text = dockerfile.read_text(encoding="utf-8")
     assert text.index("--check-lock") < text.index("COPY llama-b12711-bin-ubuntu-x64.tar.gz")
+
+
+@pytest.mark.parametrize("dockerfile", [
+    "Dockerfile.madlad", "Dockerfile.supervisor", "Dockerfile.recovery-test",
+    "llama-runtime-context/Dockerfile",
+])
+def test_every_e2_image_rejects_non_01528_base_before_adding_payload(dockerfile):
+    path = Path(__file__).parent / dockerfile
+    text = path.read_text(encoding="utf-8")
+    guard = ("importlib.metadata as m, max_postiz_agent as p; "
+             "assert p.__version__ == '0.15.28'; "
+             "assert m.version('max-postiz-agent') == '0.15.28'")
+    assert guard in text
+    assert text.index(guard) < text.index("COPY ")

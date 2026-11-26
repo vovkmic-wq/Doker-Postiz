@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.184 — 2026-11-26, Europe/Moscow
+
+- Все четыре E2 Dockerfile проверяют импортируемый модуль и distribution metadata приложения 0.15.28 до копирования role payload/runtime archive.
+- Проверки: profiles + E2 на exact source/wheel 0.15.28 — 449 passed, 14 skipped; static guards/Ruff проверяются до commit.
+- Ограничения: Docker daemon/build и VM113 acceptance недоступны; DB сценарии требуют отдельные PostgreSQL DSN, VM112 выключена.
+
 ## 1.0.183 — 2026-11-26, Europe/Moscow
 
 - E2 verifier теперь требует подтверждённую attestation и равенство полного release tag commit и source commit, даже при `approved_for_execution=true`; Dockerfile проверяет lock до копирования runtime archive.

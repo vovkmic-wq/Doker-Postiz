@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.91 — 2026-11-26: точная база приложения для E2 images
+
+- Dockerfiles MADLAD, supervisor, recovery-test и llama runtime проверяют точные 0.15.28 module/distribution versions сразу после `FROM`, до добавления содержимого.
+- Проверки: profiles + E2 — 449 passed, 14 skipped на source/wheel 0.15.28; `git diff --check`.
+- Ограничения: Docker build/VM113 не выполнялись; PostgreSQL DSN tests пропущены, рабочие серверы не менялись, VM112 не включалась.
+
 ## 1.3.90 — 2026-11-26: E2 runtime provenance gate до Docker COPY
 
 - Verifier требует `attestation_verified`, строгий boolean approval и совпадение полных release/source commits; Dockerfile валидирует lock до добавления runtime archive в image build layers.

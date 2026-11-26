@@ -2,6 +2,8 @@ ARG EDITORIAL_BASE
 FROM ${EDITORIAL_BASE}
 
 USER root
+RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'"
+
 COPY llama-runtime-context/runtime.lock.json /tmp/runtime.lock.json
 COPY llama-runtime-context/verify_runtime.py /tmp/verify_runtime.py
 COPY llama_entry.py /opt/e2/llama_entry.py

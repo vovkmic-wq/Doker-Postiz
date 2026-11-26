@@ -496,3 +496,13 @@ source commit `b671865c7bd44c8c2d4709b5f707bd55f7f612fd` и SHA-256
 Proxmox SSH не прошёл authentication (`Permission denied`); незавершённый
 PostgreSQL fixture cleanup не проверен, поэтому DB-backed recovery не повторялся.
 VM112 и рабочие службы не менялись, реальных отправок не было.
+
+### E2 base image version guard — 26 ноября 2026
+
+Все E2 Dockerfiles (`madlad`, supervisor, recovery-test и llama runtime) теперь
+проверяют одновременно импортируемый модуль и distribution metadata `0.15.28`
+сразу после `FROM` и до добавления файлов роли. Старый или несогласованный base
+image завершает build ошибкой. Static regression проверяет наличие guard и его
+порядок относительно первого `COPY`. Полный local profiles + E2 suite на
+проверенных source/wheel 0.15.28: **449 passed, 14 skipped** (выделенные
+PostgreSQL DSN отсутствуют). Сам Docker build не выполнялся.
