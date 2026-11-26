@@ -12,6 +12,7 @@ from max_browser_service import (
     EffectBoundMaxBrowserSend,
     create_app,
 )
+from max_browser_native_adapter import BrowserNativeAdapter, _canonical
 from recept_http import CONTRACT_VERSION
 
 
@@ -77,6 +78,71 @@ def send_request():
                   "input_hash": "c" * 64, "resource_fence": 3},
         "permit": permit, "trace_id": "trace-1",
     }
+
+
+def test_native_adapter_binds_01528_worker_and_preclick_guard_without_sending(tmp_path):
+    request = send_request()
+    body = request["snapshot"]["body"]
+    text = "Суп\nПроверенный синтетический материал"
+    body["render"]["text"] = text
+    body["render"]["text_sha256"] = hashlib.sha256(text.encode()).hexdigest()
+    image = b"synthetic image bytes"
+    digest = hashlib.sha256(image).hexdigest()
+    body["render"]["media"][0]["asset"]["sha256"] = digest
+    calls = []
+
+    def worker(settings, payload, *, authorize_before_click, publisher_invocation_id):
+        assert payload["presentation_contract"] == "article-illustrated-v2"
+        assert payload["title_text"] == "Суп" and payload["title_format"] == "bold"
+        assert hashlib.sha256((tmp_path / payload["attachment"]["payload"]["path"])
+                              .read_bytes()).hexdigest() == digest
+        authorize_before_click()
+        calls.append(publisher_invocation_id)
+        return {"state": "confirmed", "external_id": "synthetic-remote-1",
+                "permalink": "https://example.test/synthetic"}
+
+    evidence = asset("receipt-evidence-1", "b" * 64)
+    pin = {"pin": {"reference_id": "synthetic"}, "signature": "synthetic"}
+    adapter = BrowserNativeAdapter(
+        settings=type("Settings", (), {"root": tmp_path})(),
+        browser_publish=worker,
+        read_preclick_failure=lambda *args, **kwargs: {},
+        image_dimensions=lambda path: [1600, 900],
+        fingerprint=lambda value: hashlib.sha256(_canonical(value)).hexdigest(),
+        illustrated_presentation=lambda value: value == "article-illustrated-v2",
+        asset_reader=lambda ref: (image, "image/png"),
+        evidence_writer=lambda value: (evidence, pin),
+        preclick_guard=lambda value: True,
+        clock=lambda: datetime(2026, 11, 26, 12, 0, 10, tzinfo=timezone.utc),
+    )
+
+    result = adapter(request)
+    assert result["outcome"]["state"] == "succeeded"
+    assert result["receipt"]["state"] == "published_unverified"
+    assert result["receipt"]["native_remote"]["remote_ids"] == ["synthetic-remote-1"]
+    assert result["asset_pin_receipts"] == [pin]
+    assert len(calls) == 1
+
+
+def test_native_adapter_rejects_image_hash_mismatch_before_worker(tmp_path):
+    request = send_request()
+    text = "Суп\nПроверенный синтетический материал"
+    request["snapshot"]["body"]["render"]["text"] = text
+    request["snapshot"]["body"]["render"]["text_sha256"] = hashlib.sha256(text.encode()).hexdigest()
+    calls = []
+    adapter = BrowserNativeAdapter(
+        settings=type("Settings", (), {"root": tmp_path})(),
+        browser_publish=lambda *args, **kwargs: calls.append(args),
+        read_preclick_failure=lambda *args, **kwargs: {},
+        image_dimensions=lambda path: [1600, 900], fingerprint=lambda value: "a" * 64,
+        illustrated_presentation=lambda value: True,
+        asset_reader=lambda ref: (b"wrong", "image/png"), evidence_writer=lambda value: ({}, {}),
+        preclick_guard=lambda value: True,
+        clock=lambda: datetime(2026, 11, 26, 12, 0, 10, tzinfo=timezone.utc),
+    )
+    with pytest.raises(ValueError, match="MAX_BROWSER_IMAGE_ASSET_INVALID"):
+        adapter(request)
+    assert calls == []
 
 
 class FakeS23StateClient:

@@ -1715,3 +1715,38 @@
   py_compile, contract package, JSON and diff checks passed. Claims/CAS,
   conversion-result persistence, worker/Docker, corpus and VM113 acceptance
   remain open; no sends or server changes.
+
+## 1.0.75 — 2026-11-26, Europe/Moscow
+
+- E1/S23: добавлен отдельный адаптер точных API пакета 0.15.28
+  `browser_worker.publish` и `read_preclick_failure`. Проверяются SHA полного
+  текста и закреплённого изображения, article-illustrated-v2 и размеры медиа;
+  временный файл остаётся в runtime root. Записи профиля сериализованы,
+  C03/C11 guard вызывается у click boundary; подтверждение pre-click failure
+  принимается только при точном совпадении proof. Evidence требуется сохранять
+  и закреплять в S06; неопределённый результат не повторяется.
+- Hashes адаптера и синтетических тестов обновлены в reuse-manifest.
+  Проверка S23: 10 passed. Полный профильный прогон и контрактные проверки ещё
+  не завершены; нативная доставка, Docker и VM113 не проверялись. Реальных
+  отправок и изменений рабочих серверов не было; VM112 не включалась.
+
+## 1.0.76 — 2026-11-26, Europe/Moscow
+
+- E1/S23: окончательная обработка исключения при сверке pre-click proof теперь
+  явно сбрасывает proof и ведёт в unknown; отсутствие доказательства не становится
+  подтверждённым отказом до отправки и не вызывает повтор транспорта. SHA исходника
+  обновлён в reuse-manifest.
+- Checks: профильный набор — 360 passed, 11 skipped (DSN изолированной БД не заданы);
+  тесты S23 — 10 passed; Ruff и py_compile прошли. Package check закреплённого
+  контракта ещё выполняется отдельным шагом. Живой транспорт не вызван, рабочие
+  серверы не менялись, VM112 не включалась.
+
+## 1.0.77 — 2026-11-26, Europe/Moscow
+
+- E1/S23: проверен неизменённый контрактный пакет recipes-v1: 39 embedded
+  examples, 4 hash vectors, 68 HTTP operations, 12 native bindings, 42 roles,
+  16 schema vectors, 282 schemas, 15 task types и 13 route edges; platform-v1
+  содержит 8 контрактов. Все пять source hashes S23 совпали с reuse-manifest.
+- Для блока подтверждены: профильный набор 360 passed / 11 skipped без
+  изолированных DB DSN, 10 S23 focused passed, Ruff, py_compile и diff check.
+  Реальный транспорт не включён; отправок и серверных изменений не было.

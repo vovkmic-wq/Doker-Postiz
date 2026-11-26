@@ -8771,3 +8771,36 @@
   Python-файлов прошёл; полный модуль и общий QA фиксируются отдельно.
 - Ограничения: VK redirect unwrap не реализован без доказанного контракта;
   эта правка не подтверждает живую доставку и не включает media flag.
+
+## 1.3.53 — 2026-11-26: S23 native BrowserWorker binding
+
+- Added an isolated S23 adapter for the verified 0.15.28 `browser_worker.publish`
+  and `read_preclick_failure` APIs. It checks the exact title/text snapshot,
+  article-illustrated-v2 image asset SHA/dimensions, stages media only under the
+  runtime root, serializes writes to the browser profile, and invokes the C03/C11
+  pre-click authorization immediately before the worker's native click boundary.
+  Delivery evidence must be stored and pinned by S06; a non-confirmed browser
+  result remains unknown unless the worker's exact pre-click proof matches.
+- Updated reuse manifest with SHA-256 for the adapter and its synthetic tests.
+  Checks: focused S23 module — 10 passed; full profile suite and package checks
+  are pending this patch's final review. No real Send, VM113 deployment, working
+  server mutation, or VM112 start occurred.
+
+## 1.3.54 — 2026-11-26: финальная проверка S23 adapter
+
+- Исправлен безопасный fallback при недоступности read_preclick_failure: без
+  совпадающего proof результат сохраняется как unknown, без повторного вызова.
+- Финальные проверки набора: весь `multifunctional-platform/profiles` — 360
+  passed, 11 skipped (изолированные PostgreSQL DSN не заданы); S23 — 10 passed;
+  Ruff и py_compile изменённых файлов прошли. Контрактный package check выполняется
+  отдельно. Обновлён SHA модуля в reuse-manifest. Отправок/изменений серверов нет.
+
+## 1.3.55 — 2026-11-26: контрактная проверка S23
+
+- Подтверждён package check `recipes-v1`: 39 встроенных примеров, 4 hash-вектора,
+  68 HTTP-операций, 12 native bindings, 42 роли, 16 schema-векторов, 282 схемы,
+  15 типов задач и 13 проверенных route edges. Platform-v1: 8 контрактов.
+  Все пять SHA в записи `max-browser-s23-contract-ingress` совпадают.
+- Совокупно для блока: 360 profile tests passed, 11 DB tests skipped без тестовых
+  DSN, 10 S23 focused passed, Ruff, py_compile и git diff --check прошли.
+  Проверки синтетические; нативный транспорт не включён в runtime.
