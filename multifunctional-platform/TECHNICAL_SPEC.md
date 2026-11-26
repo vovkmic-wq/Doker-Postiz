@@ -256,7 +256,9 @@ fenced C03 Recipe/workflow/outbox commit, сохраняет C05 evidence, св�
 неизвестный C03 ACK и завершает тот же C04 job. Синтетические fake-client тесты
 не доказывают живую транзакцию/конкуренцию. `ReceptAssetStore` подключает тот же
 C05 adapter к контрактным S06 HTTP operations; synthetic acceptance проверила
-upload, finalize, receipt и pin. Сам S06 сервер/Compose/runtime ещё не запущены.
+upload, finalize, receipt и pin. Post-fix S06 image и настоящий S08→S06 HTTP
+upload/finalize/pin/readback на VM113 теперь подтверждены в synthetic isolated
+smoke; полный C04/C03 service workflow не принят.
 S08 Docker image build и offline C07/C05 smoke подтверждены на VM113 с exact
 0.15.28 base ([evidence](deployment/e5/README.md)). Density registry,
 translation/QA, полная readiness, service-to-service PostgreSQL acceptance и
@@ -265,8 +267,10 @@ recipe corpus acceptance остаются открытыми.
 store; contract-bound auth/health и изолированный Compose реализованы. Первый
 реальный VM113 запрос показал strict UTC `Z` mismatch; C05 `inspect-upload`
 подтвердил staging offset 0 без финального asset. Код и contract tests исправлены;
-post-fix S06 image rebuild и S08 HTTP upload/finalize/pin/read acceptance ещё
-не выполнены. S03/S04 runtime и C14 identity issuance остаются открытыми.
+post-fix S06 image rebuild и S08 HTTP upload/finalize/pin/read acceptance
+выполнены на VM113 с synthetic rules asset; repeat build сохранил image ID,
+client сверил bytes/SHA, pin и idempotent повтор. Это не полный C04 job или
+C03/S04 workflow. S03/S04 runtime и C14 identity issuance остаются открытыми.
 `recipe_portion_scale.py` adds a pure `RecipePortionScale/v1` operation over the
 same pinned C02 Recipe schema. It scales servings and structured ingredient
 quantities with Decimal ratio evidence, preserves units/steps, and returns an

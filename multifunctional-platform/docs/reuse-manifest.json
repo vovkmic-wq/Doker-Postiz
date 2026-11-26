@@ -803,7 +803,7 @@
         "multifunctional-platform/profiles/test_recept_asset_store.py"
       ],
       "license": "project-authored service adapter over the pinned internal contracts and exact 0.15.28 base; external media rights remain independently governed",
-      "result": "23 focused C05/S06 tests passed. First VM113 cross-container attempt reconciled to exact staging offset 0 and no asset; strict UTC Z response defect fixed in source. Post-fix build/HTTP acceptance remains open; static credential hash file is test-only, C14 identity, S03/S04, object backend, retention authorization and restore remain unimplemented."
+      "result": "Corrected S06 image built on VM113 from exact E1 0.15.28 base: sha256:7e1268866a9f5f0916a618012a138438997515554eb2485813724f971bbec2de. Repeated offline build retained ID. Actual internal-network S08 HTTP C05 upload/finalize/pin/readback verified exact bytes SHA and Ed25519 pin; deterministic repeat returned same asset/pin. Earlier unknown begin was reconciled as staging offset 0/no asset before fix. Full C04/C03/S03/S04/PostgreSQL workflow remains open; credential hashes were synthetic test provisioning only."
     }
   ],
   "contract_files": {

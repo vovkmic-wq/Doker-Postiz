@@ -1,5 +1,17 @@
 # История версий
 
+## Многофункциональная платформа 1.3.28 — 2026-11-26, Europe/Moscow
+
+- E5/C05: rebuilt the corrected S06 service image from the exact E1 0.15.28
+  base. Actual S08 contract client completed synthetic upload/finalize, Ed25519
+  pin, readback SHA verification and same-asset/same-pin repeat on VM113.
+  Image ID `sha256:7e1268866a9f5f0916a618012a138438997515554eb2485813724f971bbec2de`.
+- Checks: repeat offline build retained image ID; internal-only HTTP container
+  smoke passed. VM112 stayed stopped, five existing VM113 host services stayed
+  active, all test containers stopped after run, no external sends.
+- Limits: complete C04/C03/S03/S04 workflow, C14 identity issuance, S3 backend,
+  retention/restore and PostgreSQL acceptance are still open.
+
 ## Многофункциональная платформа 1.3.27 — 2026-11-26, Europe/Moscow
 
 - E5/C05: добавлен запускаемый S06 Artifact Store на контрактной базе 0.15.28,

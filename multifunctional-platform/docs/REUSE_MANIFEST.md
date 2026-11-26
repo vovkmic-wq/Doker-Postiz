@@ -413,3 +413,13 @@ begin завершилась для клиента unknown; точный `inspec
 сквозная acceptance. Статический hash allowlist пока тестовый provisioner, не
 C14 identity; object-store, retention authorization, restore и S03/S04 runtime
 остаются открытыми.
+
+### E5/C05. Post-fix S06 HTTP acceptance
+
+После фикса UTC `Z` post-fix S06 image собран на VM113 с exact base ID
+`sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971`;
+image ID — `sha256:7e1268866a9f5f0916a618012a138438997515554eb2485813724f971bbec2de`.
+Повторный offline build сохранил ID. Изолированный S08 client по internal Docker
+network выполнил настоящий HTTP C05 upload/finalize/pin/readback; bytes SHA,
+Ed25519 pin и idempotent repeat совпали. Это закрывает S06 HTTP vertical slice,
+но не полный C04/C03 workflow и не S03/S04/PostgreSQL runtime.

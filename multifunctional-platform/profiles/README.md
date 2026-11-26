@@ -311,10 +311,12 @@ to the exact E1 `0.15.28` image; Compose has no published port and requires the
 operator's internal Recept network. The synthetic service test and existing
 artifact-store/adapter regressions pass. VM113 exposed a UTC timestamp format
 drift in the first cross-container call; code now emits contract-valid `Z` and
-contract-schema tests pass. Rebuild and repeat live S08→S06 acceptance remain
-pending. This slice does not issue C14 identities; the local hashed token file
-is a development provisioner. S3 backend, retention authorization, backup/
-restore, and S03/S04 runtime are still absent.
+contract-schema tests pass. The corrected S06 image was built and repeated on
+VM113; an isolated S08 HTTP client uploaded/finalized/pinned/read the exact
+rules bundle and verified idempotent repeat. This was not a full C04 job or
+C03/S04 workflow. This slice does not issue C14 identities; the local hashed
+token file is a development provisioner. S3 backend, retention authorization,
+backup/restore, and S03/S04 runtime are still absent.
 
 ## Finance profile (E6 groundwork)
 

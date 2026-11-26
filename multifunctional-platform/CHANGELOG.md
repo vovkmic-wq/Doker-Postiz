@@ -1,5 +1,18 @@
 # История подпроекта
 
+## 1.0.129 — 2026-11-26, Europe/Moscow
+
+- E5/C05: rebuilt the corrected S06 image on VM113 from exact 0.15.28 base.
+  Actual S08 `ReceptHTTPClient`/`C05RecipeRulesAdapter` completed a synthetic
+  HTTP upload, finalize, Ed25519 pin, readback SHA check and idempotent repeat.
+  Image ID: `sha256:7e1268866a9f5f0916a618012a138438997515554eb2485813724f971bbec2de`.
+- Checks: bounded `--network=none` rebuild repeated with same ID; internal-only
+  cross-container smoke passed. VM112 stopped, five host services remained
+  active, no active test container and no external send.
+- Limits: this is not a complete C04 job or C03/S04 workflow. Static hash
+  credentials are test-only; C14 identity, object backend, retention/restore,
+  PostgreSQL runtime and S03/S04 remain open.
+
 ## 1.0.128 — 2026-11-26, Europe/Moscow
 
 - E5/C05: added a runnable S06 Artifact Store boundary on the exact 0.15.28

@@ -78,3 +78,29 @@ Staging row, test volume, завершённые контейнеры и отч�
 предварительный image не является принятым S06; требуется rebuild исправленного
 источника и новая сквозная проверка с новым изолированным volume/operation.
 VM112 всё время оставалась `stopped`; внешних отправок не было.
+
+## S06 post-fix acceptance
+
+После исправления UTC timestamp образ был пересобран на том же exact E1 base
+и из исходного архива SHA-256
+`6a0c1f1ae59c534da9335a65faf37a783c50e8011d5980c1b337074e2047374e`:
+
+- S06 image ID:
+  `sha256:7e1268866a9f5f0916a618012a138438997515554eb2485813724f971bbec2de`
+- Повторная сборка без сети сохранила этот image ID.
+- Только на Docker `internal` network S08 `ReceptHTTPClient`/`C05RecipeRulesAdapter`
+  загрузили rules bundle через S06 begin/chunk/finalize, закрепили подписанный
+  pin, затем прочитали bytes назад и сверили SHA. Повтор вернул тот же asset и
+  pin.
+
+Результат:
+
+```json
+{"C05":"passed","S06_HTTP":"passed","asset_sha256":"e462c970409ecc3f36832eb03d6205f3e9eff1f132e4446b1d55b9b44cdb534a","bytes":2629,"pin":"verified","repeat":"same_asset_same_pin"}
+```
+
+Это подтверждает реальную Docker HTTP границу S08→S06/C05 на VM113 для synthetic
+asset и контракт 1.2.0. Это не полный S08 job из C04 и не C03/S04/PostgreSQL
+workflow. S06 test container остановлен после smoke; VM113 не имеет активных
+тестовых контейнеров. Все пять ранее работающих host-служб остаются active,
+VM112 — `stopped`; тестовые volumes и prior staging reconciliation сохранены.
