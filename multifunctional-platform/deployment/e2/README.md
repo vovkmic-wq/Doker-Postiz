@@ -409,6 +409,17 @@ attestation (https://github.com/ggml-org/llama.cpp/attestations/72531814). По
 архив, ни модельные веса не распаковывались и не исполнялись; Qwen, Ministral и
 Hy-MT inference остаётся открытым.
 
+Повторная проверка GitHub upstream 26 ноября: release b12777 показывает
+подписанный tag commit `caea914`, а SLSA attestation 72699160 указывает source
+commit `436d7e81ca593e294761428b4fe3d6cafef6800f`; эти значения различаются.
+Attestation перечисляет Ubuntu x64 CPU bundle
+`llama-b12777-bin-ubuntu-x64.tar.gz` с SHA-256
+`15b16eebaaee6beaa652fe7eb8ae7be142d3a364884f8a11d569ba5965717730`.
+Подпись tag и наличие digest подтверждены отдельно, но это не удовлетворяет
+критерию равенства tag/source commit. Bundle не скачивался и не запускался;
+`models.lock.json` не изменён, inference не выполнялся. [Release tag](https://github.com/ggml-org/llama.cpp/releases/tag/b12777),
+[SLSA attestation](https://github.com/ggml-org/llama.cpp/attestations/72699160).
+
 
 ### VM113 container acceptance 26 ноября 2026
 

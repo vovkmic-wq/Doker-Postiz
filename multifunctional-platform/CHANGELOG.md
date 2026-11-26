@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.172 — 2026-11-26, Europe/Moscow
+
+- В E2 runbook добавлен upstream кандидат llama.cpp b12777 с release commit, attested source commit и CPU bundle SHA; кандидат не закрепляется из-за расхождения provenance.
+- Проверки: официальные GitHub release и SLSA attestation страницы, `git diff --check`.
+- Ограничения: без скачивания, исполнения или model inference; VM113 не менялась.
+
 ## 1.0.171 — 2026-11-26, Europe/Moscow
 
 - В `TECHNICAL_SPEC.md` записан новый source-level статус E1/S22→S23, contract validation, single-call/unknown semantics и непроверенные runtime-пункты.
