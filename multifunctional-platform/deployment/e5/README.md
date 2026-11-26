@@ -96,13 +96,46 @@ PostgreSQL image ID:
 `sha256:cadebe7c08430c896edac883fa92f8de2c36e330805e770fbee8a7eae13f144f`.
 Оба тестовых Compose проекта остановлены после проверки, данные сохранены.
 
-Это пока только частичный S03. Readiness намеренно возвращает 503
-`S03_INCOMPLETE`: реализованы 7 из 18 операций. Записи новых service actors
+Это пока только частичный S03. На первом срезе были доступны 7 из 18 операций;
+после подключения ack-outbox доступны 8. Readiness намеренно возвращает 503
+`S03_INCOMPLETE`. Записи новых service actors
 заблокированы, пока нет claim bind/renew/revoke и полного fencing; отсутствуют
 полная матрица переходов, C14 identity, C04 outbox acknowledgement по receipt,
 backup/restore и S04. Синтетический smoke не доказывает завершённый C03/C04
 workflow. VM112 осталась `stopped`, активных тестовых контейнеров нет; пять
 ранее работавших host-служб VM113 не менялись, реальные отправки не выполнялись.
+
+### S03 ack_outbox acceptance на VM113
+
+26 ноября 2026. Source archive SHA-256:
+`bdf856b13ca5bd7e8de3b54b8cc0729608e013532f47190a05d04ff253efa894`.
+Образ `max-postiz-state-store-e5:0.15.28-s03-ack-e4e9bc4-v2` собран на VM113
+офлайн (`--network=none --pull=false --no-cache`) поверх exact base
+`sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971`;
+image ID — `sha256:9ae6f457e3f9e26cfe685a1a4b7a6eca19f22640298e72bbee7abd2a3ff80863`.
+Build gate подтвердил оба значения wheel/package `0.15.28`.
+
+Контейнер запущен на внутренней сети `e5s05-validation4_editorial_storage`,
+без host ports, как UID/GID 10001, read-only root, без capabilities,
+с `no-new-privileges`, лимитами 768 MiB/1 CPU/128 PIDs. После synthetic S01
+`state.write` с outbox событием S02 подтвердил ack; точный повтор вернул ту же
+квитанцию, другой input hash дал 409, запрос S01 получил 403. Совместный прогон
+также повторил concurrent CAS и audit:
+
+```text
+S03_HTTP=passed concurrent_cas=one_winner idempotent_replay=passed audit=single S02_ack=passed exact_replay=passed mismatch=409 wrong_role=403 run=279d717d5369467a
+health_live=200
+health_ready=503 S03_INCOMPLETE
+```
+
+503 readiness ожидаем: доступны 8 из 18 операций; claims/fencing, effect ledger,
+полная transition matrix, C14 identity, S04/C04 workflow и backup/restore
+остаются открыты. Первый runtime smoke обнаружил, что file-backed секреты
+`0400 root:root` недоступны UID 10001; запуск остановился до API-тестов. Повтор
+использовал отдельные ignored копии с владельцем 10001 и mode 0400. Будущие
+secret-файлы должны принадлежать UID 10001 с ограниченными правами. Итоговые S03
+и PostgreSQL контейнеры остановлены; test volumes и отчёты сохранены. VM112
+`stopped`, VM113 host-службы active, реальные отправки не выполнялись.
 
 ## Повторная read-only инвентаризация VM113
 

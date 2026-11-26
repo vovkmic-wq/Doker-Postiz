@@ -1,5 +1,17 @@
 # История подпроекта
 
+## 1.0.136 — 2026-11-26, Europe/Moscow
+
+- E5/S03: smoke расширен synthetic outbox событием и проверкой S02 ack,
+  exact replay, конфликтующего input и запрета S01. VM113 подтвердил
+  PostgreSQL-backed CAS/audit/ack и liveness; S03 image ID
+  `sha256:9ae6f457e3f9e26cfe685a1a4b7a6eca19f22640298e72bbee7abd2a3ff80863`.
+- Проверки: 5 S03 unit tests, Ruff, py_compile, smoke YAML; VM113 exact
+  0.15.28 build/runtime, HTTP smoke, readiness 503 incomplete. Контейнеры остановлены.
+- Ограничения: 8/18 операций; claims/effects/C04/S04/restore отсутствуют.
+  Runtime secrets требуют владельца UID 10001 и ограниченных прав. Только synthetic;
+  VM112 выключена, рабочие сервисы не менялись.
+
 ## 1.0.135 — 2026-11-26, Europe/Moscow
 
 - E5/S03: открыт контрактный endpoint `state.ack_outbox` для S02; запрос

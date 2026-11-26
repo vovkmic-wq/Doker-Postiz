@@ -431,7 +431,9 @@ Ed25519 pin и idempotent repeat совпали. Это закрывает S06 H
 jsonschema). PostgreSQL schema и HTTP service entrypoint новые; ORM/очереди
 старого научного article pipeline не переносились, поскольку их модель данных и
 эффекты не соответствуют рецептурному C03 контракту. На VM113 exact-base image
-прошёл миграцию v1 и синтетический CAS/idempotency/read/audit smoke. Только 7/18
-HTTP операций доступны; readiness остаётся 503 `S03_INCOMPLETE`, service actor
+прошёл миграцию v1 и синтетический CAS/idempotency/read/audit smoke. Затем на
+VM113 проверена S02 `state.ack_outbox`: exact repeat возвращает исходную квитанцию,
+другой input конфликтует, S01 получает 403. Доступны только 8/18 HTTP операций;
+readiness остаётся 503 `S03_INCOMPLETE`, service actor
 writes fail closed без durable claims. См. evidence и ограничения в
 `deployment/e5/README.md`.

@@ -1,5 +1,17 @@
 # История версий
 
+## Многофункциональная платформа 1.3.35 — 2026-11-26, Europe/Moscow
+
+- E5/S03: на VM113 собран новый exact-0.15.28 образ и выполнен S01 outbox → S02
+  ack через PostgreSQL test DB. CAS/replay/audit прошли; ack replay совпал,
+  неправильный hash дал 409, неверная роль — 403. Image ID
+  `sha256:9ae6f457e3f9e26cfe685a1a4b7a6eca19f22640298e72bbee7abd2a3ff80863`.
+- Проверки: 5 S03 unit tests, Ruff, py_compile, YAML и diff check; VM113 liveness
+  200, readiness ожидаемо `503 S03_INCOMPLETE`; все test containers остановлены.
+- Ограничения: readiness 8/18; claims/effects/C04/S04/backup-restore открыты.
+  File-backed secrets должны принадлежать UID 10001 с ограниченными правами.
+  VM112 stopped, host-службы не менялись, только synthetic данные.
+
 ## Многофункциональная платформа 1.3.34 — 2026-11-26, Europe/Moscow
 
 - E5/S03: включён контрактный `state.ack_outbox`; endpoint доступен только S02
