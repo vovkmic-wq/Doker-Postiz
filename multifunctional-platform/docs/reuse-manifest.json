@@ -343,6 +343,27 @@
       "result": "Eight synthetic HTTPX tests prove pinned provider routing, contract headers, role allowlist, request/response schema validation, rejection of modified schema artifacts, redacted error details and no POST retries; no C03/C04/C05 service or VM runtime acceptance claimed"
     },
     {
+      "role": "recipe-c05-s06-adapter",
+      "action": "adapt",
+      "target": "S08-to-S06-asset-store",
+      "reason": "Adapt the existing C05 recipe rules adapter/store interface to authenticated Recept S06 operations without replacing the local volume backend",
+      "source": {
+        "multifunctional-platform/profiles/artifact_store.py": "4f1fba46a50093192928c01bccc15b4e6aba6e5ef19ba118dc0c7d839a86729c",
+        "multifunctional-platform/profiles/recipe_rules_asset.py": "d32e5ae05803bb2c1c22216e47f1b6d4ac7563a479098625d2a0301f8619d588",
+        "multifunctional-platform/profiles/recept_http.py": "591dfccc8591063f8c545e16a5084cf5e7a6e7e6a13fe57b083263dd82252d5f",
+        "multifunctional-platform/profiles/recept_asset_store.py": "4021aa3c5cabd8cbb1b88522f9a037dd3bda233db0c60729bac8dcedaf9d2620",
+        "recipes-v1/ROLE_HANDOFFS.json": "4e38ac6333fa7347a05343f7ef67de32675aa6b4f34a19ec7e6c26d915a619c1",
+        "recipes-v1/openapi.json": "79c85838e8be1f3fe2beaffaaccc3e7e086d68967dc2e9f2c3d33d90f4fda859",
+        "recipes-v1/schemas.json": "50e46dcd3df1a53a322048007e4e23e66cfd4c5a8a310b0bd74864f537b3e291",
+        "synthetic_tests": "186b31bb9d25879584872df69d8cc6ec5ad6731d342240c0a633bb098a571657"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_recept_asset_store.py"
+      ],
+      "license": "project license not verified",
+      "result": "One synthetic end-to-end run drives the unchanged C05 recipe adapter through the S06 contract client; upload, finalize and pin receipts are schema checked and signed pin verifies; no S06 server, Docker or VM acceptance claimed"
+    },
+    {
       "role": "recovery-test-image",
       "action": "new",
       "target": "recovery-test-runner",

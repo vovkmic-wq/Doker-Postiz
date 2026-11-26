@@ -187,3 +187,13 @@ allowlist caller role и `ROLE_HANDOFFS`, валидирует request/response 
 C03/C04/C05 и не доказывает работу VM или доставку. `test_recept_http.py` проверяет
 заголовки, provider route, role/schema rejection, pins, redaction error details
 и отсутствие повторов.
+
+### E5/C05. Адаптер к S06 Artifact Store
+
+`profiles/recept_asset_store.py` реализует узкий интерфейс, который уже использует
+`C05RecipeRulesAdapter`: begin, write-chunk, finalize, head, read-chunk и pin
+переводятся в соответствующие S06 operations. Авторизация остаётся identity
+service-token; локальные `principal`, signer и key ID не попадают в тело HTTP.
+Подпись выпускает S06 и независимо проверяет прежний C05 adapter. Синтетический
+S06-through-C05 прогон дважды прошёл загрузку и повторное закрепление; runtime
+S06, Docker и VM acceptance остаются незакрытыми.

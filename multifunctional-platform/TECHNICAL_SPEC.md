@@ -228,7 +228,9 @@ ounce и metric cup. Generic `cup`, `oz` и `fl_oz` остаются неодн�
 сохраняет точный результат как C05 `conversion_map` с исходным Recipe asset в
 rights evidence, подписанным retention pin и idempotency key из hashes входа,
 нормализатора и адаптера. Durable C03/C04 claim/CAS, commit новой Recipe revision
-и outbox пока не подключены. Recipe worker,
+и outbox пока не подключены. `ReceptAssetStore` подключает тот же C05 adapter
+к контрактным S06 HTTP operations; синтетическая acceptance проверила upload,
+finalize, receipt и pin. Сам S06 сервер/Compose/runtime ещё не запущены. Recipe worker,
 density registry, перевод/QA, Docker image и corpus acceptance остаются открытыми.
 
 ```yaml

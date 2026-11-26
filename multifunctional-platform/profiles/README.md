@@ -159,6 +159,10 @@ Generic `cup`, `oz` and `fl_oz` remain ambiguous. The `recipe_rules_asset.py` ad
 through the existing C05 volume store, verifies its receipt, pins it with the
 injected signing key, verifies the signed payload with the configured trusted
 public key and feeds that exact asset ref to the pure C07 function.
+The same adapter can use `ReceptAssetStore`, a narrow S08→S06 bridge over the
+contract HTTP client, while retaining `VolumeAssetStore` for local tests.
+Synthetic acceptance drove S06 begin/chunk/finalize/pin twice and verified the
+same receipt; it did not start the S06 service or prove Docker/VM runtime.
 `normalize_and_persist()` additionally writes the exact canonical result as a
 C05 `conversion_map` asset, binds the source Recipe asset as rights evidence,
 and signs a dedicated retention pin for that result. Its idempotency key binds

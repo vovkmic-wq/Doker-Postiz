@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.77 — 2026-11-26, Europe/Moscow
+
+- E5/C05: добавлен `ReceptAssetStore`, адаптер S08→S06 поверх закреплённого
+  Recept HTTP-клиента. Существующий C05 recipe adapter работает с API begin,
+  write-chunk, finalize, head/read-chunk и pin; локальный volume backend не заменён.
+- Checks: synthetic S06-through-C05 acceptance — 1 passed; profile suite —
+  132 passed, 6 skipped without isolated PostgreSQL DSNs; Ruff, py_compile,
+  contract package and diff checks passed. S06 server, Docker and VM113 were not
+  started; no real sends.
+
 ## 1.0.76 — 2026-11-26, Europe/Moscow
 
 - E1/E5: добавлен role-aware HTTP transport для Recept API. Он сверяет закреплённые
