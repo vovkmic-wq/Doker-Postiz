@@ -307,8 +307,8 @@
         "implementation": "fae28c393ee70236e7247d04d18e7d9d73c00e3828dd6dc8beb529f70cca2b8c",
         "rules_bundle": "2fb4e658114a21205e295f22cd7230542d977e01cda6535fa19c5f0ecc02eb7f",
         "synthetic_tests": "c5a12c76e62ab4ccc6fd1da52fcaf1f1344a631a26dda2e735d6469cbc2f5218",
-        "rules_adapter": "d32e5ae05803bb2c1c22216e47f1b6d4ac7563a479098625d2a0301f8619d588",
-        "rules_adapter_tests": "19a23ad53dad94fffb2dc4a2f4f2da7945ce6a5cc63365184ab0757a8cc59145",
+        "rules_adapter": "ff369be06dea6846eb2fad37b3b22434f81c8e6227d3a54dcddc27e3d3883a85",
+        "rules_adapter_tests": "cbd406de79f9a7259eb6c6451f4068b3784074f480d582a67b20d6661ec07a89",
         "rules_bundle_v2": "e462c970409ecc3f36832eb03d6205f3e9eff1f132e4446b1d55b9b44cdb534a"
       },
       "tests": [
@@ -316,7 +316,7 @@
         "multifunctional-platform/profiles/test_recipe_rules_asset.py"
       ],
       "license": "project license not verified",
-      "result": "local pure Decimal C07 normalization preserves immutable v1 and adds v2 with explicit labeled units and pinned official source snapshots; C05 stores both rules versions under separate verified signed pins and persists and pins exact conversion result as a conversion_map with source asset rights provenance; operation identity binds request, normalizer and adapter SHA-256; contract fraction_locale is validated, source lexemes are preserved without inferring missing quantities; 18 synthetic tests; durable C03/C04 claim/CAS and Recipe revision/outbox commit, density standards, worker/image, corpus and VM113 acceptance remain pending",
+      "result": "local pure Decimal C07 normalization preserves immutable v1 and adds v2 with explicit labeled units and pinned official source snapshots; C05 stores both rules versions under separate verified signed pins and persists and pins only the exact conversion_map array; returns the full PrepNormalizeOutput; the map asset carries source asset rights provenance; operation identity binds request, normalizer and adapter SHA-256; contract fraction_locale is validated, source lexemes are preserved without inferring missing quantities; 18 synthetic tests; durable C03/C04 claim/CAS and Recipe revision/outbox commit, density standards, worker/image, corpus and VM113 acceptance remain pending",
       "source_snapshots": {
         "nist-hb44-2026": "f6f782b95f10c559769b1742c4b718622cb61380a007a66279603afa0be72010",
         "uk-units-measurement-regulations-1995": "7272d855bb246b029ad6c820de6634103cb244dc089456308616a35c22286cbd",
@@ -349,7 +349,7 @@
       "reason": "Adapt the existing C05 recipe rules adapter/store interface to authenticated Recept S06 operations without replacing the local volume backend",
       "source": {
         "multifunctional-platform/profiles/artifact_store.py": "4f1fba46a50093192928c01bccc15b4e6aba6e5ef19ba118dc0c7d839a86729c",
-        "multifunctional-platform/profiles/recipe_rules_asset.py": "d32e5ae05803bb2c1c22216e47f1b6d4ac7563a479098625d2a0301f8619d588",
+        "multifunctional-platform/profiles/recipe_rules_asset.py": "ff369be06dea6846eb2fad37b3b22434f81c8e6227d3a54dcddc27e3d3883a85",
         "multifunctional-platform/profiles/recept_http.py": "591dfccc8591063f8c545e16a5084cf5e7a6e7e6a13fe57b083263dd82252d5f",
         "multifunctional-platform/profiles/recept_asset_store.py": "4021aa3c5cabd8cbb1b88522f9a037dd3bda233db0c60729bac8dcedaf9d2620",
         "recipes-v1/ROLE_HANDOFFS.json": "4e38ac6333fa7347a05343f7ef67de32675aa6b4f34a19ec7e6c26d915a619c1",

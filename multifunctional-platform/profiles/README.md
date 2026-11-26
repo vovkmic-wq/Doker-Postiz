@@ -163,8 +163,9 @@ The same adapter can use `ReceptAssetStore`, a narrow S08→S06 bridge over the
 contract HTTP client, while retaining `VolumeAssetStore` for local tests.
 Synthetic acceptance drove S06 begin/chunk/finalize/pin twice and verified the
 same receipt; it did not start the S06 service or prove Docker/VM runtime.
-`normalize_and_persist()` additionally writes the exact canonical result as a
-C05 `conversion_map` asset, binds the source Recipe asset as rights evidence,
+`normalize_and_persist()` additionally writes the exact canonical conversion-map
+array as a C05 `conversion_map` asset; the full `PrepNormalizeOutput` remains its
+returned task result. The asset binds the source Recipe as rights evidence,
 and signs a dedicated retention pin for that result. Its idempotency key binds
 the complete request hash plus normalizer/adapter source hashes. A replay
 returns the same result ref; a changed input has a different operation ID. This adapter

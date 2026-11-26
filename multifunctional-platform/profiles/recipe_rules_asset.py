@@ -55,7 +55,7 @@ class C05RecipeRulesAdapter:
             Path(recipe_normalizer.__file__).read_bytes()
         ).hexdigest()
         adapter_sha = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-        raw = recipe_normalizer._canonical(result) + b"\n"
+        raw = recipe_normalizer._canonical(result["conversion_map"]) + b"\n"
         digest = hashlib.sha256(raw).hexdigest()
         operation_identity = hashlib.sha256(
             recipe_normalizer._canonical(

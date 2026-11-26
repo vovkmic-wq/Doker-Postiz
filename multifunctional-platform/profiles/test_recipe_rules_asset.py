@@ -205,7 +205,7 @@ def test_c07_result_is_persisted_exactly_and_replay_recovers_same_asset(tmp_path
         {"asset": first["asset"], "offset": 0, "max_bytes": record["byte_length"]},
     )
     raw = base64.b64decode(read["data_base64"])
-    assert json.loads(raw) == first["result"]
+    assert json.loads(raw) == first["result"]["conversion_map"]
     assert raw.endswith(b"\n")
     assert hashlib.sha256(raw).hexdigest() == first["asset"]["sha256"]
 

@@ -1,5 +1,16 @@
 # История подпроекта
 
+## 1.0.78 — 2026-11-26, Europe/Moscow
+
+- E5/C07: артефакт `conversion_map` теперь содержит только точный массив карты,
+  ожидаемый последующим S09; полный `PrepNormalizeOutput` возвращается worker как
+  результат задания. C05 hash, retention pin и operation identity остаются
+  привязаны к неизменяемому input/implementation.
+- Checks: C07/C05 — 18 passed; profile suite — 132 passed, 6 skipped without
+  isolated PostgreSQL DSNs; Ruff, py_compile, contract package and diff checks
+  passed. This fixes the artifact shape before worker/C03/C04 integration; S06
+  runtime and VM113 were not started.
+
 ## 1.0.77 — 2026-11-26, Europe/Moscow
 
 - E5/C05: добавлен `ReceptAssetStore`, адаптер S08→S06 поверх закреплённого

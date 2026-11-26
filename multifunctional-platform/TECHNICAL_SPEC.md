@@ -225,8 +225,9 @@ ounce и metric cup. Generic `cup`, `oz` и `fl_oz` остаются неодн�
 но без структурированного decimal quantity нормализатор не извлекает из неё
 число и возвращает `NUMBER_PARSE_FAILED`.
 Адаптер сохраняет и подписанно закрепляет rules bundle в C05; `normalize_and_persist`
-сохраняет точный результат как C05 `conversion_map` с исходным Recipe asset в
-rights evidence, подписанным retention pin и idempotency key из hashes входа,
+сохраняет точный массив `conversion_map` отдельным C05 asset, а полный
+`PrepNormalizeOutput` возвращает вызывающему worker. Артефакт связывает исходный
+Recipe asset в rights evidence и подписанный retention pin. Idempotency key из hashes входа,
 нормализатора и адаптера. Durable C03/C04 claim/CAS, commit новой Recipe revision
 и outbox пока не подключены. `ReceptAssetStore` подключает тот же C05 adapter
 к контрактным S06 HTTP operations; синтетическая acceptance проверила upload,
