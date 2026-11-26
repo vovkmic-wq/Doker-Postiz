@@ -33,12 +33,13 @@ def permit():
 class FakeStateClient:
     role = "S23"
 
-    def __init__(self, *, use_reply=None, begin_reply=None, fail_use=False,
-                 fail_begin=False, fail_record=False):
+    def __init__(self, *, use_reply=None, begin_reply=None, effect_view=None,
+                 fail_use=False, fail_begin=False, fail_record=False):
         self.calls = []
         self.use_reply = use_reply or {"state": "granted_once", "effect_id": permit()["effect_id"],
                                        "consumed_at": "2026-11-26T12:00:01Z"}
         self.begin_reply = begin_reply or {"state": "prepared", "permit": permit()}
+        self.effect_view = effect_view or prepared_effect_view()
         self.fail_begin = fail_begin
         self.fail_use = fail_use
         self.fail_record = fail_record
@@ -49,6 +50,8 @@ class FakeStateClient:
             raise ReceptOutcomeUnknown(operation)
         if operation == "state.begin_effect":
             return self.begin_reply
+        if operation == "state.inspect_effect":
+            return {"state": "found", "effect": self.effect_view}
         if operation == "state.use_effect" and self.fail_use:
             raise ReceptOutcomeUnknown(operation)
         if operation == "state.use_effect":
@@ -160,6 +163,9 @@ def test_s21_issues_and_s23_consumes_exact_plan_permit_over_pinned_clients():
 
     def executor_respond(request):
         executor_requests.append(request)
+        if request.url.path == "/v1/state-store/inspect-effect":
+            return httpx.Response(200, json={"state": "found", "effect": prepared_effect_view()},
+                                  request=request)
         if request.url.path == "/v1/state-store/use-effect":
             return httpx.Response(200, json={
                 "state": "granted_once", "effect_id": "effect-executor-1",
@@ -197,9 +203,8 @@ def test_s21_issues_and_s23_consumes_exact_plan_permit_over_pinned_clients():
         one_time_permit, entry = begin_planned_effect(
             state_client=issuer, issuer_role="S21", claim=active_claim(),
             effect_id="effect-executor-1")
-        result = executor.run_once(
-            permit=one_time_permit, plan_entry=entry, kind=entry["kind"],
-            step=entry["step"], step_index=entry["step_index"],
+        result = executor.run_inspected_effect_once(
+            permit=one_time_permit, grant=active_claim()["grant"],
             execute=lambda: {"outcome": {"state": "unknown", "evidence": [], "error": {
                 "code": "EXECUTOR_OUTCOME_UNKNOWN", "category": "internal",
                 "message": "The external operation result could not be confirmed.",
@@ -212,7 +217,8 @@ def test_s21_issues_and_s23_consumes_exact_plan_permit_over_pinned_clients():
     assert [request.url.path for request in issuer_requests] == [
         "/v1/state-store/begin-effect"]
     assert [request.url.path for request in executor_requests] == [
-        "/v1/state-store/use-effect", "/v1/state-store/record-effect"]
+        "/v1/state-store/inspect-effect", "/v1/state-store/use-effect",
+        "/v1/state-store/record-effect"]
     expected_contract = "9f87e76b95577d402938e1b152065d4266a4dd3aa6a97a25fb1509d128db7657"
     assert all(request.headers["X-Recept-Contract-SHA256"] == expected_contract
                for request in issuer_requests + executor_requests)
@@ -227,6 +233,19 @@ def test_effect_executor_rejects_plan_mismatch_before_network():
                           kind="publish_send", step="max_send", step_index=0,
                           execute=lambda: {"outcome": {}})
     assert client.calls == []
+
+
+def prepared_effect_view():
+    return {
+        "state": "prepared", "effect_id": "effect-executor-1",
+        "kind": "publish_send", "operation_id": "step-executor-1",
+        "input_hash": "a" * 64, "executor_role": "S23",
+        "executor_identity": "max-browser-test", "created_at": "2026-11-26T12:00:00Z",
+        "not_after": "2026-11-26T12:00:30Z", "job_id": "job-effect-1",
+        "step": "max_send", "step_index": 0,
+        "resource": {"kind": "recipe", "id": "recipe-effect-1"},
+        "grant_binding_id": "binding-executor-1", "resource_fence": 3,
+    }
 
 
 def active_claim():
@@ -300,3 +319,32 @@ def test_begin_planned_effect_rejects_wrong_issuer_role_before_network():
         begin_planned_effect(state_client=issuer, issuer_role="S23",
                              claim=active_claim(), effect_id="effect-executor-1")
     assert issuer.calls == []
+
+
+def test_s23_rejects_inspected_resource_or_permit_mismatch_before_use():
+    wrong = {**prepared_effect_view(), "resource_fence": 4}
+    client = FakeStateClient(effect_view=wrong)
+    executor = EffectExecutor(state_client=client, executor_role="S23",
+                              executor_identity="max-browser-test")
+    invoked = []
+    with pytest.raises(ValueError, match="EFFECT_INSPECTION_BINDING_MISMATCH"):
+        executor.run_inspected_effect_once(
+            permit=permit(), grant=active_claim()["grant"],
+            execute=lambda: invoked.append("native"),
+        )
+    assert invoked == []
+    assert [name for name, _ in client.calls] == ["state.inspect_effect"]
+
+
+def test_s23_does_not_execute_when_effect_is_not_prepared():
+    client = FakeStateClient(effect_view={**prepared_effect_view(), "state": "consumed"})
+    executor = EffectExecutor(state_client=client, executor_role="S23",
+                              executor_identity="max-browser-test")
+    invoked = []
+    with pytest.raises(EffectExecutionError, match="EFFECT_NOT_PREPARED"):
+        executor.run_inspected_effect_once(
+            permit=permit(), grant=active_claim()["grant"],
+            execute=lambda: invoked.append("native"),
+        )
+    assert invoked == []
+    assert [name for name, _ in client.calls] == ["state.inspect_effect"]

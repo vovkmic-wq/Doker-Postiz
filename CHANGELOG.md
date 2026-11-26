@@ -1,5 +1,12 @@
 # Changelog
 
+## Многофункциональная платформа 1.3.49 — 2026-11-26, Europe/Moscow
+
+- S23 сверяет переданный permit с точной prepared effect записью S03 и fencing/binding до любого consume/callback.
+- Проверки: полный profiles suite — 350 passed, 11 PostgreSQL skipped; Ruff и py_compile прошли.
+- Ограничения: `max_browser.send` runtime wiring и VM113 acceptance остаются открытыми; внешних действий нет.
+
+
 ## Многофункциональная платформа 1.3.48 — 2026-11-26, Europe/Moscow
 
 - Разведены issuer S21 и executor S23 в helper выдачи one-time permit из effect_plan; добавлены schema-checked синтетические Recept HTTP прогоны обоих principals.

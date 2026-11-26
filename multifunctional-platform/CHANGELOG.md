@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.150 — 2026-11-26, Europe/Moscow
+
+- S23 execution helper теперь сначала читает exact effect view из S03 и сверяет permit, resource fence и grant binding; только prepared match допускается к consume.
+- Проверки: полный profiles suite — 350 passed, 11 PostgreSQL skipped; Ruff и py_compile прошли.
+- Ограничения: helper пока не подключён к обработчику `max_browser.send`/S22; VM113 и PostgreSQL acceptance не выполнены.
+
+
 ## 1.0.149 — 2026-11-26, Europe/Moscow
 
 - Разделены роли выдачи и исполнения C03 permit: S21 получает permit из exact active claim, S23 остаётся отдельным consume/callback/record executor.

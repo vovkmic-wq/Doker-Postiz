@@ -852,3 +852,10 @@ pinned `ReceptHTTPClient` с одноразовым external callback: `use_effe
 callback запрещён. Synthetic HTTP transport прошёл обе contract schemas. Helper
 пока не включён в S04 active-claim delivery, значит producer/relay/job API wiring
 и runtime acceptance остаются открыты.
+
+Дополнение E5/S03 26.11.2026: `begin_planned_effect` теперь выдаёт permit из S21
+по точной effect_plan записи, а S23 helper предварительно сверяет его с prepared
+`state.inspect_effect`, grant binding и resource fence до consume/callback. Это
+source-level role split с синтетическими contract tests (полный профильный suite:
+350 passed, 11 DB skips); реальный relay S21→S22→S23, C04/S04 wiring, PostgreSQL и
+VM113 acceptance не заявляются.

@@ -471,10 +471,12 @@ producer/relay/job-api wiring остаются открыты; runtime readiness
 
 `profiles/effect_executor.py` разделяет principals: S21 `begin_planned_effect` выдаёт
 permit из exact active claim/effect_plan; S23 executor через свой pinned
-`ReceptHTTPClient` consume-ит его, вызывает callback один раз и фиксирует результат.
-Spent/unknown begin/use не запускают callback; ошибка/timeout становится `unknown`,
+`ReceptHTTPClient` сверяет его с prepared `state.inspect_effect` и resource fence,
+consume-ит, вызывает callback один раз и фиксирует результат. Spent/unknown
+begin/use/inspect не запускают callback; ошибка/timeout становится `unknown`,
 а неизвестная запись результата запрещает повтор. Синтетические contract tests
-проверяют S21 и S23 отдельно. Helper ещё не подключён к S21→S22→S23 service relay,
+проверяют S21 begin и S23 inspect/use/record отдельно. Helper ещё не подключён к
+S21→S22→S23 service relay,
 поэтому внешние workers пока не исполняют этот путь автоматически.
 
 Contract gap закрыт на уровне исходного интерфейса аддитивной версией `recipes-v1`

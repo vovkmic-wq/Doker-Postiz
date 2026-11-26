@@ -185,3 +185,50 @@ class EffectExecutor:
             return self.state.post("state.record_effect", record_request)
         except Exception as exc:
             raise EffectExecutionError("EFFECT_RECORD_OUTCOME_UNKNOWN", effect_id) from exc
+
+    def run_inspected_effect_once(
+        self,
+        *,
+        permit: dict[str, Any],
+        grant: dict[str, Any],
+        execute: Callable[[], dict[str, Any]],
+    ) -> dict[str, Any]:
+        """S23 entrypoint: inspect the prepared C03 effect before consuming it."""
+        if not isinstance(permit, dict) or not isinstance(grant, dict):
+            raise ValueError("EFFECT_HANDOFF_INVALID")
+        effect_id = permit.get("effect_id")
+        operation_id = permit.get("operation_id")
+        if not isinstance(effect_id, str) or not isinstance(operation_id, str):
+            raise ValueError("EFFECT_PERMIT_INVALID")
+        inspected = self.state.post(
+            "state.inspect_effect", {"effect_id": effect_id, "operation_id": operation_id}
+        )
+        if not isinstance(inspected, dict) or inspected.get("state") != "found":
+            raise ValueError("EFFECT_INSPECTION_UNAVAILABLE")
+        effect = inspected.get("effect")
+        if not isinstance(effect, dict) or effect.get("state") != "prepared":
+            raise EffectExecutionError("EFFECT_NOT_PREPARED", effect_id)
+        if (
+            effect.get("effect_id") != effect_id
+            or effect.get("operation_id") != operation_id
+            or effect.get("input_hash") != permit.get("input_hash")
+            or effect.get("executor_role") != self.role
+            or effect.get("executor_role") != permit.get("executor_role")
+            or effect.get("executor_identity") != self.identity
+            or effect.get("executor_identity") != permit.get("executor_identity")
+            or effect.get("grant_binding_id") != grant.get("binding_id")
+            or effect.get("resource") != grant.get("resource")
+            or effect.get("resource_fence") != grant.get("resource_fence")
+        ):
+            raise ValueError("EFFECT_INSPECTION_BINDING_MISMATCH")
+        plan_entry = {
+            "effect_id": effect["effect_id"], "kind": effect["kind"],
+            "step": effect["step"], "step_index": effect["step_index"],
+            "operation_id": effect["operation_id"], "input_hash": effect["input_hash"],
+            "executor_role": effect["executor_role"],
+            "executor_identity": effect["executor_identity"],
+        }
+        return self.run_once(
+            permit=permit, plan_entry=plan_entry, kind=effect["kind"],
+            step=effect["step"], step_index=effect["step_index"], execute=execute,
+        )

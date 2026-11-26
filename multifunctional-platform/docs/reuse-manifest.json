@@ -822,8 +822,8 @@
         "multifunctional-platform/contracts/recipes-v1/specs/integration/openapi.json": "2deceab9dcc20d680932a86853123bd7f984927ba46823e16ea1dd89bf348d36",
         "multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json": "616047ed9866cf73aa02f209147df331b6f14d29a01a45305a80c8c90122905c",
         "multifunctional-platform/contracts/recipes-v1/specs/integration/shared.json": "99cd3f971e85bd578ca3ecd6f7aec2c0e5c0ded9d4cfdbe1c7390e26b3e31915",
-        "multifunctional-platform/profiles/effect_executor.py": "ff012d6f828e928ae15cd1df83bd33979aaf00881ca8f464125d820fb182981d",
-        "multifunctional-platform/profiles/test_effect_executor.py": "423545942edf9d1462354e7037466e29a5b75ab2b16fa6b9264ffa366a3c9be4"
+        "multifunctional-platform/profiles/effect_executor.py": "990ffa26559cad5bc0e1cd5a13390818baae364b150255e0d5643faec204eeb8",
+        "multifunctional-platform/profiles/test_effect_executor.py": "a33761b9d12830eb5339fe2f8ce8b9677bb6be3f86e1b7f9ac85e3cb5d673eb4"
       },
       "tests": [
         "multifunctional-platform/profiles/test_effect_executor.py",
@@ -832,7 +832,7 @@
         "multifunctional-platform/profiles/test_state_store_service.py"
       ],
       "license": "project-authored PostgreSQL/API adapter and tests over the preserved 0.15.28 package and recipes-v1 contracts",
-      "result": "Source dispatcher implements 18/18 C03 operations. S21-side begin_planned_effect constructs one exact active-claim effect_plan begin request; S23 EffectExecutor independently consumes before one callback and records the outcome. Synthetic S21/S23 pinned ReceptHTTPClient tests prove role-separated contract calls; profile regression suite result recorded in current changelog. This helper is not yet wired to S21→S22→S23 service relay; no C04/S03 PostgreSQL runtime, real send, crash/concurrency acceptance, or current VM113 proof."
+      "result": "Source dispatcher implements 18/18 C03 operations. S21-side begin_planned_effect builds one exact active-claim effect_plan begin request; S23 EffectExecutor validates the incoming permit against a prepared state.inspect_effect view and grant binding/fence, consumes before one callback, and records outcome. Synthetic S21/S23 pinned-client profile tests pass; full profile suite: 350 passed, 11 PostgreSQL skipped. Helper is not yet wired into S21→S22→S23 runtime; no C04/S03 PostgreSQL acceptance, real send, crash/concurrency acceptance, or current VM113 proof."
     }
   ],
   "contract_files": {
