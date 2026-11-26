@@ -34,7 +34,7 @@ class EffectExecutor:
     """Consume a durable permit before one effect and persist its exact outcome.
 
     `state_client` must be authenticated as the plan's executor role. The caller
-    owns the C04 delivery of the permit; this helper never issues or renews one.
+    supplies the exact task effect_plan entry and owns C04 permit delivery; this helper never issues or renews one.
     It never retries the callback, including when recording the outcome is unknown.
     """
 
@@ -53,6 +53,7 @@ class EffectExecutor:
         self,
         *,
         permit: dict[str, Any],
+        plan_entry: dict[str, Any],
         kind: str,
         step: str,
         step_index: int,
@@ -64,7 +65,7 @@ class EffectExecutor:
         CoreEffectOutcome contract. Any exception or malformed result is recorded
         as unknown with no inferred claim that the external effect did not happen.
         """
-        if not isinstance(permit, dict):
+        if not isinstance(permit, dict) or not isinstance(plan_entry, dict):
             raise ValueError("EFFECT_PERMIT_INVALID")
         effect_id = permit.get("effect_id")
         operation_id = permit.get("operation_id")
@@ -75,6 +76,17 @@ class EffectExecutor:
                 or permit.get("executor_role") != self.role
                 or permit.get("executor_identity") != self.identity):
             raise ValueError("EFFECT_PERMIT_BINDING_MISMATCH")
+        if (
+            plan_entry.get("effect_id") != effect_id
+            or plan_entry.get("operation_id") != operation_id
+            or plan_entry.get("input_hash") != input_hash
+            or plan_entry.get("executor_role") != self.role
+            or plan_entry.get("executor_identity") != self.identity
+            or plan_entry.get("kind") != kind
+            or plan_entry.get("step") != step
+            or plan_entry.get("step_index") != step_index
+        ):
+            raise ValueError("EFFECT_PLAN_BINDING_MISMATCH")
         use_request = {
             "permit": permit,
             "kind": kind,

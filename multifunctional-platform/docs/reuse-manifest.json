@@ -822,8 +822,8 @@
         "multifunctional-platform/contracts/recipes-v1/specs/integration/openapi.json": "2deceab9dcc20d680932a86853123bd7f984927ba46823e16ea1dd89bf348d36",
         "multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json": "616047ed9866cf73aa02f209147df331b6f14d29a01a45305a80c8c90122905c",
         "multifunctional-platform/contracts/recipes-v1/specs/integration/shared.json": "99cd3f971e85bd578ca3ecd6f7aec2c0e5c0ded9d4cfdbe1c7390e26b3e31915",
-        "multifunctional-platform/profiles/effect_executor.py": "6287309cc472fae4e977d2a98520372cc1b1277cc0e8bb513763636539ede76c",
-        "multifunctional-platform/profiles/test_effect_executor.py": "7ecf7dd02ff56adfc77ebeb10b6c57714b8a2a0b78fc3c37810b159901d985f2"
+        "multifunctional-platform/profiles/effect_executor.py": "9269c8394d44a1e09230b9ff7645b22913c1c2c1daa9b2a7037193b74633b281",
+        "multifunctional-platform/profiles/test_effect_executor.py": "6b482e4af755a20256096215b9ea3e853a41ba5d571faf80110f32661351ff37"
       },
       "tests": [
         "multifunctional-platform/profiles/test_effect_executor.py",
@@ -832,7 +832,7 @@
         "multifunctional-platform/profiles/test_state_store_service.py"
       ],
       "license": "project-authored PostgreSQL/API adapter and tests over the preserved 0.15.28 package and recipes-v1 contracts",
-      "result": "Source dispatcher implements 18/18 C03 operations; the shared EffectExecutor consumes before one callback and records unknown on uncertainty through the pinned ReceptHTTPClient. Synthetic profile tests: 344 passed, 11 PostgreSQL integration cases skipped without isolated DSNs. Active contract 1.3.0 pins effect_plan; exact 1.2.0 package is archived. Executor helper is not yet carried by S04 active-claim delivery; no S03 schema v4 runtime rollout, producer/relay/job-api wiring, real send, crash/concurrency PostgreSQL acceptance, or VM113 current-state proof."
+      "result": "Source dispatcher implements 18/18 C03 operations; EffectExecutor now cross-binds each permit and invocation to the exact task effect_plan entry before use_effect, then records one callback outcome. Synthetic executor contract tests: 8 passed; no external action was sent. Active contract 1.3.0 pins effect_plan; exact 1.2.0 package is archived. Permit relay through S04, S03 schema v4 runtime rollout, producer wiring, real send, crash/concurrency PostgreSQL acceptance, and current VM113 proof remain open."
     }
   ],
   "contract_files": {

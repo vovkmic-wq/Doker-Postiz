@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.148 — 2026-11-26, Europe/Moscow
+
+- EffectExecutor сверяет permit и аргументы шага с точной записью effect_plan до обращения к S03; добавлен mismatch test.
+- Проверки: выделенный contract test — 8 passed; Ruff прошёл.
+- Ограничения: передача permit через S04 и runtime/DB-приёмка остаются открытыми; внешних действий не выполнялось.
+
+
 ## 1.0.147 — 2026-11-26, Europe/Moscow
 
 - Добавлен `EffectExecutor` и синтетический HTTP contract test для последовательности `use_effect → one callback → record_effect`, включая unknown/spent stop rules.

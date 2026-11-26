@@ -7,6 +7,15 @@ from effect_executor import EffectExecutionError, EffectExecutor
 from recept_http import ReceptHTTPClient, ReceptOutcomeUnknown
 
 
+def plan_entry():
+    return {
+        "effect_id": "effect-executor-1", "kind": "publish_send",
+        "step": "max_send", "step_index": 0,
+        "operation_id": "step-executor-1", "input_hash": "a" * 64,
+        "executor_role": "S23", "executor_identity": "max-browser-test",
+    }
+
+
 def permit():
     return {
         "effect_id": "effect-executor-1",
@@ -51,7 +60,7 @@ def test_effect_executor_consumes_then_executes_once_then_records_exact_result()
     outcome = {"state": "succeeded", "evidence": [{
         "asset_id": "asset-result-1", "revision": 1, "sha256": "b" * 64}]}
     result = executor.run_once(
-        permit=permit(), kind="publish_send", step="max_send", step_index=0,
+        permit=permit(), plan_entry=plan_entry(), kind="publish_send", step="max_send", step_index=0,
         execute=lambda: (invoked.append("send") or {"outcome": outcome,
                                                        "asset_pin_receipts": [{"synthetic": True}]}),
     )
@@ -70,7 +79,7 @@ def test_effect_executor_never_calls_effect_when_use_outcome_is_unknown():
                               executor_identity="max-browser-test")
     invoked = []
     with pytest.raises(EffectExecutionError, match="EFFECT_USE_OUTCOME_UNKNOWN"):
-        executor.run_once(permit=permit(), kind="publish_send", step="max_send",
+        executor.run_once(permit=permit(), plan_entry=plan_entry(), kind="publish_send", step="max_send",
                           step_index=0, execute=lambda: invoked.append("send"))
     assert invoked == []
     assert [call[0] for call in client.calls] == ["state.use_effect"]
@@ -82,7 +91,7 @@ def test_effect_executor_rejects_spent_permit_without_calling_effect():
                               executor_identity="max-browser-test")
     invoked = []
     with pytest.raises(EffectExecutionError, match="EFFECT_NOT_GRANTED_ONCE"):
-        executor.run_once(permit=permit(), kind="publish_send", step="max_send",
+        executor.run_once(permit=permit(), plan_entry=plan_entry(), kind="publish_send", step="max_send",
                           step_index=0, execute=lambda: invoked.append("send"))
     assert invoked == []
     assert [call[0] for call in client.calls] == ["state.use_effect"]
@@ -98,7 +107,7 @@ def test_effect_executor_records_unknown_after_callback_failure_and_never_retrie
         invoked.append("send")
         raise TimeoutError("synthetic lost response")
 
-    result = executor.run_once(permit=permit(), kind="publish_send", step="max_send",
+    result = executor.run_once(permit=permit(), plan_entry=plan_entry(), kind="publish_send", step="max_send",
                                step_index=0, execute=uncertain_send)
     assert result["state"] == "applied"
     assert invoked == ["send"]
@@ -112,7 +121,7 @@ def test_effect_executor_stops_when_recording_result_is_unknown():
                               executor_identity="max-browser-test")
     invoked = []
     with pytest.raises(EffectExecutionError, match="EFFECT_RECORD_OUTCOME_UNKNOWN"):
-        executor.run_once(permit=permit(), kind="publish_send", step="max_send", step_index=0,
+        executor.run_once(permit=permit(), plan_entry=plan_entry(), kind="publish_send", step="max_send", step_index=0,
                           execute=lambda: (invoked.append("send") or {"outcome": {
                               "state": "unknown", "evidence": [], "error": {
                                   "code": "HTTP_TIMEOUT", "category": "timeout",
@@ -127,7 +136,7 @@ def test_effect_executor_rejects_permit_for_another_identity_before_network():
                               executor_identity="max-browser-test")
     with pytest.raises(ValueError, match="EFFECT_PERMIT_BINDING_MISMATCH"):
         executor.run_once(permit={**permit(), "executor_identity": "other-browser"},
-                          kind="publish_send", step="max_send", step_index=0,
+                          plan_entry=plan_entry(), kind="publish_send", step="max_send", step_index=0,
                           execute=lambda: {"outcome": {}})
     assert client.calls == []
 
@@ -167,7 +176,7 @@ def test_effect_executor_uses_pinned_role_client_and_schema_checked_s03_routes()
                               executor_identity="max-browser-test")
     try:
         result = executor.run_once(
-            permit=permit(), kind="publish_send", step="max_send", step_index=0,
+            permit=permit(), plan_entry=plan_entry(), kind="publish_send", step="max_send", step_index=0,
             execute=lambda: {"outcome": {"state": "unknown", "evidence": [], "error": {
                 "code": "EXECUTOR_OUTCOME_UNKNOWN", "category": "internal",
                 "message": "The external operation result could not be confirmed.",
@@ -181,3 +190,14 @@ def test_effect_executor_uses_pinned_role_client_and_schema_checked_s03_routes()
     assert all(request.headers["X-Recept-Contract-SHA256"]
                == "9f87e76b95577d402938e1b152065d4266a4dd3aa6a97a25fb1509d128db7657"
                for request in requests)
+
+
+def test_effect_executor_rejects_plan_mismatch_before_network():
+    client = FakeStateClient()
+    executor = EffectExecutor(state_client=client, executor_role="S23",
+                              executor_identity="max-browser-test")
+    with pytest.raises(ValueError, match="EFFECT_PLAN_BINDING_MISMATCH"):
+        executor.run_once(permit=permit(), plan_entry={**plan_entry(), "step_index": 1},
+                          kind="publish_send", step="max_send", step_index=0,
+                          execute=lambda: {"outcome": {}})
+    assert client.calls == []
