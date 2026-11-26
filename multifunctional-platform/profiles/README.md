@@ -81,8 +81,8 @@ already persisted polling activation. It rebuilds and verifies the exact
 activation plan against the pinned profile revision/hash, serializes one
 instance/source with a PostgreSQL advisory lock, checks durable due/backoff
 state, invokes the exact 0.15.28 collector adapter through `SafeHTTP`, and
-persists successful raw bytes through C05 before the existing atomic NEWS
-candidate/cursor/poll transaction. Parse/fetch failures retain any captured raw
+persists all bounded response pages through C05 before the existing atomic NEWS
+candidate/cursor/poll transaction. Parse/fetch failures retain every captured raw
 receipt and write a bounded failure event without advancing the cursor. A 304
 updates only poll state and is ignored if activation changed. This worker does
 not prepare content or publish. Synthetic tests cover success, invalid source

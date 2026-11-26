@@ -16,10 +16,15 @@ class RawAssetStore(Protocol):
 class RawCaptureHTTP:
     """Persist each successful response before returning it to the parser."""
 
+    MAX_CAPTURED_PAGES = 20
+    MAX_CAPTURED_BYTES = 25 * 1024 * 1024
+
     def __init__(self, http, raw_store: RawAssetStore):
         self.http = http
         self.raw_store = raw_store
         self.receipts: list[dict[str, Any]] = []
+        self.captures: list[dict[str, Any]] = []
+        self.captured_bytes = 0
         self.last_capture: dict[str, Any] | None = None
         self.last_status: int | None = None
 
@@ -29,6 +34,9 @@ class RawCaptureHTTP:
         status, content, response_headers, final_url = self.http.get(url, headers)
         self.last_status = status
         if status == 200:
+            if (len(self.captures) >= self.MAX_CAPTURED_PAGES
+                    or self.captured_bytes + len(content) > self.MAX_CAPTURED_BYTES):
+                raise ValueError("RAW_CAPTURE_LIMIT_EXCEEDED")
             digest = hashlib.sha256(content).hexdigest()
             receipt = self.raw_store.put(content, expected_sha256=digest)
             if (
@@ -39,16 +47,18 @@ class RawCaptureHTTP:
             ):
                 raise ValueError("RAW_STORE_RECEIPT_INVALID")
             self.receipts.append(receipt)
-            # Keep one transient response reference for adapters that extract
-            # metadata omitted by the pinned parser. Raw remains durably stored
-            # first, and the value is never returned in a public receipt.
-            self.last_capture = {
+            self.captures.append({
                 "requested_url": url,
                 "final_url": final_url,
                 "status": status,
                 "content": content,
                 "receipt": receipt,
-            }
+            })
+            self.captured_bytes += len(content)
+            # Keep one transient response reference for adapters that extract
+            # metadata omitted by the pinned parser. Raw remains durably stored
+            # first, and the value is never returned in a public receipt.
+            self.last_capture = self.captures[-1]
         return status, content, response_headers, final_url
 
 

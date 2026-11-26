@@ -55,11 +55,13 @@ confidence. Хеши модуля и synthetic tests записаны отдел
 граница для raw receipt, candidates, cursor и poll journal. Добавленный
 `news_poll_worker.py` исполняет один authorized poll: проверяет точную
 activation/profile revision, берёт per-source advisory lock, зовёт collector
-0.15.28 через SafeHTTP и C05, затем коммитит валидный batch. Parse failure
-сохраняет raw receipt и poll event без изменения cursor revision; 304 изменяет
-только poll state и не коммитится при изменившейся activation. Synthetic worker
-и fake-store tests проходят. Persistent runner и Dockerfile/Compose scaffold
-добавлены; Docker build, PostgreSQL acceptance и VM113 runtime остаются открытыми.
+0.15.28 через SafeHTTP и C05, затем коммитит валидный batch со всеми bounded
+pagination receipts. Parse failure сохраняет уже загруженные raw receipts и poll
+event без изменения cursor revision; 304 изменяет только poll state и не
+коммитится при изменившейся activation; 429 применяет Retry-After с bounded
+backoff. Synthetic two-page worker и fake-store tests проходят. Persistent runner
+и Dockerfile/Compose scaffold добавлены; Docker build, PostgreSQL acceptance и
+VM113 runtime остаются открытыми.
 
 ## E7. Persistent trend observations — 26 ноября 2026
 

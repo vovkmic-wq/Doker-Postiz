@@ -395,13 +395,12 @@ def commit_source_page(
 def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id: str,
                                poll_id: str, state: dict[str, Any],
                                expected_revision: int,
-                               source_observation: dict[str, Any] | None = None,
-                               raw_receipt: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Persist a poll result, optionally attaching a raw parse-failure receipt.
+                               raw_pages: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Persist poll outcome and attach any captured raw pages atomically.
 
     Failure observations are stored without changing the source cursor. The raw
-    bytes must already have a durable C05 receipt, and receipt plus poll event
-    commit atomically.
+    bytes must already have durable C05 receipts, and receipts plus poll event
+    commit atomically. A successful batch may pass all pagination pages here.
     """
     try:
         validate_profile(profile)
@@ -454,10 +453,15 @@ def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id
         state_hash = hashlib.sha256(state_json.encode("utf-8")).hexdigest()
         if len(state_json.encode("utf-8")) > 8192:
             raise ValueError
-        if (source_observation is None) != (raw_receipt is None):
+        if raw_pages is None:
+            raw_pages = []
+        if not isinstance(raw_pages, list) or len(raw_pages) > 20:
             raise ValueError
-        observation_json = observation_hash = None
-        if source_observation is not None:
+        stored_raw_pages = []
+        for raw_page in raw_pages:
+            if not isinstance(raw_page, dict) or set(raw_page) != {"observation", "receipt"}:
+                raise ValueError
+            source_observation, raw_receipt = raw_page["observation"], raw_page["receipt"]
             validate_source_observation(source_observation)
             digest = source_observation["raw_hash"].removeprefix("sha256:")
             if (source_observation["instance_id"] != profile["instance_id"]
@@ -472,6 +476,8 @@ def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id
             observation_json = json.dumps(source_observation, ensure_ascii=False,
                                           sort_keys=True, separators=(",", ":"))
             observation_hash = hashlib.sha256(observation_json.encode("utf-8")).hexdigest()
+            stored_raw_pages.append((observation_hash, raw_receipt["asset_id"], digest,
+                                     raw_receipt["size_bytes"], observation_json))
     except (KeyError, TypeError, ValueError, AttributeError):
         raise NewsStoreError("SOURCE_POLL_STATE_INVALID") from None
 
@@ -479,15 +485,14 @@ def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id
     try:
         with connection.transaction():
             with connection.cursor() as cursor:
-                if source_observation is not None:
+                for observation_hash, asset_id, digest, size_bytes, observation_json in stored_raw_pages:
                     cursor.execute(
                         "INSERT INTO editorial_news.source_observations "
                         "(instance_id, observation_hash, source_id, raw_asset_id, raw_sha256, "
                         "raw_size_bytes, observation) VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb) "
                         "ON CONFLICT (instance_id, observation_hash) DO NOTHING",
-                        (instance_id, observation_hash, source_id, raw_receipt["asset_id"],
-                         source_observation["raw_hash"].removeprefix("sha256:"),
-                         raw_receipt["size_bytes"], observation_json),
+                        (instance_id, observation_hash, source_id, asset_id, digest,
+                         size_bytes, observation_json),
                     )
                 cursor.execute(
                     "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
@@ -546,6 +551,7 @@ def commit_source_poll_batch(
     poll_state: dict[str, Any],
     expected_poll_revision: int,
     candidates: list[dict[str, Any]],
+    raw_pages: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Commit a fetched page, its news candidates and poll state atomically.
 
@@ -556,6 +562,11 @@ def commit_source_poll_batch(
     """
     if not isinstance(candidates, list):
         raise NewsStoreError("NEWS_BATCH_INVALID")
+    if raw_pages is None:
+        raw_pages = [{"observation": source_observation, "receipt": raw_receipt}]
+    if (not isinstance(raw_pages, list) or not 1 <= len(raw_pages) <= 20
+            or raw_pages[-1] != {"observation": source_observation, "receipt": raw_receipt}):
+        raise NewsStoreError("NEWS_RAW_PAGE_BATCH_INVALID")
     try:
         with connection.transaction():
             page = commit_source_page(
@@ -577,6 +588,7 @@ def commit_source_poll_batch(
                 poll_id=poll_id,
                 state=poll_state,
                 expected_revision=expected_poll_revision,
+                raw_pages=raw_pages,
             )
         return {"page": page, "candidates": recorded, "poll": poll}
     except NewsStoreError:

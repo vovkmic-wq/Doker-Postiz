@@ -210,12 +210,14 @@ hostnames и non-public literal IP. Это позволяет подготови
 rate-limit/exponential-backoff planner. Новый one-shot `news_poll_worker.py`
 связывает durable poll-only activation E3 с exact 0.15.28 collector, SafeHTTP,
 C05 raw receipt и существующей атомарной NEWS transaction. Успешный batch
-фиксирует observation, candidates/events, cursor CAS и poll outcome; parse/fetch
+фиксирует receipt каждой bounded response page, candidates/events, cursor CAS
+и poll outcome; parse/fetch
 failure сохраняет сырой receipt и failure event без изменения cursor revision;
 304 обновляет только poll state. Activation/profile revision перепроверяется
 до коммита, источники сериализованы PostgreSQL advisory lock. Результат каждого
 исхода содержит `poll_lag_seconds`, который persistent runner пишет как
-структурированный операторский лог. Тесты используют
+структурированный операторский лог; 429 применяет сохранённый Retry-After и
+bounded backoff. Тесты используют
 только синтетические HTTP/C05/DB boundaries. PostgreSQL acceptance пропущен без
 изолированного DSN; runner, Dockerfile и Compose scaffold добавлены, но сборка/
 запуск на VM113 и живой сбор остаются незакрытыми. Rights evidence и allowlist задаются

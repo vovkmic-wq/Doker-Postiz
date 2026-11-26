@@ -123,6 +123,14 @@ def test_parse_failure_receipt_and_poll_event_commit_without_cursor_change():
         raw_sha256=digest, parser_version="max-postiz-agent-0.15.28.collect_web-v1",
         rights=config["sources"][0]["rights"], completeness="unknown",
     )
+    second_payload = b"synthetic second malformed RSS page"
+    second_digest = hashlib.sha256(second_payload).hexdigest()
+    second_observation = build_source_observation(
+        instance_id=config["instance_id"], source_id="source-a", cursor=None,
+        url="https://feed.example.test/rss?cursor=next", fetched_at="2026-11-26T12:00:01Z",
+        raw_sha256=second_digest, parser_version="max-postiz-agent-0.15.28.collect_web-v1",
+        rights=config["sources"][0]["rights"], completeness="unknown",
+    )
     state = record_poll_outcome(
         {"min_interval_seconds": 300, "backoff_base_seconds": 30, "backoff_max_seconds": 3600},
         {}, outcome="failure", now=1795694400, error_code="RSS_PARSE_FAILED",
@@ -130,13 +138,19 @@ def test_parse_failure_receipt_and_poll_event_commit_without_cursor_change():
     connection = FailureReceiptConnection()
     result = commit_source_poll_outcome(
         connection, profile=config, source_id="source-a", poll_id="poll-failure-1",
-        state=state, expected_revision=0, source_observation=observation,
-        raw_receipt={"asset_id": "raw-failure-1", "sha256": digest,
-                     "size_bytes": len(payload)},
+        state=state, expected_revision=0,
+        raw_pages=[
+            {"observation": observation,
+             "receipt": {"asset_id": "raw-failure-1", "sha256": digest,
+                         "size_bytes": len(payload)}},
+            {"observation": second_observation,
+             "receipt": {"asset_id": "raw-failure-2", "sha256": second_digest,
+                         "size_bytes": len(second_payload)}},
+        ],
     )
     assert result["revision"] == 1
-    assert any(statement.startswith("INSERT INTO editorial_news.source_observations")
-               for statement in connection.statements)
+    assert sum(statement.startswith("INSERT INTO editorial_news.source_observations")
+               for statement in connection.statements) == 2
     assert not any("source_cursors" in statement for statement in connection.statements)
 
 

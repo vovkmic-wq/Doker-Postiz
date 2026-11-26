@@ -132,24 +132,28 @@ def _source_observation(*, profile, source, capture, cursor, now: float,
     )
 
 
-def _commit_failure(connection, *, profile, source, capture, snapshot, policy,
+def _raw_observation_pages(*, profile, source, captures, cursor, now: float,
+                           completeness: str) -> list[dict[str, Any]]:
+    return [{
+        "observation": _source_observation(
+            profile=profile, source=source, capture=capture, cursor=cursor,
+            now=now, completeness=completeness,
+        ),
+        "receipt": capture["receipt"],
+    } for capture in captures]
+
+
+def _commit_failure(connection, *, profile, source, raw_pages, snapshot, policy,
                     poll_id: str, now: float, error_code: str, retry_after: str | None,
                     poll_lag_seconds: int):
     state = _failure_state(policy, snapshot["poll_state"], now=now,
                            error_code=error_code, retry_after=retry_after)
-    observation = None
-    if capture is not None:
-        observation = _source_observation(
-            profile=profile, source=source, capture=capture, cursor=snapshot["cursor"],
-            now=now, completeness="unknown",
-        )
     # A failed parse retains its raw receipt/history but does not increment the
     # source cursor revision. The next poll must re-read the same page.
     result = commit_source_poll_outcome(
         connection, profile=profile, source_id=source["source_id"], poll_id=poll_id,
         state=state, expected_revision=snapshot["poll_revision"],
-        source_observation=observation,
-        raw_receipt=(capture["receipt"] if capture is not None else None),
+        raw_pages=raw_pages,
     )
     return {"status": "failed", "error_code": error_code, "poll_id": poll_id,
             "next_poll_at": state["next_poll_at"], "committed": True,
@@ -236,21 +240,26 @@ def poll_activated_source(
                             "poll_lag_seconds": due["lag_seconds"]}
                 raise NewsStoreError("POLL_RAW_CAPTURE_MISSING")
             if source["kind"] == "rss" and capture is not None:
-                attach_rss_updated_at(items, capture)
+                for page_capture in capture_http.captures:
+                    attach_rss_updated_at(items, page_capture)
             # Let the existing adapter validate every Item before the store can
             # advance cursor/CAS. An invalid item becomes an auditable raw failure.
             from legacy_collector_adapter import candidates_from_legacy_items
             candidates_from_legacy_items(source_id, items)
         except Exception as exc:
             code, retry_after = _safe_error(exc)
-            capture = capture_http.last_capture
+            captures = capture_http.captures
             current = activation_reader()
             if not _same_activation(activation, current):
                 return {"status": "activation_changed", "source_id": source_id,
-                        "raw_receipt_retained": capture is not None,
+                        "raw_receipts_retained": len(captures),
                         "poll_lag_seconds": due["lag_seconds"]}
+            raw_pages = _raw_observation_pages(
+                profile=profile, source=source, captures=captures,
+                cursor=snapshot["cursor"], now=now(), completeness="unknown",
+            )
             return _commit_failure(
-                connection, profile=profile, source=source, capture=capture,
+                connection, profile=profile, source=source, raw_pages=raw_pages,
                 snapshot=snapshot, policy=policy, poll_id=poll_id, now=now(),
                 error_code=code, retry_after=retry_after,
                 poll_lag_seconds=due["lag_seconds"],
@@ -259,22 +268,24 @@ def poll_activated_source(
         current = activation_reader()
         if not _same_activation(activation, current):
             return {"status": "activation_changed", "source_id": source_id,
-                    "raw_receipt_retained": capture_http.last_capture is not None,
+                    "raw_receipts_retained": len(capture_http.captures),
                     "poll_lag_seconds": due["lag_seconds"]}
         if capture is None:
             raise NewsStoreError("POLL_RAW_CAPTURE_MISSING")
         completed_at = now()
         state = record_poll_outcome(policy, snapshot["poll_state"], outcome="success", now=completed_at)
-        observation = _source_observation(
-            profile=profile, source=source, capture=capture, cursor=snapshot["cursor"],
-            now=completed_at, completeness="complete",
+        raw_pages = _raw_observation_pages(
+            profile=profile, source=source, captures=capture_http.captures,
+            cursor=snapshot["cursor"], now=completed_at, completeness="complete",
         )
+        observation = raw_pages[-1]["observation"]
+        receipt = raw_pages[-1]["receipt"]
         result = commit_legacy_poll_batch(
             connection, source_id=source_id, items=items, profile=profile,
-            source_observation=observation, raw_receipt=capture["receipt"],
+            source_observation=observation, raw_receipt=receipt,
             next_cursor=next_cursor, expected_cursor_revision=snapshot["cursor_revision"],
             poll_id=poll_id, poll_state=state,
-            expected_poll_revision=snapshot["poll_revision"],
+            expected_poll_revision=snapshot["poll_revision"], raw_pages=raw_pages,
         )
         return {"status": "success", "source_id": source_id, "poll_id": poll_id,
                 "items_seen": len(items), "candidates": len(result["candidates"]),

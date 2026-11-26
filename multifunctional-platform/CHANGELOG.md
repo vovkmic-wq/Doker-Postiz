@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.116 — 2026-11-26, Europe/Moscow
+
+- E4/A06: C05 receipt всех страниц JSON pagination фиксируются вместе с NEWS
+  batch; в failure пути ранее полученные страницы сохраняются без изменения
+  cursor. Добавлены двухстраничный exact-0.15.28 и 429 Retry-After synthetic tests.
+- Checks: profiles suite — 286 passed, 9 skipped без изолированных PostgreSQL
+  DSN; Ruff, platform contracts и manifest hashes прошли.
+- Limits: DB acceptance использует fake boundary; PostgreSQL, Docker build и
+  VM113 runtime не подтверждены.
+
 ## 1.0.115 — 2026-11-26, Europe/Moscow
 
 - E4/A06: poll worker включает `poll_lag_seconds` в результаты всех исходов,

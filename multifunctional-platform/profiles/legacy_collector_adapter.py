@@ -134,11 +134,13 @@ def commit_legacy_poll_batch(
     poll_id: str,
     poll_state: dict[str, Any],
     expected_poll_revision: int,
+    raw_pages: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Adapt a complete legacy result and atomically persist it through NEWS storage.
 
     Candidate validation completes before opening the database transaction. The
-    existing NEWS store owns cursor/poll CAS and atomic persistence; this wrapper
+    existing NEWS store owns cursor/poll CAS and atomic persistence for all raw
+    pagination receipts; this wrapper
     neither fetches a source nor changes profile activation or publication state.
     """
     candidates = candidates_from_legacy_items(source_id, items)
@@ -157,4 +159,5 @@ def commit_legacy_poll_batch(
         poll_state=poll_state,
         expected_poll_revision=expected_poll_revision,
         candidates=candidates,
+        raw_pages=raw_pages,
     )

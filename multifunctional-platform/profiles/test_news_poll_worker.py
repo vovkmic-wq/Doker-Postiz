@@ -86,10 +86,10 @@ class LockCursor:
         return self.result
 
 
-def profile_record():
+def profile_record(source=None):
     profile = json.loads((ROOT / "multifunctional-platform/profiles/examples/news.json").read_text(
         encoding="utf-8"))
-    profile["sources"] = [{
+    profile["sources"] = [source or {
         "source_id": "feed-one", "kind": "rss", "url": FEED_URL, "enabled": False,
         "collector": {"max_items_per_run": 10, "language_hint": "en", "full_text": False},
         "rights": {"status": "verified", "basis": "synthetic test grant",
@@ -166,6 +166,7 @@ def test_one_shot_worker_uses_pinned_collector_and_commits_c05_receipt(monkeypat
     assert fixture.requests and all(request.method == "GET" for request in fixture.requests)
     assert seen["source_observation"]["parser_version"] == "max-postiz-agent-0.15.28.collect_web-v1"
     assert seen["items"][0].updated_at == 1795692600
+    assert len(seen["raw_pages"]) == 1
     assert seen["raw_receipt"]["sha256"] == seen["source_observation"]["raw_hash"].removeprefix("sha256:")
     assert seen["items"][0].external_id == "news-1"
     assert connection.calls.count("SELECT pg_advisory_unlock(hashtextextended(%s, 0))") == 1
@@ -203,9 +204,85 @@ def test_worker_records_bad_item_with_receipted_raw_without_advancing_cursor(mon
     assert result["error_code"] == "LEGACY_ITEM_PUBLISHED_AT_INVALID"
     assert result["cursor_revision"] == 0
     assert result["poll_lag_seconds"] == int(NOW)
-    assert seen["source_observation"]["completeness"] == "unknown"
-    assert seen["raw_receipt"]["sha256"] == seen["source_observation"]["raw_hash"].removeprefix("sha256:")
+    assert len(seen["raw_pages"]) == 1
+    assert seen["raw_pages"][0]["observation"]["completeness"] == "unknown"
+    assert (seen["raw_pages"][0]["receipt"]["sha256"]
+            == seen["raw_pages"][0]["observation"]["raw_hash"].removeprefix("sha256:"))
     assert seen["state"]["last_outcome"] == "failure"
+
+
+def test_worker_commits_every_page_receipt_for_pinned_json_pagination(monkeypatch, tmp_path):
+    import news_poll_worker as worker
+
+    source = {
+        "source_id": "feed-one", "kind": "api", "url": "https://api.example.test/items",
+        "enabled": False,
+        "collector": {
+            "max_items_per_run": 10, "language_hint": "en", "full_text": False,
+            "api": {"items_path": "items", "next_path": "next", "cursor_param": "cursor",
+                    "max_pages": 2,
+                    "fields": {"id": "id", "text": "text", "url": "url",
+                               "title": "title", "published_at": "published_at"}},
+        },
+        "rights": {"status": "verified", "basis": "synthetic test grant",
+                   "evidence_hashes": ["a" * 64], "allowed_uses": ["summary"]},
+    }
+    record = profile_record(source)
+    activation = activation_for(record)
+
+    class Pages:
+        def __init__(self):
+            self.requests = []
+
+        def __call__(self, request):
+            self.requests.append(str(request.url))
+            if request.url.params.get("cursor") == "page-2":
+                body = json.dumps({"items": [{
+                    "id": "story-2", "title": "Second story", "text": "Body two.",
+                    "url": "https://news.example.test/2",
+                    "published_at": "2026-11-26T10:30:00Z",
+                }], "next": None}).encode()
+            else:
+                body = json.dumps({"items": [{
+                    "id": "story-1", "title": "First story", "text": "Body one.",
+                    "url": "https://news.example.test/1",
+                    "published_at": "2026-11-26T10:00:00Z",
+                }], "next": "page-2"}).encode()
+            return httpx.Response(200, content=body, headers={}, request=request)
+
+    fixture = Pages()
+    http = network.SafeHTTP(
+        transport=httpx.MockTransport(fixture),
+        resolver=lambda host, port, **kwargs: [
+            (None, None, None, None, ("93.184.216.34", port))
+        ],
+    )
+    raw = C05RawAssetAdapter(
+        VolumeAssetStore(tmp_path / "c05-pages"),
+        principal={"subject": "news-worker", "write_scopes": ["source"],
+                   "read_scopes": ["source"]},
+    )
+    seen = {}
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: snapshot())
+
+    def commit(connection, **kwargs):
+        seen.update(kwargs)
+        return {"page": {"cursor_revision": 1},
+                "candidates": [{"persisted": True}, {"persisted": True}],
+                "poll": {"revision": 1}}
+
+    monkeypatch.setattr(worker, "commit_legacy_poll_batch", commit)
+    result = poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        raw_store=raw, root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
+    )
+    http.close()
+    assert result["status"] == "success" and result["items_seen"] == 2
+    assert len(fixture.requests) == 2
+    assert len(seen["raw_pages"]) == 2
+    assert len({page["receipt"]["sha256"] for page in seen["raw_pages"]}) == 2
+    assert seen["source_observation"] == seen["raw_pages"][-1]["observation"]
 
 
 def test_worker_requires_current_activation_and_source_lock_before_fetch(monkeypatch):
@@ -248,6 +325,38 @@ def test_worker_not_due_never_fetches_or_writes(monkeypatch):
     assert result["status"] == "not_due" and result["delay_seconds"] == 120
     assert result["poll_lag_seconds"] == 0
     assert fixture.requests == []
+
+
+def test_worker_429_uses_retry_after_and_preserves_cursor(monkeypatch):
+    import news_poll_worker as worker
+
+    record = profile_record()
+    record["config"]["sources"][0]["collector"]["polling"] = {
+        "min_interval_seconds": 60, "backoff_base_seconds": 30,
+        "backoff_max_seconds": 600,
+    }
+    _, record["revision"] = canonical_config(record["config"])
+    activation = activation_for(record)
+    fixture, http = make_http(status=429, body=b"", headers={"retry-after": "120"})
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: snapshot())
+    seen = {}
+
+    def commit(connection, **kwargs):
+        seen.update(kwargs)
+        return {"revision": 1}
+
+    monkeypatch.setattr(worker, "commit_source_poll_outcome", commit)
+    result = poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        raw_store=object(), root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
+    )
+    http.close()
+    assert result["status"] == "failed" and result["error_code"] == "SOURCE_HTTP_429"
+    assert result["next_poll_at"] == NOW + 120
+    assert result["cursor_revision"] == 0
+    assert seen["raw_pages"] == []
+    assert fixture.requests and fixture.requests[0].method == "GET"
 
 
 def test_worker_304_commits_not_modified_without_raw_asset(monkeypatch):

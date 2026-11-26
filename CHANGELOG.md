@@ -1,5 +1,17 @@
 # История версий
 
+## Многофункциональная платформа 1.3.15 — 2026-11-26, Europe/Moscow
+
+- E4/A06: poll worker теперь сохраняет все bounded response pages, полученные
+  точным JSON collector 0.15.28, в append-only source observations одним
+  атомарным batch вместе с кандидатами, cursor и poll state. Ошибка на любой
+  странице сохраняет уже полученные receipt и не двигает cursor; 429 применяет
+  штатный Retry-After/backoff без raw body и без изменения cursor.
+- Checks: profiles suite — 286 passed, 9 skipped без изолированных PostgreSQL
+  DSN; Ruff, contract checker, ingestion SHA и `git diff --check` прошли.
+- Limits: синтетические 2-page fixture и fake DB; PostgreSQL acceptance,
+  Docker runtime и VM113 всё ещё открыты.
+
 ## Многофункциональная платформа 1.3.14 — 2026-11-26, Europe/Moscow
 
 - E4/A06: worker теперь возвращает фактический `poll_lag_seconds` для due,
