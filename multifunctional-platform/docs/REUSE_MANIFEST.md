@@ -28,8 +28,12 @@ from pinned 0.15.28 `media.py` SHA
 `b305bf56e7bbfc2c4f9ef86dac57182e10e086e3a89477df2619e073015809ee`: JPEG/PNG,
 10 MiB cap, 40-million-pixel cap, Pillow decode/verify and exact content hash. The
 receipt binds the actual byte length, hash, MIME and dimensions to the candidate.
-Synthetic tests verify mismatch/corruption rejection. It does not establish rights,
-trend popularity, visual relevance or video QA.
+Synthetic tests verify mismatch/corruption rejection. `media_video_qa.py` adapts the
+exact 0.15.28 `video_tools.py` SHA
+`4e0393dd433dd94a83f1f963b5d025653f06536f2fa6dd162041191a4b7e58a8`: complete MP4
+decode, black/freeze diagnostics, three sampled frame fingerprints and visual similarity.
+Four synthetic video QA tests pass. Neither verifier establishes rights, trend truth or
+editorial relevance; no generation backend is connected.
 
 ## E7. Trend scoring — 26 ноября 2026
 

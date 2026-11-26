@@ -275,7 +275,9 @@ cooldown. Store сериализует выбор под instance lock и сох
 selection run и topic history; operation ID возвращает прежний receipt при
 повторе/неизвестном ACK. Offline/fake tests не заменяют PostgreSQL
 acceptance, требующий отдельный `EDITORIAL_TREND_TEST_DSN`; live providers,
-исторические observations, selection policy, media generation и QA открыты.
+исторические observations, разрешённые providers и media generation открыты.
+Технические image/video byte checks реализованы на synthetic files, но не заменяют
+проверку прав/тематической релевантности или acceptance на реальном разрешённом ассете.
 
 ```yaml
 schema_version: 1

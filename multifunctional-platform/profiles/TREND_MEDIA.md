@@ -10,7 +10,11 @@ validates declared asset identity, media type/size/dimensions/duration, rights a
 credit fields, trend/QA evidence hashes, and required QA assertions. For image
 bytes, `verify_image_bytes()` uses Pillow to decode/verify JPEG/PNG bytes, apply the pinned 10 MiB and 40-million-pixel
 limits, and bind actual byte length, SHA-256, MIME type and dimensions to the receipt. A passing result
-is explicitly review-only and never publishable. `record_selection()`
+is explicitly review-only and never publishable. `media_video_qa.py` verifies actual MP4
+container/stream metadata, enforces size/duration/dimensions/time limits, decodes the full
+clip with the pinned black/freeze filters, and returns three visual fingerprints; its
+comparator reuses the pinned 0.15.28 Hamming/RGB-distance rule. Results remain
+non-publishable and flagged footage requires review. `record_selection()`
 serializes selection under an instance lock, persists immutable run/topic
 receipts, and replays the same operation ID after an unknown database ACK.
 These modules do not query trend platforms, collect images, generate media, or
@@ -59,7 +63,8 @@ idempotent selection operations.
 The PostgreSQL acceptance case requires `EDITORIAL_TREND_TEST_DSN` ending in
 `_test` or `_fixture`; it is skipped when that isolated database is absent.
 The database schema is version 3; a version mismatch fails closed and requires
-an explicit migration. There are no approved live trend providers, licensed image collector, generation
-backend or actual file/video QA. The metadata gate does not prove rights, verify a trend receipt or perform visual
-review. Image byte integrity/dimensions are verified separately; video byte QA,
-rights verification and visual relevance still require independent evidence/review. Never label synthetic scores as current popularity.
+an explicit migration. There are no approved live trend providers, licensed image
+collector or generation backend. Metadata checks do not prove rights, verify a trend
+receipt or perform visual relevance review. The technical image/video tests use only
+synthetic files; video decode, black/freeze flags and fingerprints do not establish
+rights or editorial suitability. Never label synthetic scores as current popularity.

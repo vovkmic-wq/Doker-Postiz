@@ -1,5 +1,14 @@
 # История версий
 
+## Многофункциональная платформа 1.3.1 — 2026-11-26, Europe/Moscow
+
+- E7: added bounded MP4 QA adapted from pinned 0.15.28 `video_tools.py`: actual
+  container/stream check, full decode, black/freeze flags and frame fingerprints.
+- Checks: focused video QA — 4 passed; profiles suite — 229 passed, 8 skipped; contract package check passed
+  (42 roles, 281 schemas, 68 HTTP operations).
+- Limits: synthetic video only; no licensed source, generator, rights or visual
+  editorial acceptance, Postiz integration or publication.
+
 ## Многофункциональная платформа 1.3.0 — 2026-11-26, Europe/Moscow
 
 - E2: повторно проверены Docker recovery/supervisor, boot, llama verifier,

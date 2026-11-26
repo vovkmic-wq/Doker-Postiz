@@ -15,9 +15,9 @@ Docker runtime, живые сервисы, concurrency, recipe corpus и пол�
 примитивы, versioned append-only PostgreSQL store и детерминированный рендерер
 финансового бюллетеня с синтетическими тестами; живой PostgreSQL acceptance,
 поставщики/лицензии, ingestion и pipeline ещё не подключены. E7 начат: есть
-trend scoring/selection, media metadata gate и фактическая Pillow-проверка image bytes
-с synthetic tests; live observations/providers, лицензированные изображения, генерация и фактическое
-QA/pipeline открыты.
+trend scoring/selection, media metadata gate, Pillow image byte QA и FFmpeg MP4 decode/
+fingerprint QA проверены на synthetic tests; live observations/providers, лицензированные
+изображения, генератор и acceptance фактических материалов открыты.
 E8 не начат. Полный перенос и production cutover не выполнены.
 
 Один развиваемый продукт, общие образы и несколько независимых экземпляров:

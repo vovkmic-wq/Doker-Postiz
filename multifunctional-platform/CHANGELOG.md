@@ -1,5 +1,13 @@
 # История подпроекта
 
+## 1.0.102 — 2026-11-26, Europe/Moscow
+
+- E7: implemented synthetic MP4 byte QA with exact 0.15.28 full-decode,
+  black/freeze diagnostics and frame-fingerprint algorithms.
+- Checks: focused video QA — 4 passed; profiles suite — 229 passed, 8 skipped; contract package check passed
+  (42 roles, 281 schemas, 68 HTTP operations).
+- Limits: no live generation, rights evidence or editorial relevance acceptance.
+
 ## 1.0.101 — 2026-11-26, Europe/Moscow
 
 - E2: recorded a local rerun of seven focused unit/contract suites against exact

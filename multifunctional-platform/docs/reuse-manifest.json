@@ -581,18 +581,31 @@
       "source": {
         "multifunctional-platform/profiles/media_candidate_gate.py": "437acca40d2294a81de547e641667abf36ee3162b466f346cbdf905a94208740",
         "multifunctional-platform/profiles/test_media_candidate_gate.py": "77c56cd083ca9e4749d91abe72dcb16076ffdf54b6f50251f82205508bcbeb24",
-        "multifunctional-platform/profiles/TREND_MEDIA.md": "8ca9096b36f516fb8af89bbdd17b285e7d429f7e43400fdfb0bec8ad066f14cc"
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "748a7dc68513627bf545e5173f591a46ae8092dccdc0a89122467d952f3cf76c",
+        "multifunctional-platform/profiles/media_video_qa.py": "c607db22355f7b28e795e90e7ef6e4c9a91c2f8c69767bcaf2f102fa540e3e6e",
+        "multifunctional-platform/profiles/test_media_video_qa.py": "575873134ff75ba80f9bbd4a23f8230e6638bf2d5b51badb6efabbed14b2f911"
       },
       "tests": [
-        "multifunctional-platform/profiles/test_media_candidate_gate.py"
+        "multifunctional-platform/profiles/test_media_candidate_gate.py",
+        "multifunctional-platform/profiles/test_media_video_qa.py"
       ],
       "license": "project license not verified",
-      "result": "11 synthetic tests pass; policy metadata gate is review-only/non-publishable; actual JPEG/PNG bytes are decoded and verified against exact length/hash/MIME/dimensions using limits adapted from pinned 0.15.28 inspect_image; rights, trend truth, visual relevance and video QA remain separate",
+      "result": "15 synthetic media tests pass; metadata gate is review-only/non-publishable; Pillow verifies actual JPEG/PNG bytes; FFmpeg fully decodes synthetic MP4, enforces metadata/time bounds, flags black/frozen footage and returns three visual fingerprints using exact 0.15.28 algorithms; no real provider, licensed asset acceptance, rights proof, generator or publishing",
       "pinned_reuse": {
         "package_version": "0.15.28",
         "source": "data/platform-e0/build-source-20261125/src/max_postiz_agent/media.py",
         "source_sha256": "b305bf56e7bbfc2c4f9ef86dac57182e10e086e3a89477df2619e073015809ee",
         "operation": "inspect_image semantics: JPEG/PNG, max 10 MiB, max 40 million pixels, decode verify, content SHA-256"
+      },
+      "additional_pinned_reuse": {
+        "package_version": "0.15.28",
+        "source": "data/platform-e0/build-source-20261125/src/max_postiz_agent/video_tools.py",
+        "source_sha256": "4e0393dd433dd94a83f1f963b5d025653f06536f2fa6dd162041191a4b7e58a8",
+        "operations": [
+          "quality_check full decode and black/freeze detection",
+          "frame_fingerprints three frames",
+          "visually_similar Hamming and RGB distance"
+        ]
       }
     }
   ],
