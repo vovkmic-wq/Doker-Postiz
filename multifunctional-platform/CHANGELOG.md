@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.206 — 2026-11-26, Europe/Moscow
+
+- Дополнен E3 progress record: зафиксированы очистка stale grants перед
+  allowlist, регрессионный PostgreSQL сценарий для `TRUNCATE`, точные результаты
+  offline bundle и оставшийся барьер передачи на VM113.
+- Проверки документации: сверка записи с commit `87d7887`, `git diff --check`.
+- Ограничения: версия пакета 0.15.28; PostgreSQL regression и VM113 source-tree
+  acceptance остаются непройденными.
+
 ## 1.0.205 — 2026-11-26, Europe/Moscow
 
 - Provisioning API-роли теперь очищает её прежние grants в control DB и на

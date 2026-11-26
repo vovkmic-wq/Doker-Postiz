@@ -1024,3 +1024,17 @@ API; Postiz has no direct route to application/control DB networks. Tests: 103
 Postiz overlay checks and static Compose validation for four instances, control
 plane and synthetic overlay merge pass. No Postiz image, VM113 stack, API read
 or external transport was run; E3 runtime remains pending.
+
+E3 API-role grant remediation 26.11.2026: provisioning now rejects object
+ownership, then runs transactional `DROP OWNED` for a deterministic existing
+API role before restoring only `CONNECT` and the registry allowlist. This clears
+stale direct grants, including `TRUNCATE`, across the control database and
+shared database objects. A PostgreSQL regression case seeds `TRUNCATE` before
+provisioning and asserts it is absent afterward. The exact 0.15.28 Windows
+profiles suite passes (414 passed); 14 PostgreSQL cases, including this new
+regression, skip without isolated test DSNs. Ruff and compile checks pass. A
+verified source-only bundle has 24 inputs/25 tar members and passes offline
+execution (67 passed, 5 database skips), but browser policy blocks reading its
+local file into the Proxmox console; it has not been sent to VM113. No database,
+VM, working server, or outbound transport was changed; E3 DB/runtime acceptance
+remains open.
