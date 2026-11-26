@@ -163,9 +163,26 @@ def test_multiple_existing_clusters_are_not_merged_automatically():
     {"url": "http://news.example.test/story"},
     {"url": "https://user:pass@news.example.test/story"},
     {"published_at": None},
+    {"published_at": 10**1000},
+    {"published_at": float("inf")},
     {"updated_at": True},
+    {"updated_at": 10**1000},
     {"external_id": ""},
 ])
 def test_invalid_identity_or_time_is_rejected(bad):
     with pytest.raises(ValueError):
         plan_news_observation(profile_with_sources(), [], candidate(**bad))
+
+
+def test_oversized_timestamp_in_history_is_ignored_for_time_window_matching():
+    prior = plan_news_observation(
+        profile_with_sources(), [],
+        candidate(external_id="old", url="https://prior.example.test/item",
+                  title="Local transit advisory", text="Service is delayed on line seven."),
+    )
+    prior_row = {**stored(prior), "published_at": 10**1000}
+    result = plan_news_observation(
+        profile_with_sources(), [prior_row],
+        candidate(external_id="new", url="https://different.example.test/story"),
+    )
+    assert result["decision"] == "new_event"

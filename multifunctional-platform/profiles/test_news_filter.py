@@ -53,6 +53,8 @@ def test_news_candidate_matches_topic_and_is_fresh_with_explainable_evidence():
     (candidate(text="Исследование космоса, политика и другие факты."), "EXCLUDED_TOPIC_MATCHED"),
     (candidate(language="auto"), "LANGUAGE_NOT_ALLOWED_OR_UNKNOWN"),
     (candidate(published_at=None), "PUBLISHED_AT_MISSING_OR_INVALID"),
+    (candidate(published_at=10**1000), "PUBLISHED_AT_MISSING_OR_INVALID"),
+    (candidate(published_at=float("inf")), "PUBLISHED_AT_MISSING_OR_INVALID"),
     (candidate(published_at=1001), "PUBLISHED_AT_IN_FUTURE"),
     (candidate(published_at=-10000), "CANDIDATE_STALE"),
 ])
@@ -91,3 +93,9 @@ def test_unknown_source_rights_block_candidate_even_when_topics_match():
     assert set(result["reason_codes"]) == {
         "SOURCE_RIGHTS_NOT_VERIFIED", "SOURCE_USE_NOT_PERMITTED",
     }
+
+
+@pytest.mark.parametrize("now", [True, "1000", float("nan"), float("inf"), 10**1000])
+def test_invalid_clock_is_operational_error_not_a_freshness_bypass(now):
+    with pytest.raises(ValueError, match="CURRENT_TIME_INVALID"):
+        evaluate_news_candidate(profile_copy(), candidate(), now=now)

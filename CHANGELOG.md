@@ -1,5 +1,13 @@
 # История версий
 
+## Многофункциональная платформа 1.3.6 — 2026-11-26, Europe/Moscow
+
+- E4: freshness gate rejects invalid clock values and non-finite publication
+  timestamps; event clustering safely handles oversized timestamp integers.
+- Checks: NEWS filter/event/pipeline suite — 41 passed; profiles suite — 252 passed,
+  8 skipped без isolated PostgreSQL DSN; Ruff и `git diff --check` прошли.
+- Limits: no PostgreSQL integration, worker or live source fetch.
+
 ## Многофункциональная платформа 1.3.5 — 2026-11-26, Europe/Moscow
 
 - E4: ужесточена классификация повреждённого poll state для необычных JSON

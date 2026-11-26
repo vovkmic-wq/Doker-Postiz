@@ -1,5 +1,13 @@
 # История подпроекта
 
+## 1.0.107 — 2026-11-26, Europe/Moscow
+
+- E4: NEWS freshness and event planning now reject non-finite/oversized
+  timestamps and invalid injected clocks fail explicitly instead of bypassing TTL.
+- Checks: NEWS filter/event/pipeline suite — 41 passed; profiles suite — 252 passed,
+  8 skipped without isolated PostgreSQL DSNs; Ruff and `git diff --check` passed.
+- Limits: PostgreSQL acceptance and active collector runtime remain open.
+
 ## 1.0.106 — 2026-11-26, Europe/Moscow
 
 - E4: snapshot reader now handles non-string/unhashable outcomes and oversized

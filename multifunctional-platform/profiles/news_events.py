@@ -24,6 +24,15 @@ def _sha256(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+def _finite_number(value: Any) -> bool:
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+
 def canonical_news_url(value: str) -> str:
     try:
         parts = urlsplit(value)
@@ -86,12 +95,10 @@ def plan_news_observation(
         raise ValueError("NEWS_EXTERNAL_ID_REQUIRED")
     url = canonical_news_url(candidate.get("url", ""))
     published_at = candidate.get("published_at")
-    if (isinstance(published_at, bool) or not isinstance(published_at, (int, float))
-            or not math.isfinite(published_at) or published_at <= 0):
+    if not _finite_number(published_at) or published_at <= 0:
         raise ValueError("PUBLISHED_AT_REQUIRED")
     updated_at = candidate.get("updated_at")
-    if updated_at is not None and (isinstance(updated_at, bool) or not isinstance(updated_at, (int, float))
-                                   or not math.isfinite(updated_at) or updated_at <= 0):
+    if updated_at is not None and (not _finite_number(updated_at) or updated_at <= 0):
         raise ValueError("UPDATED_AT_INVALID")
 
     normalized = {"title": _normalize(title), "text": _normalize(text)}
@@ -137,8 +144,7 @@ def plan_news_observation(
         same_content = (normalized["title"] == prior_norm["title"]
                         and normalized["text"] == prior_norm["text"])
         same_published_window = (
-            isinstance(prior.get("published_at"), (int, float))
-            and not isinstance(prior.get("published_at"), bool)
+            _finite_number(prior.get("published_at"))
             and abs(published_at - prior["published_at"]) <= cluster_window_seconds
         )
         if exact_identity:

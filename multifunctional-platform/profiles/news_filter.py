@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import math
 import time
 from typing import Any
 
@@ -19,6 +20,15 @@ def _normalize(value: str) -> str:
 
 def _matches(text: str, term: str) -> bool:
     return f" {term} " in f" {text} "
+
+
+def _finite_number(value: Any) -> bool:
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except (OverflowError, TypeError, ValueError):
+        return False
 
 
 def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], *, now: float | None = None) -> dict[str, Any]:
@@ -63,12 +73,19 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
 
     published_at = candidate.get("published_at")
     current_time = time.time() if now is None else now
+    if not _finite_number(current_time):
+        raise ValueError("CURRENT_TIME_INVALID")
     age_seconds = None
-    if isinstance(published_at, bool) or not isinstance(published_at, (int, float)):
+    if not _finite_number(published_at):
         reasons.append("PUBLISHED_AT_MISSING_OR_INVALID")
     else:
-        age_seconds = current_time - published_at
-        if age_seconds < 0:
+        try:
+            age_seconds = current_time - published_at
+        except OverflowError:
+            age_seconds = None
+        if age_seconds is None or not _finite_number(age_seconds):
+            reasons.append("PUBLISHED_AT_MISSING_OR_INVALID")
+        elif age_seconds < 0:
             reasons.append("PUBLISHED_AT_IN_FUTURE")
         elif age_seconds > profile.get("freshness", {}).get("max_publish_age_seconds", 0):
             reasons.append("CANDIDATE_STALE")
