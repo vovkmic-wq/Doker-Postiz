@@ -2219,3 +2219,31 @@
   compileall и source-hash smoke прошли.
 - Ограничения: это offline planner acceptance, не PostgreSQL/Compose/VM113 и не
   внешняя доставка; полный E4 остаётся незавершённым.
+
+## 1.0.211 — 2026-11-27, Europe/Moscow
+
+- Добавлен E6 `finance_preview.py`: reused валидатор точного staged batch и
+  Decimal bulletin renderer формируют детерминированный instance-scoped
+  historical review receipt. В receipt входят SHA батча и политики, IDs фактов,
+  conflicts, source URLs/content hashes и rights evidence; non-historical input,
+  неверный digest/instance/time, дубликаты, пустой match и объём выше 1000
+  отклоняются. Любой результат жёстко `publishable=false`.
+- Обновлены reuse manifest/README/ТЗ для нового среза и синхронизированы hashes.
+  Docstring Generator добавил русскоязычные контракты NEWS URL/gates/clustering/
+  update lineage без изменения поведения.
+- Проверки: focused finance — 26 passed; полный `profiles` suite exact 0.15.28 —
+  443 passed, 14 PostgreSQL skips без DSN, 1 существующее предупреждение
+  Starlette/httpx; Ruff, compileall и `git diff --check` проходят.
+- Ограничения: только synthetic historical preview; PostgreSQL/provider/runtime,
+  текущие рыночные данные, approvals и публикации отсутствуют. E6/E4 и E0–E8
+  в целом не приняты; VM113/рабочие серверы не менялись.
+
+## 1.0.212 — 2026-11-27, Europe/Moscow
+
+- Уточнены названия E6 тестов для wildcard policy, добавлены malformed SHA
+  варианты и explicit source/policy/conflict evidence assertions.
+- Проверки: finance subset — 28 passed; полный profiles suite exact 0.15.28 —
+  445 passed, 14 PostgreSQL пропусков, 1 существующее предупреждение; focused
+  Ruff/compileall, JSON и source-hash проверки прошли.
+- Ограничения не изменились: только синтетический historical preview без DB,
+  provider, runtime VM113, approval или публикаций.

@@ -1,4 +1,8 @@
-"""Pure NEWS candidate decision flow shared by offline planning and PostgreSQL store."""
+"""Чистые решения NEWS: проверка кандидатов, кластеризация и review обновлений.
+
+Модуль не сохраняет наблюдения, не создаёт черновики и не инициирует публикации;
+вызвавшее хранилище отвечает за транзакционную фиксацию результата.
+"""
 
 from __future__ import annotations
 
@@ -16,13 +20,21 @@ NEWS_UPDATE_REVIEW_VERSION = "news-update-review-v1"
 
 
 def _canonical_json(value: Any) -> bytes:
+    """Сериализовать значение детерминированно для content-addressed ID."""
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
                       allow_nan=False).encode("utf-8")
 
 
 def _build_news_update_review(profile: dict[str, Any], history: list[dict[str, Any]],
                               plan: dict[str, Any], gate: dict[str, Any]) -> dict[str, Any] | None:
-    """Собрать предложение обновления для редактора без подготовки и публикации."""
+    """Собрать неизменяемое предложение на review при обнаруженном обновлении.
+
+    Возвращает ``None`` для решений, отличных от ``possible_update``. Связанные
+    observations должны присутствовать в истории и повторно проходить проверку
+    ID/hash/URL; повреждённый lineage или пустой changeset вызывает ``ValueError``.
+    Просроченное обновление доступно только для ретроспективной проверки, а
+    предложение никогда не делает запись пригодной к подготовке или отправке.
+    """
     if plan["decision"] != "possible_update":
         return None
 
@@ -140,7 +152,8 @@ def plan_news_update(profile: dict[str, Any], history: list[dict[str, Any]],
                      candidate: dict[str, Any], *, now: float) -> dict[str, Any]:
     """Классифицировать NEWS-обновление и вернуть точный снимок для ревью.
 
-    Снимки старой и новой версии и причины freshness сохраняются в результате.
+    Результат включает решение кластеризатора, gate и старый/новый snapshots;
+    повреждённый профиль или candidate отклоняется проверками зависимых функций.
     Функция не меняет историю, не создаёт черновик и не разрешает подготовку.
     """
     validate_profile(profile)
@@ -162,7 +175,13 @@ def plan_news_update(profile: dict[str, Any], history: list[dict[str, Any]],
 
 def plan_news_candidate(profile: dict[str, Any], history: list[dict[str, Any]],
                         candidate: dict[str, Any], *, now: float | None = None) -> dict[str, Any]:
-    """Combine policy, freshness, rights, cluster, and lifecycle gates without side effects."""
+    """Рассчитать пригодность NEWS-кандидата к дальнейшей подготовке без побочных эффектов.
+
+    Возвращает решение события, gate и список ``preparation_blockers``. Свежесть,
+    права, включение источника, активность профиля и необходимость review являются
+    отдельными ограничениями; даже ``eligible_for_preparation`` не означает
+    сохранение, согласование или разрешение публикации.
+    """
     validate_profile(profile)
     evaluated_at = time.time() if now is None else now
     gate = evaluate_news_candidate(profile, candidate, now=evaluated_at)

@@ -421,3 +421,13 @@ history with operation-ID idempotency so repeated commands reconcile to the
 same receipt. PostgreSQL acceptance requires an isolated trend test DSN and
 remains unrun; approved providers, live observations, licensed image collection,
 generation and media QA are still open.
+
+### E6 historical batch preview
+
+`finance_preview.build_finance_historical_preview` accepts a digest-validated
+`finance-fact-batch-v1` for one exact instance and reuses the finance Decimal
+renderer. It permits only `availability=historical`, binds exact batch/policy
+and source rights/content evidence into a review receipt, and always returns
+`publishable=false`. It creates no DB row, provider request, approval, Postiz
+mutation or transport action. This is an offline preview slice, not E6 runtime
+acceptance; live source/licensing and PostgreSQL store acceptance remain pending.

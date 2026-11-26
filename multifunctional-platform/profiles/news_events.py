@@ -1,4 +1,4 @@
-"""Deterministic event-cluster planning with immutable observation output."""
+"""Детерминированная кластеризация NEWS-событий с неизменяемыми observations."""
 
 from __future__ import annotations
 
@@ -17,14 +17,17 @@ MAX_TEXT_CHARS = 20_000
 
 
 def _normalize(value: str) -> str:
+    """Нормализовать текст перед вычислением хеша и сходства."""
     return " ".join(re.sub(r"[^\w]+", " ", value.casefold(), flags=re.UNICODE).split())
 
 
 def _sha256(value: str) -> str:
+    """Вернуть lowercase SHA-256 для детерминированных идентификаторов."""
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 def _finite_number(value: Any) -> bool:
+    """Проверить конечное число и исключить булевы значения из timestamp."""
     if not isinstance(value, (int, float)) or isinstance(value, bool):
         return False
     try:
@@ -34,6 +37,12 @@ def _finite_number(value: Any) -> bool:
 
 
 def canonical_news_url(value: str) -> str:
+    """Канонизировать HTTPS URL для дедупликации, удалив tracking query и fragment.
+
+    Требуется HTTPS и hostname; userinfo отклоняется, нестандартный порт
+    сохраняется в canonical host. Ошибочный адрес вызывает
+    ``ValueError("CANDIDATE_URL_INVALID")``.
+    """
     try:
         parts = urlsplit(value)
         if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
@@ -50,10 +59,12 @@ def canonical_news_url(value: str) -> str:
 
 
 def _facts(value: str) -> set[str]:
+    """Выделить числовые токены для fail-closed сравнения фактов обновления."""
     return set(re.findall(r"(?<!\w)[+-]?\d+(?:[.,]\d+)?%?(?!\w)", value))
 
 
 def _similarity(left: dict[str, str], right: dict[str, str]) -> float:
+    """Сравнить normalized title/body с весами 0.7/0.3 для кластера события."""
     def jaccard(a: str, b: str) -> float:
         left_tokens, right_tokens = set(a.split()), set(b.split())
         union = left_tokens | right_tokens
@@ -69,10 +80,13 @@ def plan_news_observation(
     cluster_window_seconds: int = CLUSTER_WINDOW_SECONDS,
     similarity_threshold: float = SIMILARITY_THRESHOLD,
 ) -> dict[str, Any]:
-    """Plan append/update classification; caller persists observation, never overwrites history.
+    """Классифицировать observation как новое, повтор, связанное событие или update.
 
-    Approximate clustering is deterministic and conservative. Conflicting numeric
-    facts and multi-cluster matches require review rather than an automatic merge.
+    Возвращает детерминированный ID и снимок observation; историю хранит вызывающий
+    код, записи здесь не перезаписываются. Сходство ограничено окном и порогом;
+    конфликт числовых фактов, несколько event IDs или сомнительный lineage ведут
+    к review вместо автоматического объединения. Невалидный вход вызывает
+    ``ValueError`` с кодом причины.
     """
     if profile.get("profile") != "news":
         raise ValueError("PROFILE_KIND_NOT_NEWS")

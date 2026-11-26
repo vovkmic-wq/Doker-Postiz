@@ -1,4 +1,4 @@
-"""Explainable, deterministic topic/language/freshness gate for NEWS candidates."""
+"""Детерминированный gate темы, языка, прав и свежести NEWS-кандидата."""
 
 from __future__ import annotations
 
@@ -9,20 +9,24 @@ from typing import Any
 
 
 def _terms(value: Any, field: str) -> list[str]:
+    """Проверить список непустых строк и вернуть нормализованные термы."""
     if not isinstance(value, list) or any(not isinstance(item, str) or not item.strip() for item in value):
         raise ValueError(f"PROFILE_{field.upper()}_INVALID")
     return [_normalize(item) for item in value]
 
 
 def _normalize(value: str) -> str:
+    """Свести регистр, знаки препинания и пробелы к форме сравнения термов."""
     return " ".join(re.sub(r"[^\w]+", " ", value.casefold(), flags=re.UNICODE).split())
 
 
 def _matches(text: str, term: str) -> bool:
+    """Сопоставить целый нормализованный терм, не принимая совпадение подстроки."""
     return f" {term} " in f" {text} "
 
 
 def _finite_number(value: Any) -> bool:
+    """Проверить конечное числовое значение; ``bool`` намеренно не считается числом."""
     if not isinstance(value, (int, float)) or isinstance(value, bool):
         return False
     try:
@@ -32,7 +36,14 @@ def _finite_number(value: Any) -> bool:
 
 
 def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], *, now: float | None = None) -> dict[str, Any]:
-    """Return acceptance plus stable reason codes; never mutates or fetches input."""
+    """Проверить NEWS-кандидата и вернуть решение с устойчивыми кодами причин.
+
+    Проверяются только заявленные права источника, целые термы включения/исключения,
+    разрешённый язык и timestamp публикации/обновления. ``now`` задаёт время для
+    повторяемой проверки; без него используется системное время. Возвращаемое
+    ``accepted`` означает прохождение этого gate, но не разрешение на подготовку
+    или публикацию. Функция не меняет входы и не загружает данные из сети.
+    """
     if profile.get("profile") != "news":
         raise ValueError("PROFILE_KIND_NOT_NEWS")
     if profile.get("state") != "paused":

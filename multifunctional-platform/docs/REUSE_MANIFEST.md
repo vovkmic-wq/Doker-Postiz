@@ -662,3 +662,34 @@ PostgreSQL skips; complete exact 0.15.28 profiles suite: 431 passed, 14 skipped,
 1 existing deprecation warning. Ruff, compileall and the updated source-hash
 check pass. Full E4 acceptance still requires PostgreSQL and isolated Compose
 runtime evidence.
+
+## E6 finance historical preview — 27 November 2026
+
+Added a pure adapter over the existing `finance_batch` validator and
+`finance_bulletin` renderer. It requires an exact batch digest and instance,
+rejects non-historical facts and a preview clock earlier than batch receipt,
+and binds batch, policy, fact IDs, conflicts, rights and source content hashes
+into an evidence digest. It always returns `historical_review` with
+`publishable=false`; it has no DB/provider/approval/transport dependency. Synthetic
+coverage includes conflicting values, stale/non-current labels, provenance
+mutation, policy mutation, reversed input order (render stable while exact batch
+receipt changes), malformed digest, duplicate IDs, invalid scope/clock and
+1024-fact overflow. Focused finance tests: 26 passed. Full-suite result recorded
+in CHANGELOG after final exact-0.15.28 run. PostgreSQL/provider/runtime acceptance
+for E6 remains open.
+
+## NEWS docstring maintenance — 27 November 2026
+
+Updated Russian documentation on NEWS canonicalization, candidate gates,
+event clustering, exact update lineage and the no-preparation/no-publication
+boundary. These are comments only; focused tests, Ruff, compileall and diff check
+passed on the pinned 0.15.28 environment. No runtime or external state changed.
+
+## E6 validation matrix follow-up — 27 November 2026
+
+Clarified that an empty instrument/metric selector is the existing renderer's
+intentional wildcard; the rejection test now explicitly names a policy with no
+matching facts. Added malformed digest syntax cases and repeated verification:
+focused finance suite: 28 passed; complete exact 0.15.28 profiles suite: 445
+passed, 14 PostgreSQL skips and 1 existing warning. The preview remains limited
+to synthetic historical facts and never publishable.

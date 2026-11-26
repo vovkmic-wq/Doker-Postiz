@@ -1095,3 +1095,42 @@ TTL update допускается только к review, а после 7200 с�
 полный profiles на 0.15.28: 431 passed, 14 skipped, 1 deprecation warning;
 Ruff, compileall и source-hash проверка прошли. Compose и PostgreSQL части E4
 всё ещё не приняты.
+
+#### E6 historical batch preview — 27 ноября 2026
+
+Добавлен чистый `finance_preview.py`, который повторно использует строгий
+`finance_batch.validate_batch` и Decimal renderer `finance_bulletin`. Проверяются
+exact SHA батча, instance, timestamp и только historical availability. Evidence
+связывает batch, policy, fact IDs, conflicts и полные source/rights hashes.
+Результат всегда `state=historical_review`, `publishable=false`; нет БД, provider,
+approval или transport. Синтетическая матрица проверяет конфликты, provenance и
+policy mutation, разворот порядка входа, digest/instance/time, дубликаты,
+неисторические значения и лимит 1000 фактов. Focused finance suite: 26 passed;
+полный результат добавится после завершающего exact-0.15.28 прогона. DB и live
+provider acceptance этапа E6 открыты.
+
+#### E4 русскоязычные docstrings — 27 ноября 2026
+
+Docstring Generator описал в `news_events.py`, `news_filter.py` и
+`news_pipeline.py` контракты URL normalization, прав/freshness/topic gates,
+неизменяемую историю, exact update lineage, retrospective review и отсутствие
+разрешения на подготовку/публикацию. Поведение и тесты не менялись. По его
+прогону: NEWS focused 65 passed, Ruff/compileall/diff-check чистые на exact
+0.15.28; полный combined suite запускается отдельно.
+
+#### E6 final offline verification — 27 ноября 2026
+
+После расширения provenance/time/availability assertions весь `profiles` suite на
+точном окружении 0.15.28 завершился: 443 passed, 14 PostgreSQL tests skipped
+без isolated DSN, 1 Starlette/httpx deprecation warning. Это сохраняет scope
+только локальной synthetic-проверки; DB, provider, container и VM113 acceptance
+для E6 не подтверждены.
+
+#### E6 validation matrix follow-up — 27 ноября 2026
+
+Пустые списки `instruments`/`metrics` в текущем контракте bulletin означают
+wildcard; тест теперь отдельно называется «нет подходящих фактов». Добавлены
+проверки синтаксически неверного SHA batch. Повторный focused finance run: 28
+passed; полный exact 0.15.28 profiles suite: 445 passed, 14 PostgreSQL skipped,
+1 существующее предупреждение. Входы остаются synthetic/historical; preview
+непубликуемый, E6 runtime не принят.
