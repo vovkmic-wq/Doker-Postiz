@@ -568,3 +568,23 @@ Profiles + portable E2 suite: 443 passed, 11 PostgreSQL skips; Ruff clean; Compo
 `config --quiet` прошёл. Образ не собран и VM113 не обновлялась; для запуска всё
 ещё нужны отдельные C03/C05 credentials, точный проектный config и последующий
 сетевой/browser acceptance без реальной отправки.
+
+## E0 повторная проверка exact 0.15.28 и VM inventory — 26 ноября 2026
+
+Изолированный исходный snapshot `data/platform-e0/build-source-20261125` и
+установленный wheel проверены полным `scripts/check.py`; пакет, импортируемый
+модуль и wheel metadata закреплены на 0.15.28. Прогон завершился кодом 0:
+8 462 passed, 216 skipped, 0 failed из 8 678 тестов; все стадии check.py, включая
+installed-wheel, lint, format, JavaScript, browser и diff, прошли. В числе skip:
+Linux-only/POSIX проверки на Windows, недоступные Windows symlink privileges и
+PostgreSQL сценарии без `TEST_DATABASE_URL`. Это локальная проверка, не runtime
+на VM113, Docker acceptance, БД acceptance или live интеграция.
+
+Read-only Proxmox UI подтвердил VM113 `running` с 12 GiB RAM и VM112 `stopped`.
+VM113 показывает только `172.18.0.1` и `172.19.0.1`; оба прямых SSH соединения
+к порту 22 завершились timeout. В примечании клона указано отсутствие NIC.
+QEMU Guest Agent включён, API read-only `agent/info` сообщает версию 8.2.2 и
+поддержку `guest-exec`/`guest-exec-status`; команда внутрь гостя не передана,
+поэтому версия приложения и состояние runtime внутри VM113 не подтверждены.
+NIC, host routes/firewall, VM112 и рабочие серверы не изменялись; внешних
+отправок не выполнялось. Docker daemon на Windows недоступен.

@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.194 — 2026-11-26, Europe/Moscow
+
+- Уточнён текущий read-only статус VM113/VM112 и пределы SSH/QGA доступа; добавлено свидетельство полного локального прогона точного snapshot/wheel 0.15.28.
+- Проверки: `scripts/check.py` exit 0; 8 462 passed, 216 skipped, 0 failed из 8 678; installed-wheel, lint, format, JavaScript, browser и diff стадии прошли. PostgreSQL сценарии пропущены без `TEST_DATABASE_URL`; Linux/POSIX-only тесты неприменимы на Windows.
+- Ограничения: SSH в VM113 не установлен, QGA guest-exec не вызван, VM/Docker/PostgreSQL acceptance не подтверждены; VM112 выключена, рабочие серверы/сети не менялись, отправок нет.
+
 ## 1.0.193 — 2026-11-26, Europe/Moscow
 
 - Сверен официальный llama.cpp b12777 CPU x64 release с SLSA attestation: подписанный tag commit `caea914e9d05153aa32b96a846dca543e7cb16be`, source repository digest `436d7e81ca593e294761428b4fe3d6cafef6800f`, asset SHA-256 `15b16eebaaee6beaa652fe7eb8ae7be142d3a364884f8a11d569ba5965717730`.
