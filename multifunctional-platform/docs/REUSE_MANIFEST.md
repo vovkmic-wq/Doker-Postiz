@@ -142,6 +142,21 @@ or publication. The caller must authenticate the C05/QA receipt origins; a
 self-hash alone does not authenticate a producer. DB cases remain skipped
 without an isolated test DSN.
 
+## E8. Reproducible source transfer bundle — 27 ноября 2026
+
+`deployment/e8/source_bundle.py` builds a deterministic source artifact from a
+clean Git commit's tracked multifunctional-platform files and the existing
+0.15.28 `source-snapshot.zip`, pinned by its recorded SHA-256. It verifies both
+package version fields before adding the pinned snapshot under the path expected
+by existing offline profile tests. The verifier requires an independently
+provided archive SHA and expected commit, checks the complete XZ stream, rejects
+traversal, links, duplicate entries, forbidden private/runtime paths and content
+markers, and validates the exact per-file inventory before optional extraction.
+Synthetic tests cover corrupt/truncated archives, wrong commit/checksum, dirty
+source, forbidden paths, manifest duplication and output reservation. This is a
+local handoff tool only; guest transfer/read-back, VM113 suite, runtime recovery,
+backup/restore and soak evidence remain open.
+
 ## E1. Exact application wheel build guard — 26 ноября 2026
 
 `deployment/e1/Dockerfile` now pins the SHA-256 of the only accepted application

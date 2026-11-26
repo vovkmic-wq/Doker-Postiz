@@ -716,7 +716,7 @@
         "multifunctional-platform/profiles/test_profiles_api.py": "2625f21ecf6e0734bb7f8b0b2027ad50066cac61abe2b92d773573330eab0153",
         "multifunctional-platform/profiles/test_profile_api_container.py": "5099f47cbc7f2365a93e5413415be555c08e7cabc4250ac9684bbade39fbb680",
         "multifunctional-platform/profiles/README.md": "a4c99da7585798e39993a8381897050cc2cde5bddd714306f26182d68b3c4519",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "75fd235895d03d3228b7e50dca0013d3be0ee1ce2fb8d926aa6ac3cb3edb5f29"
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "6e979bf49c82664c039e53e88df714cb51ad3fd532c1852af18f4700707e4066"
       },
       "tests": [
         "deployment/postiz-max/test-editorial-contract.cjs",
@@ -752,7 +752,7 @@
         "multifunctional-platform/profiles/test_news_store.py": "70f62330e6639e9a4a3935f9dcb744cadbfa2587095de64cc8cbdf590af89d17",
         "multifunctional-platform/profiles/README.md": "72589da1650939a0b4b7e95198fb23e3aba94df14650eb9fc1fb1013a953d789",
         "multifunctional-platform/TECHNICAL_SPEC.md": "b543a8a1171e9da8e8c306698355ee81debe5ce1a6e10f09db16c1b32dac9a51",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "75fd235895d03d3228b7e50dca0013d3be0ee1ce2fb8d926aa6ac3cb3edb5f29",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "6e979bf49c82664c039e53e88df714cb51ad3fd532c1852af18f4700707e4066",
         "multifunctional-platform/profiles/test_news_filter.py": "3c8fce6fd13bbea638a181e9e8a3820e8a23705e1f912b92b0bba0a70f3f1d2c"
       },
       "tests": [
@@ -989,7 +989,7 @@
         "multifunctional-platform/profiles/media_video_qa.py": "c607db22355f7b28e795e90e7ef6e4c9a91c2f8c69767bcaf2f102fa540e3e6e",
         "multifunctional-platform/profiles/TREND_MEDIA.md": "ab86e497e62a9d11d01b7061e49663069c56fb7f1fac96620485bd25ee60a23a",
         "multifunctional-platform/TECHNICAL_SPEC.md": "b543a8a1171e9da8e8c306698355ee81debe5ce1a6e10f09db16c1b32dac9a51",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "75fd235895d03d3228b7e50dca0013d3be0ee1ce2fb8d926aa6ac3cb3edb5f29"
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "6e979bf49c82664c039e53e88df714cb51ad3fd532c1852af18f4700707e4066"
       },
       "tests": [
         "multifunctional-platform/profiles/test_media_qa_runner.py",
@@ -1007,7 +1007,7 @@
         "multifunctional-platform/deployment/e1/Dockerfile": "71ab4b373b0340dd7d23935a3c69c24d59420344f3e8134b3808b1d375ed1f93",
         "multifunctional-platform/deployment/e1/test_wheel_pin.py": "abbb27f4b87de753d1096c4cf3b5ad8b475acdd4fa2e5c68273b426e2ff97ae2",
         "multifunctional-platform/deployment/e1/README.md": "06b2bcc56f93425fc2af8c5876c52c0f1af2ecc0e3900fec76394270983a5740",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "75fd235895d03d3228b7e50dca0013d3be0ee1ce2fb8d926aa6ac3cb3edb5f29"
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "6e979bf49c82664c039e53e88df714cb51ad3fd532c1852af18f4700707e4066"
       },
       "tests": [
         "multifunctional-platform/deployment/e1/test_wheel_pin.py"
@@ -1084,13 +1084,37 @@
         "multifunctional-platform/contracts/platform-v1/check_contracts.py": "aba0451fff185abd570c5795459fa7ddc1ca14d8f03c0be4c9c20320bdea1acf",
         "multifunctional-platform/profiles/TREND_MEDIA.md": "ab86e497e62a9d11d01b7061e49663069c56fb7f1fac96620485bd25ee60a23a",
         "multifunctional-platform/TECHNICAL_SPEC.md": "b543a8a1171e9da8e8c306698355ee81debe5ce1a6e10f09db16c1b32dac9a51",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "75fd235895d03d3228b7e50dca0013d3be0ee1ce2fb8d926aa6ac3cb3edb5f29"
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "6e979bf49c82664c039e53e88df714cb51ad3fd532c1852af18f4700707e4066"
       },
       "tests": [
         "multifunctional-platform/profiles/test_media_asset_adapter.py"
       ],
       "license": "project-authored adapter; source project license not independently verified",
       "result": "27 synthetic tests pass on exact 0.15.28 environment; exact image/video receipt shape and QA-state consistency are checked; review_only output is always non-publishable with rights unknown and QA pending; producer authenticity is caller responsibility; no runtime, database, rights, generation, or publisher integration is claimed"
+    },
+    {
+      "role": "e8-reproducible-source-bundle",
+      "action": "adapt",
+      "target": "E8-offline-source-transfer-validation",
+      "reason": "Package only tracked multifunctional-platform files plus the verified 0.15.28 source snapshot for reproducible isolated-host transfer, excluding the stale checkout package source",
+      "source": {
+        "multifunctional-platform/deployment/e8/source_bundle.py": "6ce963ecac30bcc821b7f8bb27f66e7a51cee8f78d8ccb3b0349e778f8ca8f4a",
+        "multifunctional-platform/deployment/e8/test_source_bundle.py": "4e0c38e8e334360ddc5625c21fc8c0373374e54d56dc7787c5bd4d5591a1ed6c",
+        "multifunctional-platform/deployment/e8/README.md": "3822d0ee1737014ad19d08652976387fcb1bedcc7077e46d804f476c715866f2",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "6e979bf49c82664c039e53e88df714cb51ad3fd532c1852af18f4700707e4066",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "b543a8a1171e9da8e8c306698355ee81debe5ce1a6e10f09db16c1b32dac9a51",
+        "multifunctional-platform/CHANGELOG.md": "f014b4d77403b5e9fd25ac8990b5807efbbd2ae215f65f68bec94db4139cdae4"
+      },
+      "tests": [
+        "multifunctional-platform/deployment/e8/test_source_bundle.py"
+      ],
+      "license": "project-authored transfer tooling; source project license not independently verified",
+      "pinned_reuse": {
+        "package_version": "0.15.28",
+        "source_archive": "data/platform-e0/source-snapshot.zip",
+        "source_archive_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab"
+      },
+      "result": "17 synthetic tests pass in exact 0.15.28 environment; offline archive build/extract contract has independent-SHA requirement, exact file manifest, safe paths and xz integrity checks; actual bundle transfer/read-back and VM113 tests remain pending"
     }
   ],
   "contract_files": {

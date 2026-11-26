@@ -1,5 +1,30 @@
 # История подпроекта
 
+## 1.0.218 — 2026-11-27, Europe/Moscow
+
+- Дополнена общая regression-проверка после E7 и E8 source-bundle изменений.
+- Проверки точного 0.15.28 environment: `profiles` плюс E8 suite — 489 passed,
+  14 PostgreSQL integration skipped без DSN, 1 существующее deprecation warning;
+  Ruff и `git diff --check` прошли.
+- Ограничения без изменений: DB integration и VM113 bundle transfer/read-back,
+  backup/restore, runtime recovery, browser/UI, soak и внешний мониторинг ещё
+  не приняты; VM112 и рабочие серверы не менялись.
+
+## 1.0.217 — 2026-11-27, Europe/Moscow
+
+- Добавлен E8 source bundle builder/verifier: он комбинирует чистый Git commit
+  только для `multifunctional-platform/` с проверенным source snapshot 0.15.28,
+  не копируя более старые исходники из рабочей копии. Переносимый архив содержит
+  внутренний per-file SHA/size manifest и sidecar; verifier требует отдельный
+  ожидаемый archive SHA и commit, полностью проверяет xz, file set, версии,
+  пути и типы файлов до извлечения.
+- Проверки точного 0.15.28 environment: E8 offline suite — 17 passed; Ruff,
+  compileall и `git diff --check` прошли. Проверен текущий pinned source archive:
+  SHA `7a0c665d…dd54ab`, 873 файлов, 11 047 827 байт; обе версии равны 0.15.28.
+- Ограничения: приёмка пока synthetic; текущий commit bundle не был передан и
+  проверен на VM113. Backup/restore, аварийное восстановление, browser/runtime,
+  soak и внешний мониторинг остаются незакрытыми; сервисы и отправки не затронуты.
+
 ## 1.0.216 — 2026-11-27, Europe/Moscow
 
 - Ужесточён E7 адаптер по реальным структурам C05 и 0.15.28 media QA: строгие
