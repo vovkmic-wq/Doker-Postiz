@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.176 — 2026-11-26, Europe/Moscow
+
+- Добавлен сквозной синтетический S21→S22→S23 scenario: caller mapping, contract HTTP relay, S23 authentication, C03 inspect/use/record и ровно один fake native call.
+- Проверки: S22 suite 5 passed; profiles + portable E2 441 passed, 11 DB skips; Ruff clean.
+- Ограничения: MAX/browser transport не вызывался, Docker/VM113 runtime не проверялись.
+
 ## 1.0.175 — 2026-11-26, Europe/Moscow
 
 - Добавлен S23 runtime entrypoint, который закрепляет S23 caller в S03/S06, C05 asset bridge, проверку установленной версии 0.15.28 и EffectBound native handler; compose изолирован внутренними сетями и named browser volume.

@@ -930,6 +930,14 @@ profiles + portable E2 regression 440 passed/11 DB skips, Ruff и Compose config
 не включён, secrets/project config не подключены. E9 и реальные отправки не
 выполнялись.
 
+S21→S22→S23 synthetic chain follow-up 26.11.2026: `test_max_bridge_relay.py`
+теперь проводит Postiz-provider caller envelope через S22 FastAPI route и
+authenticated S23 FastAPI route в fake C03 client. Проверено `inspect_effect` →
+`use_effect` → `record_effect`, mock native callback вызван один раз, receipt
+вернулся обратно caller; transport-only caller fields удалены на границе S22.
+Весь profiles + portable E2 набор: 441 passed, 11 PostgreSQL skips; Ruff clean.
+Это не Docker, Postiz account или browser/max acceptance.
+
 E1/S23 native adapter update 26.11.2026: `profiles/max_browser_native_adapter.py`
 now binds the ingress to the exact verified `max_postiz_agent 0.15.28`
 `browser_worker.publish` and `read_preclick_failure`. It enforces the canonical

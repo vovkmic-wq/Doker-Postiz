@@ -989,7 +989,7 @@
       "source": {
         "multifunctional-platform/profiles/recept_http.py": "21c57ab88687f196657c6346c543361c10388d38b4dc7a1b0a698bfc12596c57",
         "multifunctional-platform/profiles/max_bridge_relay.py": "b7de386e0d0243e1bd5ab8d5764cbe14e34698e2e168b58c5f457b9aff467ac2",
-        "multifunctional-platform/profiles/test_max_bridge_relay.py": "a4fc77fb66fa8381d0f481e6d289d991cf11c641fd825ebc867ffd9a4eaad977",
+        "multifunctional-platform/profiles/test_max_bridge_relay.py": "80541e103a8ce4280dfa40582b26074f8746a8102137cab3485fc855f26d5c51",
         "multifunctional-platform/profiles/Dockerfile.max-bridge": "9a3dbce061eab18dc0922d9c429256abb21e4575afe5d476da506556f356cf51",
         "multifunctional-platform/profiles/compose.max-bridge.yaml": "da6b447c53883bfd1ad902100f6c3345dc1abfbd2350988d509eebb8930f9fc3"
       },
@@ -1026,7 +1026,7 @@
         "multifunctional-platform/profiles/test_max_bridge_relay.py"
       ],
       "license": "project-authored adapter; source package license not independently verified",
-      "result": "runtime factory and health startup verified on exact 0.15.28 environment; 440 profile/portable-E2 tests passed with 11 isolated PostgreSQL skips; no Docker build, VM113 launch, browser session, external egress or Send"
+      "result": "S23 runtime factory and health startup verified on exact 0.15.28; the synthetic S21-to-S22-to-S23 relay/effect chain invokes one mock native callback; 441 profile/portable-E2 tests passed with 11 isolated PostgreSQL skips; no Docker build, VM113 launch, browser session, external egress or Send"
     }
   ],
   "contract_files": {

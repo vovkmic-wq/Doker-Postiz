@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.83 — 2026-11-26: synthetic S21→S22→S23 chain
+
+- Добавлен end-to-end synthetic test S21 caller → S22 relay → S23 S22-authenticated ingress → C03 inspect/use/record → mock native callback. Transport поля `ingress`/`postiz` не передаются исполнителю.
+- Проверки: chain test включён в S22 suite (`5 passed`); combined profiles + portable E2 — `441 passed, 11 skipped`; Ruff clean.
+- Ограничения: S23 заканчивает mock native callback; browser/MAX не запускается, real delivery и VM113 runtime не проверялись.
+
 ## 1.3.82 — 2026-11-26: S23 exact-version runtime container
 
 - Добавлен S23 runtime entrypoint: отдельные S23→S03 и S23→S06 contract clients, file-only credentials, штатный `BrowserNativeAdapter.from_installed_01528` и EffectBound handler. Добавлены Dockerfile/Compose service на exact package 0.15.28, с внутренними сетями, отдельным browser volume и без host ports.

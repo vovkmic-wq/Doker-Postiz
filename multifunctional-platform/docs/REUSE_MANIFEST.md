@@ -543,6 +543,12 @@ Postiz/S23 связи и любые отправки не проверялись
 secret files остаются эксплуатационными предусловиями. Hashes добавлены в
 machine manifest.
 
+Follow-up 26 ноября: сквозной синтетический вызов S21 caller→S22→S23 добавлен
+в `test_max_bridge_relay.py`; он проходит S23 auth/schema, fake C03
+inspect/use/record и делает ровно один fake native callback. Общий S22/Recept
+suite теперь `13 passed`; full profiles + portable E2 `441 passed`, 11 DB skips.
+Это подтверждение только mock transport path.
+
 ## S23 контейнерный runtime — source-only, 26 ноября 2026
 
 `profiles/max_browser_entry.py` собирает установленный `BrowserNativeAdapter`

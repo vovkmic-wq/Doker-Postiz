@@ -9,7 +9,12 @@ from fastapi.testclient import TestClient
 
 from max_bridge_relay import CONTRACT_SHA256, S23_URL, create_app
 from recept_http import CONTRACT_VERSION, ReceptHTTPClient
-from test_max_browser_service import native_receipt, send_request
+from test_max_browser_service import (
+    create_app as create_s23_app,
+    make_effect_handler,
+    native_receipt,
+    send_request,
+)
 
 
 def dispatch_request():
@@ -141,3 +146,45 @@ def test_s22_refuses_arbitrary_s23_host_and_duplicate_json_keys():
     )
     assert response.status_code == 400
     assert response.json()["code"] == "REQUEST_INVALID"
+
+
+def test_synthetic_s21_s22_s23_chain_runs_effect_gate_and_native_mock_once():
+    native_calls = []
+    s23_handler = make_effect_handler(native_calls)
+    s23_token = "synthetic-s22-token"  # noqa: S105
+    s23_app = create_s23_app(
+        handler=s23_handler,
+        credentials=[{
+            "token_sha256": hashlib.sha256(s23_token.encode()).hexdigest(),
+            "role": "S22",
+            "subject": "s22-synthetic",
+        }],
+    )
+    s23_http = TestClient(s23_app)
+
+    def forward_to_s23(request):
+        response = s23_http.post(
+            request.url.path,
+            content=request.content,
+            headers=dict(request.headers),
+        )
+        return httpx.Response(
+            response.status_code,
+            headers={"Content-Type": response.headers.get("content-type", "application/json")},
+            content=response.content,
+        )
+
+    s22_app, s21_token = app_with_transport(httpx.MockTransport(forward_to_s23))
+    result = TestClient(s22_app).post(
+        "/v1/max-bridge/dispatch",
+        headers=headers(s21_token),
+        json=dispatch_request(),
+    )
+    assert result.status_code == 200
+    assert result.json() == native_receipt(dispatch_request())
+    assert len(native_calls) == 1
+    assert [name for name, _request in s23_handler.effect.state.calls] == [
+        "state.inspect_effect",
+        "state.use_effect",
+        "state.record_effect",
+    ]
