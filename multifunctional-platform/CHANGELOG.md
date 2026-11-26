@@ -871,3 +871,14 @@
   Ruff, py_compile, contract-package check and diff check pass. Это локальный вычислительный компонент; C03/C04 claims/CAS, C05
   persistence wiring, плотности/стандарты, Docker и VM113 acceptance открыты.
   Рабочие серверы не менялись, реальных отправок нет, VM112 не включалась.
+
+## 1.0.69 — 2026-11-26, Europe/Moscow
+
+- E5/C07: добавлен `C05RecipeRulesAdapter`: закреплённый registry сохраняется
+  как internal preparation asset, receipt SHA/size/ID проверяются, повтор
+  использует тот же C05 asset, а его AssetRef передаётся вычислителю.
+  C03/C04 claim/CAS и сохранение результата нормализации не заявляются.
+- Checks: 11 C07/C05 synthetic cases; профильный набор — 116 passed, 6 skipped
+  без PostgreSQL DSN; Ruff, py_compile, contract package, JSON и diff checks
+  проходят. VM113 недоступна по SSH; Docker/VM acceptance открыты. Рабочие
+  серверы не менялись, внешних отправок нет, VM112 не включалась.

@@ -154,6 +154,10 @@ uses `Decimal`; preserves servings, source lexemes and step text; and returns
 either an immutable next Recipe revision plus conversion map or
 `editor_required` issues. The current registry covers metric base units and
 Fahrenheit-to-Celsius only. Unknown cups/ounces and unsupported units are not
-guessed. The module does not fetch the rule asset, consume a C04 claim, persist
-to C03/C05, or run as a container worker. Its synthetic tests validate both
-output variants against the contract's `PrepNormalizeOutput` schema.
+guessed. The `recipe_rules_asset.py` adapter stores the pinned rules bundle
+through the existing C05 volume store, verifies its receipt and feeds that exact
+asset ref to the pure C07 function. It does not consume a C04 claim, persist the
+conversion result, or run as a container worker. Synthetic tests validate both
+output variants against `PrepNormalizeOutput` and prove idempotent C05 rules
+persistence. Durable claims/CAS, conversion-map storage and worker wiring remain
+open.

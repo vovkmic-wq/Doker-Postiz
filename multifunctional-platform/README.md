@@ -8,7 +8,8 @@ E4 начат: есть локальные gates конфигурации ист
 filter, append-only event planner и PostgreSQL store code; DB acceptance,
 collector wiring, updates/corrections, UI и runtime acceptance открыты.
 E5 начат: локальный C07 normalizer поддерживает ограниченный закреплённый набор
-единиц через `Decimal`; worker, C03/C04/C05 integration и Docker acceptance
+единиц через `Decimal`, pinned rules сохраняются и читаются через C05. Worker,
+C03/C04 claim/CAS, запись conversion result, recipe corpus и Docker acceptance
 открыты. E6–E8 не начаты. Полный перенос и production cutover не выполнены.
 
 Один развиваемый продукт, общие образы и несколько независимых экземпляров:

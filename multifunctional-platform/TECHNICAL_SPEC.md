@@ -218,9 +218,10 @@ Store сохраняет отдельный verdict topic/freshness/rights gate;
 Для E5 добавлен pure C07 normalizer с фиксированным SHA conversion-rules bundle,
 арифметикой `Decimal`, exact recipe revision hash и проверяемой conversion map.
 Пока покрыт metric core и Fahrenheit→Celsius; неоднозначные/неизвестные units
-возвращают `editor_required`. Нормализатор не читает C03/C04/C05, не захватывает
-claim и не сохраняет revision; Recipe worker, density/volume standards,
-перевод/QA, Docker image и corpus acceptance остаются открытыми.
+возвращают `editor_required`. Адаптер сохраняет закреплённый rules bundle
+в C05 и проверяет SHA receipt; durable C03/C04 claim/CAS и запись результата
+в C05 пока не подключены. Recipe worker, density/volume standards, перевод/QA,
+Docker image и corpus acceptance остаются открытыми.
 
 ```yaml
 schema_version: 1
