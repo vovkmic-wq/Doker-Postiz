@@ -1,5 +1,17 @@
 # История подпроекта
 
+## 1.0.75 — 2026-11-26, Europe/Moscow
+
+- E5/C07: добавлен путь `normalize_and_persist()`: точный канонический результат
+  сохраняется как C05 `conversion_map`, исходный Recipe asset указан как rights
+  evidence; operation identity включает hashes входа, нормализатора и адаптера.
+  Replay тех же байтов тем же кодом возвращает тот же immutable asset. Это не
+  заменяет C03 commit новой Recipe revision/outbox и не закрывает C04 claim.
+- Checks: C07/C05 — 18 passed; profile suite — 123 passed, 6 skipped без
+  отдельных PostgreSQL DSN; Ruff, py_compile, contract package, JSON и diff
+  checks прошли. VM113 SSH/22 недоступен при Wi-Fi bind
+  `10.20.30.93`; VM113/VM112 и рабочие серверы не менялись, отправок не было.
+
 ## 1.0.66 — 2026-11-26, Europe/Moscow
 
 - E2/C05: `write-chunk` и `read-chunk` теперь отклоняют JSON boolean в целочисленных

@@ -3,12 +3,14 @@
 import base64
 import hashlib
 import json
+from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 import pytest
 from artifact_store import VolumeAssetStore
+import recipe_rules_asset
 from recipe_rules_asset import C05RecipeRulesAdapter
-from test_recipe_normalizer import request_fixture
+from test_recipe_normalizer import request_fixture, update_recipe_revision
 
 import recipe_normalizer
 
@@ -31,6 +33,46 @@ def adapter_for(store):
         key_id="synthetic-recipe-rules-key",
     )
     return adapter, signing_key
+
+
+def seed_source_asset(store, content: bytes):
+    digest = hashlib.sha256(content).hexdigest()
+    operation_id = "synthetic-recipe-source-" + digest[:24]
+    begun = store.begin(
+        PREPARATION,
+        {
+            "mode": "create",
+            "operation_id": operation_id,
+            "trace_id": "synthetic-recipe-source-trace-" + digest[:16],
+            "spec": {
+                "byte_length": len(content),
+                "media_type": "text/plain",
+                "sha256": digest,
+                "metadata": {
+                    "kind": "source_original",
+                    "scope": "preparation",
+                    "privacy": "internal",
+                    "rights_evidence": [],
+                },
+            },
+        },
+    )
+    upload = begun["upload"]
+    store.write_chunk(
+        PREPARATION,
+        {
+            "upload_id": upload["upload_id"],
+            "offset": 0,
+            "byte_length": len(content),
+            "sha256": digest,
+            "data_base64": base64.b64encode(content).decode("ascii"),
+        },
+    )
+    record = store.finalize(
+        PREPARATION,
+        {"upload_id": upload["upload_id"], "operation_id": operation_id},
+    )
+    return record["asset"]
 
 
 def test_pinned_rules_are_persisted_as_one_verified_c05_asset(tmp_path):
@@ -108,6 +150,44 @@ def test_c05_rules_asset_is_consumed_as_c07_conversion_evidence(tmp_path):
     assert result["conversion_evidence"] == adapter.ensure_rules_asset(
         recipe_normalizer.RULES_DEFAULT_VERSION
     )
+
+
+def test_c07_result_is_persisted_exactly_and_replay_recovers_same_asset(tmp_path):
+    store = VolumeAssetStore(tmp_path / "c05")
+    adapter, _ = adapter_for(store)
+    request, _ = request_fixture(recipe_normalizer.RULES_DEFAULT_VERSION)
+    source_ref = seed_source_asset(store, b"synthetic source recipe")
+    request["original_asset"] = source_ref
+    request["original"]["source"]["original"] = source_ref
+    update_recipe_revision(request)
+
+    first = adapter.normalize_and_persist(request)
+    second = adapter.normalize_and_persist(request)
+
+    assert first == second
+    assert (
+        first["input_sha256"] == hashlib.sha256(recipe_normalizer._canonical(request)).hexdigest()
+    )
+    assert (
+        first["normalizer_sha256"]
+        == hashlib.sha256(Path(recipe_normalizer.__file__).read_bytes()).hexdigest()
+    )
+    assert (
+        first["adapter_sha256"]
+        == hashlib.sha256(Path(recipe_rules_asset.__file__).read_bytes()).hexdigest()
+    )
+    record = store.head(PREPARATION, {"asset": first["asset"]})
+    assert record["integrity"] == "verified"
+    assert record["metadata"]["kind"] == "conversion_map"
+    assert record["metadata"]["rights_evidence"] == [request["original_asset"]]
+    read = store.read_chunk(
+        PREPARATION,
+        {"asset": first["asset"], "offset": 0, "max_bytes": record["byte_length"]},
+    )
+    raw = base64.b64decode(read["data_base64"])
+    assert json.loads(raw) == first["result"]
+    assert raw.endswith(b"\n")
+    assert hashlib.sha256(raw).hexdigest() == first["asset"]["sha256"]
 
 
 def test_invalid_c05_pin_signature_blocks_normalization(tmp_path):

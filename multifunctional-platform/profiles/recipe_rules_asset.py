@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from artifact_store import VolumeAssetStore
@@ -40,6 +41,111 @@ class C05RecipeRulesAdapter:
             raise ValueError("RULES_VERSION_REQUIRED")
         evidence = self.ensure_rules_asset(version)
         return recipe_normalizer.normalize_recipe(request, conversion_evidence=evidence)
+
+    def normalize_and_persist(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Compute C07 and persist its exact result as an idempotent C05 asset.
+
+        The operation ID is derived from the complete canonical input, so an
+        identical replay can only recover the same immutable result asset.
+        This does not commit a C03 recipe revision or complete a C04 job.
+        """
+        result = self.normalize(request)
+        input_sha = hashlib.sha256(recipe_normalizer._canonical(request)).hexdigest()
+        implementation_sha = hashlib.sha256(
+            Path(recipe_normalizer.__file__).read_bytes()
+        ).hexdigest()
+        adapter_sha = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+        raw = recipe_normalizer._canonical(result) + b"\n"
+        digest = hashlib.sha256(raw).hexdigest()
+        operation_identity = hashlib.sha256(
+            recipe_normalizer._canonical(
+                {
+                    "input_sha256": input_sha,
+                    "normalizer_sha256": implementation_sha,
+                    "adapter_sha256": adapter_sha,
+                }
+            )
+        ).hexdigest()
+        operation_id = "recipe-normalize-" + operation_identity[:40]
+        trace_id = "recipe-normalize-sha256-" + operation_identity[:32]
+        begin = self.store.begin(
+            self.principal,
+            {
+                "mode": "create",
+                "operation_id": operation_id,
+                "trace_id": trace_id,
+                "spec": {
+                    "byte_length": len(raw),
+                    "media_type": "text/plain",
+                    "sha256": digest,
+                    "metadata": {
+                        "kind": "conversion_map",
+                        "scope": "preparation",
+                        "privacy": "internal",
+                        "rights_evidence": [request["original_asset"]],
+                    },
+                },
+            },
+        )
+        if begin.get("state") == "finalized":
+            asset = self._receipt(begin.get("record"), digest, len(raw))
+            return {
+                "result": result,
+                "asset": asset,
+                "input_sha256": input_sha,
+                "normalizer_sha256": implementation_sha,
+                "adapter_sha256": adapter_sha,
+            }
+
+        upload = begin.get("upload")
+        if not isinstance(upload, dict):
+            raise ValueError("NORMALIZATION_ASSET_UPLOAD_INVALID")
+        offset = upload.get("next_offset")
+        chunk_limit = upload.get("chunk_limit")
+        upload_id = upload.get("upload_id")
+        if (
+            not isinstance(offset, int)
+            or isinstance(offset, bool)
+            or not 0 <= offset <= len(raw)
+            or not isinstance(chunk_limit, int)
+            or isinstance(chunk_limit, bool)
+            or chunk_limit < 1
+            or not isinstance(upload_id, str)
+            or not upload_id
+        ):
+            raise ValueError("NORMALIZATION_ASSET_UPLOAD_INVALID")
+        while offset < len(raw):
+            chunk = raw[offset : offset + chunk_limit]
+            receipt = self.store.write_chunk(
+                self.principal,
+                {
+                    "upload_id": upload_id,
+                    "offset": offset,
+                    "byte_length": len(chunk),
+                    "sha256": hashlib.sha256(chunk).hexdigest(),
+                    "data_base64": base64.b64encode(chunk).decode("ascii"),
+                },
+            )
+            next_offset = receipt.get("next_offset")
+            if (
+                not isinstance(next_offset, int)
+                or isinstance(next_offset, bool)
+                or next_offset != offset + len(chunk)
+            ):
+                raise ValueError("NORMALIZATION_ASSET_CHUNK_RECEIPT_INVALID")
+            offset = next_offset
+        record = self.store.finalize(
+            self.principal,
+            {"upload_id": upload_id, "operation_id": operation_id},
+        )
+        asset = self._receipt(record, digest, len(raw))
+        return {
+            "result": result,
+            "asset": asset,
+            "input_sha256": input_sha,
+            "normalizer_sha256": implementation_sha,
+            "adapter_sha256": adapter_sha,
+        }
 
     def ensure_rules_asset(
         self, version: str = recipe_normalizer.RULES_DEFAULT_VERSION

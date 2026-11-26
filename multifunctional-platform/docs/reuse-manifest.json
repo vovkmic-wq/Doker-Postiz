@@ -307,8 +307,8 @@
         "implementation": "fae28c393ee70236e7247d04d18e7d9d73c00e3828dd6dc8beb529f70cca2b8c",
         "rules_bundle": "2fb4e658114a21205e295f22cd7230542d977e01cda6535fa19c5f0ecc02eb7f",
         "synthetic_tests": "c5a12c76e62ab4ccc6fd1da52fcaf1f1344a631a26dda2e735d6469cbc2f5218",
-        "rules_adapter": "6099f00b4270aa4457828bbb35efd3d2c13d2187b6810fbbc288cd221f3ba1c3",
-        "rules_adapter_tests": "350264da8e2bf684cc22260847d10650abf12c95d063e16cb60d6f54bbcdef99",
+        "rules_adapter": "92efbaabc0ad7c7cb90122d64667049e0ba12329be2a6337806b6ada5a33192d",
+        "rules_adapter_tests": "41de83680b363515a7c76e04aaf3f129cf114dc99bc7820572db99d7f19be428",
         "rules_bundle_v2": "e462c970409ecc3f36832eb03d6205f3e9eff1f132e4446b1d55b9b44cdb534a"
       },
       "tests": [
@@ -316,7 +316,7 @@
         "multifunctional-platform/profiles/test_recipe_rules_asset.py"
       ],
       "license": "project license not verified",
-      "result": "local pure Decimal C07 normalization preserves immutable v1 and adds v2 with explicit labeled units and pinned official source snapshots; C05 stores both versions under separate verified signed pins; contract fraction_locale is validated, source lexemes are preserved without inferring missing quantities; 17 synthetic tests; durable C03/C04 claim/CAS, conversion result persistence, density standards, worker/image, corpus and VM113 acceptance remain pending",
+      "result": "local pure Decimal C07 normalization preserves immutable v1 and adds v2 with explicit labeled units and pinned official source snapshots; C05 stores both rules versions under separate verified signed pins and persists exact conversion result as a conversion_map with source asset rights provenance; operation identity binds request, normalizer and adapter SHA-256; contract fraction_locale is validated, source lexemes are preserved without inferring missing quantities; 18 synthetic tests; durable C03/C04 claim/CAS and Recipe revision/outbox commit, density standards, worker/image, corpus and VM113 acceptance remain pending",
       "source_snapshots": {
         "nist-hb44-2026": "f6f782b95f10c559769b1742c4b718622cb61380a007a66279603afa0be72010",
         "uk-units-measurement-regulations-1995": "7272d855bb246b029ad6c820de6634103cb244dc089456308616a35c22286cbd",
