@@ -47,9 +47,12 @@ def main() -> int:
     from max_postiz_agent.server_state import ServerState
 
     root = Path(os.environ["EDITORIAL_ROOT"])
-    dsn = os.environ["PROFILE_CONTROL_DATABASE_URL"]
+    secret_path = Path(os.environ["PROFILE_CONTROL_DATABASE_URL_FILE"])
+    dsn = secret_path.read_text(encoding="utf-8").strip()
+    if not dsn or "\n" in dsn or "\r" in dsn:
+        raise ValueError("PROFILE_CONTROL_DATABASE_SECRET_INVALID")
     host = os.environ.get("PROFILE_API_HOST", "127.0.0.1")
-    port = int(os.environ.get("PROFILE_API_PORT", "8089"))
+    port = int(os.environ.get("PROFILE_API_PORT", "18092"))
     if not 1024 <= port <= 65535:
         raise ValueError("PROFILE_API_PORT_INVALID")
     core = build_core(root)

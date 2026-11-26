@@ -1,0 +1,42 @@
+services:
+  profile-api:
+    image: max-postiz-profile-api:0.15.28
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}
+    environment:
+      EDITORIAL_ROOT: /var/lib/editorial
+      PROFILE_CONTROL_DATABASE_URL_FILE: /run/secrets/control_dsn
+      PROFILE_API_HOST: 0.0.0.0
+      PROFILE_API_PORT: 18092
+    secrets:
+      - control_dsn
+    volumes:
+      - ${EDITORIAL_ROOT_COPY:?Set a dedicated isolated 0.15.28 data copy}:/var/lib/editorial:ro
+    networks:
+      - profile_internal
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18092/health', timeout=2).read()"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  profile_internal:
+    external: true
+    name: ${EDITORIAL_INTERNAL_NETWORK:?Set a verified isolated internal network}
+
+secrets:
+  control_dsn:
+    file: ${EDITORIAL_CONTROL_DSN_SECRET_FILE:?Set an ignored local control DSN file}

@@ -1,5 +1,24 @@
 # Этап E0. Исходная база и переиспользование
 
+## E3. Postiz owner UI и BFF — 26 ноября 2026
+
+Переиспользованы owner cookie/origin checks, internal identity forwarding и
+прикреплённый к exact 0.15.28 `editorial_app` из существующих интеграционных
+слоёв. Добавлены `/profiles` UI, строгие BFF-маршруты для registry, профильные
+revision/activation guard и Docker overlay для API-only контейнера. UI может
+создавать только paused/manual instance, менять exact revision, разрешать только
+polling выбранных источников и закреплять адресат за одним instance; маршрутов
+approval/send в этом интерфейсе нет. DSN передаётся secret-file, data copy
+монтируется read-only, порт 18092 не публикуется на host и разрешён BFF только
+для имени `profile-api` в изолированном профиле.
+
+Проверены Node contract suite (101 passed), strict TypeScript checks для BFF и
+React страниц и статическая Docker isolation проверка. Точный Postiz image не
+пересобирался; PostgreSQL, Compose runtime, UI в браузере и network membership
+не подтверждены. Оператор должен создать external network с `Internal=true` и
+включить в неё только изолированные Postiz/API/DB компоненты. Hashes new source
+files занесены в [machine reuse manifest](reuse-manifest.json).
+
 ## Версионная сверка source manifest — 26 ноября 2026
 
 После требования использовать только 0.15.28 девять компонентных ссылок на

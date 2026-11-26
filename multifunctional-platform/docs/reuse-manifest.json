@@ -650,6 +650,45 @@
           "visually_similar Hamming and RGB distance"
         ]
       }
+    },
+    {
+      "role": "postiz-profile-control-ui",
+      "action": "adapt",
+      "target": "E3-profile-management",
+      "reason": "The pinned 0.15.28 application supplies owner auth and the API app but no multi-instance registry UI; adapt its owner dependency and existing Postiz BFF rather than replacing the app or auth layer",
+      "source": {
+        "deployment/postiz-max/editorial.controller.ts": "5a4a4fe77b4ca469b69a6a48ce2dc968ba684481ad1771930d0f3b7bf1cdc859",
+        "deployment/postiz-max/profiles.page.tsx": "b9e73fa9cd760c9af6243327760b7e19472f4bb5270883fd4331425af1923990",
+        "deployment/postiz-max/profiles-panel.tsx": "e35c5a0cc0bf670f2ca6a07990284cf0e2a3645371e1231a9e3a1366033780bc",
+        "deployment/postiz-max/patch-editorial.cjs": "9ed9ca1615d8de639763e3a92f9fce5bb83aa31b0e53f53d122bee78408c0c37",
+        "deployment/postiz-max/test-editorial-contract.cjs": "dc520bf560e8ebc7e6a4846d51e8bdce694078679b7536d28e63385ec41179c3",
+        "multifunctional-platform/profiles/profiles_api.py": "9af26c301c88c7cb97f88a36a4a25b61e0c014cadb28920f62afc58e8bb861de",
+        "multifunctional-platform/profiles/profiles_api_entry.py": "6547c5f5e22a73b2421ca24c2710329ad8aee5878004fb41e99361cebed15e22",
+        "multifunctional-platform/profiles/Dockerfile": "dbeb4e04a1d3eb7380663ef49473c96b3221a4f29d4c98ad441c5ea27b8625bd",
+        "multifunctional-platform/profiles/compose.profile-api.yaml": "acfe8f1270ffb051a5cb10bb1dc9e7108423cfb60dcc640dddad1d16e824848b",
+        "multifunctional-platform/profiles/test_profiles_api.py": "f71d6d0008fbc1482582c52b99705491a0ff977089323de8a0b92b542f691c9c",
+        "multifunctional-platform/profiles/test_profile_api_container.py": "5099f47cbc7f2365a93e5413415be555c08e7cabc4250ac9684bbade39fbb680",
+        "multifunctional-platform/profiles/README.md": "a79d78f5bf3664354a75b6f379ebb806e9f518ce643b840692afc38969dea40b",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "a5cb7ab5eedcb1460899286d52879caea052299b5231a7700fd037838af64ad2"
+      },
+      "tests": [
+        "deployment/postiz-max/test-editorial-contract.cjs",
+        "multifunctional-platform/profiles/test_profiles_api.py",
+        "multifunctional-platform/profiles/test_profile_api_container.py"
+      ],
+      "license": "project-authored UI/BFF adapter; inherited project license not independently verified",
+      "result": "Postiz owner UI creates paused/manual instances, edits exact revisions, requests poll-only source activation and binds each target once; no approval/send route. Postiz contract suite 101 passed, strict TypeScript passed, profiles suite 291 passed and 9 PostgreSQL cases skipped without isolated DSNs; Compose syntax validated. No Docker image build, PostgreSQL acceptance, browser runtime or VM113 acceptance.",
+      "pinned_reuse": {
+        "package_version": "0.15.28",
+        "sources": {
+          "data/platform-e0/build-source-20261125/src/max_postiz_agent/server_api.py": "a180102dd95595c1257054b0aca8291e7ae22565d070dc104de195bb54ea49ed",
+          "data/platform-e0/build-source-20261125/src/max_postiz_agent/server_cli.py": "97e929242959d3bce3aefc5b7b2cc8be54f50fb1d50249a6ba55703cfc92b973"
+        },
+        "operations": [
+          "reuse server_api.editorial_app owner dependency",
+          "reuse server_cli.build with activate=false and initialize=false"
+        ]
+      }
     }
   ],
   "contract_files": {

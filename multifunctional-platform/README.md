@@ -2,8 +2,10 @@
 
 Редакция комплекта: **1.0.2**, 26 ноября 2026, Europe/Moscow.
 Статус: реализация E0–E8 ведётся в отдельной ветке. E1 синтетически проверен на
-VM113; E2 остаётся частичным; в E3 реализованы локальные registry/API/contracts,
-но Compose provisioning, Postiz UI и runtime-isolation acceptance ещё не завершены.
+VM113; E2 остаётся частичным; в E3 реализованы registry/API/contracts и добавлена
+страница управления экземплярами Postiz через owner BFF, но точный образ Postiz
+не пересобран, Compose provisioning, PostgreSQL acceptance и runtime-isolation
+acceptance ещё не завершены.
 E4 начат: есть локальные gates конфигурации источников, NEWS topic/freshness
 filter, append-only event planner/store, durable poll activation и синтетически
 проверенные one-shot/persistent poll worker с Dockerfile/Compose scaffold.

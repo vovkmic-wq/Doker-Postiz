@@ -115,7 +115,7 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
         value = run(lambda connection: get_current_profile(connection, instance_id))
         if value is None:
             raise HTTPException(status_code=404, detail={"code": "INSTANCE_UNKNOWN"})
-        return value
+        return {"instance_id": instance_id, **value}
 
     @app.get("/internal/editorial/profile-target-bindings",
              dependencies=[Depends(owner_dependency), Depends(require_platform_contract)])

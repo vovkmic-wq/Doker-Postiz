@@ -29,8 +29,17 @@ PostgreSQL revision/target-owner primitives now include a durable source-poll
 activation journal and append-only command history. Owner GET/PUT routes bind
 exact profile and activation revisions, actor, command ID, selected source hashes
 and rights/content-use evidence. Editing a profile while polling is active is
-rejected until it is explicitly paused. Worker execution, Postiz UI integration,
-cross-instance runtime enforcement, and provisioning remain open E3/E4 work.
+rejected until it is explicitly paused. A Postiz owner page is now wired through
+the existing cookie/origin-checked BFF: it creates paused/manual instances,
+edits exact revisions, shows source-poll state, requests polling-only activation,
+and binds each physical target once. It exposes no approval or send action.
+The adapter is protected by BFF contract tests and strict TypeScript checks.
+`compose.profile-api.yaml` connects the API-only 0.15.28 overlay on an internal
+network with a read-only data copy and secret-file DSN. The verified Postiz image
+has not been rebuilt; the isolated BFF uses `EDITORIAL_INTERNAL_PORT=18092` and
+`EDITORIAL_INTERNAL_URL=http://profile-api:18092/internal/editorial`. Compose
+provisioning, PostgreSQL acceptance, live Postiz
+UI and cross-instance runtime enforcement remain open E3 work.
 
 `profile_activation.py` is the pure policy used by the PostgreSQL activation
 journal. Polling requires verified rights evidence and at least one allowed
@@ -171,8 +180,8 @@ database remains a separate service boundary. Each profile gets a canonical
 SHA-256 `config_revision`; the complete
 plan gets a `plan_revision`. Formatting-only JSON changes do not change these
 IDs, while a configuration change does. `resources_created` remains false.
-This is not a deployment command and does not prove runtime isolation or provide
-the still-required Postiz UI integration.
+This is not a deployment command and does not prove runtime isolation; Postiz
+UI configuration is a separate owner-only layer described below.
 
 `registry.py` adds a separate PostgreSQL control-schema primitive for validated
 inactive revisions. It stores canonical JSON revisions, immutable command
@@ -198,9 +207,11 @@ image. Routes list, read and update paused profile revisions, list target
 ownership and claim a MAX or Telegram target for one instance. Updates use command ID idempotency and
 expected-revision CAS. Every route requires `X-Editorial-Contract-Version` and
 `X-Editorial-Contract-Digest` matching the platform-v1 manifest; unsupported
-contracts fail before database access. This image is not yet wired into Postiz UI or shipped as a
-Compose stack, or used for profile/source/credential provisioning. A separate
-PostgreSQL schema must be initialized before serving requests. The image also
+contracts fail before database access. A Postiz owner page is wired through a
+fixed-path BFF for profile revisions, poll-only activation and unique target
+bindings. The API image has a Compose definition, but is not rebuilt or running;
+credentials, source rights review and Docker resource provisioning are not part
+of the page. A separate PostgreSQL schema must be initialized before serving requests. The image also
 contains the explicit one-shot `python -m profiles_registry_init` command;
 it creates schema version 1 and records the DDL digest. Re-running the same
 initializer is idempotent. A changed or unknown schema version stops with

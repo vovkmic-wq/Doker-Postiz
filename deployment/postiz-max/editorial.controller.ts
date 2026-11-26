@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpException, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpException, Param, Post, Put, Req } from '@nestjs/common';
 
 type EditorialRequest = {
   headers: Record<string, string | string[] | undefined>;
@@ -55,15 +55,16 @@ export class EditorialController {
     return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
   }
 
-  private async forward(request: EditorialRequest, route: 'state' | 'settings' | 'control' | 'routes' | 'route-action' | 'route-setup' | 'route-admin' | 'monitor' | 'monitor-preview', method: string, body?: unknown, query = '') {
+  private async forward(request: EditorialRequest, route: 'state' | 'settings' | 'control' | 'routes' | 'route-action' | 'route-setup' | 'route-admin' | 'monitor' | 'monitor-preview' | 'profile-instances' | 'profile-target-bindings', method: string, body?: unknown, query = '') {
     const identity = this.authorize(request, method !== 'GET');
     let url: URL;
     const key = process.env.EDITORIAL_INTERNAL_KEY;
     const port = process.env.EDITORIAL_INTERNAL_PORT || '8092';
     try {
       url = new URL(process.env.EDITORIAL_INTERNAL_URL || '');
-      if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', 'host.docker.internal'].includes(url.hostname) ||
+      if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', 'host.docker.internal', 'profile-api'].includes(url.hostname) ||
           !['8092', '18092'].includes(port) || url.port !== port || url.pathname !== '/internal/editorial' ||
+          (url.hostname === 'profile-api' && port !== '18092') ||
           url.username || url.password || url.search || url.hash || !key || key.length < 32) {
         throw new Error();
       }
@@ -76,6 +77,10 @@ export class EditorialController {
         headers: {
           'Content-Type': 'application/json', 'X-Editorial-Key': key,
           'X-Editorial-Owner': identity.owner, 'X-Editorial-Organization': identity.organization,
+          ...(route === 'profile-instances' || route === 'profile-target-bindings' ? {
+            'X-Editorial-Contract-Version': '1',
+            'X-Editorial-Contract-Digest': 'sha256:09b3541762dcdca6e3fa5ec58d7b0b6747531f40af7a08838b560d287195da61',
+          } : {}),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
@@ -84,10 +89,14 @@ export class EditorialController {
       if (text.length > 1024 * 1024) this.fail('EDITORIAL_RESPONSE_INVALID', 502);
       let result: any;
       try { result = JSON.parse(text); } catch { this.fail('EDITORIAL_RESPONSE_INVALID', 502); }
-      if (!result || typeof result !== 'object' || Array.isArray(result)) this.fail('EDITORIAL_RESPONSE_INVALID', 502);
+      if (!result || typeof result !== 'object' ||
+          (Array.isArray(result) && route !== 'profile-instances' && route !== 'profile-target-bindings')) {
+        this.fail('EDITORIAL_RESPONSE_INVALID', 502);
+      }
       if (!response.ok) {
-        let code = typeof result.code === 'string' && /^[A-Z][A-Z0-9_]{1,99}$/.test(result.code)
-          ? result.code : 'EDITORIAL_REQUEST_FAILED';
+        const upstreamCode = typeof result.code === 'string' ? result.code : result.detail?.code;
+        let code = typeof upstreamCode === 'string' && /^[A-Z][A-Z0-9_]{1,99}$/.test(upstreamCode)
+          ? upstreamCode : 'EDITORIAL_REQUEST_FAILED';
         // Значение write-only токена не должно стать кодом ответа даже при
         // ошибочном отражении ввода внутренним сервисом.
         if (route === 'route-admin' && (body as any)?.action === 'set_secret' && ![
@@ -111,6 +120,7 @@ export class EditorialController {
 
   private setupHash(value: unknown): value is string { return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value); }
   private setupId(value: unknown): value is string { return typeof value === 'string' && /^[a-z][a-z0-9_-]{0,63}$/.test(value); }
+  private profileInstanceId(value: unknown): value is string { return typeof value === 'string' && /^[a-z][a-z0-9-]{2,47}$/.test(value); }
   private exact(value: any, keys: string[]) {
     return value && typeof value === 'object' && !Array.isArray(value) &&
       Object.keys(value).length === keys.length && Object.keys(value).every(key => keys.includes(key));
@@ -341,6 +351,108 @@ export class EditorialController {
     return this.forward(request, 'control', 'POST', {
       action: body.action, revision: body.revision,
     });
+  }
+
+  // Profile management is revisioned and can only configure or poll sources.
+  // No publication, approval, or target credential operation is exposed here.
+  @Get('/profile-instances')
+  async profileInstances(@Req() request: EditorialRequest) {
+    const result = await this.forward(request, 'profile-instances', 'GET');
+    if (!Array.isArray(result) || result.length > 200 || !result.every((row: any) =>
+      row && this.profileInstanceId(row.instance_id) && ['science', 'news', 'recipes', 'finance', 'trend-media'].includes(row.profile) &&
+      this.setupHash(typeof row.revision === 'string' ? row.revision.replace(/^sha256:/, '') : null) &&
+      row.profile_state === 'paused' && ['paused', 'polling'].includes(row.polling_state) &&
+      Number.isSafeInteger(row.activation_revision) && row.activation_revision >= 0 &&
+      Number.isSafeInteger(row.enabled_sources) && row.enabled_sources >= 0 && row.enabled_sources <= 100)) {
+      this.fail('EDITORIAL_RESPONSE_INVALID', 502);
+    }
+    return result;
+  }
+
+  @Get('/profile-instances/:instanceId')
+  async profileInstance(@Req() request: EditorialRequest, @Param('instanceId') instanceId: string) {
+    if (!this.profileInstanceId(instanceId)) this.fail('EDITORIAL_PROFILE_REQUEST_INVALID', 422);
+    const result = await this.forward(request, 'profile-instances', 'GET', undefined, `/${instanceId}`);
+    if (result.instance_id !== instanceId || !result.config || typeof result.config !== 'object' || Array.isArray(result.config) ||
+        result.config.instance_id !== instanceId || result.config.approval?.mode !== 'manual' ||
+        !this.setupHash(typeof result.revision === 'string' ? result.revision.replace(/^sha256:/, '') : null) ||
+        result.config.state !== 'paused') this.fail('EDITORIAL_RESPONSE_INVALID', 502);
+    return result;
+  }
+
+  @Put('/profile-instances/:instanceId')
+  async reviseProfile(@Req() request: EditorialRequest, @Param('instanceId') instanceId: string, @Body() body: any) {
+    this.authorize(request, true);
+    if (!this.profileInstanceId(instanceId) || !body || typeof body !== 'object' || Array.isArray(body) ||
+        Object.keys(body).sort().join(',') !== 'command_id,config,expected_revision' ||
+        typeof body.command_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.command_id) ||
+        (body.expected_revision !== null && (typeof body.expected_revision !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(body.expected_revision))) ||
+        !body.config || typeof body.config !== 'object' || Array.isArray(body.config) || body.config.instance_id !== instanceId ||
+        body.config.state !== 'paused' || body.config.approval?.mode !== 'manual') this.fail('EDITORIAL_PROFILE_REQUEST_INVALID', 422);
+    const result = await this.forward(request, 'profile-instances', 'PUT', body, `/${instanceId}`);
+    if (result.instance_id !== instanceId || !this.setupHash(typeof result.revision === 'string' ? result.revision.replace(/^sha256:/, '') : null) ||
+        !['created', 'updated', 'unchanged'].includes(result.result)) this.fail('EDITORIAL_RESPONSE_INVALID', 502);
+    return result;
+  }
+
+  @Get('/profile-instances/:instanceId/activation')
+  async profileActivation(@Req() request: EditorialRequest, @Param('instanceId') instanceId: string) {
+    if (!this.profileInstanceId(instanceId)) this.fail('EDITORIAL_PROFILE_REQUEST_INVALID', 422);
+    const result = await this.forward(request, 'profile-instances', 'GET', undefined, `/${instanceId}/activation`);
+    if (result.instance_id !== instanceId || !['paused', 'polling'].includes(result.state) ||
+        !Number.isSafeInteger(result.activation_revision) || result.activation_revision < 0 ||
+        !this.setupHash(typeof result.profile_revision === 'string' ? result.profile_revision.replace(/^sha256:/, '') : null) ||
+        !Array.isArray(result.source_ids) || result.source_ids.length > 100 || !result.source_ids.every((id: unknown) => this.setupId(id))) {
+      this.fail('EDITORIAL_RESPONSE_INVALID', 502);
+    }
+    return result;
+  }
+
+  @Put('/profile-instances/:instanceId/activation')
+  async setProfileActivation(@Req() request: EditorialRequest, @Param('instanceId') instanceId: string, @Body() body: any) {
+    this.authorize(request, true);
+    if (!this.profileInstanceId(instanceId) || !body || typeof body !== 'object' || Array.isArray(body) ||
+        Object.keys(body).sort().join(',') !== 'command_id,expected_activation_revision,expected_profile_revision,schema,source_ids,state' ||
+        body.schema !== 'SourcePollActivationCommand/v1' || typeof body.command_id !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.command_id) ||
+        !this.setupHash(typeof body.expected_profile_revision === 'string' ? body.expected_profile_revision.replace(/^sha256:/, '') : null) ||
+        !Number.isSafeInteger(body.expected_activation_revision) || body.expected_activation_revision < 0 ||
+        !['paused', 'polling'].includes(body.state) || !Array.isArray(body.source_ids) || body.source_ids.length > 100 ||
+        !body.source_ids.every((id: unknown) => this.setupId(id)) || (body.state === 'paused' && body.source_ids.length !== 0)) {
+      this.fail('EDITORIAL_PROFILE_REQUEST_INVALID', 422);
+    }
+    const result = await this.forward(request, 'profile-instances', 'PUT', body, `/${instanceId}/activation`);
+    if (result.instance_id !== instanceId || !['paused', 'polling'].includes(result.state) ||
+        !Number.isSafeInteger(result.activation_revision) || result.activation_revision < 0) this.fail('EDITORIAL_RESPONSE_INVALID', 502);
+    return result;
+  }
+
+  @Get('/profile-target-bindings')
+  async profileTargetBindings(@Req() request: EditorialRequest) {
+    const result = await this.forward(request, 'profile-target-bindings', 'GET');
+    if (!Array.isArray(result) || result.length > 1000 || !result.every((row: any) =>
+      row && ['max', 'telegram'].includes(row.platform) && typeof row.target_id === 'string' &&
+      row.target_id.length > 0 && row.target_id.length <= 256 && this.profileInstanceId(row.instance_id))) {
+      this.fail('EDITORIAL_RESPONSE_INVALID', 502);
+    }
+    return result;
+  }
+
+  @Post('/profile-target-bindings')
+  async bindProfileTarget(@Req() request: EditorialRequest, @Body() body: any) {
+    this.authorize(request, true);
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        Object.keys(body).sort().join(',') !== 'command_id,instance_id,platform,target_id' ||
+        typeof body.command_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.command_id) ||
+        !this.profileInstanceId(body.instance_id) || !['max', 'telegram'].includes(body.platform) ||
+        typeof body.target_id !== 'string' || !body.target_id.trim() || body.target_id !== body.target_id.trim() ||
+        body.target_id.length > 256 || /[\0\r\n]/.test(body.target_id)) {
+      this.fail('EDITORIAL_PROFILE_REQUEST_INVALID', 422);
+    }
+    const result = await this.forward(request, 'profile-target-bindings', 'POST', body);
+    if (result.instance_id !== body.instance_id || result.platform !== body.platform || result.target_id !== body.target_id ||
+        !['bound', 'already_owned', 'idempotent'].includes(result.result)) this.fail('EDITORIAL_RESPONSE_INVALID', 502);
+    return result;
   }
 
   // Только перечисленные операции над сохранёнными объектами. URL, token,

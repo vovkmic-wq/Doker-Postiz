@@ -8,5 +8,5 @@ WORKDIR /opt/profile-api
 COPY registry.py validate_profiles.py profile.schema.json profile_activation.py profiles_api.py profiles_api_entry.py profiles_registry_init.py ./
 
 ENV PYTHONPATH=/opt/profile-api
-EXPOSE 8089
+EXPOSE 18092
 ENTRYPOINT ["python", "-m", "profiles_api_entry"]

@@ -1,5 +1,17 @@
 # История подпроекта
 
+## 1.0.118 — 2026-11-26, Europe/Moscow
+
+- E3: Postiz owner page now manages paused/manual instances, exact revisions,
+  poll-only activation and unique MAX/Telegram target bindings through the
+  existing owner-authenticated BFF. Added a strict isolated Docker API overlay
+  and secret-file control DSN; the runtime package guard requires 0.15.28.
+- Checks: Postiz contract suite 101 passed; strict TypeScript passed; profiles
+  suite 291 passed / 9 PostgreSQL cases skipped without isolated DSNs; Ruff,
+  platform contracts, reuse hashes, Compose config and diff check passed.
+- Limits: no image rebuild, Docker/VM113 runtime, PostgreSQL acceptance or live
+  browser check. No sending endpoints or real sends were added.
+
 ## 1.0.117 — 2026-11-26, Europe/Moscow
 
 - E4/A06: worker tests cover 429 Retry-After/backoff, blocking a redirect to a

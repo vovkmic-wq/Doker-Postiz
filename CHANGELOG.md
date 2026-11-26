@@ -1,5 +1,17 @@
 # История версий
 
+## Многофункциональная платформа 1.3.17 — 2026-11-26, Europe/Moscow
+
+- E3: добавлена owner-only Postiz-страница управления независимыми профилями,
+  строгий BFF для exact revision/CAS и poll-only activation, единоличные target
+  bindings и API-only Docker overlay на точном source image 0.15.28.
+- Checks: Postiz contract suite — 101 passed, strict TypeScript passed;
+  profiles suite — 291 passed, 9 skipped без изолированных PostgreSQL DSN;
+  Ruff и platform contract checker passed; Compose config parsed with isolated
+  non-secret placeholders; source/reuse hashes and `git diff --check` passed.
+- Limits: Postiz image не собран, API не запущено в Docker/VM113, PostgreSQL
+  acceptance и браузерная проверка не выполнены. Отправок нет.
+
 ## Многофункциональная платформа 1.3.16 — 2026-11-26, Europe/Moscow
 
 - E4/A06 acceptance expanded: exact 0.15.28 worker tests now cover 429

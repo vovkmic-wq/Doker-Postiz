@@ -6,7 +6,9 @@ const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 const copies = {
   'editorial.controller.ts': 'apps/backend/src/api/routes/editorial.controller.ts',
   'editorial.page.tsx': 'apps/frontend/src/app/(app)/(site)/editorial/page.tsx',
+  'profiles.page.tsx': 'apps/frontend/src/app/(app)/(site)/profiles/page.tsx',
   'editorial-panel.tsx': 'apps/frontend/src/components/editorial/editorial-panel.tsx',
+  'profiles-panel.tsx': 'apps/frontend/src/components/editorial/profiles-panel.tsx',
   'editorial-form.ts': 'apps/frontend/src/components/editorial/editorial-form.ts',
   'editorial.module.css': 'apps/frontend/src/components/editorial/editorial.module.css',
 };
@@ -28,7 +30,19 @@ function planPatch(root, adapter = __dirname, manifest = JSON.parse(fs.readFileS
   plans.push([apiPath, api]);
   const menuPath = 'apps/frontend/src/components/layout/top.menu.tsx';
   let menu = fs.readFileSync(path.join(root, menuPath), 'utf8');
-  menu = replaceOnce(menu, '  const firstMenu = [', `  const firstMenu = [\n    {\n      name: 'Редакция',\n      path: '/editorial',\n      role: ['SUPERADMIN'],\n      icon: (<svg width="21" height="23" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>),\n    },`);
+  menu = replaceOnce(menu, '  const firstMenu = [', `  const firstMenu = [
+    {
+      name: 'Экземпляры редакции',
+      path: '/profiles',
+      role: ['SUPERADMIN'],
+      icon: (<svg width="21" height="23" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5h16v4H4zM4 11h7v8H4zM13 11h7v8h-7z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>),
+    },
+    {
+      name: 'Редакция',
+      path: '/editorial',
+      role: ['SUPERADMIN'],
+      icon: (<svg width="21" height="23" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>),
+    },`);
   plans.push([menuPath, menu]);
   for (const [source, destination] of Object.entries(copies)) {
     if (fs.existsSync(path.join(root, destination))) throw new Error('EDITORIAL_TARGET_ALREADY_EXISTS');

@@ -20,7 +20,7 @@ function loadModule(filename, dependencies = {}, globals = {}) {
 }
 class HttpException extends Error { constructor(body, status) { super(body.code); this.body = body; this.status = status; } }
 const decorator = () => () => undefined;
-const nest = { HttpException, Controller: decorator, Get: decorator, HttpCode: decorator, Put: decorator, Post: decorator, Req: decorator, Body: decorator };
+const nest = { HttpException, Controller: decorator, Get: decorator, HttpCode: decorator, Put: decorator, Post: decorator, Req: decorator, Body: decorator, Param: decorator };
 const env = {
   EDITORIAL_OWNER_USER_ID: 'owner-id', EDITORIAL_OWNER_ORGANIZATION_ID: 'org-id',
   EDITORIAL_INTERNAL_URL: 'http://host.docker.internal:8092/internal/editorial', EDITORIAL_INTERNAL_KEY: 'private-test-key-not-real-00000000',
@@ -156,6 +156,10 @@ test('explicit isolated port18092 forwards to copy API with unchanged trusted id
   assert.equal(calls.length, 1); assert.equal(calls[0][0], `${internalUrl}/routes`);
   assert.equal(calls[0][1].headers['X-Editorial-Owner'], env.EDITORIAL_OWNER_USER_ID);
   assert.equal(calls[0][1].redirect, 'error');
+  const service = controller(() => response([]), { EDITORIAL_INTERNAL_PORT: '18092',
+    EDITORIAL_INTERNAL_URL: 'http://profile-api:18092/internal/editorial' });
+  await service.instance.profileInstances(request());
+  assert.equal(service.calls[0][0], 'http://profile-api:18092/internal/editorial/profile-instances');
 });
 
 test('production default8092 never accepts isolated18092 implicitly', async () => {
@@ -174,6 +178,7 @@ test('port selection remains a two-value allowlist and does not relax URL or own
     assert.equal(calls.length, 0);
   }
   for (const url of ['https://localhost:18092/internal/editorial', 'http://evil.test:18092/internal/editorial',
+    'http://profile-api:8092/internal/editorial',
     'http://localhost:18092/other', 'http://user:pass@localhost:18092/internal/editorial',
     'http://localhost:18092/internal/editorial?next=evil', 'http://localhost:18092/internal/editorial#fragment']) {
     const { instance, calls } = controller(undefined, { EDITORIAL_INTERNAL_PORT: '18092', EDITORIAL_INTERNAL_URL: url });
@@ -198,6 +203,80 @@ test('route pages forward only bounded fixed query fields and reject arbitrary o
     await rejected(Promise.resolve().then(() => instance.routes({ ...request(), query })), 'EDITORIAL_ROUTE_LIST_INVALID', 422);
   }
   assert.equal(calls.length, 1);
+});
+
+test('profile BFF keeps owner and contract identity, exact paths, paused edits, and poll-only activation', async () => {
+  const revision = `sha256:${'a'.repeat(64)}`, id = 'news-copy-one';
+  const payloads = [
+    [{ instance_id: id, profile: 'news', revision, profile_state: 'paused', polling_state: 'paused', activation_revision: 0, enabled_sources: 0 }],
+    { instance_id: id, revision, config: { instance_id: id, state: 'paused', approval: { mode: 'manual' } } },
+    { instance_id: id, profile_revision: revision, activation_revision: 0, state: 'paused', source_ids: [] },
+    { instance_id: id, revision, result: 'updated' },
+    { instance_id: id, profile_revision: revision, activation_revision: 1, state: 'polling', source_ids: ['source-one'] },
+    [{ platform: 'max', target_id: 'synthetic-target', instance_id: id }],
+    { platform: 'max', target_id: 'synthetic-target-2', instance_id: id, result: 'bound' },
+  ];
+  const { instance, calls } = controller(() => response(payloads.shift()));
+  const req = request(); req.headers.cookie = 'private owner cookie';
+  await instance.profileInstances(req);
+  assert.equal(calls[0][0], `${env.EDITORIAL_INTERNAL_URL}/profile-instances`);
+  assert.equal(calls[0][1].headers['X-Editorial-Contract-Version'], '1');
+  assert.equal(calls[0][1].headers['X-Editorial-Contract-Digest'], 'sha256:09b3541762dcdca6e3fa5ec58d7b0b6747531f40af7a08838b560d287195da61');
+  assert.equal(calls[0][1].headers['X-Editorial-Owner'], 'owner-id');
+  assert.equal(JSON.stringify(calls).includes('private owner cookie'), false);
+  await instance.profileInstance(req, id);
+  assert.equal(calls[1][0], `${env.EDITORIAL_INTERNAL_URL}/profile-instances/${id}`);
+  await instance.profileActivation(req, id);
+  assert.equal(calls[2][0], `${env.EDITORIAL_INTERNAL_URL}/profile-instances/${id}/activation`);
+  const config = { instance_id: id, state: 'paused', approval: { mode: 'manual' } };
+  const revise = { command_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', expected_revision: revision, config };
+  await instance.reviseProfile(req, id, revise);
+  assert.deepEqual(JSON.parse(calls[3][1].body), revise);
+  const activation = { schema: 'SourcePollActivationCommand/v1', command_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    expected_profile_revision: revision, expected_activation_revision: 0, state: 'polling', source_ids: ['source-one'] };
+  await instance.setProfileActivation(req, id, activation);
+  assert.deepEqual(JSON.parse(calls[4][1].body), activation);
+  await instance.profileTargetBindings(req);
+  assert.equal(calls[5][0], `${env.EDITORIAL_INTERNAL_URL}/profile-target-bindings`);
+  await instance.bindProfileTarget(req, { command_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', platform: 'max',
+    target_id: 'synthetic-target-2', instance_id: id });
+  assert.deepEqual(JSON.parse(calls[6][1].body), { command_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', platform: 'max',
+    target_id: 'synthetic-target-2', instance_id: id });
+  assert.equal(instance.publish, undefined);
+});
+
+test('profile BFF rejects bad instance paths, live profile modes, and unauthorized edits before forwarding', async () => {
+  const { instance, calls } = controller(); const req = request();
+  await rejected(Promise.resolve().then(() => instance.profileInstance(req, '../admin')), 'EDITORIAL_PROFILE_REQUEST_INVALID', 422);
+  await rejected(Promise.resolve().then(() => instance.reviseProfile(req, 'news-copy-one', {
+    command_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', expected_revision: null,
+    config: { instance_id: 'news-copy-one', state: 'active', approval: { mode: 'automatic' } },
+  })), 'EDITORIAL_PROFILE_REQUEST_INVALID', 422);
+  const foreign = request(); foreign.user.id = 'other';
+  await rejected(Promise.resolve().then(() => instance.reviseProfile(foreign, 'news-copy-one', {
+    command_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', expected_revision: null,
+    config: { instance_id: 'news-copy-one', state: 'paused', approval: { mode: 'manual' } },
+  })), 'EDITORIAL_OWNER_REQUIRED');
+  await rejected(Promise.resolve().then(() => instance.setProfileActivation(req, 'news-copy-one', {
+    schema: 'SourcePollActivationCommand/v1', command_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    expected_profile_revision: `sha256:${'a'.repeat(64)}`, expected_activation_revision: 0,
+    state: 'paused', source_ids: ['source-one'],
+  })), 'EDITORIAL_PROFILE_REQUEST_INVALID', 422);
+  await rejected(Promise.resolve().then(() => instance.bindProfileTarget(req, {
+    command_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', platform: 'max',
+    target_id: ' synthetic ', instance_id: 'news-copy-one',
+  })), 'EDITORIAL_PROFILE_REQUEST_INVALID', 422);
+  assert.equal(calls.length, 0);
+});
+
+test('profiles Postiz route and client compile as part of the pinned editorial overlay', () => {
+  for (const filename of ['profiles.page.tsx', 'profiles-panel.tsx']) {
+    const source = fs.readFileSync(path.join(__dirname, filename), 'utf8');
+    const result = ts.transpileModule(source, { fileName: filename, compilerOptions: options, reportDiagnostics: true });
+    assert.deepEqual((result.diagnostics || []).filter(item => item.category === ts.DiagnosticCategory.Error), []);
+  }
+  const patcher = fs.readFileSync(path.join(__dirname, 'patch-editorial.cjs'), 'utf8');
+  assert.ok(patcher.includes("'profiles.page.tsx': 'apps/frontend/src/app/(app)/(site)/profiles/page.tsx'"));
 });
 
 test('four-route actions reject arbitrary publish, URL/credential keys, malformed IDs and stale schedules', async () => {
@@ -249,7 +328,7 @@ test('new UI/controller modules pass strict semantic TypeScript with installed R
     export class HttpException extends Error { constructor(body: any, status: number); }
     export function Body(...args: any[]): any; export function Controller(...args: any[]): any;
     export function Get(...args: any[]): any; export function HttpCode(...args: any[]): any; export function Post(...args: any[]): any;
-    export function Put(...args: any[]): any; export function Req(...args: any[]): any;
+    export function Param(...args: any[]): any; export function Put(...args: any[]): any; export function Req(...args: any[]): any;
   }
   declare module '*.module.css' { const styles: Record<string, string>; export default styles; }
   declare module 'next' { export interface Metadata { title?: string; } }`;
@@ -257,14 +336,16 @@ test('new UI/controller modules pass strict semantic TypeScript with installed R
     moduleResolution: ts.ModuleResolutionKind.Node10, lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
     typeRoots: [path.join(tooling, '@types')], types: ['node', 'react'], baseUrl: __dirname,
     paths: { react: [path.join(tooling, '@types/react/index.d.ts')], 'react/jsx-runtime': [path.join(tooling, '@types/react/jsx-runtime.d.ts')],
-      '@gitroom/frontend/components/editorial/editorial-panel': ['./editorial-panel.tsx'] } };
+      '@gitroom/frontend/components/editorial/editorial-panel': ['./editorial-panel.tsx'],
+      '@gitroom/frontend/components/editorial/profiles-panel': ['./profiles-panel.tsx'] } };
   const host = ts.createCompilerHost(compilerOptions), originalRead = host.readFile, originalExists = host.fileExists, originalSource = host.getSourceFile;
   const isStub = filename => path.resolve(filename) === path.resolve(stubPath);
   host.readFile = filename => isStub(filename) ? stubs : originalRead(filename);
   host.fileExists = filename => isStub(filename) || originalExists(filename);
   host.getSourceFile = (filename, languageVersion, onError, shouldCreateNewSourceFile) => isStub(filename)
     ? ts.createSourceFile(filename, stubs, languageVersion) : originalSource(filename, languageVersion, onError, shouldCreateNewSourceFile);
-  const program = ts.createProgram(['editorial.controller.ts', 'editorial-form.ts', 'editorial-panel.tsx', 'editorial.page.tsx'].map(name => path.join(__dirname, name)).concat(stubPath), compilerOptions, host);
+  const program = ts.createProgram(['editorial.controller.ts', 'editorial-form.ts', 'editorial-panel.tsx', 'editorial.page.tsx',
+    'profiles-panel.tsx', 'profiles.page.tsx'].map(name => path.join(__dirname, name)).concat(stubPath), compilerOptions, host);
   const diagnostics = ts.getPreEmitDiagnostics(program).filter(item => item.category === ts.DiagnosticCategory.Error);
   assert.deepEqual(diagnostics.map(item => ts.flattenDiagnosticMessageText(item.messageText, '\n')), []);
 });
@@ -1301,6 +1382,11 @@ test('strict overlay registers controller inside authenticated routes and compil
     const plan = planPatch(root, __dirname, manifest); const all = compilePlans(root, plan, ts);
     const api = all.find(([name]) => name.endsWith('api.module.ts'))[1];
     assert.ok(api.includes('const authenticatedController = [\n  EditorialController,')); assert.ok(api.includes('forRoutes(...authenticatedController)'));
+    const patchedMenu = all.find(([name]) => name.endsWith('top.menu.tsx'))[1];
+    assert.ok(patchedMenu.includes("path: '/profiles'"));
+    assert.ok(all.some(([name]) => name.endsWith('/profiles/page.tsx')));
+    const menuResult = ts.transpileModule(patchedMenu, { fileName: 'top.menu.tsx', compilerOptions: options, reportDiagnostics: true });
+    assert.deepEqual((menuResult.diagnostics || []).filter(item => item.category === ts.DiagnosticCategory.Error), []);
     const compiled = all.filter(([name]) => name.endsWith('.js')); assert.equal(compiled.length, 2);
     assert.ok(compiled[0][1].includes('require("./routes/editorial.controller")'));
     assert.ok(compiled[0][1].includes('require("./routes/existing.controller")')); assert.ok(!compiled[0][1].includes('@gitroom/'));

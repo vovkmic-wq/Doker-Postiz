@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import uuid
+from contextlib import nullcontext
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.testclient import TestClient
@@ -73,6 +74,26 @@ def test_api_entry_reuses_owner_dependency_from_existing_route():
     empty = FastAPI()
     with pytest.raises(RuntimeError, match="POSTIZ_OWNER_ROUTE_NOT_FOUND"):
         owner_dependency_for(empty)
+
+
+def test_profile_read_response_contains_the_exact_instance_id(monkeypatch):
+    import profiles_api
+
+    config = read_example()
+    revision = "sha256:" + "a" * 64
+    monkeypatch.setattr(profiles_api, "get_current_profile", lambda _connection, _instance_id: {
+        "config": config, "revision": revision,
+    })
+
+    def owner():
+        return "postiz:test-owner"
+
+    app = FastAPI()
+    attach_profile_api(app, connection_factory=lambda: nullcontext(object()), owner_dependency=owner)
+    response = TestClient(app).get(
+        f"/internal/editorial/profile-instances/{config['instance_id']}", headers=CONTRACT_HEADERS)
+    assert response.status_code == 200
+    assert response.json() == {"instance_id": config["instance_id"], "config": config, "revision": revision}
 
 
 def test_api_command_models_accept_wire_uuid_strings_and_reject_other_values():
