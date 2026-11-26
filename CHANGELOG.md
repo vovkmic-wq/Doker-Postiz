@@ -1,5 +1,14 @@
 # История версий
 
+## Многофункциональная платформа 1.2.6 — 2026-11-26, Europe/Moscow
+
+- E6: evidence-only finance bulletin renderer added over pinned finance fact
+  gates; exact Decimal and provenance are retained, stale/delayed/close facts are
+  labeled, conflicts block current-quote claims.
+- Profiles suite: 214 passed, 8 skipped; changed-file Ruff lint/format passed.
+- Limits: no live source, PostgreSQL acceptance, Postiz mutation or delivery;
+  contract package check passed (42 roles, 281 schemas, 68 HTTP operations).
+
 ## Многофункциональная платформа 1.2.5 — 2026-11-26, Europe/Moscow
 
 - E7: profile-driven deterministic topic selection, durable per-instance

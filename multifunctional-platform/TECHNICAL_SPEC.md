@@ -246,12 +246,16 @@ Density registry, перевод/QA, полная readiness, Docker image и cor
 несёт обязательный `workflow_id`, включённый в `input_hash`. Это точный источник
 идентификатора для продолжения `advance-workflow`; старый digest не совпадает.
 
-Для E6 добавлен чистый `profiles/finance_facts.py`: строгая provenance-модель,
+Для E6 добавлены чистые `profiles/finance_facts.py` и
+`profiles/finance_bulletin.py`: строгая provenance-модель,
 Decimal-значения, market/observation/receive times, live/delayed/close freshness,
 конфликт без выбора источника и раздельные relative-percent/percentage-point
 вычисления. Versioned PostgreSQL store сохраняет append-only facts/conflicts
-по instance, дедуплицирует exact повтор и блокирует переписывание fact ID.
-Синтетические store tests прошли; отдельный PostgreSQL acceptance пропущен без
+по instance, дедуплицирует exact повтор и блокирует переписывание fact ID. Рендерер
+строит reviewable бюллетень только из переданных валидных фактов, сохраняет source
+provenance/evidence hash, помечает stale/delayed/close и блокирует source conflicts.
+Синтетические store и renderer tests прошли; отдельный PostgreSQL acceptance
+пропущен без
 `EDITORIAL_FINANCE_TEST_DSN`. Разрешённые поставщики/условия, poller, фактические
 финансовые данные и публикационный pipeline не реализованы.
 

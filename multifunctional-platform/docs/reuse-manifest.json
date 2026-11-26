@@ -556,6 +556,22 @@
       ],
       "license": "project license not verified",
       "result": "7 synthetic tests pass for receipt integrity, score age/confidence, cooldown, category diversity and deterministic order; popularity still depends on permitted verified observations"
+    },
+    {
+      "role": "finance-bulletin-renderer",
+      "action": "new",
+      "target": "E6-evidence-only-finance-bulletin",
+      "reason": "Pinned 0.15.28 does not provide profile-scoped deterministic rendering of validated finance facts with freshness/conflict labels and evidence receipts",
+      "source": {
+        "multifunctional-platform/profiles/finance_bulletin.py": "7cfc3f52f3076e88b072751175e78b7413393cf54d9856499bb4b13b8841d19b",
+        "multifunctional-platform/profiles/test_finance_bulletin.py": "4c9b57a3b1212c7c288589af0027f9aa4888eca54173d3408df986f25f61963a",
+        "multifunctional-platform/profiles/FINANCE.md": "9e02e7094cd4084300490c69a84b0877050b3ff74a8778c26f6bf20bc4aa4bfa"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_finance_bulletin.py"
+      ],
+      "license": "project license not verified",
+      "result": "6 synthetic tests pass; exact Decimal values and source provenance are rendered, stale/delayed/close states are labeled, all conflicting values are blocked including partners beyond display limit; no provider, PostgreSQL connection, approval, Postiz mutation or publication"
     }
   ],
   "contract_files": {

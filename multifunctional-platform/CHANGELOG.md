@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.97 — 2026-11-26, Europe/Moscow
+
+- E6: added evidence-only finance bulletin rendering on validated 0.15.28-derived
+  finance contracts. Preserves exact Decimal and provenance, labels freshness,
+  blocks source conflicts even when a conflicting partner is outside display limit.
+- Checks: profiles suite — 214 passed, 8 skipped; changed-file Ruff lint/format
+  passed; contract package check passed (42 roles, 281 schemas, 68 HTTP operations).
+- Limits: synthetic facts only; no provider ingestion, PostgreSQL acceptance,
+  Postiz integration, approval or publication.
+
 ## 1.0.96 — 2026-11-26, Europe/Moscow
 
 - E7: added `trend-selection-v1` for receipt integrity, score freshness,
