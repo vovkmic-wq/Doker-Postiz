@@ -77,3 +77,17 @@ collector or generation backend. Metadata checks do not prove rights, verify a t
 receipt or perform visual relevance review. The technical image/video tests use only
 synthetic files; video decode, black/freeze flags and fingerprints do not establish
 rights or editorial suitability. Never label synthetic scores as current popularity.
+
+`media_asset_adapter.py` binds one finalized C05 record and the exact
+`media-byte-qa-v1` receipt into the existing pinned `MediaAsset/v1` schema.
+It checks byte hash/length/MIME/identity and dimensions (plus bounded duration
+for video), records deterministic lineage, and invokes the pinned contract
+validator supplied by its caller. It always returns `review_only`,
+`publishable=false`, `rights.status=unknown`, and `qa=pending`. C05 rights
+references are hashed as provenance; they do not establish rights. Video QA
+flags remain explicit blockers. The adapter does not read asset bytes, establish
+license provenance, judge visual relevance, query trends, or connect to a
+publisher. Twelve synthetic tests pass against the existing `MediaAsset/v1`
+schema; this is a contract adapter only, not a runtime or end-to-end acceptance.
+The caller must authenticate the C05 and QA receipt origins; their self-hashes
+alone do not authenticate their producers.

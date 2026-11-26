@@ -577,6 +577,13 @@ Python-вызов не требуется превращать в HTTP без и
 Хеширование фиксирует canonical serialization; старые hashes воспроизводятся
 по старой версии алгоритма. Decimal передаётся строкой, время — UTC с timezone.
 
+Для E7 pure adapter связывает finalized C05 receipt и `media-byte-qa-v1` receipt
+с `MediaAsset/v1`, вызывая закреплённый contract validator. Его результат всегда
+`review_only`, с `rights=unknown`, `qa=pending` и `publishable=false`; подключение
+к runtime, проверка лицензии и визуальная редактура этим адаптером не выполняются.
+Вызывающая граница обязана аутентифицировать происхождение обеих квитанций:
+self-hash доказывает целостность переданного payload, но не личность создателя.
+
 Стабильный idempotency key связывается с exact input hash. Повтор ключа с тем же
 входом возвращает существующий результат; с другим входом — конфликт.
 Получатель проверяет instance/service identity и scope, не доверяет полям actor

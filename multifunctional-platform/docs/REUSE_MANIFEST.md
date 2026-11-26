@@ -126,6 +126,21 @@ static Compose validation pass. FFmpeg-backed video runtime, image build, rights
 licensed collection and generation backend remain unaccepted. The machine
 manifest records the source/test hashes.
 
+## E7. C05-to-MediaAsset contract adapter — 27 ноября 2026
+
+`profiles/media_asset_adapter.py` combines a finalized C05 receipt and the
+exact `media-byte-qa-v1` receipt into the existing `MediaAsset/v1` contract.
+It binds exact identity, content SHA, byte length, MIME, dimensions, bounded
+video duration and receipt lineage, then calls the injected pinned schema
+validator. Rights remain `unknown`, QA remains `pending`, and output remains
+`review_only`/`publishable=false`; source rights references are recorded only
+as provenance hashes. Twelve synthetic tests pass against the existing schema
+in the exact 0.15.28 environment. The adapter is not packaged into a runtime
+service and does not prove rights, trend relevance, image quality, generation,
+or publication. The caller must authenticate the C05/QA receipt origins; a
+self-hash alone does not authenticate a producer. DB cases remain skipped
+without an isolated test DSN.
+
 ## E1. Exact application wheel build guard — 26 ноября 2026
 
 `deployment/e1/Dockerfile` now pins the SHA-256 of the only accepted application
