@@ -588,3 +588,17 @@ QEMU Guest Agent включён, API read-only `agent/info` сообщает в�
 поэтому версия приложения и состояние runtime внутри VM113 не подтверждены.
 NIC, host routes/firewall, VM112 и рабочие серверы не изменялись; внешних
 отправок не выполнялось. Docker daemon на Windows недоступен.
+
+### QEMU Guest Agent command-path follow-up — 26 ноября 2026
+
+Через Proxmox root shell read-only `qm agent 113 ping` и `get-osinfo` выполнены;
+гость сообщил Ubuntu 24.04.5 LTS. `qm guest exec 113 -- /bin/echo QGA_OK`
+вернул exit code 0. Проверка `/usr/bin/python3` на distribution/module
+`max-postiz-agent` завершилась `ModuleNotFoundError: max_postiz_agent`; это
+подтверждает только отсутствие приложения в системном Python, но не проверяет
+отдельные venv/container runtime. Следовательно, гостевой канал QGA работает,
+однако точный installed/source runtime 0.15.28 на VM113 ещё не установлен и
+VM acceptance tests не запускались. SSH остаётся недоступен при отсутствии NIC.
+Остановленная диагностическая инвентаризация завершилась до подтверждения нужной
+версии; последующая проверка показала, что её PID уже отсутствовал. Файлы, пакеты,
+NIC, host network и VM112 не менялись; внешних эффектов нет.

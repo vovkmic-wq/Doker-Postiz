@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.195 — 2026-11-26, Europe/Moscow
+
+- Проверен QEMU Guest Agent VM113 через Proxmox shell: гостевая ОС Ubuntu 24.04.5 LTS, `qm guest exec` вернул `QGA_OK`; системный Python не импортирует `max_postiz_agent`.
+- Проверки: read-only `qm agent 113 ping/get-osinfo`, `qm guest exec /bin/echo` и import/version probe; probe завершился ожидаемой ошибкой ModuleNotFoundError, поэтому точный VM runtime 0.15.28 не подтверждён и тесты там не запускались.
+- Ограничения: SSH по-прежнему невозможен без NIC; это не доказывает отсутствие отдельной venv/container, требуется узкая проверка exact runtime. Сетевые настройки, рабочие серверы и VM112 не менялись; отправок нет.
+
 ## 1.0.194 — 2026-11-26, Europe/Moscow
 
 - Уточнён текущий read-only статус VM113/VM112 и пределы SSH/QGA доступа; добавлено свидетельство полного локального прогона точного snapshot/wheel 0.15.28.
