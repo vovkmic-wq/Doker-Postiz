@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +38,7 @@ def _read_bounded(path: Path, maximum: int) -> bytes:
 
 
 def inspect(input_dir: Path) -> dict[str, Any]:
-    """Read only fixed filenames from a mounted directory and return review-only QA."""
+    """Validate fixed media inputs; returned evidence is non-publishable QA only."""
     envelope_bytes = _read_bounded(input_dir / "candidate.json", 256 * 1024)
     try:
         envelope = json.loads(envelope_bytes.decode("utf-8"))
@@ -76,29 +77,42 @@ def inspect(input_dir: Path) -> dict[str, Any]:
 
 
 def write_receipt(output_dir: Path, receipt: dict[str, Any]) -> Path:
-    """Create one immutable output file; never overwrite a prior QA result."""
-    output_dir.mkdir(parents=True, exist_ok=True)
-    path = output_dir / "qa-receipt.json"
-    payload = (json.dumps(receipt, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode(
-        "utf-8"
-    )
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-    if hasattr(os, "O_BINARY"):
-        flags |= os.O_BINARY
+    """Atomically create a local QA receipt without replacing an existing file."""
+    temporary: Path | None = None
     try:
-        descriptor = os.open(path, flags, 0o600)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        path = output_dir / "qa-receipt.json"
+        payload = (
+            json.dumps(receipt, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            + "\n"
+        ).encode("utf-8")
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=".qa-receipt-", suffix=".tmp", dir=output_dir
+        )
+        temporary = Path(temporary_name)
         with os.fdopen(descriptor, "wb") as stream:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
+        # A hard link on the same filesystem is atomic and fails if path exists.
+        os.link(temporary, path)
     except FileExistsError:
         raise MediaCandidateError("MEDIA_RECEIPT_ALREADY_EXISTS") from None
     except OSError:
         raise MediaCandidateError("MEDIA_RECEIPT_WRITE_FAILED") from None
+    finally:
+        if temporary is not None:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                # The final name is either absent or a complete receipt; cleanup
+                # failure may leave only the hidden temporary hard-link name.
+                pass
     return path
 
 
 def run(input_dir: Path, output_dir: Path) -> dict[str, Any]:
+    """Save review-only byte-QA evidence; do not generate or publish media."""
     result = inspect(input_dir)
     write_receipt(output_dir, result)
     return {"state": result["state"], "receipt_sha256": result["receipt_sha256"]}

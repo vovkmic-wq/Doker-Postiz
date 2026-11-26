@@ -981,10 +981,10 @@
       "target": "E7-no-network-media-qa-container",
       "reason": "Reuse the existing 0.15.28-derived image and video byte verifiers; add only the missing bounded offline container entrypoint and exclusive QA receipt output",
       "source": {
-        "multifunctional-platform/profiles/media_qa_runner.py": "b863874a9f695497b61273195e346fe09d5b59dea07c02d98d5d62cabac518b9",
+        "multifunctional-platform/profiles/media_qa_runner.py": "7fc7b91b8a327258f4ca12a42293c231d910b287ca0555405b2fd68eeca3a37b",
         "multifunctional-platform/profiles/Dockerfile.media-qa": "1503fb49506df253ee101bf61ddfb7a0185f3d35d3eff55154ec339638c8f9ae",
         "multifunctional-platform/profiles/compose.media-qa.yaml": "be8839f14e2a90397681bd9396aee79c8f8899924eba9c9acc8799aa1e902747",
-        "multifunctional-platform/profiles/test_media_qa_runner.py": "a9186c63e2c1f7c3b0e1a8de0c8629cedfa783b154f1747735af213d1ac26af5",
+        "multifunctional-platform/profiles/test_media_qa_runner.py": "4d2685d25f8235f09c96fd71a55433c546f00df5e7b000ffccd05b9fe36e8758",
         "multifunctional-platform/profiles/media_candidate_gate.py": "437acca40d2294a81de547e641667abf36ee3162b466f346cbdf905a94208740",
         "multifunctional-platform/profiles/media_video_qa.py": "c607db22355f7b28e795e90e7ef6e4c9a91c2f8c69767bcaf2f102fa540e3e6e",
         "multifunctional-platform/profiles/TREND_MEDIA.md": "ab86e497e62a9d11d01b7061e49663069c56fb7f1fac96620485bd25ee60a23a",
@@ -996,7 +996,7 @@
         "multifunctional-platform/profiles/test_media_candidate_gate.py"
       ],
       "license": "project license not verified",
-      "result": "14 synthetic runner/image gate tests pass; compose config parses; input is bounded regular files, read-only, and the output receipt is exclusive and non-publishable; no Docker build, FFmpeg video acceptance, licensed collection or generator"
+      "result": "Runner tests: 6 passed on exact 0.15.28, including atomic no-overwrite receipt publication and failure classification; cleanup failure after successful publication may leave a hidden temporary hard link. Image-gate regressions remain synthetic. Compose configuration parses; no Docker build, FFmpeg video acceptance, licensed collection or generator."
     },
     {
       "role": "e1-pinned-wheel-build",
@@ -1075,7 +1075,7 @@
       "source": {
         "multifunctional-platform/profiles/media_asset_adapter.py": "f3eeeab45d4c987cf7df7819a3aa4416300350a73b8a29dcfcfb3e0d22175a79",
         "multifunctional-platform/profiles/test_media_asset_adapter.py": "d4e5bc024c9c8bbef4f9a14b2ad2d57204c1bb302b07b52718a73cdc0d18eff3",
-        "multifunctional-platform/profiles/media_qa_runner.py": "b863874a9f695497b61273195e346fe09d5b59dea07c02d98d5d62cabac518b9",
+        "multifunctional-platform/profiles/media_qa_runner.py": "7fc7b91b8a327258f4ca12a42293c231d910b287ca0555405b2fd68eeca3a37b",
         "multifunctional-platform/profiles/media_candidate_gate.py": "437acca40d2294a81de547e641667abf36ee3162b466f346cbdf905a94208740",
         "multifunctional-platform/profiles/media_video_qa.py": "c607db22355f7b28e795e90e7ef6e4c9a91c2f8c69767bcaf2f102fa540e3e6e",
         "multifunctional-platform/profiles/artifact_store.py": "3fc9a1c05633bb2bbad89bf24484c16f20d63909d7262a6b91c9fcad2f77e65d",

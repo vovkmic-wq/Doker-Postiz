@@ -1159,3 +1159,16 @@ Preview дополнительно проверяет, что каждый но�
 suite — 28 passed; весь exact 0.15.28 profiles suite — 445 passed, 14 skipped,
 1 warning. Read-only code review подтвердил timezone-aware сравнение. DB/provider
 и runtime acceptance не проводились.
+
+#### E7 atomic media QA receipt — 27 ноября 2026
+
+`media_qa_runner.write_receipt()` записывает и fsync-ит временный файл в каталоге
+результата, затем атомарно создаёт конечное имя hard link без перезаписи.
+Ошибки записи/fsync/link не оставляют частичный конечный файл; существующая
+квитанция сохраняется. Ошибка удаления временной ссылки не меняет результат
+публикации: после успешного link финальная квитанция остаётся полной; при любой
+ошибке очистки скрытый `.tmp` может остаться.
+Failure-injection tests покрывают fsync, link, cleanup и успешный retry. На exact
+0.15.28 `test_media_qa_runner.py` прошёл (6 tests). Это только локальное усиление
+надёжности QA receipt; оно не принимает генератор, права, лицензированные
+assets, PostgreSQL, Docker build, VM113 runtime или A12/A13.

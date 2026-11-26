@@ -1,5 +1,21 @@
 # История подпроекта
 
+## 1.0.224 — 2026-11-27, Europe/Moscow
+
+- Усилена запись квитанции E7 media QA: данные сначала записываются и fsync-ятся
+  во временный файл, затем конечное имя атомарно создаётся hard link без
+  перезаписи. Ошибка записи/публикации удаляет временный файл; старый receipt
+  сохраняется. Ошибка удаления временного имени не меняет финальный результат:
+  receipt либо отсутствует, либо полон; при сбое cleanup может остаться скрытый
+  временный файл.
+  Обновлены docstrings, ТЗ и reuse manifest.
+- Exact 0.15.28: `test_media_qa_runner.py` — 6 passed, включая fsync/link/cleanup
+  failure-injection и успешный retry; общий `profiles` + E8 suite — 499 passed,
+  14 DB acceptance skipped без отдельных DSN, 1 существующее предупреждение.
+  Ruff, py_compile и точная source-hash проверка прошли. Docker CLI найден,
+  локальный daemon выключен; image build не выполнялся. Ограничения: генератор,
+  лицензированные assets, DB, Docker/VM113 runtime и A12/A13 acceptance открыты.
+
 ## 1.0.223 — 2026-11-27, Europe/Moscow
 
 - Зафиксирована гонка при публикации extraction target: используется атомарный

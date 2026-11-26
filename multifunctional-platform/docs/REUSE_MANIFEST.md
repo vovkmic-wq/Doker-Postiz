@@ -121,10 +121,15 @@ editorial relevance; no generation backend is connected.
 `media_qa_runner.py` wraps both verifiers in `Dockerfile.media-qa` and
 `compose.media-qa.yaml`. It uses the exact 0.15.28 base, no network, bounded
 read-only input and an exclusive output receipt that cannot be overwritten;
-the receipt is never publishable. Fourteen synthetic runner/image-gate tests and
-static Compose validation pass. FFmpeg-backed video runtime, image build, rights,
-licensed collection and generation backend remain unaccepted. The machine
-manifest records the source/test hashes.
+the receipt is never publishable. Receipt publication writes and fsyncs a same-
+directory temporary file, then atomically hard-links it to the final name. An
+interrupted write or failed publication leaves no partial final receipt and
+does not replace an existing one. Failure-injection tests cover fsync, link,
+cleanup errors and a successful retry. A failed temp unlink can leave a hidden
+`.tmp` after either a failed write or a successful link; the final receipt is
+still either absent or complete. FFmpeg-backed video runtime, image build, rights, licensed
+collection and generation backend remain unaccepted. The machine manifest
+records the source/test hashes.
 
 ## E7. C05-to-MediaAsset contract adapter — 27 ноября 2026
 
