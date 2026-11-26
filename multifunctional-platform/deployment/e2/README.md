@@ -420,6 +420,17 @@ Attestation перечисляет Ubuntu x64 CPU bundle
 `models.lock.json` не изменён, inference не выполнялся. [Release tag](https://github.com/ggml-org/llama.cpp/releases/tag/b12777),
 [SLSA attestation](https://github.com/ggml-org/llama.cpp/attestations/72699160).
 
+### Локальная регрессия после S22 — 26 ноября 2026
+
+На отдельном окружении закреплённого snapshot/package 0.15.28 профильная и
+portable E2 регрессия: `438 passed, 11 skipped`. Пропуски — выделенные PostgreSQL
+DSN. Исключены только `test_docker_quarantine.py` и
+`test_docker_recovery_daemon_full.py`: текущий checkout не содержит их
+импортируемый `test_oom_quarantine` fixture module. Эти два PostgreSQL/Docker
+integration теста этим локальным запуском не подтверждены. Docker build не
+запускался, VM113/рабочие серверы не менялись, VM112 не включалась; реальных
+отправок нет.
+
 
 ### VM113 container acceptance 26 ноября 2026
 

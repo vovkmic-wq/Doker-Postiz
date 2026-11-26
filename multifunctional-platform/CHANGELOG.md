@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.173 — 2026-11-26, Europe/Moscow
+
+- Записан актуальный local regression result для profiles + portable E2: 438 passed, 11 PostgreSQL DSN skips; указаны два исключённых integration теста и причина отсутствующего fixture import.
+- Проверки: isolated exact-0.15.28 environment.
+- Ограничения: нет локального Docker runtime acceptance для этих тестов; VM113 не менялась.
+
 ## 1.0.172 — 2026-11-26, Europe/Moscow
 
 - В E2 runbook добавлен upstream кандидат llama.cpp b12777 с release commit, attested source commit и CPU bundle SHA; кандидат не закрепляется из-за расхождения provenance.
