@@ -650,3 +650,15 @@ and 7201 seconds as retrospective-only. Exact 0.15.28 profiles suite: 430 passed
 focused NEWS suite: 67 passed, 6 PostgreSQL skips; Ruff and compileall passed.
 The previous transient manifest-hash failure was resolved by updating the
 current-source hashes. No database, VM, publisher, or external transport ran.
+
+## NEWS three-source acceptance — 27 November 2026
+
+Added a single offline A07 regression through the pure planner: three distinct
+publisher observations share one event, an exact-source update links all prior
+observations, and the same update after the 7,200-second TTL is retrospective
+only and never eligible for preparation or fresh publication. No source fetch,
+PostgreSQL, publisher, or transport is invoked. NEWS suite: 68 passed, 6
+PostgreSQL skips; complete exact 0.15.28 profiles suite: 431 passed, 14 skipped,
+1 existing deprecation warning. Ruff, compileall and the updated source-hash
+check pass. Full E4 acceptance still requires PostgreSQL and isolated Compose
+runtime evidence.

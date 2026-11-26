@@ -725,7 +725,7 @@
         "multifunctional-platform/profiles/news_filter.py": "bca223e59f4d82a721b9c476ce840903b157b8bd104256ee6ad1a8c2eab2f215",
         "multifunctional-platform/profiles/news_store.py": "0bde4693b4d2e87ce1c03b61ae9fa7e7aef2c7c7a69a7325121af83776bcf70d",
         "multifunctional-platform/profiles/test_news_events.py": "d87c64cc8f4cfa4bc48155f57835e5ac14d6a0a05cb6ec6c4054017550e565cd",
-        "multifunctional-platform/profiles/test_news_pipeline.py": "a2356759283e891f2ba3b37bfd066570f8293ba1376f6705601e70f68c93cc28",
+        "multifunctional-platform/profiles/test_news_pipeline.py": "d006b0a40a4485346c1579d02ba2956bd1e942002cf2113b9feecffcea5f6e0e",
         "multifunctional-platform/profiles/test_news_store.py": "70f62330e6639e9a4a3935f9dcb744cadbfa2587095de64cc8cbdf590af89d17",
         "multifunctional-platform/profiles/README.md": "a4c99da7585798e39993a8381897050cc2cde5bddd714306f26182d68b3c4519",
         "multifunctional-platform/TECHNICAL_SPEC.md": "08e7805e491464d6c1e5a11f91f5d644aa1ad3f5fde2e618b8f0e3f61ebc857d",

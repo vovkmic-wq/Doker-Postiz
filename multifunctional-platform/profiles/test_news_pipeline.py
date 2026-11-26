@@ -149,6 +149,53 @@ def test_update_review_ttl_boundary_is_strict_and_uses_updated_at(age, expected_
     assert result["update_review"]["eligible_for_preparation"] is False
 
 
+def test_a07_three_sources_link_one_update_and_expire_without_fresh_preparation():
+    config = profile()
+    config["sources"] = [
+        {**config["sources"][0], "source_id": source_id,
+         "rights": {**config["sources"][0]["rights"],
+                    "evidence_hashes": [hash_char * 64]},
+         "publisher_group": group, "publisher_group_evidence_hash": hash_char * 64}
+        for source_id, group, hash_char in (
+            ("source-a", "publisher-a", "a"),
+            ("source-b", "publisher-b", "b"),
+            ("source-c", "publisher-c", "c"),
+        )
+    ]
+    first_candidate = candidate(published_at=900)
+    first = plan_news_candidate(config, [], first_candidate, now=1000)
+    history = [{**first["observation"], "event_id": first["event_id"]}]
+
+    for source_id in ("source-b", "source-c"):
+        corroboration = candidate(
+            source_id=source_id, external_id=f"item-{source_id}",
+            url=f"https://{source_id}.example.test/story", published_at=900,
+        )
+        result = plan_news_candidate(config, history, corroboration, now=1000)
+        assert result["event_id"] == first["event_id"]
+        assert result["decision"] in {"independent_confirmation", "confirmation_unverified"}
+        history.append({**result["observation"], "event_id": result["event_id"]})
+
+    revised = candidate(
+        text="Обсерватория открыла новый объект сегодня.",
+        published_at=900, updated_at=1000,
+    )
+    current = plan_news_update(config, history, revised, now=1000)
+    assert current["decision"] == "possible_update"
+    assert current["event_id"] == first["event_id"]
+    assert len(current["update_review"]["previous_observations"]) == 3
+    assert current["update_review"]["eligible_for_review"] is True
+    assert current["update_review"]["eligible_for_preparation"] is False
+
+    expired = plan_news_update(
+        config, history, {**revised, "updated_at": 1000}, now=10_000,
+    )
+    assert expired["decision"] == "possible_update"
+    assert expired["update_review"]["status"] == "retrospective_review"
+    assert expired["update_review"]["publish_as_fresh"] is False
+    assert expired["eligible_for_preparation"] is False
+
+
 def test_numeric_conflict_and_older_revision_never_create_update_proposals():
     config = profile()
     original = plan_news_candidate(

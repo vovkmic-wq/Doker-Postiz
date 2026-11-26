@@ -2207,3 +2207,15 @@
   Ruff и compileall прошли.
 - Ограничения: PostgreSQL DB acceptance и runtime на VM113 не выполнены;
   publisher и внешние отправки не запускались. E4 остаётся незавершённым.
+
+## 1.0.210 — 2026-11-27, Europe/Moscow
+
+- Добавлен единый synthetic A07 сценарий: три источника → общий event → exact
+  update с lineage трёх observations → истёкший update только для retrospective
+  review. Текст не становится eligible для подготовки или свежей публикации.
+- Обновлён SHA теста NEWS в reuse-manifest.
+- Проверки: NEWS — 68 passed, 6 PostgreSQL skipped; весь profiles suite точной
+  версии 0.15.28 — 431 passed, 14 skipped, 1 deprecation warning; Ruff,
+  compileall и source-hash smoke прошли.
+- Ограничения: это offline planner acceptance, не PostgreSQL/Compose/VM113 и не
+  внешняя доставка; полный E4 остаётся незавершённым.

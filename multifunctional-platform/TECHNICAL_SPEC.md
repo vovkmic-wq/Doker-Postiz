@@ -1083,3 +1083,15 @@ text_hash и canonical URL перед созданием proposal. Границ�
 Final exact-0.15.28 profiles run: 430 passed, 14 пропусков PostgreSQL без DSN,
 1 известное предупреждение Starlette/httpx; focused NEWS — 67 passed, 6 skipped;
 Ruff и compileall прошли. DB и VM runtime acceptance остаются открытыми.
+
+#### E4 A07 offline scenario — 27 ноября 2026
+
+Добавлен единый сценарий матрицы A07 в чистом planner: три независимых
+издательских наблюдения связываются одним event_id; изменение исходного источника
+сохраняет ссылки на три прежние версии; при возрасте updated_at ровно в пределах
+TTL update допускается только к review, а после 7200 секунд становится только
+ретроспективным и не готовым к подготовке/публикации. Сценарий не обращается к
+источникам, БД, Postiz или transport. NEWS: 68 passed, 6 PostgreSQL skipped;
+полный profiles на 0.15.28: 431 passed, 14 skipped, 1 deprecation warning;
+Ruff, compileall и source-hash проверка прошли. Compose и PostgreSQL части E4
+всё ещё не приняты.
