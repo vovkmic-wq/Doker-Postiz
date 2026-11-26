@@ -47,3 +47,16 @@ package=0.15.28 C07_C05=passed revision=2 servings=4 serving_map=exact
 PostgreSQL claims/CAS, автоматическое восстановление, перевод или публикацию.
 Проверка не использовала внешнюю сеть и не отправляла публикаций. Существующие
 host-службы VM113 не перезапускались; VM112 и рабочие серверы не менялись.
+
+## Повторная read-only инвентаризация VM113
+
+26 ноября 2026, Europe/Moscow: через Proxmox/QGA повторно сверены `qm list`,
+`docker ps -a`, `docker image ls` и свободное место. VM112 `stopped`, VM113
+`running` с 12 GiB RAM; контейнеров сейчас в состоянии `Up` нет. Среди локальных
+образов есть проверенные E1, S08, E3 profile API, E2 recovery/model images и
+PostgreSQL 16.15, но отдельных S03/S04/S06 Recept service images нет. Docker
+data root имеет 98 GiB свободно; системный root раздел VM — 5.3 GiB свободно.
+Поэтому следующий integration acceptance требует сначала собрать/подключить
+реальные C03/C04/S06 service entrypoints на разрешённой базе 0.15.28; запускать
+его на mocks нельзя. Эта инвентаризация read-only и не меняла контейнеры,
+системные службы, сети, VM или данные.

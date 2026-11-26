@@ -1,5 +1,16 @@
 # История подпроекта
 
+## 1.0.127 — 2026-11-26, Europe/Moscow
+
+- E5: repeated the read-only VM113 inventory through Proxmox/QGA. VM112 is
+  stopped, VM113 is running, no Docker containers are active, and separate
+  S03/S04/S06 service images are absent; documented the resulting integration
+  prerequisite.
+- Checks: VM list/status, Docker container/image inventory and disk space.
+  No container/service/VM changes and no external sends.
+- Limits: real C03/C04/S06 acceptance remains open; service entrypoints must be
+  built from the pinned 0.15.28 base.
+
 ## 1.0.126 — 2026-11-26, Europe/Moscow
 
 - E5/S08: built the normalizer image on VM113 on the pinned 0.15.28 base.

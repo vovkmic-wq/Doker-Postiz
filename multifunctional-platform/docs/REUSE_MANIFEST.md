@@ -386,3 +386,10 @@ C07 через C05: точные порции, ratio map и одну следу�
 Команды, ресурсный снимок и границы доказательства: [deployment/e5/README.md](../deployment/e5/README.md).
 Полный S03/S04/S06, PostgreSQL claims/CAS, translation/QA, readiness и Compose
 ещё не подтверждены. VM112 остановлена; host-сервисы VM113 не менялись.
+
+Read-only inventory VM113 через Proxmox/QGA после сборки подтвердил отсутствие
+работающих контейнеров и локальных отдельных образов S03/S04/S06. На Docker
+томе 98 GiB свободно, на системном разделе 5.3 GiB; PostgreSQL 16.15 image уже
+есть. C03/C04/S06 runtime acceptance может начаться только после реализации и
+сборки их настоящих entrypoints на exact 0.15.28 base. Состояние VM и контейнеров
+не менялось.
