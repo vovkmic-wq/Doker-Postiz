@@ -257,6 +257,7 @@ def test_http_routes_reuse_authenticated_principal_dependency(tmp_path):
     )
     assert client.post("/v1/artifact-store/import-begin", json={}).status_code == 422
     assert client.post("/v1/artifact-store/import-seal", json={}).status_code == 422
+    assert client.post("/v1/artifact-store/pin", json={}).status_code == 503
 
 
 def test_source_raw_capture_uses_c05_and_preserves_exact_bytes(tmp_path):
@@ -439,3 +440,27 @@ def test_empty_export_checkpoint_can_be_imported_and_sealed(tmp_path):
         },
     )
     assert seal["state"] == "verified"
+
+
+def test_pin_is_ed25519_signed_idempotent_and_included_in_export(tmp_path):
+    crypto = pytest.importorskip("cryptography.hazmat.primitives.asymmetric.ed25519")
+    store = VolumeAssetStore(tmp_path)
+    record = put(store)
+    key = crypto.Ed25519PrivateKey.generate()
+    request = {
+        "asset": record["asset"],
+        "reference_id": "news-observation-1",
+        "scope": "source",
+    }
+    pin = store.pin(OWNER, request, signer=key.sign, key_id="test-key-v1")
+    signature = base64.urlsafe_b64decode(pin["signature"] + "==")
+    unsigned = {key_name: value for key_name, value in pin.items() if key_name != "signature"}
+    key.public_key().verify(
+        signature,
+        json.dumps(unsigned, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(),
+    )
+    assert store.pin(OWNER, request, signer=key.sign, key_id="rotated-key") == pin
+    exported = store.export_manifest(BACKUP, {"checkpoint_id": "pin-export", "limit": 20})
+    assert exported["entries"][0]["pins"] == [
+        {"asset": record["asset"], "reference_id": "news-observation-1", "scope": "source"}
+    ]

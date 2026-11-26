@@ -14,6 +14,8 @@ def attach_artifact_store_api(
     *,
     store: VolumeAssetStore,
     principal_dependency: Callable[..., Any],
+    pin_signer: Callable[[bytes], bytes] | None = None,
+    pin_key_id: str | None = None,
 ) -> None:
     """Mount upload/read routes; caller must provide authenticated scope claims."""
 
@@ -73,3 +75,9 @@ def attach_artifact_store_api(
     @app.post("/v1/artifact-store/import-seal")
     def import_seal(request: dict[str, Any], principal=Depends(principal_dependency)):  # noqa: B008
         return invoke(lambda: store.import_seal(principal, request))
+
+    @app.post("/v1/artifact-store/pin")
+    def pin(request: dict[str, Any], principal=Depends(principal_dependency)):  # noqa: B008
+        if pin_signer is None or pin_key_id is None:
+            raise HTTPException(status_code=503, detail={"code": "PIN_SIGNING_UNAVAILABLE"})
+        return invoke(lambda: store.pin(principal, request, signer=pin_signer, key_id=pin_key_id))

@@ -201,7 +201,7 @@ class VolumeAssetStore:
                 );
                 CREATE TABLE IF NOT EXISTS asset_pins (
                     asset_id TEXT NOT NULL, revision INTEGER NOT NULL, reference_id TEXT NOT NULL,
-                    scope TEXT NOT NULL, pinned_at TEXT NOT NULL,
+                    scope TEXT NOT NULL, pinned_at TEXT NOT NULL, key_id TEXT, signature TEXT,
                     PRIMARY KEY(asset_id, revision, reference_id, scope),
                     FOREIGN KEY(asset_id, revision) REFERENCES assets(asset_id, revision)
                 );
@@ -227,6 +227,11 @@ class VolumeAssetStore:
                 db.execute("ALTER TABLE uploads ADD COLUMN pending_record TEXT")
             if "pending_object" not in columns:
                 db.execute("ALTER TABLE uploads ADD COLUMN pending_object TEXT")
+            pin_columns = {row[1] for row in db.execute("PRAGMA table_info(asset_pins)")}
+            if "key_id" not in pin_columns:
+                db.execute("ALTER TABLE asset_pins ADD COLUMN key_id TEXT")
+            if "signature" not in pin_columns:
+                db.execute("ALTER TABLE asset_pins ADD COLUMN signature TEXT")
 
     def _db(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.db_path, timeout=10, isolation_level="IMMEDIATE")
@@ -619,6 +624,79 @@ class VolumeAssetStore:
                     pinned_at,
                 ),
             )
+
+    def pin(
+        self,
+        principal: dict[str, Any],
+        request: dict[str, Any],
+        *,
+        signer,
+        key_id: str,
+    ) -> dict[str, Any]:
+        """Persist and Ed25519-sign an immutable asset reference pin."""
+        if not isinstance(request, dict) or set(request) != {"asset", "reference_id", "scope"}:
+            raise AssetError("INPUT_INVALID")
+        asset = self._ref(request["asset"])
+        reference_id = _id(request["reference_id"])
+        scope = request["scope"]
+        if scope not in SCOPES or not callable(signer):
+            raise AssetError("INPUT_INVALID")
+        self._principal(principal, scope, write=True)
+        self.head(principal, {"asset": asset})
+        _id(key_id)
+        with self._db() as db:
+            existing = db.execute(
+                "SELECT pinned_at,key_id,signature FROM asset_pins "
+                "WHERE asset_id=? AND revision=? AND reference_id=? AND scope=?",
+                (asset["asset_id"], asset["revision"], reference_id, scope),
+            ).fetchone()
+            if existing and existing["key_id"] and existing["signature"]:
+                return {
+                    "pin": {"asset": asset, "reference_id": reference_id, "scope": scope},
+                    "pinned_at": existing["pinned_at"],
+                    "issuer": "artifact-store",
+                    "key_id": existing["key_id"],
+                    "signature": existing["signature"],
+                }
+            pinned_at = (
+                existing["pinned_at"]
+                if existing
+                else datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            )
+            signed = {
+                "pin": {"asset": asset, "reference_id": reference_id, "scope": scope},
+                "pinned_at": pinned_at,
+                "issuer": "artifact-store",
+                "key_id": key_id,
+            }
+            try:
+                signature_bytes = signer(_canonical(signed).encode("utf-8"))
+            except Exception:
+                raise AssetError("PIN_SIGNING_FAILED") from None
+            if not isinstance(signature_bytes, bytes) or len(signature_bytes) != 64:
+                raise AssetError("PIN_SIGNING_FAILED")
+            signature = base64.urlsafe_b64encode(signature_bytes).decode("ascii").rstrip("=")
+            if existing:
+                db.execute(
+                    "UPDATE asset_pins SET key_id=?,signature=? WHERE asset_id=? AND revision=? "
+                    "AND reference_id=? AND scope=?",
+                    (key_id, signature, asset["asset_id"], asset["revision"], reference_id, scope),
+                )
+            else:
+                db.execute(
+                    "INSERT INTO asset_pins(asset_id,revision,reference_id,scope,pinned_at,key_id,signature) "
+                    "VALUES(?,?,?,?,?,?,?)",
+                    (
+                        asset["asset_id"],
+                        asset["revision"],
+                        reference_id,
+                        scope,
+                        pinned_at,
+                        key_id,
+                        signature,
+                    ),
+                )
+            return {**signed, "signature": signature}
 
     @staticmethod
     def _ref(ref: dict[str, Any]) -> dict[str, Any]:

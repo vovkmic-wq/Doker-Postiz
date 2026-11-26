@@ -1,5 +1,24 @@
 # История подпроекта
 
+## 1.0.62 — 2026-11-26, Europe/Moscow
+
+- Проверка среза C05 pin 1.0.61 завершена: профильная suite — 99 passed,
+  6 skipped без двух PostgreSQL DSN; Ruff, py_compile и `git diff --check` прошли.
+  Один предупреждающий вывод — upstream Starlette TestClient/httpx deprecation.
+  Runtime signer и реальный backup key provisioning всё ещё не настроены.
+
+## 1.0.61 — 2026-11-26, Europe/Moscow
+
+- E2/C05: добавлена append-only фиксация pins с injected Ed25519 signer, key ID,
+  UTC timestamp и повторным возвратом прежнего receipt/signature. Подпись строится
+  над canonical UTF-8 payload без поля signature; export включает стабильные
+  asset/reference/scope связи. FastAPI pin route отказывает 503, пока runtime не
+  предоставил signer; приватный ключ не читается из запроса или исходников.
+- Checks: pin signature верифицируется тестовым Ed25519 public key; idempotency,
+  export linkage и disabled-signer gate проверяются C05 suite. Полная profile suite,
+  Ruff, py_compile и `git diff --check` выполняются ниже. Runtime key provisioning,
+  pin restore signature, production ACL provider и VM113/Docker acceptance остаются.
+
 ## 1.0.60 — 2026-11-26, Europe/Moscow
 
 - E2/C05: добавлены `import-begin` и `import-seal` с maintenance/write и
