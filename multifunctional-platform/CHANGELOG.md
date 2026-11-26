@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.165 — 2026-11-26, Europe/Moscow
+
+- E6 staged importer ужесточен: принимает только `historical`; актуальные/задержанные/закрывающие котировки отклоняются, пока отсутствуют одобренный provider adapter и подтверждённое извлечение source payload. Тем самым пакет не может создать текущую финансовую котировку из непроверенного hash/rights assertion.
+- Проверки на pinned 0.15.28: finance suite — 28 passed, 1 PostgreSQL skip; py_compile прошёл. Machine manifest обновлён.
+- Ограничения: разрешённые providers и PostgreSQL/Compose runtime не приняты; никаких внешних отправок или изменений рабочих серверов.
+
 ## 1.0.164 — 2026-11-26, Europe/Moscow
 
 - E7: существующие image-byte verifier и pinned video QA обёрнуты в one-shot `media_qa_runner.py`, image/container files основаны на 0.15.28. Вход читается с read-only mount с byte limits; сеть отключена; receipt открывается эксклюзивно и всегда `publishable=false`.

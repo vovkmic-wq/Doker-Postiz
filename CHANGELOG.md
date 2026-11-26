@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.72 — 2026-11-26: запрет текущих котировок в staged finance import
+
+- После отдельной проверки границы E6 staged importer дополнительно принимает только факты с `availability=historical`; `live`, `delayed` и `close` отклоняются до DB, пока нет проверенного provider adapter и доказательств извлечения/прав.
+- Проверки на pinned source 0.15.28: finance suite `28 passed, 1 skipped` (нет изолированной PostgreSQL DSN); py_compile прошёл.
+- Ограничения: live provider и PostgreSQL/container runtime остаются незавершёнными. Историю предыдущей версии changelog не переписывал; VM112/рабочие серверы не менялись, отправок нет.
+
 ## 1.3.71 — 2026-11-26: E7 media byte-QA container
 
 - Существующие image/video QA обёрнуты в отдельную одноразовую роль на pinned 0.15.28: вход только read-only, сеть `none`, ограничения ресурсов, output receipt создаётся без перезаписи и всегда `publishable=false`.

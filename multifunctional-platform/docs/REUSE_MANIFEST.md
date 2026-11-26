@@ -82,6 +82,8 @@ DB runtime acceptance; PostgreSQL test пропущен без отдельно�
 переиспользует `finance_facts.py` и `finance_store.py`, не копируя persistence.
 Одноразовый Docker importer принимает staged package с canonical SHA-256,
 ограничивает scope/размер/count и пишет только в per-instance finance schema.
+До появления проверенного provider adapter пропускает только historical facts,
+не создавая новых текущих котировок.
 Его образ наследуется от exact `0.15.28`; секрет DSN и batch передаются отдельно,
 сеть только внутренняя PostgreSQL. Source-provider/license adapter намеренно не
 добавлялся: digest не доказывает происхождение значений, а ЦБ требует отдельного

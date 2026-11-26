@@ -308,7 +308,9 @@ aware check time/TTL, validated facts and unique fact IDs, then reuses the
 append-only finance store. It has no provider network or Postiz access and only
 reads a staged package plus secret-file DSN. Synthetic finance tests pass and
 the Compose file parses statically. Batch integrity does not prove that values
-were correctly extracted or that rights are valid. No provider, PostgreSQL
+were correctly extracted or that rights are valid; the staged importer now
+accepts historical facts only, preventing an unreviewed batch from supporting a
+current-quote claim. No provider, PostgreSQL
 runtime or Docker image build is accepted; official CBR data remains excluded
 pending separate commercial/rights review.
 

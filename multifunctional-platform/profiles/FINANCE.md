@@ -9,7 +9,9 @@
 
 `finance_batch.py` and `finance_ingest_runner.py` add a bounded one-shot import
 for an immutable staged JSON batch. The package digest covers its canonical body;
-scope, aware check time, TTL, exact fact schemas and duplicate IDs are validated
+scope, aware check time, TTL, exact fact schemas and duplicate IDs are validated;
+until an approved provider adapter exists, only `historical` facts are accepted
+and all `live`, `delayed` or `close` facts are rejected.
 before opening PostgreSQL. The runner writes only to `editorial_finance`, uses
 existing append-only/dedupe/conflict transactions, and emits counts without
 payloads or connection details. Its Docker role is based on the exact 0.15.28
@@ -62,7 +64,8 @@ PostgreSQL acceptance. `finance_bulletin.py` формирует только rev
 получает котировки и не отправляет публикации. Нельзя представлять fixtures как
 цены или доказательство текущего рынка. Batch digest подтверждает целостность
 пакета, но сам по себе не доказывает происхождение значений; source payload,
-rights evidence и выбранный поставщик требуют отдельной проверки. ЦБ не включён:
+rights evidence и выбранный поставщик требуют отдельной проверки. Importer
+отключён для текущих котировок до этой проверки. ЦБ не включён:
 его условия требуют отдельного commercial/rights review до возможного
 использования в канале. PostgreSQL/container runtime acceptance и разрешённый
 live collector остаются незавершёнными; адресаты и отправки выключены.

@@ -62,6 +62,8 @@ def validate_batch(raw: Any) -> dict[str, Any]:
     try:
         for fact in facts:
             checked = validate_financial_fact(fact)
+            if checked["availability"] != "historical":
+                raise FinanceBatchError("FINANCE_BATCH_HISTORICAL_ONLY")
             if checked["fact_id"] in fact_ids:
                 raise FinanceBatchError("FINANCE_BATCH_DUPLICATE_FACT_ID")
             fact_ids.add(checked["fact_id"])

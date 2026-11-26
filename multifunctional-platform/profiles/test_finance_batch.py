@@ -68,6 +68,14 @@ def test_batch_rejects_unverified_rights_and_duplicate_fact_ids():
         validate_batch(duplicate)
 
 
+def test_staged_import_rejects_non_historical_facts_without_provider_adapter():
+    current = fact()
+    current["availability"] = "live"
+    package = batch([current])
+    with pytest.raises(FinanceBatchError, match="FINANCE_BATCH_HISTORICAL_ONLY"):
+        validate_batch(package)
+
+
 @pytest.mark.parametrize(
     ("field", "value", "code"),
     [
