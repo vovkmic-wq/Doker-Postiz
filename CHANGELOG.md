@@ -1,5 +1,14 @@
 # История версий
 
+## Многофункциональная платформа 1.3.0 — 2026-11-26, Europe/Moscow
+
+- E2: повторно проверены Docker recovery/supervisor, boot, llama verifier,
+  model locks and network adapters при явном импорте pinned package 0.15.28.
+- Checks: focused local E2 pack — 43 passed; документация отмечает Docker/VM113
+  full fixture как незапущенный.
+- Limits: локальный Docker Engine недоступен; full Docker/PostgreSQL recovery,
+  VM113 runtime и реальные Qwen/Ministral/Hy-MT inference не подтверждены.
+
 ## Многофункциональная платформа 1.2.9 — 2026-11-26, Europe/Moscow
 
 - E7: image verifier aligned to exact 0.15.28 inspect_image limits and formats

@@ -355,3 +355,17 @@ fixtures; полный объединённый набор здесь не за�
 Восстановленный dispatch snapshot совпал с исходным, запись `unknown` сохранила
 одну попытку. Временные контейнеры/сеть удалены. Тестовый ISO отсоединён и
 удалён; VM113 осталась running, VM112 — stopped.
+
+
+## Локальная повторная проверка E2 — 26 ноября 2026
+
+На изолированной Windows checkout повторно выполнены семь focused E2 unit/contract
+наборов с явным `PYTHONPATH` на `data/platform-e0/build-source-20261125/src`;
+импорт `max_postiz_agent` подтверждён как версия 0.15.28, результат — 43 passed.
+Проверены recovery daemon/boot contracts, Docker proxy/supervisor API, model locks,
+llama runtime verifier и network adapters. Это локальные проверки с fake transport,
+они не используют Docker socket и не подтверждают поведение контейнеров на VM113.
+Полный `test_docker_recovery_daemon_full.py` требует живую синтетическую пару Docker
+контейнеров и окружение стенда; локальный Docker Engine недоступен, поэтому full
+fixture здесь не запускался. VM113 и рабочие серверы в этой повторной проверке
+не изменялись; VM112 не включалась.

@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.101 — 2026-11-26, Europe/Moscow
+
+- E2: recorded a local rerun of seven focused unit/contract suites against exact
+  pinned 0.15.28 source (43 passed), separate from VM/container acceptance.
+- Limits: no local Docker Engine; full Docker/PostgreSQL fixture and VM113 inference
+  not run or newly verified. No server or VM state changed.
+
 ## 1.0.100 — 2026-11-26, Europe/Moscow
 
 - E7: image byte verification now follows pinned 0.15.28 `inspect_image`
