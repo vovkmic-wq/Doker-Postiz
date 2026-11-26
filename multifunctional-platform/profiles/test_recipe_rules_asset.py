@@ -180,6 +180,26 @@ def test_c07_result_is_persisted_exactly_and_replay_recovers_same_asset(tmp_path
     assert record["integrity"] == "verified"
     assert record["metadata"]["kind"] == "conversion_map"
     assert record["metadata"]["rights_evidence"] == [request["original_asset"]]
+    exported = store.export_manifest(BACKUP, {"checkpoint_id": "result-map-retention", "limit": 20})
+    result_entry = next(
+        entry for entry in exported["entries"] if entry["record"]["asset"] == first["asset"]
+    )
+    assert result_entry["pins"] == [
+        {
+            "asset": first["asset"],
+            "reference_id": "recipe-normalization-result-"
+            + hashlib.sha256(
+                recipe_normalizer._canonical(
+                    {
+                        "input_sha256": first["input_sha256"],
+                        "normalizer_sha256": first["normalizer_sha256"],
+                        "adapter_sha256": first["adapter_sha256"],
+                    }
+                )
+            ).hexdigest(),
+            "scope": "preparation",
+        }
+    ]
     read = store.read_chunk(
         PREPARATION,
         {"asset": first["asset"], "offset": 0, "max_bytes": record["byte_length"]},

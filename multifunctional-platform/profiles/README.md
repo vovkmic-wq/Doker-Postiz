@@ -161,9 +161,9 @@ injected signing key, verifies the signed payload with the configured trusted
 public key and feeds that exact asset ref to the pure C07 function.
 `normalize_and_persist()` additionally writes the exact canonical result as a
 C05 `conversion_map` asset, binds the source Recipe asset as rights evidence,
-and uses the complete request hash plus normalizer/adapter source hashes as an
-idempotency key. A replay returns the same result ref; a changed input has a
-different operation ID. This adapter
+and signs a dedicated retention pin for that result. Its idempotency key binds
+the complete request hash plus normalizer/adapter source hashes. A replay
+returns the same result ref; a changed input has a different operation ID. This adapter
 still does not consume a C04 claim or commit the next Recipe revision/outbox in
 C03, and it is not yet a container worker. Synthetic tests validate outputs
 against `PrepNormalizeOutput`, verify the Ed25519 pin and C05 receipts, and

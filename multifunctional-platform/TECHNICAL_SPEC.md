@@ -226,8 +226,9 @@ ounce и metric cup. Generic `cup`, `oz` и `fl_oz` остаются неодн�
 число и возвращает `NUMBER_PARSE_FAILED`.
 Адаптер сохраняет и подписанно закрепляет rules bundle в C05; `normalize_and_persist`
 сохраняет точный результат как C05 `conversion_map` с исходным Recipe asset в
-rights evidence и idempotency key из hashes входа, нормализатора и адаптера. Durable C03/C04
-claim/CAS, commit новой Recipe revision и outbox пока не подключены. Recipe worker,
+rights evidence, подписанным retention pin и idempotency key из hashes входа,
+нормализатора и адаптера. Durable C03/C04 claim/CAS, commit новой Recipe revision
+и outbox пока не подключены. Recipe worker,
 density registry, перевод/QA, Docker image и corpus acceptance остаются открытыми.
 
 ```yaml

@@ -5,7 +5,8 @@
 - E5/C07: добавлен путь `normalize_and_persist()`: точный канонический результат
   сохраняется как C05 `conversion_map`, исходный Recipe asset указан как rights
   evidence; operation identity включает hashes входа, нормализатора и адаптера.
-  Replay тех же байтов тем же кодом возвращает тот же immutable asset. Это не
+  Результат закрепляется отдельным подписанным C05 retention pin. Replay тех же
+  байтов тем же кодом возвращает тот же immutable asset. Это не
   заменяет C03 commit новой Recipe revision/outbox и не закрывает C04 claim.
 - Checks: C07/C05 — 18 passed; profile suite — 123 passed, 6 skipped без
   отдельных PostgreSQL DSN; Ruff, py_compile, contract package, JSON и diff

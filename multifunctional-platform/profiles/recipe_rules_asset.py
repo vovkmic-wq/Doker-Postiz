@@ -89,6 +89,7 @@ class C05RecipeRulesAdapter:
         )
         if begin.get("state") == "finalized":
             asset = self._receipt(begin.get("record"), digest, len(raw))
+            self._pin_asset(asset, "recipe-normalization-result-" + operation_identity)
             return {
                 "result": result,
                 "asset": asset,
@@ -139,6 +140,7 @@ class C05RecipeRulesAdapter:
             {"upload_id": upload_id, "operation_id": operation_id},
         )
         asset = self._receipt(record, digest, len(raw))
+        self._pin_asset(asset, "recipe-normalization-result-" + operation_identity)
         return {
             "result": result,
             "asset": asset,
@@ -226,9 +228,12 @@ class C05RecipeRulesAdapter:
         return asset
 
     def _pin(self, asset: dict[str, Any]) -> None:
+        self._pin_asset(asset, self._pin_reference_id(asset["sha256"]))
+
+    def _pin_asset(self, asset: dict[str, Any], reference_id: str) -> None:
         request = {
             "asset": asset,
-            "reference_id": self._pin_reference_id(asset["sha256"]),
+            "reference_id": reference_id,
             "scope": "preparation",
         }
         pin = self.store.pin(self.principal, request, signer=self.signer, key_id=self.key_id)
