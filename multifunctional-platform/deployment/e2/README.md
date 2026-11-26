@@ -485,3 +485,14 @@ source commit `b671865c7bd44c8c2d4709b5f707bd55f7f612fd` и SHA-256
 Короткий tag commit и полный attested source commit различаются; runtime не
 утверждён по действующему критерию source/tag equality. Архив не скачивался,
 `models.lock.json` не менялся, inference не выполнялся.
+
+### Local recovery/verifier regression — 26 ноября 2026
+
+С exact application source snapshot 0.15.28 и его `tests/conftest.py` выполнены
+`test_docker_api_proxy.py`, `test_docker_recovery_daemon.py`,
+`test_docker_recovery_boot.py`, `test_docker_supervisor_api.py`,
+`test_llama_runtime_verifier.py` и `test_models_lock.py`: **33 passed**.
+Это только локальные unit/contract tests. VM113 read-only inventory через
+Proxmox SSH не прошёл authentication (`Permission denied`); незавершённый
+PostgreSQL fixture cleanup не проверен, поэтому DB-backed recovery не повторялся.
+VM112 и рабочие службы не менялись, реальных отправок не было.

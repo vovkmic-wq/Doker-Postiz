@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.181 — 2026-11-26, Europe/Moscow
+
+- Повторно выполнен E2 local recovery/verifier regression на exact source 0.15.28: Docker API proxy, daemon, boot, supervisor, llama verifier и model lock.
+- Проверки: `33 passed`; Proxmox read-only SSH inventory отклонён, DB-backed tests не запускались.
+- Ограничения: cleanup прежнего PostgreSQL fixture и VM113 runtime остаются непроверенными; VM112 выключена, отправок нет.
+
 ## 1.0.180 — 2026-11-26, Europe/Moscow
 
 - Повторно проверен официальный llama.cpp b12776 CPU artifact: подписанный tag commit `e38ea71` не совпадает с provenance source commit `b671865c7bd44c8c2d4709b5f707bd55f7f612fd`; SHA-256 артефакта записан в E2 runbook, но не принят как runtime.

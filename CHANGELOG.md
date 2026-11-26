@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.88 — 2026-11-26: повторный local E2 recovery regression
+
+- На exact application source 0.15.28 прошли 33 E2 proxy/recovery/boot/supervisor/model-verifier tests.
+- Проверки: isolated venv и snapshot 0.15.28; Proxmox SSH read-only inventory завершился `Permission denied`.
+- Ограничения: PostgreSQL/VM113 recovery не подтверждён, failed fixture cleanup не проверен; рабочие серверы не менялись, VM112 не включалась.
+
 ## 1.3.87 — 2026-11-26: повторная проверка CPU runtime provenance
 
 - Официальный llama.cpp b12776 CPU asset не прошёл source/tag equality: tag `e38ea71`, attested source `b671865c7bd44c8c2d4709b5f707bd55f7f612fd`; SHA-256 сохранён в E2 runbook.
