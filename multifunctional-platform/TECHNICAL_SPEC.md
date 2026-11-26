@@ -859,3 +859,9 @@ callback запрещён. Synthetic HTTP transport прошёл обе contract
 source-level role split с синтетическими contract tests (полный профильный suite:
 350 passed, 11 DB skips); реальный relay S21→S22→S23, C04/S04 wiring, PostgreSQL и
 VM113 acceptance не заявляются.
+
+
+Обновление E5/S03 26.11.2026: добавлен executor helper для `state.inspect_effect`
+до `use_effect`; permit сверяется с prepared записью, issuer grant binding и resource
+fence перед callback. Role clients S21/S23 проверены отдельно. Это unit/contract
+проверка, не работающий `max_browser.send` endpoint и не VM113 acceptance.

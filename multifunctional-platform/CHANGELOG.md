@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.151 — 2026-11-26, Europe/Moscow
+
+- S23 executor добавил предварительный `state.inspect_effect` и cross-check prepared effect, permit, grant binding и fence до use/callback.
+- Проверки: полный profiles suite — 350 passed, 11 PostgreSQL skipped; Ruff и py_compile прошли.
+- Ограничения: handler `max_browser.send` и S22 relay остаются не подключены; VM113/DB acceptance отсутствуют.
+
+
 ## 1.0.150 — 2026-11-26, Europe/Moscow
 
 - S23 execution helper теперь сначала читает exact effect view из S03 и сверяет permit, resource fence и grant binding; только prepared match допускается к consume.

@@ -1,5 +1,12 @@
 # Changelog
 
+## Многофункциональная платформа 1.3.50 — 2026-11-26, Europe/Moscow
+
+- Исполнитель S23 проверяет точную effect-запись из state-store до consume и callback; role split S21/S23 закреплён contract tests.
+- Проверки: полный profiles suite — 350 passed, 11 PostgreSQL skipped; Ruff, py_compile и diff-check прошли.
+- Ограничения: S21→S22→S23 runtime relay и VM113 acceptance остаются открытыми.
+
+
 ## Многофункциональная платформа 1.3.49 — 2026-11-26, Europe/Moscow
 
 - S23 сверяет переданный permit с точной prepared effect записью S03 и fencing/binding до любого consume/callback.
