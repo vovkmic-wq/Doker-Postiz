@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.175 — 2026-11-26, Europe/Moscow
+
+- Добавлен S23 runtime entrypoint, который закрепляет S23 caller в S03/S06, C05 asset bridge, проверку установленной версии 0.15.28 и EffectBound native handler; compose изолирован внутренними сетями и named browser volume.
+- S22 и S23 закрывают contract clients через router shutdown handlers.
+- Проверки: 34 focused tests, profiles + portable E2 440 passed/11 DB skips, Ruff clean, Compose static config passed.
+- Ограничения: Docker image/VM113 не запускались; внешний egress к MAX не включён, runtime credentials и сессия отсутствуют.
+
 ## 1.0.174 — 2026-11-26, Europe/Moscow
 
 - Зафиксирован локальный E1 regression на точном source snapshot/package 0.15.28 и причина пропуска DB fixture.

@@ -402,7 +402,7 @@
       "source": {
         "multifunctional-platform/profiles/artifact_store.py": "46d68ca6c500a8704f4552d67bccc669fb0710c004754ad83be22c9656b7bf90",
         "multifunctional-platform/profiles/recipe_rules_asset.py": "090c45e9f82e7bdea47be864d0b519673065c803764590bca1af0fbaacdf8e37",
-        "multifunctional-platform/profiles/recept_http.py": "cd4fd5c606565b80a8fce4c35dc978fef30a0426a240c0d50e93cd5e7352891f",
+        "multifunctional-platform/profiles/recept_http.py": "21c57ab88687f196657c6346c543361c10388d38b4dc7a1b0a698bfc12596c57",
         "multifunctional-platform/profiles/recept_asset_store.py": "4021aa3c5cabd8cbb1b88522f9a037dd3bda233db0c60729bac8dcedaf9d2620",
         "recipes-v1/ROLE_HANDOFFS.json": "4e38ac6333fa7347a05343f7ef67de32675aa6b4f34a19ec7e6c26d915a619c1",
         "recipes-v1/openapi.json": "79c85838e8be1f3fe2beaffaaccc3e7e086d68967dc2e9f2c3d33d90f4fda859",
@@ -426,7 +426,7 @@
         "multifunctional-platform/contracts/recipes-v1/specs/integration/check_package.py": "4193950d9e68908d0754da7b747475a98789c8451db88ae37158b71e8e44fff1",
         "multifunctional-platform/contracts/recipes-v1/specs/integration/vectors.json": "d64a3bd6bb6aaa855cbede98340565b8396049232d298a7171ace2c5cd5c5151",
         "multifunctional-platform/contracts/recipes-v1/specs/integration/PIPELINE.md": "265e79d6fe2acc824674936b7fbef836fba53853e32f5bf37031bc1932de5d04",
-        "multifunctional-platform/profiles/recept_http.py": "cd4fd5c606565b80a8fce4c35dc978fef30a0426a240c0d50e93cd5e7352891f",
+        "multifunctional-platform/profiles/recept_http.py": "21c57ab88687f196657c6346c543361c10388d38b4dc7a1b0a698bfc12596c57",
         "multifunctional-platform/profiles/recipe_task_contract.py": "85f9fca4a9f277543358d21af2d1124685fc01005e54a416696fb589e4e437fc",
         "multifunctional-platform/profiles/test_recipe_task_contract.py": "b248c619cba04d0d2a8f26306c2e2435b311131223580e3f9250f0934209d53f",
         "multifunctional-platform/profiles/test_recept_http.py": "7f70fe1f97b471bc8a7fc51b17b8c664d76c15fa2f64e8db6905205df55602f4",
@@ -486,7 +486,7 @@
         "multifunctional-platform/profiles/recipe_task_contract.py": "85f9fca4a9f277543358d21af2d1124685fc01005e54a416696fb589e4e437fc",
         "multifunctional-platform/profiles/recipe_rules_asset.py": "090c45e9f82e7bdea47be864d0b519673065c803764590bca1af0fbaacdf8e37",
         "multifunctional-platform/profiles/recipe_normalizer.py": "fae28c393ee70236e7247d04d18e7d9d73c00e3828dd6dc8beb529f70cca2b8c",
-        "multifunctional-platform/profiles/recept_http.py": "cd4fd5c606565b80a8fce4c35dc978fef30a0426a240c0d50e93cd5e7352891f",
+        "multifunctional-platform/profiles/recept_http.py": "21c57ab88687f196657c6346c543361c10388d38b4dc7a1b0a698bfc12596c57",
         "multifunctional-platform/profiles/recept_asset_store.py": "4021aa3c5cabd8cbb1b88522f9a037dd3bda233db0c60729bac8dcedaf9d2620",
         "multifunctional-platform/profiles/artifact_store.py": "46d68ca6c500a8704f4552d67bccc669fb0710c004754ad83be22c9656b7bf90",
         "multifunctional-platform/contracts/recipes-v1/specs/containers/S08-normalizer.md": "a4128cab0608d88f20c4b3fc138174f67c31b548ffb15046a05af2f284ccf5e2",
@@ -734,7 +734,7 @@
         "multifunctional-platform/profiles/recipe_rules_asset.py": "090c45e9f82e7bdea47be864d0b519673065c803764590bca1af0fbaacdf8e37",
         "multifunctional-platform/profiles/recipe_portion_scale.py": "047163dbae0f2fee401311a4495f5d8df4b80ea3d850b39c2df046171f760173",
         "multifunctional-platform/profiles/test_recipe_rules_asset.py": "81d9b2bcb5b75406be7d5f9dff850dee8b475c4d211c08d061600725c25c3ac0",
-        "multifunctional-platform/profiles/recept_http.py": "cd4fd5c606565b80a8fce4c35dc978fef30a0426a240c0d50e93cd5e7352891f",
+        "multifunctional-platform/profiles/recept_http.py": "21c57ab88687f196657c6346c543361c10388d38b4dc7a1b0a698bfc12596c57",
         "multifunctional-platform/profiles/test_recept_http.py": "7f70fe1f97b471bc8a7fc51b17b8c664d76c15fa2f64e8db6905205df55602f4",
         "multifunctional-platform/contracts/recipes-v1/specs/integration/preparation.json": "1473015202ed760c20ac97e7662ad1259ae55166e23e777e1965244909d5a46f",
         "multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json": "616047ed9866cf73aa02f209147df331b6f14d29a01a45305a80c8c90122905c",
@@ -766,7 +766,7 @@
         "multifunctional-platform/profiles/recipe_normalizer.py": "fae28c393ee70236e7247d04d18e7d9d73c00e3828dd6dc8beb529f70cca2b8c",
         "multifunctional-platform/profiles/recipe_portion_scale.py": "047163dbae0f2fee401311a4495f5d8df4b80ea3d850b39c2df046171f760173",
         "multifunctional-platform/profiles/recipe_task_contract.py": "85f9fca4a9f277543358d21af2d1124685fc01005e54a416696fb589e4e437fc",
-        "multifunctional-platform/profiles/recept_http.py": "cd4fd5c606565b80a8fce4c35dc978fef30a0426a240c0d50e93cd5e7352891f",
+        "multifunctional-platform/profiles/recept_http.py": "21c57ab88687f196657c6346c543361c10388d38b4dc7a1b0a698bfc12596c57",
         "multifunctional-platform/profiles/recept_asset_store.py": "4021aa3c5cabd8cbb1b88522f9a037dd3bda233db0c60729bac8dcedaf9d2620",
         "multifunctional-platform/profiles/recipe_rules_asset.py": "090c45e9f82e7bdea47be864d0b519673065c803764590bca1af0fbaacdf8e37",
         "multifunctional-platform/profiles/artifact_store.py": "46d68ca6c500a8704f4552d67bccc669fb0710c004754ad83be22c9656b7bf90",
@@ -843,7 +843,7 @@
         "multifunctional-platform/contracts/recipes-v1/specs/containers/S23-max-browser.md": "8edae4b1e9f1e576b6c270255c74bc491f89dd3a6c650205e4c7cc8717688454",
         "multifunctional-platform/contracts/recipes-v1/specs/containers/S08-normalizer.md": "a4128cab0608d88f20c4b3fc138174f67c31b548ffb15046a05af2f284ccf5e2",
         "multifunctional-platform/contracts/recipes-v1/specs/integration/README.md": "003586cf38c2b479517cbe5bdc2830ee5c81838e2b959676e27fc297344b1808",
-        "multifunctional-platform/profiles/recept_http.py": "cd4fd5c606565b80a8fce4c35dc978fef30a0426a240c0d50e93cd5e7352891f",
+        "multifunctional-platform/profiles/recept_http.py": "21c57ab88687f196657c6346c543361c10388d38b4dc7a1b0a698bfc12596c57",
         "multifunctional-platform/profiles/max_browser_service.py": "a94d4a2f93c3c1e9058345d4882630e6e640dddf0ca4816632b5708ae65aa4e1",
         "multifunctional-platform/profiles/max_browser_native_adapter.py": "05107e02ec4d4d366b7767b9efd1926a9cb3fb00eb553a64ece402637ef738c6",
         "multifunctional-platform/profiles/max_browser_assets.py": "f777781f348c860ae2d0191b59e71e57cb8fef81b33435117fc65bd3fe95fa6a",
@@ -874,7 +874,7 @@
         "multifunctional-platform/profiles/test_max_browser_service.py": "f05295a2fd38aef10651abd23f73ec500906daa4782a032730ce03bd18ee50be",
         "multifunctional-platform/profiles/test_max_browser_assets.py": "72433fe631ff1ee8f4e6b530123934b834ecfe34449842684c038dce7d0978e7",
         "multifunctional-platform/profiles/test_effect_executor.py": "11eb47fcd44d036e1eb249269a888ee0a96ad87609ed3e91ca7deaaa3aa25569",
-        "multifunctional-platform/profiles/recept_http.py": "cd4fd5c606565b80a8fce4c35dc978fef30a0426a240c0d50e93cd5e7352891f",
+        "multifunctional-platform/profiles/recept_http.py": "21c57ab88687f196657c6346c543361c10388d38b4dc7a1b0a698bfc12596c57",
         "multifunctional-platform/profiles/state_store_service.py": "64b6e4a5dbec8e60123db8a9f2b04ee9b02f1f48b3cbacc0e15573844cfec77c",
         "multifunctional-platform/profiles/artifact_store_service.py": "6bd412891efaa30c733f7fbf4178d35aa0cb7ff3c5dc8e14f534f9d10e01dfe0",
         "multifunctional-platform/contracts/recipes-v1/specs/CONTAINER_REGISTRY.json": "e58f8ea43874e9e693b3682f19118148a491758757214bc319b672b7874c17b4",
@@ -988,7 +988,7 @@
       "reason": "Reuse the pinned recipes-v1 ReceptHTTPClient and contract; the existing S23 executor lacked an authenticated S22 HTTP caller.",
       "source": {
         "multifunctional-platform/profiles/recept_http.py": "21c57ab88687f196657c6346c543361c10388d38b4dc7a1b0a698bfc12596c57",
-        "multifunctional-platform/profiles/max_bridge_relay.py": "b01bca14fcd86bcd4003634c398e8c66d3e3bb1189173dbaa1ee6c9413a340d4",
+        "multifunctional-platform/profiles/max_bridge_relay.py": "b7de386e0d0243e1bd5ab8d5764cbe14e34698e2e168b58c5f457b9aff467ac2",
         "multifunctional-platform/profiles/test_max_bridge_relay.py": "a4fc77fb66fa8381d0f481e6d289d991cf11c641fd825ebc867ffd9a4eaad977",
         "multifunctional-platform/profiles/Dockerfile.max-bridge": "9a3dbce061eab18dc0922d9c429256abb21e4575afe5d476da506556f356cf51",
         "multifunctional-platform/profiles/compose.max-bridge.yaml": "da6b447c53883bfd1ad902100f6c3345dc1abfbd2350988d509eebb8930f9fc3"
@@ -999,6 +999,34 @@
       ],
       "license": "project-authored relay adapter; package license not independently verified",
       "result": "12 synthetic tests passed on exact 0.15.28 project environment; one-shot transport, schema validation and unknown reconciliation covered; Docker build and VM113 runtime remain unverified"
+    },
+    {
+      "role": "max-browser-s23-container-runtime",
+      "action": "adapt",
+      "target": "S23-container-runtime",
+      "reason": "Bind the existing exact-0.15.28 BrowserNativeAdapter and C03/C05 Recept contracts into one internal S23 process; no production entrypoint or Compose service existed.",
+      "source": {
+        "multifunctional-platform/profiles/max_browser_entry.py": "d1781a26ba9d2769a92e4f8817547f7fe237ef60595d5b391671268b8b7873aa",
+        "multifunctional-platform/profiles/test_max_browser_entry.py": "cb224a86a75cf9eb205f26d4ae019ae78c5b93dd40e54d1633d2a0fc7de10129",
+        "multifunctional-platform/profiles/Dockerfile.max-browser": "91ec7dd520f38f742da7be1fe88e35208745f751adf963802b04e5e8d33f2d39",
+        "multifunctional-platform/profiles/compose.max-browser.yaml": "38545c2060924e64f34a699da490f14ef6ee2b550dd21b649a026018fa423b2f",
+        "multifunctional-platform/profiles/max_browser_service.py": "a94d4a2f93c3c1e9058345d4882630e6e640dddf0ca4816632b5708ae65aa4e1",
+        "multifunctional-platform/profiles/max_browser_native_adapter.py": "05107e02ec4d4d366b7767b9efd1926a9cb3fb00eb553a64ece402637ef738c6",
+        "multifunctional-platform/profiles/max_browser_assets.py": "f777781f348c860ae2d0191b59e71e57cb8fef81b33435117fc65bd3fe95fa6a",
+        "multifunctional-platform/profiles/recept_asset_store.py": "4021aa3c5cabd8cbb1b88522f9a037dd3bda233db0c60729bac8dcedaf9d2620",
+        "multifunctional-platform/profiles/effect_executor.py": "990ffa26559cad5bc0e1cd5a13390818baae364b150255e0d5643faec204eeb8",
+        "multifunctional-platform/profiles/recept_http.py": "21c57ab88687f196657c6346c543361c10388d38b4dc7a1b0a698bfc12596c57",
+        "multifunctional-platform/profiles/max_bridge_relay.py": "b7de386e0d0243e1bd5ab8d5764cbe14e34698e2e168b58c5f457b9aff467ac2"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_max_browser_entry.py",
+        "multifunctional-platform/profiles/test_max_browser_service.py",
+        "multifunctional-platform/profiles/test_max_browser_assets.py",
+        "multifunctional-platform/profiles/test_effect_executor.py",
+        "multifunctional-platform/profiles/test_max_bridge_relay.py"
+      ],
+      "license": "project-authored adapter; source package license not independently verified",
+      "result": "runtime factory and health startup verified on exact 0.15.28 environment; 440 profile/portable-E2 tests passed with 11 isolated PostgreSQL skips; no Docker build, VM113 launch, browser session, external egress or Send"
     }
   ],
   "contract_files": {

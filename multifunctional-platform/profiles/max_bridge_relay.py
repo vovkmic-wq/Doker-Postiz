@@ -219,7 +219,7 @@ def build_runtime_app() -> FastAPI:
         tokens={"max-bridge": raw_token},
     )
     app = create_app(client=client, credentials=credentials)
-    app.add_event_handler("shutdown", client.close)
+    app.router.add_event_handler("shutdown", client.close)
     return app
 
 

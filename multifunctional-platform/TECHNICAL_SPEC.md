@@ -919,6 +919,17 @@ acceptance skipped без DSN; Ruff и Compose config прошли. Это sourc
 Docker image не собран, сеть/секреты не развёрнуты, VM113 runtime и MAX readback
 не проверены, внешней отправки не было.
 
+E1/S23 container wiring 26.11.2026: добавлен `max_browser_entry.py`, который
+строит `BrowserNativeAdapter.from_installed_01528`, отдельные Recept clients для
+S03 и S06 и C05 asset bridge; handler остаётся `EffectBoundMaxBrowserSend` с
+pre-click C03 guard. Dockerfile и Compose используют только приложение 0.15.28,
+изолированный browser volume и service networks без host port. Синтетический
+health startup не вызывает browser/native transport; focused suite 34 passed,
+profiles + portable E2 regression 440 passed/11 DB skips, Ruff и Compose config passed.
+Это scaffold: Docker build и VM113 runtime не проверены; внешний egress к MAX
+не включён, secrets/project config не подключены. E9 и реальные отправки не
+выполнялись.
+
 E1/S23 native adapter update 26.11.2026: `profiles/max_browser_native_adapter.py`
 now binds the ingress to the exact verified `max_postiz_agent 0.15.28`
 `browser_worker.publish` and `read_preclick_failure`. It enforces the canonical

@@ -542,3 +542,21 @@ Recept contract и schema, затем передаёт S23 только поля
 Postiz/S23 связи и любые отправки не проверялись; network membership и локальные
 secret files остаются эксплуатационными предусловиями. Hashes добавлены в
 machine manifest.
+
+## S23 контейнерный runtime — source-only, 26 ноября 2026
+
+`profiles/max_browser_entry.py` собирает установленный `BrowserNativeAdapter`
+только через `from_installed_01528`, две отдельные роли contract client S23→S03
+и S23→S06, C05 image/evidence bridge и `EffectBoundMaxBrowserSend`. Credentials
+принимаются только в форме token hashes; outbound tokens читаются из отдельных
+secret files. `Dockerfile.max-browser` и `compose.max-browser.yaml` закрепляют
+приложение 0.15.28, запускают UID 10001, не публикуют host port, сохраняют
+browser state в отдельном named volume и присоединяют сервис только к трём
+заранее созданным сетям. Динамический внешний egress MAX намеренно не разрешён.
+
+Runtime wiring тестирует только health startup на синтетических secret files,
+без вызова browser callback; startup/assets/effect/S23/S22 focused tests: 34 passed.
+Profiles + portable E2 suite: 440 passed, 11 PostgreSQL skips; Ruff clean; Compose
+`config --quiet` прошёл. Образ не собран и VM113 не обновлялась; для запуска всё
+ещё нужны отдельные C03/C05 credentials, точный проектный config и последующий
+сетевой/browser acceptance без реальной отправки.

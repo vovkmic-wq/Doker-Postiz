@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.82 — 2026-11-26: S23 exact-version runtime container
+
+- Добавлен S23 runtime entrypoint: отдельные S23→S03 и S23→S06 contract clients, file-only credentials, штатный `BrowserNativeAdapter.from_installed_01528` и EffectBound handler. Добавлены Dockerfile/Compose service на exact package 0.15.28, с внутренними сетями, отдельным browser volume и без host ports.
+- Исправлена регистрация graceful shutdown в S22/S23 через FastAPI router event API.
+- Проверки: S23 entry/runtime + S23 service/assets/effect executor + S22 relay `34 passed`; profiles + portable E2 `440 passed, 11 skipped`; Ruff clean; Compose config --quiet passed.
+- Ограничения: сборки и VM113 runtime нет; Compose присоединяется только к declared internal networks, поэтому внешний MAX egress намеренно не реализован; credentials/session не настроены, внешних отправок нет.
+
 ## 1.3.81 — 2026-11-26: повторная локальная проверка E1
 
 - E1 tests прогнаны в exact-0.15.28 isolated venv с repository conftest: 1 passed, 1 skipped; runbook уточнён.
