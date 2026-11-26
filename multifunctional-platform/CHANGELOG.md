@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.65 — 2026-11-26, Europe/Moscow
+
+- E2: перепроверены официальные Ubuntu x64 CPU release/provenance кандидаты
+  llama.cpp b12728 и b12732. В обоих случаях commit release tag не совпадает
+  с source commit SLSA attestation; зафиксированы subject SHA-256 и причина
+  отказа. Закрытый runtime lock не менялся, скачивания и запуска не было.
+- Checks: сверены официальные страницы релизов и GitHub attestations. Это
+  provenance-only проверка; Qwen/Ministral/Hy-MT inference и VM113 runtime
+  остаются открытыми. Рабочие серверы и VM112 не затрагивались.
+
 ## 1.0.64 — 2026-11-26, Europe/Moscow
 
 - E2/C05: добавлена regression-проверка, что активный подписанный pin блокирует

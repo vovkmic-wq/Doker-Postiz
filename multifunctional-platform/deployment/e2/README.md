@@ -267,6 +267,22 @@ tag. Архив и manifest оставлены в ignored `data/platform-e2/`; �
 скачивание и запуск не выполнялись. Требуются provenance, сходящаяся с точным
 tag/source, и отдельная проверка совместимости на изолированной VM113.
 
+26 ноября повторно проверены более новые официальные CPU x64 кандидаты. Для
+[b12728](https://github.com/ggml-org/llama.cpp/releases/tag/b12728) release
+показывает commit `ea72294`, а связанная [SLSA attestation
+72223009](https://github.com/ggml-org/llama.cpp/attestations/72223009)
+указывает source commit `beb9d49339ee29af52428577103b27a4d6f46d7d`;
+subject `llama-b12728-bin-ubuntu-x64.tar.gz` имеет SHA-256
+`7c8d787ff15384423d6742a42fad8e7e453d61b94a9c4cd85296e800d538b178`.
+Для более нового [b12732](https://github.com/ggml-org/llama.cpp/releases/tag/b12732)
+release commit `62d6c8c` расходится с source commit [attestation
+72379958](https://github.com/ggml-org/llama.cpp/attestations/72379958)
+(`9c003a97ab34a69cc49243f9b02014038205ffae`); subject CPU x64 имеет SHA-256
+`bf402879b3c22200f758adc64de3a457c2cb57d179ba1bfe2d66143fb23cb897`.
+Официальные release assets и provenance доступны, но tag/source связка не
+сходится, поэтому ни один кандидат не заменяет закрытый runtime lock. Архивы
+не скачивались и не запускались; Qwen/Ministral/Hy-MT inference не проводился.
+
 ### Внутренняя сеть моделей и реальный MADLAD
 
 Исходник MADLAD 0.15.28 сохранён без изменений, SHA-256
