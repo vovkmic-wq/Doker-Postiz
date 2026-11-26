@@ -60,13 +60,16 @@ rejected until it is explicitly paused. A Postiz owner page is now wired through
 the existing cookie/origin-checked BFF: it creates paused/manual instances,
 edits exact revisions, shows source-poll state, requests polling-only activation,
 and binds each physical target once. It exposes no approval or send action.
-The adapter is protected by BFF contract tests and strict TypeScript checks.
-`compose.profile-api.yaml` connects the API-only 0.15.28 overlay on an internal
-network with a read-only data copy and secret-file DSN. The verified Postiz image
-has not been rebuilt; the isolated BFF uses `EDITORIAL_INTERNAL_PORT=18092` and
-`EDITORIAL_INTERNAL_URL=http://profile-api:18092/internal/editorial`. Compose
-provisioning, PostgreSQL acceptance, live Postiz
-UI and cross-instance runtime enforcement remain open E3 work.
+The page is fixed to the deployment's server-side instance ID/profile and
+cannot edit another copy. `Dockerfile.editorial` copies both profiles UI modules
+into the pinned Postiz build; `compose.profiles-ui.yaml` supplies runtime
+identity, owner session binding and a file-mounted internal key. Merge that
+overlay with the matching Postiz stack, setting `EDITORIAL_API_NETWORK` to
+`editorial-api-<instance_id>` from the generated instance manifest. The API's
+network is internal and has no host port. The Postiz image has not been built or
+deployed; browser/API runtime and PostgreSQL acceptance remain open E3 work.
+`compose.profile-api.yaml` is an older standalone fragment retained for history;
+use the shared-image `instance_plan.py` output for new instances.
 
 `profile_activation.py` is the pure policy used by the PostgreSQL activation
 journal. Polling requires verified rights evidence and at least one allowed
@@ -229,7 +232,8 @@ shared profile-registry database and its private internal network. Start and
 initialize that control plane once before generating instance manifests. Each
 instance manifest bind-mounts its PostgreSQL data, app state, assets, logs and
 article queue from a dedicated `{EDITORIAL_INSTANCE_DATA_ROOT}/<instance_id>/`
-directory; only its API joins the external control network. Directory names
+directory; only its API joins the control plane and the separate internal BFF
+network `editorial-api-<instance_id>`. Directory names
 derive from the validated immutable instance ID, preventing two different IDs
 from sharing a host path. The instance
 application DSN must target its own `postgres` service/database, while the

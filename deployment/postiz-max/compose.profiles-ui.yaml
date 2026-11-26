@@ -1,0 +1,23 @@
+# Overlay for the per-instance Postiz service. Merge with that instance's own
+# Postiz stack; this fragment creates no container and opens no host port.
+services:
+  postiz:
+    environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the immutable instance ID}
+      EDITORIAL_INSTANCE_PROFILE: ${EDITORIAL_INSTANCE_PROFILE:?Set the instance profile kind}
+      EDITORIAL_INTERNAL_URL: http://profile-api:18092/internal/editorial
+      EDITORIAL_INTERNAL_PORT: "18092"
+      EDITORIAL_INTERNAL_KEY_FILE: /run/secrets/editorial_internal_key
+      EDITORIAL_OWNER_USER_ID: ${EDITORIAL_OWNER_USER_ID:?Set the owner user ID}
+      EDITORIAL_OWNER_ORGANIZATION_ID: ${EDITORIAL_OWNER_ORGANIZATION_ID:?Set the owner organization ID}
+    secrets:
+      - editorial_internal_key
+    networks:
+      - editorial_api
+secrets:
+  editorial_internal_key:
+    file: ${EDITORIAL_INTERNAL_KEY_FILE:?Set the ignored local owner key file}
+networks:
+  editorial_api:
+    external: true
+    name: ${EDITORIAL_API_NETWORK:?Set the matching per-instance BFF network}

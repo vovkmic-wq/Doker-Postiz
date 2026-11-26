@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.98 — 2026-11-26: подключение profiles UI к изолированной сети
+
+- Dockerfile Postiz включает фиксированную profiles UI; отдельный Compose overlay настраивает instance/profile runtime и file-mounted BFF key через сеть экземпляра.
+- API и Postiz BFF получают только общую внутреннюю сеть пары; Postiz overlay не публикует порты и не содержит send action.
+- Проверки: exact 0.15.28 regression — 464 passed, 11 DB skips; Postiz overlay — 103 passed; Compose static validation control-plane, 4 профилей и merge с синтетической базой.
+- Ограничения: Docker build/runtime и VM113 не выполнялись, поэтому фактический Postiz network/readback acceptance остаётся открытым.
+
 ## 1.3.97 — 2026-11-26: UI одного экземпляра
 
 - UI редакции получает фиксированный instance/profile из server env и больше не разрешает создавать ID или менять профиль вручную; API дополнительно ограничивает те же операции своей областью.

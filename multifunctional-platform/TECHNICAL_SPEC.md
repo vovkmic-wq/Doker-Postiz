@@ -994,3 +994,13 @@ edits, activations and target bindings before DB access. Exact-source UI
 compilation and the Postiz overlay suite pass (102 tests). This is not a built
 or deployed Postiz image; environment wiring, central control DB ACL and
 multi-instance runtime acceptance remain open.
+
+E3 UI-network follow-up 26.11.2026: `Dockerfile.editorial` now copies both
+profiles UI modules, and `compose.profiles-ui.yaml` supplies per-instance
+identity, owner IDs and the BFF internal key from a file secret. The BFF reads
+that mounted key without requiring it in container environment. Per-instance
+Compose provides a distinct internal BFF network shared only with its profile
+API; Postiz has no direct route to application/control DB networks. Tests: 103
+Postiz overlay checks and static Compose validation for four instances, control
+plane and synthetic overlay merge pass. No Postiz image, VM113 stack, API read
+or external transport was run; E3 runtime remains pending.

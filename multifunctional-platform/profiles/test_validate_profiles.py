@@ -256,6 +256,8 @@ def test_instance_compose_manifest_is_scoped_private_and_secret_safe():
     assert "/news-template/hourly-articles" in first
     assert "/recipes-template/hourly-articles" in second
     assert "EDITORIAL_CONTROL_NETWORK_NAME" in first
+    assert "name: editorial-api-news-template" in first
+    assert "name: editorial-api-recipes-template" in second
     assert 'image: ${EDITORIAL_PLATFORM_IMAGE' in first
     assert 'image: ${EDITORIAL_PLATFORM_IMAGE' in second
     assert "profile-control-init" not in first

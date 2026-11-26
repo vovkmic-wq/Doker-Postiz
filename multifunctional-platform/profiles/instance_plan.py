@@ -178,6 +178,7 @@ services:
     networks:
       - private
       - control
+      - bff
     depends_on:
       editorial-db-init:
         condition: service_completed_successfully
@@ -195,6 +196,9 @@ networks:
   control:
     external: true
     name: ${{EDITORIAL_CONTROL_NETWORK_NAME:?Start the separate profile control plane first}}
+  bff:
+    name: editorial-api-{row["instance_id"]}
+    internal: true
 secrets:
   postgres_password:
     file: ${{EDITORIAL_POSTGRES_PASSWORD_FILE:?Set an ignored local password file}}

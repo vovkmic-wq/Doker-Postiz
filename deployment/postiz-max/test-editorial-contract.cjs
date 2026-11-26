@@ -30,7 +30,9 @@ const request = () => ({ headers: { origin: env.FRONTEND_URL, 'content-type': 'a
   user: { id: 'owner-id', activated: true }, org: { id: 'org-id', users: [{ role: 'SUPERADMIN', disabled: false }] } });
 function controller(fetchImpl, overrides = {}) {
   const calls = [];
-  const Controller = loadModule('editorial.controller.ts', { '@nestjs/common': nest }, {
+  const Controller = loadModule('editorial.controller.ts', {
+    '@nestjs/common': nest, 'node:fs': require('node:fs'),
+  }, {
     process: { env: { ...env, ...overrides } }, fetch: async (...args) => { calls.push(args); return fetchImpl ? fetchImpl(...args) : response({ revision: 2, paused: true }); },
   }).EditorialController;
   return { instance: new Controller(), calls };
@@ -290,6 +292,14 @@ test('profile management UI stays fixed to one configured instance', () => {
   assert.match(panel, /value=\{newProfile\} readOnly/);
   assert.doesNotMatch(panel, /setNewId|setNewProfile/);
   assert.match(panel, /не согласует и не отправляет публикации/);
+  const dockerfile = fs.readFileSync(path.join(__dirname, 'Dockerfile.editorial'), 'utf8');
+  assert.match(dockerfile, /profiles\.page\.tsx profiles-panel\.tsx/);
+  const compose = fs.readFileSync(path.join(__dirname, 'compose.profiles-ui.yaml'), 'utf8');
+  assert.match(compose, /EDITORIAL_INSTANCE_ID/);
+  assert.match(compose, /EDITORIAL_INSTANCE_PROFILE/);
+  assert.match(compose, /EDITORIAL_INTERNAL_KEY_FILE/);
+  assert.match(compose, /EDITORIAL_API_NETWORK/);
+  assert.doesNotMatch(compose, /ports:/);
 });
 
 test('four-route actions reject arbitrary publish, URL/credential keys, malformed IDs and stale schedules', async () => {
@@ -333,6 +343,18 @@ test('mutations require JSON and missing owner configuration makes zero calls', 
 test('short internal key is rejected before any internal request', async () => {
   const { instance, calls } = controller(undefined, { EDITORIAL_INTERNAL_KEY: 'short' });
   await rejected(instance.state(request()), 'EDITORIAL_NOT_CONFIGURED', 503); assert.equal(calls.length, 0);
+});
+test('BFF reads the internal service key from a mounted secret file', async () => {
+  const filename = path.join(os.tmpdir(), `editorial-key-${process.pid}-${Date.now()}`);
+  fs.writeFileSync(filename, 'synthetic-internal-key-value-0000000000000000\n', { mode: 0o600 });
+  try {
+    const { instance, calls } = controller(undefined, {
+      EDITORIAL_INTERNAL_KEY: '', EDITORIAL_INTERNAL_KEY_FILE: filename,
+    });
+    await instance.state(request());
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][1].headers['X-Editorial-Key'], 'synthetic-internal-key-value-0000000000000000');
+  } finally { fs.rmSync(filename, { force: true }); }
 });
 const formApi = loadModule('editorial-form.ts');
 test('new UI/controller modules pass strict semantic TypeScript with installed React types', () => {

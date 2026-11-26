@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, HttpException, Param, Post, Put, Req } from '@nestjs/common';
+import { readFileSync } from 'node:fs';
 
 type EditorialRequest = {
   headers: Record<string, string | string[] | undefined>;
@@ -58,7 +59,11 @@ export class EditorialController {
   private async forward(request: EditorialRequest, route: 'state' | 'settings' | 'control' | 'routes' | 'route-action' | 'route-setup' | 'route-admin' | 'monitor' | 'monitor-preview' | 'profile-instances' | 'profile-target-bindings', method: string, body?: unknown, query = '') {
     const identity = this.authorize(request, method !== 'GET');
     let url: URL;
-    const key = process.env.EDITORIAL_INTERNAL_KEY;
+    let key = process.env.EDITORIAL_INTERNAL_KEY || '';
+    if (!key && process.env.EDITORIAL_INTERNAL_KEY_FILE) {
+      try { key = readFileSync(process.env.EDITORIAL_INTERNAL_KEY_FILE, 'utf8').trim(); }
+      catch { this.fail('EDITORIAL_NOT_CONFIGURED', 503); }
+    }
     const port = process.env.EDITORIAL_INTERNAL_PORT || '8092';
     try {
       url = new URL(process.env.EDITORIAL_INTERNAL_URL || '');

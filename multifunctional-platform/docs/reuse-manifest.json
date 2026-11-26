@@ -128,7 +128,7 @@
         "multifunctional-platform/profiles/compose.news-poll-worker.yaml": "18da0ffcbfea9492599ecec31b958b5ca0fd66575a88d39ca8344707f5f1ec1f",
         "multifunctional-platform/profiles/test_news_poll_container.py": "d492b8d7372d5d33641e388768e96a98a82345986a964c110de3b60d35742e67",
         "multifunctional-platform/profiles/validate_profiles.py": "60b925306711431cac31b38f154651b16f7c58a0fea32ab51faa6da2f05be7d5",
-        "multifunctional-platform/profiles/test_validate_profiles.py": "03eea1e5268abd2e8352c0296fe61a20a6c02c38a7204eb1bb8b3f02422986da",
+        "multifunctional-platform/profiles/test_validate_profiles.py": "6b1dbd719a94bc4cb1ce1f5be0669724b3f423c0dd18b73e0f56a8fe308b6cf9",
         "multifunctional-platform/profiles/profile.schema.json": "4bcb304de0c3656f4496c34f10043482f346555f50e62191fdf43bb8f6c8a6bc"
       },
       "tests": [
@@ -578,7 +578,7 @@
         "multifunctional-platform/profiles/trend_scoring.py": "728a1d0722d74735fd8f00c8815e1262bf785950f76d2bc21c7400335351a68d",
         "multifunctional-platform/profiles/test_trend_store.py": "db19009bcb73e46e74e828ac0357654a6923ca172f0ab1fa008221ddd626793d",
         "multifunctional-platform/profiles/TREND_MEDIA.md": "88fff04f075ee5cdde314dab5fc16b1233e13161ec6364b6b586d75f3bbf5038",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "077b3e55510ec16c8eec8f1aa6819ff1a47d51aa540c802cdb81016dc714f42f",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "08e7805e491464d6c1e5a11f91f5d644aa1ad3f5fde2e618b8f0e3f61ebc857d",
         "multifunctional-platform/profiles/trend_selection.py": "23ac221bacde66b4d205581456cd0b9572c9c8134aa8a2f658049043ef09e383"
       },
       "tests": [
@@ -665,19 +665,23 @@
       "target": "E3-profile-management",
       "reason": "The pinned 0.15.28 application supplies owner auth and the API app but no multi-instance registry UI; adapt its owner dependency and existing Postiz BFF rather than replacing the app or auth layer",
       "source": {
-        "deployment/postiz-max/editorial.controller.ts": "38fb5306af70bc2bd75fe05d4139de6c14964bbf56e25eae18320a6d64ca0e70",
+        "deployment/postiz-max/editorial.controller.ts": "25d9047d63a84292c13b1b1337be0a764a1160f97c0f2ca29078987e41c1909f",
+        "deployment/postiz-max/Dockerfile.editorial": "aebde588b95794802bd6e3893537dd87a15aa5a8426fb71ef6373b8b92034fff",
+        "deployment/postiz-max/compose.profiles-ui.yaml": "3d4b8525a8084f6d6b6a1ca169660c866eb6f90a60351543240235dfc38de372",
         "deployment/postiz-max/profiles.page.tsx": "3e1d2bc1b28a1fc880cd58ecd2631e774b3bb6a82779fd7a354e2da8f81fc6be",
         "deployment/postiz-max/profiles-panel.tsx": "de03b911f1b2ebcaf1d29140a85ad3cb9094e9f1ec02c1f5df5e7af3fb48bfb3",
-        "deployment/postiz-max/patch-editorial.cjs": "03153884c8b706ebba6b77862ff2efcd261b20b6fb23661d484b0d38afbc3244",
-        "deployment/postiz-max/test-editorial-contract.cjs": "cb12acbbafc3fd4a164ec2bf6ff63f3def76be55b0d35dfd0fad97f5f1afc944",
+        "deployment/postiz-max/patch-editorial.cjs": "9ed9ca1615d8de639763e3a92f9fce5bb83aa31b0e53f53d122bee78408c0c37",
+        "deployment/postiz-max/test-editorial-contract.cjs": "925a7bc43dd62587ec5945efcac2997faeb84804f2767902dfcd776a394f1efd",
         "multifunctional-platform/profiles/profiles_api.py": "f970fad17f7d6f618345b3c0bbf9d94adb6290ede5bc9746b3219973135ff11e",
         "multifunctional-platform/profiles/profiles_api_entry.py": "9db31cfd3164d0e3f2be56a82432916929a849eca2219ee1ff76dee67dc29076",
+        "multifunctional-platform/profiles/instance_plan.py": "5c4aa1c4aff9ed02bb9d2ddd3cc4a2c9e71b91ce6ba1217207b0ac532aeafe23",
+        "multifunctional-platform/profiles/compose.control-plane.yaml": "1c253aac4e32c2c35b2458d2f5a1518a2d902fa4de310ba1f375509f630c0128",
         "multifunctional-platform/profiles/Dockerfile": "dbeb4e04a1d3eb7380663ef49473c96b3221a4f29d4c98ad441c5ea27b8625bd",
         "multifunctional-platform/profiles/compose.profile-api.yaml": "acfe8f1270ffb051a5cb10bb1dc9e7108423cfb60dcc640dddad1d16e824848b",
         "multifunctional-platform/profiles/test_profiles_api.py": "2625f21ecf6e0734bb7f8b0b2027ad50066cac61abe2b92d773573330eab0153",
         "multifunctional-platform/profiles/test_profile_api_container.py": "5099f47cbc7f2365a93e5413415be555c08e7cabc4250ac9684bbade39fbb680",
-        "multifunctional-platform/profiles/README.md": "e96c59f760a5fa4b8867516ea429088a6ac09581db59495cd38522e09c6acb92",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "1a294ecf76e10767011f55163131080b04c6c3fd1ad326c23cccdef6866be7aa"
+        "multifunctional-platform/profiles/README.md": "a4c99da7585798e39993a8381897050cc2cde5bddd714306f26182d68b3c4519",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "bea46dfad9286e7082a622d472c8ee7af432f3f499a7d073f94f3188d3ac805c"
       },
       "tests": [
         "deployment/postiz-max/test-editorial-contract.cjs",
@@ -711,8 +715,8 @@
         "multifunctional-platform/profiles/test_news_events.py": "16a77c5cb2cab58022e60877e8241900188b81131236ab0db53df70b50a46922",
         "multifunctional-platform/profiles/test_news_pipeline.py": "4a68a09945bd6358efb190aafb5b9fb62e271bdf034e6e605c0bcb07cd09a0d5",
         "multifunctional-platform/profiles/test_news_store.py": "41c73598c0785e3918bdc027f517bd6953ed9715ffdc4ab45f67ddb67f889545",
-        "multifunctional-platform/profiles/README.md": "e96c59f760a5fa4b8867516ea429088a6ac09581db59495cd38522e09c6acb92",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "077b3e55510ec16c8eec8f1aa6819ff1a47d51aa540c802cdb81016dc714f42f",
+        "multifunctional-platform/profiles/README.md": "a4c99da7585798e39993a8381897050cc2cde5bddd714306f26182d68b3c4519",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "08e7805e491464d6c1e5a11f91f5d644aa1ad3f5fde2e618b8f0e3f61ebc857d",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "1a294ecf76e10767011f55163131080b04c6c3fd1ad326c23cccdef6866be7aa",
         "multifunctional-platform/profiles/test_news_filter.py": "9d9f44aaceebe779cd9f902aeb185e2f6c0d78832673d68c337eb2d7c0bb04fe"
       },
@@ -949,7 +953,7 @@
         "multifunctional-platform/profiles/media_candidate_gate.py": "437acca40d2294a81de547e641667abf36ee3162b466f346cbdf905a94208740",
         "multifunctional-platform/profiles/media_video_qa.py": "c607db22355f7b28e795e90e7ef6e4c9a91c2f8c69767bcaf2f102fa540e3e6e",
         "multifunctional-platform/profiles/TREND_MEDIA.md": "88fff04f075ee5cdde314dab5fc16b1233e13161ec6364b6b586d75f3bbf5038",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "077b3e55510ec16c8eec8f1aa6819ff1a47d51aa540c802cdb81016dc714f42f",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "08e7805e491464d6c1e5a11f91f5d644aa1ad3f5fde2e618b8f0e3f61ebc857d",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "1a294ecf76e10767011f55163131080b04c6c3fd1ad326c23cccdef6866be7aa"
       },
       "tests": [
@@ -1116,7 +1120,7 @@
     "profiles/test_effect_executor.py": "11eb47fcd44d036e1eb249269a888ee0a96ad87609ed3e91ca7deaaa3aa25569",
     "profiles/test_recept_http.py": "7f70fe1f97b471bc8a7fc51b17b8c664d76c15fa2f64e8db6905205df55602f4",
     "docs/recipes-contract-revisions.json": "7e085e2eeca3f127eabe12b269802d9e27e272af8aee20fa02cc529d6c8015ee",
-    "profiles/README.md": "e96c59f760a5fa4b8867516ea429088a6ac09581db59495cd38522e09c6acb92"
+    "profiles/README.md": "a4c99da7585798e39993a8381897050cc2cde5bddd714306f26182d68b3c4519"
   },
   "verified_base": {
     "package_version": "0.15.28",

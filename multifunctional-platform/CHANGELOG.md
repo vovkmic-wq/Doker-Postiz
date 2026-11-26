@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.191 — 2026-11-26, Europe/Moscow
+
+- Dockerfile Postiz теперь включает profiles page/panel; добавлен Compose overlay для фиксированного runtime instance/profile и подключения BFF к per-instance API сети.
+- Внутренний API key Postiz BFF читается из mounted secret file; instance Compose отдаёт отдельную внутреннюю BFF сеть без host port.
+- Проверки: Python profiles + доступный E2 — 464 passed, 11 DB skips на exact 0.15.28; Postiz overlay — 103 passed; Compose control plane, 4 instance manifests и merged synthetic Postiz overlay прошли.
+- Ограничения: Postiz image не собран/не запущен, сети и секреты VM113 не проверены; два E2 теста исключены из-за отсутствующего fixture import.
+
 ## 1.0.190 — 2026-11-26, Europe/Moscow
 
 - Postiz profiles UI теперь привязана к фиксированному server-side instance ID/profile kind; произвольные ID и смена профиля из соседних копий UI удалены.
