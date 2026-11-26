@@ -59,9 +59,10 @@ activation/profile revision, берёт per-source advisory lock, зовёт col
 pagination receipts. Parse failure сохраняет уже загруженные raw receipts и poll
 event без изменения cursor revision; 304 изменяет только poll state и не
 коммитится при изменившейся activation; 429 применяет Retry-After с bounded
-backoff. Synthetic two-page worker и fake-store tests проходят. Persistent runner
-и Dockerfile/Compose scaffold добавлены; Docker build, PostgreSQL acceptance и
-VM113 runtime остаются открытыми.
+backoff, redirect в private address блокируется до запроса, ошибка второй
+страницы сохраняет обе квитанции без движения cursor. Synthetic worker и
+fake-store tests проходят. Persistent runner и Dockerfile/Compose scaffold
+добавлены; Docker build, PostgreSQL acceptance и VM113 runtime остаются открытыми.
 
 ## E7. Persistent trend observations — 26 ноября 2026
 

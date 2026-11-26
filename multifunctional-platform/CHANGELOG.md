@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.117 — 2026-11-26, Europe/Moscow
+
+- E4/A06: worker tests cover 429 Retry-After/backoff, blocking a redirect to a
+  private address before its second request, and retaining both raw pages when
+  page two is malformed; parse failure does not advance the cursor.
+- Checks: profiles suite — 288 passed, 9 skipped без изолированных PostgreSQL
+  DSN; Ruff, contracts, reuse hashes and diff check passed.
+- Limits: synthetic HTTP/fake DB; no PostgreSQL acceptance or VM113 runtime.
+
 ## 1.0.116 — 2026-11-26, Europe/Moscow
 
 - E4/A06: C05 receipt всех страниц JSON pagination фиксируются вместе с NEWS

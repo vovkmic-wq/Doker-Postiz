@@ -1,5 +1,16 @@
 # История версий
 
+## Многофункциональная платформа 1.3.16 — 2026-11-26, Europe/Moscow
+
+- E4/A06 acceptance expanded: exact 0.15.28 worker tests now cover 429
+  Retry-After, private-address redirect rejection, and malformed second page
+  after a successful first page. All captured pages remain receipted and the
+  cursor revision stays unchanged on failure.
+- Checks: profiles suite — 288 passed, 9 skipped без изолированных PostgreSQL
+  DSN; Ruff, contract checker, reuse hashes и diff check прошли.
+- Limits: synthetic HTTP and fake DB only; PostgreSQL acceptance and Docker/VM113
+  runtime remain open.
+
 ## Многофункциональная платформа 1.3.15 — 2026-11-26, Europe/Moscow
 
 - E4/A06: poll worker теперь сохраняет все bounded response pages, полученные

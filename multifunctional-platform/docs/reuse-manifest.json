@@ -119,7 +119,7 @@
         "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "6b4378a333d1c2b413c2359ba5459dc8fb40465f9fbd5860aa9358a5c2074f21",
         "multifunctional-platform/profiles/test_source_observation.py": "e626c25f8bbc888259977d2227dfa82f5a65159ae45ec98686fe770da6ac918b",
         "multifunctional-platform/profiles/news_poll_worker.py": "fee05e25a2b7ae45ccd19f658fbdf96f24bb6e399963d413e37b4d0747546d2a",
-        "multifunctional-platform/profiles/test_news_poll_worker.py": "091df8f2b197afac6520a9f1e57fb88ea1eb2dcd9e92927b1a6a9c2e9611ffbc",
+        "multifunctional-platform/profiles/test_news_poll_worker.py": "43355090312e179905a1ed3f46d1d6e3c284c01e23c332cb3460f32c8c119e80",
         "multifunctional-platform/profiles/news_store.py": "19aa54d10a7614c36aee179f69e479396c5d8e51258d04ce38451b7dbeca1e2f",
         "multifunctional-platform/profiles/test_news_store.py": "cf5cd61fa1e055ea2f4f2bafef09a5f377c9f4e027ad21fb0a496c80ea6f2c97",
         "multifunctional-platform/profiles/news_poll_runner.py": "13c96296c0ffae860873572371dbecfc7e5fcc59786c8db0881bfd52b8545900",
@@ -139,7 +139,7 @@
         "multifunctional-platform/profiles/test_news_poll_container.py"
       ],
       "license": "project license not verified",
-      "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance exercises pinned RSS/HTML/paginated JSON parsers; SourceObservation/v1 and schema-v4 PostgreSQL store support append-only raw receipts, candidate/event persistence, cursor CAS and poll-state/event CAS; one-shot worker plus persistent paused-safe runner package added; all bounded collector response pages are retained and atomically referenced in the store, success commits candidates/cursor/poll state together, parse failures retain captured pages without cursor revision change, 304 updates poll state only and HTTP 429 uses Retry-After with bounded backoff; worker checks activation/profile hashes and source advisory lock and exposes poll_lag_seconds; 286 profile tests pass locally with 9 isolated-DB tests skipped; Docker YAML/static checks pass, but image build/runtime, PostgreSQL acceptance, VM113 deployment, network isolation, changed-license revalidation and live fetch remain pending"
+      "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance exercises pinned RSS/HTML/paginated JSON parsers; SourceObservation/v1 and schema-v4 PostgreSQL store support append-only raw receipts, candidate/event persistence, cursor CAS and poll-state/event CAS; one-shot worker plus persistent paused-safe runner package added; all bounded collector response pages are retained and atomically referenced in the store, success commits candidates/cursor/poll state together, parse failures retain captured pages without cursor revision change, 304 updates poll state only and HTTP 429 uses Retry-After with bounded backoff, private redirects are rejected, and malformed later pages retain prior receipts without cursor advance; worker checks activation/profile hashes and source advisory lock and exposes poll_lag_seconds; 288 profile tests pass locally with 9 isolated-DB tests skipped; Docker YAML/static checks pass, but image build/runtime, PostgreSQL acceptance, VM113 deployment, network isolation, changed-license revalidation and live fetch remain pending"
     },
     {
       "role": "models",

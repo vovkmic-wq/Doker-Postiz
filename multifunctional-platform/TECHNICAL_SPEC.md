@@ -217,7 +217,8 @@ failure сохраняет сырой receipt и failure event без измен
 до коммита, источники сериализованы PostgreSQL advisory lock. Результат каждого
 исхода содержит `poll_lag_seconds`, который persistent runner пишет как
 структурированный операторский лог; 429 применяет сохранённый Retry-After и
-bounded backoff. Тесты используют
+bounded backoff; private redirect блокируется до второго запроса, а ошибка
+второй страницы сохраняет обе квитанции и не двигает cursor. Тесты используют
 только синтетические HTTP/C05/DB boundaries. PostgreSQL acceptance пропущен без
 изолированного DSN; runner, Dockerfile и Compose scaffold добавлены, но сборка/
 запуск на VM113 и живой сбор остаются незакрытыми. Rights evidence и allowlist задаются

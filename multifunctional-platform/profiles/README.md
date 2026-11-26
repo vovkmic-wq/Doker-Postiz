@@ -88,8 +88,10 @@ updates only poll state and is ignored if activation changed. This worker does
 not prepare content or publish. Synthetic tests cover success, invalid source
 data, due/lock gates and 304. `news_poll_runner.py` adds a persistent cycle
 process that remains idle for paused instances and re-reads activation between
-source calls. Rights revalidation against changed external license terms,
-PostgreSQL acceptance and VM113 runtime remain unverified. The runner is packaged
+source calls. Synthetic worker coverage includes 429 Retry-After, private
+redirect rejection and malformed JSON on page two. Rights revalidation against
+changed external license terms, PostgreSQL acceptance and VM113 runtime remain
+unverified. The runner is packaged
 and emits bounded `poll_lag_seconds` with each source outcome for operator logs;
 on the exact pinned base by `Dockerfile.news-poll-worker` and
 `compose.news-poll-worker.yaml`; these scaffolds have only static and synthetic

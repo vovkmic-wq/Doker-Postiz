@@ -285,6 +285,75 @@ def test_worker_commits_every_page_receipt_for_pinned_json_pagination(monkeypatc
     assert seen["source_observation"] == seen["raw_pages"][-1]["observation"]
 
 
+def test_worker_retains_all_pages_on_json_parse_failure_without_cursor_advance(monkeypatch, tmp_path):
+    import news_poll_worker as worker
+
+    source = {
+        "source_id": "feed-one", "kind": "api", "url": "https://api.example.test/items",
+        "enabled": False,
+        "collector": {
+            "max_items_per_run": 10, "language_hint": "en", "full_text": False,
+            "api": {"items_path": "items", "next_path": "next", "cursor_param": "cursor",
+                    "max_pages": 2,
+                    "fields": {"id": "id", "text": "text", "url": "url",
+                               "title": "title", "published_at": "published_at"}},
+        },
+        "rights": {"status": "verified", "basis": "synthetic test grant",
+                   "evidence_hashes": ["a" * 64], "allowed_uses": ["summary"]},
+    }
+    record = profile_record(source)
+    activation = activation_for(record)
+
+    class Pages:
+        def __init__(self):
+            self.requests = []
+
+        def __call__(self, request):
+            self.requests.append(str(request.url))
+            if request.url.params.get("cursor") == "page-2":
+                body = b"{invalid-json"
+            else:
+                body = json.dumps({"items": [{
+                    "id": "story-1", "title": "First story", "text": "Body one.",
+                    "url": "https://news.example.test/1",
+                    "published_at": "2026-11-26T10:00:00Z",
+                }], "next": "page-2"}).encode()
+            return httpx.Response(200, content=body, headers={}, request=request)
+
+    fixture = Pages()
+    http = network.SafeHTTP(
+        transport=httpx.MockTransport(fixture),
+        resolver=lambda host, port, **kwargs: [
+            (None, None, None, None, ("93.184.216.34", port))
+        ],
+    )
+    raw = C05RawAssetAdapter(
+        VolumeAssetStore(tmp_path / "c05-pages-failure"),
+        principal={"subject": "news-worker", "write_scopes": ["source"],
+                   "read_scopes": ["source"]},
+    )
+    seen = {}
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: snapshot())
+
+    def commit(connection, **kwargs):
+        seen.update(kwargs)
+        return {"revision": 1}
+
+    monkeypatch.setattr(worker, "commit_source_poll_outcome", commit)
+    result = poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        raw_store=raw, root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
+    )
+    http.close()
+    assert result["status"] == "failed" and result["error_code"] == "SOURCE_JSON_INVALID"
+    assert len(fixture.requests) == 2
+    assert len(seen["raw_pages"]) == 2
+    assert all(page["observation"]["completeness"] == "unknown"
+               for page in seen["raw_pages"])
+    assert result["cursor_revision"] == 0
+
+
 def test_worker_requires_current_activation_and_source_lock_before_fetch(monkeypatch):
     record = profile_record()
     activation = activation_for(record)
@@ -357,6 +426,33 @@ def test_worker_429_uses_retry_after_and_preserves_cursor(monkeypatch):
     assert result["cursor_revision"] == 0
     assert seen["raw_pages"] == []
     assert fixture.requests and fixture.requests[0].method == "GET"
+
+
+def test_worker_blocks_redirect_to_private_address_before_second_request(monkeypatch):
+    import news_poll_worker as worker
+
+    record = profile_record()
+    activation = activation_for(record)
+    fixture, http = make_http(status=302, body=b"",
+                              headers={"location": "http://127.0.0.1/admin"})
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: snapshot())
+    seen = {}
+
+    def commit(connection, **kwargs):
+        seen.update(kwargs)
+        return {"revision": 1}
+
+    monkeypatch.setattr(worker, "commit_source_poll_outcome", commit)
+    result = poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        raw_store=object(), root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
+    )
+    http.close()
+    assert result["status"] == "failed" and result["error_code"] == "SOURCE_URL_FORBIDDEN"
+    assert len(fixture.requests) == 1
+    assert seen["raw_pages"] == []
+    assert result["cursor_revision"] == 0
 
 
 def test_worker_304_commits_not_modified_without_raw_asset(monkeypatch):
