@@ -11,9 +11,9 @@ services:
       S08_WORKER_ID: ${S08_WORKER_ID:-recipe-normalizer-1}
       S08_LEASE_SECONDS: ${S08_LEASE_SECONDS:-60}
       S08_CLAIM_JOURNAL: /var/lib/s08/claim.json
-      RECEPT_URL_STATE_STORE: ${RECEPT_URL_STATE_STORE:?Set internal S03 URL}
-      RECEPT_URL_JOB_API: ${RECEPT_URL_JOB_API:?Set internal S04 URL}
-      RECEPT_URL_ARTIFACT_STORE: ${RECEPT_URL_ARTIFACT_STORE:?Set internal S06 URL}
+      RECEPT_URL_STATE_STORE: http://state-store:8000
+      RECEPT_URL_JOB_API: http://job-api:8000
+      RECEPT_URL_ARTIFACT_STORE: http://artifact-store:8000
       RECEPT_TOKEN_FILE: /run/secrets/recept_token
       C05_PIN_PUBLIC_KEY_FILE: /run/secrets/c05_pin_public_key
       C05_PIN_KEY_ID: ${C05_PIN_KEY_ID:?Set trusted S06 pin key ID}
@@ -26,6 +26,12 @@ services:
       - recept
     init: true
     restart: on-failure
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -m, recipe_normalizer_runner, --healthcheck]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
     read_only: true
     tmpfs:
       - /tmp:uid=10001,gid=10001,mode=1777,size=16m

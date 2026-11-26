@@ -1,5 +1,34 @@
 # История версий
 
+## Многофункциональная платформа 1.1.6 — 2026-11-26, Europe/Moscow
+
+- S08 получил loopback-only liveness/readiness endpoints, Docker healthcheck,
+  read-only C03/C04 readiness probe и allowlist service discovery URL. Исправлен
+  regression в ClaimRequestJournal.clear.
+- Runner/container checks — 13 passed; весь profiles suite — 159 passed,
+  6 PostgreSQL skipped без isolated DSN. Полный health self-check/config hashes,
+  Docker build и VM113 остаются непроверенными; рабочие серверы не менялись.
+
+## Многофункциональная платформа 1.1.4 — 2026-11-26, Europe/Moscow
+
+- Исправлены устаревшие документы E5/S08: статус worker, требования к claims,
+  C03/C04 восстановлению, Docker secret/claim volumes и ограничения live acceptance.
+- Обновлён машинный reuse manifest hashes новых файлов по S08 worker и container.
+  S08 contract check passed; focused tests — 47 passed; full profiles — 152 passed,
+  6 PostgreSQL skipped; Docker build не запущен из-за отсутствующего daemon.
+- VM113 недоступна по SSH, VM112 не включалась, рабочие серверы не менялись;
+  внешних отправок не было.
+
+## Многофункциональная платформа 1.1.5 — 2026-11-26, Europe/Moscow
+
+- Dockerfile.normalizer дополнен локальным модулем C05 `artifact_store.py`;
+  добавлены статические проверки полноты packaged image и Compose границ.
+- Targeted container/worker/runner — 13 passed; 50 focused C07/S08/Recept tests
+  passed; весь profiles suite — 155 passed, 6 PostgreSQL skipped. Контрактный
+  package check (42/281/68), reuse-manifest SHA checks, Ruff и Compose config
+  прошли. Docker daemon и VM113 недоступны, поэтому образ не собран;
+  VM112/рабочие службы не менялись.
+
 ## Многофункциональная платформа 1.1.2 — 2026-11-26, Europe/Moscow
 
 - Добавлен S08 worker: проверка активного C04 claim, сверка Recipe, атомарная

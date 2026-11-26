@@ -9,8 +9,10 @@ import signal
 import threading
 import time
 import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
+from urllib.request import urlopen
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -28,6 +30,23 @@ _PRINCIPAL = {
     "read_scopes": ["preparation"],
     "write_scopes": ["preparation"],
 }
+_HEALTH_STATE_COMMAND_ID = "health-normalizer-state-v1"
+_HEALTH_JOB_ID = "health-normalizer-job-v1"
+_RECEPT_PEERS = {
+    "RECEPT_URL_STATE_STORE": ("state-store", "http://state-store:8000"),
+    "RECEPT_URL_JOB_API": ("job-api", "http://job-api:8000"),
+    "RECEPT_URL_ARTIFACT_STORE": ("artifact-store", "http://artifact-store:8000"),
+}
+
+
+def recept_services_from_environment(environ: dict[str, str]) -> dict[str, str]:
+    """Allow only contract service-discovery URLs; reject arbitrary peers."""
+    services = {}
+    for variable, (service, expected_url) in _RECEPT_PEERS.items():
+        if environ.get(variable, expected_url) != expected_url:
+            raise RecipeWorkerError("RECEPT_PEER_URL_INVALID")
+        services[service] = expected_url
+    return services
 
 
 class RecipeNormalizerRunner:
@@ -83,9 +102,12 @@ class RecipeNormalizerRunner:
             self._wait_for_terminal(claim, result["completion"]["result_id"])
         return result, 0, False
 
-    def run_forever(self, stop: threading.Event) -> None:
+    def run_forever(self, stop: threading.Event, readiness=None) -> None:
         request_id = self.journal.load() if self.journal else None
         while not stop.is_set():
+            if readiness and not readiness.refresh():
+                stop.wait(10)
+                continue
             request_id = request_id or self.request_id_factory()
             if not _REQUEST_ID.fullmatch(request_id):
                 raise RecipeWorkerError("CLAIM_REQUEST_ID_INVALID")
@@ -160,6 +182,7 @@ class ClaimRequestJournal:
                 os.fsync(stream.fileno())
             os.replace(temporary, self.path)
             if os.name == "posix":
+                os.chmod(self.path, 0o600)
                 descriptor = os.open(self.path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
                 try:
                     os.fsync(descriptor)
@@ -168,8 +191,6 @@ class ClaimRequestJournal:
         except OSError:
             temporary.unlink(missing_ok=True)
             raise RecipeWorkerError("CLAIM_JOURNAL_WRITE_FAILED") from None
-        if os.name == "posix":
-            os.chmod(self.path, 0o600)
 
     def clear(self) -> None:
         if self.path.is_symlink() or self.path.parent.is_symlink():
@@ -184,6 +205,75 @@ class ClaimRequestJournal:
                     os.close(descriptor)
         except OSError:
             raise RecipeWorkerError("CLAIM_JOURNAL_WRITE_FAILED") from None
+
+
+class S08Readiness:
+    """Read-only dependency checks; never claim work or write health probes."""
+
+    def __init__(self, client):
+        self.client = client
+        self.ready = False
+
+    def refresh(self) -> bool:
+        try:
+            state = self.client.post(
+                "state.inspect_command", {"command_id": _HEALTH_STATE_COMMAND_ID}
+            )
+            jobs = self.client.post("jobs.inspect", {"by": "job_id", "job_id": _HEALTH_JOB_ID})
+        except Exception:
+            self.ready = False
+            return False
+        self.ready = state.get("state") == "missing" and jobs.get("state") == "missing"
+        return self.ready
+
+
+class S08HealthServer:
+    """Loopback-only liveness/readiness endpoints for Docker health checks."""
+
+    def __init__(self, readiness, *, port: int = 8099):
+        self.readiness = readiness
+        self.server = self._server(port)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    def _server(self, port: int) -> ThreadingHTTPServer:
+        readiness = self.readiness
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == "/health/live":
+                    status, body = 200, b"live\n"
+                elif self.path == "/health/ready":
+                    status, body = (200, b"ready\n") if readiness.ready else (503, b"not-ready\n")
+                else:
+                    status, body = 404, b"not-found\n"
+                self.send_response(status)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, _format, *_args):
+                return
+
+        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        server.daemon_threads = True
+        return server
+
+    def start(self) -> None:
+        self.thread.start()
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+
+def _healthcheck() -> int:
+    try:
+        with urlopen("http://127.0.0.1:8099/health/ready", timeout=2) as response:
+            return 0 if response.status == 200 else 1
+    except Exception:
+        return 1
 
 
 def _read_secret(path_value: str) -> str:
@@ -214,11 +304,7 @@ def build_runner_from_environment() -> tuple[RecipeNormalizerRunner, ReceptHTTPC
 
     client = ReceptHTTPClient(
         role="S08",
-        services={
-            "state-store": os.environ["RECEPT_URL_STATE_STORE"],
-            "job-api": os.environ["RECEPT_URL_JOB_API"],
-            "artifact-store": os.environ["RECEPT_URL_ARTIFACT_STORE"],
-        },
+        services=recept_services_from_environment(os.environ),
         tokens={"normalizer": token},
     )
     adapter = C05RecipeRulesAdapter(
@@ -251,14 +337,20 @@ def build_runner_from_environment() -> tuple[RecipeNormalizerRunner, ReceptHTTPC
 def main() -> int:
     runner, client = build_runner_from_environment()
     stop = threading.Event()
+    readiness = S08Readiness(client)
+    health_server = S08HealthServer(readiness)
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
+    health_server.start()
     try:
-        runner.run_forever(stop)
+        runner.run_forever(stop, readiness=readiness)
     finally:
+        health_server.close()
         client.close()
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    import sys
+
+    raise SystemExit(_healthcheck() if sys.argv[1:] == ["--healthcheck"] else main())

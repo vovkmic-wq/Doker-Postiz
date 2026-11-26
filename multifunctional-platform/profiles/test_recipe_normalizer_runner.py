@@ -1,9 +1,16 @@
 """Claim-loop behavior for the S08 container entrypoint."""
 
 import threading
+from http.client import HTTPConnection
 
 import pytest
-from recipe_normalizer_runner import ClaimRequestJournal, RecipeNormalizerRunner
+from recipe_normalizer_runner import (
+    ClaimRequestJournal,
+    RecipeNormalizerRunner,
+    S08HealthServer,
+    S08Readiness,
+    recept_services_from_environment,
+)
 from recipe_normalizer_worker import RecipeWorkerError
 from recept_http import ReceptOutcomeUnknown
 
@@ -166,3 +173,65 @@ def test_corrupt_claim_journal_fails_closed(tmp_path):
     path.write_text("not-json", encoding="utf-8")
     with pytest.raises(RecipeWorkerError, match="CLAIM_JOURNAL_INVALID"):
         ClaimRequestJournal(path).load()
+
+
+def test_worker_accepts_only_contract_service_discovery_peers():
+    assert recept_services_from_environment({}) == {
+        "state-store": "http://state-store:8000",
+        "job-api": "http://job-api:8000",
+        "artifact-store": "http://artifact-store:8000",
+    }
+    with pytest.raises(RecipeWorkerError, match="RECEPT_PEER_URL_INVALID"):
+        recept_services_from_environment({"RECEPT_URL_JOB_API": "http://public.example"})
+
+
+def test_readiness_uses_read_only_dependency_inspection_and_fails_closed():
+    client = FakeClient([{"state": "missing"}, {"state": "missing"}])
+    readiness = S08Readiness(client)
+
+    assert readiness.refresh()
+    assert readiness.ready
+    assert [call[0] for call in client.calls] == ["state.inspect_command", "jobs.inspect"]
+    assert client.calls[0][1] == {"command_id": "health-normalizer-state-v1"}
+    assert client.calls[1][1] == {"by": "job_id", "job_id": "health-normalizer-job-v1"}
+
+    assert not S08Readiness(FakeClient([{"state": "found"}, {"state": "missing"}])).refresh()
+
+
+def test_readiness_dependency_errors_never_mark_worker_ready():
+    class BrokenClient:
+        def post(self, _operation, _payload):
+            raise TimeoutError("private transport detail")
+
+    readiness = S08Readiness(BrokenClient())
+
+    assert not readiness.refresh()
+    assert not readiness.ready
+
+
+def test_health_server_exposes_loopback_liveness_and_readiness():
+    class Readiness:
+        ready = False
+
+    readiness = Readiness()
+    health = S08HealthServer(readiness, port=0)
+    health.start()
+    try:
+        connection = HTTPConnection("127.0.0.1", health.server.server_port, timeout=2)
+        connection.request("GET", "/health/live")
+        response = connection.getresponse()
+        assert response.status == 200
+        assert response.read() == b"live\n"
+        connection.request("GET", "/health/ready")
+        response = connection.getresponse()
+        assert response.status == 503
+        assert response.read() == b"not-ready\n"
+
+        readiness.ready = True
+        connection.request("GET", "/health/ready")
+        response = connection.getresponse()
+        assert response.status == 200
+        assert response.read() == b"ready\n"
+    finally:
+        connection.close()
+        health.close()

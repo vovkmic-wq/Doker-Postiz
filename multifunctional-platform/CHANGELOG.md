@@ -1,5 +1,36 @@
 # История подпроекта
 
+## 1.0.87 — 2026-11-26, Europe/Moscow
+
+- S08: добавлены loopback-only `/health/live` и fail-closed `/health/ready` с
+  read-only проверками C03/C04, Docker healthcheck и проверкой endpoint wiring;
+  Compose закрепил адреса трёх контрактных peers и worker отклоняет произвольные
+  endpoint URL. Исправлен runtime regression в durable claim journal.
+- Checks: runner/container tests — 13 passed; весь profiles suite — 159 passed,
+  6 PostgreSQL tests skipped без isolated DSN; один upstream Starlette/httpx
+  deprecation warning. Полная readiness-приёмка (config hashes/self-check),
+  Docker build и VM113 остаются непроверенными; production не менялся.
+
+## 1.0.85 — 2026-11-26, Europe/Moscow
+
+- E5/C07: добавлен S08 worker с exact claim validation, C03 Recipe/workflow/outbox
+  commit и C04 completion; recovery читает C03 receipt/C05 output, а `jobs.inspect`
+  блокирует повтор в `finishing`. Добавлен Compose wrapper на базе 0.15.28 и
+  durable claim-request journal. Обновлены S08 спецификация и reuse manifests;
+  внесены явные пределы: это не live C03/C04/Docker/VM приёмка.
+- Checks: S08 integration contract check — passed; focused C07/S08/Recept tests —
+  47 passed; profiles suite — 152 passed, 6 PostgreSQL skips без isolated DSN;
+  Ruff, compose config и YAML parse passed. Docker daemon не поднялся после
+  локального старта, VM113 SSH недоступен. VM112 и рабочие серверы не менялись.
+
+## 1.0.86 — 2026-11-26, Europe/Moscow
+
+- Regression статически проверяет состав S08 image, закреплённую базу 0.15.28,
+  contract artifacts, non-root runtime, read-only Compose и secret/claim volumes.
+  Исправлен Dockerfile: в image включён используемый C05 `artifact_store.py`.
+- Checks на тот момент: profiles suite — 155 passed, 6 PostgreSQL tests skipped
+  без isolated DSN. Docker daemon и VM113 недоступны; production не трогали.
+
 ## 1.0.84 — 2026-11-26, Europe/Moscow
 
 - После добавления `workflow_id` envelope validator пересчитывает JCS `input_hash`

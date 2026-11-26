@@ -3,6 +3,7 @@ FROM ${EDITORIAL_BASE}
 
 WORKDIR /opt/recipe-normalizer
 COPY multifunctional-platform/profiles/recipe_normalizer.py ./
+COPY multifunctional-platform/profiles/artifact_store.py ./
 COPY multifunctional-platform/profiles/recipe_conversion_rules_v1.json ./
 COPY multifunctional-platform/profiles/recipe_conversion_rules_v2.json ./
 COPY multifunctional-platform/profiles/recipe_task_contract.py ./

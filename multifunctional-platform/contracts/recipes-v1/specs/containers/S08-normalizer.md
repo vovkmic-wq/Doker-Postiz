@@ -1,7 +1,8 @@
 # S08 normalizer — Нормализатор рецептов и единиц
 
 Дата: 2026-11-06, Europe/Moscow. Версия документа: 1.2.
-Статус: требования к будущей реализации; текущая поставка — документация.
+Статус: локальная реализация C07/S08 на контракте 1.1.0; проверки Docker build,
+живых C03/C04/S06 и VM113 не завершены. Это не принятие контейнера или профиля.
 Профиль: `preparation`. Первый этап: 4. Контракты: C01, C02, C07.
 Обязательная основа: [общие требования](../CONTAINER_COMMON_REQUIREMENTS.md), [каталог контрактов](../CONTRACT_CATALOG.md), [общее ТЗ](../../GENERAL_TECHNICAL_SPEC.md).
 
@@ -17,10 +18,16 @@
 
 ## Переиспользование
 
-- Основа ограничена общими валидаторами/числами в `src/max_postiz_agent/editorial.py`, `translation.py`, моделями `db.py`.
-- Кулинарная схема, density registry, standards и conversion map — новая разработка; существующий numeric gate не решает эти задачи.
-- Старое сравнение числовых токенов адаптировать к допустимым преобразованиям, сохранив EN и исходную пунктуацию.
-- Работник использует общую библиотеку внутри образа и C03/C04, не читает таблицы другого сервиса.
+- Основа использует только закреплённую базу/исходники 0.15.28. Контрактный
+  HTTPX клиент и C05 adapter повторно используют уже имеющиеся profile-модули;
+  точные file hashes зафиксированы в `docs/reuse-manifest.json`.
+- C07 Decimal нормализатор, S08 claim orchestration и runtime entrypoint — новые
+  слои: ни один существующий 0.15.28 модуль не реализует рецептурные unit rules,
+  workflow binding и интеграцию C03/C04 по recipes-v1.
+- Кулинарная схема, unit standards, density registry и conversion map требуют
+  отдельной валидации; текущие правила не выводят плотность из объёма.
+- Работник использует C03/C04 и C05 через закреплённые HTTP contracts; не читает
+  таблицы другого сервиса и не обращается к сайтам, моделям или transports.
 
 ## Контракт подключения
 
@@ -39,7 +46,8 @@
 ## Состояние и доступ
 
 - Recipe/revisions/map/registry versions — state-store; jobs/claims — job-api; deterministic worker не имеет своей предметной БД.
-- Сеть — только state-store/job-api; HTTP к сайтам, AI inference и transports запрещены.
+- Сеть — только state-store/job-api/artifact-store; HTTP к сайтам, AI inference
+  и transports запрещены.
 - Таблицы факторов/стандартов в образе или immutable конфигурации имеют hash; изменение требует новой версии и новых результатов.
 - Service credential даёт read snapshot/write normalization result, без approval/Send/изменения source rights.
 - Постоянные данные не находятся в writable image layer; временный расчётный кэш полностью восстанавливается из входа.
@@ -51,14 +59,33 @@
 - Прежний key/hash возвращает прежний result; новые таблицы факторов под старым ключом дают INPUT_CONFLICT.
 - Невалидный диапазон, fraction/decimal ambiguity и неизвестный стандарт возвращают замечания без подстановки значения.
 - Критичные исходные поля/конверсия не теряются при рестарте; новая версия registry не переоценивает автоматически исторический recipe.
+- C03 command ID детерминирован от job/operation/input/workflow. Перед новой
+  записью и после потерянного ACK worker проверяет `state.inspect_command`;
+  при `applied` восстанавливает тот же C07 output из C05, не пересчитывая и не
+  повторяя C03 write.
+- S08 журналирует request ID перед `jobs.claim` в отдельном named volume.
+  После неизвестного ответа повторяется только тот же C04 handshake; при
+  `finishing` worker сверяет состояние через `jobs.inspect` и не повторяет
+  `jobs.complete`.
 
 ## Конфигурация и эксплуатация
 
 - Закрепить image digest, C07/schema versions, Decimal precision, unit/density registries/hashes и per-field tolerances.
-- `/health/live` — процесс; `/health/ready` — конфигурационные hashes, эталонный чистый self-check и доступ C03/C04.
+- `/health/live` — процесс; текущий `/health/ready` делает read-only проверки C03/C04 через `state.inspect_command` и `jobs.inspect` и fail-closed при ошибке. Конфигурационные hashes и эталонный чистый self-check пока не реализованы, поэтому этот endpoint не является полной readiness-приёмкой.
 - CPU/RAM, batch size и время расчёта измерить на целевой VM с большими рецептами; GPU не нужен.
-- Без постоянного state volume; tmpfs для кэша ограничен; immutable registry включается в manifest backup системы.
+- Нет собственной предметной БД. Отдельный volume содержит только стабильный
+  C04 claim request ID; immutable rules/result assets принадлежат S06 и входят
+  в его backup manifest. Расчётный кэш можно удалить.
 - Метрики: normalized/ambiguous/out-of-range, missing density, revision conflict; SIGTERM не фиксирует частичный conversion map.
+- `profiles/Dockerfile.normalizer` использует базовый tag 0.15.28; Compose
+  требует задать `EDITORIAL_BASE`, но сам не проверяет его digest/ID. До сборки
+  оператор обязан сверить точный локальный image ID с манифестом. Токен и доверенный C05 public key
+  подключаются только как secret files. Отдельный claim volume сохраняет
+  стабильный C04 request ID.
+- Compose ожидает заранее созданную internal network только для S03/S04/S06.
+  Текущая проверка `compose config` не доказывает сетевую изоляцию, image build,
+  readiness endpoint или живой сервисный доступ. Docker daemon не запущен;
+  VM113 SSH сейчас недоступен.
 
 ## Приёмка
 
@@ -78,6 +105,13 @@
 
 ## Результат поставки
 
-- Образ C07, схема conversion map, версионированные таблицы/допуски, corpus эталонов/отказов и отчёты A/B.
-- Сейчас — ТЗ; кулинарные пересчёты и их пригодность для автоматического допуска ещё не подтверждены.
+- Готовы локальный C07 compute, C05 rules/result persistence, S08 C03 commit +
+  outbox и C04 completion/recovery, runnable entrypoint, Dockerfile/Compose
+  skeleton, локальный health endpoint и read-only C03/C04 readiness probe.
+  Profiles suite: 159 passed, 6 PostgreSQL tests skipped without
+  isolated DSNs; S08 contract package and Compose configuration validate locally.
+- Ещё обязательны Docker image/runtime, доступ к живым C03/C04/S06 на
+  изолированной VM, PostgreSQL/backup, полная readiness-проверка с hash/self-check, конкурентные claims,
+  recipe corpus, плотности/права и A→B→A. Арифметическая корректность не делает
+  рецепт готовым к допуску или публикации.
 

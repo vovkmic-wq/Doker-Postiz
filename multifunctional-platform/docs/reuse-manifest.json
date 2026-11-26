@@ -10,7 +10,7 @@
       "target": "profile-registry",
       "reason": "Wrap the strict 0.15.28 revision CAS and audit primitives without widening the scientific settings schema",
       "source": {
-        "src/max_postiz_agent/server_state.py": "3ca2b2b94fd94f1debdc496b804457a963ad62339c9078a8d8a88e493320c364",
+        "src/max_postiz_agent/server_state.py": "b62807a49ebe511dc37ed1442acc3602ddc56166602a5f087ec31ed7501c88c0",
         "src/max_postiz_agent/server_api.py": "a180102dd95595c1257054b0aca8291e7ae22565d070dc104de195bb54ea49ed",
         "src/max_postiz_agent/db.py": "aa8eca30ba9cf7e32f695a311831157c50402edb56974ff025698afecb9266f8"
       },
@@ -27,9 +27,9 @@
       "reason": "Existing ledger, claims and CAS",
       "source": {
         "src/max_postiz_agent/db.py": "aa8eca30ba9cf7e32f695a311831157c50402edb56974ff025698afecb9266f8",
-        "src/max_postiz_agent/hub.py": "18f75f22b27a0512ac018308062cbbb41df0fca449f3ebe10c37c53423e4fe30",
+        "src/max_postiz_agent/hub.py": "30465936f2f72e2e0977b42495d01f28a7a7809eee46ff0ee9d7ff953755b718",
         "src/max_postiz_agent/hub_models.py": "65771e2fb24d2f82f15990374b3a7b43c81b35b74043d3dd002173f627ecabc9",
-        "src/max_postiz_agent/server_state.py": "3ca2b2b94fd94f1debdc496b804457a963ad62339c9078a8d8a88e493320c364",
+        "src/max_postiz_agent/server_state.py": "b62807a49ebe511dc37ed1442acc3602ddc56166602a5f087ec31ed7501c88c0",
         "src/max_postiz_agent/server_models.py": "4762d78ecf6f5ac8a14676eddf46e5416830077481ea66f2f2e2360321847176"
       },
       "tests": [
@@ -45,9 +45,9 @@
       "target": "scheduler",
       "reason": "Separate launch and ownership from HTTP",
       "source": {
-        "src/max_postiz_agent/article_reserve.py": "62e19af74a4bc8b761d9c78bc3301bf3ca206b746df16a871150444731f59cce",
-        "src/max_postiz_agent/hourly_reserve.py": "4f9963ffcb76e82c25539fa1b12da768148b72060bfe304f701c03ce627fea69",
-        "src/max_postiz_agent/hourly_telegram.py": "facd43021d612aaf929debae5d67c2d6894692a7e65d7f819706e979807a86c5",
+        "src/max_postiz_agent/article_reserve.py": "8b34e3781633cf46ec062b744aa40beb36764dc21daffeae8859fe15f8187a06",
+        "src/max_postiz_agent/hourly_reserve.py": "06bc10956a34f2e56cd55889cb516b208ce7bea7552be6cd1a9c6bbb6f74929b",
+        "src/max_postiz_agent/hourly_telegram.py": "02f78a1b4d1f5c1114abf2a5066cf8161cf0d9ed4b3823733d872c7860d111b3",
         "src/max_postiz_agent/server_cli.py": "97e929242959d3bce3aefc5b7b2cc8be54f50fb1d50249a6ba55703cfc92b973"
       },
       "tests": [
@@ -64,11 +64,11 @@
       "target": "prepare-worker",
       "reason": "Keep scientific rules behind a profile",
       "source": {
-        "src/max_postiz_agent/article_cycle.py": "0c2f475128c41f6598a70636637635f4d4aaa8553f4079b6458c8deb2b6ced62",
+        "src/max_postiz_agent/article_cycle.py": "7f9ecc825eaa2f1cd4bfa55ee5fecc54e34c2c93cfcded47094ed7a2faaa8ebf",
         "src/max_postiz_agent/server_science.py": "905fce579819fe0f024e58643bcd543ea5d2f1483e57fbfaaf37ead351e584c1",
         "src/max_postiz_agent/article_sources.py": "4d3d3b02b72b153d3de5be741b1888a8fbebd68217de66b8170e991a3342d338",
         "src/max_postiz_agent/article_quality.py": "474e1aebc064e1591f3bee543f5cab6cc6a8072b0bb9408e6671f5ef017d06af",
-        "src/max_postiz_agent/article_repair_cycle.py": "08e8ef36ecffa877febd27464463e6a09444f9d0658075423f032c28a7321d38"
+        "src/max_postiz_agent/article_repair_cycle.py": "6fb8a602157b9141978acf4fd3da891e0b3000663d73efee118c994f41d3fc45"
       },
       "tests": [
         "tests/test_article_cycle.py",
@@ -247,7 +247,7 @@
       "target": "madlad",
       "reason": "Reuse existing deployment definitions with pinned runtime versions",
       "source": {
-        "deployment/translation/madlad_service.py": "0991d4cbfe69fa6fe516cc14e0dfc636c7bad52d6b7515385e68caeb03878c61"
+        "deployment/translation/madlad_service.py": "e89f1c703505371484ad738b2628320cc945cd0ed0cebf51c698eee61367dee6"
       },
       "tests": [
         "scripts/check.py"
@@ -299,7 +299,7 @@
       "role": "recipe-normalization",
       "action": "new",
       "target": "recipe-normalization",
-      "reason": "Implement the first pure C07 compute slice against S08 using only verified exact 0.15.28 source provenance; worker and persistence wiring remain open",
+      "reason": "Implement C07 against S08 using only exact 0.15.28 verified provenance; deterministic unit conversion is the only new domain compute",
       "source": {
         "contract": "c6cd821945b3e0fc479b5bbe61d8f8598449d42c69e6e6062cc75dfe3ac709e0",
         "source_0.15.28_translation": "d9dc64056ae09e0ca5eeeb66ec235c72e35524f629f0e27f9077dff97eebaa98",
@@ -307,8 +307,8 @@
         "implementation": "fae28c393ee70236e7247d04d18e7d9d73c00e3828dd6dc8beb529f70cca2b8c",
         "rules_bundle": "2fb4e658114a21205e295f22cd7230542d977e01cda6535fa19c5f0ecc02eb7f",
         "synthetic_tests": "c5a12c76e62ab4ccc6fd1da52fcaf1f1344a631a26dda2e735d6469cbc2f5218",
-        "rules_adapter": "ff369be06dea6846eb2fad37b3b22434f81c8e6227d3a54dcddc27e3d3883a85",
-        "rules_adapter_tests": "cbd406de79f9a7259eb6c6451f4068b3784074f480d582a67b20d6661ec07a89",
+        "rules_adapter": "5c014f10319b3a76d3ddcc129ebe962771ca68ab52f3a4ca7240a7fb5f05193c",
+        "rules_adapter_tests": "b70325d065e3ccbd769c680212cdf577743aae99a9440dbd8df4d71b17faf6ff",
         "rules_bundle_v2": "e462c970409ecc3f36832eb03d6205f3e9eff1f132e4446b1d55b9b44cdb534a"
       },
       "tests": [
@@ -316,7 +316,7 @@
         "multifunctional-platform/profiles/test_recipe_rules_asset.py"
       ],
       "license": "project license not verified",
-      "result": "local pure Decimal C07 normalization preserves immutable v1 and adds v2 with explicit labeled units and pinned official source snapshots; C05 stores both rules versions under separate verified signed pins and persists and pins only the exact conversion_map array; returns the full PrepNormalizeOutput; the map asset carries source asset rights provenance; operation identity binds request, normalizer and adapter SHA-256; contract fraction_locale is validated, source lexemes are preserved without inferring missing quantities; 18 synthetic tests; durable C03/C04 claim/CAS and Recipe revision/outbox commit, density standards, worker/image, corpus and VM113 acceptance remain pending",
+      "result": "C07 Decimal normalization preserves immutable v1 and adds explicit labeled v2 units; C05 persists and pins exact complete PrepNormalizeOutput as quality_evidence and conversion map separately, preserving source asset provenance; 18 C07/C05 focused cases pass; density registry, recipe corpus, runtime and VM acceptance remain open",
       "source_snapshots": {
         "nist-hb44-2026": "f6f782b95f10c559769b1742c4b718622cb61380a007a66279603afa0be72010",
         "uk-units-measurement-regulations-1995": "7272d855bb246b029ad6c820de6634103cb244dc089456308616a35c22286cbd",
@@ -349,19 +349,20 @@
       "reason": "Adapt the existing C05 recipe rules adapter/store interface to authenticated Recept S06 operations without replacing the local volume backend",
       "source": {
         "multifunctional-platform/profiles/artifact_store.py": "4f1fba46a50093192928c01bccc15b4e6aba6e5ef19ba118dc0c7d839a86729c",
-        "multifunctional-platform/profiles/recipe_rules_asset.py": "ff369be06dea6846eb2fad37b3b22434f81c8e6227d3a54dcddc27e3d3883a85",
-        "multifunctional-platform/profiles/recept_http.py": "591dfccc8591063f8c545e16a5084cf5e7a6e7e6a13fe57b083263dd82252d5f",
+        "multifunctional-platform/profiles/recipe_rules_asset.py": "5c014f10319b3a76d3ddcc129ebe962771ca68ab52f3a4ca7240a7fb5f05193c",
+        "multifunctional-platform/profiles/recept_http.py": "38f36aa625e7a15e6360dca95dc242a98e53d9cf4ca59bf65aaebf40d2957ae5",
         "multifunctional-platform/profiles/recept_asset_store.py": "4021aa3c5cabd8cbb1b88522f9a037dd3bda233db0c60729bac8dcedaf9d2620",
         "recipes-v1/ROLE_HANDOFFS.json": "4e38ac6333fa7347a05343f7ef67de32675aa6b4f34a19ec7e6c26d915a619c1",
         "recipes-v1/openapi.json": "79c85838e8be1f3fe2beaffaaccc3e7e086d68967dc2e9f2c3d33d90f4fda859",
         "recipes-v1/schemas.json": "50e46dcd3df1a53a322048007e4e23e66cfd4c5a8a310b0bd74864f537b3e291",
-        "synthetic_tests": "186b31bb9d25879584872df69d8cc6ec5ad6731d342240c0a633bb098a571657"
+        "synthetic_tests": "b70325d065e3ccbd769c680212cdf577743aae99a9440dbd8df4d71b17faf6ff"
       },
       "tests": [
-        "multifunctional-platform/profiles/test_recept_asset_store.py"
+        "multifunctional-platform/profiles/test_recipe_rules_asset.py",
+        "multifunctional-platform/profiles/test_recipe_normalizer_worker.py"
       ],
       "license": "project license not verified",
-      "result": "One synthetic end-to-end run drives the unchanged C05 recipe adapter through the S06 contract client; upload, finalize and pin receipts are schema checked and signed pin verifies; no S06 server, Docker or VM acceptance claimed"
+      "result": "Adapter bridges C05 through S06 HTTP; signed rules pins and exact output/map assets are supplied to C03. Local tests only; no S06 server, Docker or VM acceptance"
     },
     {
       "role": "recipes-contract-1.1.0",
@@ -420,6 +421,51 @@
       ],
       "license": "project license not verified",
       "result": "VM113 1 passed; database unchanged, one synthetic unknown transport, durable completion and both containers healthy"
+    },
+    {
+      "role": "recipe-s08-worker",
+      "action": "new",
+      "target": "S08-C07-C03-C04-orchestration",
+      "reason": "No 0.15.28 worker implements the recipe-v1 C07 claim, C03 fenced commit/outbox and C04 terminal receipt; new orchestration is the smallest missing boundary",
+      "source": {
+        "multifunctional-platform/profiles/recipe_normalizer_worker.py": "1f6bf305989ff5aa4a62499424894d4a885c835a4c8a9534d9e51383fa85e0e0",
+        "multifunctional-platform/profiles/recipe_normalizer_runner.py": "ff2554922798887d82caf75bc511854b29d998719d96b27e9ae9a9f0ea692f55",
+        "multifunctional-platform/profiles/recipe_task_contract.py": "6aa3e2aacc39f8bc6d2bbd273946c76a2d335e6c443fa51598d3b8e6131f2f06",
+        "multifunctional-platform/profiles/recipe_rules_asset.py": "5c014f10319b3a76d3ddcc129ebe962771ca68ab52f3a4ca7240a7fb5f05193c",
+        "multifunctional-platform/profiles/recipe_normalizer.py": "fae28c393ee70236e7247d04d18e7d9d73c00e3828dd6dc8beb529f70cca2b8c",
+        "multifunctional-platform/profiles/recept_http.py": "38f36aa625e7a15e6360dca95dc242a98e53d9cf4ca59bf65aaebf40d2957ae5",
+        "multifunctional-platform/profiles/recept_asset_store.py": "4021aa3c5cabd8cbb1b88522f9a037dd3bda233db0c60729bac8dcedaf9d2620",
+        "multifunctional-platform/profiles/artifact_store.py": "4f1fba46a50093192928c01bccc15b4e6aba6e5ef19ba118dc0c7d839a86729c",
+        "multifunctional-platform/contracts/recipes-v1/specs/containers/S08-normalizer.md": "f23a625f5d1cb386816725218b893339627be9c47c1d365c18432365c24a368a",
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json": "70778f622f542150089cc9e6b71ee2a888d9bf07f382c6888e37486cf09b25bf",
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/openapi.json": "41afc434d255b6445a6d1dcd7ea0a7201326765925f8ee3d5684ecadf22fae8f",
+        "multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json": "79ab70add4b64e3eb5abb37bc2f93190081bfa39a4ab2e2ca552c689f64b87c5"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_recipe_normalizer_worker.py",
+        "multifunctional-platform/profiles/test_recipe_normalizer_runner.py",
+        "multifunctional-platform/profiles/test_recipe_task_contract.py"
+      ],
+      "license": "project license not verified",
+      "result": "Ten local synthetic worker/runner cases cover C03 atomic recipe+workflow+outbox, editor_required rejection, lost C03 ACK inspection, commit-before-C04 recovery, durable claim request replay and C04 finishing observation; fake clients are not live interoperability or concurrency acceptance"
+    },
+    {
+      "role": "recipe-s08-container",
+      "action": "wrap",
+      "target": "S08-container-runtime",
+      "reason": "Reuse the exact 0.15.28 editorial image as base and add only the worker entrypoint, contract assets, secrets and claim journal volume; the built image digest is pending Docker daemon access",
+      "source": {
+        "multifunctional-platform/profiles/Dockerfile.normalizer": "9d23ae1d0569b19214965103c4f94c1299559f381ce74a685bf24b760590c3de",
+        "multifunctional-platform/profiles/compose.normalizer.yaml": "baba5568a7e877cb632200aa7d60b0de633fae3fea2987926d8685596cdb79d8",
+        "multifunctional-platform/profiles/recipe_normalizer_runner.py": "ff2554922798887d82caf75bc511854b29d998719d96b27e9ae9a9f0ea692f55",
+        "multifunctional-platform/profiles/test_recipe_normalizer_container.py": "314b0f1a5ff3879f2f14fc4199c0a8185d255d21f5bc31810c4ccdd314e89a27"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_recipe_normalizer_runner.py",
+        "multifunctional-platform/profiles/test_recipe_normalizer_container.py"
+      ],
+      "license": "project license not verified",
+      "result": "Compose config and YAML parse validate; static packaging tests check required modules, contract assets, 0.15.28 base, non-root/read-only/secrets/claim volume; Docker build/start, image digest, internal network isolation, health/readiness and VM113 remain unverified"
     }
   ],
   "contract_files": {
@@ -445,7 +491,7 @@
     "contracts/recipes-v1/specs/containers/S05-editorial-postgres.md": "7d256fbca5ede5c700c966491613faac0f5821656d38523c9cd3a58e7f955f97",
     "contracts/recipes-v1/specs/containers/S06-artifact-store.md": "766c10a44ac0272c6f2092efb4dc50f990210fa1db0d1e99fe796088fb6e028e",
     "contracts/recipes-v1/specs/containers/S07-collector.md": "02cee8ac9315ae5e27fc11f56068474d1ed106ffbc6b3b133cb90ec8cfc68e43",
-    "contracts/recipes-v1/specs/containers/S08-normalizer.md": "c6cd821945b3e0fc479b5bbe61d8f8598449d42c69e6e6062cc75dfe3ac709e0",
+    "contracts/recipes-v1/specs/containers/S08-normalizer.md": "f23a625f5d1cb386816725218b893339627be9c47c1d365c18432365c24a368a",
     "contracts/recipes-v1/specs/containers/S09-translator.md": "7bec1293dceb79614108518142c647642e4c83600275dcb0768ebfc75fa0e277",
     "contracts/recipes-v1/specs/containers/S10-reviewer.md": "40f5787735ce176ef5006bc4fc0126ee73bbd2dd0e397ceeed6f2a8524232304",
     "contracts/recipes-v1/specs/containers/S11-correction-editor.md": "96d068aeeac3072d8ff2aea6a5cc9af885379eec3459b38c0e03938a7c1af891",
@@ -481,22 +527,22 @@
     "contracts/recipes-v1/specs/containers/S41-test-runner.md": "328405943791ce6b942b24ec3f30a2c08dc837e84b8b125376bbebe18c622d6a",
     "contracts/recipes-v1/specs/containers/S42-object-store.md": "92e05b6d3ebd01e69ca36546af07796f7b2f3932ec7d5f9f314cc5cf2c5bb179",
     "contracts/recipes-v1/specs/CONTRACT_CATALOG.md": "c012a14fc6a3222e10018d36f5fb23fa503156fc7cd2d3b08b82afe0a1efb355",
-    "contracts/recipes-v1/specs/integration/check_package.py": "d4b0678ee3f5fb9c4bdeb99205f85c1c6405cff238747bcdc027534b9e93f834",
+    "contracts/recipes-v1/specs/integration/check_package.py": "b1928b6cbc548083164c1c42993b7413934bebae42cfc194441a71b5871503d0",
     "contracts/recipes-v1/specs/integration/core.json": "d9fe62678aca75428d0a7f3f8747b34416c38ffe26244e88612a056538913d34",
     "contracts/recipes-v1/specs/integration/CORE_SEMANTICS.md": "8c684a56ea60a3dea125eccd20c9aefa1ddb1f4db7c1ca547db11a9898c5ee03",
     "contracts/recipes-v1/specs/integration/delivery.json": "727ede328a2f3d66cb638419dedeefde488bb270926d553d8b2fae058277ff59",
     "contracts/recipes-v1/specs/integration/DELIVERY_SEMANTICS.md": "f9e14e23629d1a0c36f28806e494e131033c46550a06dd337a0780118c0c112d",
     "contracts/recipes-v1/specs/integration/native.json": "154dcf44f9385b7bb29949f8eef7586a9433439b9c70d09a998528a4156a7d90",
     "contracts/recipes-v1/specs/integration/NATIVE_INTERFACES.md": "b2b98ba7a016d1de0fbaa5873a7677cc67e8b7b0e1413bc0db8f45895c0100a9",
-    "contracts/recipes-v1/specs/integration/openapi.json": "79c85838e8be1f3fe2beaffaaccc3e7e086d68967dc2e9f2c3d33d90f4fda859",
-    "contracts/recipes-v1/specs/integration/PIPELINE.md": "178fef1731eb182a080f105f9cc269ef26e131d5ead139a336a5b84b0931f000",
+    "contracts/recipes-v1/specs/integration/openapi.json": "41afc434d255b6445a6d1dcd7ea0a7201326765925f8ee3d5684ecadf22fae8f",
+    "contracts/recipes-v1/specs/integration/PIPELINE.md": "265e79d6fe2acc824674936b7fbef836fba53853e32f5bf37031bc1932de5d04",
     "contracts/recipes-v1/specs/integration/preparation.json": "915585bad296ac65217b56e7a618c1764ec551c1367bb4bd3a7ffa7c46ba3b43",
     "contracts/recipes-v1/specs/integration/PREPARATION_SEMANTICS.md": "03a4a79c0668dacc30282a6e5a7e72c49a1c286c85259c41b0b9b3905db618e9",
-    "contracts/recipes-v1/specs/integration/README.md": "48ea0bc84d03c319925ec540e980be7bf0c21b6a2fbc988a0a9fd79fc5981047",
-    "contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json": "4e38ac6333fa7347a05343f7ef67de32675aa6b4f34a19ec7e6c26d915a619c1",
-    "contracts/recipes-v1/specs/integration/schemas.json": "50e46dcd3df1a53a322048007e4e23e66cfd4c5a8a310b0bd74864f537b3e291",
-    "contracts/recipes-v1/specs/integration/shared.json": "acc5d5bf3186d115f3ddf2816b73c10e0da5d33fb695687e69ce9c55d2825820",
-    "contracts/recipes-v1/specs/integration/vectors.json": "a1c0989296e2fe7b787e0fe1d0cad037cf0590e517b9591890e9200443c1bb0c",
+    "contracts/recipes-v1/specs/integration/README.md": "f593e13036fa65b22f84227fe47e300cc6e8c9b7eb0510bad0505f2d5a8d2fd9",
+    "contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json": "70778f622f542150089cc9e6b71ee2a888d9bf07f382c6888e37486cf09b25bf",
+    "contracts/recipes-v1/specs/integration/schemas.json": "79ab70add4b64e3eb5abb37bc2f93190081bfa39a4ab2e2ca552c689f64b87c5",
+    "contracts/recipes-v1/specs/integration/shared.json": "4417f00072c73229bb08f8addaf8c487ba50c1c2b8bdc864177686683f832cb1",
+    "contracts/recipes-v1/specs/integration/vectors.json": "b418418bce83384e8034699cc377205c3c7179364370d75bdb5235ffc5fa9672",
     "contracts/recipes-v1/TECHNICAL_ARCHITECTURE.md": "08a82cfe1cac250dec65a4730f2821ce88dba38a2c1a12eafb30a96e6a37fdc7"
   }
 }

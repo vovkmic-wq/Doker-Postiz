@@ -162,16 +162,35 @@ VM113 в текущей конфигурации не проходит оцен�
 
 | Компонент | Режим | Исходник и SHA-256 | Целевая роль и контракт | Проверка |
 | --- | --- | --- | --- | --- |
-| Recipe unit conversion | new | Контракт `S08-normalizer.md`: `c6cd821945b3e0fc479b5bbe61d8f8598449d42c69e6e6062cc75dfe3ac709e0`; source 0.15.28 `translation.py`: `d9dc64056ae09e0ca5eeeb66ec235c72e35524f629f0e27f9077dff97eebaa98`, `editorial.py`: `b33dcf63ceaafa6258661eb5c5dedec9448119dc40be46e6d79da2a8485fd10b` | C07 pure Decimal normalizer, exact F→C ratio. V1 rules preserved; v2 adds explicitly labeled U.S./imperial/metric measures with official snapshot SHA pins. C05 stores and signs/verifies retention pins for both rules and exact conversion-map arrays, with source asset provenance. Generic cup/oz stay ambiguous. | 18 C07/C05 synthetic tests; output validates against `PrepNormalizeOutput`, rules/map receipts read back, replay returns the same map asset, and pin signature verifies. No C03/C04 claim/CAS or Recipe revision/outbox commit, product-density registry, container worker/image, recipe corpus or VM acceptance. |
+| Recipe unit conversion | new | Контракт `S08-normalizer.md`: `c6cd821945b3e0fc479b5bbe61d8f8598449d42c69e6e6062cc75dfe3ac709e0`; source 0.15.28 `translation.py`: `d9dc64056ae09e0ca5eeeb66ec235c72e35524f629f0e27f9077dff97eebaa98`, `editorial.py`: `b33dcf63ceaafa6258661eb5c5dedec9448119dc40be46e6d79da2a8485fd10b` | C07 pure Decimal normalizer, exact F→C ratio. V1 rules preserved; v2 adds explicitly labeled U.S./imperial/metric measures with official snapshot SHA pins. C05 stores and signs/verifies retention pins for both rules and exact output/conversion-map assets, with source asset provenance. Generic cup/oz stay ambiguous. | 18 C07/C05 synthetic tests; output validates against `PrepNormalizeOutput`, rules/map receipts read back, replay returns the same map asset, and pin signature verifies. Density standards/corpus and VM acceptance remain open. |
 
 26 ноября добавлен `profiles/recipe_task_contract.py`: он проверяет SHA
 закреплённого `schemas.json` и целиком валидирует C07-вход до первой C05-записи,
 а вычисленный результат — до сохранения conversion map. Активный C04 claim
 проверяется по схеме и cross-field связям job/operation/input hash/resource/
 queue epoch/revision. Ошибки сводятся к стабильным кодам без утечки payload.
-13 C07/C05 синтетических тестов проходят. Это контрактный gate для будущего
-S08 worker, но не claim handshake, C03/C04 transaction/terminal receipt и не
-контейнерная или VM-приёмка.
+13 C07/C05 синтетических тестов прошли до worker wiring. Текущий S08 worker
+проверяет claim, коммитит Recipe/workflow и continuation outbox одной C03
+командой, затем завершает тот же C04 claim. При C03 lost ACK сверяется command
+receipt, а C04 `finishing` только наблюдается. Runtime recovery журналирует
+стабильный claim request ID. Десять orchestration tests используют fake C03/C04
+clients; три static packaging tests проверяют состав image и настройки изоляции.
+Пятьдесят focused C07/S08/Recept tests прошли, но не доказывают реальную
+транзакцию, конкуренцию или взаимодействие сервисов.
+
+Образный wrapper `profiles/Dockerfile.normalizer` переиспользует точную базу
+`max-postiz-editorial-e1:0.15.28`; Compose подключает worker к заранее созданной
+external network. Оператор обязан обеспечить, что эта сеть internal и содержит
+только S03/S04/S06; Compose сам это не проверяет. Секреты подключаются только
+файлами, claim journal — отдельным volume. В Compose добавлены healthcheck и
+loopback-only health endpoints; локальные fake tests проверяют read-only C03/C04
+readiness probe с fail-closed поведением. `docker compose config` и YAML
+проверены. Сам образ не собран: локальный Docker daemon отсутствует,
+VM113 недоступна. Не подтверждены digest образа, network isolation, readiness
+на работающем контейнере (полные config hashes/self-check ещё не реализованы),
+живые C03/C04/S06, concurrent claims, recipe corpus и A→B→A. Хеши всех новых
+worker/runtime файлов и контрактных входов записаны в машинном
+[`reuse-manifest.json`](reuse-manifest.json).
 
 Пакет snapshots NIST HB44-2026, UK SI 1995/1804 и NSW Health metric-cup
 сохранён только в игнорируемом `data/platform-e5/unit-sources/`. SHA каждого
