@@ -22,7 +22,7 @@ def sha(value):
     return hashlib.sha256(canonical(value)).hexdigest()
 
 
-def prepare_claim(store, *, ambiguous=False):
+def prepare_claim(store, *, ambiguous=False, target_servings=None):
     claim = active_claim()
     payload = claim["envelope"]["payload"]
     source = seed_source_asset(store, b"synthetic source recipe")
@@ -34,6 +34,8 @@ def prepare_claim(store, *, ambiguous=False):
             "unit": "cup",
             "lexeme": "1 cup",
         }
+    if target_servings is not None:
+        payload["target_servings"] = target_servings
     update_recipe_revision(payload)
     identity = {
         "contract_version": "1",
@@ -202,6 +204,25 @@ def test_s08_commits_recipe_and_outbox_before_c04_completion(tmp_path):
     ).execute_active_claim(claim)
     assert replay["completion"]["state"] == "reconciled"
     assert len(core.completions) == 1
+
+
+def test_s08_portion_scale_is_bound_to_claim_and_commits_one_recipe_revision(tmp_path):
+    store, adapter = build_adapter(tmp_path)
+    claim = prepare_claim(store, target_servings="4")
+    original = claim["envelope"]["payload"]["original"]
+    core = SyntheticCore(claim)
+
+    result = RecipeNormalizerWorker(
+        state_jobs_client=core, rules_adapter=adapter, worker_id="worker-normalizer-1"
+    ).execute_active_claim(claim)
+
+    saved_recipe = core.entries[("recipe", claim["envelope"]["recipe_id"])]["record"]
+    assert result["result"]["status"] == "normalized"
+    assert saved_recipe["servings"] == "4"
+    assert saved_recipe["revision"] == original["revision"] + 1
+    assert result["commit"]["outbox_event_ids"]
+    assert len(core.completions) == 1
+    assert core.completions[0]["outcome"]["state"] == "succeeded"
 
 
 def test_s08_recovers_c03_commit_before_completing_same_c04_claim(tmp_path):

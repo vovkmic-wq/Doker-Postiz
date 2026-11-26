@@ -733,12 +733,14 @@
         "multifunctional-platform/contracts/recipes-v1/specs/integration/README.md": "4d41fac2fbc33924f1ae1d13395ee2fdfcd3d43e0de887ea68e8a9320182530a",
         "multifunctional-platform/contracts/recipes-v1/specs/integration/PREPARATION_SEMANTICS.md": "6ba297eef3c107443696254b61cec1ca715d5baa84f9db3efaa6f2227f0023c5",
         "multifunctional-platform/contracts/recipes-v1/specs/containers/S08-normalizer.md": "861132559c86465a1dc8fc73afb2090d23fe73b76bddcb4ebe3a8817669e50eb",
-        "multifunctional-platform/docs/recipes-contract-revisions.json": "19c37da6113f573fb90b6b8bef3444dad0dc98701d3739553e89a33a1331636a"
+        "multifunctional-platform/docs/recipes-contract-revisions.json": "19c37da6113f573fb90b6b8bef3444dad0dc98701d3739553e89a33a1331636a",
+        "multifunctional-platform/profiles/test_recipe_normalizer_worker.py": "df41dc74c8c7eb7c78d158c8b8cf8509bc3f240e74cf64bf529433f2186701a9"
       },
       "tests": [
         "multifunctional-platform/profiles/test_recipe_portion_scale.py",
         "multifunctional-platform/profiles/test_recipe_rules_asset.py",
-        "multifunctional-platform/profiles/test_recipe_task_contract.py"
+        "multifunctional-platform/profiles/test_recipe_task_contract.py",
+        "multifunctional-platform/profiles/test_recipe_normalizer_worker.py"
       ],
       "license": "project-authored composition over the pinned recipes-v1 contract; external recipe rights are unaffected",
       "result": "Synthetic C07/C05 integration validated; exact contract 1.2.0 pinned. Full profiles suite and deployment/VM acceptance remain separate."

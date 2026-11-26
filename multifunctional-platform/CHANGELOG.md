@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.125 — 2026-11-26, Europe/Moscow
+
+- E5/A09: added a synthetic S08/C03/C04 path for `target_servings`. It proves
+  the exact request is bound to the claim, C03 stores the target and one next
+  recipe revision, and C04 completes the same job.
+- Checks: `test_recipe_normalizer_worker.py` — 5 passed.
+- Limits: this synthetic orchestration test is not Docker, VM113 or PostgreSQL
+  acceptance; no live sends or server changes.
+
 ## 1.0.124 — 2026-11-26, Europe/Moscow
 
 - E5/A09: optional `target_servings` is now part of the existing C07 normalize
