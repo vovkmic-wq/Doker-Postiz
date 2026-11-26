@@ -197,3 +197,15 @@ The pinned recipes contract is now 1.1.0 (major HTTP contract header remains
 participates in the task input hash, and is retained by S02 continuation. This
 supplies S08 the exact identity needed by `advance-workflow`; clients pinned to
 the prior digest reject the changed schema before making calls.
+
+`Dockerfile.normalizer` packages S08 on the exact `max-postiz-editorial-e1:0.15.28`
+base. `compose.normalizer.yaml` expects an internal Recept network containing
+only S03/S04/S06, authenticated endpoints and ignored local secret files for
+the service token and trusted C05 Ed25519 public key. The worker has no
+publication transport, database, browser, writable image layer or Docker
+socket. Before `jobs.claim`, it fsyncs the stable request ID into a dedicated
+volume; after an unknown claim ACK, restart replays that same request ID, as
+required by C04. An empty/finally handled claim clears the journal. Active jobs
+remain fenced by C03/C04; `finishing` is observed without another completion.
+Compose syntax validates locally, but Docker build/start on VM113 has not been
+confirmed because the local Docker daemon is unavailable and VM113 timed out.

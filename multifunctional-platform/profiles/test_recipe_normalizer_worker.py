@@ -6,6 +6,7 @@ import json
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from artifact_store import VolumeAssetStore
+from recept_http import ReceptOutcomeUnknown
 from recipe_normalizer_worker import RecipeNormalizerWorker
 from recipe_rules_asset import C05RecipeRulesAdapter
 from test_recipe_normalizer import update_recipe_revision
@@ -53,7 +54,7 @@ def prepare_claim(store, *, ambiguous=False):
 
 
 class SyntheticCore:
-    def __init__(self, claim, *, crash_before_complete=False):
+    def __init__(self, claim, *, crash_before_complete=False, drop_state_write_ack=False):
         payload = claim["envelope"]["payload"]
         recipe = copy.deepcopy(payload["original"])
         workflow = {
@@ -75,6 +76,8 @@ class SyntheticCore:
         self.receipts = {}
         self.completions = []
         self.crash_before_complete = crash_before_complete
+        self.drop_state_write_ack = drop_state_write_ack
+        self.write_calls = 0
         envelope = claim["envelope"]
         grant = claim["grant"]
         self.job = {
@@ -111,7 +114,11 @@ class SyntheticCore:
             resource = body["resource"]
             entry = self.entries[(resource["kind"], resource["id"])]
             return {"state": "found", "entry": copy.deepcopy(entry)}
+        if operation == "state.inspect_command":
+            receipt = self.receipts.get(body["command_id"])
+            return {"state": "applied", "receipt": receipt} if receipt else {"state": "missing"}
         if operation == "state.write":
+            self.write_calls += 1
             receipt = {
                 "command_id": body["command_id"],
                 "command_hash": body["command_hash"],
@@ -136,10 +143,10 @@ class SyntheticCore:
                     }
                 )
             self.receipts[body["command_id"]] = receipt
+            if self.drop_state_write_ack:
+                self.drop_state_write_ack = False
+                raise ReceptOutcomeUnknown("state.write")
             return receipt
-        if operation == "state.inspect_command":
-            receipt = self.receipts[body["command_id"]]
-            return {"state": "applied", "receipt": receipt}
         if operation == "jobs.inspect":
             assert body == {"by": "job_id", "job_id": self.job["job_id"]}
             return {"state": "found", "job": copy.deepcopy(self.job)}
@@ -218,6 +225,28 @@ def test_s08_recovers_c03_commit_before_completing_same_c04_claim(tmp_path):
 
     assert recovered["result"]["status"] == "normalized"
     assert len(core.receipts) == 1
+    assert len(core.completions) == 1
+
+
+def test_s08_inspects_unknown_c03_write_before_any_new_commit(tmp_path):
+    store, adapter = build_adapter(tmp_path)
+    claim = prepare_claim(store)
+    core = SyntheticCore(claim, drop_state_write_ack=True)
+    worker = RecipeNormalizerWorker(
+        state_jobs_client=core, rules_adapter=adapter, worker_id="worker-normalizer-1"
+    )
+
+    try:
+        worker.execute_active_claim(claim)
+    except ReceptOutcomeUnknown:
+        pass
+    else:
+        raise AssertionError("state.write ACK loss was not injected")
+
+    result = worker.execute_active_claim(claim)
+
+    assert result["result"]["status"] == "normalized"
+    assert core.write_calls == 1
     assert len(core.completions) == 1
 
 

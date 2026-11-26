@@ -1,0 +1,47 @@
+services:
+  recipe-normalizer:
+    image: max-postiz-recipe-normalizer:0.15.28
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.normalizer
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified 0.15.28 image ID or digest}
+    environment:
+      S08_WORKER_ID: ${S08_WORKER_ID:-recipe-normalizer-1}
+      S08_LEASE_SECONDS: ${S08_LEASE_SECONDS:-60}
+      S08_CLAIM_JOURNAL: /var/lib/s08/claim.json
+      RECEPT_URL_STATE_STORE: ${RECEPT_URL_STATE_STORE:?Set internal S03 URL}
+      RECEPT_URL_JOB_API: ${RECEPT_URL_JOB_API:?Set internal S04 URL}
+      RECEPT_URL_ARTIFACT_STORE: ${RECEPT_URL_ARTIFACT_STORE:?Set internal S06 URL}
+      RECEPT_TOKEN_FILE: /run/secrets/recept_token
+      C05_PIN_PUBLIC_KEY_FILE: /run/secrets/c05_pin_public_key
+      C05_PIN_KEY_ID: ${C05_PIN_KEY_ID:?Set trusted S06 pin key ID}
+    secrets:
+      - recept_token
+      - c05_pin_public_key
+    volumes:
+      - s08_claim_journal:/var/lib/s08
+    networks:
+      - recept
+    init: true
+    restart: on-failure
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  recept:
+    external: true
+    name: ${RECEPT_NETWORK:?Set the private Recept network name}
+
+secrets:
+  recept_token:
+    file: ${RECEPT_TOKEN_SECRET_FILE:?Set an ignored local token file}
+  c05_pin_public_key:
+    file: ${C05_PIN_PUBLIC_KEY_SECRET_FILE:?Set the trusted public key PEM file}
+
+volumes:
+  s08_claim_journal:

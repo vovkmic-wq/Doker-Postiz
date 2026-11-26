@@ -64,11 +64,18 @@ class RecipeNormalizerWorker:
         command_id = _identity("cmd-s08-", envelope)
         recipe_key = {"kind": "recipe", "id": envelope["recipe_id"]}
         workflow_key = {"kind": "workflow", "id": envelope["workflow_id"]}
+        command_inspection = self.client.post("state.inspect_command", {"command_id": command_id})
+        if command_inspection.get("state") not in {"applied", "missing"}:
+            raise RecipeWorkerError("C03_COMMAND_STATE_INVALID")
         workflow_reply = self.client.post("state.read", {"resource": workflow_key})
         workflow_entry = self._found_entry(workflow_reply, workflow_key)
         if workflow_entry["record"]["stage"] != "normalize":
             raise RecipeWorkerError("WORKFLOW_STAGE_MISMATCH")
 
+        if command_inspection["state"] == "applied":
+            return self._recover_and_complete(
+                claim, command_id, recipe_key, workflow_key, workflow_entry
+            )
         # A durable terminal workflow with this command ID means C03 committed
         # before a crash. Recover the exact result asset and finish the same C04
         # claim; never recompute under the newer worker code or issue another write.
