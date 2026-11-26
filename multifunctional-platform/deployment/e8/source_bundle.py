@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import argparse
 import ast
+import ctypes
+import errno
 import hashlib
 import io
 import json
@@ -228,6 +230,30 @@ def _add_parents(names: set[str], name: str) -> None:
     while parent.as_posix() != ".":
         names.add(parent.as_posix())
         parent = parent.parent
+
+
+def _rename_noreplace(source: Path, destination: Path) -> None:
+    """Переименовать каталог атомарно, отказав при любом уже занятом target."""
+    if os.name == "nt":
+        # Windows MoveFile/rename fails if the destination already exists.
+        os.rename(source, destination)
+        return
+    if os.name != "posix" or not hasattr(ctypes.CDLL(None), "renameat2"):
+        raise BundleError("BUNDLE_ATOMIC_NOREPLACE_UNSUPPORTED")
+    libc = ctypes.CDLL(None, use_errno=True)
+    renameat2 = libc.renameat2
+    renameat2.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p,
+                          ctypes.c_uint)
+    renameat2.restype = ctypes.c_int
+    result = renameat2(-100, os.fsencode(source), -100, os.fsencode(destination), 1)
+    if result == 0:
+        return
+    error = ctypes.get_errno()
+    if error == errno.EEXIST:
+        raise FileExistsError(error, os.strerror(error), str(destination))
+    if error in {errno.ENOSYS, errno.EINVAL, errno.EOPNOTSUPP}:
+        raise BundleError("BUNDLE_ATOMIC_NOREPLACE_UNSUPPORTED")
+    raise OSError(error, os.strerror(error), str(destination))
 
 
 def _write_tar(path: Path, files: dict[str, bytes], epoch: int) -> int:
@@ -509,8 +535,20 @@ def verify_bundle(archive_path: Path, sidecar_path: Path, *, expected_commit: st
                 target = stage.joinpath(*PurePosixPath(name).parts)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
-            os.rename(stage, destination)
+            _rename_noreplace(stage, destination)
             stage = None
+        except FileExistsError:
+            import shutil
+
+            if stage is not None:
+                shutil.rmtree(stage, ignore_errors=True)
+            raise BundleError("BUNDLE_EXTRACTION_TARGET_EXISTS") from None
+        except BundleError:
+            import shutil
+
+            if stage is not None:
+                shutil.rmtree(stage, ignore_errors=True)
+            raise
         except OSError:
             import shutil
 

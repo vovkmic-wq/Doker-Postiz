@@ -152,9 +152,10 @@ by existing offline profile tests. The verifier requires an independently
 provided archive SHA and expected commit, checks the complete XZ stream, rejects
 traversal, links, duplicate entries, forbidden private/runtime paths and content
 markers, and validates the exact per-file inventory before optional extraction.
-Twenty-three synthetic tests cover corrupt/truncated archives, wrong
+Twenty-four synthetic tests cover corrupt/truncated archives, wrong
 commit/checksum, dirty source, forbidden paths, manifest duplication, malformed
-version files, extraction rollback and output reservation. This is a
+version files, extraction rollback, output reservation and no-replace extraction
+target publication. This is a
 local handoff tool only; guest transfer/read-back, VM113 suite, runtime recovery,
 backup/restore and soak evidence remain open.
 

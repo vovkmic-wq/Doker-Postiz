@@ -1,5 +1,17 @@
 # История подпроекта
 
+## 1.0.223 — 2026-11-27, Europe/Moscow
+
+- Зафиксирована гонка при публикации extraction target: используется атомарный
+  no-replace rename (`renameat2` на Linux, no-overwrite `os.rename` на Windows).
+  Если целевой каталог появился конкурентно, он сохраняется, а staging удаляется.
+- Добавлен failure-injection тест, который создаёт чужой target в момент rename;
+  E8 suite — 24 passed. Общий `profiles` + E8 набор на 0.15.28 — 496 passed,
+  14 PostgreSQL integration skipped без DSN, 1 existing warning; Ruff, compileall
+  и `git diff --check` прошли.
+- Ограничения: VM113 transfer/read-back, DB runtime, backup/restore, recovery,
+  UI/browser и soak acceptance остаются открытыми.
+
 ## 1.0.222 — 2026-11-27, Europe/Moscow
 
 - После E8 verifier hardening прогнан общий регрессионный набор профилей и

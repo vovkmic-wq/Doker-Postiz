@@ -288,6 +288,29 @@ def test_extraction_write_failure_removes_staging_directory(tmp_path, monkeypatc
     assert not list(tmp_path.glob(".extracted.stage-*"))
 
 
+def test_concurrent_extraction_target_is_never_replaced(tmp_path, monkeypatch):
+    repo, source, commit = make_fixture(tmp_path, monkeypatch)
+    archive = tmp_path / "bundle.tar.xz"
+    receipt = build_bundle(repo, archive, source_archive=source)
+    sidecar = Path(str(archive) + ".manifest.json")
+    destination = tmp_path / "extracted"
+    original_rename = source_bundle._rename_noreplace
+
+    def create_competitor_then_rename(stage, target):
+        target.mkdir()
+        (target / "owner-marker.txt").write_text("leave this directory intact", encoding="utf-8")
+        return original_rename(stage, target)
+
+    monkeypatch.setattr(source_bundle, "_rename_noreplace", create_competitor_then_rename)
+    with pytest.raises(BundleError, match="BUNDLE_EXTRACTION_TARGET_EXISTS"):
+        verify_bundle(archive, sidecar, expected_commit=commit,
+                      expected_sha256=receipt["archive_sha256"], extract_to=destination)
+    assert (destination / "owner-marker.txt").read_text(encoding="utf-8") == (
+        "leave this directory intact"
+    )
+    assert not list(tmp_path.glob(".extracted.stage-*"))
+
+
 @pytest.mark.parametrize("name", [
     "../escape.txt", "/absolute.txt", "multifunctional-platform/.env",
     "multifunctional-platform/profiles/secrets.json",
