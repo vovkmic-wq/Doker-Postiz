@@ -60,6 +60,7 @@ def candidate_from_legacy_item(source_id: str, item: Any) -> dict[str, Any]:
         text = item.text
         url = item.url
         published_at = item.published_at
+        updated_at = getattr(item, "updated_at", None)
         language = item.language
         media = getattr(item, "media", [])
     except (AttributeError, TypeError):
@@ -80,11 +81,19 @@ def candidate_from_legacy_item(source_id: str, item: Any) -> dict[str, Any]:
         or published_at > 253402300799
     ):
         raise ValueError("LEGACY_ITEM_PUBLISHED_AT_INVALID")
+    if updated_at is not None and (
+        isinstance(updated_at, bool)
+        or not isinstance(updated_at, (int, float))
+        or not _finite_timestamp(updated_at)
+        or updated_at <= 0
+        or updated_at > 253402300799
+    ):
+        raise ValueError("LEGACY_ITEM_UPDATED_AT_INVALID")
     if not isinstance(language, str) or not language.strip() or len(language) > 35:
         raise ValueError("LEGACY_ITEM_LANGUAGE_INVALID")
     if media not in (None, []):
         raise ValueError("LEGACY_ITEM_MEDIA_UNSUPPORTED")
-    return {
+    candidate = {
         "source_id": source_id,
         "external_id": external_id,
         "title": title,
@@ -93,6 +102,9 @@ def candidate_from_legacy_item(source_id: str, item: Any) -> dict[str, Any]:
         "published_at": published_at,
         "language": language,
     }
+    if updated_at is not None:
+        candidate["updated_at"] = updated_at
+    return candidate
 
 
 def _finite_timestamp(value: int | float) -> bool:

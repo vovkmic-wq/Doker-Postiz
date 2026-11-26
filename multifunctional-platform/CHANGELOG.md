@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.108 — 2026-11-26, Europe/Moscow
+
+- E4: exact 0.15.28 Item adapter preserves validated optional `updated_at` into
+  NEWS candidate identity/event planning; reuse-manifest source/test hashes refreshed.
+- Checks: exact collector suite included in profiles suite — 253 passed, 8 skipped
+  without isolated PostgreSQL DSNs; Ruff, contract checker and `git diff --check` passed.
+- Limits: pinned collector currently does not synthesize `updated_at`; runtime
+  poll worker and PostgreSQL acceptance remain open.
+
 ## 1.0.107 — 2026-11-26, Europe/Moscow
 
 - E4: NEWS freshness and event planning now reject non-finite/oversized

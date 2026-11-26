@@ -173,6 +173,25 @@ def test_exact_01528_item_rejects_incomplete_or_unhandled_fields(changes, error)
         candidate_from_legacy_item("source-a", item)
 
 
+def test_exact_01528_item_preserves_and_validates_optional_updated_at():
+    item = collectors.Item(
+        external_id="item-updated",
+        title="Synthetic updated headline",
+        text="Synthetic revised body",
+        url="https://news.example.test/item-updated",
+        published_at=1795694400.0,
+        language="en",
+    )
+    item.updated_at = 1795694700.0
+    result = candidate_from_legacy_item("source-a", item)
+    assert result["updated_at"] == 1795694700.0
+
+    for invalid in (True, float("nan"), float("inf"), 10**1000, 0):
+        item.updated_at = invalid
+        with pytest.raises(ValueError, match="LEGACY_ITEM_UPDATED_AT_INVALID"):
+            candidate_from_legacy_item("source-a", item)
+
+
 class SourceFixture:
     def __init__(self, routes):
         self.routes = routes

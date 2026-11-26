@@ -1,5 +1,14 @@
 # История версий
 
+## Многофункциональная платформа 1.3.7 — 2026-11-26, Europe/Moscow
+
+- E4: candidate adapter now retains and validates `updated_at` when a pinned
+  0.15.28 Item supplies it; refreshes reuse-manifest hashes and documentation.
+- Checks: profiles suite — 253 passed, 8 skipped без isolated PostgreSQL DSN;
+  Ruff, platform-v1 contract checker и `git diff --check` прошли.
+- Limits: collector fetch-time mapping for updated dates and full worker/DB runtime
+  are not connected.
+
 ## Многофункциональная платформа 1.3.6 — 2026-11-26, Europe/Moscow
 
 - E4: freshness gate rejects invalid clock values and non-finite publication

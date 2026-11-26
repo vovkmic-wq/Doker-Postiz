@@ -46,8 +46,9 @@ confidence. Хеши модуля и synthetic tests записаны отдел
 ## E4. NEWS candidate adapter — 26 ноября 2026
 
 `legacy_collector_adapter.py` теперь маппит результат `Item` точного 0.15.28
-в ограниченный NEWS candidate и отклоняет отсутствующую/неверную дату или
-необработанное медиа. У существующего `commit_source_poll_batch()` есть атомарная
+в ограниченный NEWS candidate, переносит `updated_at`, если точный `Item` его
+предоставляет, и отклоняет отсутствующую/неверную дату или необработанное медиа.
+У существующего `commit_source_poll_batch()` есть атомарная
 граница для raw receipt, candidates, cursor и poll journal. Новый adapter не
 активирует источник и не делает сетевых запросов; полный worker и DB acceptance
 остаётся открытым.

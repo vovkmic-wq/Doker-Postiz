@@ -41,8 +41,9 @@ verify its pinned source hashes, and exercise RSS, HTML and paginated JSON
 parsing with raw capture; they do not use the network. Cursors are not persisted
 by the new profile registry, and source rights are not evaluated at runtime.
 `candidate_from_legacy_item()` maps only the exact 0.15.28 Item fields into a NEWS
-candidate; missing dates and unhandled media are rejected before a caller can
-advance the cursor. `commit_legacy_poll_batch()` validates the full candidate
+candidate, preserving a valid optional `updated_at` when a supplied Item exposes
+it; invalid dates and unhandled media are rejected before a caller can advance
+the cursor. `commit_legacy_poll_batch()` validates the full candidate
 batch before delegating to `commit_source_poll_batch()`, so the durable raw
 receipt, candidate/event rows, cursor CAS and poll event use the existing single
 transaction boundary. This is an opt-in callable adapter, not an active worker:
