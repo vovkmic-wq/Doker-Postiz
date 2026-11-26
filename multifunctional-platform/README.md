@@ -7,7 +7,9 @@ VM113; E2 остаётся частичным; в E3 реализованы ло
 E4 начат: есть локальные gates конфигурации источников, NEWS topic/freshness
 filter, append-only event planner и PostgreSQL store code; DB acceptance,
 collector wiring, updates/corrections, UI и runtime acceptance открыты.
-E5–E8 не начаты. Полный перенос и production cutover не выполнены.
+E5 начат: локальный C07 normalizer поддерживает ограниченный закреплённый набор
+единиц через `Decimal`; worker, C03/C04/C05 integration и Docker acceptance
+открыты. E6–E8 не начаты. Полный перенос и production cutover не выполнены.
 
 Один развиваемый продукт, общие образы и несколько независимых экземпляров:
 новости по темам, рецепты, финансовый вестник, изображения и видео по трендам.

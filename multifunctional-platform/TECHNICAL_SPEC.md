@@ -215,6 +215,13 @@ Store сохраняет отдельный verdict topic/freshness/rights gate;
 Его PostgreSQL acceptance требует `EDITORIAL_NEWS_TEST_DSN` в изолированной
 тестовой БД и пока не выполнен; штатный collector/service к store не подключён.
 
+Для E5 добавлен pure C07 normalizer с фиксированным SHA conversion-rules bundle,
+арифметикой `Decimal`, exact recipe revision hash и проверяемой conversion map.
+Пока покрыт metric core и Fahrenheit→Celsius; неоднозначные/неизвестные units
+возвращают `editor_required`. Нормализатор не читает C03/C04/C05, не захватывает
+claim и не сохраняет revision; Recipe worker, density/volume standards,
+перевод/QA, Docker image и corpus acceptance остаются открытыми.
+
 ```yaml
 schema_version: 1
 instance_id: news-demo

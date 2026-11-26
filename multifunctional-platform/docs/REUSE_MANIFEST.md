@@ -154,3 +154,12 @@ VM113 в текущей конфигурации не проходит оцен�
 с прежними ID, схемами, реестром S01–S42 и историческими документами.
 Штатный проверяющий скрипт подтвердил 42 роли, 281 схему и 68 HTTP-операций.
 Это проверка спецификации, работа контейнеров остаётся для следующего этапа.
+
+## E5. Рецептурный нормализатор C07
+
+26 ноября 2026, Europe/Moscow. Новая pure-функция реализует первую вычислительную
+часть S08 по контракту C07; существующий научный конвейер не меняется.
+
+| Компонент | Режим | Исходник и SHA-256 | Целевая роль и контракт | Проверка |
+| --- | --- | --- | --- | --- |
+| Recipe unit conversion | new | Контракт `S08-normalizer.md`: `c6cd821945b3e0fc479b5bbe61d8f8598449d42c69e6e6062cc75dfe3ac709e0`; source 0.15.28 `translation.py`: `d9dc64056ae09e0ca5eeeb66ec235c72e35524f629f0e27f9077dff97eebaa98`, `editorial.py`: `b33dcf63ceaaafa6258661eb5c5dedec9448119dc40be46e6d79da2a8485fd10b` | C07 pure Decimal normalizer. Existing numeric spelling gate does not convert cooking units or create provenance maps; new scope limited to pinned metric core and °F→°C. Rules bundle hash is code-pinned; unknown cup/ounce units require editor. | 7 synthetic C07 tests; output validates against `PrepNormalizeOutput`; profile suite 112 passed/6 PostgreSQL skipped. No C03/C04/C05 worker, density registry, Docker image, recipe corpus or VM acceptance. |

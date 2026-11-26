@@ -299,11 +299,20 @@
       "role": "recipe-normalization",
       "action": "new",
       "target": "recipe-normalization",
-      "reason": "Contract exists; production implementation is unverified",
-      "source": {},
-      "tests": [],
+      "reason": "Implement the first pure C07 compute slice against S08 using only verified exact 0.15.28 source provenance; worker and persistence wiring remain open",
+      "source": {
+        "contract": "c6cd821945b3e0fc479b5bbe61d8f8598449d42c69e6e6062cc75dfe3ac709e0",
+        "source_0.15.28_translation": "d9dc64056ae09e0ca5eeeb66ec235c72e35524f629f0e27f9077dff97eebaa98",
+        "source_0.15.28_editorial": "b33dcf63ceaafa6258661eb5c5dedec9448119dc40be46e6d79da2a8485fd10b",
+        "implementation": "901887766507310ecb1c57c19346a421203b9c5e3ca9c92831383e4e423e900e",
+        "rules_bundle": "61bd16ada8cbf6b3a3a5ed53adfcd86368035fe1c8dda63ccc544a2906fbdd66",
+        "synthetic_tests": "f85ad5e77c8a6e8032ec4521b67a8c2fc9040c8a383de2a31ff86348372724e1"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_recipe_normalizer.py"
+      ],
       "license": "project license not verified",
-      "result": "planned"
+      "result": "local pure Decimal normalizer supports pinned metric core and Fahrenheit-to-Celsius; 7 synthetic tests validate PrepNormalizeOutput; worker, durable C03/C05 integration, density registry, Docker image, corpus, VM113 acceptance and live routing remain pending"
     },
     {
       "role": "recovery-test-image",

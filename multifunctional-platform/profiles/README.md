@@ -147,3 +147,13 @@ it creates schema version 1 and records the DDL digest. Re-running the same
 initializer is idempotent. A changed or unknown schema version stops with
 `SCHEMA_MIGRATION_REQUIRED`; unversioned existing business tables also require
 an explicit migration, and API startup never migrates the database implicitly.
+
+`recipe_normalizer.py` is the first pure E5/C07 compute slice. It verifies the
+input Recipe revision SHA, pinned conversion-rules bundle and C05 evidence ref;
+uses `Decimal`; preserves servings, source lexemes and step text; and returns
+either an immutable next Recipe revision plus conversion map or
+`editor_required` issues. The current registry covers metric base units and
+Fahrenheit-to-Celsius only. Unknown cups/ounces and unsupported units are not
+guessed. The module does not fetch the rule asset, consume a C04 claim, persist
+to C03/C05, or run as a container worker. Its synthetic tests validate both
+output variants against the contract's `PrepNormalizeOutput` schema.
