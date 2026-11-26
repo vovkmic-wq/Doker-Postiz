@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.68 — 2026-11-26: актуализация E1/E2 reuse hashes
+
+- Обновлены ручной и машинный reuse manifests для изменённых E1/E2 компонентов и тестов; добавлены model peer probe и отдельная E1 API/worker fixture запись. Проверены 27 E1/E2 source references, 0 hash mismatches; machine manifest валидируется как JSON и включает SHA-256 изменённого `REUSE_MANIFEST.md`.
+- Проверки: pinned 0.15.28, combined profiles+E2 `423 passed, 14 skipped`, полный Ruff E1/E2/profiles чистый; `git diff --check`.
+- Ограничения: VM113 recovery fixture всё ещё `AgentError` до pass; очистка не подтверждена. Docker Desktop недоступен, внешних публикаций нет; VM112 выключена.
+
 ## 1.3.67 — 2026-11-26: полный локальный regression E2
 
 - E2 suite из deployment пройден на точных исходниках и тестовых фикстурах 0.15.28 с VM113-equivalent `-p conftest`: 57 passed, 3 PostgreSQL skipped без `TEST_DATABASE_URL`. Вместе с профильной suite 366 passed общий локальный результат — 423 passed, 14 skipped.

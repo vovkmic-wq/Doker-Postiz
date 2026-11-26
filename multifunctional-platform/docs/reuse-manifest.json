@@ -153,14 +153,19 @@
         "src/max_postiz_agent/adapters.py": "a88fee2cf5460317116dca09252db86dc31bf9d07e933d1190efe1e056baac68",
         "src/max_postiz_agent/opencode_journal.py": "8eb982964b9912d190dc641cbfe54c36e6e5b2eb13efbed130aaca793344c277",
         "src/max_postiz_agent/translation.py": "d9dc64056ae09e0ca5eeeb66ec235c72e35524f629f0e27f9077dff97eebaa98",
-        "src/max_postiz_agent/translation_chunks.py": "bbf0ed498e34ae2ede3f6cb20ad21ffdaa61f1cf5341a6deb1b4a06fa8106fbf"
+        "src/max_postiz_agent/translation_chunks.py": "bbf0ed498e34ae2ede3f6cb20ad21ffdaa61f1cf5341a6deb1b4a06fa8106fbf",
+        "multifunctional-platform/deployment/e2/model_network_probe.py": "1c2bf4953c5c615570c1a6257f1ac3c6c1b6e469e8e4d0e6ce2dbbcf005a26ec",
+        "multifunctional-platform/deployment/e2/model_peer_fixture.py": "0bc91693c8afe8f89aac148756fdeee29e59d0d86c945fe768240487e926621d",
+        "multifunctional-platform/deployment/e2/madlad_container_entry.py": "eec6fe7e2b102293e8656e18eab425366fe6c2ae4af68325d8ab6be7429869eb",
+        "multifunctional-platform/deployment/e2/llama_entry.py": "cf9e658d932467c10192211e13d667ec0423913c8b7f42a36b60400bb2596c6a",
+        "multifunctional-platform/deployment/e2/test_model_network_adapters.py": "1f82c161d2149ab4bf2acf6df8780c5caba1fcc824b088a32ae836173d4e57e2"
       },
       "tests": [
-        "tests/test_article_model_profile.py",
-        "tests/test_madlad_service.py"
+        "multifunctional-platform/deployment/e2/test_model_network_adapters.py",
+        "multifunctional-platform/deployment/e2/test_models_lock.py"
       ],
       "license": "project license not verified",
-      "result": "source verified against production package; integration pending"
+      "result": "Exact 0.15.28 model-service sources stay pinned; peer probe now pins scheme/host/port/path, disables proxy and redirects, and bounds responses to 64 KiB; synthetic tests cover redirects and oversized responses; model runtime remains pending."
     },
     {
       "role": "delivery",
@@ -191,14 +196,19 @@
       "source": {
         "src/max_postiz_agent/oom_recovery.py": "8b21dc98588fdda47c60f7fd13698aa4e2de2db0b527eebbb18ea08aad604a99",
         "src/max_postiz_agent/oom_quarantine.py": "d1f7de3763ed30e91f724a593bfbe0a6b737a722489d4fa4d04b73774b82ca50",
-        "src/max_postiz_agent/server_maintenance.py": "3ef66d41169c93ffe95030be87898f3f1ed13c02bd8245ef60a8c62f112b71fb"
+        "src/max_postiz_agent/server_maintenance.py": "3ef66d41169c93ffe95030be87898f3f1ed13c02bd8245ef60a8c62f112b71fb",
+        "multifunctional-platform/deployment/e2/docker_recovery_daemon.py": "44452d651c30d9dbcd50bf8d56114cc8cfe526a6b766103035db2cb06428ac6c",
+        "multifunctional-platform/deployment/e2/docker_recovery.py": "8d85b0f01de3c8d55df3d57da0e66f4ff78eb98f1154db3468b5d292914c629d",
+        "multifunctional-platform/deployment/e2/docker_api_proxy.py": "5c3db81fe53991452635f2014138b863ec92dca8597042980287f699ab10bfd3",
+        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon.py": "aa1e845291497deb038ca2be848dc7930c664e850eada448afa5b934f9800302"
       },
       "tests": [
-        "tests/test_oom_quarantine.py",
-        "tests/test_automatic_reconcile.py"
+        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon.py",
+        "multifunctional-platform/deployment/e2/test_docker_api_proxy.py",
+        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon_full.py"
       ],
       "license": "project license not verified",
-      "result": "source verified against production package; integration pending"
+      "result": "Uses exact 0.15.28 quarantine/recovery modules. E2 local suite: 57 passed, 3 PostgreSQL skipped without TEST_DATABASE_URL; VM113 DB-bound fixture subsequently failed with AgentError before a pass, cleanup not independently rechecked, no automatic rerun."
     },
     {
       "role": "media",
@@ -455,14 +465,15 @@
       "reason": "Reuses PostgreSQL fixture, production run_loop/run_once and Docker proxy; no Docker socket in test container",
       "source": {
         "multifunctional-platform/deployment/e2/run-docker-recovery-daemon-db-fixture.sh": "4e305581e14e240792f796dd6133cd2573a75f930ba63fdf419a1a8fbc98b909",
-        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon_full.py": "8bb44572fe814dd2c19affe4cbaec6b67773f3e3e3b98b1158f0421fe536af49"
+        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon_full.py": "bba4379a1f5712aedbf2aef694a33610cd9fcbdffdeaaa936e60ec43a8edc602",
+        "multifunctional-platform/deployment/e2/test_docker_quarantine.py": "9d972af4fb78107e52642f2e915cea943c6396225cca9a549f7aa76ebd29c8ad"
       },
       "tests": [
         "multifunctional-platform/deployment/e2/test_docker_recovery_daemon.py",
         "multifunctional-platform/deployment/e2/test_docker_api_proxy.py"
       ],
       "license": "project license not verified",
-      "result": "VM113 1 passed; database unchanged, one synthetic unknown transport, durable completion and both containers healthy"
+      "result": "VM113 attempt failed before the expected recovery pass with AgentError; no publication; trap cleanup is not independently confirmed. Local exact-0.15.28 fixture tests: 3 PostgreSQL cases skipped without TEST_DATABASE_URL."
     },
     {
       "role": "recipe-s08-worker",
@@ -666,7 +677,7 @@
         "multifunctional-platform/profiles/test_profiles_api.py": "f71d6d0008fbc1482582c52b99705491a0ff977089323de8a0b92b542f691c9c",
         "multifunctional-platform/profiles/test_profile_api_container.py": "5099f47cbc7f2365a93e5413415be555c08e7cabc4250ac9684bbade39fbb680",
         "multifunctional-platform/profiles/README.md": "e96c59f760a5fa4b8867516ea429088a6ac09581db59495cd38522e09c6acb92",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "16df8b408fafb3e8cceee39277ccd9e156478eb5748d4f906a5171736aa25e3f"
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "832782f2e03d8612fef068969254f3e04b919b99a949ba16a70fdcd45b98f663"
       },
       "tests": [
         "deployment/postiz-max/test-editorial-contract.cjs",
@@ -702,7 +713,7 @@
         "multifunctional-platform/profiles/test_news_store.py": "41c73598c0785e3918bdc027f517bd6953ed9715ffdc4ab45f67ddb67f889545",
         "multifunctional-platform/profiles/README.md": "e96c59f760a5fa4b8867516ea429088a6ac09581db59495cd38522e09c6acb92",
         "multifunctional-platform/TECHNICAL_SPEC.md": "f82f3ce71ceab6de085c8f832548d68e2650e8b3ba207fa7f993f1d2bfa20cd3",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "16df8b408fafb3e8cceee39277ccd9e156478eb5748d4f906a5171736aa25e3f",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "832782f2e03d8612fef068969254f3e04b919b99a949ba16a70fdcd45b98f663",
         "multifunctional-platform/profiles/test_news_filter.py": "9d9f44aaceebe779cd9f902aeb185e2f6c0d78832673d68c337eb2d7c0bb04fe"
       },
       "tests": [
@@ -886,6 +897,23 @@
       ],
       "license": "project-authored adapter; native transport binds only to verified installed max-postiz-agent 0.15.28; no runtime wiring or credentials included",
       "result": "S23 ingress validates exact requests/receipts and C03 one-time effect. BrowserNativeAdapter binds verified 0.15.28 browser_worker.publish and pre-click proof; C05BrowserAssets reuses S06 for chunk-verified media and restricted evidence pins. recipes-v1 1.3.1 authorizes S23 read-only inspect_binding; S03PreclickGuard checks active original grant/fence and consumed effect before click. Synthetic tests pass. Docker/runtime/VM113 and live readback remain unverified."
+    },
+    {
+      "role": "e1-api-worker-container-fixture",
+      "action": "adapt",
+      "target": "E1-separated-editorial-api-and-worker",
+      "reason": "Reuse exact 0.15.28 editorial_app, HubService, Postiz client and browser worker while running API and publisher in distinct containers for synthetic acceptance.",
+      "source": {
+        "multifunctional-platform/deployment/e1/integration.py": "215138448595ca0d830f130ba257cd54dae71815a89b9b801298194eaa0348e5",
+        "multifunctional-platform/deployment/e1/compose.integration.yaml": "6a7c56251632403072b2c08e2235b506dc7d65a9cf4c772c6609389b63cac3a3",
+        "multifunctional-platform/deployment/e1/compose.postiz.yaml": "ec64d0a191b7da36066b7304adfd7b53d51e35839211d830eba024300f32ff62",
+        "multifunctional-platform/deployment/e1/test_continuous_fixture.py": "db4a96ce5715b1608e8193307524c94d365ad30f7c35eeff1d82a6a8ff7f7823"
+      },
+      "tests": [
+        "multifunctional-platform/deployment/e1/test_continuous_fixture.py"
+      ],
+      "license": "project license not verified",
+      "result": "Prior VM113 synthetic API/worker/Postiz/native MAX fixture reported separate API and worker processes and zero external publications; current local Compose overlay parses with synthetic environment; full production Compose/runtime acceptance remains open."
     }
   ],
   "contract_files": {

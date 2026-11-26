@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.161 — 2026-11-26, Europe/Moscow
+
+- Синхронизированы E1/E2 reuse manifests с текущими source/test SHA; JSON-манифест покрывает API/worker fixture, model peer hardening и recovery diagnostics, 27 E1/E2 reference hashes проверены без расхождений.
+- Проверки: source/tests snapshot 0.15.28; 423 passed, 14 PostgreSQL skips; Ruff clean для profiles/E1/E2; JSON/hash audit и diff check прошли.
+- Ограничения: VM113 recovery DB fixture остаётся failed с непроверенной очисткой; local Docker daemon недоступен. VM112 выключена, реальных отправок нет.
+
 ## 1.0.160 — 2026-11-26, Europe/Moscow
 
 - Полный E2 unit/regression suite с pinned 0.15.28 source/tests и тем же `-p conftest`, что в fixture: 57 passed, 3 PostgreSQL tests skipped без отдельного DSN. Combined profiles + E2: 423 passed, 14 skipped.
