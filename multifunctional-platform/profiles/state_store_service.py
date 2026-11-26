@@ -23,9 +23,9 @@ MAX_BODY_BYTES = 16 * 1024 * 1024
 MAX_SAFE_INTEGER = 9007199254740991
 SERVICE_SUBJECT = re.compile(r"^[a-z][a-z0-9._:-]{0,127}$")
 SUPPORTED = {
-    "state.ack_outbox", "state.bind_claim", "state.inspect_binding",
+    "state.ack_outbox", "state.begin_effect", "state.bind_claim", "state.inspect_binding",
     "state.inspect_command", "state.inspect_outbox", "state.renew_claim",
-    "state.revoke_claim",
+    "state.revoke_claim", "state.inspect_effect", "state.use_effect",
     "state.list", "state.read", "state.read_audit", "state.read_outbox",
     "state.write",
 }
@@ -49,6 +49,15 @@ PERSON_KINDS = {
     "editor": {"command", "recipe", "approval"},
     "owner": {"settings", "campaign"},
     "operator": {"pause"},
+}
+TASK_EFFECTS = {
+    "collect": ("S07", {"collect_fetch"}),
+    "translate": ("S09", {"translate_generate"}),
+    "review": ("S10", {"review_session_create", "review_message_submit", "review_generate", "language_check"}),
+    "correct": ("S11", {"correction_session_create", "correction_message_submit", "correction_generate"}),
+    "prepare-media": ("S18", {"media_fetch"}),
+    "project-delivery": ("S21", {"postiz_draft", "postiz_queue"}),
+    "publish": ("S21", {"max_send", "telegram_send"}),
 }
 
 
@@ -170,6 +179,25 @@ def _binding_reply(row: dict[str, Any] | None, now: datetime) -> dict[str, Any]:
     return {"state": "expired" if row["not_after"] <= now else "active", "grant": grant}
 
 
+def _effect_view(row: dict[str, Any]) -> dict[str, Any]:
+    common = {"effect_id": row["effect_id"], "kind": row["kind"],
+              "operation_id": row["operation_id"], "input_hash": row["input_hash"].strip(),
+              "executor_role": row["executor_role"], "executor_identity": row["executor_identity"],
+              "job_id": row["job_id"], "step": row["step"], "step_index": row["step_index"],
+              "resource": {"kind": row["resource_kind"], "id": row["resource_id"]},
+              "grant_binding_id": row["grant_binding_id"], "resource_fence": row["resource_fence"]}
+    if row["state"] == "prepared":
+        return {"state": "prepared", **common, "created_at": utc_text(row["created_at"]),
+                "not_after": utc_text(row["permit_not_after"])}
+    if row["state"] == "consumed":
+        return {"state": "consumed", **common, "consumed_at": utc_text(row["consumed_at"])}
+    if row["state"] == "recorded":
+        return {"state": "recorded", **common, "outcome": row["outcome"],
+                "recorded_at": utc_text(row["recorded_at"])}
+    return {"state": "reconciled", **common, "decision": row["decision"],
+            "evidence": row["evidence"], "audit_id": row["audit_id"]}
+
+
 def _proof_matches(row: dict[str, Any], proof: dict[str, Any]) -> bool:
     return (row["kind"] == proof["resource"]["kind"]
             and row["resource_id"] == proof["resource"]["id"]
@@ -213,13 +241,15 @@ def _record_claim_event(cur: Any, *, action: str, request: dict[str, Any],
 class PostgresStateStore:
     """Transactional C03 repository. DDL is installed only by explicit migration."""
 
-    def __init__(self, connection_factory: Callable[[], Any], pin_keys: dict[str, Any] | None = None):
+    def __init__(self, connection_factory: Callable[[], Any], pin_keys: dict[str, Any] | None = None,
+                 permit_key: bytes | None = None):
         self.connection_factory = connection_factory
         self.pin_keys = pin_keys or {}
+        self.permit_key = permit_key
 
     def ready(self) -> bool:
         with self.connection_factory() as conn, conn.cursor() as cur:
-            cur.execute("SELECT version FROM s03.schema_version WHERE version = 3")
+            cur.execute("SELECT version FROM s03.schema_version WHERE version = 4")
             return cur.fetchone() is not None
 
     def bind_claim(self, request: dict[str, Any], principal: dict[str, str]) -> dict[str, Any]:
@@ -345,6 +375,215 @@ class PostgresStateStore:
             cur.execute("INSERT INTO s03.claim_revocation(binding_id,revocation_id,request_hash,reply) VALUES(%s,%s,%s,%s)",
                         (proof["binding_id"], request["revocation_id"], request_hash, _jsonb(reply)))
             _record_claim_event(cur, action="revoke", request=request, reply=reply, principal=principal)
+            return reply
+
+    def begin_effect(self, request: dict[str, Any], principal: dict[str, str]) -> dict[str, Any]:
+        if not self.permit_key:
+            raise StateStoreError("PERMIT_KEY_UNAVAILABLE", 503)
+        proof = request["grant"]
+        resource = proof["resource"]
+        request_hash = digest(request)
+        with self.connection_factory() as conn, conn.cursor(row_factory=_dict_row()) as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                        (resource["kind"] + ":" + resource["id"],))
+            cur.execute("SELECT * FROM s03.claim_binding WHERE binding_id=%s FOR UPDATE",
+                        (proof["binding_id"],))
+            binding = cur.fetchone()
+            if not binding or not _proof_matches(binding, proof):
+                raise StateStoreError("CLAIM_NOT_FOUND", 404)
+            cur.execute("SELECT * FROM s03.effect_allowance WHERE effect_id=%s OR "
+                        "(job_id=%s AND step=%s AND step_index=%s) FOR UPDATE",
+                        (request["effect_id"], proof["job_id"], request["step"], request["step_index"]))
+            prior_rows = cur.fetchall()
+            if prior_rows:
+                if len(prior_rows) != 1 or prior_rows[0]["request_hash"].strip() != request_hash:
+                    raise StateStoreError("INPUT_CONFLICT", 409)
+                prior = prior_rows[0]
+                requester = TASK_EFFECTS.get(prior["task_type"])
+                if (not requester or requester[0] != principal["role"]
+                        or binding["worker_id"] != principal["subject"]):
+                    raise StateStoreError("ACCESS_DENIED", 403)
+                if prior["state"] != "prepared":
+                    return {"state": "spent", "effect": _effect_view(prior)}
+            cur.execute("SELECT clock_timestamp() AS now")
+            now = cur.fetchone()["now"]
+            if (binding["state"] != "active" or binding["not_after"] <= now
+                    or binding["worker_id"] != principal["subject"]):
+                raise StateStoreError("STALE_CLAIM", 409)
+            cur.execute("SELECT fence FROM s03.resource_fence WHERE kind=%s AND resource_id=%s FOR UPDATE",
+                        (resource["kind"], resource["id"]))
+            current_fence = cur.fetchone()
+            if not current_fence or current_fence["fence"] != binding["resource_fence"]:
+                raise StateStoreError("STALE_CLAIM", 409)
+
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                        ("effect-step:" + proof["job_id"] + ":" + request["step"] + ":" +
+                         str(request["step_index"]),))
+            cur.execute("SELECT * FROM s03.effect_allowance WHERE effect_id=%s OR "
+                        "(job_id=%s AND step=%s AND step_index=%s) FOR UPDATE",
+                        (request["effect_id"], proof["job_id"], request["step"], request["step_index"]))
+            prior_rows = cur.fetchall()
+            if prior_rows:
+                if len(prior_rows) != 1 or prior_rows[0]["request_hash"].strip() != request_hash:
+                    raise StateStoreError("INPUT_CONFLICT", 409)
+
+            cur.execute("SELECT event_id,kind,resource_id,envelope,acked_at,ack_job_id,ack_input_hash "
+                        "FROM s03.outbox_event "
+                        "WHERE envelope->>'job_id'=%s FOR SHARE", (proof["job_id"],))
+            task_rows = cur.fetchall()
+            if len(task_rows) != 1:
+                raise StateStoreError("TASK_SNAPSHOT_UNAVAILABLE", 409)
+            task_row = task_rows[0]
+            task = task_row["envelope"]
+            if (not task_row["acked_at"] or task_row["ack_job_id"] != proof["job_id"]
+                    or task_row["ack_input_hash"].strip() != proof["input_hash"]
+                    or task.get("operation_id") != proof["operation_id"]
+                    or task.get("input_hash") != proof["input_hash"]
+                    or task_row["kind"] != resource["kind"]
+                    or task_row["resource_id"] != resource["id"]):
+                raise StateStoreError("TASK_SNAPSHOT_MISMATCH", 409)
+            task_identity = {key: task[key] for key in
+                             ("contract_version", "task_type", "policy_version", "payload")}
+            for key in ("recipe_id", "workflow_id", "effect_plan"):
+                if key in task:
+                    task_identity[key] = task[key]
+            if digest(task_identity) != task["input_hash"]:
+                raise StateStoreError("TASK_SNAPSHOT_HASH_MISMATCH", 409)
+            requester = TASK_EFFECTS.get(task.get("task_type"))
+            if not requester or requester[0] != principal["role"] or request["step"] not in requester[1]:
+                raise StateStoreError("EFFECT_STEP_FORBIDDEN", 403)
+            planned = [item for item in task.get("effect_plan", []) if isinstance(item, dict) and
+                       item == {"effect_id": request["effect_id"], "kind": request["kind"],
+                                "step": request["step"], "step_index": request["step_index"],
+                                "operation_id": request["operation_id"], "input_hash": request["input_hash"],
+                                "executor_role": request["executor_role"],
+                                "executor_identity": request["executor_identity"]}]
+            if len(planned) != 1:
+                raise StateStoreError("EFFECT_PLAN_UNAVAILABLE", 409)
+            if request["executor_role"] == principal["role"] and request["executor_identity"] != principal["subject"]:
+                raise StateStoreError("EFFECT_EXECUTOR_MISMATCH", 403)
+
+            if prior_rows:
+                prior = prior_rows[0]
+                if prior["permit_not_after"] <= now:
+                    raise StateStoreError("EFFECT_EXPIRED", 409)
+                token = self._permit_token(prior)
+                if not hmac.compare_digest(hashlib.sha256(token.encode()).hexdigest(),
+                                           prior["permit_token_hash"].strip()):
+                    raise StateStoreError("PERMIT_KEY_MISMATCH", 503)
+                return {"state": "prepared", "permit": self._effect_permit(prior, token)}
+
+            not_after = min(binding["not_after"], now + timedelta(seconds=30))
+            row_data = {"effect_id": request["effect_id"], "request_hash": request_hash,
+                        "grant_binding_id": binding["binding_id"], "resource_fence": binding["resource_fence"],
+                        "executor_role": request["executor_role"], "executor_identity": request["executor_identity"]}
+            permit_token = self._permit_token(row_data)
+            cur.execute("INSERT INTO s03.effect_allowance(effect_id,job_id,task_type,task_event_id,task_snapshot_hash,task_snapshot,kind,step,step_index,"
+                        "resource_kind,resource_id,parent_operation_id,parent_input_hash,operation_id,input_hash,"
+                        "grant_binding_id,queue_epoch,resource_fence,executor_role,executor_identity,request_hash,"
+                        "permit_not_after,permit_token_hash,state) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'prepared') RETURNING *",
+                        (request["effect_id"], proof["job_id"], task["task_type"], task_row["event_id"],
+                         digest(task), _jsonb(task), request["kind"], request["step"], request["step_index"],
+                         resource["kind"], resource["id"], proof["operation_id"],
+                         proof["input_hash"], request["operation_id"], request["input_hash"], proof["binding_id"],
+                         proof["queue_epoch"], proof["resource_fence"], request["executor_role"],
+                         request["executor_identity"], request_hash, not_after,
+                         hashlib.sha256(permit_token.encode()).hexdigest()))
+            row = cur.fetchone()
+            reply = {"state": "prepared", "permit": self._effect_permit(row, permit_token)}
+            self._record_effect_event(cur, row, "begin", request, reply, principal)
+            return reply
+
+    def _permit_token(self, row: dict[str, Any]) -> str:
+        from base64 import urlsafe_b64encode
+        if not self.permit_key:
+            raise StateStoreError("PERMIT_KEY_UNAVAILABLE", 503)
+        message = canonical({"effect_id": row["effect_id"], "request_hash": row["request_hash"],
+                             "binding_id": row["grant_binding_id"], "resource_fence": row["resource_fence"],
+                             "executor_role": row["executor_role"], "executor_identity": row["executor_identity"]})
+        return urlsafe_b64encode(hmac.new(self.permit_key, message, hashlib.sha256).digest()).decode().rstrip("=")
+
+    @staticmethod
+    def _effect_permit(row: dict[str, Any], token: str) -> dict[str, Any]:
+        return {"effect_id": row["effect_id"], "operation_id": row["operation_id"],
+                "input_hash": row["input_hash"].strip(), "grant_binding_id": row["grant_binding_id"],
+                "resource_fence": row["resource_fence"], "executor_role": row["executor_role"],
+                "executor_identity": row["executor_identity"], "permit_token": token,
+                "not_after": utc_text(row["permit_not_after"])}
+
+    @staticmethod
+    def _record_effect_event(cur: Any, row: dict[str, Any], action: str, request: dict[str, Any],
+                             reply: dict[str, Any], principal: dict[str, str]) -> None:
+        safe_request = json.loads(canonical(request))
+        safe_reply = json.loads(canonical(reply))
+        if isinstance(safe_request.get("permit"), dict):
+            safe_request["permit"].pop("permit_token", None)
+        if isinstance(safe_reply.get("permit"), dict):
+            token = safe_reply["permit"].pop("permit_token", None)
+            if token:
+                safe_reply["permit"]["permit_token_sha256"] = hashlib.sha256(token.encode()).hexdigest()
+        cur.execute("INSERT INTO s03.effect_event(effect_id,action,actor_role,actor_subject,request_hash,request,reply) "
+                    "VALUES(%s,%s,%s,%s,%s,%s,%s)",
+                    (row["effect_id"], action, principal["role"], principal["subject"], digest(request),
+                     _jsonb(safe_request), _jsonb(safe_reply)))
+
+    def inspect_effect(self, effect_id: str, operation_id: str) -> dict[str, Any]:
+        with self.connection_factory() as conn, conn.cursor(row_factory=_dict_row()) as cur:
+            cur.execute("SELECT * FROM s03.effect_allowance WHERE effect_id=%s AND operation_id=%s",
+                        (effect_id, operation_id))
+            row = cur.fetchone()
+        return {"state": "found", "effect": _effect_view(row)} if row else {"state": "missing"}
+
+    def use_effect(self, request: dict[str, Any], principal: dict[str, str]) -> dict[str, Any]:
+        permit = request["permit"]
+        with self.connection_factory() as conn, conn.cursor(row_factory=_dict_row()) as cur:
+            cur.execute("SELECT * FROM s03.effect_allowance WHERE effect_id=%s", (permit["effect_id"],))
+            snapshot = cur.fetchone()
+            if not snapshot:
+                raise StateStoreError("EFFECT_NOT_FOUND", 404)
+            resource_key = snapshot["resource_kind"] + ":" + snapshot["resource_id"]
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (resource_key,))
+            cur.execute("SELECT * FROM s03.effect_allowance WHERE effect_id=%s FOR UPDATE",
+                        (permit["effect_id"],))
+            row = cur.fetchone()
+            if not row or (row["operation_id"], row["input_hash"].strip(), row["kind"], row["step"], row["step_index"]) != (
+                    request["operation_id"], request["input_hash"], request["kind"], request["step"], request["step_index"]):
+                raise StateStoreError("INPUT_CONFLICT", 409)
+            expected_fields = (row["operation_id"], row["input_hash"].strip(), row["grant_binding_id"],
+                               row["resource_fence"], row["executor_role"], row["executor_identity"],
+                               utc_text(row["permit_not_after"]))
+            actual_fields = (permit["operation_id"], permit["input_hash"], permit["grant_binding_id"],
+                             permit["resource_fence"], permit["executor_role"], permit["executor_identity"],
+                             permit["not_after"])
+            if expected_fields != actual_fields:
+                raise StateStoreError("INPUT_CONFLICT", 409)
+            expected_token = self._permit_token(row)
+            if (not hmac.compare_digest(hashlib.sha256(permit["permit_token"].encode()).hexdigest(),
+                                        row["permit_token_hash"].strip())
+                    or not hmac.compare_digest(permit["permit_token"], expected_token)):
+                raise StateStoreError("INVALID_PERMIT", 403)
+            if principal["role"] != row["executor_role"] or principal["subject"] != row["executor_identity"]:
+                raise StateStoreError("EFFECT_EXECUTOR_MISMATCH", 403)
+            cur.execute("SELECT * FROM s03.claim_binding WHERE binding_id=%s FOR UPDATE",
+                        (row["grant_binding_id"],))
+            binding = cur.fetchone()
+            cur.execute("SELECT fence FROM s03.resource_fence WHERE kind=%s AND resource_id=%s FOR UPDATE",
+                        (row["resource_kind"], row["resource_id"]))
+            current_fence = cur.fetchone()
+            cur.execute("SELECT clock_timestamp() AS now")
+            now = cur.fetchone()["now"]
+            if (not binding or binding["state"] != "active" or binding["not_after"] <= now
+                    or row["permit_not_after"] <= now or not current_fence
+                    or current_fence["fence"] != row["resource_fence"]
+                    or binding["resource_fence"] != row["resource_fence"]):
+                raise StateStoreError("STALE_CLAIM", 409)
+            if row["state"] != "prepared":
+                raise StateStoreError("EFFECT_ALREADY_CONSUMED", 409)
+            cur.execute("UPDATE s03.effect_allowance SET state='consumed',consumed_at=%s "
+                        "WHERE effect_id=%s RETURNING *", (now, row["effect_id"]))
+            consumed = cur.fetchone()
+            reply = {"state": "granted_once", "effect_id": row["effect_id"], "consumed_at": utc_text(now)}
+            self._record_effect_event(cur, consumed, "consume", request, reply, principal)
             return reply
 
     def read(self, resource: dict[str, str], revision: int | None = None) -> dict[str, Any]:
@@ -755,6 +994,12 @@ def create_app(*, store: PostgresStateStore, credentials: list[dict[str, Any]],
                 reply = store.renew_claim(payload, principal)
             elif op_id == "state.revoke_claim":
                 reply = store.revoke_claim(payload, principal)
+            elif op_id == "state.begin_effect":
+                reply = store.begin_effect(payload, principal)
+            elif op_id == "state.inspect_effect":
+                reply = store.inspect_effect(payload["effect_id"], payload["operation_id"])
+            elif op_id == "state.use_effect":
+                reply = store.use_effect(payload, principal)
             elif op_id == "state.write":
                 reply = store.write(payload, principal)
             elif op_id == "state.read_audit":
@@ -777,10 +1022,11 @@ def create_app(*, store: PostgresStateStore, credentials: list[dict[str, Any]],
                 category = "auth"
             if exc.status == 413:
                 category = "validation"
-            if exc.status == 501:
+            if exc.status in (501, 503):
                 category = "dependency"
-            recovery = "inspect" if exc.code == "REVISION_CONFLICT" else "fix_input"
-            if exc.code == "CLAIM_BARRIER_UNAVAILABLE":
+            recovery = "inspect" if exc.status == 503 or exc.code in (
+                "REVISION_CONFLICT", "STALE_CLAIM", "STALE_FENCE", "EFFECT_ALREADY_CONSUMED") else "fix_input"
+            if exc.code in ("CLAIM_BARRIER_UNAVAILABLE", "PERMIT_KEY_MISMATCH"):
                 recovery = "operator"
             return JSONResponse({"code": exc.code, "category": category,
                                  "message": "The state-store operation was rejected.",
@@ -812,7 +1058,7 @@ def create_app(*, store: PostgresStateStore, credentials: list[dict[str, Any]],
                 raise RuntimeError
         except Exception:
             raise HTTPException(status_code=503, detail={"code": "STATE_STORE_NOT_READY"}) from None
-        return {"state": "ready", "schema_version": 1}
+        return {"state": "ready", "schema_version": 4}
 
     return app
 
@@ -832,7 +1078,11 @@ def main() -> int:
         raise RuntimeError("S03_CREDENTIALS_INVALID")
     dsn = _read_secret("S03_DATABASE_DSN_FILE").decode("utf-8").strip()
     pin_keys_doc = json.loads(_read_secret("S03_PIN_KEYS_FILE"))
-    store = PostgresStateStore(lambda: psycopg.connect(dsn), pin_keys=_load_pin_keys(pin_keys_doc))
+    permit_key = _read_secret("S03_PERMIT_KEY_FILE")
+    if len(permit_key) < 32:
+        raise RuntimeError("S03_PERMIT_KEY_INVALID")
+    store = PostgresStateStore(lambda: psycopg.connect(dsn), pin_keys=_load_pin_keys(pin_keys_doc),
+                               permit_key=permit_key)
     app = create_app(store=store, credentials=credentials_doc["credentials"])
     uvicorn.run(app, host=os.environ.get("S03_HOST", "127.0.0.1"),
                 port=int(os.environ.get("S03_PORT", "18003")),

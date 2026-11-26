@@ -180,6 +180,31 @@ ports. После acceptance контейнеры остановлены, DB vol
 закреплённом Docker base 0.15.28. Общая suite на соответствующем source checkout
 остаётся непроверенной; старые версии продукта для неё не использовались.
 
+### C03 effect lifecycle: source-side slice, runtime ещё не выполнялся
+
+В ветке добавлены schema v4 (`effect_allowance`, `effect_event`) и HTTP paths для
+`begin_effect`, `use_effect`, `inspect_effect`. Permit выдаётся как HMAC от
+закреплённого secret-file, хранится только его hash; использование атомарно
+сериализуется с claim revoke на том же resource lock. События аудита сохраняют
+точный request hash, но очищают capability. Для точных повторов подготовленный
+permit детерминированно воспроизводится; consumed permit возвращает `spent`,
+повторный `use_effect` получает конфликт. Claim и effect event ledgers защищены
+PostgreSQL triggers от UPDATE/DELETE.
+
+Локально: 9 S03 unit tests, Ruff, py_compile, Compose YAML и contract package
+check прошли. Это не PostgreSQL acceptance: Docker Desktop недоступен, новый
+образ и migration v4 на VM113 не собирались/не запускались.
+Синтетический `S03_PERMIT_KEY_SECRET_FILE` должен быть отдельным ignored-файлом,
+доступным UID 10001 с режимом 0400; production ключ не копируется в тестовый контур.
+
+Текущий контракт `recipes-v1` 1.2.0 строго запрещает `effect_plan` в
+`TaskEnvelope`; service поэтому не выдаёт permit штатному envelope без точного
+плана, включённого в parent hash. Test-only HTTP fixture строит такой snapshot
+непосредственно в disposable DB и ещё не запускался. Осталось выпустить
+совместимую аддитивную версию task contract и провести S02/S04 producer/relay
+acceptance. На VM113 остаётся ранее задеплоенный schema v3, 12/18 операций;
+рабочие службы и внешние адресаты не менялись.
+
 ## Повторная read-only инвентаризация VM113
 
 26 ноября 2026, Europe/Moscow: через Proxmox/QGA повторно сверены `qm list`,

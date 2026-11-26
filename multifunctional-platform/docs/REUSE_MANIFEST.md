@@ -457,3 +457,19 @@ PostgreSQL acceptance. Доступны только 12/18 HTTP операций
 fail closed, так как active claim пока не связан с commit/use-effect transaction.
 См. evidence и ограничения в
 `deployment/e5/README.md`.
+
+### C03 one-time effect slice — код есть, runtime acceptance отсутствует
+
+На ветке реализованы schema v4 для durable effect allowance/event ledger и
+`begin_effect`, `use_effect`, `inspect_effect`: точный task snapshot, однократный
+consume под resource lock, HMAC permit из secret-file, stable replay и удаление
+bearer token из persisted audit. Это увеличивает source-side operation inventory
+до 15/18. VM113 image/DB ещё не обновлялись; runtime остаётся 12/18.
+
+Принципиальный contract gap: закреплённый `recipes-v1` 1.2.0 не содержит
+`effect_plan` в `TaskEnvelope`, а его strict schema запрещает добавление поля.
+Поэтому штатно созданный task не проходит effect-plan gate и не получает permit.
+Тестовый HTTP сценарий готовит synthetic snapshot прямой записью в disposable
+DB; он не является контрактной acceptance. Следующий шаг — аддитивная версия
+task contract, которая закрепит план шагов в parent input hash и обновит producer/
+relay/job-api handoff. Пока этого нет, effect permit для рабочих задач не выдаётся.

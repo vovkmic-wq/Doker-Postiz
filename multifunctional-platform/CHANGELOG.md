@@ -1,5 +1,18 @@
 # История подпроекта
 
+## 1.0.139 — 2026-11-26, Europe/Moscow
+
+- E5/S03 source implementation: schema v4 durable effect allowance/events and
+  contract-gated begin/use/inspect paths; per-resource fencing, stable HMAC
+  permit, one-time concurrent consume, hashed permit storage, audit redaction and
+  append-only ledger triggers.
+- Проверки: 9 focused unit tests, Ruff, py_compile, Compose YAML и pinned contract
+  checker прошли. VM113/PostgreSQL acceptance не проводилась.
+- Ограничения: текущий strict contract 1.2.0 не содержит effect_plan; обычные
+  tasks не получают permit до contract/producer/relay/job-api extension. VM113
+  runtime остаётся schema v3/12 of 18; C03 write fencing, три effect операции,
+  S04/C04 and restore незавершены. Synthetic only, no sends.
+
 ## 1.0.138 — 2026-11-26, Europe/Moscow
 
 - E0: повторный аудит закреплённого 0.15.28 snapshot: 873 source hashes совпали,

@@ -1,5 +1,18 @@
 # История версий
 
+## Многофункциональная платформа 1.3.38 — 2026-11-26, Europe/Moscow
+
+- E5/S03: source-side C03 effect ledger v4, `begin/use/inspect_effect`, HMAC
+  permit, одноразовый consume с resource fencing, token-redacted audit и exact
+  task snapshot hash. Claim/effect ledgers защищены append-only triggers;
+  добавлен synthetic HTTP acceptance fixture.
+- Проверки: 9 S03 unit tests, Ruff, py_compile, Compose YAML и contract package
+  check прошли. PostgreSQL/Docker/VM113 acceptance не выполнялись.
+- Ограничения: pinned `recipes-v1` 1.2.0 не допускает effect_plan в строгом
+  TaskEnvelope, поэтому штатным задачам permit не выдаётся. Нужен аддитивный
+  contract и producer/relay/job-api wiring. VM113 осталась на schema v3/12 из 18;
+  VM112 и рабочие серверы не менялись, внешних эффектов не было.
+
 ## Многофункциональная платформа 1.3.37 — 2026-11-26, Europe/Moscow
 
 - E0: повторно проверен pinned source snapshot 0.15.28: 873/873 файла совпали

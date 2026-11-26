@@ -28,7 +28,99 @@ def test_contract_is_pinned_and_unfinished_operations_are_reported():
     assert "state.revoke_claim" in app.state.supported_operations
     assert "state.ack_outbox" not in app.state.missing_operations
     assert "state.bind_claim" not in app.state.missing_operations
-    assert "state.begin_effect" in app.state.missing_operations
+    assert "state.begin_effect" not in app.state.missing_operations
+    assert "state.inspect_effect" not in app.state.missing_operations
+    assert "state.use_effect" not in app.state.missing_operations
+    assert set(app.state.missing_operations) == {
+        "state.inspect_job_effects", "state.reconcile_effect", "state.record_effect"}
+
+
+def test_effect_permit_is_stable_and_view_never_exposes_it():
+    now = datetime(2026, 11, 26, 12, 0, tzinfo=timezone.utc)
+    store = service.PostgresStateStore(lambda: None, permit_key=b"synthetic-permit-key-32-bytes-long")
+    row = {"effect_id": "effect-test-1", "request_hash": "a" * 64,
+           "grant_binding_id": "binding-test-1", "resource_fence": 2,
+           "executor_role": "S23", "executor_identity": "max-browser-test"}
+    token_a = store._permit_token(row)
+    token_b = store._permit_token(row)
+    assert token_a == token_b and len(token_a) == 43
+    view = service._effect_view({"state": "prepared", **row, "kind": "publish_send",
+                                 "operation_id": "send-step-1", "input_hash": "b" * 64,
+                                 "job_id": "job-test-1", "step": "max_send", "step_index": 0,
+                                 "resource_kind": "recipe", "resource_id": "recipe-test-1",
+                                 "created_at": now, "permit_not_after": now})
+    assert view["state"] == "prepared" and "permit_token" not in view
+
+
+def test_effect_audit_redacts_capability_but_retains_exact_request_hash():
+    request = {"permit": {"effect_id": "effect-test-2", "permit_token": "raw-capability"},
+               "operation_id": "step-test-2", "input_hash": "a" * 64}
+    reply = {"state": "prepared", "permit": {"effect_id": "effect-test-2",
+             "permit_token": "reply-capability"}}
+
+    class Cursor:
+        args = None
+
+        def execute(self, query, args):
+            self.args = args
+
+    cursor = Cursor()
+    row = {"effect_id": "effect-test-2"}
+    principal = {"role": "S23", "subject": "max-browser-test"}
+    service.PostgresStateStore._record_effect_event(cursor, row, "consume", request, reply, principal)
+    assert cursor.args[4] == service.digest(request)
+    assert "raw-capability" not in str(cursor.args[5].obj)
+    assert "reply-capability" not in str(cursor.args[6].obj)
+    assert "permit_token_sha256" in str(cursor.args[6].obj["permit"])
+
+
+def test_begin_and_use_effect_routes_validate_contract_and_role():
+    from fastapi.testclient import TestClient
+
+    class EffectStore:
+        def begin_effect(self, request, principal):
+            assert principal["role"] == "S21"
+            return {"state": "prepared", "permit": {
+                "effect_id": request["effect_id"], "operation_id": request["operation_id"],
+                "input_hash": request["input_hash"], "grant_binding_id": request["grant"]["binding_id"],
+                "resource_fence": request["grant"]["resource_fence"], "executor_role": "S23",
+                "executor_identity": "max-browser-test", "permit_token": "A" * 43,
+                "not_after": "2026-11-26T12:00:30Z"}}
+
+        def use_effect(self, request, principal):
+            assert principal == {"role": "S23", "subject": "max-browser-test"}
+            return {"state": "granted_once", "effect_id": request["permit"]["effect_id"],
+                    "consumed_at": "2026-11-26T12:00:01Z"}
+
+    tokens = {"publisher": "synthetic-publisher", "browser": "synthetic-browser"}
+    credentials = [
+        {"token_sha256": hashlib.sha256(tokens["publisher"].encode()).hexdigest(),
+         "role": "S21", "subject": "publisher-test"},
+        {"token_sha256": hashlib.sha256(tokens["browser"].encode()).hexdigest(),
+         "role": "S23", "subject": "max-browser-test"},
+    ]
+    app = service.create_app(store=EffectStore(), credentials=credentials, contract_dir=CONTRACT_DIR)
+    common = {"X-Recept-Contract": service.CONTRACT_VERSION,
+              "X-Recept-Contract-SHA256": service.CONTRACT_SHA256}
+    proof = {"resource": {"kind": "recipe", "id": "recipe-effect-route"},
+             "binding_id": "binding-effect-route", "job_id": "job-effect-route", "queue_epoch": 1,
+             "operation_id": "parent-operation-route", "input_hash": "a" * 64, "resource_fence": 1}
+    begin = {"effect_id": "effect-route", "kind": "publish_send", "step": "max_send", "step_index": 0,
+             "operation_id": "step-operation-route", "input_hash": "b" * 64, "trace_id": "trace-route",
+             "grant": proof, "executor_role": "S23", "executor_identity": "max-browser-test"}
+    permit = {"effect_id": "effect-route", "operation_id": "step-operation-route", "input_hash": "b" * 64,
+              "grant_binding_id": "binding-effect-route", "resource_fence": 1, "executor_role": "S23",
+              "executor_identity": "max-browser-test", "permit_token": "A" * 43,
+              "not_after": "2026-11-26T12:00:30Z"}
+    use = {"permit": permit, "kind": "publish_send", "step": "max_send", "step_index": 0,
+           "operation_id": "step-operation-route", "input_hash": "b" * 64}
+    with TestClient(app) as client:
+        prepared = client.post("/v1/state-store/begin-effect", headers={**common,
+                              "Authorization": "Bearer " + tokens["publisher"]}, json=begin)
+        assert prepared.status_code == 200 and prepared.json()["state"] == "prepared"
+        consumed = client.post("/v1/state-store/use-effect", headers={**common,
+                               "Authorization": "Bearer " + tokens["browser"]}, json=use)
+        assert consumed.status_code == 200 and consumed.json()["state"] == "granted_once"
 
 
 def test_claim_reply_preserves_revocation_barrier_and_marks_expiry():

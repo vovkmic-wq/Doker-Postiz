@@ -9,6 +9,7 @@ COPY multifunctional-platform/profiles/state_store_migrate.py ./
 COPY multifunctional-platform/profiles/state_store_schema.sql ./
 COPY multifunctional-platform/deployment/e5/state_store_http_smoke.py ./
 COPY multifunctional-platform/deployment/e5/state_store_claim_http_smoke.py ./
+COPY multifunctional-platform/deployment/e5/state_store_effect_http_smoke.py ./
 COPY multifunctional-platform/contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json ./contracts/recipes-v1/specs/integration/
 COPY multifunctional-platform/contracts/recipes-v1/specs/integration/openapi.json ./contracts/recipes-v1/specs/integration/
 COPY multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json ./contracts/recipes-v1/specs/integration/

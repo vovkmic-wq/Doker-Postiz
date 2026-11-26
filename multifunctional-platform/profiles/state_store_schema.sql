@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS s03.outbox_event (
 INSERT INTO s03.schema_version(version) VALUES (1) ON CONFLICT DO NOTHING;
 INSERT INTO s03.schema_version(version) VALUES (2) ON CONFLICT DO NOTHING;
 INSERT INTO s03.schema_version(version) VALUES (3) ON CONFLICT DO NOTHING;
+INSERT INTO s03.schema_version(version) VALUES (4) ON CONFLICT DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS s03.resource_fence (
     kind text NOT NULL,
@@ -153,3 +154,77 @@ CREATE TABLE IF NOT EXISTS s03.claim_event (
 );
 CREATE INDEX IF NOT EXISTS claim_event_binding_cursor
     ON s03.claim_event(binding_id, sequence);
+
+CREATE TABLE IF NOT EXISTS s03.effect_allowance (
+    effect_id text PRIMARY KEY,
+    job_id text NOT NULL,
+    task_type text NOT NULL,
+    task_event_id text NOT NULL REFERENCES s03.outbox_event(event_id),
+    task_snapshot_hash char(64) NOT NULL,
+    task_snapshot jsonb NOT NULL,
+    kind text NOT NULL,
+    step text NOT NULL,
+    step_index smallint NOT NULL CHECK (step_index BETWEEN 0 AND 255),
+    resource_kind text NOT NULL,
+    resource_id text NOT NULL,
+    parent_operation_id text NOT NULL,
+    parent_input_hash char(64) NOT NULL,
+    operation_id text NOT NULL,
+    input_hash char(64) NOT NULL,
+    grant_binding_id text NOT NULL REFERENCES s03.claim_binding(binding_id),
+    queue_epoch bigint NOT NULL CHECK (queue_epoch > 0),
+    resource_fence bigint NOT NULL CHECK (resource_fence BETWEEN 1 AND 9007199254740991),
+    executor_role text NOT NULL,
+    executor_identity text NOT NULL,
+    request_hash char(64) NOT NULL,
+    permit_not_after timestamptz NOT NULL,
+    permit_token_hash char(64) NOT NULL,
+    state text NOT NULL CHECK (state IN ('prepared','consumed','recorded','reconciled')),
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    consumed_at timestamptz,
+    outcome jsonb,
+    result_id text,
+    recorded_at timestamptz,
+    decision text,
+    evidence jsonb,
+    audit_id text,
+    UNIQUE (job_id, step, step_index),
+    CHECK ((state='prepared' AND consumed_at IS NULL AND outcome IS NULL AND result_id IS NULL)
+        OR (state IN ('consumed','recorded','reconciled') AND consumed_at IS NOT NULL)),
+    CHECK ((state IN ('prepared','consumed') AND outcome IS NULL AND result_id IS NULL AND recorded_at IS NULL)
+        OR (state='recorded' AND outcome IS NOT NULL AND result_id IS NOT NULL AND recorded_at IS NOT NULL)
+        OR (state='reconciled' AND decision IN ('confirmed','proven_absent') AND evidence IS NOT NULL AND audit_id IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS effect_allowance_resource_cursor
+    ON s03.effect_allowance(resource_kind, resource_id, created_at, effect_id);
+
+CREATE TABLE IF NOT EXISTS s03.effect_event (
+    sequence bigserial PRIMARY KEY,
+    effect_id text NOT NULL REFERENCES s03.effect_allowance(effect_id),
+    action text NOT NULL CHECK (action IN ('begin','consume','record','late_evidence','reconcile')),
+    actor_role text NOT NULL,
+    actor_subject text NOT NULL,
+    request_hash char(64) NOT NULL,
+    request jsonb NOT NULL,
+    reply jsonb NOT NULL,
+    occurred_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX IF NOT EXISTS effect_event_job_cursor
+    ON s03.effect_event(effect_id, sequence);
+
+CREATE OR REPLACE FUNCTION s03.reject_ledger_mutation() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'S03_APPEND_ONLY_LEDGER';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS claim_event_append_only ON s03.claim_event;
+CREATE TRIGGER claim_event_append_only
+    BEFORE UPDATE OR DELETE ON s03.claim_event
+    FOR EACH ROW EXECUTE FUNCTION s03.reject_ledger_mutation();
+
+DROP TRIGGER IF EXISTS effect_event_append_only ON s03.effect_event;
+CREATE TRIGGER effect_event_append_only
+    BEFORE UPDATE OR DELETE ON s03.effect_event
+    FOR EACH ROW EXECUTE FUNCTION s03.reject_ledger_mutation();

@@ -15,7 +15,11 @@ def main() -> int:
     sql = Path(__file__).with_name("state_store_schema.sql").read_text(encoding="utf-8")
     with psycopg.connect(dsn) as connection, connection.cursor() as cursor:
         cursor.execute(sql)
-    print("S03 schema migration v3 complete")
+        cursor.execute("SELECT max(version) FROM s03.schema_version")
+        version = cursor.fetchone()[0]
+    if version != 4:
+        raise RuntimeError("S03_SCHEMA_VERSION_MISMATCH")
+    print("S03 schema migration v4 complete")
     return 0
 
 

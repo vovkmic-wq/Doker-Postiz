@@ -5,6 +5,8 @@ services:
       - s03_smoke_token
       - s02_smoke_token
       - s04_smoke_token
+      - s07_smoke_token
+      - s03_permit_key
 
 secrets:
   s03_smoke_token:
@@ -13,3 +15,7 @@ secrets:
     file: ${S02_SMOKE_TOKEN_SECRET_FILE:?Set an ignored synthetic S02 smoke token file}
   s04_smoke_token:
     file: ${S04_SMOKE_TOKEN_SECRET_FILE:?Set an ignored synthetic S04 smoke token file}
+  s07_smoke_token:
+    file: ${S07_SMOKE_TOKEN_SECRET_FILE:?Set an ignored synthetic S07 smoke token file}
+  s03_permit_key:
+    file: ${S03_PERMIT_KEY_SECRET_FILE:?Set an ignored synthetic S03 permit key file}

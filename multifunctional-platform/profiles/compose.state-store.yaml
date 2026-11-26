@@ -1,6 +1,6 @@
 services:
   state-store:
-    image: max-postiz-state-store-e5:0.15.28-s03-v1
+    image: max-postiz-state-store-e5:0.15.28-s03-v4
     build:
       context: ../..
       dockerfile: multifunctional-platform/profiles/Dockerfile.state-store
@@ -11,12 +11,14 @@ services:
       S03_DATABASE_DSN_FILE: /run/secrets/s03_database_dsn
       S03_CREDENTIALS_FILE: /run/secrets/s03_credentials
       S03_PIN_KEYS_FILE: /run/secrets/s03_pin_keys
+      S03_PERMIT_KEY_FILE: /run/secrets/s03_permit_key
       S03_HOST: 0.0.0.0
       S03_PORT: 18003
     secrets:
       - s03_database_dsn
       - s03_credentials
       - s03_pin_keys
+      - s03_permit_key
     networks:
       - editorial_storage
     init: true
@@ -48,3 +50,5 @@ secrets:
     file: ${S03_CREDENTIALS_SECRET_FILE:?Set an ignored service credential hash file}
   s03_pin_keys:
     file: ${S03_PIN_KEYS_SECRET_FILE:?Set an ignored trusted artifact-store public key file}
+  s03_permit_key:
+    file: ${S03_PERMIT_KEY_SECRET_FILE:?Set an ignored private S03 effect permit key file}
