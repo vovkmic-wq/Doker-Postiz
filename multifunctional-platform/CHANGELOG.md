@@ -1,5 +1,33 @@
 # История подпроекта
 
+## 1.0.133 — 2026-11-26, Europe/Moscow
+
+- E5/S05: PostgreSQL 16.15 проверен на VM113 в отдельном Compose проекте и
+  volume. После выявленной и исправленной capability-ошибки новый контейнер
+  прошёл readiness; роли получили раздельные schema ownership без cross-schema
+  USAGE; сеть internal, порт не опубликован; synthetic row пережила restart.
+- Проверки: VM113 `docker compose config`, ready health, SQL ACL probes,
+  `docker inspect` network/ports и restart-persistence probe; контейнер остановлен.
+- Ограничения: не проверялись crash/restore, миграции, backup и прикладные
+  C03/C04 CAS/fencing. Неудачный первый volume/logs сохранён. VM112 выключена.
+
+## 1.0.132 — 2026-11-26, Europe/Moscow
+
+- E5/S05: VM113 выявила недостаточные Linux capabilities для инициализации
+  PostgreSQL named volume при `cap_drop: ALL`. Неудачный контейнер остановлен,
+  volume/logs сохранены; добавлены минимальные capabilities для повторной
+  проверки на отдельной свежей тестовой БД.
+- Проверки: Compose config проходит; сам первый startup выявил restart loop.
+- Ограничения: ACL/startup после исправления и C03/C04 остаются непроверенными.
+  VM112 выключена, рабочие службы и отправки не затронуты.
+
+## 1.0.131 — 2026-11-26, Europe/Moscow
+
+- E5/S05: ограничены ресурсы PostgreSQL контейнера (768 MiB, 1 CPU, 128 PIDs).
+- Проверки: YAML и статические условия конфигурации проходят.
+- Ограничения: запуск на VM113 и реальные DB acceptance ещё впереди; рабочие
+  серверы не менялись, отправок нет, VM112 выключена.
+
 ## 1.0.130 — 2026-11-26, Europe/Moscow
 
 - E5/S05: добавлена изолированная Compose-конфигурация PostgreSQL для будущих

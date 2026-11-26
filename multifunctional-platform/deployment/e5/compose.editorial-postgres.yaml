@@ -27,11 +27,15 @@ services:
       retries: 6
       start_period: 20s
     stop_grace_period: 60s
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 128
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
       - /var/run/postgresql:rw,noexec,nosuid,size=16m
     cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     security_opt: [no-new-privileges:true]
 
 networks:
