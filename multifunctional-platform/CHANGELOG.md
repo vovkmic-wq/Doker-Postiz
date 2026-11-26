@@ -16,6 +16,17 @@
   локальный daemon выключен; image build не выполнялся. Ограничения: генератор,
   лицензированные assets, DB, Docker/VM113 runtime и A12/A13 acceptance открыты.
 
+## 1.0.225 — 2026-11-27, Europe/Moscow
+
+- Для commit `e8f2a954886f9fea85d337701a2bf082054e8b0d` собран переносимый E8
+  source bundle размером 4 488 620 байт. SHA-256 независимо перечитан как
+  `af11824649914ac846f8cac65dc2addcb794d4fb5074f6074803438ccd322b73`;
+  verifier подтвердил `verified`, 2 120 файлов и exact package 0.15.28.
+- Полный тестовый набор из извлечённого bundle: 499 passed, 14 PostgreSQL
+  integration skipped без отдельных DSN, 1 существующее предупреждение.
+  Ограничения: bundle ещё не передан в VM113; Docker, isolated DB/restore,
+  recovery, UI/browser, 72h soak и внешний мониторинг не приняты.
+
 ## 1.0.223 — 2026-11-27, Europe/Moscow
 
 - Зафиксирована гонка при публикации extraction target: используется атомарный

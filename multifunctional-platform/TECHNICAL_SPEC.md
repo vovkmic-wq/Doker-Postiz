@@ -1172,3 +1172,14 @@ Failure-injection tests покрывают fsync, link, cleanup и успешн�
 0.15.28 `test_media_qa_runner.py` прошёл (6 tests). Это только локальное усиление
 надёжности QA receipt; оно не принимает генератор, права, лицензированные
 assets, PostgreSQL, Docker build, VM113 runtime или A12/A13.
+
+#### E8 bundle replay — 27 ноября 2026
+
+Для commit `e8f2a954886f9fea85d337701a2bf082054e8b0d` создан переносимый bundle
+(4 488 620 байт, SHA-256
+`af11824649914ac846f8cac65dc2addcb794d4fb5074f6074803438ccd322b73`). Независимая
+проверка и извлечение подтвердили 2 120 файлов, package 0.15.28 и commit
+identity; весь профильно-E8 набор из извлечённого артефакта прошёл: 499 passed,
+14 PostgreSQL tests skipped без isolated DSNs, 1 существующее warning. Это
+локальная rehearsal: передача в VM113, runtime/DB/restore, recovery, UI/browser,
+72h soak и внешний мониторинг ещё не приняты.
