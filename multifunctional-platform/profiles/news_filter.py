@@ -38,17 +38,23 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
     if profile.get("state") != "paused":
         raise ValueError("PROFILE_MUST_REMAIN_PAUSED")
     source_id = candidate.get("source_id")
+    requested_use = candidate.get("requested_use", "summary")
+    allowed_text_uses = {"link", "summary", "quote", "full_translation", "full_repost"}
     source = next((item for item in profile.get("sources", [])
                    if item.get("source_id") == source_id), None)
     reasons: list[str] = []
+    valid_requested_use = isinstance(requested_use, str) and requested_use in allowed_text_uses
+    if not valid_requested_use:
+        reasons.append("SOURCE_USE_INVALID")
     if source is None:
         reasons.append("SOURCE_NOT_CONFIGURED")
     else:
         rights = source.get("rights", {})
         if rights.get("status") != "verified":
             reasons.append("SOURCE_RIGHTS_NOT_VERIFIED")
-        if not set(rights.get("allowed_uses", ())) & {
-                "summary", "quote", "full_translation", "full_repost"}:
+        if (not valid_requested_use
+                or rights.get("status") != "verified"
+                or requested_use not in set(rights.get("allowed_uses", ()))):
             reasons.append("SOURCE_USE_NOT_PERMITTED")
 
     text = _normalize(" ".join(str(candidate.get(key, "")) for key in ("title", "text")))
@@ -93,6 +99,7 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
     return {
         "accepted": not reasons,
         "reason_codes": reasons,
+        "requested_use": requested_use if valid_requested_use else "invalid",
         "matched_include_terms": matched_include,
         "matched_exclude_terms": matched_exclude,
         "topic_match_mode": mode,

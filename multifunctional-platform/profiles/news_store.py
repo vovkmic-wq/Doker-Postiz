@@ -14,7 +14,8 @@ from source_observation import validate_source_observation
 from validate_profiles import validate_profile
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
+SCHEMA_V4_DDL_SHA256 = "185870fa08ab6b9a6a8d56cf4513c60eb3ba8c1b44a84e3732dc188253840d4f"
 SCHEMA_META_DDL = """
 CREATE SCHEMA IF NOT EXISTS editorial_news;
 CREATE TABLE IF NOT EXISTS editorial_news.schema_meta (
@@ -49,6 +50,7 @@ CREATE TABLE IF NOT EXISTS editorial_news.observations (
     reason_codes jsonb NOT NULL,
     gate_accepted boolean NOT NULL,
     gate_reason_codes jsonb NOT NULL,
+    gate_requested_use text,
     received_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (instance_id, observation_id),
     FOREIGN KEY (instance_id, event_id)
@@ -177,6 +179,32 @@ def initialize(connection) -> None:
                 )
 
 
+def migrate_v4_to_v5(connection) -> None:
+    """Explicitly retain the requested-use verdict; old rows remain unknown (NULL)."""
+    digest = ddl_sha256()
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended('editorial_news_schema', 0))"
+            )
+            cursor.execute(
+                "SELECT version, ddl_sha256 FROM editorial_news.schema_meta WHERE singleton=true"
+            )
+            existing = cursor.fetchone()
+            if existing != (4, SCHEMA_V4_DDL_SHA256):
+                raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
+            cursor.execute(
+                "ALTER TABLE editorial_news.observations ADD COLUMN gate_requested_use text"
+            )
+            cursor.execute(
+                "UPDATE editorial_news.schema_meta SET version=%s, ddl_sha256=%s "
+                "WHERE singleton=true AND version=4 AND ddl_sha256=%s RETURNING version",
+                (SCHEMA_VERSION, digest, SCHEMA_V4_DDL_SHA256),
+            )
+            if cursor.fetchone() != (SCHEMA_VERSION,):
+                raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
+
+
 def _row_to_history(row: tuple[Any, ...]) -> dict[str, Any]:
     return {
         "event_id": row[0], "observation_id": row[1], "source_id": row[2],
@@ -251,9 +279,9 @@ def record_candidate(connection, *, profile: dict[str, Any],
                     "(instance_id, observation_id, event_id, source_id, external_id, canonical_url, "
                     "title, body, text_hash, published_at, updated_at, publisher_group, "
                     "publisher_group_evidence_hash, decision, reason_codes, gate_accepted, "
-                    "gate_reason_codes) "
+                    "gate_reason_codes, gate_requested_use) "
                     "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
-                    "%s::jsonb, %s, %s::jsonb) "
+                    "%s::jsonb, %s, %s::jsonb, %s) "
                     "ON CONFLICT (instance_id, observation_id) DO NOTHING "
                     "RETURNING observation_id",
                     (instance_id, observation["observation_id"], event_id, observation["source_id"],
@@ -263,7 +291,8 @@ def record_candidate(connection, *, profile: dict[str, Any],
                      observation["publisher_group_evidence_hash"], plan["decision"],
                      json.dumps(plan["reason_codes"], ensure_ascii=False),
                      plan["gate"]["accepted"],
-                     json.dumps(plan["gate"]["reason_codes"], ensure_ascii=False)),
+                     json.dumps(plan["gate"]["reason_codes"], ensure_ascii=False),
+                     plan["gate"]["requested_use"]),
                 )
                 inserted = cursor.fetchone() is not None
                 if not inserted and plan["decision"] != "duplicate":

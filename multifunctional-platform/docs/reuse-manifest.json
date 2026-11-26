@@ -120,8 +120,8 @@
         "multifunctional-platform/profiles/test_source_observation.py": "e626c25f8bbc888259977d2227dfa82f5a65159ae45ec98686fe770da6ac918b",
         "multifunctional-platform/profiles/news_poll_worker.py": "8c24d22b62ad1ddf27536fe33fac7333e14345c9cc3e46ebc2fee55054ece3a5",
         "multifunctional-platform/profiles/test_news_poll_worker.py": "2a5c558aa969934b40abfd4057c2aeda0ce32d82a2592d2379f334f6ea151109",
-        "multifunctional-platform/profiles/news_store.py": "19aa54d10a7614c36aee179f69e479396c5d8e51258d04ce38451b7dbeca1e2f",
-        "multifunctional-platform/profiles/test_news_store.py": "6a838a406cb7c77c4be0c289842648417defe2350f224da761b96454dfef8463",
+        "multifunctional-platform/profiles/news_store.py": "0bde4693b4d2e87ce1c03b61ae9fa7e7aef2c7c7a69a7325121af83776bcf70d",
+        "multifunctional-platform/profiles/test_news_store.py": "41c73598c0785e3918bdc027f517bd6953ed9715ffdc4ab45f67ddb67f889545",
         "multifunctional-platform/profiles/news_poll_runner.py": "13c96296c0ffae860873572371dbecfc7e5fcc59786c8db0881bfd52b8545900",
         "multifunctional-platform/profiles/test_news_poll_runner.py": "e52dfdb75749fbffa762a2d61593495adbbee0d8712268d38823c43984d97621",
         "multifunctional-platform/profiles/Dockerfile.news-poll-worker": "f430d9be22cf84f8d0794a434d7a511ba98636913cf60d8a2189f7b495611e93",
@@ -142,7 +142,7 @@
         "multifunctional-platform/profiles/test_news_poll_container.py"
       ],
       "license": "project license not verified",
-      "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance exercises pinned RSS/HTML/paginated JSON parsers; SourceObservation/v1 and schema-v4 PostgreSQL store support append-only raw receipts, candidate/event persistence, cursor CAS and poll-state/event CAS; one-shot worker plus persistent paused-safe runner package added; all bounded collector response pages are retained and atomically referenced in the store, success commits candidates/cursor/poll state together, parse failures retain captured pages without cursor revision change, 304 updates poll state only and HTTP 429 uses Retry-After with bounded backoff, private redirects are rejected, and malformed later pages retain prior receipts without cursor advance; worker checks activation/profile hashes and source advisory lock and exposes poll_lag_seconds; synthetic source-license revalidation now fails closed on unavailable/changed terms and preserves C05 evidence without cursor advance; 45 focused worker/profile tests pass locally; full suite/runtime status recorded in CHANGELOG; Docker YAML/static checks pass, but image build/runtime, PostgreSQL acceptance, VM113 deployment, network isolation, live license acceptance remains pending"
+      "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance exercises pinned RSS/HTML/paginated JSON parsers; SourceObservation/v1 and schema-v5 PostgreSQL store support append-only raw receipts, candidate/event persistence, cursor CAS and poll-state/event CAS; one-shot worker plus persistent paused-safe runner package added; all bounded collector response pages are retained and atomically referenced in the store, success commits candidates/cursor/poll state together, parse failures retain captured pages without cursor revision change, 304 updates poll state only and HTTP 429 uses Retry-After with bounded backoff, private redirects are rejected, and malformed later pages retain prior receipts without cursor advance; worker checks activation/profile hashes and source advisory lock and exposes poll_lag_seconds; synthetic source-license revalidation now fails closed on unavailable/changed terms and preserves C05 evidence without cursor advance; 45 focused worker/profile tests pass locally; full suite/runtime status recorded in CHANGELOG; Docker YAML/static checks pass, but image build/runtime, PostgreSQL acceptance, VM113 deployment, network isolation, live license acceptance remains pending"
     },
     {
       "role": "models",
@@ -691,22 +691,24 @@
       "source": {
         "multifunctional-platform/profiles/news_events.py": "2b4429586f9ae20fd5f6ee133553eeb05319bea87798cda45ef76065114a89cf",
         "multifunctional-platform/profiles/news_pipeline.py": "31672785d24ff077771a6e286dc46302d113aef1a30b2faa0cd6090663fea8e2",
-        "multifunctional-platform/profiles/news_filter.py": "62990d109eec5f39727c9e823be8b878f72026459cb9d8b3f1e81610006c2395",
-        "multifunctional-platform/profiles/news_store.py": "19aa54d10a7614c36aee179f69e479396c5d8e51258d04ce38451b7dbeca1e2f",
+        "multifunctional-platform/profiles/news_filter.py": "a178768d855e3e67c9b29c2b780d3703e699e43bcde8b498abf2495762b2a3f8",
+        "multifunctional-platform/profiles/news_store.py": "0bde4693b4d2e87ce1c03b61ae9fa7e7aef2c7c7a69a7325121af83776bcf70d",
         "multifunctional-platform/profiles/test_news_events.py": "16a77c5cb2cab58022e60877e8241900188b81131236ab0db53df70b50a46922",
         "multifunctional-platform/profiles/test_news_pipeline.py": "4a68a09945bd6358efb190aafb5b9fb62e271bdf034e6e605c0bcb07cd09a0d5",
-        "multifunctional-platform/profiles/test_news_store.py": "6a838a406cb7c77c4be0c289842648417defe2350f224da761b96454dfef8463",
-        "multifunctional-platform/profiles/README.md": "544c81b9db544d440c76a53ae8767a61a3d8e6afbfb2ff16f83b397062fb2ba3",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "d929e01d5bc42b0d637a54d24dbf2cf02e64d78b85c168cabc7832523581ac79",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "75d281e8ee451f5b71110993ccc56fa6c5abd4fe20dae9d411211cfe1c825828"
+        "multifunctional-platform/profiles/test_news_store.py": "41c73598c0785e3918bdc027f517bd6953ed9715ffdc4ab45f67ddb67f889545",
+        "multifunctional-platform/profiles/README.md": "bef6ad1df7608d8a802558a6ec97fb04bd8900afbe27581a7f48802fc6a3ab08",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "e0052f17a99d8401d412c30333ed748d6ff723058f6cc68c02e43b2e79c9fb19",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "93ea664e83a739b2b9e9a0b7b0cd33bccfe0368cc7e923fb2102d0b5a5c170ac",
+        "multifunctional-platform/profiles/test_news_filter.py": "9d9f44aaceebe779cd9f902aeb185e2f6c0d78832673d68c337eb2d7c0bb04fe"
       },
       "tests": [
         "multifunctional-platform/profiles/test_news_events.py",
+        "multifunctional-platform/profiles/test_news_filter.py",
         "multifunctional-platform/profiles/test_news_pipeline.py",
         "multifunctional-platform/profiles/test_news_store.py"
       ],
       "license": "project-authored event/store logic; exact 0.15.28 collector adapter remains separately pinned",
-      "result": "Pure tests cover exact identity, duplicates, same/independent publisher groups, 3-source cluster, linked updates, numeric conflicts, multi-cluster ambiguity and freshness. PostgreSQL A07 rollback acceptance was added for 3-source persistence, update lineage and stale rejection, but is skipped until isolated EDITORIAL_NEWS_TEST_DSN is supplied; no publisher or delivery is involved. Source license terms are revalidated by the NEWS poll worker only when an exact reviewed URL/hash is pinned; runtime and live terms checks remain pending."
+      "result": "Pure tests cover exact identity, duplicates, same/independent publisher groups, 3-source cluster, linked updates, numeric conflicts, multi-cluster ambiguity, freshness and exact requested-use rights gates. NEWS schema v5 persists the requested use; a hash-guarded v4-to-v5 migration keeps historical values NULL, with PostgreSQL acceptance tests for summary-versus-full-translation. PostgreSQL A07 rollback acceptance was added for 3-source persistence, update lineage and stale rejection, but is skipped until isolated EDITORIAL_NEWS_TEST_DSN is supplied; no publisher or delivery is involved. The NEWS rights gate records exact requested text use and fails closed unless that operation is permitted; summary permission cannot authorize full translation/repost. Pinned license terms are revalidated by the poll worker. Runtime and live terms checks remain pending."
     }
   ],
   "contract_files": {

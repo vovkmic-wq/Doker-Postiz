@@ -1,5 +1,25 @@
 # История подпроекта
 
+## 1.0.122 — 2026-11-26, Europe/Moscow
+
+- E4/A08: NEWS schema v5 durably records the exact requested text use; added
+  explicit hash-guarded v4→v5 migration, leaving historical use as `NULL`.
+  Added rollback-only PostgreSQL acceptance for permitted summary and denied
+  full translation.
+- Checks: focused NEWS gate/store — 31 passed, 6 PostgreSQL skipped; profiles
+  suite — 307 passed, 11 PostgreSQL skipped; Ruff, platform contracts, pinned
+  source hashes and diff check passed. A08 DB acceptance remains skipped.
+- Limits: no isolated NEWS PostgreSQL DSN; live DB/runtime not accepted.
+
+## 1.0.121 — 2026-11-26, Europe/Moscow
+
+- E4/A08: rights gate сохраняет запрошенный текстовый use и сверяет его с
+  конкретным разрешением источника. `summary` больше не подразумевает право на
+  full translation/repost; для аудита формат операции входит в gate verdict.
+- Checks: NEWS gate/pipeline — 28 passed; profiles suite — 306 passed, 10
+  PostgreSQL tests skipped без изолированных DSN; Ruff passed.
+- Limits: live права и runtime integration не подтверждены.
+
 ## 1.0.120 — 2026-11-26, Europe/Moscow
 
 - E4/A08: added opt-in exact license terms pinning and fail-closed NEWS poll

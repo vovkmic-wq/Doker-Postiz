@@ -9,9 +9,9 @@ import time
 
 import pytest
 
-from news_store import (DDL, SCHEMA_META_DDL, SCHEMA_VERSION, NewsStoreError,
+from news_store import (DDL, SCHEMA_META_DDL, SCHEMA_V4_DDL_SHA256, SCHEMA_VERSION, NewsStoreError,
                         commit_source_page, commit_source_poll_batch, commit_source_poll_outcome,
-                        ddl_sha256, initialize, record_candidate)
+                        ddl_sha256, initialize, migrate_v4_to_v5, record_candidate)
 from source_observation import build_source_observation, capture_and_commit
 from source_polling import record_poll_outcome
 
@@ -55,6 +55,44 @@ class InitConnection:
 
     def cursor(self):
         return InitCursor(self)
+
+
+class MigrationCursor:
+    def __init__(self, connection):
+        self.connection = connection
+        self.result = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def execute(self, statement, params=None):
+        self.connection.statements.append(statement)
+        if statement.startswith("SELECT version, ddl_sha256"):
+            self.result = self.connection.meta
+        elif statement.startswith("UPDATE editorial_news.schema_meta"):
+            if self.connection.meta == (4, params[2]):
+                self.connection.meta = (params[0], params[1])
+                self.result = (params[0],)
+            else:
+                self.result = None
+
+    def fetchone(self):
+        return self.result
+
+
+class MigrationConnection:
+    def __init__(self, meta):
+        self.meta = meta
+        self.statements = []
+
+    def transaction(self):
+        return nullcontext()
+
+    def cursor(self):
+        return MigrationCursor(self)
 
 
 class FailureReceiptCursor:
@@ -113,6 +151,20 @@ def test_initializer_is_versioned_idempotent_and_rejects_implicit_upgrade():
     assert SCHEMA_META_DDL in connection.statements
 
 
+def test_v4_to_v5_migration_is_exact_and_keeps_historical_use_unknown():
+    connection = MigrationConnection((4, SCHEMA_V4_DDL_SHA256))
+    migrate_v4_to_v5(connection)
+    assert connection.meta == (SCHEMA_VERSION, ddl_sha256())
+    assert any("ADD COLUMN gate_requested_use text" in statement
+               for statement in connection.statements)
+    assert not any("UPDATE editorial_news.observations" in statement
+                   for statement in connection.statements)
+    invalid = MigrationConnection((4, "0" * 64))
+    with pytest.raises(NewsStoreError, match="SCHEMA_MIGRATION_REQUIRED"):
+        migrate_v4_to_v5(invalid)
+    assert not any("ALTER TABLE" in statement for statement in invalid.statements)
+
+
 def test_parse_failure_receipt_and_poll_event_commit_without_cursor_change():
     config = profile("news-parse-failure-receipt")
     payload = b"synthetic malformed RSS"
@@ -169,10 +221,12 @@ def profile(instance_id):
     return value
 
 
-def candidate(source_id="source-a", url="https://article.example.test/story"):
-    return {"source_id": source_id, "external_id": "fixture-1", "url": url,
-            "title": "Central bank statement", "text": "Officials discuss current policy.",
-            "language": "en", "published_at": time.time() - 60}
+def candidate(source_id="source-a", url="https://article.example.test/story", **updates):
+    value = {"source_id": source_id, "external_id": "fixture-1", "url": url,
+             "title": "Central bank statement", "text": "Officials discuss current policy.",
+             "language": "en", "published_at": time.time() - 60}
+    value.update(updates)
+    return value
 
 
 @pytest.fixture
@@ -293,6 +347,32 @@ def test_postgres_a07_three_sources_update_and_expired_candidate_remain_auditabl
             (config["instance_id"],),
         )
         assert cursor.fetchone() == (1, 5)
+
+
+def test_postgres_a08_exact_requested_use_is_persisted_per_news_observation(pg_connection):
+    config = profile("news-a08-rights-use")
+    summary = record_candidate(
+        pg_connection, profile=config, candidate=candidate(requested_use="summary")
+    )
+    full_translation = record_candidate(
+        pg_connection, profile=config,
+        candidate=candidate(url="https://article.example.test/other", external_id="fixture-2",
+                            requested_use="full_translation", title="Central bank report",
+                            text="Officials discuss a separate current policy report."),
+    )
+    assert summary["gate"]["accepted"] is True
+    assert summary["gate"]["requested_use"] == "summary"
+    assert full_translation["gate"]["accepted"] is False
+    assert full_translation["gate"]["requested_use"] == "full_translation"
+    assert "SOURCE_USE_NOT_PERMITTED" in full_translation["gate"]["reason_codes"]
+    with pg_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT gate_requested_use, gate_accepted FROM editorial_news.observations "
+            "WHERE instance_id=%s ORDER BY gate_requested_use",
+            (config["instance_id"],),
+        )
+        rows = cursor.fetchall()
+    assert rows == [("full_translation", False), ("summary", True)]
 
 
 def test_postgres_source_observation_and_cursor_advance_are_atomic(pg_connection):

@@ -1,5 +1,25 @@
 # История версий
 
+## Многофункциональная платформа 1.3.21 — 2026-11-26, Europe/Moscow
+
+- E4/A08: переведён NEWS store на schema v5 с сохранением requested text use.
+  Добавлена только явная hash-guarded миграция v4→v5; старые записи получают
+  NULL, так как историческое назначение неизвестно.
+- Checks: focused NEWS gate/store — 31 passed, 6 PG skipped; полный profiles
+  suite — 307 passed, 11 PG skipped; Ruff, platform contracts, pinned source
+  hashes и `git diff --check` прошли. NEWS A08 DB acceptance собран, но skipped.
+- Limits: isolated PostgreSQL DSN отсутствует, DB acceptance пропущен.
+
+## Многофункциональная платформа 1.3.20 — 2026-11-26, Europe/Moscow
+
+- E4/A08: NEWS rights gate теперь фиксирует exact `requested_use` и требует
+  разрешение именно на link/summary/quote/full_translation/full_repost; consent
+  на summary не проходит для полного перевода или репоста.
+- Checks: NEWS gate/pipeline — 28 passed; весь profiles suite — 306 passed,
+  10 skipped для отсутствующих изолированных PostgreSQL DSN; Ruff passed.
+- Limits: правовой статус подтверждается только pinned terms/evidence; live
+  источники, PostgreSQL, Docker и VM113 не проверялись.
+
 ## Многофункциональная платформа 1.3.19 — 2026-11-26, Europe/Moscow
 
 - E4/A08: NEWS source profile can pin the exact license terms URL and SHA-256;

@@ -30,6 +30,18 @@ update, conflicting numeric facts, duplicate и multi-cluster ambiguity. Нов�
 DB-сценарий не запущен: `EDITORIAL_NEWS_TEST_DSN` отсутствует. Он не доказывает
 реальный сбор/доставку; профили остаются paused/manual.
 
+## E4. A08 NEWS rights evidence — 26 ноября 2026
+
+Профиль NEWS может закрепить exact public HTTPS URL и SHA-256 условий лицензии;
+0.15.28 SafeHTTP worker сохраняет ответ в C05 перед сбором и блокирует недоступные,
+перенаправленные или изменившиеся terms без продвижения cursor. Gate оценивает
+конкретный `requested_use` (link/summary/quote/full_translation/full_repost), так
+что право на summary не разрешает полный перевод или репост. NEWS schema v5
+сохраняет это решение для новых записей. Явная hash-guarded миграция v4→v5
+оставляет прошлые use как NULL. Synthetic suite прошёл; rollback-only A08 DB
+acceptance добавлен, но пропущен без `EDITORIAL_NEWS_TEST_DSN`. Live license,
+PostgreSQL, Docker и VM113 не подтверждены; публикаций нет.
+
 ## Версионная сверка source manifest — 26 ноября 2026
 
 После требования использовать только 0.15.28 девять компонентных ссылок на

@@ -40,6 +40,7 @@ def test_news_candidate_matches_topic_and_is_fresh_with_explainable_evidence():
     assert result == {
         "accepted": True,
         "reason_codes": [],
+        "requested_use": "summary",
         "matched_include_terms": ["космос"],
         "matched_exclude_terms": [],
         "topic_match_mode": "any",
@@ -93,6 +94,40 @@ def test_unknown_source_rights_block_candidate_even_when_topics_match():
     assert set(result["reason_codes"]) == {
         "SOURCE_RIGHTS_NOT_VERIFIED", "SOURCE_USE_NOT_PERMITTED",
     }
+
+
+@pytest.mark.parametrize("requested_use", ["link", "quote", "full_translation", "full_repost"])
+def test_summary_permission_does_not_authorize_other_text_uses(requested_use):
+    result = evaluate_news_candidate(
+        profile_copy(), candidate(requested_use=requested_use), now=1000
+    )
+    assert result["accepted"] is False
+    assert "SOURCE_USE_NOT_PERMITTED" in result["reason_codes"]
+
+
+def test_unknown_requested_use_fails_closed():
+    result = evaluate_news_candidate(profile_copy(), candidate(requested_use="video"), now=1000)
+    assert result["accepted"] is False
+    assert "SOURCE_USE_INVALID" in result["reason_codes"]
+    assert "SOURCE_USE_NOT_PERMITTED" in result["reason_codes"]
+
+
+def test_non_string_requested_use_fails_closed_without_exception():
+    result = evaluate_news_candidate(profile_copy(), candidate(requested_use=[]), now=1000)
+    assert result["accepted"] is False
+    assert "SOURCE_USE_INVALID" in result["reason_codes"]
+
+
+def test_exact_full_translation_permission_allows_only_that_requested_use():
+    profile = profile_copy()
+    profile["sources"][0]["rights"]["allowed_uses"] = ["full_translation"]
+    allowed = evaluate_news_candidate(
+        profile, candidate(requested_use="full_translation"), now=1000
+    )
+    denied = evaluate_news_candidate(profile, candidate(requested_use="summary"), now=1000)
+    assert allowed["accepted"] is True
+    assert denied["accepted"] is False
+    assert "SOURCE_USE_NOT_PERMITTED" in denied["reason_codes"]
 
 
 @pytest.mark.parametrize("now", [True, "1000", float("nan"), float("inf"), 10**1000])

@@ -119,8 +119,11 @@ include/exclude terms, topic mode, age and stable rejection reasons for an
 already fetched candidate. Missing/future publication timestamps, stale items,
 unknown language, unconfigured sources and excluded terms reject. It has no
 network or persistence dependency and is not yet wired into `Service.ingest`.
-It also blocks use when source rights are not verified or no allowed content use
-is recorded. The store persists this gate result alongside the event decision;
+It also blocks use when source rights are not verified or the exact requested
+operation is not listed in source rights. `requested_use` defaults to `summary`
+and must be one of `link`, `summary`, `quote`, `full_translation` or
+`full_repost`; permission for a summary cannot authorize a full translation.
+The exact requested operation and gate verdict are persisted alongside the event decision;
 a rejected candidate remains in history for deduplication/audit but is not
 eligible for preparation. Preparation eligibility also requires an active
 profile, an enabled source and a new unreviewed event; current revisions are
@@ -146,13 +149,18 @@ append-only observations. `initialize()` refuses unknown/unversioned DDL;
 `record_candidate()` serializes per-instance planning under a transaction
 advisory lock and deduplicates stable observation IDs. Database triggers reject
 UPDATE/DELETE on event and observation history. Ambiguous plans retain an
-observation without an event foreign key. The opt-in integration test requires
+observation without an event foreign key. The opt-in integration tests require
 `EDITORIAL_NEWS_TEST_DSN` whose database name ends in `_test` or `_fixture`, and
-rolls its transaction back. It was skipped locally because no DSN is configured;
-the store is not wired into the 0.15.28 service or Docker image.
+roll their transactions back. They were skipped locally because no DSN is
+configured. The exact 0.15.28 NEWS poll worker calls this store in bounded
+synthetic integration tests; VM/Docker runtime has not been accepted.
 
-Schema version 4 adds per-instance/per-source cursor revisions, source-page
+Schema version 5 adds per-instance/per-source cursor revisions, source-page
 receipts, a latest poll-state row and append-only poll-event journal.
+It also records the exact requested text use with each new observation; records
+from schema v4 migrate with `NULL` because their historical use is unknown.
+`migrate_v4_to_v5()` is an explicit hash-guarded migration; initialization will
+not upgrade a database implicitly.
 `commit_source_page()` records an observation and advances its cursor in one
 PostgreSQL transaction with advisory lock and revision CAS. It requires the
 exact source in the paused profile and a raw receipt whose SHA/size was checked
@@ -160,7 +168,7 @@ by `capture_and_commit()` first. `commit_source_poll_outcome()` stores the
 planner state and poll event atomically with a separate poll-state CAS. Its
 rollback-only PostgreSQL acceptance tests require an isolated
 `EDITORIAL_NEWS_TEST_DSN` and are skipped locally without it. Schema versions
-below 4 require an explicit migration; initialization refuses implicit upgrades.
+below 5 require an explicit migration; initialization refuses implicit upgrades.
 
 The pure `source_polling.py` planner applies per-source minimum intervals,
 capped exponential backoff, numeric/HTTP-date Retry-After and visible due lag;
@@ -172,10 +180,9 @@ persistent collector worker, so this is not yet an active rate limiter.
 envelope, normalizing source-rights hashes to the platform contract format. Its
 raw-first boundary checks bytes and durable raw-store receipt before calling the
 atomic observation-plus-cursor CAS transaction in `news_store.py`. The raw
-object store itself and persistent collector worker are not implemented;
-acceptance uses synthetic bytes and a memory store and does not enable source
-fetching. Cursor persistence is present in NEWS storage but not wired to the
-collector adapter or profile registry.
+object store is represented by the local C05-compatible asset store; the poll
+worker persists captured pages with synthetic transport coverage. Live source
+fetch, remote S06 integration, Docker and VM113 acceptance remain open.
 
 `instance_plan.py` emits a dry-run namespace map for Compose project names,
 private network names, and PostgreSQL/Postiz/assets/raw/receipts/browser/weights

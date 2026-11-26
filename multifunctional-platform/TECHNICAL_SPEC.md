@@ -205,7 +205,7 @@ hostnames и non-public literal IP. Это позволяет подготови
 включая fetch. Каталог starter templates отдельно остаётся пустым. Эти проверки
 не заменяют DNS/redirect guards штатного SafeHTTP.
 
-Для E4 добавлены pure SourceObservation builder/validation, PostgreSQL schema v4
+Для E4 добавлены pure SourceObservation builder/validation, PostgreSQL schema v5
 с cursor CAS, durable poll-state CAS/event history и source-specific
 rate-limit/exponential-backoff planner. Новый one-shot `news_poll_worker.py`
 связывает durable poll-only activation E3 с exact 0.15.28 collector, SafeHTTP,
@@ -221,15 +221,20 @@ bounded backoff; private redirect блокируется до второго з�
 второй страницы сохраняет обе квитанции и не двигает cursor. Тесты используют
 только синтетические HTTP/C05/DB boundaries. PostgreSQL acceptance пропущен без
 изолированного DSN; runner, Dockerfile и Compose scaffold добавлены, но сборка/
-запуск на VM113 и живой сбор остаются незакрытыми. Rights evidence и allowlist задаются
-точным профилем, но проверка изменения внешних условий лицензии при каждом fetch
-ещё не реализована. `news_poll_snapshot.py` возвращает cursor и poll state
+запуск на VM113 и живой сбор остаются незакрытыми. Для источников с закреплёнными
+URL и SHA условий worker перед сбором повторно проверяет точные bytes лицензии,
+сохраняет C05 receipt и fail-closed блокирует недоступные/изменившиеся условия.
+Rights gate требует именно запрошенный текстовый use; разрешение summary не
+разрешает full translation/repost. Schema v4 мигрируется явно в v5; исторический
+requested use остаётся NULL, без выдумывания задним числом. `news_poll_snapshot.py`
+возвращает cursor и poll state
 совместно с CAS revisions и отклоняет повреждённые timestamp/backoff/failure state:
 
 Для NEWS подготовлен append-only PostgreSQL store-код с отдельной schema,
 DDL digest, per-instance advisory lock и durable event/observation records.
-Store сохраняет отдельный verdict topic/freshness/rights gate; отказной
-кандидат остаётся в истории, но не допускается к подготовке.
+Store сохраняет отдельный verdict topic/freshness/rights gate, включая exact
+requested text use для новых observations; отказной кандидат остаётся в истории,
+но не допускается к подготовке.
 Его PostgreSQL acceptance требует `EDITORIAL_NEWS_TEST_DSN` в изолированной
 тестовой БД и пока не выполнен; штатный collector/service к store не подключён.
 
