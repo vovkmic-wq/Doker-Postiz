@@ -1,5 +1,21 @@
 # История подпроекта
 
+## 1.0.92 — 2026-11-26, Europe/Moscow
+
+- Повторно закреплены component source hashes по verified 0.15.28 snapshot;
+  исправлены девять записей, которые указывали на корневое дерево 0.15.18.
+- Проверки: все 45 source references, присутствующих в pinned snapshot, и 75
+  контрактных hashes совпали; profiles suite — 190 passed, 7 skipped без DSN.
+
+## 1.0.91 — 2026-11-26, Europe/Moscow
+
+- E4: добавлен чистый маппер Item exact 0.15.28 collector → NEWS candidate с
+  строгим ID/text/date/language/URL boundary; отсутствующая дата, переполнение
+  timestamp и медиа без поддержки блокируют весь batch до cursor commit.
+- Тесты на exact 0.15.28 snapshot и synthetic transport — 10 passed. Маппер
+  остаётся неактивным; worker, разрешённые sources, сеть и live PostgreSQL не
+  подключались.
+
 ## 1.0.90 — 2026-11-26, Europe/Moscow
 
 - Начат E7: `trend-score-v1` оценивает verified observations с per-source

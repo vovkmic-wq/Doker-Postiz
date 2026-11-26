@@ -1,5 +1,14 @@
 # Этап E0. Исходная база и переиспользование
 
+## Версионная сверка source manifest — 26 ноября 2026
+
+После требования использовать только 0.15.28 девять компонентных ссылок на
+исходники были сверены и восстановлены именно по ignored snapshot
+`data/platform-e0/build-source-20261125/`, а не по корневому checkout 0.15.18.
+Сейчас все 45 source references, присутствующих в pinned snapshot, и 75 hashes
+каталога контрактов совпадают. Корневой package source не использован для новой
+разработки или восстановления хешей.
+
 ## E6. Finance facts and store — 26 ноября 2026
 
 `profiles/finance_facts.py` — новая pure implementation; 0.15.28 не содержал
@@ -18,6 +27,15 @@ DB runtime acceptance; PostgreSQL test пропущен без отдельно�
 confidence. Хеши модуля и synthetic tests записаны отдельным component в
 `reuse-manifest.json`. Проверки не подтверждают live popularity, права источников,
 сбор изображений или генерацию.
+
+## E4. NEWS candidate adapter — 26 ноября 2026
+
+`legacy_collector_adapter.py` теперь маппит результат `Item` точного 0.15.28
+в ограниченный NEWS candidate и отклоняет отсутствующую/неверную дату или
+необработанное медиа. У существующего `commit_source_poll_batch()` есть атомарная
+граница для raw receipt, candidates, cursor и poll journal. Новый adapter не
+активирует источник и не делает сетевых запросов; полный worker и DB acceptance
+остаётся открытым.
 
 24 ноября 2026, Europe/Moscow. Ветка `codex/multifunctional-platform-e0`.
 

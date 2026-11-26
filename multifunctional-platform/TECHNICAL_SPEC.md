@@ -205,8 +205,12 @@ hostnames и non-public literal IP. Это позволяет подготови
 с cursor CAS, durable poll-state CAS/event history и source-specific
 rate-limit/exponential-backoff planner. Точный collector snapshot 0.15.28
 проходил только синтетический HTTP transport. DB integration test пропущен без
-отдельного DSN; raw object store, collector worker и atomic wiring
-collector → raw → DB cursor/poll outcome остаются незакрытыми:
+отдельного DSN; постоянный raw object store, collector worker и фактический
+runtime остаются незакрытыми. Новый чистый adapter сопоставляет Item только из
+точного collector 0.15.28 с NEWS candidate; его можно передать в
+`commit_source_poll_batch()`, который атомарно фиксирует source raw receipt,
+candidates/events, cursor CAS и poll outcome. Синтетические tests доказывают
+маппинг; PostgreSQL acceptance пропущен без отдельного DSN:
 
 Для NEWS подготовлен append-only PostgreSQL store-код с отдельной schema,
 DDL digest, per-instance advisory lock и durable event/observation records.

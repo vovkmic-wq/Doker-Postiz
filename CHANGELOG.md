@@ -1,5 +1,18 @@
 # История версий
 
+## Многофункциональная платформа 1.2.1 — 2026-11-26, Europe/Moscow
+
+- Корректно восстановлены девять machine reuse hashes по exact 0.15.28 source
+  snapshot вместо корневого 0.15.18. Проверены 45 pinned-source references,
+  75 contract hashes и profiles suite: 190 passed, 7 PostgreSQL skipped.
+
+## Многофункциональная платформа 1.2.0 — 2026-11-26, Europe/Moscow
+
+- E4: добавлено безопасное преобразование Item exact 0.15.28 в NEWS candidate;
+  неполные данные блокируют cursor advance.
+- Exact snapshot/synthetic transport tests — 10 passed. Source activation,
+  worker и live DB не подключены; отправок нет.
+
 ## Многофункциональная платформа 1.1.9 — 2026-11-26, Europe/Moscow
 
 - Начат E7: deterministic trend scoring с source-normalized signals,

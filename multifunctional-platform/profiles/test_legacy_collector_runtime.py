@@ -12,7 +12,11 @@ from pathlib import Path
 import httpx
 import pytest
 
-from legacy_collector_adapter import compile_collector_source
+from legacy_collector_adapter import (
+    candidates_from_legacy_items,
+    candidate_from_legacy_item,
+    compile_collector_source,
+)
 from source_observation import RawCaptureHTTP
 from artifact_store import VolumeAssetStore
 from artifact_raw_adapter import C05RawAssetAdapter
@@ -41,6 +45,57 @@ if (
     != "0.15.28"
 ):
     pytest.skip("source metadata is not exact version 0.15.28", allow_module_level=True)
+
+
+def test_exact_01528_item_maps_to_news_candidate_without_enabling_collection():
+    item = collectors.Item(
+        external_id="item-1",
+        title="Synthetic headline",
+        text="Synthetic body",
+        url="https://news.example.test/item-1",
+        published_at=1795694400.0,
+        language="en",
+    )
+
+    candidate = candidate_from_legacy_item("source-a", item)
+
+    assert candidate == {
+        "source_id": "source-a",
+        "external_id": "item-1",
+        "title": "Synthetic headline",
+        "text": "Synthetic body",
+        "url": "https://news.example.test/item-1",
+        "published_at": 1795694400.0,
+        "language": "en",
+    }
+    assert candidates_from_legacy_items("source-a", [item]) == [candidate]
+
+
+@pytest.mark.parametrize(
+    ("changes", "error"),
+    [
+        ({"published_at": None}, "LEGACY_ITEM_PUBLISHED_AT_INVALID"),
+        ({"published_at": float("nan")}, "LEGACY_ITEM_PUBLISHED_AT_INVALID"),
+        ({"published_at": 10**1000}, "LEGACY_ITEM_PUBLISHED_AT_INVALID"),
+        (
+            {"media": [{"url": "https://image.example.test/image.jpg"}]},
+            "LEGACY_ITEM_MEDIA_UNSUPPORTED",
+        ),
+    ],
+)
+def test_exact_01528_item_rejects_incomplete_or_unhandled_fields(changes, error):
+    item = collectors.Item(
+        external_id="item-1",
+        title="Synthetic headline",
+        text="Synthetic body",
+        url="https://news.example.test/item-1",
+        published_at=1795694400.0,
+        language="en",
+    )
+    for key, value in changes.items():
+        setattr(item, key, value)
+    with pytest.raises(ValueError, match=error):
+        candidate_from_legacy_item("source-a", item)
 
 
 class SourceFixture:

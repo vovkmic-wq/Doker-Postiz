@@ -10,7 +10,7 @@
       "target": "profile-registry",
       "reason": "Wrap the strict 0.15.28 revision CAS and audit primitives without widening the scientific settings schema",
       "source": {
-        "src/max_postiz_agent/server_state.py": "b62807a49ebe511dc37ed1442acc3602ddc56166602a5f087ec31ed7501c88c0",
+        "src/max_postiz_agent/server_state.py": "3ca2b2b94fd94f1debdc496b804457a963ad62339c9078a8d8a88e493320c364",
         "src/max_postiz_agent/server_api.py": "a180102dd95595c1257054b0aca8291e7ae22565d070dc104de195bb54ea49ed",
         "src/max_postiz_agent/db.py": "aa8eca30ba9cf7e32f695a311831157c50402edb56974ff025698afecb9266f8"
       },
@@ -27,9 +27,9 @@
       "reason": "Existing ledger, claims and CAS",
       "source": {
         "src/max_postiz_agent/db.py": "aa8eca30ba9cf7e32f695a311831157c50402edb56974ff025698afecb9266f8",
-        "src/max_postiz_agent/hub.py": "30465936f2f72e2e0977b42495d01f28a7a7809eee46ff0ee9d7ff953755b718",
+        "src/max_postiz_agent/hub.py": "18f75f22b27a0512ac018308062cbbb41df0fca449f3ebe10c37c53423e4fe30",
         "src/max_postiz_agent/hub_models.py": "65771e2fb24d2f82f15990374b3a7b43c81b35b74043d3dd002173f627ecabc9",
-        "src/max_postiz_agent/server_state.py": "b62807a49ebe511dc37ed1442acc3602ddc56166602a5f087ec31ed7501c88c0",
+        "src/max_postiz_agent/server_state.py": "3ca2b2b94fd94f1debdc496b804457a963ad62339c9078a8d8a88e493320c364",
         "src/max_postiz_agent/server_models.py": "4762d78ecf6f5ac8a14676eddf46e5416830077481ea66f2f2e2360321847176"
       },
       "tests": [
@@ -45,9 +45,9 @@
       "target": "scheduler",
       "reason": "Separate launch and ownership from HTTP",
       "source": {
-        "src/max_postiz_agent/article_reserve.py": "8b34e3781633cf46ec062b744aa40beb36764dc21daffeae8859fe15f8187a06",
-        "src/max_postiz_agent/hourly_reserve.py": "06bc10956a34f2e56cd55889cb516b208ce7bea7552be6cd1a9c6bbb6f74929b",
-        "src/max_postiz_agent/hourly_telegram.py": "02f78a1b4d1f5c1114abf2a5066cf8161cf0d9ed4b3823733d872c7860d111b3",
+        "src/max_postiz_agent/article_reserve.py": "62e19af74a4bc8b761d9c78bc3301bf3ca206b746df16a871150444731f59cce",
+        "src/max_postiz_agent/hourly_reserve.py": "4f9963ffcb76e82c25539fa1b12da768148b72060bfe304f701c03ce627fea69",
+        "src/max_postiz_agent/hourly_telegram.py": "facd43021d612aaf929debae5d67c2d6894692a7e65d7f819706e979807a86c5",
         "src/max_postiz_agent/server_cli.py": "97e929242959d3bce3aefc5b7b2cc8be54f50fb1d50249a6ba55703cfc92b973"
       },
       "tests": [
@@ -64,11 +64,11 @@
       "target": "prepare-worker",
       "reason": "Keep scientific rules behind a profile",
       "source": {
-        "src/max_postiz_agent/article_cycle.py": "7f9ecc825eaa2f1cd4bfa55ee5fecc54e34c2c93cfcded47094ed7a2faaa8ebf",
+        "src/max_postiz_agent/article_cycle.py": "0c2f475128c41f6598a70636637635f4d4aaa8553f4079b6458c8deb2b6ced62",
         "src/max_postiz_agent/server_science.py": "905fce579819fe0f024e58643bcd543ea5d2f1483e57fbfaaf37ead351e584c1",
         "src/max_postiz_agent/article_sources.py": "4d3d3b02b72b153d3de5be741b1888a8fbebd68217de66b8170e991a3342d338",
         "src/max_postiz_agent/article_quality.py": "474e1aebc064e1591f3bee543f5cab6cc6a8072b0bb9408e6671f5ef017d06af",
-        "src/max_postiz_agent/article_repair_cycle.py": "6fb8a602157b9141978acf4fd3da891e0b3000663d73efee118c994f41d3fc45"
+        "src/max_postiz_agent/article_repair_cycle.py": "08e8ef36ecffa877febd27464463e6a09444f9d0658075423f032c28a7321d38"
       },
       "tests": [
         "tests/test_article_cycle.py",
@@ -86,14 +86,17 @@
       "source": {
         "src/max_postiz_agent/collectors.py": "bc6ed00a8ddd12c5481909fd289344cce4ca11bff39eec61791cb6a18a21553e",
         "src/max_postiz_agent/json_source.py": "b12ed6c4f7cff163c90127058f41d01ec5e1d88cce0da15fec1be59b2d4d557f",
-        "src/max_postiz_agent/server_sources.py": "85fcb3a44cc4614a9e71b072dc49b8d363dbe820881ee56fb85417aecb1f2dd3"
+        "src/max_postiz_agent/server_sources.py": "85fcb3a44cc4614a9e71b072dc49b8d363dbe820881ee56fb85417aecb1f2dd3",
+        "multifunctional-platform/profiles/legacy_collector_adapter.py": "cb4cccc254312fa12dc823fc2ce634fd5265fec2651fb5e07f571b4d366a7803",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "022ccf9a0ae062d9505cc1292d1b19e73274f00f8aee89df6fb0c5c0720c4821"
       },
       "tests": [
         "tests/test_candidate_source_adapters.py",
-        "tests/test_article_sources.py"
+        "tests/test_article_sources.py",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py"
       ],
       "license": "project license not verified",
-      "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance loads that exact version and exercises pinned RSS/HTML/paginated JSON parsers with raw capture; SourceObservation/v1 helper and schema-v4 PostgreSQL transactions implement raw receipt + append-only observation + cursor CAS and durable poll-state/event CAS; pure bounded per-source backoff planner added; DB acceptance is skipped without isolated DSN, while persistent raw store/worker/wiring, real fetch, and runtime activation remain pending"
+      "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance loads that exact version and exercises pinned RSS/HTML/paginated JSON parsers with raw capture; SourceObservation/v1 helper and schema-v4 PostgreSQL transactions implement raw receipt + append-only observation + cursor CAS and durable poll-state/event CAS; pure bounded per-source backoff planner added; DB acceptance is skipped without isolated DSN, while persistent raw store/worker/wiring, real fetch, and runtime activation remain pending; pure mapper converts exact pinned Item to NEWS candidate and rejects missing dates/unhandled media before cursor updates"
     },
     {
       "role": "models",
@@ -247,7 +250,7 @@
       "target": "madlad",
       "reason": "Reuse existing deployment definitions with pinned runtime versions",
       "source": {
-        "deployment/translation/madlad_service.py": "e89f1c703505371484ad738b2628320cc945cd0ed0cebf51c698eee61367dee6"
+        "deployment/translation/madlad_service.py": "0991d4cbfe69fa6fe516cc14e0dfc636c7bad52d6b7515385e68caeb03878c61"
       },
       "tests": [
         "scripts/check.py"

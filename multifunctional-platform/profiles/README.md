@@ -40,6 +40,11 @@ enabled sources. Synthetic transport tests load only the exact 0.15.28 snapshot,
 verify its pinned source hashes, and exercise RSS, HTML and paginated JSON
 parsing with raw capture; they do not use the network. Cursors are not persisted
 by the new profile registry, and source rights are not evaluated at runtime.
+`candidate_from_legacy_item()` maps only the exact 0.15.28 Item fields into a NEWS
+candidate; missing dates and unhandled media are rejected before a caller can
+advance the cursor. The result can be passed to `commit_source_poll_batch()` so
+the raw observation, candidates, cursor CAS and poll event share one transaction.
+There is still no active collector worker or source activation.
 
 `news_filter.py` is the deterministic first NEWS gate: it returns matched
 include/exclude terms, topic mode, age and stable rejection reasons for an
