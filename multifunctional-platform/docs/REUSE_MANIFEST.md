@@ -563,8 +563,8 @@ browser state в отдельном named volume и присоединяют с�
 намеренно не разрешён.
 
 Runtime wiring тестирует только health startup на синтетических secret files,
-без вызова browser callback; startup/assets/effect/S23/S22 focused tests: 35 passed.
-Profiles + portable E2 suite: 442 passed, 11 PostgreSQL skips; Ruff clean; Compose
+без вызова browser callback; startup/assets/effect/S23/S22 focused tests: 36 passed.
+Profiles + portable E2 suite: 443 passed, 11 PostgreSQL skips; Ruff clean; Compose
 `config --quiet` прошёл. Образ не собран и VM113 не обновлялась; для запуска всё
 ещё нужны отдельные C03/C05 credentials, точный проектный config и последующий
 сетевой/browser acceptance без реальной отправки.

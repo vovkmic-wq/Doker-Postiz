@@ -1007,7 +1007,7 @@
       "reason": "Bind the existing exact-0.15.28 BrowserNativeAdapter and C03/C05 Recept contracts into one internal S23 process; no production entrypoint or Compose service existed.",
       "source": {
         "multifunctional-platform/profiles/max_browser_entry.py": "d1781a26ba9d2769a92e4f8817547f7fe237ef60595d5b391671268b8b7873aa",
-        "multifunctional-platform/profiles/test_max_browser_entry.py": "90ddf3bf29fc60b1ef3cd577fd399995cc32f1d446e18c43939aa816d53d9507",
+        "multifunctional-platform/profiles/test_max_browser_entry.py": "463e856cf9bc61665db2cd4e975e64521ad33581244b603277c5367b25381179",
         "multifunctional-platform/profiles/Dockerfile.max-browser": "91ec7dd520f38f742da7be1fe88e35208745f751adf963802b04e5e8d33f2d39",
         "multifunctional-platform/profiles/compose.max-browser.yaml": "d39c0e96bf7c6daa6e99e23fde302430b639fd6bf6bd8ff8fad2e99d9da29241",
         "multifunctional-platform/profiles/max_browser_service.py": "a94d4a2f93c3c1e9058345d4882630e6e640dddf0ca4816632b5708ae65aa4e1",
@@ -1026,7 +1026,7 @@
         "multifunctional-platform/profiles/test_max_bridge_relay.py"
       ],
       "license": "project-authored adapter; source package license not independently verified",
-      "result": "S23 exact-0.15.28 runtime wiring and health startup verified; Compose has an isolated one-shot volume owner initializer and internal-only service networks; synthetic S21-to-S22-to-S23 effect chain invokes one mock native callback; 442 profile/portable-E2 tests passed with 11 isolated PostgreSQL skips; no Docker build, VM113 launch, browser session, external egress or Send"
+      "result": "S23 exact-0.15.28 Dockerfile/runtime contract, health startup, isolated volume initializer and synthetic S21-to-S22-to-S23 effect chain verified; 443 profile/portable-E2 tests passed with 11 isolated PostgreSQL skips; no Docker build, VM113 launch, browser session, external egress or Send"
     }
   ],
   "contract_files": {

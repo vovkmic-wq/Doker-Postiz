@@ -88,3 +88,15 @@ def test_compose_keeps_s23_internal_and_initializes_named_volume_as_nonroot():
     assert initializer["user"] == "0:0"
     assert initializer["cap_drop"] == ["ALL"]
     assert initializer["cap_add"] == ["CHOWN"]
+
+
+def test_s23_dockerfile_cannot_fall_back_from_exact_01528_image():
+    dockerfile = Path(__file__).with_name("Dockerfile.max-browser").read_text(
+        encoding="utf-8"
+    )
+    assert "ARG EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28" in dockerfile
+    assert "assert p.__version__ == '0.15.28'" in dockerfile
+    assert "assert m.version('max-postiz-agent') == '0.15.28'" in dockerfile
+    assert "USER 10001:10001" in dockerfile
+    assert '"-m", "max_browser_entry"' in dockerfile
+    assert "0.15.22" not in dockerfile and "0.15.18" not in dockerfile

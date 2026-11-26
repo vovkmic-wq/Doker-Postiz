@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.85 — 2026-11-26: запрет старого base image для S23
+
+- Добавлен статический Dockerfile contract test: S23 image требует exact base package 0.15.28, UID 10001 и штатный entrypoint, отвергает 0.15.22/0.15.18.
+- Проверки: S23 entry tests `4 passed`; profiles + portable E2 `443 passed, 11 skipped`; Ruff clean.
+- Ограничения: source contract не заменяет image build; Docker runtime и VM113 недоступны в этой проверке.
+
 ## 1.3.84 — 2026-11-26: безопасная инициализация S23 browser volume
 
 - S23 Compose теперь явно запускает основной сервис под UID 10001 и ждёт отдельный одноразовый initializer named volume без сети с единственной `CHOWN` capability.

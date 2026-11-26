@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.178 — 2026-11-26, Europe/Moscow
+
+- Проверка Dockerfile закрепляет base image/package 0.15.28 и запрещает старые версии для S23; подтверждены UID 10001 и штатный entrypoint.
+- Проверки: 4 S23 entry tests passed, profiles + portable E2 443 passed/11 DB skips, Ruff clean.
+- Ограничения: Docker build/runtime/VM113 не запускались.
+
 ## 1.0.177 — 2026-11-26, Europe/Moscow
 
 - S23 Compose закрепляет UID 10001 и предварительно назначает owner named browser volume отдельным offline одноразовым контейнером с `CAP_CHOWN`; добавлен static contract test.

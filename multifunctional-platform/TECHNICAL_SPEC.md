@@ -925,7 +925,7 @@ S03 и S06 и C05 asset bridge; handler остаётся `EffectBoundMaxBrowserS
 pre-click C03 guard. Dockerfile и Compose используют только приложение 0.15.28,
 изолированный browser volume с pre-start owner initialization и service networks без
 host port. Синтетический health startup не вызывает browser/native transport;
-focused suite 35 passed, profiles + portable E2 regression 442 passed/11 DB skips,
+focused suite 36 passed, profiles + portable E2 regression 443 passed/11 DB skips,
 Ruff и Compose config passed.
 Это scaffold: Docker build и VM113 runtime не проверены; внешний egress к MAX
 не включён, secrets/project config не подключены. E9 и реальные отправки не
