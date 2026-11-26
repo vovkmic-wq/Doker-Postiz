@@ -177,3 +177,10 @@ open. `fraction_locale` must match the contract enum; the normalizer preserves
 fraction/decimal source lexemes but never parses a missing structured quantity
 from free text. The signing key is supplied by runtime and is never stored in
 source.
+
+`recipe_task_contract.py` now checks the exact pinned contract schema digest
+before accepting a full `PrepNormalizeInput`; it validates that input before
+rules or map assets are written and validates `PrepNormalizeOutput` before the
+map write. Contract errors use stable codes and omit instance values. This is a
+local C07 boundary check only; C03/C04 claims, Recipe CAS/outbox, and a runnable
+S08 image are still required for worker acceptance.

@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.79 — 2026-11-26, Europe/Moscow
+
+- E5/C07: нормализатор теперь проверяет полный `PrepNormalizeInput` до записи
+  правил/результатов и `PrepNormalizeOutput` после вычисления по закреплённому
+  `schemas.json` из recipes-v1. Невалидный результат не доходит до C05-записи.
+- Checks: C07 contract + C05 adapter — 9 passed. Docker daemon локально не
+  запущен; VM113 по Wi-Fi недоступна в этой проверке. C03/C04 worker, запись
+  Recipe revision/outbox и приёмка в VM остаются незавершёнными.
+
 ## 1.0.78 — 2026-11-26, Europe/Moscow
 
 - E5/C07: артефакт `conversion_map` теперь содержит только точный массив карты,

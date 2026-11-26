@@ -12,6 +12,7 @@ from typing import Any
 from artifact_store import VolumeAssetStore
 
 import recipe_normalizer
+from recipe_task_contract import validate_c07_result, validate_c07_task
 
 
 class C05RecipeRulesAdapter:
@@ -34,13 +35,15 @@ class C05RecipeRulesAdapter:
 
     def normalize(self, request: dict[str, Any]) -> dict[str, Any]:
         """Persist registry evidence, then call the pure C07 compute function."""
+        validate_c07_task(request)
         rules = request.get("rules") if isinstance(request, dict) else None
         unit_rules = rules.get("unit_standard") if isinstance(rules, dict) else None
         version = unit_rules.get("version") if isinstance(unit_rules, dict) else None
         if not isinstance(version, str):
             raise ValueError("RULES_VERSION_REQUIRED")
         evidence = self.ensure_rules_asset(version)
-        return recipe_normalizer.normalize_recipe(request, conversion_evidence=evidence)
+        result = recipe_normalizer.normalize_recipe(request, conversion_evidence=evidence)
+        return validate_c07_result(result)
 
     def normalize_and_persist(self, request: dict[str, Any]) -> dict[str, Any]:
         """Compute C07 and persist its exact result as an idempotent C05 asset.

@@ -164,6 +164,14 @@ VM113 в текущей конфигурации не проходит оцен�
 | --- | --- | --- | --- | --- |
 | Recipe unit conversion | new | Контракт `S08-normalizer.md`: `c6cd821945b3e0fc479b5bbe61d8f8598449d42c69e6e6062cc75dfe3ac709e0`; source 0.15.28 `translation.py`: `d9dc64056ae09e0ca5eeeb66ec235c72e35524f629f0e27f9077dff97eebaa98`, `editorial.py`: `b33dcf63ceaafa6258661eb5c5dedec9448119dc40be46e6d79da2a8485fd10b` | C07 pure Decimal normalizer, exact F→C ratio. V1 rules preserved; v2 adds explicitly labeled U.S./imperial/metric measures with official snapshot SHA pins. C05 stores and signs/verifies retention pins for both rules and exact conversion-map arrays, with source asset provenance. Generic cup/oz stay ambiguous. | 18 C07/C05 synthetic tests; output validates against `PrepNormalizeOutput`, rules/map receipts read back, replay returns the same map asset, and pin signature verifies. No C03/C04 claim/CAS or Recipe revision/outbox commit, product-density registry, container worker/image, recipe corpus or VM acceptance. |
 
+26 ноября добавлен `profiles/recipe_task_contract.py`: он проверяет SHA
+закреплённого `schemas.json` и целиком валидирует C07-вход до первой C05-записи,
+а вычисленный результат — до сохранения conversion map. Ошибки сводятся к
+стабильным кодам без утечки payload. Проверка включает валидный эталонный путь,
+неверный вход и запрещённое дополнительное поле результата; 3 теста проходят.
+Это контрактный gate для будущего S08 worker, но не C03/C04 claim/CAS и не
+контейнерная или VM-приёмка.
+
 Пакет snapshots NIST HB44-2026, UK SI 1995/1804 и NSW Health metric-cup
 сохранён только в игнорируемом `data/platform-e5/unit-sources/`. SHA каждого
 снимка закреплён в `recipe_conversion_rules_v2.json` и `reuse-manifest.json`;
