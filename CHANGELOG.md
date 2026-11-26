@@ -1,5 +1,18 @@
 # История версий
 
+## Многофункциональная платформа 1.3.33 — 2026-11-26, Europe/Moscow
+
+- E5/S03+S05: исправлена установка паролей DB-ролей через tmpfs SQL bootstrap;
+  healthcheck проверяет login и password verifier. Добавлен экспериментальный
+  PostgreSQL state-store API/schema/migration, собранный только на exact base
+  0.15.28; VM113 HTTP smoke прошёл CAS, idempotency и audit.
+- Проверки: 4 unit tests, Ruff, py_compile, YAML/Compose и shell syntax;
+  VM113 migration/auth/HTTP concurrency проверены, контейнеры остановлены,
+  volumes сохранены.
+- Ограничения: S03 readiness намеренно 503 (7/18 operations); C03 claims/fencing,
+  C04, S04, backup/restore остаются незавершёнными. VM112 выключена, рабочие
+  серверы не менялись, синтетические данные, отправок не было.
+
 ## Многофункциональная платформа 1.3.32 — 2026-11-26, Europe/Moscow
 
 - E5/S05: подтверждён запуск PostgreSQL 16.15 на VM113, отдельные ownership

@@ -1,0 +1,9 @@
+# Test-only overlay. The token file and Compose env live outside Git.
+services:
+  state-store:
+    secrets:
+      - s03_smoke_token
+
+secrets:
+  s03_smoke_token:
+    file: ${S03_SMOKE_TOKEN_SECRET_FILE:?Set an ignored synthetic smoke token file}

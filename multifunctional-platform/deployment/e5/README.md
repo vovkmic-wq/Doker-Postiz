@@ -73,6 +73,37 @@ volume и логи сохранены. Вторая попытка шла в н�
 restart. Она не доказывает crash/restore, миграции, backup, C03/C04 API,
 CAS/fencing или контрактные транзакции. Роли не заменяют отсутствующую бизнес-логику.
 
+### S05 role credential correction и S03 vertical slice
+
+В ходе подключения S03 отдельная проверка установила, что первоначальный
+bootstrap создавал роли без пригодного пароля. Секреты читались корректно, но
+передача через env-подстановку в psql не задавала ожидаемый verifier. Инициализатор
+исправлен: он формирует временный dollar-quoted SQL-файл в tmpfs с mode 0400;
+healthcheck теперь требует `rolcanlogin` и непустой `rolpassword`. Старые тестовые
+тома и отчёты сохранены. На новом проекте/volume p4 helper-контейнер отдельно
+аутентифицировался как `s03_state_store`; секреты и тестовые учётные данные
+остаются только в ignored runtime-файлах.
+
+Добавлен экспериментальный S03 PostgreSQL HTTP entrypoint поверх exact base
+0.15.28. Реальная VM113 проверка выполнила явную schema v1 migration от роли
+S03 и HTTP smoke: синтетическая команда, два конкурентных CAS writers (ровно
+один победитель), idempotent replay, inspect/read/audit. Итог:
+`S03_HTTP=passed concurrent_cas=one_winner idempotent_replay=passed audit=single`.
+В базе было две изолированные синтетические команды/аудита с учётом предыдущего
+smoke. S03 image ID:
+`sha256:396124fe4188115e1100cab0415dc875ded57b2057ccf8cdb832a59a33516359`;
+PostgreSQL image ID:
+`sha256:cadebe7c08430c896edac883fa92f8de2c36e330805e770fbee8a7eae13f144f`.
+Оба тестовых Compose проекта остановлены после проверки, данные сохранены.
+
+Это пока только частичный S03. Readiness намеренно возвращает 503
+`S03_INCOMPLETE`: реализованы 7 из 18 операций. Записи новых service actors
+заблокированы, пока нет claim bind/renew/revoke и полного fencing; отсутствуют
+полная матрица переходов, C14 identity, C04 outbox acknowledgement по receipt,
+backup/restore и S04. Синтетический smoke не доказывает завершённый C03/C04
+workflow. VM112 осталась `stopped`, активных тестовых контейнеров нет; пять
+ранее работавших host-служб VM113 не менялись, реальные отправки не выполнялись.
+
 ## Повторная read-only инвентаризация VM113
 
 26 ноября 2026, Europe/Moscow: через Proxmox/QGA повторно сверены `qm list`,

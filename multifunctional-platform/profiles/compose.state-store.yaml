@@ -1,0 +1,50 @@
+services:
+  state-store:
+    image: max-postiz-state-store-e5:0.15.28-s03-v1
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.state-store
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 base image ID}
+    environment:
+      S03_DATABASE_DSN_FILE: /run/secrets/s03_database_dsn
+      S03_CREDENTIALS_FILE: /run/secrets/s03_credentials
+      S03_PIN_KEYS_FILE: /run/secrets/s03_pin_keys
+      S03_HOST: 0.0.0.0
+      S03_PORT: 18003
+    secrets:
+      - s03_database_dsn
+      - s03_credentials
+      - s03_pin_keys
+    networks:
+      - editorial_storage
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18003/health/ready', timeout=2).read()"]
+      interval: 20s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  editorial_storage:
+    external: true
+    name: ${RECEPT_NETWORK:?Set the isolated S05 storage network}
+
+secrets:
+  s03_database_dsn:
+    file: ${S03_DATABASE_DSN_SECRET_FILE:?Set an ignored local DSN secret}
+  s03_credentials:
+    file: ${S03_CREDENTIALS_SECRET_FILE:?Set an ignored service credential hash file}
+  s03_pin_keys:
+    file: ${S03_PIN_KEYS_SECRET_FILE:?Set an ignored trusted artifact-store public key file}

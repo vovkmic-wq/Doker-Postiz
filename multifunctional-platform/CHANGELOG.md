@@ -1,5 +1,22 @@
 # История подпроекта
 
+## 1.0.134 — 2026-11-26, Europe/Moscow
+
+- E5/S03+S05: исправлен bootstrap паролей DB-ролей через временный SQL в tmpfs;
+  healthcheck подтверждает login и установленный password verifier. На новом
+  VM113 volume проверена отдельная S03 password authentication.
+- Добавлен экспериментальный PostgreSQL state-store API/schema/migration и
+  exact-0.15.28 Compose image. VM113 smoke подтвердил CAS (один победитель из
+  двух), idempotent replay, read/inspect/audit; образ
+  `sha256:396124fe4188115e1100cab0415dc875ded57b2057ccf8cdb832a59a33516359`.
+- Проверки: 4 unit tests, Ruff, py_compile, Compose/YAML/shell syntax; VM113
+  migration и реальный HTTP smoke прошли. Тестовые контейнеры остановлены, данные
+  сохранены.
+- Ограничения: readiness `S03_INCOMPLETE` (7/18 operations); claims/fencing,
+  полная transition matrix, C14, C04 receipt acknowledgement, S04 и
+  backup/restore не готовы. Только synthetic data, реальных отправок нет;
+  VM112 выключена, production не менялся.
+
 ## 1.0.133 — 2026-11-26, Europe/Moscow
 
 - E5/S05: PostgreSQL 16.15 проверен на VM113 в отдельном Compose проекте и

@@ -423,3 +423,15 @@ image ID — `sha256:7e1268866a9f5f0916a618012a138438997515554eb2485813724f971bb
 network выполнил настоящий HTTP C05 upload/finalize/pin/readback; bytes SHA,
 Ed25519 pin и idempotent repeat совпали. Это закрывает S06 HTTP vertical slice,
 но не полный C04/C03 workflow и не S03/S04/PostgreSQL runtime.
+
+### E5/S03. PostgreSQL state-store vertical slice
+
+Реализация использует контрактные ROLE_HANDOFFS/OpenAPI/schemas `recipes-v1`
+и runtime-библиотеки из закреплённого пакета 0.15.28 (FastAPI, psycopg,
+jsonschema). PostgreSQL schema и HTTP service entrypoint новые; ORM/очереди
+старого научного article pipeline не переносились, поскольку их модель данных и
+эффекты не соответствуют рецептурному C03 контракту. На VM113 exact-base image
+прошёл миграцию v1 и синтетический CAS/idempotency/read/audit smoke. Только 7/18
+HTTP операций доступны; readiness остаётся 503 `S03_INCOMPLETE`, service actor
+writes fail closed без durable claims. См. evidence и ограничения в
+`deployment/e5/README.md`.

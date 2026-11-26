@@ -7,14 +7,27 @@ read_secret() {
     cat "$file"
 }
 
-export S03_PASSWORD="$(read_secret /run/secrets/s03_password)"
-export S04_PASSWORD="$(read_secret /run/secrets/s04_password)"
+umask 077
+s03_password="$(read_secret /run/secrets/s03_password)"
+s04_password="$(read_secret /run/secrets/s04_password)"
+sql_file="$(mktemp /tmp/editorial-roles.XXXXXX)"
 
-psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" --set ON_ERROR_STOP=1 <<'SQL'
-\getenv s03_password S03_PASSWORD
-\getenv s04_password S04_PASSWORD
-CREATE ROLE s03_state_store LOGIN PASSWORD :'s03_password';
-CREATE ROLE s04_job_api LOGIN PASSWORD :'s04_password';
+new_tag() {
+    printf 'recept_%s' "$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+}
+
+s03_tag="$(new_tag)"
+while :; do
+    case "$s03_password" in *"\$$s03_tag\$"*) s03_tag="$(new_tag)" ;; *) break ;; esac
+done
+s04_tag="$(new_tag)"
+while :; do
+    case "$s04_password" in *"\$$s04_tag\$"*) s04_tag="$(new_tag)" ;; *) break ;; esac
+done
+
+printf 'CREATE ROLE s03_state_store LOGIN PASSWORD $%s$%s$%s$;\n' "$s03_tag" "$s03_password" "$s03_tag" >"$sql_file"
+printf 'CREATE ROLE s04_job_api LOGIN PASSWORD $%s$%s$%s$;\n' "$s04_tag" "$s04_password" "$s04_tag" >>"$sql_file"
+cat >>"$sql_file" <<'SQL'
 CREATE SCHEMA s03 AUTHORIZATION s03_state_store;
 CREATE SCHEMA s04 AUTHORIZATION s04_job_api;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
@@ -23,5 +36,10 @@ GRANT CONNECT ON DATABASE editorial TO editorial_admin, s03_state_store, s04_job
 GRANT USAGE, CREATE ON SCHEMA s03 TO s03_state_store;
 GRANT USAGE, CREATE ON SCHEMA s04 TO s04_job_api;
 SQL
-
-unset S03_PASSWORD S04_PASSWORD
+if [ "$(id -u)" -eq 0 ]; then
+    chown postgres:postgres "$sql_file"
+fi
+chmod 0400 "$sql_file"
+psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" --set ON_ERROR_STOP=1 --file="$sql_file"
+rm -f "$sql_file"
+unset s03_password s04_password
