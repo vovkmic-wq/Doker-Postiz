@@ -133,7 +133,8 @@ def _source_observation(*, profile, source, capture, cursor, now: float,
 
 
 def _commit_failure(connection, *, profile, source, capture, snapshot, policy,
-                    poll_id: str, now: float, error_code: str, retry_after: str | None):
+                    poll_id: str, now: float, error_code: str, retry_after: str | None,
+                    poll_lag_seconds: int):
     state = _failure_state(policy, snapshot["poll_state"], now=now,
                            error_code=error_code, retry_after=retry_after)
     observation = None
@@ -153,7 +154,8 @@ def _commit_failure(connection, *, profile, source, capture, snapshot, policy,
     return {"status": "failed", "error_code": error_code, "poll_id": poll_id,
             "next_poll_at": state["next_poll_at"], "committed": True,
             "revision": result["revision"],
-            "cursor_revision": snapshot["cursor_revision"]}
+            "cursor_revision": snapshot["cursor_revision"],
+            "poll_lag_seconds": poll_lag_seconds}
 
 
 def _default_collector():
@@ -201,11 +203,13 @@ def poll_activated_source(
             raise NewsStoreError("POLL_STATE_INVALID") from None
         if not due["due"]:
             return {"status": "not_due", "source_id": source_id,
-                    "next_poll_at": due["next_poll_at"], "delay_seconds": due["delay_seconds"]}
+                    "next_poll_at": due["next_poll_at"], "delay_seconds": due["delay_seconds"],
+                    "poll_lag_seconds": due["lag_seconds"]}
 
         active = activation_reader()
         if not _same_activation(activation, active):
-            return {"status": "activation_changed", "source_id": source_id}
+            return {"status": "activation_changed", "source_id": source_id,
+                    "poll_lag_seconds": due["lag_seconds"]}
 
         try:
             parse = collector or _default_collector()
@@ -219,7 +223,8 @@ def poll_activated_source(
                 if capture_http.last_status == 304:
                     current = activation_reader()
                     if not _same_activation(activation, current):
-                        return {"status": "activation_changed", "source_id": source_id}
+                        return {"status": "activation_changed", "source_id": source_id,
+                                "poll_lag_seconds": due["lag_seconds"]}
                     state = record_poll_outcome(policy, snapshot["poll_state"],
                                                 outcome="not_modified", now=now())
                     result = commit_source_poll_outcome(
@@ -227,7 +232,8 @@ def poll_activated_source(
                         state=state, expected_revision=snapshot["poll_revision"],
                     )
                     return {"status": "not_modified", "source_id": source_id,
-                            "poll_id": poll_id, "revision": result["revision"]}
+                            "poll_id": poll_id, "revision": result["revision"],
+                            "poll_lag_seconds": due["lag_seconds"]}
                 raise NewsStoreError("POLL_RAW_CAPTURE_MISSING")
             if source["kind"] == "rss" and capture is not None:
                 attach_rss_updated_at(items, capture)
@@ -241,17 +247,20 @@ def poll_activated_source(
             current = activation_reader()
             if not _same_activation(activation, current):
                 return {"status": "activation_changed", "source_id": source_id,
-                        "raw_receipt_retained": capture is not None}
+                        "raw_receipt_retained": capture is not None,
+                        "poll_lag_seconds": due["lag_seconds"]}
             return _commit_failure(
                 connection, profile=profile, source=source, capture=capture,
                 snapshot=snapshot, policy=policy, poll_id=poll_id, now=now(),
                 error_code=code, retry_after=retry_after,
+                poll_lag_seconds=due["lag_seconds"],
             )
 
         current = activation_reader()
         if not _same_activation(activation, current):
             return {"status": "activation_changed", "source_id": source_id,
-                    "raw_receipt_retained": capture_http.last_capture is not None}
+                    "raw_receipt_retained": capture_http.last_capture is not None,
+                    "poll_lag_seconds": due["lag_seconds"]}
         if capture is None:
             raise NewsStoreError("POLL_RAW_CAPTURE_MISSING")
         completed_at = now()
@@ -270,7 +279,8 @@ def poll_activated_source(
         return {"status": "success", "source_id": source_id, "poll_id": poll_id,
                 "items_seen": len(items), "candidates": len(result["candidates"]),
                 "cursor_revision": result["page"]["cursor_revision"],
-                "poll_revision": result["poll"]["revision"]}
+                "poll_revision": result["poll"]["revision"],
+                "poll_lag_seconds": due["lag_seconds"]}
     finally:
         if not _poll_lock(connection, instance_id=profile["instance_id"],
                           source_id=source_id, acquire=False):

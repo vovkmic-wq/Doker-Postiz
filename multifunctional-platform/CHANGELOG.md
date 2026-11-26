@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.115 — 2026-11-26, Europe/Moscow
+
+- E4/A06: poll worker включает `poll_lag_seconds` в результаты всех исходов,
+  runner публикует только структурированные статусы/отставание в stdout; без
+  текста источника, URL, секретов или publish transport.
+- Checks: profiles suite — 284 passed, 9 skipped без изолированных PostgreSQL
+  DSN; Ruff, platform contract checker, ingestion hashes и diff check прошли.
+- Limits: только container log, без UI/metrics; Docker runtime/VM113 и DB
+  acceptance не проверены.
+
 ## 1.0.114 — 2026-11-26, Europe/Moscow
 
 - E4 correction: parse/normalization failure now writes its C05 raw receipt and

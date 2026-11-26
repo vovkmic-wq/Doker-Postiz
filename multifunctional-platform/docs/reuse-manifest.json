@@ -118,8 +118,8 @@
         "multifunctional-platform/profiles/rss_update_metadata.py": "00edb292c665e48aac7c0056e027d358122923e7627e4329082d3c44ea6f304d",
         "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "6b4378a333d1c2b413c2359ba5459dc8fb40465f9fbd5860aa9358a5c2074f21",
         "multifunctional-platform/profiles/test_source_observation.py": "6cf4559699c7273c6d97c1b54799435ade4a5226d634772a94eef4a04b894f23",
-        "multifunctional-platform/profiles/news_poll_worker.py": "e5ea9c262e251ac6c8ed9af77c8dfa065837236d797fe0e75b73a946d3cf2250",
-        "multifunctional-platform/profiles/test_news_poll_worker.py": "65cf773b17ed30fab132bb579bd94c4492ac297db12f4934df775daa9cd9828c",
+        "multifunctional-platform/profiles/news_poll_worker.py": "958ad65e9f9d991239fdc4aa08b9925d3a62f9fafcef5d461a3ddea13396186f",
+        "multifunctional-platform/profiles/test_news_poll_worker.py": "cb08447483f2e34f9cedc6c2d41974914bb507d437995eaf98c0de2653152b04",
         "multifunctional-platform/profiles/news_store.py": "dc304d41050c75c830d11b7748ec6eaaf5e6723659cbbe3c841c0eeda2d3f443",
         "multifunctional-platform/profiles/test_news_store.py": "a98acb8b94d5d987d561599e19a0e5d507f28fcbe5b8fb4758c0490fb55d8654",
         "multifunctional-platform/profiles/news_poll_runner.py": "13c96296c0ffae860873572371dbecfc7e5fcc59786c8db0881bfd52b8545900",
@@ -139,7 +139,7 @@
         "multifunctional-platform/profiles/test_news_poll_container.py"
       ],
       "license": "project license not verified",
-      "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance loads that exact version and exercises pinned RSS/HTML/paginated JSON parsers with raw capture; SourceObservation/v1 and schema-v4 PostgreSQL store support raw receipts, append-only observations, cursor CAS and durable poll-state/event CAS; one-shot activated worker plus persistent paused-safe runner and pinned Dockerfile/Compose scaffold added; worker checks activation/profile hashes and advisory lock, uses C05-compatible persistent VolumeAssetStore, commits parse failure receipt/event without advancing cursor, and does not publish; 284 profile tests pass locally with 9 isolated-DB tests skipped; Docker Compose YAML/static checks pass, but Docker build/runtime, PostgreSQL acceptance, VM113 deployment, external network isolation, changed-license revalidation and live fetch remain pending"
+      "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance loads that exact version and exercises pinned RSS/HTML/paginated JSON parsers with raw capture; SourceObservation/v1 and schema-v4 PostgreSQL store support raw receipts, append-only observations, cursor CAS and durable poll-state/event CAS; one-shot activated worker plus persistent paused-safe runner and pinned Dockerfile/Compose scaffold added; worker checks activation/profile hashes and advisory lock, uses C05-compatible persistent VolumeAssetStore, commits parse failure receipt/event without advancing cursor, and does not publish; 284 profile tests pass locally with 9 isolated-DB tests skipped; Docker Compose YAML/static checks pass, but Docker build/runtime, PostgreSQL acceptance, VM113 deployment, external network isolation, changed-license revalidation and live fetch remain pending; poll_lag_seconds is exposed in one-shot results and persistent structured logs"
     },
     {
       "role": "models",

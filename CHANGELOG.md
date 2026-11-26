@@ -1,5 +1,15 @@
 # История версий
 
+## Многофункциональная платформа 1.3.14 — 2026-11-26, Europe/Moscow
+
+- E4/A06: worker теперь возвращает фактический `poll_lag_seconds` для due,
+  not-due, success, failure, 304 и смены активации; runner выводит это значение
+  в структурированный операторский журнал.
+- Checks: profiles suite — 284 passed, 9 skipped без изолированных PostgreSQL
+  DSN; Ruff, platform contract checker, ingestion hashes и `git diff --check` прошли.
+- Limits: lag пока виден в логах контейнера, но не агрегируется в Postiz UI/
+  метрики; Docker runtime, PostgreSQL acceptance и VM113 остаются открытыми.
+
 ## Многофункциональная платформа 1.3.13 — 2026-11-26, Europe/Moscow
 
 - E4 correction: raw parse-failure receipt and failure/backoff event now commit
