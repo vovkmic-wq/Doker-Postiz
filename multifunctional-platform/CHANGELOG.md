@@ -1,5 +1,19 @@
 # История подпроекта
 
+## 1.0.203 — 2026-11-26, Europe/Moscow
+
+- Read-only inventory Proxmox/QGA: VM113 `running` (2 vCPU, 12 GiB RAM,
+  отдельный том 50 GiB), VM112 `stopped`; гостевой Docker доступен, активных
+  контейнеров нет. На образе `max-postiz-profile-api-e3:0.15.28`
+  (`1299c7388d75`) выполнен ephemeral import/version smoke с `--network none`,
+  read-only rootfs, dropped capabilities и ресурсными лимитами; точные module и
+  distribution версии `0.15.28`, `profiles_api` импортируется, контейнер удалён.
+- Проверки: `docker run --pull=never ...` на VM113; QGA повторно подтвердил
+  состояние VM112/VM113 и отсутствие работающего контейнера.
+- Ограничения: это не DB/API/Compose приёмка. Передаваемый source archive
+  оказался повреждён (xz integrity и ожидаемый SHA не совпали), поэтому тесты
+  исходного дерева на VM113 не запускались. VM и сетевые настройки не менялись.
+
 ## 1.0.202 — 2026-11-26, Europe/Moscow
 
 - Синхронизированы обе provenance-записи `test_validate_profiles.py` с текущим
