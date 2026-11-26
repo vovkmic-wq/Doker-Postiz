@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.219 — 2026-11-27, Europe/Moscow
+
+- E8 source bundle smoke выявил, что синтетический unit-test private-key маркера
+  сам срабатывал на сканере при упаковке исходников. Тест теперь собирает marker
+  из частей в runtime; детектор и его проверка сохранены без исключения test-файла.
+- Проверки после исправления: E8 offline suite — 17 passed; проверка упаковки
+  точного source snapshot 0.15.28 — 873 файла, SHA совпал с reuse manifest.
+- Ограничение: новая сборка полного bundle будет повторена на чистом commit;
+  VM113 transfer/read-back и runtime acceptance не заявляются.
+
 ## 1.0.218 — 2026-11-27, Europe/Moscow
 
 - Дополнена общая regression-проверка после E7 и E8 source-bundle изменений.

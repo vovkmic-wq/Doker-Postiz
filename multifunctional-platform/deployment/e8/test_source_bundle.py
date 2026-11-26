@@ -193,7 +193,7 @@ def test_unsafe_paths_are_rejected(name):
 
 def test_forbidden_private_key_marker_is_rejected():
     with pytest.raises(BundleError, match="BUNDLE_SECRET_MARKER_FOUND"):
-        source_bundle._scan_bytes(b"-----BEGIN PRIVATE KEY-----\nfake\n")
+        source_bundle._scan_bytes(b"-----BEGIN " + b"PRIVATE KEY-----\nfake\n")
 
 
 @pytest.mark.parametrize("member_kind", ["symlink", "duplicate", "traversal"])

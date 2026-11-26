@@ -1099,11 +1099,11 @@
       "reason": "Package only tracked multifunctional-platform files plus the verified 0.15.28 source snapshot for reproducible isolated-host transfer, excluding the stale checkout package source",
       "source": {
         "multifunctional-platform/deployment/e8/source_bundle.py": "6ce963ecac30bcc821b7f8bb27f66e7a51cee8f78d8ccb3b0349e778f8ca8f4a",
-        "multifunctional-platform/deployment/e8/test_source_bundle.py": "4e0c38e8e334360ddc5625c21fc8c0373374e54d56dc7787c5bd4d5591a1ed6c",
+        "multifunctional-platform/deployment/e8/test_source_bundle.py": "fa3b18bc2f513ebb2232ffd28cb6475b7ab121983114f5dac1e0f936df3aa64a",
         "multifunctional-platform/deployment/e8/README.md": "3822d0ee1737014ad19d08652976387fcb1bedcc7077e46d804f476c715866f2",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "6e979bf49c82664c039e53e88df714cb51ad3fd532c1852af18f4700707e4066",
         "multifunctional-platform/TECHNICAL_SPEC.md": "b543a8a1171e9da8e8c306698355ee81debe5ce1a6e10f09db16c1b32dac9a51",
-        "multifunctional-platform/CHANGELOG.md": "f014b4d77403b5e9fd25ac8990b5807efbbd2ae215f65f68bec94db4139cdae4"
+        "multifunctional-platform/CHANGELOG.md": "07cf10259986e369fd05426ae1a97e1f3377c13e3c73a6d8812ad5fd26a6308a"
       },
       "tests": [
         "multifunctional-platform/deployment/e8/test_source_bundle.py"
