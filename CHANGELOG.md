@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.78 — 2026-11-26: E1/S22 доказательства в ТЗ
+
+- Техническое задание дополнено фактическим статусом S22 relay к S23, проверками и точными runtime-ограничениями; source-only реализация не выдаётся за VM acceptance.
+- Проверки: ссылки/статусы сверены с S22 source, reuse manifest и результатом профиля `381 passed, 11 skipped`; `git diff --check`.
+- Ограничения: документационная сверка не меняет код, deployment или внешний транспорт.
+
 ## 1.3.77 — 2026-11-26: S22 one-shot relay к S23
 
 - Добавлен внутренний HTTP relay S22: проверка exact Recept contract, caller role/ingress, ограниченного JSON и единственный вызов S23. Потерянный ACK возвращается как `unknown` для сверки без retry; добавлены Dockerfile/Compose без host ports.

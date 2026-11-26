@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.171 — 2026-11-26, Europe/Moscow
+
+- В `TECHNICAL_SPEC.md` записан новый source-level статус E1/S22→S23, contract validation, single-call/unknown semantics и непроверенные runtime-пункты.
+- Проверки: сверка с source/reuse manifest и профильной регрессией `381 passed, 11 skipped`; `git diff --check`.
+- Ограничения: обновление спецификации не означает сборку образа, VM113 deployment или MAX readback.
+
 ## 1.0.170 — 2026-11-26, Europe/Moscow
 
 - Добавлен S22 contract-bound relay в S23 с проверкой токена по SHA-256, фиксированными caller ingress/endpoint, проверкой schema и одноразовым POST; unknown результат не повторяется. Добавлены isolated Dockerfile и Compose без публикации host port.

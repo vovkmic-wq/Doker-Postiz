@@ -907,6 +907,18 @@ S23 expiry fence 26.11.2026: `EffectBoundMaxBrowserSend` сверяет `lease.n
 между стадиями, callback не запускается, а consumed effect фиксируется как `unknown`
 для сверки; он не повторяется автоматически. Synthetic time-advance test подтверждён.
 
+E1/S22 relay source increment 26.11.2026: добавлен `profiles/max_bridge_relay.py`
+и exact-0.15.28 Docker/Compose overlay. Relay проверяет contract digest, caller token
+hash, разрешённое соответствие S21/S29 ingress и request schema, затем один раз
+вызывает только `max_browser.send` у S23. Transport-only `ingress` и `postiz`
+поля не передаются effect executor; unknown результат требует reconciliation и
+не повторяется. `ReceptHTTPClient` разрешает `x-effect=external` с теми же
+request/receipt schema gates и консервативной unknown-классификацией. Синтетические
+relay/client tests: 12 passed; полная профильная регрессия 381 passed, 11 DB
+acceptance skipped без DSN; Ruff и Compose config прошли. Это source/contract proof:
+Docker image не собран, сеть/секреты не развёрнуты, VM113 runtime и MAX readback
+не проверены, внешней отправки не было.
+
 E1/S23 native adapter update 26.11.2026: `profiles/max_browser_native_adapter.py`
 now binds the ingress to the exact verified `max_postiz_agent 0.15.28`
 `browser_worker.publish` and `read_preclick_failure`. It enforces the canonical
