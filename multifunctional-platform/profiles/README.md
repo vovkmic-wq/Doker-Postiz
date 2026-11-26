@@ -1,5 +1,30 @@
 # E3 profile templates
 
+## Shared 0.15.28 application image
+
+`Dockerfile.platform` packages the existing role modules into one non-root
+application image and dispatches only an explicit role allowlist through
+`platform_entry.py`: profile API, news polling, finance import, recipe
+normalization, media QA, MAX bridge/browser, artifact store, and state store.
+The same image digest can therefore be run with different commands per role.
+The build asserts both the imported `max-postiz-agent` module and distribution
+metadata are exactly `0.15.28`; its Dockerfile-specific ignore file excludes
+the checkout, tests, data, and private runtime artifacts. The one-shot Compose
+check has no network, ports, volumes, or secrets:
+
+```powershell
+docker compose -f multifunctional-platform/profiles/compose.platform-image.yaml config --quiet
+docker compose -f multifunctional-platform/profiles/compose.platform-image.yaml build
+docker compose -f multifunctional-platform/profiles/compose.platform-image.yaml run --rm editorial-platform-image-check
+```
+
+Set `EDITORIAL_BASE` only to the verified 0.15.28 E1 image ID/digest. The
+`version-check` command verifies module and distribution versions in the built
+image. This adds the common image and role dispatcher; isolated per-instance
+Compose provisioning, PostgreSQL-backed cross-instance tests, and VM113 build
+acceptance remain open. Docker build/runtime were not run in this Windows
+environment.
+
 `profile.schema.json` defines the version 1 configuration shape. The five JSON
 files under `examples/` are inert templates: they contain no source URLs or
 real publication targets, each instance is paused/manual, and generation is

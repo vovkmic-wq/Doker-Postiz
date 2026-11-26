@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.186 — 2026-11-26, Europe/Moscow
+
+- Добавлен общий `Dockerfile.platform` на exact application 0.15.28 с allowlisted dispatcher для API, news, finance, recipes, media QA, MAX bridge/browser, artifact store и state store; build context исключает tests/data/private artifacts.
+- Добавлен offline Compose image check без сети, томов, портов и секретов; dispatcher проверяет обе версии пакета.
+- Проверки: profiles + E2 — 457 passed, 14 skipped; 8 shared-image/version tests passed; Compose `config --quiet` и Ruff.
+- Ограничения: образ не собирался, VM113 не менялась; per-instance Compose, DB-backed isolation и runtime acceptance остаются открытыми.
+
 ## 1.0.185 — 2026-11-26, Europe/Moscow
 
 - Добавлен repository-wide Dockerfile policy test: E1 устанавливает закреплённый wheel 0.15.28; каждый другой image проверяет module и distribution version до первого COPY.

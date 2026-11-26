@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.93 — 2026-11-26: общий multi-role image для профилей
+
+- Добавлен один application image с allowlisted commands для profile API и имеющихся worker/service modules; версия приложения проверяется как 0.15.28 до копирования исходников.
+- Добавлены Dockerfile-specific context exclusions, offline image Compose check и тесты аргументов/allowlist/version check.
+- Проверки: profiles + E2 — 457 passed, 14 skipped; Compose config и Ruff прошли.
+- Ограничения: Docker image не собран, VM113 acceptance и реальная изоляция per-instance не проверены; рабочие серверы не менялись, VM112 не включалась.
+
 ## 1.3.92 — 2026-11-26: repo-wide Dockerfile version policy test
 
 - Добавлена проверка всех Dockerfile подпроекта на точную базу приложения 0.15.28 до копирования роли; E1 wheel install и SHA тоже закреплены.
