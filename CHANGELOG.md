@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.92 — 2026-11-26: repo-wide Dockerfile version policy test
+
+- Добавлена проверка всех Dockerfile подпроекта на точную базу приложения 0.15.28 до копирования роли; E1 wheel install и SHA тоже закреплены.
+- Проверки: profiles + E2 — 450 passed, 14 skipped; targeted policy suite — 12 passed; Ruff clean.
+- Ограничения: Docker build/VM113 не запускались; DB tests требуют отдельные PostgreSQL DSN; рабочие службы не менялись, VM112 не включалась.
+
 ## 1.3.91 — 2026-11-26: точная база приложения для E2 images
 
 - Dockerfiles MADLAD, supervisor, recovery-test и llama runtime проверяют точные 0.15.28 module/distribution versions сразу после `FROM`, до добавления содержимого.

@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.185 — 2026-11-26, Europe/Moscow
+
+- Добавлен repository-wide Dockerfile policy test: E1 устанавливает закреплённый wheel 0.15.28; каждый другой image проверяет module и distribution version до первого COPY.
+- Проверки: полный profiles + E2 suite — 450 passed, 14 skipped на exact source/wheel 0.15.28; targeted policy suite 12 passed, Ruff clean.
+- Ограничения: это статический build guard, Docker build и VM113 runtime не запускались; 14 тестов требуют PostgreSQL DSN.
+
 ## 1.0.184 — 2026-11-26, Europe/Moscow
 
 - Все четыре E2 Dockerfile проверяют импортируемый модуль и distribution metadata приложения 0.15.28 до копирования role payload/runtime archive.
