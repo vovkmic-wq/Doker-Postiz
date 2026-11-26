@@ -409,6 +409,16 @@ def provision_instance_api_role(connection, *, instance_id: str, password: str) 
                     cursor.execute(sql.SQL("REVOKE {} FROM {}").format(
                         sql.Identifier(role_name), sql.Identifier(member_role),
                     ))
+            # A deterministic login can predate this provisioning call and may
+            # carry grants outside the allowlist. RLS does not constrain
+            # TRUNCATE. Ownership was rejected above, so DROP OWNED safely clears
+            # stale object, schema, database, and default privileges before the
+            # allowlist is restored. RESTRICT remains the default.
+            cursor.execute("SELECT current_database()")
+            database_name = cursor.fetchone()[0]
+            cursor.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role_name)))
+            cursor.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}")
+                           .format(sql.Identifier(database_name), sql.Identifier(role_name)))
             cursor.execute(
                 "INSERT INTO editorial_control.api_role_instances(role_name, instance_id) "
                 "VALUES (%s, %s) ON CONFLICT (role_name) DO UPDATE "

@@ -23,22 +23,23 @@ _IMAGE_PIN = re.compile(
 
 
 def validate_platform_image(platform_image: str) -> None:
-    """Require an immutable Docker image ID or digest reference."""
+    """Проверить, что образ платформы задан неизменяемым digest или image ID."""
     if not isinstance(platform_image, str) or not _IMAGE_PIN.fullmatch(platform_image):
         raise ValueError("EDITORIAL_PLATFORM_IMAGE_MUST_BE_IMMUTABLE_DIGEST")
 
 
 def validate_postgres_image(postgres_image: str) -> None:
-    """Require the database runtime to be pinned independently by immutable digest."""
+    """Проверить отдельную неизменяемую привязку digest образа PostgreSQL."""
     if not isinstance(postgres_image, str) or not _IMAGE_PIN.fullmatch(postgres_image):
         raise ValueError("EDITORIAL_POSTGRES_IMAGE_MUST_BE_IMMUTABLE_DIGEST")
 
 
 def build_plan(directory: Path) -> dict:
-    """Build a hashed, paused namespace plan without creating deployment resources.
+    """Построить хешированный план изолированных приостановленных экземпляров.
 
-    Raises ``ValueError`` when profile validation or cross-instance namespace
-    checks fail; the plan records intended names only and reads no secret values.
+    Ресурсы не создаются, секреты не читаются. Возвращаемый план содержит
+    детерминированные имена/namespace и revision; ошибка валидации профиля или
+    коллизия имён вызывает ``ValueError``.
     """
     entries = validate_directory(directory)
     rows = []
@@ -84,7 +85,11 @@ def build_plan(directory: Path) -> dict:
 def render_instance_compose(
     directory: Path, instance_id: str, platform_image: str, postgres_image: str,
 ) -> str:
-    """Render one isolated instance attached to the separately managed control plane."""
+    """Сформировать Compose-текст одного экземпляра и внешней БД управления.
+
+    Проверяются digest обоих образов и уникальный профиль. Секреты описываются
+    путями к файлам, но их содержимое не читается; функция не запускает Compose.
+    """
     validate_platform_image(platform_image)
     validate_postgres_image(postgres_image)
     plan = build_plan(directory)
@@ -248,7 +253,7 @@ secrets:
 
 
 def render_control_plane_compose(platform_image: str, postgres_image: str) -> str:
-    """Render the control-plane Compose template with the same immutable image pin."""
+    """Подставить неизменяемые digest образов в шаблон отдельного control plane."""
     validate_platform_image(platform_image)
     validate_postgres_image(postgres_image)
     template = (Path(__file__).parent / "compose.control-plane.yaml").read_text(encoding="utf-8")
@@ -266,7 +271,11 @@ def render_control_plane_compose(platform_image: str, postgres_image: str) -> st
 
 
 def render_role_provision_compose(instance_id: str, platform_image: str) -> str:
-    """Render a one-instance role provisioner for use beside the central control plane."""
+    """Сформировать opt-in Compose для выдачи DB-роли ровно одному экземпляру.
+
+    Имя экземпляра проверяется до рендеринга; администраторский DSN задаётся
+    внешним secret-файлом и не читается этой функцией.
+    """
     validate_platform_image(platform_image)
     api_role_name(instance_id)  # validates the explicit instance identifier
     return f'''services:
@@ -303,7 +312,11 @@ secrets:
 
 
 def render_compose_set(directory: Path, platform_image: str, postgres_image: str) -> dict[str, str]:
-    """Render control plane and every paused instance from one immutable image pin."""
+    """Сформировать словарь Compose-файлов для control plane и всех профилей.
+
+    Все сервисы используют переданные digest; профили остаются приостановленными,
+    файлы только рендерятся и не применяются.
+    """
     validate_platform_image(platform_image)
     validate_postgres_image(postgres_image)
     plan = build_plan(directory)
@@ -321,7 +334,11 @@ def render_compose_set(directory: Path, platform_image: str, postgres_image: str
 def write_compose_set(
     directory: Path, platform_image: str, postgres_image: str, output_dir: Path,
 ) -> dict[str, str]:
-    """Write a fresh, secret-free deployment set; refuse symlinks and nonempty outputs."""
+    """Записать новый secret-free набор Compose и plan hash в пустой каталог.
+
+    Симлинк, непустой каталог или уже существующий целевой файл отклоняются.
+    Возвращает метаданные плана; содержимое секретных файлов не читается.
+    """
     files = render_compose_set(directory, platform_image, postgres_image)
     if output_dir.is_symlink():
         raise ValueError("OUTPUT_DIRECTORY_SYMLINK")

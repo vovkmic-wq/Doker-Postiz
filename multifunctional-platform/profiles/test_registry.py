@@ -254,9 +254,23 @@ def test_pg_api_role_cannot_read_or_write_another_instance(pg_connection):
         pg_connection, command_id=str(uuid.uuid4()), actor="admin", config=second,
         expected_revision=None,
     )
-    role_name = provision_instance_api_role(
-        pg_connection, instance_id=first["instance_id"], password="x" * 40,
-    )
+    role_name = api_role_name(first["instance_id"])
+    with pg_connection.transaction():
+        with pg_connection.cursor() as cursor:
+            cursor.execute(sql.SQL("CREATE ROLE {} LOGIN").format(sql.Identifier(role_name)))
+            # Simulate a stale deterministic login with a dangerous direct grant.
+            cursor.execute(sql.SQL(
+                "GRANT TRUNCATE ON editorial_control.instances TO {}"
+            ).format(sql.Identifier(role_name)))
+        provision_instance_api_role(
+            pg_connection, instance_id=first["instance_id"], password="x" * 40,
+        )
+    with pg_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT has_table_privilege(%s, 'editorial_control.instances', 'TRUNCATE')",
+            (role_name,),
+        )
+        assert cursor.fetchone()[0] is False
     admin = pg_connection.info
     api_dsn = (
         f"host={admin.host} port={admin.port} dbname={admin.dbname} "

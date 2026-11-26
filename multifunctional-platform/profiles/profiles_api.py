@@ -1,4 +1,4 @@
-"""Postiz-authenticated HTTP adapter for profiles and polling activation."""
+"""Аутентифицированный Postiz API для профилей и ручного разрешения опроса."""
 
 from __future__ import annotations
 
@@ -22,12 +22,14 @@ def require_platform_contract(
     x_editorial_contract_version: str | None = Header(default=None),
     x_editorial_contract_digest: str | None = Header(default=None),
 ) -> None:
+    """Отклонить запрос, если версия или digest контракта не совпадает."""
     if (x_editorial_contract_version != PLATFORM_CONTRACT_VERSION
             or x_editorial_contract_digest != PLATFORM_CONTRACT_DIGEST):
         raise HTTPException(status_code=400, detail={"code": "CONTRACT_VERSION_UNSUPPORTED"})
 
 
 class ProfileCommand(BaseModel):
+    """Строгая команда сохранения профиля с ожидаемой revision для CAS."""
     model_config = ConfigDict(extra="forbid", strict=True)
     command_id: StrictStr = Field(pattern=UUID_PATTERN)
     expected_revision: StrictStr | None = Field(default=None, pattern=r"^sha256:[a-f0-9]{64}$")
@@ -35,6 +37,7 @@ class ProfileCommand(BaseModel):
 
 
 class TargetBindingCommand(BaseModel):
+    """Запрос на постоянное закрепление MAX/Telegram target за экземпляром."""
     model_config = ConfigDict(extra="forbid", strict=True)
     command_id: StrictStr = Field(pattern=UUID_PATTERN)
     platform: StrictStr
@@ -43,6 +46,7 @@ class TargetBindingCommand(BaseModel):
 
 
 class SourceActivationCommand(BaseModel):
+    """Команда ручного включения/паузы сбора источников, не публикации."""
     model_config = ConfigDict(extra="forbid", strict=True)
     schema_version: Literal["SourcePollActivationCommand/v1"] = Field(alias="schema")
     command_id: StrictStr = Field(pattern=UUID_PATTERN)
@@ -54,13 +58,14 @@ class SourceActivationCommand(BaseModel):
 
 def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], owner_dependency,
                        scope_instance_id: str | None = None) -> None:
-    """Mount profile routes on the existing authenticated Postiz API app.
+    """Подключить маршруты профиля к существующему аутентифицированному Postiz API.
 
-    Connections are short-lived and supplied by the caller from the isolated
-    profile-control database. An optional instance scope limits reads and writes;
-    activation is polling-only and this adapter never sends.
+    Фабрика передаёт короткоживущие подключения к отдельной control DB. Необязательный
+    ``scope_instance_id`` ограничивает операции одним экземпляром. Активация
+    разрешает только опрос источников; адаптер не публикует и не отправляет.
     """
     def run(action):
+        """Выполнить DB-операцию и преобразовать RegistryError в HTTP-ответ."""
         try:
             with connection_factory() as connection:
                 return action(connection)
@@ -74,13 +79,16 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
             raise HTTPException(status_code=status, detail={"code": code}) from None
 
     def enforce_instance_scope(instance_id: str) -> None:
+        """Скрыть экземпляры вне закреплённой области API как несуществующие."""
         if scope_instance_id is not None and instance_id != scope_instance_id:
             raise HTTPException(status_code=404, detail={"code": "INSTANCE_UNKNOWN"})
 
     @app.get("/internal/editorial/profile-instances",
              dependencies=[Depends(owner_dependency), Depends(require_platform_contract)])
     def list_instances():
+        """Вернуть сводку профилей и polling activation в разрешённой области."""
         def query(connection):
+            """Считать список экземпляров с текущим состоянием опроса."""
             with connection.cursor() as cursor:
                 statement = (
                     "SELECT i.instance_id, i.profile_id, i.current_revision, "
@@ -105,6 +113,7 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
     def read_activation(instance_id: str,
                         _owner=Depends(owner_dependency),  # noqa: B008
                         _contract=Depends(require_platform_contract)):  # noqa: B008
+        """Прочитать ручное разрешение опроса; неизвестный экземпляр даёт 404."""
         enforce_instance_scope(instance_id)
         value = run(lambda connection: get_source_polling_activation(connection, instance_id))
         if value is None:
@@ -115,6 +124,7 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
     def set_activation(instance_id: str, command: SourceActivationCommand,
                        actor=Depends(owner_dependency),  # noqa: B008
                        _contract=Depends(require_platform_contract)):  # noqa: B008
+        """Записать polling-only состояние по ожидаемой revision профиля и активации."""
         enforce_instance_scope(instance_id)
         return run(lambda connection: set_source_polling_activation(
             connection, command_id=command.command_id, actor=actor, instance_id=instance_id,
@@ -125,6 +135,7 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
     @app.get("/internal/editorial/profile-instances/{instance_id}",
              dependencies=[Depends(owner_dependency), Depends(require_platform_contract)])
     def read_instance(instance_id: str):
+        """Вернуть текущую неизменяемую конфигурацию одного экземпляра."""
         enforce_instance_scope(instance_id)
         value = run(lambda connection: get_current_profile(connection, instance_id))
         if value is None:
@@ -134,7 +145,9 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
     @app.get("/internal/editorial/profile-target-bindings",
              dependencies=[Depends(owner_dependency), Depends(require_platform_contract)])
     def list_target_bindings():
+        """Перечислить закреплённые адресаты только в разрешённой области."""
         def query(connection):
+            """Считать привязки адресатов с учётом области экземпляра."""
             with connection.cursor() as cursor:
                 statement = "SELECT platform, target_id, instance_id, bound_at FROM editorial_control.target_bindings"
                 if scope_instance_id is None:
@@ -151,6 +164,7 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
     def save_instance(instance_id: str, command: ProfileCommand,
                       actor=Depends(owner_dependency),  # noqa: B008
                       _contract=Depends(require_platform_contract)):  # noqa: B008
+        """Сохранить приостановленный профиль с проверкой ID и CAS revision."""
         enforce_instance_scope(instance_id)
         if command.config.get("instance_id") != instance_id:
             raise HTTPException(status_code=422, detail={"code": "INSTANCE_ID_MISMATCH"})
@@ -162,6 +176,7 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
     def claim_target(command: TargetBindingCommand,
                      actor=Depends(owner_dependency),  # noqa: B008
                      _contract=Depends(require_platform_contract)):  # noqa: B008
+        """Закрепить адресат; операция не включает профиль и не отправляет публикации."""
         enforce_instance_scope(command.instance_id)
         return run(lambda connection: bind_target(
             connection, command_id=str(command.command_id), actor=actor, platform=command.platform,

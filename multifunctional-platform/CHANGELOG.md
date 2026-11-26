@@ -1,5 +1,29 @@
 # История подпроекта
 
+## 1.0.205 — 2026-11-26, Europe/Moscow
+
+- Provisioning API-роли теперь очищает её прежние grants в control DB и на
+  shared database objects через `DROP OWNED` после проверки, что роль ничего
+  не владеет; затем выдаются `CONNECT` и allowlist control plane.
+- PostgreSQL regression-сценарий заранее выдаёт роли `TRUNCATE` и проверяет,
+  что provisioning удаляет это право до проверки изоляции по RLS.
+- Проверки на окружении пакета 0.15.28: полный `profiles` suite — 414 passed,
+  14 PostgreSQL cases skipped без отдельных DSN; `test_registry.py` — 9 passed,
+  5 skipped; Ruff, compileall и `git diff --check` прошли.
+- Ограничения: PostgreSQL regression пока не исполнен, Docker Engine локально
+  недоступен, bundle на VM113 не передан; живая DB/API-приёмка E3 не завершена.
+
+## 1.0.204 — 2026-11-26, Europe/Moscow
+
+- Переведены на русский docstrings генератора Compose и API профилей: описаны
+  dry-run границы плана, контракт запроса, scoped доступ, CAS и polling-only
+  активация без разрешения публикаций.
+- Проверки: ручная сверка docstrings с текущими сигнатурами и реализациями;
+  `git diff --check`; AST-проверка документации публичных символов затронутых
+  модулей.
+- Ограничения: пакет остаётся 0.15.28; изменены только docstrings и changelog.
+  Тесты/runtime не запускались, БД/серверы/VM не менялись.
+
 ## 1.0.203 — 2026-11-26, Europe/Moscow
 
 - Read-only inventory Proxmox/QGA: VM113 `running` (2 vCPU, 12 GiB RAM,
