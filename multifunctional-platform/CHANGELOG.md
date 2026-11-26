@@ -1,5 +1,10 @@
 # История подпроекта
 
+## 1.0.162 — 2026-11-26, Europe/Moscow
+
+- Повторно запущен закреплённый Node contract suite: 186 passed, 0 failures, 8 suites; вывод подтвердил 0 Docker calls и 0 runtime mutations. Это покрывает Postiz provider/BFF/CAS и owner portal contracts.
+- Ограничения: тесты используют mocks и не подтверждают живой Postiz UI, Compose или VM113 runtime. VM112 выключена; внешних отправок нет.
+
 ## 1.0.161 — 2026-11-26, Europe/Moscow
 
 - Синхронизированы E1/E2 reuse manifests с текущими source/test SHA; JSON-манифест покрывает API/worker fixture, model peer hardening и recovery diagnostics, 27 E1/E2 reference hashes проверены без расхождений.

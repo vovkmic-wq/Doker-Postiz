@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.69 — 2026-11-26: повторный Postiz/BFF Node contract suite
+
+- Закреплённый Node runner завершился `186 passed`, 0 failures; 8 suite files, `docker_calls=0`, `runtime_mutations=0`. Проверены Postiz provider, fixed-path owner BFF, CAS guard, production startup/repair contracts и owner portal tests.
+- Ограничения: это mocked contract suite, не браузерная/Compose/PostgreSQL/VM113 приёмка. E2 recovery fixture VM113 всё ещё требует read-only проверки cleanup после прежнего `AgentError`; VM112 выключена, отправок нет.
+
 ## 1.3.68 — 2026-11-26: актуализация E1/E2 reuse hashes
 
 - Обновлены ручной и машинный reuse manifests для изменённых E1/E2 компонентов и тестов; добавлены model peer probe и отдельная E1 API/worker fixture запись. Проверены 27 E1/E2 source references, 0 hash mismatches; machine manifest валидируется как JSON и включает SHA-256 изменённого `REUSE_MANIFEST.md`.
