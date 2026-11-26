@@ -833,3 +833,11 @@ watermark, подписанный HMAC cursor фиксирует дальней�
 подмену scope/cursor. 10 focused S03 unit tests проходят. Это source/unit evidence:
 `record_effect`, `reconcile_effect`, S02/S04 consumer wiring и PostgreSQL acceptance
 не завершены; VM113 не обновлялась, внешний эффект не выполнялся.
+
+Уточнение E5/S03 26.11.2026: исходный API service теперь реализует все 18/18
+операций C03, включая append-only `record_effect` и `reconcile_effect` с точным
+idempotency body, pin receipt verification, executor authorization, текущим fencing,
+late-evidence без отката состояния и reconciliation только после истечения/revoke
+исходного grant. 29 focused profile/contract tests и package check 1.3.0/архивного
+1.2.0 прошли. PostgreSQL v4 acceptance, конкуренция/сбой, C04 S02/S04 producer-
+consumer wiring и VM113 rollout остаются незавершёнными; рабочие службы не менялись.

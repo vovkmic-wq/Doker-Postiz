@@ -261,3 +261,14 @@ asset, выполненную на контракте 1.2.0 до аддитив�
 workflow. S06 test container остановлен после smoke; VM113 не имеет активных
 тестовых контейнеров. Все пять ранее работающих host-служб остаются active,
 VM112 — `stopped`; тестовые volumes и prior staging reconciliation сохранены.
+
+### Source status 2026-11-26 — C03 operation surface
+
+Исходный S03 service dispatcher теперь реализует все 18 из 18 операций C03:
+claim lifecycle, outbox acknowledgement и полный effect lifecycle. Добавлены
+signed bounded scan cursors, exact executor result receipt, pin verification,
+late-evidence event и reconciliation gate. Локально: 29 focused tests и оба
+контрактных package checker прошли. Это не подтверждает PostgreSQL v4 runtime:
+Docker daemon в рабочей среде недоступен, VM113 не отвечает на текущий SSH probe;
+последняя подтверждённая VM113 схема остаётся v3/12 из 18 операций. Не запускать
+образ v4 до отдельного успешного migration/smoke прогона в изолированной БД.

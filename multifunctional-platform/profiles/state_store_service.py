@@ -25,7 +25,8 @@ SERVICE_SUBJECT = re.compile(r"^[a-z][a-z0-9._:-]{0,127}$")
 SUPPORTED = {
     "state.ack_outbox", "state.begin_effect", "state.bind_claim", "state.inspect_binding",
     "state.inspect_command", "state.inspect_job_effects", "state.inspect_outbox", "state.renew_claim",
-    "state.revoke_claim", "state.inspect_effect", "state.use_effect",
+    "state.revoke_claim", "state.inspect_effect", "state.record_effect", "state.reconcile_effect",
+    "state.use_effect",
     "state.list", "state.read", "state.read_audit", "state.read_outbox",
     "state.write",
 }
@@ -568,9 +569,10 @@ class PostgresStateStore:
             decoded = _decode_signed_cursor(request["cursor"], self.permit_key,
                                             kind="job-effects", namespace="job-effects-v1")
             if (any(decoded.get(key) != value for key, value in scope.items())
-                    or not isinstance(decoded.get("watermark"), int)
-                    or not isinstance(decoded.get("after"), int)
-                    or decoded["watermark"] < 0 or decoded["after"] < 0):
+                    or type(decoded.get("watermark")) is not int
+                    or type(decoded.get("after")) is not int
+                    or decoded["watermark"] < 0 or decoded["after"] < 0
+                    or decoded["after"] > decoded["watermark"]):
                 raise StateStoreError("INVALID_INPUT", 400)
             watermark, after = decoded["watermark"], decoded["after"]
         else:
@@ -603,6 +605,125 @@ class PostgresStateStore:
         if next_cursor:
             reply["next_cursor"] = next_cursor
         return reply
+
+    def record_effect(self, request: dict[str, Any], principal: dict[str, str]) -> dict[str, Any]:
+        effect_id, result_id = request["effect_id"], request["result_id"]
+        request_hash = digest(request)
+        refs = {(item["asset_id"], item["revision"], item["sha256"])
+                for item in request["outcome"]["evidence"]}
+        verified = _verify_pin_receipts(request.get("asset_pin_receipts", []), self.pin_keys)
+        if not refs.issubset(verified):
+            raise StateStoreError("ASSET_PIN_REQUIRED", 409)
+        with self.connection_factory() as conn, conn.cursor(row_factory=_dict_row()) as cur:
+            cur.execute("SELECT * FROM s03.effect_allowance WHERE effect_id=%s", (effect_id,))
+            snapshot = cur.fetchone()
+            if not snapshot:
+                raise StateStoreError("EFFECT_NOT_FOUND", 404)
+            resource_key = snapshot["resource_kind"] + ":" + snapshot["resource_id"]
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                        ("effect-result:" + result_id,))
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (resource_key,))
+            cur.execute("SELECT * FROM s03.effect_allowance WHERE effect_id=%s FOR UPDATE", (effect_id,))
+            row = cur.fetchone()
+            if (not row or row["operation_id"] != request["operation_id"]
+                    or row["input_hash"].strip() != request["input_hash"]):
+                raise StateStoreError("INPUT_CONFLICT", 409)
+            if principal["role"] != row["executor_role"] or principal["subject"] != row["executor_identity"]:
+                raise StateStoreError("EFFECT_EXECUTOR_MISMATCH", 403)
+            cur.execute("SELECT effect_id,request_hash,reply FROM s03.effect_event "
+                        "WHERE request->>'result_id'=%s ORDER BY sequence DESC LIMIT 1 FOR SHARE",
+                        (result_id,))
+            prior = cur.fetchone()
+            if prior:
+                if prior["effect_id"] != effect_id or prior["request_hash"].strip() != request_hash:
+                    raise StateStoreError("INPUT_CONFLICT", 409)
+                return prior["reply"]
+            if row["state"] not in {"consumed", "recorded", "reconciled"}:
+                raise StateStoreError("EFFECT_NOT_CONSUMED", 409)
+            cur.execute("SELECT * FROM s03.claim_binding WHERE binding_id=%s FOR UPDATE",
+                        (row["grant_binding_id"],))
+            binding = cur.fetchone()
+            cur.execute("SELECT fence FROM s03.resource_fence WHERE kind=%s AND resource_id=%s FOR UPDATE",
+                        (row["resource_kind"], row["resource_id"]))
+            current_fence = cur.fetchone()
+            cur.execute("SELECT clock_timestamp() AS now")
+            now = cur.fetchone()["now"]
+            active = (binding and binding["state"] == "active" and binding["not_after"] > now
+                      and current_fence and current_fence["fence"] == row["resource_fence"]
+                      and binding["resource_fence"] == row["resource_fence"])
+            audit_id = "audit-effect-" + uuid.uuid4().hex
+            if row["state"] == "consumed" and active:
+                cur.execute("UPDATE s03.effect_allowance SET state='recorded',outcome=%s,result_id=%s,recorded_at=%s "
+                            "WHERE effect_id=%s RETURNING *",
+                            (_jsonb(request["outcome"]), result_id, now, effect_id))
+                updated = cur.fetchone()
+                reply = {"state": "applied", "effect": _effect_view(updated), "audit_id": audit_id}
+                self._record_effect_event(cur, updated, "record", request, reply, principal)
+                return reply
+            reply = {"state": "late_evidence", "effect_id": effect_id, "audit_id": audit_id}
+            self._record_effect_event(cur, row, "late_evidence", request, reply, principal)
+            return reply
+
+    def reconcile_effect(self, request: dict[str, Any], principal: dict[str, str]) -> dict[str, Any]:
+        evidence_refs = {(item["asset_id"], item["revision"], item["sha256"])
+                         for item in request["evidence"]}
+        verified = _verify_pin_receipts(request.get("asset_pin_receipts", []), self.pin_keys)
+        if not evidence_refs.issubset(verified):
+            raise StateStoreError("ASSET_PIN_REQUIRED", 409)
+        decision_id = request["decision_id"]
+        request_hash = digest(request)
+        with self.connection_factory() as conn, conn.cursor(row_factory=_dict_row()) as cur:
+            cur.execute("SELECT * FROM s03.effect_allowance WHERE effect_id=%s", (request["effect_id"],))
+            snapshot = cur.fetchone()
+            if not snapshot:
+                raise StateStoreError("EFFECT_NOT_FOUND", 404)
+            resource_key = snapshot["resource_kind"] + ":" + snapshot["resource_id"]
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                        ("effect-decision:" + decision_id,))
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (resource_key,))
+            cur.execute("SELECT * FROM s03.effect_allowance WHERE effect_id=%s FOR UPDATE",
+                        (request["effect_id"],))
+            row = cur.fetchone()
+            if (not row or row["operation_id"] != request["operation_id"]
+                    or row["input_hash"].strip() != request["input_hash"]):
+                raise StateStoreError("INPUT_CONFLICT", 409)
+            cur.execute("SELECT effect_id,request_hash,reply FROM s03.effect_event "
+                        "WHERE request->>'decision_id'=%s ORDER BY sequence DESC LIMIT 1 FOR SHARE",
+                        (decision_id,))
+            prior = cur.fetchone()
+            if prior:
+                if prior["effect_id"] != row["effect_id"] or prior["request_hash"].strip() != request_hash:
+                    raise StateStoreError("INPUT_CONFLICT", 409)
+                return prior["reply"]
+            if row["state"] not in {"consumed", "recorded"}:
+                raise StateStoreError("EFFECT_NOT_RECONCILABLE", 409)
+            if row["state"] == "recorded" and row["outcome"].get("state") != "unknown":
+                raise StateStoreError("EFFECT_NOT_UNKNOWN", 409)
+            cur.execute("SELECT * FROM s03.claim_binding WHERE binding_id=%s FOR UPDATE",
+                        (row["grant_binding_id"],))
+            binding = cur.fetchone()
+            cur.execute("SELECT fence FROM s03.resource_fence WHERE kind=%s AND resource_id=%s FOR UPDATE",
+                        (row["resource_kind"], row["resource_id"]))
+            fence = cur.fetchone()
+            cur.execute("SELECT clock_timestamp() AS now")
+            now = cur.fetchone()["now"]
+            original_active = (binding and binding["state"] == "active" and binding["not_after"] > now
+                               and fence and fence["fence"] == row["resource_fence"]
+                               and binding["resource_fence"] == row["resource_fence"])
+            if original_active:
+                raise StateStoreError("EFFECT_GRANT_STILL_ACTIVE", 409)
+            audit_id = "audit-reconcile-" + uuid.uuid4().hex
+            if request["decision"] == "inconclusive":
+                reply = {"effect": _effect_view(row), "audit_id": audit_id}
+                self._record_effect_event(cur, row, "reconcile", request, reply, principal)
+                return reply
+            cur.execute("UPDATE s03.effect_allowance SET state='reconciled',decision=%s,evidence=%s,audit_id=%s "
+                        "WHERE effect_id=%s RETURNING *",
+                        (request["decision"], _jsonb(request["evidence"]), audit_id, row["effect_id"]))
+            updated = cur.fetchone()
+            reply = {"effect": _effect_view(updated), "audit_id": audit_id}
+            self._record_effect_event(cur, updated, "reconcile", request, reply, principal)
+            return reply
 
     def use_effect(self, request: dict[str, Any], principal: dict[str, str]) -> dict[str, Any]:
         permit = request["permit"]
@@ -1070,6 +1191,10 @@ def create_app(*, store: PostgresStateStore, credentials: list[dict[str, Any]],
                 reply = store.inspect_effect(payload["effect_id"], payload["operation_id"])
             elif op_id == "state.inspect_job_effects":
                 reply = store.inspect_job_effects(payload)
+            elif op_id == "state.record_effect":
+                reply = store.record_effect(payload, principal)
+            elif op_id == "state.reconcile_effect":
+                reply = store.reconcile_effect(payload, principal)
             elif op_id == "state.use_effect":
                 reply = store.use_effect(payload, principal)
             elif op_id == "state.write":

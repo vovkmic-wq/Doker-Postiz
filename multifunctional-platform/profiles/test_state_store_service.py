@@ -32,8 +32,7 @@ def test_contract_is_pinned_and_unfinished_operations_are_reported():
     assert "state.inspect_effect" not in app.state.missing_operations
     assert "state.inspect_job_effects" not in app.state.missing_operations
     assert "state.use_effect" not in app.state.missing_operations
-    assert set(app.state.missing_operations) == {
-        "state.reconcile_effect", "state.record_effect"}
+    assert set(app.state.missing_operations) == set()
 
 
 def test_effect_permit_is_stable_and_view_never_exposes_it():
@@ -196,6 +195,75 @@ def test_begin_and_use_effect_routes_validate_contract_and_role():
         consumed = client.post("/v1/state-store/use-effect", headers={**common,
                                "Authorization": "Bearer " + tokens["browser"]}, json=use)
         assert consumed.status_code == 200 and consumed.json()["state"] == "granted_once"
+
+
+def test_record_effect_route_is_executor_scoped_and_contract_validated():
+    from fastapi.testclient import TestClient
+
+    class RecordStore:
+        def record_effect(self, request, principal):
+            assert principal == {"role": "S23", "subject": "max-browser-test"}
+            assert request["outcome"]["state"] == "unknown"
+            return {"state": "late_evidence", "effect_id": request["effect_id"],
+                    "audit_id": "audit-effect-route"}
+
+    bearer = "synthetic-browser-record"
+    credentials = [{"token_sha256": hashlib.sha256(bearer.encode()).hexdigest(),
+                    "role": "S23", "subject": "max-browser-test"}]
+    app = service.create_app(store=RecordStore(), credentials=credentials, contract_dir=CONTRACT_DIR)
+    headers = {"X-Recept-Contract": service.CONTRACT_VERSION,
+               "X-Recept-Contract-SHA256": service.CONTRACT_SHA256,
+               "Authorization": "Bearer " + bearer}
+    request = {"effect_id": "effect-record-route", "operation_id": "step-record-route",
+               "input_hash": "b" * 64, "result_id": "result-record-route",
+               "outcome": {"state": "unknown", "evidence": [], "error": {
+                   "code": "HTTP_TIMEOUT", "category": "timeout",
+                   "message": "No response was observed.", "recovery": "reconcile"}}}
+    with TestClient(app) as client:
+        accepted = client.post("/v1/state-store/record-effect", headers=headers, json=request)
+        assert accepted.status_code == 200 and accepted.json()["state"] == "late_evidence"
+        wrong_role = client.post("/v1/state-store/record-effect", headers={**headers,
+                                      "Authorization": "Bearer " + bearer + "-wrong"}, json=request)
+        assert wrong_role.status_code == 403
+        invalid = client.post("/v1/state-store/record-effect", headers=headers,
+                              json={**request, "unexpected": True})
+        assert invalid.status_code == 400
+
+
+def test_reconcile_effect_route_validates_request_and_dispatches_authorized_owner():
+    from fastapi.testclient import TestClient
+
+    class ReconcileStore:
+        def reconcile_effect(self, request, principal):
+            assert principal == {"role": "S21", "subject": "publisher-test"}
+            assert request["decision"] == "proven_absent"
+            effect = {"state": "reconciled", "effect_id": request["effect_id"],
+                      "kind": "publish_send", "operation_id": request["operation_id"],
+                      "input_hash": request["input_hash"], "decision": "proven_absent",
+                      "evidence": request["evidence"], "audit_id": "audit-reconcile-route",
+                      "job_id": "job-reconcile-route", "step": "max_send", "step_index": 0,
+                      "resource": {"kind": "recipe", "id": "recipe-reconcile-route"},
+                      "grant_binding_id": "binding-reconcile-route", "resource_fence": 7}
+            return {"effect": effect, "audit_id": "audit-reconcile-route"}
+
+    bearer = "synthetic-publisher-reconcile"
+    credentials = [{"token_sha256": hashlib.sha256(bearer.encode()).hexdigest(),
+                    "role": "S21", "subject": "publisher-test"}]
+    app = service.create_app(store=ReconcileStore(), credentials=credentials, contract_dir=CONTRACT_DIR)
+    headers = {"X-Recept-Contract": service.CONTRACT_VERSION,
+               "X-Recept-Contract-SHA256": service.CONTRACT_SHA256,
+               "Authorization": "Bearer " + bearer}
+    request = {"effect_id": "effect-reconcile-route", "operation_id": "step-reconcile-route",
+               "input_hash": "c" * 64, "decision_id": "decision-reconcile-route",
+               "decision": "proven_absent", "evidence": [{"asset_id": "asset-reconcile-route",
+                   "revision": 1, "sha256": "d" * 64}], "reason": "Readback proves no publication."}
+    with TestClient(app) as client:
+        accepted = client.post("/v1/state-store/reconcile-effect", headers=headers, json=request)
+        assert accepted.status_code == 200, accepted.text
+        assert accepted.json()["effect"]["decision"] == "proven_absent"
+        invalid = client.post("/v1/state-store/reconcile-effect", headers=headers,
+                              json={**request, "decision": "retry"})
+        assert invalid.status_code == 400
 
 
 def test_claim_reply_preserves_revocation_barrier_and_marks_expiry():

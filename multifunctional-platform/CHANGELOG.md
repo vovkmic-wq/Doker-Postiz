@@ -1,5 +1,16 @@
 # История подпроекта
 
+## 1.0.142 — 2026-11-26, Europe/Moscow
+
+- E5/S03: добавлены `record_effect` и `reconcile_effect`; локальный API
+  dispatcher/source охватывает полный набор из 18 C03 операций. Результаты требуют
+  точного executor/effect tuple и подписанных asset pins; повторные IDs требуют
+  идентичного тела, устаревшие результаты сохраняются без state transition.
+- Проверки: 29 profile tests, Ruff, py_compile, package check 1.3.0 и архивный
+  package check 1.2.0 прошли.
+- Ограничения: БД v4 не запускалась; Docker и VM113 недоступны. Остались
+  producer/relay/job-api wiring, PostgreSQL crash/concurrency acceptance и rollout.
+
 ## 1.0.141 — 2026-11-26, Europe/Moscow
 
 - E5/S03: `inspect_job_effects` фиксирует effect ledger scope по parent job,

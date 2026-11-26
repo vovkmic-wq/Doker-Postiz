@@ -1,5 +1,19 @@
 # История версий
 
+## Многофункциональная платформа 1.3.41 — 2026-11-26, Europe/Moscow
+
+- E5/S03: реализованы `state.record_effect` и `state.reconcile_effect`;
+  dispatcher source теперь покрывает все 18/18 C03 operations. Фиксация результата
+  проверяет подписи pin receipts, executor, effect/input identity, fencing и
+  идемпотентность; stale result хранится как late evidence. Reconcile допускается
+  только после прекращения исходного grant; `inconclusive` не меняет состояние.
+- Проверки: 29 profile tests; Ruff, py_compile, текущий contract checker (39
+  examples/68 operations/282 schemas), архивный 1.2.0 checker и `git diff --check`
+  прошли.
+- Ограничения: это локальный source/HTTP contract evidence, не PostgreSQL
+  acceptance. Docker daemon/VM113 недоступны; producer/relay/job-api wiring и
+  deploy остаются открытыми. Внешних отправок нет.
+
 ## Многофункциональная платформа 1.3.40 — 2026-11-26, Europe/Moscow
 
 - E5/S03: реализован `state.inspect_job_effects` по точному parent job tuple;
