@@ -8,6 +8,8 @@ future worker can plan from durable state instead of inventing an empty cursor.
 from __future__ import annotations
 
 import json
+import math
+import re
 from typing import Any
 
 from news_store import NewsStoreError
@@ -33,6 +35,39 @@ def _bounded_json(value: Any, *, limit: int, code: str) -> Any:
     if len(encoded) > limit:
         raise NewsStoreError(code)
     return value
+
+
+def _validate_poll_state(value: Any) -> None:
+    required = {"consecutive_failures", "last_attempt_at", "last_success_at",
+                "next_poll_at", "last_error_code", "last_outcome"}
+    if not isinstance(value, dict):
+        raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
+    outcome = value.get("last_outcome")
+    allowed = required | ({"backoff_seconds"} if outcome == "failure" else set())
+    if outcome not in {"success", "not_modified", "failure"} or set(value) != allowed:
+        raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
+    failures = value.get("consecutive_failures")
+    if type(failures) is not int or not 0 <= failures <= 32:
+        raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
+    for key in ("last_attempt_at", "next_poll_at"):
+        item = value.get(key)
+        if (not isinstance(item, (int, float)) or isinstance(item, bool)
+                or not math.isfinite(item)):
+            raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
+    last_success = value.get("last_success_at")
+    if (last_success is not None and
+            (not isinstance(last_success, (int, float)) or isinstance(last_success, bool)
+             or not math.isfinite(last_success))):
+        raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
+    error_code = value.get("last_error_code")
+    if outcome == "failure":
+        delay = value.get("backoff_seconds")
+        if (failures < 1 or not isinstance(error_code, str)
+                or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", error_code)
+                or type(delay) is not int or not 1 <= delay <= 86400):
+            raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
+    elif failures != 0 or error_code is not None:
+        raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
 
 
 def load_source_poll_snapshot(connection, *, profile: dict[str, Any], source_id: str) -> dict[str, Any]:
@@ -79,12 +114,7 @@ def load_source_poll_snapshot(connection, *, profile: dict[str, Any], source_id:
             poll_state = dict(EMPTY_POLL_STATE)
         else:
             poll_state = _bounded_json(poll_state, limit=8192, code="SOURCE_POLL_STATE_INVALID")
-            required = {"consecutive_failures", "last_attempt_at", "last_success_at",
-                        "next_poll_at", "last_error_code", "last_outcome"}
-            allowed = required | ({"backoff_seconds"} if isinstance(poll_state, dict)
-                                   and poll_state.get("last_outcome") == "failure" else set())
-            if not isinstance(poll_state, dict) or set(poll_state) != allowed:
-                raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
+            _validate_poll_state(poll_state)
         return {
             "instance_id": instance_id,
             "source_id": source_id,

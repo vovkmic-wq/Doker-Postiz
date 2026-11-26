@@ -51,7 +51,8 @@ PostgreSQL acceptance remains unverified without the isolated NEWS test DSN.
 
 `news_poll_snapshot.py` reads the durable cursor and poll state together for one
 configured source, returning their current CAS revisions (zero for absent rows).
-It validates stored-state size/shape and refuses unknown sources. It does not
+It validates stored-state size, shape, finite timestamps, failure counts,
+backoff bounds and stable error codes, and refuses unknown sources. It does not
 change the paused profile, activate a collector or perform network I/O. This is
 the persistence read boundary needed by a future poll worker; runtime activation,
 fetch-time rights enforcement and PostgreSQL acceptance remain open.

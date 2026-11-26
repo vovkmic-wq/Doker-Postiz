@@ -212,7 +212,10 @@ collector 0.15.28 с NEWS candidate и передаёт полностью ва�
 candidates/events, cursor CAS и poll outcome. Synthetic tests проверяют call
 boundary и отказ до обращения к store при неполном Item; PostgreSQL acceptance
 пропущен без отдельного DSN. Активный collector worker, source activation,
-rights verification и живой сбор не подключены:
+rights verification и живой сбор не подключены. Добавленный read-only
+`news_poll_snapshot.py` возвращает cursor и poll state совместно, с revisions
+для CAS; повреждённые timestamp, backoff, failure count и error code отклоняются
+до планирования следующего обхода:
 
 Для NEWS подготовлен append-only PostgreSQL store-код с отдельной schema,
 DDL digest, per-instance advisory lock и durable event/observation records.

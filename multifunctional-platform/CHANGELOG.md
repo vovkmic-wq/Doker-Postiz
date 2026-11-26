@@ -1,5 +1,14 @@
 # История подпроекта
 
+## 1.0.104 — 2026-11-26, Europe/Moscow
+
+- E4: snapshot reader теперь зеркально проверяет durable poll-state invariants:
+  конечные timestamps, outcome, failure count, backoff range и error-code shape.
+- Checks: profiles suite — 239 passed, 8 skipped без isolated PostgreSQL DSN;
+  Ruff и platform-v1 contract checker passed; `git diff --check` passed.
+- Limits: PostgreSQL acceptance, collector worker/runtime activation и VM/Docker
+  integration не выполнены.
+
 ## 1.0.103 — 2026-11-26, Europe/Moscow
 
 - E4: добавлено read-only чтение durable NEWS cursor и poll state одной

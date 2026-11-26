@@ -1,5 +1,13 @@
 # История версий
 
+## Многофункциональная платформа 1.3.3 — 2026-11-26, Europe/Moscow
+
+- E4: укреплена fail-closed валидация durable NEWS poll state перед будущим
+  planning/polling; malformed timestamps, failures, backoff и codes отклоняются.
+- Checks: profiles suite — 239 passed, 8 skipped без isolated PostgreSQL DSN;
+  Ruff, platform-v1 contract checker и `git diff --check` прошли.
+- Limits: no PostgreSQL acceptance, active collector, Docker/VM113 runtime.
+
 ## Многофункциональная платформа 1.3.2 — 2026-11-26, Europe/Moscow
 
 - E4: добавлен read-only adapter для совместного чтения NEWS cursor/poll state и
