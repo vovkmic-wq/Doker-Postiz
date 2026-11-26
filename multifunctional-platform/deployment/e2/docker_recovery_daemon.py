@@ -5,9 +5,9 @@ import importlib
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import threading
-import time
 
 
 def _recovery():
@@ -75,7 +75,13 @@ def run_loop(core, *, worker_id, gateway_id, receipt_dir, stop_event,
             backoff = interval
         except Exception as exc:
             # Exception strings may contain paths or remote data; only the class is logged.
-            _event(output, "recovery_pass_error", error_type=type(exc).__name__, retry_after=backoff)
+            fields = {"error_type": type(exc).__name__, "retry_after": backoff}
+            # AgentError codes are stable machine identifiers. Validate their
+            # shape before logging; never serialize arbitrary exception text.
+            code = getattr(exc, "code", None)
+            if isinstance(code, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,95}", code):
+                fields["error_code"] = code
+            _event(output, "recovery_pass_error", **fields)
             sleep(backoff)
             backoff = min(max_backoff, max(interval, backoff * 2))
             continue

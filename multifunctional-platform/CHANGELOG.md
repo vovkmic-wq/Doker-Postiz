@@ -1,5 +1,10 @@
 # История подпроекта
 
+## 1.0.156 — 2026-11-26, Europe/Moscow
+
+- Recovery daemon журналирует только валидированный `AgentError.code`, сохраняя редактирование исключений; добавлен тест допустимого кода.
+- Проверки: daemon unit suite на источниках 0.15.28 — 4 passed; Ruff и py_compile прошли. Предыдущий VM113 PostgreSQL recovery fixture завершился `AgentError` до выполнения pass; из-за отсутствия в рабочей копии локального Proxmox API credential файл не запускался повторно, его очистка требует read-only проверки при восстановлении авторизованного доступа. Только пакет 0.15.28, без внешних отправок; VM112 выключена.
+
 ## 1.0.155 — 2026-11-26, Europe/Moscow
 
 - VM113 Docker acceptance: read-only inventory verified Docker 29.9.0, 12 GiB RAM, dedicated 50 GiB volume mounted with 47 GiB free; VM112 remained stopped. Exact installed wheel metadata and module are 0.15.28. Current S23/C03/C05 source and contract bundle ran in a disposable `--network none`, read-only container: 49 passed, 0 failed/skipped.

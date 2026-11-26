@@ -6,6 +6,7 @@ import threading
 from types import SimpleNamespace
 
 import docker_recovery_daemon as daemon
+from max_postiz_agent.config import AgentError
 
 
 def test_loop_retries_transient_internal_failure_with_bounded_backoff(monkeypatch):
@@ -41,6 +42,28 @@ def test_loop_retries_transient_internal_failure_with_bounded_backoff(monkeypatc
     assert lines[0] == {"event": "recovery_pass_error", "error_type": "RuntimeError", "retry_after": 2}
     assert "remote value" not in output.getvalue()
     assert lines[-1] == {"event": "recovery_supervisor_stopped", "passes": 1}
+
+
+def test_loop_logs_only_validated_agent_error_code(monkeypatch):
+    stop = threading.Event()
+    output = io.StringIO()
+    monkeypatch.setattr(daemon, "_bindings", lambda *_args: {"fixture": True})
+
+    def run_once(*_args, **_kwargs):
+        raise AgentError("DOCKER_TARGET_NOT_HEALTHY")
+
+    def sleep(_delay):
+        stop.set()
+
+    daemon.run_loop(
+        object(), worker_id="worker", gateway_id="gateway", receipt_dir="unused",
+        stop_event=stop, interval=1, max_backoff=1, sleeper=sleep, stream=output,
+        recovery=SimpleNamespace(run_once=run_once),
+    )
+
+    event = json.loads(output.getvalue().splitlines()[0])
+    assert event["error_code"] == "DOCKER_TARGET_NOT_HEALTHY"
+    assert "DOCKER_TARGET_NOT_HEALTHY" in output.getvalue()
 
 
 def test_loop_caps_backoff_and_rejects_same_container_for_both_roles(monkeypatch):
