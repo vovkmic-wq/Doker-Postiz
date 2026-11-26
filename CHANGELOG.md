@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.89 — 2026-11-26: полный локальный Profiles + E2 regression
+
+- На точном source snapshot и wheel `max-postiz-agent 0.15.28` повторён набор `multifunctional-platform/profiles` + `deployment/e2`.
+- Проверки: 443 passed, 14 skipped; distribution metadata и реально импортируемый модуль сообщают 0.15.28.
+- Ограничения: 14 PostgreSQL DSN сценариев, Docker build и VM113 runtime не проверены; рабочие серверы не менялись, VM112 не включалась.
+
 ## 1.3.88 — 2026-11-26: повторный local E2 recovery regression
 
 - На exact application source 0.15.28 прошли 33 E2 proxy/recovery/boot/supervisor/model-verifier tests.

@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.182 — 2026-11-26, Europe/Moscow
+
+- Повторно выполнен полный локальный набор `profiles` + `deployment/e2` на точном исходном снимке и wheel приложения 0.15.28.
+- Проверки: 443 passed, 14 skipped из-за отсутствующих отдельных PostgreSQL DSN; импортируемый модуль и distribution metadata подтверждены как 0.15.28.
+- Ограничения: Docker build, VM113 runtime и DB-backed recovery не проверены; рабочие серверы не менялись, VM112 выключена, внешних отправок нет.
+
 ## 1.0.181 — 2026-11-26, Europe/Moscow
 
 - Повторно выполнен E2 local recovery/verifier regression на exact source 0.15.28: Docker API proxy, daemon, boot, supervisor, llama verifier и model lock.
