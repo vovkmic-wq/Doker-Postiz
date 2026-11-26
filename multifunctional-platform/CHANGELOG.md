@@ -860,3 +860,14 @@
   wiring, Docker-образа, проверенного recipe corpus или VM113 acceptance.
   Реальных отправок и изменений рабочих серверов нет; VM112 не включалась.
 
+
+## 1.0.68 — 2026-11-26, Europe/Moscow
+
+- E5/C07: исправлен °F→°C коэффициентный truncation. Нормализация теперь
+  вычисляет точное рациональное `(F - 32) * 5 / 9` через Decimal, а map
+  сохраняет множитель 5 и точную формулу. Regression проверяет крупный вход,
+  на котором прежний 12-знаковый коэффициент сдвигал результат на 0,22 °C.
+- Checks: C07 — 8 synthetic passed; profile suite — 113 passed, 6 skipped;
+  Ruff, py_compile, contract-package check and diff check pass. Это локальный вычислительный компонент; C03/C04 claims/CAS, C05
+  persistence wiring, плотности/стандарты, Docker и VM113 acceptance открыты.
+  Рабочие серверы не менялись, реальных отправок нет, VM112 не включалась.

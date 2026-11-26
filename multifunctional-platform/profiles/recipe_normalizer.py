@@ -12,7 +12,7 @@ from typing import Any
 
 
 RULES_PATH = Path(__file__).with_name("recipe_conversion_rules_v1.json")
-RULES_BUNDLE_SHA256 = "61bd16ada8cbf6b3a3a5ed53adfcd86368035fe1c8dda63ccc544a2906fbdd66"
+RULES_BUNDLE_SHA256 = "2fb4e658114a21205e295f22cd7230542d977e01cda6535fa19c5f0ecc02eb7f"
 _ROUNDING = {
     "half_even": ROUND_HALF_EVEN,
     "half_up": ROUND_HALF_UP,
@@ -167,6 +167,8 @@ def _convert_amount(
     else:
         quantum = Decimal(1).scaleb(-scale)
         exact = (original_value + offset) * factor
+        if method == "affine_temperature":
+            exact /= Decimal(9)
         try:
             converted_value = exact.quantize(quantum, rounding=_ROUNDING[rounding])
         except (InvalidOperation, KeyError):

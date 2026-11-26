@@ -79,9 +79,23 @@ def test_fahrenheit_conversion_records_formula_factor_tolerance_and_basis():
     )
     assert entry["method"] == "affine_temperature"
     assert entry["formula"] == "(value - 32) * 5 / 9"
-    assert entry["factor"] == "0.555555555556"
+    assert entry["factor"] == "5"
     assert entry["tolerance"] == "0.005"
     assert entry["basis"] == evidence
+    assert not list(OUTPUT_VALIDATOR.iter_errors(result))
+
+
+def test_fahrenheit_conversion_uses_exact_ratio_at_large_values():
+    request, evidence = request_fixture()
+    request["original"]["steps"][0]["temperature"] = {
+        "quantity": "999999999999",
+        "unit": "degF",
+        "lexeme": "999999999999 F",
+    }
+    update_recipe_revision(request)
+    result = normalize_recipe(request, conversion_evidence=evidence)
+    assert result["status"] == "normalized"
+    assert result["recipe"]["steps"][0]["temperature"]["quantity"] == "555555555537.22"
     assert not list(OUTPUT_VALIDATOR.iter_errors(result))
 
 
