@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.166 — 2026-11-26, Europe/Moscow
+
+- E1 deployment runbook переведён на immutable digest ранее проверенного exact-0.15.28 runtime image; команды больше не предлагают старый 0.15.22 mobile image как build base или fallback.
+- Проверки: `git diff --check`; активные строки E1 README сверены на старый base tag.
+- Ограничения: фактическое наличие digest на VM113 повторно не проверялось; шаг требует `docker image inspect` и прекращается без него. Runtime не менялся.
+
 ## 1.0.165 — 2026-11-26, Europe/Moscow
 
 - E6 staged importer ужесточен: принимает только `historical`; актуальные/задержанные/закрывающие котировки отклоняются, пока отсутствуют одобренный provider adapter и подтверждённое извлечение source payload. Тем самым пакет не может создать текущую финансовую котировку из непроверенного hash/rights assertion.

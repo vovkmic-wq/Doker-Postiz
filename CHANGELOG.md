@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.73 — 2026-11-26: E1 runbook pinned to 0.15.28 image
+
+- Удалена активная инструкция собирать E1 wheel check поверх старого 0.15.22 mobile tag. Runbook теперь закрепляет ранее проверенный immutable image digest с приложением 0.15.28 и запрещает fallback на старый тег/исходники.
+- Проверки: `git diff --check`; активная E1 инструкция просмотрена на старые base-tag references.
+- Ограничения: VM113 image inventory в этой сессии read-only не проверена; runbook требует inspect и останавливает rebuild при отсутствии exact digest. Новых контейнеров не запускал.
+
 ## 1.3.72 — 2026-11-26: запрет текущих котировок в staged finance import
 
 - После отдельной проверки границы E6 staged importer дополнительно принимает только факты с `availability=historical`; `live`, `delayed` и `close` отклоняются до DB, пока нет проверенного provider adapter и доказательств извлечения/прав.

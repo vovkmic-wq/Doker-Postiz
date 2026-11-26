@@ -1,8 +1,9 @@
 # E1. Проверка образа редакции
 
-Первый шаг E1 переиспользует Python-окружение и браузерные зависимости образа
-мобильного шлюза. Compose запускает только справку штатного CLI. Для проверки
-используется контейнер без сети, с файловой системой только для чтения и UID 10001.
+Первый шаг E1 устанавливает только проверенный wheel приложения 0.15.28 поверх
+уже проверенного immutable runtime image. Compose запускает только справку штатного
+CLI. Для проверки используется контейнер без сети, с файловой системой только для
+чтения и UID 10001. Исходники приложения из более ранних версий не используются.
 
 На VM113 контекст сборки размещён в `/srv/max-postiz-e1/wheel-check`.
 Том смонтирован вручную. После перезапуска сначала подтвердить монтирование
@@ -10,13 +11,17 @@
 
 Для воспроизведения поместить проверенный wheel и `SHA256SUMS` в каталог
 `wheel/` рядом с Dockerfile. Проверить хеш wheel по
-[отчёту E0](../../docs/REUSE_MANIFEST.md). Перед сборкой проверить ID локального
-образа `max-postiz-mobile:0.15.22-vm113`. На стенде ожидается
-`sha256:2685311ba7675fe275d2608d1bf9a6182c5e9ae15a3d0639d94f54c6aa470de3`.
-Затем задать `EDITORIAL_BASE=max-postiz-mobile:0.15.22-vm113` и выполнить:
+[отчёту E0](../../docs/REUSE_MANIFEST.md). Использовать только ранее проверенный
+runtime image с exact package 0.15.28:
+`sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971`.
+Перед запуском сверить его наличие через `docker image inspect`; если digest
+отсутствует, остановиться и восстановить утверждённый 0.15.28 runtime image,
+без fallback к более старому тегу или исходникам.
 
 ```sh
 mountpoint -q /srv/max-postiz-e1 || exit 1
+docker image inspect sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971 >/dev/null
+export EDITORIAL_BASE=sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971
 docker compose -p maxpostiz-e1 config --quiet
 docker compose -p maxpostiz-e1 build
 docker compose -p maxpostiz-e1 run --rm --no-deps editorial-wheel-check
