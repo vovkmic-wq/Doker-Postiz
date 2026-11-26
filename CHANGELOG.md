@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.70 — 2026-11-26: изолированный E6 staged finance importer
+
+- Добавлены строгая проверка canonical batch SHA-256, ограниченный одноразовый импортёр в существующую append-only finance-схему и Docker Compose роль на точной базе 0.15.28. Пакет монтируется read-only; DSN только через secret-file; нет provider egress, Postiz или отправки.
+- Проверки на pinned source 0.15.28: E6 suite `27 passed, 1 skipped` (нет отдельного `EDITORIAL_FINANCE_TEST_DSN`); py_compile и `docker compose config --quiet` прошли. Обновлены reuse manifests.
+- Ограничения: профильная полная suite на этом Windows Python не собрала 25 модулей из-за отсутствующих jsonschema/fastapi/feedparser/cryptography; focused E6 suite прошёл. Ruff отсутствует. DB acceptance, Docker build/runtime и VM113 не запускались. Digest пакета не доказывает точность извлечения фактов/права; ЦБ не подключён до отдельного commercial/rights review. VM112 оставлена выключенной; рабочие серверы не менялись, отправок нет.
+
 ## 1.3.69 — 2026-11-26: повторный Postiz/BFF Node contract suite
 
 - Закреплённый Node runner завершился `186 passed`, 0 failures; 8 suite files, `docker_calls=0`, `runtime_mutations=0`. Проверены Postiz provider, fixed-path owner BFF, CAS guard, production startup/repair contracts и owner portal tests.

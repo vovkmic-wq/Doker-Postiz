@@ -7,6 +7,16 @@
 сохранить исходное доказательство и передать результат проверки вместе с точной
 версией политики.
 
+`finance_batch.py` and `finance_ingest_runner.py` add a bounded one-shot import
+for an immutable staged JSON batch. The package digest covers its canonical body;
+scope, aware check time, TTL, exact fact schemas and duplicate IDs are validated
+before opening PostgreSQL. The runner writes only to `editorial_finance`, uses
+existing append-only/dedupe/conflict transactions, and emits counts without
+payloads or connection details. Its Docker role is based on the exact 0.15.28
+application image, has a read-only staged batch mount, secret-file DSN, no host
+ports, no provider egress and no Postiz dependency. It is one-shot and intended
+for an operator-reviewed batch, not a live collector.
+
 ## Вход факта
 
 Каждый факт имеет строгий набор полей: ID, метрику, инструмент, единицу,
@@ -41,7 +51,8 @@ observation time, receive time, availability и provenance. В provenance нуж
 
 ## Граница приёмки
 
-`test_finance_facts.py`, `test_finance_store.py` и `test_finance_bulletin.py`
+`test_finance_batch.py`, `test_finance_facts.py`, `test_finance_store.py` и
+`test_finance_bulletin.py`
 используют синтетические фикстуры; тест PostgreSQL пропускается без отдельного
 `EDITORIAL_FINANCE_TEST_DSN` на БД с суффиксом `_test`/`_fixture`. Нет живого
 поставщика, проверки договора API, source polling, пересчёта агрегатов или
@@ -49,6 +60,9 @@ PostgreSQL acceptance. `finance_bulletin.py` формирует только rev
 из переданных проверенных фактов, сохраняет provenance и evidence hash,
 размечает stale/delayed/close и блокирует конфликтующие значения; он не
 получает котировки и не отправляет публикации. Нельзя представлять fixtures как
-цены или доказательство текущего рынка. Следующий шаг E6 — согласовать
-разрешённые источники/условия и подключить разрешённый ingestion; адресаты и
-отправки остаются выключенными.
+цены или доказательство текущего рынка. Batch digest подтверждает целостность
+пакета, но сам по себе не доказывает происхождение значений; source payload,
+rights evidence и выбранный поставщик требуют отдельной проверки. ЦБ не включён:
+его условия требуют отдельного commercial/rights review до возможного
+использования в канале. PostgreSQL/container runtime acceptance и разрешённый
+live collector остаются незавершёнными; адресаты и отправки выключены.

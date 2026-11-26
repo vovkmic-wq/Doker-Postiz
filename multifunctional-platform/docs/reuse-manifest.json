@@ -528,7 +528,7 @@
       "reason": "The exact 0.15.28 package has no finance fact contract; add a pure Decimal/provenance boundary without provider or publication side effects",
       "source": {
         "multifunctional-platform/profiles/finance_facts.py": "e9ed5d5dcaf74af67bb589f6d1c178824513f520fdcd2fda148581ad58bd1ce2",
-        "multifunctional-platform/profiles/FINANCE.md": "89dcfbfb788a76cdfcfd5b09968f5f392611f974b897545a77757b9ba6f950af",
+        "multifunctional-platform/profiles/FINANCE.md": "150f877c54e5f34180e3a260dbaf1027a96be804b5e955ccfaf43d1d58b601fb",
         "multifunctional-platform/profiles/test_finance_facts.py": "4945c0d77555bc62057aba1eb0c3c09e174c127c0271fcc7fa7e34aa2866c409"
       },
       "tests": [
@@ -578,7 +578,7 @@
         "multifunctional-platform/profiles/trend_scoring.py": "728a1d0722d74735fd8f00c8815e1262bf785950f76d2bc21c7400335351a68d",
         "multifunctional-platform/profiles/test_trend_store.py": "db19009bcb73e46e74e828ac0357654a6923ca172f0ab1fa008221ddd626793d",
         "multifunctional-platform/profiles/TREND_MEDIA.md": "748a7dc68513627bf545e5173f591a46ae8092dccdc0a89122467d952f3cf76c",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "f82f3ce71ceab6de085c8f832548d68e2650e8b3ba207fa7f993f1d2bfa20cd3",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "57b75ba6abcbef74a8e5e98c372f78e86e51cf60e5c15e9dc671040335d2663f",
         "multifunctional-platform/profiles/trend_selection.py": "23ac221bacde66b4d205581456cd0b9572c9c8134aa8a2f658049043ef09e383"
       },
       "tests": [
@@ -616,7 +616,7 @@
       "source": {
         "multifunctional-platform/profiles/finance_bulletin.py": "7cfc3f52f3076e88b072751175e78b7413393cf54d9856499bb4b13b8841d19b",
         "multifunctional-platform/profiles/test_finance_bulletin.py": "4c9b57a3b1212c7c288589af0027f9aa4888eca54173d3408df986f25f61963a",
-        "multifunctional-platform/profiles/FINANCE.md": "89dcfbfb788a76cdfcfd5b09968f5f392611f974b897545a77757b9ba6f950af"
+        "multifunctional-platform/profiles/FINANCE.md": "150f877c54e5f34180e3a260dbaf1027a96be804b5e955ccfaf43d1d58b601fb"
       },
       "tests": [
         "multifunctional-platform/profiles/test_finance_bulletin.py"
@@ -677,7 +677,7 @@
         "multifunctional-platform/profiles/test_profiles_api.py": "f71d6d0008fbc1482582c52b99705491a0ff977089323de8a0b92b542f691c9c",
         "multifunctional-platform/profiles/test_profile_api_container.py": "5099f47cbc7f2365a93e5413415be555c08e7cabc4250ac9684bbade39fbb680",
         "multifunctional-platform/profiles/README.md": "e96c59f760a5fa4b8867516ea429088a6ac09581db59495cd38522e09c6acb92",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "832782f2e03d8612fef068969254f3e04b919b99a949ba16a70fdcd45b98f663"
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "76db40c863b22df74a4988ce13754127d7e8a475772d4bf13a4a024c427a82dc"
       },
       "tests": [
         "deployment/postiz-max/test-editorial-contract.cjs",
@@ -712,8 +712,8 @@
         "multifunctional-platform/profiles/test_news_pipeline.py": "4a68a09945bd6358efb190aafb5b9fb62e271bdf034e6e605c0bcb07cd09a0d5",
         "multifunctional-platform/profiles/test_news_store.py": "41c73598c0785e3918bdc027f517bd6953ed9715ffdc4ab45f67ddb67f889545",
         "multifunctional-platform/profiles/README.md": "e96c59f760a5fa4b8867516ea429088a6ac09581db59495cd38522e09c6acb92",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "f82f3ce71ceab6de085c8f832548d68e2650e8b3ba207fa7f993f1d2bfa20cd3",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "832782f2e03d8612fef068969254f3e04b919b99a949ba16a70fdcd45b98f663",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "57b75ba6abcbef74a8e5e98c372f78e86e51cf60e5c15e9dc671040335d2663f",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "76db40c863b22df74a4988ce13754127d7e8a475772d4bf13a4a024c427a82dc",
         "multifunctional-platform/profiles/test_news_filter.py": "9d9f44aaceebe779cd9f902aeb185e2f6c0d78832673d68c337eb2d7c0bb04fe"
       },
       "tests": [
@@ -914,6 +914,27 @@
       ],
       "license": "project license not verified",
       "result": "Prior VM113 synthetic API/worker/Postiz/native MAX fixture reported separate API and worker processes and zero external publications; current local Compose overlay parses with synthetic environment; full production Compose/runtime acceptance remains open."
+    },
+    {
+      "role": "finance-staged-batch-ingest",
+      "action": "adapt",
+      "target": "E6-finance-one-shot-postgres-import",
+      "reason": "Reuse the existing finance fact validator, append-only PostgreSQL store and exact 0.15.28 image; the project has no bounded package-to-store runner and no approved live source adapter",
+      "source": {
+        "multifunctional-platform/profiles/finance_batch.py": "b1f002cc319eab76ef277573b788d6bd3aa254562cb67145b6d5f88188a419f1",
+        "multifunctional-platform/profiles/finance_ingest_runner.py": "2154e921a7cb73e0384b9580ea38a36b0e01082733df9010c19ba6c162fdd213",
+        "multifunctional-platform/profiles/test_finance_batch.py": "513fae13538b044b3089f53bbccd1f9bed7c1861c4bfd050155200581f27a75b",
+        "multifunctional-platform/profiles/Dockerfile.finance-ingest": "e087b054131bdc2037e42847ee0224586e43e80477467e5e1de3f944c22a8705",
+        "multifunctional-platform/profiles/compose.finance-ingest.yaml": "90fb741a938d24a131e12e48c0a512c151617002c695cb35ce226c2bc31de2cf",
+        "multifunctional-platform/profiles/finance_facts.py": "e9ed5d5dcaf74af67bb589f6d1c178824513f520fdcd2fda148581ad58bd1ce2",
+        "multifunctional-platform/profiles/finance_store.py": "4eed0ff2482d810438c07dff81605c92bdc40baf5ba8aafa2e09da461be8ebdb"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_finance_batch.py",
+        "multifunctional-platform/profiles/test_finance_store.py"
+      ],
+      "license": "project license not verified",
+      "result": "27 synthetic E6 tests pass, one isolated PostgreSQL test skipped; bounded duplicate-key-safe canonical package and per-fact gates precede DB writes; compose config parses; no provider egress, Docker build/runtime, DB acceptance or publication"
     }
   ],
   "contract_files": {

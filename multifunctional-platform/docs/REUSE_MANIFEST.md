@@ -78,6 +78,16 @@ facts/conflicts и immutable triggers. Оба компонента зареги�
 manifest. Это не source-provider integration, live data, license review или
 DB runtime acceptance; PostgreSQL test пропущен без отдельного DSN.
 
+`finance_batch.py` — новый strict envelope validator, а `finance_ingest_runner.py`
+переиспользует `finance_facts.py` и `finance_store.py`, не копируя persistence.
+Одноразовый Docker importer принимает staged package с canonical SHA-256,
+ограничивает scope/размер/count и пишет только в per-instance finance schema.
+Его образ наследуется от exact `0.15.28`; секрет DSN и batch передаются отдельно,
+сеть только внутренняя PostgreSQL. Source-provider/license adapter намеренно не
+добавлялся: digest не доказывает происхождение значений, а ЦБ требует отдельного
+commercial/rights review. Synthetic validation passed; live DB, build и VM113
+runtime acceptance остаются открытыми. Hashes внесены в machine manifest.
+
 ## E7. Media candidate and image byte gate — 26 ноября 2026
 
 `media_candidate_gate.py` keeps metadata evidence explicitly review-only and

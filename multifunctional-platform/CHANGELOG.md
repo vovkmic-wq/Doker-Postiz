@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.163 — 2026-11-26, Europe/Moscow
+
+- E6: добавлены `finance_batch.py`, one-shot `finance_ingest_runner.py`, exact-0.15.28 Dockerfile и отдельная Compose роль для записи owner-staged пакета в существующую `editorial_finance` schema. Проверяются canonical SHA-256, bounded input/count, instance scope, aware time/TTL, exact fact shape и duplicate IDs; DB store переиспользуется без нового persistence-кода.
+- Проверки: finance batch/facts/store/bulletin suite — 27 passed, 1 skipped без отдельного PostgreSQL DSN; py_compile и `docker compose config --quiet` прошли. Source and test hashes added to machine manifest.
+- Ограничения: полная профильная suite на этом Windows Python не собрала 25 модулей из-за отсутствующих jsonschema/fastapi/feedparser/cryptography; focused E6 suite прошёл. Ruff отсутствует. Importer ещё не собран/запущен на VM113; источник, rights proof, extraction correctness и PostgreSQL runtime требуют отдельного acceptance. CBR не включён до commercial/rights review. VM112 выключена, рабочих серверов и отправок не касались.
+
 ## 1.0.162 — 2026-11-26, Europe/Moscow
 
 - Повторно запущен закреплённый Node contract suite: 186 passed, 0 failures, 8 suites; вывод подтвердил 0 Docker calls и 0 runtime mutations. Это покрывает Postiz provider/BFF/CAS и owner portal contracts.

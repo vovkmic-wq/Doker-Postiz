@@ -300,6 +300,18 @@ provenance/evidence hash, помечает stale/delayed/close и блокиру
 `EDITORIAL_FINANCE_TEST_DSN`. Разрешённые поставщики/условия, poller, фактические
 финансовые данные и публикационный pipeline не реализованы.
 
+E6 staged import increment 26.11.2026: added `finance_batch.py`, a one-shot
+`finance_ingest_runner.py`, and an isolated Compose role based on the exact
+0.15.28 application image. Before database access, the importer enforces a
+canonical batch SHA-256, bounded size/count, exact schema, instance scope,
+aware check time/TTL, validated facts and unique fact IDs, then reuses the
+append-only finance store. It has no provider network or Postiz access and only
+reads a staged package plus secret-file DSN. Synthetic finance tests pass and
+the Compose file parses statically. Batch integrity does not prove that values
+were correctly extracted or that rights are valid. No provider, PostgreSQL
+runtime or Docker image build is accepted; official CBR data remains excluded
+pending separate commercial/rights review.
+
 Для E7 добавлен `profiles/trend_scoring.py` с формулой `trend-score-v1`:
 per-source normalization, clipped growth, freshness и relevance; веса закрепляет
 policy. Покрытие сигналами, независимыми publisher groups, регионами и freshness

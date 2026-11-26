@@ -1,0 +1,14 @@
+ARG EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28
+FROM ${EDITORIAL_BASE}
+
+RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'"
+
+WORKDIR /opt/finance-ingest
+COPY multifunctional-platform/profiles/finance_facts.py ./
+COPY multifunctional-platform/profiles/finance_batch.py ./
+COPY multifunctional-platform/profiles/finance_store.py ./
+COPY multifunctional-platform/profiles/finance_ingest_runner.py ./
+
+ENV PYTHONPATH=/opt/finance-ingest PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
+USER 10001:10001
+ENTRYPOINT ["/opt/venv/bin/python", "-m", "finance_ingest_runner"]
