@@ -181,6 +181,9 @@ source.
 `recipe_task_contract.py` now checks the exact pinned contract schema digest
 before accepting a full `PrepNormalizeInput`; it validates that input before
 rules or map assets are written and validates `PrepNormalizeOutput` before the
-map write. Contract errors use stable codes and omit instance values. This is a
-local C07 boundary check only; C03/C04 claims, Recipe CAS/outbox, and a runnable
-S08 image are still required for worker acceptance.
+map write. It also validates active C04 claim schema and cross-binds the job,
+operation, input hash, recipe resource, queue epoch, and expected revision across
+claim envelope, grant, proof, and task. Contract errors use stable codes and
+omit instance values. This is a local C07 boundary check only; claim handshake,
+Recipe CAS/outbox, terminal C04 receipt, and a runnable S08 image are still
+required for worker acceptance.

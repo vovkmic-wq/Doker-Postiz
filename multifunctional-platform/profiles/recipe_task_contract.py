@@ -51,3 +51,30 @@ def validate_c07_result(result: Any) -> dict[str, Any]:
     if next(_validator("PrepNormalizeOutput").iter_errors(result), None) is not None:
         raise ReceptClientError("NORMALIZE_RESULT_INVALID")
     return result
+
+
+def validate_c07_active_claim(claim: Any) -> dict[str, Any]:
+    """Validate C04's active proof and cross-bind it to the exact C07 envelope."""
+    if next(_validator("CoreActiveClaim").iter_errors(claim), None) is not None:
+        raise ReceptClientError("NORMALIZE_CLAIM_INVALID")
+    envelope = claim["envelope"]
+    proof = claim["proof"]
+    grant = claim["grant"]
+    if envelope["task_type"] != "normalize":
+        raise ReceptClientError("NORMALIZE_CLAIM_TASK_MISMATCH")
+    validate_c07_task(envelope["payload"])
+    recipe_id = envelope.get("recipe_id")
+    if (
+        not isinstance(recipe_id, str)
+        or grant["resource"] != {"kind": "recipe", "id": recipe_id}
+        or grant["job_id"] != envelope["job_id"]
+        or proof["job_id"] != envelope["job_id"]
+        or grant["operation_id"] != envelope["operation_id"]
+        or grant["input_hash"] != envelope["input_hash"]
+        or proof["queue_epoch"] != grant["queue_epoch"]
+        or envelope["payload"]["original"]["recipe_id"] != recipe_id
+        or envelope["payload"]["original_revision"]["recipe_id"] != recipe_id
+        or proof["expected_revision"] != envelope["payload"]["original_revision"]["revision"]
+    ):
+        raise ReceptClientError("NORMALIZE_CLAIM_BINDING_MISMATCH")
+    return claim

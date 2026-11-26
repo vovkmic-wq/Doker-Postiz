@@ -1,5 +1,20 @@
 # История подпроекта
 
+## 1.0.82 — 2026-11-26, Europe/Moscow
+
+- Повторный полный профильный набор после C04 claim binding: 139 passed,
+  6 skipped без изолированных PostgreSQL DSN; одна upstream deprecation warning.
+  Контрактный пакет сохранил 42 роли, 281 схему и 68 HTTP-операций.
+- PostgreSQL-пропуски и VM113/Docker runtime не засчитаны как пройденные.
+
+## 1.0.81 — 2026-11-26, Europe/Moscow
+
+- E5/C07: добавлена cross-field проверка активного C04 claim. Worker boundary
+  сверяет task type, recipe resource, job/operation/input hash, queue epoch и
+  expected revision между envelope, grant, proof и `PrepNormalizeInput`.
+- Checks: C07 claim/task/result + C05 — 13 passed. Сам claim handshake,
+  C03 commit/outbox и завершение C04 этим helper ещё не исполняются.
+
 ## 1.0.80 — 2026-11-26, Europe/Moscow
 
 - Повторно проверен весь набор `profiles/` после C07 contract gate: 135 passed,
