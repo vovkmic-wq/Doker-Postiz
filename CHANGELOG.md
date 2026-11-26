@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.81 — 2026-11-26: повторная локальная проверка E1
+
+- E1 tests прогнаны в exact-0.15.28 isolated venv с repository conftest: 1 passed, 1 skipped; runbook уточнён.
+- Проверки: wheel pin contract passed, Compose YAML config уже прошёл отдельно.
+- Ограничения: PostgreSQL fixture пропущен без TEST_DATABASE_URL; текущий Docker Desktop runtime недоступен, VM113 не запускалась.
+
 ## 1.3.80 — 2026-11-26: регрессия profiles + portable E2
 
 - Повторён локальный набор source/package 0.15.28: `438 passed, 11 skipped`; документирован точный охват и отсутствующая fixture для двух интеграционных тестов.

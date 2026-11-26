@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.174 — 2026-11-26, Europe/Moscow
+
+- Зафиксирован локальный E1 regression на точном source snapshot/package 0.15.28 и причина пропуска DB fixture.
+- Проверки: `pytest -p conftest deployment/e1` — 1 passed, 1 skipped; Compose config ранее прошёл.
+- Ограничения: это не Docker/VM113 runtime acceptance.
+
 ## 1.0.173 — 2026-11-26, Europe/Moscow
 
 - Записан актуальный local regression result для profiles + portable E2: 438 passed, 11 PostgreSQL DSN skips; указаны два исключённых integration теста и причина отсутствующего fixture import.
