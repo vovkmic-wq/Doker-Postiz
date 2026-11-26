@@ -485,3 +485,13 @@ input hash. Исходный 1.2.0 пакет сохранён неизменн�
 Сервисы сверяют новый digest и schema. Synthetic fixture пока не прошёл PostgreSQL
 acceptance; producer/relay/job-api wiring и VM113 schema v4 rollout остаются открыты,
 поэтому live workflow не подтверждён и внешние эффекты не разрешены.
+
+
+## S23 HTTP executor ingress
+
+Добавлен `profiles/max_browser_service.py`: контрактный FastAPI `/v1/max-browser/send`,
+S22 service credential hash gate, schema validation, body limit, exact snapshot hash и
+target lease binding. `EffectBoundMaxBrowserSend` использует C03 inspect/use/record и
+обязательный pre-click guard до переданного native callback. Synthetic tests проверяют
+валидацию входа/receipt и отсутствие callback при hash/guard отказе. Source/runtime
+сборка ещё не подключает 0.15.28 `BrowserMax`, S22 relay или browser profile.

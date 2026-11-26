@@ -1,7 +1,7 @@
 # S23 — max-browser: браузерный транспорт MAX
 
-Дата: 2026-11-06, Europe/Moscow. Версия документа: 1.2.
-Статус: требования к будущей реализации; новая browser session и живой маршрут не созданы.
+Дата: 2026-11-26, Europe/Moscow. Версия документа: 1.3.
+Статус: contract-bound HTTP ingress и one-time effect adapter реализованы с synthetic callbacks; native browser session, S22 relay и Docker/VM runtime не подключены.
 Профиль: `publishing`. Первый этап: 8. Контракты: C01, C11, I04.
 Зависимости: `state-store`, `artifact-store`.
 Обязательны [общие требования](../CONTAINER_COMMON_REQUIREMENTS.md), [каталог контрактов](../CONTRACT_CATALOG.md) и [общее ТЗ](../../GENERAL_TECHNICAL_SPEC.md).
@@ -28,6 +28,17 @@
 Для независимой разработки использовать запись S23 в [карте роли](../integration/ROLE_HANDOFFS.json), [правила подключения](../integration/README.md) и [промпт исполнителя](../../prompts/CONTAINER_IMPLEMENTATION_PROMPT.md). Эти файлы задают адреса, форматы, права и проверки на стыках.
 
 Предоставляемые HTTP-операции — max_browser.send.
+
+## Текущая реализация source-level
+
+`profiles/max_browser_service.py` реализует `/v1/max-browser/send` по закреплённому
+recipes-v1 1.3.0: S22 credential hash authentication, контрактная валидация request и
+receipt, ограничение тела, сверка dispatch/snapshot hash/target lease, C03
+`inspect_effect → use_effect → callback → record_effect` и обязательный pre-click guard.
+Callback принимает точный request; любой неизвестный исход закрывает ответ как
+reconcile, не повторяя native действие. Пока callback передаётся извне, он не связан
+с `BrowserMax` из точного 0.15.28 source; ручной login, browser volume, image build,
+S22 internal relay и UI/crash acceptance не выполнены.
 
 ## Вход и выход
 

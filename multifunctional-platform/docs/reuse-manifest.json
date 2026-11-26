@@ -833,6 +833,24 @@
       ],
       "license": "project-authored PostgreSQL/API adapter and tests over the preserved 0.15.28 package and recipes-v1 contracts",
       "result": "Source dispatcher implements 18/18 C03 operations. S21-side begin_planned_effect builds one exact active-claim effect_plan begin request; S23 EffectExecutor validates the incoming permit against a prepared state.inspect_effect view and grant binding/fence, consumes before one callback, and records outcome. Synthetic S21/S23 pinned-client profile tests pass; full profile suite: 350 passed, 11 PostgreSQL skipped. Helper is not yet wired into S21→S22→S23 runtime; no C04/S03 PostgreSQL acceptance, real send, crash/concurrency acceptance, or current VM113 proof."
+    },
+    {
+      "role": "max-browser-s23-contract-ingress",
+      "action": "adapt",
+      "target": "S23-max_browser.send",
+      "reason": "Add the missing contract-bound S22-to-S23 HTTP boundary, snapshot binding, and one-time C03 effect gate without importing or mutating browser credentials.",
+      "source": {
+        "multifunctional-platform/profiles/max_browser_service.py": "26a890f11e7f437e4de44f94f5962110ab164838c4100b83ec6adb3f59555ae4",
+        "multifunctional-platform/profiles/effect_executor.py": "990ffa26559cad5bc0e1cd5a13390818baae364b150255e0d5643faec204eeb8",
+        "multifunctional-platform/profiles/test_max_browser_service.py": "b8c760063069239aa44f1d883194b6a79c818761f557b01022b938743854dee3",
+        "multifunctional-platform/profiles/test_effect_executor.py": "a33761b9d12830eb5339fe2f8ce8b9677bb6be3f86e1b7f9ac85e3cb5d673eb4"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_max_browser_service.py",
+        "multifunctional-platform/profiles/test_effect_executor.py"
+      ],
+      "license": "project-authored service adapter; native browser transport remains tied to the exact approved 0.15.28 source and is not yet wired",
+      "result": "FastAPI route validates pinned DeliveryMaxSendRequest/DeliveryTransportReceipt, authenticates S22 by token hash, rejects altered snapshot hash/target lease, and bridges to C03 inspect/use/record with pre-click guard. Profiles suite: 356 passed, 11 isolated DB tests skipped. No native browser callback, S22 relay, container/runtime/VM113 acceptance, or real send."
     }
   ],
   "contract_files": {

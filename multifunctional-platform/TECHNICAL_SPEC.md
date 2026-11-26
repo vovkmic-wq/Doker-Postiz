@@ -865,3 +865,14 @@ VM113 acceptance не заявляются.
 до `use_effect`; permit сверяется с prepared записью, issuer grant binding и resource
 fence перед callback. Role clients S21/S23 проверены отдельно. Это unit/contract
 проверка, не работающий `max_browser.send` endpoint и не VM113 acceptance.
+
+
+E1/S23 source increment 26.11.2026: `profiles/max_browser_service.py` adds the
+pinned `max_browser.send` FastAPI ingress. It authenticates only S22 service-token
+hashes, validates request/receipt schemas and bounded body size, binds dispatch to the
+canonical C11 snapshot hash and lease target, and requires `EffectBoundMaxBrowserSend`
+with C03 inspect/use/record plus pre-click guard. The app refuses composition without
+that effect gate. Full local profile suite: 356 passed, 11 database acceptance skips,
+run with explicit PYTHONPATH to the approved 0.15.28 source. It remains source-level:
+there is no native BrowserMax callback wiring, S22 relay, Docker image/runtime or VM113
+acceptance; no send was attempted.

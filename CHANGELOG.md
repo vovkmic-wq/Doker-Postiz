@@ -1,5 +1,12 @@
 # Changelog
 
+## Многофункциональная платформа 1.3.51 — 2026-11-26, Europe/Moscow
+
+- Реализован S23 contract-bound `/v1/max-browser/send` с S22 auth, snapshot/lease проверкой, one-time effect adapter и pre-click gate.
+- Проверки: полный profiles suite — 356 passed, 11 PostgreSQL skipped, с PYTHONPATH точного source 0.15.28; Ruff, py_compile и diff-check прошли.
+- Ограничения: нет реального BrowserMax callback, S22 relay или VM113/Docker acceptance; отправок не было.
+
+
 ## Многофункциональная платформа 1.3.50 — 2026-11-26, Europe/Moscow
 
 - Исполнитель S23 проверяет точную effect-запись из state-store до consume и callback; role split S21/S23 закреплён contract tests.

@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.152 — 2026-11-26, Europe/Moscow
+
+- Добавлен contract-bound FastAPI ingress S23 `/v1/max-browser/send`, S22 credential gate, body limit, C11 snapshot hash/target check, C03 inspect/use/record adapter и обязательный pre-click guard callback.
+- Проверки: полный profiles suite — 356 passed, 11 PostgreSQL skipped; запуск с PYTHONPATH точного source 0.15.28; Ruff и py_compile прошли.
+- Ограничения: реальный S22 credential provisioning, 0.15.28 BrowserMax/native adapter и Docker/VM113 runtime не подключены; все send callbacks synthetic.
+
+
 ## 1.0.151 — 2026-11-26, Europe/Moscow
 
 - S23 executor добавил предварительный `state.inspect_effect` и cross-check prepared effect, permit, grant binding и fence до use/callback.

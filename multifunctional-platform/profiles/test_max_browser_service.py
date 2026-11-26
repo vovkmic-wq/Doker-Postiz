@@ -1,0 +1,249 @@
+"""Synthetic S23 HTTP and one-time MAX transport tests; no native Send occurs."""
+
+import hashlib
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from max_browser_service import (
+    CONTRACT_SHA256,
+    EffectBoundMaxBrowserSend,
+    create_app,
+)
+from recept_http import CONTRACT_VERSION
+
+
+def asset(asset_id, digest="a" * 64):
+    return {"asset_id": asset_id, "revision": 1, "sha256": digest}
+
+
+def send_request():
+    body = {
+        "dispatch_id": "dispatch-1", "logical_id": "logical-1", "slot_id": "slot-1",
+        "target": {"platform": "max", "target_id": "target-1"},
+        "route": "postiz_max", "schedule_at": "2026-11-26T12:00:00Z",
+        "timezone": "UTC", "local_day": "2026-11-26",
+        "window": {"not_before": "2026-11-26T12:00:00Z",
+                   "expires_at": "2026-11-26T13:00:00Z"},
+        "policy": {"policy_id": "policy-1", "version": "1", "policy_sha256": "a" * 64},
+        "publication_type": "recipe",
+        "render": {
+            "native_profile": asset("profile-1"), "text": "Суп", "text_sha256": "a" * 64,
+            "entities": [{"kind": "bold", "offset": 0, "length": 3}],
+            "media": [{"kind": "opening_photo", "asset": asset("media-1"),
+                       "source_asset": asset("source-1"), "source_url": "https://example.test/photo",
+                       "credit": "Synthetic", "rights_evidence": asset("rights-1"),
+                       "transport_evidence": asset("transport-1")}],
+            "links": ["https://example.test/recipe"],
+            "ordering": "media_before_text", "title": "Суп",
+        },
+        "recipe": {"id": "recipe-1", "revision": 1, "sha256": "a" * 64},
+        "ready_snapshot": asset("ready-1"), "source_url": "https://example.test/recipe",
+        "quality_evidence": [asset("quality-1")], "rights_evidence": [asset("rights-1")],
+    }
+    body_hash = hashlib.sha256(json.dumps(
+        body, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")).hexdigest()
+    target = body["target"]
+    permit = {
+        "effect_id": "effect-executor-1", "operation_id": "step-executor-1",
+        "input_hash": "b" * 64, "grant_binding_id": "binding-executor-1",
+        "resource_fence": 3, "executor_role": "S23",
+        "executor_identity": "max-browser-test", "permit_token": "A" * 43,
+        "not_after": "2026-11-26T12:00:30Z",
+    }
+    return {
+        "dispatch": {"dispatch_id": "dispatch-1", "dispatch_revision": 1,
+                     "operation_id": "parent-op-1", "snapshot_hash": body_hash},
+        "snapshot": {
+            "body": body, "snapshot_hash": body_hash,
+            "snapshot_asset": asset("snapshot-1", body_hash),
+            "approval": {
+                "decision_id": "approval-1", "decision_revision": 1, "decision": "approve",
+                "actor": {"kind": "person", "role": "owner", "actor_id": "owner-1",
+                          "delegation_id": "delegate-1"},
+                "subject_revision": 1, "snapshot_hash": body_hash, "target": target,
+                "schedule_at": "2026-11-26T12:00:00Z", "audit_id": "audit-1",
+                "evidence": [asset("approval-evidence-1")],
+            },
+        },
+        "lease": {"lease_id": "lease-1", "target": target, "fence": 3,
+                  "not_after": "2026-11-26T12:00:30Z"},
+        "grant": {"resource": {"kind": "recipe", "id": "recipe-1"},
+                  "binding_id": "binding-executor-1", "job_id": "job-effect-1",
+                  "queue_epoch": 2, "operation_id": "parent-op-1",
+                  "input_hash": "c" * 64, "resource_fence": 3},
+        "permit": permit, "trace_id": "trace-1",
+    }
+
+
+class FakeS23StateClient:
+    role = "S23"
+
+    def __init__(self, *, effect_state="prepared"):
+        self.calls = []
+        self.effect_state = effect_state
+
+    def post(self, operation, payload):
+        self.calls.append((operation, payload))
+        if operation == "state.inspect_effect":
+            return {"state": "found", "effect": {
+                "state": self.effect_state, "effect_id": "effect-executor-1",
+                "kind": "publish_send", "operation_id": "step-executor-1",
+                "input_hash": "b" * 64, "executor_role": "S23",
+                "executor_identity": "max-browser-test", "created_at": "2026-11-26T12:00:00Z",
+                "not_after": "2026-11-26T12:00:30Z", "job_id": "job-effect-1",
+                "step": "max_send", "step_index": 0,
+                "resource": {"kind": "recipe", "id": "recipe-1"},
+                "grant_binding_id": "binding-executor-1", "resource_fence": 3,
+            }}
+        if operation == "state.use_effect":
+            return {"state": "granted_once", "effect_id": "effect-executor-1",
+                    "consumed_at": "2026-11-26T12:00:01Z"}
+        if operation == "state.record_effect":
+            return {"state": "applied", "audit_id": "audit-1"}
+        raise AssertionError(operation)
+
+
+def native_receipt(request):
+    return {
+        "dispatch": request["dispatch"],
+        "effect": {key: request["permit"][key]
+                   for key in ("effect_id", "operation_id", "input_hash")},
+        "target": request["snapshot"]["body"]["target"],
+        "transport_role": "S23", "receipt_id": "receipt-1",
+        "recorded_at": "2026-11-26T12:00:02Z", "state": "published_unverified",
+        "evidence": [asset("transport-receipt-evidence")],
+        "native_result": asset("native-result"),
+        "native_remote": {"platform": "max", "target_id": "target-1",
+                          "remote_ids": ["remote-1"]},
+    }
+
+
+
+def make_effect_handler(calls):
+    schemas = json.loads((__import__("pathlib").Path(__file__).parents[1]
+                          / "contracts/recipes-v1/specs/integration/schemas.json").read_text())
+    return EffectBoundMaxBrowserSend(
+        state_client=FakeS23StateClient(), executor_identity="max-browser-test",
+        schemas=schemas, preclick_guard=lambda request: True,
+        native_send=lambda request: (calls.append(request) or {
+            "outcome": {"state": "succeeded", "evidence": [asset("native-result")]},
+            "asset_pin_receipts": [{"synthetic": True}],
+            "receipt": native_receipt(request),
+        }),
+    )
+
+def test_effect_bound_send_checks_snapshot_then_records_one_synthetic_callback():
+    state = FakeS23StateClient()
+    calls = []
+    handler = EffectBoundMaxBrowserSend(
+        state_client=state, executor_identity="max-browser-test",
+        preclick_guard=lambda request: True,
+        native_send=lambda request: (calls.append(request) or {
+            "outcome": {"state": "succeeded", "evidence": [asset("native-result")]},
+            "asset_pin_receipts": [{"synthetic": True}],
+            "receipt": native_receipt(request),
+        }),
+        schemas=json.loads((__import__("pathlib").Path(__file__).parents[1]
+                           / "contracts/recipes-v1/specs/integration/schemas.json").read_text()),
+    )
+    request = send_request()
+    receipt = handler(request)
+    assert receipt == native_receipt(request)
+    assert len(calls) == 1
+    assert [name for name, _ in state.calls] == [
+        "state.inspect_effect", "state.use_effect", "state.record_effect"]
+
+
+def test_effect_bound_send_rejects_changed_snapshot_without_state_or_native_call():
+    state = FakeS23StateClient()
+    calls = []
+    schemas = json.loads((__import__("pathlib").Path(__file__).parents[1]
+                          / "contracts/recipes-v1/specs/integration/schemas.json").read_text())
+    handler = EffectBoundMaxBrowserSend(
+        state_client=state, executor_identity="max-browser-test", schemas=schemas,
+        preclick_guard=lambda request: True,
+        native_send=lambda request: calls.append(request) or {},
+    )
+    request = send_request()
+    request["snapshot"]["body"]["render"]["text"] = "Изменённый текст"
+    with pytest.raises(ValueError, match="DELIVERY_SNAPSHOT_BINDING_MISMATCH"):
+        handler(request)
+    assert calls == []
+    assert state.calls == []
+
+
+def test_s23_endpoint_authenticates_s22_and_validates_request_and_receipt():
+    credential = "synthetic-s22-credential"
+    called = []
+    handler = make_effect_handler(called)
+    response = native_receipt(send_request())
+    app = create_app(
+        handler=handler,
+        credentials=[{"token_sha256": hashlib.sha256(credential.encode()).hexdigest(),
+                      "role": "S22", "subject": "bridge-test"}],
+    )
+    client = TestClient(app)
+    headers = {"Authorization": f"Bearer {credential}", "X-Recept-Contract": CONTRACT_VERSION,
+               "X-Recept-Contract-SHA256": CONTRACT_SHA256}
+    rejected = client.post("/v1/max-browser/send", headers=headers, json={})
+    assert rejected.status_code == 400
+    assert rejected.json()["code"] == "REQUEST_SCHEMA_INVALID"
+    assert called == []
+    accepted = client.post("/v1/max-browser/send", headers=headers, json=send_request())
+    assert accepted.status_code == 200
+    assert accepted.json() == response
+    assert len(called) == 1
+    assert client.get("/health/live").json() == {"state": "live", "role": "S23"}
+
+
+def test_s23_endpoint_rejects_wrong_role_and_contract_before_handler():
+    credential = "synthetic-s22-credential"
+    called = []
+    app = create_app(
+        handler=make_effect_handler(called),
+        credentials=[{"token_sha256": hashlib.sha256(credential.encode()).hexdigest(),
+                      "role": "S22", "subject": "bridge-test"}],
+    )
+    client = TestClient(app)
+    base = {"Authorization": f"Bearer {credential}", "X-Recept-Contract": CONTRACT_VERSION,
+            "X-Recept-Contract-SHA256": CONTRACT_SHA256}
+    no_auth = client.post("/v1/max-browser/send", headers={
+        "X-Recept-Contract": CONTRACT_VERSION, "X-Recept-Contract-SHA256": CONTRACT_SHA256,
+    }, json={})
+    wrong_contract = client.post("/v1/max-browser/send", headers={
+        **base, "X-Recept-Contract-SHA256": "0" * 64,
+    }, json={})
+    assert no_auth.status_code == 401
+    assert wrong_contract.status_code == 412
+    assert called == []
+
+
+def test_preclick_guard_blocks_native_callback_after_permit_consume():
+    state = FakeS23StateClient()
+    calls = []
+    schemas = json.loads((__import__("pathlib").Path(__file__).parents[1]
+                          / "contracts/recipes-v1/specs/integration/schemas.json").read_text())
+    handler = EffectBoundMaxBrowserSend(
+        state_client=state, executor_identity="max-browser-test", schemas=schemas,
+        preclick_guard=lambda request: False,
+        native_send=lambda request: calls.append(request) or {},
+    )
+    with pytest.raises(RuntimeError, match="MAX_EFFECT_RESULT_NOT_DURABLE"):
+        handler(send_request())
+    assert calls == []
+    assert [name for name, _ in state.calls] == [
+        "state.inspect_effect", "state.use_effect", "state.record_effect"]
+    assert state.calls[-1][1]["outcome"]["state"] == "unknown"
+
+
+def test_s23_app_cannot_be_composed_without_the_effect_gate():
+    credential = "synthetic-s22-credential"
+    with pytest.raises(RuntimeError, match="S23_EFFECT_GATE_REQUIRED"):
+        create_app(
+            handler=lambda payload: native_receipt(payload),
+            credentials=[{"token_sha256": hashlib.sha256(credential.encode()).hexdigest(),
+                          "role": "S22", "subject": "bridge-test"}],
+        )
