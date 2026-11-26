@@ -1,0 +1,99 @@
+"""Read a consistent, bounded NEWS source cursor and poll-state snapshot.
+
+This read adapter does not activate a source or contact its endpoint. It exposes
+the revisions required by the existing compare-and-swap commit functions so a
+future worker can plan from durable state instead of inventing an empty cursor.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from news_store import NewsStoreError
+from validate_profiles import validate_profile
+
+
+EMPTY_POLL_STATE = {
+    "consecutive_failures": 0,
+    "last_attempt_at": None,
+    "last_success_at": None,
+    "next_poll_at": 0,
+    "last_error_code": None,
+    "last_outcome": "success",
+}
+
+
+def _bounded_json(value: Any, *, limit: int, code: str) -> Any:
+    try:
+        encoded = json.dumps(value, ensure_ascii=False, sort_keys=True,
+                             separators=(",", ":"), allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError, OverflowError):
+        raise NewsStoreError(code) from None
+    if len(encoded) > limit:
+        raise NewsStoreError(code)
+    return value
+
+
+def load_source_poll_snapshot(connection, *, profile: dict[str, Any], source_id: str) -> dict[str, Any]:
+    """Load cursor/poll state under one SQL snapshot for a configured source.
+
+    Missing rows are represented by revision zero. The profile is still
+    validated in its existing paused/manual form; this function cannot enable it.
+    """
+    try:
+        validate_profile(profile)
+        if not any(row.get("source_id") == source_id for row in profile["sources"]):
+            raise ValueError
+        instance_id = profile["instance_id"]
+    except (KeyError, TypeError, ValueError, AttributeError):
+        raise NewsStoreError("SOURCE_SNAPSHOT_SCOPE_INVALID") from None
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT c.cursor_state, c.cursor_revision, p.state, p.revision "
+                "FROM (SELECT %s::text AS instance_id, %s::text AS source_id) scope "
+                "LEFT JOIN editorial_news.source_cursors c USING (instance_id, source_id) "
+                "LEFT JOIN editorial_news.source_poll_state p USING (instance_id, source_id)",
+                (instance_id, source_id),
+            )
+            row = cursor.fetchone()
+        if row is None:
+            raise NewsStoreError("SOURCE_SNAPSHOT_MISSING")
+        cursor_state, cursor_revision, poll_state, poll_revision = row
+        cursor_revision = 0 if cursor_revision is None else cursor_revision
+        poll_revision = 0 if poll_revision is None else poll_revision
+        if (type(cursor_revision) is not int or cursor_revision < 0
+                or type(poll_revision) is not int or poll_revision < 0):
+            raise NewsStoreError("SOURCE_SNAPSHOT_REVISION_INVALID")
+        if cursor_revision == 0:
+            if cursor_state is not None:
+                raise NewsStoreError("SOURCE_CURSOR_STATE_INVALID")
+            cursor_state = None
+        else:
+            cursor_state = _bounded_json(cursor_state, limit=8192, code="SOURCE_CURSOR_STATE_INVALID")
+        if poll_revision == 0:
+            if poll_state is not None:
+                raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
+            poll_state = dict(EMPTY_POLL_STATE)
+        else:
+            poll_state = _bounded_json(poll_state, limit=8192, code="SOURCE_POLL_STATE_INVALID")
+            required = {"consecutive_failures", "last_attempt_at", "last_success_at",
+                        "next_poll_at", "last_error_code", "last_outcome"}
+            allowed = required | ({"backoff_seconds"} if isinstance(poll_state, dict)
+                                   and poll_state.get("last_outcome") == "failure" else set())
+            if not isinstance(poll_state, dict) or set(poll_state) != allowed:
+                raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
+        return {
+            "instance_id": instance_id,
+            "source_id": source_id,
+            "cursor": cursor_state,
+            "cursor_revision": cursor_revision,
+            "poll_state": poll_state,
+            "poll_revision": poll_revision,
+        }
+    except NewsStoreError:
+        raise
+    except Exception as exc:
+        raise NewsStoreError("SOURCE_SNAPSHOT_READ_FAILED") from exc

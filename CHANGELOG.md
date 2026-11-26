@@ -1,5 +1,14 @@
 # История версий
 
+## Многофункциональная платформа 1.3.2 — 2026-11-26, Europe/Moscow
+
+- E4: добавлен read-only adapter для совместного чтения NEWS cursor/poll state и
+  durable CAS revisions по настроенному источнику; добавлены synthetic regressions.
+- Checks: profiles suite — 234 passed, 8 skipped без изолированных PostgreSQL
+  DSN; Ruff, platform-v1 contract checker и `git diff --check` прошли.
+- Limits: только локальные synthetic tests; worker, runtime activation,
+  PostgreSQL acceptance и Docker/VM113 integration не выполнены.
+
 ## Многофункциональная платформа 1.3.1 — 2026-11-26, Europe/Moscow
 
 - E7: added bounded MP4 QA adapted from pinned 0.15.28 `video_tools.py`: actual

@@ -1,5 +1,15 @@
 # История подпроекта
 
+## 1.0.103 — 2026-11-26, Europe/Moscow
+
+- E4: добавлено read-only чтение durable NEWS cursor и poll state одной
+  согласованной SQL-операцией с CAS revisions, нулевым baseline и проверкой
+  scope/размера/формы. Источники остаются paused; сетевого fetch нет.
+- Checks: profiles suite — 234 passed, 8 skipped без изолированных PostgreSQL
+  DSN; Ruff и platform-v1 contract checker прошли; `git diff --check` прошёл.
+- Limits: адаптер не является worker; права на fetch не проверяются здесь,
+  PostgreSQL acceptance, Docker/VM113 integration и runtime activation не выполнены.
+
 ## 1.0.102 — 2026-11-26, Europe/Moscow
 
 - E7: implemented synthetic MP4 byte QA with exact 0.15.28 full-decode,
