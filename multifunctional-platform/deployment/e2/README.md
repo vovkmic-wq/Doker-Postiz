@@ -453,3 +453,24 @@ integration теста этим локальным запуском не под�
 выключенной. Реальный MAX transport, внешний readback, Compose stack и PostgreSQL
 acceptance этим сценарием не проверялись. Локальный redacted runtime receipt
 сохранён только в ignored `data/platform-e0/evidence/vm113-e1-s23-20261126.json`.
+
+### Уточнение запуска E2 fixture tests — 26 ноября 2026
+
+Причина исключения была в регистрации фикстур, а не в отсутствии файла:
+`test_oom_quarantine.py`, `test_hourly_reserve_controller.py` и их зависимости
+находятся в утверждённом source/tests snapshot 0.15.28. Для локального запуска
+тестов из этого подпроекта добавьте каталог `tests` и корень snapshot в
+`PYTHONPATH` и явно загрузите его `conftest.py`:
+
+```powershell
+$env:PYTHONPATH = '<exact-0.15.28-snapshot>\tests;<exact-0.15.28-snapshot>'
+python -m pytest -p conftest -q `
+  multifunctional-platform/deployment/e2/test_docker_quarantine.py `
+  multifunctional-platform/deployment/e2/test_docker_recovery_daemon_full.py
+```
+
+Проверка 26 ноября на изолированном venv и snapshot 0.15.28 собрала все три
+теста; все три пропущены только потому, что `TEST_DATABASE_URL` не задан.
+Это устраняет ошибочную диагностику об отсутствующем helper module, но не
+подтверждает PostgreSQL/Docker recovery. Никаких контейнеров, БД или серверов
+эта локальная команда не меняет.

@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.179 — 2026-11-26, Europe/Moscow
+
+- Уточнена команда локального запуска E2 recovery fixture tests: helper и фикстуры берутся из утверждённого source/tests snapshot 0.15.28 через `PYTHONPATH` и `-p conftest`; три теста собраны и пропущены без отдельного `TEST_DATABASE_URL`.
+- Проверки: точная isolated venv 0.15.28; collection и запуск трёх E2 тестов (`3 skipped` из-за отсутствия DSN).
+- Ограничения: PostgreSQL/Docker recovery acceptance этим не подтверждён; VM113 и Compose runtime не запускались, внешних отправок нет.
+
 ## 1.0.178 — 2026-11-26, Europe/Moscow
 
 - Проверка Dockerfile закрепляет base image/package 0.15.28 и запрещает старые версии для S23; подтверждены UID 10001 и штатный entrypoint.

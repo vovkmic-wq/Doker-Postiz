@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.86 — 2026-11-26: воспроизводимый запуск E2 recovery fixture tests
+
+- Уточнена загрузка фикстур из exact source/tests snapshot 0.15.28; удалена ошибочная причина исключения тестов из-за отсутствующего helper.
+- Проверки: локально собраны три E2 PostgreSQL recovery tests; все три корректно пропущены без `TEST_DATABASE_URL`.
+- Ограничения: recovery на PostgreSQL/Docker и VM113 не подтверждён; работающие серверы не менялись, VM112 не включалась.
+
 ## 1.3.85 — 2026-11-26: запрет старого base image для S23
 
 - Добавлен статический Dockerfile contract test: S23 image требует exact base package 0.15.28, UID 10001 и штатный entrypoint, отвергает 0.15.22/0.15.18.
