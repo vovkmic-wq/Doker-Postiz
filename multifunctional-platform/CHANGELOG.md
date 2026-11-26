@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.192 — 2026-11-26, Europe/Moscow
+
+- Повторен полный сбор profiles + E2 с `tests/conftest.py` из точного source snapshot 0.15.28: два Docker recovery файла коллекционируются, их три PostgreSQL теста пропускаются только без `TEST_DATABASE_URL`; ошибочное исключение модулей устранено.
+- Проверки: 464 passed, 14 skipped (3 E2 `TEST_DATABASE_URL`, 11 выделенных профильных DB DSN); module и distribution metadata — 0.15.28.
+- Ограничения: PostgreSQL/Docker recovery acceptance и VM113 stack в этом прогоне не запускались; это локальная регрессия.
+
 ## 1.0.191 — 2026-11-26, Europe/Moscow
 
 - Dockerfile Postiz теперь включает profiles page/panel; добавлен Compose overlay для фиксированного runtime instance/profile и подключения BFF к per-instance API сети.

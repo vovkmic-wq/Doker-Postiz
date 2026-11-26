@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.99 — 2026-11-26: полный сбор профилей и E2
+
+- Уточнён статус двух Docker recovery E2 тестов: при загрузке точного `tests/conftest.py` и source/tests snapshot 0.15.28 они собираются; прежнее исключение из-за import больше не требуется.
+- Проверки: полный `profiles` + `deployment/e2` набор — 464 passed, 14 skipped; три E2 проверки требуют `TEST_DATABASE_URL`, остальные 11 — выделенные профильные PostgreSQL DSN; точные module/distribution version — 0.15.28.
+- Ограничения: PostgreSQL сценарии, Docker runtime/build и VM113 stack этим локальным запуском не выполнены; приложение и рабочие серверы не менялись.
+
 ## 1.3.98 — 2026-11-26: подключение profiles UI к изолированной сети
 
 - Dockerfile Postiz включает фиксированную profiles UI; отдельный Compose overlay настраивает instance/profile runtime и file-mounted BFF key через сеть экземпляра.
