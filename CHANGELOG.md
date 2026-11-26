@@ -1,5 +1,11 @@
 # История версий
 
+## Многофункциональная платформа 1.3.42 — 2026-11-26, Europe/Moscow
+
+- E0–E7 regression evidence обновлён полным локальным прогоном `multifunctional-platform/profiles`.
+- Проверки: 337 passed, 11 skipped; skips требуют отдельных DSN для finance/news/control/trend PostgreSQL stores. Contract checker 1.3.0 и архивный 1.2.0 ранее прошли на этом source.
+- Ограничения: Windows unit suite не заменяет PostgreSQL acceptance, Docker/VM113 runtime, Compose, crash/restore и soak. Реальных отправок нет.
+
 ## Многофункциональная платформа 1.3.41 — 2026-11-26, Europe/Moscow
 
 - E5/S03: реализованы `state.record_effect` и `state.reconcile_effect`;

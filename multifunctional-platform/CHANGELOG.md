@@ -1,5 +1,10 @@
 # История подпроекта
 
+## 1.0.143 — 2026-11-26, Europe/Moscow
+
+- Полный локальный regression run для `profiles`: 337 passed, 11 skipped. Все skips требуют isolated PostgreSQL DSN для finance, news, control registry или trend store.
+- Ограничения: проверки не являются PostgreSQL/Docker/VM113 acceptance и не подтверждают release/soak. Реальных отправок не было.
+
 ## 1.0.142 — 2026-11-26, Europe/Moscow
 
 - E5/S03: добавлены `record_effect` и `reconcile_effect`; локальный API
