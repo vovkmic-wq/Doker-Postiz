@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from profiles_api import (PLATFORM_CONTRACT_DIGEST, PLATFORM_CONTRACT_VERSION, ProfileCommand,
-                          TargetBindingCommand, attach_profile_api)
+                          SourceActivationCommand, TargetBindingCommand, attach_profile_api)
 from profiles_api_entry import owner_dependency_for
 from registry import initialize
 
@@ -84,6 +84,18 @@ def test_api_command_models_accept_wire_uuid_strings_and_reject_other_values():
         "command_id": command_id, "platform": "max", "target_id": "synthetic",
         "instance_id": "news-template"}))
     assert binding.command_id == command_id
+    activation = SourceActivationCommand.model_validate_json(json.dumps({
+        "schema": "SourcePollActivationCommand/v1", "command_id": command_id,
+        "expected_profile_revision": "sha256:" + "a" * 64,
+        "expected_activation_revision": 0, "state": "paused", "source_ids": [],
+    }))
+    assert activation.state == "paused"
+    with pytest.raises(ValueError):
+        SourceActivationCommand.model_validate_json(json.dumps({
+            "schema": "SourcePollActivationCommand/v0", "command_id": command_id,
+            "expected_profile_revision": "sha256:" + "a" * 64,
+            "expected_activation_revision": 0, "state": "paused", "source_ids": [],
+        }))
     with pytest.raises(ValueError):
         ProfileCommand.model_validate_json(json.dumps({
             "command_id": "not-a-uuid", "expected_revision": None, "config": read_example()}))
@@ -118,6 +130,11 @@ def test_unauthenticated_mutations_are_rejected_before_database_access():
                        json=binding).status_code == 403
     assert client.get("/internal/editorial/profile-target-bindings",
                       headers=CONTRACT_HEADERS).status_code == 403
+    activation = {"schema": "SourcePollActivationCommand/v1", "command_id": str(uuid.uuid4()),
+                  "expected_profile_revision": "sha256:" + "a" * 64,
+                  "expected_activation_revision": 0, "state": "paused", "source_ids": []}
+    assert client.put(f"{profile_path}/activation", headers=CONTRACT_HEADERS,
+                      json=activation).status_code == 403
 
 
 def test_incompatible_contract_is_rejected_before_database_access():
@@ -142,6 +159,13 @@ def test_existing_postiz_auth_cas_history_and_target_ownership(api_client):
 
     headers = {**CONTRACT_HEADERS, "X-Test-Key": "test-only"}
     config = read_example()
+    config["sources"] = [{
+        "source_id": "source-one", "kind": "rss", "url": "https://example.org/feed.xml",
+        "enabled": False,
+        "collector": {"max_items_per_run": 20, "language_hint": "auto", "full_text": True},
+        "rights": {"status": "verified", "basis": "synthetic API test rights",
+                   "evidence_hashes": ["b" * 64], "allowed_uses": ["summary"]},
+    }]
     first = client.put(path, headers=headers, json={
         "command_id": str(uuid.uuid4()), "expected_revision": None, "config": config})
     assert first.status_code == 200, first.text
@@ -154,7 +178,8 @@ def test_existing_postiz_auth_cas_history_and_target_ownership(api_client):
     assert loaded.json()["config"]["state"] == "paused"
     assert client.get("/internal/editorial/profile-instances", headers=headers).json() == [{
         "instance_id": "news-template", "profile": "news", "revision": created["revision"],
-        "state": "paused"}]
+        "profile_state": "paused", "polling_state": "paused", "activation_revision": 0,
+        "enabled_sources": 0}]
 
     revised = json.loads(json.dumps(config, ensure_ascii=False))
     revised["topics"]["include"] = ["космос"]
@@ -171,6 +196,28 @@ def test_existing_postiz_auth_cas_history_and_target_ownership(api_client):
     stale = client.put(path, headers=headers, json={
         "command_id": str(uuid.uuid4()), "expected_revision": created["revision"], "config": config})
     assert stale.status_code == 409 and stale.json()["detail"]["code"] == "REVISION_CONFLICT"
+
+    activation_path = f"{path}/activation"
+    activation = {"schema": "SourcePollActivationCommand/v1", "command_id": str(uuid.uuid4()),
+                  "expected_profile_revision": update.json()["revision"],
+                  "expected_activation_revision": 0, "state": "polling", "source_ids": ["source-one"]}
+    activated = client.put(activation_path, headers=headers, json=activation)
+    assert activated.status_code == 200 and activated.json()["activation_revision"] == 1
+    assert client.get(activation_path, headers=headers).json()["state"] == "polling"
+    listed = client.get("/internal/editorial/profile-instances", headers=headers).json()[0]
+    assert listed["profile_state"] == "paused" and listed["polling_state"] == "polling"
+    assert listed["enabled_sources"] == 1
+    revised_while_active = json.loads(json.dumps(revised, ensure_ascii=False))
+    revised_while_active["topics"]["include"] = ["тема во время polling"]
+    blocked = client.put(path, headers=headers, json={
+        "command_id": str(uuid.uuid4()), "expected_revision": update.json()["revision"],
+        "config": revised_while_active})
+    assert blocked.status_code == 409 and blocked.json()["detail"]["code"] == "PROFILE_POLLING_ACTIVE"
+    paused = client.put(activation_path, headers=headers, json={
+        "schema": "SourcePollActivationCommand/v1", "command_id": str(uuid.uuid4()),
+        "expected_profile_revision": update.json()["revision"],
+        "expected_activation_revision": 1, "state": "paused", "source_ids": []})
+    assert paused.status_code == 200 and paused.json()["activation_revision"] == 2
 
     finance = read_example("finance.json")
     finance_create = client.put("/internal/editorial/profile-instances/finance-template",

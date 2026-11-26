@@ -5,7 +5,7 @@ FROM ${EDITORIAL_BASE}
 RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'; print(p.__file__)"
 
 WORKDIR /opt/profile-api
-COPY registry.py validate_profiles.py profile.schema.json profiles_api.py profiles_api_entry.py profiles_registry_init.py ./
+COPY registry.py validate_profiles.py profile.schema.json profile_activation.py profiles_api.py profiles_api_entry.py profiles_registry_init.py ./
 
 ENV PYTHONPATH=/opt/profile-api
 EXPOSE 8089

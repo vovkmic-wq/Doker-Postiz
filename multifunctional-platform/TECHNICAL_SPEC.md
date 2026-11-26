@@ -189,9 +189,13 @@ SHA-256 ревизии dry-run конфигурации и общего план
 registry-примитивы для неизменяемых revisions и уникального target owner, а также
 API adapter на базе owner auth exact 0.15.28; он остаётся API-only и не запускает
 worker. Версионированный DB initializer проверяет schema/DDL digest, а dry-run
-план задаёт отдельную DB namespace для каждой копии. Postiz UI integration,
-Compose provisioning, контроль credentials,
-межсервисная runtime isolation и активация пока не реализованы. Все шаблоны
+план задаёт отдельную DB namespace для каждой копии. Schema v2 хранит CAS-
+защищённую source-poll activation с immutable command history; owner API принимает
+только exact profile revision и source IDs с проверенными rights/content-use
+evidence. Активация разрешает polling scope, но не подготовку или публикацию.
+Явная миграция v1→v2 проверяет pinned прежний DDL digest. Postiz UI integration,
+Compose provisioning, контроль credentials, межсервисная runtime isolation и
+подключение worker остаются незавершёнными. Профильные шаблоны остаются
 paused/manual и не запускают публикации.
 
 Сохранённая ревизия профиля может содержать описания источников, но каждый
@@ -211,8 +215,9 @@ collector 0.15.28 с NEWS candidate и передаёт полностью ва�
 `commit_source_poll_batch()`, который атомарно фиксирует source raw receipt,
 candidates/events, cursor CAS и poll outcome. Synthetic tests проверяют call
 boundary и отказ до обращения к store при неполном Item; PostgreSQL acceptance
-пропущен без отдельного DSN. Активный collector worker, source activation,
-rights verification и живой сбор не подключены. Добавленный read-only
+пропущен без отдельного DSN. Durable poll-only activation API подготовлена
+отдельно в E3, но не вызывает этот collector adapter. Активный collector worker,
+внешняя проверка rights evidence и живой сбор не подключены. Добавленный read-only
 `news_poll_snapshot.py` возвращает cursor и poll state совместно, с revisions
 для CAS; повреждённые timestamp, backoff, failure count и error code отклоняются
 до планирования следующего обхода:

@@ -1,5 +1,15 @@
 # История версий
 
+## Многофункциональная платформа 1.3.11 — 2026-11-26, Europe/Moscow
+
+- E3: добавлены durable source-poll activation в control schema v2, owner API,
+  audit/idempotency/CAS и explicit DDL-pinned migration v1→v2. Профиль locked
+  для изменений, пока он poll-active.
+- Checks: profiles suite — 270 passed, 9 skipped без изолированных PostgreSQL
+  DSN; Ruff, platform contract checker, reuse-manifest JSON/hash и `git diff --check` прошли.
+- Limits: нет реальной PostgreSQL acceptance, Docker engine недоступен; NEWS
+  worker/UI/VM113 runtime не подключены.
+
 ## Многофункциональная платформа 1.3.10 — 2026-11-26, Europe/Moscow
 
 - E3: создан pure poll-only activation planner с exact revision/source hash,

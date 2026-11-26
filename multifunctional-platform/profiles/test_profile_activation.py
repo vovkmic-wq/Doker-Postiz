@@ -46,7 +46,7 @@ def test_poll_activation_binds_exact_profile_source_and_fetch_only_capability():
     profile = profile_with_source()
     plan = request(profile)
 
-    assert plan["schema"] == "source-poll-activation-v1"
+    assert plan["schema"] == "SourcePollActivationPlan/v1"
     assert plan["profile_revision"] == canonical_config(profile)[1]
     assert plan["sources"] == [{
         "source_id": "source-one",

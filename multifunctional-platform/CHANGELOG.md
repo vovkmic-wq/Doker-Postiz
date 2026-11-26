@@ -1,5 +1,16 @@
 # История подпроекта
 
+## 1.0.112 — 2026-11-26, Europe/Moscow
+
+- E3: control registry schema v2 добавляет CAS/idempotent poll-only activation,
+  immutable command history и explicit v1→v2 migration с проверкой прежнего DDL
+  digest. Owner API получил GET/PUT status/activation; профиль нельзя менять,
+  пока polling не поставлен на паузу.
+- Checks: profiles suite — 270 passed, 9 skipped без изолированных PostgreSQL
+  DSN; Ruff, platform contract checker, JSON manifest и `git diff --check` прошли.
+- Limits: миграция/API не проверены на PostgreSQL; локальный Docker daemon
+  недоступен; worker/UI/VM113 runtime остаются открытыми.
+
 ## 1.0.111 — 2026-11-26, Europe/Moscow
 
 - E3: добавлен pure source-poll activation planner, связывающий выбор источника

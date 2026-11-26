@@ -10,7 +10,8 @@ from contextlib import nullcontext
 import pytest
 
 from registry import (DDL, SCHEMA_META_DDL, SCHEMA_VERSION, RegistryError, apply_profile_command, bind_target,
-                      canonical_config, get_current_profile, initialize)
+                      canonical_config, get_current_profile, get_source_polling_activation, initialize,
+                      migrate_v1_to_v2, SCHEMA_V1_DDL_SHA256, set_source_polling_activation)
 
 
 EXAMPLES = Path(__file__).parent / "examples"
@@ -45,10 +46,20 @@ def test_malformed_command_id_is_rejected_before_database_access():
                               expected_revision=None)
 
 
+def test_malformed_activation_is_rejected_before_database_access():
+    with pytest.raises(RegistryError, match="ACTIVATION_REQUEST_INVALID"):
+        set_source_polling_activation(
+            None, command_id=str(uuid.uuid4()), actor="owner", instance_id="news-template",
+            expected_profile_revision="sha256:" + "a" * 64, expected_activation_revision=0,
+            state=[], source_ids=[],
+        )
+
+
 class SchemaMetaCursor:
     def __init__(self, connection):
         self.connection = connection
         self.result = None
+        self.rowcount = 0
 
     def __enter__(self):
         return self
@@ -64,6 +75,9 @@ class SchemaMetaCursor:
             self.result = (("editorial_control.instances" if self.connection.existing_tables else None),)
         elif statement.startswith("INSERT INTO editorial_control.schema_meta"):
             self.connection.meta = (params[0], params[1])
+        elif statement.startswith("UPDATE editorial_control.schema_meta"):
+            self.connection.meta = (params[0], params[1])
+            self.rowcount = 1
 
     def fetchone(self):
         return self.result
@@ -103,6 +117,19 @@ def test_schema_initializer_is_idempotent_and_refuses_implicit_upgrade():
     with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_REQUIRED"):
         initialize(unversioned)
     assert DDL not in unversioned.statements
+
+
+def test_registry_v1_to_v2_migration_requires_pinned_source_and_updates_digest():
+    connection = SchemaMetaConnection((1, SCHEMA_V1_DDL_SHA256), existing_tables=True)
+    migrate_v1_to_v2(connection)
+    expected_digest = hashlib.sha256((SCHEMA_META_DDL + "\n" + DDL).encode("utf-8")).hexdigest()
+    assert connection.meta == (SCHEMA_VERSION, expected_digest)
+    assert DDL in connection.statements
+
+    incompatible = SchemaMetaConnection((1, "f" * 64), existing_tables=True)
+    with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_SOURCE_MISMATCH"):
+        migrate_v1_to_v2(incompatible)
+    assert DDL not in incompatible.statements
 
 
 @pytest.fixture
@@ -168,3 +195,60 @@ def test_pg_cas_idempotency_and_history(pg_connection):
         cursor.execute("SELECT instance_id FROM editorial_control.target_bindings "
                        "WHERE platform='max' AND target_id='synthetic-channel'")
         assert cursor.fetchone()[0] == "news-template"
+
+
+def test_pg_poll_activation_is_revision_bound_idempotent_and_append_only(pg_connection):
+    import psycopg
+
+    config = example()
+    config["sources"] = [{
+        "source_id": "source-one", "kind": "rss", "url": "https://example.org/feed.xml",
+        "enabled": False,
+        "collector": {"max_items_per_run": 20, "language_hint": "auto", "full_text": True},
+        "rights": {"status": "verified", "basis": "synthetic test rights",
+                   "evidence_hashes": ["a" * 64], "allowed_uses": ["summary"]},
+    }]
+    created = apply_profile_command(pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
+                                    config=config, expected_revision=None)
+    revision = created["revision"]
+    command_id = str(uuid.uuid4())
+    activated = set_source_polling_activation(
+        pg_connection, command_id=command_id, actor="test-owner", instance_id=config["instance_id"],
+        expected_profile_revision=revision, expected_activation_revision=0,
+        state="polling", source_ids=["source-one"],
+    )
+    assert activated["result"] == "updated" and activated["activation_revision"] == 1
+    assert activated["capabilities"] == ["fetch_sources"]
+    assert get_source_polling_activation(pg_connection, config["instance_id"])["state"] == "polling"
+    assert set_source_polling_activation(
+        pg_connection, command_id=command_id, actor="test-owner", instance_id=config["instance_id"],
+        expected_profile_revision=revision, expected_activation_revision=0,
+        state="polling", source_ids=["source-one"],
+    )["result"] == "idempotent"
+
+    revised = json.loads(json.dumps(config, ensure_ascii=False))
+    revised["topics"]["include"] = ["новая тема"]
+    with pytest.raises(RegistryError, match="PROFILE_POLLING_ACTIVE"):
+        apply_profile_command(pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
+                              config=revised, expected_revision=revision)
+    with pytest.raises(RegistryError, match="ACTIVATION_REVISION_CONFLICT"):
+        set_source_polling_activation(
+            pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
+            instance_id=config["instance_id"], expected_profile_revision=revision,
+            expected_activation_revision=0, state="paused", source_ids=[],
+        )
+
+    paused = set_source_polling_activation(
+        pg_connection, command_id=str(uuid.uuid4()), actor="test-owner", instance_id=config["instance_id"],
+        expected_profile_revision=revision, expected_activation_revision=1,
+        state="paused", source_ids=[],
+    )
+    assert paused["activation_revision"] == 2 and paused["capabilities"] == []
+    updated = apply_profile_command(pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
+                                    config=revised, expected_revision=revision)
+    assert updated["result"] == "updated"
+    with pg_connection.transaction():
+        with pytest.raises(psycopg.errors.RaiseException):
+            with pg_connection.transaction():
+                with pg_connection.cursor() as cursor:
+                    cursor.execute("DELETE FROM editorial_control.profile_activation_events")

@@ -1,13 +1,14 @@
-"""Postiz-authenticated HTTP adapter for the inactive profile registry."""
+"""Postiz-authenticated HTTP adapter for profiles and polling activation."""
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
-from registry import RegistryError, apply_profile_command, bind_target, get_current_profile
+from registry import (RegistryError, apply_profile_command, bind_target, get_current_profile,
+                      get_source_polling_activation, set_source_polling_activation)
 
 
 UUID_PATTERN = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
@@ -41,11 +42,21 @@ class TargetBindingCommand(BaseModel):
     instance_id: StrictStr = Field(min_length=3, max_length=48)
 
 
+class SourceActivationCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    schema_version: Literal["SourcePollActivationCommand/v1"] = Field(alias="schema")
+    command_id: StrictStr = Field(pattern=UUID_PATTERN)
+    expected_profile_revision: StrictStr = Field(pattern=r"^sha256:[a-f0-9]{64}$")
+    expected_activation_revision: StrictInt = Field(ge=0)
+    state: Literal["paused", "polling"]
+    source_ids: list[StrictStr] = Field(max_length=100)
+
+
 def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], owner_dependency) -> None:
     """Mount profile routes on the existing authenticated Postiz API app.
 
     Connections are short-lived and supplied by the caller from the isolated
-    profile-control database. This adapter never activates an instance or sends.
+    profile-control database. Activation is polling-only; this adapter never sends.
     """
     def run(action):
         try:
@@ -54,8 +65,10 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
         except RegistryError as error:
             code = error.code
             status = 404 if code == "INSTANCE_UNKNOWN" else 409 if code in {
-                "REVISION_CONFLICT", "COMMAND_ID_REUSED", "TARGET_ALREADY_OWNED", "PROFILE_IMMUTABLE"
-            } else 422
+                "REVISION_CONFLICT", "COMMAND_ID_REUSED", "TARGET_ALREADY_OWNED", "PROFILE_IMMUTABLE",
+                "PROFILE_POLLING_ACTIVE", "ACTIVATION_REVISION_CONFLICT",
+                "ACTIVATION_COMMAND_ID_REUSED", "ACTIVATION_PROFILE_REVISION_CONFLICT"
+            } else 500 if code in {"ACTIVATION_COMMIT_UNKNOWN", "ACTIVATION_EVENT_CORRUPT"} else 422
             raise HTTPException(status_code=status, detail={"code": code}) from None
 
     @app.get("/internal/editorial/profile-instances",
@@ -63,12 +76,38 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
     def list_instances():
         def query(connection):
             with connection.cursor() as cursor:
-                cursor.execute("SELECT instance_id, profile_id, current_revision "
-                               "FROM editorial_control.instances ORDER BY instance_id")
+                cursor.execute(
+                    "SELECT i.instance_id, i.profile_id, i.current_revision, "
+                    "COALESCE(a.state, 'paused'), COALESCE(a.activation_revision, 0), "
+                    "COALESCE(jsonb_array_length(a.source_ids), 0) "
+                    "FROM editorial_control.instances i LEFT JOIN editorial_control.profile_activation_state a "
+                    "USING(instance_id) ORDER BY i.instance_id"
+                )
                 rows = cursor.fetchall()
-            return [{"instance_id": row[0], "profile": row[1], "revision": row[2], "state": "paused"}
+            return [{"instance_id": row[0], "profile": row[1], "revision": row[2],
+                     "profile_state": "paused", "polling_state": row[3],
+                     "activation_revision": row[4], "enabled_sources": row[5]}
                     for row in rows]
         return run(query)
+
+    @app.get("/internal/editorial/profile-instances/{instance_id}/activation")
+    def read_activation(instance_id: str,
+                        _owner=Depends(owner_dependency),  # noqa: B008
+                        _contract=Depends(require_platform_contract)):  # noqa: B008
+        value = run(lambda connection: get_source_polling_activation(connection, instance_id))
+        if value is None:
+            raise HTTPException(status_code=404, detail={"code": "INSTANCE_UNKNOWN"})
+        return value
+
+    @app.put("/internal/editorial/profile-instances/{instance_id}/activation")
+    def set_activation(instance_id: str, command: SourceActivationCommand,
+                       actor=Depends(owner_dependency),  # noqa: B008
+                       _contract=Depends(require_platform_contract)):  # noqa: B008
+        return run(lambda connection: set_source_polling_activation(
+            connection, command_id=command.command_id, actor=actor, instance_id=instance_id,
+            expected_profile_revision=command.expected_profile_revision,
+            expected_activation_revision=command.expected_activation_revision,
+            state=command.state, source_ids=command.source_ids))
 
     @app.get("/internal/editorial/profile-instances/{instance_id}",
              dependencies=[Depends(owner_dependency), Depends(require_platform_contract)])

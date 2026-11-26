@@ -10,7 +10,12 @@
       "target": "profile-registry",
       "reason": "Wrap the strict 0.15.28 revision CAS and audit primitives without widening the scientific settings schema",
       "source": {
-        "multifunctional-platform/profiles/Dockerfile": "84b514b9252bcbe38fa82c93ad0970250ff108d088cab9063f24aa850a3fd097",
+        "multifunctional-platform/profiles/Dockerfile": "1e132ec700532a7d10a5422881275794b6dc7759527aaca1ac88dcfe4271c4a7",
+        "multifunctional-platform/profiles/registry.py": "470e83c8291a70f6a87a1a2ed08b1231dc843bacf233054efbca1b9d45c8a4c1",
+        "multifunctional-platform/profiles/profiles_api.py": "465f64c825392d9079f63eb9c420b5a8bed6cf6caa5d4e45c66e7d1acbd093af",
+        "multifunctional-platform/profiles/profiles_registry_init.py": "03124104a2c55172b29d1e9bc469aa12e5067fc9bd2b8f6da17d2522fc5c9852",
+        "multifunctional-platform/profiles/test_registry.py": "26836ea345a7daa2b9896a591fe8a824c9669c72f666a620d7bf32a2336fd325",
+        "multifunctional-platform/profiles/test_profiles_api.py": "6c2ee872ebea63c4ba346cd93a0a1dee180bbaeab0351cc9668fe5cc24d06258",
         "src/max_postiz_agent/server_state.py": "3ca2b2b94fd94f1debdc496b804457a963ad62339c9078a8d8a88e493320c364",
         "src/max_postiz_agent/server_api.py": "a180102dd95595c1257054b0aca8291e7ae22565d070dc104de195bb54ea49ed",
         "src/max_postiz_agent/db.py": "aa8eca30ba9cf7e32f695a311831157c50402edb56974ff025698afecb9266f8"
@@ -19,22 +24,27 @@
         "tests/test_server_state.py"
       ],
       "license": "project license not verified",
-      "result": "exact 0.15.28 source hashes verified; profile API image now fails the build unless both imported package and wheel metadata are 0.15.28; profile registry activation and integration tests pending"
+      "result": "exact 0.15.28 owner auth source remains pinned; control registry schema v2 adds exact-revision polling activation, append-only events, CAS/idempotency and an explicit v1 DDL-pinned migration; owner API GET/PUT added; PostgreSQL integration skipped without isolated DSN and worker/UI wiring remain pending"
     },
     {
       "role": "profile-source-activation-policy",
       "action": "new",
-      "target": "E3-poll-only-activation-plan",
-      "reason": "No existing profile API or 0.15.28 module binds an explicit source-poll request to an immutable paused profile revision and its rights evidence",
+      "target": "E3-poll-only-activation",
+      "reason": "No existing profile API or 0.15.28 module bound an explicit source-poll request to an immutable paused profile revision and its rights evidence",
       "source": {
-        "multifunctional-platform/profiles/profile_activation.py": "f600d22a18b28995dbeb3a880fda4b7c4cc99c0bf17b4983a37f8e0adde0fdac",
-        "multifunctional-platform/profiles/test_profile_activation.py": "be212359ff3f29de08749eca5867baa897a2d3192841a49a9d2274df51465321"
+        "multifunctional-platform/profiles/profile_activation.py": "bbe56d86669ecd69e6a09963774fa88e451c6fa75779aa2bd74207108b9f1edd",
+        "multifunctional-platform/profiles/test_profile_activation.py": "1b6d86d4967cd8b27ebe3ac936f28bc63ec6d91cd482e4709ed30296d439a30b",
+        "multifunctional-platform/profiles/registry.py": "470e83c8291a70f6a87a1a2ed08b1231dc843bacf233054efbca1b9d45c8a4c1",
+        "multifunctional-platform/profiles/profiles_api.py": "465f64c825392d9079f63eb9c420b5a8bed6cf6caa5d4e45c66e7d1acbd093af",
+        "multifunctional-platform/profiles/profiles_registry_init.py": "03124104a2c55172b29d1e9bc469aa12e5067fc9bd2b8f6da17d2522fc5c9852",
+        "multifunctional-platform/profiles/test_registry.py": "26836ea345a7daa2b9896a591fe8a824c9669c72f666a620d7bf32a2336fd325",
+        "multifunctional-platform/profiles/test_profiles_api.py": "6c2ee872ebea63c4ba346cd93a0a1dee180bbaeab0351cc9668fe5cc24d06258"
       },
       "tests": [
         "multifunctional-platform/profiles/test_profile_activation.py"
       ],
       "license": "project-authored adapter; source project license not independently verified",
-      "result": "pure planner binds exact profile/source hashes, actor and command ID; verified rights and content use are required; no persistence, fetch, preparation or publication; PostgreSQL/API/worker integration remains pending"
+      "result": "owner API persists exact profile/source hash activation with revision CAS, idempotency, actor/command audit and immutable events; requires verified rights/content use; grants polling only; fake migration tests pass but PostgreSQL migration/API acceptance, collector worker and UI remain pending"
     },
     {
       "role": "state",
@@ -481,7 +491,7 @@
         "multifunctional-platform/profiles/Dockerfile.normalizer": "5dd1fd66b71e2e9587c40675a69e8e8b0a858e29e3beed315a10635c1d3017dc",
         "multifunctional-platform/profiles/compose.normalizer.yaml": "baba5568a7e877cb632200aa7d60b0de633fae3fea2987926d8685596cdb79d8",
         "multifunctional-platform/profiles/recipe_normalizer_runner.py": "ff2554922798887d82caf75bc511854b29d998719d96b27e9ae9a9f0ea692f55",
-        "multifunctional-platform/profiles/test_recipe_normalizer_container.py": "b70e69e4333fcdd0629ea77dfa76b63d95bc72f7f5b60e840245d16d50fac264"
+        "multifunctional-platform/profiles/test_recipe_normalizer_container.py": "25fe3802aa4772965670b21f6264ce1d1658f547f769c807bcd2fdfdfe50683e"
       },
       "tests": [
         "multifunctional-platform/profiles/test_recipe_normalizer_runner.py",

@@ -24,21 +24,23 @@ evidence hashes, schedules remain bounded, and secret-like keys are rejected.
 The checked-in starter-template directory additionally requires empty source
 lists. URL syntax checks do not replace the legacy SafeHTTP DNS/IP and redirect
 guards at fetch time. Storing a source does not start a collector. It does not
-configure Postiz or enable any sender. An authenticated
-profile API adapter and PostgreSQL
-revision/target-owner primitives now exist; activation policy storage, Postiz UI
-integration, cross-instance runtime enforcement, and provisioning remain open E3
-work.
+configure Postiz or enable any sender. The authenticated profile API and
+PostgreSQL revision/target-owner primitives now include a durable source-poll
+activation journal and append-only command history. Owner GET/PUT routes bind
+exact profile and activation revisions, actor, command ID, selected source hashes
+and rights/content-use evidence. Editing a profile while polling is active is
+rejected until it is explicitly paused. Worker execution, Postiz UI integration,
+cross-instance runtime enforcement, and provisioning remain open E3/E4 work.
 
-`profile_activation.py` adds the pure E3 poll-only activation policy boundary.
-It binds a requested `paused`/`polling` state to the exact current profile hash,
-owner actor, command ID, selected source IDs and per-source config hashes.
-Polling requires verified rights evidence and at least one allowed content use
-(`summary`, `full_translation` or `full_repost`). The output grants only
-`fetch_sources`; it does not mutate the immutable paused profile, persist a
-command, fetch a URL, prepare content, bind a target or publish. The PostgreSQL
-activation journal/API and worker wiring remain required before this plan can
-authorize runtime work.
+`profile_activation.py` is the pure policy used by the PostgreSQL activation
+journal. Polling requires verified rights evidence and at least one allowed
+content use (`summary`, `full_translation` or `full_repost`). The plan grants
+only `fetch_sources`; it does not mutate the immutable paused profile, fetch a
+URL, prepare content, bind a target or publish. The control registry migration
+from v1 is explicit: `profiles_registry_init.py --migrate-v1-to-v2` checks the
+exact previous DDL digest before adding v2 activation records. Local migration
+tests use a fake DB cursor; PostgreSQL migration/API acceptance still requires
+the isolated test DSN.
 
 `legacy_collector_adapter.py` maps the paused profile's RSS, HTML or JSON API
 definition to the input field names consumed by the exact 0.15.28

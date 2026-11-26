@@ -85,7 +85,7 @@ def compile_source_activation(
         ).hexdigest()})
 
     plan = {
-        "schema": "source-poll-activation-v1",
+        "schema": "SourcePollActivationPlan/v1",
         "command_id": command_id.lower(),
         "actor": actor.strip(),
         "instance_id": profile["instance_id"],

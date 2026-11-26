@@ -47,6 +47,8 @@ def test_shared_profile_api_image_rejects_a_non_01528_base():
     assert "ARG EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28" in dockerfile
     assert "p.__version__ == '0.15.28'" in dockerfile
     assert "m.version('max-postiz-agent') == '0.15.28'" in dockerfile
+    assert "profile_activation.py" in dockerfile
+    assert "profiles_registry_init.py" in dockerfile
 
 
 def test_normalizer_compose_keeps_claim_state_and_secrets_out_of_image():
