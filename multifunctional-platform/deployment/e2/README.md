@@ -402,3 +402,26 @@ attestation (https://github.com/ggml-org/llama.cpp/attestations/72531814). По
 зафиксированному E2 критерию source/tag equality это не утверждённый runtime. Ни
 архив, ни модельные веса не распаковывались и не исполнялись; Qwen, Ministral и
 Hy-MT inference остаётся открытым.
+
+
+### VM113 container acceptance 26 ноября 2026
+
+Через read-only Proxmox API и QEMU Guest Agent повторно проверены VM112=`stopped`
+и VM113=`running`: 12 ГиБ RAM, 2 vCPU; отдельный том 50 ГиБ смонтирован
+в `/srv/max-postiz-e1`, свободно 47 ГиБ. Внутри VM113 работает Docker Engine
+29.9.0, хотя локальный Docker Desktop на Windows недоступен. У VM113 нет
+внешнего IPv4.
+
+В одноразовом тестовом контейнере `max-postiz-recovery-e2-test:1.0.15`
+сверены package metadata и импортируемый модуль `max-postiz-agent` — оба
+`0.15.28`; pytest — 9.1.1. Архив текущего branch source и contract files с SHA-256
+`69285f92936141277d57acba4ef85e7063af1281d66c41fee30005a081472524`
+передан на отдельный том; hash проверен повторно на госте. Код смонтирован read-only.
+Запуск прошёл с `--network none`, read-only rootfs, временным `/tmp`, удалением
+всех capabilities и `no-new-privileges`. Пять E1/S23/C03/C05 файлов тестов: **49 passed,
+0 failed, 0 skipped** (2 предупреждения).
+
+После прогона `docker ps` показал 0 работающих контейнеров; VM112 осталась
+выключенной. Реальный MAX transport, внешний readback, Compose stack и PostgreSQL
+acceptance этим сценарием не проверялись. Локальный redacted runtime receipt
+сохранён только в ignored `data/platform-e0/evidence/vm113-e1-s23-20261126.json`.

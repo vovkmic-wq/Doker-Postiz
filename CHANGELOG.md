@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.62 — 2026-11-26: VM113 Docker acceptance для S23
+
+- VM113 read-only inventory подтвердил работающий Docker 29.9.0, 12 GiБ RAM, отдельный подключённый том 50 GiБ, 47 GiБ свободно; VM112 остаётся stopped. На точном 0.15.28 wheel/test image в одноразовом контейнере прошли 49 тестов текущих S23/C03/C05 исходников и контрактов (0 failures/skips). Исходники монтировались read-only, container network отключён.
+- Проверки после прогона: нет активных Docker containers, VM112 не включалась, runtime receipt сохранён только в ignored `data/platform-e0/evidence/`; `git diff --check` прошёл.
+- Ограничения: полный E1 Compose acceptance, PostgreSQL, MAX external readback и inference Qwen/Ministral/Hy-MT не закрыты.
+
 ## 1.3.61 — 2026-11-26: повторная E2-проверка runtime и recovery
 
 - E2 локально: regression suite supervisor/proxy/model locks — 43 passed, 3 PostgreSQL сценария skipped без `TEST_DATABASE_URL`, exact 0.15.28 source/tests snapshot. README дополняет проверку CPU attestation: официальные b12711 и b12758 assets имеют digest, но source commit не совпадает с подписанным release-tag commit; кандидат не исполнялся и не допускается как утверждённый runtime.
