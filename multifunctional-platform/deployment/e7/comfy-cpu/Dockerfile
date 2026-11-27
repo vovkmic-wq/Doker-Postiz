@@ -17,6 +17,7 @@ RUN --mount=type=bind,source=comfyui.tar.gz,target=/tmp/comfyui.tar.gz,readonly 
     && tar --extract --gzip --strip-components=1 --file=/tmp/comfyui.tar.gz --no-same-owner --no-same-permissions \
     && /opt/comfy-venv/bin/python -c "import torch,torchvision;assert torch.__version__=='2.10.0+cpu' and torch.version.cuda is None and torchvision.__version__=='0.25.0+cpu'"
 RUN install -d -o 10001 -g 10001 /outputs
+ENV USER=comfy LOGNAME=comfy
 USER 10001:10001
 EXPOSE 8188
 ENTRYPOINT ["/bin/sh","-ec","mkdir -p /tmp/comfy/user /tmp/comfy/input /tmp/comfy/tmp && exec /opt/comfy-venv/bin/python /opt/comfy/main.py --cpu --offline --disable-all-custom-nodes --disable-auto-launch --disable-metadata --listen 0.0.0.0 --port 8188 --user-directory /tmp/comfy/user --input-directory /tmp/comfy/input --temp-directory /tmp/comfy/tmp --output-directory /outputs --database-url sqlite:////tmp/comfy/user/comfy.db"]
