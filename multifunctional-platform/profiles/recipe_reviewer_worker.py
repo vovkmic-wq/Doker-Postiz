@@ -27,7 +27,7 @@ CAPTURES = {
 def gateway_input(task, template, assets, expected_format):
     p = task["payload"]
     context = p["context"]
-    prompt = review_prompt(context, template, assets.read)
+    prompt = review_prompt(context, template, assets.read, operation_id=task["operation_id"])
     exact = _canonical(context)
     if max(len(prompt), len(exact)) > p["budget"]["max_input_bytes"]:
         raise ValueError("RECIPE_REVIEW_INPUT_BUDGET")
@@ -228,7 +228,7 @@ def review_claim(
     req = gateway_input(task, p["review_prompt"], assets, expected_format)
     model_steps(task, req)
     execution, captures = native_review(claim, req, client, assets)
-    decision = replay_reviewer(ctx, p["review_prompt"], execution, captures, assets.read)
+    decision = replay_reviewer(ctx, p["review_prompt"], execution, captures, assets.read, operation_id=task["operation_id"])
     language = check_language(
         claim,
         worker=worker,

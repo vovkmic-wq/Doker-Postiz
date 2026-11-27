@@ -25,7 +25,7 @@ def checked_read(read, ref):
     return raw
 
 
-def review_prompt(context, template, read):
+def review_prompt(context, template, read, *, operation_id=None):
     """Supply exact source bytes and conversion evidence to the independent model."""
     validated("PrepReviewContext", context)
     if (
@@ -46,10 +46,13 @@ def review_prompt(context, template, read):
         "rights_evidence_sha256": [ref["sha256"] for ref in context["rights_evidence"]],
         "media_evidence_sha256": [ref["sha256"] for ref in context["media_evidence"]],
     }
+    if operation_id is not None:
+        validated("Id",operation_id)
+        payload["review_operation_id"] = operation_id
     return checked_read(read, template) + MARKER + _canonical(payload)
 
 
-def replay_reviewer(context, template, execution, captures, read):
+def replay_reviewer(context, template, execution, captures, read, *, operation_id=None):
     """Check the provider's exact message against the final native OpenCode session response."""
     validated("PrepModelEvidence", execution)
     model, trace = execution["model"], execution["trace"]
@@ -61,7 +64,7 @@ def replay_reviewer(context, template, execution, captures, read):
         or trace["finish_reason"] != "stop"
         or trace["raw_sha256"] != execution["raw"]["sha256"]
         or checked_read(read, execution["exact_input"]) != _canonical(context)
-        or checked_read(read, execution["prompt"]) != review_prompt(context, template, read)
+        or checked_read(read, execution["prompt"]) != review_prompt(context, template, read, operation_id=operation_id)
     ):
         raise ValueError("RECIPE_REVIEW_PIN_OR_INPUT_MISMATCH")
     create = _session_json(checked_read(read, captures["session_create"]))

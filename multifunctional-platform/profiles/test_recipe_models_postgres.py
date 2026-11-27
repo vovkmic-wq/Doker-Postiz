@@ -9,7 +9,12 @@ import httpx
 import psycopg
 from psycopg.types.json import Jsonb
 import pytest
-from fastapi.testclient import TestClient
+import socket
+import threading
+import time
+from contextlib import ExitStack
+
+import uvicorn
 
 from artifact_store import VolumeAssetStore
 from effect_executor import EffectExecutor
@@ -24,8 +29,40 @@ from test_recipe_rules_asset import adapter_for
 from test_recipe_translator_worker import make_fixture
 
 
+@pytest.fixture
+def serve_role():
+    """Expose each service on its own ephemeral loopback port and close it after the case."""
+    with ExitStack() as stack:
+
+        def serve(app):
+            sock = stack.enter_context(socket.socket())
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+            server = uvicorn.Server(uvicorn.Config(app, log_level="error", access_log=False))
+            worker = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+            worker.start()
+
+            def stop():
+                server.should_exit = True
+                worker.join(10)
+                assert not worker.is_alive()
+
+            stack.callback(stop)
+            deadline = time.monotonic() + 10
+            while not server.started and worker.is_alive() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert server.started
+            return stack.enter_context(
+                httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=45, trust_env=False)
+            )
+
+        yield serve
+
+
 @pytest.mark.parametrize("verdict", ["approved", "rejected"])
-def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_http(tmp_path, verdict):
+def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_http(
+    tmp_path, verdict, serve_role
+):
     dsn = [
         os.getenv("RECIPE_MODEL_TEST_" + role + "_DSN" + ("_REJECTED" if verdict == "rejected" else ""))
         for role in ("STATE", "JOBS")
@@ -74,28 +111,24 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
     ]
     pkeys = {signed.key_id: key.public_key()}
     state = state_store_service.PostgresStateStore(lambda: psycopg.connect(dsn[0]), pkeys, b"f" * 32)
-    state_app = TestClient(
+    state_app = serve_role(
         state_store_service.create_app(store=state, credentials=creds, contract_dir=CONTRACT_DIR)
     )
     peers = {"state-store": state_app}
     services = {
-        n: "http://" + n + ":8000" for n in ("state-store", "job-api", "translation-runtime", "model-gateway")
+        n: "http://" + n + ":8000"
+        for n in (
+            "state-store",
+            "job-api",
+            "translation-runtime",
+            "model-gateway",
+            "opencode",
+            "review-runtime",
+        )
     }
 
     def access(role):
         def dispatch(request):
-            if request.url.host == "model-gateway":
-                assert role == "S10"
-                routine = (
-                    peers["gateway"].status
-                    if request.url.path.endswith("/status")
-                    else peers["gateway"].infer
-                )
-                return httpx.Response(200, json=routine(json.loads(request.content)))
-            if request.url.host == "translation-runtime":
-                assert role == "S09"
-                routine = runtime.status if request.url.path.endswith("/status") else runtime.infer
-                return httpx.Response(200, json=routine(json.loads(request.content)))
             response = peers[request.url.host].post(
                 request.url.path, content=request.content, headers=dict(request.headers)
             )
@@ -110,7 +143,7 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
         )
 
     jobs = job_api_service.Jobs(dsn[1], access("S04"), b"j" * 32, pkeys)
-    peers["job-api"] = TestClient(job_api_service.create_app(jobs, creds))
+    peers["job-api"] = serve_role(job_api_service.create_app(jobs, creds))
     actual_calls = []
 
     def native(request):
@@ -149,6 +182,9 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
         save_native=lambda op, b: assets.save(op, "runtime", b),
         transport=httpx.MockTransport(native),
     )
+    from recipe_model_http import create_model_app
+
+    peers["translation-runtime"] = serve_role(create_model_app("S14", runtime, creds))
     from recipe_review_fixture import review_settings
     from recipe_language_review import policy_version
     from recipe_advance_worker import advance, task_hash
@@ -345,4 +381,6 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
         verdict,
         next_event(first["commit"]),
         settings,
+        creds,
+        serve_role,
     )

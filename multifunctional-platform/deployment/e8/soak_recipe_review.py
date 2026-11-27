@@ -4,7 +4,7 @@ import json
 from recipe_language_review import language_result, policy_version
 from recipe_normalizer_worker import _canonical, _sha
 from recipe_review_evidence import checked_read, replay_reviewer
-from recipe_review_policy import FORMAT, require_review_policy
+from recipe_review_policy import FORMAT, RUBRIC, require_review_policy
 from recipe_reviewer_worker import CAPTURES, capture_manifest, decide
 from recipe_translator_worker import validated
 
@@ -26,7 +26,7 @@ def verify_committed_review(
     task = rows[0][0]
     validated("TaskEnvelope", task)
     p, ctx = task["payload"], task["payload"]["context"]
-    require_review_policy(p, FORMAT, read)
+    require_review_policy(p, FORMAT, read, historical=True)
     plan = {e["effect_id"]: e for e in task["effect_plan"]}
     captures = {}
     lt_raw = None
@@ -103,7 +103,7 @@ def verify_committed_review(
     ):
         raise ValueError("SOAK_RECIPE_REVIEW_REPORT_MISMATCH")
     execution = review["review_execution"]
-    decision = replay_reviewer(ctx, p["review_prompt"], execution, captures, read)
+    decision = replay_reviewer(ctx, p["review_prompt"], execution, captures, read, operation_id=task["operation_id"] if p["rubric"] == RUBRIC else None)
     language = language_result(ctx["russian"], policy, review["language"]["input"], lt_raw, read)
     gates, verdict = decide(ctx, translated, normalized, language, decision, profile, candidate, terms, store)
     expected_report = {

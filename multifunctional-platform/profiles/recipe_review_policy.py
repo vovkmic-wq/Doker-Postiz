@@ -9,7 +9,7 @@ def version(label, meaning):
 
 
 PROMPT_SHA256 = "41aa0f269f052e5ef011ee5dc4a56a17354ec01a34183697021b68e9243e95b6"
-RUBRIC = version(
+LEGACY_RUBRIC = version(
     "recipe-original-review-v1",
     {
         "approved": "independent verified and all gates passed",
@@ -19,6 +19,7 @@ RUBRIC = version(
         "media": "text only",
     },
 )
+RUBRIC = version("recipe-original-review-v2", {"previous":LEGACY_RUBRIC,"correlation":"sealed operation in prompt"})
 GATES = version(
     "recipe-text-gates-v1",
     {
@@ -43,10 +44,10 @@ FORMAT = version(
 )
 
 
-def require_review_policy(payload, expected_format, read):
+def require_review_policy(payload, expected_format, read, *, historical=False):
     ref = payload["review_prompt"]
     if (
-        payload["rubric"] != RUBRIC
+        (payload["rubric"] != RUBRIC and (not historical or payload["rubric"] != LEGACY_RUBRIC))
         or payload["hard_gates_profile"] != GATES
         or expected_format != FORMAT
         or ref["sha256"] != PROMPT_SHA256

@@ -12,11 +12,10 @@ import pytest
 
 from effect_executor import EffectExecutor
 from recipe_model_worker import execute_claim
-from recipe_native_review import ReviewProvider
 from recipe_normalizer_worker import _canonical, _sha
 from recipe_review_evidence import REVIEW_MODEL, REVIEW_WEIGHTS
 from recipe_review_policy import FORMAT
-from recipe_review_gateway import ReviewGateway, run_opencode
+from recipe_review_gateway import ReviewGateway
 from recipe_reviewer_worker import review_claim
 from recipe_source_rights import evidence_statement
 
@@ -87,7 +86,20 @@ def review_settings(english, assets, options):
 
 
 def exercise_review(
-    tmp_path, dsn, peers, access, roles, parent, assets, translated, options, verdict, event, settings
+    tmp_path,
+    dsn,
+    peers,
+    access,
+    roles,
+    parent,
+    assets,
+    translated,
+    options,
+    verdict,
+    event,
+    settings,
+    creds,
+    serve_role,
 ):
     base = Path(__file__).resolve().parents[1]
     policy, profile, candidate, fmt, native_profile, pin, exact_terms, template = settings
@@ -146,50 +158,65 @@ def exercise_review(
         },
     )
 
-    def session(req):
-        prompt = assets.read(req["exact_prompt"]).decode()
-        provider = ReviewProvider(
-            request=req,
-            executor=gate("S15"),
-            assets=assets,
-            native_pin=pin,
-            prompt=prompt,
-            provider_profile=native_profile,
-            native_transport=httpx.MockTransport(llama),
-        )
+    from recipe_model_http import create_model_app
+    from recipe_review_wire import ProviderFacade, SessionFacade, NativeJournal, forward_session
 
-        def opencode(http):
-            path = http.url.path
-            if path == "/api/info":
-                return httpx.Response(200, json={"version": "2.0.17"})
-            if path == "/api/session":
-                calls.append("session")
-                return httpx.Response(200, json={"data": {"id": "sesFixture"}})
-            if path == "/api/session/sesFixture/generate":
-                calls.append("submit")
-                body = {
-                    "model": native_profile["model"],
-                    "messages": [{"role": "user", "content": json.loads(http.content)["prompt"]}],
-                    "stream": False,
-                    "max_tokens": payload["budget"]["max_output_tokens"],
-                }
-                result = json.loads(provider.complete(_canonical(body)))
-                return httpx.Response(
-                    200, json={"data": {"text": result["choices"][0]["message"]["content"]}}
-                )
-            return httpx.Response(200, json={})
-
-        return run_opencode(
-            req,
-            settings=settings,
-            executor=gate("S13"),
-            assets=assets,
-            local_transport=httpx.MockTransport(opencode),
-        )
-
-    peers["gateway"] = ReviewGateway(
-        journal_path=tmp_path / "gateway.sqlite", client=access("S12"), assets=assets, invoke_session=session
+    provider_token = "test-operation-provider-token"
+    provider = ProviderFacade(
+        journal=NativeJournal(tmp_path / "provider.sqlite"),
+        executor=gate("S15"),
+        assets=assets,
+        pin=pin,
+        provider_policy=native_profile,
+        native_transport=httpx.MockTransport(llama),
     )
+    peers["review-runtime"] = serve_role(
+        create_model_app("S15", provider, creds, provider_token=provider_token)
+    )
+    assert peers["review-runtime"].get("/v1/models").status_code == 403
+
+    def opencode(http):
+        path = http.url.path
+        if path == "/api/info":
+            return httpx.Response(200, json={"version": "2.0.17"})
+        if path == "/api/session":
+            calls.append("session")
+            return httpx.Response(200, json={"data": {"id": "sesFixture"}})
+        if path == "/api/session/sesFixture/generate":
+            calls.append("submit")
+            body = {
+                "model": native_profile["model"],
+                "messages": [{"role": "user", "content": json.loads(http.content)["prompt"]}],
+                "stream": False,
+                "max_tokens": payload["budget"]["max_output_tokens"],
+            }
+            response = peers["review-runtime"].post(
+                "/v1/chat/completions",
+                content=_canonical(body),
+                headers={"Authorization": "Bearer " + provider_token},
+            )
+            assert response.is_success
+            result = response.json()
+            return httpx.Response(200, json={"data": {"text": result["choices"][0]["message"]["content"]}})
+        return httpx.Response(200, json={})
+
+    session = SessionFacade(
+        journal=NativeJournal(tmp_path / "session.sqlite"),
+        client=access("S13"),
+        executor=gate("S13"),
+        settings=settings,
+        assets=assets,
+        local_transport=httpx.MockTransport(opencode),
+    )
+    peers["opencode"] = serve_role(create_model_app("S13", session, creds))
+    gateway_client = access("S12")
+    gateway = ReviewGateway(
+        journal_path=tmp_path / "gateway.sqlite",
+        client=gateway_client,
+        assets=assets,
+        invoke_session=lambda req: forward_session(req, gateway_client, assets),
+    )
+    peers["model-gateway"] = serve_role(create_model_app("S12", gateway, creds))
 
     class RightStore:
         def head(self, _, request):
