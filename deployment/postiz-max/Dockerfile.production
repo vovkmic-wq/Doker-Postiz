@@ -5,7 +5,7 @@ ENV MAIN_URL=$PUBLIC_ORIGIN FRONTEND_URL=$PUBLIC_ORIGIN NEXT_PUBLIC_BACKEND_URL=
 ENV NEXT_PUBLIC_UPLOAD_DIRECTORY=/uploads NEXT_PUBLIC_UPLOAD_STATIC_DIRECTORY=/uploads STORAGE_PROVIDER=local IS_GENERAL=true NOT_SECURED=true
 ENV NODE_OPTIONS=--max-old-space-size=6144 NEXT_TELEMETRY_DISABLED=1
 COPY source-manifest.json patch-image.cjs max-browser.provider.ts max-browser.guard.ts max-browser.editor.tsx max-browser.png /adapter/
-COPY editorial-manifest.json patch-editorial.cjs editorial.controller.ts editorial.page.tsx editorial-panel.tsx editorial-form.ts editorial.module.css /adapter/
+COPY editorial-manifest.json patch-editorial.cjs editorial.controller.ts editorial.page.tsx profiles.page.tsx editorial-panel.tsx profiles-panel.tsx editorial-form.ts editorial.module.css /adapter/
 RUN test -n "$PUBLIC_ORIGIN" && node /adapter/patch-image.cjs
 # Both official API/menu source hashes are still checked. Historical compiled API
 # hashes are deliberately unused: all three native targets are rebuilt below.

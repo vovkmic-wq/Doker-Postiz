@@ -701,30 +701,39 @@
       "reason": "The pinned 0.15.28 application supplies owner auth and the API app but no multi-instance registry UI; adapt its owner dependency and existing Postiz BFF rather than replacing the app or auth layer",
       "source": {
         "deployment/postiz-max/editorial.controller.ts": "25d9047d63a84292c13b1b1337be0a764a1160f97c0f2ca29078987e41c1909f",
-        "deployment/postiz-max/Dockerfile.editorial": "aebde588b95794802bd6e3893537dd87a15aa5a8426fb71ef6373b8b92034fff",
+        "deployment/postiz-max/Dockerfile.editorial": "6f9b71c45a114f34cc1e8720aa457643abbb4e5d79e1e60dd50f72590db835d7",
         "deployment/postiz-max/compose.profiles-ui.yaml": "3d4b8525a8084f6d6b6a1ca169660c866eb6f90a60351543240235dfc38de372",
         "deployment/postiz-max/profiles.page.tsx": "3e1d2bc1b28a1fc880cd58ecd2631e774b3bb6a82779fd7a354e2da8f81fc6be",
         "deployment/postiz-max/profiles-panel.tsx": "de03b911f1b2ebcaf1d29140a85ad3cb9094e9f1ec02c1f5df5e7af3fb48bfb3",
-        "deployment/postiz-max/patch-editorial.cjs": "9ed9ca1615d8de639763e3a92f9fce5bb83aa31b0e53f53d122bee78408c0c37",
-        "deployment/postiz-max/test-editorial-contract.cjs": "925a7bc43dd62587ec5945efcac2997faeb84804f2767902dfcd776a394f1efd",
-        "multifunctional-platform/profiles/profiles_api.py": "f970fad17f7d6f618345b3c0bbf9d94adb6290ede5bc9746b3219973135ff11e",
-        "multifunctional-platform/profiles/profiles_api_entry.py": "9db31cfd3164d0e3f2be56a82432916929a849eca2219ee1ff76dee67dc29076",
-        "multifunctional-platform/profiles/instance_plan.py": "5c4aa1c4aff9ed02bb9d2ddd3cc4a2c9e71b91ce6ba1217207b0ac532aeafe23",
-        "multifunctional-platform/profiles/compose.control-plane.yaml": "1c253aac4e32c2c35b2458d2f5a1518a2d902fa4de310ba1f375509f630c0128",
+        "deployment/postiz-max/patch-editorial.cjs": "9ea002830fce22bf794d9d2ff7b8f57825601f1962fb80855d5f81090166df5a",
+        "deployment/postiz-max/test-editorial-contract.cjs": "fa6d8e64a2837621ccae15359554450a89270fad9b2976de4cac3915fd4f88e2",
+        "multifunctional-platform/profiles/profiles_api.py": "ce5e690510a4a8d95008316d6ff62933803ebf4eca2d21a7704a221809aaf229",
+        "multifunctional-platform/profiles/profiles_api_entry.py": "02ecac316968240d7a883eef19115b05dd2a12d3dcff82d3fb33bf32731b8cf3",
+        "multifunctional-platform/profiles/instance_plan.py": "a4b31ececd3440ee57d0d93fe6b99cf23aa11fc527f3e996aceb795729cc88fb",
+        "multifunctional-platform/profiles/compose.control-plane.yaml": "73793824dfbf7303d87031e037d545d5f2207620518a39ba7455d0c311654c56",
         "multifunctional-platform/profiles/Dockerfile": "dbeb4e04a1d3eb7380663ef49473c96b3221a4f29d4c98ad441c5ea27b8625bd",
         "multifunctional-platform/profiles/compose.profile-api.yaml": "acfe8f1270ffb051a5cb10bb1dc9e7108423cfb60dcc640dddad1d16e824848b",
         "multifunctional-platform/profiles/test_profiles_api.py": "2625f21ecf6e0734bb7f8b0b2027ad50066cac61abe2b92d773573330eab0153",
         "multifunctional-platform/profiles/test_profile_api_container.py": "5099f47cbc7f2365a93e5413415be555c08e7cabc4250ac9684bbade39fbb680",
-        "multifunctional-platform/profiles/README.md": "a4c99da7585798e39993a8381897050cc2cde5bddd714306f26182d68b3c4519",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "146bc8b14cf0570499eedaadbb6e14a6a28242ab72fb5dae2261ff5418b95c0f"
+        "multifunctional-platform/profiles/README.md": "72589da1650939a0b4b7e95198fb23e3aba94df14650eb9fc1fb1013a953d789",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "9d7fd3fe02b1c0f418e8ab6c4bbe8b0455a3bc2dd98e2222f8659ff50cc64da9",
+        "deployment/postiz-max/editorial-manifest.json": "bc328db10205699d79bd2ff4baf673790a1184af32a24930ce3c813c6337e009",
+        "deployment/postiz-max/Dockerfile.production": "b8cdac467f3bc0b05c7fec834e571bbb6eab5e2bb529b376e6db7c5ad0cf89e4",
+        "deployment/postiz-max/build-production-image.cjs": "414f05e1f5e73e49524747715a6332b87ef056f09f425afc7365a721a55642d2",
+        "deployment/postiz-max/test-production-build.cjs": "8629f434b795ad50106a91254798cc8104ed13c28d77e4c4586b787ab149219c",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "100b4a563c63c5805b50263894ededf6317d447ef289f5c4a5e76eed02526ba7",
+        "multifunctional-platform/CHANGELOG.md": "134c53fe8d004d18470026eccccd8cc2b2956ba0377d289cb59c5cf1267b05f7",
+        "CHANGELOG.md": "73025de689afa2859bb72d2507d87347e186758b6982d27ff64e6740f28d6613",
+        "deployment/postiz-max/build-editorial-image.cjs": "ff39f3d0f84f581d0bf8528f6135196147d7b104708af587751db68a4fa83b94"
       },
       "tests": [
         "deployment/postiz-max/test-editorial-contract.cjs",
+        "deployment/postiz-max/test-production-build.cjs",
         "multifunctional-platform/profiles/test_profiles_api.py",
         "multifunctional-platform/profiles/test_profile_api_container.py"
       ],
       "license": "project-authored UI/BFF adapter; inherited project license not independently verified",
-      "result": "Postiz owner UI creates paused/manual instances, edits exact revisions, requests poll-only source activation and binds each target once; no approval/send route. Postiz contract suite 101 passed, strict TypeScript passed, profiles suite 291 passed and 9 PostgreSQL cases skipped without isolated DSNs; Compose syntax validated. No Docker image build, PostgreSQL acceptance, browser runtime or VM113 acceptance.",
+      "result": "Official Postiz v2.25.1 source tag commit 91c91f633a0175fb3914dba64c932928c514b72a matches all 13 pinned source hashes after UTF-8 LF normalization. Production Docker recipe includes and pins all seven native UI/BFF overlay sources; the legacy 0.5.1 image build helper is read-only and rejects builds. Tests: production recipe 23 passed, overlay/BFF/type 104 passed, exact agent 0.15.28 profile API/container 9 passed, 1 PostgreSQL-DSN skip. Read-only QGA confirms VM113 running, VM112 stopped, zero running guest containers; pinned base image absent and current Docker data-root volume 98% full with 0.8 GiB free. No image build or browser acceptance.",
       "pinned_reuse": {
         "package_version": "0.15.28",
         "sources": {
@@ -734,7 +743,10 @@
         "operations": [
           "reuse server_api.editorial_app owner dependency",
           "reuse server_cli.build with activate=false and initialize=false"
-        ]
+        ],
+        "postiz_source_version": "2.25.1",
+        "postiz_source_commit": "91c91f633a0175fb3914dba64c932928c514b72a",
+        "postiz_image_digest": "sha256:d2b37802e96757729fdea2d3d71287f841c2b619faa1cb4c21dac07df657fde1"
       }
     },
     {

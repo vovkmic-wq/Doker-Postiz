@@ -5,6 +5,12 @@ const { spawnSync } = require('node:child_process');
 const { UPSTREAM_NEXT_CONFIG, UPSTREAM_NEXT_CONFIG_SHA256 } = require('./patch-production-frontend.cjs');
 const { UPSTREAM_BACKEND_MAIN, UPSTREAM_BACKEND_MAIN_SHA256 } = require('./patch-production-backend.cjs');
 const { DEFAULT_ORIGIN_PROFILE, securityForOrigin } = require('./production-origin.cjs');
+const { TextDecoder } = require('node:util');
+
+function sourceHash(bytes) {
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  return crypto.createHash('sha256').update(text.replace(/\r\n?/g, '\n')).digest('hex');
+}
 
 function argumentsFor(args) {
   const options = {};
@@ -37,9 +43,20 @@ function structuralCheck(adapter, sourceRoot) {
   const pinned = 'ghcr.io/gitroomhq/postiz-app@sha256:d2b37802e96757729fdea2d3d71287f841c2b619faa1cb4c21dac07df657fde1';
   const dockerfile = fs.readFileSync(path.join(adapter, 'Dockerfile.production'), 'utf8').replace(/\r\n/g, '\n');
   const maxPatch = fs.readFileSync(path.join(adapter, 'patch-image.cjs'), 'utf8');
-  if (upstream.base_image !== pinned || !dockerfile.includes('\nFROM ' + pinned + '\n') || editorial.typescript_version !== '5.5.4' ||
+  if (upstream.upstream_version !== '2.25.1' || upstream.base_image !== pinned ||
+      !dockerfile.includes('\nFROM ' + pinned + '\n') || editorial.typescript_version !== '5.5.4' ||
       Object.keys(editorial.sources).sort().join('|') !== ['apps/backend/src/api/api.module.ts', 'apps/frontend/src/components/layout/top.menu.tsx'].join('|')) {
     throw Error('PRODUCTION_BUILD_PINS_INVALID');
+  }
+  const profileSources = ['editorial.controller.ts', 'editorial.page.tsx', 'profiles.page.tsx',
+    'editorial-panel.tsx', 'profiles-panel.tsx', 'editorial-form.ts', 'editorial.module.css'];
+  if (!editorial.adapter_sources || Object.keys(editorial.adapter_sources).sort().join('|') !== profileSources.slice().sort().join('|')) {
+    throw Error('PRODUCTION_ADAPTER_SOURCE_PINS_INVALID');
+  }
+  for (const [name, expected] of Object.entries(editorial.adapter_sources)) {
+    if (!/^[a-f0-9]{64}$/.test(expected) || sourceHash(fs.readFileSync(path.join(adapter, name))) !== expected) {
+      throw Error('PRODUCTION_ADAPTER_SOURCE_MISMATCH');
+    }
   }
   for (const name of Object.keys(editorial.sources)) {
     if (name in upstream.sha256 || maxPatch.includes(name)) throw Error('PRODUCTION_BUILD_OVERLAYS_CONFLICT');
@@ -65,15 +82,21 @@ function structuralCheck(adapter, sourceRoot) {
       if (!/^[A-Za-z0-9_.-]+$/.test(name) || !fs.statSync(path.join(adapter, name)).isFile()) throw Error('PRODUCTION_BUILD_SOURCE_MISSING');
     }
   }
+  const editorialCopy = dockerfile.split('\n').find(line => line.startsWith('COPY editorial-manifest.json ')) || '';
+  if (profileSources.some(name => !editorialCopy.split(/\s+/).slice(2, -1).includes(name))) {
+    throw Error('PRODUCTION_ADAPTER_COPY_MISSING');
+  }
   if (sourceRoot) {
     const root = path.resolve(sourceRoot);
     for (const [name, expected] of Object.entries(pins)) {
-      const actual = crypto.createHash('sha256').update(fs.readFileSync(path.join(root, name))).digest('hex');
+      const actual = sourceHash(fs.readFileSync(path.join(root, name)));
       if (actual !== expected) throw Error('PRODUCTION_UPSTREAM_SOURCE_MISMATCH');
     }
   }
   return { recipe: 'fresh-pinned-upstream-v1', upstream_source_pin_count: Object.keys(upstream.sha256).length,
-    editorial_source_pin_count: Object.keys(editorial.sources).length, upstream_source_checked: Boolean(sourceRoot),
+    editorial_source_pin_count: Object.keys(editorial.sources).length,
+    editorial_adapter_source_pin_count: Object.keys(editorial.adapter_sources).length,
+    upstream_source_checked: Boolean(sourceRoot),
     frontend_config_source_pin_count: 1,
     backend_bootstrap_source_pin_count: 1,
     compiled_artifact_reused: false, full_native_rebuild_required: true, image_built: false,
@@ -125,7 +148,7 @@ function main(args, run = spawnSync, adapter = __dirname, environment = process.
   if (built.status !== 0) throw Error('PRODUCTION_BUILD_FAILED');
   return { ...checked, image_built: true, build_status: 'BUILT', tag, origin_profile: originProfile, runtime_verified: false };
 }
-module.exports = { argumentsFor, structuralCheck, main };
+module.exports = { argumentsFor, structuralCheck, main, sourceHash };
 if (require.main === module) {
   try { console.log(JSON.stringify(main(process.argv.slice(2)))); }
   catch (error) { console.error(/^[A-Z][A-Z0-9_]+$/.test(error.message) ? error.message : 'PRODUCTION_BUILD_INPUT_INVALID'); process.exitCode = 1; }

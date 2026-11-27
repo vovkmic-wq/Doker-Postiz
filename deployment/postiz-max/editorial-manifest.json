@@ -8,5 +8,14 @@
   },
   "compiled": {
     "apps/backend/dist/apps/backend/src/api/api.module.js": "f432f3cd0b83627acab8fc82fdeb248c1181421fa1876444a34ce4bc4d9f073e"
+  },
+  "adapter_sources": {
+    "editorial.controller.ts": "5ae37f14eba71ad968a8d8df5543db7bac279186f74d7c3a7510098ebbab8d93",
+    "editorial.page.tsx": "bea0f626366f83b32be54cb004e40bc187b30cb00c3fb6d05924cdc5e2c2f2ff",
+    "profiles.page.tsx": "3e1d2bc1b28a1fc880cd58ecd2631e774b3bb6a82779fd7a354e2da8f81fc6be",
+    "editorial-panel.tsx": "bb405f5d5ecd001ac76ad07bc4e380bae0fde0ad95715d66af50b2ce751c1f15",
+    "profiles-panel.tsx": "de03b911f1b2ebcaf1d29140a85ad3cb9094e9f1ec02c1f5df5e7af3fb48bfb3",
+    "editorial-form.ts": "f0ff710ab8ccc4d7874bab82cd4490be30717f23afaeebaad8776bdcffd3fee0",
+    "editorial.module.css": "73c95378d3fcc1cf4d60c8833086b921a7b99c7863dc8d48b4b54a447d3b108d"
   }
 }

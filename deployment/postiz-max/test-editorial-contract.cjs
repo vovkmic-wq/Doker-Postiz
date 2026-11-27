@@ -1428,12 +1428,37 @@ test('strict overlay registers controller inside authenticated routes and compil
     assert.equal(fs.readFileSync(path.join(root, 'unrelated-guard.js'), 'utf8'), 'CAS sentinel unchanged');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+test('all named adapter source pins are accepted and copied to their pinned destinations', () => {
+  const { root, manifest } = fixture();
+  try {
+    manifest.adapter_sources = JSON.parse(fs.readFileSync(path.join(__dirname, 'editorial-manifest.json'), 'utf8')).adapter_sources;
+    const plan = planPatch(root, __dirname, manifest);
+    const plannedPaths = new Set(plan.plans.map(([relative]) => relative));
+    for (const destination of [
+      'apps/backend/src/api/routes/editorial.controller.ts',
+      'apps/frontend/src/app/(app)/(site)/editorial/page.tsx',
+      'apps/frontend/src/app/(app)/(site)/profiles/page.tsx',
+      'apps/frontend/src/components/editorial/editorial-panel.tsx',
+      'apps/frontend/src/components/editorial/profiles-panel.tsx',
+      'apps/frontend/src/components/editorial/editorial-form.ts',
+      'apps/frontend/src/components/editorial/editorial.module.css',
+    ]) assert.ok(plannedPaths.has(destination), `missing planned adapter destination: ${destination}`);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
 test('pinned mismatch and preexisting route fail before any planned source writes', () => {
   const { root, manifest } = fixture();
   try {
     fs.writeFileSync(path.join(root, 'apps/backend/src/api/api.module.ts'), 'unexpected source');
     assert.throws(() => planPatch(root, __dirname, manifest), /EDITORIAL_PINNED_BASE_MISMATCH/);
     assert.equal(fs.existsSync(path.join(root, 'apps/backend/src/api/routes/editorial.controller.ts')), false);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+test('changed local Postiz profile UI source is rejected before any planned source writes', () => {
+  const { root, manifest } = fixture();
+  try {
+    manifest.adapter_sources = { 'profiles.page.tsx': '0'.repeat(64) };
+    assert.throws(() => planPatch(root, __dirname, manifest), /EDITORIAL_ADAPTER_SOURCE_MISMATCH/);
+    assert.equal(fs.existsSync(path.join(root, 'apps/frontend/src/app/(app)/(site)/profiles/page.tsx')), false);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 test('preexisting native route is never overwritten', () => {
@@ -1452,8 +1477,8 @@ test('image preflight refuses wrong base and never starts or replaces containers
   assert.throws(() => main(args, () => ({ status: 0, stdout: 'wrong-image' })), /EDITORIAL_BUILD_BASE_IMAGE_MISMATCH/);
   main(args, (binary, parameters) => { calls.push([binary, parameters]); return { status: 0, stdout: manifest.base_image_id }; });
   assert.equal(calls.length, 1); assert.deepEqual(calls[0][1].slice(0, 2), ['image', 'inspect']);
-  main([...args, '--build'], (binary, parameters) => { calls.push([binary, parameters]); return { status: 0, stdout: manifest.base_image_id }; });
-  assert.equal(calls.length, 3); assert.equal(calls[2][1][0], 'build');
-  assert.ok(!calls.flat(2).some(value => ['run', 'up', 'restart', 'stop'].includes(value)));
+  assert.throws(() => main([...args, '--build'], () => assert.fail('Legacy image build must be disabled')),
+    /EDITORIAL_LEGACY_IMAGE_BUILD_DISABLED/);
+  assert.equal(calls.length, 1);
   assert.throws(() => buildArguments(['--origin', 'http://postiz.test:4007', '--tag', manifest.base_image]), /EDITORIAL_BUILD_BASE_OVERWRITE_FORBIDDEN/);
 });

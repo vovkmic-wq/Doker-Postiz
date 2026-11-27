@@ -1,7 +1,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { TextDecoder } = require('node:util');
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
+const sourceHash = value => {
+  const text = Buffer.isBuffer(value) ? new TextDecoder('utf-8', { fatal: true }).decode(value) : value;
+  return crypto.createHash('sha256').update(text.replace(/\r\n?/g, '\n')).digest('hex');
+};
 
 const copies = {
   'editorial.controller.ts': 'apps/backend/src/api/routes/editorial.controller.ts',
@@ -19,7 +24,12 @@ function replaceOnce(text, anchor, replacement) {
 function planPatch(root, adapter = __dirname, manifest = JSON.parse(fs.readFileSync(path.join(adapter, 'editorial-manifest.json')))) {
   // Сначала проверяем весь исходный снимок: при несовпадении ничего не записываем.
   for (const [relative, expected] of Object.entries({ ...manifest.sources, ...manifest.compiled })) {
-    if (hash(fs.readFileSync(path.join(root, relative))) !== expected) throw new Error('EDITORIAL_PINNED_BASE_MISMATCH');
+    if (sourceHash(fs.readFileSync(path.join(root, relative))) !== expected) throw new Error('EDITORIAL_PINNED_BASE_MISMATCH');
+  }
+  for (const [name, expected] of Object.entries(manifest.adapter_sources || {})) {
+    if (!Object.hasOwn(copies, name) || sourceHash(fs.readFileSync(path.join(adapter, name))) !== expected) {
+      throw new Error('EDITORIAL_ADAPTER_SOURCE_MISMATCH');
+    }
   }
   const plans = [];
   const apiPath = 'apps/backend/src/api/api.module.ts';

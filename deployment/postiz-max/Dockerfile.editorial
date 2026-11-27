@@ -1,4 +1,4 @@
-# Перед сборкой сверить image ID с editorial-manifest.json; контейнеры здесь не запускаются.
+# LEGACY ONLY: this base has no frontend source. Build the profiles UI with Dockerfile.production.
 FROM max-postiz-linux:0.5.1
 ARG PUBLIC_ORIGIN
 ENV MAIN_URL=$PUBLIC_ORIGIN FRONTEND_URL=$PUBLIC_ORIGIN NEXT_PUBLIC_BACKEND_URL=$PUBLIC_ORIGIN/api

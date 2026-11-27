@@ -19,13 +19,12 @@ function buildArguments(args) {
 }
 function main(args, run = spawnSync) {
   const options = buildArguments(args);
+  if (options.build) throw new Error('EDITORIAL_LEGACY_IMAGE_BUILD_DISABLED');
   // Проверка локального образа не читает env контейнера и не запускает сервисы.
   const inspected = run('docker', ['image', 'inspect', '--format', '{{.Id}}', options.manifest.base_image], { encoding: 'utf8' });
   if (inspected.status !== 0 || inspected.stdout.trim() !== options.manifest.base_image_id) throw new Error('EDITORIAL_BUILD_BASE_IMAGE_MISMATCH');
   if (!options.build) return 'Закреплённый базовый образ проверен. Сборка и запуск не выполнялись.';
-  const built = run('docker', ['build', '--file', path.join(__dirname, 'Dockerfile.editorial'), '--build-arg', `PUBLIC_ORIGIN=${options.origin}`, '--tag', options.tag, __dirname], { stdio: 'inherit' });
-  if (built.status !== 0) throw new Error('EDITORIAL_IMAGE_BUILD_FAILED');
-  return `Образ ${options.tag} собран. Контейнеры не пересоздавались.`;
+  return 'Legacy profile image checked read-only. Use Dockerfile.production for builds.';
 }
 module.exports = { buildArguments, main };
 if (require.main === module) {

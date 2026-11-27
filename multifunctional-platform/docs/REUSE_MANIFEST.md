@@ -835,3 +835,15 @@ The only imported upstream primitive is the exact 0.15.28
 profiles+E8: 524 passed, 15 PostgreSQL DSN skips, 1 warning. The verifier uses
 synthetic pins only. No approved production model/workflow, runtime wiring, DB,
 Docker, VM113, or live inference acceptance is established.
+
+## E3 pinned native Postiz profiles build — 27 November 2026
+
+The profiles route now uses the fresh upstream Postiz 2.25.1 image recipe and
+the existing hash-pinned UI/BFF patch. The official tag source was fetched into
+ignored local data and all 13 upstream pins matched after UTF-8 LF normalization.
+The profile page/panel are explicit Docker build inputs; seven local BFF/UI
+sources are pinned in `deployment/postiz-max/editorial-manifest.json`, and patch
+application checks them before writing. Agent API/worker reuse remains exact
+0.15.28. Production recipe suite: 23 passed; overlay/BFF contract and type suite:
+104 passed. Docker daemon was unavailable, so image build, VM113 and browser
+acceptance remain open.

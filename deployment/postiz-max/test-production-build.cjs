@@ -5,7 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
-const { argumentsFor, structuralCheck, main } = require('./build-production-image.cjs');
+const { argumentsFor, structuralCheck, main, sourceHash } = require('./build-production-image.cjs');
 const frontend = require('./patch-production-frontend.cjs');
 const backend = require('./patch-production-backend.cjs');
 const originSecurity = require('./production-origin.cjs');
@@ -30,11 +30,13 @@ function docker(options = {}) {
 test('fresh recipe checks exact pinned source sets and rebuilds all native targets after both overlays', () => {
   const checked = structuralCheck(__dirname);
   assert.equal(checked.upstream_source_pin_count, 11); assert.equal(checked.editorial_source_pin_count, 2);
+  assert.equal(checked.editorial_adapter_source_pin_count, 7);
   assert.equal(checked.frontend_config_source_pin_count, 1);
   assert.equal(checked.backend_bootstrap_source_pin_count, 1);
   assert.equal(checked.compiled_artifact_reused, false); assert.equal(checked.full_native_rebuild_required, true);
   const upstream = JSON.parse(fs.readFileSync(path.join(__dirname, 'source-manifest.json')));
   const editorial = JSON.parse(fs.readFileSync(path.join(__dirname, 'editorial-manifest.json')));
+  assert.equal(upstream.upstream_version, '2.25.1');
   assert.deepEqual(editorial.sources, {
     'apps/backend/src/api/api.module.ts': '7c05e351318c1b3281d1397456e8be88fc6d443e2678ac3064b9488b3788a3e5',
     'apps/frontend/src/components/layout/top.menu.tsx': '6767be5ddaac467a67f341ff9575e69114b0d8a0fa5cb0f252a7946a7f077599',
@@ -43,6 +45,7 @@ test('fresh recipe checks exact pinned source sets and rebuilds all native targe
   const recipe = fs.readFileSync(path.join(__dirname, 'Dockerfile.production'), 'utf8');
   assert.ok(recipe.includes("planPatch('/app','/adapter',{...m,compiled:{}})"));
   assert.ok(recipe.includes('max-browser.provider.ts max-browser.guard.ts'));
+  assert.ok(recipe.includes('profiles.page.tsx') && recipe.includes('profiles-panel.tsx'));
   assert.ok(!recipe.includes('FROM max-postiz-')); assert.ok(!recipe.includes('COPY . '));
   assert.ok(!/^RUN .*prisma (?:db push|migrate)/m.test(recipe));
   assert.ok(recipe.indexOf('pnpm --filter ./apps/orchestrator build') < recipe.indexOf('node /adapter/patch-production-frontend.cjs'));
@@ -51,8 +54,12 @@ test('fresh recipe checks exact pinned source sets and rebuilds all native targe
   assert.ok(recipe.endsWith('ENTRYPOINT []\nCMD ["/bin/sh", "/adapter/start-production.sh"]\n'));
 });
 
+test('upstream source pins are invariant to Windows and Unix line endings', () => {
+  assert.equal(sourceHash(Buffer.from('one\ntwo\n')), sourceHash(Buffer.from('one\r\ntwo\r\n')));
+});
+
 test('only the exact upstream backend gains a bounded editorial admin parser before full Nest builds', () => {
-  const raw = fs.readFileSync(path.join(__dirname, 'fixtures/production-backend-main.upstream.ts'));
+  const raw = Buffer.from(fs.readFileSync(path.join(__dirname, 'fixtures/production-backend-main.upstream.ts'), 'utf8').replace(/\r\n?/g, '\n'));
   assert.equal(crypto.createHash('sha256').update(raw).digest('hex'), backend.UPSTREAM_BACKEND_MAIN_SHA256);
   const planned = backend.planBackendMain(raw);
   assert.equal(planned.replace(backend.ADDITION, ''), raw.toString('utf8'));
@@ -66,7 +73,7 @@ test('only the exact upstream backend gains a bounded editorial admin parser bef
 });
 
 test('backend parser patch changes one pinned bootstrap file and refuses reentry', () => {
-  const raw = fs.readFileSync(path.join(__dirname, 'fixtures/production-backend-main.upstream.ts'));
+  const raw = Buffer.from(fs.readFileSync(path.join(__dirname, 'fixtures/production-backend-main.upstream.ts'), 'utf8').replace(/\r\n?/g, '\n'));
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'postiz-backend-native-'));
   try {
     const target = path.join(folder, backend.UPSTREAM_BACKEND_MAIN);

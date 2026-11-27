@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.102 — 2026-11-27: исправлена проверка локальных pins Postiz UI
+
+- В `planPatch` проверка имени source pin теперь сверяется с ключами точной карты адаптеров, а не с путями назначения.
+- Добавлен регрессионный тест, проходящий все семь закреплённых модулей до плана копирования.
+- Проверки: `node --test deployment/postiz-max/test-editorial-contract.cjs` — 105 passed; pinned `build-production-image.cjs --check --source-root ...` прошёл; `git diff --check` прошёл. VM113 не менялась в рамках этой правки. Ограничение: production build и browser acceptance ещё не выполнены.
+
+## 1.3.101 — 2026-11-27: E3 pinned Postiz UI build-path correction
+
+- Production Docker recipe now copies the native profiles page and panel. Seven local Postiz UI/BFF modules are exact-hash pinned and the patcher rejects drift before writing; source-pin hashing normalizes UTF-8 line endings across Windows/Linux.
+- The historical `max-postiz-linux:0.5.1` helper is now read-only; image builds from that base are rejected because it has no frontend source. New builds use the immutable Postiz 2.25.1 production recipe.
+- Verified the official Postiz v2.25.1 tag source against all 13 existing upstream file pins after canonical LF normalization; `test-production-build.cjs`: 23 passed, `test-editorial-contract.cjs`: 104 passed.
+- Limitations: workstation Docker daemon unavailable. VM113 is running and VM112 is stopped; read-only QGA confirmed zero running containers, but its pinned Postiz 2.25.1 base image is absent and the current Docker data-root volume is 98% full (0.8 GiB free). No image build, VM113 runtime/browser or PostgreSQL acceptance yet. No running server was changed and no sends occurred. Agent API/worker remains pinned to 0.15.28.
+
 ## 1.3.100 — 2026-11-26: повторная проверка llama.cpp provenance
 
 - Проверен официальный CPU bundle llama.cpp b12777: signed release commit и source digest attestation различаются, поэтому существующий runtime verifier корректно оставляет запуск закрытым.

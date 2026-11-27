@@ -1,5 +1,27 @@
 # История подпроекта
 
+## 1.0.232 — 2026-11-27, Europe/Moscow
+
+- E3: исправлен source preflight production Postiz build — закреплённые Git blob
+  SHA теперь проверяются после нормализации LF/CRLF, что позволяет проверять
+  точный upstream snapshot из Windows checkout. Из Docker context больше не
+  выпадают `profiles.page.tsx` и `profiles-panel.tsx`; семь локальных UI/BFF
+  исходников закреплены в `editorial-manifest.json`, а patcher отвергает
+  изменение pinned файла до записи патча.
+- Исторический helper на `max-postiz-linux:0.5.1` оставлен только для read-only
+  сверки; сборка с ним теперь отклоняется. Для profiles UI применяется pinned
+  production recipe Postiz 2.25.1.
+- Официальный upstream source tag v2.25.1 (commit
+  `91c91f633a0175fb3914dba64c932928c514b72a`) сверился со всеми 13 upstream
+  source pins после LF-normalization. `test-production-build.cjs`: 23 passed;
+  Postiz overlay/type checks: 104 passed. Версия profile API/worker по-прежнему
+  закреплена на 0.15.28.
+- Ограничения: Docker engine на рабочей станции недоступен; image build,
+  VM113 runtime/UI browser и PostgreSQL acceptance не подтверждены. Read-only
+  Proxmox/QGA: VM113 запущена, VM112 выключена, контейнеров в работе нет;
+  pinned Postiz image отсутствует, Docker data-root имеет 0.8 GiB свободно при
+  занятости 98%. Рабочие серверы не менялись; отправок не было.
+
 ## 1.0.231 — 2026-11-27, Europe/Moscow
 
 - E7 добавлен `comfy_image_workflow_verifier.py`: strict pin проверяет

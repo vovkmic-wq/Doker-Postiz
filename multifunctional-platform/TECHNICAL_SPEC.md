@@ -1101,6 +1101,25 @@ Postiz overlay checks and static Compose validation for four instances, control
 plane and synthetic overlay merge pass. No Postiz image, VM113 stack, API read
 or external transport was run; E3 runtime remains pending.
 
+E3 native UI build-path correction 27.11.2026: the checked base
+`max-postiz-linux:0.5.1` has no frontend source tree, so it cannot build the
+native profile route. The supported path is now the existing fresh upstream
+Postiz 2.25.1 image recipe (`Dockerfile.production`, exact GHCR digest) plus the
+existing owner BFF/UI patch, keeping the profile API/worker on agent 0.15.28.
+The production Docker context now explicitly includes both profile route files;
+`editorial-manifest.json` pins seven adapted UI/BFF source files and the patcher
+rejects local source drift. Build preflight canonicalizes UTF-8 source newlines,
+so pinned Git blob hashes validate on Windows checkouts as well as Linux. The
+historical helper on `max-postiz-linux:0.5.1` is read-only and rejects builds.
+official v2.25.1 tag source was downloaded to ignored local data and all 13
+upstream source pins matched after line-ending normalization. Local Postiz
+production recipe tests and overlay contract/type tests pass. Docker daemon is
+unavailable on this workstation. Read-only Proxmox/QGA shows VM113 running,
+VM112 stopped, zero running guest containers, no local copy of the pinned Postiz
+2.25.1 image, and 0.8 GiB free in the 50 GiB Docker data-root volume (98% used).
+Therefore no image build or E3 browser/runtime check is claimed; VM113 and
+working servers were not changed.
+
 E3 API-role grant remediation 26.11.2026: provisioning now rejects object
 ownership, then runs transactional `DROP OWNED` for a deterministic existing
 API role before restoring only `CONNECT` and the registry allowlist. This clears
