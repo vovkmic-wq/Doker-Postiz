@@ -471,7 +471,7 @@ def apply_profile_command(connection, *, command_id: str, actor: str,
             cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (instance_id,))
             cursor.execute(
                 "SELECT instance_id, expected_revision, resulting_revision, actor "
-                "FROM editorial_control.commands WHERE command_id = %s FOR UPDATE",
+                "FROM editorial_control.commands WHERE command_id = %s",
                 (command_id,),
             )
             prior = cursor.fetchone()
@@ -588,7 +588,7 @@ def set_source_polling_activation(connection, *, command_id: str, actor: str,
                 cursor.execute(
                     "SELECT instance_id, expected_activation_revision, profile_revision, state, "
                     "plan_sha256, plan, actor, resulting_activation_revision "
-                    "FROM editorial_control.profile_activation_events WHERE command_id=%s FOR UPDATE",
+                    "FROM editorial_control.profile_activation_events WHERE command_id=%s",
                     (command_id,),
                 )
                 prior = cursor.fetchone()
@@ -720,7 +720,7 @@ def bind_target(connection, *, command_id: str, actor: str, platform: str,
                            (f"{platform}:{target_id}",))
             cursor.execute(
                 "SELECT platform, target_id, instance_id, actor FROM editorial_control.target_binding_commands "
-                "WHERE command_id=%s FOR UPDATE", (command_id,),
+                "WHERE command_id=%s", (command_id,),
             )
             prior = cursor.fetchone()
             if prior:
@@ -735,7 +735,7 @@ def bind_target(connection, *, command_id: str, actor: str, platform: str,
                 raise RegistryError("INSTANCE_UNKNOWN")
             cursor.execute(
                 "SELECT instance_id FROM editorial_control.target_bindings "
-                "WHERE platform=%s AND target_id=%s FOR UPDATE", (platform, target_id),
+                "WHERE platform=%s AND target_id=%s", (platform, target_id),
             )
             owner = cursor.fetchone()
             if owner and owner[0] != instance_id:
@@ -744,9 +744,13 @@ def bind_target(connection, *, command_id: str, actor: str, platform: str,
             if not owner:
                 cursor.execute(
                     "INSERT INTO editorial_control.target_bindings "
-                    "(platform, target_id, instance_id, command_id) VALUES (%s, %s, %s, %s)",
+                    "(platform, target_id, instance_id, command_id) VALUES (%s, %s, %s, %s) "
+                    "ON CONFLICT (platform, target_id) DO NOTHING",
                     (platform, target_id, instance_id, command_id),
                 )
+                if cursor.rowcount != 1:
+                    # The unique key also covers owners hidden by row-level security.
+                    raise RegistryError("TARGET_ALREADY_OWNED")
             cursor.execute(
                 "INSERT INTO editorial_control.target_binding_commands "
                 "(command_id, platform, target_id, instance_id, actor) VALUES (%s, %s, %s, %s, %s)",

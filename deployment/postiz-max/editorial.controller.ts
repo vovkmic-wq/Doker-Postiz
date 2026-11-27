@@ -399,7 +399,7 @@ export class EditorialController {
         body.config.state !== 'paused' || body.config.approval?.mode !== 'manual') this.fail('EDITORIAL_PROFILE_REQUEST_INVALID', 422);
     const result = await this.forward(request, 'profile-instances', 'PUT', body, `/${instanceId}`);
     if (result.instance_id !== instanceId || !this.setupHash(typeof result.revision === 'string' ? result.revision.replace(/^sha256:/, '') : null) ||
-        !['created', 'updated', 'unchanged'].includes(result.result)) this.fail('EDITORIAL_RESPONSE_INVALID', 502);
+        !['created', 'updated', 'unchanged', 'idempotent'].includes(result.result)) this.fail('EDITORIAL_RESPONSE_INVALID', 502);
     return result;
   }
 

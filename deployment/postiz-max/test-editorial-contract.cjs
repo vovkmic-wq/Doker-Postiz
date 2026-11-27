@@ -215,6 +215,17 @@ test('route pages forward only bounded fixed query fields and reject arbitrary o
   assert.equal(calls.length, 1);
 });
 
+test('profile BFF returns the receipt for an exact command replay', async () => {
+  const id = 'news-copy-one', revision = `sha256:${'a'.repeat(64)}`;
+  const receipt = { instance_id: id, revision, result: 'idempotent' };
+  const { instance } = controller(() => response(receipt));
+  const result = await instance.reviseProfile(request(), id, {
+    command_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', expected_revision: null,
+    config: { instance_id: id, state: 'paused', approval: { mode: 'manual' } },
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), receipt);
+});
+
 test('profile BFF keeps owner and contract identity, exact paths, paused edits, and poll-only activation', async () => {
   const revision = `sha256:${'a'.repeat(64)}`, id = 'news-copy-one';
   const payloads = [

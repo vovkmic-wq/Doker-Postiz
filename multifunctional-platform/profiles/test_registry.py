@@ -28,7 +28,7 @@ def test_revision_hash_is_canonical_and_tracks_content():
     config = example()
     original = canonical_config(config)[1]
     assert canonical_config(json.loads(json.dumps(config, ensure_ascii=False)))[1] == original
-    config["topics"]["include"] = ["космос"]
+    config["topics"]["include"] = ["РєРѕСЃРјРѕСЃ"]
     assert canonical_config(config)[1] != original
 
 
@@ -222,7 +222,7 @@ def test_pg_cas_idempotency_and_history(pg_connection):
                               expected_revision=None)
 
     revised = json.loads(json.dumps(config, ensure_ascii=False))
-    revised["topics"]["include"] = ["космос"]
+    revised["topics"]["include"] = ["РєРѕСЃРјРѕСЃ"]
     second = apply_profile_command(pg_connection, command_id=str(uuid.uuid4()), actor="test",
                                    config=revised, expected_revision=created["revision"])
     assert second["result"] == "updated"
@@ -244,16 +244,14 @@ def test_pg_api_role_cannot_read_or_write_another_instance(pg_connection):
     suffix = uuid.uuid4().hex[:12]
     first = example("news.json")
     first["instance_id"] = "news-test-" + suffix
-    first_result = apply_profile_command(
-        pg_connection, command_id=str(uuid.uuid4()), actor="admin", config=first,
-        expected_revision=None,
-    )
     second = json.loads(json.dumps(first, ensure_ascii=False))
     second["instance_id"] = "recipes-test-" + suffix
     apply_profile_command(
         pg_connection, command_id=str(uuid.uuid4()), actor="admin", config=second,
         expected_revision=None,
     )
+    bind_target(pg_connection, command_id=str(uuid.uuid4()), actor="admin", platform="max",
+                target_id="sibling-target", instance_id=second["instance_id"])
     role_name = api_role_name(first["instance_id"])
     with pg_connection.transaction():
         with pg_connection.cursor() as cursor:
@@ -278,6 +276,22 @@ def test_pg_api_role_cannot_read_or_write_another_instance(pg_connection):
     )
     try:
         with psycopg.connect(api_dsn, autocommit=True) as scoped:
+            command = dict(command_id=str(uuid.uuid4()), actor="fixture", config=first, expected_revision=None)
+            first_result = apply_profile_command(scoped, **command)
+            assert first_result["result"] == "created"
+            assert apply_profile_command(scoped, **command)["result"] == "idempotent"
+            activation = dict(command_id=str(uuid.uuid4()), actor="fixture", instance_id=first["instance_id"],
+                              expected_profile_revision=first_result["revision"], expected_activation_revision=0,
+                              state="paused", source_ids=[])
+            assert set_source_polling_activation(scoped, **activation)["result"] == "updated"
+            assert set_source_polling_activation(scoped, **activation)["result"] == "idempotent"
+            binding = dict(command_id=str(uuid.uuid4()), actor="fixture", platform="max",
+                           target_id="own-target", instance_id=first["instance_id"])
+            assert bind_target(scoped, **binding)["result"] == "bound"
+            assert bind_target(scoped, **binding)["result"] == "idempotent"
+            binding.update(command_id=str(uuid.uuid4()), target_id="sibling-target")
+            with pytest.raises(RegistryError, match="TARGET_ALREADY_OWNED"):
+                bind_target(scoped, **binding)
             assert get_current_profile(scoped, first["instance_id"])["revision"] == first_result["revision"]
             assert get_current_profile(scoped, second["instance_id"]) is None
             with scoped.cursor() as cursor:
@@ -290,7 +304,7 @@ def test_pg_api_role_cannot_read_or_write_another_instance(pg_connection):
                 with scoped.cursor() as cursor:
                     with pytest.raises(psycopg.errors.InsufficientPrivilege):
                         cursor.execute(
-                            sql.SQL("UPDATE editorial_control.{} SET actor='tampered' "
+                            sql.SQL("UPDATE editorial_control.{} SET instance_id=instance_id "
                                     "WHERE instance_id=%s").format(sql.Identifier(history_table)),
                             (first["instance_id"],),
                         )
@@ -370,6 +384,8 @@ def test_pg_role_with_preexisting_object_ownership_is_rejected(pg_connection):
             cursor.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema_name)))
             cursor.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role_name)))
 
+    apply_profile_command(pg_connection, command_id=str(uuid.uuid4()), actor="test", config=example(),
+                          expected_revision=None)
     binding_id = str(uuid.uuid4())
     assert bind_target(pg_connection, command_id=binding_id, actor="test", platform="max",
                        target_id="synthetic-channel", instance_id="news-template")["result"] == "bound"
@@ -418,7 +434,7 @@ def test_pg_poll_activation_is_revision_bound_idempotent_and_append_only(pg_conn
     )["result"] == "idempotent"
 
     revised = json.loads(json.dumps(config, ensure_ascii=False))
-    revised["topics"]["include"] = ["новая тема"]
+    revised["topics"]["include"] = ["РЅРѕРІР°СЏ С‚РµРјР°"]
     with pytest.raises(RegistryError, match="PROFILE_POLLING_ACTIVE"):
         apply_profile_command(pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
                               config=revised, expected_revision=revision)
