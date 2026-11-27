@@ -821,3 +821,17 @@ check all passed. Pytest: 8,462 passed, 216 skipped, 0 failed/errors, one warnin
 Skips cover Linux/POSIX-only cases on Windows and PostgreSQL cases without an
 explicit disposable DSN. This verifies the exact 0.15.28 baseline regression
 suite, not platform Docker/VM, DB acceptance, or live services.
+
+## E7 strict Comfy image pin verifier — 27 November 2026
+
+Added a concrete verifier that binds the complete canonical workflow graph, one
+connected image output, selected checkpoint, and streamed SHA-256 of the model
+artifact. It rejects duplicate-key pin JSON, symlinks, and model paths outside
+the configured root; checkpoint loader value must exactly resolve to the pinned
+file below `models/checkpoints`. Reuse hashes for this role are recorded in
+the manifest; only the loader's actual `ckpt_name` input is accepted.
+The only imported upstream primitive is the exact 0.15.28
+`config.fingerprint`. Ruff passed; focused verifier+runner tests: 14 passed;
+profiles+E8: 524 passed, 15 PostgreSQL DSN skips, 1 warning. The verifier uses
+synthetic pins only. No approved production model/workflow, runtime wiring, DB,
+Docker, VM113, or live inference acceptance is established.

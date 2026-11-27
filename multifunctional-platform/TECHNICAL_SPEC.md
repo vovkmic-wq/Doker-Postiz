@@ -410,6 +410,16 @@ was run. Updated source-level verification: focused tests 22 passed with one
 PostgreSQL skip; profiles+E8 521 passed with 15 PostgreSQL-DSN skips and one
 warning.
 
+E7 strict Comfy image pin increment 27.11.2026: `profiles/comfy_image_workflow_verifier.py`
+loads a duplicate-key rejecting pin and validates the canonical workflow
+fingerprint, exact node IDs/classes, one connected `SaveImage`, checkpoint
+selection and model artifact SHA-256. Model bytes are hashed as a stream; symlink
+and root-escape paths are rejected. This is a reusable verifier tested only with
+synthetic artifacts and graphs; there is no approved production model/workflow,
+and it is not wired to a service. Targeted tests and broader suite results are
+recorded in CHANGELOG. Docker, PostgreSQL, VM113, and live ComfyUI acceptance are
+not claimed.
+
 ```yaml
 schema_version: 1
 instance_id: news-demo

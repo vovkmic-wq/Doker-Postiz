@@ -1202,6 +1202,32 @@
         "comfy_source_sha256": "05ad9f179909ffa0cb32d642d78db3cd50ac2b2b5fee9038981f3097ee2d0987"
       },
       "result": "Synthetic runner/image adapter/store tests: 22 passed, 1 isolated PostgreSQL test skipped without EDITORIAL_MEDIA_JOBS_TEST_DSN. Full profiles+E8 suite: 521 passed, 15 skipped, 1 warning. Requires connected single SaveImage, rejects known video sinks, and requires injected full-image-graph and model/checkpoint verifiers before a one-shot submit. Pinned source contains an EmptyImage-to-SaveImage technical probe without generative model and a Wan SaveVideo example; no approved production image workflow/model. No worker/Compose, live generation, or A12/A13 runtime acceptance."
+    },
+    {
+      "role": "comfy-image-workflow-pin-verifier",
+      "action": "adapt",
+      "target": "E7-strict-image-workflow-and-model-pin",
+      "reason": "Pin the complete Comfy image graph and bind its selected checkpoint to the exact model artifact bytes before orchestration claims a provider attempt.",
+      "source": {
+        "multifunctional-platform/profiles/comfy_image_workflow_verifier.py": "1611446c93f71513ee0bebd76d6b44c132d0fff633adc6743b2554e9787122dd",
+        "multifunctional-platform/profiles/test_comfy_image_workflow_verifier.py": "a02f9ac16bf5d0892125d443aa4f5b35cab1cc3f968aaf659463ccfdabc65bc8",
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "f3b8caf43b4a1a2ab50061550c553130d8374158411875103dc4ea391ed3c82a",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "5382d879082b88153d31a17416e2d2d55dce38057967d3a27745d2b31282003e",
+        "multifunctional-platform/CHANGELOG.md": "05094ea336e36806bc9145f243c8f41428167ddb27c35b1871882e68af8695ce",
+        "data/platform-e0/build-source-20261125/src/max_postiz_agent/config.py": "a899e8d065dbb0534faa61c9f0daa64ccdc08e04916e1629ab092b1df0abd24d",
+        "data/platform-e0/build-source-20261125/src/max_postiz_agent/comfy.py": "05ad9f179909ffa0cb32d642d78db3cd50ac2b2b5fee9038981f3097ee2d0987",
+        "data/platform-e0/build-source-20261125/scripts/probe_comfy.py": "2db9f66c89a865cb8c3f2ffef455dd0a50d49489b9c3b043690500e79e85f74c"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_comfy_image_workflow_verifier.py"
+      ],
+      "license": "project-authored verifier; uses the canonical fingerprint function from pinned package source 0.15.28",
+      "pinned_reuse": {
+        "package_version": "0.15.28",
+        "config_source_sha256": "a899e8d065dbb0534faa61c9f0daa64ccdc08e04916e1629ab092b1df0abd24d",
+        "comfy_source_sha256": "05ad9f179909ffa0cb32d642d78db3cd50ac2b2b5fee9038981f3097ee2d0987"
+      },
+      "result": "Synthetic verifier and runner tests: 14 passed. Full profiles+E8 suite: 524 passed, 15 PostgreSQL-DSN skips, 1 existing warning. Code review findings closed with checkpoint-loader allowlist, exact model path/value binding, and ckpt_name-only input. No approved production image pin, Compose/service wiring, PostgreSQL, Docker, VM113, or live ComfyUI inference."
     }
   ],
   "contract_files": {

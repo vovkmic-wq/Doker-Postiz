@@ -1,5 +1,27 @@
 # История подпроекта
 
+## 1.0.231 — 2026-11-27, Europe/Moscow
+
+- E7 добавлен `comfy_image_workflow_verifier.py`: strict pin проверяет
+  fingerprint полного графа, точный список ID/type нод, связанный единственный
+  `SaveImage`, выбранный checkpoint и SHA-256 файла модели. JSON отвергает
+  дублирующиеся ключи; model hash считается потоком, symlink и выход из model
+  root отвергаются. Переиспользован canonical `fingerprint` из pinned source
+  `0.15.28` (`config.py` SHA-256
+  `a899e8d065dbb0534faa61c9f0daa64ccdc08e04916e1629ab092b1df0abd24d`).
+- Code review обнаружил и закрыл возможность несоответствия имени checkpoint
+  и хешируемого файла: разрешены только `CheckpointLoaderSimple`/
+  `CheckpointLoader`, а путь workflow обязан точно совпадать с путем файла
+  относительно `models/checkpoints`; разрешено только фактическое поле
+  `ckpt_name`, а не произвольный input у loader-ноды.
+- Synthetic unit tests: Ruff passed; verifier + runner — 14 passed. Полный
+  profiles + E8 набор на exact 0.15.28: 524 passed, 15 пропущено без isolated
+  PostgreSQL DSNs, 1 существующее Starlette deprecation warning.
+- Ограничения: verifier не подключён к service/Compose; нет утверждённого
+  generative image workflow/model и реального ComfyUI inference. Не проверялись
+  PostgreSQL, Docker, VM113 или live backend; рабочие серверы не менялись,
+  VM112 не включалась, отправок не было.
+
 ## 1.0.230 — 2026-11-27, Europe/Moscow
 
 - E7 runner теперь до durable claim требует ровно один `SaveImage` output node

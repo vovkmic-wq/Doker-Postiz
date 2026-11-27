@@ -95,6 +95,13 @@ After this guard, focused runner/adapter/store tests passed 22 with one
 PostgreSQL skip; full profiles+E8 passed 521 with 15 PostgreSQL-DSN skips and
 one warning.
 
+`comfy_image_workflow_verifier.py` supplies a concrete strict pin: canonical
+workflow fingerprint, exact node IDs/classes, checkpoint selection, and model
+artifact SHA-256. It streams the model hash and refuses symlinks or paths outside
+the configured model root. Synthetic tests cover graph mutation, model mismatch,
+path escape, and duplicate JSON keys. There is still no approved production pin,
+so this code does not enable a real generator or close E7 runtime acceptance.
+
 ## Required observation
 
 An observation binds one topic ID and label to a source, publisher group, region,
