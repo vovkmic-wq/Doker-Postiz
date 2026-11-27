@@ -16,7 +16,7 @@ from sqlalchemy.engine import make_url
 from max_postiz_agent.db import Database, Job
 from max_postiz_agent.hub import HubService
 from max_postiz_agent.hub_models import Dispatch
-from news_store import read_event_digest, record_candidate
+from news_store import NewsStoreError, read_event_digest, record_candidate
 from news_store import commit_source_poll_outcome
 from soak_feed import SOURCE_ORIGIN, TERMS, identity, item_fields, render_feed
 from soak_finance_prepare import prepare_finance
@@ -35,6 +35,23 @@ def test_finance_bulletin_contains_only_source_link_and_permitted_summary():
 
     assert rendered == event["title"] + "\n" + event["url"] + "\n\n" + preview["body"]
     assert "full source text" not in rendered
+
+
+def test_finance_source_preview_requires_explicit_finance_scope():
+    from news_preview import preview_news_item
+
+    class CursorReached(Exception):
+        pass
+
+    class Events:
+        def cursor(self):
+            raise CursorReached
+
+    record = {"revision": "r1", "config": {"instance_id": "e3-finance", "profile": "finance"}}
+    with pytest.raises(CursorReached):
+        preview_news_item(Events(), record, "r1", "observation", expected_profile="finance")
+    with pytest.raises(NewsStoreError, match="NEWS_PREVIEW_PROFILE_INVALID"):
+        preview_news_item(Events(), record, "r1", "observation")
 
 
 def _record_polled_finance_event(events, profile, instance, epoch, raw_root):

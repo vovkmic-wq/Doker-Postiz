@@ -9,13 +9,13 @@ from news_store import NewsStoreError
 from source_observation import validate_source_observation
 
 
-def preview_news_item(events, profile_record, revision, observation_id):
+def preview_news_item(events, profile_record, revision, observation_id, *, expected_profile="news"):
     """Return a native input and reproducible provenance. This function only reads."""
     if not profile_record or profile_record["revision"] != revision:
         raise NewsStoreError("NEWS_PROFILE_REVISION_MISMATCH")
     profile = profile_record["config"]
     instance = profile["instance_id"]
-    if profile["profile"] != "news":
+    if expected_profile not in {"news", "finance"} or profile["profile"] != expected_profile:
         raise NewsStoreError("NEWS_PREVIEW_PROFILE_INVALID")
     with events.cursor() as cursor:
         cursor.execute(

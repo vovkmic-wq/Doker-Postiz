@@ -1,3 +1,15 @@
+## 1.0.459 — 2026-11-27, Europe/Moscow
+
+- Finance E8 переиспользует read-only native source-preview с явным
+  `expected_profile="finance"`; обычный вызов по умолчанию по-прежнему
+  ограничен news. Добавлена регрессия на явное finance-разрешение и отказ
+  неявному чтению finance из news-маршрута.
+- Проверки exact 0.15.28: finance prepare — 4 passed, 2 пропущены без
+  выделенных PostgreSQL DSN/source; Ruff, py_compile и `git diff --check`
+  прошли.
+- Ограничение: DB-backed preview и finance PostgreSQL acceptance требуют
+  отдельной тестовой DSN; внешних отправок не было.
+
 ## 1.0.458 — 2026-11-27, Europe/Moscow
 
 - Исправлен E8 finance bulletin: при разрешении источника только на `summary`
