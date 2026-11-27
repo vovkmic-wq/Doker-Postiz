@@ -12,6 +12,7 @@ case "$scenario" in
     conditional) seed=seed ;;
     multiple) seed=seed_multiple ;;
     replay) seed=seed; instance=e8-news-replay ;;
+    finance-replay) seed=seed; profile=finance; instance=e8-finance-replay ;;
     finance) seed=seed; profile=finance; instance=finance-replay ;;
     *) exit 2 ;;
 esac
@@ -68,7 +69,7 @@ poll() {
         "$image" --once | tee "$root/$pass.json"
 }
 poll first
-if [[ "$scenario" == replay ]]; then
+if [[ "$scenario" == replay || "$scenario" == finance-replay ]]; then
     docker run --rm "${opts[@]}" "${fixture[@]}" "${state[@]}" --entrypoint "$py" "$image" \
         /run/fixture/probe.py verify_replay | tee "$root/replay-receipt.json"
     exit 0

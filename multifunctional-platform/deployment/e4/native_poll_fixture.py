@@ -18,6 +18,7 @@ import registry
 SOURCE = "https://93.184.216.34/rss"
 INSTANCE = os.environ.get("FIXTURE_INSTANCE", "e4-replay")
 SOURCE_ID = "e4-fixture-feed"
+REPLAY_INSTANCES = {"e8-news-replay", "e8-finance-replay"}
 TERMS = b"Synthetic grant to produce summaries for this fixture."
 
 
@@ -55,17 +56,25 @@ class Feed(BaseHTTPRequestHandler):
             self.wfile.write(terms)
             return
         replay = re.fullmatch(r"/replay/(\d{2})", self.path)
-        if replay and INSTANCE == "e8-news-replay":
+        if replay and INSTANCE in REPLAY_INSTANCES:
             source = int(replay.group(1))
             date = formatdate(self.server.published_at, usegmt=True)
             items = []
             for index in range(10):
                 ident = f"observatory-{source:02}-{index}"
-                items.append(f"<item><guid>{ident}</guid><title>Observatory report {ident}</title>"
+                title = f"Observatory report {ident}"
+                body_text = f"Synthetic telescope reading for {ident}."
+                author = ""
+                if INSTANCE == "e8-finance-replay":
+                    ident = f"finance-{source:02}-{index}"
+                    title = f"Synthetic regulator bulletin {ident}"
+                    body_text = f"The Helsinki regulator released bulletin {ident}."
+                    author = "<dc:creator>Fixture Reporter</dc:creator>"
+                items.append(f"<item><guid>{ident}</guid><title>{title}</title>{author}"
                              f"<link>https://93.184.216.34/reports/{ident}</link>"
-                             f"<description>Synthetic telescope reading for {ident}.</description>"
-                             f"<pubDate>{date}</pubDate></item>")
-            body = ("<rss version='2.0'><channel><title>Replay</title>" + "".join(items)
+                             f"<description>{body_text}</description><pubDate>{date}</pubDate></item>")
+            body = ("<rss version='2.0' xmlns:dc='http://purl.org/dc/elements/1.1/'>"
+                    "<channel><title>Replay</title>" + "".join(items)
                     + "</channel></rss>").encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/rss+xml")
@@ -137,7 +146,7 @@ def seed(multiple=False):
     if config["profile"] == "finance":
         config["sources"][0].update(publisher_group="fixture-regulator",
                                     publisher_group_evidence_hash=hashlib.sha256(TERMS).hexdigest())
-    if INSTANCE == "e8-news-replay":
+    if INSTANCE in REPLAY_INSTANCES:
         base = config["sources"][0]
         config["sources"] = [
             {**base, "source_id": f"feed-{i:02}", "url": f"https://93.184.216.34/replay/{i:02}"}
@@ -215,8 +224,9 @@ def verify_finance():
 
 def verify_replay():
     with db("news") as news:
-        sources, received, distinct_items, timely, p95 = news.execute(
+        sources, received, distinct_items, accepted, timely, p95 = news.execute(
             """SELECT count(DISTINCT source_id), count(*), count(DISTINCT canonical_url),
+                      count(*) FILTER (WHERE gate_accepted AND gate_requested_use='summary'),
                       count(*) FILTER (WHERE extract(epoch FROM received_at) - published_at BETWEEN 0 AND 120),
                       percentile_disc(0.95) WITHIN GROUP
                         (ORDER BY extract(epoch FROM received_at) - published_at)
@@ -225,9 +235,9 @@ def verify_replay():
         cursors = news.execute("SELECT count(*) FROM editorial_news.source_cursors WHERE instance_id=%s",
                                (INSTANCE,)).fetchone()[0]
     print(json.dumps(dict(instance=INSTANCE, sources=sources, cursors=cursors, expected_items=1000,
-                          received=received, distinct_items=distinct_items, within_two_polls=timely,
+                          received=received, distinct_items=distinct_items, accepted_summaries=accepted, within_two_polls=timely,
                           detection_p95_seconds=p95), sort_keys=True), flush=True)
-    if (sources, cursors, received, distinct_items) != (100, 100, 1000, 1000) or timely < 950:
+    if (sources, cursors, received, distinct_items, accepted) != (100, 100, 1000, 1000, 1000) or timely < 950:
         raise ValueError("REPLAY_ACCEPTANCE_FAILED")
 
 

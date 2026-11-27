@@ -211,10 +211,12 @@ def test_exact_01528_rss_parser_persists_raw_through_c05_and_synthetic_transport
         )
     )
     ingestion = next(row for row in manifest["components"] if row["role"] == "ingestion")
-    for relative, expected in ingestion["source"].items():
+    overrides = manifest["current_source_matrix"]["final_overrides"]
+    for relative, historical in ingestion["source"].items():
         root = ROOT if relative.startswith("multifunctional-platform/") else PINNED_SOURCE
-        actual = hashlib.sha256((root / relative).read_bytes()).hexdigest()
-        assert actual == expected
+        expected = overrides.get(relative, {}).get("sha256", historical)
+        data = (root / relative).read_bytes().replace(b"\r\n", b"\n")
+        assert hashlib.sha256(data).hexdigest() == expected, relative
     url = "https://feed.example.test/rss"
     body = (
         b"<?xml version='1.0'?><rss version='2.0'><channel><title>Feed</title>"
