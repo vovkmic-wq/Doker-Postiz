@@ -63,13 +63,17 @@ the existing cookie/origin-checked BFF: it creates paused/manual instances,
 edits exact revisions, shows source-poll state, requests polling-only activation,
 and binds each physical target once. It exposes no approval or send action.
 The page is fixed to the deployment's server-side instance ID/profile and
-cannot edit another copy. `Dockerfile.editorial` copies both profiles UI modules
+cannot edit another copy. `deployment/postiz-max/Dockerfile.production` copies both profiles UI modules
 into the pinned Postiz build; `compose.profiles-ui.yaml` supplies runtime
 identity, owner session binding and a file-mounted internal key. Merge that
 overlay with the matching Postiz stack, setting `EDITORIAL_API_NETWORK` to
 `editorial-api-<instance_id>` from the generated instance manifest. The API's
-network is internal and has no host port. The Postiz image has not been built or
-deployed; browser/API runtime and PostgreSQL acceptance remain open E3 work.
+network is internal and has no host port. On VM113 the native Postiz 2.25.1
+build for origin `http://127.0.0.1:14007` produced image
+`sha256:a52e0cb999bd9b6549f540fa5345adcb7385e33d7897e3aaf67f3308bdd94879`.
+The separate profile API uses the verified 0.15.28 application image.
+The E3 browser acceptance requires a synthetic owner session and a persistent
+profile revision read back through the BFF.
 `compose.profile-api.yaml` is an older standalone fragment retained for history;
 use the shared-image `instance_plan.py` output for new instances.
 
