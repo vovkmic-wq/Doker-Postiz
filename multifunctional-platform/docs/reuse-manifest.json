@@ -650,7 +650,7 @@
         "multifunctional-platform/profiles/finance_facts.py": "e9ed5d5dcaf74af67bb589f6d1c178824513f520fdcd2fda148581ad58bd1ce2",
         "multifunctional-platform/profiles/finance_preview.py": "806835c661f5c121bf19311d28b66113a0efe8fabc27547e241feacb395b0b8d",
         "multifunctional-platform/profiles/README.md": "72589da1650939a0b4b7e95198fb23e3aba94df14650eb9fc1fb1013a953d789",
-        "multifunctional-platform/profiles/test_finance_batch.py": "a9ebf2e97f40c54ca463b629f4d8d82d3237076879a405a44934336c10b548d6",
+        "multifunctional-platform/profiles/test_finance_batch.py": "e16dfeef63762a77533378adf8de5d63e0fcd519da2e8b1724cc5d24f49864a0",
         "multifunctional-platform/profiles/test_finance_bulletin.py": "4c9b57a3b1212c7c288589af0027f9aa4888eca54173d3408df986f25f61963a",
         "multifunctional-platform/profiles/test_finance_preview.py": "d440096af44dad930c61335c7578fc07f56fbbb04dc51000bc6f67e3d88d29e5"
       },
@@ -982,8 +982,8 @@
       "reason": "Reuse the existing finance fact validator, append-only PostgreSQL store and exact 0.15.28 image; the project has no bounded package-to-store runner and no approved live source adapter",
       "source": {
         "multifunctional-platform/profiles/finance_batch.py": "550667b55368f361fe473beebdc9e07ce8805f52a41cca7eec94651038cf6260",
-        "multifunctional-platform/profiles/finance_ingest_runner.py": "fa7f0e09c7097b9691c71b983c29e66698d6247bea1599f94b335a4635b3fd1d",
-        "multifunctional-platform/profiles/test_finance_batch.py": "a9ebf2e97f40c54ca463b629f4d8d82d3237076879a405a44934336c10b548d6",
+        "multifunctional-platform/profiles/finance_ingest_runner.py": "c0848270fdd408594d0dd295b8c92d007614f00b43ab493a37f3f71ce3249b72",
+        "multifunctional-platform/profiles/test_finance_batch.py": "e16dfeef63762a77533378adf8de5d63e0fcd519da2e8b1724cc5d24f49864a0",
         "multifunctional-platform/profiles/Dockerfile.finance-ingest": "e087b054131bdc2037e42847ee0224586e43e80477467e5e1de3f944c22a8705",
         "multifunctional-platform/profiles/compose.finance-ingest.yaml": "34c47544a93aade96466473ab92dd1d245c68003785f9092533ac95dc47524a5",
         "multifunctional-platform/profiles/finance_facts.py": "e9ed5d5dcaf74af67bb589f6d1c178824513f520fdcd2fda148581ad58bd1ce2",

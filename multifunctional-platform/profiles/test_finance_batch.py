@@ -1,6 +1,6 @@
 """Offline contract tests for staged finance batch validation."""
 
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 import json
 
@@ -115,9 +115,26 @@ def test_newly_inserted_conflict_is_reported_on_first_import(tmp_path, monkeypat
     package.write_text(json.dumps(batch([fact(), second])), encoding="utf-8")
     receipts = iter([{"persisted": True, "state": "historical"},
                      {"persisted": True, "state": "conflict"}])
-    monkeypatch.setattr(psycopg, "connect", lambda _: nullcontext(object()))
+    class Connection:
+        active = False
+
+        @contextmanager
+        def transaction(self):
+            self.active = True
+            try:
+                yield
+            finally:
+                self.active = False
+
+    connection = Connection()
+
+    def record_in_batch(conn, **kwargs):
+        assert conn.active
+        return next(receipts)
+
+    monkeypatch.setattr(psycopg, "connect", lambda _: nullcontext(connection))
     monkeypatch.setattr(finance_ingest_runner, "initialize", lambda _: None)
-    monkeypatch.setattr(finance_ingest_runner, "record_fact", lambda *args, **kwargs: next(receipts))
+    monkeypatch.setattr(finance_ingest_runner, "record_fact", record_in_batch)
     monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "finance-test")
     assert run(package, dsn="fixture")["counts"] == {"inserted": 2, "duplicate": 0, "conflict": 1}
 

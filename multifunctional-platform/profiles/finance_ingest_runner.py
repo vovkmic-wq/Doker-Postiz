@@ -63,19 +63,21 @@ def run(batch_path: Path, *, dsn: str | None = None) -> dict[str, object]:
     counts: dict[str, int] = {"inserted": 0, "duplicate": 0, "conflict": 0}
     with psycopg.connect(dsn) as connection:
         initialize(connection)
-        for fact in batch["facts"]:
-            receipt = record_fact(
-                connection,
-                instance_id=batch["instance_id"],
-                fact=fact,
-                now=batch["checked_at"],
-                ttl_seconds=batch["ttl_seconds"],
-            )
-            state = receipt["state"]
-            if receipt["persisted"]:
-                counts["inserted"] += 1
-            if state in {"duplicate", "conflict"}:
-                counts[state] += 1
+        # One staged batch is one commit, including all conflict snapshots.
+        with connection.transaction():
+            for fact in batch["facts"]:
+                receipt = record_fact(
+                    connection,
+                    instance_id=batch["instance_id"],
+                    fact=fact,
+                    now=batch["checked_at"],
+                    ttl_seconds=batch["ttl_seconds"],
+                )
+                state = receipt["state"]
+                if receipt["persisted"]:
+                    counts["inserted"] += 1
+                if state in {"duplicate", "conflict"}:
+                    counts[state] += 1
     return {"state": "ingested", "fact_count": len(batch["facts"]), "counts": counts}
 
 
