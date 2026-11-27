@@ -72,3 +72,26 @@ def test_read_hour_against_disposable_postgres(monkeypatch):
         actual = read_hour(db, instance, "recipes", START, 1, 60)
     assert actual["meets_ingestion_target"] and actual["detected_sources"] == 100
     assert actual["within_two_polls"] == 1000 and actual["detection_p95_seconds"] == 75
+
+
+def test_hourly_finance_archive_is_independent_and_conflicting_reports_remain_flagged():
+    from news_events import plan_news_observation
+    from soak_feed import item_fields
+    profile = {"profile":"finance", "sources":[{"source_id":"feed-00"}, {"source_id":"feed-01"}]}
+    history = []
+    for hour in range(72):
+        current = []
+        for source, item in ((0, 0), (0, 2), (1, 2)):
+            token = identity("finance", hour, source, item)
+            title, text = item_fields("finance", token, source, item)
+            candidate = {"source_id":f"feed-{source:02}", "external_id":token,
+                         "url":SOURCE_ORIGIN + "/materials/" + token, "published_at":START + hour * 3600,
+                         "title":title, "text":text}
+            result = plan_news_observation(profile, history + current, candidate)
+            if item == 0:
+                assert result["decision"] == "new_event"
+                history.append({**result["observation"], "event_id":result["event_id"]})
+            else:
+                current.append({**result["observation"], "event_id":result["event_id"]})
+                if source == 1:
+                    assert result["decision"] == "conflict_review"

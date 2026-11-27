@@ -9,7 +9,6 @@ import sys
 import time
 
 from max_postiz_agent.collectors import Item, detect_language
-from news_store import read_event_digest
 from registry import get_current_profile
 from soak_feed import HOURS, SOURCE_ORIGIN, TERMS_SHA256, identity
 from soak_finance_projection import project
@@ -30,11 +29,19 @@ def prepare_finance(hub, control, events, facts, *, permit, start, hour, batch_p
     record = get_current_profile(control, instance)
     if not record or record["revision"] != revision:
         raise ValueError("SOAK_FINANCE_PROFILE_REVISION_MISMATCH")
-    selected = [row for row in read_event_digest(events, record)["events"]
-                if row["event_time"] == epoch and row["decision"] == "new_event"]
-    if not selected:
+    # Resolve the fixture source by its stable feed identity even under 1,000 arrivals/hour.
+    # project() independently enforces current cluster, freshness, rights and exact observation.
+    external = identity("finance", hour, 0, 0)
+    with events.transaction():
+        selected = events.execute(
+            "SELECT observation_id FROM editorial_news.observations WHERE instance_id=%s "
+            "AND source_id='feed-00' AND external_id=%s AND canonical_url=%s AND published_at=%s "
+            "AND decision='new_event' AND gate_accepted AND gate_requested_use='summary'",
+            (instance, external, SOURCE_ORIGIN + "/materials/" + external, epoch),
+        ).fetchall()
+    if len(selected) != 1:
         raise ValueError("SOAK_FINANCE_EXACT_INPUT_REQUIRED")
-    observed = min(selected, key=lambda row: row["observation_id"])["observation_id"]
+    observed = selected[0][0]
     event, source, body, proof, batch_sha = project(record, events, facts, batch_path=batch_path,
         instance=instance, observation_id=observed, epoch=epoch)
     token = event["url"].removeprefix(SOURCE_ORIGIN + "/materials/")

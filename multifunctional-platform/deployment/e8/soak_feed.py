@@ -44,6 +44,21 @@ def item_fields(profile, ident, source, item):
         return (f"Soup recipe {ident}", f"Recipe {ident}, two portions. Ingredients: "
                 f"{200 + source} g carrots, {300 + item} ml water. Dice carrots, add water and simmer for 20 minutes.")
     if profile == "finance":
+        if source == 0 and item == 0:
+            hour = int(ident.split("-")[2])
+            desk = ("payments", "settlements", "deposits", "clearing", "statistics", "reserves",
+                    "liquidity", "reporting")[hour % 8]
+            series = ("directory", "register", "catalogue", "ledger", "inventory", "index",
+                      "handbook", "survey", "yearbook")[hour // 8]
+            return (f"Regulator releases {desk} {series} archive entry {hour}",
+                    f"The regulator published the historical {desk} {series} entry {hour} for public "
+                    "reference. The archive records when the observation was made and identifies its source. "
+                    "This fictional release contains no current market price or forecast.")
+        if source in (0, 1) and item == 2:
+            hour = int(ident.split("-")[2])
+            return (f"Regulator margin report for settlement cycle {hour}",
+                    f"The regulator described settlement cycle {hour}. The two fictional publishers "
+                    f"reported the same reserve indicator at {100 + source} units.")
         return (f"Helsinki regulator bulletin {ident}",
                 f"The Helsinki regulator reported a synthetic index level of {100 + source}.{item} in bulletin {ident}.")
     return (f"Synthetic trend topic {ident}", f"Publisher {source} reported synthetic topic {ident}; "
