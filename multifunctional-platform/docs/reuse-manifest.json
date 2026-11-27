@@ -1549,5 +1549,277 @@
       },
       "status": "branch-only-not-deployed"
     }
+  },
+  "current_source_matrix": {
+    "matrix_version": 1,
+    "release_git_head": "6633b94114bf2673e3d3c8d40abcc342892026b9",
+    "package_version": "0.15.28",
+    "source_bundle_path": "data/platform-e0/source-snapshot.zip",
+    "source_bundle_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
+    "canonical_hash": "SHA-256 after CRLF to LF normalization; Git source bytes are the reference.",
+    "historical_policy": "component.source values are immutable historical proofs. This matrix records only the final source override where current bytes differ or historical values conflict; unchanged single-hash paths are checked against the historical value.",
+    "path_aliases": {
+      "recipes-v1/": "multifunctional-platform/contracts/recipes-v1/specs/integration/"
+    },
+    "historical_evidence_paths": [
+      "data/platform-e0/build-source-20261125/config/comfy/wan21-vm109.example.json",
+      "data/platform-e0/build-source-20261125/scripts/probe_comfy.py",
+      "data/platform-e0/build-source-20261125/src/max_postiz_agent/comfy.py",
+      "data/platform-e0/build-source-20261125/src/max_postiz_agent/config.py",
+      "data/platform-e0/build-source-20261125/tests/test_hybrid.py"
+    ],
+    "metadata_keys": [
+      "contract",
+      "contract_sha256",
+      "implementation",
+      "openapi_sha256",
+      "previous_contract_sha256",
+      "rules_adapter",
+      "rules_adapter_tests",
+      "rules_bundle",
+      "rules_bundle_v2",
+      "schemas_sha256",
+      "source_0.15.28_editorial",
+      "source_0.15.28_translation",
+      "synthetic_tests"
+    ],
+    "final_overrides": {
+      "CHANGELOG.md": {
+        "origin": "release_checkout",
+        "sha256": "27e2a723ece7d8962e2512a941109f7e665c6f792eb3e4664aa833d3dff5b8a4"
+      },
+      "deployment/postiz-max/editorial-manifest.json": {
+        "origin": "release_checkout",
+        "sha256": "296e21fd8eb963538c811445f2ff47ac20c37103e7896611db0abeb4e23205c8"
+      },
+      "deployment/postiz-max/editorial.controller.ts": {
+        "origin": "release_checkout",
+        "sha256": "4151e7e9a012ce25bc3d833861f44ebc75765de46e86d222438a41d7c72c3293"
+      },
+      "deployment/postiz-max/profiles-panel.tsx": {
+        "origin": "release_checkout",
+        "sha256": "ee527356895aa224bcf1394e1ff59d470c000a368ed9e441436207149b054cb9"
+      },
+      "deployment/postiz-max/test-editorial-contract.cjs": {
+        "origin": "release_checkout",
+        "sha256": "6051c880bc1874e65c4dc65a4a85d3eb65323761c04a8f8b2b1f47d97d2469e5"
+      },
+      "multifunctional-platform/CHANGELOG.md": {
+        "origin": "release_checkout",
+        "sha256": "ef8a5cde15075ff7b6213b5d7cc06bb3d206530db7d977229c0ac4d2b4a457da"
+      },
+      "multifunctional-platform/TECHNICAL_SPEC.md": {
+        "origin": "release_checkout",
+        "sha256": "0451ef6e9e900b749171fb1109ab8199f8256d644d7e1f5379782cf96f971e5b"
+      },
+      "multifunctional-platform/contracts/recipes-v1/specs/CONTAINER_REGISTRY.json": {
+        "origin": "release_checkout",
+        "sha256": "7a893ab9960d9292a52a3253e232fdb6b902eb73c875613a4ae99dae6935203d"
+      },
+      "multifunctional-platform/contracts/recipes-v1/specs/containers/S08-normalizer.md": {
+        "origin": "release_checkout",
+        "sha256": "a2c11515f4d8f2e2a275f673d6880276356fee0eefcc1e63bb0d28f2bf6bdd0e"
+      },
+      "multifunctional-platform/contracts/recipes-v1/specs/containers/S23-max-browser.md": {
+        "origin": "release_checkout",
+        "sha256": "86fc4b9cba8bc261a777690753f1f5ef2b6b4ddd7fcafa66769771c1857d3802"
+      },
+      "multifunctional-platform/contracts/recipes-v1/specs/integration/README.md": {
+        "origin": "release_checkout",
+        "sha256": "5b05536add160f27e715ceb17bb49c366941f02e2af084c576b0bc1d0c216b75"
+      },
+      "multifunctional-platform/contracts/recipes-v1/specs/integration/check_package.py": {
+        "origin": "release_checkout",
+        "sha256": "414a98a8b132e72389682384dcf457d35366f8bfe8af8e1a1c8c6e942cae8388"
+      },
+      "multifunctional-platform/contracts/recipes-v1/specs/integration/core.json": {
+        "origin": "release_checkout",
+        "sha256": "c0ccd70ba7bedeb8451f43afaec839ae39bd5de956e92ea54f022b2bb6ca6eb6"
+      },
+      "multifunctional-platform/contracts/recipes-v1/specs/integration/vectors.json": {
+        "origin": "release_checkout",
+        "sha256": "d6750609c1c591a797bbb9d66af2481ae1d04fc3dabb5d7377613fae6b9fdc4c"
+      },
+      "multifunctional-platform/deployment/e2/llama-runtime-context/Dockerfile": {
+        "origin": "release_checkout",
+        "sha256": "c7b6843726a8426ba5d4848f59bcabcc8659f80fdd1bee67b97d6bc29475431d"
+      },
+      "multifunctional-platform/deployment/e2/llama-runtime-context/verify_runtime.py": {
+        "origin": "release_checkout",
+        "sha256": "f6097be062aad7d8304f775b7b52096a64e6504f0f25b06c8c8d5463c7ae3f23"
+      },
+      "multifunctional-platform/deployment/e3/check_stack_isolation.py": {
+        "origin": "release_checkout",
+        "sha256": "afd28f598a7d9a934c6dfade7309a71feedcdc80acb76d7e337111b672f2674f"
+      },
+      "multifunctional-platform/deployment/e3/compose.uploads-fixture.yaml": {
+        "origin": "release_checkout",
+        "sha256": "3a56d3fdc68fdd3a112efa9428a6363cc5d4256e6b93f1e6930fa6f23f79b876"
+      },
+      "multifunctional-platform/deployment/e3/test_stack_isolation.py": {
+        "origin": "release_checkout",
+        "sha256": "93fec99c0d67d0a52d9796e5067fc6b29efa9cbf4f9000e20817291a9f4179b0"
+      },
+      "multifunctional-platform/deployment/e5/README.md": {
+        "origin": "release_checkout",
+        "sha256": "ec6a574142cc3eacd26f5809461cf2278ae082fa54e3ad34f2e040bfe0ac5655"
+      },
+      "multifunctional-platform/deployment/e5/build_vm113_artifact_store.sh": {
+        "origin": "release_checkout",
+        "sha256": "4c84b0f14c658640d944df9fd72183d772a155d549f73779ec47dc2eed1a14f5"
+      },
+      "multifunctional-platform/deployment/e5/build_vm113_normalizer.sh": {
+        "origin": "release_checkout",
+        "sha256": "1aa41d194e90c983e5c9e4ec1624bf4caeccdb4a0cb67c20851135daff408d24"
+      },
+      "multifunctional-platform/deployment/e5/run_vm113_artifact_store_smoke.sh": {
+        "origin": "release_checkout",
+        "sha256": "99d5f4cd2e4521c085fe6eaee2cbe22d783aed0fc6ffe4feb2a85c170a420f7a"
+      },
+      "multifunctional-platform/deployment/e5/run_vm113_normalizer_smoke.sh": {
+        "origin": "release_checkout",
+        "sha256": "c3e497091fa315a4e54cae6bfe9a913ad9a6ab6a32462e8be4224e5ab3044034"
+      },
+      "multifunctional-platform/docs/REUSE_MANIFEST.md": {
+        "origin": "release_checkout",
+        "sha256": "1f81eb355c54b6d9c5b67032112234c27c701b79baf26d5a23c5b1db8159a49a"
+      },
+      "multifunctional-platform/profiles/Dockerfile": {
+        "origin": "release_checkout",
+        "sha256": "4bcbe44a3e4c6663b9adb62b9e34b324c781273985857668362b22f87e83afe3"
+      },
+      "multifunctional-platform/profiles/Dockerfile.state-store": {
+        "origin": "release_checkout",
+        "sha256": "d833d91c774903fd9800f217707747ad9dce0c52b95eb4f7c0e95e8c0bbeb956"
+      },
+      "multifunctional-platform/profiles/TREND_MEDIA.md": {
+        "origin": "release_checkout",
+        "sha256": "feb5bc2020f669ba7a212fdbe118265b381edb5b66c5339b03160f1d2ba7d3df"
+      },
+      "multifunctional-platform/profiles/check_profiles_api_postgres.py": {
+        "origin": "release_checkout",
+        "sha256": "1b390b9fabc00343dec6714c971417262f3cc724787c25b753f1256f2ee6fb3b"
+      },
+      "multifunctional-platform/profiles/finance_ingest_runner.py": {
+        "origin": "release_checkout",
+        "sha256": "aab5589900af807b786979c103a0a0abf5eed67511c0a9889754c3f136368431"
+      },
+      "multifunctional-platform/profiles/media_generation_runner.py": {
+        "origin": "release_checkout",
+        "sha256": "db50d96088fe48a048a4d40febaeba02d281d0c0b6337c1dc43bcbdcb3955c53"
+      },
+      "multifunctional-platform/profiles/media_generation_store.py": {
+        "origin": "release_checkout",
+        "sha256": "90b8fbc3eda79b4d303add471671138be5750647945c645292cd5a4d632451ef"
+      },
+      "multifunctional-platform/profiles/media_qa_docker.py": {
+        "origin": "release_checkout",
+        "sha256": "e6dce819c52cd90ba9d2e805ecf65f9fe81acb8bb74f708b18e1c663de871599"
+      },
+      "multifunctional-platform/profiles/platform_entry.py": {
+        "origin": "release_checkout",
+        "sha256": "c9f72338385e92bfba1460896f5ddce5bc3992a4c3cc87103db921a01d280775"
+      },
+      "multifunctional-platform/profiles/profiles_api.py": {
+        "origin": "release_checkout",
+        "sha256": "89ae2918376592814c07bf76318a3c0804102dcd43a3f0b564096df3c502fa1d"
+      },
+      "multifunctional-platform/profiles/profiles_api_entry.py": {
+        "origin": "release_checkout",
+        "sha256": "13a9ea2977124d8cbb07cd6fce19b0cd4bf848ee5f7c1da6c16ba6ee450a6cf3"
+      },
+      "multifunctional-platform/profiles/recipe_normalizer_worker.py": {
+        "origin": "release_checkout",
+        "sha256": "4cd45cf7ad318722f64c2fd543e2dac3ffa540c5db1e232b924377a4e7dbb872"
+      },
+      "multifunctional-platform/profiles/recipe_portion_scale.py": {
+        "origin": "release_checkout",
+        "sha256": "1f8ecc8db39f270727cd23dca2b1f2202ea1a7f74f77ab9c8932ca6a2863bef0"
+      },
+      "multifunctional-platform/profiles/recipe_rules_asset.py": {
+        "origin": "release_checkout",
+        "sha256": "ee88b32f51fa365aa439b1e14ac2c5605cabb3ce0ec826c4e0b1e28f93a69158"
+      },
+      "multifunctional-platform/profiles/recipe_task_contract.py": {
+        "origin": "release_checkout",
+        "sha256": "756d2c77a4ed0344f2c9e1effebe56e6bca1b2eefbdebad4880878fc9e261ab1"
+      },
+      "multifunctional-platform/profiles/state_store_service.py": {
+        "origin": "release_checkout",
+        "sha256": "1d31d7ae57212c4a477b09990999299e5c76aec8e2b155bde198b75ad8d78836"
+      },
+      "multifunctional-platform/profiles/test_media_generation_runner.py": {
+        "origin": "release_checkout",
+        "sha256": "489c322d3ca419c5eb9c90396bb075f66eed760c5f9242f1b70ea83234b57e61"
+      },
+      "multifunctional-platform/profiles/test_media_qa_docker.py": {
+        "origin": "release_checkout",
+        "sha256": "541d80abb267abd0853693dc92fe71e462c06b6eabf42b61d6e9a1d548e8520b"
+      },
+      "multifunctional-platform/profiles/test_news_events.py": {
+        "origin": "release_checkout",
+        "sha256": "c57727d82cb4df4cfd11779a1d20f875ac263858415f545f91d76e5b7577eddb"
+      },
+      "multifunctional-platform/profiles/test_platform_entry.py": {
+        "origin": "release_checkout",
+        "sha256": "e500ee550ac88af4d47a8256e3403f8d789e159f48503356d6c7716ba043c26f"
+      },
+      "multifunctional-platform/profiles/test_recipe_normalizer_worker.py": {
+        "origin": "release_checkout",
+        "sha256": "184cf4f42319faa6d56067f5a4932eeb1eadb63e30396fb449d0797e6de3f9e7"
+      },
+      "multifunctional-platform/profiles/test_recipe_portion_scale.py": {
+        "origin": "release_checkout",
+        "sha256": "4dc0a20127656f003d4f22341a37f1ae0a83533b87c58e119ffeb957c8227ef1"
+      },
+      "multifunctional-platform/profiles/test_recipe_task_contract.py": {
+        "origin": "release_checkout",
+        "sha256": "a2ff0dc447285048984086df40a63e620aa9e0813eb9d20f952ab8f6c63a4394"
+      },
+      "multifunctional-platform/profiles/test_state_normalizer_grant.py": {
+        "origin": "release_checkout",
+        "sha256": "a7e38cff2f2a08ea18c6f13c85108eaec8102e6182a6da0cc29638eadbbc0584"
+      },
+      "recipes-v1/ROLE_HANDOFFS.json": {
+        "origin": "release_checkout",
+        "sha256": "82c5f90efc67bf0a48f3e91ca56c5fe767d15ae9a1677f4364c198085d157515"
+      },
+      "recipes-v1/openapi.json": {
+        "origin": "release_checkout",
+        "sha256": "6080f743993cf7326656051aaa916db3508256807e1981bdb1394c9ee6934a88"
+      },
+      "recipes-v1/schemas.json": {
+        "origin": "release_checkout",
+        "sha256": "616047ed9866cf73aa02f209147df331b6f14d29a01a45305a80c8c90122905c"
+      },
+      "src/max_postiz_agent/article_cycle.py": {
+        "origin": "package_bundle",
+        "sha256": "0c2f475128c41f6598a70636637635f4d4aaa8553f4079b6458c8deb2b6ced62"
+      },
+      "src/max_postiz_agent/article_repair_cycle.py": {
+        "origin": "package_bundle",
+        "sha256": "08e8ef36ecffa877febd27464463e6a09444f9d0658075423f032c28a7321d38"
+      },
+      "src/max_postiz_agent/article_reserve.py": {
+        "origin": "package_bundle",
+        "sha256": "62e19af74a4bc8b761d9c78bc3301bf3ca206b746df16a871150444731f59cce"
+      },
+      "src/max_postiz_agent/hourly_reserve.py": {
+        "origin": "package_bundle",
+        "sha256": "4f9963ffcb76e82c25539fa1b12da768148b72060bfe304f701c03ce627fea69"
+      },
+      "src/max_postiz_agent/hourly_telegram.py": {
+        "origin": "package_bundle",
+        "sha256": "facd43021d612aaf929debae5d67c2d6894692a7e65d7f819706e979807a86c5"
+      },
+      "src/max_postiz_agent/hub.py": {
+        "origin": "package_bundle",
+        "sha256": "18f75f22b27a0512ac018308062cbbb41df0fca449f3ebe10c37c53423e4fe30"
+      },
+      "src/max_postiz_agent/server_state.py": {
+        "origin": "package_bundle",
+        "sha256": "3ca2b2b94fd94f1debdc496b804457a963ad62339c9078a8d8a88e493320c364"
+      }
+    }
   }
 }

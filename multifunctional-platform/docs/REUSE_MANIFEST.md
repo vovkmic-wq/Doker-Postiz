@@ -1,5 +1,37 @@
 # Этап E0. Исходная база и переиспользование
 
+## Финальная матрица исходников E8 — 27 ноября 2026
+
+`reuse-manifest.json` сохраняет `components[].source` как исторические доказательства
+на момент соответствующих проверок. Эти значения не переписываются при последующих
+правках. Отдельное поле `current_source_matrix` закрепляет чистый Git checkout
+`6633b94114bf2673e3d3c8d40abcc342892026b9` и архив package source версии 0.15.28.
+Для неизменившихся файлов итоговый SHA совпадает с единственным историческим
+значением; `final_overrides` содержит только изменения содержимого и пути с
+несколькими историческими SHA. Поэтому финальные adapters явно отделены от
+исторических proof без хранения старых исходников.
+
+Полная матрица включает 264 текущих файлов: 227 из чистого release checkout и 37
+из закреплённого source bundle 0.15.28. Пять путей на ignored `build-source`
+остаются ссылками на исторические evidence; 13 не-файловых ключей явно отмечены
+как manifest metadata. Три старых ключа `recipes-v1/` разрешаются через
+`path_aliases` в tracked contract tree. Ни исторические файлы сборки, ни runtime
+отчёты не добавляются в release archive.
+
+Проверка выполняется на clean Git worktree закреплённого release commit и локальном
+source bundle из ignored `data/`:
+
+```powershell
+python multifunctional-platform/deployment/e8/verify_reuse_source_matrix.py `
+  --manifest multifunctional-platform/docs/reuse-manifest.json `
+  --release-root <clean-worktree-at-pinned-release-commit> `
+  --source-bundle <ignored-0.15.28-source-snapshot.zip>
+```
+
+Проверены 264 source files: 0 расхождений; test suite нового checker — 4 passed.
+Проверка локальная и read-only, VM и БД не использовались. Commit pin обозначает
+аудированный source release; он не является утверждением о live deployment.
+
 ## E3 control-plane hardening — 26 ноября 2026
 
 `reuse-manifest.json` содержит текущие SHA-256 исходников `profile-control` для
