@@ -11,6 +11,7 @@ import pytest
 
 import news_translation_policy as module
 from max_postiz_agent.article_links import REFERENCE_CONTRACT
+from max_postiz_agent.article_attribution import article_footer
 from max_postiz_agent.config import fingerprint
 from max_postiz_agent.translation import MADLAD_MODEL
 
@@ -47,7 +48,9 @@ def profile_with_translation_rights():
 
 
 def native_draft():
-    payload = {"title": "Телескоп откроет новые галактики", "body": "Черновик.",
+    payload = {"title": "Телескоп наблюдает галактики",
+               "body": "Телескоп наблюдает галактики\n\n" + TRANSLATION + "\n\n"
+                       + article_footer(MATERIAL["url"]),
                "decision": "review", "checks": ["TRANSLATION_EDITOR_REVIEW"],
                "source_ids": [MATERIAL["id"]]}
     return ({"draft_id": "draft-news-1", "draft_revision": 3,
@@ -145,12 +148,15 @@ class FakeReviewer:
     model = "proxmox/qwen25-coder-7b"
     last_completed_generation = None
 
-    def __init__(self, approved=True):
+    def __init__(self, approved=True, failure=None):
         self.calls = 0
         self.approved = approved
+        self.failure = failure
 
     def generate_text(self, prompt):
         self.calls += 1
+        if self.failure:
+            raise self.failure
         return json.dumps({"approved": self.approved, "topic": "science",
                            "issues": [] if self.approved else ["The translation changes the central claim."],
                            "warnings": []}) ,
@@ -160,7 +166,7 @@ def quality_factory(*, approved=True, failure=None):
     from max_postiz_agent.article_quality import HOURLY_PRACTICAL_REVIEW_RUBRIC
     from max_postiz_agent.article_quality import ArticleQuality
 
-    translator, reviewer = FakeTranslator(failure), FakeReviewer(approved)
+    translator, reviewer = FakeTranslator(), FakeReviewer(approved, failure)
     transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"matches": []}))
     prompt_dir = Path(__file__).parents[2] / "data/platform-e0/build-source-20261125/prompts"
     quality = ArticleQuality(translator, reviewer, prompt_dir=prompt_dir, trace=None,
@@ -169,11 +175,17 @@ def quality_factory(*, approved=True, failure=None):
     return quality, translator, reviewer
 
 
-def run_review(*, approved=True, failure=None, rights=None, readback=None, source_readback=None):
+def run_review(*, approved=True, failure=None, rights=None, readback=None, source_readback=None,
+               draft_text_mutator=None):
     profile = profile_with_translation_rights()
     if rights is not None:
         profile["sources"][0]["rights"] = rights
     draft_pin, revision_payload = native_draft()
+    if draft_text_mutator:
+        revision_payload = draft_text_mutator(copy.deepcopy(revision_payload))
+        draft_pin = copy.deepcopy(draft_pin)
+        draft_pin["draft"] = revision_payload
+        draft_pin["draft_content_sha256"] = fingerprint(revision_payload)
     material = copy.deepcopy(MATERIAL)
     journal, c05 = MemoryJournal(), MemoryC05Adapter()
     quality, translator, reviewer = quality_factory(approved=approved, failure=failure)
@@ -209,7 +221,7 @@ def test_pass_is_review_only_bound_to_immutable_native_revision_and_c05_readback
     assert payload["checks"] == ["TRANSLATION_EDITOR_REVIEW"]
     row = next(iter(journal.rows.values()))
     assert journal.read(row)["state"] == "passed_review_only"
-    assert c05.store.writes == 1 and translator.calls == reviewer.calls == 1
+    assert c05.store.writes == 1 and translator.calls == 0 and reviewer.calls == 1
     evidence = module.read_quality_evidence(c05, result["evidence"]["c05"],
                                            expected_sha256=result["evidence"]["evidence_sha256"])
     assert evidence["draft_content_sha256"] == draft_pin["draft_content_sha256"]
@@ -232,7 +244,7 @@ def test_exact_replay_reads_same_c05_evidence_without_model_or_asset_write():
     finally:
         quality.spelling.close()
     assert replay["replayed"] is True and replay["evidence"] == result["evidence"]
-    assert c05.store.writes == 1 and translator.calls == reviewer.calls == 1
+    assert c05.store.writes == 1 and translator.calls == 0 and reviewer.calls == 1
 
 
 def test_substantive_rejection_is_saved_and_never_resampled_for_exact_identity():
@@ -255,7 +267,7 @@ def test_substantive_rejection_is_saved_and_never_resampled_for_exact_identity()
     finally:
         quality.spelling.close()
     assert replay["state"] == "rejected" and replay["replayed"] is True and c05.store.writes == 1
-    assert translator.calls == reviewer.calls == 1
+    assert translator.calls == 0 and reviewer.calls == 1
 
 
 def test_unknown_model_outcome_is_durable_and_blocks_reexecution():
@@ -277,7 +289,7 @@ def test_unknown_model_outcome_is_durable_and_blocks_reexecution():
             )
     finally:
         quality.spelling.close()
-    assert translator.calls == 1 and reviewer.calls == 0 and c05.store.writes == 1
+    assert translator.calls == 0 and reviewer.calls == 1 and c05.store.writes == 1
 
 
 def test_native_revision_mutation_during_quality_fails_closed_without_approval():
@@ -292,6 +304,16 @@ def test_native_revision_mutation_during_quality_fails_closed_without_approval()
     result, _, _, _, _, _, c05, _, _ = run_review(readback=readback)
     assert result["state"] == "unknown" and result["publishable"] is False
     assert c05.store.writes == 1
+
+
+def test_review_rejects_candidate_when_quality_normalization_changes_native_draft():
+    result, _, _, _, _, _, c05, _, reviewer = run_review(
+        draft_text_mutator=lambda payload: {**payload, "title": "  " + payload["title"] + "  "})
+    assert result["state"] == "unknown" and result["publishable"] is False
+    evidence = module.read_quality_evidence(c05, result["evidence"]["c05"],
+                                            expected_sha256=result["evidence"]["evidence_sha256"])
+    assert evidence["result"] == {"code": "NEWS_TRANSLATION_DRAFT_CANDIDATE_MISMATCH"}
+    assert reviewer.calls == 0
 
 
 def test_c05_corruption_is_detected_on_replay_without_model_retry():
@@ -310,5 +332,5 @@ def test_c05_corruption_is_detected_on_replay_without_model_retry():
             )
     finally:
         quality.spelling.close()
-    assert translator.calls == reviewer.calls == 1 and c05.store.writes == 1
+    assert translator.calls == 0 and reviewer.calls == 1 and c05.store.writes == 1
 

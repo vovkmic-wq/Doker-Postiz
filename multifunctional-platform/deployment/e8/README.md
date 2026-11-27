@@ -268,6 +268,23 @@ checks this evidence before any synthetic dispatch. With the offline editor,
 an English item stops at `OFFLINE_TRANSLATION_UNAVAILABLE` and the edit job
 retains the failure for inspection.
 
+The pinned model runner's `news` setup phase additionally invokes
+`seed_news_translation_review.py`. It appends a new paused/manual fixture
+revision whose exact synthetic source terms permit `full_translation`, stores
+and reads those terms through the instance C05 volume, and provisions a
+dedicated PostgreSQL login limited by RLS to that instance's review claims.
+The original fixture revision and rights remain intact. The run phase requires
+native preparation to return `review_required` with
+`TRANSLATION_EDITOR_REVIEW`; `soak_news_translation_review.py` then calls the
+0.15.28 `ArticleQuality.check_candidate` against the exact title/body already
+stored in the immutable native `DraftRevision`. It verifies byte-equivalent
+candidate readback, source and terms assets, and C05 quality evidence. This
+stage does not edit the draft, change native checks, approve, dispatch, or
+publish. Rejection is terminal and unknown model outcomes require reconciliation.
+The `translation-review-only.json` receipt records only redacted IDs, hashes,
+review status, and zero external effects. Setup-only execution and local tests
+do not imply a full model run.
+
 ### Независимая проверка синтетического медиа
 
 Для заранее известного материала профиль может закрепить SHA-256 готовой

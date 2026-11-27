@@ -57,6 +57,22 @@ opts=(--pull never --network "container:$db" --read-only --cap-drop ALL --securi
     --mount "type=bind,src=$out/state,dst=/case" --mount "type=bind,src=$code,dst=/code,readonly" --mount "type=bind,src=$bundle/source,dst=/source,readonly")
 if [[ "$phase" == setup ]]; then
     docker run --rm "${opts[@]}" --entrypoint /opt/venv/bin/python "$editor" /code/deployment/e8/seed_news_model_acceptance.py --source /source --state /case --settings-root /case/settings --profile "$profile" >"$out/seed.json" 2>"$out/seed-error.private"
+    if [[ "$profile" == news ]]; then
+        instance=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["instance"])' "$out/seed.json")
+        docker run --rm "${opts[@]}" --entrypoint /opt/venv/bin/python "$editor" /code/deployment/e8/seed_news_translation_review.py --state /case --control-dsn-file /case/control.dsn --c05-root "/case/$instance" >"$out/translation-rights-seed.json" 2>"$out/translation-rights-seed-error.private"
+        api_role="news_review_${instance//-/_}"
+        api_password=$(openssl rand -hex 32)
+        printf 'host=127.0.0.1 dbname=e8_news_events_fixture user=%s password=%s\n' "$api_role" "$api_password" >"$out/state/news-translation-api.dsn"
+        chmod 600 "$out/state/news-translation-api.dsn"
+        chown 10001:10001 "$out/state/news-translation-api.dsn"
+        docker run --rm "${opts[@]}" --env NEWS_TRANSLATION_ADMIN_DSN_FILE=/case/events.dsn \
+            --env NEWS_TRANSLATION_API_DSN_FILE=/case/news-translation-api.dsn \
+            --env NEWS_TRANSLATION_DATABASE_NAME=e8_news_events_fixture \
+            --env NEWS_TRANSLATION_DATABASE_HOST=127.0.0.1 \
+            --env NEWS_TRANSLATION_ADMIN_DATABASE_USER=postgres \
+            --entrypoint /opt/venv/bin/python "$editor" /code/profiles/news_translation_role_init.py \
+            --instance-id "$instance" >"$out/translation-role.private" 2>"$out/translation-role-error.private"
+    fi
     exit 0
 fi
 test -s "$out/seed.json"
@@ -97,8 +113,24 @@ for i in $(seq 1 75); do
 done
 test "$i" -lt 75
 epoch=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["start"])' "$out/seed.json")
+permit_file=/case/permit.json
+if [[ "$profile" == news ]]; then permit_file=/case/translation-permit.json; fi
 rc=0
-docker exec "$client" /opt/venv/bin/python "/code/deployment/e8/soak_${profile}_prepare.py" "${prepare_args[@]}" --pinned-models --root /case/settings --dsn-file /case/hub.dsn --inbox-dir /case/inboxes --control-dsn-file /case/control.dsn --events-dsn-file /case/events.dsn --permit-file /case/permit.json --journal /case/journal --start "$epoch" --hour 0 >"$out/prepare.json" 2>"$out/prepare-error.private" || rc=$?
+docker exec "$client" /opt/venv/bin/python "/code/deployment/e8/soak_${profile}_prepare.py" "${prepare_args[@]}" --pinned-models --root /case/settings --dsn-file /case/hub.dsn --inbox-dir /case/inboxes --control-dsn-file /case/control.dsn --events-dsn-file /case/events.dsn --permit-file "$permit_file" --journal /case/journal --start "$epoch" --hour 0 >"$out/state/prepare.json" 2>"$out/prepare-error.private" || rc=$?
+cp "$out/state/prepare.json" "$out/prepare.json"
+if [[ "$profile" == news ]]; then
+    if [[ "$rc" -ne 0 && "$rc" -ne 2 ]]; then exit "$rc"; fi
+    state=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("state",""))' "$out/state/prepare.json")
+    if [[ "$state" != review_required || "$rc" -ne 2 ]]; then exit 3; fi
+    review_rc=0
+    docker exec "$client" /opt/venv/bin/python /code/deployment/e8/soak_news_translation_review.py \
+        --settings-root /case/settings --hub-dsn-file /case/hub.dsn --control-dsn-file /case/control.dsn \
+        --events-dsn-file /case/events.dsn --claim-dsn-file /case/news-translation-api.dsn \
+        --prepare-receipt-file /case/prepare.json --translation-permit-file /case/translation-permit.json \
+        --fixture-rights-file /case/news-translation-rights.json >"$out/translation-review-only.json" \
+        2>"$out/translation-review-only-error.private" || review_rc=$?
+    rc=$review_rc
+fi
 docker exec "$db" psql -XAt -U postgres -d "$hub_database" -c "SELECT task_type,model,state FROM generation_runs ORDER BY created_at" >"$out/generations.txt"
 docker exec "$db" psql -XAt -U postgres -d "$hub_database" -c "SELECT (SELECT count(*) FROM materials),(SELECT count(*) FROM drafts),(SELECT count(*) FROM hub_dispatches)" >"$out/counts.txt"
 exit "$rc"

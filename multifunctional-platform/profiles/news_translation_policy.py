@@ -11,6 +11,7 @@ import base64
 import hashlib
 import json
 from importlib.metadata import version
+import re
 from typing import Any
 
 from news_filter import evaluate_news_candidate
@@ -21,6 +22,7 @@ POLICY_MODE = "review_only"
 EXPECTED_NATIVE_CHECK = "TRANSLATION_EDITOR_REVIEW"
 MAX_EVIDENCE_BYTES = 2 * 1024 * 1024
 READ_CHUNK_BYTES = 262_144
+MAX_SOURCE_ASSET_BYTES = 16 * 1024 * 1024
 TERMINAL_STATES = {"passed_review_only", "rejected", "unknown"}
 
 
@@ -166,6 +168,38 @@ def _read_c05_exact(adapter, asset: dict[str, Any], expected_raw: bytes) -> dict
     return ref
 
 
+def verify_c05_source_asset(adapter, asset_ref: dict[str, Any], *, expected_sha256: str,
+                            expected_kind: str) -> dict[str, Any]:
+    """Hash a complete bounded source or terms asset before binding it as evidence."""
+    if (not isinstance(asset_ref, dict) or set(asset_ref) != {"asset_id", "revision", "sha256"}
+            or asset_ref.get("sha256") != expected_sha256):
+        raise NewsTranslationPolicyError("NEWS_TRANSLATION_SOURCE_ASSET_REF_INVALID")
+    head = adapter.store.head(adapter.principal, {"asset": asset_ref})
+    size = head.get("byte_length")
+    if (head.get("asset") != asset_ref or head.get("integrity") != "verified"
+            or type(size) is not int or not 1 <= size <= MAX_SOURCE_ASSET_BYTES
+            or head.get("metadata", {}).get("kind") != expected_kind):
+        raise NewsTranslationPolicyError("NEWS_TRANSLATION_SOURCE_ASSET_HEAD_INVALID")
+    digest, offset = hashlib.sha256(), 0
+    while offset < size:
+        limit = min(READ_CHUNK_BYTES, size - offset)
+        part = adapter.store.read_chunk(adapter.principal,
+                                        {"asset": asset_ref, "offset": offset, "max_bytes": limit})
+        try:
+            raw = base64.b64decode(part["data_base64"], validate=True)
+        except (KeyError, ValueError, TypeError):
+            raise NewsTranslationPolicyError("NEWS_TRANSLATION_SOURCE_ASSET_READ_INVALID") from None
+        if (part.get("asset") != asset_ref or part.get("offset") != offset
+                or part.get("total_bytes") != size or len(raw) != part.get("byte_length")
+                or not raw or len(raw) > limit or _sha(raw) != part.get("sha256")):
+            raise NewsTranslationPolicyError("NEWS_TRANSLATION_SOURCE_ASSET_READ_INVALID")
+        digest.update(raw)
+        offset += len(raw)
+    if digest.hexdigest() != expected_sha256:
+        raise NewsTranslationPolicyError("NEWS_TRANSLATION_SOURCE_ASSET_HASH_MISMATCH")
+    return dict(asset_ref)
+
+
 def read_quality_evidence(adapter, c05_record: dict[str, Any], *, expected_sha256: str) -> dict[str, Any]:
     """Read a prior C05 receipt without creating assets or pins."""
     ref = c05_record.get("asset") if isinstance(c05_record, dict) else None
@@ -284,6 +318,20 @@ class PostgresNewsTranslationJournal:
 
     DDL = """
     CREATE SCHEMA IF NOT EXISTS editorial_news;
+    CREATE TABLE IF NOT EXISTS editorial_news.translation_review_role_instances (
+        role_name name PRIMARY KEY,
+        instance_id text NOT NULL UNIQUE,
+        created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE OR REPLACE FUNCTION editorial_news.current_translation_instance_id()
+    RETURNS text LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path = pg_catalog, editorial_news AS $$
+        SELECT instance_id FROM editorial_news.translation_review_role_instances
+        WHERE role_name = session_user::name
+    $$;
+    REVOKE ALL ON editorial_news.translation_review_role_instances FROM PUBLIC;
+    REVOKE ALL ON FUNCTION editorial_news.current_translation_instance_id() FROM PUBLIC;
+    GRANT EXECUTE ON FUNCTION editorial_news.current_translation_instance_id() TO PUBLIC;
     CREATE TABLE IF NOT EXISTS editorial_news.translation_review_claims (
         instance_id text NOT NULL,
         profile_revision text NOT NULL,
@@ -325,6 +373,13 @@ class PostgresNewsTranslationJournal:
     CREATE TRIGGER translation_review_claim_immutable
         BEFORE UPDATE OR DELETE ON editorial_news.translation_review_claims
         FOR EACH ROW EXECUTE FUNCTION editorial_news.guard_translation_review_claim();
+    REVOKE ALL ON editorial_news.translation_review_claims FROM PUBLIC;
+    ALTER TABLE editorial_news.translation_review_claims ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE editorial_news.translation_review_claims FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS translation_review_instance_scope ON editorial_news.translation_review_claims;
+    CREATE POLICY translation_review_instance_scope ON editorial_news.translation_review_claims
+        USING (instance_id = editorial_news.current_translation_instance_id())
+        WITH CHECK (instance_id = editorial_news.current_translation_instance_id());
     """
 
     def __init__(self, connect):
@@ -334,6 +389,7 @@ class PostgresNewsTranslationJournal:
         with self.connect() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(self.DDL)
+
 
     def claim(self, identity: dict[str, Any]) -> dict[str, Any]:
         identity_bytes = _canonical(identity)
@@ -400,6 +456,133 @@ class PostgresNewsTranslationJournal:
                 or row[3] not in TERMINAL_STATES):
             raise NewsTranslationPolicyError("NEWS_TRANSLATION_READBACK_INVALID")
         return {"claim_id": row[2], "state": row[3], "evidence": row[4]}
+
+
+def persist_source_terms_asset(store, *, principal: dict[str, Any], terms: bytes,
+                              signer, verifier, key_id: str) -> dict[str, Any]:
+    """Persist and source-scope-pin the exact synthetic fixture terms in C05."""
+    if not isinstance(terms, bytes) or not terms or len(terms) > 262_144:
+        raise NewsTranslationPolicyError("NEWS_TRANSLATION_TERMS_INVALID")
+    digest = _sha(terms)
+    operation_id = "news-source-terms-" + digest[:40]
+    spec = {"byte_length": len(terms), "media_type": "text/plain", "sha256": digest,
+            "metadata": {"kind": "source_terms", "scope": "source", "privacy": "public_source",
+                         "rights_evidence": []}}
+    begin = store.begin(principal, {"mode": "create", "operation_id": operation_id,
+                                    "trace_id": "news-terms-" + digest[:32], "spec": spec})
+    if begin.get("state") == "finalized":
+        record = begin.get("record")
+    else:
+        upload = begin.get("upload")
+        if not isinstance(upload, dict) or not isinstance(upload.get("upload_id"), str):
+            raise NewsTranslationPolicyError("NEWS_TRANSLATION_TERMS_UPLOAD_INVALID")
+        offset, limit = upload.get("next_offset"), upload.get("chunk_limit")
+        if type(offset) is not int or type(limit) is not int or not 0 <= offset <= len(terms) or limit < 1:
+            raise NewsTranslationPolicyError("NEWS_TRANSLATION_TERMS_UPLOAD_INVALID")
+        while offset < len(terms):
+            block = terms[offset:offset + limit]
+            receipt = store.write_chunk(principal, {"upload_id": upload["upload_id"], "offset": offset,
+                "byte_length": len(block), "sha256": _sha(block),
+                "data_base64": base64.b64encode(block).decode("ascii")})
+            if receipt.get("next_offset") != offset + len(block):
+                raise NewsTranslationPolicyError("NEWS_TRANSLATION_TERMS_CHUNK_INVALID")
+            offset += len(block)
+        record = store.finalize(principal, {"upload_id": upload["upload_id"], "operation_id": operation_id})
+    asset = record.get("asset") if isinstance(record, dict) else None
+    if (not isinstance(asset, dict) or asset.get("sha256") != digest
+            or record.get("byte_length") != len(terms) or record.get("integrity") != "verified"
+            or record.get("metadata") != spec["metadata"]):
+        raise NewsTranslationPolicyError("NEWS_TRANSLATION_TERMS_RECEIPT_INVALID")
+    pin = store.pin(principal, {"asset": asset, "reference_id": operation_id, "scope": "source"},
+                    signer=signer, key_id=key_id)
+    expected_pin = {"asset": asset, "reference_id": operation_id, "scope": "source"}
+    if (pin.get("pin") != expected_pin or pin.get("issuer") != "artifact-store"
+            or pin.get("key_id") != key_id or not isinstance(pin.get("signature"), str)):
+        raise NewsTranslationPolicyError("NEWS_TRANSLATION_TERMS_PIN_INVALID")
+    unsigned = {key: value for key, value in pin.items() if key != "signature"}
+    try:
+        signature = base64.urlsafe_b64decode(pin["signature"] + "=" * (-len(pin["signature"]) % 4))
+        verifier(signature, _canonical(unsigned))
+    except Exception:
+        raise NewsTranslationPolicyError("NEWS_TRANSLATION_TERMS_PIN_INVALID") from None
+    return {key: asset[key] for key in ("asset_id", "revision", "sha256")}
+
+
+def news_translation_role_name(instance_id: str) -> str:
+    """Return the database login dedicated to one NEWS review instance."""
+    if not isinstance(instance_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id):
+        raise NewsTranslationPolicyError("NEWS_TRANSLATION_INSTANCE_ID_INVALID")
+    return "news_review_" + instance_id.replace("-", "_")
+
+
+def provision_news_translation_role(connection, *, instance_id: str, password: str) -> str:
+    """Provision only the one-shot claim table access for one instance."""
+    from psycopg import sql
+
+    role_name = news_translation_role_name(instance_id)
+    if not isinstance(password, str) or len(password) < 32 or "\n" in password or "\r" in password:
+        raise NewsTranslationPolicyError("NEWS_TRANSLATION_ROLE_PASSWORD_INVALID")
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT instance_id FROM editorial_news.translation_review_role_instances "
+                "WHERE role_name=%s OR instance_id=%s", (role_name, instance_id),
+            )
+            mapping = cursor.fetchall()
+            if any(row[0] != instance_id for row in mapping):
+                raise NewsTranslationPolicyError("NEWS_TRANSLATION_ROLE_MAPPING_CONFLICT")
+            cursor.execute(
+                "SELECT rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls "
+                "FROM pg_roles WHERE rolname=%s", (role_name,),
+            )
+            existing = cursor.fetchone()
+            if existing:
+                if any(existing):
+                    raise NewsTranslationPolicyError("NEWS_TRANSLATION_ROLE_PRIVILEGED")
+                cursor.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_shdepend WHERE refclassid='pg_authid'::regclass "
+                    "AND refobjid=(SELECT oid FROM pg_roles WHERE rolname=%s) AND deptype='o')", (role_name,),
+                )
+                if cursor.fetchone()[0]:
+                    raise NewsTranslationPolicyError("NEWS_TRANSLATION_ROLE_OWNS_OBJECT")
+            role_ddl = "ALTER ROLE" if existing else "CREATE ROLE"
+            cursor.execute(sql.SQL(
+                "{} {} LOGIN PASSWORD {} NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
+                "NOREPLICATION NOBYPASSRLS"
+            ).format(sql.SQL(role_ddl), sql.Identifier(role_name), sql.Literal(password)))
+            cursor.execute(
+                "SELECT granted.rolname,member.rolname FROM pg_auth_members m "
+                "JOIN pg_roles granted ON granted.oid=m.roleid "
+                "JOIN pg_roles member ON member.oid=m.member "
+                "WHERE member.rolname=%s OR granted.rolname=%s", (role_name, role_name),
+            )
+            for granted_role, member_role in cursor.fetchall():
+                if member_role == role_name:
+                    cursor.execute(sql.SQL("REVOKE {} FROM {}").format(
+                        sql.Identifier(granted_role), sql.Identifier(role_name)))
+                else:
+                    cursor.execute(sql.SQL("REVOKE {} FROM {}").format(
+                        sql.Identifier(role_name), sql.Identifier(member_role)))
+            cursor.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role_name)))
+            cursor.execute("SELECT current_database()")
+            database_name = cursor.fetchone()[0]
+            cursor.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
+                sql.Identifier(database_name), sql.Identifier(role_name)))
+            cursor.execute(
+                "INSERT INTO editorial_news.translation_review_role_instances(role_name,instance_id) "
+                "VALUES (%s,%s) ON CONFLICT (role_name) DO UPDATE SET instance_id=EXCLUDED.instance_id "
+                "WHERE editorial_news.translation_review_role_instances.instance_id=EXCLUDED.instance_id",
+                (role_name, instance_id),
+            )
+            if cursor.rowcount != 1:
+                raise NewsTranslationPolicyError("NEWS_TRANSLATION_ROLE_MAPPING_CONFLICT")
+            cursor.execute(sql.SQL("GRANT USAGE ON SCHEMA editorial_news TO {}").format(
+                sql.Identifier(role_name)))
+            cursor.execute(sql.SQL(
+                "GRANT SELECT,INSERT,UPDATE ON editorial_news.translation_review_claims TO {}"
+            ).format(sql.Identifier(role_name)))
+    return role_name
+
 
 
 def review_news_translation(*, profile: dict[str, Any], profile_revision: str,
@@ -470,12 +653,27 @@ def review_news_translation(*, profile: dict[str, Any], profile_revision: str,
     quality.trace = trace.append
     state, result = "unknown", None
     try:
-        prepared = quality.prepare(material["title"], material["text"], material["url"])
+        native_payload = draft_pin["draft"]
+        native_title, native_body = native_payload.get("title"), native_payload.get("body")
+        if (not isinstance(native_title, str) or not native_title.strip()
+                or not isinstance(native_body, str) or not native_body.strip()):
+            raise NewsTranslationPolicyError("NEWS_TRANSLATION_DRAFT_TEXT_INVALID")
+        footer = quality._footer(material["url"])
+        suffix = "\n\n" + footer
+        title_prefix = native_title + "\n\n"
+        candidate_full = native_body[:-len(suffix)] if native_body.endswith(suffix) else native_body
+        if not candidate_full.startswith(title_prefix):
+            raise NewsTranslationPolicyError("NEWS_TRANSLATION_DRAFT_CANDIDATE_MISMATCH")
+        candidate_body = candidate_full[len(title_prefix):]
+        # ArticleQuality checks this exact persisted candidate and applies its pinned footer.
+        prepared = quality.check_candidate(native_title, candidate_body, material["title"],
+                                            material["text"], material["url"])
         expected_original = material["title"] + "\n\n" + material["text"]
         if (prepared.get("original") != expected_original or prepared.get("url") != material["url"]
-                or prepared.get("translation") is None
+                or prepared.get("title") != native_title or prepared.get("body") != native_body
+                or prepared.get("translation") != native_title + "\n\n" + candidate_body
                 or not isinstance(prepared.get("machine_review_evidence"), dict)):
-            raise NewsTranslationPolicyError("NEWS_TRANSLATION_QUALITY_EVIDENCE_INVALID")
+            raise NewsTranslationPolicyError("NEWS_TRANSLATION_DRAFT_CANDIDATE_MISMATCH")
         state = "passed_review_only"
         result = {"translation": prepared["translation"], "translated_title": prepared["title"],
                   "topic": prepared["topic"], "machine_review_evidence": prepared["machine_review_evidence"]}
