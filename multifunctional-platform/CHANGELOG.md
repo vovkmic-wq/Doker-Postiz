@@ -1,3 +1,20 @@
+## 1.0.462 — 2026-11-28, Europe/Moscow
+
+- E8: сверены все 17 файлов отдельного visibility inventory по SHA-256 и
+  read-only сопоставлено состояние целевого `temporal_visibility_v1_dev` на
+  четырёх Elasticsearch VM113. Mapping и нулевое число документов совпали в
+  news/trend-media; отсутствие индекса совпало в recipes/finance.
+- Полный каталог не признан идентичным: два краткоживущих Elasticsearch
+  log/ILM system-индекса присутствовали в архиве и отсутствовали в текущем
+  срезе. Проверка не меняла контейнеры или данные; README обновлён по результату.
+- Проверки: локальная проверка outer/member SHA (17 из 17), read-only QGA →
+  `docker exec`/HTTP GET к четырём Elasticsearch, сравнение mapping/health/docs
+  и `_search` total, `git diff --check`. Реальных отправок не было; VM112 и
+  рабочие серверы не трогались.
+- Ограничения: двенадцать DB dumps из этого архива не восстанавливались;
+  отдельные component snapshots не являются общей recovery point. Полные E8,
+  A19/D10, mixed soak и A22/D12 остаются открытыми.
+
 ## 1.0.461 — 2026-11-27, Europe/Moscow
 
 - E8/A19: восстановлен проверенный off-host bundle на VM113 из отдельной

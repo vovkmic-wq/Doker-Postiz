@@ -198,6 +198,23 @@ connects to the clone. The rehearsal uses checkpoints taken separately for each
 fixture. It does not establish a coordinated production recovery point, recovery
 after loss of the Windows account, or recovery of publishing credentials.
 
+### Read-only Temporal visibility inventory reconciliation
+
+The separately received 17-member archive with outer SHA-256
+`7130d38dfb0bd3b40e6aeab5ab57deb16bee3a1d60e75a7f48cf15ed8e9f1116` was
+verified against its per-member manifest before comparison. A read-only query of
+the four current Elasticsearch containers on VM113 matched the archived
+`temporal_visibility_v1_dev` state: news and trend-media each retain the same
+mapping and zero documents; recipes and finance have no such index in either
+inventory. The comparison ignored Elasticsearch's short-lived internal log/ILM
+indices, which were present in the archived catalog but absent from the live
+catalog. No index, container, or VM was changed.
+
+This reconciles the target visibility index only. The 17-member archive's twelve
+database dumps were not restored by this check, its component snapshots do not
+form a coordinated recovery point, and this evidence does not close A19/D10 or
+the full E8 restore matrix.
+
 ## E3 Postiz `/uploads` HTTP and volume recovery
 
 See [the separate E3 uploads acceptance checkpoint](UPLOADS_ACCEPTANCE.md) for
