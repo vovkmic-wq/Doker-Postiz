@@ -9,6 +9,14 @@ from max_postiz_agent.config import AgentError, fingerprint
 from max_postiz_agent.translation import MADLAD_MODEL, configured_translator, preflight_segments
 
 
+def validate_classification(result):
+    relevance = result.get("relevance")
+    if (type(relevance) not in (int, float) or not 0 <= relevance <= 1
+            or result.get("decision") not in ("accept", "reject", "review")
+            or not isinstance(result.get("reason"), str) or not result["reason"].strip()):
+        raise AgentError("NEWS_CLASSIFICATION_INVALID")
+
+
 class NewsModelEditor:
     mode = "live"
 
@@ -71,6 +79,8 @@ class NewsModelEditor:
             completion = backend.last_completed_generation
             if not completion or completion.get("contract") != "opencode-completed-generation-v1":
                 raise AgentError("NEWS_MODEL_JOURNAL_REQUIRED")
+            if task_type == "classify":
+                validate_classification(result)
             evidence = {**usage, "native_completion": completion,
                         "context_sha256": fingerprint(context), "result_sha256": fingerprint(result)}
             if task_type == "verify":

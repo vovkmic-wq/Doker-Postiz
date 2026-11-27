@@ -40,6 +40,9 @@ def model_clients(tmp_path, monkeypatch):
         if path == "/api/session":
             return httpx.Response(200, json={"data": {"id": "sesFixture"}})
         if path.endswith("/generate"):
+            if "Task type: classify" in json.dumps(requests[-1][2]):
+                return httpx.Response(200, json={"data": {"text": json.dumps(
+                    {"relevance": 0.4, "decision": "review", "reason": "Limited evidence."})}})
             return httpx.Response(200, json={"data": {"text": '{"verified":true,"issues":[]}'}})
         return httpx.Response(200, json={})
 
@@ -131,3 +134,12 @@ def test_replay_binds_generation_rows_and_detects_changed_native_response(model_
                 check_generation_rows(session, settings, candidate, material, channel)
     finally:
         engine.dispose()
+
+@pytest.mark.parametrize("patch", [
+    {"relevance": True}, {"relevance": "0.8"}, {"relevance": 1.5},
+    {"relevance": float("nan")}, {"decision": "unknown"}, {"reason": " "},
+])
+def test_malformed_classification_blocks_before_native_edit(patch):
+    with pytest.raises(AgentError) as failure:
+        module.validate_classification({"relevance": 0.8, "decision": "accept", "reason": "Relevant.", **patch})
+    assert failure.value.code == "NEWS_CLASSIFICATION_INVALID"
