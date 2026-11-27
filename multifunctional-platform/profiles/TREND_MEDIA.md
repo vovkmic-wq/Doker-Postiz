@@ -44,6 +44,31 @@ attest the installed model hash, rights, relevance or quality. Output is always
 separate `media_qa_runner` before further review. Synthetic transport tests do
 not prove a live ComfyUI workflow or model.
 
+`media_generation_store.py` adds a versioned `editorial_media` PostgreSQL
+journal for preparation, the one submission claim, provider acknowledgement or
+unknown result, exact job reconciliation, polling, and completion. The immutable
+snapshot carries prompt, workflow/backend/model hashes, seed, parameters,
+deadline, media kind and Decimal budget/estimate. Deadline and estimated budget
+are checked again before the `prepared → submitting` transition. Only a caller
+receiving `result=transitioned` may perform the one network submit; replay of
+that claim returns `result=duplicate`. A crash while `submitting` cannot create
+a second claim. Unknown outcomes stay unknown until reconciliation binds one
+remote ID; absent/ambiguous matches remain unknown. Completion requires actual
+file hash/size/type and measured elapsed time/cost, and remains
+`publishable=false`, `rights=unknown`, `qa=pending`.
+Event replay includes the returned remote job ID and result hash, so a reused
+event ID cannot mask a different result. Decimal inputs have bounded precision
+and exponent. Invalid enum input types are rejected as contract errors.
+
+The isolated PostgreSQL scenario was run against a disposable local cluster and
+rolled back before the latest code-review fixes. After those fixes the scenario
+was not rerun because a local PostgreSQL server is unavailable. It checks
+budget/deadline gates, claim replay, unknown
+reconciliation, event immutability, per-instance reads and both success/rejection
+paths. This is a persistence contract only: no media worker currently wires the
+store to ComfyUI, model-hash verifier, artifact store or QA container; no generator
+was invoked and E7 runtime acceptance remains open.
+
 ## Required observation
 
 An observation binds one topic ID and label to a source, publisher group, region,

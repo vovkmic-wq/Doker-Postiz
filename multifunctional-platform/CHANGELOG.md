@@ -1,5 +1,31 @@
 # История подпроекта
 
+## 1.0.228 — 2026-11-27, Europe/Moscow
+
+- Добавлен E7 PostgreSQL-журнал заданий генерации: immutable request snapshot
+  содержит prompt/workflow/backend/model identifiers и hashes, seed, media kind,
+  параметры, дедлайн, Decimal budget/estimate. Durable claim проверяет дедлайн и
+  смету; replay возвращает duplicate и не даёт второго submit. Неизвестный ответ
+  можно только сверить по прежнему job ID; отсутствие/неоднозначность сохраняет
+  `submit_unknown`. DB-триггеры защищают snapshot и append-only event history.
+- Добавлено rollback-only PostgreSQL acceptance на отдельном локальном
+  `_test`-кластере (cluster остановлен после проверки): бюджет/дедлайн gates,
+  claim/event replay, unknown/reconcile, успешный/rejected submit, per-instance
+  read и immutability. Объединённый `profiles` + E8 набор на exact 0.15.28:
+  505 passed, 14 PostgreSQL tests skipped без их отдельных DSN, 1 warning;
+  Ruff проходит.
+- После code review закрыты конфликтующий replay remote ID/result и неограниченный
+  Decimal exponent; перечислимые JSON-поля теперь отклоняют неверный тип как
+  контрактную ошибку. Новые локальные проверки после этих исправлений: Ruff
+  проходит, profiles + E8: 505 passed, 15 skipped (PostgreSQL DSN не задан),
+  1 warning. PostgreSQL acceptance пропущен, потому что локальные `pg_ctl`/
+  PostgreSQL и Docker engine сейчас недоступны. Ранее пройденные 505/14
+  результаты относятся к состоянию до этих review-fixes.
+- ТЗ, TREND_MEDIA, REUSE_MANIFEST и machine manifest обновлены. Ограничения:
+  модуль ещё не подключён к worker/ComfyUI, вызов модели, model hash attestation,
+  runtime job orchestration, лицензии, QA и A12/A13 runtime не приняты. VM113,
+  VM112 и рабочие серверы не менялись; внешних отправок не было.
+
 ## 1.0.227 — 2026-11-27, Europe/Moscow
 
 - Добавлен E7 `comfy_image_adapter.py`: адаптер использует exact 0.15.28

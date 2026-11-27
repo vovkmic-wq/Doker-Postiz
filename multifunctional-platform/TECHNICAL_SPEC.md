@@ -364,6 +364,25 @@ orchestration, model hash attestation, licensed sources, a real ComfyUI
 image/video workflow, measured GPU/runtime, deadlines and A12/A13 live
 acceptance remain open.
 
+E7 durable generation journal increment 27.11.2026: `profiles/media_generation_store.py`
+adds an instance-scoped PostgreSQL job ledger with exact immutable input
+snapshot, append-only transition events, unique provider job binding and
+idempotent event IDs. A claim is durable before a network call; its first
+`result=transitioned` is the only permission to submit. Restart/replay returns a
+duplicate receipt and cannot resubmit. `submit_unknown` can only be resolved by
+an evidence-bound exact job ID; no-match/ambiguous stays unknown. Deadline and
+estimated Decimal budget are rechecked before dispatch. Completion records the
+actual asset hash/size, measured time/cost and non-publishable rights/QA state.
+Event replay also binds remote job ID and result hash; duplicate event IDs with
+different outcomes conflict. Decimal bounds prevent unbounded fixed-point
+expansion, and invalid enum input types return contract errors.
+The PostgreSQL acceptance scenario passed before the latest code-review fixes
+against an isolated local `_test` database and rolled back; it has not been
+rerun after those fixes because a local PostgreSQL server is unavailable. The
+service is not wired to a generation
+worker, ComfyUI, model hash verifier or QA/artifact pipeline. A13 runtime, actual
+model/image/video, deadline and GPU acceptance remain open.
+
 ```yaml
 schema_version: 1
 instance_id: news-demo

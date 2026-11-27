@@ -162,6 +162,26 @@ license, quality or publication; a model-hash attestation and real image/video
 runtime remain required for E7 acceptance. File hashes and test mapping are in
 [`reuse-manifest.json`](reuse-manifest.json).
 
+## E7. PostgreSQL media-generation journal — 27 ноября 2026
+
+`profiles/media_generation_store.py` follows the schema-version/DDL-hash,
+per-instance lock, immutable history and replay-safe identity patterns from the
+new platform stores, while reusing the established ComfyUI request ID and
+reconciliation contract from the exact pinned 0.15.28 application. It is new
+because the inherited generator has no per-profile durable generation ledger,
+budget/deadline gate, restart-safe submit claim or append-only provider-event
+history. The input snapshot and event table have DB-enforced immutability;
+replayed claims/events cannot authorize a second call. One rollback-only
+PostgreSQL test passed on a dedicated local `_test` database. This module is not
+yet wired to a runtime worker or ComfyUI, and declared model hashes are not
+independently verified. Source/test hashes are recorded in
+[`reuse-manifest.json`](reuse-manifest.json).
+Code review added binding of the event replay to remote job ID and result hash,
+bounded Decimal precision/exponent, and strict enum type validation. After these
+changes, profiles + E8 passed 505 tests with 15 PostgreSQL DSN skips and one
+warning; Ruff passes. PostgreSQL acceptance was not rerun because the local
+PostgreSQL binary and Docker engine were unavailable.
+
 ## E8. Reproducible source transfer bundle — 27 ноября 2026
 
 `deployment/e8/source_bundle.py` builds a deterministic source artifact from a

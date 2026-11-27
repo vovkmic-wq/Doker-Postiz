@@ -1,0 +1,706 @@
+"""PostgreSQL-журнал заданий ComfyUI с защитой от повторной генерации."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+
+SCHEMA_VERSION = 1
+_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_SHA = re.compile(r"^[a-f0-9]{64}$")
+_STATES = {
+    "prepared",
+    "submitting",
+    "submit_unknown",
+    "submitted",
+    "running",
+    "completed",
+    "failed",
+    "rejected",
+}
+SCHEMA_META_DDL = """
+CREATE SCHEMA IF NOT EXISTS editorial_media;
+CREATE TABLE IF NOT EXISTS editorial_media.schema_meta (
+    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+    version integer NOT NULL,
+    ddl_sha256 text NOT NULL,
+    initialized_at timestamptz NOT NULL DEFAULT now()
+);
+"""
+DDL = """
+CREATE TABLE IF NOT EXISTS editorial_media.generation_jobs (
+    instance_id text NOT NULL,
+    request_id text NOT NULL,
+    request_sha256 text NOT NULL,
+    state text NOT NULL CHECK (state IN
+        ('prepared','submitting','submit_unknown','submitted','running','completed','failed','rejected')),
+    snapshot jsonb NOT NULL,
+    remote_job_id text,
+    result jsonb,
+    revision integer NOT NULL DEFAULT 1,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (instance_id, request_id),
+    UNIQUE (instance_id, remote_job_id)
+);
+CREATE TABLE IF NOT EXISTS editorial_media.generation_events (
+    instance_id text NOT NULL,
+    request_id text NOT NULL,
+    revision integer NOT NULL,
+    event_id text NOT NULL,
+    state text NOT NULL CHECK (state IN
+        ('prepared','submitting','submit_unknown','submitted','running','completed','failed','rejected')),
+    payload jsonb NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (instance_id, request_id, revision),
+    UNIQUE (instance_id, request_id, event_id),
+    FOREIGN KEY (instance_id, request_id)
+        REFERENCES editorial_media.generation_jobs(instance_id, request_id)
+);
+CREATE INDEX IF NOT EXISTS generation_jobs_state_time
+    ON editorial_media.generation_jobs(instance_id, state, updated_at);
+CREATE OR REPLACE FUNCTION editorial_media.reject_event_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'MEDIA_GENERATION_HISTORY_IMMUTABLE';
+END;
+$$;
+CREATE OR REPLACE FUNCTION editorial_media.reject_snapshot_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.request_sha256 <> OLD.request_sha256 OR NEW.snapshot <> OLD.snapshot THEN
+        RAISE EXCEPTION 'MEDIA_GENERATION_SNAPSHOT_IMMUTABLE';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='generation_events_immutable'
+                   AND tgrelid='editorial_media.generation_events'::regclass) THEN
+        CREATE TRIGGER generation_events_immutable
+        BEFORE UPDATE OR DELETE ON editorial_media.generation_events
+        FOR EACH ROW EXECUTE FUNCTION editorial_media.reject_event_mutation();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='generation_snapshot_immutable'
+                   AND tgrelid='editorial_media.generation_jobs'::regclass) THEN
+        CREATE TRIGGER generation_snapshot_immutable
+        BEFORE UPDATE OF request_sha256,snapshot ON editorial_media.generation_jobs
+        FOR EACH ROW EXECUTE FUNCTION editorial_media.reject_snapshot_mutation();
+    END IF;
+END;
+$$;
+"""
+
+
+class MediaGenerationStoreError(ValueError):
+    """Стабильная ошибка хранилища без prompt, DSN и содержимого ответа."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def _canonical(value: Any) -> str:
+    try:
+        return json.dumps(
+            value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
+    except (TypeError, ValueError):
+        raise MediaGenerationStoreError("MEDIA_JOB_SNAPSHOT_INVALID") from None
+
+
+def _identifier(value: Any, code: str) -> str:
+    if not isinstance(value, str) or not _ID.fullmatch(value):
+        raise MediaGenerationStoreError(code)
+    return value
+
+
+def _sha(value: Any, code: str) -> str:
+    if not isinstance(value, str) or not _SHA.fullmatch(value):
+        raise MediaGenerationStoreError(code)
+    return value
+
+
+def _timestamp(value: Any) -> datetime:
+    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+        raise MediaGenerationStoreError("MEDIA_JOB_TIME_INVALID")
+    return value.astimezone(timezone.utc)
+
+
+def _money(value: Any, code: str) -> tuple[Decimal, str]:
+    if (
+        not isinstance(value, dict)
+        or set(value) != {"amount", "currency"}
+        or not isinstance(value.get("amount"), str)
+        or len(value["amount"]) > 64
+        or not isinstance(value.get("currency"), str)
+        or not re.fullmatch(r"[A-Z]{3}", value["currency"])
+    ):
+        raise MediaGenerationStoreError(code)
+    try:
+        amount = Decimal(value["amount"])
+        exponent = amount.as_tuple().exponent
+        if (
+            not amount.is_finite()
+            or amount < 0
+            or len(amount.as_tuple().digits) > 24
+            or not isinstance(exponent, int)
+            or exponent < -12
+            or exponent > 12
+            or amount.adjusted() > 12
+        ):
+            raise InvalidOperation
+    except (InvalidOperation, ValueError):
+        raise MediaGenerationStoreError(code) from None
+    return amount, value["currency"]
+
+
+def ddl_sha256() -> str:
+    """Вернуть точный хеш DDL схемы журнала generation jobs."""
+    return hashlib.sha256((SCHEMA_META_DDL + "\n" + DDL).encode("utf-8")).hexdigest()
+
+
+def initialize(connection) -> None:
+    """Создать только точную версию схемы; не выполнять скрытую миграцию."""
+    digest = ddl_sha256()
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(SCHEMA_META_DDL)
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended('editorial_media_schema', 0))"
+            )
+            cursor.execute(
+                "SELECT version, ddl_sha256 FROM editorial_media.schema_meta WHERE singleton=true"
+            )
+            existing = cursor.fetchone()
+            if existing and existing != (SCHEMA_VERSION, digest):
+                raise MediaGenerationStoreError("SCHEMA_MIGRATION_REQUIRED")
+            if existing is None:
+                cursor.execute("SELECT to_regclass('editorial_media.generation_jobs')")
+                if cursor.fetchone()[0] is not None:
+                    raise MediaGenerationStoreError("SCHEMA_MIGRATION_REQUIRED")
+            cursor.execute(DDL)
+            if existing is None:
+                cursor.execute(
+                    "INSERT INTO editorial_media.schema_meta(singleton,version,ddl_sha256) "
+                    "VALUES(true,%s,%s)",
+                    (SCHEMA_VERSION, digest),
+                )
+
+
+def _append_event(
+    cursor,
+    *,
+    instance_id: str,
+    request_id: str,
+    revision: int,
+    event_id: str,
+    state: str,
+    payload: dict[str, Any],
+) -> None:
+    cursor.execute(
+        "INSERT INTO editorial_media.generation_events "
+        "(instance_id,request_id,revision,event_id,state,payload) "
+        "VALUES(%s,%s,%s,%s,%s,%s::jsonb)",
+        (instance_id, request_id, revision, event_id, state, _canonical(payload)),
+    )
+
+
+def prepare_job(
+    connection, *, instance_id: str, request_id: str, snapshot: dict[str, Any], now: datetime
+) -> dict[str, Any]:
+    """Записать immutable input snapshot до любого внешнего вызова ComfyUI."""
+    instance_id = _identifier(instance_id, "MEDIA_INSTANCE_ID_INVALID")
+    request_id = _identifier(request_id, "MEDIA_REQUEST_ID_INVALID")
+    now = _timestamp(now)
+    if not isinstance(snapshot, dict) or set(snapshot) != {
+        "prompt",
+        "negative_prompt",
+        "workflow_sha256",
+        "backend_binding_sha256",
+        "model_id",
+        "model_sha256",
+        "media_kind",
+        "seed",
+        "parameters",
+        "deadline",
+        "budget_limit",
+        "estimated_cost",
+    }:
+        raise MediaGenerationStoreError("MEDIA_JOB_SNAPSHOT_INVALID")
+    if (
+        not isinstance(snapshot["prompt"], str)
+        or not snapshot["prompt"]
+        or len(snapshot["prompt"]) > 16_000
+        or not isinstance(snapshot["negative_prompt"], str)
+        or len(snapshot["negative_prompt"]) > 16_000
+    ):
+        raise MediaGenerationStoreError("MEDIA_JOB_PROMPT_INVALID")
+    _sha(snapshot["workflow_sha256"], "MEDIA_WORKFLOW_HASH_INVALID")
+    _sha(snapshot["backend_binding_sha256"], "MEDIA_BACKEND_HASH_INVALID")
+    _identifier(snapshot["model_id"], "MEDIA_MODEL_ID_INVALID")
+    _sha(snapshot["model_sha256"], "MEDIA_MODEL_HASH_INVALID")
+    if not isinstance(snapshot["media_kind"], str) or snapshot["media_kind"] not in {
+        "image",
+        "video",
+    }:
+        raise MediaGenerationStoreError("MEDIA_KIND_INVALID")
+    if type(snapshot["seed"]) is not int or not 0 <= snapshot["seed"] <= 2**63 - 1:
+        raise MediaGenerationStoreError("MEDIA_SEED_INVALID")
+    if not isinstance(snapshot["parameters"], dict) or not snapshot["parameters"]:
+        raise MediaGenerationStoreError("MEDIA_PARAMETERS_INVALID")
+    deadline = _timestamp(snapshot["deadline"])
+    if deadline <= now:
+        raise MediaGenerationStoreError("MEDIA_DEADLINE_EXPIRED")
+    budget, currency = _money(snapshot["budget_limit"], "MEDIA_BUDGET_INVALID")
+    estimated, estimated_currency = _money(snapshot["estimated_cost"], "MEDIA_ESTIMATE_INVALID")
+    if currency != estimated_currency:
+        raise MediaGenerationStoreError("MEDIA_COST_CURRENCY_MISMATCH")
+    normalized = {
+        **snapshot,
+        "deadline": deadline.isoformat(),
+        "budget_limit": {"amount": format(budget, "f"), "currency": currency},
+        "estimated_cost": {"amount": format(estimated, "f"), "currency": estimated_currency},
+    }
+    encoded = _canonical(normalized)
+    request_sha = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
+                (f"editorial_media:{instance_id}:{request_id}",),
+            )
+            cursor.execute(
+                "SELECT request_sha256,state,revision FROM editorial_media.generation_jobs "
+                "WHERE instance_id=%s AND request_id=%s FOR UPDATE",
+                (instance_id, request_id),
+            )
+            existing = cursor.fetchone()
+            if existing:
+                if existing[0] != request_sha:
+                    raise MediaGenerationStoreError("MEDIA_REQUEST_ID_CONFLICT")
+                return {
+                    "instance_id": instance_id,
+                    "request_id": request_id,
+                    "state": existing[1],
+                    "revision": existing[2],
+                    "result": "duplicate",
+                }
+            cursor.execute(
+                "INSERT INTO editorial_media.generation_jobs "
+                "(instance_id,request_id,request_sha256,state,snapshot) "
+                "VALUES(%s,%s,%s,'prepared',%s::jsonb)",
+                (instance_id, request_id, request_sha, encoded),
+            )
+            _append_event(
+                cursor,
+                instance_id=instance_id,
+                request_id=request_id,
+                revision=1,
+                event_id="prepared",
+                state="prepared",
+                payload={"request_sha256": request_sha, "prepared_at": now.isoformat()},
+            )
+    return {
+        "instance_id": instance_id,
+        "request_id": request_id,
+        "state": "prepared",
+        "revision": 1,
+        "request_sha256": request_sha,
+        "result": "created",
+    }
+
+
+def _transition(
+    connection,
+    *,
+    instance_id: str,
+    request_id: str,
+    event_id: str,
+    expected: set[str],
+    state: str,
+    payload: dict[str, Any],
+    remote_job_id: str | None = None,
+    result: dict[str, Any] | None = None,
+    now: datetime,
+) -> dict[str, Any]:
+    instance_id = _identifier(instance_id, "MEDIA_INSTANCE_ID_INVALID")
+    request_id = _identifier(request_id, "MEDIA_REQUEST_ID_INVALID")
+    event_id = _identifier(event_id, "MEDIA_EVENT_ID_INVALID")
+    now = _timestamp(now)
+    if not isinstance(state, str) or state not in _STATES or not isinstance(payload, dict):
+        raise MediaGenerationStoreError("MEDIA_EVENT_INVALID")
+    if remote_job_id is not None:
+        remote_job_id = _identifier(remote_job_id, "MEDIA_REMOTE_JOB_ID_INVALID")
+    _canonical(payload)
+    encoded_result = _canonical(result) if result is not None else None
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT state,revision,remote_job_id,snapshot FROM editorial_media.generation_jobs "
+                "WHERE instance_id=%s AND request_id=%s FOR UPDATE",
+                (instance_id, request_id),
+            )
+            row = cursor.fetchone()
+            if not row:
+                raise MediaGenerationStoreError("MEDIA_JOB_NOT_FOUND")
+            old_state, revision, old_remote_id, snapshot = row
+            cursor.execute(
+                "SELECT revision,state,payload FROM editorial_media.generation_events "
+                "WHERE instance_id=%s AND request_id=%s AND event_id=%s",
+                (instance_id, request_id, event_id),
+            )
+            prior_event = cursor.fetchone()
+            if prior_event:
+                prior_payload = prior_event[2]
+                semantic_payload = {
+                    key: value
+                    for key, value in prior_payload.items()
+                    if key not in {"from", "to", "recorded_at"}
+                }
+                expected_payload = dict(payload)
+                if remote_job_id is not None:
+                    expected_payload["remote_job_id"] = remote_job_id
+                if encoded_result is not None:
+                    expected_payload["result_sha256"] = hashlib.sha256(
+                        encoded_result.encode("utf-8")
+                    ).hexdigest()
+                same_claim_block = (
+                    event_id == "submit-claim"
+                    and state == "submitting"
+                    and not payload
+                    and prior_event[1] == "rejected"
+                    and semantic_payload.get("block_code")
+                    in {"MEDIA_DEADLINE_EXPIRED", "MEDIA_BUDGET_EXCEEDED"}
+                )
+                if same_claim_block or (
+                    prior_event[1] == state
+                    and _canonical(semantic_payload) == _canonical(expected_payload)
+                ):
+                    return {
+                        "instance_id": instance_id,
+                        "request_id": request_id,
+                        "state": prior_event[1],
+                        "revision": prior_event[0],
+                        "remote_job_id": old_remote_id,
+                        "result": "duplicate",
+                    }
+                raise MediaGenerationStoreError("MEDIA_EVENT_ID_CONFLICT")
+            if state == "submitting":
+                deadline = datetime.fromisoformat(snapshot["deadline"])
+                block_code = None
+                if deadline <= now:
+                    block_code = "MEDIA_DEADLINE_EXPIRED"
+                budget, currency = _money(snapshot["budget_limit"], "MEDIA_BUDGET_INVALID")
+                estimated, estimate_currency = _money(
+                    snapshot["estimated_cost"], "MEDIA_ESTIMATE_INVALID"
+                )
+                if currency != estimate_currency:
+                    raise MediaGenerationStoreError("MEDIA_COST_CURRENCY_MISMATCH")
+                if estimated > budget:
+                    block_code = "MEDIA_BUDGET_EXCEEDED"
+                if block_code:
+                    state = "rejected"
+                    payload = {**payload, "block_code": block_code}
+            if old_state not in expected:
+                raise MediaGenerationStoreError("MEDIA_JOB_STATE_CONFLICT")
+            if old_remote_id and remote_job_id and old_remote_id != remote_job_id:
+                raise MediaGenerationStoreError("MEDIA_REMOTE_JOB_CONFLICT")
+            if result is not None:
+                allowed_media = (
+                    {"image/png", "image/jpeg", "image/webp"}
+                    if snapshot["media_kind"] == "image"
+                    else {"video/mp4"}
+                )
+                if result.get("media_type") not in allowed_media:
+                    raise MediaGenerationStoreError("MEDIA_RESULT_TYPE_CONFLICT")
+                actual_cost, actual_currency = _money(
+                    result["actual_usage"]["cost"], "MEDIA_USAGE_INVALID"
+                )
+                _, budget_currency = _money(snapshot["budget_limit"], "MEDIA_BUDGET_INVALID")
+                if actual_currency != budget_currency or actual_cost < 0:
+                    raise MediaGenerationStoreError("MEDIA_USAGE_INVALID")
+            new_revision = revision + 1
+            cursor.execute(
+                "UPDATE editorial_media.generation_jobs SET state=%s,remote_job_id=COALESCE(remote_job_id,%s),"
+                "result=COALESCE(%s::jsonb,result),revision=%s,updated_at=%s "
+                "WHERE instance_id=%s AND request_id=%s",
+                (state, remote_job_id, encoded_result, new_revision, now, instance_id, request_id),
+            )
+            event_payload = {
+                **payload,
+                "from": old_state,
+                "to": state,
+                "recorded_at": now.isoformat(),
+            }
+            if remote_job_id is not None:
+                event_payload["remote_job_id"] = remote_job_id
+            if encoded_result is not None:
+                event_payload["result_sha256"] = hashlib.sha256(
+                    encoded_result.encode("utf-8")
+                ).hexdigest()
+            _append_event(
+                cursor,
+                instance_id=instance_id,
+                request_id=request_id,
+                revision=new_revision,
+                event_id=event_id,
+                state=state,
+                payload=event_payload,
+            )
+    return {
+        "instance_id": instance_id,
+        "request_id": request_id,
+        "state": state,
+        "revision": new_revision,
+        "remote_job_id": remote_job_id or old_remote_id,
+        "result": "transitioned",
+    }
+
+
+def claim_submission(
+    connection, *, instance_id: str, request_id: str, now: datetime
+) -> dict[str, Any]:
+    """Durably claim the sole submit call; any repeated claim cannot authorize another call."""
+    return _transition(
+        connection,
+        instance_id=instance_id,
+        request_id=request_id,
+        event_id="submit-claim",
+        expected={"prepared"},
+        state="submitting",
+        payload={},
+        now=now,
+    )
+
+
+def record_submit_result(
+    connection, *, instance_id: str, request_id: str, remote_job_id: str, now: datetime
+) -> dict[str, Any]:
+    """Bind the one returned provider job ID to a claimed generation request."""
+    return _transition(
+        connection,
+        instance_id=instance_id,
+        request_id=request_id,
+        event_id="submit-result",
+        expected={"submitting"},
+        state="submitted",
+        payload={"provider_acknowledged": True},
+        remote_job_id=remote_job_id,
+        now=now,
+    )
+
+
+def record_submit_unknown(
+    connection, *, instance_id: str, request_id: str, error_code: str, now: datetime
+) -> dict[str, Any]:
+    """Persist lost submit acknowledgement as unknown; never reopen the submit claim."""
+    if not isinstance(error_code, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{2,63}", error_code):
+        raise MediaGenerationStoreError("MEDIA_ERROR_CODE_INVALID")
+    return _transition(
+        connection,
+        instance_id=instance_id,
+        request_id=request_id,
+        event_id="submit-unknown",
+        expected={"submitting"},
+        state="submit_unknown",
+        payload={"error_code": error_code},
+        now=now,
+    )
+
+
+def record_submit_rejected(
+    connection, *, instance_id: str, request_id: str, error_code: str, now: datetime
+) -> dict[str, Any]:
+    """Записать однозначный отказ провайдера без повторного submit."""
+    if not isinstance(error_code, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{2,63}", error_code):
+        raise MediaGenerationStoreError("MEDIA_ERROR_CODE_INVALID")
+    return _transition(
+        connection,
+        instance_id=instance_id,
+        request_id=request_id,
+        event_id="submit-rejected",
+        expected={"submitting"},
+        state="rejected",
+        payload={"error_code": error_code},
+        now=now,
+    )
+
+
+def record_reconciliation(
+    connection,
+    *,
+    instance_id: str,
+    request_id: str,
+    event_id: str,
+    decision: str,
+    remote_job_id: str | None,
+    evidence: dict[str, Any],
+    now: datetime,
+) -> dict[str, Any]:
+    """Resolve only an existing unknown job; absence/ambiguity stays unknown."""
+    if (
+        not isinstance(decision, str)
+        or decision not in {"found", "absent", "ambiguous"}
+        or not isinstance(evidence, dict)
+    ):
+        raise MediaGenerationStoreError("MEDIA_RECONCILIATION_INVALID")
+    if decision == "found":
+        if remote_job_id is None:
+            raise MediaGenerationStoreError("MEDIA_REMOTE_JOB_ID_REQUIRED")
+        if (
+            evidence.get("provider") != "comfy-history-and-queue"
+            or evidence.get("request_id") != request_id
+            or evidence.get("remote_job_id") != remote_job_id
+            or evidence.get("matches") != 1
+            or not isinstance(evidence.get("evidence_sha256"), str)
+            or not _SHA.fullmatch(evidence["evidence_sha256"])
+        ):
+            raise MediaGenerationStoreError("MEDIA_RECONCILIATION_EVIDENCE_INVALID")
+        return _transition(
+            connection,
+            instance_id=instance_id,
+            request_id=request_id,
+            event_id="reconcile-found",
+            expected={"submit_unknown"},
+            state="submitted",
+            payload={"decision": decision, "evidence": evidence},
+            remote_job_id=remote_job_id,
+            now=now,
+        )
+    if remote_job_id is not None:
+        raise MediaGenerationStoreError("MEDIA_RECONCILIATION_INVALID")
+    return _transition(
+        connection,
+        instance_id=instance_id,
+        request_id=request_id,
+        event_id=event_id,
+        expected={"submit_unknown"},
+        state="submit_unknown",
+        payload={"decision": decision, "evidence": evidence},
+        now=now,
+    )
+
+
+def record_job_state(
+    connection,
+    *,
+    instance_id: str,
+    request_id: str,
+    state: str,
+    event_id: str,
+    evidence: dict[str, Any],
+    result: dict[str, Any] | None,
+    now: datetime,
+) -> dict[str, Any]:
+    """Append a provider readback; a completed output remains non-publishable."""
+    if (
+        not isinstance(state, str)
+        or state not in {"running", "completed", "failed"}
+        or not isinstance(evidence, dict)
+    ):
+        raise MediaGenerationStoreError("MEDIA_PROVIDER_STATE_INVALID")
+    if state == "completed":
+        if not isinstance(result, dict) or set(result) != {
+            "asset_id",
+            "sha256",
+            "byte_length",
+            "media_type",
+            "rights_status",
+            "qa_status",
+            "publishable",
+            "actual_usage",
+        }:
+            raise MediaGenerationStoreError("MEDIA_RESULT_INVALID")
+        _identifier(result["asset_id"], "MEDIA_RESULT_INVALID")
+        _sha(result["sha256"], "MEDIA_RESULT_INVALID")
+        if (
+            type(result["byte_length"]) is not int
+            or not 1 <= result["byte_length"] <= 1_073_741_824
+            or result["rights_status"] != "unknown"
+            or result["qa_status"] != "pending"
+            or result["publishable"] is not False
+        ):
+            raise MediaGenerationStoreError("MEDIA_RESULT_INVALID")
+        usage = result["actual_usage"]
+        if (
+            not isinstance(usage, dict)
+            or set(usage) != {"elapsed_ms", "cost", "resource_ref"}
+            or type(usage["elapsed_ms"]) is not int
+            or usage["elapsed_ms"] < 0
+            or not isinstance(usage["resource_ref"], str)
+            or not usage["resource_ref"]
+            or len(usage["resource_ref"]) > 128
+        ):
+            raise MediaGenerationStoreError("MEDIA_USAGE_INVALID")
+        _money(usage["cost"], "MEDIA_USAGE_INVALID")
+    elif result is not None:
+        raise MediaGenerationStoreError("MEDIA_RESULT_INVALID")
+    return _transition(
+        connection,
+        instance_id=instance_id,
+        request_id=request_id,
+        event_id=event_id,
+        expected={"submitted", "running"},
+        state=state,
+        payload={"evidence": evidence},
+        result=result,
+        now=now,
+    )
+
+
+def load_job(connection, *, instance_id: str, request_id: str) -> dict[str, Any] | None:
+    """Read one exact instance/request job snapshot and current state."""
+    instance_id = _identifier(instance_id, "MEDIA_INSTANCE_ID_INVALID")
+    request_id = _identifier(request_id, "MEDIA_REQUEST_ID_INVALID")
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT request_sha256,state,snapshot,remote_job_id,result,revision,created_at,updated_at "
+            "FROM editorial_media.generation_jobs WHERE instance_id=%s AND request_id=%s",
+            (instance_id, request_id),
+        )
+        row = cursor.fetchone()
+    if row is None:
+        return None
+    return {
+        "instance_id": instance_id,
+        "request_id": request_id,
+        "request_sha256": row[0],
+        "state": row[1],
+        "snapshot": row[2],
+        "remote_job_id": row[3],
+        "result": row[4],
+        "revision": row[5],
+        "created_at": row[6],
+        "updated_at": row[7],
+    }
+
+
+def load_events(connection, *, instance_id: str, request_id: str) -> list[dict[str, Any]]:
+    """Read an immutable ordered generation history for one scoped request."""
+    instance_id = _identifier(instance_id, "MEDIA_INSTANCE_ID_INVALID")
+    request_id = _identifier(request_id, "MEDIA_REQUEST_ID_INVALID")
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT revision,event_id,state,payload,recorded_at FROM "
+            "editorial_media.generation_events WHERE instance_id=%s AND request_id=%s "
+            "ORDER BY revision LIMIT 1000",
+            (instance_id, request_id),
+        )
+        rows = cursor.fetchall()
+    return [
+        {
+            "revision": row[0],
+            "event_id": row[1],
+            "state": row[2],
+            "payload": row[3],
+            "recorded_at": row[4],
+        }
+        for row in rows
+    ]
