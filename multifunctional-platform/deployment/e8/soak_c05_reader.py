@@ -18,15 +18,16 @@ def open_store(token_file):
         client.close()
 
 
-def read_asset(store, ref, limit):
-    head = store.head({}, {"asset": ref})
+def read_asset(store, ref, limit, *, principal=None):
+    principal = {} if principal is None else principal
+    head = store.head(principal, {"asset": ref})
     size = head["byte_length"]
     if head["asset"] != ref or head["integrity"] != "verified" or type(size) != int or not 0 < size <= limit:
         raise ValueError("SOAK_C05_HEAD_INVALID")
     content = bytearray()
     while len(content) < size:
         length = min(size - len(content), 262144)
-        chunk = store.read_chunk({}, {"asset": ref, "offset": len(content), "max_bytes": length})
+        chunk = store.read_chunk(principal, {"asset": ref, "offset": len(content), "max_bytes": length})
         raw = base64.b64decode(chunk["data_base64"], validate=True)
         if chunk["asset"] != ref or chunk["offset"] != len(content) or not 0 < len(raw) <= length:
             raise ValueError("SOAK_C05_RANGE_MISMATCH")

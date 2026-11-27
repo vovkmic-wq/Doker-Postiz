@@ -1,7 +1,7 @@
 """Exercise the historical finance preparation path with four disposable PostgreSQL databases."""
 
 import base64
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
@@ -13,13 +13,11 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.engine import make_url
 
-from finance_batch import batch_digest
-from finance_ingest_runner import run
 from max_postiz_agent.db import Database, Job
 from max_postiz_agent.hub import HubService
 from max_postiz_agent.hub_models import Dispatch
 from news_store import record_candidate
-from soak_feed import SOURCE_ORIGIN, TERMS_SHA256
+from soak_feed import SOURCE_ORIGIN
 from soak_finance_prepare import prepare_finance
 from soak_hub_setup import create_tree, initialize_hub
 from soak_inbox import FixtureMAX, FixtureTelegram, Inbox
@@ -47,20 +45,11 @@ def test_archival_batch_is_claimed_once_and_real_review_is_preserved(tmp_path, m
     monkeypatch.setenv("EDITORIAL_INSTANCE_ID",instance)
     clock = datetime.now(timezone.utc).replace(microsecond=0)
     epoch = int(clock.timestamp())
-    old = clock - timedelta(days=2)
-    batch_path = tmp_path/"00.json"
-    archive = {"publisher":"Synthetic archive","source_id":"feed-00","url":SOURCE_ORIGIN+"/finance/archive",
-               "content_sha256":"a"*64,"rights_status":"verified","rights_evidence_sha256":TERMS_SHA256}
-    fact = {"fact_id":"historical-a","metric":"official_reference_rate","instrument":"SYNTH-A",
-            "unit":"currency_per_unit","currency":"SYN","venue":"fixture","period":old.date().isoformat(),
-            "value":"12.50","availability":"historical","market_time":old.isoformat(),"observed_at":old.isoformat(),
-            "received_at":old.isoformat(),"source":archive}
-    batch = {"version":"finance-fact-batch-v1","instance_id":instance,"checked_at":clock.isoformat(),
-             "ttl_seconds":3600,"facts":[fact]}
-    batch["batch_sha256"] = batch_digest(batch)
-    batch_path.write_text(json.dumps(batch),encoding="utf8")
-    assert run(batch_path,dsn=uris["facts"])["counts"]["inserted"] == 1
-
+    from seed_historical_bulletin import stage_batch
+    (tmp_path / "facts.dsn").write_bytes(files["facts"].read_bytes())
+    stage_batch(tmp_path, instance, epoch)
+    batch_path = tmp_path / "batches/00.json"
+    batch = json.loads(batch_path.read_bytes())
     hub_uri = make_url(uris["hub"]).set(drivername="postgresql+psycopg").render_as_string(hide_password=False)
     database = Database(settings,hub_uri)
     sinks = {target:Inbox(tmp_path/"inbox"/(target+".sqlite3"),dest,existing=True)
@@ -143,3 +132,16 @@ def test_fixture_batch_persists_exact_synthetic_quote(tmp_path, monkeypatch):
     quote = json.loads(base64.b64decode(response["data_base64"], validate=True))
     assert quote == {key:fact[key] for key in quote}
     assert quote["value"] == "12.50" and fact["availability"] == "historical"
+
+    from finance_ingest_runner import load_staged_batch
+    from soak_finance_projection import verify_source_quotes
+
+    path = tmp_path / "batches/00.json"
+    checked = load_staged_batch(path, instance)
+    verify_source_quotes(path, checked)
+    altered = {**checked["facts"][0], "value": "125"}
+    with pytest.raises(ValueError, match="SOAK_FINANCE_SOURCE_QUOTE_MISMATCH"):
+        verify_source_quotes(path, {**checked, "facts": [altered]})
+    (path.parent / "source-receipt.json").write_text(json.dumps({**raw, "receipt_id": "wrong"}))
+    with pytest.raises(ValueError, match="SOAK_FINANCE_SOURCE_RECEIPT_MISMATCH"):
+        verify_source_quotes(path, checked)
