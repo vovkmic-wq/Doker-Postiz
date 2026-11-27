@@ -16,7 +16,10 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from playwright.sync_api import BrowserContext, Route, sync_playwright
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from playwright.sync_api import BrowserContext, Route
 
 
 BASE_URL = "http://127.0.0.1:14007"
@@ -44,6 +47,14 @@ _FORBIDDEN_PREFIXES = (
     "/api/editorial/publish",
     "/api/editorial/approval",
 )
+_BLOCKED_BACKGROUND_EXTERNAL = {
+    ("GET", "https", "js.stripe.com", "/clover/stripe.js"): "stripe-loader",
+    ("GET", "https", "cdn.jsdelivr.net", "/gh/lipis/flag-icons/flags/4x3/gb.svg"):
+        "flag-icon",
+}
+_BLOCKED_BACKGROUND_LOCAL = {
+    ("POST", "http", "127.0.0.1:14007", "/api/copilot/chat"): "copilot-prefetch",
+}
 
 
 class ProbeFailure(Exception):
@@ -111,6 +122,23 @@ def _same_origin_url(url: str) -> bool:
         return False
 
 
+def _blocked_background_kind(method: str, url: str) -> str | None:
+    """Recognize only the exact upstream background requests seen on E3 /profiles.
+
+    The browser route always aborts these requests before they reach a network.
+    Query strings, fragments, other hosts, and method/path variants are rejected.
+    """
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return None
+    if (parsed.username is not None or parsed.password is not None
+            or parsed.query or parsed.fragment):
+        return None
+    key = (method.upper(), parsed.scheme.lower(), parsed.netloc.lower(), parsed.path)
+    return _BLOCKED_BACKGROUND_EXTERNAL.get(key) or _BLOCKED_BACKGROUND_LOCAL.get(key)
+
+
 def _get_json(context: BrowserContext, path: str) -> tuple[int, object]:
     """Fetch through the browser's same-origin cookie jar without exposing it."""
     result = context.pages[0].evaluate(
@@ -128,6 +156,12 @@ def _get_json(context: BrowserContext, path: str) -> tuple[int, object]:
     if not isinstance(result, dict) or type(result.get("status")) is not int:
         raise ProbeFailure("E3_BROWSER_READ_INVALID")
     return result["status"], result.get("body")
+
+
+def _has_visible_exact_heading(page, name: str) -> bool:
+    """Check duplicate responsive headings without triggering Playwright strict mode."""
+    headings = page.get_by_role("heading", name=name, exact=True)
+    return any(headings.nth(index).is_visible() for index in range(headings.count()))
 
 
 def _validate_profile(record: object, *, instance_id: str, profile: str) -> dict:
@@ -156,7 +190,8 @@ def run() -> dict:
         executable_path = Path(chromium_executable)
         if not executable_path.is_absolute() or not executable_path.is_file():
             raise ProbeFailure("E3_CHROMIUM_EXECUTABLE_INVALID")
-    external_requests: list[str] = []
+    external_requests: list[dict[str, str]] = []
+    blocked_background_attempts: list[dict[str, str]] = []
     forbidden_mutations: list[str] = []
     forbidden_routes: list[str] = []
     request_paths: list[str] = []
@@ -169,8 +204,24 @@ def run() -> dict:
         parsed = urlsplit(request.url)
         path = parsed.path
         request_paths.append(path or "/")
+        background_kind = _blocked_background_kind(request.method, request.url)
+        if background_kind is not None:
+            blocked_background_attempts.append({
+                "kind": background_kind,
+                "method": request.method,
+                "scheme": parsed.scheme.lower(),
+                "host": parsed.netloc.lower(),
+                "path": path or "/",
+            })
+            route.abort()
+            return
         if not _same_origin_url(request.url):
-            external_requests.append(path or "<invalid-origin>")
+            external_requests.append({
+                "method": request.method,
+                "scheme": parsed.scheme.lower(),
+                "host": parsed.netloc.lower(),
+                "path": path or "<invalid-origin>",
+            })
             route.abort()
             return
 
@@ -219,12 +270,19 @@ def run() -> dict:
             allowed_mutations.append(f"{request.method} {path}")
         route.continue_()
 
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        raise ProbeFailure("E3_PLAYWRIGHT_UNAVAILABLE") from None
+
     with sync_playwright() as playwright:
         launch_options = {"headless": True}
         if chromium_executable is not None:
             launch_options["executable_path"] = chromium_executable
         browser = playwright.chromium.launch(**launch_options)
-        context = browser.new_context(viewport={"width": 1440, "height": 960})
+        context = browser.new_context(
+            viewport={"width": 1440, "height": 960}, service_workers="block",
+        )
         # BrowserContext cookies are ephemeral. The probe never reads cookie
         # headers, browser storage, or response Set-Cookie values.
         context.route("**/*", guard)
@@ -248,8 +306,12 @@ def run() -> dict:
                     or urlsplit(page.url).path != "/profiles"):
                 raise ProbeFailure("E3_PROFILES_PAGE_REDIRECTED")
             try:
-                page.get_by_role("heading", name="Экземпляры редакции").wait_for(timeout=15000)
-                page.get_by_role("button", name="Создать на паузе").wait_for(timeout=15000)
+                create_button = page.get_by_role(
+                    "button", name="Создать на паузе", exact=True,
+                )
+                create_button.wait_for(state="visible", timeout=45000)
+                if not _has_visible_exact_heading(page, "Экземпляры редакции"):
+                    raise ProbeFailure("E3_PROFILES_HEADING_MISSING")
             except Exception:
                 raise ProbeFailure("E3_PROFILES_UI_NOT_READY") from None
 
@@ -272,6 +334,11 @@ def run() -> dict:
                 if status not in {403, 404}:
                     raise ProbeFailure("E3_CROSS_INSTANCE_READ_ALLOWED")
 
+            # Reject all unexpected external attempts, writes, or protected
+            # routes before the one authorized profile-creation mutation.
+            if external_requests or forbidden_mutations or forbidden_routes:
+                raise ProbeFailure("E3_BROWSER_GUARD_VIOLATION")
+
             page.get_by_role("button", name="Создать на паузе").click()
             try:
                 page.get_by_role("status").filter(
@@ -282,8 +349,12 @@ def run() -> dict:
 
             page.reload(wait_until="domcontentloaded", timeout=30000)
             try:
-                page.get_by_role("heading", name="Экземпляры редакции").wait_for(timeout=15000)
-                page.get_by_label("JSON конфигурации (state=paused, approval=manual)").wait_for(timeout=15000)
+                json_editor = page.get_by_label(
+                    "JSON конфигурации (state=paused, approval=manual)", exact=True,
+                )
+                json_editor.wait_for(state="visible", timeout=45000)
+                if not _has_visible_exact_heading(page, "Экземпляры редакции"):
+                    raise ProbeFailure("E3_PROFILES_HEADING_MISSING_AFTER_RELOAD")
             except Exception:
                 raise ProbeFailure("E3_PROFILE_RELOAD_FAILED") from None
 
@@ -333,7 +404,10 @@ def run() -> dict:
                 "target_binding_count": len(final_bindings),
                 "activation_state": activation["state"],
                 "cross_instance_read_blocked": forbidden_id is not None,
-                "external_request_count": len(external_requests),
+                "unexpected_external_request_count": len(external_requests),
+                "blocked_background_attempt_count": len(blocked_background_attempts),
+                "blocked_background_attempts": blocked_background_attempts,
+                "unexpected_external_requests": external_requests,
                 "request_paths": request_paths,
                 "mutating_requests": allowed_mutations,
                 "forbidden_mutation_count": len(forbidden_mutations),
