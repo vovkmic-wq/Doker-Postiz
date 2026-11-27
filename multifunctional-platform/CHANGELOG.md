@@ -1,5 +1,24 @@
 # История подпроекта
 
+## 1.0.238 — 2026-11-27, Europe/Moscow
+
+- Уточнено состояние VM113 через read-only Proxmox QGA. `qm status`: VM113
+  running, VM112 stopped; конфигурация VM113 — 2 CPU, 12 ГиБ RAM и отдельный
+  50 ГиБ disk. В госте этот disk смонтирован как `/srv/max-postiz-e1` (47 ГиБ
+  свободно). Docker root — `/srv/editorial-containers/docker` на отдельном
+  160 ГиБ filesystem, осталось 2.4 ГиБ (99% занято); root filesystem гостя:
+  5.3 ГиБ свободно.
+- Инвентаризация Docker read-only: 85 контейнеров всего, 0 запущено; 34 volumes.
+  Есть локальный `max-postiz-linux:0.5.1`, закреплённый GHCR Postiz 2.25.1
+  отсутствует. Старый образ не использовался. Запись/очистка образов, контейнеров,
+  volumes и сетей не выполнялась.
+- Точные проверки остаются: package/import 0.15.28; NEWS polling regression
+  30 passed; production Postiz preflight 23 passed; diff-check чистый.
+- Ограничения E3: свободного места на Docker root недостаточно для полной сборки;
+  отдельный scratch volume сам по себе не переносит Docker BuildKit storage.
+  Нативный UI, четыре runtime-копии, браузер и PostgreSQL acceptance не приняты.
+  VM112 и рабочие серверы не менялись, внешних отправок не было.
+
 ## 1.0.237 — 2026-11-27, Europe/Moscow
 
 - Продолжен E3 read-only контроль: Proxmox UI показывает VM113 `running`, 2 CPU,
