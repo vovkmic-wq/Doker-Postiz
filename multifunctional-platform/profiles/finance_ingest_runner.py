@@ -67,7 +67,10 @@ def run(batch_path: Path, *, dsn: str | None = None) -> dict[str, object]:
                 ttl_seconds=batch["ttl_seconds"],
             )
             state = receipt["state"]
-            counts["inserted" if receipt["persisted"] else state] += 1
+            if receipt["persisted"]:
+                counts["inserted"] += 1
+            if state in {"duplicate", "conflict"}:
+                counts[state] += 1
     return {"state": "ingested", "fact_count": len(batch["facts"]), "counts": counts}
 
 

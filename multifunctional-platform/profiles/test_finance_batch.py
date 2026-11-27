@@ -1,6 +1,8 @@
 """Offline contract tests for staged finance batch validation."""
 
+from contextlib import nullcontext
 from copy import deepcopy
+import json
 
 import pytest
 
@@ -103,3 +105,17 @@ def test_runner_bounds_file_read_and_rejects_duplicate_json_keys_before_database
     duplicate.write_text('{"version":"wrong","version":"wrong"}', encoding="utf-8")
     with pytest.raises(FinanceBatchError, match="FINANCE_BATCH_READ_INVALID"):
         run(duplicate, dsn="unused")
+
+def test_newly_inserted_conflict_is_reported_on_first_import(tmp_path, monkeypatch):
+    import finance_ingest_runner
+    import psycopg
+
+    second = {**fact("fx-two"), "value": "14.5"}
+    package = tmp_path / "batch.json"
+    package.write_text(json.dumps(batch([fact(), second])), encoding="utf-8")
+    receipts = iter([{"persisted": True, "state": "historical"},
+                     {"persisted": True, "state": "conflict"}])
+    monkeypatch.setattr(psycopg, "connect", lambda _: nullcontext(object()))
+    monkeypatch.setattr(finance_ingest_runner, "initialize", lambda _: None)
+    monkeypatch.setattr(finance_ingest_runner, "record_fact", lambda *args, **kwargs: next(receipts))
+    assert run(package, dsn="fixture")["counts"] == {"inserted": 2, "duplicate": 0, "conflict": 1}
