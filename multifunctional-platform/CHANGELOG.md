@@ -1,5 +1,10 @@
 # История подпроекта
 
+## 1.0.256 — 2026-11-27, Europe/Moscow
+
+- E4 PostgreSQL acceptance на VM113: в exact image `sha256:b194237a2792dfd29042aca0247a09c22b95d7583a2a810a0e3279b0bd4112d1` проверена установленная версия `max_postiz_agent==0.15.28`. Временная БД `e4_news_acceptance_20261127_test` работала на PostgreSQL 16.15 во внутренней Docker-сети без опубликованных портов; лимит пары контейнеров runner/DB — 380 MiB. Прогнаны `test_postgres_append_only_dedup_and_instance_isolation`, `test_postgres_a07_three_sources_update_and_expired_candidate_remain_auditable`, `test_postgres_a08_exact_requested_use_is_persisted_per_news_observation`, `test_postgres_source_observation_and_cursor_advance_are_atomic`, `test_postgres_source_poll_state_is_durable_append_only_and_revision_guarded` и `test_postgres_source_page_candidates_cursor_and_poll_are_one_transaction`: 6 passed, 3 остальных теста этого модуля исключены фильтром.
+- После прогона временные БД-контейнер и сеть отсутствуют; отдельная проверка подтвердила, что контейнер E3 `e3ui-news-postiz-1` остался запущен. E3 и рабочие контейнеры не менялись. Приёмка реального NEWS polling/источников, постоянного worker runtime и transports в эту проверку не входит.
+
 ## 1.0.255 — 2026-11-27, Europe/Moscow
 
 - Тест API профилей теперь проверяет имя временной контрольной БД и явный признак одноразового окружения до пересоздания схемы. В тесте журнала генерации точный повтор использует исходный набор доказательств, включая привязанный к экземпляру идентификатор запроса провайдера.
