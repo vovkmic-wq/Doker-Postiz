@@ -4,6 +4,7 @@ import json
 import ssl
 import sys
 import uuid
+from datetime import datetime, timezone
 from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -20,6 +21,27 @@ TERMS = b"Synthetic grant to produce summaries for this fixture."
 
 class Feed(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path in {"/api", "/article"}:
+            now = datetime.now(timezone.utc).isoformat()
+            if self.path == "/api":
+                record = {"id":"api-one", "title":"Synthetic meteor shower forecast",
+                          "text":"The observatory issued its synthetic meteor forecast.",
+                          "url":"https://93.184.216.34/forecast", "date":now}
+                body = json.dumps({"items":[record]}).encode()
+                mime = "application/json"
+            else:
+                self.server.article_reads += 1
+                body = (f"<h1>Synthetic observatory telescope</h1><time datetime='{now}'></time>"
+                        "<article>The observatory installed a synthetic telescope.</article>").encode()
+                if self.server.article_reads > 1:
+                    body = b"<p>The fixture changed its markup</p>"
+                mime = "text/html"
+            self.send_response(200)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == "/terms":
             self.send_response(200)
             self.send_header("Content-Length", str(len(TERMS)))
@@ -57,7 +79,7 @@ class Feed(BaseHTTPRequestHandler):
 
 def serve():
     server = HTTPServer(("93.184.216.34", 443), Feed)
-    server.feed_requests = 0
+    server.feed_requests = server.article_reads = 0
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain("/run/tls/leaf.pem", "/run/tls/leaf.key")
     server.socket = context.wrap_socket(server.socket, server_side=True)
@@ -68,7 +90,7 @@ def db(name):
     return psycopg.connect(Path("/run/secrets", name).read_text().strip())
 
 
-def seed():
+def seed(multiple=False):
     config = json.loads(Path("/run/fixture/news.json").read_bytes())
     config.update(instance_id=INSTANCE, topics={"include":["observatory"],"exclude":[],"languages":["en"]})
     config["freshness"]["poll_interval_seconds"] = 60
@@ -78,6 +100,15 @@ def seed():
                                     "license_url":"https://93.184.216.34/terms",
                                     "license_terms_sha256":hashlib.sha256(TERMS).hexdigest(),
                                     "evidence_hashes":[hashlib.sha256(TERMS).hexdigest()],"allowed_uses":["summary"]}}]
+    if multiple:
+        base = config["sources"][0]
+        for source_id, kind, path, extraction in (
+            ("e4-api", "api", "/api", {"api": {"items_path":"items", "max_pages":1,
+                "fields":{"id":"id", "title":"title", "text":"text", "url":"url", "published_at":"date"}}}),
+            ("e4-html", "html", "/article", {"extraction_profile":"fixture"}),
+        ):
+            config["sources"].append({**base, "source_id":source_id, "kind":kind,
+                "url":"https://93.184.216.34"+path, "collector":{**base["collector"], **extraction}})
     with db("control") as control:
         registry.initialize(control)
         registry.apply_profile_command(control, command_id=str(uuid.uuid4()), actor="fixture-owner",
@@ -85,7 +116,7 @@ def seed():
         record = registry.get_current_profile(control, INSTANCE)
         registry.set_source_polling_activation(control, command_id=str(uuid.uuid4()), actor="fixture-owner",
                                                instance_id=INSTANCE, expected_profile_revision=record["revision"],
-                                               expected_activation_revision=0, state="polling",source_ids=[SOURCE_ID])
+                                               expected_activation_revision=0, state="polling",source_ids=[s["source_id"] for s in config["sources"]])
     with db("news") as news:
         news_store.initialize(news)
 
@@ -112,5 +143,20 @@ def verify(backoff=False):
     print(json.dumps(counts,sort_keys=True))
 
 
+def verify_multiple():
+    with db("news") as news:
+        states = dict(news.execute("SELECT source_id, state->>'last_outcome' "
+                                   "FROM editorial_news.source_poll_state WHERE instance_id=%s", (INSTANCE,)))
+        assert states == {SOURCE_ID:"not_modified", "e4-api":"success", "e4-html":"failure"}, states
+        rows = dict(news.execute("SELECT source_id,cursor_revision FROM editorial_news.source_cursors "
+                                 "WHERE instance_id=%s", (INSTANCE,)))
+        assert rows == {SOURCE_ID:1, "e4-api":2, "e4-html":1}, rows
+        assert news.execute("SELECT count(DISTINCT source_id) FROM editorial_news.observations "
+                            "WHERE instance_id=%s", (INSTANCE,)).fetchone()[0] == 3
+    raw = Path("/var/lib/news-raw")
+    assert any(p.is_file() and b"The fixture changed its markup" in p.read_bytes() for p in raw.rglob("*"))
+    print("E4_THREE_SOURCES_OK html_failure_preserved_cursor=1 conditional_rss_revision=1 api_revision=2")
+
+
 if __name__ == "__main__":
-    {"serve":serve, "seed":seed, "verify":verify, "backoff":lambda:verify(True)}[sys.argv[1]]()
+    {"serve":serve, "seed":seed, "seed_multiple":lambda:seed(True), "verify_multiple":verify_multiple, "verify":verify, "backoff":lambda:verify(True)}[sys.argv[1]]()

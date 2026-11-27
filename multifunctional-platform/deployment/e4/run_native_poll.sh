@@ -5,6 +5,12 @@ umask 077
 mountpoint -q /srv/max-postiz-e1
 image=${1:?immutable news image required}
 [[ "$image" =~ ^sha256:[0-9a-f]{64}$ ]]
+scenario=${2:-conditional}
+case "$scenario" in
+    conditional) seed=seed ;;
+    multiple) seed=seed_multiple ;;
+    *) exit 2 ;;
+esac
 pg=sha256:cadebe7c08430c896edac883fa92f8de2c36e330805e770fbee8a7eae13f144f
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(mktemp -d /srv/max-postiz-e1/e4-native-poll.XXXXXXXX)
@@ -32,14 +38,17 @@ test -z "$(nsenter -t "$pid" -n ip route show default)"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout tls/leaf.key -out tls/leaf.pem \
     -subj /CN=fixture -addext 'subjectAltName=IP:93.184.216.34' 2>/dev/null
 chown -R 10001:10001 tls keys raw
-chmod 755 sources
+mkdir -p sources/config/extraction
+printf '%s' '{"title_selector":"h1","body_selector":"article","date_selector":"time"}' > sources/config/extraction/fixture.json
+chmod 755 sources sources/config sources/config/extraction
+chmod 444 sources/config/extraction/fixture.json
 opts=(--pull never --network "container:$name-db" --read-only --cap-drop ALL --security-opt no-new-privileges \
       --memory 240m --pids-limit 64 --user 10001:10001 --tmpfs /tmp:rw,nosuid,nodev,size=32m,mode=1777)
 fixture=(--mount "type=bind,src=$here/native_poll_fixture.py,dst=/run/fixture/probe.py,readonly"
          --mount "type=bind,src=$here/../../profiles/examples/news.json,dst=/run/fixture/news.json,readonly")
 state=(-v "$root/keys:/run/secrets:ro" -v "$root/raw:/var/lib/news-raw" -v "$root/sources:/etc/editorial:ro")
 py=/opt/venv/bin/python
-docker run --rm "${opts[@]}" "${fixture[@]}" "${state[@]}" --entrypoint "$py" "$image" /run/fixture/probe.py seed
+docker run --rm "${opts[@]}" "${fixture[@]}" "${state[@]}" --entrypoint "$py" "$image" /run/fixture/probe.py "$seed"
 docker run -d --name "$name-feed" "${opts[@]}" --cap-add NET_BIND_SERVICE "${fixture[@]}" \
     -v "$root/tls:/run/tls:ro" --entrypoint "$py" "$image" /run/fixture/probe.py serve >/dev/null
 ca=$(docker run --rm --network none --entrypoint "$py" "$image" -c 'import certifi;print(certifi.where())')
@@ -56,6 +65,23 @@ poll() {
 }
 poll first
 poll second
+if [[ "$scenario" == multiple ]]; then
+    delay=$(python3 - "$root" <<'PY'
+import json,sys,pathlib
+root=pathlib.Path(sys.argv[1])
+first=[json.loads(r) for r in (root/'first.json').read_text().splitlines()]
+second=[json.loads(r) for r in (root/'second.json').read_text().splitlines()]
+assert len(first)==len(second)==3, (first, second)
+assert all(r["status"]=="success" and r["items_seen"]==r["candidates"]==1 for r in first), first
+assert all(r["status"]=="not_due" for r in second), second
+print(max(r["delay_seconds"] for r in second)+1)
+PY
+    )
+    sleep "$delay"
+    poll changed
+    docker run --rm "${opts[@]}" "${fixture[@]}" "${state[@]}" --entrypoint "$py" "$image" /run/fixture/probe.py verify_multiple
+    exit 0
+fi
 python3 - "$root" <<'PY'
 import json,pathlib,sys
 root=pathlib.Path(sys.argv[1])
