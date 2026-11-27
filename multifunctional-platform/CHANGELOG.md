@@ -1,3 +1,8 @@
+## 1.0.429 — 2026-11-27, Europe/Moscow
+
+- E8, VM113: финансовый выпуск прошёл четыре реальные генерации на 0.15.28 (Qwen classify, три сегмента MADLAD, Qwen draft и независимый Ministral verify). В PostgreSQL один материал, один черновик и ноль dispatch. Рецензент вернул verified=false, 10 замечаний; SHA-256 сырого ответа c15b973c9cca0d566c77a651e5f4500cff330c1c2241886b8ca7b28b3c4f8f89. Итог review_required: CLAIM_NOT_IN_BODY, EDITOR_REVIEW_REQUIRED, TRANSLATION_EDITOR_REVIEW, UNSUPPORTED_NUMBER. Исходная историческая цена 12.50 SYN, в тексте 12,5; UTC timestamp и инструмент не сохранены в исходной записи целиком в той же форме. Ни одного OOM kill по журналам контейнеров. Повтор задания не выполнялся.
+- Полный штатный scripts/check.py --postgres на закреплённом исходном архиве: 8645 passed, 43 skipped, 1 setup error. Браузерная фикстура VK исчерпала 32 соседних порта. В её диапазоне обнаружен зарезервированный Windows блок 55891–55990. Семь параметров этой группы прошли отдельно на том же исходном дереве; полный результат остаётся failed.
+
 ## 1.0.428 — 2026-11-27, Europe/Moscow
 
 - E7 acceptance Compose теперь монтирует обе пары ролей, которые использует штатный `trend_score_integration`: отдельные `*_TEST_DSN_SECRET_FILE` для клонирования и ограниченные `*_DSN_SECRET_FILE` для runtime чтения/записи. Имена ролей и значения DSN остаются только в закрытых файлах.
