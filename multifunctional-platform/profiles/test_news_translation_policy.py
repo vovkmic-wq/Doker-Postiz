@@ -200,7 +200,8 @@ def run_review(*, approved=True, failure=None, rights=None, readback=None, sourc
             revision_payload=revision_payload, source_asset_refs=[{"asset_id": "raw-news-1", "revision": 1,
                                                                     "sha256": "a" * 64}],
             quality=quality, journal=journal, c05_adapter=c05, read_current_draft=read_current,
-            read_current_material=lambda: copy.deepcopy(source_readback or material), now=1000,
+            read_current_material=source_readback if callable(source_readback) else lambda: copy.deepcopy(source_readback or material),
+            now=1000,
         )
     finally:
         quality.spelling.close()
@@ -334,3 +335,12 @@ def test_c05_corruption_is_detected_on_replay_without_model_retry():
         quality.spelling.close()
     assert translator.calls == 0 and reviewer.calls == 1 and c05.store.writes == 1
 
+
+
+def test_source_invalidated_after_model_response_remains_unknown():
+    snapshots = iter([copy.deepcopy(MATERIAL), {}])
+    result, _, _, _, _, _, c05, _, reviewer = run_review(source_readback=lambda: next(snapshots))
+    assert result["state"] == "unknown" and result["publishable"] is False and reviewer.calls == 1
+    evidence = module.read_quality_evidence(c05, result["evidence"]["c05"],
+                                            expected_sha256=result["evidence"]["evidence_sha256"])
+    assert evidence["result"]["code"] == "NEWS_TRANSLATION_SOURCE_CHANGED_DURING_REVIEW"

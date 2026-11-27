@@ -164,6 +164,13 @@ def review_prepared_news(*, settings_root: Path, hub_dsn_file: Path, control_dsn
                     return current_pin, current_revision.payload
 
             def read_current_material():
+                current_profile = get_current_profile(control, instance_id)
+                if not current_profile or current_profile["revision"] != profile_revision:
+                    return {}
+                current_item, current_proof = preview_news_item(
+                    events, current_profile, profile_revision, receipt["observation_id"])
+                if current_item != item or current_proof != source_proof:
+                    return {}
                 with hub.session() as session:
                     session.execute(text("SET TRANSACTION READ ONLY"))
                     row = session.get(Material, database_material)
