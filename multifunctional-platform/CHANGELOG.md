@@ -6,6 +6,11 @@
 
 - При оценке памяти E8 Linux-проба учитывает объём swap и скорость чтения/записи страниц отдельно от I/O тома данных. Старые снимки поддерживаются, скорости через пропуск или сброс не вычисляются. Неожиданный выход гостевого наблюдателя останавливает прогон с ошибкой. 14 тестов прошли. Независимый наблюдатель на Windows получил от VM113 реальные счётчики swap при работе финансового стенда. Эти измерения покрывают короткое окно; A22 остаётся открытым. Агент 0.15.28.
 
+## 1.0.422 — 2026-11-27, Europe/Moscow
+
+- Расширен E7 trend-selection acceptance result: сохраняются точные profile revision, score/selection IDs, score, selected topic, observation IDs, полная hash-only provenance и source/terms/publisher fixture hashes. Это позволяет независимому QA проверить выбор по тем же staged inputs; публикационная готовность остаётся false.
+- Локальная exact 0.15.28 regression: 31 trend scoring/selection и synthetic-fixture tests passed; Ruff и py_compile прошли. PostgreSQL acceptance будет описан отдельной квитанцией. VM/БД для этой записи ещё не запускались.
+
 ## 1.0.419 — 2026-11-27, Europe/Moscow
 
 - Добавлена изолированная synthetic-only trend fixture: авторский fictional source и terms, три distinct publisher-group/region evidence записи, точные content/terms/rights hashes и paused/manual trend-media профиль без активных источников, медиа-генерации и targets. Shared E7 DB integration теперь использует эту фикстуру вместо демонстрационных AI наблюдений. Добавлен hash-bound deterministic score/selection regression и pending handoff независимому reviewer; ни подпись, ни готовность, ни внешние права для результатов не созданы.

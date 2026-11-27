@@ -13,7 +13,7 @@ import psycopg
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 import registry
-from synthetic_trend_fixture import build_observations, build_profile
+from synthetic_trend_fixture import build_observations, build_profile, fixture_hashes
 from trend_store import record_observation
 
 
@@ -270,5 +270,13 @@ def run_registered_score_command_and_replay(tmp_path):
         "publishable": False,
         "synthetic_fixture_only": True,
         "real_popularity_claim": False,
+        "profile_revision": revision,
+        "score_snapshot_id": scored["snapshot_id"],
+        "score": replay["score"]["score"],
+        "score_input_observation_ids": replay["score"]["observation_ids"],
+        "score_provenance": replay["score"]["provenance"],
+        "selection_id": selected["selection_id"],
+        "selected_topics": selected["selection"]["selected"],
+        "fixture_hashes": fixture_hashes(),
         "external_sends": 0,
     }
