@@ -12,5 +12,10 @@
   "publication": {"min_delivery_interval_seconds": 3600, "missed_slot_policy": "skip", "route_mode": "independent", "targets": []},
   "media": {"mode": "optional_licensed", "image_generation_enabled": false, "video_generation_enabled": false},
   "budgets": {"max_parallel_preparations": 1, "max_repair_attempts": 2},
-  "profile_options": {"units": "metric", "ingredient_quantities": "decimal-exact", "recipe_contract": "recipes-v1", "editorial_review": true}
+  "profile_options": {"units": "metric", "ingredient_quantities": "decimal-exact", "recipe_contract": "recipes-v1", "editorial_review": true,
+    "editorial_plan": {
+      "daily_recipes": 24, "reader_requests_enabled": true,
+      "reserve": {"target": 48, "refill_at": 24, "maximum": 72},
+      "holidays": {"preparation_lead_days": 14, "publication_lead_days": 7, "events": []}
+    }}
 }

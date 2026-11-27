@@ -141,6 +141,10 @@ def validate_profile(profile: dict) -> None:
         _fail("unsafe publication schedule")
     if not isinstance(profile["profile_options"], dict):
         _fail("profile_options must be an object")
+    if profile["profile"] == "recipes" and "editorial_plan" in profile["profile_options"]:
+        from recipe_editorial_plan import resolve_plan
+
+        resolve_plan(profile)
     _check_secret_keys(profile)
 
 

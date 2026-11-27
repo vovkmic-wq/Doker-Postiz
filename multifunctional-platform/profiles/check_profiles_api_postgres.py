@@ -73,6 +73,36 @@ def main() -> None:
 
     assert client.put("/internal/editorial/profile-instances/finance-template", headers=headers, json={
         "command_id": str(uuid.uuid4()), "expected_revision": None, "config": finance}).status_code == 200
+    from recipe_editorial_plan import reserve_preview
+
+    recipe = json.loads((examples / "recipes.json").read_text(encoding="utf-8"))
+    recipe_path = "/internal/editorial/profile-instances/recipes-template"
+    counts = {"ready": 24, "assigned": 0, "preparing": 0, "rejected": 0,
+              "cancelled": 0, "unknown": 0}
+
+    def save_recipe(config, revision):
+        return client.put(recipe_path, headers=headers, json={
+            "command_id": str(uuid.uuid4()), "expected_revision": revision, "config": config})
+
+    options = recipe["profile_options"].pop("editorial_plan")
+    assert save_recipe(recipe, None).status_code == 200
+    legacy = client.get(recipe_path, headers=headers).json()
+    assert legacy["config"] == recipe
+    assert reserve_preview(legacy["config"], counts)["available_preparations"] == 1
+    options.update({"daily_recipes": 12, "reader_requests_enabled": True})
+    options["reserve"].update({"target": 8, "refill_at": 4, "maximum": 10})
+    recipe["profile_options"]["editorial_plan"] = options
+    assert save_recipe(recipe, legacy["revision"]).status_code == 200
+    saved = client.get(recipe_path, headers=headers).json()
+    assert saved["config"] == recipe
+    preview = reserve_preview(saved["config"], {**counts, "ready": 4})
+    assert preview["plan"]["reader_logical_limit"] == 1 and preview["available_preparations"] == 1
+    assert reserve_preview(recipe, {**counts, "ready": 4, "unknown": 6})["available_preparations"] == 0
+    assert reserve_preview(recipe, {**counts, "ready": 5})["available_preparations"] == 0
+    options["reserve"]["refill_at"] = 9
+    assert save_recipe(recipe, saved["revision"]).status_code == 422
+    assert client.get(recipe_path, headers=headers).json()["revision"] == saved["revision"]
+
     target = {"command_id": str(uuid.uuid4()), "platform": "max",
               "target_id": "synthetic-channel", "instance_id": "news-template"}
     assert client.post("/internal/editorial/profile-target-bindings", headers=headers,
@@ -89,13 +119,13 @@ def main() -> None:
     with psycopg.connect(dsn) as connection:
         with connection.cursor() as cursor:
             cursor.execute("SELECT count(*) FROM editorial_control.profile_revisions")
-            assert cursor.fetchone()[0] == 3
+            assert cursor.fetchone()[0] == 5
             cursor.execute("SELECT instance_id FROM editorial_control.target_bindings "
                            "WHERE platform='max' AND target_id='synthetic-channel'")
             assert cursor.fetchone()[0] == "news-template"
         with connection.cursor() as cursor:
             cursor.execute("DROP SCHEMA editorial_control CASCADE")
-    print("E3_PROFILE_API_POSTGRES_OK: auth, CAS, validation, revision history, unique target owner")
+    print("E3_PROFILE_API_POSTGRES_OK: auth, CAS, validation, revision history, unique target owner, recipe plan and reserve")
 
 
 if __name__ == "__main__":
