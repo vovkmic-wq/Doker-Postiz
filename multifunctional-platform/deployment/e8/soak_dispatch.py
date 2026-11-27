@@ -15,7 +15,7 @@ from soak_inbox import FixtureMAX, FixtureTelegram, Inbox, dispatch_prepared
 
 
 @contextmanager
-def open_fixture_hub(root, dsn_file, inbox_dir):
+def open_fixture_hub(root, dsn_file, inbox_dir, *, editor_factory=None):
     """Open only an existing initialized isolated test Hub and its independent inboxes."""
     # Run only in a prepared disposable namespace. The configured Hub database,
     # settings, and its two synthetic target bindings belong to this profile.
@@ -33,7 +33,8 @@ def open_fixture_hub(root, dsn_file, inbox_dir):
     if uri.get_backend_name() != "postgresql" or not (uri.database or "").endswith(("_fixture", "_test")):
         raise ValueError("dedicated synthetic Hub PostgreSQL required")
     database = Database(settings, uri.set(drivername="postgresql+psycopg").render_as_string(hide_password=False))
-    hub = HubService(settings, database, publisher=FixtureMAX(inboxes["max"]),
+    editor = editor_factory(settings) if editor_factory is not None else None
+    hub = HubService(settings, database, editor=editor, publisher=FixtureMAX(inboxes["max"]),
                      route_publishers={"telegram": FixtureTelegram(inboxes["telegram"], settings.root)},
                      bootstrap_targets=False)
     try:

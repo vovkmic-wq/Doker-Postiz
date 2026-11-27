@@ -110,6 +110,8 @@ def main():
         parser.add_argument("--" + field, type=Path, required=True)
     parser.add_argument("--hour", type=int, required=True)
     parser.add_argument("--start", type=int, required=True)
+    parser.add_argument("--pinned-models", action="store_true",
+                        help="Run Qwen/MADLAD/Ministral on the configured private test model services")
     args = parser.parse_args()
     try:
         permit = json.loads(args.permit_file.read_bytes())
@@ -130,7 +132,9 @@ def main():
                 raise ValueError("SOAK_NEWS_EXACT_INPUT_REQUIRED")
             ident, = rows[0]
             _, proof = preview_news_item(events, get_current_profile(control, instance), revision, ident)
-            with open_fixture_hub(args.root, args.dsn_file, args.inbox_dir) as (hub, _):
+            from news_model_editor import NewsModelEditor
+            with open_fixture_hub(args.root, args.dsn_file, args.inbox_dir,
+                                  editor_factory=NewsModelEditor if args.pinned_models else None) as (hub, _):
                 result = prepare_news(hub, events, control, instance=instance, revision=revision, observation_id=ident,
                                       expected_evidence=proof["evidence_sha256"], hour=args.hour, journal=args.journal)
         print(json.dumps(result, sort_keys=True))
