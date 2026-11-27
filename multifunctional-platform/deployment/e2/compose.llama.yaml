@@ -1,5 +1,5 @@
 x-model: &model
-  image: max-postiz-llama-runtime:b12711-abca692
+  image: max-postiz-llama-runtime:b12649-1f8baae
   build:
     context: .
     dockerfile: llama-runtime-context/Dockerfile

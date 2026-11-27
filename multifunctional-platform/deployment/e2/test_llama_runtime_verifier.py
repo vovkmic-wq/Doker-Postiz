@@ -46,7 +46,38 @@ def test_provenance_mismatch_is_rejected_even_if_approval_flag_is_true(tmp_path)
 def test_runtime_dockerfile_checks_lock_before_copying_unapproved_archive():
     dockerfile = Path(__file__).with_name("llama-runtime-context") / "Dockerfile"
     text = dockerfile.read_text(encoding="utf-8")
-    assert text.index("--check-lock") < text.index("COPY llama-b12711-bin-ubuntu-x64.tar.gz")
+    assert text.index("--check-lock") < text.index("COPY llama-b12649-bin-ubuntu-x64.tar.gz")
+
+
+def test_approved_runtime_lock_pins_attested_b12649_source_and_cpu_asset():
+    lock_path = Path(__file__).with_name("llama-runtime-context") / "runtime.lock.json"
+    lock = load_approved_lock(lock_path)
+    source = "1f8baae28d096624bd47d33d2d179ec479d47720"
+    binary = "818dca8bacc7ca4958b54e03bd9e1969360b3567159e3e015318503e2b2cc616"
+    assert lock["repository"] == "ggml-org/llama.cpp"
+    assert lock["release_tag"] == "b12649"
+    assert lock["source_commit"] == source
+    assert lock["release_tag_commit"] == lock["attestation_source_commit"] == source
+    assert lock["release_tag_matches_attestation_source"] is True
+    assert lock["attestation_verified"] is True
+    assert lock["approved_for_execution"] is True
+    assert lock["artifact"] == "llama-b12649-bin-ubuntu-x64.tar.gz"
+    assert lock["artifact_sha256"] == "619afdef397198af6f03aa5ed892e5d1cf6e156b2c4183a10ee38d0e04840fe1"
+    assert lock["llama_server_sha256"] == binary
+    assert lock["runtime_files_sha256"]["llama-server"] == binary
+    assert lock["libgomp_deb_sha256"] == "48fec46bda7f5b1638b9e959889bfbc20491247d402d120bb152687eb48143d7"
+
+
+def test_llama_compose_is_internal_read_only_and_uses_pinned_runtime():
+    compose = Path(__file__).with_name("compose.llama.yaml").read_text(encoding="utf-8")
+    assert compose.count("image: max-postiz-llama-runtime:b12649-1f8baae") == 1
+    assert compose.count(":/artifacts:ro") == 3
+    assert "internal: true" in compose
+    assert "read_only: true" in compose
+    assert "cap_drop: [ALL]" in compose
+    assert "security_opt: [no-new-privileges:true]" in compose
+    assert "ports:" not in compose
+    assert "network_mode:" not in compose
 
 
 @pytest.mark.parametrize("dockerfile", [

@@ -520,3 +520,33 @@ image завершает build ошибкой. Static regression проверя�
 порядок относительно первого `COPY`. Полный local profiles + E2 suite на
 проверенных source/wheel 0.15.28: **449 passed, 14 skipped** (выделенные
 PostgreSQL DSN отсутствуют). Сам Docker build не выполнялся.
+
+### b12649 CPU runtime build — 27 ноября 2026
+
+Официальная GitHub SLSA attestation `70965633` проверена `gh attestation verify`
+для `llama-b12649-bin-ubuntu-x64.tar.gz`: SHA-256
+`619afdef397198af6f03aa5ed892e5d1cf6e156b2c4183a10ee38d0e04840fe1`, source
+commit и подписанный release tag совпадают на
+`1f8baae28d096624bd47d33d2d179ec479d47720`. Закреплённый runtime lock разрешает
+этот bundle только для изолированного CPU-теста на VM113. Проверены SHA всех
+29 runtime-файлов и Debian `libgomp1` (`48fec46bda7f5b1638b9e959889bfbc20491247d402d120bb152687eb48143d7`).
+
+На VM113 образ `max-postiz-llama-runtime:b12649-1f8baae` собран из локального
+image ID `sha256:b194237a2792dfd29042aca0247a09c22b95d7583a2a810a0e3279b0bd4112d1`
+с BuildKit resource limit 384 MiB/1 CPU и `--network=none`; результат имеет ID
+`sha256:22db9ee2c672f50447a19b1792f7bd0ac64f4d9ef86c7197664efd2a9cdb4f46`.
+Compose configuration parse прошёл. Контейнер без моделей завершился ожидаемым
+кодом 78 `LLAMA_ARTIFACTS_UNVERIFIED`; это подтвердило hash gate без загрузки
+весов и inference. Снимки работающих E3 контейнеров до и после совпали. Локальные
+тесты exact 0.15.28: 37 passed (`test_llama_runtime_verifier.py`,
+`test_model_network_adapters.py`). Четыре уже переданных MADLAD-файла совпали
+с закреплёнными SHA. Весов Qwen/Ministral/Hy-MT на VM не переносили этим шагом;
+inference и запуск model services не проводились, общий роутер и live API не
+принимались. Docker сообщает предупреждение `InvalidDefaultArgInFrom` для
+переменного ARG до его передачи; фактическая сборка использовала проверенный
+локальный tag, предварительно сопоставленный с точным image ID.
+
+После сборки отдельные одноразовые контейнеры без model mounts и с `--network=none`
+проверили `/runtime/llama-server --version` (exit 0, build 12649, commit
+`1f8baae28`), `--help` (exit 0) и `ldd` (все зависимости разрешены, `not found`
+нет). Эти команды проверяют бинарник и linkage, но не запускают inference.

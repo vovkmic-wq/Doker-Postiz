@@ -1276,6 +1276,34 @@
         "video_tools_source_sha256": "4e0393dd433dd94a83f1f963b5d025653f06536f2fa6dd162041191a4b7e58a8"
       },
       "result": "Synthetic 0.15.28 acceptance: 22 focused tests; full profiles+E8 572 passed, 15 PostgreSQL DSN skips, one warning. Covers C05 finalize/head/readback, lost finalize ACK, image/MP4 adapter contracts, mandatory isolated executor, local-only Docker context, bounded tmpfs receipt, and append-only QA event replay/conflict. No real Docker, S06/PostgreSQL, model/workflow, Comfy generation, or VM113 runtime acceptance."
+    },
+    {
+      "role": "e2-llama-cpu-runtime",
+      "action": "adapt",
+      "target": "model-runtime-image",
+      "reason": "Package the approved CPU llama.cpp release behind the existing 0.15.28 artifact hash guard and internal model service contract",
+      "source": {
+        "multifunctional-platform/deployment/e2/llama-runtime-context/Dockerfile": "662f8ed77791e2ee40c3f10592ebf1dd2bf04615df63374e7b36446b1b01f473",
+        "multifunctional-platform/deployment/e2/llama-runtime-context/runtime.lock.json": "65f23ecfd7ee65c03ff2da301ba8d13e224e8a4978a05ecc70a7bb45b4c1d2b0",
+        "multifunctional-platform/deployment/e2/llama-runtime-context/verify_runtime.py": "2e5bf90b5b50e850bd512fd5483867eafe81394ec6d6c2bbcfd7c076ac7c96c6",
+        "multifunctional-platform/deployment/e2/compose.llama.yaml": "43169fd072ec9f949b22b9755b2de49f98a262acc2b003b2da0560d6653300c1",
+        "multifunctional-platform/deployment/e2/llama_entry.py": "cf9e658d932467c10192211e13d667ec0423913c8b7f42a36b60400bb2596c6a",
+        "multifunctional-platform/deployment/e2/test_llama_runtime_verifier.py": "624065a679b457e2d08ce363fd51a9d7a3b783b7a276cdd5e2e14d1b257efe09"
+      },
+      "tests": [
+        "multifunctional-platform/deployment/e2/test_llama_runtime_verifier.py",
+        "multifunctional-platform/deployment/e2/test_model_network_adapters.py"
+      ],
+      "license": "Upstream llama.cpp release bundle; license metadata is retained in the pinned upstream runtime context.",
+      "pinned_reuse": {
+        "application_version": "0.15.28",
+        "repository": "ggml-org/llama.cpp",
+        "release_tag": "b12649",
+        "source_commit": "1f8baae28d096624bd47d33d2d179ec479d47720",
+        "artifact_sha256": "619afdef397198af6f03aa5ed892e5d1cf6e156b2c4183a10ee38d0e04840fe1",
+        "attestation_id": "70965633"
+      },
+      "result": "Exact 0.15.28 local verifier/network tests: 37 passed. VM113 Docker build used the verified local base image ID b194237a2792dfd29042aca0247a09c22b95d7583a2a810a0e3279b0bd4112d1, BuildKit memory resource 384 MiB, CPU quota 100000 and network none; result image ID 22db9ee2c672f50447a19b1792f7bd0ac64f4d9ef86c7197664efd2a9cdb4f46. Compose config, expected exit-78 missing-artifact guard, --version (build 12649/commit 1f8baae28), --help and ldd passed in offline no-model containers; E3 container snapshot was unchanged. No model weights or inference were used; Qwen/Ministral/Hy-MT runtime acceptance remains pending."
     }
   ],
   "contract_files": {

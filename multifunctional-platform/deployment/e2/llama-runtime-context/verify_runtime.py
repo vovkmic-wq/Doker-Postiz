@@ -36,7 +36,7 @@ def safe_members(archive):
         members = package.getmembers()
         for member in members:
             path = PurePosixPath(member.name)
-            if path.is_absolute() or ".." in path.parts or not path.parts or path.parts[0] != "llama-b12711":
+            if path.is_absolute() or ".." in path.parts or not path.parts or path.parts[0] != "llama-b12649":
                 raise ValueError("archive path is outside the pinned top-level directory")
             if not (member.isfile() or member.isdir() or member.issym()):
                 raise ValueError("archive contains an unsupported file type")
@@ -61,7 +61,7 @@ def install(archive, libgomp_deb, lock_path, destination):
         temporary = Path(temporary)
         with tarfile.open(archive, "r:gz") as package:
             package.extractall(temporary, members=members, filter="data")
-        source = Path(temporary) / "llama-b12711"
+        source = Path(temporary) / "llama-b12649"
         for name, digest in expected.items():
             path = source / name
             if not path.is_file() or path.is_symlink() or sha256(path) != digest:
@@ -110,7 +110,7 @@ def main():
     if args.archive is None or args.libgomp_deb is None or args.destination is None:
         parser.error("--archive, --libgomp-deb and --destination are required")
     count = install(args.archive, args.libgomp_deb, args.lock, args.destination)
-    print(json.dumps({"runtime": "llama.cpp-cpu-b12711", "pinned_files": count,
+    print(json.dumps({"runtime": "llama.cpp-cpu-b12649", "pinned_files": count,
                       "dynamic_dependencies": "resolved", "inference_performed": False}))
 
 

@@ -1,5 +1,9 @@
 # История подпроекта
 
+## 1.0.263 — 2026-11-27, Europe/Moscow
+
+- E2 follow-up: подтверждённый VM113 build `max-postiz-llama-runtime:b12649-1f8baae` имеет image ID `sha256:22db9ee2c672f50447a19b1792f7bd0ac64f4d9ef86c7197664efd2a9cdb4f46`. В одноразовых offline контейнерах без model mounts `/runtime/llama-server --version` вернул `version: 1.0.0-dev (build 12649, commit 1f8baae28)`; `ldd` разрешил все зависимости, `--help` завершился с кодом 0. Это binary/linkage smoke без model load/inference; E3 сервисы остались запущены, Qwen/Ministral/Hy-MT runtime acceptance остаётся открытой.
+
 ## 1.0.262 — 2026-11-27, Europe/Moscow
 
 - E8/A22, агент 0.15.28. На VM113 четыре параллельных клиента штатного Postiz читали каждый свой профиль с авторизацией. После одного прогрева на профиль проверены 128 ответов с исходной ревизией и паузой. Измерялось время до получения и разбора полного ответа.
