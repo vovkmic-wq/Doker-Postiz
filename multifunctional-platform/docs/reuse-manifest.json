@@ -1471,6 +1471,49 @@
         "backend": "ComfyUI 0.15.28 at internal http://comfyui:8188"
       },
       "result": "Exact 0.15.28 local focused suite: 90 passed; Ruff and py_compile clean. Synthetic graph/pin/model bytes/MP4, durable replay/reconcile, video QA and C05 tests only. No VM inference, real model bytes, live external action or A12 acceptance."
+    },
+    {
+      "role": "e8-news-native-model-preparation",
+      "action": "compose",
+      "target": "E8 English RSS to native editorial draft and independent evidence readback",
+      "reason": "Reuse the exact Hub editor, native session clients, translation gate and PostgreSQL history. Scope the adapter to the private model router and two fixture publishers.",
+      "source": {
+        "src/max_postiz_agent/adapters.py": "a88fee2cf5460317116dca09252db86dc31bf9d07e933d1190efe1e056baac68",
+        "src/max_postiz_agent/completed_review.py": "511314a75b3eb61a45efa7333f37f54f30cdfbeefc860ddfdd4b3e178da2de91",
+        "src/max_postiz_agent/translation.py": "d9dc64056ae09e0ca5eeeb66ec235c72e35524f629f0e27f9077dff97eebaa98",
+        "src/max_postiz_agent/service.py": "5acbcbc319ed26ad624020eca56abe5747ef9122af3c43e520fe575155ceedc8",
+        "src/max_postiz_agent/hub.py": "18f75f22b27a0512ac018308062cbbb41df0fca449f3ebe10c37c53423e4fe30",
+        "src/max_postiz_agent/db.py": "aa8eca30ba9cf7e32f695a311831157c50402edb56974ff025698afecb9266f8",
+        "multifunctional-platform/profiles/news_model_editor.py": "10015a7ebb7d88c675949e0a84ab33bad0135b78d5a62375fe813713d43d6a55",
+        "multifunctional-platform/profiles/news_review_evidence.py": "5141fc6aee838bac8e15d9b80638901bbc54240c05f0d1a6f1ffd8c8dfa6faa2",
+        "multifunctional-platform/profiles/news_preview.py": "6d6d7cf3cbc40c0047c10beab56cbcf65de5ef9de74113017eda33d8c3732ac4",
+        "multifunctional-platform/profiles/test_news_model_editor.py": "540ec6b1d634ab6f046ce5d141400fd8a6d3909c338734b87feb8cd673c1c13c",
+        "multifunctional-platform/deployment/e8/soak_news_prepare.py": "0a9d6bfec9b8874355f2c17fff07673abddf68500e0562d4d6a2f7da71a5273d",
+        "multifunctional-platform/deployment/e8/soak_verify_news.py": "33c24584342834e6ea239f23c4dd7e4bc313bf69e3f9903454e94edbe29f33fc",
+        "multifunctional-platform/deployment/e8/soak_native_prepare.py": "bca22c1ef1471242b67d6278ff9c8a6a6637e71ec1325b60dd3c1b5f9422811f",
+        "multifunctional-platform/deployment/e8/soak_seed.py": "f900a99eeb2617fc0262a1a9d332a16fcc548c2930f513aec2d8710b7f4440e0",
+        "multifunctional-platform/deployment/e8/soak_hub_setup.py": "4f312a1b06613a25de925dc10366f5ef260e508d2390fb208453532d1466ca23",
+        "multifunctional-platform/deployment/e8/rehearse_soak_collectors.py": "258fc2171060f88ff244b07c6b11f650fff651a93165f2567671cb400b33a39c",
+        "multifunctional-platform/deployment/e8/seed_news_model_acceptance.py": "3d4a29286b7f4d701633165f63077b03be7ef703c8c38d5ea1ca39aa4b31708e",
+        "multifunctional-platform/deployment/e8/run_news_model_fixture.sh": "ecf95963d1eaf1ab1226d86c7b0aa41a11be5e7b6ef72b4fd618919f9b62d7a7",
+        "multifunctional-platform/deployment/e8/soak_feed.py": "848ffc9e1465cbd8914c665b90bfe059e99d99f8ed5664cf09081b3f79fe2efd",
+        "multifunctional-platform/deployment/e8/test_soak_feed.py": "267f67f811aa07a304fcb1c5959c1682c70b45f9cfa29a2f63d7dd4e5ac7936e"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_news_model_editor.py",
+        "multifunctional-platform/deployment/e8/test_soak_feed.py"
+      ],
+      "test_hashes": {
+        "multifunctional-platform/profiles/test_news_model_editor.py": "540ec6b1d634ab6f046ce5d141400fd8a6d3909c338734b87feb8cd673c1c13c",
+        "multifunctional-platform/deployment/e8/test_soak_feed.py": "267f67f811aa07a304fcb1c5959c1682c70b45f9cfa29a2f63d7dd4e5ac7936e"
+      },
+      "license": "Project source and synthetic fixture content.",
+      "pinned_reuse": {
+        "package_version": "0.15.28",
+        "source_bundle_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
+        "platform_commit": "fe80dcb71b4c9691ed367f5437d784f947bfa868"
+      },
+      "result": "VM113 returned a completed Qwen classification and OUT_OF_SCOPE on the first fixture. Native review, delivery and the 72-hour soak remain pending. The new second-feed fixture was ingested on VM113 (20 observations)."
     }
   ],
   "contract_files": {
@@ -1613,7 +1656,7 @@
   },
   "current_source_matrix": {
     "matrix_version": 1,
-    "release_git_head": "20986f2291198b48f0af69a15f24a7e34f467876",
+    "release_git_head": "fe80dcb71b4c9691ed367f5437d784f947bfa868",
     "package_version": "0.15.28",
     "source_bundle_path": "data/platform-e0/source-snapshot.zip",
     "source_bundle_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
@@ -1667,7 +1710,7 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "42f0950b4233aa37e5f364779abf135162b6369667c0e7928a7eef5f989b1409"
+        "sha256": "0c4ec031fc9d6fab2e32293b22062f4fa29e0620de0c174890be5e043b97643d"
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
@@ -1771,7 +1814,7 @@
       },
       "multifunctional-platform/profiles/Dockerfile.state-store": {
         "origin": "release_checkout",
-        "sha256": "d833d91c774903fd9800f217707747ad9dce0c52b95eb4f7c0e95e8c0bbeb956"
+        "sha256": "1b2945fa7069a3cb8589d7fe0a2fdaafe27895e7169751e65c3497662b364edb"
       },
       "multifunctional-platform/profiles/TREND_MEDIA.md": {
         "origin": "release_checkout",
@@ -1855,7 +1898,7 @@
       },
       "multifunctional-platform/profiles/state_store_service.py": {
         "origin": "release_checkout",
-        "sha256": "1d31d7ae57212c4a477b09990999299e5c76aec8e2b155bde198b75ad8d78836"
+        "sha256": "fcffd84cac9c019bf29d1783c5d628f2409c7be35e8a21623df9ba7daa02fb89"
       },
       "multifunctional-platform/profiles/test_media_generation_runner.py": {
         "origin": "release_checkout",
@@ -2007,7 +2050,7 @@
       },
       "multifunctional-platform/deployment/e8/README.md": {
         "origin": "release_checkout",
-        "sha256": "ed82291b5c881e95ec4736a91e2590797c2eac80ee7393367765a527f294fc69"
+        "sha256": "f29728cac34b5b95cfe6ac87c73e68539067745464877a6f7cdbc4cb5c4eea62"
       },
       "multifunctional-platform/profiles/test_news_filter.py": {
         "origin": "release_checkout",
