@@ -98,3 +98,33 @@ Login and warm-up time are excluded. Errors, redirects, unexpected revisions and
 timeouts fail the run. Only latency summaries are printed. This short measurement
 covers the management read route during concurrent access. Replay traffic,
 per-profile material preparation and mixed-workload soak are measured separately.
+
+## Round trip through a private off-host copy
+
+On VM113 run `bash check_editorial_files_restore.sh` after the two database
+rehearsals. It archives the four writable editorial data directories of each
+fixture and compares the same archive fingerprint against the restored tree and
+the source. Use `bash bundle_checked_fixtures.sh CONTROL_DIR DATABASE_DIR FILES_DIR`
+with the three exact rehearsal directory names under `/srv/max-postiz-e1`. It
+verifies each selected archive against its restore receipt before bundling it.
+The resulting digest should be retained independently from the encrypted copy.
+
+On the private Windows backup host use PowerShell 7. Pipe the **binary** archive
+from the verified transport into `Save-PrivateFixtureArchive.ps1 -ExpectedSha256 HASH
+-Destination PATH`. This helper accepts up to 32 MiB for this rehearsal.
+Windows DPAPI binds recovery to the receiving account; recovery after loss of
+that Windows account or its keys requires a separately provisioned recovery key.
+Existing output files are preserved. Use `Restore-PrivateFixtureArchive.ps1
+-Source PATH -ExpectedSha256 HASH` to stream the verified archive straight
+to the isolated guest over the authenticated connection. Its stdout is private
+binary data and must not be printed in a terminal or captured in logs.
+
+Extract only the authenticated bundle whose independently held SHA was verified,
+in a new private VM113 directory matching `/srv/max-postiz-e1/e8-from-windows.*`.
+Run `bash check_received_fixture.sh DIRECTORY POSTGRES_IMAGE_ID` with the fixture's
+verified immutable PostgreSQL 16.15 image ID. The command restores the registry
+and the twelve profile databases, opens each registry role in a separate
+session and compares the restored files in sixteen directories. No application
+process connects to the clone. The rehearsal uses checkpoints taken separately
+for each fixture. It does not establish a coordinated production recovery point,
+recovery after loss of the Windows account, or recovery of publishing credentials.
