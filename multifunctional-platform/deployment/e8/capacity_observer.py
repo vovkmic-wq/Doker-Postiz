@@ -32,8 +32,14 @@ def probe(command, timeout):
                 or type(row["uptime_seconds"]) not in (int, float)
                 or not math.isfinite(row["uptime_seconds"]) or row["uptime_seconds"] < 0):
             raise ValueError
+        cpu = ("cpu_total_ticks", "cpu_idle_ticks")
+        if any(k in row for k in cpu):
+            if not all(type(row.get(k)) is int and row[k] >= 0 for k in cpu) or row[cpu[1]] > row[cpu[0]]:
+                raise ValueError
+        else:
+            cpu = ()
         return {"state": "observed", "sample": {k: row[k] for k in (
-            "boot_id", "device", "uptime_seconds", *COUNTERS, *GAUGES)}}
+            "boot_id", "device", "uptime_seconds", *COUNTERS, *GAUGES, *cpu)}}
     except (ValueError, KeyError, TypeError, OverflowError, UnicodeError):
         return {"state": "invalid_sample"}
 
@@ -54,7 +60,13 @@ def interval(previous, current, period, *, observer_elapsed=None):
                 "observer_elapsed_seconds": observer_elapsed}
     if elapsed > period * 1.5:
         return {"continuity": "observation_gap", "elapsed_seconds": elapsed}
-    return {"continuity": "continuous", "elapsed_seconds": elapsed,
+    cpu_metrics = {}
+    if "cpu_total_ticks" in older and "cpu_total_ticks" in newer:
+        total = newer["cpu_total_ticks"] - older["cpu_total_ticks"]
+        idle = newer["cpu_idle_ticks"] - older["cpu_idle_ticks"]
+        if total > 0 and 0 <= idle <= total:
+            cpu_metrics["cpu_busy_percent"] = 100 * (total - idle) / total
+    return {"continuity": "continuous", "elapsed_seconds": elapsed, **cpu_metrics,
             "oom_kills": newer["oom_kills"] - older["oom_kills"],
             "read_bytes_per_second": (newer["volume_read_bytes"] - older["volume_read_bytes"]) / elapsed,
             "written_bytes_per_second": (newer["volume_written_bytes"] - older["volume_written_bytes"]) / elapsed}

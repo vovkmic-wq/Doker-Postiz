@@ -60,3 +60,21 @@ def test_guest_clock_alone_cannot_hide_an_external_observation_gap():
     assert observer.interval(older, newer, 60, observer_elapsed=180) == {
         "continuity": "observation_gap", "elapsed_seconds": 60, "observer_elapsed_seconds": 180,
     }
+
+
+def test_cpu_use_handles_old_samples_and_counter_discontinuity():
+    old = {"state": "observed", "sample": {**sample(), "cpu_total_ticks": 100, "cpu_idle_ticks": 30}}
+    current = {"state": "observed", "sample": {**sample(), "uptime_seconds": 120,
+                                               "cpu_total_ticks": 200, "cpu_idle_ticks": 55}}
+    assert observer.interval(old, current, 60)["cpu_busy_percent"] == 75
+    current["sample"]["cpu_idle_ticks"] = 10
+    assert "cpu_busy_percent" not in observer.interval(old, current, 60)
+    assert "cpu_busy_percent" not in observer.interval({"state": "observed", "sample": sample()}, current, 60)
+
+
+def test_probe_validates_optional_cpu_ticks(monkeypatch):
+    raw = {**sample(), "cpu_total_ticks": 10, "cpu_idle_ticks": 5}
+    monkeypatch.setattr(observer.subprocess, "run", lambda *a, **k: CompletedProcess([], 0, json.dumps(raw).encode()))
+    assert observer.probe(["synthetic"], 2)["sample"]["cpu_idle_ticks"] == 5
+    del raw["cpu_total_ticks"]
+    assert observer.probe(["synthetic"], 2)["state"] == "invalid_sample"

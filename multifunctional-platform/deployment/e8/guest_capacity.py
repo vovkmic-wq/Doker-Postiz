@@ -16,6 +16,10 @@ def read_sample(volume):
     device_id = f"{os.major(device)}:{os.minor(device)}"
     fields = Path("/sys/dev/block", device_id, "stat").read_text().split()
     fs = os.statvfs(volume)
+    # guest and guest_nice are already included in user and nice on Linux.
+    cpu = list(map(int, Path("/proc/stat").read_text().splitlines()[0].split()[1:9]))
+    total_ticks = sum(cpu)
+    idle_ticks = cpu[3] + cpu[4]
     return {
         "schema": "linux-capacity-v1",
         "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
@@ -24,6 +28,8 @@ def read_sample(volume):
         "memory_available_bytes": int(meminfo["MemAvailable"].split()[0]) * 1024,
         "memory_total_bytes": int(meminfo["MemTotal"].split()[0]) * 1024,
         "oom_kills": int(vmstat["oom_kill"]),
+        "cpu_total_ticks": total_ticks,
+        "cpu_idle_ticks": idle_ticks,
         # Linux block statistics count 512-byte sectors, including on 4 KiB media.
         "volume_read_bytes": int(fields[2]) * 512,
         "volume_written_bytes": int(fields[6]) * 512,
