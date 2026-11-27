@@ -230,6 +230,104 @@ def _proof_matches(row: dict[str, Any], proof: dict[str, Any]) -> bool:
             and row["resource_fence"] == proof["resource_fence"])
 
 
+def _bound_task(cur, proof):
+    """Load the immutable, acknowledged C03 outbox task behind a worker grant."""
+    resource = proof["resource"]
+    cur.execute("SELECT event_id,kind,resource_id,envelope,acked_at,ack_job_id,ack_input_hash "
+                "FROM s03.outbox_event "
+                "WHERE envelope->>'job_id'=%s FOR SHARE", (proof["job_id"],))
+    task_rows = cur.fetchall()
+    if len(task_rows) != 1:
+        raise StateStoreError("TASK_SNAPSHOT_UNAVAILABLE", 409)
+    task_row = task_rows[0]
+    task = task_row["envelope"]
+    try:
+        _validate_schema(task, "TaskEnvelope")
+    except Exception as exc:
+        raise StateStoreError("TASK_SNAPSHOT_INVALID", 409) from exc
+    if (not task_row["acked_at"] or task_row["ack_job_id"] != proof["job_id"]
+            or task_row["ack_input_hash"].strip() != proof["input_hash"]
+            or task.get("operation_id") != proof["operation_id"]
+            or task.get("input_hash") != proof["input_hash"]
+            or task_row["kind"] != resource["kind"]
+            or task_row["resource_id"] != resource["id"]):
+        raise StateStoreError("TASK_SNAPSHOT_MISMATCH", 409)
+    task_identity = {key: task[key] for key in
+                     ("contract_version", "task_type", "policy_version", "payload")}
+    for key in ("recipe_id", "workflow_id", "effect_plan"):
+        if key in task:
+            task_identity[key] = task[key]
+    if digest(task_identity) != task["input_hash"]:
+        raise StateStoreError("TASK_SNAPSHOT_HASH_MISMATCH", 409)
+    return task_row
+
+
+def _authorize_normalizer_write(cur, request, principal):
+    """Serialize a normalizer commit against revocation and scope it to its predecessor."""
+    if principal["role"] != "S08":
+        raise StateStoreError("CLAIM_BARRIER_UNAVAILABLE", 503)
+    proof = request.get("grant")
+    if not proof:
+        raise StateStoreError("STALE_CLAIM", 409)
+    resource = proof["resource"]
+    cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                (resource["kind"] + ":" + resource["id"],))
+    cur.execute("SELECT * FROM s03.claim_binding WHERE binding_id=%s FOR UPDATE", (proof["binding_id"],))
+    row = cur.fetchone()
+    if not row or not _proof_matches(row, proof) or row["state"] != "active":
+        raise StateStoreError("STALE_CLAIM", 409)
+    if row["worker_id"] != principal["subject"]:
+        raise StateStoreError("ACCESS_DENIED", 403)
+    cur.execute("SELECT fence FROM s03.resource_fence WHERE kind=%s AND resource_id=%s FOR UPDATE",
+                (resource["kind"], resource["id"]))
+    fence = cur.fetchone()
+    if not fence or fence["fence"] != proof["resource_fence"]:
+        raise StateStoreError("STALE_CLAIM", 409)
+    task = _bound_task(cur, proof)["envelope"]
+    _check_normalizer_scope(request, task)
+    # Rejections only mutate the workflow; their predecessor recipe must still be current too.
+    cur.execute("SELECT revision,record_hash,record FROM s03.resource_head "
+                "WHERE kind=%s AND resource_id=%s FOR UPDATE", (resource["kind"], resource["id"]))
+    recipe = cur.fetchone()
+    revision = task["payload"]["original_revision"]
+    if (not recipe or revision["recipe_id"] != resource["id"] or recipe["revision"] != revision["revision"]
+            or recipe["record_hash"].strip() != revision["sha256"] or recipe["record"] != task["payload"]["original"]):
+        raise StateStoreError("REVISION_CONFLICT", 409)
+    return row["not_after"]
+
+
+def _check_normalizer_scope(request, task):
+    if (task["task_type"] != "normalize" or request["trace_id"] != task["trace_id"]
+            or request["grant"]["resource"] != {"kind": "recipe", "id": task.get("recipe_id")}):
+        raise StateStoreError("ACCESS_DENIED", 403)
+    workflows = [c for c in request["changes"] if c["kind"] == "workflow"]
+    recipes = [c for c in request["changes"] if c["kind"] == "recipe"]
+    if (len(workflows) != 1 or workflows[0]["id"] != task["workflow_id"]
+            or workflows[0]["record"]["stage"] != "normalize"):
+        raise StateStoreError("ACCESS_DENIED", 403)
+    outcome = workflows[0]["record"]["state"]
+    if outcome == "rejected" and not recipes and not request["outbox"]:
+        return
+    if (outcome != "succeeded" or len(recipes) != 1 or recipes[0]["id"] != task["recipe_id"]
+            or recipes[0]["record"]["recipe_id"] != task["recipe_id"]
+            or recipes[0]["expected_revision"] != task["payload"]["original_revision"]["revision"]
+            or len(request["outbox"]) != 1):
+        raise StateStoreError("ACCESS_DENIED", 403)
+    event = request["outbox"][0]
+    envelope = event["envelope"]
+    predecessor = {"workflow_id": task["workflow_id"], "predecessor_job_id": task["job_id"],
+                   "predecessor_operation_id": task["operation_id"], "predecessor_input_hash": task["input_hash"],
+                   "predecessor_commit_id": request["command_id"]}
+    identity = {"contract_version": task["contract_version"], "task_type": "advance-workflow",
+                "policy_version": task["policy_version"], "recipe_id": task["recipe_id"],
+                "workflow_id": task["workflow_id"], "payload": predecessor}
+    if (event["resource"] != {"kind": "workflow", "id": task["workflow_id"]}
+            or envelope["trace_id"] != task["trace_id"] or "effect_plan" in envelope
+            or any(envelope.get(k) != v for k, v in identity.items())
+            or envelope["input_hash"] != digest(identity)):
+        raise StateStoreError("ACCESS_DENIED", 403)
+
+
 def _advance_resource_fence(cur: Any, resource: dict[str, str]) -> int:
     cur.execute("SELECT fence FROM s03.resource_fence WHERE kind=%s AND resource_id=%s FOR UPDATE",
                 (resource["kind"], resource["id"]))
@@ -467,32 +565,8 @@ class PostgresStateStore:
                 if len(prior_rows) != 1 or prior_rows[0]["request_hash"].strip() != request_hash:
                     raise StateStoreError("INPUT_CONFLICT", 409)
 
-            cur.execute("SELECT event_id,kind,resource_id,envelope,acked_at,ack_job_id,ack_input_hash "
-                        "FROM s03.outbox_event "
-                        "WHERE envelope->>'job_id'=%s FOR SHARE", (proof["job_id"],))
-            task_rows = cur.fetchall()
-            if len(task_rows) != 1:
-                raise StateStoreError("TASK_SNAPSHOT_UNAVAILABLE", 409)
-            task_row = task_rows[0]
+            task_row = _bound_task(cur, proof)
             task = task_row["envelope"]
-            try:
-                _validate_schema(task, "TaskEnvelope")
-            except Exception as exc:
-                raise StateStoreError("TASK_SNAPSHOT_INVALID", 409) from exc
-            if (not task_row["acked_at"] or task_row["ack_job_id"] != proof["job_id"]
-                    or task_row["ack_input_hash"].strip() != proof["input_hash"]
-                    or task.get("operation_id") != proof["operation_id"]
-                    or task.get("input_hash") != proof["input_hash"]
-                    or task_row["kind"] != resource["kind"]
-                    or task_row["resource_id"] != resource["id"]):
-                raise StateStoreError("TASK_SNAPSHOT_MISMATCH", 409)
-            task_identity = {key: task[key] for key in
-                             ("contract_version", "task_type", "policy_version", "payload")}
-            for key in ("recipe_id", "workflow_id", "effect_plan"):
-                if key in task:
-                    task_identity[key] = task[key]
-            if digest(task_identity) != task["input_hash"]:
-                raise StateStoreError("TASK_SNAPSHOT_HASH_MISMATCH", 409)
             requester = TASK_EFFECTS.get(task.get("task_type"))
             if not requester or requester[0] != principal["role"] or request["step"] not in requester[1]:
                 raise StateStoreError("EFFECT_STEP_FORBIDDEN", 403)
@@ -846,8 +920,8 @@ class PostgresStateStore:
 
         ``command_id`` is replay-safe only for the same principal and exact
         request hash. Conflicts, stale revisions, and failed authorization raise
-        ``StateStoreError``; service writes fail closed while the claim barrier
-        is unavailable.
+        ``StateStoreError``; normalizer writes are fenced against their acknowledged
+        input task. Other service-write paths require their own scope checks.
         """
         actor = request["actor"]
         role = principal["role"]
@@ -861,8 +935,6 @@ class PostgresStateStore:
             allowed_kinds = PERSON_KINDS.get(actor["role"], set())
         if any(change["kind"] not in allowed_kinds for change in request["changes"]):
             raise StateStoreError("ACCESS_DENIED", 403)
-        new_asset_refs = {(ref["asset_id"], ref["revision"], ref["sha256"])
-                          for change in request["changes"] for ref in _collect_evidence(change["record"])}
         allowed_tasks = set(next(r for r in _ROLE_RECORDS if r["role"] == role)["tasks"])
         if any(item["envelope"]["task_type"] not in allowed_tasks for item in request["outbox"]):
             raise StateStoreError("ACCESS_DENIED", 403)
@@ -886,14 +958,11 @@ class PostgresStateStore:
                     raise StateStoreError("INPUT_CONFLICT", 409)
                 return prior["receipt"]
 
+            deadline = None
             if actor["kind"] == "service":
-                # Active grant validation is deliberately fail-closed until the
-                # C03 bind/renew/revoke endpoints and claim projection ship.
-                raise StateStoreError("CLAIM_BARRIER_UNAVAILABLE", 503)
+                deadline = _authorize_normalizer_write(cur, request, principal)
 
             verified_asset_refs = _verify_pin_receipts(request.get("asset_pin_receipts", []), self.pin_keys)
-            if not new_asset_refs.issubset(verified_asset_refs):
-                raise StateStoreError("ASSET_PIN_REQUIRED", 409)
 
             changes = sorted(request["changes"], key=lambda item: (item["kind"], item["id"]))
             current_rows: dict[tuple[str, str], dict[str, Any] | None] = {}
@@ -904,9 +973,20 @@ class PostgresStateStore:
                             (change["kind"], change["id"]))
                 current = cur.fetchone()
                 current_rows[(change["kind"], change["id"])] = current
+                retained = _asset_keys(current["record"]) if current else set()
+                if not (_asset_keys(change["record"]) - retained).issubset(verified_asset_refs):
+                    raise StateStoreError("ASSET_PIN_REQUIRED", 409)
                 actual = current["revision"] if current else 0
                 if actual != change["expected_revision"]:
                     raise StateStoreError("REVISION_CONFLICT", 409)
+                if deadline is not None:
+                    if not current:
+                        raise StateStoreError("REVISION_CONFLICT", 409)
+                    if change["kind"] == "workflow":
+                        old = current["record"]
+                        if (old["stage"] != "normalize" or old["state"] not in {"running", "ready"}
+                                or old["policy_hash"] != change["record"]["policy_hash"]):
+                            raise StateStoreError("REVISION_CONFLICT", 409)
 
             committed_at = datetime.now(timezone.utc)
             audit_id = "audit-" + uuid.uuid4().hex
@@ -965,6 +1045,10 @@ class PostgresStateStore:
             cur.execute("INSERT INTO s03.command_receipt(command_id,command_hash,principal_role,principal_subject,actor,receipt,committed_at) VALUES(%s,%s,%s,%s,%s,%s,%s)",
                         (request["command_id"], command_hash, role, principal["subject"],
                          _jsonb(actor), _jsonb(receipt), committed_at))
+            if deadline is not None:
+                cur.execute("SELECT clock_timestamp() AS now")
+                if cur.fetchone()["now"] >= deadline:
+                    raise StateStoreError("STALE_CLAIM", 409)
             return receipt
 
     def read_audit(self, resource: dict[str, str], limit: int, cursor: str | None) -> dict[str, Any]:
@@ -1094,7 +1178,13 @@ def _collect_evidence(value: Any) -> list[dict[str, Any]]:
             for child in node:
                 visit(child)
     visit(value)
-    return list(result.values())[:64]
+    if len(result) > 64:
+        raise StateStoreError("INVALID_INPUT", 400)
+    return list(result.values())
+
+
+def _asset_keys(record):
+    return {(ref["asset_id"], ref["revision"], ref["sha256"]) for ref in _collect_evidence(record)}
 
 
 def _verify_pin_receipts(receipts: Any, pin_keys: dict[str, Any]) -> set[tuple[str, int, str]]:

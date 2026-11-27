@@ -15,10 +15,7 @@ from recipe_rules_asset import C05RecipeRulesAdapter
 from recipe_task_contract import validate_c07_result
 
 
-def main() -> None:
-    assert max_postiz_agent.__version__ == "0.15.28"
-    assert importlib.metadata.version("max-postiz-agent") == "0.15.28"
-
+def portion_request(source_asset: dict) -> dict:
     bundle, _, units_sha, rounding_sha = recipe_normalizer._load_rules(
         recipe_normalizer.RULES_DEFAULT_VERSION
     )
@@ -34,11 +31,6 @@ def main() -> None:
         "fraction_locale": "en-US",
         "decimal_scale": 2,
         "rounding": "half_up",
-    }
-    source_asset = {
-        "asset_id": "synthetic-source",
-        "revision": 1,
-        "sha256": "a" * 64,
     }
     recipe = {
         "recipe_id": "recipe-e5-smoke",
@@ -77,7 +69,7 @@ def main() -> None:
         "revision": recipe["revision"],
         "sha256": hashlib.sha256(recipe_normalizer._canonical(recipe)).hexdigest(),
     }
-    request = {
+    return {
         "original": recipe,
         "original_revision": original_revision,
         "original_asset": source_asset,
@@ -85,6 +77,17 @@ def main() -> None:
         "target_servings": "4",
     }
 
+
+def main() -> None:
+    assert max_postiz_agent.__version__ == "0.15.28"
+    assert importlib.metadata.version("max-postiz-agent") == "0.15.28"
+
+    source_asset = {
+        "asset_id": "synthetic-source",
+        "revision": 1,
+        "sha256": "a" * 64,
+    }
+    request = portion_request(source_asset)
     signing_key = Ed25519PrivateKey.generate()
     with tempfile.TemporaryDirectory(prefix="e5-c05-") as root:
         store = VolumeAssetStore(pathlib.Path(root) / "c05")
@@ -102,7 +105,7 @@ def main() -> None:
         result = validate_c07_result(adapter.normalize(request))
 
     assert result["status"] == "normalized"
-    assert result["recipe"]["revision"] == original_revision["revision"] + 1
+    assert result["recipe"]["revision"] == request["original_revision"]["revision"] + 1
     assert result["recipe"]["servings"] == "4"
     assert result["recipe"]["ingredients"][0]["amount"]["quantity"] == "200"
     assert result["conversion_map"][0]["field"] == "/servings"

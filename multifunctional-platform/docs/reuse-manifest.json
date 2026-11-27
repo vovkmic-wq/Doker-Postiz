@@ -824,7 +824,7 @@
         "multifunctional-platform/contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json": "82c5f90efc67bf0a48f3e91ca56c5fe767d15ae9a1677f4364c198085d157515",
         "multifunctional-platform/contracts/recipes-v1/specs/integration/openapi.json": "6080f743993cf7326656051aaa916db3508256807e1981bdb1394c9ee6934a88",
         "multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json": "616047ed9866cf73aa02f209147df331b6f14d29a01a45305a80c8c90122905c",
-        "multifunctional-platform/deployment/e5/normalizer_container_smoke.py": "836edba964299f6e42587123a0adfb7682b1433a7f7f0f10ec5f55d327c4b972",
+        "multifunctional-platform/deployment/e5/normalizer_container_smoke.py": "d50c818b9df4422bd53bcf83bce4f2106716eb1a479d7f1836d41f2e8a8f0a77",
         "multifunctional-platform/deployment/e5/build_vm113_normalizer.sh": "edbc6c4dfbeab92ffb5126ae0809621639a06979ac1904f5b2f2753336e575ef",
         "multifunctional-platform/deployment/e5/run_vm113_normalizer_smoke.sh": "1bf3aeb98da9b014d21104458edde9aa1514e2b62fe75bd1d4cc41a88a32b905",
         "multifunctional-platform/deployment/e5/README.md": "5fb4418d4dccad4ae37c082acdf338c5a6ec7b5b30fd3403eff2ab772094a422"
@@ -873,7 +873,7 @@
       "target": "S03-C03-18-operations-on-exact-0.15.28-runtime",
       "reason": "Complete the pinned C03 effect ledger with exact parent-task snapshots, one-time HMAC permits, executor-bound results, late evidence, reconciliation and bounded effect-history scans without changing the 0.15.28 base.",
       "source": {
-        "multifunctional-platform/profiles/state_store_service.py": "4d362aa0e83837b1604a59b9944cca53eda0ce5298fccf1f15fcef9cca1c2f66",
+        "multifunctional-platform/profiles/state_store_service.py": "c1aabb7ceba327280eef4f8d5ba304395f9b3d851cf5e6f9b823d2eeff79ed49",
         "multifunctional-platform/profiles/state_store_schema.sql": "787308b37fe5197731912e145316a43eab7c767d160d49749593441ec2fc9727",
         "multifunctional-platform/profiles/state_store_migrate.py": "f1e6376a35fc389fd190761450bdbe51a719eb30ecf0866c0262ef3b10a88b9b",
         "multifunctional-platform/profiles/Dockerfile.state-store": "f5811bf9a68e67afa8721e52fa70d846d28054548fa37db75f0bbc2ada984af9",
@@ -901,13 +901,19 @@
         "multifunctional-platform/profiles/artifact_store_service.py": "6bd412891efaa30c733f7fbf4178d35aa0cb7ff3c5dc8e14f534f9d10e01dfe0",
         "multifunctional-platform/profiles/test_max_browser_service.py": "f05295a2fd38aef10651abd23f73ec500906daa4782a032730ce03bd18ee50be",
         "multifunctional-platform/profiles/test_max_browser_assets.py": "72433fe631ff1ee8f4e6b530123934b834ecfe34449842684c038dce7d0978e7",
-        "multifunctional-platform/profiles/test_recept_http.py": "7f70fe1f97b471bc8a7fc51b17b8c664d76c15fa2f64e8db6905205df55602f4"
+        "multifunctional-platform/profiles/test_recept_http.py": "7f70fe1f97b471bc8a7fc51b17b8c664d76c15fa2f64e8db6905205df55602f4",
+        "multifunctional-platform/deployment/e5/normalizer_http_vertical.py": "21432c2bfd465fd304952b17d78ee4a32a268dab283b3ebb78ab0f5b370b1ca7",
+        "multifunctional-platform/deployment/e5/run_vm113_normalizer_vertical.sh": "bee5c7d8542267444ae142e340a28fcad08db23d6310b13539c729daf6b5a548",
+        "multifunctional-platform/profiles/test_state_normalizer_grant.py": "d8523c5da0c97e0efe39c482aaebda443528533641edb0ddd3087f52c9e06506"
       },
       "tests": [
         "multifunctional-platform/profiles/test_effect_executor.py",
         "multifunctional-platform/profiles/test_recept_http.py",
         "multifunctional-platform/profiles/test_recipe_task_contract.py",
-        "multifunctional-platform/profiles/test_state_store_service.py"
+        "multifunctional-platform/profiles/test_state_store_service.py",
+        "multifunctional-platform/deployment/e5/normalizer_http_vertical.py",
+        "multifunctional-platform/deployment/e5/run_vm113_normalizer_vertical.sh",
+        "multifunctional-platform/profiles/test_state_normalizer_grant.py"
       ],
       "license": "project-authored PostgreSQL/API adapter and tests over the preserved 0.15.28 package and recipes-v1 contracts",
       "result": "Source dispatcher implements 18/18 C03 operations. S21-side begin_planned_effect builds one exact active-claim effect_plan begin request; S23 EffectExecutor validates the incoming permit against a prepared state.inspect_effect view and grant binding/fence, consumes before one callback, and records outcome. Synthetic S21/S23 pinned-client profile tests pass; full profile suite: 350 passed, 11 PostgreSQL skipped. Helper is not yet wired into S21→S22→S23 runtime; no C04/S03 PostgreSQL acceptance, real send, crash/concurrency acceptance, or current VM113 proof. Contract 1.3.1 additionally authorizes S23 read-only state.inspect_binding as a pre-click C03 active-binding/fence check; bind/revoke remain exclusive to S04. This is not deployed."
@@ -926,7 +932,7 @@
         "multifunctional-platform/profiles/test_max_browser_assets.py": "72433fe631ff1ee8f4e6b530123934b834ecfe34449842684c038dce7d0978e7",
         "multifunctional-platform/profiles/test_effect_executor.py": "11eb47fcd44d036e1eb249269a888ee0a96ad87609ed3e91ca7deaaa3aa25569",
         "multifunctional-platform/profiles/recept_http.py": "21c57ab88687f196657c6346c543361c10388d38b4dc7a1b0a698bfc12596c57",
-        "multifunctional-platform/profiles/state_store_service.py": "4d362aa0e83837b1604a59b9944cca53eda0ce5298fccf1f15fcef9cca1c2f66",
+        "multifunctional-platform/profiles/state_store_service.py": "c1aabb7ceba327280eef4f8d5ba304395f9b3d851cf5e6f9b823d2eeff79ed49",
         "multifunctional-platform/profiles/artifact_store_service.py": "6bd412891efaa30c733f7fbf4178d35aa0cb7ff3c5dc8e14f534f9d10e01dfe0",
         "multifunctional-platform/contracts/recipes-v1/specs/CONTAINER_REGISTRY.json": "e58f8ea43874e9e693b3682f19118148a491758757214bc319b672b7874c17b4",
         "multifunctional-platform/contracts/recipes-v1/specs/integration/check_package.py": "4193950d9e68908d0754da7b747475a98789c8451db88ae37158b71e8e44fff1",
