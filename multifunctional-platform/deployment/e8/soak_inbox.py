@@ -101,7 +101,7 @@ class FixtureTelegram:
         pass
 
 
-def draft_pin(session, draft_id):
+def draft_pin(session, draft_id, *, config_id=None):
     from sqlalchemy import select
     from max_postiz_agent.config import fingerprint
     from max_postiz_agent.db import Draft, DraftRevision
@@ -113,6 +113,8 @@ def draft_pin(session, draft_id):
         DraftRevision.draft_id == draft.id, DraftRevision.revision == draft.revision)).one()
     if revision.payload != draft.current or revision.config_id != draft.config_id:
         raise ValueError("SOAK_DRAFT_HISTORY_MISMATCH")
+    if config_id is not None and draft.config_id != config_id:
+        raise ValueError("SOAK_DRAFT_CONFIG_MISMATCH")
     return {"draft_id":draft.id, "draft_revision":draft.revision, "draft_content_sha256":fingerprint(draft.current),
             "story_id":draft.story_id, "draft":draft.current, "draft_state":draft.state}
 
@@ -149,16 +151,23 @@ def dispatch_prepared(hub, draft_id, inboxes, *, expected_revision=None, expecte
         unresolved = session.scalar(select(Dispatch.id).where(Dispatch.state.notin_(("published", "cancelled"))).limit(1))
         if unresolved:
             raise ValueError("SOAK_DISPATCH_RECONCILIATION_REQUIRED")
+    def verified_pin(session):
+        pin = draft_pin(session, draft_id, config_id=hub.settings.hash)
+        if expected_revision is not None or expected_content_sha256 is not None:
+            if pin["draft_revision"] != expected_revision or pin["draft_content_sha256"] != expected_content_sha256:
+                raise ValueError("SOAK_DRAFT_CHANGED_AFTER_VERIFICATION")
+            require_editorial_readiness(pin)
+        return pin
+
+    with hub.db.session() as session:
+        verified_pin(session)
     variants = hub.make_variants(draft_id)
     requests = {}
     snapshots = {}
     with hub.db.session() as session:
         if len(variants) != 2 or session.scalar(select(Dispatch.id).where(Dispatch.variant_id.in_(variants)).limit(1)):
             raise ValueError("SOAK_DRAFT_ALREADY_USED")
-        pin = draft_pin(session, draft_id)
-        if ((expected_revision is not None or expected_content_sha256 is not None)
-                and (pin["draft_revision"] != expected_revision or pin["draft_content_sha256"] != expected_content_sha256)):
-            raise ValueError("SOAK_DRAFT_CHANGED_AFTER_VERIFICATION")
+        pin = verified_pin(session)
         for ident in variants:
             variant = session.get(Variant, ident)
             if (variant.source_revision != pin["draft_revision"] or variant.title != pin["draft"].get("title", "")

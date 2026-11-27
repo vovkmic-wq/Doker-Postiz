@@ -59,7 +59,7 @@ def stores(args, profile, *names):
         stack.callback(hub.engine.dispose)
         session = stack.enter_context(hub.session())
         session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
-        pin = draft_pin(session, args.draft_id)
+        pin = draft_pin(session, args.draft_id, config_id=settings.hash)
         ids = pin["draft"]["source_ids"]
         if len(ids) != 1:
             raise ValueError("SOAK_DRAFT_MATERIAL_AMBIGUOUS")

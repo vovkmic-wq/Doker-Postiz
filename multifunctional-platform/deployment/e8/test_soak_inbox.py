@@ -39,6 +39,13 @@ def test_native_due_and_independent_inbox_readback(request, tmp_path, monkeypatc
         draft_id = hub.edit_story("main", seed(hub))
         with pytest.raises(ValueError, match="SOAK_DRAFT_CHANGED_AFTER_VERIFICATION"):
             dispatch_prepared(hub, draft_id, inboxes, expected_revision=1, expected_content_sha256="0"*64)
+        from sqlalchemy import select
+        from max_postiz_agent.hub_models import Variant
+        from soak_inbox import draft_pin
+        with hub.db.session() as session:
+            assert not session.scalars(select(Variant.id)).all()
+            with pytest.raises(ValueError, match="SOAK_DRAFT_CONFIG_MISMATCH"):
+                draft_pin(session, draft_id, config_id="0"*64)
         assert not any(inbox.count() for inbox in inboxes.values())
         with pytest.raises(ValueError, match="SOAK_VARIANT_MEDIA_DIFFERS_FROM_VERIFIED_ASSET"):
             dispatch_prepared(hub, draft_id, inboxes, expected_media_sha256="b"*64)

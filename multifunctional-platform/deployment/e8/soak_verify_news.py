@@ -28,7 +28,7 @@ def verify_news(control, events, hub_session, settings, *, instance, profile_rev
     source = next(s for s in config["sources"] if s["source_id"] == evidence["source_id"])
     if item.published_at != epoch + hour * 3600:
         raise ValueError("SOAK_SOURCE_HOUR_MISMATCH")
-    pin = draft_pin(hub_session, draft_id)
+    pin = draft_pin(hub_session, draft_id, config_id=settings.hash)
     sources = pin["draft"]["source_ids"]
     if len(sources) != 1:
         raise ValueError("SOAK_NEWS_SOURCE_AMBIGUOUS")
