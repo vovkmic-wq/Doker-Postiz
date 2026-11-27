@@ -1,5 +1,19 @@
 # История подпроекта
 
+## 1.0.239 — 2026-11-27, Europe/Moscow
+
+- Сверена документация NEWS с текущим кодом: исправлено ошибочное утверждение,
+  что фильтр не подключён, event persistence отсутствует, а poll planner не
+  соединён с persistent runner. Теперь README описывает фактические связи
+  `news_pipeline` → `news_store`, append-only наблюдения, worker/runner и
+  Docker scaffold, отделяя их от ещё не принятого runtime/DB acceptance.
+- Проверка ссылок-кода по текущим исходникам (`rg`) подтвердила вызовы
+  `plan_news_candidate` из `news_store`, а `poll_source` из постоянного runner.
+  NEWS worker/runner/pipeline regressions на exact 0.15.28 ранее в этом проходе:
+  30 passed; `git diff --check` выполнен.
+- Ограничения NEWS E4 не меняются: внешний сбор новостей и лицензий, PostgreSQL,
+  Docker Compose на VM113, review UI и публикация не подтверждены. Отправок нет.
+
 ## 1.0.238 — 2026-11-27, Europe/Moscow
 
 - Уточнено состояние VM113 через read-only Proxmox QGA. `qm status`: VM113

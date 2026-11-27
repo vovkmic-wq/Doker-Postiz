@@ -150,7 +150,9 @@ internal at deployment.
 include/exclude terms, topic mode, age and stable rejection reasons for an
 already fetched candidate. Missing/future publication timestamps, stale items,
 unknown language, unconfigured sources and excluded terms reject. It has no
-network or persistence dependency and is not yet wired into `Service.ingest`.
+network or persistence dependency; `news_pipeline.plan_news_candidate()` composes
+it with event clustering and lifecycle gates, and `news_store.record_candidate()`
+persists the decision and exact requested use.
 It also blocks use when source rights are not verified or the exact requested
 operation is not listed in source rights. `requested_use` defaults to `summary`
 and must be one of `link`, `summary`, `quote`, `full_translation` or
@@ -162,14 +164,15 @@ profile, an enabled source and a new unreviewed event; current revisions are
 paused/manual, so the store reports these lifecycle blockers and never starts
 preparation.
 
-`news_events.py` creates an append-only event decision plan from a bounded
-history: stable URL/identity/content comparisons, configured publisher groups,
-possible updates and numeric conflicts. It refuses ambiguous matches across
-multiple event IDs and never overwrites a prior observation. Publisher-group
-independence is used only when the profile carries a paired evidence hash; this
-is a configuration reference, not independent verification of the evidence
-artifact. Persistence, review UI, correction publication and collector wiring
-remain open.
+`news_events.py` creates an event decision plan from a bounded persisted history:
+stable URL/identity/content comparisons, configured publisher groups, possible
+updates and numeric conflicts. It refuses ambiguous matches across multiple
+event IDs and never overwrites a prior observation. `news_store.record_candidate()`
+persists each accepted or rejected observation and its event link in append-only
+tables. Publisher-group independence is used only when the profile carries a
+paired evidence hash; this is a configuration reference, not independent
+verification of the evidence artifact. Editorial review UI and correction
+publication remain open.
 
 `news_pipeline.py` combines the rights/topic/freshness verdict, event decision
 and lifecycle gates without database, network or publisher side effects. The
@@ -205,8 +208,11 @@ below 5 require an explicit migration; initialization refuses implicit upgrades.
 The pure `source_polling.py` planner applies per-source minimum intervals,
 capped exponential backoff, numeric/HTTP-date Retry-After and visible due lag;
 profile configuration can override interval, base and maximum within bounds.
-Poll outcomes can be durably journaled, but the planner/store are not wired to a
-persistent collector worker, so this is not yet an active rate limiter.
+The persistent `news_poll_runner.py` calls the one-shot
+`news_poll_worker.poll_source()` loop; activation, due-state, durable backoff and
+cursor revisions are re-read for each source. The worker is packaged in an
+exact-0.15.28 Dockerfile/Compose scaffold. Persistent execution and isolated
+PostgreSQL/runtime acceptance on VM113 remain open.
 
 `source_observation.py` builds and validates the platform `SourceObservation/v1`
 envelope, normalizing source-rights hashes to the platform contract format. Its
