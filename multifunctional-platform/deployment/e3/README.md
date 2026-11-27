@@ -131,3 +131,9 @@ nonempty index. Configure the repository via Elasticsearch's native API; a copy
 of its live data directory is not a supported backup.
 
 See the [Elasticsearch filesystem repository documentation](https://www.elastic.co/docs/deploy-manage/tools/snapshot-and-restore/shared-file-system-repository).
+
+Run `python3 check_temporal_visibility.py` on VM113 after a stack restart or storage migration.
+It checks each profile through Temporal's workflow list API, checks the index through Elasticsearch
+and verifies the two project-scoped Docker mounts. A nonzero exit code or a missing profile
+means the storage and visibility check is incomplete. The report contains only the profile and
+four booleans. An empty, readable workflow list passes the API check.

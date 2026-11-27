@@ -40,10 +40,16 @@ services:
       ES_SEEDS: elasticsearch
       ES_VERSION: v7
     healthcheck:
-      test: [CMD, temporal, operator, namespace, describe, --address, temporal:7233, --namespace, default]
-      interval: 5s
-      timeout: 5s
-      retries: 60
+      test:
+        - CMD-SHELL
+        - >-
+          temporal operator namespace describe --address temporal:7233 --namespace default
+          --command-timeout 3s >/dev/null &&
+          temporal workflow list --address temporal:7233 --namespace default --limit 1
+          --command-timeout 4s --output json >/dev/null
+      interval: 15s
+      timeout: 9s
+      retries: 20
     networks: [fixture]
     depends_on:
       postiz-db:
