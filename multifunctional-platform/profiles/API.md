@@ -1,0 +1,143 @@
+# API профилей
+
+Справка описывает маршруты, которые `profiles/profiles_api.py` добавляет к
+внутреннему Postiz API. Код приложения и его адаптер закреплены за версией
+агента **0.15.28**. API использует platform-v1 из
+[`contracts/platform-v1/manifest.json`](../contracts/platform-v1/manifest.json).
+
+Это внутренний owner API, не публичный интерфейс. Каждый запрос требует штатную
+authentication dependency существующего Postiz API и оба заголовка контракта:
+
+```http
+X-Editorial-Contract-Version: 1
+X-Editorial-Contract-Digest: sha256:09b3541762dcdca6e3fa5ec58d7b0b6747531f40af7a08838b560d287195da61
+```
+
+Несовпадение версии или digest даёт `400 CONTRACT_VERSION_UNSUPPORTED`.
+Экземплярный API ограничивает работу серверным `scope_instance_id`; чужой ID
+скрывается ответом `404 INSTANCE_UNKNOWN`. Не помещайте секреты в профиль или URL.
+
+## Маршруты
+
+Пути относительны внутреннему Postiz API. Доступность извне зависит от overlay и
+сетевой конфигурации deployment.
+
+| Метод и путь | Назначение | Ответ при успехе |
+| --- | --- | --- |
+| `GET /internal/editorial/profile-instances` | Список экземпляров в разрешённой области | Массив `{instance_id, profile, revision, profile_state, polling_state, activation_revision, enabled_sources}` |
+| `GET /internal/editorial/profile-instances/{instance_id}` | Текущая конфигурация и revision | `{instance_id, config, revision}` |
+| `PUT /internal/editorial/profile-instances/{instance_id}` | Создание или обновление paused/manual ревизии через CAS | `{instance_id, revision, result}` |
+| `GET /internal/editorial/profile-instances/{instance_id}/activation` | Текущее разрешение опроса | `{instance_id, profile_revision, activation_revision, state, source_ids, plan_sha256, actor, command_id}` |
+| `PUT /internal/editorial/profile-instances/{instance_id}/activation` | Смена polling-only разрешения через CAS | План `SourcePollActivationPlan/v1`, `activation_revision`, `result` |
+| `GET /internal/editorial/profile-target-bindings` | Список закреплённых адресатов | Массив `{platform, target_id, instance_id, bound_at}` |
+| `POST /internal/editorial/profile-target-bindings` | Закрепить MAX/Telegram target за экземпляром | `{platform, target_id, instance_id, result}` |
+| `GET /internal/editorial/profile-instances/{instance_id}/recipe-schedule/{kind}` | Read-only страница резерва или слотов | `RecipeSchedule/v1` |
+| `GET /internal/editorial/profile-instances/{instance_id}/finance-digest` | Read-only финансовая сводка, если настроена | `FinanceDigest/v1`, всегда `publishable: false` |
+
+Для `recipe-schedule` и `finance-digest` требуется экземплярный API с заданным
+`scope_instance_id`; без него эти маршруты возвращают `404`.
+
+## Создание или изменение профиля
+
+Тело `PUT .../profile-instances/{instance_id}`:
+
+```json
+{
+  "command_id": "8f3523b7-74f6-4e33-9d61-e9ad59a0236d",
+  "expected_revision": null,
+  "config": { "...": "полная конфигурация по profile.schema.json" }
+}
+```
+
+`command_id` — UUID команды для идемпотентности. Для создания `expected_revision`
+должен быть `null`; для обновления передаётся текущий `sha256:<64 lowercase hex>`.
+Конфигурация должна соответствовать [`profile.schema.json`](profile.schema.json)
+и дополнительным инвариантам `registry.canonical_config`. Неизвестные поля тела
+команды запрещены. `config.instance_id` обязан совпадать с ID в URL. Начальный
+профиль — `paused`, с `approval.mode=manual`; смена типа существующего экземпляра
+запрещена. Возможные `result`: `created`, `updated`, `unchanged`, `idempotent`.
+
+## Привязка адресата
+
+Тело `POST /internal/editorial/profile-target-bindings`:
+
+```json
+{
+  "command_id": "8f3523b7-74f6-4e33-9d61-e9ad59a0236d",
+  "platform": "max",
+  "target_id": "synthetic-target",
+  "instance_id": "news-demo"
+}
+```
+
+Поддерживаются `platform=max` и `platform=telegram`. Адресат, принадлежащий
+другому экземпляру, нельзя переназначить этим API. Успешный `result`: `bound`,
+`already_owned` или `idempotent`. Привязка не включает профиль и не отправляет
+сообщения.
+
+## Разрешение опроса источников
+
+Тело `PUT .../{instance_id}/activation`:
+
+```json
+{
+  "schema": "SourcePollActivationCommand/v1",
+  "command_id": "8f3523b7-74f6-4e33-9d61-e9ad59a0236d",
+  "expected_profile_revision": "sha256:<64 lowercase hex>",
+  "expected_activation_revision": 0,
+  "state": "paused",
+  "source_ids": []
+}
+```
+
+Для `state="polling"` нужен непустой список уникальных `source_ids` (до 100).
+Каждый ID должен присутствовать в точной ревизии профиля; права источника должны
+иметь `status=verified`, непустые `evidence_hashes` и хотя бы одно разрешённое
+текстовое использование: `summary`, `full_translation` или `full_repost`. Для
+`paused` список должен быть пуст. План содержит ревизию профиля, выбранные
+источники с hashes и capability `fetch_sources`.
+
+**Polling activation разрешает только опрос выбранных источников.** Она не
+включает профиль, не создаёт Docker-ресурсы, не готовит материалы, не назначает
+адресата, не согласует и не публикует контент. В этой группе маршрутов нет маршрута публикации или отправки.
+
+## Специализированные чтения
+
+`recipe-schedule/{kind}` принимает `kind=reserve` или `kind=slot` и необязательный
+`cursor` длиной 16–512 символов из `[A-Za-z0-9_-]`. За страницу возвращается не
+более 25 записей: `{schema, instance_id, kind, entries, next_cursor}`. Reserve
+поля: `reserve_id`, `recipe_id`, `recipe_revision`, `ready_at`, `expires_at`,
+`state`. Slot поля: `slot_id`, `logical_id`, `schedule_at`, `timezone`, `targets`,
+`state`.
+
+`finance-digest` возвращает `events`, `facts_state` (`no_batch`, `rights_review`
+или `historical_review`), nullable `facts` с `body`, `evidence_sha256`,
+`fact_count`, `conflict_count` и `publishable: false`. Факты отображаются только
+при разрешённом `summary` и совпадающих evidence. Это read-only preview, не
+финансовая публикация.
+
+## Ошибки
+
+Ожидаемая форма ошибок: `{"detail":{"code":"..."}}`.
+
+| HTTP | Типичные коды | Значение |
+| --- | --- | --- |
+| `400` | `CONTRACT_VERSION_UNSUPPORTED` | Версия или digest платформенного контракта не совпали |
+| `403` | `EDITORIAL_ACCESS_DENIED` | Штатная owner-аутентификация отклонила запрос |
+| `404` | `INSTANCE_UNKNOWN` | Экземпляр отсутствует, скрыт областью или не подходит для специализированного чтения |
+| `409` | `REVISION_CONFLICT`, `COMMAND_ID_REUSED`, `TARGET_ALREADY_OWNED`, `PROFILE_IMMUTABLE`, `PROFILE_POLLING_ACTIVE`, `ACTIVATION_REVISION_CONFLICT`, `ACTIVATION_COMMAND_ID_REUSED`, `ACTIVATION_PROFILE_REVISION_CONFLICT` | CAS-конфликт, повторное использование ID с другим телом, занятый адресат или активная ревизия |
+| `422` | `PROFILE_INVALID`, `INSTANCE_ID_MISMATCH`, `ACTIVATION_*`, `RECIPE_SCHEDULE_CURSOR_INVALID` | Невалидная команда, профиль, revision или cursor; ошибки валидации Pydantic также возвращают 422 |
+| `500` | `ACTIVATION_COMMIT_UNKNOWN`, `ACTIVATION_EVENT_CORRUPT` | Результат фиксации неизвестен или журнал повреждён; сначала нужна сверка |
+| `503` | `FINANCE_DIGEST_UNAVAILABLE`, `RECIPE_SCHEDULE_UNAVAILABLE` | Опциональный источник данных не настроен или недоступен |
+
+При `409`, `500` или сетевом timeout сначала сверьте текущее состояние и
+неизменяемую историю команд/событий. Идемпотентность применима только к точному
+повтору той же команды с тем же ID; она не подтверждает неизвестный внешний эффект.
+
+## Граница проверки
+
+`profiles/test_profiles_api.py` и PostgreSQL checker покрывают синтетическую
+authentication, заголовки контракта, CAS, историю ревизий, область экземпляра и
+владение адресатами. Эти проверки не доказывают доставку. Browser read-back и
+полная четырёхпрофильная приёмка должны подтверждаться отдельными receipts;
+production cutover не заявлен.

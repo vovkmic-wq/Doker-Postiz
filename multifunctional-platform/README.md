@@ -1,28 +1,24 @@
 # Многофункциональная редакционная платформа
 
-Редакция комплекта: **1.0.2**, 26 ноября 2026, Europe/Moscow.
-Статус: реализация E0–E8 ведётся в отдельной ветке. E1 синтетически проверен на
-VM113; E2 остаётся частичным; в E3 реализованы registry/API/contracts и добавлена
-страница управления экземплярами Postiz через owner BFF, но точный образ Postiz
-не пересобран, Compose provisioning, PostgreSQL acceptance и runtime-isolation
-acceptance ещё не завершены.
-E4 начат: есть локальные gates конфигурации источников, NEWS topic/freshness
-filter, append-only event planner/store, durable poll activation и синтетически
-проверенные one-shot/persistent poll worker с Dockerfile/Compose scaffold.
-PostgreSQL acceptance, Docker/VM113 runtime, внешняя перепроверка прав,
-updates/corrections, UI и end-to-end acceptance открыты.
-E5 начат: локальный C07 normalizer поддерживает versioned metric core и явно
-названные US/imperial/metric units через `Decimal`; правила сохраняются и
-закрепляются через C05. Worker локально реализует C03/C04 claim/recovery, но
-Docker runtime, живые сервисы, concurrency, recipe corpus и полная readiness
-приёмка открыты. E6 начат: есть чистые Decimal/provenance/freshness/conflict
-примитивы, versioned append-only PostgreSQL store и детерминированный рендерер
-финансового бюллетеня с синтетическими тестами; живой PostgreSQL acceptance,
-поставщики/лицензии, ingestion и pipeline ещё не подключены. E7 начат: есть
-trend scoring/selection, media metadata gate, Pillow image byte QA и FFmpeg MP4 decode/
-fingerprint QA проверены на synthetic tests; live observations/providers, лицензированные
-изображения, генератор и acceptance фактических материалов открыты.
-E8 не начат. Полный перенос и production cutover не выполнены.
+Срез статуса: **27 ноября 2026**, Europe/Moscow. Документы исходной редакции
+1.0.2 от 26 ноября сохранены; конкретный прогресс и ограничения фиксируются
+новыми записями в [CHANGELOG.md](CHANGELOG.md).
+
+Реализация E0–E8 продолжается в отдельной ветке. E0 содержит проверенную матрицу
+повторного использования исходников 0.15.28. По E1 и E2 есть отдельные проверки
+на VM113, но E2 и полная готовность платформы не закрыты. В E3 реализованы
+registry/API/contracts и owner-страница Postiz; официальный Postiz 2.25.1 собран
+для UI. Browser read-back с синтетической owner-сессией и PostgreSQL acceptance
+всё ещё требуются. E4–E7 имеют реализованные модули и локальные/синтетические
+проверки, однако сквозная приёмка и необходимые DB/runtime проверки остаются
+открытыми. E8 уже ведётся: есть отдельные runtime-проверки и receipts, но полная
+матрица восстановления, смешанная нагрузка и A22/D12 не завершены. Этот статус
+не означает принятие этапов или готовность к production.
+
+Полный перенос, переключение пользователей и production cutover не выполнены.
+Ограничения на отправки сохраняются: проверки используют синтетические данные и
+транспорт; реальные публикации не выполняются. VM112 остаётся выключенной, а
+рабочие серверы не изменяются.
 
 Один развиваемый продукт, общие образы и несколько независимых экземпляров:
 новости по темам, рецепты, финансовый вестник, изображения и видео по трендам.
@@ -39,6 +35,7 @@ E8 не начат. Полный перенос и production cutover не вы�
 | [База и карта переиспользования E0](docs/REUSE_MANIFEST.md) | Сверка 0.15.28, план переноса, кулинарный контракт и стенд |
 | [Контейнеры и восстановление E2](deployment/e2/README.md) | Шлюз MADLAD и проверка SIGKILL на VM113 |
 | [Неактивные шаблоны профилей E3](profiles/README.md) | Пять конфигураций с отдельными ID, без источников и адресатов |
+| [API профилей](profiles/API.md) | Маршруты, заголовки контракта, поля запросов и ошибки owner API |
 | [Общие контракты platform-v1](contracts/platform-v1/README.md) | Восемь версионированных схем с закреплённым digest и проверочными примерами |
 
 Начинать чтение с анализа, затем ТЗ. Исполнитель читает также родительский

@@ -1,3 +1,15 @@
+## 1.0.460 — 2026-11-27, Europe/Moscow
+
+- Обновлён вводный статус README по текущей истории: E8 уже ведётся, но полная
+  приёмка, mixed soak/A22/D12 и production cutover остаются открытыми. Добавлена
+  справка owner API профилей: маршруты, заголовки platform-v1, поля команд,
+  ошибки и границы polling-only; ссылки добавлены в оба README.
+- Сверено с `profiles/profiles_api.py`, `registry.py`, `profile_activation.py`,
+  finance/recipe readers, схемой профиля и существующим API тестом.
+- Проверки: AST-сверка маршрутов с API: 9 из 9; проверка локальных ссылок,
+  `git diff --check` и нормализация README к LF; тесты и серверы не запускались.
+- Ограничения: это документирование реализации и синтетических acceptance;
+  PostgreSQL/browser read-back, полная E3/E8 приёмка и live-send не заявлены.
 ## 1.0.459 — 2026-11-27, Europe/Moscow
 
 - Finance E8 переиспользует read-only native source-preview с явным

@@ -1,5 +1,7 @@
 # E3 profile templates
 
+Русскоязычная справка по маршрутам и контракту доступна в [API профилей](API.md).
+
 ## Shared 0.15.28 application image
 
 `Dockerfile.platform` packages the existing role modules into one non-root
