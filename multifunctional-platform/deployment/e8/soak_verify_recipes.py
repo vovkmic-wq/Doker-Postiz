@@ -4,18 +4,25 @@ import json
 
 from recipe_normalizer_worker import _canonical
 from recipe_source_rights import review_source_rights
-from recipe_task_contract import validate_c07_result
+from recipe_task_contract import _validator, validate_c07_result
 from soak_c05_reader import open_store, read_asset
 from soak_profile_evidence import check_window, digest, matches_document, parser_for, result, stores
 
 
 def normalized(connection, store, workflow_id, epoch):
+    commands = connection.execute(
+        "SELECT r.command_id FROM s03.resource_revision r JOIN s03.command_receipt c USING(command_id) "
+        "WHERE r.kind='workflow' AND r.resource_id=%s AND r.record->>'stage'='normalize' "
+        "AND r.record->>'state'='succeeded' AND c.principal_role='S08' LIMIT 2", (workflow_id,)
+    ).fetchall()
+    if len(commands) != 1:
+        raise ValueError("SOAK_RECIPE_NORMALIZATION_NOT_UNIQUE")
     rows = connection.execute(
-        "SELECT h.kind,h.resource_id,h.record_hash,h.record,r.record_hash,r.record,r.command_id,r.updated_at,"
-        "c.receipt,h.revision FROM s03.resource_head h JOIN s03.resource_revision r USING(kind,resource_id,revision) "
-        "JOIN s03.command_receipt c USING(command_id) WHERE r.command_id=(SELECT w.command_id FROM "
-        "s03.resource_head x JOIN s03.resource_revision w USING(kind,resource_id,revision) "
-        "WHERE x.kind='workflow' AND x.resource_id=%s) AND h.kind IN ('recipe','workflow')", (workflow_id,)
+        "SELECT r.kind,r.resource_id,CASE WHEN h.revision=r.revision THEN h.record_hash ELSE r.record_hash END,"
+        "CASE WHEN h.revision=r.revision THEN h.record ELSE r.record END,r.record_hash,r.record,"
+        "r.command_id,r.updated_at,c.receipt,r.revision FROM s03.resource_revision r "
+        "JOIN s03.resource_head h USING(kind,resource_id) JOIN s03.command_receipt c USING(command_id) "
+        "WHERE r.command_id=%s AND r.kind IN ('recipe','workflow') AND h.revision>=r.revision", commands[0]
     ).fetchall()
     if len(rows) != 2 or {r[0] for r in rows} != {"recipe", "workflow"}:
         raise ValueError("SOAK_RECIPE_COMMIT_MISSING")
@@ -28,9 +35,8 @@ def normalized(connection, store, workflow_id, epoch):
                     for entry in receipt["resources"])):
             raise ValueError("SOAK_RECIPE_COMMIT_MISMATCH")
     prior = connection.execute(
-        "SELECT p.record,p.record_hash FROM s03.resource_head h JOIN s03.resource_revision p "
-        "ON p.kind=h.kind AND p.resource_id=h.resource_id AND p.revision=h.revision-1 "
-        "WHERE h.kind='recipe' AND h.resource_id=%s", (next(r[1] for r in rows if r[0]=="recipe"),)
+        "SELECT record,record_hash FROM s03.resource_revision WHERE kind='recipe' AND resource_id=%s AND revision=%s",
+        next((r[1], r[9] - 1) for r in rows if r[0] == "recipe")
     ).fetchone()
     if not prior or digest(prior[0]) != prior[1]:
         raise ValueError("SOAK_RECIPE_INPUT_REVISION_MISSING")
@@ -54,6 +60,68 @@ def normalized(connection, store, workflow_id, epoch):
             or parsed["conversion_evidence"] not in workflow["evidence"]):
         raise ValueError("SOAK_RECIPE_NORMALIZATION_MISMATCH")
     return recipe, workflow["snapshot_hash"], command_id, prior[0]
+
+
+def stage_output(db, store, workflow, stage, role, contract, epoch):
+    rows = db.execute(
+        "SELECT r.record,r.record_hash,r.updated_at,r.command_id,c.receipt,r.revision "
+        "FROM s03.resource_revision r JOIN s03.command_receipt c USING(command_id) "
+        "WHERE r.kind='workflow' AND r.resource_id=%s AND r.record->>'stage'=%s "
+        "AND r.record->>'state'='succeeded' AND c.principal_role=%s LIMIT 2", (workflow,stage,role)
+    ).fetchall()
+    if len(rows) != 1:
+        raise ValueError("SOAK_RECIPE_MODEL_STAGE_NOT_UNIQUE")
+    w, saved_hash, when, command, receipt, revision = rows[0]
+    check_window(when, epoch)
+    if (digest(w) != saved_hash or w["blockers"] or command != receipt["command_id"]
+            or not any(r == {"resource":{"kind":"workflow","id":workflow},"record_hash":saved_hash,
+                              "revision":revision} for r in receipt["resources"])):
+        raise ValueError("SOAK_RECIPE_MODEL_STAGE_MISMATCH")
+    candidates = []
+    for ref in w["evidence"]:
+        head, raw = read_asset(store, ref, 8_000_000)
+        if head["metadata"]["kind"] != "quality_evidence":
+            continue
+        try:
+            doc = json.loads(raw)
+        except (ValueError, UnicodeError):
+            continue
+        if digest(doc) == w["snapshot_hash"] and _validator(contract).is_valid(doc):
+            candidates.append(doc)
+    if len(candidates) != 1:
+        raise ValueError("SOAK_RECIPE_MODEL_OUTPUT_UNAVAILABLE")
+    return candidates[0]
+
+
+def reviewed_translation(db, store, workflow, english, epoch):
+    translated = stage_output(db, store, workflow, "translate", "S09", "PrepTranslateOutput", epoch)
+    review = stage_output(db, store, workflow, "review", "S10", "PrepReviewOutput", epoch)
+    target = translated["candidate"]
+    def revision(recipe):
+        return {"recipe_id":recipe["recipe_id"], "revision":recipe["revision"], "sha256":digest(recipe)}
+    source_revision, target_revision = revision(english), revision(target)
+    if (english["language"] != "en" or target["language"] != "ru" or english["source"] != target["source"]
+            or english["recipe_id"] != target["recipe_id"] or target["revision"] <= english["revision"]
+            or source_revision != translated["english_revision"] or source_revision != review["english_revision"]
+            or target_revision != translated["candidate_revision"] or target_revision != review["russian_revision"]
+            or review["verdict"] != "approved" or review["language"]["status"] != "pass"
+            or any(g["status"] != "pass" for g in review["hard_gates"])):
+        raise ValueError("SOAK_RECIPE_VERIFIED_TRANSLATION_REQUIRED")
+    head = db.execute("SELECT h.record,h.record_hash,r.record,r.record_hash FROM s03.resource_head h "
+                      "JOIN s03.resource_revision r USING(kind,resource_id,revision) "
+                      "WHERE h.kind='recipe' AND h.resource_id=%s",(target["recipe_id"],)).fetchone()
+    if head != (target,target_revision["sha256"],target,target_revision["sha256"]):
+        raise ValueError("SOAK_RECIPE_TRANSLATION_SUPERSEDED")
+    reviewer = review["review_execution"]
+    for role, execution in [("review",reviewer), *(("translation",x) for x in translated["executions"])]:
+        if (execution["model"]["role"] != role or execution["trace"]["finish_reason"] != "stop"
+                or (role == "translation" and execution["model"]["weights_sha256"] == reviewer["model"]["weights_sha256"])):
+            raise ValueError("SOAK_RECIPE_INDEPENDENT_REVIEW_REQUIRED")
+        for field in ("prompt","exact_input","raw"):
+            read_asset(store,execution[field],8_000_000)
+    for ref in (translated["conversion_map"], review["report"], review["language"]["raw"], review["language"]["input"]):
+        read_asset(store,ref,8_000_000)
+    return target, digest(translated), digest(review)
 
 
 def render(recipe):
@@ -88,7 +156,7 @@ def verify(args):
         candidate = json.loads(args.candidate_file.read_bytes())
         source = recipe["source"]
         if (candidate["recipe"] != prior or candidate["recipe"]["source"] != source or candidate["recipe"]["recipe_id"] != recipe["recipe_id"]
-                or recipe["language"] != "ru" or recipe["media"] or candidate["media"]):
+                or recipe["language"] != "en" or recipe["media"] or candidate["media"]):
             raise ValueError("SOAK_RECIPE_TEXT_SOURCE_MISMATCH")
         grant = next(s for s in record["config"]["sources"] if s["source_id"] == source["source_id"])
         row = dbs["events"].execute(
@@ -108,13 +176,14 @@ def verify(args):
         if rights["items"]["text"]["decision"] != "evidence_checked":
             raise ValueError("SOAK_RECIPE_GRANT_UNCONFIRMED")
         read_asset(store, candidate["original"], 8_000_000)
+        recipe, translation_hash, review_hash = reviewed_translation(dbs["state"],store,args.workflow_id,recipe,epoch)
         if (settings.source(material.source_id)["endpoint"] != grant["url"] or material.url != source["url"]
                 or material.title != recipe["title"] or pin["draft"]["title"] != recipe["title"]
                 or not matches_document(material, pin, render(recipe))):
             raise ValueError("SOAK_RECIPE_DRAFT_CONTENT_MISMATCH")
         return result(args, "recipes", pin, material, {"instance":args.instance, "revision":record["revision"],
                       "workflow":args.workflow_id,"snapshot":snapshot,"command":command,"observation":args.observation_id,
-                      "candidate":digest(candidate),"terms":row[0][1]})
+                      "candidate":digest(candidate),"terms":row[0][1],"translation":translation_hash,"review":review_hash})
 
 
 if __name__ == "__main__":

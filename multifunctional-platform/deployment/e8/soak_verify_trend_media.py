@@ -45,7 +45,7 @@ def verify(args):
         check_window(checked["selection"]["selected_at"], epoch)
         job_scope = {"instance_id": args.instance, "request_id": args.job_id}
         job = load_job(dbs["jobs"], **job_scope)
-        if not job or job["state"] != "completed":
+        if not job or job["state"] != "completed" or digest(job["snapshot"]) != job["request_sha256"]:
             raise ValueError("SOAK_GENERATION_INCOMPLETE")
         check_window(job["created_at"], epoch)
         params = job["snapshot"]["parameters"]
