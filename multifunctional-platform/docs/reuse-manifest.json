@@ -1410,6 +1410,67 @@
         "media_asset_contract": "multifunctional-platform/contracts/platform-v1/schemas.json"
       },
       "result": "Full local exact 0.15.28 E7 slice (media-generation worker, common entrypoint, runner, C05 and Docker QA): 64 passed, one existing Starlette/httpx warning; Ruff passed. VM113 attempt reached service startup but QA returned PLATFORM_ROLE_UNKNOWN from the older base dispatcher and synthetic fixture mount was unreadable to UID 10001; no worker job was submitted. Component images now copy current platform_entry.py, staging has isolated readable synthetic/image-pin/instance-root mounts, and the fixture exposes the expected comfyui network alias. VM rerun not accepted; current MemAvailable was 3.45 GiB, below the 6 GiB guard during E3 restoration/Ministral activity. No A12 or publication acceptance."
+    },
+    {
+      "role": "e7-comfyui-durable-video-worker",
+      "action": "compose",
+      "target": "E7-ComfyUI-Wan-video-to-C05-review-only",
+      "reason": "Add a separate exact-0.15.28 video worker on the existing ComfyUI and durable media job contracts; bind the pinned three-artifact graph, reconcile uncertain jobs without resubmission, and route completed MP4 bytes through isolated QA and C05/S06 readback.",
+      "source": {
+        "multifunctional-platform/profiles/comfy_video_workflow_verifier.py": "0f6188c58d4aeae2978759fe55d0d308a6605992fa62885c09932cccbb9a5839",
+        "multifunctional-platform/profiles/comfy_video_adapter.py": "61ea7d4b9f89707c8d971ad5cd33835c158ccd37223f3e2cccbbfb6a08fa29d3",
+        "multifunctional-platform/profiles/media_video_generation_runner.py": "8699cae37045e8f141323fc499f264c079ea7168fc3d6c3e607304c02a0667a9",
+        "multifunctional-platform/profiles/media_video_generation_worker.py": "0f78c836a04f377c9c187fd7da4bd0ca6a38750765a01544272f74e4815078f1",
+        "multifunctional-platform/profiles/test_media_video_generation.py": "1aff4253a3e10ad0e4c62b28daf685d2b59d0c21d18cd0abfc59b73a60621601",
+        "multifunctional-platform/profiles/platform_entry.py": "fa0dab81f2c2985e776ea40528ca31c4fa790b7d47d515026ca30d1dde75f344",
+        "multifunctional-platform/profiles/test_platform_entry.py": "59a241c0e24d418988f10131a74ff8c1cee48934007504cd59871d44f776ec59",
+        "multifunctional-platform/profiles/compose.media-generation.yaml": "bca8f947d6ce9877456a230d6b3b953dbe41b14d3399f2a1bf33a282f67c76e5",
+        "multifunctional-platform/profiles/Dockerfile.media-video-generation": "0d14cfd01f93bc8942257a45d8927e46cc86f4827cabf3f7e5fae79b81657573",
+        "multifunctional-platform/profiles/Dockerfile.media-qa-service": "ac052e00b866ea11101888251511e5f53de09834ddf78258642c704f298a6e5e",
+        "multifunctional-platform/profiles/media_qa_service.py": "6e0de6b56fb0f18ede33d82104384c27a9fcdaad064dbd4585b5ecfdf2e83e54",
+        "multifunctional-platform/profiles/media_qa_http_client.py": "b32be9b28ddeda02e2afd5f266075a0d660ff58c7fc765f22c295e801e75997a",
+        "multifunctional-platform/profiles/media_video_qa.py": "c607db22355f7b28e795e90e7ef6e4c9a91c2f8c69767bcaf2f102fa540e3e6e",
+        "multifunctional-platform/profiles/test_media_video_qa.py": "575873134ff75ba80f9bbd4a23f8230e6638bf2d5b51badb6efabbed14b2f911",
+        "multifunctional-platform/profiles/generated_media_c05_qa.py": "ae426210c86e8371735272cf21a22c8db3ed14dbcb0e67a055a77dc53bba6358",
+        "multifunctional-platform/profiles/test_generated_media_c05_qa.py": "534bccc956d8fad3d7d2b1c5710e0017030d00b2c53c90131397c60f8dbcb1b0",
+        "multifunctional-platform/profiles/test_generated_media_c05_readback_limit.py": "5905ff96ed316131529d2e98f5c0b05afe17197bbbc62d01a3c177bab6475d1d",
+        "multifunctional-platform/profiles/media_generation_store.py": "23ae57067a7adab2f89c95fcda0e89964bf5aaa289818f7466695e45a61d56e3",
+        "multifunctional-platform/profiles/media_generation_runner.py": "db50d96088fe48a048a4d40febaeba02d281d0c0b6337c1dc43bcbdcb3955c53",
+        "multifunctional-platform/profiles/media_generation_worker.py": "8ca86ff0435e207274327c121a9ecb3529367c03f59cb7c02d9d7dbe366c2dc7",
+        "multifunctional-platform/deployment/e7/MEDIA_GENERATION_WORKER.md": "04b341c8684fdcf8638d915145d6ee4b2b7607c3b65157f8e9d8dfaddc30526b",
+        "multifunctional-platform/deployment/e7/comfy-cpu/compose.comfy-cpu.yaml": "9ac6e39a20e3af6e464c9e2b8e76fb7a8ad213e2cdb681bc86f6b4d53a851212",
+        "multifunctional-platform/deployment/e7/comfy-cpu/README.md": "08882779e755a6235303f5cebe22119a98cf147c096fd4ede46911b720a1b211",
+        "multifunctional-platform/deployment/e7/wan-video-fixture/README.md": "31698d62043367b0c7bbe75d6e161c84b3c06ab2c1b95afee3725016b1e51a3f",
+        "multifunctional-platform/deployment/e7/wan-video-fixture/pin.json": "0dfa5206f09dadb8eed7e28c8b3d3121cfff6f765ea6d00f107e5e1cf905cf0d",
+        "multifunctional-platform/deployment/e7/wan-video-fixture/sources.lock.json": "af940f668f4f14184e0fc31f8b3f0e133224ee534c072dc619c902db98b0b5fe",
+        "multifunctional-platform/deployment/e7/wan-video-fixture/workflow.json": "0f1cd8fdb02ed755afe9c2069d4c8c44fb893dbc2700846ef9827ca21548b4e2",
+        "multifunctional-platform/deployment/e7/sd15-image-fixture/README.md": "a6da90d92221a75d3adec6c0b5e9e769dc441a76e227160a907dc6838998f57c"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_media_video_generation.py",
+        "multifunctional-platform/profiles/test_media_video_qa.py",
+        "multifunctional-platform/profiles/test_platform_entry.py",
+        "multifunctional-platform/profiles/test_generated_media_c05_qa.py",
+        "multifunctional-platform/profiles/test_generated_media_c05_readback_limit.py"
+      ],
+      "test_hashes": {
+        "multifunctional-platform/profiles/test_media_video_generation.py": "1aff4253a3e10ad0e4c62b28daf685d2b59d0c21d18cd0abfc59b73a60621601",
+        "multifunctional-platform/profiles/test_media_video_qa.py": "575873134ff75ba80f9bbd4a23f8230e6638bf2d5b51badb6efabbed14b2f911",
+        "multifunctional-platform/profiles/test_platform_entry.py": "59a241c0e24d418988f10131a74ff8c1cee48934007504cd59871d44f776ec59",
+        "multifunctional-platform/profiles/test_generated_media_c05_qa.py": "534bccc956d8fad3d7d2b1c5710e0017030d00b2c53c90131397c60f8dbcb1b0",
+        "multifunctional-platform/profiles/test_generated_media_c05_readback_limit.py": "5905ff96ed316131529d2e98f5c0b05afe17197bbbc62d01a3c177bab6475d1d"
+      },
+      "license": "Project-authored worker/adapters; model and media rights are not asserted and output is review-only.",
+      "pinned_reuse": {
+        "package_version": "0.15.28",
+        "model_id": "wan21-1.3b-synthetic-fixture",
+        "model_sha256": "25fb3d10234aadd5143e3d23110953b20c94dd4a4dcd402c66236e30a71abdd3",
+        "workflow_sha256": "83045a035d8aa2cc95dc5bc02afc372b0ee0b641f83cf32fa12688c8bab77076",
+        "artifact_count": 3,
+        "output_node_type": "SaveVideo",
+        "backend": "ComfyUI 0.15.28 at internal http://comfyui:8188"
+      },
+      "result": "Exact 0.15.28 local focused suite: 90 passed; Ruff and py_compile clean. Synthetic graph/pin/model bytes/MP4, durable replay/reconcile, video QA and C05 tests only. No VM inference, real model bytes, live external action or A12 acceptance."
     }
   ],
   "contract_files": {
@@ -1552,7 +1613,7 @@
   },
   "current_source_matrix": {
     "matrix_version": 1,
-    "release_git_head": "6633b94114bf2673e3d3c8d40abcc342892026b9",
+    "release_git_head": "94274eb8ae77fb37f09d095dd1c7d7561df0be4e",
     "package_version": "0.15.28",
     "source_bundle_path": "data/platform-e0/source-snapshot.zip",
     "source_bundle_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
@@ -1586,7 +1647,7 @@
     "final_overrides": {
       "CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "27e2a723ece7d8962e2512a941109f7e665c6f792eb3e4664aa833d3dff5b8a4"
+        "sha256": "f4e5a870a0d6046692a1437804e614a136aa0f4384f07cc27dc7d519f197898d"
       },
       "deployment/postiz-max/editorial-manifest.json": {
         "origin": "release_checkout",
@@ -1606,7 +1667,7 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "ef8a5cde15075ff7b6213b5d7cc06bb3d206530db7d977229c0ac4d2b4a457da"
+        "sha256": "0ddf67f3f0c791545fc21521c13a93a7bb0758a44d1875a0526464b4ce1ca757"
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
@@ -1660,6 +1721,18 @@
         "origin": "release_checkout",
         "sha256": "93fec99c0d67d0a52d9796e5067fc6b29efa9cbf4f9000e20817291a9f4179b0"
       },
+      "multifunctional-platform/deployment/e4/README.md": {
+        "origin": "release_checkout",
+        "sha256": "a05f32c9a13cfc6c1b891c7206373d475459e83b3464705cc2af074c492b3771"
+      },
+      "multifunctional-platform/deployment/e4/native_poll_fixture.py": {
+        "origin": "release_checkout",
+        "sha256": "babe74115a8c4c64fd55e0e57a3e8d3d2590beb9fbcda61e19bcd652ff3be2f2"
+      },
+      "multifunctional-platform/deployment/e4/run_native_poll.sh": {
+        "origin": "release_checkout",
+        "sha256": "62753ac18f535b82671e30ed82e16911146100b5dd800690e521424f6985c9e1"
+      },
       "multifunctional-platform/deployment/e5/README.md": {
         "origin": "release_checkout",
         "sha256": "ec6a574142cc3eacd26f5809461cf2278ae082fa54e3ad34f2e040bfe0ac5655"
@@ -1680,13 +1753,21 @@
         "origin": "release_checkout",
         "sha256": "c3e497091fa315a4e54cae6bfe9a913ad9a6ab6a32462e8be4224e5ab3044034"
       },
+      "multifunctional-platform/deployment/e7/MEDIA_GENERATION_WORKER.md": {
+        "origin": "release_checkout",
+        "sha256": "04b341c8684fdcf8638d915145d6ee4b2b7607c3b65157f8e9d8dfaddc30526b"
+      },
       "multifunctional-platform/docs/REUSE_MANIFEST.md": {
         "origin": "release_checkout",
-        "sha256": "1f81eb355c54b6d9c5b67032112234c27c701b79baf26d5a23c5b1db8159a49a"
+        "sha256": "4c3e25fc8fcff42af71cdffd85776cc58cfc09e5852ab49c32bf16ffa28a4e0b"
       },
       "multifunctional-platform/profiles/Dockerfile": {
         "origin": "release_checkout",
         "sha256": "4bcbe44a3e4c6663b9adb62b9e34b324c781273985857668362b22f87e83afe3"
+      },
+      "multifunctional-platform/profiles/Dockerfile.media-qa-service": {
+        "origin": "release_checkout",
+        "sha256": "ac052e00b866ea11101888251511e5f53de09834ddf78258642c704f298a6e5e"
       },
       "multifunctional-platform/profiles/Dockerfile.state-store": {
         "origin": "release_checkout",
@@ -1700,9 +1781,25 @@
         "origin": "release_checkout",
         "sha256": "1b390b9fabc00343dec6714c971417262f3cc724787c25b753f1256f2ee6fb3b"
       },
+      "multifunctional-platform/profiles/compose.control-plane.yaml": {
+        "origin": "release_checkout",
+        "sha256": "68af506eb921c4b31cb7116e74a1f72b0ae27159ee23c66f9b0881c8e27bbf78"
+      },
+      "multifunctional-platform/profiles/compose.media-generation.yaml": {
+        "origin": "release_checkout",
+        "sha256": "bca8f947d6ce9877456a230d6b3b953dbe41b14d3399f2a1bf33a282f67c76e5"
+      },
       "multifunctional-platform/profiles/finance_ingest_runner.py": {
         "origin": "release_checkout",
         "sha256": "aab5589900af807b786979c103a0a0abf5eed67511c0a9889754c3f136368431"
+      },
+      "multifunctional-platform/profiles/generated_media_c05_qa.py": {
+        "origin": "release_checkout",
+        "sha256": "ae426210c86e8371735272cf21a22c8db3ed14dbcb0e67a055a77dc53bba6358"
+      },
+      "multifunctional-platform/profiles/instance_plan.py": {
+        "origin": "release_checkout",
+        "sha256": "b8e78df787a029c2c0d96fa9474df5414cdc5c26e457d2ab18b182aa72fee580"
       },
       "multifunctional-platform/profiles/media_generation_runner.py": {
         "origin": "release_checkout",
@@ -1710,15 +1807,27 @@
       },
       "multifunctional-platform/profiles/media_generation_store.py": {
         "origin": "release_checkout",
-        "sha256": "90b8fbc3eda79b4d303add471671138be5750647945c645292cd5a4d632451ef"
+        "sha256": "23ae57067a7adab2f89c95fcda0e89964bf5aaa289818f7466695e45a61d56e3"
+      },
+      "multifunctional-platform/profiles/media_generation_worker.py": {
+        "origin": "release_checkout",
+        "sha256": "8ca86ff0435e207274327c121a9ecb3529367c03f59cb7c02d9d7dbe366c2dc7"
       },
       "multifunctional-platform/profiles/media_qa_docker.py": {
         "origin": "release_checkout",
         "sha256": "e6dce819c52cd90ba9d2e805ecf65f9fe81acb8bb74f708b18e1c663de871599"
       },
+      "multifunctional-platform/profiles/media_qa_http_client.py": {
+        "origin": "release_checkout",
+        "sha256": "b32be9b28ddeda02e2afd5f266075a0d660ff58c7fc765f22c295e801e75997a"
+      },
+      "multifunctional-platform/profiles/media_qa_service.py": {
+        "origin": "release_checkout",
+        "sha256": "6e0de6b56fb0f18ede33d82104384c27a9fcdaad064dbd4585b5ecfdf2e83e54"
+      },
       "multifunctional-platform/profiles/platform_entry.py": {
         "origin": "release_checkout",
-        "sha256": "c9f72338385e92bfba1460896f5ddce5bc3992a4c3cc87103db921a01d280775"
+        "sha256": "fa0dab81f2c2985e776ea40528ca31c4fa790b7d47d515026ca30d1dde75f344"
       },
       "multifunctional-platform/profiles/profiles_api.py": {
         "origin": "release_checkout",
@@ -1752,6 +1861,10 @@
         "origin": "release_checkout",
         "sha256": "489c322d3ca419c5eb9c90396bb075f66eed760c5f9242f1b70ea83234b57e61"
       },
+      "multifunctional-platform/profiles/test_media_generation_store.py": {
+        "origin": "release_checkout",
+        "sha256": "e784c59b68b710b162cdfa9b4f6508b2fff79d7e2626f88a7fe64c7ac99e4972"
+      },
       "multifunctional-platform/profiles/test_media_qa_docker.py": {
         "origin": "release_checkout",
         "sha256": "541d80abb267abd0853693dc92fe71e462c06b6eabf42b61d6e9a1d548e8520b"
@@ -1762,7 +1875,7 @@
       },
       "multifunctional-platform/profiles/test_platform_entry.py": {
         "origin": "release_checkout",
-        "sha256": "e500ee550ac88af4d47a8256e3403f8d789e159f48503356d6c7716ba043c26f"
+        "sha256": "59a241c0e24d418988f10131a74ff8c1cee48934007504cd59871d44f776ec59"
       },
       "multifunctional-platform/profiles/test_recipe_normalizer_worker.py": {
         "origin": "release_checkout",
@@ -1779,6 +1892,10 @@
       "multifunctional-platform/profiles/test_state_normalizer_grant.py": {
         "origin": "release_checkout",
         "sha256": "a7e38cff2f2a08ea18c6f13c85108eaec8102e6182a6da0cc29638eadbbc0584"
+      },
+      "multifunctional-platform/profiles/test_validate_profiles.py": {
+        "origin": "release_checkout",
+        "sha256": "18116e692c438ba8b5c1e4a7c3031fcbbe935815085fcc1e598c1b99857e1cc2"
       },
       "recipes-v1/ROLE_HANDOFFS.json": {
         "origin": "release_checkout",
