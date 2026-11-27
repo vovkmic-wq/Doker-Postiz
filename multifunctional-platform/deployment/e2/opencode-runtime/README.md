@@ -44,3 +44,30 @@ and join the pinned llama container's private network namespace. Use the
 `http://127.0.0.1:8083/v1`. The script accepts one alias, verifies both local
 servers, records the intent once, and checks the answer and the native session
 journal. Keep the writable runtime, credentials, and journal in private storage.
+
+The VM113 transport rehearsal used a synthetic streaming provider on private
+loopback. One native session issued one streaming chat request and returned
+the expected fixture answer in 2.499 s. Independent reading found all seven
+journal files. The receipt SHA-256 was
+`334b7427eb18bccca66b8474728fa827cb00f979db4104bd645dc31c7c0d30bd`.
+
+For the real CPU model check, generate a new context from the accepted source
+archive and the verified OpenCode image ID:
+
+```sh
+python prepare_generation.py --source "$SOURCE_01528_ZIP" --opencode-image "$OPENCODE_IMAGE_ID" --output "$NEW_CONTEXT"
+```
+
+Copy that context to a private directory on VM113's test data volume. After
+checking its file hashes, run each model separately on VM113:
+
+```sh
+bash "$NEW_CONTEXT/run_generation.sh" "$NEW_CONTEXT" qwen35-9b
+bash "$NEW_CONTEXT/run_generation.sh" "$NEW_CONTEXT" qwen25-coder-7b
+```
+
+The model and the editor share one private network namespace. Each run verifies
+the local GGUF and image IDs and checks available memory before starting the
+model. It creates a model-specific directory exactly once and preserves the
+native request journal on any generation failure. Both containers are removed
+when their check finishes.
