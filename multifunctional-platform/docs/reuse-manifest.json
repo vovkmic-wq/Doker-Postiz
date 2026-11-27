@@ -1613,7 +1613,7 @@
   },
   "current_source_matrix": {
     "matrix_version": 1,
-    "release_git_head": "2ea022cee1528cb0908e23317e03ff40f1a0697b",
+    "release_git_head": "d726f6b0ed063e9941ded8e81af21cdc95b635eb",
     "package_version": "0.15.28",
     "source_bundle_path": "data/platform-e0/source-snapshot.zip",
     "source_bundle_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
@@ -1667,7 +1667,7 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "d8ec3b5c14474af50db270573e2df5a1f6b6a14487b2509d8a895e71b075d35d"
+        "sha256": "b2cd267af1ea1be237dd7f601d7bd604ca25543177d6c4f4b33961270a53e0d2"
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
@@ -1967,7 +1967,7 @@
       },
       "multifunctional-platform/profiles/README.md": {
         "origin": "release_checkout",
-        "sha256": "0eead7af44945f6e8c6e120ee1f0b74631276fc1e930f4d9a9adb640fd9f3b37"
+        "sha256": "609d6dd63698f5df7822b87e2bd44dbd5301fbb23607713dc5cf30972e2a4e9c"
       },
       "multifunctional-platform/profiles/test_trend_scoring.py": {
         "origin": "release_checkout",
@@ -1983,7 +1983,27 @@
       },
       "multifunctional-platform/profiles/trend_store.py": {
         "origin": "release_checkout",
-        "sha256": "0d82dd668ffc4d96be457d294498eaee9472ecdac287af497ca01d92d1b81bc1"
+        "sha256": "ddc9714ad5cb95b8fbabdd7c5605ca601cc761500a460828c599bc4042af5a63"
+      },
+      "multifunctional-platform/profiles/news_events.py": {
+        "origin": "release_checkout",
+        "sha256": "d4492a7cd77938d302366e696591260fb31c53506061fa96068399540eb8f1ae"
+      },
+      "multifunctional-platform/profiles/news_filter.py": {
+        "origin": "release_checkout",
+        "sha256": "d8a8f8e0dac84c5e0ad02f8f344853194a2b22ccc038cd4823bbed98afaa5276"
+      },
+      "multifunctional-platform/profiles/test_trend_selection.py": {
+        "origin": "release_checkout",
+        "sha256": "b79f3eadfd2c3bef9cb52524cdc40a33ccb569704b8f5db02baa114b026a6f95"
+      },
+      "multifunctional-platform/profiles/trend_selection.py": {
+        "origin": "release_checkout",
+        "sha256": "fb0572080753456594378ef5bd811c5b5a096483ad2868c456ebf9fc48c2f57a"
+      },
+      "multifunctional-platform/profiles/validate_profiles.py": {
+        "origin": "release_checkout",
+        "sha256": "d8d1938197945d686d0d499e6cbabfa7c90a62fff6d11daaf429f2c12007599c"
       }
     }
   }
