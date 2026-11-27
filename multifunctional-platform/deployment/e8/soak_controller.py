@@ -1,6 +1,7 @@
 """Drive four isolated E8 workloads on a real hourly schedule and retain run evidence."""
 
 import argparse
+import ast
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -47,6 +48,52 @@ def verify_container(role):
              'assert not any(r.split()[0]=="0"*32 and r.split()[1]=="00" and r.split()[-1]!="lo" '
              'for r in Path("/proc/net/ipv6_route").read_text().splitlines()); print("ok")')
     docker(["exec", cid, "/opt/venv/bin/python", "-c", guard])
+
+
+def verifier_hashes(profile):
+    """Pin project modules imported by the independent verifier, including deferred imports."""
+    directory = Path(__file__).resolve().parent
+    roots = (directory, directory.parents[1] / "profiles")
+    pending = [directory / ("soak_verify_" + profile.replace("-", "_") + ".py")]
+    expected = {}
+    while pending:
+        path = pending.pop()
+        if path.stem in expected:
+            continue
+        source = path.read_bytes()
+        expected[path.stem] = hashlib.sha256(source).hexdigest()
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module]
+            else:
+                continue
+            for name in names:
+                filename = name.partition(".")[0] + ".py"
+                for root in roots:
+                    candidate = root / filename
+                    if candidate.is_file():
+                        pending.append(candidate)
+                        break
+    return expected
+
+
+def verify_replay_runtime(role, profile):
+    expected = verifier_hashes(profile)
+    # Match the search path of the actual script without executing the modules being checked.
+    code = """import hashlib, importlib.util, json, pathlib, sys
+sys.path[0] = '/run/e8'
+actual = {}
+for name in sys.argv[1:]:
+    spec = importlib.util.find_spec(name)
+    if spec is not None and spec.origin and spec.origin.endswith('.py'):
+        actual[name] = hashlib.sha256(pathlib.Path(spec.origin).read_bytes()).hexdigest()
+print(json.dumps(actual))
+"""
+    raw = docker(["exec", role["container_id"], "/opt/venv/bin/python", "-c", code, *sorted(expected)])
+    if json.loads(raw) != expected:
+        raise SoakError("E8_VERIFIER_CODE_MISMATCH")
 
 
 def run_stage(role, argv, timeout):
@@ -249,33 +296,7 @@ def main():
         for name in refs:
             refs[name].add(cfg[name]["container_id"])
             verify_container(cfg[name])
-        module_name = "soak_verify_" + profile.replace("-", "_") + ".py"
-        helpers = [] if profile == "news" else ["soak_profile_evidence.py"]
-        if profile == "finance":
-            helpers.append("soak_finance_projection.py")
-        if profile == "recipes":
-            helpers.extend(["soak_recipe_projection.py", "soak_recipe_review.py"])
-        if profile in {"recipes", "trend-media", "finance"}:
-            helpers.append("soak_c05_reader.py")
-        path = Path(__file__).resolve()
-        files = [path.with_name(name) for name in [module_name, *helpers, "soak_inbox.py"]]
-        if profile == "news":
-            files.append(path.parents[2] / "profiles/news_review_evidence.py")
-        if profile == "recipes":
-            files.extend(path.parents[2] / "profiles" / name for name in (
-                "recipe_translation_output.py", "recipe_reviewer_worker.py", "recipe_language_review.py",
-                "recipe_openai_wire.py", "recipe_review_evidence.py", "recipe_review_policy.py", "recipe_translator_worker.py", "recipe_model_scope.py"))
-        for local_module in files:
-            if not local_module.is_file():
-                parser.error("missing independent preparation verifier for " + profile)
-            # Resolve exactly as the container running /run/e8/soak_verify_<profile>.py.
-            code = ("import hashlib,importlib.util,pathlib,sys;sys.path[0]='/run/e8';"
-                    "p=pathlib.Path(importlib.util.find_spec(sys.argv[1]).origin).resolve(strict=True);"
-                    "assert p.suffix=='.py';print(hashlib.sha256(p.read_bytes()).hexdigest())")
-            installed = docker(["exec",cfg["verify_prepare"]["container_id"],
-                                "/opt/venv/bin/python","-c",code,local_module.stem])
-            if installed.strip().decode() != hashlib.sha256(local_module.read_bytes()).hexdigest():
-                parser.error("independent verification code differs for " + profile)
+        verify_replay_runtime(cfg["verify_prepare"], profile)
     if any(len(ids) != 4 for ids in refs.values()):
         parser.error("each profile must have its own instances")
     with args.journal.open("x", encoding="utf-8") as stream:

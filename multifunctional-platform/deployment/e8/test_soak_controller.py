@@ -80,3 +80,24 @@ def test_sampler_failure_stops_soak_and_cannot_yield_a_clean_result(monkeypatch)
         controller.supervise_observer({}, journal, stop, failures)
         assert stop.is_set() and failures.is_set()
         assert journal.rows == [("observer_stopped_unexpectedly", {"code": code})]
+
+def test_replay_runtime_pins_transitive_profile_code_before_acceptance(monkeypatch):
+    import json
+    import pytest
+    import soak_controller as controller
+
+    expected = controller.verifier_hashes("finance")
+    assert {"soak_verify_finance", "news_review_evidence", "finance_store", "artifact_store"} <= expected.keys()
+    assert {"media_video_qa", "trend_selection"} <= controller.verifier_hashes("trend-media").keys()
+    assert "recipe_reviewer_worker" in controller.verifier_hashes("recipes")
+    role = {"container_id": "isolated-verifier"}
+    for replacement in (expected, {**expected, "finance_store": "0" * 64}):
+        def installed(argv):
+            assert argv[1] == role["container_id"] and argv[5:] == sorted(expected)
+            return json.dumps(replacement).encode()
+        monkeypatch.setattr(controller, "docker", installed)
+        if replacement == expected:
+            controller.verify_replay_runtime(role, "finance")
+        else:
+            with pytest.raises(SoakError, match="E8_VERIFIER_CODE_MISMATCH"):
+                controller.verify_replay_runtime(role, "finance")
