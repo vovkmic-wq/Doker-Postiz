@@ -1,3 +1,8 @@
+## 1.0.433 — 2026-11-27, Europe/Moscow
+
+- На VM113 точный агент 0.15.28 прошёл synthetic-only E7 trend selection в двух свежих `_fixture` клонах PostgreSQL. Проверены source/terms/publisher hashes, scoring provenance, CAS, replay/idempotency и cross-instance RLS отказ; независимый readback подтвердил три observations, один score и одну selection. Seed counts не изменились.
+- Runner завершился с exit 0 в лимитах 768 MiB / 1 CPU. Генерация и visual review не выполнялись, подписи нет, результат `publishable=false`, внешних отправок 0. Остановка коснулась только двух тестовых DB контейнеров; их volumes сохранены. Игнорируемая приватная квитанция содержит selection ID, score и полную provenance; публичная квитанция runner SHA-256 `857ba06ac62fb28e64759c30b457ec59e590a0c3b8c8831c357780aedbb3d4b6`.
+
 ## 1.0.432 — 2026-11-27, Europe/Moscow
 
 - E8 C05 replay теперь открывает согласованный временный снимок `manifest.sqlite3` + WAL, проверяет стабильность исходных файлов и читает снимок через SQLite `mode=ro`; transient SHM/база/объекты источника не меняются, схема не мигрируется. NEWS source/evidence replay также читает без eager writer; writer создаётся только на новом C05 effect и затем обновляет read snapshot.
