@@ -1,5 +1,20 @@
 # История подпроекта
 
+## 1.0.237 — 2026-11-27, Europe/Moscow
+
+- Продолжен E3 read-only контроль: Proxmox UI показывает VM113 `running`, 2 CPU,
+  12.00 ГиБ RAM, из которых занято 6.72 ГиБ; видны только адреса внутренних
+  Docker-сетей 172.18.0.1 и 172.19.0.1. Примечание VM подтверждает изолированный
+  клон без NIC. VM112 в дереве ресурсов не отмечена как запущенная.
+- Повторно проверен Postiz 2.25.1 production build preflight: 23 теста прошли,
+  build status остаётся `NOT_BUILT`; runtime и браузер не проверены.
+- Проверен точный импорт и distribution `max-postiz-agent 0.15.28`; NEWS
+  persistent poll worker/runner/pipeline regressions — 30 passed.
+- Ограничения: текущий свободный диск VM113 и контейнеры в этой проверке не
+  читались; предыдущий QGA срез от 26 ноября показывал 0.8 GiB свободно на
+  Docker volume, поэтому полноценную сборку/Compose acceptance не заявляем.
+  VM112 и рабочие серверы не менялись, отправок не было.
+
 ## 1.0.236 — 2026-11-27, Europe/Moscow
 
 - E7: добавлена `record_media_qa` для append-only фиксации полного bounded C05 record, QA envelope и adapted-evidence SHA в новом same-state `completed` event. Completion payload/result не переписывается; job остаётся completed, `rights=unknown`, `qa=pending`, `publishable=false`.
