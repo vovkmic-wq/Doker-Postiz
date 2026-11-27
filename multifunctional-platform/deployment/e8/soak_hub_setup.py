@@ -16,12 +16,14 @@ def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def create_tree(source, destination, profile, app_path, *, pinned_news_models=False):
+def create_tree(source, destination, profile, app_path, *, pinned_news_models=False, pinned_finance_models=False):
     if (profile not in PROFILES or tomllib.loads((source/"pyproject.toml").read_text(encoding="utf-8"))
             ["project"]["version"] != "0.15.28"):
         raise ValueError("SOAK_PIN_INVALID")
     if pinned_news_models and profile != "news":
         raise ValueError("SOAK_NEWS_MODEL_PROFILE_REQUIRED")
+    if pinned_finance_models and profile != "finance":
+        raise ValueError("SOAK_FINANCE_MODEL_PROFILE_REQUIRED")
     destination.mkdir(mode=0o700, parents=False, exist_ok=False)
     for folder in ("schemas","prompts","migrations"):
         shutil.copytree(source/folder, destination/folder, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
@@ -31,7 +33,7 @@ def create_tree(source, destination, profile, app_path, *, pinned_news_models=Fa
     app = json.loads(app_path.read_bytes())
     app.update(topic_path="TOPIC.md", sources_path="config/sources.json", database_url_env="DATABASE_URL",
                require_postgresql=True, state_dir="data/state", media_dir="data/media", logs_dir="data/logs")
-    if pinned_news_models:
+    if pinned_news_models or pinned_finance_models:
         from max_postiz_agent.translation import MADLAD_MODEL
         app["opencode"].update(adapter_mode="live", required_version="2.0.17", local_zero_cost=True,
                                generate_transport="session", max_format_repairs=0,
@@ -108,8 +110,10 @@ def main():
     parser.add_argument("--dsn-file", required=True, type=Path)
     parser.add_argument("--inbox-dir", required=True, type=Path)
     parser.add_argument("--pinned-news-models", action="store_true")
+    parser.add_argument("--pinned-finance-models", action="store_true")
     args=parser.parse_args()
-    settings=create_tree(args.source,args.root,args.profile,args.app, pinned_news_models=args.pinned_news_models)
+    settings=create_tree(args.source,args.root,args.profile,args.app, pinned_news_models=args.pinned_news_models,
+                         pinned_finance_models=args.pinned_finance_models)
     initialize_hub(settings,args.dsn_file,args.inbox_dir)
     print(json.dumps({"profile":args.profile,"hub_config_hash":settings.hash,
                       "sources":SOURCES,"channel":"main","synthetic_targets":["max","telegram"]}))

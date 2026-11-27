@@ -222,6 +222,8 @@ def main():
             verify_container(cfg[name])
         module_name = "soak_verify_" + profile.replace("-", "_") + ".py"
         helpers = [] if profile == "news" else ["soak_profile_evidence.py"]
+        if profile == "finance":
+            helpers.append("soak_finance_projection.py")
         if profile in {"recipes", "trend-media"}:
             helpers.append("soak_c05_reader.py")
         for name in [module_name, *helpers, "soak_inbox.py"]:
