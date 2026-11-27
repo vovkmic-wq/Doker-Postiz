@@ -53,3 +53,22 @@ Offline contract check (exact 0.15.28 environment):
 data/platform-e0/venv-0.15.28/Scripts/python.exe -m pytest -q `
   multifunctional-platform/deployment/e3/test_prepare_instance_root.py
 ```
+
+## Browser fixture on VM113
+
+The E3 Postiz image runs the upstream nginx service on port 5000. The browser
+probe opens its compiled loopback origin on port 14007 inside the fixture
+network namespace. Render the additional loopback listener from the exact
+image and mount the result using `compose.browser-fixture.yaml`. Each instance
+gets its own configuration file. For example, from the instance directory:
+
+```sh
+sh "$project/multifunctional-platform/deployment/e3/render_loopback_nginx.sh" > loopback.conf
+export E3_FIXTURE_NGINX_CONFIG="$PWD/loopback.conf"
+docker compose -f compose.json -f "$project/multifunctional-platform/deployment/e3/compose.browser-fixture.yaml" config --quiet
+```
+
+Here `project` is the repository root. Supply the same Compose files and
+project name on subsequent starts. Both ports then terminate at the same nginx
+server. The loopback listener is available again when the Postiz container
+restarts.
