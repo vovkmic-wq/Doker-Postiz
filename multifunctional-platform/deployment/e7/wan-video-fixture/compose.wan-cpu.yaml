@@ -1,0 +1,16 @@
+# Apply after compose.comfy-cpu.yaml for isolated Wan CPU acceptance.
+services:
+  comfy-cpu:
+    mem_limit: 9g
+    memswap_limit: 9g
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - >-
+        mkdir -p /tmp/comfy/user /tmp/comfy/input /tmp/comfy/tmp &&
+        exec /opt/comfy-venv/bin/python /opt/comfy/main.py
+        --cpu --offline --disable-all-custom-nodes --disable-auto-launch --disable-metadata
+        --listen 0.0.0.0 --port 8188 --user-directory /tmp/comfy/user
+        --input-directory /tmp/comfy/input --temp-directory /tmp/comfy/tmp
+        --output-directory /outputs --database-url sqlite:////tmp/comfy/user/comfy.db
+        --fp8_e4m3fn-text-enc --fp16-unet --cache-none
