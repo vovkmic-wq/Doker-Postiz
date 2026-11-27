@@ -11,6 +11,12 @@ x-model: &model
   security_opt: [no-new-privileges:true]
   tmpfs: [/tmp]
   networks: [ai_internal]
+  healthcheck:
+    test: [CMD, /opt/venv/bin/python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8083/health', timeout=2).close()"]
+    start_period: 180s
+    interval: 10s
+    timeout: 3s
+    retries: 3
 
 services:
   qwen:
@@ -23,10 +29,15 @@ services:
       LLAMA_BATCH_SIZE: ${LLAMA_BATCH_SIZE:-128}
       LLAMA_UBATCH_SIZE: ${LLAMA_UBATCH_SIZE:-32}
       LD_LIBRARY_PATH: /runtime
-      LLAMA_BINARY_SHA256: ${QWEN_BINARY_SHA256:-}
-      LLAMA_WEIGHTS_SHA256: ${QWEN_WEIGHTS_SHA256:-}
+      LLAMA_BINARY_SHA256: 818dca8bacc7ca4958b54e03bd9e1969360b3567159e3e015318503e2b2cc616
+      LLAMA_WEIGHTS_SHA256: 19fadda28b2f4bd939fb4590db978acf8f0d6da274ac7ea8f7f2cdc92f1470a4
     volumes:
-      - ${QWEN_ASSETS:?}:/artifacts:ro
+      - type: bind
+        source: ${QWEN_ASSETS:?}/model.gguf
+        target: /artifacts/model.gguf
+        read_only: true
+        bind:
+          create_host_path: false
   ministral:
     <<: *model
     environment:
@@ -37,10 +48,15 @@ services:
       LLAMA_BATCH_SIZE: ${LLAMA_BATCH_SIZE:-128}
       LLAMA_UBATCH_SIZE: ${LLAMA_UBATCH_SIZE:-32}
       LD_LIBRARY_PATH: /runtime
-      LLAMA_BINARY_SHA256: ${MINISTRAL_BINARY_SHA256:-}
-      LLAMA_WEIGHTS_SHA256: ${MINISTRAL_WEIGHTS_SHA256:-}
+      LLAMA_BINARY_SHA256: 818dca8bacc7ca4958b54e03bd9e1969360b3567159e3e015318503e2b2cc616
+      LLAMA_WEIGHTS_SHA256: be5068ea6a5f25a1ec62020d24eafff994b9e75cf893406c375dd1f151a49c3e
     volumes:
-      - ${MINISTRAL_ASSETS:?}:/artifacts:ro
+      - type: bind
+        source: ${MINISTRAL_ASSETS:?}/model.gguf
+        target: /artifacts/model.gguf
+        read_only: true
+        bind:
+          create_host_path: false
   legacy-translation:
     <<: *model
     profiles: [legacy]
@@ -52,10 +68,15 @@ services:
       LLAMA_BATCH_SIZE: ${LLAMA_BATCH_SIZE:-128}
       LLAMA_UBATCH_SIZE: ${LLAMA_UBATCH_SIZE:-32}
       LD_LIBRARY_PATH: /runtime
-      LLAMA_BINARY_SHA256: ${HY_BINARY_SHA256:-}
-      LLAMA_WEIGHTS_SHA256: ${HY_WEIGHTS_SHA256:-}
+      LLAMA_BINARY_SHA256: 818dca8bacc7ca4958b54e03bd9e1969360b3567159e3e015318503e2b2cc616
+      LLAMA_WEIGHTS_SHA256: 58b3ad55dd6f6fa08c695cddc34fb5f8f708a844f78ae10508071914b0ed67c0
     volumes:
-      - ${HY_ASSETS:?}:/artifacts:ro
+      - type: bind
+        source: ${HY_ASSETS:?}/model.gguf
+        target: /artifacts/model.gguf
+        read_only: true
+        bind:
+          create_host_path: false
 
 networks:
   ai_internal:

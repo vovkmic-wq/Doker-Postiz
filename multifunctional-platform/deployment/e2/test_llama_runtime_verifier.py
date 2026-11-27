@@ -71,7 +71,12 @@ def test_approved_runtime_lock_pins_attested_b12649_source_and_cpu_asset():
 def test_llama_compose_is_internal_read_only_and_uses_pinned_runtime():
     compose = Path(__file__).with_name("compose.llama.yaml").read_text(encoding="utf-8")
     assert compose.count("image: max-postiz-llama-runtime:b12649-1f8baae") == 1
-    assert compose.count(":/artifacts:ro") == 3
+    assert compose.count("target: /artifacts/model.gguf") == 3
+    assert compose.count("create_host_path: false") == 3
+    assert "healthcheck:" in compose
+    locks = json.loads(Path(__file__).with_name("models.lock.json").read_text())
+    for artifact in locks["artifacts"].values():
+        assert f'LLAMA_WEIGHTS_SHA256: {artifact["sha256"]}' in compose
     assert "internal: true" in compose
     assert "read_only: true" in compose
     assert "cap_drop: [ALL]" in compose

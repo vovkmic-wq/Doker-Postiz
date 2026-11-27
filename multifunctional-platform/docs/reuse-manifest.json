@@ -1318,9 +1318,9 @@
         "multifunctional-platform/deployment/e2/llama-runtime-context/Dockerfile": "662f8ed77791e2ee40c3f10592ebf1dd2bf04615df63374e7b36446b1b01f473",
         "multifunctional-platform/deployment/e2/llama-runtime-context/runtime.lock.json": "65f23ecfd7ee65c03ff2da301ba8d13e224e8a4978a05ecc70a7bb45b4c1d2b0",
         "multifunctional-platform/deployment/e2/llama-runtime-context/verify_runtime.py": "2e5bf90b5b50e850bd512fd5483867eafe81394ec6d6c2bbcfd7c076ac7c96c6",
-        "multifunctional-platform/deployment/e2/compose.llama.yaml": "43169fd072ec9f949b22b9755b2de49f98a262acc2b003b2da0560d6653300c1",
+        "multifunctional-platform/deployment/e2/compose.llama.yaml": "c58a04b097cd16be9ff65cc0d718434337fc25e5aff29e829f15510b54cf5e44",
         "multifunctional-platform/deployment/e2/llama_entry.py": "cf9e658d932467c10192211e13d667ec0423913c8b7f42a36b60400bb2596c6a",
-        "multifunctional-platform/deployment/e2/test_llama_runtime_verifier.py": "624065a679b457e2d08ce363fd51a9d7a3b783b7a276cdd5e2e14d1b257efe09"
+        "multifunctional-platform/deployment/e2/test_llama_runtime_verifier.py": "55492251acaf69ec63a5f41d7633faa4d71cb308456494f7bc73dcc27788a9af"
       },
       "tests": [
         "multifunctional-platform/deployment/e2/test_llama_runtime_verifier.py",
