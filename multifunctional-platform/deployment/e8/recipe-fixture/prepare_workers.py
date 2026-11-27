@@ -17,7 +17,7 @@ def prepare(root):
     p = "e8_recipe_" + meta["commit"][:7]
     image = (root / "recipe-roles.image-id").read_text().strip()
     policy_id = json.loads((seed / "event.json").read_bytes())["envelope"]["policy_version"]
-    if policy_id not in {"vm113-recipe-preparation-2", "vm113-recipe-preparation-3"}:
+    if policy_id not in {"vm113-recipe-preparation-2", "vm113-recipe-preparation-3", "vm113-recipe-preparation-4"}:
         raise ValueError("RECIPE_FIXTURE_POLICY_UNEXPECTED")
     env = {
         "EDITORIAL_BASE": meta["editorial_base"],
