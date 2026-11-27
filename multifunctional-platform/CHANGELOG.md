@@ -1,3 +1,9 @@
+## 1.0.452 — 2026-11-27, Europe/Moscow
+
+- E7/A12, synthetic trend, агент 0.15.28. Изолированное задание связало selection/score, исходный synthetic material, отдельные image-generation terms, model/workflow pins и backend binding. Профильная ревизия применялась отдельным disposable admin-соединением; ограниченная `score_reader` прочитала точную ревизию без расширения её прав.
+- На VM113 один durable Comfy CPU submit прошёл `prepared → submitted → running → completed`; повторной отправки не было. Выход PNG 512×512, 572620 байт; SHA-256 до/после C05 — `91f21f7a…b9e656`. Comfy 0.46.0 peak `7516192768` байт при лимите 7 GiB, OOM=0, минимум MemAvailable 3953724 KiB. После остановки Comfy один C05/S06 write/readback дал integrity `verified`, revision 1. Byte QA: Pillow decode/verify, одно durable media-QA событие revision 6.
+- Состояние сохраняется `review_only`, `rights=unknown`, `publishable=false`, отправок 0. Независимый визуальный осмотр отмечает частичное соответствие: теплица и цветы видны, но стеклянность большинства растений выражена слабо; approval не ставился. Приватные PNG и receipts остаются в ignored `data/platform-e7/trend-generation-prep-20261127-v1/`; QA receipt SHA-256 `dba7a9e5…f78aa02`. Video inference не выполнялся.
+
 ## 1.0.451 — 2026-11-27, Europe/Moscow
 
 - E8, 0.15.28. Из 21 пропуска канонического Linux-прогона 12 тестов Owned Monitor прошли в отдельном PostgreSQL 17.11 со штатным именем кластера и портом, ещё 3 теста PowerShell прошли на Windows. Оба дополнительных запуска завершились кодом 0. Оригинальный XML канонического прогона сохранён. Открыта проверка 6 Linux-тестов в делегированной cgroup.
