@@ -59,10 +59,10 @@ def validate_profile(profile: dict) -> None:
         _fail("profile must remain paused and manual until separately activated")
     if profile["publication"].get("targets") != []:
         _fail("profile config may not contain external targets; bind them separately")
-    if profile["profile"] not in ("news", "finance") and set(profile["topics"]) & {
+    if profile["profile"] not in ("news", "finance", "trend-media") and set(profile["topics"]) & {
         "entities", "places", "authors", "publisher_groups"
     }:
-        _fail("news metadata filters require a news or finance profile")
+        _fail("news metadata filters require a news, finance or trend-media profile")
     source_ids = set()
     for source in profile["sources"]:
         if source["enabled"] is not False:

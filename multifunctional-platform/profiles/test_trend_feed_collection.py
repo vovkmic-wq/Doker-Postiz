@@ -1,0 +1,47 @@
+"""Integration of the registered trend profile with the existing feed collector."""
+from email.utils import formatdate
+import hashlib
+import json
+from pathlib import Path
+import time
+
+from artifact_raw_adapter import C05RawAssetAdapter
+from artifact_store import VolumeAssetStore
+from news_poll_worker import poll_activated_source
+from registry import canonical_config
+from test_news_poll_worker import FEED, ROOT, activation_for, collectors, make_http, profile_record
+from test_news_store import pg_connection
+
+
+def test_trend_source_runs_pinned_collector_into_own_feed_journal(pg_connection, tmp_path):
+    config = json.loads((Path(__file__).parent / "examples/trend-media.json").read_text(encoding="utf8"))
+    config["instance_id"] = "trend-rss-fixture"
+    config["topics"]["include"] = ["synthetic"]
+    source = profile_record()["config"]["sources"][0]
+    source.update(publisher_group="agency-a", publisher_group_evidence_hash="b" * 64)
+    config["sources"] = [source]
+    _, revision = canonical_config(config)
+    record = {"config": config, "revision": revision}
+    activation = activation_for(record)
+    checked_at = time.time()
+    feed = FEED.replace(b"Thu, 26 Nov 2026 11:00:00 GMT", formatdate(checked_at - 120, usegmt=True).encode())
+    feed = feed.replace(b"Thu, 26 Nov 2026 11:30:00 GMT", formatdate(checked_at - 60, usegmt=True).encode())
+    requests, http = make_http(body=feed)
+    raw = C05RawAssetAdapter(VolumeAssetStore(tmp_path / "trend-raw"),
+                             principal={"subject": "trend-fixture", "write_scopes": ["source"],
+                                        "read_scopes": ["source"]})
+    try:
+        result = poll_activated_source(profile_record=record, activation=activation, source_id="feed-one",
+                                       activation_reader=lambda: activation, connection=pg_connection, http=http,
+                                       raw_store=raw, root=ROOT, collector=collectors.collect_web, now=lambda: checked_at)
+    finally:
+        http.close()
+    assert result["status"] == "success" and result["items_seen"] == 1
+    assert [r.method for r in requests.requests] == ["GET"]
+    with pg_connection.cursor() as cursor:
+        cursor.execute("SELECT gate_accepted,gate_reason_codes,publisher_group FROM editorial_news.observations "
+                       "WHERE instance_id=%s", (config["instance_id"],))
+        assert cursor.fetchall() == [(True, [], "agency-a")]
+        cursor.execute("SELECT raw_sha256 FROM editorial_news.source_observations WHERE instance_id=%s",
+                       (config["instance_id"],))
+        assert cursor.fetchall() == [(hashlib.sha256(feed).hexdigest(),)]
