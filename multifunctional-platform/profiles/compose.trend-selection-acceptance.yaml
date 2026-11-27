@@ -5,6 +5,9 @@ services:
     entrypoint: ["/opt/venv/bin/python"]
     command: ["/acceptance/run_trend_selection_acceptance.py"]
     working_dir: /acceptance
+    networks:
+      - control-test
+      - trend-test
     environment:
       EDITORIAL_INSTANCE_ID: e7-trend-selection-test
       EDITORIAL_CONTROL_TEST_DSN_FILE: /run/secrets/control_test_dsn
@@ -28,3 +31,11 @@ secrets:
     file: ${EDITORIAL_CONTROL_TEST_DSN_SECRET_FILE:?Set the isolated control fixture DSN file}
   trend_test_dsn:
     file: ${EDITORIAL_TREND_TEST_DSN_SECRET_FILE:?Set the isolated trend fixture DSN file}
+
+networks:
+  control-test:
+    external: true
+    name: ${EDITORIAL_CONTROL_NETWORK:?Set the isolated control test network}
+  trend-test:
+    external: true
+    name: ${EDITORIAL_TREND_NETWORK:?Set the isolated trend test network}
