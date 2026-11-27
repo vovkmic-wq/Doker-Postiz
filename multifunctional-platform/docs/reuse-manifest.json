@@ -540,7 +540,7 @@
       "reason": "The exact 0.15.28 package has no finance fact contract; add a pure Decimal/provenance boundary without provider or publication side effects",
       "source": {
         "multifunctional-platform/profiles/finance_facts.py": "e9ed5d5dcaf74af67bb589f6d1c178824513f520fdcd2fda148581ad58bd1ce2",
-        "multifunctional-platform/profiles/FINANCE.md": "a52837492e12e6519910c7a66251fc8ac0abe079ce12d35b09f8bada059208b1",
+        "multifunctional-platform/profiles/FINANCE.md": "7f9cecd641cb6df1927fc3fe70ca573757d709d2119987315d047e3c63be48ce",
         "multifunctional-platform/profiles/test_finance_facts.py": "4945c0d77555bc62057aba1eb0c3c09e174c127c0271fcc7fa7e34aa2866c409"
       },
       "tests": [
@@ -628,7 +628,7 @@
       "source": {
         "multifunctional-platform/profiles/finance_bulletin.py": "7cfc3f52f3076e88b072751175e78b7413393cf54d9856499bb4b13b8841d19b",
         "multifunctional-platform/profiles/test_finance_bulletin.py": "4c9b57a3b1212c7c288589af0027f9aa4888eca54173d3408df986f25f61963a",
-        "multifunctional-platform/profiles/FINANCE.md": "a52837492e12e6519910c7a66251fc8ac0abe079ce12d35b09f8bada059208b1"
+        "multifunctional-platform/profiles/FINANCE.md": "7f9cecd641cb6df1927fc3fe70ca573757d709d2119987315d047e3c63be48ce"
       },
       "tests": [
         "multifunctional-platform/profiles/test_finance_bulletin.py"
@@ -647,7 +647,7 @@
         "multifunctional-platform/profiles/finance_facts.py": "e9ed5d5dcaf74af67bb589f6d1c178824513f520fdcd2fda148581ad58bd1ce2",
         "multifunctional-platform/profiles/finance_preview.py": "806835c661f5c121bf19311d28b66113a0efe8fabc27547e241feacb395b0b8d",
         "multifunctional-platform/profiles/README.md": "72589da1650939a0b4b7e95198fb23e3aba94df14650eb9fc1fb1013a953d789",
-        "multifunctional-platform/profiles/test_finance_batch.py": "3ac6ed4a254256ff636d0d62f1a3566badb4f1ef4267f038d48760f62b0f29ed",
+        "multifunctional-platform/profiles/test_finance_batch.py": "da387315325bda29c6f3a4aefbd45fbcc91c9857862c0ec81c36324b8166e855",
         "multifunctional-platform/profiles/test_finance_bulletin.py": "4c9b57a3b1212c7c288589af0027f9aa4888eca54173d3408df986f25f61963a",
         "multifunctional-platform/profiles/test_finance_preview.py": "d440096af44dad930c61335c7578fc07f56fbbb04dc51000bc6f67e3d88d29e5"
       },
@@ -973,8 +973,8 @@
       "reason": "Reuse the existing finance fact validator, append-only PostgreSQL store and exact 0.15.28 image; the project has no bounded package-to-store runner and no approved live source adapter",
       "source": {
         "multifunctional-platform/profiles/finance_batch.py": "550667b55368f361fe473beebdc9e07ce8805f52a41cca7eec94651038cf6260",
-        "multifunctional-platform/profiles/finance_ingest_runner.py": "2154e921a7cb73e0384b9580ea38a36b0e01082733df9010c19ba6c162fdd213",
-        "multifunctional-platform/profiles/test_finance_batch.py": "3ac6ed4a254256ff636d0d62f1a3566badb4f1ef4267f038d48760f62b0f29ed",
+        "multifunctional-platform/profiles/finance_ingest_runner.py": "9a9d71b7c544a5be26278a7090278a162b637ccd1c320f164f3042d7566a73f2",
+        "multifunctional-platform/profiles/test_finance_batch.py": "da387315325bda29c6f3a4aefbd45fbcc91c9857862c0ec81c36324b8166e855",
         "multifunctional-platform/profiles/Dockerfile.finance-ingest": "e087b054131bdc2037e42847ee0224586e43e80477467e5e1de3f944c22a8705",
         "multifunctional-platform/profiles/compose.finance-ingest.yaml": "90fb741a938d24a131e12e48c0a512c151617002c695cb35ce226c2bc31de2cf",
         "multifunctional-platform/profiles/finance_facts.py": "e9ed5d5dcaf74af67bb589f6d1c178824513f520fdcd2fda148581ad58bd1ce2",
