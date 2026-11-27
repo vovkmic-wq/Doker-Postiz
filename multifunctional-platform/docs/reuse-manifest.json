@@ -542,9 +542,9 @@
       "target": "E6-provenance-freshness-conflict-gates",
       "reason": "The exact 0.15.28 package has no finance fact contract; add a pure Decimal/provenance boundary without provider or publication side effects",
       "source": {
-        "multifunctional-platform/profiles/finance_facts.py": "e9ed5d5dcaf74af67bb589f6d1c178824513f520fdcd2fda148581ad58bd1ce2",
+        "multifunctional-platform/profiles/finance_facts.py": "c4941b4b6e0692fa1c53626c2071535d08404518c0afa62eb30f992fb5fbfb5a",
         "multifunctional-platform/profiles/FINANCE.md": "7f9cecd641cb6df1927fc3fe70ca573757d709d2119987315d047e3c63be48ce",
-        "multifunctional-platform/profiles/test_finance_facts.py": "4945c0d77555bc62057aba1eb0c3c09e174c127c0271fcc7fa7e34aa2866c409"
+        "multifunctional-platform/profiles/test_finance_facts.py": "e22d12d71ddb56c64b60724b2dc00be303251256dcd797887e032e928e145af4"
       },
       "tests": [
         "multifunctional-platform/profiles/test_finance_facts.py"
@@ -647,7 +647,7 @@
       "source": {
         "multifunctional-platform/profiles/finance_batch.py": "550667b55368f361fe473beebdc9e07ce8805f52a41cca7eec94651038cf6260",
         "multifunctional-platform/profiles/finance_bulletin.py": "7cfc3f52f3076e88b072751175e78b7413393cf54d9856499bb4b13b8841d19b",
-        "multifunctional-platform/profiles/finance_facts.py": "e9ed5d5dcaf74af67bb589f6d1c178824513f520fdcd2fda148581ad58bd1ce2",
+        "multifunctional-platform/profiles/finance_facts.py": "c4941b4b6e0692fa1c53626c2071535d08404518c0afa62eb30f992fb5fbfb5a",
         "multifunctional-platform/profiles/finance_preview.py": "aeaa450a5f543090a8652e5db29e81b2aebd8b1da15cdaa0d284c7c5df0415c6",
         "multifunctional-platform/profiles/README.md": "2be759f8391f069062993179dd6944177194731184f379bd39926cda3cc74300",
         "multifunctional-platform/profiles/test_finance_batch.py": "e16dfeef63762a77533378adf8de5d63e0fcd519da2e8b1724cc5d24f49864a0",
@@ -986,7 +986,7 @@
         "multifunctional-platform/profiles/test_finance_batch.py": "e16dfeef63762a77533378adf8de5d63e0fcd519da2e8b1724cc5d24f49864a0",
         "multifunctional-platform/profiles/Dockerfile.finance-ingest": "24a3774ae2bcf06eeb52ff68195ddcbbeeb8d3c3fe0603294b33a62955c3c674",
         "multifunctional-platform/profiles/compose.finance-ingest.yaml": "34c47544a93aade96466473ab92dd1d245c68003785f9092533ac95dc47524a5",
-        "multifunctional-platform/profiles/finance_facts.py": "e9ed5d5dcaf74af67bb589f6d1c178824513f520fdcd2fda148581ad58bd1ce2",
+        "multifunctional-platform/profiles/finance_facts.py": "c4941b4b6e0692fa1c53626c2071535d08404518c0afa62eb30f992fb5fbfb5a",
         "multifunctional-platform/profiles/finance_store.py": "4eed0ff2482d810438c07dff81605c92bdc40baf5ba8aafa2e09da461be8ebdb"
       },
       "tests": [

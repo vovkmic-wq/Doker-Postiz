@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal, InvalidOperation, localcontext
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -46,14 +46,25 @@ def _timestamp(value: Any, code: str) -> datetime:
     return parsed.astimezone(timezone.utc)
 
 
+def _fixed_decimal(value: Decimal) -> str:
+    if not value:
+        return "0"
+    text = format(value, "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
 def _decimal(value: Any, code: str = "FINANCE_VALUE_INVALID") -> Decimal:
-    if not isinstance(value, str) or not value or len(value) > 256 or value.strip() != value:
+    if not isinstance(value, str) or not value or len(value) > 360 or value.strip() != value:
         raise FinanceFactError(code)
     try:
         result = Decimal(value)
     except InvalidOperation:
         raise FinanceFactError(code) from None
     if not result.is_finite() or (result and abs(result.adjusted()) > 100):
+        raise FinanceFactError(code)
+    # Fixed-point rendering can expand a valid 256-character scientific lexeme.
+    # Accept that canonical form when a fact is revalidated after persistence.
+    if len(value) > 256 and (len(result.as_tuple().digits) > 256 or value != _fixed_decimal(result)):
         raise FinanceFactError(code)
     return result
 
@@ -132,7 +143,7 @@ def validate_financial_fact(raw: Any) -> dict[str, Any]:
         "currency": currency,
         "venue": _text(raw["venue"], "FINANCE_VENUE_INVALID"),
         "period": _text(raw["period"], "FINANCE_PERIOD_INVALID"),
-        "value": format(value.normalize(), "f") if value else "0",
+        "value": _fixed_decimal(value),
         "market_time": market_time.isoformat().replace("+00:00", "Z"),
         "observed_at": observed_at.isoformat().replace("+00:00", "Z"),
         "received_at": received_at.isoformat().replace("+00:00", "Z"),
@@ -221,11 +232,16 @@ def percent_change(previous: str, current: str) -> Decimal:
         raise FinanceFactError("FINANCE_BASELINE_ZERO")
     if before < 0:
         raise FinanceFactError("FINANCE_BASELINE_SIGN_AMBIGUOUS")
-    return (after - before) * Decimal(100) / abs(before)
+    # Align the full supported exponent range before rounding the final ratio.
+    with localcontext(Context(prec=512)) as context:
+        numerator = (after - before) * 100
+        context.prec = 28
+        return numerator / before
 
 
 def percentage_point_delta(previous_percent: str, current_percent: str) -> Decimal:
     """Calculate percentage-point movement, distinct from relative percent change."""
-    return _decimal(current_percent, "FINANCE_CURRENT_INVALID") - _decimal(
-        previous_percent, "FINANCE_BASELINE_INVALID"
-    )
+    with localcontext(Context(prec=512)):
+        return _decimal(current_percent, "FINANCE_CURRENT_INVALID") - _decimal(
+            previous_percent, "FINANCE_BASELINE_INVALID"
+        )

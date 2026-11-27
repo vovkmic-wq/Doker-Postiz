@@ -142,3 +142,23 @@ def test_decimal_relative_change_and_percentage_point_delta_are_distinct():
 
 def test_equivalent_decimal_lexemes_do_not_create_false_conflict():
     assert detect_conflicts([fact(value="1.00"), fact(fact_id="fact-b", value="1")]) == []
+
+def test_exact_low_digits_remain_distinct_after_validation_and_conflict_detection():
+    from decimal import localcontext
+
+    values = ["12.123456789012345678901234567891", "12.123456789012345678901234567892"]
+    with localcontext() as context:
+        context.prec = 3
+        rows = [validate_financial_fact(fact(fact_id=f"fx-{i}", value=v)) for i, v in enumerate(values)]
+        assert [row["value"] for row in rows] == values
+        assert len(detect_conflicts(rows)) == 1
+        assert percentage_point_delta(*values) == Decimal("1e-30")
+        assert percent_change("1", "1.000001") == Decimal("0.0001")
+
+
+def test_small_scientific_value_round_trips_through_persisted_fixed_point():
+    value = "1." + "7" * 245 + "e-99"
+    row = validate_financial_fact(fact(value=value))
+    assert len(row["value"]) > 256
+    assert Decimal(row["value"]) == Decimal(value)
+    assert validate_financial_fact(row) == row
