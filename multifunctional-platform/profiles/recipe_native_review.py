@@ -95,12 +95,15 @@ def capture_step(request, permit, executor, assets, step, invoke):
     return outcome["value"], outcome["refs"]
 
 
-def timeout_seconds(request):
+def native_timeout(request, *, inference):
     deadline = datetime.fromisoformat(request["budget"]["deadline_at"].replace("Z", "+00:00"))
     time_left = (deadline - datetime.now(timezone.utc)).total_seconds()
     if time_left <= 0:
         raise ValueError("RECIPE_REVIEW_DEADLINE_EXPIRED")
-    return min(600, time_left)
+    # C03 bounds this immutable S02 deadline to one hour. Reading a native generation
+    # may take the remaining budget; establishing a connection/issuing a request stays short.
+    control = min(10.0, time_left)
+    return httpx.Timeout(control, read=min(3600.0, time_left) if inference else control)
 
 
 class ReviewProvider:
@@ -158,7 +161,7 @@ class ReviewProvider:
         def invoke():
             with httpx.Client(
                 transport=self.transport,
-                timeout=timeout_seconds(req),
+                timeout=native_timeout(req, inference=True),
                 trust_env=False,
                 follow_redirects=False,
             ) as http:
@@ -253,9 +256,9 @@ class SessionTransport(httpx.BaseTransport):
             raise ValueError("RECIPE_OPENCODE_CALL_NOT_BOUND")
 
         def invoke():
-            request.extensions["timeout"] = {
-                k: timeout_seconds(self.req) for k in ("connect", "read", "write", "pool")
-            }
+            request.extensions["timeout"] = native_timeout(
+                self.req, inference=name == "review_message_submit"
+            ).as_dict()
             response = self.local.handle_request(request)
             try:
                 content = response.read()

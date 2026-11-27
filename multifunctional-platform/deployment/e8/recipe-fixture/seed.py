@@ -1,5 +1,6 @@
 """Seed one synthetic recipe and its preparation policy; all model effects start in real workers."""
 
+import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -8,7 +9,11 @@ import psycopg
 from psycopg.types.json import Jsonb
 from cryptography.hazmat.primitives import serialization
 
-from max_postiz_agent.translation import MADLAD_ARTIFACT_SHA256, MADLAD_BACKEND_CONTRACT, MADLAD_MODEL
+from max_postiz_agent.translation import (
+    MADLAD_ARTIFACT_SHA256,
+    MADLAD_BACKEND_CONTRACT,
+    MADLAD_MODEL,
+)
 from normalizer_container_smoke import portion_request
 from recipe_advance_worker import task_hash
 from recipe_language_review import policy_version
@@ -24,14 +29,21 @@ from recept_asset_store import ReceptAssetStore
 from recept_http import ReceptHTTPClient
 
 
-POLICY = "vm113-recipe-preparation-2"
-TRACE = "trace-vm113-recipe-2"
 DIR = Path("/staging")
 SECRETS = Path("/run/recipe")
 ARTIFACTS = Path("/inputs")
 
 
-def seed():
+SOURCE_TEXT = {
+    "rice-v2": b"Rice. Serves two. Ingredients: 100 g rice, 200 ml water. Cook the rice.",
+    "cucumber-v3": b"Cucumber salad. Serves two. Ingredients: 150 g cucumber and 1 g salt. Slice the cucumber and add the salt.",
+}
+
+
+def seed(case):
+    suffix = {"rice-v2": "2", "cucumber-v3": "3"}[case]
+    policy_id = "vm113-recipe-preparation-" + suffix
+    trace_id = "trace-vm113-recipe-" + suffix
     client = ReceptHTTPClient(
         role="S02",
         services={"artifact-store": "http://artifact-store:8000"},
@@ -45,15 +57,36 @@ def seed():
         verifier=public.verify,
         key_id="recipe-test-key",
     )
-    assets = ModelAssets(adapter, TRACE)
+    assets = ModelAssets(adapter, trace_id)
 
     def save(kind, data):
-        return assets.save("recipe-seed-2", kind, data)[0]
+        return assets.save("recipe-seed-" + suffix, kind, data)[0]
 
-    original = save("original", b"Rice. Serves two. Ingredients: 100 g rice, 200 ml water. Cook the rice.")
+    original = save("original", SOURCE_TEXT[case])
     data = portion_request(original)
     recipe = data["original"]
-    recipe["recipe_id"] = "recipe-vm113-synthetic-2"
+    recipe["recipe_id"] = "recipe-vm113-synthetic-" + suffix
+    if case == "cucumber-v3":
+        recipe["title"] = "Cucumber salad"
+        recipe["category"] = "salad"
+        recipe["ingredients"] = [
+            {
+                "ingredient_id": "cucumber",
+                "name": "cucumber",
+                "amount": {"quantity": "150", "unit": "g", "lexeme": "150 g"},
+            },
+            {
+                "ingredient_id": "salt",
+                "name": "salt",
+                "amount": {"quantity": "1", "unit": "g", "lexeme": "1 g"},
+            },
+        ]
+        recipe["steps"] = [
+            {"step_id": "slice", "position": 1, "text": "Slice the cucumber and add the salt."}
+        ]
+        recipe["source"].update(
+            source_id="cucumber-fixture", url="https://example.invalid/recipes/cucumber-salad"
+        )
     source = recipe["source"]
     terms = save(
         "license",
@@ -113,7 +146,8 @@ def seed():
         "language_policy": language,
     }
     prompt = save(
-        "madlad-prompt", b"Translate the exact English segment into Russian with the pinned MADLAD worker."
+        "madlad-prompt",
+        b"Translate the exact English segment into Russian with the pinned MADLAD worker.",
     )
     prompt_version = {"version": "recipe-en-ru-v1", "sha256": prompt["sha256"]}
     route = {
@@ -216,13 +250,13 @@ def seed():
     data["original_revision"] = exact_revision(recipe)
     t = {
         "contract_version": "1",
-        "job_id": "job-recipe-vm113-normalize-2",
-        "operation_id": "op-recipe-vm113-normalize-2",
-        "trace_id": TRACE,
+        "job_id": "job-recipe-vm113-normalize-" + suffix,
+        "operation_id": "op-recipe-vm113-normalize-" + suffix,
+        "trace_id": trace_id,
         "task_type": "normalize",
-        "workflow_id": "workflow-recipe-vm113-2",
+        "workflow_id": "workflow-recipe-vm113-" + suffix,
         "recipe_id": recipe["recipe_id"],
-        "policy_version": POLICY,
+        "policy_version": policy_id,
         "payload": data,
     }
     t["input_hash"] = task_hash(t)
@@ -235,10 +269,15 @@ def seed():
         "evidence": [],
         "blockers": [],
     }
-    pol = {"policy_id": POLICY, "policy_hash": _sha(policy), "state": "enabled", "definition": policy_ref}
+    pol = {
+        "policy_id": policy_id,
+        "policy_hash": _sha(policy),
+        "state": "enabled",
+        "definition": policy_ref,
+    }
     event = {
-        "event_id": "event-recipe-vm113-normalize-2",
-        "idempotency_key": "idem-recipe-vm113-normalize-2",
+        "event_id": "event-recipe-vm113-normalize-" + suffix,
+        "idempotency_key": "idem-recipe-vm113-normalize-" + suffix,
         "resource": {"kind": "recipe", "id": recipe["recipe_id"]},
         "envelope": t,
         "available_at": source["fetched_at"],
@@ -250,7 +289,7 @@ def seed():
         for kind, key, revision, record in (
             ("recipe", recipe["recipe_id"], recipe["revision"], recipe),
             ("workflow", t["workflow_id"], 1, workflow),
-            ("policy", POLICY, 1, pol),
+            ("policy", policy_id, 1, pol),
         ):
             db.execute(
                 "INSERT INTO s03.resource_head(kind,resource_id,revision,record_hash,record) VALUES(%s,%s,%s,%s,%s)",
@@ -286,8 +325,14 @@ def seed():
                 with path.open("xb") as stream:
                     stream.write(raw)
     client.close()
-    print(json.dumps({"job_id": t["job_id"], "original": original["sha256"], "policy_sha256": _sha(policy)}))
+    print(
+        json.dumps(
+            {"job_id": t["job_id"], "original": original["sha256"], "policy_sha256": _sha(policy)}
+        )
+    )
 
 
 if __name__ == "__main__":
-    seed()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case", choices=tuple(SOURCE_TEXT), default="rice-v2")
+    seed(parser.parse_args().case)

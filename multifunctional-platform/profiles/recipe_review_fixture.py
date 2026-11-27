@@ -317,6 +317,16 @@ def exercise_review(
     args = (parent["payload"]["normalized_english"], first["result"], profile, candidate, exact_terms)
     with psycopg.connect(dsn[0]) as db:
         verify_committed_review(db, assets.read, RightStore(), task["workflow_id"], translated, *args)
+        sys.path.insert(0, str(base / "deployment/e8/recipe-fixture"))
+        from replay_review import replay_database
+
+        audited = replay_database(
+            db, assets.read, RightStore(),
+            {"profile": profile, "candidate": candidate, "current_terms": exact_terms},
+            task["workflow_id"],
+        )
+        assert audited["verdict"] == verdict and audited["report_sha256"] == first["result"]["report"]["sha256"]
+
         altered = deepcopy(first["result"])
         altered["language"]["findings"] = [{"rule_id": "forged"}]
         with pytest.raises(ValueError, match="REPLAY_MISMATCH"):

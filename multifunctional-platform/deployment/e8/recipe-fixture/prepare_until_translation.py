@@ -39,7 +39,7 @@ from pathlib import Path
 from recept_http import ReceptHTTPClient
 event=json.loads(Path('/inputs/event').read_bytes())
 e=event['envelope']
-assert e['task_type']=='normalize' and e['policy_version']=='vm113-recipe-preparation-2'
+assert e['task_type']=='normalize' and e['policy_version'] in ('vm113-recipe-preparation-2','vm113-recipe-preparation-3')
 c=ReceptHTTPClient(role='S02',services={'job-api':'http://job-api:8000','state-store':'http://state-store:8000'},tokens={'orchestrator':Path('/inputs/token').read_text()})
 source=c.post('state.inspect_outbox',{'event_id':event['event_id']})['entry']['job']
 assert all(source[k]==event[k] for k in ('event_id','idempotency_key','envelope','resource'))
