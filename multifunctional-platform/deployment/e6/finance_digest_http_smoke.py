@@ -15,7 +15,8 @@ import uvicorn
 from finance_batch import batch_digest
 from finance_ingest_runner import run
 from finance_profile_view import configured_finance_reader
-from news_store import initialize as initialize_events, record_candidate
+from news_store import commit_source_poll_outcome, initialize as initialize_events, record_candidate
+from provision_finance_reader import provision, role_for
 from profiles_api import PLATFORM_CONTRACT_DIGEST
 from profiles_api_entry import create_app
 from recipe_schedule_http_smoke import browse_profile
@@ -117,13 +118,19 @@ def main():
         original = run(batch_path, dsn=admin, review=True)
         assert len(original["conflicts"]) == 1
         with psycopg.connect(admin) as db:
-            db.execute("CREATE ROLE digest_reader LOGIN")
-            db.execute("GRANT USAGE ON SCHEMA editorial_finance, editorial_news TO digest_reader")
-            db.execute(
-                "GRANT SELECT ON editorial_finance.facts, editorial_news.observations TO digest_reader"
-            )
+            db.execute("CREATE ROLE finance_view_finance_template LOGIN")
+            for store in ("events", "facts", "events"):
+                provision(db, instance, store)
+        reader_dsn = f"postgresql://{role_for(instance)}@digest-db/finance_view_test"
+        with psycopg.connect(reader_dsn) as reader_db:
+            assert reader_db.execute(
+                "SELECT DISTINCT instance_id FROM editorial_news.observations"
+            ).fetchall() == [(instance,)]
+            assert not reader_db.execute(
+                "SELECT has_column_privilege(current_user,'editorial_news.source_poll_events','state','SELECT')"
+            ).fetchone()[0]
         secret = folder / "reader"
-        secret.write_text("postgresql://digest_reader@digest-db/finance_view_test")
+        secret.write_text(reader_dsn)
         env = {
             "EDITORIAL_INSTANCE_ID": instance,
             "FINANCE_VIEW_EVENTS_DSN_FILE": str(secret),
@@ -198,6 +205,30 @@ def main():
                         assert area.locator("pre").inner_text() == original["body"]
 
                 browse_profile("/browser", "finance", verify)
+                with psycopg.connect(admin) as db:
+                    when = time.time()
+                    commit_source_poll_outcome(
+                        db,
+                        profile=profile,
+                        source_id="archive",
+                        poll_id="license-change",
+                        expected_revision=0,
+                        state={
+                            "consecutive_failures": 1,
+                            "last_attempt_at": when,
+                            "last_success_at": None,
+                            "next_poll_at": when + 60,
+                            "last_error_code": "SOURCE_LICENSE_TERMS_CHANGED",
+                            "last_outcome": "failure",
+                            "backoff_seconds": 60,
+                        },
+                    )
+                withdrawn = client.get(route)
+                withdrawn.raise_for_status()
+                assert (
+                    withdrawn.json()["events"] == []
+                    and withdrawn.json()["facts"]["conflict_count"] == 1
+                )
                 profile["sources"][0]["rights"]["evidence_hashes"] = ["c" * 64]
                 revision = save(revision)
                 denied = client.get(route).json()

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Read an already-seeded disposable native profile through its own Postiz.
+set -euo pipefail
+profile=${1:?recipes or finance}
+[[ "$profile" = recipes || "$profile" = finance ]]
+mode=${2:-initial}
+[[ "$mode" = initial || ( "$mode" = withdrawn && "$profile" = finance ) ]]
+here=$(cd "$(dirname "$0")" && pwd)
+ui=${E56_UI_CONTAINER:?Set this disposable profile Postiz container name}
+image=${E56_UI_IMAGE_ID:?Set the combined verified UI image ID}
+[[ "$image" =~ ^sha256:[0-9a-f]{64}$ ]]
+test "$(docker inspect --format '{{.Image}}' "$ui")" = "$image"
+test "$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$ui")" = "e56-ui-$profile"
+test "$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}' "$ui")" = postiz
+login=$(realpath -e "${E56_SYNTHETIC_LOGIN_FILE:?Set the ignored synthetic owner login file}")
+test "$(stat -c %a "$login")" = 600
+base=sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971
+args=()
+[[ "$mode" != withdrawn ]] || args+=(--withdrawn)
+docker run --rm --pull never --network "container:$ui" --read-only --cap-drop ALL --tmpfs /tmp \
+    --shm-size=160m -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e E3_TEST_LOGIN_FILE=/opt/e56/data/login.json \
+    -v "$login:/opt/e56/data/login.json:ro" \
+    -v "$here/../e3/browser_probe.py:/opt/e56/multifunctional-platform/deployment/e3/browser_probe.py:ro" \
+    -v "$here/native_profile_acceptance.py:/opt/e56/multifunctional-platform/deployment/e6/native_profile_acceptance.py:ro" \
+    --entrypoint /opt/venv/bin/python "$base" /opt/e56/multifunctional-platform/deployment/e6/native_profile_acceptance.py "$profile" "${args[@]}"

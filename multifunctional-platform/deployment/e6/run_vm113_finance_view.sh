@@ -31,6 +31,7 @@ done
 docker run --rm --pull never --network "$id" --read-only --tmpfs /tmp --shm-size=160m --cap-drop ALL -e HOME=/tmp \
     -v "$work/browser:/browser:ro" -v "$here/../e5/schedule_browser_gateway.cjs:/probe/schedule_browser_gateway.cjs:ro" \
     -v "$here/../e5/recipe_schedule_http_smoke.py:/probe/recipe_schedule_http_smoke.py:ro" \
+    -v "$here/provision_finance_reader.py:/probe/provision_finance_reader.py:ro" \
     -v "$here/finance_digest_http_smoke.py:/probe/finance_digest_http_smoke.py:ro" \
     -v "$root/multifunctional-platform/profiles/examples/finance.json:/probe/finance.json:ro" \
     --entrypoint /opt/venv/bin/python "$(cat "$work/api.id")" /probe/finance_digest_http_smoke.py
