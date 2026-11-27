@@ -38,7 +38,7 @@ def probe(command, timeout):
         return {"state": "invalid_sample"}
 
 
-def interval(previous, current, period):
+def interval(previous, current, period, *, observer_elapsed=None):
     """No throughput is inferred across gaps, reboots or cumulative counter resets."""
     if current["state"] != "observed" or not previous or previous["state"] != "observed":
         return {}
@@ -48,6 +48,10 @@ def interval(previous, current, period):
         return {"continuity": "reboot"}
     if older["device"] != newer["device"] or elapsed <= 0 or any(newer[k] < older[k] for k in COUNTERS):
         return {"continuity": "counter_reset"}
+    # A paused guest can lose an entire host interval while guest uptime barely moves.
+    if observer_elapsed is not None and observer_elapsed > period * 1.5:
+        return {"continuity": "observation_gap", "elapsed_seconds": elapsed,
+                "observer_elapsed_seconds": observer_elapsed}
     if elapsed > period * 1.5:
         return {"continuity": "observation_gap", "elapsed_seconds": elapsed}
     return {"continuity": "continuous", "elapsed_seconds": elapsed,
@@ -69,18 +73,24 @@ def main():
         parser.error("require a probe command, positive --count, and --timeout below --period")
     # Separate files per run preserve incomplete observations after an observer restart.
     previous = None
+    last_observation = None
     deadline = time.monotonic()
     with args.output.open("x", encoding="utf-8") as stream:
         for index in range(args.count):
             time.sleep(max(0, deadline - time.monotonic()))
             current = probe(command, args.timeout)
-            current.update(interval(previous, current, args.period))
+            observed = time.monotonic()
+            observer_elapsed = observed - last_observation if last_observation is not None else None
+            current.update(interval(previous, current, args.period, observer_elapsed=observer_elapsed))
+            last_observation = observed
             current.update(sequence=index, observed_at=datetime.now(timezone.utc).isoformat())
             stream.write(json.dumps(current, allow_nan=False, separators=(",", ":")) + "\n")
             stream.flush()
             os.fsync(stream.fileno())
-            if previous is None or current["state"] != previous["state"] or current.get("oom_kills", 0) > 0:
-                print(json.dumps({key: current[key] for key in ("sequence", "observed_at", "state", "oom_kills")
+            if (previous is None or current["state"] != previous["state"]
+                    or current.get("oom_kills", 0) > 0
+                    or current.get("continuity") in {"observation_gap", "counter_reset", "reboot"}):
+                print(json.dumps({key: current[key] for key in ("sequence", "observed_at", "state", "continuity", "oom_kills")
                                   if key in current}), flush=True)
             previous = current
             deadline = max(deadline + args.period, time.monotonic() + 0.001)

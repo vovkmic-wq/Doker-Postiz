@@ -52,3 +52,11 @@ def test_contiguous_observations_report_deltas_and_reclaimable_capacity():
     result = observer.interval(older, newer, 60)
     assert result == {"continuity": "continuous", "elapsed_seconds": 60,
                       "oom_kills": 1, "read_bytes_per_second": 10, "written_bytes_per_second": 0}
+
+
+def test_guest_clock_alone_cannot_hide_an_external_observation_gap():
+    older = {"state": "observed", "sample": sample()}
+    newer = {"state": "observed", "sample": {**sample(), "uptime_seconds": 120}}
+    assert observer.interval(older, newer, 60, observer_elapsed=180) == {
+        "continuity": "observation_gap", "elapsed_seconds": 60, "observer_elapsed_seconds": 180,
+    }
