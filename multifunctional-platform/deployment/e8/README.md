@@ -98,6 +98,24 @@ no keys at the time of this check. A separate
 hash under the same key name in two distinct logical databases. This seed and its
 clone run on isolated containers. These RDBs have their own capture times.
 
+### Temporal visibility snapshot
+
+On VM113, run `python3 check_e3_search_restore.py /absolute/path/to/compose.search-storage.yaml`
+when memory is available for one additional 600 MiB node. The rehearsal reads the
+index mapping from the E3 news fixture and starts isolated source and target
+projects. A synthetic workflow document is written only to the new source.
+The checker verifies the document and mapping after recreating the source container
+and again after restoring an Elasticsearch snapshot into the new target.
+The target mounts the snapshot repository read-only. The source node is stopped
+before starting the target. The checker tears down its containers and retains
+the private receipt and volumes.
+
+VM113 completed this test with Elasticsearch 7.17.27 and one restored document.
+The E3 news mapping SHA-256 was
+`a2d174aea9be2246e2fb04ab7a0d9ad5dc03f76f1847004280e3c3f052ac44c2`.
+The test did not migrate the original E3 nodes or create a coordinated backup
+across the search index, Postiz, Redis and PostgreSQL.
+
 ### Rollback after a synthetic external effect
 
 On VM113, `test_soak_inbox.py` exercises the native encrypted Hub backup and restore
