@@ -1,7 +1,10 @@
 """Disposable owner-scope and rights checks through the profile HTTP API and Chromium."""
 
+import argparse
+from contextlib import nullcontext
 import json
 import os
+import secrets
 import threading
 import time
 import uuid
@@ -11,11 +14,13 @@ from tempfile import TemporaryDirectory
 
 import httpx
 import psycopg
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict
 import uvicorn
 from finance_batch import batch_digest
 from finance_ingest_runner import run
 from finance_profile_view import configured_finance_reader
-from news_store import commit_source_poll_outcome, initialize as initialize_events, record_candidate
+from news_store import commit_source_poll_outcome, initialize as initialize_events, read_event_digest, record_candidate
 from provision_finance_reader import provision, role_for
 from profiles_api import PLATFORM_CONTRACT_DIGEST
 from profiles_api_entry import create_app
@@ -23,14 +28,66 @@ from recipe_schedule_http_smoke import browse_profile
 from registry import initialize
 
 
-def main():
-    admin = "postgresql://postgres@digest-db/finance_view_test"
-    instance = "finance-template"
+def withdraw_event(admin, profile):
+    with psycopg.connect(admin) as db:
+        when = time.time()
+        commit_source_poll_outcome(
+            db,
+            profile=profile,
+            source_id="archive",
+            poll_id="license-change",
+            expected_revision=0,
+            state={
+                "consecutive_failures": 1,
+                "last_attempt_at": when,
+                "last_success_at": None,
+                "next_poll_at": when + 60,
+                "last_error_code": "SOURCE_LICENSE_TERMS_CHANGED",
+                "last_outcome": "failure",
+                "backoff_seconds": 60,
+            },
+        )
+
+
+def observe_new_fixture_event(admin, profile):
+    """Record a distinct synthetic bulletin only after the initial one has expired."""
+    instance = profile["instance_id"]
+    with psycopg.connect(admin) as db:
+        db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (instance,))
+        if db.execute("SELECT 1 FROM editorial_news.source_poll_events WHERE instance_id=%s LIMIT 1",
+                      (instance,)).fetchone():
+            raise ValueError("E56_SOURCE_POLL_HISTORY_PRESENT")
+        if read_event_digest(db, {"config": profile, "revision": 1})["events"]:
+            print("E56_FINANCE_EVENT_STILL_FRESH")
+            return
+        stamp = datetime.now(timezone.utc)
+        bulletin = stamp.strftime("%Y%m%dT%H%M%S")
+        result = record_candidate(db, profile=profile, candidate={
+            "source_id": "archive", "external_id": bulletin,
+            "url": "https://example.invalid/bulletin/" + bulletin,
+            "title": "Финансы: синтетический бюллетень " + bulletin,
+            "text": "Тестовый регулятор выпустил отдельный календарный бюллетень.",
+            "language": "ru", "published_at": int(stamp.timestamp()),
+        })
+        assert result["gate"]["accepted"] and result["persisted"]
+        print("E56_FINANCE_NEW_BULLETIN_RECORDED")
+
+
+def main(seed_dir=None):
+    admin = (Path("/run/secrets/setup_dsn").read_text().strip() if seed_dir is not None
+             else "postgresql://postgres@digest-db/finance_view_test")
+    instance = "e56-finance" if seed_dir is not None else "finance-template"
+    if seed_dir is not None:
+        if conninfo_to_dict(admin).get("dbname") != "e56_finance_test":
+            raise ValueError("E56_TEST_DATABASE_REQUIRED")
+        seed_dir.mkdir(mode=0o700)
+
     now = datetime.now(timezone.utc).replace(microsecond=0)
     old = now - timedelta(days=2)
     proof = "b" * 64
     title = "Финансы: синтетическое событие"
     profile = json.loads(Path("/probe/finance.json").read_text())
+    profile["instance_id"] = instance
     profile["topics"]["include"] = ["финансы"]
     profile["sources"] = [
         {
@@ -71,7 +128,7 @@ def main():
         EDITORIAL_OWNER_ORGANIZATION_ID="fixture-org",
         EDITORIAL_INSTANCE_ID=instance,
     )
-    with TemporaryDirectory() as folder:
+    with (nullcontext(seed_dir) if seed_dir is not None else TemporaryDirectory()) as folder:
         folder = Path(folder)
         batch_path = folder / "batch.json"
         source = {
@@ -118,10 +175,15 @@ def main():
         original = run(batch_path, dsn=admin, review=True)
         assert len(original["conflicts"]) == 1
         with psycopg.connect(admin) as db:
-            db.execute("CREATE ROLE finance_view_finance_template LOGIN")
+            role = role_for(instance)
+            password = secrets.token_hex(32)
+            db.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
+                sql.Identifier(role), sql.Literal(password)))
+
             for store in ("events", "facts", "events"):
                 provision(db, instance, store)
-        reader_dsn = f"postgresql://{role_for(instance)}@digest-db/finance_view_test"
+        database = conninfo_to_dict(admin)["dbname"]
+        reader_dsn = f"postgresql://{role}:{password}@digest-db/{database}"
         with psycopg.connect(reader_dsn) as reader_db:
             assert reader_db.execute(
                 "SELECT DISTINCT instance_id FROM editorial_news.observations"
@@ -131,6 +193,11 @@ def main():
             ).fetchone()[0]
         secret = folder / "reader"
         secret.write_text(reader_dsn)
+        if seed_dir is not None:
+            secret.chmod(0o400)
+            (seed_dir / "profile.json").write_text(json.dumps(profile, ensure_ascii=False))
+            print("E56_FINANCE_SEEDED historical_facts=2 conflicts=1 events=1")
+            return
         env = {
             "EDITORIAL_INSTANCE_ID": instance,
             "FINANCE_VIEW_EVENTS_DSN_FILE": str(secret),
@@ -205,24 +272,7 @@ def main():
                         assert area.locator("pre").inner_text() == original["body"]
 
                 browse_profile("/browser", "finance", verify)
-                with psycopg.connect(admin) as db:
-                    when = time.time()
-                    commit_source_poll_outcome(
-                        db,
-                        profile=profile,
-                        source_id="archive",
-                        poll_id="license-change",
-                        expected_revision=0,
-                        state={
-                            "consecutive_failures": 1,
-                            "last_attempt_at": when,
-                            "last_success_at": None,
-                            "next_poll_at": when + 60,
-                            "last_error_code": "SOURCE_LICENSE_TERMS_CHANGED",
-                            "last_outcome": "failure",
-                            "backoff_seconds": 60,
-                        },
-                    )
+                withdraw_event(admin, profile)
                 withdrawn = client.get(route)
                 withdrawn.raise_for_status()
                 assert (
@@ -247,4 +297,20 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--seed-e56", type=Path)
+    modes.add_argument("--withdraw-e56", type=Path)
+    modes.add_argument("--observe-e56", type=Path)
+    args = parser.parse_args()
+    if args.withdraw_e56 or args.observe_e56:
+        config = json.loads(((args.withdraw_e56 or args.observe_e56) / "profile.json").read_bytes())
+        admin = Path("/run/secrets/setup_dsn").read_text().strip()
+        if config["instance_id"] != "e56-finance" or conninfo_to_dict(admin).get("dbname") != "e56_finance_test":
+            raise ValueError("E56_TEST_DATABASE_REQUIRED")
+        if args.withdraw_e56:
+            withdraw_event(admin, config)
+        else:
+            observe_new_fixture_event(admin, config)
+    else:
+        main(args.seed_e56)

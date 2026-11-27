@@ -13,7 +13,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import psycopg
-from psycopg.conninfo import make_conninfo
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from cryptography.hazmat.primitives import serialization
 from psycopg.types.json import Jsonb
 import uvicorn
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -48,8 +50,14 @@ def http(app, port=0):
             assert not worker.is_alive()
 
 
-def smoke(*, test_unknown):
-    dsn = os.environ["EDITORIAL_CONTROL_TEST_DSN"]
+def smoke(*, test_unknown, retained=None):
+    dsn = (Path("/run/secrets/setup_dsn").read_text().strip() if retained is not None
+           else os.environ["EDITORIAL_CONTROL_TEST_DSN"])
+    if retained is not None:
+        if test_unknown or conninfo_to_dict(dsn).get("dbname") != "e56_recipes_test":
+            raise ValueError("E56_TEST_DATABASE_REQUIRED")
+        retained.mkdir(mode=0o700)
+    passwords = {}
     validate_disposable_test_database(
         dsn, disposable_marker=os.environ["EDITORIAL_CONTROL_TEST_DISPOSABLE"]
     )
@@ -59,10 +67,18 @@ def smoke(*, test_unknown):
             if not admin.execute(
                 "SELECT 1 FROM pg_roles WHERE rolname=%s", (name + "_fixture",)
             ).fetchone():
-                admin.execute(f"CREATE ROLE {name}_fixture LOGIN")
+                if retained is None:
+                    admin.execute(f"CREATE ROLE {name}_fixture LOGIN")
+                else:
+                    passwords[name] = secrets.token_hex(32)
+                    admin.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
+                        sql.Identifier(name + "_fixture"), sql.Literal(passwords[name])))
             admin.execute(f"CREATE SCHEMA {name} AUTHORIZATION {name}_fixture")
-    s03 = make_conninfo(dsn, user="s03_fixture")
-    s04 = make_conninfo(dsn, user="s04_fixture")
+    def role_dsn(name):
+        options = {"password": passwords[name]} if retained is not None else {}
+        return make_conninfo(dsn, user=name + "_fixture", **options)
+
+    s03, s04 = role_dsn("s03"), role_dsn("s04")
     for url, sqlfile in [(s03, "state_store_schema.sql"), (s04, "job_api_schema.sql")]:
         with psycopg.connect(url) as db:
             db.execute((Path(state_store_service.__file__).parent / sqlfile).read_text())
@@ -82,14 +98,14 @@ def smoke(*, test_unknown):
     key = Ed25519PrivateKey.generate()
     pins = {"fixture": key.public_key()}
     with ExitStack() as stack:
-        journal = Path(stack.enter_context(tempfile.TemporaryDirectory())) / "claims.db"
+        journal = (retained if retained is not None else Path(stack.enter_context(tempfile.TemporaryDirectory()))) / "claims.db"
 
         def client(role):
             c = ReceptHTTPClient(role=role, services=services, tokens={roles[role]: tokens[role]})
             stack.callback(c.close)
             return c
 
-        store = VolumeAssetStore(Path(stack.enter_context(tempfile.TemporaryDirectory())))
+        store = VolumeAssetStore(retained / "assets" if retained is not None else Path(stack.enter_context(tempfile.TemporaryDirectory())))
         adapter = C05RecipeRulesAdapter(
             store,
             principal={
@@ -338,12 +354,36 @@ def smoke(*, test_unknown):
             config_file = Path(__file__).with_name("recipes.json")
             if not config_file.is_file():
                 config_file = Path(__file__).parents[2] / "profiles/examples/recipes.json"
+            profile = json.loads(config_file.read_bytes())
+            if retained is not None:
+                profile["instance_id"] = "e56-recipes"
+                password = secrets.token_hex(32)
+                with psycopg.connect(dsn) as admin:
+                    admin.execute(sql.SQL("CREATE ROLE recipe_schedule_reader LOGIN PASSWORD {}").format(
+                        sql.Literal(password)))
+                    admin.execute("GRANT USAGE ON SCHEMA s03 TO recipe_schedule_reader")
+                    admin.execute("GRANT SELECT ON s03.schema_version, s03.audit_event, "
+                                  "s03.resource_revision TO recipe_schedule_reader")
+                public = key.public_key().public_bytes(
+                    serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+                files = {
+                    "profile.json": json.dumps(profile),
+                    "s01-token": tokens["S01"],
+                    "credentials.json": json.dumps({"credentials": [credentials["S01"]]}),
+                    "pin-keys.json": json.dumps({"keys": {"fixture": public.decode("ascii")}}),
+                    "permit-key": secrets.token_hex(32),
+                    "reader-dsn": make_conninfo(dsn, user="recipe_schedule_reader", password=password),
+                }
+                for filename, value in files.items():
+                    path = retained / filename
+                    path.write_text(value)
+                    path.chmod(0o400)
             check_schedule_view(
                 dsn=dsn,
                 endpoint=lambda app: stack.enter_context(http(app, 18092)),
                 s01=client("S01"),
                 recipe_id=recipe_id,
-                profile=json.loads(config_file.read_bytes()),
+                profile=profile,
             )
             return {
                 "reserve": "reserved",
@@ -403,6 +443,12 @@ def smoke(*, test_unknown):
 
 
 if __name__ == "__main__":
-    import sys
+    import argparse
 
-    print(json.dumps(smoke(test_unknown="--unknown" in sys.argv), sort_keys=True))
+    parser = argparse.ArgumentParser()
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--unknown", action="store_true")
+    modes.add_argument("--plan", action="store_true")
+    modes.add_argument("--seed-e56", type=Path)
+    args = parser.parse_args()
+    print(json.dumps(smoke(test_unknown=args.unknown, retained=args.seed_e56), sort_keys=True))
