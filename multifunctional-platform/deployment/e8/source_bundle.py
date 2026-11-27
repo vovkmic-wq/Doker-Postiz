@@ -31,6 +31,16 @@ PINNED_SOURCE_SHA256 = "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c
 PINNED_SOURCE_RELATIVE = Path("data/platform-e0/source-snapshot.zip")
 NESTED_SOURCE_PREFIX = "data/platform-e0/build-source-20261125/"
 PLATFORM_PREFIX = "multifunctional-platform/"
+# Only these native Postiz changes replace files at the top of the pinned source tree.
+# Its untouched baseline remains available under NESTED_SOURCE_PREFIX.
+POSTIZ_OVERLAY = frozenset("deployment/postiz-max/" + name for name in (
+    "Dockerfile.production", "build-production-image.cjs", "compose.profiles-ui.yaml",
+    "editorial-manifest.json", "editorial.controller.ts", "patch-editorial.cjs",
+    "profiles-panel.tsx", "profiles.page.tsx", "test-editorial-contract.cjs",
+    "test-production-build.cjs",
+))
+BUNDLE_FORMAT = "multifunctional-platform-source-bundle-v2"
+LEGACY_BUNDLE_FORMAT = "multifunctional-platform-source-bundle-v1"
 INTERNAL_MANIFEST = "SOURCE-BUNDLE-MANIFEST.json"
 MAX_FILES = 20_000
 MAX_TOTAL_BYTES = 250 * 1024 * 1024
@@ -127,13 +137,13 @@ def _git_files(repo: Path, commit: str) -> dict[str, bytes]:
         header, raw_path = raw.split(b"\t", 1)
         mode, kind, object_id = header.decode("ascii").split()
         relative = os.fsdecode(raw_path)
-        if not relative.startswith(PLATFORM_PREFIX):
+        if not relative.startswith(PLATFORM_PREFIX) and relative not in POSTIZ_OVERLAY:
             continue
         _safe_path(relative)
         if kind != "blob" or mode not in {"100644", "100755"}:
             raise BundleError("BUNDLE_UNSUPPORTED_GIT_OBJECT")
         selected.append((relative, object_id))
-    if not selected:
+    if not any(name.startswith(PLATFORM_PREFIX) for name, _ in selected):
         raise BundleError("BUNDLE_PLATFORM_SOURCE_MISSING")
     try:
         batch = subprocess.run(
@@ -177,7 +187,7 @@ def _zip_source(path: Path) -> tuple[dict[str, bytes], str]:
         raise BundleError("BUNDLE_PINNED_SOURCE_TOO_LARGE")
     result: dict[str, bytes] = {}
     try:
-        with zipfile.ZipFile(path) as archive:
+        with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
             members = archive.infolist()
             if len(members) > MAX_FILES:
                 raise BundleError("BUNDLE_FILE_COUNT_LIMIT")
@@ -304,17 +314,23 @@ def build_bundle(repo: Path, output: Path, *, source_archive: Path | None = None
     nested = {NESTED_SOURCE_PREFIX + name: content for name, content in pinned.items()}
     combined = {**files, **nested}
     collision = combined.keys() & overlay.keys()
-    if collision:
+    if collision - POSTIZ_OVERLAY:
         raise BundleError("BUNDLE_PATH_COLLISION")
+    if not POSTIZ_OVERLAY.issubset(overlay):
+        raise BundleError("BUNDLE_POSTIZ_OVERLAY_MISSING")
+    archive_input = source_path.read_bytes()
+    if _sha(archive_input) != pinned_sha:
+        raise BundleError("BUNDLE_PINNED_SOURCE_HASH_MISMATCH")
+    combined[PINNED_SOURCE_RELATIVE.as_posix()] = archive_input
     combined.update(overlay)
     if len(combined) > MAX_FILES or sum(map(len, combined.values())) > MAX_TOTAL_BYTES:
         raise BundleError("BUNDLE_CONTENT_LIMIT")
     records = [{"path": name, "size": len(content), "sha256": _sha(content),
-                "origin": "platform-branch" if name.startswith(PLATFORM_PREFIX)
+                "origin": "platform-branch" if name in overlay
                 else "pinned-0.15.28-source"}
                for name, content in sorted(combined.items())]
     internal = {
-        "format": "multifunctional-platform-source-bundle-v1",
+        "format": BUNDLE_FORMAT,
         "package_version": PACKAGE_VERSION,
         "platform_commit": commit,
         "pinned_source_archive_sha256": pinned_sha,
@@ -476,7 +492,7 @@ def verify_bundle(archive_path: Path, sidecar_path: Path, *, expected_commit: st
         raise BundleError("BUNDLE_INTERNAL_MANIFEST_INVALID") from None
     if not isinstance(internal, dict):
         raise BundleError("BUNDLE_INTERNAL_MANIFEST_INVALID")
-    if (internal.get("format") != "multifunctional-platform-source-bundle-v1"
+    if (internal.get("format") not in (BUNDLE_FORMAT, LEGACY_BUNDLE_FORMAT)
             or set(internal) != {"format", "package_version", "platform_commit",
                                  "pinned_source_archive_sha256", "file_count", "total_bytes", "files"}
             or internal.get("package_version") != PACKAGE_VERSION
@@ -488,6 +504,11 @@ def verify_bundle(archive_path: Path, sidecar_path: Path, *, expected_commit: st
     if (not isinstance(rows, list) or type(internal.get("file_count")) is not int
             or internal["file_count"] != len(rows)):
         raise BundleError("BUNDLE_FILE_SET_MISMATCH")
+    if internal["format"] == BUNDLE_FORMAT:
+        if not POSTIZ_OVERLAY.issubset(files):
+            raise BundleError("BUNDLE_POSTIZ_OVERLAY_MISSING")
+        if _sha(files.get(PINNED_SOURCE_RELATIVE.as_posix(), b"")) != PINNED_SOURCE_SHA256:
+            raise BundleError("BUNDLE_PINNED_SOURCE_HASH_MISMATCH")
     row_paths: list[str] = []
     for row in rows:
         if (not isinstance(row, dict) or set(row) != {"path", "size", "sha256", "origin"}
@@ -498,7 +519,10 @@ def verify_bundle(archive_path: Path, sidecar_path: Path, *, expected_commit: st
                 or row.get("origin") not in {"platform-branch", "pinned-0.15.28-source"}):
             raise BundleError("BUNDLE_MANIFEST_INVALID")
         _safe_path(row["path"])
-        expected_origin = "platform-branch" if row["path"].startswith(PLATFORM_PREFIX) else "pinned-0.15.28-source"
+        branch_file = row["path"].startswith(PLATFORM_PREFIX) or (
+            internal["format"] == BUNDLE_FORMAT and row["path"] in POSTIZ_OVERLAY
+        )
+        expected_origin = "platform-branch" if branch_file else "pinned-0.15.28-source"
         if row["origin"] != expected_origin or row["path"] in row_paths:
             raise BundleError("BUNDLE_MANIFEST_INVALID")
         row_paths.append(row["path"])

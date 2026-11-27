@@ -1,11 +1,12 @@
 # E8 source bundle
 
 `source_bundle.py` builds a deterministic transfer archive from two approved
-inputs: the exact tracked `multifunctional-platform/` tree at a clean Git commit,
+inputs: the tracked platform tree and its ten Postiz adapter changes at a clean Git commit,
 and `data/platform-e0/source-snapshot.zip` whose SHA-256 is pinned in the reuse
 manifest. The latter must report package version `0.15.28` in both `pyproject.toml`
-and `src/max_postiz_agent/__init__.py`. The stale root source tree is not copied
-into the bundle. The archive also places the pinned snapshot under
+and `src/max_postiz_agent/__init__.py`. Format v2 places the current native Postiz adapter and its build checks in
+`deployment/postiz-max/`. Other root application files come from the pinned snapshot.
+The original ZIP is retained at its pinned path so E3 instance preparation can verify it. The archive also places the pinned snapshot under
 `data/platform-e0/build-source-20261125/` for existing offline tests that expect
 that path.
 
@@ -20,7 +21,7 @@ python multifunctional-platform/deployment/e8/source_bundle.py build `
 
 The tool refuses a dirty worktree, an existing output, a source archive whose
 SHA differs, unsupported file types, forbidden paths and common private-key or
-token markers. It stores only tracked platform files and the validated 0.15.28
+token markers. It stores tracked platform files, the explicit Postiz overlay and the validated 0.15.28
 snapshot. The output directory is ignored by Git. The receipt includes the
 commit, package version, archive size/SHA, file count and an exact per-file
 manifest. No wheel, credentials, cookies, installers, Docker volumes, model

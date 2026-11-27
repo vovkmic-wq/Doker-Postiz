@@ -26,7 +26,11 @@ def make_fixture(tmp_path, monkeypatch):
     overlay = repo / "multifunctional-platform" / "profiles" / "fixture.py"
     overlay.parent.mkdir(parents=True)
     overlay.write_text("VALUE = 'offline fixture'\n", encoding="utf-8")
-    subprocess.run(["git", "-C", str(repo), "add", "multifunctional-platform"], check=True)
+    for name in source_bundle.POSTIZ_OVERLAY:
+        adapter = repo / name
+        adapter.parent.mkdir(parents=True, exist_ok=True)
+        adapter.write_bytes(b"adapted Postiz fixture")
+    subprocess.run(["git", "-C", str(repo), "add", "multifunctional-platform", "deployment"], check=True)
     subprocess.run(["git", "-C", str(repo), "commit", "-qm", "fixture"], check=True)
     commit = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"],
                                      text=True).strip()
@@ -37,6 +41,7 @@ def make_fixture(tmp_path, monkeypatch):
             "pyproject.toml": b'[project]\nname="fixture"\nversion="0.15.28"\n',
             "src/max_postiz_agent/__init__.py": b'__version__ = "0.15.28"\n',
             "src/max_postiz_agent/runtime.py": b"PINNED_RUNTIME = True\n",
+            "deployment/postiz-max/editorial.controller.ts": b"pinned Postiz fixture",
         }.items():
             info = zipfile.ZipInfo(name)
             info.external_attr = (stat.S_IFREG | 0o644) << 16
@@ -108,6 +113,11 @@ def test_bundle_build_verify_and_extract_are_exact(tmp_path, monkeypatch):
                            expected_commit=commit, expected_sha256=receipt["archive_sha256"],
                            extract_to=tmp_path / "extracted")
 
+    extracted = tmp_path / "extracted"
+    adapter = "deployment/postiz-max/editorial.controller.ts"
+    assert (extracted / adapter).read_bytes() == b"adapted Postiz fixture"
+    assert (extracted / source_bundle.NESTED_SOURCE_PREFIX / adapter).read_bytes() == b"pinned Postiz fixture"
+    assert (extracted / source_bundle.PINNED_SOURCE_RELATIVE).read_bytes() == source.read_bytes()
     assert receipt["package_version"] == "0.15.28"
     assert report["state"] == "verified"
     assert (tmp_path / "extracted" / "src/max_postiz_agent/runtime.py").read_bytes() == (
@@ -115,6 +125,26 @@ def test_bundle_build_verify_and_extract_are_exact(tmp_path, monkeypatch):
     )
     assert (tmp_path / "extracted" / "data/platform-e0/build-source-20261125/pyproject.toml").exists()
     assert (tmp_path / "extracted" / "multifunctional-platform/profiles/fixture.py").exists()
+
+
+def test_packaging_requires_all_native_profile_ui_inputs(tmp_path, monkeypatch):
+    repo, source, _ = make_fixture(tmp_path, monkeypatch)
+    subprocess.run(["git", "-C", str(repo), "rm", "deployment/postiz-max/profiles.page.tsx"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "missing page"], check=True)
+    with pytest.raises(BundleError, match="BUNDLE_POSTIZ_OVERLAY_MISSING"):
+        build_bundle(repo, tmp_path / "bundle.tar.xz", source_archive=source)
+
+
+def test_new_bundle_requires_original_snapshot_for_instance_bootstrap(tmp_path, monkeypatch):
+    repo, source, commit = make_fixture(tmp_path, monkeypatch)
+    archive = tmp_path / "bundle.tar.xz"
+    build_bundle(repo, archive, source_archive=source)
+    sidecar = Path(str(archive) + ".manifest.json")
+    digest = rewrite_consistent_archive(
+        archive, sidecar, replace={source_bundle.PINNED_SOURCE_RELATIVE.as_posix(): b"other source"}
+    )
+    with pytest.raises(BundleError, match="BUNDLE_PINNED_SOURCE_HASH_MISMATCH"):
+        verify_bundle(archive, sidecar, expected_commit=commit, expected_sha256=digest)
 
 
 def test_dirty_worktree_is_refused(tmp_path, monkeypatch):

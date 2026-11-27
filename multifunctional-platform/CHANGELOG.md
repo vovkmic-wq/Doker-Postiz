@@ -1,5 +1,10 @@
 # История подпроекта
 
+## 1.0.257 — 2026-11-27, Europe/Moscow
+
+- E8. Переносимый архив v2 включает десять файлов сборки, интерфейса и проверок Postiz из зафиксированного коммита. Прежняя упаковка возвращала исходный адаптер научного проекта при распаковке. Оригинальные файлы 0.15.28 сохраняются отдельным деревом, а проверенный ZIP по ожидаемому пути позволяет готовить каталоги экземпляров через штатный helper E3.
+- 30 локальных проверок упаковщика и подготовки каталога прошли, включая отсутствие страницы Postiz, подмену вложенного ZIP и разделение исходной и адаптированной версий контроллера. Перенос этого формата на VM113 и запуск из распакованной копии учитываются отдельным результатом.
+
 ## 1.0.256 — 2026-11-27, Europe/Moscow
 
 - E4 PostgreSQL acceptance на VM113: в exact image `sha256:b194237a2792dfd29042aca0247a09c22b95d7583a2a810a0e3279b0bd4112d1` проверена установленная версия `max_postiz_agent==0.15.28`. Временная БД `e4_news_acceptance_20261127_test` работала на PostgreSQL 16.15 во внутренней Docker-сети без опубликованных портов; лимит пары контейнеров runner/DB — 380 MiB. Прогнаны `test_postgres_append_only_dedup_and_instance_isolation`, `test_postgres_a07_three_sources_update_and_expired_candidate_remain_auditable`, `test_postgres_a08_exact_requested_use_is_persisted_per_news_observation`, `test_postgres_source_observation_and_cursor_advance_are_atomic`, `test_postgres_source_poll_state_is_durable_append_only_and_revision_guarded` и `test_postgres_source_page_candidates_cursor_and_poll_are_one_transaction`: 6 passed, 3 остальных теста этого модуля исключены фильтром.

@@ -1164,9 +1164,9 @@
       "target": "E8-offline-source-transfer-validation",
       "reason": "Package only tracked multifunctional-platform files plus the verified 0.15.28 source snapshot for reproducible isolated-host transfer, excluding the stale checkout package source",
       "source": {
-        "multifunctional-platform/deployment/e8/source_bundle.py": "dde9dba32fc11364bad5538681af77f9d30eeaa1ae5f29c3e4c7a1563dd0eb0c",
-        "multifunctional-platform/deployment/e8/test_source_bundle.py": "6b92887a527f4998d93c2460b2221e4b7510f6651b5a341a9389a4f6ea8af7b2",
-        "multifunctional-platform/deployment/e8/README.md": "40527f50e0909465b0777df24327a3627fd8abecb3fa8b80ba0f3da8cb608daf",
+        "multifunctional-platform/deployment/e8/source_bundle.py": "d0ecea3e7a98c1d4b76c0f7af37fee524c72add327acfbac7942618fd1ebe97f",
+        "multifunctional-platform/deployment/e8/test_source_bundle.py": "607f59a2e909adfa79d79c50a55693409a361d0ce5a7a397882d341d2e2fd2b7",
+        "multifunctional-platform/deployment/e8/README.md": "725652dd4879216a6bb1d181e234fef0e85f52960e131656454861e25479cbd5",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "6b75b1ff93dd3ab21c3133fc5b4c43f33ec87da07704324ba8be6c943dea7257",
         "multifunctional-platform/TECHNICAL_SPEC.md": "a4debf1fee1779497c5b29b2828b3022657aacc2e1ab8e79adf6bd08cba2ee93",
         "multifunctional-platform/CHANGELOG.md": "e70d163ff0f9b6d6a6843029a0504ac2a0d3a8ab9a6c70d3df24e5eaadb094c8"
