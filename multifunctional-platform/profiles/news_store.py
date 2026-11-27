@@ -634,8 +634,9 @@ def commit_source_poll_batch(
         raise NewsStoreError("NEWS_BATCH_COMMIT_UNKNOWN") from exc
 
 
-def read_event_digest(connection, profile_record: dict[str, Any]) -> dict[str, Any]:
-    """Return recent event references for editorial review within one instance."""
+def read_event_digest(connection, profile_record: dict[str, Any], *,
+                      observation_id: str | None = None) -> dict[str, Any]:
+    """Read the recent list or replay one still-current, eligible observation."""
     config = profile_record["config"]
     if config["profile"] not in ("finance", "news"):
         raise NewsStoreError("EVENT_DIGEST_PROFILE_INVALID")
@@ -652,11 +653,14 @@ def read_event_digest(connection, profile_record: dict[str, Any]) -> dict[str, A
             "WHERE p.instance_id=o.instance_id AND p.source_id=o.source_id "
             "AND p.created_at >= o.received_at "
             "AND p.error_code IN ('SOURCE_LICENSE_TERMS_CHANGED','SOURCE_LICENSE_URL_CHANGED')) "
+            "AND (%s::text IS NULL OR o.event_id=(SELECT pin.event_id FROM editorial_news.observations pin "
+            "WHERE pin.instance_id=o.instance_id AND pin.observation_id=%s)) "
             "AND event_id IS NOT NULL AND gate_accepted AND gate_requested_use='summary' "
             "AND COALESCE(updated_at,published_at) BETWEEN extract(epoch FROM now()) - %s "
             "AND extract(epoch FROM now()) ORDER BY event_id,event_time DESC,received_at DESC,observation_id) "
-            "AS recent ORDER BY event_time DESC,event_id LIMIT 20",
-            (config["instance_id"], sources, config["freshness"]["max_publish_age_seconds"]),
+            "AS recent WHERE (%s::text IS NULL OR observation_id=%s) ORDER BY event_time DESC,event_id LIMIT 20",
+            (config["instance_id"], sources, observation_id, observation_id,
+             config["freshness"]["max_publish_age_seconds"], observation_id, observation_id),
         )
         fields = ("event_id", "observation_id", "source_id", "url", "title", "event_time", "decision")
         events = [dict(zip(fields, row, strict=True)) for row in cursor.fetchall()]

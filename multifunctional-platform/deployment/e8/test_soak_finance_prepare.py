@@ -1,7 +1,7 @@
 """Exercise the historical finance preparation path with four disposable PostgreSQL databases."""
 
 import base64
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
@@ -16,7 +16,7 @@ from sqlalchemy.engine import make_url
 from max_postiz_agent.db import Database, Job
 from max_postiz_agent.hub import HubService
 from max_postiz_agent.hub_models import Dispatch
-from news_store import record_candidate
+from news_store import read_event_digest, record_candidate
 from soak_feed import SOURCE_ORIGIN
 from soak_finance_prepare import prepare_finance
 from soak_hub_setup import create_tree, initialize_hub
@@ -43,7 +43,7 @@ def test_archival_batch_is_claimed_once_and_real_review_is_preserved(tmp_path, m
     initialize_hub(settings,files["hub"],tmp_path/"inbox")
     instance = "finance-" + uuid4().hex[:10]
     monkeypatch.setenv("EDITORIAL_INSTANCE_ID",instance)
-    clock = datetime.now(timezone.utc).replace(microsecond=0)
+    clock = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(seconds=30)
     epoch = int(clock.timestamp())
     from seed_historical_bulletin import stage_batch
     (tmp_path / "facts.dsn").write_bytes(files["facts"].read_bytes())
@@ -82,6 +82,18 @@ def test_archival_batch_is_claimed_once_and_real_review_is_preserved(tmp_path, m
             assert receipt["state"] == "review_required" and receipt["checks"] == ["EDITOR_REVIEW_REQUIRED"]
             with pytest.raises(ValueError,match="SOAK_FINANCE_CLAIM_REQUIRES_RECONCILIATION"):
                 prepare_finance(hub,control,events,facts,permit=permit,**kwargs)
+            # Independent source arrivals during inference may push a valid pin off the UI list.
+            for i in range(21):
+                token = uuid4().hex
+                newer = {**item, "external_id": token, "url": SOURCE_ORIGIN + "/materials/" + token,
+                         "title": "regulator " + token, "text": "regulator " + token,
+                         "published_at": epoch + i + 1}
+                assert record_candidate(events, profile=record["config"], candidate=newer)["persisted"]
+            events.commit()
+            pin = receipt["observation_id"]
+            recent = read_event_digest(events, record)["events"]
+            assert len(recent) == 20 and pin not in {row["observation_id"] for row in recent}
+            assert [row["observation_id"] for row in read_event_digest(events, record, observation_id=pin)["events"]] == [pin]
             args = SimpleNamespace(**{role+"_dsn_file":path for role,path in files.items()},settings_root=settings.root,
                 start=clock.isoformat(),hour=0,instance=instance,profile_revision=profile["revision"],batch_file=batch_path,
                 draft_id=receipt["draft_id"],observation_id=receipt["observation_id"])
@@ -102,6 +114,12 @@ def test_archival_batch_is_claimed_once_and_real_review_is_preserved(tmp_path, m
             args.observation_id = "wrong-observation"
             with pytest.raises(ValueError,match="SOAK_FINANCE_PREVIEW_INCOMPLETE"):
                 verify(args)
+            correction = {**item, "updated_at":epoch + 25,
+                          "text":"Регулятор regulator уточнил ранее опубликованные сведения."}
+            changed = record_candidate(events, profile=record["config"], candidate=correction)
+            assert changed["decision"] == "possible_update"
+            events.commit()
+            assert not read_event_digest(events, record, observation_id=pin)["events"]
             with database.session() as session:
                 assert session.scalars(select(Job.state)).all() == ["succeeded"]
                 assert session.scalar(select(func.count()).select_from(Dispatch)) == 0

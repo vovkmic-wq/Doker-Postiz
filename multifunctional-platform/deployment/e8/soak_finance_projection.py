@@ -59,7 +59,7 @@ def project(record, events_db, facts, *, batch_path, instance, observation_id, e
         if (rights.get("status") != "verified" or "summary" not in rights.get("allowed_uses", [])
                 or fact["rights_status"] != "verified" or fact["rights_evidence_sha256"] not in rights["evidence_hashes"]):
             raise ValueError("SOAK_FINANCE_RIGHTS_UNCONFIRMED")
-    events = read_event_digest(events_db, record)["events"]
+    events = read_event_digest(events_db, record, observation_id=observation_id)["events"]
     selected = [e for e in events if e["observation_id"] == observation_id and e["decision"] == "new_event"]
     if len(selected) != 1 or not preview["facts"] or preview["state"] != "historical_review":
         raise ValueError("SOAK_FINANCE_PREVIEW_INCOMPLETE")
