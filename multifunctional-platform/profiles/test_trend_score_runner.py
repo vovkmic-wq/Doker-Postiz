@@ -1,5 +1,6 @@
 """Exercise the process entry point with isolated registry and observation databases."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -47,6 +48,11 @@ def test_registered_score_command_and_replay(tmp_path):
     config["profile_options"].update({k: rules[k] for k in
                                       ("weights", "ttl_seconds", "min_independent_sources", "min_regions", "region")})
     config["profile_options"].update(trend_score_version="2", trend_window_kind="rolling_hour")
+    config["profile_options"]["selection"] = {
+        "max_topics": 1, "max_score_age_seconds": 3600, "cooldown_seconds": 3600,
+        "min_score": "0.5", "min_confidence": "0.5", "max_per_category": 1,
+        "topic_categories": {"topic-ai": "science"},
+    }
     with psycopg.connect(databases["control"]) as db:
         registry.initialize(db)
         revision = registry.apply_profile_command(db, config=config, command_id=str(uuid4()),
@@ -68,5 +74,25 @@ def test_registered_score_command_and_replay(tmp_path):
     assert replay["matches_recorded"] and replay["score"]["policy_snapshot"]["profile_revision"] == revision
     assert run("score", "--revision", "sha256:" + "0" * 64, *args[3:], end.isoformat(),
                code=2)["code"] == "TREND_PROFILE_REVISION_MISMATCH"
+    selection_args = ("select", "--revision", revision, "--language", "en", "--cutoff", end.isoformat(),
+                      "--snapshot-id", scored["snapshot_id"], "--operation")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(run, *selection_args, "operation-a") for _ in range(2)]
+        selected, concurrent = sorted((f.result() for f in futures), key=lambda r: not r["persisted"])
+    assert not concurrent["persisted"] and concurrent["selection_id"] == selected["selection_id"]
+    assert selected["persisted"] and not selected["publishable"]
+    assert selected["selection"]["selected"][0]["topic_id"] == "topic-ai"
+    repeated = run(*selection_args, "operation-a")
+    assert repeated["selection_id"] == selected["selection_id"] and not repeated["persisted"]
+    cooldown = run(*selection_args, "operation-b")
+    assert not cooldown["selection"]["selected"]
+    assert cooldown["selection"]["rejected"][0]["reason"] == "TOPIC_COOLDOWN"
+    assert run("replay-selection", "--selection-id", selected["selection_id"])["matches_recorded"]
+    with psycopg.connect(databases["control"]) as db:
+        config["profile_options"]["selection"]["min_score"] = "0.6"
+        updated = registry.apply_profile_command(db, config=config, command_id=str(uuid4()),
+                                                 actor="fixture-owner", expected_revision=revision)["revision"]
+    assert run("select", "--revision", updated, *selection_args[3:], "new-policy", code=2)["code"] == "TREND_SCORE_SCOPE_MISMATCH"
+    assert run("replay-selection", "--selection-id", selected["selection_id"])["matches_recorded"]
     env["EDITORIAL_INSTANCE_ID"] = "foreign-fixture"
     assert run("replay", "--snapshot-id", scored["snapshot_id"], code=2)["state"] == "rejected"

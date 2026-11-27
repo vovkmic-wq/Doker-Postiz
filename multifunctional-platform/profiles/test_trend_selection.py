@@ -43,6 +43,7 @@ def receipt(
     state="scored",
     region="global",
     language="en",
+    registered_window=None,
 ):
     score_policy = {
         "version": "trend-score-v1",
@@ -60,8 +61,12 @@ def receipt(
             "relevance": "0.15",
         },
     }
+    if registered_window:
+        score_policy.pop("window_seconds")
+        score_policy.update(version="trend-score-v2", profile_revision="sha256:" + "1" * 64,
+                            timezone="Europe/Moscow", **registered_window)
     result = {
-        "score_version": "trend-score-v1",
+        "score_version": score_policy["version"],
         "topic_id": topic_id,
         "topic_label": topic_id.replace("-", " ").title(),
         "region_scope": region,
@@ -171,3 +176,16 @@ def test_tampered_receipt_or_scope_fails_closed(mutation):
         row["score"]["region_scope"] = "US"
     with pytest.raises(TrendSelectionError):
         select_trends([row], now=NOW, policy=policy(), recent_selections=[])
+
+@pytest.mark.parametrize(("kind", "end", "score_at", "now"), [
+    ("rolling_hour", "2026-11-26T11:55:00Z", "2026-11-26T11:59:00Z", NOW),
+    ("today", "2026-11-26T20:59:55Z", "2026-11-26T20:59:58Z",
+     datetime(2026, 11, 26, 21, 0, tzinfo=timezone.utc)),
+])
+def test_fresh_score_cannot_extend_an_expired_registered_window(kind, end, score_at, now):
+    row = receipt("topic-a", "0.91", score_at=score_at,
+                  registered_window={"window_kind": kind, "window_end": end})
+    rules = policy(version="trend-selection-v2", profile_revision="sha256:" + "1" * 64, window_end=end)
+    result = select_trends([row], now=now, policy=rules, recent_selections=[])
+    assert not result["selected"]
+    assert result["rejected"][0]["reason"] == "SCORE_EXPIRED"

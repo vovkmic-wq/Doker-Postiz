@@ -506,3 +506,27 @@ docker compose -f compose.trend-score.yaml run --rm trend-score replay --snapsho
 останавливается, чтобы выборка не исказила оценку. Сохранённая квитанция
 связывает версию профиля, измерения и параметры расчёта. Публикация и
 генерация медиа запускаются отдельными службами.
+
+Параметры автоматического отбора тем задаются в той же ревизии профиля,
+в `profile_options.selection`. Например:
+
+```json
+{"max_topics": 2, "max_score_age_seconds": 300, "cooldown_seconds": 3600,
+ "min_score": "0.5", "min_confidence": "0.6", "max_per_category": 1,
+ "topic_categories": {"topic-ai": "science", "topic-film": "culture"}}
+```
+
+Передайте оценки сравниваемых тем из одного окна. Повторяйте `--snapshot-id` для
+каждой оценки. Идентификатор операции должен сохраняться при потере ответа.
+Одновременные вызовы с тем же идентификатором и теми же входами возвращают одну
+квитанцию. Время первого отбора фиксирует PostgreSQL. Для просмотра исторического
+результата после изменения профиля используйте `replay-selection`.
+
+```sh
+docker compose -f compose.trend-score.yaml run --rm trend-score select --revision "$REVISION" --language en --cutoff "$WINDOW_END" --operation "$OPERATION_ID" --snapshot-id "$SNAPSHOT_ID"
+docker compose -f compose.trend-score.yaml run --rm trend-score replay-selection --selection-id "$SELECTION_ID"
+```
+
+В квитанции перечислены выбранные темы и причины отсева остальных кандидатов.
+Переход на новый календарный день или истечение срока окна исключает оценку
+из нового отбора, даже если сам расчёт выполнен недавно.

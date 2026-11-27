@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from trend_scoring import score_trend, validate_trend_observation
-from trend_selection import select_trends
+from trend_selection import TrendSelectionError, select_trends
 
 
 SCHEMA_VERSION = 3
@@ -654,9 +654,12 @@ def record_selection(
                     {"topic_id": row[0], "selected_at": _timestamp_text(row[1])}
                     for row in cursor.fetchall()
                 ]
-                selection = select_trends(
-                    receipts, now=now, policy=policy, recent_selections=recent
-                )
+                try:
+                    selection = select_trends(
+                        receipts, now=now, policy=policy, recent_selections=recent
+                    )
+                except TrendSelectionError as exc:
+                    raise TrendStoreError(exc.code) from None
                 payload = {
                     "selection": selection,
                     "policy": policy,

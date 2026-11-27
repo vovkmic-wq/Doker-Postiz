@@ -9,6 +9,8 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from trend_scoring import TrendScoringError, profile_window
+
 
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
 _SCORE_ID = re.compile(r"^score-[a-f0-9]{40}$")
@@ -75,9 +77,16 @@ def select_trends(
         "max_per_category",
         "topic_categories",
     }
+    registered = isinstance(policy, dict) and policy.get("version") == "trend-selection-v2"
+    if registered:
+        policy_keys.update(("profile_revision", "window_end"))
     if not isinstance(policy, dict) or set(policy) != policy_keys:
         raise TrendSelectionError("TREND_SELECTION_POLICY_INVALID")
-    if policy["version"] != "trend-selection-v1":
+    if registered:
+        if not isinstance(policy["profile_revision"], str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", policy["profile_revision"]):
+            raise TrendSelectionError("TREND_SELECTION_POLICY_INVALID")
+        window_end = _time(policy["window_end"], "TREND_SELECTION_POLICY_INVALID")
+    elif policy["version"] != "trend-selection-v1":
         raise TrendSelectionError("TREND_SELECTION_VERSION_UNSUPPORTED")
     if (
         not isinstance(policy["region"], str)
@@ -200,6 +209,23 @@ def select_trends(
             or result.get("score_version") != receipt_policy.get("version")
         ):
             raise TrendSelectionError("TREND_SCORE_SCOPE_MISMATCH")
+        expired_window = False
+        if registered:
+            if (receipt_policy.get("version") != "trend-score-v2"
+                    or receipt_policy.get("profile_revision") != policy["profile_revision"]
+                    or _time(receipt_policy.get("window_end"), "TREND_WINDOW_INVALID") != window_end):
+                raise TrendSelectionError("TREND_SCORE_SCOPE_MISMATCH")
+            try:
+                profile_window(receipt_policy["window_kind"], receipt_policy["timezone"],
+                               receipt_policy["window_end"], current_time)
+            except TrendScoringError as exc:
+                if exc.code != "TREND_WINDOW_EXPIRED":
+                    raise TrendSelectionError(exc.code) from None
+                expired_window = True
+            ttl = receipt_policy.get("ttl_seconds")
+            if type(ttl) is not int or not 1 <= ttl <= 604800:
+                raise TrendSelectionError("TREND_SCORE_RECEIPT_INVALID")
+            expired_window = expired_window or current_time - window_end >= timedelta(seconds=ttl)
         topic_id = result.get("topic_id")
         if (
             not isinstance(topic_id, str)
@@ -213,7 +239,7 @@ def select_trends(
         reason = None
         if age < timedelta(0):
             reason = "SCORE_TIME_IN_FUTURE"
-        elif age.total_seconds() > policy["max_score_age_seconds"]:
+        elif expired_window or age.total_seconds() > policy["max_score_age_seconds"]:
             reason = "SCORE_EXPIRED"
         elif result.get("state") != "scored" or result.get("score") is None:
             reason = "SCORE_NOT_ELIGIBLE"
