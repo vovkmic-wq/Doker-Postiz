@@ -401,3 +401,13 @@ independently reviewed C05 evidence are present for the exact topic and job.
 27 ноября 2026 года Ministral через OpenCode 2.0.17 и агент 0.15.28 вернул JSON с отказом для обоих отдельных контрольных текстов. В первом варианте исходные двенадцать отремонтированных опор превратились в 120 заменённых. Во втором варианте сохранены количество, ремонт и отрицание замены. Для второго получены замечания `missing_evidence_for_claims`, `insufficient_originality` и `potential_duplication`. SHA-256 второго сохранённого ответа — `7bb1a54ce4edff249f5c96ef519279121b362dfe264a4658f3b7ea1fcfa501a3`. Контроль передавал заголовок, тело и идентификатор источника. Поле `claims` с цитатами в этом примере отсутствовало. Причинную связь между пропуском поля и ответом модели эксперимент не проверял. По двум отказам различение корректного и искажённого текста подтвердить не удалось.
 
 На отдельном новом стенде NEWS применена редакция прав на тестовый перевод с сохранением условий в C05, создана ограниченная роль журнала PostgreSQL. Все пять TCP-правил гостевого кластера требуют SCRAM. Роль успешно вошла с выданным паролем, случайный неверный пароль был отвергнут, флаги superuser и bypassrls выключены. В момент проверки в журнале роли было ноль записей. Доступ к БД и вердикт модели проверялись раздельно.
+
+## Container log retention
+
+The generated instance and control-plane Compose files, profile API and Postiz fixture
+set Docker's `json-file` rotation to three files of 4 MiB per container. These options
+take effect when Docker creates a container. On VM113 `python3 check_log_rotation.py`
+exercises the setting with synthetic stdout, a pinned agent image and no network.
+The test checks that the oldest marker disappears and the last marker survives.
+Editorial history, approvals, dispatch outcomes and hashes are stored separately in
+PostgreSQL and the artifact store.

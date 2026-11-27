@@ -102,6 +102,11 @@ def render_instance_compose(
     return f'''name: {row["compose_project"]}
 services:
   postgres:
+    logging: &bounded_logs
+      driver: json-file
+      options:
+        max-size: "4m"
+        max-file: "3"
     image: {postgres_image}
     environment:
       POSTGRES_DB: {db_name}
@@ -124,6 +129,7 @@ services:
       retries: 5
     restart: unless-stopped
   editorial-db-init:
+    logging: *bounded_logs
     image: {platform_image}
     pull_policy: never
     command: ["editorial-db-init"]
@@ -168,6 +174,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
   profile-api:
+    logging: *bounded_logs
     image: {platform_image}
     pull_policy: never
     command: ["profile-api"]
@@ -281,6 +288,11 @@ def render_role_provision_compose(instance_id: str, platform_image: str) -> str:
     api_role_name(instance_id)  # validates the explicit instance identifier
     return f'''services:
   profile-control-role-init:
+    logging: &bounded_logs
+      driver: json-file
+      options:
+        max-size: "4m"
+        max-file: "3"
     image: {platform_image}
     pull_policy: never
     profiles: ["provision"]

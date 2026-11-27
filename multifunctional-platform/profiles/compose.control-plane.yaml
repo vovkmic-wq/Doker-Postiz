@@ -1,6 +1,11 @@
 name: editorial-profile-control
 services:
   platform-image-check:
+    logging: &bounded_logs
+      driver: json-file
+      options:
+        max-size: "4m"
+        max-file: "3"
     image: RENDER_REQUIRED_EDITORIAL_PLATFORM_IMAGE
     pull_policy: never
     command: ["version-check"]
@@ -12,6 +17,7 @@ services:
     security_opt: [no-new-privileges:true]
     restart: "no"
   profile-control-postgres:
+    logging: *bounded_logs
     image: RENDER_REQUIRED_EDITORIAL_POSTGRES_IMAGE
     environment:
       POSTGRES_DB: editorial_control
@@ -30,6 +36,7 @@ services:
       retries: 5
     restart: unless-stopped
   profile-control-init:
+    logging: *bounded_logs
     image: RENDER_REQUIRED_EDITORIAL_PLATFORM_IMAGE
     pull_policy: never
     command: ["profile-control-init"]

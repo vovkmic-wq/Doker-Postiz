@@ -1,5 +1,10 @@
 services:
   profile-api:
+    logging: &bounded_logs
+      driver: json-file
+      options:
+        max-size: "4m"
+        max-file: "3"
     image: max-postiz-profile-api:0.15.28
     build:
       context: ../..
