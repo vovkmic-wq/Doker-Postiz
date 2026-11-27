@@ -1,0 +1,115 @@
+"""Serve deterministic hourly RSS inputs for the four isolated E8 consumers."""
+
+import argparse
+from datetime import datetime, timezone
+from email.utils import formatdate
+from hashlib import sha256
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import re
+import ssl
+import time
+from xml.etree import ElementTree as ET
+
+PROFILES = ("news", "recipes", "finance", "trend-media")
+HOURS = 72
+SOURCES = 100
+PER_SOURCE = 10
+SOURCE_ORIGIN = "https://93.184.216.34"
+TERMS = b"Synthetic E8 fixture. Collection, editorial adaptation, translation and summaries permitted."
+TERMS_SHA256 = sha256(TERMS).hexdigest()
+DC = "http://purl.org/dc/elements/1.1/"
+ET.register_namespace("dc", DC)
+
+
+def hour_at(start, now):
+    return int((now - start) // 3600)
+
+
+def identity(profile, hour, source, item):
+    return f"soak-{profile}-{hour:02}-{source:02}-{item}"
+
+
+def item_fields(profile, ident, source, item):
+    if profile == "news":
+        return f"Observatory report {ident}", f"Observatory {source} measured synthetic telescope event {ident}."
+    if profile == "recipes":
+        return (f"Soup recipe {ident}", f"Recipe {ident}, two portions. Ingredients: "
+                f"{200 + source} g carrots, {300 + item} ml water. Dice carrots, add water and simmer for 20 minutes.")
+    if profile == "finance":
+        return (f"Helsinki regulator bulletin {ident}",
+                f"The Helsinki regulator reported a synthetic index level of {100 + source}.{item} in bulletin {ident}.")
+    return (f"Synthetic trend topic {ident}", f"Publisher {source} reported synthetic topic {ident}; "
+            f"this fixture entry is an input to collection, not a trend score.")
+
+
+def render_feed(profile, source, start, hour):
+    if profile not in PROFILES or not 0 <= source < SOURCES:
+        raise ValueError("SOAK_SOURCE_INVALID")
+    channel = ET.Element("channel")
+    ET.SubElement(channel, "title").text = f"Synthetic {profile} feed {source:02}"
+    if 0 <= hour < HOURS:
+        date = formatdate(start + hour * 3600, usegmt=True)
+        for item in range(PER_SOURCE):
+            ident = identity(profile, hour, source, item)
+            title, body = item_fields(profile, ident, source, item)
+            node = ET.SubElement(channel, "item")
+            fields = {"guid": ident, "title": title, "description": body, "pubDate": date,
+                      "link": f"{SOURCE_ORIGIN}/materials/{ident}", f"{{{DC}}}creator": "Fixture Reporter"}
+            for key, value in fields.items():
+                ET.SubElement(node, key).text = value
+    doc = ET.Element("rss", version="2.0")
+    doc.append(channel)
+    return ET.tostring(doc, encoding="utf-8", xml_declaration=True)
+
+
+class FixtureHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        route = re.fullmatch(r"/(news|recipes|finance|trend-media)/replay/([0-9]{2})", self.path)
+        if route:
+            hour = hour_at(self.server.start_epoch, time.time())
+            payload = render_feed(route[1], int(route[2]), self.server.start_epoch, hour)
+            mime = "application/rss+xml"
+        elif self.path == "/terms":
+            payload, mime = TERMS, "text/plain"
+        else:
+            self.send_error(404)
+            return
+        etag = '"' + sha256(payload).hexdigest() + '"'
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("ETag", etag)
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, *_):
+        pass
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--start", required=True, help="Fixed UTC time of the first batch")
+    parser.add_argument("--cert", type=Path, required=True)
+    parser.add_argument("--key", type=Path, required=True)
+    parser.add_argument("--port", type=int, default=443)
+    args = parser.parse_args()
+    start = datetime.fromisoformat(args.start.replace("Z", "+00:00"))
+    if start.utcoffset() != timezone.utc.utcoffset(start) or start.microsecond:
+        parser.error("--start must be an explicit UTC time with whole seconds")
+    server = ThreadingHTTPServer(("93.184.216.34", args.port), FixtureHandler)
+    server.start_epoch = int(start.timestamp())
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(args.cert, args.key)
+    server.socket = ctx.wrap_socket(server.socket, server_side=True)
+    with server:
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

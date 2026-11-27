@@ -1,0 +1,74 @@
+"""Verify rotating E8 inputs and the denominator of the ingestion target."""
+
+from email.utils import parsedate_to_datetime
+from xml.etree import ElementTree as ET
+
+import pytest
+
+from soak_feed import PROFILES, SOURCE_ORIGIN, hour_at, identity, render_feed
+from soak_ingestion import measure
+
+START = 1795694400
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_hourly_inputs_stable_across_restart_and_unique_across_hours(profile):
+    item_ids = set()
+    for hour in (0, 1, 71):
+        for source in range(100):
+            content = render_feed(profile, source, START, hour)
+            assert content == render_feed(profile, source, START, hour)
+            items = ET.fromstring(content).findall("channel/item")
+            assert len(items) == 10
+            for item in items:
+                guid = item.findtext("guid")
+                assert guid not in item_ids
+                item_ids.add(guid)
+                assert item.findtext("link") == f"{SOURCE_ORIGIN}/materials/{guid}"
+                assert parsedate_to_datetime(item.findtext("pubDate")).timestamp() == START + hour * 3600
+    for now in (START - 1, START + 72 * 3600):
+        assert not ET.fromstring(render_feed(profile, 0, START, hour_at(START, now))).findall("channel/item")
+
+
+def test_unobserved_items_duplicates_and_wrong_source_cannot_pass_target():
+    rows = [(f"feed-{s:02}", f"{SOURCE_ORIGIN}/materials/{identity('news', 0, s, n)}",
+             START, START + (200 if s >= 95 else 120)) for s in range(100) for n in range(10)]
+    full = measure(rows, "news", START, 0, 60)
+    assert full["meets_ingestion_target"] and full["detection_p95_seconds"] == 120
+    assert full["within_two_polls"] == 950
+    assert not measure(rows[:949], "news", START, 0, 60)["meets_ingestion_target"]
+    assert measure([*rows, rows[-1]], "news", START, 0, 60)["duplicate_rows"] == 1
+    corrupted = measure([*rows[:-1], ("feed-00", *rows[-1][1:])], "news", START, 0, 60)
+    assert corrupted["unexpected_rows"] == corrupted["missing_items"] == 1
+    assert not corrupted["meets_ingestion_target"]
+
+def test_read_hour_against_disposable_postgres(monkeypatch):
+    import os
+    import psycopg
+    from uuid import uuid4
+    from soak_ingestion import read_hour
+
+    dsn = os.environ.get("EDITORIAL_NEWS_TEST_DSN")
+    if not dsn:
+        pytest.skip("dedicated test PostgreSQL unavailable")
+    from pathlib import Path
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "profiles"))
+    from news_store import initialize
+    from registry import validate_disposable_test_database
+
+    validate_disposable_test_database(dsn, disposable_marker=os.environ.get("EDITORIAL_CONTROL_TEST_DISPOSABLE"))
+    instance = "soak-measure-" + uuid4().hex[:8]
+    with psycopg.connect(dsn) as db:
+        initialize(db)
+        with db.cursor() as cur:
+            cur.execute("INSERT INTO editorial_news.observations "
+                        "(instance_id, observation_id, source_id, external_id, canonical_url, title, body, text_hash,"
+                        "published_at, decision, reason_codes, gate_accepted, gate_reason_codes, received_at) "
+                        "SELECT %s, s::text, 'feed-' || lpad((s/10)::text,2,'0'), s::text, "
+                        "%s || lpad((s/10)::text,2,'0') || '-' || (s%%10)::text, 'fixture', 'fixture', 'fixture', "
+                        "%s, 'fixture', '[]', true, '[]', to_timestamp(%s) FROM generate_series(0,999) s",
+                        (instance, SOURCE_ORIGIN + "/materials/soak-recipes-01-", START+3600, START+3675))
+    with psycopg.connect(dsn) as db:
+        actual = read_hour(db, instance, "recipes", START, 1, 60)
+    assert actual["meets_ingestion_target"] and actual["detected_sources"] == 100
+    assert actual["within_two_polls"] == 1000 and actual["detection_p95_seconds"] == 75
