@@ -55,6 +55,11 @@ def measure() -> dict:
 
 
 if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report-only", action="store_true", help="let the controller record and evaluate latency")
+    args = parser.parse_args()
     receipt = measure()
     print(json.dumps(receipt, sort_keys=True))
-    raise SystemExit(0 if receipt["within_2s"] else 1)
+    raise SystemExit(0 if args.report_only or receipt["within_2s"] else 1)

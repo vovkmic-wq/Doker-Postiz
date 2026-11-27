@@ -122,3 +122,30 @@ def test_volume_reserve_stops_new_work_before_finance_fact_writer(monkeypatch):
         assert calls == [plan["ingestion"]]
         assert journal.rows[-1][1]["code"] == f"E8_VOLUME_{reason}_BELOW_RESERVE"
     controller.require_volume_budget(limits, {"volume_available_bytes": 1000, "volume_available_inodes": 12})
+
+def test_latency_uses_the_release_probe_and_records_an_over_budget_result(monkeypatch):
+    import json
+    from pathlib import Path
+    import soak_controller as controller
+
+    pin = {"container_id": "a" * 64, "image_id": "sha256:" + "b" * 64, "argv": ["untrusted"]}
+    calls = []
+    monkeypatch.setattr(controller, "verify_container", lambda role: calls.append(role))
+    timing = {"instance_id": "e3-news", "samples": 25, "p95_ms": 2000.001, "within_2s": False}
+
+    def native(argv, timeout, stdin):
+        assert argv == ["exec", "-i", pin["container_id"], "/opt/venv/bin/python", "-", "--report-only"]
+        assert stdin == Path(controller.__file__).with_name("measure_profile_api.py").read_bytes()
+        assert timeout > 52
+        return json.dumps(timing).encode()
+
+    monkeypatch.setattr(controller, "docker", native)
+    monkeypatch.setattr(controller, "run_stage", lambda *args: {
+        "job_backlog": 0, "route_backlog": 0, "repeated_dispatch_attempts": 0, "unknown_routes": 0,
+    })
+    journal = Record()
+    plan = {"backlog": {"argv": ["backlog"], "max_jobs": 0, "max_routes": 0},
+            "api": pin, "instance_id": "e3-news"}
+    assert not controller.observe_profile("news", plan, journal)
+    assert calls == [pin]
+    assert journal.rows[-1] == ("api", {"profile": "news", "result": timing})

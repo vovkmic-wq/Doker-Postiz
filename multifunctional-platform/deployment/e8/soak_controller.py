@@ -22,10 +22,10 @@ class SoakError(RuntimeError):
     pass
 
 
-def docker(args, timeout=60):
+def docker(args, timeout=60, *, stdin=None):
     try:
         result = subprocess.run(["docker", *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                timeout=timeout)
+                                timeout=timeout, input=stdin)
     except subprocess.TimeoutExpired:
         raise SoakError("E8_COMMAND_OUTCOME_UNKNOWN") from None
     if result.returncode or not 0 < len(result.stdout) <= 1024 * 1024:
@@ -261,16 +261,26 @@ def supervise_observer(plan, journal, stop, failures):
     journal.write("observer_stopped_unexpectedly", code=reason)
 
 
+def measure_control_api(role):
+    """Run the release's authenticated read probe inside the pinned profile API."""
+    verify_container(role)
+    probe = Path(__file__).with_name("measure_profile_api.py").read_bytes()
+    result = docker(
+        ["exec", "-i", role["container_id"], "/opt/venv/bin/python", "-", "--report-only"],
+        timeout=65, stdin=probe,
+    )
+    return json.loads(result)
+
+
 def observe_profile(profile, plan, journal):
     queue = plan["backlog"]
     stats = run_stage(queue, queue["argv"], 20)
     journal.write("backlog", profile=profile, result=stats)
-    api = plan["api"]
-    timing = run_stage(api, api["argv"], 30)
+    timing = measure_control_api(plan["api"])
     journal.write("api", profile=profile, result=timing)
     return (stats["job_backlog"] <= queue["max_jobs"] and stats["route_backlog"] <= queue["max_routes"]
             and stats["repeated_dispatch_attempts"] == stats["unknown_routes"] == 0
-            and timing["instance_id"] == plan["instance_id"] and timing["samples"] >= 1
+            and timing["instance_id"] == plan["instance_id"] and timing["samples"] == 25 and timing["within_2s"] is True
             and 0 <= timing["p95_ms"] <= 2000)
 
 
@@ -285,7 +295,7 @@ def main():
     plan = json.loads(args.plan.read_bytes())
     if (start.utcoffset() is None or start.utcoffset().total_seconds() or start.microsecond
             or not 1 <= args.hours <= HOURS or set(plan["profiles"]) != set(PROFILES)):
-        parser.error("whole-second UTC start, 1–72 hours, and all four profiles required")
+        parser.error("whole-second UTC start, 1вЂ“72 hours, and all four profiles required")
     if time.time() > start.timestamp():
         parser.error("start must be in the future")
     if any(type(value) is not int or value < 1 for value in
