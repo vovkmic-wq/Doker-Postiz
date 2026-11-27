@@ -45,11 +45,32 @@ safe and unique TAR paths, exact file/directory sets, per-file hashes, exact
 directory and extracts only verified regular files. Interrupted builds leave a
 reservation lock; inspect the output directory before removing a stale lock.
 
-Acceptance is currently offline and synthetic: `test_source_bundle.py` tests
-build/extract, dirty-tree refusal, independent checksum and commit mismatch,
-truncated XZ, private markers, unsafe paths, TAR links/duplicates, duplicate
-manifest rows, malformed/missing pinned version files, extraction rollback and
-concurrent-output/target-race protection (24 tests). This does not establish secure
-transfer or VM113 execution, a database backup/restore, service recovery, or
-the E8 soak criteria. Transfer must be followed by an independently read-back
-SHA and file count on the guest before guest-side tests are reported.
+The archive regression suite covers dirty trees, integrity, unsafe paths, private
+markers, baseline versions and concurrent output. After transfer, verify the
+archive in the guest with the expected commit and SHA from the build receipt.
+
+## Rehearsing VM113 database recovery
+
+Run these commands on VM113 with the four synthetic E3 profiles installed.
+Both scripts check fixture identifiers and use the database image already present
+on the guest. Each temporary PostgreSQL server accepts only local Unix sockets.
+
+```sh
+sh check_e3_control_restore.sh
+bash check_e3_instance_restore.sh
+```
+
+The first script restores the shared control schema and checks its nine tables
+and four instance-scoped roles. The second dumps and restores the editorial,
+Postiz and Temporal databases for each profile. The custom-format archives
+retain object definitions and data. The second script checks a restored dump
+against its source archive by comparing the complete sets of COPY rows, empty
+tables and sequence values. Comparing against the archive allows Temporal to
+continue writing while recovery is tested. Large-object or INSERT representations
+require a separate verifier and cause this check to fail.
+
+Both runs keep private mode-0700 directories on the fixture volume, including
+their archives and checksums. The temporary servers are removed on exit.
+Database rehearsal covers the named fixtures. The full migration rehearsal
+also needs the remaining assets, paused application startup, unknown-outcome
+reconciliation, rollback and the mixed 72-hour workload specified in the acceptance matrix.
