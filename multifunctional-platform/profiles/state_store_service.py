@@ -262,13 +262,17 @@ def _bound_task(cur, proof):
     return task_row
 
 
-def _authorize_normalizer_write(cur, request, principal):
-    """Serialize a normalizer commit against revocation and scope it to its predecessor."""
-    if principal["role"] != "S08":
+def _authorize_worker_write(cur, request, principal):
+    """Serialize supported worker commits with revocation and validate their exact task scope."""
+    if principal["role"] not in {"S08", "S19", "S20"}:
         raise StateStoreError("CLAIM_BARRIER_UNAVAILABLE", 503)
     proof = request.get("grant")
     if not proof:
         raise StateStoreError("STALE_CLAIM", 409)
+    if principal["role"] in {"S19", "S20"}:
+        # Both workers visit the reserve and calendar in different grant scopes.
+        # Take the edition-wide lock first to avoid a lock-order inversion.
+        cur.execute("SELECT pg_advisory_xact_lock(hashtextextended('recipe-planning', 0))")
     resource = proof["resource"]
     cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
                 (resource["kind"] + ":" + resource["id"],))
@@ -284,6 +288,9 @@ def _authorize_normalizer_write(cur, request, principal):
     if not fence or fence["fence"] != proof["resource_fence"]:
         raise StateStoreError("STALE_CLAIM", 409)
     task = _bound_task(cur, proof)["envelope"]
+    if principal["role"] in {"S19", "S20"}:
+        _check_planning_scope(cur, request, task, principal["role"])
+        return row["not_after"]
     _check_normalizer_scope(request, task)
     # Rejections only mutate the workflow; their predecessor recipe must still be current too.
     cur.execute("SELECT revision,record_hash,record FROM s03.resource_head "
@@ -294,6 +301,98 @@ def _authorize_normalizer_write(cur, request, principal):
             or recipe["record_hash"].strip() != revision["sha256"] or recipe["record"] != task["payload"]["original"]):
         raise StateStoreError("REVISION_CONFLICT", 409)
     return row["not_after"]
+
+
+def _check_planning_scope(cur, request, task, role):
+    """Recompute the exact S19/S20 mutations while authoritative heads cannot change."""
+    from recipe_planning import PlanningError, changes_for_task, continuation, instant, planning_command_id, reserve_key
+
+    refill = role == "S19"
+    payload = task["payload"]
+    field = "reserve_id" if refill else "calendar_id"
+    kind = "reserve" if refill else "slot"
+    if (task["task_type"] != ("refill-reserve" if refill else "plan") or request["outbox"] != [continuation(task)]
+            or request["command_id"] != planning_command_id(task)
+            or request["trace_id"] != task["trace_id"] or "effect_plan" in task
+            or request["grant"]["resource"] != {"kind": kind, "id": payload.get(field)}):
+        raise StateStoreError("ACCESS_DENIED", 403)
+    # Scope is a single instance database. This also serializes ordinary pause/unknown
+    # updates that do not take a planner-specific advisory lock.
+    cur.execute("LOCK TABLE s03.resource_head IN SHARE ROW EXCLUSIVE MODE")
+    ready = payload.get("ready" if refill else "ready_recipes", [])
+    if len(ready) != 1:
+        raise StateStoreError("SINGLE_READY_SNAPSHOT_REQUIRED")
+    snap = ready[0]
+    rev = snap["recipe_revision"]
+    cur.execute("SELECT revision,record_hash FROM s03.resource_head WHERE kind='recipe' AND resource_id=%s",
+                (rev["recipe_id"],))
+    recipe = cur.fetchone()
+    if not recipe or recipe["revision"] != rev["revision"] or recipe["record_hash"].strip() != rev["sha256"]:
+        raise StateStoreError("REVISION_CONFLICT")
+    cur.execute("SELECT clock_timestamp() AS now")
+    now = cur.fetchone()["now"]
+    if instant(payload["as_of"]) > now or not instant(snap["not_before"]) <= now < instant(snap["expires_at"]):
+        raise StateStoreError("SNAPSHOT_INELIGIBLE")
+    cur.execute("SELECT revision,record FROM s03.resource_head WHERE kind='reserve' AND resource_id=%s",
+                (reserve_key(rev["recipe_id"]),))
+    reserved = cur.fetchone()
+    try:
+        changes = changes_for_task(task, reserved)
+    except (ValueError, KeyError) as exc:
+        raise StateStoreError(str(exc) if isinstance(exc, PlanningError) else "PLAN_INPUT_INVALID") from None
+    pins = request.get("asset_pin_receipts", [])
+    if any(r["pin"]["scope"] != "preparation" or r["pin"]["reference_id"] != request["command_id"] for r in pins):
+        raise StateStoreError("ASSET_PIN_REQUIRED")
+    if changes != request["changes"]:
+        raise StateStoreError("ACCESS_DENIED", 403)
+    if refill:
+        cur.execute("SELECT record->>'state' AS state,count(*) AS n FROM s03.resource_head "
+                    "WHERE kind='reserve' GROUP BY record->>'state'")
+        counts = {r["state"]: r["n"] for r in cur.fetchall()}
+        limits = payload["limits"]
+        for key, state in {"ready": "ready", "assigned": "reserved", "preparing": "building", "unknown": "unknown"}.items():
+            if counts.get(state, 0) != payload["counts"][key]:
+                raise StateStoreError("RESERVE_COUNTS_STALE")
+        if (counts.get("ready", 0) > limits["refill_at"]
+                or sum(counts.get(k, 0) for k in ("ready", "reserved", "building", "unknown")) >= limits["maximum"]):
+            raise StateStoreError("RESERVE_FULL")
+        return
+    if payload["calendar_id"] != "recipe-calendar":
+        raise StateStoreError("CALENDAR_SCOPE_INVALID")
+    slot = changes[1]["record"]
+    targets = [c["record"]["targets"][0] for c in changes[1:]]
+    at = instant(slot["schedule_at"])
+    if at <= now:
+        raise StateStoreError("SLOT_IN_PAST")
+    cur.execute("SELECT count(DISTINCT command_id) AS n FROM s03.resource_revision WHERE kind='slot'")
+    if cur.fetchone()["n"] != payload["expected_revision"]:
+        raise StateStoreError("REVISION_CONFLICT")
+    cur.execute("SELECT record FROM s03.resource_head WHERE kind='pause'")
+    for row in cur.fetchall():
+        pause = row["record"]
+        if pause["paused"] and (pause["scope"]["kind"] == "edition" or
+                               pause["scope"].get("target") in targets):
+            raise StateStoreError("DESTINATION_PAUSED")
+    cur.execute("SELECT EXISTS(SELECT 1 FROM s03.resource_head WHERE kind='delivery' AND "
+                "%s::jsonb @> jsonb_build_array(record->'target') AND (record->>'state' IN "
+                "('unknown','sending','published_unverified') OR (record->>'state'='verified' AND "
+                "((record->>'delivered_at') IS NULL OR (record->>'delivered_at')::timestamptz + %s * interval '1 second' > %s)))) AS blocked",
+                (_jsonb(targets), payload["min_recipe_gap_seconds"], at))
+    if cur.fetchone()["blocked"]:
+        raise StateStoreError("DELIVERY_UNKNOWN_OR_GAP")
+    cur.execute("SELECT count(DISTINCT record->>'logical_id') AS n FROM s03.resource_head WHERE kind='slot' "
+                "AND record->>'publication_type'='recipe' AND record->>'state'<>'released' AND "
+                "((record->>'schedule_at')::timestamptz AT TIME ZONE %s)::date=%s::date",
+                (slot["timezone"], payload["plan_day"]))
+    if cur.fetchone()["n"] >= payload["logical_recipe_plan"]:
+        raise StateStoreError("RECIPE_DAY_FULL")
+    cur.execute("SELECT EXISTS(SELECT 1 FROM s03.resource_head WHERE kind='slot' "
+                "AND record->>'state'<>'released' AND (record->>'logical_id'=%s OR "
+                "(EXISTS(SELECT 1 FROM jsonb_array_elements(record->'targets') t WHERE %s::jsonb @> jsonb_build_array(t)) AND "
+                "(record->>'state'='occupied_unknown' OR abs(extract(epoch FROM ((record->>'schedule_at')::timestamptz-%s)))<%s)))) AS blocked",
+                (slot["logical_id"], _jsonb(targets), at, payload["min_recipe_gap_seconds"]))
+    if cur.fetchone()["blocked"]:
+        raise StateStoreError("SLOT_OCCUPIED_OR_UNKNOWN")
 
 
 def _check_normalizer_scope(request, task):
@@ -960,7 +1059,7 @@ class PostgresStateStore:
 
             deadline = None
             if actor["kind"] == "service":
-                deadline = _authorize_normalizer_write(cur, request, principal)
+                deadline = _authorize_worker_write(cur, request, principal)
 
             verified_asset_refs = _verify_pin_receipts(request.get("asset_pin_receipts", []), self.pin_keys)
 
@@ -979,7 +1078,7 @@ class PostgresStateStore:
                 actual = current["revision"] if current else 0
                 if actual != change["expected_revision"]:
                     raise StateStoreError("REVISION_CONFLICT", 409)
-                if deadline is not None:
+                if role == "S08" and deadline is not None:
                     if not current:
                         raise StateStoreError("REVISION_CONFLICT", 409)
                     if change["kind"] == "workflow":
@@ -990,6 +1089,9 @@ class PostgresStateStore:
 
             committed_at = datetime.now(timezone.utc)
             audit_id = "audit-" + uuid.uuid4().hex
+            if role in {"S19", "S20"}:
+                from recipe_planning import tagged
+                audit_id = tagged("audit-plan-", request["command_id"])
             resource_receipts = []
             for change in changes:
                 key = (change["kind"], change["id"])

@@ -20,6 +20,8 @@ from recept_http import ReceptClientError, ReceptHTTPClient
 from state_store_service import CONTRACT_SHA256, MAX_BODY_BYTES, canonical, digest, utc_text
 from state_store_service import _load_credentials, _load_pin_keys
 
+WORKER_TASK = {"S08": "normalize", "S19": "refill-reserve", "S20": "plan"}
+
 SUPPORTED = {"jobs.submit", "jobs.claim", "jobs.complete", "jobs.inspect"}
 
 
@@ -45,7 +47,7 @@ def envelope_hash(e):
             "payload",
             "recipe_id",
             "workflow_id",
-        )
+        ) if k in e
     }
     return digest(identity)
 
@@ -103,19 +105,21 @@ class Jobs:
     def submit(self, body, principal):
         """Admit a C07 job only after independently reading its committed S03 outbox event."""
         env = body["envelope"]
-        need(
-            env.get("task_type") == "normalize"
-            and "effect_plan" not in env
-            and env.get("workflow_id")
-            and env.get("recipe_id"),
-            "TASK_UNSUPPORTED",
-            422,
-        )
-        need(
-            body["resource"] == {"kind": "recipe", "id": env["recipe_id"]}
-            and envelope_hash(env) == env["input_hash"],
-            "HASH_MISMATCH",
-        )
+        task_type = env.get("task_type")
+        need(task_type in WORKER_TASK.values() and "effect_plan" not in env and env.get("workflow_id"),
+             "TASK_UNSUPPORTED", 422)
+        if task_type == "normalize":
+            need(env.get("recipe_id"), "TASK_UNSUPPORTED", 422)
+            resource = {"kind": "recipe", "id": env["recipe_id"]}
+        else:
+            from recipe_planning import PlanningError, planning_result
+            try:
+                planning_result(env)
+            except (PlanningError, KeyError, IndexError, ValueError):
+                raise JobError("PLANNING_INPUT_UNSUPPORTED", 422) from None
+            resource = ({"kind": "reserve", "id": env["payload"]["reserve_id"]} if task_type == "refill-reserve"
+                        else {"kind": "slot", "id": env["payload"]["calendar_id"]})
+        need(body["resource"] == resource and envelope_hash(env) == env["input_hash"], "HASH_MISMATCH")
         origin = self.client.post("state.inspect_outbox", {"event_id": body["event_id"]})
         need(
             origin["state"] == "found" and same_submission(origin["entry"]["job"], body),
@@ -158,7 +162,11 @@ class Jobs:
                 else "SELECT * FROM s04.normalization_job WHERE idem=%s"
             )
             row = db.execute(query, (body[body["by"]],)).fetchone()
-        if not row or (principal["role"] == "S08" and row["worker"] not in {None, principal["subject"]}):
+        if (row and row["submission"]["envelope"]["task_type"] != "normalize"
+                and principal["role"] not in {"S02", "S19", "S20"}):
+            return {"state": "missing"}
+        if not row or (principal["role"] in WORKER_TASK and (row["worker"] not in {None, principal["subject"]}
+                       or row["submission"]["envelope"]["task_type"] != WORKER_TASK[principal["role"]])):
             return {"state": "missing"}
         return {"state": "found", "job": job_view(row)}
 
@@ -169,7 +177,7 @@ class Jobs:
     def claim(self, body, principal):
         """Reserve one row before asking S03 to fence the recipe for this worker."""
         need(
-            principal["role"] == "S08" and body["task_types"] == ["normalize"], "JOB_ROLE_FORBIDDEN", 403
+            principal["role"] in WORKER_TASK and body["task_types"] == [WORKER_TASK[principal["role"]]], "JOB_ROLE_FORBIDDEN", 403
         )
         worker = principal["subject"]
         with self.db() as db:
@@ -186,8 +194,9 @@ class Jobs:
                 job_id = prior["job_id"]
             else:
                 row = db.execute("""SELECT * FROM s04.normalization_job WHERE state='accepted'
-                  AND available_at<=clock_timestamp() ORDER BY priority DESC,available_at,job_id
-                  LIMIT 1 FOR UPDATE SKIP LOCKED""").fetchone()
+                  AND submission->'envelope'->>'task_type'=%s AND available_at<=clock_timestamp()
+                  ORDER BY priority DESC,available_at,job_id LIMIT 1 FOR UPDATE SKIP LOCKED""",
+                                 (WORKER_TASK[principal["role"]],)).fetchone()
                 job_id = row["job_id"] if row else None
                 db.execute(
                     "INSERT INTO s04.claim_request VALUES(%s,%s,%s,%s,%s)",
@@ -265,6 +274,14 @@ class Jobs:
     def check_result(self, body, row):
         env = row["submission"]["envelope"]
         out = body["outcome"]
+        if env["task_type"] != "normalize":
+            from recipe_planning import planning_command_id, planning_result, tagged
+            command = planning_command_id(env)
+            expected = {"state": "succeeded", "result": planning_result(env), "evidence": [],
+                        "commit_ids": [command], "effect_ids": []}
+            need(out == expected and body["result_id"] == tagged("result-plan-", command)
+                 and not body.get("asset_pin_receipts"), "RESULT_IDENTITY_CONFLICT")
+            return
         need(
             out["state"] == "succeeded"
             and out["result"].get("status") == "normalized"
@@ -319,6 +336,12 @@ class Jobs:
 
     def check_continuation(self, env):
         """Inspect the successor S03 inserted atomically with this exact C07 commit."""
+        if env["task_type"] != "normalize":
+            from recipe_planning import continuation
+            event = continuation(env)
+            seen = self.client.post("state.inspect_outbox", {"event_id": event["event_id"]})
+            need(seen["state"] == "found" and same_submission(seen["entry"]["job"], event), "COMMIT_NOT_OBSERVED")
+            return
         cmd = identity("cmd-s08-", env)
         suffix = digest({"command_id": cmd, "task_type": "advance-workflow"})[:40]
         expected = {
@@ -346,7 +369,7 @@ class Jobs:
             ).fetchone()
             need(
                 row
-                and principal["role"] == "S08"
+                and WORKER_TASK.get(principal["role"]) == row["submission"]["envelope"]["task_type"]
                 and principal["subject"] == row["worker"]
                 and proof["queue_epoch"] == 1
                 and hmac.compare_digest(proof["claim_token"], self.token(row)),

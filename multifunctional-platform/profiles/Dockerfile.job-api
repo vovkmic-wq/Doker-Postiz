@@ -4,6 +4,7 @@ RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as
 WORKDIR /opt/job-api
 COPY multifunctional-platform/profiles/job_api_service.py multifunctional-platform/profiles/job_api_schema.sql multifunctional-platform/profiles/recept_http.py multifunctional-platform/profiles/state_store_service.py ./
 COPY multifunctional-platform/contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json multifunctional-platform/contracts/recipes-v1/specs/integration/openapi.json multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json /opt/contracts/recipes-v1/specs/integration/
+COPY multifunctional-platform/profiles/recipe_planning.py multifunctional-platform/profiles/recipe_task_contract.py ./
 USER 10001:10001
 ENV PYTHONPATH=/opt/job-api PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
 EXPOSE 18004
