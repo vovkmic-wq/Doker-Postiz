@@ -31,6 +31,18 @@ def _asset():
     return record, content
 
 
+def _video_asset():
+    content = b"\x00\x00\x00\x18ftypisom" + b"synthetic-video"
+    digest = hashlib.sha256(content).hexdigest()
+    record = {"asset": {"asset_id": "video-1", "revision": 1, "sha256": digest},
+              "byte_length": len(content), "media_type": "video/mp4",
+              "metadata": {"kind": "video", "scope": "preparation", "privacy": "internal",
+                           "rights_evidence": []}, "metadata_revision": 1,
+              "integrity": "verified", "receipt_id": "receipt-video",
+              "finalized_at": "2026-11-27T10:00:00Z"}
+    return record, content
+
+
 def _validate(asset):
     assert asset["contract"] == "MediaAsset/v1"
 
@@ -59,10 +71,24 @@ def test_runs_exact_image_id_with_isolated_docker_flags_and_binds_receipt(tmp_pa
             input_path = source_state["input"]
             envelope = json.loads((input_path / "candidate.json").read_text())
             raw = (input_path / "asset.bin").read_bytes()
-            qa = verify_image_bytes(envelope["candidate"], raw)
-            result = {"version": "media-byte-qa-v1", "kind": "image",
-                      "state": qa["state"], "publishable": False,
-                      "receipt": qa["receipt"], "receipt_sha256": qa["receipt_sha256"]}
+            if envelope["kind"] == "image":
+                qa = verify_image_bytes(envelope["candidate"], raw)
+                receipt, state, kind = qa["receipt"], qa["state"], "image"
+            else:
+                candidate = envelope["candidate"]
+                receipt = {key: candidate[key] for key in
+                           ("asset_id", "revision", "sha256", "byte_length", "media_type")}
+                receipt.update({"duration_seconds": 1.0, "width": 640, "height": 360,
+                                "has_audio": False, "decoded": True,
+                                "frame_fingerprints": ["a" * 22] * 3, "flags": [],
+                                "qa_version": "pinned-video-tools-adapter-v1",
+                                "elapsed_seconds": 0.1})
+                state, kind = "video_bytes_verified", "video"
+            result = {"version": "media-byte-qa-v1", "kind": kind,
+                      "state": state, "publishable": False,
+                      "receipt": receipt,
+                      "receipt_sha256": hashlib.sha256(json.dumps(
+                          receipt, sort_keys=True, separators=(",", ":")).encode()).hexdigest()}
             Path(command[-1]).write_text(json.dumps(result))
             return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
         if command[3] == "rm":
@@ -107,3 +133,48 @@ def test_rejects_remote_default_context_before_any_container_operation(monkeypat
         run_isolated(image_id=IMAGE_ID, c05_record=record, content=content,
                      width=20, height=12, validate_contract=_validate)
     assert len(calls) == 1
+
+
+def test_video_media_uses_the_same_constrained_docker_boundary(tmp_path, monkeypatch):
+    record, content = _video_asset()
+    monkeypatch.setattr(media_qa_docker, "_host_identity", lambda: (1234, 1234))
+    state = {}
+
+    def fake_run(command, **kwargs):
+        if command[3:5] == ["context", "inspect"]:
+            return subprocess.CompletedProcess(command, 0, stdout="unix:///var/run/docker.sock\n", stderr="")
+        if command[3:5] == ["image", "inspect"]:
+            return subprocess.CompletedProcess(command, 0, stdout=IMAGE_ID + "\n", stderr="")
+        if command[3] == "create":
+            source = command[command.index("--mount") + 1].split(",src=", 1)[1].split(",dst=", 1)[0]
+            state["source"] = Path(source)
+            return subprocess.CompletedProcess(command, 0, stdout="e" * 64 + "\n", stderr="")
+        if command[3] == "start":
+            envelope = json.loads((state["source"] / "candidate.json").read_text())
+            assert envelope["kind"] == "video"
+            assert (state["source"] / "asset.bin").read_bytes() == content
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        if command[3] == "cp":
+            candidate = json.loads((state["source"] / "candidate.json").read_text())["candidate"]
+            receipt = {key: candidate[key] for key in
+                       ("asset_id", "revision", "sha256", "byte_length", "media_type")}
+            receipt.update({"duration_seconds": 1.0, "width": 640, "height": 360,
+                            "has_audio": False, "decoded": True,
+                            "frame_fingerprints": ["a" * 22] * 3, "flags": [],
+                            "qa_version": "pinned-video-tools-adapter-v1", "elapsed_seconds": 0.1})
+            qa = {"version": "media-byte-qa-v1", "kind": "video",
+                  "state": "video_bytes_verified", "publishable": False,
+                  "receipt": receipt, "receipt_sha256": hashlib.sha256(json.dumps(
+                      receipt, sort_keys=True, separators=(",", ":")).encode()).hexdigest()}
+            Path(command[-1]).write_text(json.dumps(qa))
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        if command[3] == "rm":
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        pytest.fail("unexpected Docker CLI command")
+
+    monkeypatch.setattr(media_qa_docker.subprocess, "run", fake_run)
+    result = run_isolated(image_id=IMAGE_ID, c05_record=record, content=content,
+                          width=640, height=360, validate_contract=_validate)
+    assert result["qa_result"]["kind"] == "video"
+    assert result["adapted"]["media_asset"]["duration_ms"] == 1000
+    assert result["adapted"]["publishable"] is False

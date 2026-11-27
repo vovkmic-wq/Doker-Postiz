@@ -5,6 +5,7 @@ import io
 import hashlib
 import json
 from pathlib import Path
+import tempfile
 import subprocess
 
 from PIL import Image
@@ -34,15 +35,29 @@ def _validate(asset):
     assert asset["qa"] == "pending"
 
 
+def _test_qa(record, content, width, height):
+    candidate = {**record["asset"], "media_type": record["media_type"],
+                 "byte_length": len(content), "width": width, "height": height}
+    kind = "image" if record["metadata"]["kind"] == "photo" else "video"
+    if kind == "video":
+        candidate["duration_seconds"] = None
+    with tempfile.TemporaryDirectory(prefix="test-media-qa-") as directory:
+        root = Path(directory)
+        (root / "candidate.json").write_text(
+            json.dumps({"kind": kind, "candidate": candidate}), encoding="utf-8")
+        (root / "asset.bin").write_bytes(content)
+        return inspect(root)
+
+
 def test_generated_media_is_finalized_read_back_then_byte_qa_and_replay(tmp_path):
     store = VolumeAssetStore(tmp_path / "c05")
     raw = _png()
     first = persist_and_inspect(store, PREPARATION, raw, instance_id="news-a",
                                 request_id="req-1", width=32, height=24,
-                                validate_contract=_validate)
+                                validate_contract=_validate, qa_executor=_test_qa)
     replay = persist_and_inspect(store, PREPARATION, raw, instance_id="news-a",
                                  request_id="req-1", width=32, height=24,
-                                 validate_contract=_validate)
+                                 validate_contract=_validate, qa_executor=_test_qa)
     assert first["asset_ref"] == replay["asset_ref"]
     assert first["readback_sha256"] == first["qa_result"]["receipt"]["sha256"]
     assert first["adapted"]["publishable"] is False
@@ -56,22 +71,22 @@ def test_generated_media_c05_scope_is_enforced(tmp_path):
     with pytest.raises(AssetError, match="ACCESS_DENIED"):
         persist_and_inspect(store, outsider, _png(), instance_id="news-a",
                             request_id="req-2", width=32, height=24,
-                            validate_contract=_validate)
+                            validate_contract=_validate, qa_executor=_test_qa)
 
 
 def test_generated_media_rejects_unsupported_bytes(tmp_path):
     with pytest.raises(GeneratedMediaC05QAError, match="GENERATED_MEDIA_TYPE_REJECTED"):
         persist_and_inspect(VolumeAssetStore(tmp_path / "c05"), PREPARATION, b"abc",
                             instance_id="news-a", request_id="req-3", width=1,
-                            height=1, validate_contract=_validate)
+                            height=1, validate_contract=_validate, qa_executor=_test_qa)
 
 
 def test_generated_media_rejects_oversized_dimensions_before_c05_write(tmp_path):
     store = VolumeAssetStore(tmp_path / "c05")
-    with pytest.raises(GeneratedMediaC05QAError, match="GENERATED_MEDIA_INPUT_INVALID"):
+    with pytest.raises(GeneratedMediaC05QAError, match="GENERATED_MEDIA_DIMENSIONS_INVALID"):
         persist_and_inspect(store, PREPARATION, _png(), instance_id="news-a",
                             request_id="req-4", width=40_001, height=1_000,
-                            validate_contract=_validate)
+                            validate_contract=_validate, qa_executor=_test_qa)
 
 
 def test_partial_journal_configuration_rejected_before_c05_side_effect():
@@ -82,7 +97,19 @@ def test_partial_journal_configuration_rejected_before_c05_side_effect():
     with pytest.raises(GeneratedMediaC05QAError, match="MEDIA_JOURNAL_CONFIGURATION_INVALID"):
         persist_and_inspect(MustNotWrite(), PREPARATION, _png(), instance_id="news-a",
                             request_id="req-invalid-journal", width=32, height=24,
-                            validate_contract=_validate, journal_connection=object())
+                            validate_contract=_validate, qa_executor=_test_qa,
+                            journal_connection=object())
+
+
+def test_missing_isolated_qa_executor_rejected_before_c05_side_effect():
+    class MustNotWrite:
+        def begin(self, *_args):
+            pytest.fail("missing QA executor must fail before C05 begin")
+
+    with pytest.raises(GeneratedMediaC05QAError, match="MEDIA_QA_EXECUTOR_REQUIRED"):
+        persist_and_inspect(MustNotWrite(), PREPARATION, _png(), instance_id="trend-media",
+                            request_id="req-no-qa", width=32, height=24,
+                            validate_contract=_validate, qa_executor=None)
 
 
 def test_generated_media_rejects_unknown_begin_state(tmp_path):
@@ -93,18 +120,19 @@ def test_generated_media_rejects_unknown_begin_state(tmp_path):
     with pytest.raises(GeneratedMediaC05QAError, match="C05_BEGIN_RECEIPT_INVALID"):
         persist_and_inspect(InvalidBegin(), PREPARATION, _png(), instance_id="news-a",
                             request_id="req-5", width=32, height=24,
-                            validate_contract=_validate)
+                            validate_contract=_validate, qa_executor=_test_qa)
 
 
 def test_changed_bytes_for_same_request_conflict_instead_of_new_asset(tmp_path):
     store = VolumeAssetStore(tmp_path / "c05")
     persist_and_inspect(store, PREPARATION, _png(), instance_id="news-a",
                         request_id="same-request", width=32, height=24,
-                        validate_contract=_validate)
+                        validate_contract=_validate, qa_executor=_test_qa)
     with pytest.raises(AssetError):
         persist_and_inspect(store, PREPARATION, _png((180, 20, 50)),
                             instance_id="news-a", request_id="same-request",
-                            width=32, height=24, validate_contract=_validate)
+                            width=32, height=24, validate_contract=_validate,
+                            qa_executor=_test_qa)
 
 
 def test_lost_finalize_ack_replays_the_same_c05_asset_without_recreating_it(tmp_path):
@@ -139,10 +167,10 @@ def test_lost_finalize_ack_replays_the_same_c05_asset_without_recreating_it(tmp_
     with pytest.raises(OSError):
         persist_and_inspect(adapter, PREPARATION, content, instance_id="news-a",
                             request_id="lost-finalize-ack", width=32, height=24,
-                            validate_contract=_validate)
+                            validate_contract=_validate, qa_executor=_test_qa)
     replay = persist_and_inspect(adapter, PREPARATION, content, instance_id="news-a",
                                  request_id="lost-finalize-ack", width=32, height=24,
-                                 validate_contract=_validate)
+                                 validate_contract=_validate, qa_executor=_test_qa)
     assert replay["asset_ref"] == finalized["ref"]
     assert replay["readback_sha256"] == hashlib.sha256(content).hexdigest()
 
@@ -193,6 +221,38 @@ def test_generated_media_uses_injected_qa_boundary_only_after_c05_readback(tmp_p
                                  validate_contract=_validate, qa_executor=qa_boundary)
     assert observed["bytes"] == raw
     assert observed["asset"] == result["asset_ref"]
+    assert result["adapted"]["publishable"] is False
+
+
+def test_generated_mp4_reuses_c05_and_video_byte_qa_contract(tmp_path):
+    content = b"\x00\x00\x00\x18ftypisom" + b"synthetic-mp4-bytes"
+    observed = {}
+
+    def video_qa(record, exact_bytes, width, height):
+        observed["record"] = record
+        assert exact_bytes == content
+        digest = hashlib.sha256(content).hexdigest()
+        receipt = {"asset_id": record["asset"]["asset_id"],
+                   "revision": record["asset"]["revision"], "sha256": digest,
+                   "byte_length": len(content), "media_type": "video/mp4",
+                   "duration_seconds": 1.0, "width": width, "height": height,
+                   "has_audio": False, "decoded": True,
+                   "frame_fingerprints": ["a" * 22] * 3, "flags": [],
+                   "qa_version": "pinned-video-tools-adapter-v1", "elapsed_seconds": 0.1}
+        return {"version": "media-byte-qa-v1", "kind": "video",
+                "state": "video_bytes_verified", "publishable": False,
+                "receipt": receipt,
+                "receipt_sha256": hashlib.sha256(json.dumps(
+                    receipt, sort_keys=True, separators=(",", ":")).encode()).hexdigest()}
+
+    result = persist_and_inspect(
+        VolumeAssetStore(tmp_path / "c05"), PREPARATION, content,
+        instance_id="trend-video", request_id="video-1", width=320, height=180,
+        validate_contract=_validate, qa_executor=video_qa,
+    )
+    assert observed["record"]["metadata"]["kind"] == "video"
+    assert result["adapted"]["media_asset"]["mime_type"] == "video/mp4"
+    assert result["adapted"]["media_asset"]["duration_ms"] == 1000
     assert result["adapted"]["publishable"] is False
 
 

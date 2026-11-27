@@ -3,7 +3,9 @@
 import hashlib
 import io
 import json
+import tempfile
 from datetime import datetime, timezone
+from pathlib import Path
 
 from PIL import Image
 import pytest
@@ -11,6 +13,7 @@ import pytest
 from artifact_store import VolumeAssetStore
 from generated_media_c05_qa import persist_and_inspect
 from media_asset_adapter import MediaAssetAdapterError
+from media_qa_runner import inspect
 from media_generation_store import MediaGenerationStoreError, record_media_qa
 
 
@@ -101,6 +104,17 @@ def _evidence(width=640):
     return c05, qa, result
 
 
+def _test_qa(record, content, width, height):
+    candidate = {**record["asset"], "media_type": record["media_type"],
+                 "byte_length": len(content), "width": width, "height": height}
+    with tempfile.TemporaryDirectory(prefix="test-journal-qa-") as directory:
+        root = Path(directory)
+        (root / "candidate.json").write_text(
+            json.dumps({"kind": "image", "candidate": candidate}), encoding="utf-8")
+        (root / "asset.bin").write_bytes(content)
+        return inspect(root)
+
+
 def test_media_qa_event_is_append_only_idempotent_and_preserves_result():
     c05, qa, result = _evidence()
     db = _Connection(result)
@@ -158,7 +172,7 @@ def test_c05_qa_composition_appends_evidence_to_generation_journal(tmp_path):
         {"subject": "media-writer", "read_scopes": ["preparation"],
          "write_scopes": ["preparation"]}, raw,
         instance_id="news", request_id="job-1", width=32, height=24,
-        validate_contract=lambda _asset: None, journal_connection=db,
+        validate_contract=lambda _asset: None, qa_executor=_test_qa, journal_connection=db,
         now=datetime.now(timezone.utc),
     )
     event = db.events[0]["payload"]["media_qa"]

@@ -4,8 +4,9 @@
 
 - E7: добавлена `record_media_qa` для append-only фиксации полного bounded C05 record, QA envelope и adapted-evidence SHA в новом same-state `completed` event. Completion payload/result не переписывается; job остаётся completed, `rights=unknown`, `qa=pending`, `publishable=false`.
 - Добавлены duplicate guard по exact QA evidence и conflict для второго отличающегося результата; coordinator вызывает journal step только после exact C05 read-back и успешной QA/adaptation. Повтор при потерянном ACK идемпотентен через детерминированный event ID; неполная journal-конфигурация отклоняется до C05 side effect. Добавлены regressions потери finalize ACK, повреждённого C05 read-back и недействительной QA receipt — QA/journal не вызываются.
+- C05/Docker boundary переиспользуется для MP4: `video` asset и готовый `media_video_qa` verifier проходят тот же read-back, контейнерный input и MediaAsset адаптер с duration/frame receipts; реальные video decode/jobs по-прежнему требуют acceptance на backend. QA executor теперь обязателен для обоих media kinds: прямой host-side FFmpeg/Pillow fallback удалён.
 - В receipt явно записывается `caller_asserted_structure_validated`: journal валидирует структуру/связи, но не является криптографической аттестацией S06 или выполнения Docker.
-- Проверки на точном package/import 0.15.28: journal fake transaction — 5 passed, C05 composition/recovery/config guards — 11 passed, Docker boundary — 3 passed; полный profiles + E8 — 569 passed, 15 PostgreSQL DSN skips, 1 существующее Starlette предупреждение; Ruff, compileall и diff-check прошли.
+- Проверки на точном package/import 0.15.28: journal fake transaction — 5 passed, C05 composition/recovery/config guards — 13 passed, Docker boundary — 4 passed; полный profiles + E8 — 572 passed, 15 PostgreSQL DSN skips, 1 существующее Starlette предупреждение; Ruff, compileall и diff-check прошли.
 - Ограничения: fake transaction не заменяет PostgreSQL acceptance; отдельный DB DSN отсутствует. Реальный Docker/S06/VM113 runtime и Compose worker integration не выполнены; VM112, рабочие серверы и внешние отправки не затронуты.
 
 ## 1.0.235 — 2026-11-27, Europe/Moscow

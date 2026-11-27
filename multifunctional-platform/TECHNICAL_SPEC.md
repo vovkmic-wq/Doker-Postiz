@@ -1297,3 +1297,27 @@ diff. Полный набор: 8462 passed, 216 skipped, 0 failed/errors, одн
 Пропуски включают Linux/POSIX сценарии на Windows и PostgreSQL без явной тестовой
 DSN. Это усиливает E0 baseline evidence, но не закрывает Linux VM, PostgreSQL,
 Docker, runtime integration или внешние сервисы.
+
+#### E7 C05 → isolated image/video QA → generation journal — 27 ноября 2026
+
+Generated PNG/JPEG и MP4 теперь используют единый per-instance C05 operation,
+проверяют immutable finalize/head и полный content read-back, затем требуют
+обязательный QA executor. Host runner вызывает готовый `media-qa` по immutable
+image ID только через проверенный локальный Docker Unix context: no network,
+read-only root/input, no capabilities, bounded tmpfs output. Host-side Pillow or
+FFmpeg fallback запрещён. Image/video receipts передаются в существующий
+`MediaAsset/v1` adapter; E7 остаётся review-only, права неизвестны, QA pending,
+публикация запрещена.
+
+После успешного C05 read-back и QA новый same-state `completed` event хранит
+bounded полный C05 record, QA envelope и adapted-evidence SHA; исходный completion
+и job result не меняются. Replay одинаковых evidence идемпотентен, несовпадающая
+receipt конфликтует. Метка trust фиксирует, что producer authenticity заявлена
+вызывающей стороной: PostgreSQL event сам не криптографически аттестует S06 или
+факт запуска контейнера.
+
+Synthetic verification на точном package/import 0.15.28: 22 focused tests;
+полный profiles + E8 — 572 passed, 15 PostgreSQL DSN skips, одно существующее
+Starlette предупреждение. Настоящий Docker daemon и PostgreSQL acceptance
+недоступны; PVE operator SSH/authentication для VM113 отсутствуют. Поэтому E7
+backend inference, Docker runtime, S06/PostgreSQL и VM113 ещё не приняты.

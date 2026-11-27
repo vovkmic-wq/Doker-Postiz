@@ -1,18 +1,15 @@
-"""Persist generated image bytes in C05 and inspect only finalized read-back."""
+"""Сохранить сгенерированные image/video bytes в C05 и проверять только read-back."""
 
 from __future__ import annotations
 
 import base64
 import hashlib
 import json
-import tempfile
 from datetime import datetime
-from pathlib import Path
 from typing import Any, Callable
 
 from artifact_store import _sniff
 from media_asset_adapter import adapt_c05_media_asset
-from media_qa_runner import inspect
 import media_generation_store as generation_store
 
 
@@ -30,28 +27,42 @@ def persist_and_inspect(
     width: int,
     height: int,
     validate_contract,
-    qa_executor: Callable[[dict[str, Any], bytes, int, int], dict[str, Any]] | None = None,
+    qa_executor: Callable[[dict[str, Any], bytes, int, int], dict[str, Any]],
     journal_connection=None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Finalize synthetic image bytes in C05, read them back, then run byte QA.
+    """Финализировать bytes в C05, сверить read-back и выполнить byte QA.
 
-    The default QA path is in-process; ``qa_executor`` can provide the isolated
-    host-side Docker runner. Callers pass the S06 scoped identity.
+    Поддерживаются PNG/JPEG до 10 MiB и MP4 в пределах общего лимита; ``width`` /
+    ``height`` нужны обеим веткам; заявленная video duration не считается
+    доверенным замером. Изолированный QA executor обязателен; runtime использует
+    host-side Docker runner. Опциональный ``journal_connection`` вместе с ``now``
+    добавляет evidence к generation job; эти аргументы передаются парой. Возврат
+    остаётся review-only и не подтверждает права или разрешение на публикацию.
+
+    Вызывающий код передаёт S06 scoped identity; нарушение контракта C05/read-back,
+    QA или journal отклоняется через ``GeneratedMediaC05QAError``.
     """
-    if (not isinstance(content, bytes) or not content or len(content) > 10 * 1024 * 1024
+    if (not isinstance(content, bytes) or not content or len(content) > 100 * 1024 * 1024
             or not isinstance(instance_id, str) or not instance_id
             or not isinstance(request_id, str) or not request_id
             or type(width) is not int or width < 1 or type(height) is not int or height < 1
-            or width * height > 40_000_000):
+            or width * height > 100_000_000):
         raise GeneratedMediaC05QAError("GENERATED_MEDIA_INPUT_INVALID")
     if ((journal_connection is None) != (now is None)
             or (journal_connection is not None and not isinstance(now, datetime))):
         raise GeneratedMediaC05QAError("MEDIA_JOURNAL_CONFIGURATION_INVALID")
+    if not callable(qa_executor):
+        raise GeneratedMediaC05QAError("MEDIA_QA_EXECUTOR_REQUIRED")
     digest = hashlib.sha256(content).hexdigest()
     media_type = _sniff(content[:8192])
-    if media_type not in {"image/png", "image/jpeg"}:
+    media_kind = "image" if media_type in {"image/png", "image/jpeg"} else (
+        "video" if media_type == "video/mp4" else None
+    )
+    if media_kind is None or (media_kind == "image" and len(content) > 10 * 1024 * 1024):
         raise GeneratedMediaC05QAError("GENERATED_MEDIA_TYPE_REJECTED")
+    if media_kind == "image" and width * height > 40_000_000:
+        raise GeneratedMediaC05QAError("GENERATED_MEDIA_DIMENSIONS_INVALID")
     # One request has one immutable C05 operation: a changed output must conflict
     # instead of silently creating a second candidate under the same request.
     identity = hashlib.sha256(
@@ -64,7 +75,8 @@ def persist_and_inspect(
         "mode": "create", "operation_id": operation_id, "trace_id": trace_id,
         "spec": {"byte_length": len(content), "media_type": media_type,
                  "sha256": digest,
-                 "metadata": {"kind": "photo", "scope": "preparation",
+                 "metadata": {"kind": "photo" if media_kind == "image" else "video",
+                              "scope": "preparation",
                               "privacy": "internal", "rights_evidence": []}},
     })
     if not isinstance(begin, dict) or begin.get("state") not in {"staging", "finalized"}:
@@ -116,19 +128,10 @@ def persist_and_inspect(
     readback = b"".join(chunks)
     if hashlib.sha256(readback).hexdigest() != digest or readback != content:
         raise GeneratedMediaC05QAError("C05_READBACK_MISMATCH")
-    if qa_executor is None:
-        candidate = {"asset_id": asset["asset_id"], "revision": asset["revision"], "sha256": digest,
-                     "media_type": media_type, "byte_length": len(readback), "width": width, "height": height}
-        with tempfile.TemporaryDirectory(prefix="generated-media-qa-") as temporary:
-            root = Path(temporary)
-            (root / "candidate.json").write_text(json.dumps({"kind": "image", "candidate": candidate}), encoding="utf-8")
-            (root / "asset.bin").write_bytes(readback)
-            qa = inspect(root)
-    else:
-        try:
-            qa = qa_executor(record, readback, width, height)
-        except Exception:
-            raise GeneratedMediaC05QAError("MEDIA_QA_EXECUTION_FAILED") from None
+    try:
+        qa = qa_executor(record, readback, width, height)
+    except Exception:
+        raise GeneratedMediaC05QAError("MEDIA_QA_EXECUTION_FAILED") from None
     adapted = adapt_c05_media_asset(record, qa, validate_contract=validate_contract)
     if journal_connection is not None:
         generation_store.record_media_qa(

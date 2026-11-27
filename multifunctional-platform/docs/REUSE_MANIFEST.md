@@ -227,6 +227,42 @@ Comfy model/workflow. The full profiles + E8 suite passed 550 tests with 15 DB
 skips and one existing warning. Source and test hashes are recorded in
 [`reuse-manifest.json`](reuse-manifest.json).
 
+### E7. C05 persistence, isolated byte-QA and durable QA event — 27 ноября 2026
+
+`profiles/generated_media_c05_qa.py` adapts the existing C05/S06
+`begin/write_chunk/finalize/head/read_chunk` contract for one immutable generated
+image/video operation per `(instance_id, request_id)`. It validates the finalized
+record and complete bounded read-back before invoking QA. Changed output for the
+same request conflicts instead of creating another asset. PNG/JPEG and MP4 reuse
+the existing `media_qa_runner.py`, `media_candidate_gate.py` and pinned 0.15.28
+`media_video_qa.py`; no second decoder or QA logic was introduced.
+
+`profiles/media_qa_docker.py` is a host-side runner for the already-built
+`Dockerfile.media-qa` image. It requires an immutable image ID, verifies the
+explicit local Docker default context is a Unix socket, strips Docker endpoint
+overrides, runs without network/capabilities on a read-only root, binds candidate
+bytes read-only, and limits QA output with a 1 MiB tmpfs. It copies only the
+bounded receipt back to the host. A callable executor is mandatory: no code path
+falls back to Pillow/FFmpeg on the host. No application container receives a
+Docker socket.
+
+`media_generation_store.record_media_qa` appends bounded C05 record, QA envelope
+and adapted-evidence hash as a same-state `completed` event. It preserves the
+original generation result, rejects a different QA record for the same job and
+replays identical evidence idempotently. The evidence is explicitly
+`caller_asserted_structure_validated`; this store validates shape and bindings,
+but does not cryptographically authenticate the S06 service or Docker execution.
+The result remains `review_only`, with unknown rights, pending QA and
+`publishable=false`.
+
+Exact 0.15.28 local regression: 22 focused tests and 572 profiles + E8 tests pass;
+15 PostgreSQL acceptance cases are skipped without dedicated DSNs. Docker CLI was
+exercised only through a fake subprocess; no live C05/S06, PostgreSQL, Docker,
+Comfy job or VM113 acceptance is claimed. Failure injection covers lost finalize
+ACK, corrupt read-back, invalid QA, same-request changed bytes, remote Docker
+context, bounded output, and image/video receipt binding. File/test hashes are in
+[`reuse-manifest.json`](reuse-manifest.json).
+
 ## E8. Reproducible source transfer bundle — 27 ноября 2026
 
 `deployment/e8/source_bundle.py` builds a deterministic source artifact from a

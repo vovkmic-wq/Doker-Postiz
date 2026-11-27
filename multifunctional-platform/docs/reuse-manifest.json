@@ -1240,6 +1240,42 @@
         "comfy_source_sha256": "05ad9f179909ffa0cb32d642d78db3cd50ac2b2b5fee9038981f3097ee2d0987"
       },
       "result": "Synthetic verifier and runner tests: 14 passed. Full profiles+E8 suite: 524 passed, 15 PostgreSQL-DSN skips, 1 existing warning. Code review findings closed with checkpoint-loader allowlist, exact model path/value binding, and ckpt_name-only input. No approved production image pin, Compose/service wiring, PostgreSQL, Docker, VM113, or live ComfyUI inference."
+    },
+    {
+      "role": "generated-media-c05-docker-qa-journal",
+      "action": "adapt",
+      "target": "E7-generated-C05-media-byte-QA-and-durable-journal-event",
+      "reason": "Reuse the existing C05/S06 immutable chunk-store, 0.15.28 image/video byte QA, MediaAsset adapter and PostgreSQL event journal; add only the missing generated-media composition, isolated host Docker boundary and durable same-state evidence event.",
+      "source": {
+        "multifunctional-platform/profiles/generated_media_c05_qa.py": "69b39c41062e164601a8ffd0e50457a35e03224de818873c6557a9247eb3504e",
+        "multifunctional-platform/profiles/media_qa_docker.py": "f2e75d8f8c366826b8bc6ed8b21e5e820fef606c966a76a02dc4abd8ea31d102",
+        "multifunctional-platform/profiles/media_generation_store.py": "90b8fbc3eda79b4d303add471671138be5750647945c645292cd5a4d632451ef",
+        "multifunctional-platform/profiles/test_generated_media_c05_qa.py": "8930448fcf2fe3374f0f924db92f7740feb046c9a15ae44038d44b791668807c",
+        "multifunctional-platform/profiles/test_media_qa_docker.py": "e34cbee1548ec8f500cdab705429a2962c7f66a645fdedac3bdde21ebb8e5dcc",
+        "multifunctional-platform/profiles/test_media_generation_qa_event.py": "d2876750917613f69f593085c106fea241f3a3efab879794a74490ed4920a905",
+        "multifunctional-platform/profiles/media_qa_runner.py": "7fc7b91b8a327258f4ca12a42293c231d910b287ca0555405b2fd68eeca3a37b",
+        "multifunctional-platform/profiles/media_candidate_gate.py": "437acca40d2294a81de547e641667abf36ee3162b466f346cbdf905a94208740",
+        "multifunctional-platform/profiles/media_video_qa.py": "c607db22355f7b28e795e90e7ef6e4c9a91c2f8c69767bcaf2f102fa540e3e6e",
+        "multifunctional-platform/profiles/artifact_store.py": "3fc9a1c05633bb2bbad89bf24484c16f20d63909d7262a6b91c9fcad2f77e65d",
+        "multifunctional-platform/profiles/Dockerfile.media-qa": "1503fb49506df253ee101bf61ddfb7a0185f3d35d3eff55154ec339638c8f9ae",
+        "multifunctional-platform/profiles/compose.media-qa.yaml": "be8839f14e2a90397681bd9396aee79c8f8899924eba9c9acc8799aa1e902747",
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "0255fd792ef0ceb99d966ea054381621d96dd0bf7cfadd80f064924defe4cddb",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "6460efe70bdb2f980c26ada5fe235b1e38287e9f7b1fd53a06bc507ac28e4d68",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "bacbd878e7f3f3b25571098a91603e1a4ae958e7236e54101394a5dbf754e089",
+        "multifunctional-platform/CHANGELOG.md": "ce1cb9a4524f30c739695f633da3ea8cbd3412ce6d4605aad72ef287f14a43b2"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_generated_media_c05_qa.py",
+        "multifunctional-platform/profiles/test_media_qa_docker.py",
+        "multifunctional-platform/profiles/test_media_generation_qa_event.py"
+      ],
+      "license": "Project-authored orchestration adapters; source QA implementations reuse the exact pinned 0.15.28 inventory and its package license record.",
+      "pinned_reuse": {
+        "package_version": "0.15.28",
+        "inspect_image_source_sha256": "b305bf56e7bbfc2c4f9ef86dac57182e10e086e3a89477df2619e073015809ee",
+        "video_tools_source_sha256": "4e0393dd433dd94a83f1f963b5d025653f06536f2fa6dd162041191a4b7e58a8"
+      },
+      "result": "Synthetic 0.15.28 acceptance: 22 focused tests; full profiles+E8 572 passed, 15 PostgreSQL DSN skips, one warning. Covers C05 finalize/head/readback, lost finalize ACK, image/MP4 adapter contracts, mandatory isolated executor, local-only Docker context, bounded tmpfs receipt, and append-only QA event replay/conflict. No real Docker, S06/PostgreSQL, model/workflow, Comfy generation, or VM113 runtime acceptance."
     }
   ],
   "contract_files": {

@@ -706,12 +706,15 @@ def record_media_qa(
     validate_contract,
     now: datetime,
 ) -> dict[str, Any]:
-    """Append exact C05 and byte-QA evidence to an already completed job.
+    """Добавить C05 и byte-QA evidence к уже завершённой generation job.
 
-    The generated completion event/result is preserved. QA evidence is a new
-    immutable same-state event and cannot make the job publishable or licensed.
-    Producer authenticity is caller-asserted; this journal validates structure
-    and binding but does not independently authenticate S06 or Docker execution.
+    Исходное событие/result генерации сохраняется; evidence добавляется отдельным
+    неизменяемым событием без смены ``completed``. Проверяются точная привязка C05,
+    вид media и review-only результат, но доверие к исполнителю S06/Docker задаёт
+    вызывающий код: journal проверяет структуру, а не удостоверяет источник QA.
+    Запись не подтверждает права, не меняет ``publishable=False`` и не разрешает
+    публикацию. Возвращает результат durable transition; незавершённая job или
+    несоответствующее evidence отклоняются через ``MediaGenerationStoreError``.
     """
     instance_id = _identifier(instance_id, "MEDIA_INSTANCE_ID_INVALID")
     request_id = _identifier(request_id, "MEDIA_REQUEST_ID_INVALID")
@@ -724,7 +727,9 @@ def record_media_qa(
         qa = json.loads(_canonical(qa_result))
         asset = record["asset"]
         result = current["result"]
-        if (record["integrity"] != "verified" or record["metadata"]["kind"] != "photo"
+        expected_media_kind = "video" if result["media_type"] == "video/mp4" else "photo"
+        if (record["integrity"] != "verified"
+                or record["metadata"]["kind"] != expected_media_kind
                 or record["metadata"]["scope"] != "preparation"
                 or asset["sha256"] != result["sha256"]
                 or record["byte_length"] != result["byte_length"]

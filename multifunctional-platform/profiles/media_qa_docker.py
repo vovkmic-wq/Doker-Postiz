@@ -1,4 +1,4 @@
-"""Run the existing byte-QA entry point in a constrained one-shot Docker container."""
+"""Запустить image/video byte QA в ограниченном одноразовом Docker-контейнере."""
 
 from __future__ import annotations
 
@@ -57,18 +57,21 @@ def run_isolated(
     docker_executable: str = "docker",
     timeout_seconds: int = 180,
 ) -> dict[str, Any]:
-    """QA exact finalized C05 bytes in a no-network, read-only container.
+    """Проверить точные финализированные C05 bytes в одноразовом контейнере.
 
-    The caller must obtain ``image_id`` from its trusted runtime/image verifier.
-    This host-side runner invokes Docker CLI; application containers need no
-    Docker socket or container-engine credentials.
+    Принимаются согласованные C05 receipt/content для PNG/JPEG либо MP4. Образ
+    передаёт вызывающий код после доверенной проверки его immutable ID. Host-side
+    Docker CLI запускает контейнер без сети, с read-only rootfs и ограниченными
+    правами; приложению Docker socket и engine credentials не нужны. Возвращается
+    QA evidence для review, не разрешение на публикацию; неподдержанный host,
+    образ, C05 receipt или ошибка запуска дают ``MediaQADockerError``.
     """
     if (not isinstance(image_id, str) or not _IMAGE_ID.fullmatch(image_id)
             or not isinstance(docker_executable, str) or not docker_executable
             or type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 600
             or not isinstance(content, bytes) or not content
             or type(width) is not int or width < 1 or type(height) is not int or height < 1
-            or width * height > 40_000_000):
+            or width * height > 100_000_000 or len(content) > 100 * 1024 * 1024):
         raise MediaQADockerError("MEDIA_QA_CONFIGURATION_INVALID")
     identity = _host_identity()
     if identity is None:
@@ -82,16 +85,20 @@ def run_isolated(
         metadata = record["metadata"]
         size = record["byte_length"]
         mime = record["media_type"]
-        if (record["integrity"] != "verified" or metadata["kind"] != "photo"
+        kind = "image" if metadata["kind"] == "photo" else "video" if metadata["kind"] == "video" else None
+        allowed_types = {"image/png", "image/jpeg"} if kind == "image" else {"video/mp4"}
+        if (record["integrity"] != "verified" or kind is None
                 or metadata["scope"] != "preparation" or asset["revision"] < 1
                 or size != len(content) or asset["sha256"] != hashlib.sha256(content).hexdigest()
-                or mime not in {"image/png", "image/jpeg"}):
+                or mime not in allowed_types or (kind == "image" and len(content) > 10 * 1024 * 1024)):
             raise ValueError
     except Exception:
         raise MediaQADockerError("C05_RECORD_INVALID") from None
     reference = {key: asset[key] for key in ("asset_id", "revision", "sha256")}
     candidate = {**reference, "media_type": mime, "byte_length": size,
                  "width": width, "height": height}
+    if kind == "video":
+        candidate["duration_seconds"] = None
     try:
         with tempfile.TemporaryDirectory(prefix="media-qa-docker-") as directory:
             root = Path(directory)
@@ -99,7 +106,7 @@ def run_isolated(
             input_dir.mkdir(mode=0o700)
             output_dir.mkdir(mode=0o700)
             (input_dir / "candidate.json").write_text(
-                json.dumps({"kind": "image", "candidate": candidate}, sort_keys=True,
+                json.dumps({"kind": kind, "candidate": candidate}, sort_keys=True,
                            separators=(",", ":")), encoding="utf-8")
             (input_dir / "asset.bin").write_bytes(content)
             for path in input_dir.iterdir():
