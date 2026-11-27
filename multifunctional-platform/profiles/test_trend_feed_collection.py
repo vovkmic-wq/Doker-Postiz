@@ -1,9 +1,11 @@
-"""Integration of the registered trend profile with the existing feed collector."""
+"""Integration of the registered trend and recipe profiles with the existing feed collector."""
 from email.utils import formatdate
 import hashlib
 import json
 from pathlib import Path
 import time
+
+import pytest
 
 from artifact_raw_adapter import C05RawAssetAdapter
 from artifact_store import VolumeAssetStore
@@ -13,9 +15,10 @@ from test_news_poll_worker import FEED, ROOT, activation_for, collectors, make_h
 from test_news_store import pg_connection
 
 
-def test_trend_source_runs_pinned_collector_into_own_feed_journal(pg_connection, tmp_path):
-    config = json.loads((Path(__file__).parent / "examples/trend-media.json").read_text(encoding="utf8"))
-    config["instance_id"] = "trend-rss-fixture"
+@pytest.mark.parametrize("profile", ["trend-media", "recipes"])
+def test_profile_runs_pinned_collector_into_own_feed_journal(profile, pg_connection, tmp_path):
+    config = json.loads((Path(__file__).parent / "examples" / (profile + ".json")).read_text(encoding="utf8"))
+    config["instance_id"] = profile + "-rss-fixture"
     config["topics"]["include"] = ["synthetic"]
     source = profile_record()["config"]["sources"][0]
     source.update(publisher_group="agency-a", publisher_group_evidence_hash="b" * 64)
@@ -27,8 +30,8 @@ def test_trend_source_runs_pinned_collector_into_own_feed_journal(pg_connection,
     feed = FEED.replace(b"Thu, 26 Nov 2026 11:00:00 GMT", formatdate(checked_at - 120, usegmt=True).encode())
     feed = feed.replace(b"Thu, 26 Nov 2026 11:30:00 GMT", formatdate(checked_at - 60, usegmt=True).encode())
     requests, http = make_http(body=feed)
-    raw = C05RawAssetAdapter(VolumeAssetStore(tmp_path / "trend-raw"),
-                             principal={"subject": "trend-fixture", "write_scopes": ["source"],
+    raw = C05RawAssetAdapter(VolumeAssetStore(tmp_path / "source-raw"),
+                             principal={"subject": profile + "-fixture", "write_scopes": ["source"],
                                         "read_scopes": ["source"]})
     try:
         result = poll_activated_source(profile_record=record, activation=activation, source_id="feed-one",
