@@ -1,3 +1,8 @@
+## 1.0.432 — 2026-11-27, Europe/Moscow
+
+- E8 C05 replay теперь открывает согласованный временный снимок `manifest.sqlite3` + WAL, проверяет стабильность исходных файлов и читает снимок через SQLite `mode=ro`; transient SHM/база/объекты источника не меняются, схема не мигрируется. NEWS source/evidence replay также читает без eager writer; writer создаётся только на новом C05 effect и затем обновляет read snapshot.
+- Финансовый replay связывает каждый peer fact preview с его C05 source receipt, scope, identity, SHA и quote bytes; повторный read-only набор обязан дать тот же полный preview и rights evidence. На exact 0.15.28 прошли 15 тестов; два PostgreSQL acceptance теста пропущены без четырёх fixture DSN. Ruff, py_compile и diff-check прошли. VM не менялась; полный DB/VM finance прогон остаётся открытым.
+
 ## 1.0.431 — 2026-11-27, Europe/Moscow
 
 - E8/A19: добавлена проверка двух зашифрованных резервных копий штатного Hub 0.15.28. Первая снята в паузе перед синтетической отправкой, вторая — после записи сообщения в отдельном MAX inbox и потери подтверждения. Обе восстановлены в новые БД. Проверены ID и hashes обеих отправок, пауза адресатов, сохранение unknown и неизменное число сообщений после штатного publish_due.

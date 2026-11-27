@@ -23,6 +23,7 @@ from news_translation_policy import (NewsTranslationPolicyError, PostgresNewsTra
 from recipe_rules_asset import C05RecipeRulesAdapter
 from registry import get_current_profile
 from soak_inbox import draft_pin
+from soak_c05_reader import DeferredWriteVolumeAssetStore
 
 
 def _dsn(path: Path) -> str:
@@ -187,47 +188,49 @@ def review_prepared_news(*, settings_root: Path, hub_dsn_file: Path, control_dsn
                     or c05_root.name != instance_id):
                 raise NewsTranslationPolicyError("NEWS_TRANSLATION_C05_FIXTURE_PATH_INVALID")
             private_key = serialization.load_pem_private_key(key_path.read_bytes(), password=None)
-            from artifact_store import VolumeAssetStore
-
             principal = {"subject": instance_id, "read_scopes": ["source", "preparation"],
                          "write_scopes": ["preparation"]}
-            c05_adapter = C05RecipeRulesAdapter(
-                VolumeAssetStore(c05_root), principal=principal, signer=private_key.sign,
-                verifier=private_key.public_key().verify, key_id=fixture_rights["c05_key_id"])
-            verify_c05_source_asset(c05_adapter, asset_ref, expected_sha256=fixture_rights["terms_sha256"],
-                                    expected_kind="source_terms")
-            for source_ref in raw_refs:
-                verify_c05_source_asset(c05_adapter, source_ref, expected_sha256=source_ref["sha256"],
-                                        expected_kind="source_original")
-            source_asset_refs = [asset_ref, *raw_refs]
-            journal = PostgresNewsTranslationJournal(lambda: psycopg.connect(claim_dsn, connect_timeout=5))
-            quality_factory = open_news_article_quality(settings, profile_record["config"])
-            with quality_factory() as quality:
-                result = review_news_translation(
-                    profile=profile_record["config"], profile_revision=profile_revision,
-                    material=native_material, draft_pin=pin, revision_payload=history.payload,
-                    source_asset_refs=source_asset_refs, quality=quality, journal=journal,
-                    c05_adapter=c05_adapter, read_current_draft=read_current_draft,
-                    read_current_material=read_current_material, now=time.time(),
-                )
-            with hub.session() as session:
-                session.execute(text("SET TRANSACTION READ ONLY"))
-                after = _hub_snapshot(session)
-                final_pin = draft_pin(session, receipt["draft_id"], config_id=settings.hash)
-            if before != after or final_pin != pin:
-                raise NewsTranslationPolicyError("NEWS_TRANSLATION_HUB_MUTATION_DETECTED")
-            evidence = read_quality_evidence(c05_adapter, result["evidence"]["c05"],
-                                             expected_sha256=result["evidence"]["evidence_sha256"])
-            return {"contract": "news-translation-review-e8/v1", "state": result["state"],
-                    "instance_id": instance_id, "profile_revision": profile_revision,
-                    "observation_id": receipt["observation_id"], "draft_id": receipt["draft_id"],
-                    "draft_revision": receipt["draft_revision"],
-                    "draft_content_sha256": receipt["draft_content_sha256"],
-                    "native_checks_preserved": result["native_checks_preserved"],
-                    "c05_evidence_sha256": result["evidence"]["evidence_sha256"],
-                    "c05_readback_verified": evidence["publishable"] is False,
-                    "publishable": False, "approval_created": False,
-                    "dispatch_created": False, "external_sends": 0}
+            c05_store = DeferredWriteVolumeAssetStore(c05_root)
+            try:
+                c05_adapter = C05RecipeRulesAdapter(
+                    c05_store, principal=principal, signer=private_key.sign,
+                    verifier=private_key.public_key().verify, key_id=fixture_rights["c05_key_id"])
+                verify_c05_source_asset(c05_adapter, asset_ref, expected_sha256=fixture_rights["terms_sha256"],
+                                        expected_kind="source_terms")
+                for source_ref in raw_refs:
+                    verify_c05_source_asset(c05_adapter, source_ref, expected_sha256=source_ref["sha256"],
+                                            expected_kind="source_original")
+                source_asset_refs = [asset_ref, *raw_refs]
+                journal = PostgresNewsTranslationJournal(lambda: psycopg.connect(claim_dsn, connect_timeout=5))
+                quality_factory = open_news_article_quality(settings, profile_record["config"])
+                with quality_factory() as quality:
+                    result = review_news_translation(
+                        profile=profile_record["config"], profile_revision=profile_revision,
+                        material=native_material, draft_pin=pin, revision_payload=history.payload,
+                        source_asset_refs=source_asset_refs, quality=quality, journal=journal,
+                        c05_adapter=c05_adapter, read_current_draft=read_current_draft,
+                        read_current_material=read_current_material, now=time.time(),
+                    )
+                with hub.session() as session:
+                    session.execute(text("SET TRANSACTION READ ONLY"))
+                    after = _hub_snapshot(session)
+                    final_pin = draft_pin(session, receipt["draft_id"], config_id=settings.hash)
+                if before != after or final_pin != pin:
+                    raise NewsTranslationPolicyError("NEWS_TRANSLATION_HUB_MUTATION_DETECTED")
+                evidence = read_quality_evidence(c05_adapter, result["evidence"]["c05"],
+                                                 expected_sha256=result["evidence"]["evidence_sha256"])
+                return {"contract": "news-translation-review-e8/v1", "state": result["state"],
+                        "instance_id": instance_id, "profile_revision": profile_revision,
+                        "observation_id": receipt["observation_id"], "draft_id": receipt["draft_id"],
+                        "draft_revision": receipt["draft_revision"],
+                        "draft_content_sha256": receipt["draft_content_sha256"],
+                        "native_checks_preserved": result["native_checks_preserved"],
+                        "c05_evidence_sha256": result["evidence"]["evidence_sha256"],
+                        "c05_readback_verified": evidence["publishable"] is False,
+                        "publishable": False, "approval_created": False,
+                        "dispatch_created": False, "external_sends": 0}
+            finally:
+                c05_store.close()
     finally:
         hub.engine.dispose()
 

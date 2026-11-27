@@ -2,10 +2,9 @@
 
 import json
 
-from artifact_store import VolumeAssetStore
 from finance_facts import validate_financial_fact
 from finance_ingest_runner import load_staged_batch
-from soak_c05_reader import read_asset
+from soak_c05_reader import ReadOnlyVolumeAssetStore, read_asset
 from finance_preview import build_persisted_preview
 from news_store import read_event_digest
 from soak_profile_evidence import check_window
@@ -17,32 +16,87 @@ def bulletin(event, preview):
 
 
 
-def verify_source_quotes(batch_path, batch):
+def verify_source_quotes(batch_path, batch, *, facts=None):
     """Bind each historical quote to exact bytes authorized in the instance's C05 volume."""
     instance = batch["instance_id"]
     volume = batch_path.parent.parent / instance
     if not (volume / "manifest.sqlite3").is_file():
         raise ValueError("SOAK_FINANCE_SOURCE_STORE_MISSING")
-    store = VolumeAssetStore(volume)
+    checked_facts = batch["facts"] if facts is None else facts
+    if not isinstance(checked_facts, list) or len(checked_facts) > 1000:
+        raise ValueError("SOAK_FINANCE_SOURCE_FACTS_INVALID")
     principal = {"subject": instance, "read_scopes": ["source"]}
     fields = {"period", "instrument", "venue", "metric", "unit", "currency", "value", "market_time"}
-    for fact in batch["facts"]:
-        digest = fact["source"]["content_sha256"]
-        path = batch_path.parent / ("source-" + digest + ".json")
-        if not path.exists() and len(batch["facts"]) == 1:
-            path = batch_path.parent / "source-receipt.json"
-        if not path.is_file() or path.stat().st_size > 4096:
-            raise ValueError("SOAK_FINANCE_SOURCE_RECEIPT_MISSING")
-        receipt = json.loads(path.read_bytes())
-        if receipt.get("sha256") != digest:
-            raise ValueError("SOAK_FINANCE_SOURCE_RECEIPT_MISMATCH")
-        ref = {key: receipt[key] for key in ("asset_id", "revision", "sha256")}
-        head, original = read_asset(store, ref, 65536, principal=principal)
-        if head["receipt_id"] != receipt.get("receipt_id") or head["byte_length"] != receipt.get("size_bytes"):
-            raise ValueError("SOAK_FINANCE_SOURCE_RECEIPT_MISMATCH")
-        quote = json.loads(original)
-        if not isinstance(quote, dict) or set(quote) != fields or validate_financial_fact({**fact, **quote}) != fact:
-            raise ValueError("SOAK_FINANCE_SOURCE_QUOTE_MISMATCH")
+    with ReadOnlyVolumeAssetStore(volume) as store:
+        for fact in checked_facts:
+            digest = fact["source"]["content_sha256"]
+            path = batch_path.parent / ("source-" + digest + ".json")
+            if not path.exists() and len(batch["facts"]) == 1:
+                path = batch_path.parent / "source-receipt.json"
+            if not path.is_file() or path.stat().st_size > 4096:
+                raise ValueError("SOAK_FINANCE_SOURCE_RECEIPT_MISSING")
+            receipt = json.loads(path.read_bytes())
+            if receipt.get("sha256") != digest:
+                raise ValueError("SOAK_FINANCE_SOURCE_RECEIPT_MISMATCH")
+            ref = {key: receipt[key] for key in ("asset_id", "revision", "sha256")}
+            head, original = read_asset(store, ref, 65536, principal=principal)
+            if head["receipt_id"] != receipt.get("receipt_id") or head["byte_length"] != receipt.get("size_bytes"):
+                raise ValueError("SOAK_FINANCE_SOURCE_RECEIPT_MISMATCH")
+            quote = json.loads(original)
+            if not isinstance(quote, dict) or set(quote) != fields or validate_financial_fact({**fact, **quote}) != fact:
+                raise ValueError("SOAK_FINANCE_SOURCE_QUOTE_MISMATCH")
+
+
+def _persisted_peer_facts(connection, batch):
+    """Read the exact committed semantic peer set used by the finance preview."""
+    instance = batch["instance_id"]
+    requested = {fact["fact_id"]: fact for fact in batch["facts"]}
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.execute("SET TRANSACTION READ ONLY")
+        cursor.execute(
+            "SELECT fact FROM editorial_finance.facts WHERE instance_id=%s AND semantic_key_sha256 IN "
+            "(SELECT semantic_key_sha256 FROM editorial_finance.facts WHERE instance_id=%s AND fact_id=ANY(%s)) "
+            "ORDER BY fact_id LIMIT 1001",
+            (instance, instance, list(requested)),
+        )
+        facts = [row[0] for row in cursor.fetchall()]
+    if len(facts) > 1000:
+        raise ValueError("FINANCE_PREVIEW_TOO_MANY_RELATED_FACTS")
+    committed = {fact["fact_id"]: fact for fact in facts}
+    if any(committed.get(key) != value for key, value in requested.items()):
+        raise ValueError("FINANCE_PREVIEW_BATCH_NOT_COMMITTED")
+    return facts
+
+
+def verify_peer_source_quotes(batch_path, batch, facts_connection, preview):
+    """Bind every peer fact in the rendered bulletin to its own scoped C05 quote bytes."""
+    peer_facts = _persisted_peer_facts(facts_connection, batch)
+    from hashlib import sha256
+    from finance_batch import batch_digest
+    from finance_preview import build_finance_historical_preview
+
+    now = batch["checked_at"]
+    projection = {**batch, "facts": peer_facts, "checked_at": now.isoformat()}
+    projection["batch_sha256"] = batch_digest(projection)
+    policy = {"version": "finance-bulletin-v1", "ttl_seconds": batch["ttl_seconds"],
+              "max_facts": 1000, "instruments": [], "metrics": []}
+    replay = build_finance_historical_preview(
+        projection, expected_instance_id=batch["instance_id"], now=now, policy=policy,
+    )
+    evidence = replay["evidence"]
+    evidence["version"] = replay["version"] = "finance-persisted-preview-v1"
+    evidence["input_batch_sha256"] = batch["batch_sha256"]
+    evidence["input_checked_at"] = batch["checked_at"].isoformat()
+    replay_digest = sha256(
+        json.dumps(evidence, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+                   allow_nan=False).encode("utf-8")
+    ).hexdigest()
+    replay.update(evidence_sha256=replay_digest, preview_id="sha256:" + replay_digest)
+    if (replay != preview
+            or sorted(fact["fact_id"] for fact in peer_facts)
+            != sorted(row["fact_id"] for row in preview.get("facts", []))):
+        raise ValueError("SOAK_FINANCE_PEER_SNAPSHOT_MISMATCH")
+    verify_source_quotes(batch_path, batch, facts=peer_facts)
 
 
 def project(record, events_db, facts, *, batch_path, instance, observation_id, epoch):
@@ -52,6 +106,7 @@ def project(record, events_db, facts, *, batch_path, instance, observation_id, e
     verify_source_quotes(batch_path, batch)
     check_window(batch["checked_at"], epoch)
     preview = build_persisted_preview(facts, batch, now=batch["checked_at"])
+    verify_peer_source_quotes(batch_path, batch, facts, preview)
     allowed = {s["source_id"]: s for s in record["config"]["sources"]}
     for fact in preview["evidence"]["source_evidence"]:
         source = allowed.get(fact["source_id"], {})
