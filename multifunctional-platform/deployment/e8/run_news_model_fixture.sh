@@ -33,7 +33,9 @@ if [[ "$phase" == setup ]]; then
     chown 10001:10001 "$out/state" "$MADLAD_STATE_DIR"
     dc create --pull never --no-build >"$out/create.log" 2>&1
     test "$(docker network inspect -f '{{.Internal}}' "$network")" = true
-    db=$(docker run -d --pull never --network "$network" --name "$project-db" --restart=no --memory 256m -e POSTGRES_HOST_AUTH_METHOD=trust --mount "type=bind,src=$out/pg,dst=/var/lib/postgresql/data" "$dbimage")
+    admin_password=$(openssl rand -hex 32)
+    printf 'POSTGRES_PASSWORD=%s\nPOSTGRES_HOST_AUTH_METHOD=scram-sha-256\n' "$admin_password" >"$out/postgres.env"
+    db=$(docker run -d --pull never --network "$network" --name "$project-db" --restart=no --memory 256m --env-file "$out/postgres.env" --mount "type=bind,src=$out/pg,dst=/var/lib/postgresql/data" "$dbimage")
     echo "$db" >"$out/db.id"
     for i in $(seq 1 45); do
         if docker exec "$db" sh -ec 'test "$(cat /proc/1/comm)" = postgres && pg_isready -q -U postgres'; then break; fi
@@ -42,10 +44,11 @@ if [[ "$phase" == setup ]]; then
     for role in "${roles[@]}"; do
         name=e8_${profile}_${role}_fixture
         docker exec "$db" createdb -U postgres "$name"
-        echo "postgresql://postgres@127.0.0.1/$name" >"$out/state/$role.dsn"
+        printf 'postgresql://postgres:%s@127.0.0.1/%s\n' "$admin_password" "$name" >"$out/state/$role.dsn"
         chown 10001:10001 "$out/state/$role.dsn"
     done
-    printf 'APP_AUTH_SECRET=%s\n' "$(openssl rand -hex 32)" >"$out/fixture.env"
+    printf 'APP_AUTH_SECRET=%s\nDATABASE_URL=postgresql+psycopg://postgres:%s@127.0.0.1/%s\n'         "$(openssl rand -hex 32)" "$admin_password" "$hub_database" >"$out/fixture.env"
+    unset admin_password
 elif [[ "$phase" == run ]]; then
     db=$(cat "$out/db.id")
     test "$(docker inspect -f '{{.Id}} {{.Image}} {{.HostConfig.NetworkMode}}' "$db")" = "$db $dbimage $network"
@@ -53,7 +56,7 @@ else
     exit 2
 fi
 opts=(--pull never --network "container:$db" --read-only --cap-drop ALL --security-opt no-new-privileges --user 10001:10001 --memory 768m --memory-swap 768m --tmpfs /tmp:rw,mode=1777,size=256m --env-file "$out/fixture.env"
-    -e PYTHONPATH=/code/profiles:/code/deployment/e8 -e DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1/$hub_database -e E8_SYNTHETIC_TRANSPORT=1
+    -e PYTHONPATH=/code/profiles:/code/deployment/e8 -e E8_SYNTHETIC_TRANSPORT=1
     --mount "type=bind,src=$out/state,dst=/case" --mount "type=bind,src=$code,dst=/code,readonly" --mount "type=bind,src=$bundle/source,dst=/source,readonly")
 if [[ "$phase" == setup ]]; then
     docker run --rm "${opts[@]}" --entrypoint /opt/venv/bin/python "$editor" /code/deployment/e8/seed_news_model_acceptance.py --source /source --state /case --settings-root /case/settings --profile "$profile" >"$out/seed.json" 2>"$out/seed-error.private"
