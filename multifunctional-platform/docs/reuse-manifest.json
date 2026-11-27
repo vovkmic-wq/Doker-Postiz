@@ -1613,7 +1613,7 @@
   },
   "current_source_matrix": {
     "matrix_version": 1,
-    "release_git_head": "f1d0e5deca7e32ebe9d8ba6d3dbfebe4de38cd06",
+    "release_git_head": "7b2be5dbd231967c40d03802874dcf4ec1737df8",
     "package_version": "0.15.28",
     "source_bundle_path": "data/platform-e0/source-snapshot.zip",
     "source_bundle_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
@@ -1667,7 +1667,7 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "086b95afc8be35325fdd70b41541bc0062a2c3c049beee5040080c33e61b5821"
+        "sha256": "8644e501dec4e5be13e591b0eaad149f4dfba37eef33c63d9b966f1f88b8a197"
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
@@ -1967,7 +1967,7 @@
       },
       "multifunctional-platform/profiles/README.md": {
         "origin": "release_checkout",
-        "sha256": "1a18a39d0fdc369f051e64edf40ab04c8f69d820f668de7d55e8475092347097"
+        "sha256": "25fc639944c217e5ac1a374ef25244e6074d6e54984952e2c702c55e86fb7c79"
       },
       "multifunctional-platform/profiles/test_trend_scoring.py": {
         "origin": "release_checkout",
@@ -2007,11 +2007,19 @@
       },
       "multifunctional-platform/deployment/e8/README.md": {
         "origin": "release_checkout",
-        "sha256": "2e2979b671622087fc02abbeb82247213fa71f04a776bf50355944c76a3817ac"
+        "sha256": "1ceea9a12ea252cd362526a89680a8b8e0089dacd36795c4a89023a39b8521f8"
       },
       "multifunctional-platform/profiles/test_news_filter.py": {
         "origin": "release_checkout",
         "sha256": "6143c8cf7fa15cdccf666e45ee3bd8cd628ec83dd3f74892ab5410a0fb6886d4"
+      },
+      "multifunctional-platform/profiles/Dockerfile.news-poll-worker": {
+        "origin": "release_checkout",
+        "sha256": "b08a60055c6489d663dda3e53210e98ff75c333dc57d22e9a8f7efa6db6f614c"
+      },
+      "multifunctional-platform/profiles/news_poll_runner.py": {
+        "origin": "release_checkout",
+        "sha256": "e5a0fe6e288aebaaa0978ac4dfe64e32717ccc8c1bf10b6b784a4662c98565c7"
       }
     }
   }
