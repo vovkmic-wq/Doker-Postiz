@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.108 — 2026-11-27, Europe/Moscow: E3 acceptance четырёх synthetic профилей на VM113
+
+- На exact 0.15.28 API image и Postiz UI пройдены четыре browser RWR; каждый экземпляр остался paused/manual с пустыми sources/targets/bindings. Первый news PUT был подтверждён, а не повторён после locator timeout; reload/API состояние сверено отдельно read-only.
+- Пройдены 12/12 межпрофильных GET с HTTP 404 `INSTANCE_UNKNOWN` и одна разрешённая отрицательная cross-write: отказ 404, обе revisions и RLS-scoped command counts не изменились. A04 остановил и восстановил только synthetic news Postiz.
+- Полная команда запуска, хеши образов, ожидаемые ограничения и сохранённые локально evidence paths записаны в `multifunctional-platform/deployment/e3/VM113_ACCEPTANCE.md`. Внешних публикаций и реальных отправок не было.
+- Ограничения: это browser/API/registry acceptance на VM113; полный backup/restore и восстановление всего стека, реальные MAX/Telegram маршруты и отправки не проверялись. Отдельная read-only сверка pg_dump/ACL остаётся в root evidence.
+
 ## 1.3.107 — 2026-11-27: устойчивое чтение профиля в E3 browser probe
 
 - После повторной загрузки probe ждёт уникальный заголовок сохранённой ревизии и находит единственный видимый textbox внутри доступного региона `Редакция профиля`; прежний exact `get_by_label` не находил фактическую связанную метку интерфейса.
