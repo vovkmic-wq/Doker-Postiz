@@ -126,7 +126,7 @@ def verify(args):
                        "selection":args.selection_id,"score":topic["snapshot_id"],"job":args.job_id,
                        "job_request_sha256":job["request_sha256"],"asset":ref,
                        "qa":qa["qa_result"]["receipt_sha256"],"review":review_ref})
-        return {**proof,"media_sha256":[ref["sha256"]]}
+        return {**proof,"media_sha256":[ref["sha256"]],"media_asset_ref":ref}
 
 
 if __name__ == "__main__":

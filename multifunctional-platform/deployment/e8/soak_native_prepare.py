@@ -52,7 +52,7 @@ def scoped_stores(args, db_paths):
 
 def prepare_item(hub, *, item, source_id, profile, instance, revision, observation_id, expected_evidence, hour, journal):
     """Caller must first verify profile-specific source permissions and fixture scope."""
-    if profile not in {"news", "finance", "recipes"}:
+    if profile not in {"news", "finance", "recipes", "trend-media"}:
         raise ValueError("SOAK_PROFILE_UNSUPPORTED")
     if not isinstance(instance,str) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}",instance):
         raise ValueError("SOAK_INVALID_INSTANCE")

@@ -288,3 +288,24 @@ Ed25519 независимого проверяющего и область ег
 Закрытый ключ остаётся у независимого проверяющего. Выдача решения о правах,
 визуальном качестве, соответствии теме и дублях требует проверки самого
 материала.
+
+### Trend-media: prepare-only native variants
+
+`soak_trend_media_variants.py` is the prepare-only continuation after native
+`soak_native_prepare.prepare_item` has returned a `ready` receipt for the exact
+Hub draft. It reruns `soak_verify_trend_media.py` against the pinned profile
+revision, selection, completed job, C05 asset, replayed byte QA, rights and
+independent signed review. It then rereads and stages the content-addressed C05
+bytes under the isolated Hub `media_dir`, calls native `make_variants`,
+`check_media`, and `revise_variant` for exactly the synthetic MAX and Telegram
+targets, and verifies both stored revisions against the original draft and
+asset hash.
+
+The command requires `E8_SYNTHETIC_TRANSPORT=1`, the no-default-route fixture
+namespace, the exact same `--root` and `--settings-root`, separate disposable
+PostgreSQL DSNs, and a private `--prepared-file`. It writes only review-pending
+variants: it does not approve, create dispatch rows, or call a publisher. An
+existing variant, approval, dispatch, changed source revision, unsigned review,
+or a partial variant update requires reconciliation; do not retry automatically.
+No live trend-media acceptance is implied until the scoped rights and
+independently reviewed C05 evidence are present for the exact topic and job.
