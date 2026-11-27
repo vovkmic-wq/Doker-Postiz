@@ -1613,7 +1613,7 @@
   },
   "current_source_matrix": {
     "matrix_version": 1,
-    "release_git_head": "f6ff59c4bbbcc4956937c288a5c9282f1bd2be39",
+    "release_git_head": "20986f2291198b48f0af69a15f24a7e34f467876",
     "package_version": "0.15.28",
     "source_bundle_path": "data/platform-e0/source-snapshot.zip",
     "source_bundle_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
@@ -1667,7 +1667,7 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "e526e4c63cb1bf2249b65f97b3ad897b7df2317419405386183f067c5f508216"
+        "sha256": "42f0950b4233aa37e5f364779abf135162b6369667c0e7928a7eef5f989b1409"
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
@@ -1971,7 +1971,7 @@
       },
       "multifunctional-platform/profiles/test_trend_scoring.py": {
         "origin": "release_checkout",
-        "sha256": "7365e1fcec0c14c2740be20e653e5a95e27581c02c9cf02201448cf274bace02"
+        "sha256": "147b4d19a8e095e62daf7ff383e27a79f2a39878d3fc453d9ef647d130180aa5"
       },
       "multifunctional-platform/profiles/test_trend_store.py": {
         "origin": "release_checkout",
@@ -2007,7 +2007,7 @@
       },
       "multifunctional-platform/deployment/e8/README.md": {
         "origin": "release_checkout",
-        "sha256": "bd6088fb32b116354fbb0f9ef01e059fd2c1823094d55c6490601a4dc9172f05"
+        "sha256": "ed82291b5c881e95ec4736a91e2590797c2eac80ee7393367765a527f294fc69"
       },
       "multifunctional-platform/profiles/test_news_filter.py": {
         "origin": "release_checkout",
