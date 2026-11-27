@@ -75,6 +75,15 @@ def check_generation_rows(session, settings, candidate, material, channel):
             raise ValueError("NEWS_MODEL_GENERATION_MISSING")
         return rows.usage
 
+    from news_model_editor import validate_classification
+
+    original = {"channel": channel, "materials": [material]}
+    classifier = one("classify", "proxmox/qwen35-9b", "context_sha256", fingerprint(original))
+    class_context, classification = _replay_generation(settings.root, classifier, "classify", "qwen35-9b")
+    validate_classification(classification)
+    if (class_context != original or classification["decision"] != "accept"
+            or classification["relevance"] < channel["quality"]["min_relevance"]):
+        raise ValueError("NEWS_CLASSIFICATION_NOT_ACCEPTED")
     review = one("verify", "proxmox/qwen25-coder-7b", "candidate_sha256", fingerprint(candidate))
     context = replay_review(settings.root, review, candidate, material, channel)
     draft_context = {key: val for key, val in context.items() if key != "draft"}
@@ -83,7 +92,6 @@ def check_generation_rows(session, settings, candidate, material, channel):
     if writer_context != draft_context or writer_result != candidate:
         raise ValueError("NEWS_DRAFT_MODEL_RESULT_MISMATCH")
     if "translation" in context:
-        original = {"channel": channel, "materials": [material]}
         translation = one("translate", MADLAD_MODEL, "context_sha256", fingerprint(original))
         segments = translation["segments"]
         if (translation["result_sha256"] != fingerprint({"text": context["translation"]})

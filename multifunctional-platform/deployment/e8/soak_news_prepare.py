@@ -12,7 +12,7 @@ from soak_feed import HOURS, PER_SOURCE, SOURCES, SOURCE_ORIGIN, TERMS_SHA256, i
 from soak_inbox import FixtureMAX, FixtureTelegram
 
 
-def prepare_news(hub, events, control, *, instance, revision, observation_id, expected_evidence, hour, journal):
+def prepare_news(hub, events, control, *, instance, revision, observation_id, expected_evidence, start, hour, journal):
     """A local fixture call authorizes this exact input only. Never send or approve."""
     if (type(hour) is not int or not 0 <= hour < HOURS or version("max-postiz-agent") != "0.15.28"
             or not isinstance(hub.publisher, FixtureMAX) or not isinstance(hub.routes.injected.get("telegram"), FixtureTelegram)
@@ -34,14 +34,23 @@ def prepare_news(hub, events, control, *, instance, revision, observation_id, ex
     source_id = proof["source_id"]
     source = hub.settings.source(source_id)
     binding = next(s for s in record["config"]["sources"] if s["source_id"] == source_id)
-    if (not item.external_id.startswith(f"soak-news-{hour:02}-") or proof["evidence_sha256"] != expected_evidence
+    if (item.published_at != start + hour * 3600 or not item.external_id.startswith(f"soak-news-{hour:02}-") or proof["evidence_sha256"] != expected_evidence
             or proof["license_terms_sha256"] != TERMS_SHA256 or source.get("endpoint") != binding["url"]
             or not binding["url"].startswith(SOURCE_ORIGIN + "/news/replay/") or source["channel_ids"] != ["main"]
             or source["rights"]["evidence_ref"] != "sha256:" + TERMS_SHA256):
         raise ValueError("SOAK_NEWS_AUTHORIZATION_MISMATCH")
-    return prepare_item(hub, item=item, source_id=source_id, profile="news", instance=instance,
+    result = prepare_item(hub, item=item, source_id=source_id, profile="news", instance=instance,
                         revision=revision, observation_id=observation_id, expected_evidence=expected_evidence,
                         hour=hour, journal=journal)
+    if result["state"] == "ready":
+        from soak_verify_news import verify_news
+        with hub.db.session() as session:
+            verified = verify_news(control, events, session, hub.settings, instance=instance,
+                                   profile_revision=revision, observation_id=observation_id,
+                                   draft_id=result["draft_id"], epoch=start, hour=hour)
+        if any(result.get(key) != value for key, value in verified.items()):
+            raise ValueError("SOAK_NEWS_PREPARATION_REPLAY_MISMATCH")
+    return result
 
 
 def main():
@@ -83,7 +92,7 @@ def main():
             with open_fixture_hub(args.root, args.dsn_file, args.inbox_dir,
                                   editor_factory=NewsModelEditor if args.pinned_models else None) as (hub, _):
                 result = prepare_news(hub, events, control, instance=instance, revision=revision, observation_id=ident,
-                                      expected_evidence=proof["evidence_sha256"], hour=args.hour, journal=args.journal)
+                                      expected_evidence=proof["evidence_sha256"], start=args.start, hour=args.hour, journal=args.journal)
         print(json.dumps(result, sort_keys=True))
         return 0 if result["state"] == "ready" else 2
     except Exception as exc:

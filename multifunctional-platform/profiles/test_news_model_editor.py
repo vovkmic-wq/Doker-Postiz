@@ -42,7 +42,7 @@ def model_clients(tmp_path, monkeypatch):
         if path.endswith("/generate"):
             if "Task type: classify" in json.dumps(requests[-1][2]):
                 return httpx.Response(200, json={"data": {"text": json.dumps(
-                    {"relevance": 0.4, "decision": "review", "reason": "Limited evidence."})}})
+                    {"relevance": 0.8, "decision": "accept", "reason": "Relevant."})}})
             return httpx.Response(200, json={"data": {"text": '{"verified":true,"issues":[]}'}})
         return httpx.Response(200, json={})
 
@@ -90,8 +90,8 @@ def test_madlad_missing_artifact_evidence_blocks_without_retry(model_clients):
     assert failure.value.code == "TRANSLATION_RESPONSE_INVALID"
     assert [path for _, path, _ in requests] == ["/api/info", "/translate"]
 
-@pytest.mark.parametrize("lang", ["ru", "en"])
-def test_replay_binds_generation_rows_and_detects_changed_native_response(model_clients, lang):
+@pytest.mark.parametrize("lang,minimum", [("ru", 0.65), ("en", 0.65), ("en", 0.9)])
+def test_replay_binds_generation_rows_and_detects_changed_native_response(model_clients, lang, minimum):
     from pathlib import Path
     from sqlalchemy import create_engine
     from sqlalchemy.orm import Session
@@ -100,9 +100,10 @@ def test_replay_binds_generation_rows_and_detects_changed_native_response(model_
 
     editor, _ = model_clients
     material = {"language": lang, "id": "fixture-material", "title": "Report", "text": "The observatory opened."}
-    channel = {"id":"main"}
+    channel = {"id":"main", "quality":{"min_relevance":minimum}}
     context = {"materials": [material], "channel": channel}
-    rows = []
+    _, classify_usage = editor.run("classify", context)
+    rows = [("classify", editor.writer.model, classify_usage)]
     if lang == "en":
         translated, usage = editor.run("translate", context)
         rows.append(("translate", MADLAD_MODEL, usage))
@@ -119,9 +120,19 @@ def test_replay_binds_generation_rows_and_detects_changed_native_response(model_
                 session.add(Generation(task_type=task, model=model, runtime="2.0.17",
                                        state="completed", config_id=settings.hash, usage=usage))
             session.flush()
+            if minimum > 0.8:
+                with pytest.raises(ValueError, match="CLASSIFICATION_NOT_ACCEPTED"):
+                    check_generation_rows(session, settings, candidate, material, channel)
+                return
             check_generation_rows(session, settings, candidate, material, channel)
             with pytest.raises(ValueError, match="MODEL_GENERATION_MISSING"):
                 check_generation_rows(session, settings, {"body":"another draft"}, material, channel)
+            classifier_file = Path(settings.root) / classify_usage["native_completion"]["directory"] / "intent.json"
+            original_intent = classifier_file.read_bytes()
+            classifier_file.write_bytes(b"{}")
+            with pytest.raises(ValueError, match="JOURNAL_CHANGED"):
+                check_generation_rows(session, settings, candidate, material, channel)
+            classifier_file.write_bytes(original_intent)
             writer_response = Path(settings.root) / draft_usage["native_completion"]["directory"] / "response.raw"
             original_response = writer_response.read_bytes()
             writer_response.write_bytes(b"{}")
