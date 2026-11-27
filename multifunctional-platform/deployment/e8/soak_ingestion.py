@@ -65,6 +65,7 @@ def main():
     parser.add_argument("--start", required=True)
     parser.add_argument("--hour", required=True, type=int)
     parser.add_argument("--poll-seconds", required=True, type=int)
+    parser.add_argument("--report-only", action="store_true", help="Return measurement even below target")
     args = parser.parse_args()
     start = datetime.fromisoformat(args.start.replace("Z", "+00:00"))
     if start.utcoffset() is None or start.utcoffset().total_seconds() or start.microsecond:
@@ -76,7 +77,7 @@ def main():
         print("E8_SOAK_INGESTION_READ_FAILED", file=sys.stderr)
         return 2
     print(json.dumps(receipt, sort_keys=True, allow_nan=False))
-    return 0 if receipt["meets_ingestion_target"] else 1
+    return 0 if args.report_only or receipt["meets_ingestion_target"] else 1
 
 
 if __name__ == "__main__":

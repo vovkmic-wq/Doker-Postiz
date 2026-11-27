@@ -1,0 +1,234 @@
+"""Drive four isolated E8 workloads on a real hourly schedule and retain run evidence."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import threading
+import time
+from uuid import UUID
+
+from guest_capacity import read_sample
+from soak_feed import HOURS, PROFILES
+
+
+class SoakError(RuntimeError):
+    pass
+
+
+def docker(args, timeout=60):
+    try:
+        result = subprocess.run(["docker", *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise SoakError("E8_COMMAND_OUTCOME_UNKNOWN") from None
+    if result.returncode or not 0 < len(result.stdout) <= 1024 * 1024:
+        raise SoakError("E8_COMMAND_FAILED")
+    return result.stdout
+
+
+def verify_container(role):
+    cid, image = role["container_id"], role["image_id"]
+    if not re.fullmatch("[a-f0-9]{64}", cid) or not re.fullmatch("sha256:[a-f0-9]{64}", image):
+        raise SoakError("E8_RUNTIME_PIN_REQUIRED")
+    view = json.loads(docker(["inspect", cid]))[0]
+    if not view["State"]["Running"] or view["Image"] != image:
+        raise SoakError("E8_RUNTIME_PIN_MISMATCH")
+    if view["HostConfig"]["Privileged"] or view["HostConfig"]["NetworkMode"] in ("host", "bridge", "default"):
+        raise SoakError("E8_NAMESPACE_INVALID")
+    guard = ('import importlib.metadata as m; from pathlib import Path; import max_postiz_agent as p; '
+             'assert m.version("max-postiz-agent")==p.__version__=="0.15.28"; '
+             'assert not any(r.split()[1]=="00000000" for r in Path("/proc/net/route").read_text().splitlines()[1:]); '
+             'assert not any(r.split()[0]=="0"*32 and r.split()[1]=="00" and r.split()[-1]!="lo" '
+             'for r in Path("/proc/net/ipv6_route").read_text().splitlines()); print("ok")')
+    docker(["exec", cid, "/opt/venv/bin/python", "-c", guard])
+
+
+def run_stage(role, argv, timeout):
+    verify_container(role)
+    return json.loads(docker(["exec", role["container_id"], *argv], timeout=timeout))
+
+
+def resolve_args(argv, values):
+    # No shell and no formatting of arbitrary command fragments.
+    if not isinstance(argv, list) or not argv or any(not isinstance(s, str) or not s for s in argv):
+        raise SoakError("E8_STAGE_ARGV_INVALID")
+    return [values.get(s, s) for s in argv]
+
+
+class Journal:
+    def __init__(self, stream):
+        self.stream = stream
+        self.lock = threading.Lock()
+
+    def write(self, event, **fields):
+        row = {"event": event, "time_utc": datetime.now(timezone.utc).isoformat(), **fields}
+        with self.lock:
+            self.stream.write(json.dumps(row, sort_keys=True, allow_nan=False) + "\n")
+            self.stream.flush()
+            os.fsync(self.stream.fileno())
+
+
+def profile_hour(profile, plan, hour, start, journal, execute=run_stage, quarantine=None):
+    values = {"{hour}": str(hour), "{start}": start, "{profile}": profile}
+    active = "ingestion"
+    try:
+        intake = execute(plan["ingestion"], resolve_args(plan["ingestion"]["argv"], values), 60)
+        if intake["profile"] != profile or intake["hour"] != hour:
+            raise SoakError("E8_INGESTION_SCOPE_MISMATCH")
+        journal.write("ingestion", profile=profile, hour=hour, result=intake)
+        active = "prepare"
+        journal.write("start_prepare", profile=profile, hour=hour)
+        material = execute(plan["prepare"], resolve_args(plan["prepare"]["argv"], values), plan["prepare_timeout"])
+        if (material["instance_id"] != plan["instance_id"] or material["hour"] != hour
+                or material["profile"] != profile or material["state"] != "ready"):
+            raise SoakError("E8_PREPARED_MATERIAL_SCOPE_MISMATCH")
+        draft = str(UUID(material["draft_id"]))
+        proof = material["evidence_sha256"]
+        if not re.fullmatch("[a-f0-9]{64}", proof):
+            raise SoakError("E8_MATERIAL_EVIDENCE_REQUIRED")
+        journal.write("prepared", profile=profile, hour=hour, draft_id=draft, evidence_sha256=proof)
+        active = "dispatch"
+        journal.write("start_dispatch", profile=profile, hour=hour, draft_id=draft)
+        # This is the installed E8 native Hub wrapper; transport output is read from the two separate inboxes.
+        role = plan["dispatch"]
+        result = execute(role, ["/opt/venv/bin/python", "/run/e8/soak_dispatch.py", "--draft-id", draft,
+                                "--root", role["settings_root"], "--inbox-dir", role["inbox_dir"],
+                                "--dsn-file", role["dsn_file"]], 180)
+        if result["draft_id"] != draft or set(result["routes"]) != {"max", "telegram"}:
+            raise SoakError("E8_ROUTE_SET_MISMATCH")
+        routes = result["routes"]
+        if (len({r["dispatch_id"] for r in routes.values()}) != 2
+                or not all(r["synthetic_readback"] is True and r["attempts"] == 1
+                           and re.fullmatch("[a-f0-9]{64}", r["snapshot_hash"]) for r in routes.values())):
+            raise SoakError("E8_READBACK_MISMATCH")
+        journal.write("synthetic_routes", profile=profile, hour=hour, draft_id=draft, routes=routes)
+        return intake["meets_ingestion_target"] is True
+    except Exception as error:
+        if active in ("prepare", "dispatch") and quarantine is not None:
+            quarantine.set()
+        journal.write("stage_failed", profile=profile, hour=hour, stage=active,
+                      code=str(error) if isinstance(error, SoakError) else type(error).__name__)
+        return False
+
+
+def observe(plan, journal, stop, failures):
+    previous = None
+    while not stop.is_set():
+        tick = time.monotonic()
+        try:
+            row = read_sample(plan["volume"])
+            journal.write("guest_resources", **row)
+            if (previous and (row["boot_id"] != previous["boot_id"]
+                             or row["oom_kills"] != previous["oom_kills"]
+                             or row["uptime_seconds"] - previous["uptime_seconds"] > 90)):
+                failures.set()
+                journal.write("guest_counter_discontinuity")
+            if row["volume_available_bytes"] < plan["min_free_volume_bytes"]:
+                failures.set()
+                journal.write("volume_budget_exceeded")
+                stop.set()
+            previous = row
+        except (OSError, ValueError):
+            failures.set()
+            journal.write("guest_probe_unavailable")
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            probes = {profile: pool.submit(observe_profile, profile, cfg, journal)
+                      for profile, cfg in plan["profiles"].items()}
+            for profile, job in probes.items():
+                try:
+                    if not job.result():
+                        failures.set()
+                except Exception as error:
+                    journal.write("profile_probe_failed", profile=profile, code=type(error).__name__)
+                    failures.set()
+        stop.wait(max(0, 60 - (time.monotonic() - tick)))
+
+
+def observe_profile(profile, plan, journal):
+    queue = plan["backlog"]
+    stats = run_stage(queue, queue["argv"], 20)
+    journal.write("backlog", profile=profile, result=stats)
+    api = plan["api"]
+    timing = run_stage(api, api["argv"], 30)
+    journal.write("api", profile=profile, result=timing)
+    return (stats["job_backlog"] <= queue["max_jobs"] and stats["route_backlog"] <= queue["max_routes"]
+            and stats["repeated_dispatch_attempts"] == stats["unknown_routes"] == 0
+            and timing["instance_id"] == plan["instance_id"] and timing["samples"] >= 1
+            and 0 <= timing["p95_ms"] <= 2000)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--plan", type=Path, required=True)
+    parser.add_argument("--start", required=True)
+    parser.add_argument("--hours", type=int, default=HOURS)
+    parser.add_argument("--journal", type=Path, required=True)
+    args = parser.parse_args()
+    start = datetime.fromisoformat(args.start.replace("Z", "+00:00"))
+    plan = json.loads(args.plan.read_bytes())
+    if (start.utcoffset() is None or start.utcoffset().total_seconds() or start.microsecond
+            or not 1 <= args.hours <= HOURS or set(plan["profiles"]) != set(PROFILES)):
+        parser.error("whole-second UTC start, 1–72 hours, and all four profiles required")
+    if time.time() > start.timestamp():
+        parser.error("start must be in the future")
+    offset = plan["preparation_offset_seconds"]
+    if not 120 <= offset < 3600:
+        parser.error("start preparation after the first two poll intervals and within the hour")
+    refs = {role: set() for role in ("ingestion", "prepare", "dispatch", "backlog", "api")}
+    assigned = set()
+    for profile, cfg in plan["profiles"].items():
+        own = {cfg[name]["container_id"] for name in refs}
+        if assigned & own:
+            parser.error("container assigned to multiple instances")
+        assigned.update(own)
+        if not 1 <= cfg["prepare_timeout"] < 3600 - offset - 180:
+            parser.error("prepare timeout must leave time for dispatch in the same hour")
+        for name in refs:
+            refs[name].add(cfg[name]["container_id"])
+            verify_container(cfg[name])
+    if any(len(ids) != 4 for ids in refs.values()):
+        parser.error("each profile must have its own instances")
+    with args.journal.open("x", encoding="utf-8") as stream:
+        journal = Journal(stream)
+        journal.write("start", start=args.start, requested_hours=args.hours)
+        anchor = time.monotonic() + start.timestamp() - time.time()
+        stop, failures = threading.Event(), threading.Event()
+        watcher = threading.Thread(target=observe, args=(plan, journal, stop, failures))
+        watcher.start()
+        quarantine = {p: threading.Event() for p in PROFILES}
+        try:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                for hour in range(args.hours):
+                    deadline = anchor + hour * 3600 + offset
+                    if stop.wait(max(0, deadline - time.monotonic())):
+                        break
+                    if time.monotonic() - deadline >= 60:
+                        journal.write("missed_hour", hour=hour)
+                        failures.set()
+                        continue
+                    jobs = []
+                    for p, cfg in plan["profiles"].items():
+                        if quarantine[p].is_set():
+                            journal.write("profile_requires_reconciliation", profile=p, hour=hour)
+                        else:
+                            jobs.append(pool.submit(profile_hour, p, cfg, hour, args.start, journal,
+                                                    quarantine=quarantine[p]))
+                    passed = [j.result() for j in jobs]
+                    if not all(passed) or time.monotonic() >= anchor + (hour + 1) * 3600:
+                        failures.set()
+            stop.wait(max(0, anchor + args.hours * 3600 - time.monotonic()))
+        finally:
+            stop.set()
+            watcher.join()
+        journal.write("finished", hours=args.hours, gaps_or_failed_stages=failures.is_set(),
+                      full_duration=args.hours == HOURS and time.monotonic() >= anchor + HOURS * 3600)
+    return int(failures.is_set())
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

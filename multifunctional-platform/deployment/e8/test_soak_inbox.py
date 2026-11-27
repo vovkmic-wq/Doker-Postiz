@@ -1,0 +1,48 @@
+"""Exercise two offline inboxes via native quality, Hub approvals and due dispatches."""
+
+import json
+from pathlib import Path
+import pytest
+
+from soak_inbox import FixtureMAX, FixtureTelegram, Inbox, dispatch_prepared
+
+
+def test_native_due_and_independent_inbox_readback(request, tmp_path, monkeypatch):
+    try:
+        service = request.getfixturevalue("service")
+    except pytest.FixtureLookupError:
+        pytest.skip("pinned 0.15.28 service fixture plugin required")
+    from conftest import write_topic
+    from test_workflow import seed
+    from max_postiz_agent.config import Settings
+    from max_postiz_agent.hub import HubService
+
+    monkeypatch.setenv("APP_AUTH_SECRET", "isolated-soak-fixture")
+    topic = service.settings.topic
+    topic["channels"][0]["publication"]["mode"] = "review"
+    write_topic(service.settings.root, topic)
+    service.activate(Settings.load(service.settings.root))
+    targets = [{"id": name, "profile_id": "main", "platform": name, "route": route, "enabled": True,
+                "destination": destination, "options": {"max_chars": 3500, "adapter_mode": "fake"}}
+               for name, route, destination in (("max", "max_api", "-123"),
+                                                ("telegram", "telegram_api", "-1001234567890"))]
+    (Path(service.settings.root) / "config/publishing.json").write_text(json.dumps({
+        "schema_version": "1.0", "postiz": {}, "tasks": [], "targets": targets}), encoding="utf-8")
+    inboxes = {t["id"]: Inbox(tmp_path / (t["id"] + ".db"), t["destination"]) for t in targets}
+    hub = HubService(service.settings, service.db, editor=service.editor,
+                     publisher=FixtureMAX(inboxes["max"]), http=service.http,
+                     route_publishers={"telegram": FixtureTelegram(inboxes["telegram"], service.settings.root)})
+    try:
+        hub.activate()
+        for t in targets:
+            hub.pause_target(t["id"], False)
+        draft_id = hub.edit_story("main", seed(hub))
+        result = dispatch_prepared(hub, draft_id, inboxes)
+        assert set(result) == {"max", "telegram"}
+        assert all(row["attempts"] == 1 and row["synthetic_readback"] for row in result.values())
+        with pytest.raises(ValueError, match="SOAK_DRAFT_ALREADY_USED"):
+            dispatch_prepared(hub, draft_id, inboxes)
+        assert all(inbox.count() == 1 for inbox in inboxes.values())
+    finally:
+        hub.routes.close()
+        hub.postiz.close()

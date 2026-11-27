@@ -1,0 +1,93 @@
+"""Run a simultaneous, local 0.15.28 ingestion rehearsal across four actual DB pairs."""
+
+import argparse
+from concurrent.futures import ProcessPoolExecutor
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+import time
+from uuid import uuid4
+
+from soak_feed import PROFILES, SOURCE_ORIGIN, SOURCES, TERMS, render_feed
+
+
+def poll_one(profile, pair, epoch, sources, run, raw_root):
+    import httpx
+    import psycopg
+    from max_postiz_agent.network import SafeHTTP
+
+    platform = Path(__file__).resolve().parents[2]
+    sys.path.insert(0, str(platform / "profiles"))
+    from artifact_raw_adapter import C05RawAssetAdapter
+    from artifact_store import VolumeAssetStore
+    from news_poll_runner import _pinned_runtime, run_cycle
+    from soak_ingestion import read_hour
+    from soak_seed import register
+
+    _pinned_runtime()
+    instance = f"e8-{profile}-{run}"
+    control = Path(pair["control_dsn_file"]).read_text().strip()
+    events = Path(pair["events_dsn_file"]).read_text().strip()
+    with psycopg.connect(control) as c, psycopg.connect(events) as e:
+        register(c, e, template_dir=platform / "profiles/examples", instance=instance,
+                 profile=profile, source_count=sources)
+    routes = {f"{SOURCE_ORIGIN}/{profile}/replay/{n:02}": n for n in range(sources)}
+
+    def response(request):
+        if str(request.url) == SOURCE_ORIGIN + "/terms":
+            payload = TERMS
+        else:
+            payload = render_feed(profile, routes[str(request.url)], epoch, 0)
+        return httpx.Response(200, content=payload, request=request,
+                              headers={"ETag": '"' + sha256(payload).hexdigest() + '"'})
+
+    def http():
+        return SafeHTTP(transport=httpx.MockTransport(response),
+                        resolver=lambda host, port, **unused: [(None, None, None, None, ("93.184.216.34", port))])
+
+    with_state = C05RawAssetAdapter(VolumeAssetStore(raw_root / instance),
+                                    principal={"subject": instance, "read_scopes": ["source"],
+                                               "write_scopes": ["source"]})
+    result = run_cycle(instance_id=instance, control_connect=lambda: psycopg.connect(control),
+                       news_connect=lambda: psycopg.connect(events), http_factory=http, raw_store=with_state,
+                       source_root=raw_root)
+    with psycopg.connect(events) as e:
+        receipt = read_hour(e, instance, profile, epoch, 0, 60)
+    return {"instance": instance, "successful_polls": sum(r["status"] == "success" for r in result),
+            "ingestion": receipt}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--database-map", required=True, type=Path)
+    parser.add_argument("--raw-root", required=True, type=Path)
+    parser.add_argument("--sources", type=int, choices=(1, SOURCES), default=SOURCES)
+    args = parser.parse_args()
+    pairs = json.loads(args.database_map.read_bytes())
+    if set(pairs) != set(PROFILES):
+        parser.error("one DB pair for each of the four profiles is required")
+    from psycopg.conninfo import conninfo_to_dict
+    identities = set()
+    for pair in pairs.values():
+        for role in ("control_dsn_file", "events_dsn_file"):
+            dsn = conninfo_to_dict(Path(pair[role]).read_text().strip())
+            identity = (dsn.get("host"), dsn.get("port", "5432"), dsn.get("dbname", ""))
+            if identity[0] not in ("localhost", "127.0.0.1", "::1") or not identity[2].endswith(("_test", "_fixture")):
+                parser.error("local disposable fixture databases are required")
+            identities.add(identity)
+    if len(identities) != 8:
+        parser.error("the fixture requires eight separate databases")
+    epoch = int(time.time())
+    run = uuid4().hex[:8]
+    with ProcessPoolExecutor(max_workers=4) as pool:
+        jobs = [pool.submit(poll_one, name, pairs[name], epoch, args.sources, run, args.raw_root)
+                for name in PROFILES]
+        receipts = [j.result() for j in jobs]
+    print(json.dumps({"transport": "synthetic_http", "source_epoch": epoch, "profiles": receipts}, sort_keys=True))
+    return 0 if all(r["successful_polls"] == args.sources and r["ingestion"]["detected_items"] == args.sources * 10
+                    and (args.sources < SOURCES or r["ingestion"]["meets_ingestion_target"]) for r in receipts) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

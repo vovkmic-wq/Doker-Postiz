@@ -1,0 +1,107 @@
+"""Create a fresh E8 Hub settings tree with the same fixture sources as its collector."""
+
+import argparse
+import json
+from pathlib import Path
+import shutil
+import tomllib
+
+from max_postiz_agent.config import Settings, read_topic
+from soak_feed import PROFILES, SOURCES, SOURCE_ORIGIN, TERMS_SHA256
+
+TITLES = {"news": "Новости", "finance": "Финансы", "recipes": "Рецепты", "trend-media": "Медиатренды"}
+
+
+def write_json(path, value):
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def create_tree(source, destination, profile, app_path):
+    if (profile not in PROFILES or tomllib.loads((source/"pyproject.toml").read_text(encoding="utf-8"))
+            ["project"]["version"] != "0.15.28"):
+        raise ValueError("SOAK_PIN_INVALID")
+    destination.mkdir(mode=0o700, parents=False, exist_ok=False)
+    for folder in ("schemas","prompts"):
+        shutil.copytree(source/folder, destination/folder)
+    config = destination/"config"
+    config.mkdir()
+    app = json.loads(app_path.read_bytes())
+    app.update(topic_path="TOPIC.md", sources_path="config/sources.json", database_url_env="DATABASE_URL",
+               require_postgresql=True, state_dir="data/state", media_dir="data/media", logs_dir="data/logs")
+    write_json(config/"app.json", app)
+    shutil.copyfile(source/"config/image_sources.example.json",config/"image_sources.example.json")
+    topic = read_topic(source)
+    main = next(row for row in topic["channels"] if row["id"] == "main")
+    title = TITLES[profile]
+    main.update(enabled=True, name=title, theme=title, audience="Читатели тестовой редакции",
+                include_topics=[title], exclude_topics=[], content_pillars=[title])
+    main["publication"].update(mode="review", max_posts_per_day=24, min_gap_minutes=60)
+    topic["channels"] = [main]
+    (destination/"TOPIC.md").write_text("<!-- TOPIC_CONFIG_BEGIN -->\n```json\n" +
+                                      json.dumps(topic, ensure_ascii=False) +
+                                      "\n```\n<!-- TOPIC_CONFIG_END -->", encoding="utf-8")
+    sources = json.loads((source/"config/sources.example.json").read_bytes())
+    prototype = next(r for r in sources["sources"] if r["type"] == "rss")
+    sources["sources"] = []
+    for n in range(SOURCES):
+        endpoint = f"{SOURCE_ORIGIN}/{profile}/replay/{n:02}"
+        row = {**prototype, "id":f"feed-{n:02}", "enabled": True, "channel_ids":["main"],
+               "name":f"E8 {profile} {n:02}", "endpoint":endpoint, "language_hint":"en",
+               "trust":"primary", "interval_seconds":60, "max_items_per_run":10,
+               "rights":{**prototype["rights"], "verified":True, "basis":"permission",
+                         "evidence_ref":"sha256:"+TERMS_SHA256, "allow_storage":True,
+                         "allow_derivative":True, "allow_full_repost":False, "allow_media":False}}
+        sources["sources"].append(row)
+    write_json(config/"sources.json", sources)
+    write_json(config/"publishing.json", {"schema_version":"1.0","postiz":{},"tasks":[],"targets":[
+        {"id":name, "profile_id":"main", "platform":name, "route":route, "enabled":True,
+         "destination":dest, "options":{"max_chars":3500, "adapter_mode":"fake"}}
+        for name,route,dest in [("max","max_api","-123"),("telegram","telegram_api","-1001234567890")]]})
+    return Settings.load(destination)
+
+
+def initialize_hub(settings, dsn_file, inbox_dir):
+    from psycopg import connect
+    from sqlalchemy.engine import make_url
+    from max_postiz_agent.db import Database
+    from max_postiz_agent.hub import HubService
+    from soak_inbox import FixtureMAX, FixtureTelegram, Inbox
+
+    dsn = dsn_file.read_text().strip()
+    with connect(dsn,connect_timeout=5) as db:
+        if (not db.info.dbname.endswith(("_test","_fixture"))
+                or db.execute("SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname='public'").fetchone()[0]):
+            raise ValueError("SOAK_FRESH_DATABASE_REQUIRED")
+        parsed = make_url(dsn).set(drivername="postgresql+psycopg")
+    database = Database(settings, parsed.render_as_string(hide_password=False))
+    database.initialize()
+    inbox_dir.mkdir(mode=0o700, parents=False, exist_ok=False)
+    max_sink = Inbox(inbox_dir/"max.sqlite3","-123")
+    tg_sink = Inbox(inbox_dir/"telegram.sqlite3","-1001234567890")
+    hub = HubService(settings, database, publisher=FixtureMAX(max_sink),
+                     route_publishers={"telegram": FixtureTelegram(tg_sink,settings.root)})
+    try:
+        hub.activate()
+        for route in ("max","telegram"):
+            hub.pause_target(route,False)
+    finally:
+        hub.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", required=True, type=Path)
+    parser.add_argument("--root", required=True, type=Path)
+    parser.add_argument("--app", required=True, type=Path)
+    parser.add_argument("--profile", required=True, choices=PROFILES)
+    parser.add_argument("--dsn-file", required=True, type=Path)
+    parser.add_argument("--inbox-dir", required=True, type=Path)
+    args=parser.parse_args()
+    settings=create_tree(args.source,args.root,args.profile,args.app)
+    initialize_hub(settings,args.dsn_file,args.inbox_dir)
+    print(json.dumps({"profile":args.profile,"hub_config_hash":settings.hash,
+                      "sources":SOURCES,"channel":"main","synthetic_targets":["max","telegram"]}))
+
+
+if __name__ == "__main__":
+    main()

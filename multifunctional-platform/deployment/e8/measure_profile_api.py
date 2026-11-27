@@ -14,7 +14,7 @@ FIXTURE_IDS = {"e3-news", "e3-recipes", "e3-finance", "e3-trend-media"}
 
 def measure() -> dict:
     instance = os.environ["EDITORIAL_INSTANCE_ID"]
-    if instance not in FIXTURE_IDS:
+    if instance not in FIXTURE_IDS | {"e8-soak-" + name for name in ("news", "recipes", "finance", "trend-media")}:
         raise ValueError("E8_UNKNOWN_FIXTURE")
     headers = {"X-Editorial-Contract-Version": "1", "X-Editorial-Contract-Digest": CONTRACT}
     for header, env in (("Key", "EDITORIAL_INTERNAL_KEY_FILE"), ("Owner", "EDITORIAL_OWNER_USER_ID_FILE"),

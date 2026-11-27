@@ -22,7 +22,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 5 -keyout "$run/tls/leaf.key" -o
 chown -R 10001:10001 "$run/tls"
 chmod 400 "$run/tls/leaf.key"
 docker run -d --pull never --name "e8-soak-feed-${run##*.}" --user 10001:10001 --read-only \
-    --cap-drop ALL --security-opt no-new-privileges --memory 128m --cpus 0.5 \
+    --cap-drop ALL --cap-add NET_BIND_SERVICE --security-opt no-new-privileges --memory 128m --cpus 0.5 \
     --network "container:$anchor" --restart=no --mount "type=bind,src=$here/soak_feed.py,dst=/fixture.py,readonly" \
     --mount "type=bind,src=$run/tls,dst=/run/tls,readonly" --entrypoint /opt/venv/bin/python \
     "$image" /fixture.py --start "$start" --cert /run/tls/leaf.pem --key /run/tls/leaf.key > "$run/feed.id"
