@@ -1,3 +1,8 @@
+## 1.0.457 — 2026-11-27, Europe/Moscow
+
+- E7/A12, агент 0.15.28. Подготовлена новая отдельная paused/manual ревизия fictional trend-профиля для одного private Wan video test; профиль прочитан ограниченной ролью. В disposable e7_control_ee928c4c8f52_fixture сохранён immutable video job trend-glass-video-54347ed84e43cec57b1bec7c5c6681050c7f5ed1, request SHA-256 0da29c46…615a209; event history содержит только prepared. Selection/source, отдельные video terms, три model artifacts, Apache-2.0 evidence, workflow и backend binding закреплены в snapshot.
+- Независимый read-only readback ограниченной ролью подтвердил profile revision sha256:e9026bc367c891de7dc6b9b6311034df3e7d0051ccfd17ef55ec5520555721e7, paused/manual, video enabled только для synthetic test, 0 enabled sources, 0 targets, роль без privileged flags и membership. Receipt SHA-256 c26cf990…1d43a2d. Локально exact 0.15.28: 3 tests passed, Ruff и py_compile passed. Submit/inference/C05/video QA не выполнялись; rights остаются unknown, publishable=false, sends=0.
+
 ## 1.0.456 — 2026-11-27, Europe/Moscow
 
 - E8, VM113, агент 0.15.28. Зафиксирован конечный результат запуска Ministral для baked-apples-v4. Обработано 3695 токенов, сгенерировано 1024, сервер сообщил truncated=0. Сверены состояние unit, остановка контейнера и отдельные записи обоих сервисов. C03 зарегистрировал два неизвестных исхода, C04 сохранил running. Решение S10 отсутствует; повторных запросов и отправок не было.
