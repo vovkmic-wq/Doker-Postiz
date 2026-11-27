@@ -23,21 +23,39 @@ class MadladRuntime:
         if executor.role != "S14" or config.get("model") != pin["model_alias"]:
             raise ValueError("MADLAD_RUNTIME_IDENTITY_MISMATCH")
         with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute(
                 "CREATE TABLE IF NOT EXISTS operation (id TEXT PRIMARY KEY, input_hash TEXT NOT NULL, "
-                "start TEXT NOT NULL, observation BLOB)"
+                "start TEXT NOT NULL, observation BLOB, effect_id TEXT)"
             )
+            if "effect_id" not in {row[1] for row in db.execute("PRAGMA table_info(operation)")}:
+                db.execute("ALTER TABLE operation ADD COLUMN effect_id TEXT")
 
     def status(self, lookup):
         validated("PrepLookupRequest", lookup)
         with closing(sqlite3.connect(self.path)) as db:
             row = db.execute(
-                "SELECT input_hash,start,observation FROM operation WHERE id=?", (lookup["operation_id"],)
+                "SELECT input_hash,start,observation,effect_id FROM operation WHERE id=?",
+                (lookup["operation_id"],),
             ).fetchone()
         if row is None or row[0] != lookup["input_hash"]:
             raise ValueError("MADLAD_OPERATION_UNKNOWN_OR_CONFLICT")
-        if row[2] is not None:
-            return json.loads(row[2])
+        if row[2] is not None and row[3]:
+            observation = json.loads(row[2])
+            result = self.executor.state.post(
+                "state.inspect_effect", {"effect_id": row[3], "operation_id": lookup["operation_id"]}
+            )
+            effect = result.get("effect", {})
+            if (
+                result.get("state") == "found"
+                and effect.get("state") == "recorded"
+                and effect.get("input_hash") == lookup["input_hash"]
+                and effect.get("outcome", {}).get("state") == "succeeded"
+                and any(
+                    ref.get("sha256") == observation["raw"]["sha256"] for ref in effect["outcome"]["evidence"]
+                )
+            ):
+                return observation
         return {
             **lookup,
             "role": "translation",
@@ -103,8 +121,8 @@ class MadladRuntime:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with closing(sqlite3.connect(self.path)) as db, db:
             inserted = db.execute(
-                "INSERT OR IGNORE INTO operation(id,input_hash,start) VALUES(?,?,?)",
-                (req["operation_id"], req["input_hash"], now),
+                "INSERT OR IGNORE INTO operation(id,input_hash,start,effect_id) VALUES(?,?,?,?)",
+                (req["operation_id"], req["input_hash"], now, permit["effect_id"]),
             ).rowcount
         if not inserted:
             return self.status(lookup)

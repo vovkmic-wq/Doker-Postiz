@@ -1,0 +1,273 @@
+"""Fence native OpenCode session HTTP and the isolated Ministral provider independently."""
+
+from datetime import datetime, timezone
+
+import httpx
+from max_postiz_agent.adapters import _session_json
+from recipe_normalizer_worker import _canonical
+from recipe_review_evidence import REVIEW_MODEL, REVIEW_WEIGHTS
+from recipe_reviewer_worker import review_step_hash
+
+
+def checked_effect(request, permit, executor, step):
+    inspected = executor.state.post(
+        "state.inspect_effect", {k: permit[k] for k in ("effect_id", "operation_id")}
+    )
+    effect = inspected.get("effect", {})
+    if (
+        inspected.get("state") != "found"
+        or effect.get("state") != "prepared"
+        or effect.get("kind") != "inference"
+        or effect.get("step") != step
+        or effect.get("job_id") != request["job_id"]
+        or any(
+            effect.get(k) != permit[k]
+            for k in (
+                "effect_id",
+                "operation_id",
+                "executor_role",
+                "executor_identity",
+                "grant_binding_id",
+                "resource_fence",
+                "input_hash",
+            )
+        )
+        or effect["executor_identity"] != executor.identity
+        or effect["executor_role"] != executor.role
+    ):
+        raise ValueError("RECIPE_NATIVE_REVIEW_EFFECT_MISMATCH")
+    entry = {
+        k: effect[k]
+        for k in (
+            "effect_id",
+            "kind",
+            "step",
+            "step_index",
+            "operation_id",
+            "input_hash",
+            "executor_role",
+            "executor_identity",
+        )
+    }
+    if review_step_hash(request, entry) != entry["input_hash"]:
+        raise ValueError("RECIPE_NATIVE_REVIEW_SEAL_MISMATCH")
+    return entry
+
+
+def capture_step(request, permit, executor, assets, step, invoke):
+    entry = checked_effect(request, permit, executor, step)
+    outcome = {}
+
+    def run():
+        raw_by_name, result = invoke()
+        refs, pins = {}, []
+        for name, raw in raw_by_name.items():
+            if len(raw) > request["budget"]["max_raw_bytes"]:
+                raise ValueError("RECIPE_NATIVE_REVIEW_CAPTURE_BUDGET")
+            ref, pin = assets.save(entry["operation_id"], name, raw)
+            refs[name] = ref
+            pins.append(pin)
+        manifest = {
+            "contract": "recipe-review-capture-v1",
+            "operation_id": entry["operation_id"],
+            "step": step,
+            "input_hash": entry["input_hash"],
+            "captures": refs,
+        }
+        doc, pin = assets.save(entry["operation_id"], "manifest", _canonical(manifest))
+        outcome.update(value=result, refs=refs)
+        return {
+            "outcome": {"state": "succeeded", "evidence": [doc, *refs.values()]},
+            "asset_pin_receipts": [pin, *pins],
+        }
+
+    receipt = executor.run_once(
+        permit=permit,
+        plan_entry=entry,
+        kind="inference",
+        step=step,
+        step_index=entry["step_index"],
+        execute=run,
+    )
+    if receipt.get("state") != "applied" or receipt["effect"].get("outcome", {}).get("state") != "succeeded":
+        raise ValueError("RECIPE_NATIVE_REVIEW_EFFECT_UNCONFIRMED")
+    return outcome["value"], outcome["refs"]
+
+
+def timeout_seconds(request):
+    deadline = datetime.fromisoformat(request["budget"]["deadline_at"].replace("Z", "+00:00"))
+    time_left = (deadline - datetime.now(timezone.utc)).total_seconds()
+    if time_left <= 0:
+        raise ValueError("RECIPE_REVIEW_DEADLINE_EXPIRED")
+    return min(600, time_left)
+
+
+class ReviewProvider:
+    """An S15 operation bound to one S13 session prompt and one approved native profile."""
+
+    def __init__(
+        self, *, request, executor, assets, native_pin, prompt, provider_profile, native_transport=None
+    ):
+        from recipe_normalizer_worker import _sha
+
+        if (
+            executor.role != "S15"
+            or request["pin"] != native_pin
+            or native_pin["model_alias"] != REVIEW_MODEL
+            or native_pin["weights_sha256"] != REVIEW_WEIGHTS
+            or native_pin["native_profile"]["sha256"] != _sha(provider_profile)
+            or provider_profile["model"] != REVIEW_MODEL.split("/", 1)[1]
+        ):
+            raise ValueError("RECIPE_MINISTRAL_PIN_MISMATCH")
+        self.req, self.executor, self.assets, self.prompt = request, executor, assets, prompt
+        self.profile, self.transport = provider_profile, native_transport
+
+    def complete(self, raw_body):
+        """Forward the original sealed OpenAI request once. This object owns no fallback target."""
+        req = self.req
+        value = _session_json(raw_body)
+        expected = {
+            **self.profile["parameters"],
+            "messages": [*self.profile["prefix_messages"], {"role": "user", "content": self.prompt}],
+            "model": self.profile["model"],
+            "stream": False,
+            "max_tokens": req["budget"]["max_output_tokens"],
+        }
+        if (
+            value != expected
+            or len(raw_body) > req["budget"]["max_input_bytes"]
+            or any(m.get("role") not in {"system", "developer"} for m in self.profile["prefix_messages"])
+            or set(self.profile["parameters"]) - {"seed", "temperature", "top_p", "top_k"}
+            or any(value.get(k) != v for k, v in req["budget"].items() if k in {"temperature", "seed"})
+        ):
+            raise ValueError("RECIPE_MINISTRAL_NATIVE_REQUEST_MISMATCH")
+
+        def invoke():
+            with httpx.Client(
+                transport=self.transport,
+                timeout=timeout_seconds(req),
+                trust_env=False,
+                follow_redirects=False,
+            ) as http:
+                with http.stream(
+                    "POST",
+                    "http://ministral:8083/v1/chat/completions",
+                    content=raw_body,
+                    headers={"Content-Type": "application/json"},
+                ) as response:
+                    data = bytearray()
+                    for chunk in response.iter_bytes():
+                        if len(data) + len(chunk) > req["budget"]["max_raw_bytes"]:
+                            raise ValueError("RECIPE_MINISTRAL_RAW_BUDGET")
+                        data.extend(chunk)
+                    # Retain the original bytes before parsing or interpreting an unsuccessful response.
+                    raw = bytes(data)
+                    self.assets.save(req["runtime_permit"]["operation_id"], "provider_output", raw)
+                    response.raise_for_status()
+            result = _session_json(raw)
+            if (
+                result.get("model") != expected["model"]
+                or not result.get("id")
+                or len(result["choices"]) != 1
+                or result["choices"][0]["finish_reason"] != "stop"
+                or result["choices"][0]["message"]["role"] != "assistant"
+            ):
+                raise ValueError("RECIPE_MINISTRAL_RESPONSE_INVALID")
+            return {
+                "provider_input": raw_body,
+                "provider_output": raw,
+                "provider_policy": _canonical(self.profile),
+            }, raw
+
+        result, _ = capture_step(
+            req, req["runtime_permit"], self.executor, self.assets, "review_generate", invoke
+        )
+        return result
+
+
+class SessionTransport(httpx.BaseTransport):
+    """Place separate S13 C03 barriers around the original OpenCode client's create and generate requests."""
+
+    def __init__(self, *, request, executor, assets, prompt, local_transport=None):
+        if executor.role != "S13":
+            raise ValueError("RECIPE_OPENCODE_EXECUTOR_MISMATCH")
+        self.req, self.executor, self.assets, self.prompt = request, executor, assets, prompt
+        self.local = local_transport or httpx.HTTPTransport(retries=0, trust_env=False)
+        self.session_id, self.submitted = None, False
+
+    def handle_request(self, request):
+        if (
+            request.url.host != "127.0.0.1"
+            or request.url.port != 4108
+            or request.url.scheme != "http"
+            or request.url.query
+        ):
+            raise ValueError("RECIPE_OPENCODE_ORIGIN_MISMATCH")
+        path = request.url.path
+        if request.method == "GET" and path == "/api/info":
+            return self.local.handle_request(request)
+        if (
+            self.submitted
+            and self.session_id
+            and (
+                (request.method == "POST" and path == f"/api/session/{self.session_id}/interrupt")
+                or (request.method == "DELETE" and path == f"/api/session/{self.session_id}")
+            )
+        ):
+            return self.local.handle_request(request)
+        body = _session_json(request.content)
+        if request.method == "POST" and path == "/api/session" and self.session_id is None:
+            if body.get("model") != {"providerID": "proxmox", "id": "qwen25-coder-7b"} or body.get(
+                "permissions"
+            ) != [{"action": "*", "resource": "*", "effect": "deny"}]:
+                raise ValueError("RECIPE_OPENCODE_MODEL_OR_TOOLS_MISMATCH")
+            name, key = "review_session_create", "session_create_permit"
+        elif (
+            request.method == "POST"
+            and self.session_id
+            and not self.submitted
+            and path == f"/api/session/{self.session_id}/generate"
+            and body == {"prompt": self.prompt}
+        ):
+            name, key = "review_message_submit", "message_submit_permit"
+        else:
+            raise ValueError("RECIPE_OPENCODE_CALL_NOT_BOUND")
+
+        def invoke():
+            request.extensions["timeout"] = {
+                k: timeout_seconds(self.req) for k in ("connect", "read", "write", "pool")
+            }
+            response = self.local.handle_request(request)
+            try:
+                content = response.read()
+            finally:
+                response.close()
+            operation = self.req[key]["operation_id"]
+            capture = "session_create" if name == "review_session_create" else "session_response"
+            self.assets.save(operation, capture, content)
+            if response.status_code != 200:
+                raise ValueError("RECIPE_OPENCODE_HTTP_FAILURE")
+            fields = {capture: content}
+            if name == "review_message_submit":
+                fields["session_submission"] = _canonical(
+                    {"session_id": self.session_id, "prompt": self.prompt}
+                )
+            return fields, (response.status_code, dict(response.headers), content)
+
+        (status, headers, raw), _ = capture_step(
+            self.req, self.req[key], self.executor, self.assets, name, invoke
+        )
+        if name == "review_session_create":
+            self.session_id = _session_json(raw)["data"]["id"]
+        else:
+            self.submitted = True
+        return httpx.Response(
+            status,
+            headers={
+                k: v for k, v in headers.items() if k.lower() not in {"content-encoding", "content-length"}
+            },
+            content=raw,
+        )
+
+    def close(self):
+        self.local.close()

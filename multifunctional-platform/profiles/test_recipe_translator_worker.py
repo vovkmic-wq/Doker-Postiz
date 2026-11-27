@@ -26,10 +26,13 @@ def make_fixture(save_impl=None, read_impl=None):
 
     source, rules = request_fixture()
     original = source["original"]
-    original["source"]["original"] = save("", b"original recipe")
+    original["source"]["original"] = save(
+        "", b"Rice. 150 g rice, 300 ml water. Cook the rice in water for 900 seconds in a pan."
+    )
     source.update(original_revision=exact_revision(original), original_asset=original["source"]["original"])
-    conversion = save("", b"conversion")
-    normalized = normalize_recipe(source, conversion_evidence=rules)["recipe"]
+    result = normalize_recipe(source, conversion_evidence=rules)
+    normalized = result["recipe"]
+    conversion = save("", _canonical(result["conversion_map"]))
     prompt = save("", b"translate")
     version = {"version": "fixture", "sha256": prompt["sha256"]}
     pin = synthetic_captures(normalized)[0][0]["model"]

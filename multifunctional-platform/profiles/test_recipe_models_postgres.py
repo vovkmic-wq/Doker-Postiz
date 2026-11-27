@@ -24,8 +24,12 @@ from test_recipe_rules_asset import adapter_for
 from test_recipe_translator_worker import make_fixture
 
 
-def test_real_postgres_s09_with_native_client_and_captured_synthetic_http(tmp_path):
-    dsn = [os.getenv("RECIPE_MODEL_TEST_" + role + "_DSN") for role in ("STATE", "JOBS")]
+@pytest.mark.parametrize("verdict", ["approved", "rejected"])
+def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_http(tmp_path, verdict):
+    dsn = [
+        os.getenv("RECIPE_MODEL_TEST_" + role + "_DSN" + ("_REJECTED" if verdict == "rejected" else ""))
+        for role in ("STATE", "JOBS")
+    ]
     if not all(dsn):
         pytest.skip("requires two fresh explicit loopback PostgreSQL recipe_model_*_fixture databases")
     assert dsn[0] != dsn[1]
@@ -52,7 +56,16 @@ def test_real_postgres_s09_with_native_client_and_captured_synthetic_http(tmp_pa
     seed, opts, _ = make_fixture(save, assets.read)
     task = seed["envelope"]
     default = json.loads((CONTRACT_DIR / "ROLE_HANDOFFS.json").read_bytes())["roles"]
-    role_ids = {"S02": "relay", "S04": "job-api", "S09": "translator", "S14": "isolated-s14"}
+    role_ids = {
+        "S02": "relay",
+        "S04": "job-api",
+        "S09": "translator",
+        "S14": "isolated-s14",
+        "S10": "reviewer",
+        "S12": "review-gateway",
+        "S13": "session-agent",
+        "S15": "ministral-worker",
+    }
     tokens = {r: "fixture-token-" + r for r in role_ids}
     creds = [
         {"token_sha256": sha256(tokens[r].encode()).hexdigest(), "role": r, "subject": n}
@@ -64,10 +77,20 @@ def test_real_postgres_s09_with_native_client_and_captured_synthetic_http(tmp_pa
         state_store_service.create_app(store=state, credentials=creds, contract_dir=CONTRACT_DIR)
     )
     peers = {"state-store": state_app}
-    services = {n: "http://" + n + ":8000" for n in ("state-store", "job-api", "translation-runtime")}
+    services = {
+        n: "http://" + n + ":8000" for n in ("state-store", "job-api", "translation-runtime", "model-gateway")
+    }
 
     def access(role):
         def dispatch(request):
+            if request.url.host == "model-gateway":
+                assert role == "S10"
+                routine = (
+                    peers["gateway"].status
+                    if request.url.path.endswith("/status")
+                    else peers["gateway"].infer
+                )
+                return httpx.Response(200, json=routine(json.loads(request.content)))
             if request.url.host == "translation-runtime":
                 assert role == "S09"
                 routine = runtime.status if request.url.path.endswith("/status") else runtime.infer
@@ -98,7 +121,14 @@ def test_real_postgres_s09_with_native_client_and_captured_synthetic_http(tmp_pa
             json={
                 "model": MADLAD_MODEL,
                 "complete": True,
-                "text": "Тестовый перевод",
+                "text": {
+                    "Rice": "Рис",
+                    "Water": "Вода",
+                    "Cook the rice in water.": (
+                        "Не добавляйте воду." if verdict == "rejected" else "Сварите рис в воде."
+                    ),
+                    "pan": "Кастрюля",
+                }[actual_calls[-1]["text"]],
                 "metrics": {
                     "artifact_sha256": MADLAD_ARTIFACT_SHA256,
                     "backend_contract": MADLAD_BACKEND_CONTRACT,
@@ -192,3 +222,7 @@ def test_real_postgres_s09_with_native_client_and_captured_synthetic_http(tmp_pa
     repeated = run()
     assert repeated["completion"]["state"] == "reconciled" and repeated["result"] == first["result"]
     assert len(actual_calls) == len(task["effect_plan"])
+
+    from recipe_review_fixture import exercise_review
+
+    exercise_review(tmp_path, dsn, peers, access, role_ids, task, assets, first["result"], opts, verdict)

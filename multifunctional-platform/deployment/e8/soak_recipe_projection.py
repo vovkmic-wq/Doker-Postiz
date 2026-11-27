@@ -96,7 +96,8 @@ def stage_output(db, store, workflow, stage, role, contract, epoch):
     return candidates[0]
 
 
-def reviewed_translation(db, store, workflow, english, normalized_english, conversion_map, epoch):
+def reviewed_translation(db, store, workflow, english, normalized_english, conversion_map, epoch, *,
+                         profile=None, candidate=None, current_terms=None):
     translated = stage_output(db, store, workflow, "translate", "S09", "PrepTranslateOutput", epoch)
     review = stage_output(db, store, workflow, "review", "S10", "PrepReviewOutput", epoch)
     replay = build_translation(english,normalized_english,conversion_map,translated["executions"],
@@ -129,6 +130,9 @@ def reviewed_translation(db, store, workflow, english, normalized_english, conve
             read_asset(store,execution[field],8_000_000)
     for ref in (translated["conversion_map"], review["report"], review["language"]["raw"], review["language"]["input"]):
         read_asset(store,ref,8_000_000)
+    from soak_recipe_review import verify_committed_review
+    verify_committed_review(db, lambda ref:read_asset(store,ref,8_000_000)[1], store, workflow, translated,
+                            normalized_english, review, profile, candidate, current_terms)
     return target, digest(translated), digest(review)
 
 
@@ -184,7 +188,9 @@ def project_recipe(state, events, store, record, *, workflow_id, observation_id,
     if rights["items"]["text"]["decision"] != "evidence_checked":
         raise ValueError("SOAK_RECIPE_GRANT_UNCONFIRMED")
     read_asset(store, candidate["original"], 8_000_000)
-    recipe, translation_hash, review_hash = reviewed_translation(state,store,workflow_id,prior,recipe,conversion,epoch)
+    recipe, translation_hash, review_hash = reviewed_translation(state,store,workflow_id,prior,recipe,conversion,epoch,
+                                                                profile=record["config"], candidate=candidate,
+                                                                current_terms={"text":row[0][1]})
     evidence = {"instance":instance,"revision":record["revision"],"workflow":workflow_id,
                 "snapshot":snapshot,"command":command,"observation":observation_id,"candidate":digest(candidate),
                 "terms":row[0][1],"translation":translation_hash,"review":review_hash}
