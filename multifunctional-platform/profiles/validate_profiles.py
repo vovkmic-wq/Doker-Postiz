@@ -59,6 +59,10 @@ def validate_profile(profile: dict) -> None:
         _fail("profile must remain paused and manual until separately activated")
     if profile["publication"].get("targets") != []:
         _fail("profile config may not contain external targets; bind them separately")
+    if profile["profile"] not in ("news", "finance") and set(profile["topics"]) & {
+        "entities", "places", "authors", "publisher_groups"
+    }:
+        _fail("news metadata filters require a news or finance profile")
     source_ids = set()
     for source in profile["sources"]:
         if source["enabled"] is not False:
@@ -120,13 +124,13 @@ def validate_profile(profile: dict) -> None:
         if rights["status"] != "verified" and rights["allowed_uses"]:
             _fail("source uses require verified rights evidence")
     topics = profile["topics"]
-    if not isinstance(topics, dict) or set(topics) != {"include", "exclude", "languages"}:
+    if not {"include", "exclude", "languages"}.issubset(topics):
         _fail("topics has invalid shape")
     if not all(isinstance(topics[key], list) for key in topics):
         _fail("topic values must be arrays")
     if not topics["languages"] or len(set(topics["languages"])) != len(topics["languages"]):
         _fail("languages must be nonempty and unique")
-    for group in ("include", "exclude", "languages"):
+    for group in topics:
         if any(not isinstance(item, str) or not item.strip() for item in topics[group]):
             _fail("topics must contain nonempty strings")
     freshness = profile["freshness"]

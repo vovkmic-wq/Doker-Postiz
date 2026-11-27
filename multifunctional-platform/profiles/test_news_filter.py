@@ -163,3 +163,27 @@ def test_exact_full_translation_permission_allows_only_that_requested_use():
 def test_invalid_clock_is_operational_error_not_a_freshness_bypass(now):
     with pytest.raises(ValueError, match="CURRENT_TIME_INVALID"):
         evaluate_news_candidate(profile_copy(), candidate(), now=now)
+
+
+def test_optional_news_filters_require_text_evidence_typed_byline_and_bound_publisher():
+    profile = profile_copy()
+    profile["sources"][0].update(publisher_group="observatory", publisher_group_evidence_hash="a"*64)
+    profile["topics"].update(entities=["Телескоп"], places=["Казань"], authors=["Ирина Петрова"],
+                             publisher_groups=["observatory"])
+    item = candidate(text="Казань. Телескоп. Ирина Петрова упомянута в тексте.")
+    first = evaluate_news_candidate(profile, item, now=1000)
+    assert first["reason_codes"] == ["AUTHOR_NOT_MATCHED"]
+    item["authors"] = ["Ирина Петрова"]
+    assert evaluate_news_candidate(profile, item, now=1000)["accepted"]
+    profile["sources"][0].pop("publisher_group_evidence_hash")
+    assert "PUBLISHER_GROUP_NOT_MATCHED" in evaluate_news_candidate(profile, item, now=1000)["reason_codes"]
+
+
+@pytest.mark.parametrize("profile_name", ["finance", "news"])
+def test_metadata_filter_profile_is_accepted_by_registry_validator(profile_name):
+    from validate_profiles import validate_profile
+
+    config = json.loads((Path(__file__).parent / "examples" / (profile_name + ".json")).read_bytes())
+    config["topics"].update(entities=["regulator"], places=["Helsinki"],
+                            authors=["Fixture Reporter"], publisher_groups=["fixture-regulator"])
+    validate_profile(config)

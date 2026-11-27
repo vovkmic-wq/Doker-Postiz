@@ -1,4 +1,4 @@
-"""Recover RSS/Atom update timestamps omitted by the pinned 0.15.28 Item API."""
+"""Recover RSS/Atom bylines and update timestamps omitted by the pinned 0.15.28 Item API."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def attach_rss_updated_at(items: list[Any], capture: dict[str, Any]) -> int:
     """Bind exact raw receipt data to parsed Items and add available update dates.
 
     The pinned 0.15.28 collector remains the parser of record. This adapter only
-    fills its missing ``updated_at`` field from the same durably captured RSS or
+    fills its missing byline and update date from the same durably captured RSS or
     Atom bytes. It does not infer update dates from fetch time or publication time.
     """
     if not isinstance(items, list) or len(items) > 1000:
@@ -53,6 +53,18 @@ def attach_rss_updated_at(items: list[Any], capture: dict[str, Any]) -> int:
     for item in items:
         external_id = getattr(item, "external_id", None)
         entry = by_id.get(external_id) if isinstance(external_id, str) else None
+        if entry is not None:
+            # A typed feed byline may filter a candidate. Mentions in its title/body cannot.
+            authors = entry.get("authors") or []
+            if not isinstance(authors, list) or len(authors) > 100:
+                raise RSSMetadataError("RSS_BYLINE_LIMIT")
+            names = [author["name"].strip() for author in authors if isinstance(author, dict)
+                     and isinstance(author.get("name"), str) and 0 < len(author["name"].strip()) <= 160]
+            if names:
+                names = list(dict.fromkeys(names))
+                if getattr(item, "authors", names) != names:
+                    raise RSSMetadataError("RSS_BYLINE_CONFLICT")
+                item.authors = names
         updated = entry.get("updated_parsed") if entry is not None else None
         if updated is None:
             continue

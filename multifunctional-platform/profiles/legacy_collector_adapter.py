@@ -102,6 +102,12 @@ def candidate_from_legacy_item(source_id: str, item: Any) -> dict[str, Any]:
         "published_at": published_at,
         "language": language,
     }
+    authors = getattr(item, "authors", None)
+    if authors:
+        if (not isinstance(authors, list) or len(authors) > 100 or
+                any(not isinstance(name, str) or not 0 < len(name.strip()) <= 160 for name in authors)):
+            raise ValueError("LEGACY_ITEM_BYLINE_INVALID")
+        candidate["authors"] = list(authors)
     if updated_at is not None:
         candidate["updated_at"] = updated_at
     return candidate

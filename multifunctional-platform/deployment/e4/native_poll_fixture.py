@@ -69,11 +69,13 @@ class Feed(BaseHTTPRequestHandler):
             self.send_header("Retry-After", "190")
             self.end_headers()
             return
+        byline = ""
         title, summary = "Synthetic observatory news", "The synthetic observatory opened today."
         if INSTANCE == "finance-replay":
-            title, summary = "Synthetic regulator calendar", "The regulator released its meeting calendar."
+            title, summary = "Synthetic regulator calendar", "The regulator released its meeting calendar for Helsinki."
+            byline = "<dc:creator>Fixture Reporter</dc:creator>"
         date = formatdate(usegmt=True)
-        body = (f"<rss version='2.0'><channel><title>Fixture</title><item><guid>e4-first</guid>"
+        body = (f"<rss version='2.0' xmlns:dc='http://purl.org/dc/elements/1.1/'><channel><title>Fixture</title><item><guid>e4-first</guid>{byline}"
                 f"<title>{title}</title><link>https://93.184.216.34/first</link>"
                 f"<description>{summary}</description><pubDate>{date}</pubDate>"
                 "</item></channel></rss>").encode()
@@ -102,7 +104,8 @@ def seed(multiple=False):
     config = json.loads(Path("/run/fixture/profile.json").read_bytes())
     config.update(instance_id=INSTANCE, topics={"include":["observatory"],"exclude":[],"languages":["en"]})
     if config["profile"] == "finance":
-        config["topics"]["include"] = ["regulator"]
+        config["topics"].update(include=["regulator"], entities=["regulator"], places=["Helsinki"],
+                                authors=["Fixture Reporter"], publisher_groups=["fixture-regulator"])
     config["freshness"]["poll_interval_seconds"] = 60
     config["sources"] = [{"source_id":SOURCE_ID,"kind":"rss","url":SOURCE,"enabled":False,
                           "collector":{"max_items_per_run":10,"language_hint":"en","full_text":False},
@@ -110,6 +113,9 @@ def seed(multiple=False):
                                     "license_url":"https://93.184.216.34/terms",
                                     "license_terms_sha256":hashlib.sha256(TERMS).hexdigest(),
                                     "evidence_hashes":[hashlib.sha256(TERMS).hexdigest()],"allowed_uses":["summary"]}}]
+    if config["profile"] == "finance":
+        config["sources"][0].update(publisher_group="fixture-regulator",
+                                    publisher_group_evidence_hash=hashlib.sha256(TERMS).hexdigest())
     if multiple:
         base = config["sources"][0]
         for source_id, kind, path, extraction in (

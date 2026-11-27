@@ -125,10 +125,10 @@
         "src/max_postiz_agent/collectors.py": "bc6ed00a8ddd12c5481909fd289344cce4ca11bff39eec61791cb6a18a21553e",
         "src/max_postiz_agent/json_source.py": "b12ed6c4f7cff163c90127058f41d01ec5e1d88cce0da15fec1be59b2d4d557f",
         "src/max_postiz_agent/server_sources.py": "85fcb3a44cc4614a9e71b072dc49b8d363dbe820881ee56fb85417aecb1f2dd3",
-        "multifunctional-platform/profiles/legacy_collector_adapter.py": "14fec1c500c16766c59c6c980adef7a9f2732940bd4de1c401715aedd4bf1e53",
+        "multifunctional-platform/profiles/legacy_collector_adapter.py": "0ce7571c13995ae511d69fa84105afb95040305c0e5b27003de81a8d6385ebe9",
         "multifunctional-platform/profiles/source_observation.py": "cc8b781ef5ce3204da9eaf2f435c573e1ccca9a53f630fbd22e5e143a7323984",
-        "multifunctional-platform/profiles/rss_update_metadata.py": "00edb292c665e48aac7c0056e027d358122923e7627e4329082d3c44ea6f304d",
-        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "6b4378a333d1c2b413c2359ba5459dc8fb40465f9fbd5860aa9358a5c2074f21",
+        "multifunctional-platform/profiles/rss_update_metadata.py": "50337c015aa53eda068e2bda84b24109501207562e8824aaf8014fce069d3133",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "282ec091b4d98e30556b6a85779edc08c82b1f0e0007bc4358edf68b8f450bc4",
         "multifunctional-platform/profiles/test_source_observation.py": "e626c25f8bbc888259977d2227dfa82f5a65159ae45ec98686fe770da6ac918b",
         "multifunctional-platform/profiles/news_poll_worker.py": "4a6ff21836b8802f24e8fee67fe008016c12f1054d7b5454b733010c21c3dd62",
         "multifunctional-platform/profiles/test_news_poll_worker.py": "e60e488683dcda96351c290f3d3f820d424eaa77fe55ae4cc14477cf47782765",
@@ -139,11 +139,11 @@
         "multifunctional-platform/profiles/Dockerfile.news-poll-worker": "f430d9be22cf84f8d0794a434d7a511ba98636913cf60d8a2189f7b495611e93",
         "multifunctional-platform/profiles/compose.news-poll-worker.yaml": "18da0ffcbfea9492599ecec31b958b5ca0fd66575a88d39ca8344707f5f1ec1f",
         "multifunctional-platform/profiles/test_news_poll_container.py": "afdb731a1caa786a8ea32c165b87f38d0131c03b44c91c12022b7a6112833dd5",
-        "multifunctional-platform/profiles/validate_profiles.py": "117951787004f318a012e80706b914e6861397531dfaf0acab27fff55da2c11a",
+        "multifunctional-platform/profiles/validate_profiles.py": "f7f9ebe324d4e8595ea348a463c51a1d87bb3467254d73daed61717a8b6e4425",
         "multifunctional-platform/profiles/test_validate_profiles.py": "2df75bff90acf650999a52566e0e9ac3175ee6499be0bb17debc93c4a93e31de",
-        "multifunctional-platform/profiles/profile.schema.json": "4bcb304de0c3656f4496c34f10043482f346555f50e62191fdf43bb8f6c8a6bc",
-        "multifunctional-platform/deployment/e4/README.md": "8bd8fd03e193f27d3ecc77232f8b5b2bbd4f698184bf535949016b8820879b99",
-        "multifunctional-platform/deployment/e4/native_poll_fixture.py": "75afa5b3f40cfa388476045b34ec10073400aa89a364be07162ecf51109a1616",
+        "multifunctional-platform/profiles/profile.schema.json": "9f930280efa8f68022f6605728e425c83efd159160f800da4ed89e13a88662f0",
+        "multifunctional-platform/deployment/e4/README.md": "ae441d53c242becb713353847aa3848d2a95c36c74bf73db286e96cf5a160255",
+        "multifunctional-platform/deployment/e4/native_poll_fixture.py": "e524fe01b136e7a49b6e5915572df90a937ee7c1c0bd7ec6fd4df05c7c2a0f6f",
         "multifunctional-platform/deployment/e4/run_native_poll.sh": "1102cf2e2867094f5564f2f1080d35e1d2914a2ddb9103837fe7c13ddea50322"
       },
       "tests": [
@@ -760,7 +760,7 @@
       "source": {
         "multifunctional-platform/profiles/news_events.py": "d0de39281341caddc4717a43988b9bcf531a804e75113fe06f3741c458d0bbb2",
         "multifunctional-platform/profiles/news_pipeline.py": "58d4afe6945afd9c25466c8245ccef339455e00f91a36a666dfde031abaf25ed",
-        "multifunctional-platform/profiles/news_filter.py": "a90a70da7ec9d29232e6ea1e42f44a57db7a8e124f0694a4303e44a06fd0cde7",
+        "multifunctional-platform/profiles/news_filter.py": "cb8c48b384d787f48c7c16d863b1e38412abaa751fcabcc2d1c0f1c23678d58b",
         "multifunctional-platform/profiles/news_store.py": "71939e544d98c92ca26585f8efe748f1644c4b7c0586db9e897fb83ebfa7c17e",
         "multifunctional-platform/profiles/test_news_events.py": "d87c64cc8f4cfa4bc48155f57835e5ac14d6a0a05cb6ec6c4054017550e565cd",
         "multifunctional-platform/profiles/test_news_pipeline.py": "d006b0a40a4485346c1579d02ba2956bd1e942002cf2113b9feecffcea5f6e0e",
@@ -768,7 +768,7 @@
         "multifunctional-platform/profiles/README.md": "2be759f8391f069062993179dd6944177194731184f379bd39926cda3cc74300",
         "multifunctional-platform/TECHNICAL_SPEC.md": "a4debf1fee1779497c5b29b2828b3022657aacc2e1ab8e79adf6bd08cba2ee93",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "6b75b1ff93dd3ab21c3133fc5b4c43f33ec87da07704324ba8be6c943dea7257",
-        "multifunctional-platform/profiles/test_news_filter.py": "38a64188f956f2e2047e21d099eca40c371de21422350589c69679b47ed9b756"
+        "multifunctional-platform/profiles/test_news_filter.py": "48a8ae9ec678e18bac9267912a672e819999ffab04e8fc663b1647cf4211956f"
       },
       "tests": [
         "multifunctional-platform/profiles/test_news_events.py",

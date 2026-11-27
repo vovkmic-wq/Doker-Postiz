@@ -83,6 +83,27 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
     if matched_exclude:
         reasons.append("EXCLUDED_TOPIC_MATCHED")
 
+    matched_metadata = {}
+    topics = profile.get("topics", {})
+    for group in ("entities", "places"):
+        required = _terms(topics.get(group, []), group)
+        if required:
+            matched_metadata[group] = [term for term in required if term and _matches(text, term)]
+            if not matched_metadata[group]:
+                reasons.append(f"{group.upper()}_NOT_MATCHED")
+    authors = _terms(topics.get("authors", []), "authors")
+    if authors:
+        byline = set(_terms(candidate.get("authors", []), "byline"))
+        matched_metadata["authors"] = [author for author in authors if author and author in byline]
+        if not matched_metadata["authors"]:
+            reasons.append("AUTHOR_NOT_MATCHED")
+    groups = topics.get("publisher_groups", [])
+    if groups:
+        publisher = source.get("publisher_group") if source and source.get("publisher_group_evidence_hash") else None
+        matched_metadata["publisher_groups"] = [publisher] if publisher in groups else []
+        if not matched_metadata["publisher_groups"]:
+            reasons.append("PUBLISHER_GROUP_NOT_MATCHED")
+
     language = candidate.get("language")
     allowed_languages = profile.get("topics", {}).get("languages", [])
     if not isinstance(language, str) or language == "auto" or language not in allowed_languages:
@@ -122,6 +143,7 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
         "accepted": not reasons,
         "reason_codes": reasons,
         "requested_use": requested_use if valid_requested_use else "invalid",
+        **({"matched_metadata": matched_metadata} if matched_metadata else {}),
         "matched_include_terms": matched_include,
         "matched_exclude_terms": matched_exclude,
         "topic_match_mode": mode,

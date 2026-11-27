@@ -283,6 +283,7 @@ def test_exact_01528_atom_update_time_is_bound_to_durable_raw_receipt(tmp_path):
       <entry><id>urn:story:1</id><title>Central bank update</title>
         <link href='https://news.example.test/story-1'/>
         <published>2026-11-26T10:00:00Z</published>
+        <author><name>Fixture Reporter</name></author>
         <updated>2026-11-26T10:45:00Z</updated>
         <summary>Officials published a revised statement.</summary>
       </entry>
@@ -308,6 +309,7 @@ def test_exact_01528_atom_update_time_is_bound_to_durable_raw_receipt(tmp_path):
     assert len(items) == 1
     assert items[0].published_at < 1795689900
     assert attach_rss_updated_at(items, capture.last_capture) == 1
+    assert candidate_from_legacy_item("feed-atom", items[0])["authors"] == ["Fixture Reporter"]
     assert candidate_from_legacy_item("feed-atom", items[0])["updated_at"] == 1795689900
 
     tampered = dict(capture.last_capture)
