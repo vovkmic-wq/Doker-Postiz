@@ -114,6 +114,9 @@ export class EditorialController {
           'EDITORIAL_MAINTENANCE_BUSY', 'POSTIZ_NEAR_QUEUE_RESTART_BLOCKED', 'RESTART_ALREADY_REQUESTED', 'RESTART_SELECTION_INVALID',
           'INPUT_INVALID', 'ROUTE_CONFIG_CONFLICT', 'EDITORIAL_SERVICE_UNAVAILABLE',
         ].includes(code)) code = 'EDITORIAL_REQUEST_FAILED';
+        if (route === 'profile-instances' && response.status === 404 && code === 'INSTANCE_UNKNOWN') {
+          this.fail(code, 404);
+        }
         this.fail(code, [400, 403, 409, 422, 503].includes(response.status) ? response.status : 502);
       }
       return result;

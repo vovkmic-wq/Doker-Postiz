@@ -164,6 +164,14 @@ test('explicit isolated port18092 forwards to copy API with unchanged trusted id
   assert.equal(service.calls[0][0], 'http://profile-api:18092/internal/editorial/profile-instances');
 });
 
+test('profile isolation preserves the scoped not-found response and distinguishes an upstream routing fault', async () => {
+  const missing = controller(() => response({ detail: { code: 'INSTANCE_UNKNOWN' } }, 404));
+  await rejected(missing.instance.profileInstance(request(), 'other-profile'), 'INSTANCE_UNKNOWN', 404);
+  await rejected(missing.instance.state(request()), 'INSTANCE_UNKNOWN', 502);
+  const badRoute = controller(() => response({ code: 'NOT_FOUND' }, 404));
+  await rejected(badRoute.instance.profileInstance(request(), 'other-profile'), 'NOT_FOUND', 502);
+});
+
 test('production default8092 never accepts isolated18092 implicitly', async () => {
   for (const port of [undefined, '', '8092']) {
     const { instance, calls } = controller(undefined, { EDITORIAL_INTERNAL_PORT: port,
