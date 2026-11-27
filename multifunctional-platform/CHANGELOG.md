@@ -1,3 +1,8 @@
+## 1.0.454 — 2026-11-27, Europe/Moscow
+
+- E8: добавлен runner изолированной репетиции Temporal visibility, который проверяет SHA private PG dump, восстанавливает его только в отдельный scratch-контейнер и запускает штатный autosetup точного Temporal image; тесты подтверждают pins, внутреннюю сеть, отсутствие портов и сохранение счётчиков. Postiz idle-кандидат сохраняет точные Node/Next production commands и PM2, убирая per-role pnpm wrappers только в новом отдельном image tag; исходные E3 image/Compose не меняются.
+- Проверки: exact Python environment 0.15.28, py_compile, 13 локальных tests и Ruff прошли. Ограничения: Temporal candidate не запускался из-за выделенного trend memory window; PM2-кандидат проверен только статически, не собран и не измерен. Runtime acceptance/capacity не заявляются.
+
 ## 1.0.453 — 2026-11-27, Europe/Moscow
 
 - E7/A12, 0.15.28. Подготовлены отдельные синтетические terms и runbook для одного приватного Wan video job на сохранённой fictional trend selection. Указаны exact source/selection/model/workflow/license hashes, одноразовый submit, no-resubmit при unknown, выгрузка Comfy перед C05/video QA и обязательное сохранение `review_only`, `rights=unknown`, `publishable=false`.
