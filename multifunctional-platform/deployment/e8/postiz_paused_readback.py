@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
+from http.client import HTTPConnection
 import json
 import os
+import re
 import stat
 from pathlib import Path
 
@@ -102,11 +105,47 @@ def run() -> dict:
             context.dispose()
 
 
+def read_before_start(expected_revision: str, expected_config: str) -> dict:
+    """Read the running profile API while Postiz itself is stopped."""
+    instance = os.environ["EDITORIAL_INSTANCE_ID"]
+    if instance not in {"e3-" + name for name in PROFILES}:
+        raise ValueError("E8_INSTANCE_INVALID")
+    headers = dict(CONTRACT_HEADERS)
+    for header, variable in (("Key", "EDITORIAL_INTERNAL_KEY_FILE"),
+                             ("Owner", "EDITORIAL_OWNER_USER_ID_FILE"),
+                             ("Organization", "EDITORIAL_OWNER_ORGANIZATION_ID_FILE")):
+        headers["X-Editorial-" + header] = Path(os.environ[variable]).read_text().strip()
+    base = "/internal/editorial/profile-instances/" + instance
+    values = []
+    for path in (base, base + "/activation", "/internal/editorial/profile-target-bindings"):
+        conn = HTTPConnection("127.0.0.1", int(os.environ["PROFILE_API_PORT"]), timeout=5)
+        try:
+            conn.request("GET", path, headers=headers)
+            response = conn.getresponse()
+            raw = response.read(262145)
+            if response.status != 200 or len(raw) > 262144:
+                raise ValueError("E8_PROFILE_API_READ_FAILED")
+            values.append(json.loads(raw))
+        finally:
+            conn.close()
+    record, activation, bindings = values
+    result = validate_readback(instance, record, activation, bindings)
+    if activation.get("instance_id") != instance or activation.get("profile_revision") != record["revision"]:
+        raise ValueError("E8_ACTIVATION_REVISION_MISMATCH")
+    if result["revision_sha256"] != expected_revision or result["config_sha256"] != expected_config:
+        raise ValueError("E8_PRESTART_BASELINE_MISMATCH")
+    return {**result, "read_path": "profile_api_before_postiz_start"}
+
+
 if __name__ == "__main__":
     try:
-        print(json.dumps(run(), sort_keys=True, separators=(",", ":")))
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("--before-start", nargs=2, metavar=("REVISION_SHA256", "CONFIG_SHA256"))
+        args = parser.parse_args()
+        result = read_before_start(*args.before_start) if args.before_start else run()
+        print(json.dumps(result, sort_keys=True, separators=(",", ":")))
     except Exception as error:
-        code = (str(error) if isinstance(error, ValueError)
+        code = (str(error) if isinstance(error, ValueError) and re.fullmatch(r"E8_[A-Z0-9_]{1,90}", str(error))
                 else f"E8_PROFILE_READBACK_{type(error).__name__.upper()}")
         print(json.dumps({"schema": "e8-postiz-paused-readback/v1", "state": "blocked",
                           "code": code, "http_mutations": 0}, sort_keys=True))

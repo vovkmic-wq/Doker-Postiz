@@ -76,7 +76,7 @@ not an instruction to attach them now.
 The E3 uploads overlay now sets `restart: "no"`: the Postiz UI stays stopped
 after a host restart until an operator performs the read-only paused-state gate.
 Use `compose.paused-restore.yaml` only for one profile at a time. Before starting
-Postiz, read the profile through its own test UI/API and confirm `state=paused`,
+Postiz, read the profile through its running scoped API and confirm `state=paused`,
 `approval=manual`, activation `paused`, and empty `sources`, `targets`, and
 target bindings. Also verify the chosen external volume labels match that exact
 profile and the checkpoint receipt. Do not start a worker or dispatch process.
@@ -113,3 +113,16 @@ Then rerun the read-only A04 stack checker and verify the expected `/uploads`
 volume mount and profile labels. The rehearsal prepared recovery volumes but
 did not attach them to the live E3 containers. It does not establish recovery
 of external publishing credentials, nor does it change E1 storage.
+
+With Postiz stopped and the profile API running, copy the two baseline hashes
+from the table above for the matching profile and run the following command
+from this E8 directory on the test guest:
+
+```sh
+docker exec -i "e3-$profile-profile-api-1" /opt/venv/bin/python -   --before-start "$expected_revision_sha256" "$expected_config_sha256" < postiz_paused_readback.py
+```
+
+This mode reads three owner-scoped endpoints on loopback and compares the
+activation revision, profile revision hash and configuration hash. All four
+profiles passed while their Postiz containers were stopped during E2. Perform
+the browser check again after startup to cover the user's Postiz path.
