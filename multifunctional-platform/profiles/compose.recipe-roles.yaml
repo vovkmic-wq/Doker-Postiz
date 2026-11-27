@@ -1,0 +1,230 @@
+# Isolated synthetic preparation. Separate C03/C04/C05 and native models must already be staged.
+x-role: &role
+  image: max-postiz-recipe-roles:0.15.28
+  build:
+    context: ../..
+    dockerfile: multifunctional-platform/profiles/Dockerfile.recipe-roles
+    network: none
+    args:
+      EDITORIAL_BASE: ${EDITORIAL_BASE:?Set verified 0.15.28 image}
+  init: true
+  restart: "no"
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp:uid=10001,gid=10001,mode=1777,size=32m]
+x-env: &env
+  C05_PIN_PUBLIC_KEY_FILE: /run/secrets/pin_key
+  C05_PIN_KEY_ID: ${C05_PIN_KEY_ID:?Set trusted S06 key ID}
+  RECEPT_TOKEN_FILE: /run/secrets/token
+  S02_MODEL_POLICY_FILE: /run/secrets/model_policy
+  RECIPE_POLICY_ID: ${RECIPE_POLICY_ID:?Set exact C03 policy ID}
+services:
+  recipe-orchestrator:
+    <<: *role
+    command: [recipe_prepare_runner]
+    environment:
+      <<: *env
+      RECIPE_ROLE: S02
+      RECIPE_IDENTITY: ${S02_IDENTITY:?Set authenticated S02 identity}
+    secrets:
+      - pin_key
+      - model_policy
+      - source: s02_token
+        target: token
+    networks: [recept]
+    volumes:
+      - s02_journal:/var/lib/recipe-role
+  recipe-translator:
+    <<: *role
+    command: [recipe_prepare_runner]
+    environment:
+      <<: *env
+      RECIPE_ROLE: S09
+      RECIPE_IDENTITY: ${S09_IDENTITY:?Set authenticated S09 identity}
+    secrets:
+      - pin_key
+      - model_policy
+      - source: s09_token
+        target: token
+    networks: [recept]
+    volumes:
+      - s09_journal:/var/lib/recipe-role
+  recipe-reviewer:
+    <<: *role
+    command: [recipe_prepare_runner]
+    environment:
+      <<: *env
+      RECIPE_ROLE: S10
+      RECIPE_IDENTITY: ${S10_IDENTITY:?Set authenticated S10 identity}
+    secrets:
+      - pin_key
+      - model_policy
+      - source: s10_token
+        target: token
+    networks: [recept, language]
+    volumes:
+      - s10_journal:/var/lib/recipe-role
+      - type: bind
+        source: ${S10_EVIDENCE_DIR:?Set private C06 receipt directory}
+        target: /etc/recipe-evidence
+        read_only: true
+        bind: {create_host_path: false}
+  model-gateway:
+    <<: *role
+    command: [recipe_model_server]
+    environment:
+      <<: *env
+      RECIPE_ROLE: S12
+      RECIPE_IDENTITY: ${S12_IDENTITY:?Set authenticated S12 identity}
+      RECEPT_CALLERS_FILE: /run/secrets/callers
+    secrets:
+      - pin_key
+      - model_policy
+      - source: s12_token
+        target: token
+      - source: s12_callers
+        target: callers
+    networks: [recept]
+    volumes:
+      - s12_journal:/var/lib/recipe-role
+  opencode:
+    <<: *role
+    command: [recipe_model_server]
+    environment:
+      <<: *env
+      RECIPE_ROLE: S13
+      RECIPE_IDENTITY: ${S13_IDENTITY:?Set authenticated S13 identity}
+      RECEPT_CALLERS_FILE: /run/secrets/callers
+    secrets:
+      - pin_key
+      - model_policy
+      - source: s13_token
+        target: token
+      - source: s13_callers
+        target: callers
+    networks: [recept]
+    volumes:
+      - s13_journal:/var/lib/recipe-role
+      - type: bind
+        source: ${S13_OPENCODE_RUNTIME_DIR:?Set prepared native session directory}
+        target: /runtime
+        read_only: false
+        bind: {create_host_path: false}
+  translation-runtime:
+    <<: *role
+    command: [recipe_model_server]
+    environment:
+      <<: *env
+      RECIPE_ROLE: S14
+      RECIPE_IDENTITY: ${S14_IDENTITY:?Set authenticated S14 identity}
+      RECEPT_CALLERS_FILE: /run/secrets/callers
+    secrets:
+      - pin_key
+      - model_policy
+      - source: s14_token
+        target: token
+      - source: s14_callers
+        target: callers
+    networks: [recept, madlad]
+    volumes:
+      - s14_journal:/var/lib/recipe-role
+  review-runtime:
+    <<: *role
+    command: [recipe_model_server]
+    environment:
+      <<: *env
+      RECIPE_ROLE: S15
+      RECIPE_IDENTITY: ${S15_IDENTITY:?Set authenticated S15 identity}
+      RECEPT_CALLERS_FILE: /run/secrets/callers
+      S15_PROVIDER_BEARER_FILE: /run/secrets/provider_token
+      RECIPE_PROVIDER_PROFILE_FILE: /run/secrets/provider_profile
+    secrets:
+      - pin_key
+      - model_policy
+      - source: s15_token
+        target: token
+      - source: s15_callers
+        target: callers
+      - provider_token
+      - provider_profile
+    networks: [recept, ministral]
+    volumes:
+      - s15_journal:/var/lib/recipe-role
+  opencode-native:
+    image: ${S13_NATIVE_IMAGE:?Set verified native OpenCode 2.0.17 image ID}
+    pull_policy: never
+    init: true
+    restart: "no"
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp:uid=10001,gid=10001,mode=1777,size=64m]
+    entrypoint: [/opt/venv/bin/python, /etc/recipe/opencode_native.py]
+    secrets: [model_policy, provider_profile, provider_token]
+    configs:
+      - source: bootstrap
+        target: /etc/recipe/opencode_native.py
+    network_mode: service:opencode
+    volumes:
+      - type: bind
+        source: ${S13_OPENCODE_RUNTIME_DIR:?Set prepared native session directory}
+        target: /runtime
+        bind: {create_host_path: false}
+configs:
+  bootstrap:
+    file: ./recipe_opencode_native.py
+networks:
+  recept:
+    external: true
+    name: ${RECIPE_RECEPT_NETWORK:?Set isolated recept network}
+  language:
+    external: true
+    name: ${RECIPE_LANGUAGE_NETWORK:?Set isolated language network}
+  madlad:
+    external: true
+    name: ${RECIPE_MADLAD_NETWORK:?Set isolated madlad network}
+  ministral:
+    external: true
+    name: ${RECIPE_MINISTRAL_NETWORK:?Set isolated ministral network}
+volumes:
+  s02_journal: {}
+  s09_journal: {}
+  s10_journal: {}
+  s12_journal: {}
+  s13_journal: {}
+  s14_journal: {}
+  s15_journal: {}
+secrets:
+  pin_key:
+    file: ${C05_PIN_PUBLIC_KEY_FILE:?Set private pin_key file}
+  model_policy:
+    file: ${S02_MODEL_POLICY_FILE:?Set private model_policy file}
+  provider_token:
+    file: ${S15_PROVIDER_BEARER_FILE:?Set private provider_token file}
+  provider_profile:
+    file: ${S15_PROVIDER_PROFILE_FILE:?Set private provider_profile file}
+  s02_token:
+    file: ${S02_TOKEN_FILE:?Set private s02_token file}
+  s09_token:
+    file: ${S09_TOKEN_FILE:?Set private s09_token file}
+  s10_token:
+    file: ${S10_TOKEN_FILE:?Set private s10_token file}
+  s12_token:
+    file: ${S12_TOKEN_FILE:?Set private s12_token file}
+  s12_callers:
+    file: ${S12_CALLERS_FILE:?Set private s12_callers file}
+  s13_token:
+    file: ${S13_TOKEN_FILE:?Set private s13_token file}
+  s13_callers:
+    file: ${S13_CALLERS_FILE:?Set private s13_callers file}
+  s14_token:
+    file: ${S14_TOKEN_FILE:?Set private s14_token file}
+  s14_callers:
+    file: ${S14_CALLERS_FILE:?Set private s14_callers file}
+  s15_token:
+    file: ${S15_TOKEN_FILE:?Set private s15_token file}
+  s15_callers:
+    file: ${S15_CALLERS_FILE:?Set private s15_callers file}

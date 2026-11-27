@@ -11,12 +11,10 @@ import psycopg
 import pytest
 
 from effect_executor import EffectExecutor
-from recipe_model_worker import execute_claim
 from recipe_normalizer_worker import _canonical, _sha
 from recipe_review_evidence import REVIEW_MODEL, REVIEW_WEIGHTS
 from recipe_review_policy import FORMAT
 from recipe_review_gateway import ReviewGateway
-from recipe_reviewer_worker import review_claim
 from recipe_source_rights import evidence_statement
 
 
@@ -100,6 +98,9 @@ def exercise_review(
     settings,
     creds,
     serve_role,
+    bridge,
+    model_policy,
+    role_assets,
 ):
     base = Path(__file__).resolve().parents[1]
     policy, profile, candidate, fmt, native_profile, pin, exact_terms, template = settings
@@ -165,7 +166,7 @@ def exercise_review(
     provider = ProviderFacade(
         journal=NativeJournal(tmp_path / "provider.sqlite"),
         executor=gate("S15"),
-        assets=assets,
+        assets=role_assets("S15"),
         pin=pin,
         provider_policy=native_profile,
         native_transport=httpx.MockTransport(llama),
@@ -205,7 +206,7 @@ def exercise_review(
         client=access("S13"),
         executor=gate("S13"),
         settings=settings,
-        assets=assets,
+        assets=role_assets("S13"),
         local_transport=httpx.MockTransport(opencode),
     )
     peers["opencode"] = serve_role(create_model_app("S13", session, creds))
@@ -213,8 +214,8 @@ def exercise_review(
     gateway = ReviewGateway(
         journal_path=tmp_path / "gateway.sqlite",
         client=gateway_client,
-        assets=assets,
-        invoke_session=lambda req: forward_session(req, gateway_client, assets),
+        assets=role_assets("S12"),
+        invoke_session=lambda req: forward_session(req, gateway_client, role_assets("S12")),
     )
     peers["model-gateway"] = serve_role(create_model_app("S12", gateway, creds))
 
@@ -242,44 +243,34 @@ def exercise_review(
             },
         )
 
-    c, relay = access("S10"), access("S02")
-    relay.post("jobs.submit", event)
-    relay.post(
-        "state.ack_outbox",
-        {
-            **{k: event[k] for k in ("event_id", "idempotency_key")},
-            "job_id": task["job_id"],
-            "input_hash": task["input_hash"],
-        },
-    )
+    c = access("S10")
+    assert bridge.scan() == 1 and bridge.scan() == 0
     claim = c.post(
         "jobs.claim", {"request_id": "review-fixture-claim", "task_types": ["review"], "lease_seconds": 300}
     )
 
-    def run():
-        return execute_claim(
-            claim,
-            client=c,
-            assets=assets,
-            role="S10",
-            worker=roles["S10"],
-            invoke=lambda: review_claim(
-                claim,
-                client=c,
-                worker=roles["S10"],
-                assets=assets,
-                executor=gate("S10"),
-                expected_format=fmt,
-                language_policy=policy,
-                language_url="http://lt.invalid/v2/check",
-                normalized=parent["payload"]["normalized_english"],
-                profile=profile,
-                candidate=candidate,
-                current_terms=exact_terms,
-                store=RightStore(),
-                transport=httpx.MockTransport(lt),
-            ),
+    from recipe_prepare_runner import PreparationWorker
+
+    original = candidate["original"]["sha256"]
+    (tmp_path / (original + ".json")).write_bytes(
+        _canonical(
+            dict(candidate=candidate, profile=profile, current_terms=exact_terms, language_policy=policy)
         )
+    )
+    reviewer = PreparationWorker(
+        c,
+        role_assets("S10").adapter,
+        identity=roles["S10"],
+        role="S10",
+        policy=model_policy,
+        policy_id=task["policy_version"],
+        root=tmp_path,
+        evidence=tmp_path,
+        language_transport=httpx.MockTransport(lt),
+    )
+
+    def run():
+        return reviewer.invoke(claim)
 
     first = run()
     assert first["completion"]["state"] == "final" and first["result"]["verdict"] == verdict

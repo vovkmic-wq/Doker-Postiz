@@ -132,7 +132,10 @@ def check_advance_scope(cur, write, task, policies):
         raise StateStoreError("ADVANCE_PREDECESSOR_UNCONFIRMED")
     child = event["envelope"]
     child_id = child_ids(task, stage)
-    expected_wf = {**old, "stage": stage, "state": "ready", "snapshot_hash": child["input_hash"]}
+    evidence = change["record"]["evidence"]
+    if len(evidence) != len(old["evidence"]) + 1 or evidence[:-1] != old["evidence"] or evidence[-1] in old["evidence"]:
+        raise StateStoreError("ADVANCE_INPUT_MANIFEST_REQUIRED")
+    expected_wf = {**old, "evidence":evidence, "stage": stage, "state": "ready", "snapshot_hash": child["input_hash"]}
     ident = {
         k: child[k]
         for k in (

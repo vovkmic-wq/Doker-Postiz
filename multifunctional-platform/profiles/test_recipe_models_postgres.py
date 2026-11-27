@@ -20,9 +20,8 @@ from artifact_store import VolumeAssetStore
 from effect_executor import EffectExecutor
 import job_api_service
 from recipe_madlad_runtime import MadladRuntime
-from recipe_model_worker import ModelAssets, execute_claim
+from recipe_model_worker import ModelAssets
 from recipe_normalizer_worker import _sha
-from recipe_translator_worker import translate_claim
 from recept_http import CONTRACT_DIR, ReceptHTTPClient
 import state_store_service
 from test_recipe_rules_asset import adapter_for
@@ -120,6 +119,7 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
         for n in (
             "state-store",
             "job-api",
+            "artifact-store",
             "translation-runtime",
             "model-gateway",
             "opencode",
@@ -142,6 +142,36 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
             client=httpx.Client(transport=httpx.MockTransport(dispatch)),
         )
 
+    import artifact_store_service
+    from recept_asset_store import ReceptAssetStore
+    from recipe_rules_asset import C05RecipeRulesAdapter
+    from recipe_normalizer_runner import _reject_local_signing
+
+    peers["artifact-store"] = serve_role(
+        artifact_store_service.create_app(
+            store=signed.store,
+            signer=key,
+            key_id=signed.key_id,
+            credentials=[
+                {**credential, "read_scopes": ["preparation"], "write_scopes": ["preparation"]}
+                for credential in creds
+                if credential["role"] != "S04"
+            ],
+        )
+    )
+
+    def role_assets(role):
+        remote = C05RecipeRulesAdapter(
+            ReceptAssetStore(access(role)),
+            principal={"subject": role_ids[role]},
+            signer=_reject_local_signing,
+            verifier=key.public_key().verify,
+            key_id=signed.key_id,
+        )
+        return ModelAssets(remote, task["trace_id"])
+
+    assets = role_assets("S02")
+    m14 = role_assets("S14")
     jobs = job_api_service.Jobs(dsn[1], access("S04"), b"j" * 32, pkeys)
     peers["job-api"] = serve_role(job_api_service.create_app(jobs, creds))
     actual_calls = []
@@ -178,8 +208,8 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
         executor=EffectExecutor(
             state_client=access("S14"), executor_role="S14", executor_identity=role_ids["S14"]
         ),
-        read_asset=assets.read,
-        save_native=lambda op, b: assets.save(op, "runtime", b),
+        read_asset=m14.read,
+        save_native=lambda op, b: m14.save(op, "runtime", b),
         transport=httpx.MockTransport(native),
     )
     from recipe_model_http import create_model_app
@@ -296,23 +326,21 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
         "jobs.claim", {"request_id": "normalize-claim", "task_types": ["normalize"], "lease_seconds": 300}
     )
     norm = RecipeNormalizerWorker(
-        state_jobs_client=s08, rules_adapter=signed, worker_id=role_ids["S08"]
+        state_jobs_client=s08, rules_adapter=role_assets("S08").adapter, worker_id=role_ids["S08"]
     ).execute_active_claim(norm_claim)
     assert norm["completion"]["state"] == "final"
+
+    from recipe_prepare_relay import PreparationRelay
+
+    bridge = PreparationRelay(
+        relay, tmp_path / "relay.sqlite", policy_id=task["policy_version"], policy_hash=_sha(policy)
+    )
 
     def next_event(receipt):
         (ev_id,) = receipt["outbox_event_ids"]
         origin = relay.post("state.inspect_outbox", {"event_id": ev_id})["entry"]["job"]
         env = origin["envelope"]
-        relay.post("jobs.submit", origin)
-        relay.post(
-            "state.ack_outbox",
-            {
-                **{k: origin[k] for k in ("event_id", "idempotency_key")},
-                "job_id": env["job_id"],
-                "input_hash": env["input_hash"],
-            },
-        )
+        assert bridge.scan() == 1 and bridge.scan() == 0
         advance_claim = relay.post(
             "jobs.claim",
             {
@@ -334,30 +362,31 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
 
     event = next_event(norm["commit"])
     task = event["envelope"]
-    relay.post("jobs.submit", event)
-    relay.post(
-        "state.ack_outbox",
-        {
-            **{k: event[k] for k in ("event_id", "idempotency_key")},
-            "job_id": task["job_id"],
-            "input_hash": task["input_hash"],
-        },
-    )
+    assert bridge.scan() == 1 and bridge.scan() == 0
     opts["budget"] = {**base_budget, "deadline_at": task["payload"]["deadline_at"]}
     claim = client.post(
         "jobs.claim", {"request_id": "fixture-model-claim", "task_types": ["translate"], "lease_seconds": 300}
     )
     opts.update(worker=role_ids["S09"], save_raw=lambda op, b: assets.save(op, "translated-raw", b)[0])
 
-    def run():
-        return execute_claim(
-            claim,
-            client=client,
-            assets=assets,
-            role="S09",
-            worker=role_ids["S09"],
-            invoke=lambda: translate_claim(claim, client=client, **opts),
+    from recipe_prepare_runner import PreparationWorker
+
+    def worker(role):
+        return PreparationWorker(
+            access(role),
+            role_assets(role).adapter,
+            identity=role_ids[role],
+            role=role,
+            policy=policy,
+            policy_id=task["policy_version"],
+            root=tmp_path,
+            evidence=tmp_path,
         )
+
+    translator = worker("S09")
+
+    def run():
+        return translator.invoke(claim)
 
     first = run()
     assert first["completion"]["state"] == "final" and first["result"]["complete"]
@@ -383,4 +412,8 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
         settings,
         creds,
         serve_role,
+        bridge,
+        policy,
+        role_assets,
     )
+    assert bridge.scan() == 0

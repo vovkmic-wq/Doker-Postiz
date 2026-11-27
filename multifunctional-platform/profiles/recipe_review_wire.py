@@ -9,6 +9,7 @@ import sqlite3
 from threading import Lock
 
 from max_postiz_agent.adapters import _session_json
+from recipe_model_worker import ModelAssets
 from recipe_native_review import ReviewProvider, checked_effect
 from recipe_normalizer_worker import _canonical, _sha
 from recipe_review_evidence import checked_read
@@ -150,7 +151,7 @@ class ProviderFacade:
         provider = ReviewProvider(
             request=parent,
             executor=self.executor,
-            assets=self.assets,
+            assets=ModelAssets(self.assets.adapter, req["trace_id"]),
             native_pin=self.pin,
             prompt=req["prompt_text"],
             provider_profile=self.policy,

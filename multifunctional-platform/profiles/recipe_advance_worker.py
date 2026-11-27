@@ -283,10 +283,14 @@ def advance(claim, *, client, assets, worker):
     prior = client.post("state.inspect_command", {"command_id": command})
     if prior["state"] == "missing":
         wf = read_record(client, key)
-        event = prepare_child(client, assets, task, wf)
+        from recipe_sealed_inputs import CapturedInputs
+        captured = CapturedInputs(assets)
+        event = prepare_child(client, captured, task, wf)
         child = event["envelope"]
+        manifest = captured.persist(child)
         changed = {
             **wf["record"],
+            "evidence": [*wf["record"]["evidence"], manifest],
             "stage": child["task_type"],
             "state": "ready",
             "snapshot_hash": child["input_hash"],
@@ -309,7 +313,7 @@ def advance(claim, *, client, assets, worker):
             },
             "changes": [{**key, "record": changed, "expected_revision": wf["revision"]}],
             "outbox": [event],
-            "asset_pin_receipts": assets.pins(child["payload"], command),
+            "asset_pin_receipts": assets.pins([child["payload"], manifest, *captured.refs.values()], command),
         }
         write["command_hash"] = _command_hash(write)
         receipt = client.post("state.write", write)
