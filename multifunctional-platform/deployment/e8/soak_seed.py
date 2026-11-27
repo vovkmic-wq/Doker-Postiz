@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import news_store
 import registry
-from soak_feed import PROFILES, SOURCE_ORIGIN, SOURCES, TERMS_SHA256
+from soak_feed import PROFILES, SOURCE_ORIGIN, SOURCES, TERMS_SHA256, TOPIC_KEYWORDS
 
 
 def register(control, events, *, template_dir, instance, profile, source_count=SOURCES):
@@ -24,8 +24,7 @@ def register(control, events, *, template_dir, instance, profile, source_count=S
         raise ValueError("SOAK_INSTANCE_ALREADY_EXISTS")
     config = json.loads((Path(template_dir) / f"{profile}.json").read_bytes())
     config["instance_id"] = instance
-    keyword = {"news": "observatory", "finance": "regulator", "recipes": "recipe", "trend-media": "topic"}[profile]
-    config["topics"] = {"include": [keyword], "exclude": [], "languages": ["en"]}
+    config["topics"] = {"include": [TOPIC_KEYWORDS[profile]], "exclude": [], "languages": ["en"]}
     config["freshness"]["poll_interval_seconds"] = 60
     config["sources"] = [{
         "source_id": f"feed-{n:02}", "kind": "rss", "url": f"{SOURCE_ORIGIN}/{profile}/replay/{n:02}",

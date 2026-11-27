@@ -21,6 +21,10 @@ def verify_news(control, events, hub_session, settings, *, instance, profile_rev
     record = get_current_profile(control, instance)
     item, evidence = preview_news_item(events, record, profile_revision, observation_id)
     config = record["config"]
+    channel = settings.channel("main")
+    if (channel["include_topics"] != config["topics"]["include"]
+            or channel["exclude_topics"] != config["topics"]["exclude"]):
+        raise ValueError("SOAK_NEWS_TOPIC_BINDING_MISMATCH")
     source = next(s for s in config["sources"] if s["source_id"] == evidence["source_id"])
     if item.published_at != epoch + hour * 3600:
         raise ValueError("SOAK_SOURCE_HOUR_MISMATCH")
@@ -41,7 +45,7 @@ def verify_news(control, events, hub_session, settings, *, instance, profile_rev
         raise ValueError("SOAK_DRAFT_SOURCE_BINDING_MISMATCH")
     require_editorial_readiness(pin)
     candidate = {key: value for key, value in pin["draft"].items() if key != "checks"}
-    check_generation_rows(hub_session, settings, candidate, serialize(material), settings.channel("main"))
+    check_generation_rows(hub_session, settings, candidate, serialize(material), channel)
     return {"profile":"news","instance_id":instance,"hour":hour,"draft_id":draft_id,
             "draft_revision":pin["draft_revision"], "draft_content_sha256":pin["draft_content_sha256"],
             "material_id":material.id, "story_id":pin["story_id"], "evidence_sha256":evidence["evidence_sha256"],

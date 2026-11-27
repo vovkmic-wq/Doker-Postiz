@@ -27,6 +27,10 @@ def prepare_news(hub, events, control, *, instance, revision, observation_id, ex
         raise ValueError("SOAK_SEPARATE_DATABASES_REQUIRED")
     record = get_current_profile(control, instance)
     item, proof = preview_news_item(events, record, revision, observation_id)
+    topics = record["config"]["topics"]
+    channel = hub.settings.channel("main")
+    if channel["include_topics"] != topics["include"] or channel["exclude_topics"] != topics["exclude"]:
+        raise ValueError("SOAK_NEWS_TOPIC_BINDING_MISMATCH")
     source_id = proof["source_id"]
     source = hub.settings.source(source_id)
     binding = next(s for s in record["config"]["sources"] if s["source_id"] == source_id)
