@@ -1,5 +1,19 @@
 # История подпроекта
 
+## 1.0.230 — 2026-11-27, Europe/Moscow
+
+- E7 runner теперь до durable claim требует ровно один `SaveImage` output node
+  с валидной graph-связью; известные video outputs запрещены, а отдельный
+  trusted image-workflow verifier проверяет весь node graph. Это не допускает
+  запуск закреплённого Wan video example через image-only adapter. Regression
+  проверяет отказ до claim и до provider call, включая неизвестный output class.
+- Проверки на exact 0.15.28: runner/image adapter/store `22 passed, 1 skipped`;
+  полный profiles + E8 `521 passed, 15 skipped, 1 warning`; пропуски требуют
+  PostgreSQL test DSN. В pinned source есть технический `EmptyImage → SaveImage`
+  probe без generative model, но нет approved production image workflow/model.
+  Live generation не вызывалась; VM113 и рабочие серверы не менялись; VM112 не
+  включалась.
+
 ## 1.0.229 — 2026-11-27, Europe/Moscow
 
 - Добавлен E7 `media_generation_runner.py`: модель hash verifier обязателен;

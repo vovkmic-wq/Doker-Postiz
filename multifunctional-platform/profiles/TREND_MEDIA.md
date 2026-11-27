@@ -85,6 +85,16 @@ transports and a fake store; PostgreSQL
 acceptance was not rerun after this increment, and the runner is not wired into a
 worker or Compose service.
 
+The runner rejects an image job unless its Comfy graph has one connected
+`SaveImage` node, contains no known video sink, and passes a trusted verifier of
+the complete graph. The pinned source has an `EmptyImage → SaveImage` technical
+probe without a generative model and a Wan `SaveVideo` example; neither is an
+approved production image workflow/model. The guard prevents spending a durable
+image attempt on an unverified graph.
+After this guard, focused runner/adapter/store tests passed 22 with one
+PostgreSQL skip; full profiles+E8 passed 521 with 15 PostgreSQL-DSN skips and
+one warning.
+
 ## Required observation
 
 An observation binds one topic ID and label to a source, publisher group, region,

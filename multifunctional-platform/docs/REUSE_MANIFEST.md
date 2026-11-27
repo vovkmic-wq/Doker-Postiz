@@ -194,12 +194,16 @@ is a fingerprint, not a provider signature. The runner permits only one newly
 claimed submit and resumes interrupted `submitting` jobs through read-only
 reconciliation. It rechecks provider request ID, state, workflow/backend hashes,
 prompt hash, seed and non-publishability from the submit response; a mismatch is
-kept unknown. Synthetic runner/adapter/store regression: 20 passed, 1 PostgreSQL
-case skipped without its DSN; full profiles + E8 regression: 519 passed, 15
+kept unknown. Synthetic runner/adapter/store regression: 22 passed, 1 PostgreSQL
+case skipped without its DSN; full profiles + E8 regression: 521 passed, 15
 skipped, 1 warning. There is no worker/Compose wiring, live
 generator call, or proof that the verifier is connected to an installed model
 artifact. Component hashes and regression links are in
 [`reuse-manifest.json`](reuse-manifest.json).
+For this image-only runner, the pinned source has a technical `EmptyImage →
+SaveImage` probe (no generative model) and a Wan `SaveVideo` example. Neither is
+an approved production image workflow/model. The preflight requires a trusted
+full-graph verifier and rejects before claiming if that proof is unavailable.
 
 ## E8. Reproducible source transfer bundle — 27 ноября 2026
 

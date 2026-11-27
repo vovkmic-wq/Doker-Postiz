@@ -11,6 +11,8 @@ from typing import Any, Callable
 import media_generation_store as store
 from comfy_image_adapter import ComfyImageAdapter, ComfyImageError
 
+_KNOWN_VIDEO_SINKS = {"SaveVideo", "CreateVideo", "VHS_VideoCombine", "VideoCombine"}
+
 
 class MediaGenerationRunnerError(ValueError):
     """Стабильная ошибка orchestration без prompt и настроек backend."""
@@ -27,12 +29,18 @@ class MediaGenerationRunner:
         self,
         adapter: ComfyImageAdapter,
         *,
+        verify_image_workflow: Callable[[dict[str, Any]], bool],
         verify_model_binding: Callable[[str, str, dict[str, Any]], bool],
     ):
-        """Require a verifier that binds model ID/hash to a selected workflow node."""
-        if not isinstance(adapter, ComfyImageAdapter) or not callable(verify_model_binding):
+        """Require trusted image-graph and model-to-checkpoint binding verifiers."""
+        if (
+            not isinstance(adapter, ComfyImageAdapter)
+            or not callable(verify_image_workflow)
+            or not callable(verify_model_binding)
+        ):
             raise MediaGenerationRunnerError("MEDIA_RUNNER_CONFIGURATION_INVALID")
         self.adapter = adapter
+        self.verify_image_workflow = verify_image_workflow
         self.verify_model_binding = verify_model_binding
 
     @staticmethod
@@ -69,8 +77,39 @@ class MediaGenerationRunner:
             workflow = self.adapter.backend.configuration()
         except Exception:
             raise MediaGenerationRunnerError("MEDIA_BACKEND_BINDING_MISMATCH") from None
-        if not isinstance(workflow, dict):
+        if (
+            not isinstance(workflow, dict)
+            or not workflow
+            or any(not isinstance(node, dict) for node in workflow.values())
+        ):
             raise MediaGenerationRunnerError("MEDIA_BACKEND_BINDING_MISMATCH")
+        image_savers = [
+            node
+            for node in workflow.values()
+            if isinstance(node, dict) and node.get("class_type") == "SaveImage"
+        ]
+        if len(image_savers) != 1:
+            raise MediaGenerationRunnerError("MEDIA_IMAGE_WORKFLOW_INVALID")
+        saver_inputs = image_savers[0].get("inputs")
+        image_link = saver_inputs.get("images") if isinstance(saver_inputs, dict) else None
+        if (
+            not isinstance(image_link, list)
+            or len(image_link) != 2
+            or not isinstance(image_link[0], str)
+            or image_link[0] not in workflow
+            or type(image_link[1]) is not int
+            or any(
+                isinstance(node.get("class_type"), str) and node["class_type"] in _KNOWN_VIDEO_SINKS
+                for node in workflow.values()
+            )
+        ):
+            raise MediaGenerationRunnerError("MEDIA_IMAGE_WORKFLOW_INVALID")
+        try:
+            approved_image_workflow = self.verify_image_workflow(workflow)
+        except Exception:
+            raise MediaGenerationRunnerError("MEDIA_IMAGE_WORKFLOW_UNVERIFIED") from None
+        if approved_image_workflow is not True:
+            raise MediaGenerationRunnerError("MEDIA_IMAGE_WORKFLOW_UNVERIFIED")
         if require_model:
             try:
                 verified = self.verify_model_binding(

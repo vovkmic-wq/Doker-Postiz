@@ -400,6 +400,15 @@ This is synthetic orchestration only: no service/Compose wiring,
 model verifier implementation, live ComfyUI request, polling, image QA, or A12/A13
 runtime acceptance. After review changes, local runner/adapter/store tests pass;
 the PostgreSQL integration remains unrerun because the local DB runtime is absent.
+The runner also requires one connected `SaveImage` node, rejects known video
+sinks, and requires a separate trusted image-workflow verifier for the complete
+node graph before claiming. The pinned 0.15.28 source has an `EmptyImage →
+SaveImage` technical probe without a generative model and a Wan video example;
+neither is an approved production image workflow/model. The adapter cannot yet
+be exercised against an approved image generator. No new PostgreSQL acceptance
+was run. Updated source-level verification: focused tests 22 passed with one
+PostgreSQL skip; profiles+E8 521 passed with 15 PostgreSQL-DSN skips and one
+warning.
 
 ```yaml
 schema_version: 1

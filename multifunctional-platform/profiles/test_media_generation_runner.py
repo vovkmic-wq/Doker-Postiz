@@ -47,7 +47,22 @@ class _Backend:
             "1": {
                 "class_type": "CheckpointLoaderSimple",
                 "inputs": {"ckpt_name": "synthetic-model-v1"},
-            }
+            },
+            "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "synthetic"}},
+            "3": {"class_type": "EmptyLatentImage", "inputs": {"width": 64, "height": 64}},
+            "4": {
+                "class_type": "KSampler",
+                "inputs": {
+                    "model": ["1", 0],
+                    "positive": ["2", 0],
+                    "latent_image": ["3", 0],
+                },
+            },
+            "5": {
+                "class_type": "VAEDecode",
+                "inputs": {"samples": ["4", 0], "vae": ["1", 2]},
+            },
+            "6": {"class_type": "SaveImage", "inputs": {"images": ["5", 0]}},
         }
 
 
@@ -157,6 +172,24 @@ def _install_fake_store(monkeypatch, fake):
 
 
 def _runner(adapter):
+    def verify_image_workflow(workflow):
+        expected_classes = {
+            "CheckpointLoaderSimple",
+            "CLIPTextEncode",
+            "EmptyLatentImage",
+            "KSampler",
+            "VAEDecode",
+            "SaveImage",
+        }
+        classes = {node.get("class_type") for node in workflow.values()}
+        return (
+            classes == expected_classes
+            and workflow["4"]["inputs"]["model"] == ["1", 0]
+            and workflow["4"]["inputs"]["positive"] == ["2", 0]
+            and workflow["5"]["inputs"]["samples"] == ["4", 0]
+            and workflow["6"]["inputs"]["images"] == ["5", 0]
+        )
+
     def verify_model(model_id, model_sha256, workflow):
         selected = {
             node.get("inputs", {}).get("ckpt_name")
@@ -165,7 +198,11 @@ def _runner(adapter):
         }
         return model_id in selected and model_sha256 == "c" * 64
 
-    return MediaGenerationRunner(adapter, verify_model_binding=verify_model)
+    return MediaGenerationRunner(
+        adapter,
+        verify_image_workflow=verify_image_workflow,
+        verify_model_binding=verify_model,
+    )
 
 
 def test_provider_correlation_id_is_stable_and_instance_scoped():
@@ -255,11 +292,44 @@ def test_model_hash_mismatch_blocks_before_durable_claim_or_submit(monkeypatch):
     _install_fake_store(monkeypatch, fake_store)
     adapter = _SyntheticAdapter()
     worker = MediaGenerationRunner(
-        adapter, verify_model_binding=lambda _model, _sha, _workflow: False
+        adapter,
+        verify_image_workflow=lambda _workflow: True,
+        verify_model_binding=lambda _model, _sha, _workflow: False,
     )
 
     with pytest.raises(MediaGenerationRunnerError, match="MEDIA_MODEL_HASH_UNVERIFIED"):
         worker.submit_once(None, instance_id="trend-test", request_id="request-1", now=NOW)
+    assert fake_store.events == [] and adapter.submit_calls == 0
+
+
+def test_video_only_workflow_blocks_image_job_before_claim_or_submit(monkeypatch):
+    fake_store = _FakeStore()
+    _install_fake_store(monkeypatch, fake_store)
+    adapter = _SyntheticAdapter()
+    adapter.backend.configuration = lambda: {
+        "1": {"class_type": "MaxWanVM109", "inputs": {}},
+        "2": {"class_type": "SaveVideo", "inputs": {"video": ["1", 0]}},
+    }
+
+    with pytest.raises(MediaGenerationRunnerError, match="MEDIA_IMAGE_WORKFLOW_INVALID"):
+        _runner(adapter).submit_once(
+            None, instance_id="trend-test", request_id="request-1", now=NOW
+        )
+    assert fake_store.events == [] and adapter.submit_calls == 0
+
+
+def test_unapproved_additional_output_class_fails_workflow_verifier_before_claim(monkeypatch):
+    fake_store = _FakeStore()
+    _install_fake_store(monkeypatch, fake_store)
+    adapter = _SyntheticAdapter()
+    workflow = adapter.backend.configuration()
+    workflow["3"] = {"class_type": "CustomVideoOutput", "inputs": {}}
+    adapter.backend.configuration = lambda: workflow
+
+    with pytest.raises(MediaGenerationRunnerError, match="MEDIA_IMAGE_WORKFLOW_UNVERIFIED"):
+        _runner(adapter).submit_once(
+            None, instance_id="trend-test", request_id="request-1", now=NOW
+        )
     assert fake_store.events == [] and adapter.submit_calls == 0
 
 
