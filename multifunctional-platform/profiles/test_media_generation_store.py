@@ -11,6 +11,7 @@ from media_generation_store import (
     initialize,
     load_events,
     load_job,
+    measured_usage,
     prepare_job,
     provider_request_id,
     record_job_state,
@@ -118,6 +119,9 @@ def test_postgres_unknown_generation_is_reconciled_without_reclaim_or_repost():
                     connection, instance_id="trend-a", request_id="job-over-budget", now=NOW
                 )
                 assert blocked["state"] == "rejected"
+                with pytest.raises(MediaGenerationStoreError, match="MEDIA_USAGE_CLOCK_INVALID"):
+                    measured_usage(connection, instance_id="trend-a", request_id="job-over-budget",
+                                   cost="0", resource_ref="synthetic-cpu")
                 assert (
                     load_job(connection, instance_id="trend-a", request_id="job-over-budget")[
                         "state"
@@ -305,6 +309,9 @@ def test_postgres_unknown_generation_is_reconciled_without_reclaim_or_repost():
                     now=NOW,
                 )
                 assert running["state"] == "running"
+                usage = measured_usage(connection, instance_id="trend-a", request_id="job-a",
+                                       cost="0.25", resource_ref="synthetic-cpu")
+                assert usage["elapsed_ms"] >= 0 and usage["cost"] == {"amount": "0.25", "currency": "RUB"}
                 completed_result = {
                     "asset_id": "asset-a",
                     "sha256": "e" * 64,
@@ -313,11 +320,7 @@ def test_postgres_unknown_generation_is_reconciled_without_reclaim_or_repost():
                     "rights_status": "unknown",
                     "qa_status": "pending",
                     "publishable": False,
-                    "actual_usage": {
-                        "elapsed_ms": 1250,
-                        "cost": {"amount": "0.25", "currency": "RUB"},
-                        "resource_ref": "synthetic-cpu",
-                    },
+                    "actual_usage": usage,
                 }
                 completed = record_job_state(
                     connection,

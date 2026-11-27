@@ -773,6 +773,26 @@ def record_media_qa(
     )
 
 
+def measured_usage(connection, *, instance_id: str, request_id: str,
+                   cost: str, resource_ref: str) -> dict[str, Any]:
+    """Measure wall time from the durable submission claim through output retrieval."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT floor(extract(epoch FROM clock_timestamp() - e.recorded_at) * 1000)::bigint, "
+            "j.snapshot->'budget_limit'->>'currency' FROM editorial_media.generation_events e "
+            "JOIN editorial_media.generation_jobs j USING (instance_id,request_id) "
+            "WHERE e.instance_id=%s AND e.request_id=%s AND e.event_id='submit-claim' "
+            "AND e.state='submitting'",
+            (instance_id, request_id),
+        )
+        row = cursor.fetchone()
+    if row is None or row[0] < 0:
+        raise MediaGenerationStoreError("MEDIA_USAGE_CLOCK_INVALID")
+    money = {"amount": cost, "currency": row[1]}
+    _money(money, "MEDIA_USAGE_INVALID")
+    return {"elapsed_ms": row[0], "cost": money, "resource_ref": resource_ref}
+
+
 def load_job(connection, *, instance_id: str, request_id: str) -> dict[str, Any] | None:
     """Read one exact instance/request job snapshot and current state."""
     instance_id = _identifier(instance_id, "MEDIA_INSTANCE_ID_INVALID")

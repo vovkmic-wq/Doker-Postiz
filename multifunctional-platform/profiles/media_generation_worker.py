@@ -9,7 +9,6 @@ import json
 import os
 import re
 import stat
-import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -203,13 +202,14 @@ def _run_one(instance_id: str, request_id: str) -> dict[str, Any]:
                 return {"state": result["state"], "result": result.get("result", "reconciled"),
                         "request_id": request_id, "publishable": False}
             if job["state"] in {"submitted", "running"}:
-                started = time.monotonic()
                 outcome = runner.poll_once(
                     connection, instance_id=instance_id, request_id=request_id,
                     output_dir=output_dir, now=now,
-                    actual_usage=lambda: {"elapsed_ms": max(0, round((time.monotonic() - started) * 1000)),
-                                  "cost": os.environ.get("MEDIA_ACTUAL_COST", "0"),
-                                  "resource_ref": os.environ.get("MEDIA_RESOURCE_REF", "local-worker")},
+                    actual_usage=lambda: generation_store.measured_usage(
+                        connection, instance_id=instance_id, request_id=request_id,
+                        cost=os.environ.get("MEDIA_ACTUAL_COST", "0"),
+                        resource_ref=os.environ.get("MEDIA_RESOURCE_REF", "local-worker"),
+                    ),
                 )
                 if outcome.get("state") != "completed":
                     return {"state": outcome.get("state"), "result": outcome.get("result"),
