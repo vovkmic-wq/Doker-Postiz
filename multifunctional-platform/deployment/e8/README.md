@@ -220,3 +220,27 @@ Proxmox. Время наблюдения и признак потери связ
 В ответе подготовительной команды передайте `material_id`, `story_id`, `draft_revision`, `draft_content_sha256` и поля для поиска профильного доказательства. Контроллер сравнивает эти значения и `evidence_sha256` с результатом независимого чтения. Для news проверяются фактические байты текста, метаданные и права входного материала, связи Story/Material, каноническое содержимое и сохранённая ревизия Draft. После этого dispatch сверяет повторно содержание и ревизию, а для обеих платформ — frozen snapshot и принятое сообщение. Отсутствие профильного валидатора блокирует запуск полного смешанного контроллера.
 
 Короткая репетиция на VM113. `bash run_four_collectors.sh <news-worker-image-id>` поднимает четыре независимых сетевых пространства без маршрута наружу, ждёт общей публикации 4 000 новых RSS элементов и сохраняет квитанции из PostgreSQL; после проверки контейнеры останавливаются, данные сохраняются. Команда `bash run_soak_routes.sh <agent-image-id> <settings-source-0.15.28>` создаёт ещё одну пустую БД и проверяет один целиком синтетический русский транспортный материал через два независимых inbox. Этот второй запуск использует offline editor из app.example и измеряет именно обработку двух маршрутов.
+
+### News preparation in the isolated E8 run
+
+`soak_news_prepare.py` reads the news fixture's registered revision and its
+hourly RSS observation, verifies the preview evidence, then invokes 0.15.28
+`ingest` and `edit_story` in the profile's dedicated synthetic Hub. Invoke it
+inside the isolated test namespace with these arguments:
+
+```sh
+python soak_news_prepare.py --root "$HUB_ROOT" --dsn-file "$HUB_DSN_FILE" \
+  --inbox-dir "$INBOX_DIR" --control-dsn-file "$CONTROL_DSN_FILE" \
+  --events-dsn-file "$EVENTS_DSN_FILE" --permit-file "$PREPARE_PERMIT" \
+  --journal "$PRIVATE_JOURNAL" --start "$RUN_START_EPOCH" --hour "$HOUR"
+```
+
+Create the private journal directory and supply a fixture permit containing
+`scope` (`synthetic-news-prepare`), `instance`, `revision`, `start` (UTC epoch
+seconds) and `hours` (1–72). The same hour, source and evidence are recorded
+before editing. An interrupted attempt or an already claimed hour requires
+reconciliation. A successful preparation identifies the source observation,
+native material, story and exact draft revision. The next stage independently
+checks this evidence before any synthetic dispatch. With the offline editor,
+an English item stops at `OFFLINE_TRANSLATION_UNAVAILABLE` and the edit job
+retains the failure for inspection.
