@@ -138,7 +138,7 @@
         "multifunctional-platform/profiles/test_news_poll_runner.py": "e52dfdb75749fbffa762a2d61593495adbbee0d8712268d38823c43984d97621",
         "multifunctional-platform/profiles/Dockerfile.news-poll-worker": "f430d9be22cf84f8d0794a434d7a511ba98636913cf60d8a2189f7b495611e93",
         "multifunctional-platform/profiles/compose.news-poll-worker.yaml": "18da0ffcbfea9492599ecec31b958b5ca0fd66575a88d39ca8344707f5f1ec1f",
-        "multifunctional-platform/profiles/test_news_poll_container.py": "d492b8d7372d5d33641e388768e96a98a82345986a964c110de3b60d35742e67",
+        "multifunctional-platform/profiles/test_news_poll_container.py": "afdb731a1caa786a8ea32c165b87f38d0131c03b44c91c12022b7a6112833dd5",
         "multifunctional-platform/profiles/validate_profiles.py": "60b925306711431cac31b38f154651b16f7c58a0fea32ab51faa6da2f05be7d5",
         "multifunctional-platform/profiles/test_validate_profiles.py": "2df75bff90acf650999a52566e0e9ac3175ee6499be0bb17debc93c4a93e31de",
         "multifunctional-platform/profiles/profile.schema.json": "4bcb304de0c3656f4496c34f10043482f346555f50e62191fdf43bb8f6c8a6bc"

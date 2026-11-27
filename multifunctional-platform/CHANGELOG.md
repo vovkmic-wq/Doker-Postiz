@@ -1,5 +1,10 @@
 # История подпроекта
 
+## 1.0.247 — 2026-11-27, Europe/Moscow
+
+- E4: расширен Compose contract test poll-only worker. Проверяются точный базовый образ 0.15.28, обязательный instance scope, read-only source config, отдельное raw-хранилище, file-secret DSN и изоляционные запреты sender/runtime. SHA теста синхронизирован с reuse manifest.
+- Exact 0.15.28: NEWS suite — 100 passed, 6 PostgreSQL tests пропущены без `EDITORIAL_NEWS_TEST_DSN`; container contract — 3 passed; source-manifest collector check — 1 passed; Ruff прошёл. DB acceptance на VM113 на момент записи ещё не выполнен.
+
 ## 1.0.246 — 2026-11-27, Europe/Moscow
 
 - Для E3 добавлена подготовка синтетического каталога экземпляра из исходного архива 0.15.28 по закреплённому SHA-256. Входные файлы включают схемы приложения, миграции Alembic и отключённую конфигурацию публикаций. Каталог проверяется загрузчиком той же версии. Адреса БД и внешние учётные данные поступают отдельно.

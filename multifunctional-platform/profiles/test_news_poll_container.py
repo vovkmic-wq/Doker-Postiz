@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import yaml
+
 
 ROOT = Path(__file__).parent
 
@@ -36,3 +38,37 @@ def test_worker_compose_has_no_sender_ports_or_docker_socket():
     assert "news_raw_assets:/var/lib/news-raw" in compose
     assert "docker.sock" not in compose
     assert "ports:" not in compose
+
+
+def test_worker_compose_preserves_isolated_poll_only_runtime_contract():
+    compose = yaml.safe_load((ROOT / "compose.news-poll-worker.yaml").read_text(encoding="utf-8"))
+    assert set(compose["services"]) == {"news-poll-worker"}
+    worker = compose["services"]["news-poll-worker"]
+    assert worker["image"] == "max-postiz-news-poll-worker:0.15.28"
+    assert worker["build"]["network"] == "none"
+    assert worker["build"]["args"]["EDITORIAL_BASE"] == (
+        "${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}"
+    )
+    assert worker["environment"]["EDITORIAL_INSTANCE_ID"] == (
+        "${EDITORIAL_INSTANCE_ID:?Set one isolated profile instance ID}"
+    )
+    assert worker["environment"]["EDITORIAL_CONTROL_DSN_FILE"] == "/run/secrets/control_dsn"
+    assert worker["environment"]["EDITORIAL_NEWS_DSN_FILE"] == "/run/secrets/news_dsn"
+    assert worker["environment"]["EDITORIAL_SOURCE_ROOT"] == "/etc/editorial/source-config"
+    assert worker["secrets"] == ["control_dsn", "news_dsn"]
+    assert worker["volumes"] == [
+        "news_raw_assets:/var/lib/news-raw",
+        "${EDITORIAL_SOURCE_CONFIG:?Set an immutable extraction-config directory}:/etc/editorial/source-config:ro",
+    ]
+    assert worker["networks"] == ["editorial"]
+    assert worker["restart"] == "unless-stopped"
+    assert worker["read_only"] is True
+    assert worker["cap_drop"] == ["ALL"]
+    assert worker["security_opt"] == ["no-new-privileges:true"]
+    assert worker["healthcheck"]["test"] == [
+        "CMD", "/opt/venv/bin/python", "-m", "news_poll_runner", "--healthcheck",
+    ]
+    assert not ({"ports", "devices", "privileged", "container_name"} & set(worker))
+    assert compose["networks"]["editorial"]["external"] is True
+    assert compose["volumes"] == {"news_raw_assets": None}
+    assert set(compose["secrets"]) == {"control_dsn", "news_dsn"}
