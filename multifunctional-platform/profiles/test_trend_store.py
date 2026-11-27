@@ -200,7 +200,7 @@ class FakeCursor:
                 and row["topic"] == topic
                 and (
                     window is None
-                    or (row["payload"]["window_start"], row["payload"]["window_end"]) == window
+                    or tuple(datetime.fromisoformat(row["payload"][k]) for k in ("window_start", "window_end")) == window
                 )
             ]
             matches.sort(key=lambda item: item["observed_at"], reverse=True)
@@ -613,6 +613,11 @@ def test_postgres_store_isolated_transaction_and_immutable_history():
                     for row in sample:
                         record_observation(connection, instance_id="trend-calendar", observation=row,
                                            now=NOW, window_seconds=86400, ttl_seconds=300)
+                    # Equivalent offset spellings must retrieve the same durable inputs.
+                    query_start = datetime.fromisoformat(start).isoformat()
+                    loaded = load_observations(connection, instance_id="trend-calendar", topic_id="topic-ai",
+                                               window_start=query_start, window_end="2026-11-26T15:00:00+03:00")
+                    assert {row["observation_id"] for row in loaded} == {row["observation_id"] for row in sample}
                     calendar = record_score(connection, instance_id="trend-calendar",
                                             observations=sample, policy=rules, now=NOW)
                     replayed = replay_score_snapshot(connection, instance_id="trend-calendar",

@@ -293,8 +293,9 @@ def load_observations(
             )
             params: tuple[Any, ...] = (instance_id, topic_id)
             if window_start is not None:
-                query += " AND payload->>'window_start'=%s AND payload->>'window_end'=%s"
-                params += (window_start, window_end)
+                query += (" AND (payload->>'window_start')::timestamptz=%s"
+                          " AND (payload->>'window_end')::timestamptz=%s")
+                params += (start, end)
             query += " ORDER BY observed_at DESC, observation_id LIMIT %s"
             cursor.execute(query, (*params, limit))
             rows = cursor.fetchall()
