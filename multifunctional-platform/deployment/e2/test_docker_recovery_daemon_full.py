@@ -4,6 +4,7 @@ import io
 import json
 import os
 import threading
+from functools import partial
 from pathlib import Path
 
 import docker_recovery
@@ -22,6 +23,10 @@ def test_persistent_loop_applies_stock_postgres_recovery_via_docker_proxy(
         postgres_reserve, monkeypatch):  # noqa: F811 - fixture imported for pytest registration
     value = postgres_reserve
     adapter, calls, _primary, _companion = unknown_pair(value, monkeypatch)
+    # The stock fixture advances dispatch and quarantine to its synthetic due date.
+    # Use that same clock for receipt timestamps; Docker stop/health evidence stays live.
+    monkeypatch.setattr(docker_recovery, "run_once",
+                        partial(docker_recovery.run_once, clock=lambda: value.stamp[0]))
     worker_id = os.environ["E2_RECOVERY_WORKER_ID"]
     gateway_id = os.environ["E2_RECOVERY_GATEWAY_ID"]
     receipt_dir = Path(os.environ["E2_RECOVERY_RECEIPT_ROOT"]) / "docker-recovery"
