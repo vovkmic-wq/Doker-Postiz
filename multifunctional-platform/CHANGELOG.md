@@ -1,3 +1,8 @@
+## 1.0.350 — 2026-11-27, Europe/Moscow
+
+- E3/A20 postboot restoration checkpoint added at `deployment/e3/E3_POSTBOOT_RESTORE_20261127.md`. After successful A20 boot acceptance, all 16 UI-specific dependencies and 4 Postiz UI containers were restored with original IDs; baseline comparison passed 29/29 for IDs, images, mounts, restart policies/counts and running state.
+- Native E8 browser readback passed 4/4 with paused/manual state, zero sources/targets/bindings, zero HTTP mutations and external requests, and no cookie inspection. A04 passed for 28 services and 13 internal networks with no cross-profile mount overlap. No external publications or VM112/production changes; 72-hour soak remains unproven.
+
 ## 1.0.349 — 2026-11-27, Europe/Moscow
 
 - E8 получил независимую сверку исторических финансовых фактов и события, нормализации рецепта по C03/C05 и выбора тренда по score/selection, generation job и повторному декодированию байтов QA. Для медиа сверяются права из зарегистрированного профиля и SHA вложения обоих адресатов до согласования и при чтении синтетических приёмников.
