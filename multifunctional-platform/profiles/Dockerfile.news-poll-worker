@@ -17,6 +17,8 @@ COPY multifunctional-platform/profiles/news_poll_runner.py ./
 COPY multifunctional-platform/profiles/news_store.py ./
 COPY multifunctional-platform/profiles/profile_activation.py ./
 COPY multifunctional-platform/profiles/registry.py ./
+COPY multifunctional-platform/profiles/recipe_editorial_plan.py multifunctional-platform/profiles/recipe_task_contract.py multifunctional-platform/profiles/recept_http.py ./
+COPY multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json /opt/contracts/recipes-v1/specs/integration/
 COPY multifunctional-platform/profiles/rss_update_metadata.py ./
 COPY multifunctional-platform/profiles/source_observation.py ./
 COPY multifunctional-platform/profiles/source_polling.py ./
