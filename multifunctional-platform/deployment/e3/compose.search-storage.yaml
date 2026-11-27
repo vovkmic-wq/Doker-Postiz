@@ -1,0 +1,30 @@
+# Apply when provisioning an isolated Postiz stack. Both volumes are scoped by Compose project.
+services:
+  search-storage-init:
+    image: sha256:59cf58dd31db94adca71c93829a25bdd1d031ee80d9816a53880849fa1b706b8
+    network_mode: none
+    restart: "no"
+    read_only: true
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: [no-new-privileges:true]
+    entrypoint: ["/bin/sh", "-ec"]
+    command: ["chown 1000:0 /search-data /search-repository"]
+    volumes:
+      - search_data:/search-data
+      - search_repository:/search-repository
+  elasticsearch:
+    environment:
+      path.repo: /mnt/search-repository
+    tmpfs: !reset []
+    volumes:
+      - search_data:/usr/share/elasticsearch/data
+      - search_repository:/mnt/search-repository
+    depends_on:
+      search-storage-init:
+        condition: service_completed_successfully
+
+volumes:
+  search_data:
+  search_repository:

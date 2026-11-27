@@ -113,3 +113,21 @@ The separate native HTTP upload and full volume backup/restore checkpoint is
 documented in [E8 uploads acceptance](../e8/UPLOADS_ACCEPTANCE.md). The E3
 Compose overlay uses `restart: "no"` so Postiz stays stopped after a host reboot
 until its paused profile state has been read back and checked.
+
+
+### Persistent Temporal search index
+
+For a new UI project include `compose.search-storage.yaml` when creating the
+stack. It gives Elasticsearch a data volume and a separate filesystem snapshot
+repository. Docker Compose scopes both names to the project. The one-shot init
+container only changes ownership of the two mount roots. On VM113 the four E3
+Compose configurations resolved to eight distinct volumes.
+
+The initial VM113 fixture used tmpfs for the index. Recreating or stopping that
+node can discard its visibility data. Applying the new overlay to an existing
+project provisions new volumes. First preserve or migrate the existing index and
+verify a restore on another node. The ordinary rollout must not overwrite a
+nonempty index. Configure the repository via Elasticsearch's native API; a copy
+of its live data directory is not a supported backup.
+
+See the [Elasticsearch filesystem repository documentation](https://www.elastic.co/docs/deploy-manage/tools/snapshot-and-restore/shared-file-system-repository).
