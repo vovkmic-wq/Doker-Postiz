@@ -85,8 +85,14 @@ set -C
 date -u >"$out/model-run.intent"
 set +C
 client=
+capture_db_result() {
+    docker exec "$db" psql -XAt -U postgres -d "$hub_database" -c "SELECT task_type,model,state FROM generation_runs ORDER BY created_at" >"$out/generations.txt" || return 1
+    docker exec "$db" psql -XAt -U postgres -d "$hub_database" -c "SELECT (SELECT count(*) FROM materials),(SELECT count(*) FROM drafts),(SELECT count(*) FROM hub_dispatches)" >"$out/counts.txt"
+}
 cleanup() {
+    local result=$?
     set +e
+    capture_db_result || result=1
     for id in "$client" $(dc ps -q); do
         [ -n "$id" ] || continue
         pid=$(docker inspect -f '{{.State.Pid}}' "$id")
@@ -101,9 +107,10 @@ cleanup() {
     [ -z "$client" ] || docker rm -f "$client" >/dev/null
     docker stop "$db" >/dev/null && docker rm "$db" >/dev/null
     dc logs --no-color >"$out/models.private.log"
-    dc down
+    dc down || result=1
+    return "$result"
 }
-trap cleanup EXIT
+trap 'cleanup || exit $?' EXIT
 dc start
 for i in $(seq 1 120); do
     if docker exec "$(dc ps -q madlad)" /opt/venv/bin/python -c "import sys,httpx;sys.path.insert(0,'/opt/models'); from madlad_router_entry import peers_idle; c=httpx.Client(trust_env=False,timeout=3); assert peers_idle(c); c.get('http://127.0.0.1:18099/health').raise_for_status()" >/dev/null 2>&1; then break; fi
@@ -120,12 +127,14 @@ epoch=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["start"]
 permit_file=/case/permit.json
 if [[ "$profile" == news ]]; then permit_file=/case/translation-permit.json; fi
 rc=0
-docker exec "$client" /opt/venv/bin/python "/code/deployment/e8/soak_${profile}_prepare.py" "${prepare_args[@]}" --pinned-models --root /case/settings --dsn-file /case/hub.dsn --inbox-dir /case/inboxes --control-dsn-file /case/control.dsn --events-dsn-file /case/events.dsn --permit-file "$permit_file" --journal /case/journal --start "$epoch" --hour 0 >"$out/state/prepare.json" 2>"$out/prepare-error.private" || rc=$?
-cp "$out/state/prepare.json" "$out/prepare.json"
+docker exec "$client" /opt/venv/bin/python "/code/deployment/e8/soak_${profile}_prepare.py" "${prepare_args[@]}" --pinned-models --root /case/settings --dsn-file /case/hub.dsn --inbox-dir /case/inboxes --control-dsn-file /case/control.dsn --events-dsn-file /case/events.dsn --permit-file "$permit_file" --journal /case/journal --start "$epoch" --hour 0 >"$out/prepare.json" 2>"$out/prepare-error.private" || rc=$?
 if [[ "$profile" == news ]]; then
     if [[ "$rc" -ne 0 && "$rc" -ne 2 ]]; then exit "$rc"; fi
-    state=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("state",""))' "$out/state/prepare.json")
+    test -s "$out/prepare.json" || exit 2
+    state=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("state",""))' "$out/prepare.json")
     if [[ "$state" != review_required || "$rc" -ne 2 ]]; then exit 3; fi
+    # The separate reviewer runs as UID 10001. A host redirect would make its input root:0600.
+    docker exec -i "$client" /bin/sh -ec 'umask 077; set -C; cat > /case/prepare.json' <"$out/prepare.json"
     review_rc=0
     docker exec "$client" /opt/venv/bin/python /code/deployment/e8/soak_news_translation_review.py \
         --settings-root /case/settings --hub-dsn-file /case/hub.dsn --control-dsn-file /case/control.dsn \
@@ -135,6 +144,4 @@ if [[ "$profile" == news ]]; then
         2>"$out/translation-review-only-error.private" || review_rc=$?
     rc=$review_rc
 fi
-docker exec "$db" psql -XAt -U postgres -d "$hub_database" -c "SELECT task_type,model,state FROM generation_runs ORDER BY created_at" >"$out/generations.txt"
-docker exec "$db" psql -XAt -U postgres -d "$hub_database" -c "SELECT (SELECT count(*) FROM materials),(SELECT count(*) FROM drafts),(SELECT count(*) FROM hub_dispatches)" >"$out/counts.txt"
 exit "$rc"
