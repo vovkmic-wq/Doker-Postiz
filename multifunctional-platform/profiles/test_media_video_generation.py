@@ -462,13 +462,12 @@ def test_video_worker_isolated_compose_and_allowlisted_role():
     assert service["healthcheck"]["test"][-1] == "--healthcheck"
     assert compose["services"]["media-qa-service"]["profiles"] == [
         "media-generation", "media-video-generation"]
-    overlay = yaml.safe_load((ROOT / "deployment" / "e7" / "comfy-cpu" /
-                              "compose.comfy-cpu.yaml").read_text(encoding="utf-8"))
-    assert overlay["services"]["media-video-generation-worker"]["environment"] == {
-        "COMFYUI_BASE_URL": "http://comfyui:8188",
-        "MEDIA_VIDEO_PIN_FILE": "/run/pins/pin.json",
-    }
-    assert overlay["services"]["media-video-generation-worker"]["networks"] == ["comfy_test"]
+    for worker, variable in [("media-generation-worker", "MEDIA_REQUEST_ID"),
+                             ("media-video-generation-worker", "MEDIA_VIDEO_REQUEST_ID")]:
+        role = compose["services"][worker]
+        assert role["environment"][variable] == "${" + variable + ":-}"
+        pin = next(v for v in role["volumes"] if isinstance(v, dict) and v["target"] == "/run/pins")
+        assert pin["type"] == "bind" and pin["read_only"] and not pin["bind"]["create_host_path"]
     overlay = yaml.safe_load((ROOT / "deployment" / "e7" / "comfy-cpu" /
                               "compose.comfy-cpu.yaml").read_text(encoding="utf-8"))
     assert overlay["services"]["media-video-generation-worker"]["environment"] == {

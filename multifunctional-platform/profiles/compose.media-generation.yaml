@@ -42,13 +42,13 @@ services:
         EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 platform image ID or digest}
     environment:
       EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set one isolated editorial instance ID}
-      MEDIA_REQUEST_ID: ${MEDIA_REQUEST_ID:?Set one existing durable media request ID}
+      MEDIA_REQUEST_ID: ${MEDIA_REQUEST_ID:-}
       MEDIA_JOBS_DSN_FILE: /run/secrets/media_jobs_dsn
       MEDIA_S06_TOKEN_FILE: /run/secrets/s06_token
       MEDIA_QA_TOKEN_FILE: /run/secrets/qa_token
       MEDIA_QA_SERVICE_URL: http://media-qa-service:8098
       MEDIA_IMAGE_PIN_FILE: /run/pins/image-pin.json
-      COMFYUI_BASE_URL: ${COMFYUI_BASE_URL:?Set the private internal ComfyUI endpoint}
+      COMFYUI_BASE_URL: ${COMFYUI_BASE_URL:-http://comfyui:8188}
       EDITORIAL_ROOT: /srv/editorial
       COMFY_MODEL_ROOT: /comfy
       MEDIA_OUTPUT_DIR: /var/lib/media-output
@@ -57,7 +57,12 @@ services:
     secrets: [media_jobs_dsn, s06_token, qa_token]
     volumes:
       - ${MEDIA_EDITORIAL_ROOT:?Set the verified instance root directory}:/srv/editorial:ro
-      - ${MEDIA_IMAGE_PIN_ROOT:?Set the directory containing the approved image pin}:/run/pins:ro
+      - type: bind
+        source: ${MEDIA_IMAGE_PIN_ROOT:-/run/max-postiz/unconfigured-image-pin}
+        target: /run/pins
+        read_only: true
+        bind:
+          create_host_path: false
       - ${COMFYUI_ROOT:?Set the read-only ComfyUI root containing models/checkpoints}:/comfy:ro
       - media_generation_outputs:/var/lib/media-output
     networks: [editorial, recept, mediaqa]
@@ -92,7 +97,7 @@ services:
         EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 platform image ID or digest}
     environment:
       EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set one isolated editorial instance ID}
-      MEDIA_VIDEO_REQUEST_ID: ${MEDIA_VIDEO_REQUEST_ID:?Set one existing durable video request ID}
+      MEDIA_VIDEO_REQUEST_ID: ${MEDIA_VIDEO_REQUEST_ID:-}
       MEDIA_JOBS_DSN_FILE: /run/secrets/media_jobs_dsn
       MEDIA_S06_TOKEN_FILE: /run/secrets/s06_token
       MEDIA_QA_TOKEN_FILE: /run/secrets/qa_token
@@ -107,7 +112,12 @@ services:
     secrets: [media_jobs_dsn, s06_token, qa_token]
     volumes:
       - ${MEDIA_EDITORIAL_ROOT:?Set the verified instance root directory}:/srv/editorial:ro
-      - ${MEDIA_VIDEO_PIN_ROOT:?Set the directory containing the approved video pin}:/run/pins:ro
+      - type: bind
+        source: ${MEDIA_VIDEO_PIN_ROOT:-/run/max-postiz/unconfigured-video-pin}
+        target: /run/pins
+        read_only: true
+        bind:
+          create_host_path: false
       - ${COMFYUI_ROOT:?Set the read-only ComfyUI root containing the approved model artifacts}:/comfy:ro
       - media_generation_outputs:/var/lib/media-output
     networks: [editorial, recept, mediaqa]
