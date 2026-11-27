@@ -32,11 +32,31 @@ def _dsn(path: Path) -> str:
     return value
 
 
+def original_asset_refs(events, proof):
+    """Resolve the raw inputs captured by the specific successful poll in the source proof."""
+    refs = []
+    for digest in proof["raw_sha256"]:
+        rows = events.execute(
+            "SELECT o.raw_asset_id FROM editorial_news.source_observations o "
+            "JOIN editorial_news.source_poll_events p USING (instance_id,source_id,created_at) "
+            "WHERE o.instance_id=%s AND o.source_id=%s AND p.poll_id=%s AND p.state_hash=%s "
+            "AND p.outcome='success' AND o.raw_sha256=%s LIMIT 2",
+            (proof["instance_id"], proof["source_id"], proof["poll_id"], proof["poll_state_sha256"], digest),
+        ).fetchall()
+        if len(rows) != 1:
+            raise NewsTranslationPolicyError("NEWS_TRANSLATION_ORIGINAL_C05_REF_AMBIGUOUS")
+        refs.append({"asset_id": rows[0][0], "revision": 1, "sha256": digest})
+    if not refs:
+        raise NewsTranslationPolicyError("NEWS_TRANSLATION_ORIGINAL_C05_REF_MISSING")
+    return refs
+
+
 def _hub_snapshot(session) -> dict[str, int]:
     return {
         "drafts": session.execute(text("SELECT count(*) FROM drafts")).scalar_one(),
         "draft_revisions": session.execute(text("SELECT count(*) FROM draft_revisions")).scalar_one(),
         "approvals": session.execute(text("SELECT count(*) FROM approvals")).scalar_one(),
+        "hub_approvals": session.execute(text("SELECT count(*) FROM hub_approvals")).scalar_one(),
         "dispatches": session.execute(text("SELECT count(*) FROM hub_dispatches")).scalar_one(),
     }
 
@@ -105,18 +125,7 @@ def review_prepared_news(*, settings_root: Path, hub_dsn_file: Path, control_dsn
                     or asset_ref.get("sha256") != source["rights"]["license_terms_sha256"]
                     or asset_ref.get("sha256") not in source["rights"]["evidence_hashes"]):
                 raise NewsTranslationPolicyError("NEWS_TRANSLATION_TERMS_ASSET_BINDING_INVALID")
-            raw_refs = []
-            for raw_hash in source_proof.get("raw_sha256", []):
-                normalized_hash = raw_hash.removeprefix("sha256:")
-                events.execute("SELECT raw_asset_id,raw_sha256 FROM editorial_news.source_observations "
-                               "WHERE instance_id=%s AND source_id=%s AND raw_sha256=%s",
-                               (instance_id, source_id, normalized_hash))
-                raw_rows = events.fetchall()
-                if len(raw_rows) != 1 or raw_rows[0][1] != normalized_hash:
-                    raise NewsTranslationPolicyError("NEWS_TRANSLATION_ORIGINAL_C05_REF_AMBIGUOUS")
-                raw_refs.append({"asset_id": raw_rows[0][0], "revision": 1, "sha256": normalized_hash})
-            if not raw_refs:
-                raise NewsTranslationPolicyError("NEWS_TRANSLATION_ORIGINAL_C05_REF_MISSING")
+            raw_refs = original_asset_refs(events, source_proof)
             material_row_id = receipt.get("material_id")
             database_material = material_row_id
             with hub.session() as session:

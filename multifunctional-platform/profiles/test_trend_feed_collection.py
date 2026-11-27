@@ -16,7 +16,7 @@ from test_news_store import pg_connection
 
 
 @pytest.mark.parametrize("profile", ["trend-media", "recipes", "news"])
-def test_profile_runs_pinned_collector_into_own_feed_journal(profile, pg_connection, tmp_path):
+def test_profile_runs_pinned_collector_into_own_feed_journal(profile, pg_connection, tmp_path, monkeypatch):
     config = json.loads((Path(__file__).parent / "examples" / (profile + ".json")).read_text(encoding="utf8"))
     config["instance_id"] = profile + "-rss-fixture"
     config["topics"]["include"] = ["synthetic"]
@@ -57,6 +57,14 @@ def test_profile_runs_pinned_collector_into_own_feed_journal(profile, pg_connect
             item, evidence = preview_news_item(pg_connection, record, revision, ident)
             assert item.title == "Synthetic news" and item.external_id == "news-1"
             assert evidence["raw_sha256"] == [hashlib.sha256(feed).hexdigest()]
+            monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "deployment/e8"))
+            from soak_news_translation_review import original_asset_refs
+            from news_translation_policy import NewsTranslationPolicyError
+            ref, = original_asset_refs(pg_connection, evidence)
+            assert ref["sha256"] == hashlib.sha256(feed).hexdigest()
+            assert raw.store.head(raw.principal, {"asset": ref})["metadata"]["kind"] == "source_original"
+            with pytest.raises(NewsTranslationPolicyError, match="NEWS_TRANSLATION_ORIGINAL_C05_REF_AMBIGUOUS"):
+                original_asset_refs(pg_connection, {**evidence, "poll_id": "foreign-poll"})
             with pytest.raises(NewsStoreError, match="NEWS_PROFILE_REVISION_MISMATCH"):
                 preview_news_item(pg_connection, record, "stale-revision", ident)
             prior_uses = source["rights"]["allowed_uses"]
