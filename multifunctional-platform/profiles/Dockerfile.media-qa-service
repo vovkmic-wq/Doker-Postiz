@@ -6,6 +6,7 @@ RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as
 WORKDIR /opt/media-qa-service
 COPY multifunctional-platform/profiles/media_candidate_gate.py ./
 COPY multifunctional-platform/profiles/media_qa_service.py ./
+COPY multifunctional-platform/profiles/media_video_qa.py ./
 COPY multifunctional-platform/profiles/platform_entry.py ./
 
 ENV PYTHONPATH=/opt/media-qa-service:/opt/editorial/profiles PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp

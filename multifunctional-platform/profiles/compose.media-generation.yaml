@@ -1,6 +1,6 @@
 services:
   media-qa-service:
-    profiles: [media-generation]
+    profiles: [media-generation, media-video-generation]
     image: max-postiz-media-qa-service:0.15.28
     build:
       context: ../..
@@ -68,6 +68,56 @@ services:
     restart: "no"
     healthcheck:
       test: [CMD, /opt/venv/bin/python, -m, media_generation_worker, --healthcheck]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=32m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    mem_limit: 1g
+    cpus: "1.0"
+
+  media-video-generation-worker:
+    profiles: [media-video-generation]
+    image: max-postiz-media-video-generation:0.15.28
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.media-video-generation
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 platform image ID or digest}
+    environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set one isolated editorial instance ID}
+      MEDIA_VIDEO_REQUEST_ID: ${MEDIA_VIDEO_REQUEST_ID:?Set one existing durable video request ID}
+      MEDIA_JOBS_DSN_FILE: /run/secrets/media_jobs_dsn
+      MEDIA_S06_TOKEN_FILE: /run/secrets/s06_token
+      MEDIA_QA_TOKEN_FILE: /run/secrets/qa_token
+      MEDIA_QA_SERVICE_URL: http://media-qa-service:8098
+      MEDIA_VIDEO_PIN_FILE: /run/pins/video-pin.json
+      COMFYUI_BASE_URL: http://comfyui:8188
+      EDITORIAL_ROOT: /srv/editorial
+      COMFY_MODEL_ROOT: /comfy
+      MEDIA_OUTPUT_DIR: /var/lib/media-output
+      MEDIA_RESOURCE_REF: ${MEDIA_RESOURCE_REF:-local-comfy-video-worker}
+      MEDIA_ACTUAL_COST: ${MEDIA_ACTUAL_COST:-0}
+    secrets: [media_jobs_dsn, s06_token, qa_token]
+    volumes:
+      - ${MEDIA_EDITORIAL_ROOT:?Set the verified instance root directory}:/srv/editorial:ro
+      - ${MEDIA_VIDEO_PIN_ROOT:?Set the directory containing the approved video pin}:/run/pins:ro
+      - ${COMFYUI_ROOT:?Set the read-only ComfyUI root containing the approved model artifacts}:/comfy:ro
+      - media_generation_outputs:/var/lib/media-output
+    networks: [editorial, recept, mediaqa]
+    depends_on:
+      media-qa-service:
+        condition: service_healthy
+    init: true
+    restart: "no"
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -m, media_video_generation_worker, --healthcheck]
       interval: 30s
       timeout: 3s
       retries: 3

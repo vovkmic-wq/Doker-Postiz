@@ -1,3 +1,8 @@
+## 1.0.313 — 2026-11-27, Europe/Moscow
+
+- E7/A12 video worker. Добавлен отдельный allowlisted worker на точном ComfyUI 0.15.28 с durable submit claim, history/queue reconcile без повторного submit, strict pin graph и проверкой трёх Wan artifacts по размеру и SHA. MP4 проходит независимый video QA, C05 read-back и остаётся review-only, права unknown и публикация выключена.
+- Локальный exact 0.15.28 набор: 90 passed, 1 существующее предупреждение Starlette/httpx; Ruff и py_compile чистые. Проверены синтетические pin/graph/model bytes/MP4, включая replay и C05 QA. VM inference и A12 acceptance не выполнялись.
+
 # История подпроекта
 
 ## 1.0.312 — 2026-11-27, Europe/Moscow

@@ -16,8 +16,8 @@ services:
       - /tmp:mode=1777,size=128m
     volumes:
       - type: bind
-        source: ${COMFYUI_ROOT:?Set the shared read-only model root}/models/checkpoints
-        target: /opt/comfy/models/checkpoints
+        source: ${COMFYUI_ROOT:?Set the shared read-only model root}/models
+        target: /opt/comfy/models
         read_only: true
         bind:
           create_host_path: false
@@ -35,6 +35,11 @@ services:
     environment:
       COMFYUI_BASE_URL: http://comfyui:8188
       MEDIA_IMAGE_PIN_FILE: /run/pins/pin.json
+    networks: [comfy_test]
+  media-video-generation-worker:
+    environment:
+      COMFYUI_BASE_URL: http://comfyui:8188
+      MEDIA_VIDEO_PIN_FILE: /run/pins/pin.json
     networks: [comfy_test]
 networks:
   comfy_test:

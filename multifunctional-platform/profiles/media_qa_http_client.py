@@ -12,6 +12,9 @@ from urllib.parse import urlsplit
 import httpx
 
 
+_MAX_VIDEO_BYTES = 100 * 1024 * 1024
+
+
 class MediaQAHTTPError(ValueError):
     """Stable QA transport failure that omits URL, body, and credentials."""
 
@@ -87,6 +90,45 @@ class MediaQAHTTPClient:
                 "version", "kind", "state", "publishable", "receipt", "receipt_sha256"}
                 or envelope.get("version") != "media-byte-qa-v1"
                 or envelope.get("kind") != "image"
+                or envelope.get("publishable") is not False
+                or not isinstance(envelope.get("receipt_sha256"), str)
+                or not re.fullmatch(r"[a-f0-9]{64}", envelope["receipt_sha256"])):
+            raise MediaQAHTTPError("MEDIA_QA_RESPONSE_INVALID")
+        return envelope
+
+    def verify_video(self, record: dict, content: bytes, _width: int = 1,
+                     _height: int = 1) -> dict:
+        """Call the pinned internal video QA endpoint once with exact C05 bytes."""
+        if not isinstance(content, bytes) or not 1 <= len(content) <= _MAX_VIDEO_BYTES:
+            raise MediaQAHTTPError("MEDIA_QA_INPUT_INVALID")
+        payload = {"c05_record": record,
+                   "content_base64": base64.b64encode(content).decode("ascii")}
+        body = json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                          separators=(",", ":"), allow_nan=False).encode("utf-8")
+        if len(body) > 142 * 1024 * 1024:
+            raise MediaQAHTTPError("MEDIA_QA_INPUT_INVALID")
+        try:
+            response = self.client.post(
+                "http://media-qa-service:8098/v1/media/video-qa", content=body,
+                headers={"Authorization": "Bearer " + self.token,
+                         "Content-Type": "application/json"},
+                follow_redirects=False,
+            )
+        except httpx.HTTPError:
+            raise MediaQAHTTPError("MEDIA_QA_TRANSPORT_FAILED") from None
+        if response.status_code != 200:
+            raise MediaQAHTTPError("MEDIA_QA_SERVICE_REJECTED")
+        if len(response.content) > 256 * 1024:
+            raise MediaQAHTTPError("MEDIA_QA_RESPONSE_TOO_LARGE")
+        try:
+            envelope = response.json()
+        except (ValueError, json.JSONDecodeError):
+            raise MediaQAHTTPError("MEDIA_QA_RESPONSE_INVALID") from None
+        if (not isinstance(envelope, dict) or set(envelope) != {
+                "version", "kind", "state", "publishable", "receipt", "receipt_sha256"}
+                or envelope.get("version") != "media-byte-qa-v1"
+                or envelope.get("kind") != "video"
+                or envelope.get("state") not in {"video_bytes_verified", "review_required"}
                 or envelope.get("publishable") is not False
                 or not isinstance(envelope.get("receipt_sha256"), str)
                 or not re.fullmatch(r"[a-f0-9]{64}", envelope["receipt_sha256"])):

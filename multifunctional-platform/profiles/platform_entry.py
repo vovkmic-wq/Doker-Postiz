@@ -20,6 +20,7 @@ ROLE_MODULES = {
     "media-qa": "media_qa_runner",
     "media-qa-service": "media_qa_service",
     "media-generation": "media_generation_worker",
+    "media-video-generation": "media_video_generation_worker",
     "max-bridge": "max_bridge_relay",
     "max-browser": "max_browser_entry",
     "artifact-store": "artifact_store_service",

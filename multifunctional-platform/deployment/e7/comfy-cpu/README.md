@@ -31,3 +31,22 @@ docker build --network none --pull=false --build-arg EDITORIAL_BASE=max-postiz-e
 При запуске этого образа с read-only rootfs и закрытой сетью штатный HTTP API
 вернул устройство CPU, точное имя checkpoint SD1.5 и описания всех 12 узлов,
 проверяемых для обоих сценариев. Docker зафиксировал OOMKilled=false.
+
+Внутри выделенного корня конкретного теста провайдер монтирует в read-only весь
+каталог моделей. Для SD1.5 это checkpoints, для Wan — diffusion_models,
+text_encoders и vae. Worker читает те же файлы из своего read-only монтирования.
+
+## Wan video worker
+
+Для video job соедините `profiles/compose.media-generation.yaml` с этим overlay.
+Overlay подключает `media-video-generation-worker` к той же закрытой сети
+`comfy_test` и задаёт `COMFYUI_BASE_URL=http://comfyui:8188` и
+`MEDIA_VIDEO_PIN_FILE=/run/pins/pin.json`. В `MEDIA_VIDEO_PIN_ROOT` передаётся
+отдельный read-only каталог с закреплёнными `pin.json`; `COMFYUI_ROOT` содержит
+все три указанные pin модельные каталоги. Worker проверяет graph и SHA каждого
+файла перед единственным submit, а после неопределённого исхода сверяет history
+и queue без повторного submit. Завершённый MP4 проходит отдельный video byte QA,
+C05 read-back и остаётся `review_only`, `rights=unknown`, `publishable=false`.
+
+Подготовка wiring и локальные синтетические тесты не являются Wan inference или
+приёмкой A12. Они не означают, что video job запускался на VM113.
