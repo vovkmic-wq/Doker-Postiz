@@ -310,8 +310,12 @@ def run() -> dict:
                     "button", name="Создать на паузе", exact=True,
                 )
                 create_button.wait_for(state="visible", timeout=45000)
+                if create_button.count() != 1:
+                    raise ProbeFailure("E3_CREATE_BUTTON_NOT_UNIQUE")
                 if not _has_visible_exact_heading(page, "Экземпляры редакции"):
                     raise ProbeFailure("E3_PROFILES_HEADING_MISSING")
+            except ProbeFailure:
+                raise
             except Exception:
                 raise ProbeFailure("E3_PROFILES_UI_NOT_READY") from None
 
@@ -349,12 +353,35 @@ def run() -> dict:
 
             page.reload(wait_until="domcontentloaded", timeout=30000)
             try:
-                json_editor = page.get_by_label(
-                    "JSON конфигурации (state=paused, approval=manual)", exact=True,
+                profile_heading = page.get_by_role(
+                    "heading",
+                    name=re.compile(
+                        rf"^{re.escape(instance_id)} · {re.escape(profile)} "
+                        r"· revision sha256:[0-9a-f]{64}$"
+                    ),
                 )
-                json_editor.wait_for(state="visible", timeout=45000)
+                profile_heading.wait_for(state="visible", timeout=45000)
+                if profile_heading.count() != 1:
+                    raise ProbeFailure("E3_PROFILE_HEADING_NOT_UNIQUE")
+                editor_region = page.get_by_role(
+                    "region", name="Редакция профиля", exact=True,
+                )
+                editor_region.wait_for(state="visible", timeout=15000)
+                if editor_region.count() != 1:
+                    raise ProbeFailure("E3_PROFILE_EDITOR_REGION_NOT_UNIQUE")
+                json_editor = editor_region.get_by_role("textbox")
+                if json_editor.count() != 1:
+                    raise ProbeFailure("E3_PROFILE_EDITOR_NOT_UNIQUE")
+                json_editor.wait_for(state="visible", timeout=15000)
+                editor_accessible_name = json_editor.aria_snapshot().split(": ", 1)[0]
+                if editor_accessible_name != (
+                    '- textbox "JSON конфигурации (state=paused, approval=manual)"'
+                ):
+                    raise ProbeFailure("E3_PROFILE_EDITOR_NAME_MISMATCH")
                 if not _has_visible_exact_heading(page, "Экземпляры редакции"):
                     raise ProbeFailure("E3_PROFILES_HEADING_MISSING_AFTER_RELOAD")
+            except ProbeFailure:
+                raise
             except Exception:
                 raise ProbeFailure("E3_PROFILE_RELOAD_FAILED") from None
 
@@ -383,6 +410,13 @@ def run() -> dict:
                 raise ProbeFailure("E3_UI_REREAD_INVALID") from None
             if rendered_config != config:
                 raise ProbeFailure("E3_UI_API_STATE_MISMATCH")
+            alerts = [
+                value.strip()
+                for value in page.get_by_role("alert").all_text_contents()
+                if value.strip()
+            ]
+            if alerts:
+                raise ProbeFailure("E3_BROWSER_ALERT_PRESENT")
             if (external_requests or forbidden_mutations or forbidden_routes
                     or len(allowed_mutations) != 1):
                 raise ProbeFailure("E3_BROWSER_GUARD_VIOLATION")
@@ -399,6 +433,10 @@ def run() -> dict:
                 "reload_verified": True,
                 "paused": True,
                 "approval_mode": "manual",
+                "profile_editor_region_count": 1,
+                "profile_editor_textbox_count": 1,
+                "profile_editor_accessible_name": editor_accessible_name,
+                "nonempty_alert_count": 0,
                 "source_count": len(config["sources"]),
                 "target_count": len(config["publication"]["targets"]),
                 "target_binding_count": len(final_bindings),
