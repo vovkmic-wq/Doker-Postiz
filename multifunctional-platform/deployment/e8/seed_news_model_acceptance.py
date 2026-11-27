@@ -1,4 +1,4 @@
-"""Initialize a new isolated news acceptance fixture and register one synthetic feed."""
+"""Initialize a new isolated news acceptance fixture and register two synthetic feeds."""
 import argparse
 import json
 from pathlib import Path
@@ -38,6 +38,16 @@ def seed(source, state, settings_root):
     for alias, limit in (("qwen35-9b", 1536), ("qwen25-coder-7b", 512)):
         route["models"][alias]["body"] = {"max_tokens":limit, "temperature":0,
                                          "chat_template_kwargs":{"enable_thinking":False}}
+    # Only the independent news reviewer uses this alias in this fixture.
+    # Preserve both verdicts and the model's own unrestricted issue descriptions.
+    route["models"]["qwen25-coder-7b"]["body"]["response_format"] = {
+        "type": "json_schema",
+        "json_schema": {"name": "news_editorial_review", "strict": True, "schema": {
+            "type": "object", "properties": {
+                "verified": {"type": "boolean"}, "issues": {"type": "array", "items": {"type": "string"}},
+            }, "required": ["verified", "issues"], "additionalProperties": False,
+        }},
+    }
     runtime = settings.root / "data/opencode-runtime"
     runtime.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (runtime / "opencode.json").open("x") as stream:
