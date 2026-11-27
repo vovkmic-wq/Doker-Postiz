@@ -126,3 +126,32 @@ This mode reads three owner-scoped endpoints on loopback and compares the
 activation revision, profile revision hash and configuration hash. All four
 profiles passed while their Postiz containers were stopped during E2. Perform
 the browser check again after startup to cover the user's Postiz path.
+
+## Native browser readback after UI recovery
+
+After E2 completed, each original E3 Postiz container was restored with its
+saved container ID. The pinned 0.15.28 Python image
+`sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971`
+ran the new read-only browser probe
+[`postiz_paused_browser_readback.py`](postiz_paused_browser_readback.py) with
+`/usr/bin/google-chrome`, the profile's `.invalid` login file mounted read-only,
+and `--network container:<exact Postiz UI container>`. The browser route guard
+allowed only GET/HEAD/OPTIONS to `http://127.0.0.1:14007`; external requests
+were aborted before network access. The login POST was fixed to that loopback
+origin with redirects disabled. Cookie values were not read, stored, or logged.
+
+Each profile loaded `/profiles`, read its scoped profile, activation, and
+bindings through the browser session, compared the visible JSON editor to the
+API configuration, reloaded the page, and repeated the readback. All four
+passed with the exact hashes in the table above, `paused/manual`, paused
+activation, empty sources/targets/bindings, zero HTTP mutations, and zero
+unexpected external requests. The private JSONL receipt is on VM113 at
+`/srv/max-postiz-e1/e8-ui-browser-20261127-c/probe-output.jsonl`, SHA-256
+`94ec63b2f4dc28d1f1cfd37c84cd4869b3df84e62bb770ab82c2562314bb2788`.
+
+The probe source SHA-256 is
+`af75e375c4eb8b450cc9e7e528a00f8b00cd08766451e12be15359efcedec73d`.
+Exact package 0.15.28 local tests: 12 passed. The browser result establishes
+the paused management UI and profile readback for the four synthetic E3 stacks;
+it does not establish a live publishing transport or change the acceptance of
+other E3 workflows.
