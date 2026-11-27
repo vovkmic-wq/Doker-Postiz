@@ -411,3 +411,15 @@ exercises the setting with synthetic stdout, a pinned agent image and no network
 The test checks that the oldest marker disappears and the last marker survives.
 Editorial history, approvals, dispatch outcomes and hashes are stored separately in
 PostgreSQL and the artifact store.
+
+## Измерение памяти при смешанной нагрузке
+
+Раз в минуту контроллер пишет `workload_memory` для контейнеров, указанных по полному
+ID в ролях профилей. Роли одного контейнера объединяются в одну запись. Для отдельного
+модельного контейнера в план профиля можно включить роль с его `container_id`.
+Сохраняются время запуска, сумма RSS процессов, количество измеренных процессов,
+анонимная память и файловый кеш cgroup, текущая и пиковая память и счётчик OOM.
+Сумма RSS может учитывать общие страницы несколько раз. Пик cgroup относится ко всему
+сроку жизни контейнера. Для оценки прогрева сопоставляйте последовательность измерений
+с началом генерации и идентификатором запуска. Пропуск измерения отражается в результате
+прогона. На VM113 применяется cgroup v2.

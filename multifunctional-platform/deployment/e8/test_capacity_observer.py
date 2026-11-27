@@ -98,3 +98,28 @@ def test_swap_io_is_measured_separately_from_data_volume_io(monkeypatch):
     assert observer.probe(["sample"], 2)["state"] == "invalid_sample"
     del raw["swap_free_bytes"]
     assert observer.probe(["sample"], 2)["state"] == "invalid_sample"
+
+def test_container_memory_excludes_gone_and_reassigned_processes(tmp_path):
+    from guest_capacity import container_memory
+
+    cid = "a" * 64
+    group = "system.slice/docker-" + cid + ".scope"
+    proc, root = tmp_path / "proc", tmp_path / "cgroups"
+    for pid, name in (("51", group), ("53", "other")):
+        current = proc / pid
+        current.mkdir(parents=True)
+        (current / "cgroup").write_text("0::/" + name + "\n")
+        (current / "status").write_text("VmRSS:\t12 kB\n")
+    cg = root / group
+    cg.mkdir(parents=True)
+    for name, value in {
+        "memory.stat": "anon 1024\nfile 25\n", "memory.events": "oom_kill 0\n",
+        "memory.current": "20480", "memory.peak": "45056", "cgroup.procs": "51\n52\n53\n",
+    }.items():
+        (cg / name).write_text(value)
+    result = container_memory(cid, 51, proc=proc, cgroups=root)
+    assert result["rss_processes"] == 1 and result["rss_sum_bytes"] == 12 * 1024
+    assert result["memory_peak_bytes"] == 45056 and result["oom_kills"] == 0
+    import pytest
+    with pytest.raises(ValueError, match="MISMATCH"):
+        container_memory("b" * 64, 51, proc=proc, cgroups=root)

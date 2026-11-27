@@ -14,7 +14,7 @@ import threading
 import time
 from uuid import UUID
 
-from guest_capacity import read_sample
+from guest_capacity import container_memory, read_sample
 from soak_feed import HOURS, PROFILES
 
 
@@ -212,6 +212,26 @@ def profile_hour(profile, plan, hour, start, journal, execute=run_stage, quarant
         return False
 
 
+def sample_workload_memory(profiles):
+    roles = {}
+    for profile, cfg in profiles.items():
+        for name, role in cfg.items():
+            if isinstance(role, dict) and "container_id" in role:
+                roles.setdefault(role["container_id"], []).append(profile + "/" + name)
+    if not roles or any(not re.fullmatch("[0-9a-f]{64}", cid) for cid in roles):
+        raise SoakError("E8_CAPACITY_RUNTIME_PIN_REQUIRED")
+    rows = docker(["inspect", "--format", "{{.Id}} {{.State.Pid}} {{.State.StartedAt}}", *sorted(roles)])
+    samples = {}
+    for row in rows.decode("ascii").splitlines():
+        cid, pid, started = row.split()
+        if cid not in roles or cid in samples:
+            raise SoakError("E8_CAPACITY_SCOPE_MISMATCH")
+        samples[cid] = {"roles": sorted(roles[cid]), "started_at": started, **container_memory(cid, int(pid))}
+    if samples.keys() != roles.keys():
+        raise SoakError("E8_CAPACITY_SCOPE_MISMATCH")
+    return samples
+
+
 def observe(plan, journal, stop, failures):
     previous = None
     while not stop.is_set():
@@ -234,6 +254,11 @@ def observe(plan, journal, stop, failures):
         except (OSError, ValueError):
             failures.set()
             journal.write("guest_probe_unavailable")
+        try:
+            journal.write("workload_memory", containers=sample_workload_memory(plan["profiles"]))
+        except (OSError, ValueError, SoakError) as exc:
+            failures.set()
+            journal.write("workload_memory_unavailable", code=type(exc).__name__)
         with ThreadPoolExecutor(max_workers=4) as pool:
             probes = {profile: pool.submit(observe_profile, profile, cfg, journal)
                       for profile, cfg in plan["profiles"].items()}
@@ -295,7 +320,7 @@ def main():
     plan = json.loads(args.plan.read_bytes())
     if (start.utcoffset() is None or start.utcoffset().total_seconds() or start.microsecond
             or not 1 <= args.hours <= HOURS or set(plan["profiles"]) != set(PROFILES)):
-        parser.error("whole-second UTC start, 1вЂ“72 hours, and all four profiles required")
+        parser.error("whole-second UTC start, 1РІР‚вЂњ72 hours, and all four profiles required")
     if time.time() > start.timestamp():
         parser.error("start must be in the future")
     if any(type(value) is not int or value < 1 for value in

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from pathlib import Path
 import time
 
@@ -40,6 +41,43 @@ def read_sample(volume):
         "volume_written_bytes": int(fields[6]) * 512,
         "volume_available_bytes": fs.f_bavail * fs.f_frsize,
         "volume_available_inodes": fs.f_favail,
+    }
+
+
+def container_memory(cid, pid, *, proc=Path("/proc"), cgroups=Path("/sys/fs/cgroup")):
+    """Read cgroup v2 counters and summed process RSS for one exact Docker container."""
+    if not re.fullmatch("[0-9a-f]{64}", cid) or not isinstance(pid, int) or pid <= 0:
+        raise ValueError("CAPACITY_CONTAINER_ID_INVALID")
+    lines = (proc / str(pid) / "cgroup").read_text().splitlines()
+    paths = [line[3:] for line in lines if line.startswith("0::/")]
+    if len(paths) != 1:
+        raise ValueError("CAPACITY_CGROUP_V2_REQUIRED")
+    path = Path(paths[0])
+    if ".." in path.parts or path.name not in {cid, "docker-" + cid + ".scope"}:
+        raise ValueError("CAPACITY_CONTAINER_CGROUP_MISMATCH")
+    directory = cgroups / path.relative_to("/")
+    stats = dict(line.split() for line in (directory / "memory.stat").read_text().splitlines())
+    events = dict(line.split() for line in (directory / "memory.events").read_text().splitlines())
+    rss_kib = counted = 0
+    for member in (directory / "cgroup.procs").read_text().splitlines():
+        try:
+            status = (proc / member / "status").read_text()
+            if (proc / member / "cgroup").read_text().splitlines() != lines:
+                continue
+        except FileNotFoundError:
+            continue  # A child may exit while the main process is still serving.
+        match = re.search(r"^VmRSS:\s+(\d+) kB$", status, re.MULTILINE)
+        if match:
+            rss_kib += int(match.group(1))
+            counted += 1
+    if not counted or (proc / str(pid) / "cgroup").read_text().splitlines() != lines:
+        raise ValueError("CAPACITY_CONTAINER_SAMPLE_CHANGED")
+    return {
+        "rss_sum_bytes": rss_kib * 1024, "rss_processes": counted,
+        "anonymous_bytes": int(stats["anon"]), "file_bytes": int(stats["file"]),
+        "memory_current_bytes": int((directory / "memory.current").read_text()),
+        "memory_peak_bytes": int((directory / "memory.peak").read_text()),
+        "oom_kills": int(events["oom_kill"]),
     }
 
 
