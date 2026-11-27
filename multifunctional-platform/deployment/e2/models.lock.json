@@ -12,6 +12,12 @@
         "date": "2026-11-26",
         "sha256_match": true,
         "size_bytes_match": true
+      },
+      "vm113_synthetic_completion": {
+        "alias": "qwen35-9b",
+        "image_id": "sha256:22db9ee2c672f50447a19b1792f7bd0ac64f4d9ef86c7197664efd2a9cdb4f46",
+        "intent_sha256": "96df309355c76e7cd824123f991bb324f46170369f7b36e4c09595d38eb97af1",
+        "completion_sha256": "34ed7d1a98732055e401618885b403a178fd6de69883c00278da535e02634493"
       }
     },
     "ministral3-8b-abliterated-k2200": {
@@ -25,6 +31,12 @@
         "date": "2026-11-26",
         "sha256_match": true,
         "size_bytes_match": true
+      },
+      "vm113_synthetic_completion": {
+        "alias": "qwen25-coder-7b",
+        "image_id": "sha256:22db9ee2c672f50447a19b1792f7bd0ac64f4d9ef86c7197664efd2a9cdb4f46",
+        "intent_sha256": "ac90945187d537572459b7867f319e3389c6c3b2a00fc4a7d98b5b42f29d7e19",
+        "completion_sha256": "f6bdb3016fdd7d057cd4c20aad30f57a39134f542b9af384ee7f61c4f006ce7c"
       }
     },
     "hy-mt2-7b-q8": {
@@ -34,9 +46,16 @@
       "size_bytes": 7981928896,
       "sha256": "58b3ad55dd6f6fa08c695cddc34fb5f8f708a844f78ae10508071914b0ed67c0",
       "license": "apache-2.0",
-      "observed_existing_copy": null
+      "observed_existing_copy": null,
+      "vm113_synthetic_completion": {
+        "alias": "hy-mt2-7b-q8",
+        "image_id": "sha256:22db9ee2c672f50447a19b1792f7bd0ac64f4d9ef86c7197664efd2a9cdb4f46",
+        "intent_sha256": "d2eadb03af65431bd7870de4e744f1392ca2922ff198761597a262eceaec9a10",
+        "completion_sha256": "20ca58494ed7163da9c20323303f1cb1786873144b8468de686a0014a19a1e91"
+      }
     }
   },
-  "vm113_staged": false,
-  "inference_approved": false
+  "vm113_staged": true,
+  "inference_approved": false,
+  "vm113_staging_verified_on": "2026-11-27"
 }

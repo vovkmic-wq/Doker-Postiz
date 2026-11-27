@@ -85,6 +85,16 @@ def test_llama_compose_is_internal_read_only_and_uses_pinned_runtime():
     assert "network_mode:" not in compose
 
 
+def test_ministral_default_context_fits_measured_template_and_output_budget():
+    import yaml
+
+    config = yaml.safe_load(Path(__file__).with_name("compose.llama.yaml").read_bytes())
+    context = config["services"]["ministral"]["environment"]["LLAMA_CONTEXT_SIZE"]
+    default_tokens = int(context.removeprefix("${LLAMA_CONTEXT_SIZE:-").removesuffix("}"))
+    # The pinned chat template consumed 550 tokens for the synthetic lemon question.
+    assert default_tokens >= 550 + 64
+
+
 @pytest.mark.parametrize("dockerfile", [
     "Dockerfile.madlad", "Dockerfile.supervisor", "Dockerfile.recovery-test",
     "llama-runtime-context/Dockerfile",

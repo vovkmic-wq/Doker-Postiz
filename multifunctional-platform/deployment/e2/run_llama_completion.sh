@@ -4,9 +4,10 @@ set -euo pipefail
 umask 077
 here=$(cd "$(dirname "$0")" && pwd)
 mountpoint -q /srv/max-postiz-e1
+context=512
 case "${1-}" in
     hy-mt2-7b-q8|qwen35-9b) alias=$1 ;;
-    ministral3-8b-abliterated-k2200) alias=qwen25-coder-7b ;;
+    ministral3-8b-abliterated-k2200) alias=qwen25-coder-7b; context=1024 ;;
     *) exit 2 ;;
 esac
 root=/srv/max-postiz-e1/e2-b12649-weights
@@ -21,6 +22,7 @@ available=$(awk '/MemAvailable:/ {printf "%.0f", $2*1024}' /proc/meminfo)
 budget=$((size + 1536*1024*1024))
 if ((available < budget + 512*1024*1024)); then echo "MODEL_WINDOW_NEEDS_MEMORY available=$available budget=$budget" >&2; exit 75; fi
 work=$(mktemp -d /srv/max-postiz-e1/e2-real-inference.XXXXXXXX)
+printf 'context_size=%s\n' "$context" >"$work/context-size"
 container="e2-real-$1-${work##*.}"
 docker run --name "$container" -d --pull never --network none --read-only --cap-drop ALL \
     --security-opt no-new-privileges --pids-limit=128 --memory="$budget" --memory-swap="$budget" --cpus=2 \
@@ -28,7 +30,7 @@ docker run --name "$container" -d --pull never --network none --read-only --cap-
     --mount "type=bind,src=$weight,dst=/artifacts/model.gguf,readonly" \
     --mount "type=bind,src=$here/check_llama_completion.py,dst=/opt/probe/check_llama_completion.py,readonly" \
     --mount "type=bind,src=$here/model_network_probe.py,dst=/opt/probe/model_network_probe.py,readonly" \
-    -e LLAMA_ALIAS="$alias" -e LLAMA_PORT=8083 -e LLAMA_THREADS=2 -e LLAMA_CONTEXT_SIZE=512 \
+    -e LLAMA_ALIAS="$alias" -e LLAMA_PORT=8083 -e LLAMA_THREADS=2 -e LLAMA_CONTEXT_SIZE="$context" \
     -e LLAMA_BINARY_SHA256=818dca8bacc7ca4958b54e03bd9e1969360b3567159e3e015318503e2b2cc616 \
     -e LLAMA_WEIGHTS_SHA256="$sha" "$image" >/dev/null
 cleanup() {
