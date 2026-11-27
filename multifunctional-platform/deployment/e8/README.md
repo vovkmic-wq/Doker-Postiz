@@ -210,10 +210,18 @@ inventory. The comparison ignored Elasticsearch's short-lived internal log/ILM
 indices, which were present in the archived catalog but absent from the live
 catalog. No index, container, or VM was changed.
 
-This reconciles the target visibility index only. The 17-member archive's twelve
-database dumps were not restored by this check, its component snapshots do not
-form a coordinated recovery point, and this evidence does not close A19/D10 or
-the full E8 restore matrix.
+The twelve database dumps in the same archive were also restored into a fresh
+PostgreSQL 16.15 scratch container with `--network=none`, no published ports and
+tmpfs-only database storage. All twelve restored databases had their expected
+application tables (40 editorial, 88 Postiz and 37 Temporal per profile); a
+fingerprint of every COPY row, empty table and sequence value matched the source
+dump. The scratch container was removed and the set of pre-existing running
+container IDs was unchanged.
+
+These checks cover the archived database payloads and target visibility indices.
+The component snapshots do not form a coordinated recovery point, the restore
+does not exercise application startup or external-state reconciliation, and this
+evidence does not close A19/D10 or the full E8 restore matrix.
 
 ## E3 Postiz `/uploads` HTTP and volume recovery
 
