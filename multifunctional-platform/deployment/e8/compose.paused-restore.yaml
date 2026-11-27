@@ -1,0 +1,17 @@
+# Recovery overlay for one isolated E3 Postiz profile after the paused-state gate.
+# Bind only one separately verified E8 restore volume. Keep Postiz stopped on reboot.
+services:
+  postiz:
+    restart: "no"
+    tmpfs: !reset []
+    volumes:
+      - type: volume
+        source: postiz_uploads
+        target: /uploads
+        volume:
+          nocopy: true
+
+volumes:
+  postiz_uploads:
+    name: ${E8_RESTORE_VOLUME:?Set the profile-scoped verified E8 uploads restore volume}
+    external: true

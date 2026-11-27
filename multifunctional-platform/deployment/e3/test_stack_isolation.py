@@ -43,5 +43,15 @@ def test_overlay_resets_tmpfs_and_disables_initial_copyup():
     assert "tmpfs: !reset []" in text
     assert "target: /uploads" in text
     assert "nocopy: true" in text
+    assert 'restart: "no"' in text
     assert "${E3_UPLOAD_VOLUME:?" in text
     assert "${E3_UPLOAD_INSTANCE:?" in text
+
+
+def test_paused_restore_overlay_requires_external_profile_volume_and_no_restart():
+    overlay = Path(__file__).parents[1] / "e8" / "compose.paused-restore.yaml"
+    text = overlay.read_text(encoding="utf-8")
+    assert 'restart: "no"' in text
+    assert 'name: ${E8_RESTORE_VOLUME:?' in text
+    assert "external: true" in text
+    assert "nocopy: true" in text

@@ -108,3 +108,8 @@ marker per profile, recreated each Postiz service, checked the marker SHA after
 recreation, and verified that the other three profiles could not see that
 marker. The read-only registry snapshot and all non-Postiz container IDs were
 unchanged. See the [VM113 acceptance receipt](VM113_ACCEPTANCE.md#persistent-e3-uploads).
+
+The separate native HTTP upload and full volume backup/restore checkpoint is
+documented in [E8 uploads acceptance](../e8/UPLOADS_ACCEPTANCE.md). The E3
+Compose overlay uses `restart: "no"` so Postiz stays stopped after a host reboot
+until its paused profile state has been read back and checked.

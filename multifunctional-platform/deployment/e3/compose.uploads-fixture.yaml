@@ -2,6 +2,7 @@
 # Each Compose project supplies its own explicit E3_UPLOAD_VOLUME/E3_UPLOAD_INSTANCE.
 services:
   postiz:
+    restart: "no"
     tmpfs: !reset []
     volumes:
       - type: volume

@@ -128,3 +128,15 @@ session and compares the restored files in sixteen directories. No application
 process connects to the clone. The rehearsal uses checkpoints taken separately
 for each fixture. It does not establish a coordinated production recovery point,
 recovery after loss of the Windows account, or recovery of publishing credentials.
+
+## E3 Postiz `/uploads` HTTP and volume recovery
+
+See [the separate E3 uploads acceptance checkpoint](UPLOADS_ACCEPTANCE.md) for
+the single synthetic native HTTP upload, per-profile volume backup/restore,
+content/mode/scope verification, and paused UI startup gate. Its private E3
+uploads archive is independent of the database/editorial fixture checkpoint
+above. To repeat against fresh volumes on VM113, transfer
+`e3_upload_volume_checkpoint.py` and `volume_checkpoint.py` into the E3 fixture
+directory and use a new private output directory and unique eight-character
+suffix. The script refuses reused checkpoint paths or restore volume names; it
+does not start services or attach restored volumes.
