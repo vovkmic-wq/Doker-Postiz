@@ -129,18 +129,30 @@ class ComfyVideoAdapter:
             if status.get("status_str") == "error":
                 return {"state": "failed", "evidence_sha256": evidence_sha,
                         "publishable": False}
+            sink_ids = [
+                node_id for node_id, node in self.backend.configuration().items()
+                if node.get("class_type") == "SaveVideo"
+            ]
+            if len(sink_ids) != 1:
+                raise ValueError
             videos = []
-            for output in outputs.values():
+            for node_id, output in outputs.items():
                 if not isinstance(output, dict):
                     raise ValueError
-                values = output.get("videos", [])
-                if not isinstance(values, list):
+                explicit = output.get("videos", [])
+                previews = output.get("images", [])
+                gifs = output.get("gifs", [])
+                if not all(isinstance(items, list) for items in (explicit, previews, gifs)) or gifs:
                     raise ValueError
-                videos.extend(values)
-                for field in ("images", "gifs"):
-                    extras = output.get(field, [])
-                    if not isinstance(extras, list) or extras:
+                if (explicit or previews) and node_id != sink_ids[0]:
+                    raise ValueError
+                if previews:
+                    # ComfyUI 0.46.0 serializes PreviewVideo as animated "images".
+                    animated = output.get("animated")
+                    if (not isinstance(animated, list) or len(animated) != 1
+                            or animated[0] is not True or explicit):
                         raise ValueError
+                videos.extend(explicit or previews)
             if videos:
                 if len(videos) != 1 or not isinstance(videos[0], dict):
                     raise ValueError

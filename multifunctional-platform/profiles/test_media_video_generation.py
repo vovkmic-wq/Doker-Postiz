@@ -44,7 +44,7 @@ def _video_graph():
         "3": {"class_type": "VAELoader", "inputs": {"vae_name": "vae.safetensors"}},
         "4": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "prompt"}},
         "5": {"class_type": "CreateVideo", "inputs": {"images": ["4", 0], "fps": 8}},
-        "6": {"class_type": "SaveVideo", "inputs": {"video": ["5", 0], "format": "mp4"}},
+        "50": {"class_type": "SaveVideo", "inputs": {"video": ["5", 0], "format": "mp4"}},
     }
 
 
@@ -289,6 +289,34 @@ def test_reconcile_found_binds_existing_prompt_id_without_new_submit(monkeypatch
     assert fake.job["remote_job_id"] == "remote-video-1"
     assert not backend.calls
     backend.client.close()
+
+
+@pytest.mark.parametrize(
+    "node_id,animated,name,valid",
+    [("50", [True], "sailboat.mp4", True),
+     ("50", [1], "sailboat.mp4", False),
+     ("50", [False], "sailboat.mp4", False),
+     ("50", [True], "other.png", False),
+     ("7", [True], "sailboat.mp4", False)],
+)
+def test_native_save_video_preview_is_scoped_to_the_configured_sink(node_id, animated, name, valid):
+    backend = FakeBackend()
+    backend.history_response = {"remote-video-1": {
+        "status": {"completed": True, "status_str": "success"},
+        "outputs": {node_id: {"images": [{"filename": name, "subfolder": "video", "type": "output"}],
+                              "animated": animated}},
+    }}
+    try:
+        adapter = ComfyVideoAdapter(backend)
+        if valid:
+            result = adapter.poll("remote-video-1")
+            assert result["state"] == "completed"
+            assert result["asset"] == {"filename": name, "subfolder": "video", "type": "output"}
+        else:
+            with pytest.raises(ComfyVideoError, match="COMFY_VIDEO_HISTORY_INVALID"):
+                adapter.poll("remote-video-1")
+    finally:
+        backend.client.close()
 
 
 def test_adapter_poll_requires_exactly_one_mp4_and_download_is_idempotent(tmp_path):
