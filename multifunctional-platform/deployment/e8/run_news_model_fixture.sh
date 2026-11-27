@@ -16,7 +16,8 @@ bundle=$(realpath "$2")
 models=$(realpath "$3")
 out="$bundle/fixture"
 test "$(findmnt -n -o UUID -T "$bundle")" = 53669360-37ee-4259-a109-287c190cb355
-code=$bundle/multifunctional-platform
+# Keep the seeded state and model intent together. Use the code distributed with this runner.
+code=$(realpath "$(dirname "$0")/../..")
 dbimage=sha256:cadebe7c08430c896edac883fa92f8de2c36e330805e770fbee8a7eae13f144f
 editor=sha256:dcf3154b865cebabada2be65f02307f6b71cc6eec79593cca22d1c338ef78cc1
 export QWEN_ASSETS=/srv/max-postiz-e1/e2-b12649-weights/qwen35-9b MINISTRAL_ASSETS=/srv/max-postiz-e1/e2-b12649-weights/ministral3-8b-abliterated-k2200

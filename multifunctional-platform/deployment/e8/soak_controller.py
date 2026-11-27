@@ -82,6 +82,16 @@ def profile_hour(profile, plan, hour, start, journal, execute=run_stage, quarant
         if intake["profile"] != profile or intake["hour"] != hour:
             raise SoakError("E8_INGESTION_SCOPE_MISMATCH")
         journal.write("ingestion", profile=profile, hour=hour, result=intake)
+        if profile == "finance" and "fact_writer" in plan:
+            active = "stage_finance_facts"
+            writer = plan["fact_writer"]
+            report = execute(writer, ["/opt/venv/bin/python", "/run/e8/seed_historical_bulletin.py",
+                             "--state", writer["state_dir"], "--instance", plan["instance_id"],
+                             "--start", start, "--hour", str(hour)], 60)
+            if (report.get("profile") != profile or report.get("instance_id") != plan["instance_id"]
+                    or report.get("hour") != hour or not re.fullmatch("[a-f0-9]{64}", report.get("batch_sha256", ""))):
+                raise SoakError("E8_FINANCE_FACT_RECEIPT_MISMATCH")
+            journal.write("finance_facts_staged", hour=hour, result=report)
         active = "prepare"
         journal.write("start_prepare", profile=profile, hour=hour)
         material = execute(plan["prepare"], resolve_args(plan["prepare"]["argv"], values), plan["prepare_timeout"])
@@ -212,6 +222,11 @@ def main():
     assigned = set()
     for profile, cfg in plan["profiles"].items():
         own = {cfg[name]["container_id"] for name in refs}
+        if "fact_writer" in cfg:
+            if profile != "finance":
+                parser.error("finance fact writer requires finance instance")
+            verify_container(cfg["fact_writer"])
+            own.add(cfg["fact_writer"]["container_id"])
         if assigned & own:
             parser.error("container assigned to multiple instances")
         assigned.update(own)

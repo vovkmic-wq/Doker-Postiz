@@ -52,3 +52,16 @@ def test_measurement_miss_does_not_hide_remaining_workload():
     passed, calls, rows = exercise(intake=False)
     assert not passed and len(calls) == 4
     assert rows[-1][0] == "synthetic_routes"
+
+def test_mismatched_finance_fact_writer_stops_before_model_work():
+    plan = {**PLAN, "instance_id":"e8-finance", "fact_writer":{"state_dir":"/fixture"}}
+    calls = []
+    def execute(role, argv, timeout):
+        calls.append(argv)
+        if role is plan["ingestion"]:
+            return {"profile":"finance", "hour":3}
+        return {"profile":"finance", "instance_id":"other", "hour":3, "batch_sha256":"a"*64}
+    journal = Record()
+    assert not profile_hour("finance", plan, 3, "2026-11-27T12:00:00Z", journal, execute)
+    assert len(calls) == 2 and calls[1][-2:] == ["--hour", "3"]
+    assert journal.rows[-1][1]["code"] == "E8_FINANCE_FACT_RECEIPT_MISMATCH"

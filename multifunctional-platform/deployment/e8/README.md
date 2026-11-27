@@ -309,3 +309,7 @@ existing variant, approval, dispatch, changed source revision, unsigned review,
 or a partial variant update requires reconciliation; do not retry automatically.
 No live trend-media acceptance is implied until the scoped rights and
 independently reviewed C05 evidence are present for the exact topic and job.
+
+### Почасовые архивные котировки финансового стенда
+
+При подготовке финансового стенда `seed_news_model_acceptance.py --profile finance --hours 72` закрепляет хеш каждой синтетической партии в `permit.json`. В момент подготовки записывается только первая котировка. Для последующих часов укажите в секции finance плана контроллера роль `fact_writer` с полями `container_id`, `image_id` и `state_dir`. Контейнеру нужны том экземпляра, его `facts.dsn`, `EDITORIAL_INSTANCE_ID` и скрипт `/run/e8/seed_historical_bulletin.py`. Контроллер вызывает запись перед подготовкой материала. Совпавший результат повторной записи сохраняет единственный факт в PostgreSQL. Попытка записать будущий или пропущенный час завершается до изменения хранилища. Подтверждение приёмки часа требует независимой проверки материала и квитанций двух синтетических адресатов.

@@ -119,9 +119,12 @@ def test_fixture_batch_persists_exact_synthetic_quote(tmp_path, monkeypatch):
     (tmp_path / "facts.dsn").write_bytes(Path(dsn_file).read_bytes())
     instance = "finance-" + uuid4().hex[:10]
     monkeypatch.setenv("EDITORIAL_INSTANCE_ID", instance)
-    batch_hash = stage_batch(tmp_path, instance, int(datetime.now(timezone.utc).timestamp()))
+    epoch = int(datetime.now(timezone.utc).timestamp())
+    batch_hash = stage_batch(tmp_path, instance, epoch)
+    assert stage_batch(tmp_path, instance, epoch) == batch_hash
     batch = json.loads((tmp_path / "batches/00.json").read_bytes())
-    raw = json.loads((tmp_path / "batches/source-receipt.json").read_bytes())
+    source_receipt = tmp_path / "batches" / ("source-" + batch["facts"][0]["source"]["content_sha256"] + ".json")
+    raw = json.loads(source_receipt.read_bytes())
     fact, = batch["facts"]
     assert batch["batch_sha256"] == batch_hash
     assert fact["source"]["content_sha256"] == raw["sha256"]
@@ -142,6 +145,29 @@ def test_fixture_batch_persists_exact_synthetic_quote(tmp_path, monkeypatch):
     altered = {**checked["facts"][0], "value": "125"}
     with pytest.raises(ValueError, match="SOAK_FINANCE_SOURCE_QUOTE_MISMATCH"):
         verify_source_quotes(path, {**checked, "facts": [altered]})
-    (path.parent / "source-receipt.json").write_text(json.dumps({**raw, "receipt_id": "wrong"}))
+    source_receipt.write_text(json.dumps({**raw, "receipt_id": "wrong"}))
     with pytest.raises(ValueError, match="SOAK_FINANCE_SOURCE_RECEIPT_MISMATCH"):
         verify_source_quotes(path, checked)
+
+
+def test_planning_72_finance_inputs_records_no_future_acceptance(tmp_path):
+    from seed_historical_bulletin import planned_batch, stage_batch
+    epoch = int(datetime.now(timezone.utc).timestamp())
+    inputs = [planned_batch("finance-fixture", epoch, hour)[1] for hour in range(72)]
+    assert len({batch["batch_sha256"] for batch in inputs}) == 72
+    assert len({batch["facts"][0]["source"]["content_sha256"] for batch in inputs}) == 72
+    with pytest.raises(ValueError, match="SOAK_FINANCE_HOUR_NOT_CURRENT"):
+        stage_batch(tmp_path, "finance-fixture", epoch, 1)
+    assert not list(tmp_path.iterdir())
+
+
+def test_finance_hour_writer_requires_the_permitted_batch(tmp_path):
+    from seed_historical_bulletin import stage_permitted_hour
+    epoch = int(datetime.now(timezone.utc).timestamp())
+    instance = "finance-fixture"
+    permit = {"scope": "synthetic-finance-prepare", "instance": instance, "start": epoch,
+              "hours": 72, "batch_sha256": {"0": "0" * 64}}
+    (tmp_path / "permit.json").write_text(json.dumps(permit))
+    with pytest.raises(ValueError, match="SOAK_FINANCE_AUTHORIZATION_MISMATCH"):
+        stage_permitted_hour(tmp_path, instance, epoch, 0)
+    assert not (tmp_path / "batches").exists()

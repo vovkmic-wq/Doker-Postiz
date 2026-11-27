@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import time
 
 from max_postiz_agent.collectors import Item, detect_language
 from news_store import read_event_digest
@@ -24,6 +25,8 @@ def prepare_finance(hub, control, events, facts, *, permit, start, hour, batch_p
             or not isinstance(permit["batch_sha256"], dict)):
         raise ValueError("SOAK_FINANCE_PERMIT_INVALID")
     instance, revision, epoch = permit["instance"], permit["revision"], start + hour * 3600
+    if not epoch <= time.time() < epoch + 3600:
+        raise ValueError("SOAK_FINANCE_HOUR_NOT_CURRENT")
     record = get_current_profile(control, instance)
     if not record or record["revision"] != revision:
         raise ValueError("SOAK_FINANCE_PROFILE_REVISION_MISMATCH")

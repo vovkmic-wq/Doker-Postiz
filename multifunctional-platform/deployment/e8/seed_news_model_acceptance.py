@@ -12,12 +12,15 @@ from max_postiz_agent.config import Settings
 from rehearse_soak_collectors import poll_one
 from registry import get_current_profile
 from check_news_reviewer import review_response_format
+from soak_feed import HOURS
 from soak_hub_setup import create_tree, initialize_hub
 
 
-def seed(source, state, settings_root, profile="news"):
+def seed(source, state, settings_root, profile="news", hours=1):
     if profile not in {"news", "finance"}:
         raise ValueError("SOAK_MODEL_FIXTURE_PROFILE_INVALID")
+    if not 1 <= hours <= HOURS or (profile != "finance" and hours != 1):
+        raise ValueError("SOAK_MODEL_FIXTURE_HOURS_INVALID")
     # Source is the checked E0 archive. All generated files belong to a fresh run.
     settings = create_tree(source, settings_root, profile, source / "config/app.example.json",
                            pinned_news_models=profile == "news", pinned_finance_models=profile == "finance")
@@ -32,13 +35,16 @@ def seed(source, state, settings_root, profile="news"):
     with psycopg.connect(pair["control_dsn_file"].read_text().strip()) as control:
         revision = get_current_profile(control, instance)["revision"]
     permit = {"scope": f"synthetic-{profile}-prepare", "instance": instance, "revision": revision,
-              "hours": 1, "start": epoch}
+              "hours": hours, "start": epoch}
     if profile == "news":
         permit.update(source_index=1, item_index=0)
     else:
-        from seed_historical_bulletin import stage_batch
+        from seed_historical_bulletin import planned_batch, stage_batch
         os.environ["EDITORIAL_INSTANCE_ID"] = instance
-        permit["batch_sha256"] = {"0": stage_batch(state, instance, epoch)}
+        permit["batch_sha256"] = {str(hour): planned_batch(instance, epoch, hour)[1]["batch_sha256"]
+                                  for hour in range(hours)}
+        if stage_batch(state, instance, epoch) != permit["batch_sha256"]["0"]:
+            raise ValueError("SOAK_FINANCE_AUTHORIZATION_MISMATCH")
     with (state / "permit.json").open("x") as stream:
         json.dump(permit, stream)
     (state / "journal").mkdir(mode=0o700)
@@ -62,5 +68,6 @@ if __name__ == "__main__":
     for name in ("source","state","settings-root"):
         parser.add_argument("--"+name, type=Path, required=True)
     parser.add_argument("--profile", choices=["news", "finance"], default="news")
+    parser.add_argument("--hours", type=int, choices=range(1, HOURS + 1), default=1)
     args = parser.parse_args()
-    print(json.dumps(seed(args.source, args.state, args.settings_root, args.profile)))
+    print(json.dumps(seed(args.source, args.state, args.settings_root, args.profile, args.hours)))
