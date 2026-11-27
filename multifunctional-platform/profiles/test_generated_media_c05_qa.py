@@ -1,5 +1,6 @@
 """Synthetic C05 read-back and media byte-QA handoff regressions."""
 
+import base64
 import io
 import hashlib
 import json
@@ -104,6 +105,70 @@ def test_changed_bytes_for_same_request_conflict_instead_of_new_asset(tmp_path):
         persist_and_inspect(store, PREPARATION, _png((180, 20, 50)),
                             instance_id="news-a", request_id="same-request",
                             width=32, height=24, validate_contract=_validate)
+
+
+def test_lost_finalize_ack_replays_the_same_c05_asset_without_recreating_it(tmp_path):
+    backing = VolumeAssetStore(tmp_path / "c05")
+    content = _png()
+    finalized = {}
+
+    class LoseFirstAck:
+        lost = False
+
+        def begin(self, *args):
+            return backing.begin(*args)
+
+        def write_chunk(self, *args):
+            return backing.write_chunk(*args)
+
+        def finalize(self, *args):
+            record = backing.finalize(*args)
+            finalized["ref"] = record["asset"]
+            if not self.lost:
+                self.lost = True
+                raise OSError("synthetic lost finalize ACK")
+            return record
+
+        def head(self, *args):
+            return backing.head(*args)
+
+        def read_chunk(self, *args):
+            return backing.read_chunk(*args)
+
+    adapter = LoseFirstAck()
+    with pytest.raises(OSError):
+        persist_and_inspect(adapter, PREPARATION, content, instance_id="news-a",
+                            request_id="lost-finalize-ack", width=32, height=24,
+                            validate_contract=_validate)
+    replay = persist_and_inspect(adapter, PREPARATION, content, instance_id="news-a",
+                                 request_id="lost-finalize-ack", width=32, height=24,
+                                 validate_contract=_validate)
+    assert replay["asset_ref"] == finalized["ref"]
+    assert replay["readback_sha256"] == hashlib.sha256(content).hexdigest()
+
+
+def test_corrupt_c05_readback_blocks_qa_and_journal(tmp_path):
+    backing = VolumeAssetStore(tmp_path / "c05")
+    content = _png()
+    calls = []
+
+    class CorruptReadback:
+        def __getattr__(self, name):
+            return getattr(backing, name)
+
+        def read_chunk(self, principal, request):
+            result = backing.read_chunk(principal, request)
+            data = bytearray(base64.b64decode(result["data_base64"]))
+            data[0] ^= 1
+            result["data_base64"] = base64.b64encode(data).decode("ascii")
+            return result
+
+    with pytest.raises(GeneratedMediaC05QAError, match="C05_READBACK_INVALID"):
+        persist_and_inspect(CorruptReadback(), PREPARATION, content,
+                            instance_id="news-a", request_id="corrupt-readback",
+                            width=32, height=24, validate_contract=_validate,
+                            qa_executor=lambda *_args: calls.append("qa"))
+    assert calls == []
 
 
 def test_generated_media_uses_injected_qa_boundary_only_after_c05_readback(tmp_path):

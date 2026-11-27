@@ -10,6 +10,7 @@ import pytest
 
 from artifact_store import VolumeAssetStore
 from generated_media_c05_qa import persist_and_inspect
+from media_asset_adapter import MediaAssetAdapterError
 from media_generation_store import MediaGenerationStoreError, record_media_qa
 
 
@@ -164,3 +165,27 @@ def test_c05_qa_composition_appends_evidence_to_generation_journal(tmp_path):
     assert output["asset_ref"] == event["asset_ref"]
     assert output["qa_result"] == event["qa_result"]
     assert event["publishable"] is False and event["state"] == "review_only"
+
+
+def test_invalid_qa_receipt_does_not_append_journal_event(tmp_path):
+    image = io.BytesIO()
+    Image.new("RGB", (32, 24), (5, 30, 90)).save(image, format="PNG")
+    raw = image.getvalue()
+    digest = hashlib.sha256(raw).hexdigest()
+    result = {"asset_id": "provider-job-1", "sha256": digest,
+              "byte_length": len(raw), "media_type": "image/png",
+              "rights_status": "unknown", "qa_status": "pending", "publishable": False,
+              "actual_usage": {"elapsed_ms": 1,
+                  "cost": {"amount": "0", "currency": "USD"}, "resource_ref": "synthetic"}}
+    db = _Connection(result)
+    with pytest.raises(MediaAssetAdapterError):
+        persist_and_inspect(
+            VolumeAssetStore(tmp_path / "c05"),
+            {"subject": "media-writer", "read_scopes": ["preparation"],
+             "write_scopes": ["preparation"]}, raw,
+            instance_id="news", request_id="job-invalid-qa", width=32, height=24,
+            validate_contract=lambda _asset: None,
+            qa_executor=lambda *_args: {"version": "tampered"},
+            journal_connection=db, now=datetime.now(timezone.utc),
+        )
+    assert db.events == [] and db.result == result
