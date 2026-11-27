@@ -118,7 +118,7 @@ services:
     networks:
       - private
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U editorial -d {db_name}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U editorial -d {db_name}"]
       interval: 10s
       timeout: 3s
       retries: 5

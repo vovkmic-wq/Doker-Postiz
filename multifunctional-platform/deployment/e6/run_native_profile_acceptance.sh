@@ -13,7 +13,7 @@ test "$(docker inspect --format '{{.Image}}' "$ui")" = "$image"
 test "$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$ui")" = "e56-ui-$profile"
 test "$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}' "$ui")" = postiz
 login=$(realpath -e "${E56_SYNTHETIC_LOGIN_FILE:?Set the ignored synthetic owner login file}")
-test "$(stat -c %a "$login")" = 600
+test "$(stat -c %u:%a "$login")" = 10001:600
 base=sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971
 args=()
 [[ "$mode" != withdrawn ]] || args+=(--withdrawn)

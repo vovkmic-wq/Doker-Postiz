@@ -322,6 +322,7 @@ def test_compose_set_uses_one_immutable_pin_for_every_service():
     assert all(postgres in content for name, content in rendered.items()
                if name == "control-plane.yaml" or name.endswith("/compose.yaml"))
     control = yaml.safe_load(rendered["control-plane.yaml"])
+    assert "pg_isready -h 127.0.0.1 " in control["services"]["profile-control-postgres"]["healthcheck"]["test"][1]
     assert control["services"]["platform-image-check"]["image"] == pin
     for name, content in rendered.items():
         if name == "control-plane.yaml":
@@ -333,6 +334,7 @@ def test_compose_set_uses_one_immutable_pin_for_every_service():
             assert "profile_control_admin_dsn" in role_init["secrets"]
             assert "editorial-platform" not in compose
             continue
+        assert "pg_isready -h 127.0.0.1 " in compose["services"]["postgres"]["healthcheck"]["test"][1]
         assert compose["services"]["profile-api"]["image"] == pin
         assert compose["services"]["editorial-db-init"]["image"] == pin
 
