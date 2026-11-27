@@ -17,6 +17,9 @@ const scheduleStates: Record<string,string> = { building: 'В подготовк
   quarantined: 'В карантине', expired: 'Просрочен', used: 'Использован', sealed: 'Зафиксирован', occupied_unknown: 'Занят до сверки',
   released: 'Освобождён', closed: 'Закрыт' };
 
+type FinanceDigest = {instance_id: string; profile_revision: string; facts_state: 'historical_review' | 'no_batch' | 'rights_review';
+  facts: {body: string; fact_count: number; conflict_count: number; evidence_sha256: string} | null;
+  events: {event_id: string; title: string; url: string; source_id: string; event_at: string}[]};
 type Binding = { platform: 'max' | 'telegram'; target_id: string; instance_id: string };
 
 function commandId() {
@@ -58,6 +61,11 @@ export function ProfileInstancesPanel({ instanceId, profile }: { instanceId: str
   const [sourceIds, setSourceIds] = useState<string[]>([]), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const [digest, setDigest] = useState<FinanceDigest | null>(null);
+  async function loadFinanceDigest() {
+    setDigest(null);
+    setDigest(await request<FinanceDigest>(`profile-instances/${encodeURIComponent(instanceId)}/finance-digest`));
+  }
   const [schedule, setSchedule] = useState<SchedulePage | null>(null);
   async function loadSchedule(kind: 'slot' | 'reserve', cursor?: string | null) {
     setSchedule(null);
@@ -121,6 +129,21 @@ export function ProfileInstancesPanel({ instanceId, profile }: { instanceId: str
     </section>
 
     {record && <>
+      {record.instance_id === instanceId && record.config.profile === 'finance' && <section aria-label="Финансовая сводка">
+        <h2>Финансовая сводка</h2>
+        <button type="button" disabled={busy} onClick={() => run(loadFinanceDigest)}>Показать сводку</button>
+        {digest?.instance_id === instanceId && digest.profile_revision === record.revision && <>
+          <h3>События</h3>
+          {digest.events.length ? <ul>{digest.events.map(e => <li key={e.event_id}>
+            <a href={e.url} rel="noreferrer">{e.title}</a> · {e.source_id} ·
+            {' '}{new Date(e.event_at).toLocaleString('ru-RU', {timeZone:'UTC'})} UTC
+          </li>)}</ul> : <p>Событий в выбранном периоде нет.</p>}
+          <h3>Исторические показатели</h3>
+          {digest.facts ? <pre style={{whiteSpace:'pre-wrap'}}>{digest.facts.body}</pre> :
+            <p>{digest.facts_state === 'rights_review' ? 'Проверьте права на источники показателей.' :
+              'Пакет исторических показателей не подключён.'}</p>}
+        </>}
+      </section>}
       {record.instance_id === instanceId && record.config.profile === 'recipes' && <section aria-label="Рецептурное расписание">
         <h2>Резерв и расписание</h2>
         <button type="button" disabled={busy} onClick={() => run(() => loadSchedule('slot'))}>Показать слоты</button>

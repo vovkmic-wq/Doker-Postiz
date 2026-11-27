@@ -10,11 +10,11 @@
     "apps/backend/dist/apps/backend/src/api/api.module.js": "f432f3cd0b83627acab8fc82fdeb248c1181421fa1876444a34ce4bc4d9f073e"
   },
   "adapter_sources": {
-    "editorial.controller.ts": "2a72feac2a5449140cec3add905218ba1d087ee2bf41a46ae489b9bc2d6cfadd",
+    "editorial.controller.ts": "4151e7e9a012ce25bc3d833861f44ebc75765de46e86d222438a41d7c72c3293",
     "editorial.page.tsx": "bea0f626366f83b32be54cb004e40bc187b30cb00c3fb6d05924cdc5e2c2f2ff",
     "profiles.page.tsx": "3e1d2bc1b28a1fc880cd58ecd2631e774b3bb6a82779fd7a354e2da8f81fc6be",
     "editorial-panel.tsx": "bb405f5d5ecd001ac76ad07bc4e380bae0fde0ad95715d66af50b2ce751c1f15",
-    "profiles-panel.tsx": "70cefbc3a7b43a03e297d1af7aff9bd58081f14135e1123ed9628275d4a83a4e",
+    "profiles-panel.tsx": "ee527356895aa224bcf1394e1ff59d470c000a368ed9e441436207149b054cb9",
     "editorial-form.ts": "f0ff710ab8ccc4d7874bab82cd4490be30717f23afaeebaad8776bdcffd3fee0",
     "editorial.module.css": "73c95378d3fcc1cf4d60c8833086b921a7b99c7863dc8d48b4b54a447d3b108d"
   }

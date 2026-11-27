@@ -16,7 +16,9 @@ Module.prototype.require=function(name) {
 };
 const controller=new (require(path.join(fixture,'controller.cjs')).EditorialController)();
 Module.prototype.require=original;
-const id='recipes-template', prefix='/api/editorial/profile-instances';
+const profile=process.argv[3] || 'recipes';
+if (!['recipes','finance'].includes(profile)) throw Error('Unknown fixture profile');
+const id=profile+'-template', prefix='/api/editorial/profile-instances';
 const server=http.createServer(async (req,res)=>{
   const url=new URL(req.url,'http://127.0.0.1:14007');
   if(req.method!=='GET'){res.writeHead(405).end();return;}
@@ -30,7 +32,7 @@ const server=http.createServer(async (req,res)=>{
     ['/api/editorial/profile-target-bindings',()=>controller.profileTargetBindings(user)],
     [prefix+'/'+id,()=>controller.profileInstance(user,id)],
     [prefix+'/'+id+'/activation',()=>controller.profileActivation(user,id)],
-    ...['reserve','slot'].map(kind=>[prefix+'/'+id+'/recipe-schedule/'+kind,()=>controller.recipeSchedule(user,id,kind)])]);
+    ...(profile==='finance' ? [[prefix+'/'+id+'/finance-digest',()=>controller.financeDigest(user,id)]] : ['reserve','slot'].map(kind=>[prefix+'/'+id+'/recipe-schedule/'+kind,()=>controller.recipeSchedule(user,id,kind)]))]);
   const route=routes.get(url.pathname);
   if(!route){res.writeHead(404).end();return;}
   try{const data=await route();res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(data));}

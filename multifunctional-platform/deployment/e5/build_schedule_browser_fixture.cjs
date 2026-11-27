@@ -2,6 +2,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const out = process.argv[2];
+const profile = process.argv[3] || 'recipes';
+if (!['recipes','finance'].includes(profile)) throw Error('Unknown fixture profile');
 if (!out) throw Error('Supply a new fixture directory.');
 fs.mkdirSync(out, {recursive: false});
 const project = path.resolve(__dirname, '../../..');
@@ -27,6 +29,6 @@ const code = Object.entries(modules).map(([name,file]) => [name,fs.readFileSync(
 code.push(['panel',compile('profiles-panel.tsx')]);
 const bundle = 'const modules={'+code.map(([name,js]) => JSON.stringify(name)+':function(exports,require,module){\n'+js+'\n}').join(',')+'};\n'+
   'const cache={};function require(n){if(!cache[n]){const m=cache[n]={exports:{}};modules[n](m.exports,require,m)}return cache[n].exports}\n'+
-  "require('react-dom/client').createRoot(document.getElementById('root')).render(require('react').createElement(require('panel').ProfileInstancesPanel,{instanceId:'recipes-template',profile:'recipes'}));";
+  `require('react-dom/client').createRoot(document.getElementById('root')).render(require('react').createElement(require('panel').ProfileInstancesPanel,{instanceId:'${profile}-template',profile:'${profile}'}));`;
 fs.writeFileSync(path.join(out,'panel.js'),bundle);
 fs.writeFileSync(path.join(out,'controller.cjs'),compile('editorial.controller.ts'));

@@ -418,6 +418,33 @@ export class EditorialController {
     return page;
   }
 
+  @Get('/profile-instances/:instanceId/finance-digest')
+  async financeDigest(@Req() request: EditorialRequest, @Param('instanceId') instanceId: string) {
+    if (!this.profileInstanceId(instanceId) || Object.keys(request.query || {}).length)
+      this.fail('EDITORIAL_PROFILE_REQUEST_INVALID', 422);
+    const page = await this.forward(request, 'profile-instances', 'GET', undefined, `/${instanceId}/finance-digest`);
+    const text = (x: unknown, limit: number) => typeof x === 'string' && x.length > 0 && x.length <= limit;
+    const url = (x: unknown) => {
+      if (typeof x !== 'string' || x.length > 2048) return false;
+      try { const parsed = new URL(x); return parsed.protocol === 'https:' && !parsed.username && !parsed.password; }
+      catch { return false; }
+    };
+    const facts = page.facts;
+    if (!this.exact(page, ['schema','instance_id','profile_revision','events','facts_state','facts','publishable']) ||
+        page.schema !== 'FinanceDigest/v1' || page.instance_id !== instanceId || page.publishable !== false ||
+        typeof page.profile_revision !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(page.profile_revision) ||
+        !Array.isArray(page.events) || page.events.length > 20 || !page.events.every((e: any) =>
+          this.exact(e, ['event_id','source_id','title','url','event_at']) && text(e.event_id,256) && text(e.source_id,128) &&
+          text(e.title,4096) && url(e.url) && text(e.event_at,40) && Number.isFinite(Date.parse(e.event_at))) ||
+        !(page.facts_state === 'historical_review' ?
+          this.exact(facts, ['body','fact_count','conflict_count','evidence_sha256']) && text(facts.body,500000) &&
+            this.setupHash(facts.evidence_sha256) && Number.isInteger(facts.fact_count) && facts.fact_count > 0 && facts.fact_count <= 1000 &&
+            Number.isInteger(facts.conflict_count) && facts.conflict_count >= 0 && facts.conflict_count <= facts.fact_count :
+          ['rights_review','no_batch'].includes(page.facts_state) && facts === null))
+      this.fail('EDITORIAL_RESPONSE_INVALID', 502);
+    return page;
+  }
+
   @Put('/profile-instances/:instanceId')
   async reviseProfile(@Req() request: EditorialRequest, @Param('instanceId') instanceId: string, @Body() body: any) {
     this.authorize(request, true);

@@ -58,7 +58,7 @@ class SourceActivationCommand(BaseModel):
 
 
 def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], owner_dependency,
-                       scope_instance_id: str | None = None, recipe_schedule_reader=None) -> None:
+                       scope_instance_id: str | None = None, recipe_schedule_reader=None, finance_reader=None) -> None:
     """Подключить маршруты профиля к существующему аутентифицированному Postiz API.
 
     Фабрика передаёт короткоживущие подключения к отдельной control DB. Необязательный
@@ -109,6 +109,23 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
                      "activation_revision": row[4], "enabled_sources": row[5]}
                     for row in rows]
         return run(query)
+
+    @app.get("/internal/editorial/profile-instances/{instance_id}/finance-digest",
+             dependencies=[Depends(owner_dependency), Depends(require_platform_contract)])
+    def finance_digest(instance_id: str):
+        enforce_instance_scope(instance_id)
+        if scope_instance_id is None:
+            raise HTTPException(404, detail={"code": "INSTANCE_UNKNOWN"})
+        profile = run(lambda connection: get_current_profile(connection, instance_id))
+        if not profile or profile["config"]["profile"] != "finance":
+            raise HTTPException(404, detail={"code": "INSTANCE_UNKNOWN"})
+        if finance_reader is None:
+            raise HTTPException(503, detail={"code": "FINANCE_DIGEST_UNAVAILABLE"})
+        from finance_profile_view import FinanceViewUnavailable
+        try:
+            return finance_reader(profile)
+        except FinanceViewUnavailable:
+            raise HTTPException(503, detail={"code": "FINANCE_DIGEST_UNAVAILABLE"}) from None
 
     @app.get("/internal/editorial/profile-instances/{instance_id}/recipe-schedule/{kind}",
              dependencies=[Depends(owner_dependency), Depends(require_platform_contract)])

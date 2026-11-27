@@ -1525,3 +1525,18 @@ test('recipe schedule BFF accepts paginated projections and rejects foreign or u
   await rejected(instance.recipeSchedule(req,id,'recipes'), 'EDITORIAL_PROFILE_REQUEST_INVALID', 422);
   assert.equal(calls.length, 1);
 });
+test('finance BFF admits only owner-scoped historical review and validated event links', async () => {
+  const id = 'finance-template', rev = 'sha256:' + 'b'.repeat(64);
+  const event = {event_id:'event-a',source_id:'archive',title:'Synthetic event',url:'https://example.invalid/event',event_at:'2026-11-27T10:00:00Z'};
+  const facts = {body:'Historical only',fact_count:2,conflict_count:1,evidence_sha256:'a'.repeat(64)};
+  const output = {schema:'FinanceDigest/v1',instance_id:id,profile_revision:rev,events:[event],facts_state:'historical_review',facts,publishable:false};
+  const ok = controller(() => response(output));
+  assert.deepEqual(JSON.parse(JSON.stringify(await ok.instance.financeDigest(request(),id))), output);
+  assert.equal(ok.calls[0][0], env.EDITORIAL_INTERNAL_URL + '/profile-instances/' + id + '/finance-digest');
+  await rejected(ok.instance.financeDigest({...request(),query:{source_id:'other'}},id),'EDITORIAL_PROFILE_REQUEST_INVALID',422);
+  for (const changed of [{instance_id:'other'}, {publishable:true}, {facts_state:'rights_review'},
+    {events:[{...event,url:'javascript:alert(1)'}]}, {facts:{...facts,raw:'private'}}]) {
+    const bad = controller(() => response({...output,...changed}));
+    await rejected(bad.instance.financeDigest(request(),id),'EDITORIAL_RESPONSE_INVALID',502);
+  }
+});

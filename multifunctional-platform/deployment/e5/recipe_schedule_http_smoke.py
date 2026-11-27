@@ -127,7 +127,7 @@ def check_schedule_view(*, dsn, endpoint, s01, recipe_id, profile):
             raise AssertionError("Read-only schedule credential exceeded its scope")
 
 
-def browse_schedule(fixture, recipe_id):
+def browse_profile(fixture, profile, verify):
     from playwright.sync_api import sync_playwright
     import playwright
 
@@ -139,7 +139,7 @@ def browse_schedule(fixture, recipe_id):
         "EDITORIAL_INTERNAL_URL": "http://127.0.0.1:18092/internal/editorial",
     }
     with subprocess.Popen(
-        [str(runtime), str(Path(__file__).with_name("schedule_browser_gateway.cjs")), str(fixture)],
+        [str(runtime), str(Path(__file__).with_name("schedule_browser_gateway.cjs")), str(fixture), profile],
         env=env,
     ) as gateway:
         try:
@@ -171,19 +171,27 @@ def browse_schedule(fixture, recipe_id):
 
                 page.route("**/*", limit_requests)
                 page.goto(env["FRONTEND_URL"])
-                area = page.get_by_role("region", name="Рецептурное расписание")
-                area.get_by_role("button", name="Показать слоты").click()
-                area.get_by_text("MAX / synthetic-max", exact=False).wait_for()
-                area.get_by_text("TELEGRAM / synthetic-telegram", exact=False).wait_for()
-                assert area.get_by_role("listitem").count() == 2
-                area.get_by_role("button", name="Показать резерв").click()
-                area.get_by_text("ревизия 1", exact=False).wait_for()
-                assert area.get_by_role("listitem").count() == 1 and recipe_id in area.inner_text()
-                page.reload()
-                area.get_by_role("button", name="Показать слоты").click()
-                area.get_by_text("MAX / synthetic-max", exact=False).wait_for()
-                assert area.get_by_role("listitem").count() == 2 and attempted == []
+                verify(page)
+                assert not attempted
                 browser.close()
-            print("E5_SCHEDULE_BROWSER_RWR_OK slots=2 reserve=1 origin=loopback requests=GET")
         finally:
             gateway.terminate()
+
+
+def browse_schedule(fixture, recipe_id):
+    def verify(page):
+        area = page.get_by_role("region", name="Рецептурное расписание")
+        area.get_by_role("button", name="Показать слоты").click()
+        area.get_by_text("MAX / synthetic-max", exact=False).wait_for()
+        area.get_by_text("TELEGRAM / synthetic-telegram", exact=False).wait_for()
+        assert area.get_by_role("listitem").count() == 2
+        area.get_by_role("button", name="Показать резерв").click()
+        area.get_by_text("ревизия 1", exact=False).wait_for()
+        assert area.get_by_role("listitem").count() == 1 and recipe_id in area.inner_text()
+        page.reload()
+        area.get_by_role("button", name="Показать слоты").click()
+        area.get_by_text("MAX / synthetic-max", exact=False).wait_for()
+        assert area.get_by_role("listitem").count() == 2
+
+    browse_profile(fixture, "recipes", verify)
+    print("E5_SCHEDULE_BROWSER_RWR_OK slots=2 reserve=1 origin=loopback requests=GET")

@@ -41,7 +41,8 @@ def _read_dsn() -> str:
     return value
 
 
-def run(batch_path: Path, *, dsn: str | None = None, review: bool = False) -> dict[str, object]:
+def load_staged_batch(batch_path: Path, expected_instance: str | None) -> dict:
+    """Validate the exact owner-staged bytes before selecting a database."""
     try:
         with batch_path.open("rb") as stream:
             payload = stream.read(MAX_BATCH_BYTES + 1)
@@ -53,11 +54,15 @@ def run(batch_path: Path, *, dsn: str | None = None, review: bool = False) -> di
     except (OSError, UnicodeError, ValueError):
         raise FinanceBatchError("FINANCE_BATCH_READ_INVALID") from None
     batch = validate_batch(raw)
-    expected_instance = os.environ.get("EDITORIAL_INSTANCE_ID")
     if not expected_instance:
         raise FinanceBatchError("FINANCE_INSTANCE_REQUIRED")
     if batch["instance_id"] != expected_instance:
         raise FinanceBatchError("FINANCE_INSTANCE_MISMATCH")
+    return batch
+
+
+def run(batch_path: Path, *, dsn: str | None = None, review: bool = False) -> dict[str, object]:
+    batch = load_staged_batch(batch_path, os.environ.get("EDITORIAL_INSTANCE_ID"))
     if dsn is None:
         dsn = _read_dsn()
     import psycopg
