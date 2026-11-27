@@ -205,6 +205,30 @@ def validate_trend_observation(
     )
 
 
+def profile_window(kind: str, timezone_name: str, cutoff: str, now: datetime) -> tuple[datetime, datetime]:
+    """Resolve the exact UTC bounds used by both storage queries and scoring."""
+    if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise TrendScoringError("TREND_CHECK_TIME_INVALID")
+    zone_name = _text(timezone_name, "TREND_TIMEZONE_INVALID")
+    try:
+        zone = ZoneInfo(zone_name)
+    except (ValueError, ZoneInfoNotFoundError):
+        raise TrendScoringError("TREND_TIMEZONE_INVALID") from None
+    end = _time(cutoff, "TREND_WINDOW_INVALID")
+    if end > now:
+        raise TrendScoringError("TREND_WINDOW_INVALID")
+    if kind == "rolling_hour":
+        start = end - timedelta(hours=1)
+    elif kind == "today":
+        if end.astimezone(zone).date() != now.astimezone(zone).date():
+            raise TrendScoringError("TREND_WINDOW_EXPIRED")
+        midnight = datetime.combine(end.astimezone(zone).date(), datetime.min.time(), tzinfo=zone)
+        start = midnight.astimezone(timezone.utc)
+    else:
+        raise TrendScoringError("TREND_WINDOW_KIND_INVALID")
+    return start, end
+
+
 def score_trend(
     observations: list[dict[str, Any]],
     *,
@@ -234,6 +258,10 @@ def score_trend(
     exact_window = policy.get("version") == "trend-score-v2"
     if exact_window:
         expected_policy = (expected_policy - {"window_seconds"}) | {"window_kind", "timezone", "window_end"}
+        if "profile_revision" in policy:
+            expected_policy.add("profile_revision")
+            if not isinstance(policy["profile_revision"], str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", policy["profile_revision"]):
+                raise TrendScoringError("TREND_PROFILE_REVISION_INVALID")
     if set(policy) != expected_policy:
         raise TrendScoringError("TREND_POLICY_INVALID")
     if not exact_window and policy["version"] != "trend-score-v1":
@@ -241,23 +269,8 @@ def score_trend(
     if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
         raise TrendScoringError("TREND_CHECK_TIME_INVALID")
     if exact_window:
-        zone_name = _text(policy["timezone"], "TREND_TIMEZONE_INVALID")
-        try:
-            zone = ZoneInfo(zone_name)
-        except (ValueError, ZoneInfoNotFoundError):
-            raise TrendScoringError("TREND_TIMEZONE_INVALID") from None
-        end = _time(policy["window_end"], "TREND_WINDOW_INVALID")
-        if end > now:
-            raise TrendScoringError("TREND_WINDOW_INVALID")
-        if policy["window_kind"] == "rolling_hour":
-            start = end - timedelta(hours=1)
-        elif policy["window_kind"] == "today":
-            if end.astimezone(zone).date() != now.astimezone(zone).date():
-                raise TrendScoringError("TREND_WINDOW_EXPIRED")
-            midnight = datetime.combine(end.astimezone(zone).date(), datetime.min.time(), tzinfo=zone)
-            start = midnight.astimezone(timezone.utc)
-        else:
-            raise TrendScoringError("TREND_WINDOW_KIND_INVALID")
+        zone_name = policy["timezone"]
+        start, end = profile_window(policy["window_kind"], zone_name, policy["window_end"], now)
         # Generic row validation needs an integer ceiling, including the first minute of a day.
         span = end - start
         window_seconds = max(60, span.days * 86400 + span.seconds + bool(span.microseconds))
@@ -304,9 +317,11 @@ def score_trend(
         "weights": {key: format(value, "f") for key, value in normalized_weights.items()},
     }
     if exact_window:
+        if "profile_revision" in policy:
+            policy_snapshot["profile_revision"] = policy["profile_revision"]
         policy_snapshot.update(window_kind=policy["window_kind"], timezone=zone_name,
                                window_start=start.isoformat(), window_end=end.isoformat())
-    if not isinstance(observations, list) or not observations or len(observations) > 10000:
+    if not isinstance(observations, list) or (not observations and not exact_window) or len(observations) > 10000:
         raise TrendScoringError("TREND_OBSERVATIONS_INVALID")
 
     validated = [

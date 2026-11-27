@@ -469,3 +469,40 @@ docker compose -f compose.news-poll-worker.yaml run --rm news-poll-worker --even
 ссылка на наблюдение, которое прошло проверку права на сводку и относится к
 по-прежнему разрешённому источнику. Числовые факты и конфликты между значениями
 можно отдельно проверить командой `finance-ingest --review`.
+
+### Оценка тренда по зарегистрированному профилю
+
+Контейнер `trend-score` читает активную ревизию конфигурации из реестра и наблюдения
+из отдельной БД экземпляра. Подключите приватные сети обеих БД, передайте пути к
+файлам DSN через Compose и выдайте пользователю реестра только чтение строк
+этого экземпляра. Для сборки укажите проверенный образ агента 0.15.28 в
+`EDITORIAL_BASE`. Пример параметров для `profile_options`:
+
+```json
+{
+  "trend_score_version": "2",
+  "trend_window_kind": "rolling_hour",
+  "region": "global",
+  "ttl_seconds": 300,
+  "min_independent_sources": 3,
+  "min_regions": 2,
+  "weights": {"level": "0.35", "growth": "0.35", "freshness": "0.15", "relevance": "0.15"}
+}
+```
+
+Из каталога `profiles/` создайте журнал в выделенной БД, рассчитайте оценку по
+точной ревизии и воспроизведите её по идентификатору из ответа:
+
+```sh
+docker compose -f compose.trend-score.yaml run --rm trend-score init
+docker compose -f compose.trend-score.yaml run --rm trend-score score --revision "$REVISION" --topic "$TOPIC_ID" --language en --cutoff "$WINDOW_END"
+docker compose -f compose.trend-score.yaml run --rm trend-score replay --snapshot-id "$SNAPSHOT_ID"
+```
+
+`WINDOW_END` — момент с часовым поясом, общий для всех измерений. Значение
+`rolling_hour` охватывает предыдущие 60 минут, а `today` — часть текущего
+дня с полуночи в часовом поясе профиля. При пустом окне команда возвращает
+`insufficient_evidence`. При более чем 10 000 наблюдений в окне расчёт
+останавливается, чтобы выборка не исказила оценку. Сохранённая квитанция
+связывает версию профиля, измерения и параметры расчёта. Публикация и
+генерация медиа запускаются отдельными службами.

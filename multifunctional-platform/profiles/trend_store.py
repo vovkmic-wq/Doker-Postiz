@@ -267,6 +267,7 @@ def load_observations(
     limit: int = 1000,
     window_start: str | None = None,
     window_end: str | None = None,
+    require_complete: bool = False,
 ) -> list[dict[str, Any]]:
     """Read a bounded deterministic topic history for score replay."""
     if not isinstance(instance_id, str) or not _INSTANCE_ID.fullmatch(instance_id):
@@ -297,8 +298,10 @@ def load_observations(
                           " AND (payload->>'window_end')::timestamptz=%s")
                 params += (start, end)
             query += " ORDER BY observed_at DESC, observation_id LIMIT %s"
-            cursor.execute(query, (*params, limit))
+            cursor.execute(query, (*params, limit + 1 if require_complete else limit))
             rows = cursor.fetchall()
+            if require_complete and len(rows) > limit:
+                raise TrendStoreError("TREND_HISTORY_LIMIT_EXCEEDED")
         result = []
         for fingerprint, payload in rows:
             value = payload

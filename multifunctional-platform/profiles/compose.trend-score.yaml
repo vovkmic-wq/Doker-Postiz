@@ -1,0 +1,40 @@
+services:
+  trend-score:
+    image: max-postiz-trend-score:0.15.28
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.trend-score
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}
+    environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the trend instance that owns these observations}
+      EDITORIAL_TREND_DSN_FILE: /run/secrets/trend_dsn
+      EDITORIAL_CONTROL_DSN_FILE: /run/secrets/control_dsn
+    secrets:
+      - control_dsn
+      - trend_dsn
+    networks:
+      - trend_db
+      - control_db
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=8m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+
+networks:
+  control_db:
+    external: true
+    name: ${EDITORIAL_CONTROL_NETWORK:?Set the private profile registry network}
+  trend_db:
+    external: true
+    name: ${EDITORIAL_TREND_NETWORK:?Set the isolated trend database network}
+
+secrets:
+  control_dsn:
+    file: ${EDITORIAL_CONTROL_DSN_SECRET_FILE:?Set the read-only registry DSN file}
+  trend_dsn:
+    file: ${EDITORIAL_TREND_DSN_SECRET_FILE:?Set an ignored local trend DSN file}
