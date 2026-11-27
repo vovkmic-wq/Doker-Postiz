@@ -7,11 +7,12 @@ from finance_ingest_runner import load_staged_batch
 from soak_c05_reader import ReadOnlyVolumeAssetStore, read_asset
 from finance_preview import build_persisted_preview
 from news_store import read_event_digest
+from soak_finance_source_message import read_finance_source_message
 from soak_profile_evidence import check_window
 
 
 def bulletin(event, preview):
-    """Render the historical observations with the reference to the accepted event."""
+    """Render only the permitted summary and historical observations with a source link."""
     return event["title"] + "\n" + event["url"] + "\n\n" + preview["body"]
 
 
@@ -121,6 +122,17 @@ def project(record, events_db, facts, *, batch_path, instance, observation_id, e
     event = selected[0]
     check_window(event["event_time"], epoch)
     source = allowed[event["source_id"]]
+    source_message, source_proof = read_finance_source_message(events_db, record, observation_id)
+    published_at = source_message.published_at.timestamp() if hasattr(source_message.published_at, "timestamp") else float(source_message.published_at)
+    if (source_message.external_id != event["url"].rsplit("/", 1)[-1]
+            or source_message.title != event["title"] or source_message.url != event["url"]
+            or source_proof["source_id"] != event["source_id"] or published_at != float(event["event_time"])):
+        raise ValueError("SOAK_FINANCE_SOURCE_MESSAGE_EVENT_MISMATCH")
     evidence = {"instance":instance, "revision":record["revision"], "observation_id":observation_id,
-                "event_id":event["event_id"], "event_url":event["url"], "historical_preview":preview["evidence_sha256"]}
+                "event_id":event["event_id"], "event_url":event["url"], "historical_preview":preview["evidence_sha256"],
+                "source_message": {"external_id":source_message.external_id, "title":source_message.title,
+                                   "body_sha256":source_proof["body_sha256"], "url":source_message.url,
+                                   "published_at":source_message.published_at.isoformat()
+                                       if hasattr(source_message.published_at, "isoformat") else source_message.published_at,
+                                   "provenance":source_proof}}
     return event, source, bulletin(event, preview), evidence, batch["batch_sha256"]

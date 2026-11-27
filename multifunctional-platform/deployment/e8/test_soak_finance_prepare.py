@@ -17,12 +17,68 @@ from max_postiz_agent.db import Database, Job
 from max_postiz_agent.hub import HubService
 from max_postiz_agent.hub_models import Dispatch
 from news_store import read_event_digest, record_candidate
-from soak_feed import SOURCE_ORIGIN
+from news_store import commit_source_poll_outcome
+from soak_feed import SOURCE_ORIGIN, TERMS, identity, item_fields, render_feed
 from soak_finance_prepare import prepare_finance
+from soak_finance_projection import bulletin, project
 from soak_hub_setup import create_tree, initialize_hub
 from soak_inbox import FixtureMAX, FixtureTelegram, Inbox
 from soak_seed import register
 from soak_verify_finance import verify
+
+
+def test_finance_bulletin_contains_only_source_link_and_permitted_summary():
+    event = {"title": "Synthetic finance event", "url": "https://example.invalid/item/1"}
+    preview = {"body": "Historical summary: value 12 USD."}
+
+    rendered = bulletin(event, preview)
+
+    assert rendered == event["title"] + "\n" + event["url"] + "\n\n" + preview["body"]
+    assert "full source text" not in rendered
+
+
+def _record_polled_finance_event(events, profile, instance, epoch, raw_root):
+    """Persist one synthetic source item, exact raw pages, and successful poll together."""
+    from artifact_raw_adapter import C05RawAssetAdapter
+    from artifact_store import VolumeAssetStore
+    from source_observation import build_source_observation
+    import hashlib
+
+    external = identity("finance", 0, 0, 0)
+    title, body = item_fields("finance", external, 0, 0)
+    source = profile["sources"][0]
+    source_url = SOURCE_ORIGIN + "/materials/" + external
+    candidate = {"source_id":source["source_id"], "external_id":external, "url":source_url,
+                 "title":title, "text":body, "language":"en", "published_at":epoch}
+    adapter = C05RawAssetAdapter(VolumeAssetStore(raw_root / instance),
+                                 principal={"subject":instance, "write_scopes":["source"]})
+    fetched = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    rights = source["rights"]
+    pages = []
+    raw_feed = render_feed("finance", 0, epoch, 0)
+    assert body.encode() in raw_feed
+    for url, content in ((source["url"], raw_feed),
+                         (rights["license_url"], TERMS)):
+        digest = hashlib.sha256(content).hexdigest()
+        receipt = adapter.put(content, expected_sha256=digest)
+        observation = build_source_observation(
+            instance_id=instance, source_id=source["source_id"], cursor=None, url=url,
+            fetched_at=fetched, raw_sha256=digest, parser_version="finance-fixture-v1",
+            rights={"status":rights["status"], "basis":rights["basis"],
+                    "evidence_hashes":rights["evidence_hashes"], "license_url":rights["license_url"]},
+            completeness="complete", published_at=fetched,
+        )
+        pages.append({"observation":observation, "receipt":receipt})
+    with events.transaction():
+        result = record_candidate(events, profile=profile, candidate=candidate)
+        assert result["persisted"] and result["decision"] == "new_event"
+        state = {"consecutive_failures":0, "last_attempt_at":float(epoch),
+                 "last_success_at":float(epoch), "next_poll_at":float(epoch + 60),
+                 "last_error_code":None, "last_outcome":"success"}
+        commit_source_poll_outcome(events, profile=profile, source_id=source["source_id"],
+                                   poll_id="finance-fixture-poll-0", state=state,
+                                   expected_revision=0, raw_pages=pages)
+    return result
 
 
 def test_archival_batch_is_claimed_once_and_real_review_is_preserved(tmp_path, monkeypatch):
@@ -63,14 +119,30 @@ def test_archival_batch_is_claimed_once_and_real_review_is_preserved(tmp_path, m
             profile = register(control,events,template_dir=profile_dir,instance=instance,profile="finance",source_count=1)
             from registry import get_current_profile
             record = get_current_profile(control,instance)
-            token = "soak-finance-00-00-0"
-            item = {"source_id":"feed-00","external_id":token,"url":SOURCE_ORIGIN+"/materials/"+token,
-                    "title":"Регулятор regulator опубликовал новую архивную сводку",
-                    "text":"Регулятор представил отдельную архивную сводку для контрольного выпуска.",
+            external_id = identity("finance", 0, 0, 0)
+            title, text = item_fields("finance", external_id, 0, 0)
+            item = {"source_id":"feed-00","external_id":external_id,"url":SOURCE_ORIGIN+"/materials/"+external_id,
+                    "title":title, "text":text,
                     "language":"en","published_at":epoch}
-            assert record_candidate(events,profile=record["config"],candidate=item)["persisted"]
+            _record_polled_finance_event(events,record["config"],instance,epoch,tmp_path)
             control.commit()
             events.commit()
+            observed = events.execute(
+                "SELECT observation_id FROM editorial_news.observations WHERE instance_id=%s AND external_id=%s",
+                (instance, external_id),
+            ).fetchone()[0]
+            event, source, body, source_proof, _ = project(
+                record, events, facts, batch_path=batch_path, instance=instance,
+                observation_id=observed, epoch=epoch,
+            )
+            original = source_proof["source_message"]
+            assert "body" not in original and original["body_sha256"]
+            assert "Исходное сообщение:" not in body
+            assert original["provenance"]["poll_id"] == "finance-fixture-poll-0"
+            assert original["provenance"]["current_rights"]["status"] == "verified"
+            assert original["provenance"]["current_rights"]["allowed_uses"] == ["summary"]
+            assert original["provenance"]["body_sha256"]
+            assert source["source_id"] == event["source_id"] == original["provenance"]["source_id"]
             permit = {"scope":"synthetic-finance-prepare","instance":instance,"revision":profile["revision"],
                       "start":epoch,"hours":1,"batch_sha256":{"0":batch["batch_sha256"]}}
             kwargs = dict(start=epoch,hour=0,batch_path=batch_path,journal=tmp_path)
@@ -78,8 +150,20 @@ def test_archival_batch_is_claimed_once_and_real_review_is_preserved(tmp_path, m
                                ({"batch_sha256":{"0":"0"*64}},"SOAK_FINANCE_AUTHORIZATION_MISMATCH")):
                 with pytest.raises(ValueError,match=code):
                     prepare_finance(hub,control,events,facts,permit={**permit,**patch},**kwargs)
-            receipt = prepare_finance(hub,control,events,facts,permit=permit,**kwargs)
-            assert receipt["state"] == "review_required" and receipt["checks"] == ["EDITOR_REVIEW_REQUIRED"]
+            native_model_task = hub.model_task
+
+            def synthetic_translation(task_type, channel_id, context):
+                if task_type == "translate":
+                    from max_postiz_agent.editorial import numbers
+                    source_text = context["materials"][0]["text"]
+                    preserved = " ".join(sorted(numbers(source_text)))
+                    return {"text":"Регулятор опубликовал архивную сводку для контрольного выпуска. " + preserved}
+                return native_model_task(task_type, channel_id, context)
+
+            with monkeypatch.context() as patch:
+                patch.setattr(hub, "model_task", synthetic_translation)
+                receipt = prepare_finance(hub,control,events,facts,permit=permit,**kwargs)
+            assert receipt["state"] == "review_required" and "EDITOR_REVIEW_REQUIRED" in receipt["checks"]
             with pytest.raises(ValueError,match="SOAK_FINANCE_CLAIM_REQUIRES_RECONCILIATION"):
                 prepare_finance(hub,control,events,facts,permit=permit,**kwargs)
             # Independent source arrivals during inference may push a valid pin off the UI list.
@@ -115,7 +199,7 @@ def test_archival_batch_is_claimed_once_and_real_review_is_preserved(tmp_path, m
             with pytest.raises(ValueError,match="SOAK_FINANCE_PREVIEW_INCOMPLETE"):
                 verify(args)
             correction = {**item, "updated_at":epoch + 25,
-                          "text":"Регулятор regulator уточнил ранее опубликованные сведения."}
+                          "text":"The regulator clarified the historical directory entry 0."}
             changed = record_candidate(events, profile=record["config"], candidate=correction)
             assert changed["decision"] == "possible_update"
             events.commit()

@@ -1,3 +1,17 @@
+## 1.0.458 — 2026-11-27, Europe/Moscow
+
+- Исправлен E8 finance bulletin: при разрешении источника только на `summary`
+  публикационный текст содержит заголовок, ссылку и проверенное краткое
+  резюме, а не полный текст источника. В доказательствах остаётся только SHA
+  исходного текста и provenance.
+- Восстановлены без изменений исторические записи CHANGELOG 1.0.457, 1.0.315,
+  1.0.272 и их исходные разделители.
+- Проверки exact 0.15.28: finance prepare — 3 passed, 2 пропущены без
+  выделенных PostgreSQL DSN/source; Ruff, py_compile и `git diff --check`
+  прошли.
+- Ограничение: PostgreSQL-backed finance acceptance не запускалась; внешних
+  отправок не было.
+
 ## 1.0.457 — 2026-11-27, Europe/Moscow
 
 - E7/A12, агент 0.15.28. Подготовлена новая отдельная paused/manual ревизия fictional trend-профиля для одного private Wan video test; профиль прочитан ограниченной ролью. В disposable e7_control_ee928c4c8f52_fixture сохранён immutable video job trend-glass-video-54347ed84e43cec57b1bec7c5c6681050c7f5ed1, request SHA-256 0da29c46…615a209; event history содержит только prepared. Selection/source, отдельные video terms, три model artifacts, Apache-2.0 evidence, workflow и backend binding закреплены в snapshot.
