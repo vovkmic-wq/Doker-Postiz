@@ -45,6 +45,13 @@ safe and unique TAR paths, exact file/directory sets, per-file hashes, exact
 directory and extracts only verified regular files. Interrupted builds leave a
 reservation lock; inspect the output directory before removing a stale lock.
 
+The VM113 transfer check on 2026-11-27 used platform commit
+`8b3fea35b7d2c852f7d1928a28729c185a53e8bb`. The 8,159,868-byte archive
+had SHA-256 `9f2188ebf7a85da0f305d5189ac32a0a18d5443340e66fa98c139d240710019f`.
+After verification and extraction, the source snapshot in the guest had SHA-256
+`7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab`.
+Use a new commit and its own build receipt for subsequent transfers.
+
 The archive regression suite covers dirty trees, integrity, unsafe paths, private
 markers, baseline versions and concurrent output. After transfer, verify the
 archive in the guest with the expected commit and SHA from the build receipt.
