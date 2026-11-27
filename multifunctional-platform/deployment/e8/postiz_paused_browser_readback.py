@@ -138,7 +138,7 @@ def run(instance_id: str, expected_revision: str, expected_config: str) -> dict:
                 max_redirects=0, timeout=15000,
             )
             if login.status != 200:
-                raise ValueError("E8_TEST_OWNER_LOGIN_FAILED")
+                raise ValueError(f"E8_TEST_OWNER_LOGIN_FAILED_HTTP_{login.status}")
             context.route("**/*", guard)
             page = context.new_page()
             page.on("pageerror", note_page_error)

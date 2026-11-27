@@ -1656,7 +1656,7 @@
   },
   "current_source_matrix": {
     "matrix_version": 1,
-    "release_git_head": "fe80dcb71b4c9691ed367f5437d784f947bfa868",
+    "release_git_head": "4b0d56a18f70dcd3262f049769f946c238a31db9",
     "package_version": "0.15.28",
     "source_bundle_path": "data/platform-e0/source-snapshot.zip",
     "source_bundle_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
@@ -1710,7 +1710,7 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "0c4ec031fc9d6fab2e32293b22062f4fa29e0620de0c174890be5e043b97643d"
+        "sha256": "ee5192339aca0728619f773f6014b875f98fca3f625facfdbb26bce41eed4401"
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
@@ -1814,7 +1814,7 @@
       },
       "multifunctional-platform/profiles/Dockerfile.state-store": {
         "origin": "release_checkout",
-        "sha256": "1b2945fa7069a3cb8589d7fe0a2fdaafe27895e7169751e65c3497662b364edb"
+        "sha256": "bdf1e660c9337e526dacfc6b6b5f54b8452f291efffea5de71fcb1eebde77524"
       },
       "multifunctional-platform/profiles/TREND_MEDIA.md": {
         "origin": "release_checkout",
@@ -1898,7 +1898,7 @@
       },
       "multifunctional-platform/profiles/state_store_service.py": {
         "origin": "release_checkout",
-        "sha256": "fcffd84cac9c019bf29d1783c5d628f2409c7be35e8a21623df9ba7daa02fb89"
+        "sha256": "977ab31bad918d5330b57d617f0b8f9d1413e13c776efac22c2069d561c414f0"
       },
       "multifunctional-platform/profiles/test_media_generation_runner.py": {
         "origin": "release_checkout",
@@ -2050,7 +2050,7 @@
       },
       "multifunctional-platform/deployment/e8/README.md": {
         "origin": "release_checkout",
-        "sha256": "f29728cac34b5b95cfe6ac87c73e68539067745464877a6f7cdbc4cb5c4eea62"
+        "sha256": "e4d898ad8d1b8ca593dfa1bc4c01fcb5472f9fe9363724480076721675263d96"
       },
       "multifunctional-platform/profiles/test_news_filter.py": {
         "origin": "release_checkout",
@@ -2063,6 +2063,34 @@
       "multifunctional-platform/profiles/news_poll_runner.py": {
         "origin": "release_checkout",
         "sha256": "e5a0fe6e288aebaaa0978ac4dfe64e32717ccc8c1bf10b6b784a4662c98565c7"
+      },
+      "multifunctional-platform/deployment/e8/seed_news_model_acceptance.py": {
+        "origin": "release_checkout",
+        "sha256": "20e7753ede4ec881bdaf306810d48bf5a1b65b60d48e63ab6b32a0950094a074"
+      },
+      "multifunctional-platform/deployment/e8/soak_native_prepare.py": {
+        "origin": "release_checkout",
+        "sha256": "074b987365cb5c1f2756e80e22b1e9df81282ddd509a525d30b2f4c74c80b241"
+      },
+      "multifunctional-platform/deployment/e8/soak_news_prepare.py": {
+        "origin": "release_checkout",
+        "sha256": "c55df2983c1f88bf186fd8dc99c503b1f4f3983b4e00e037f55d9707e6e2d062"
+      },
+      "multifunctional-platform/deployment/e8/soak_verify_news.py": {
+        "origin": "release_checkout",
+        "sha256": "b8c7142a056b6ea0908d8d4aa25700f31a1c323a678b028e092bec1c6adc4baa"
+      },
+      "multifunctional-platform/profiles/news_model_editor.py": {
+        "origin": "release_checkout",
+        "sha256": "c62375f2caad1b2a5bb4cbc37bce1e79aba2e5404d98ef4763e64e71616171ab"
+      },
+      "multifunctional-platform/profiles/news_review_evidence.py": {
+        "origin": "release_checkout",
+        "sha256": "116d6c5858e3bf40a0479da09bd87205c2e70920613cb160655c2bf6a1504498"
+      },
+      "multifunctional-platform/profiles/test_news_model_editor.py": {
+        "origin": "release_checkout",
+        "sha256": "765b0b6bdce4cd28a604fdc8b24bd57c32b85171aa2d09b8696e6cb31583f697"
       }
     }
   }
