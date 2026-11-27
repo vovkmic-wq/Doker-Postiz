@@ -1,0 +1,47 @@
+from __future__ import annotations
+
+import pytest
+from pathlib import Path
+
+from check_stack_isolation import validate_upload_volume
+
+
+def row(*, name="e3ui-news-postiz-uploads", owner="e3-news", writable=True):
+    mounts = {
+        "/uploads": {
+            "Type": "volume",
+            "Name": name,
+            "RW": writable,
+        }
+    }
+    labels = {"org.maxpostiz.e3.instance": owner}
+    return mounts, labels
+
+
+def test_e3_uploads_volume_is_bound_to_exact_profile():
+    mounts, labels = row()
+    assert validate_upload_volume("news", "e3ui-news", mounts, labels) == "e3ui-news-postiz-uploads"
+
+
+@pytest.mark.parametrize(
+    ("volume_name", "owner", "writable"),
+    [
+        ("e3ui-recipes-postiz-uploads", "e3-news", True),
+        ("e3ui-news-postiz-uploads", "e3-recipes", True),
+        ("e3ui-news-postiz-uploads", "e3-news", False),
+    ],
+)
+def test_e3_uploads_volume_rejects_cross_profile_or_readonly_mount(volume_name, owner, writable):
+    mounts, labels = row(name=volume_name, owner=owner, writable=writable)
+    with pytest.raises(ValueError, match="E3_UPLOADS_VOLUME"):
+        validate_upload_volume("news", "e3ui-news", mounts, labels)
+
+
+def test_overlay_resets_tmpfs_and_disables_initial_copyup():
+    overlay = Path(__file__).with_name("compose.uploads-fixture.yaml")
+    text = overlay.read_text(encoding="utf-8")
+    assert "tmpfs: !reset []" in text
+    assert "target: /uploads" in text
+    assert "nocopy: true" in text
+    assert "${E3_UPLOAD_VOLUME:?" in text
+    assert "${E3_UPLOAD_INSTANCE:?" in text

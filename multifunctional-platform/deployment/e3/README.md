@@ -72,3 +72,39 @@ Here `project` is the repository root. Supply the same Compose files and
 project name on subsequent starts. Both ports then terminate at the same nginx
 server. The loopback listener is available again when the Postiz container
 restarts.
+
+## Persistent uploads for the disposable E3 stacks
+
+`compose.uploads-fixture.yaml` replaces the default `/uploads` tmpfs with a
+named Docker volume for E3 UI acceptance only. Supply an explicit volume name
+and matching instance label per Compose project; the volume overlay disables
+copy-up so the empty image directory cannot populate it implicitly. Before
+recreation, verify the existing tmpfs is empty or stop and preserve its files
+explicitly. Never point two projects at one volume name. This fixture does not
+change the separate E1 disposable stack.
+
+For one E3 project, with the main `compose.json` in its profile directory:
+
+```sh
+export E3_UPLOAD_VOLUME=e3ui-news-postiz-uploads
+export E3_UPLOAD_INSTANCE=e3-news
+docker compose -p e3ui-news -f compose.json \
+  -f "$project/multifunctional-platform/deployment/e3/compose.uploads-fixture.yaml" \
+  config --quiet
+docker compose -p e3ui-news -f compose.json \
+  -f "$project/multifunctional-platform/deployment/e3/compose.uploads-fixture.yaml" \
+  up -d --no-deps --force-recreate postiz
+```
+
+Apply one project at a time. The A04 checker now requires the `/uploads` mount
+to be that project's writable named volume with the matching instance label,
+and checks mount-source separation across profiles. Synthetic persistence and
+cross-profile absence must be checked before accepting the change.
+
+On VM113 the overlay was composed and applied separately to each of the four
+paused test-only UI projects. Prior to recreation, each `/uploads` tmpfs was
+empty and the target named volume was absent. The test wrote one synthetic
+marker per profile, recreated each Postiz service, checked the marker SHA after
+recreation, and verified that the other three profiles could not see that
+marker. The read-only registry snapshot and all non-Postiz container IDs were
+unchanged. See the [VM113 acceptance receipt](VM113_ACCEPTANCE.md#persistent-e3-uploads).

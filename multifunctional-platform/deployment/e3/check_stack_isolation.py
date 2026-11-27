@@ -26,6 +26,17 @@ def inspect(kind, name, template):
     return json.loads(output)
 
 
+def validate_upload_volume(profile, ui_project, mounts, labels):
+    expected_volume = f"{ui_project}-postiz-uploads"
+    mount = mounts.get("/uploads")
+    if (not mount or mount.get("Type") != "volume" or mount.get("Name") != expected_volume
+            or mount.get("RW") is not True):
+        raise ValueError(f"E3_UPLOADS_VOLUME_INVALID {profile}")
+    if labels.get("org.maxpostiz.e3.instance") != f"e3-{profile}":
+        raise ValueError(f"E3_UPLOADS_VOLUME_OWNER_INVALID {profile}")
+    return expected_volume
+
+
 def check(profiles, api_image, ui_image):
     if not profiles or len(set(profiles)) != len(profiles) or not set(profiles) <= set(PROFILES):
         raise ValueError("E3_PROFILE_SET_INVALID")
@@ -34,6 +45,7 @@ def check(profiles, api_image, ui_image):
             raise ValueError("E3_IMAGE_PIN_INVALID")
     owners = {}
     networks = set()
+    uploads = []
     for profile in profiles:
         project = f"e3-{profile}"
         ui_project = f"e3ui-{profile}"
@@ -55,6 +67,10 @@ def check(profiles, api_image, ui_image):
                 raise ValueError(f"E3_IMAGE_MISMATCH {profile} {service}")
             networks.update(expected)
             mounts = {mount["Destination"]: mount for mount in row["mounts"]}
+            if service == "postiz":
+                expected_volume = f"{ui_project}-postiz-uploads"
+                labels = inspect("volume", expected_volume, "{{json .Labels}}")
+                uploads.append(validate_upload_volume(profile, ui_project, mounts, labels))
             if service in {"postgres", "postiz-db"} and (DATA not in mounts or not mounts[DATA]["RW"]):
                 raise ValueError(f"E3_DATABASE_VOLUME_MISSING {profile} {service}")
             required_secrets = {
@@ -84,6 +100,7 @@ def check(profiles, api_image, ui_image):
             raise ValueError("E3_EXTERNAL_NETWORK")
     return {"profiles": list(profiles), "services_checked": 7 * len(profiles),
             "private_networks": len(networks), "cross_profile_mount_overlap": False,
+            "uploads_volumes": uploads,
             "api_image": api_image, "ui_image": ui_image}
 
 

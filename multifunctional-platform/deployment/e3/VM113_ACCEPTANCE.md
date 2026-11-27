@@ -78,6 +78,46 @@ Read-only BFF матрица выполнена после четырёх соз
 
 Это подтверждает, что единственная чужая команда не создала command/revision и не затронула данные обеих областей. Отдельная read-only сверка dump/ACL выполнялась root.
 
+## Persistent E3 uploads
+
+**Дата:** 27 ноября 2026, Europe/Moscow. Перед изменением проверено, что у всех
+четырёх Postiz контейнеров `/uploads` смонтирован как пустой `tmpfs`, а целевые
+named volumes отсутствовали. Таким образом, переносить существующие uploads
+перед переключением было нечего. Для E1 disposable Compose конфигурация не
+менялась; VM112 и рабочие сервисы не трогались.
+
+В Compose 5.6.0 для каждого UI project последовательно применён отдельный
+test-only `compose.uploads-fixture.yaml`. Overlay удаляет `/uploads` из `tmpfs`,
+монтирует writable volume с `nocopy: true` и маркирует его своим instance ID:
+
+| Профиль | Compose project | Docker volume | Synthetic marker SHA-256 |
+| --- | --- | --- | --- |
+| news | `e3ui-news` | `e3ui-news-postiz-uploads` | `90ce1cb5ff3fcea04e225668a0df6ef96d9673ce7a1eed5f866e91ca6bb6183a` |
+| recipes | `e3ui-recipes` | `e3ui-recipes-postiz-uploads` | `5a376a83d8b16b8956dba53bd9c3989b0b1ede53319bd696b80e6a85fe0cbf67` |
+| finance | `e3ui-finance` | `e3ui-finance-postiz-uploads` | `01dd4f851d4e96fe18667294828b58dc51f6401442af3b8611b7d25b22d1a6e4` |
+| trend-media | `e3ui-trend-media` | `e3ui-trend-media-postiz-uploads` | `1c36a5036b7b43ffeb6c88a6a0b1792676afb0ec14a7ba8c98b4fc9c5ac154e1` |
+
+Each service was recreated once to move from empty tmpfs to its volume, then
+recreated again after writing its marker. All four marker hashes remained
+unchanged. Twelve cross-profile checks confirmed no profile could see another
+profile's marker. `check_stack_isolation.py` A04/readback passed for 28 services
+and 13 internal networks; it confirmed all four exact volume names and owner
+labels, no cross-profile mount overlap, and the pinned API/UI images.
+
+Registry revisions matched before and after for all profiles:
+
+- `e3-news`: `sha256:7763819f27c0b7add26ddb9f88430140672ec8102c362adfb0d1b419958de5ec`
+- `e3-recipes`: `sha256:2fde953ac25058df9948e1bcdaaf0a95ef24f9aa694c719c179815a60f83cd2e`
+- `e3-finance`: `sha256:1f4181298f15117b5f161757b993b5d6d9f58dedcedfe83bea983f745a38c472`
+- `e3-trend-media`: `sha256:3d0fc00a3704b4ed704967bf96d05170b4c0021c748f1deb1f34011ddea4c3b7`
+
+The 16 sibling non-Postiz UI service container IDs also matched before and after. This
+acceptance uses direct synthetic files under `/uploads`; it is not an HTTP
+browser upload test. It does not establish Docker-volume backup/restore, which
+is tracked separately, or change the E1 disposable storage policy. No source
+polling, generation, scheduling or external sends occurred. Redacted receipts
+remain on the VM in `/srv/max-postiz-e1/e3-uploads-acceptance.srBeLmeO/`.
+
 ## Сохранённые локальные отчёты
 
 Подробные JSON receipts и файлы синтетических login/config лежат только в ignored VM path `/srv/max-postiz-e1/e3-browser/data/`. Они не добавлены в Git. Итоговые receipts: `e3-{news,recipes,finance,trend-media}-browser-rwr-*`, `e3-{news,recipes,finance,trend-media}-cross-profile-readonly-v2.json` и `e3-news-to-recipes-crosswrite-v1.json`.

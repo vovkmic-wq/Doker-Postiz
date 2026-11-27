@@ -1304,6 +1304,27 @@
         "attestation_id": "70965633"
       },
       "result": "Exact 0.15.28 local verifier/network tests: 37 passed. VM113 Docker build used the verified local base image ID b194237a2792dfd29042aca0247a09c22b95d7583a2a810a0e3279b0bd4112d1, BuildKit memory resource 384 MiB, CPU quota 100000 and network none; result image ID 22db9ee2c672f50447a19b1792f7bd0ac64f4d9ef86c7197664efd2a9cdb4f46. Compose config, expected exit-78 missing-artifact guard, --version (build 12649/commit 1f8baae28), --help and ldd passed in offline no-model containers; E3 container snapshot was unchanged. No model weights or inference were used; Qwen/Ministral/Hy-MT runtime acceptance remains pending."
+    },
+    {
+      "role": "e3-postiz-uploads-storage",
+      "action": "adapt",
+      "target": "disposable-e3-postiz-stacks",
+      "reason": "Replace volatile Postiz uploads tmpfs with an isolated persistent volume for each disposable E3 profile",
+      "source": {
+        "multifunctional-platform/deployment/e3/compose.uploads-fixture.yaml": "be171cb8a52601308404dbfd5598e7302591f602c43d0068215f1247e69f1703",
+        "multifunctional-platform/deployment/e3/check_stack_isolation.py": "8f91e5d38d598189b5625624e60107308300a5f1844b663d119b02ee469c5d25",
+        "multifunctional-platform/deployment/e3/test_stack_isolation.py": "5915f9cf931c49b99f169dae035385a392da44bf28f94160315e2d6e7da23405"
+      },
+      "tests": [
+        "multifunctional-platform/deployment/e3/test_stack_isolation.py"
+      ],
+      "license": "Project-authored Compose fixture and isolation checks.",
+      "pinned_reuse": {
+        "application_version": "0.15.28",
+        "postiz_image_id": "sha256:b6d97b1ab260cc218fd02887f81ce2bcee5f7bb5575f8fea3adb3c70b45c9bd9",
+        "compose_version": "Docker Compose v5.6.0"
+      },
+      "result": "Exact 0.15.28 contract tests: 5 passed. On VM113, four E3 Postiz projects received distinct named volumes after confirming all previous tmpfs paths were empty. Each synthetic marker survived a later service recreate; 12 cross-profile reads were absent. A04 checked 28 services and 13 internal networks, revisions matched before/after, and 16 sibling UI service IDs were unchanged. E1 and other production services were not changed. Volume backup/restore and HTTP browser upload remain separate acceptance."
     }
   ],
   "contract_files": {

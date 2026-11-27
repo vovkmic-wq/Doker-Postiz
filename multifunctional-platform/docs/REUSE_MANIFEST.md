@@ -906,3 +906,9 @@ application checks them before writing. Agent API/worker reuse remains exact
 0.15.28. Production recipe suite: 23 passed; overlay/BFF contract and type suite:
 104 passed. Docker daemon was unavailable, so image build, VM113 and browser
 acceptance remain open.
+
+## E3 disposable Postiz uploads volumes — 27 November 2026
+
+| Component | Mode | Source and SHA-256 | Contract | Verification |
+| --- | --- | --- | --- | --- |
+| Per-profile uploads volume fixture | adapt, test-only | `deployment/e3/compose.uploads-fixture.yaml`: `be171cb8a52601308404dbfd5598e7302591f602c43d0068215f1247e69f1703`; `check_stack_isolation.py`: `8f91e5d38d598189b5625624e60107308300a5f1844b663d119b02ee469c5d25`; `test_stack_isolation.py`: `5915f9cf931c49b99f169dae035385a392da44bf28f94160315e2d6e7da23405` | The E3 test-only overlay replaces `/uploads` tmpfs with one explicitly named `nocopy` Docker volume per Postiz Compose project. Owner labels and volume identity are checked by A04. E1 disposable Compose remains unchanged. | Exact 0.15.28 local contract tests: 5 passed. VM113 recreated only four E3 Postiz services; synthetic markers survived recreate, 12 cross-profile marker reads were absent, profile revisions matched and A04 checked 28 services/13 internal networks. Upload volume backup/restore and HTTP browser upload are separate checks. |

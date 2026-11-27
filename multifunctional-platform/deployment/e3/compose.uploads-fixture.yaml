@@ -1,0 +1,17 @@
+# Persistent local uploads for the disposable E3 UI stacks only.
+# Each Compose project supplies its own explicit E3_UPLOAD_VOLUME/E3_UPLOAD_INSTANCE.
+services:
+  postiz:
+    tmpfs: !reset []
+    volumes:
+      - type: volume
+        source: postiz_uploads
+        target: /uploads
+        volume:
+          nocopy: true
+
+volumes:
+  postiz_uploads:
+    name: ${E3_UPLOAD_VOLUME:?Set the unique E3 uploads volume name}
+    labels:
+      org.maxpostiz.e3.instance: ${E3_UPLOAD_INSTANCE:?Set the matching E3 instance id}
