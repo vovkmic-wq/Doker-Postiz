@@ -1,7 +1,7 @@
 """Versioned text-only C09 rules shared by S10 and its independent verifier."""
 
 from hashlib import sha256
-from recipe_normalizer_worker import _sha
+from state_store_service import digest as _sha
 
 
 def version(label, meaning):

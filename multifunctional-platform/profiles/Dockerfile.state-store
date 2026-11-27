@@ -13,7 +13,7 @@ COPY multifunctional-platform/deployment/e5/state_store_effect_http_smoke.py ./
 COPY multifunctional-platform/contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json ./contracts/recipes-v1/specs/integration/
 COPY multifunctional-platform/contracts/recipes-v1/specs/integration/openapi.json ./contracts/recipes-v1/specs/integration/
 COPY multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json ./contracts/recipes-v1/specs/integration/
-COPY multifunctional-platform/profiles/recipe_planning.py multifunctional-platform/profiles/recipe_model_scope.py multifunctional-platform/profiles/recipe_task_contract.py multifunctional-platform/profiles/recept_http.py ./profiles/
+COPY multifunctional-platform/profiles/recipe_planning.py multifunctional-platform/profiles/recipe_model_scope.py multifunctional-platform/profiles/recipe_advance_scope.py multifunctional-platform/profiles/recipe_review_policy.py multifunctional-platform/profiles/recipe_task_contract.py multifunctional-platform/profiles/recept_http.py ./profiles/
 USER 10001:10001
 
 ENV PYTHONPATH=/opt/state-store:/opt/state-store/profiles PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp

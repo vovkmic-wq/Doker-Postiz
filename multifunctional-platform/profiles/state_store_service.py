@@ -277,9 +277,9 @@ def _bound_task(cur, proof):
     return task_row
 
 
-def _authorize_worker_write(cur, request, principal):
+def _authorize_worker_write(cur, request, principal, model_policies=None):
     """Serialize supported worker commits with revocation and validate their exact task scope."""
-    if principal["role"] not in {"S08", "S09", "S10", "S19", "S20"}:
+    if principal["role"] not in {"S02", "S08", "S09", "S10", "S19", "S20"}:
         raise StateStoreError("CLAIM_BARRIER_UNAVAILABLE", 503)
     proof = request.get("grant")
     if not proof:
@@ -299,6 +299,10 @@ def _authorize_worker_write(cur, request, principal):
     if not fence or fence["fence"] != proof["resource_fence"]:
         raise StateStoreError("STALE_CLAIM", 409)
     task = _bound_task(cur, proof)["envelope"]
+    if principal["role"] == "S02":
+        from recipe_advance_scope import check_advance_scope
+        check_advance_scope(cur, request, task, model_policies)
+        return row["not_after"]
     if principal["role"] in {"S19", "S20"}:
         _check_planning_scope(cur, request, task, principal["role"])
         return row["not_after"]
@@ -475,10 +479,11 @@ class PostgresStateStore:
     """Transactional C03 repository. DDL is installed only by explicit migration."""
 
     def __init__(self, connection_factory: Callable[[], Any], pin_keys: dict[str, Any] | None = None,
-                 permit_key: bytes | None = None):
+                 permit_key: bytes | None = None, model_policies=None):
         self.connection_factory = connection_factory
         self.pin_keys = pin_keys or {}
         self.permit_key = permit_key
+        self.model_policies = model_policies or {}
 
     def ready(self) -> bool:
         """Return whether the required C03 schema version is installed."""
@@ -1113,10 +1118,14 @@ class PostgresStateStore:
                 cur.execute("SELECT pg_advisory_xact_lock(hashtextextended('recipe-planning', 0))")
             deadline = None
             if actor["kind"] == "service":
-                deadline = _authorize_worker_write(cur, request, principal)
+                deadline = _authorize_worker_write(cur, request, principal, self.model_policies)
 
             verified_asset_refs = _verify_pin_receipts(request.get("asset_pin_receipts", []), self.pin_keys)
 
+            if role == "S02" and actor["kind"] == "service":
+                event, = request["outbox"]
+                if not _asset_keys(event["envelope"]["payload"], max_refs=256).issubset(verified_asset_refs):
+                    raise StateStoreError("ASSET_PIN_REQUIRED")
             changes = sorted(request["changes"], key=lambda item: (item["kind"], item["id"]))
             current_rows: dict[tuple[str, str], dict[str, Any] | None] = {}
             for change in changes:
@@ -1146,6 +1155,9 @@ class PostgresStateStore:
             if role in {"S19", "S20"}:
                 from recipe_planning import tagged
                 audit_id = tagged("audit-plan-", request["command_id"])
+            if role == "S02" and actor["kind"] == "service":
+                from recipe_planning import tagged
+                audit_id = tagged("audit-recipe-advance-", request["command_id"])
             resource_receipts = []
             for change in changes:
                 key = (change["kind"], change["id"])
@@ -1320,7 +1332,7 @@ def _command_hash(request: dict[str, Any]) -> str:
     return digest(value)
 
 
-def _collect_evidence(value: Any) -> list[dict[str, Any]]:
+def _collect_evidence(value: Any, max_refs=64) -> list[dict[str, Any]]:
     result: dict[tuple[str, int, str], dict[str, Any]] = {}
     def visit(node: Any) -> None:
         if isinstance(node, dict):
@@ -1334,13 +1346,13 @@ def _collect_evidence(value: Any) -> list[dict[str, Any]]:
             for child in node:
                 visit(child)
     visit(value)
-    if len(result) > 64:
+    if len(result) > max_refs:
         raise StateStoreError("INVALID_INPUT", 400)
     return list(result.values())
 
 
-def _asset_keys(record):
-    return {(ref["asset_id"], ref["revision"], ref["sha256"]) for ref in _collect_evidence(record)}
+def _asset_keys(record, max_refs=64):
+    return {(ref["asset_id"], ref["revision"], ref["sha256"]) for ref in _collect_evidence(record, max_refs)}
 
 
 def _verify_pin_receipts(receipts: Any, pin_keys: dict[str, Any]) -> set[tuple[str, int, str]]:
@@ -1558,7 +1570,12 @@ def main() -> int:
     permit_key = _read_secret("S03_PERMIT_KEY_FILE")
     if len(permit_key) < 32:
         raise RuntimeError("S03_PERMIT_KEY_INVALID")
-    store = PostgresStateStore(lambda: psycopg.connect(dsn), pin_keys=_load_pin_keys(pin_keys_doc),
+    model_policy_path = os.getenv("S02_MODEL_POLICY_FILE")
+    models = {}
+    if model_policy_path:
+        definition = json.loads(Path(model_policy_path).read_bytes())
+        models[digest(definition)] = definition
+    store = PostgresStateStore(lambda: psycopg.connect(dsn), model_policies=models, pin_keys=_load_pin_keys(pin_keys_doc),
                                permit_key=permit_key)
     app = create_app(store=store, credentials=credentials_doc["credentials"])
     uvicorn.run(app, host=os.environ.get("S03_HOST", "127.0.0.1"),

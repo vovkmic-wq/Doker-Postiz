@@ -108,6 +108,9 @@ def sealed_requests(task, pin, budget, expected_format, save_input):
     ):
         raise ValueError("RECIPE_MODEL_PROFILE_OR_INPUT_MISMATCH")
     fields, count = translation_plan(payload["normalized_english"])
+    # CoreJobOutcome can retain at most 64 effect IDs in one fenced C04 completion.
+    if count > 64:
+        raise ValueError("RECIPE_C04_EFFECT_BUDGET_EXCEEDED")
     parts = [text for _, pieces in fields for text, translate in pieces if translate]
     plan = sorted(task["effect_plan"], key=lambda item: item["step_index"])
     if (

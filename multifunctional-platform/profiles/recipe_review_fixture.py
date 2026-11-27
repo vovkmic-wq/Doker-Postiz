@@ -8,28 +8,25 @@ import sys
 
 import httpx
 import psycopg
-from psycopg.types.json import Jsonb
 import pytest
 
 from effect_executor import EffectExecutor
-from recipe_language_review import language_input, policy_version, sealed_language
 from recipe_model_worker import execute_claim
 from recipe_native_review import ReviewProvider
 from recipe_normalizer_worker import _canonical, _sha
 from recipe_review_evidence import REVIEW_MODEL, REVIEW_WEIGHTS
-from recipe_review_policy import FORMAT, RUBRIC, GATES
+from recipe_review_policy import FORMAT
 from recipe_review_gateway import ReviewGateway, run_opencode
-from recipe_reviewer_worker import STEPS, gateway_input, review_claim, review_step_hash
+from recipe_reviewer_worker import review_claim
 from recipe_source_rights import evidence_statement
 
 
-def exercise_review(tmp_path, dsn, peers, access, roles, parent, assets, translated, options, verdict):
+def review_settings(english, assets, options):
     base = Path(__file__).resolve().parents[1]
 
     def save(key, raw):
         return assets.save(key, "review-fixture", raw)[0]
 
-    english = parent["payload"]["english"]
     source = english["source"]
     policy = {"version": "fixture-lt-v1", "advisory_rule_ids": ["FIXTURE_STYLE"]}
     terms = save("fixture-terms", b"Fixture permission to translate")
@@ -86,107 +83,16 @@ def exercise_review(tmp_path, dsn, peers, access, roles, parent, assets, transla
         "native_profile": {"version": "fixture-provider", "sha256": _sha(native_profile)},
     }
     exact_terms = {"text": terms["sha256"]}
-    ctx = {
-        "english": english,
-        "english_revision": translated["english_revision"],
-        "russian": translated["candidate"],
-        "russian_revision": translated["candidate_revision"],
-        "original": source["original"],
-        "conversion_map": translated["conversion_map"],
-        "field_mapping": translated["field_mapping"],
-        "rights_evidence": [rights["proof"], terms],
-        "media_evidence": [],
-        "translation_execution": translated["executions"],
-    }
-    payload = {
-        "context": ctx,
-        "review_prompt": template,
-        "review_profile": pin,
-        "budget": {**options["budget"], "max_input_bytes": 200000, "max_raw_bytes": 200000},
-        "rubric": RUBRIC,
-        "language_tool_profile": policy_version(policy),
-        "hard_gates_profile": GATES,
-    }
-    task = {
-        **parent,
-        "job_id": "review-job-fixture",
-        "operation_id": "parent-review-fixture",
-        "workflow_id": "workflow-review-fixture",
-        "task_type": "review",
-        "payload": payload,
-        "effect_plan": [],
-    }
-    request = gateway_input(task, template, assets, fmt)
-    entries = [(s, r) for s, r, _ in STEPS] + [("language_check", "S10")]
-    for i, (step, role) in enumerate(entries):
-        e = {
-            "kind": "inference",
-            "step": step,
-            "effect_id": "effect-review-" + str(i),
-            "operation_id": "op-review-" + str(i),
-            "step_index": i,
-            "executor_role": role,
-            "executor_identity": roles[role],
-        }
-        if step == "language_check":
-            input_ref, _ = assets.save(
-                e["operation_id"], "lt-input", _canonical(language_input(ctx["russian"]))
-            )
-            e["input_hash"] = _sha(sealed_language(e, task, input_ref))
-        else:
-            e["input_hash"] = review_step_hash(request, e)
-        task["effect_plan"].append(e)
-    task["input_hash"] = _sha(
-        {
-            k: task[k]
-            for k in (
-                "contract_version",
-                "task_type",
-                "policy_version",
-                "payload",
-                "recipe_id",
-                "workflow_id",
-                "effect_plan",
-            )
-        }
-    )
-    event = {
-        "event_id": "review-event",
-        "idempotency_key": "review-idem",
-        "resource": {"kind": "recipe", "id": task["recipe_id"]},
-        "envelope": task,
-        "available_at": "2026-01-01T00:00:00Z",
-        "priority": 5,
-    }
-    with psycopg.connect(dsn[0]) as db:
-        workflow = {
-            "stage": "review",
-            "state": "ready",
-            "snapshot_hash": "1" * 64,
-            "policy_hash": "2" * 64,
-            "evidence": [],
-            "blockers": [],
-        }
-        db.execute(
-            "INSERT INTO s03.resource_head(kind,resource_id,revision,record_hash,record) VALUES('workflow',%s,1,%s,%s)",
-            (task["workflow_id"], _sha(workflow), Jsonb(workflow)),
-        )
-        db.execute(
-            "INSERT INTO s03.resource_revision(kind,resource_id,revision,record_hash,record,command_id,audit_id) "
-            "VALUES('workflow',%s,1,%s,%s,'review-fixture','review-fixture')",
-            (task["workflow_id"], _sha(workflow), Jsonb(workflow)),
-        )
-        db.execute(
-            "INSERT INTO s03.outbox_event(event_id,idempotency_key,kind,resource_id,envelope,available_at,priority) "
-            "VALUES(%s,%s,'recipe',%s,%s,%s,5)",
-            (
-                event["event_id"],
-                event["idempotency_key"],
-                task["recipe_id"],
-                Jsonb(task),
-                event["available_at"],
-            ),
-        )
+    return policy, profile, candidate, fmt, native_profile, pin, exact_terms, template
+
+
+def exercise_review(
+    tmp_path, dsn, peers, access, roles, parent, assets, translated, options, verdict, event, settings
+):
+    base = Path(__file__).resolve().parents[1]
+    policy, profile, candidate, fmt, native_profile, pin, exact_terms, template = settings
+    task = event["envelope"]
+    payload = task["payload"]
 
     def gate(role):
         return EffectExecutor(state_client=access(role), executor_role=role, executor_identity=roles[role])

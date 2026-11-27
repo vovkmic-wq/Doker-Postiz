@@ -60,6 +60,7 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
         "S02": "relay",
         "S04": "job-api",
         "S09": "translator",
+        "S08": "normalizer",
         "S14": "isolated-s14",
         "S10": "reviewer",
         "S12": "review-gateway",
@@ -148,12 +149,64 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
         save_native=lambda op, b: assets.save(op, "runtime", b),
         transport=httpx.MockTransport(native),
     )
-    recipe = task["payload"]["normalized_english"]
+    from recipe_review_fixture import review_settings
+    from recipe_language_review import policy_version
+    from recipe_advance_worker import advance, task_hash
+    from recipe_normalizer_worker import RecipeNormalizerWorker, _canonical
+    from test_recipe_task_contract import active_claim
+    from test_recipe_normalizer import update_recipe_revision
+
+    recipe = task["payload"]["english"]
+    settings = review_settings(recipe, assets, opts)
+    lt_rules, source_profile, candidate, _, _, review_pin, _, template = settings
+    recipe["source"]["rights_evidence"] = [candidate["text_rights"][k] for k in ("proof", "terms")]
+    base_budget = {k: v for k, v in opts["budget"].items() if k != "deadline_at"}
+    policy = {
+        "scope": "synthetic-recipes-prepare",
+        "stages": ["translate", "review"],
+        "source_ids": [recipe["source"]["source_id"]],
+        "translate": {
+            "timeout_seconds": 600,
+            "budget": base_budget,
+            "pin": opts["pin"],
+            "format": opts["expected_format"],
+            "profile": task["payload"]["profile"],
+            "executor": role_ids["S14"],
+        },
+        "review": {
+            "timeout_seconds": 600,
+            "budget": {**base_budget, "max_input_bytes": 200000, "max_raw_bytes": 200000},
+            "pin": review_pin,
+            "prompt": template,
+            "language": policy_version(lt_rules),
+            "actors": {r: role_ids[r] for r in ("S10", "S13", "S15")},
+        },
+    }
+    policy["source_grants"] = {
+        recipe["source"]["source_id"]: {
+            **source_profile["sources"][0]["rights"],
+            "license_url": candidate["text_rights"]["license_url"],
+            "license_terms_sha256": candidate["text_rights"]["terms"]["sha256"],
+        }
+    }
+    definition = assets.save("test-policy", "definition", _canonical(policy))[0]
+    state.model_policies = {_sha(policy): policy}
+    task = active_claim()["envelope"]
+    task["payload"]["original"] = recipe
+    task["payload"]["original_asset"] = recipe["source"]["original"]
+    update_recipe_revision(task["payload"])
+    task["input_hash"] = task_hash(task)
+    policy_record = {
+        "policy_id": task["policy_version"],
+        "policy_hash": _sha(policy),
+        "state": "enabled",
+        "definition": definition,
+    }
     workflow = {
-        "stage": "translate",
+        "stage": "normalize",
         "state": "ready",
         "snapshot_hash": "1" * 64,
-        "policy_hash": "2" * 64,
+        "policy_hash": _sha(policy),
         "evidence": [],
         "blockers": [],
     }
@@ -169,6 +222,7 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
         for kind, id_, record, rev in (
             ("recipe", recipe["recipe_id"], recipe, recipe["revision"]),
             ("workflow", task["workflow_id"], workflow, 1),
+            ("policy", task["policy_version"], policy_record, 1),
         ):
             vals = (kind, id_, rev, _sha(record), Jsonb(record))
             db.execute(
@@ -201,6 +255,59 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
             "input_hash": task["input_hash"],
         },
     )
+    s08 = access("S08")
+    norm_claim = s08.post(
+        "jobs.claim", {"request_id": "normalize-claim", "task_types": ["normalize"], "lease_seconds": 300}
+    )
+    norm = RecipeNormalizerWorker(
+        state_jobs_client=s08, rules_adapter=signed, worker_id=role_ids["S08"]
+    ).execute_active_claim(norm_claim)
+    assert norm["completion"]["state"] == "final"
+
+    def next_event(receipt):
+        (ev_id,) = receipt["outbox_event_ids"]
+        origin = relay.post("state.inspect_outbox", {"event_id": ev_id})["entry"]["job"]
+        env = origin["envelope"]
+        relay.post("jobs.submit", origin)
+        relay.post(
+            "state.ack_outbox",
+            {
+                **{k: origin[k] for k in ("event_id", "idempotency_key")},
+                "job_id": env["job_id"],
+                "input_hash": env["input_hash"],
+            },
+        )
+        advance_claim = relay.post(
+            "jobs.claim",
+            {
+                "request_id": "claim-" + env["job_id"],
+                "task_types": ["advance-workflow"],
+                "lease_seconds": 300,
+            },
+        )
+        prior_policies = state.model_policies
+        try:
+            state.model_policies = {}
+            with pytest.raises(AssertionError, match="ADVANCE_POLICY_UNAVAILABLE"):
+                advance(advance_claim, client=relay, assets=assets, worker=role_ids["S02"])
+        finally:
+            state.model_policies = prior_policies
+        event = advance(advance_claim, client=relay, assets=assets, worker=role_ids["S02"])
+        assert advance(advance_claim, client=relay, assets=assets, worker=role_ids["S02"]) == event
+        return event
+
+    event = next_event(norm["commit"])
+    task = event["envelope"]
+    relay.post("jobs.submit", event)
+    relay.post(
+        "state.ack_outbox",
+        {
+            **{k: event[k] for k in ("event_id", "idempotency_key")},
+            "job_id": task["job_id"],
+            "input_hash": task["input_hash"],
+        },
+    )
+    opts["budget"] = {**base_budget, "deadline_at": task["payload"]["deadline_at"]}
     claim = client.post(
         "jobs.claim", {"request_id": "fixture-model-claim", "task_types": ["translate"], "lease_seconds": 300}
     )
@@ -225,4 +332,17 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
 
     from recipe_review_fixture import exercise_review
 
-    exercise_review(tmp_path, dsn, peers, access, role_ids, task, assets, first["result"], opts, verdict)
+    exercise_review(
+        tmp_path,
+        dsn,
+        peers,
+        access,
+        role_ids,
+        task,
+        assets,
+        first["result"],
+        opts,
+        verdict,
+        next_event(first["commit"]),
+        settings,
+    )

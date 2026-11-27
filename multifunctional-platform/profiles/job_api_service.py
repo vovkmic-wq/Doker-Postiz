@@ -21,7 +21,7 @@ from state_store_service import CONTRACT_SHA256, MAX_BODY_BYTES, canonical, dige
 from state_store_service import _load_credentials, _load_pin_keys
 
 MODEL_TASKS = {"translate", "review"}
-WORKER_TASK = {"S08": "normalize", "S09": "translate", "S10": "review", "S19": "refill-reserve", "S20": "plan"}
+WORKER_TASK = {"S02": "advance-workflow", "S08": "normalize", "S09": "translate", "S10": "review", "S19": "refill-reserve", "S20": "plan"}
 
 SUPPORTED = {"jobs.submit", "jobs.claim", "jobs.complete", "jobs.inspect"}
 
@@ -111,7 +111,21 @@ class Jobs:
         need(task_type in WORKER_TASK.values() and env.get("workflow_id")
              and (bool(env.get("effect_plan")) if task_type in MODEL_TASKS else "effect_plan" not in env),
              "TASK_UNSUPPORTED", 422)
-        if task_type == "normalize" or task_type in MODEL_TASKS:
+        if task_type == "advance-workflow":
+            need(env.get("recipe_id") and env["workflow_id"] == env["payload"]["workflow_id"], "TASK_UNSUPPORTED", 422)
+            source = env["payload"]
+            with self.db() as db:
+                previous = db.execute("SELECT submission,state,finish FROM s04.normalization_job WHERE job_id=%s",
+                                      (source["predecessor_job_id"],)).fetchone()
+            old = previous["submission"]["envelope"] if previous else {}
+            need(old.get("task_type") in {"normalize", "translate"}, "ADVANCE_PREDECESSOR_UNSUPPORTED", 422)
+            need(previous["state"] == "succeeded" and old["operation_id"] == source["predecessor_operation_id"]
+                 and old["input_hash"] == source["predecessor_input_hash"] and old["recipe_id"] == env["recipe_id"]
+                 and old["workflow_id"] == env["workflow_id"] and old["policy_version"] == env["policy_version"]
+                 and previous["finish"]["outcome"]["commit_ids"] == [source["predecessor_commit_id"]],
+                 "ADVANCE_PREDECESSOR_NOT_COMPLETED")
+            resource = {"kind":"workflow","id":env["workflow_id"]}
+        elif task_type == "normalize" or task_type in MODEL_TASKS:
             need(env.get("recipe_id"), "TASK_UNSUPPORTED", 422)
             resource = {"kind": "recipe", "id": env["recipe_id"]}
         else:
@@ -169,7 +183,7 @@ class Jobs:
                 and principal["role"] not in {"S02", next((r for r,t in WORKER_TASK.items()
                                                          if t == row["submission"]["envelope"]["task_type"]), None)}):
             return {"state": "missing"}
-        if not row or (principal["role"] in WORKER_TASK and (row["worker"] not in {None, principal["subject"]}
+        if not row or (principal["role"] in WORKER_TASK and principal["role"] != "S02" and (row["worker"] not in {None, principal["subject"]}
                        or row["submission"]["envelope"]["task_type"] != WORKER_TASK[principal["role"]])):
             return {"state": "missing"}
         return {"state": "found", "job": job_view(row)}
@@ -278,6 +292,22 @@ class Jobs:
     def check_result(self, body, row):
         env = row["submission"]["envelope"]
         out = body["outcome"]
+        if env["task_type"] == "advance-workflow":
+            from recipe_advance_scope import advance_id, child_ids
+            from recipe_planning import tagged
+            command = advance_id("cmd-recipe-advance-", env)
+            previous = self.inspect({"by":"job_id","job_id":env["payload"]["predecessor_job_id"]},
+                                    {"role":"S02","subject":row["worker"]})
+            job = previous.get("job", {})
+            stage = {"normalize":"translate","translate":"review"}.get(job.get("task_type"))
+            need(stage and job.get("state") == "succeeded", "ADVANCE_PREDECESSOR_NOT_COMPLETED")
+            child = child_ids(env,stage)
+            result = {"status":"advanced","next_event_ids":[tagged("event-",child["operation_id"])],
+                      "audit_id":tagged("audit-recipe-advance-",command)}
+            need(out == {"state":"succeeded","result":result,"evidence":[],"effect_ids":[],"commit_ids":[command]}
+                 and body["result_id"] == advance_id("result-recipe-advance-",env)
+                 and not body.get("asset_pin_receipts"), "RESULT_IDENTITY_CONFLICT")
+            return
         if env["task_type"] not in MODEL_TASKS | {"normalize"}:
             from recipe_planning import planning_command_id, planning_result, tagged
             command = planning_command_id(env)
@@ -364,6 +394,19 @@ class Jobs:
 
     def check_continuation(self, env, result=None):
         """Inspect the successor S03 inserted atomically with this exact C07 commit."""
+        if env["task_type"] == "advance-workflow":
+            from recipe_advance_scope import child_ids
+            from recipe_planning import tagged
+            event_id, = result["next_event_ids"]
+            seen = self.client.post("state.inspect_outbox",{"event_id":event_id})
+            need(seen.get("state") == "found", "COMMIT_NOT_OBSERVED")
+            job = seen["entry"]["job"]
+            child = job["envelope"]
+            need(child["task_type"] in MODEL_TASKS and event_id == tagged("event-",child["operation_id"])
+                 and job["resource"] == {"kind":"recipe","id":env["recipe_id"]}
+                 and all(child.get(k) == v for k,v in child_ids(env,child["task_type"]).items())
+                 and child["input_hash"] == envelope_hash(child), "COMMIT_NOT_OBSERVED")
+            return
         if env["task_type"] in MODEL_TASKS:
             from recipe_model_scope import model_continuation
             event = model_continuation(env, digest(result), "2000-01-01T00:00:00Z")
