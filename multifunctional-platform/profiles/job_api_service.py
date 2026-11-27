@@ -20,7 +20,8 @@ from recept_http import ReceptClientError, ReceptHTTPClient
 from state_store_service import CONTRACT_SHA256, MAX_BODY_BYTES, canonical, digest, utc_text
 from state_store_service import _load_credentials, _load_pin_keys
 
-WORKER_TASK = {"S08": "normalize", "S19": "refill-reserve", "S20": "plan"}
+MODEL_TASKS = {"translate", "review"}
+WORKER_TASK = {"S08": "normalize", "S09": "translate", "S10": "review", "S19": "refill-reserve", "S20": "plan"}
 
 SUPPORTED = {"jobs.submit", "jobs.claim", "jobs.complete", "jobs.inspect"}
 
@@ -47,6 +48,7 @@ def envelope_hash(e):
             "payload",
             "recipe_id",
             "workflow_id",
+            "effect_plan",
         ) if k in e
     }
     return digest(identity)
@@ -106,9 +108,10 @@ class Jobs:
         """Admit a C07 job only after independently reading its committed S03 outbox event."""
         env = body["envelope"]
         task_type = env.get("task_type")
-        need(task_type in WORKER_TASK.values() and "effect_plan" not in env and env.get("workflow_id"),
+        need(task_type in WORKER_TASK.values() and env.get("workflow_id")
+             and (bool(env.get("effect_plan")) if task_type in MODEL_TASKS else "effect_plan" not in env),
              "TASK_UNSUPPORTED", 422)
-        if task_type == "normalize":
+        if task_type == "normalize" or task_type in MODEL_TASKS:
             need(env.get("recipe_id"), "TASK_UNSUPPORTED", 422)
             resource = {"kind": "recipe", "id": env["recipe_id"]}
         else:
@@ -163,7 +166,8 @@ class Jobs:
             )
             row = db.execute(query, (body[body["by"]],)).fetchone()
         if (row and row["submission"]["envelope"]["task_type"] != "normalize"
-                and principal["role"] not in {"S02", "S19", "S20"}):
+                and principal["role"] not in {"S02", next((r for r,t in WORKER_TASK.items()
+                                                         if t == row["submission"]["envelope"]["task_type"]), None)}):
             return {"state": "missing"}
         if not row or (principal["role"] in WORKER_TASK and (row["worker"] not in {None, principal["subject"]}
                        or row["submission"]["envelope"]["task_type"] != WORKER_TASK[principal["role"]])):
@@ -274,7 +278,7 @@ class Jobs:
     def check_result(self, body, row):
         env = row["submission"]["envelope"]
         out = body["outcome"]
-        if env["task_type"] != "normalize":
+        if env["task_type"] not in MODEL_TASKS | {"normalize"}:
             from recipe_planning import planning_command_id, planning_result, tagged
             command = planning_command_id(env)
             expected = {"state": "succeeded", "result": planning_result(env), "evidence": [],
@@ -282,18 +286,41 @@ class Jobs:
             need(out == expected and body["result_id"] == tagged("result-plan-", command)
                  and not body.get("asset_pin_receipts"), "RESULT_IDENTITY_CONFLICT")
             return
-        need(
-            out["state"] == "succeeded"
-            and out["result"].get("status") == "normalized"
-            and out["result"]["recipe"]["recipe_id"] == env["recipe_id"],
-            "RESULT_REQUIRES_RECONCILIATION",
-        )
-        need(
-            out["commit_ids"] == [identity("cmd-s08-", env)]
-            and out["effect_ids"] == []
-            and body["result_id"] == identity("result-s08-", env),
-            "RESULT_IDENTITY_CONFLICT",
-        )
+        if env["task_type"] in MODEL_TASKS:
+            from recipe_model_scope import model_command_id
+            from recipe_task_contract import _validator
+            translate = env["task_type"] == "translate"
+            result = out["result"]
+            need(_validator("PrepTranslateOutput" if translate else "PrepReviewOutput").is_valid(result),
+                 "MODEL_RESULT_INVALID")
+            snapshot = env["payload"] if translate else env["payload"]["context"]
+            need(result["english_revision"] == snapshot["english_revision"], "MODEL_RESULT_REVISION_CONFLICT")
+            if translate:
+                from recipe_model_scope import assert_translation_shape
+                assert_translation_shape(snapshot["normalized_english"], result["candidate"])
+                need(result["complete"] and result["candidate_revision"]["sha256"] == digest(result["candidate"])
+                     and result["conversion_map"] == snapshot["conversion_map"], "MODEL_RESULT_REVISION_CONFLICT")
+            else:
+                need(result["russian_revision"] == snapshot["russian_revision"]
+                     and result["rubric"] == env["payload"]["rubric"], "MODEL_RESULT_REVISION_CONFLICT")
+            command = model_command_id(env)
+            desired = "succeeded" if translate or result["verdict"] == "approved" else "rejected"
+            need(out["state"] == desired and out["commit_ids"] == [command]
+                 and out["effect_ids"] == [e["effect_id"] for e in env["effect_plan"]]
+                 and body["result_id"] == identity("result-model-", env), "RESULT_IDENTITY_CONFLICT")
+        else:
+            need(
+                out["state"] == "succeeded"
+                and out["result"].get("status") == "normalized"
+                and out["result"]["recipe"]["recipe_id"] == env["recipe_id"],
+                "RESULT_REQUIRES_RECONCILIATION",
+            )
+            need(
+                out["commit_ids"] == [identity("cmd-s08-", env)]
+                and out["effect_ids"] == []
+                and body["result_id"] == identity("result-s08-", env),
+                "RESULT_IDENTITY_CONFLICT",
+            )
 
         # C03's immutable input outbox already holds its AssetRefs. Every new
         # result/evidence reference must have a signature scoped to this result.
@@ -331,11 +358,20 @@ class Jobs:
                 raise JobError("ASSET_PIN_INVALID") from None
             good.update(refs(pin["asset"]))
         need(set(refs(out)) - set(refs(env)) <= good, "ASSET_PIN_MISSING")
-        result_sha = hashlib.sha256(canonical(out["result"]) + b"\n").hexdigest()
+        result_sha = (digest(out["result"]) if env["task_type"] in MODEL_TASKS
+                      else hashlib.sha256(canonical(out["result"]) + b"\n").hexdigest())
         need(any(a[2] == result_sha for a in good & set(refs(out["evidence"]))), "RESULT_ASSET_MISSING")
 
-    def check_continuation(self, env):
+    def check_continuation(self, env, result=None):
         """Inspect the successor S03 inserted atomically with this exact C07 commit."""
+        if env["task_type"] in MODEL_TASKS:
+            from recipe_model_scope import model_continuation
+            event = model_continuation(env, digest(result), "2000-01-01T00:00:00Z")
+            seen = self.client.post("state.inspect_outbox", {"event_id":event["event_id"]})
+            need(seen["state"] == "found", "COMMIT_NOT_OBSERVED")
+            job = seen["entry"]["job"]
+            need(event == {**job, "available_at":event["available_at"]}, "COMMIT_NOT_OBSERVED")
+            return
         if env["task_type"] != "normalize":
             from recipe_planning import continuation
             event = continuation(env)
@@ -388,7 +424,7 @@ class Jobs:
                     "STALE_CLAIM",
                 )
                 self.check_result(body, row)
-                self.check_continuation(row["submission"]["envelope"])
+                self.check_continuation(row["submission"]["envelope"], body["outcome"]["result"])
                 binding = self.client.post(
                     "state.inspect_binding",
                     {"resource": row["submission"]["resource"], "binding_id": row["binding_id"]},
@@ -401,6 +437,27 @@ class Jobs:
                 ).fetchone()
                 self.event(db, row)
         return self.finalize(proof["job_id"])
+
+    def check_effects(self, env, grant):
+        expected = {e["effect_id"]:e for e in env.get("effect_plan", [])}
+        scope = {k: env[k] for k in ("job_id", "operation_id", "input_hash")}
+        page_request = {**scope, "limit":50 if expected else 1}
+        seen = set()
+        while True:
+            page = self.client.post("state.inspect_job_effects", page_request)
+            for row in page["effects"]:
+                entry = expected.pop(row["effect_id"], None)
+                need(entry and all(row.get(k) == v for k,v in entry.items() if k not in {"executor_role", "executor_identity"})
+                     and row["state"] == "recorded" and row["outcome"]["state"] == "succeeded"
+                     and row["outcome"]["evidence"] and row["resource_fence"] == grant["resource_fence"]
+                     and row["grant_binding_id"] == grant["binding_id"], "UNEXPECTED_EFFECT")
+            cursor = page.get("next_cursor")
+            if not cursor:
+                need(not expected, "MISSING_COMPLETED_EFFECT")
+                return
+            need(expected and page["effects"] and cursor not in seen, "UNEXPECTED_EFFECT")
+            seen.add(cursor)
+            page_request["cursor"] = cursor
 
     def finalize(self, job_id):
         """Resume a durable finishing intent, fence writes, then verify the actual successor."""
@@ -438,16 +495,12 @@ class Jobs:
                     and barrier["barrier"]["resource_fence"] > grant["resource_fence"],
                     "BARRIER_UNAVAILABLE",
                 )
-                effects = self.client.post(
-                    "state.inspect_job_effects",
-                    {k: env[k] for k in ("job_id", "operation_id", "input_hash")} | {"limit": 1},
-                )
-                need(effects == {"effects": []}, "UNEXPECTED_EFFECT")
-                self.check_continuation(env)
+                self.check_effects(env, grant)
+                self.check_continuation(env, row["finish"]["outcome"]["result"])
                 row = db.execute(
-                    """UPDATE s04.normalization_job SET state='succeeded',revision=revision+1,
+                    """UPDATE s04.normalization_job SET state=%s,revision=revision+1,
                     updated_at=clock_timestamp(),barrier=%s WHERE job_id=%s RETURNING *""",
-                    (Jsonb(barrier["barrier"]), job_id),
+                    (row["finish"]["outcome"]["state"], Jsonb(barrier["barrier"]), job_id),
                 ).fetchone()
                 self.event(db, row)
             return {

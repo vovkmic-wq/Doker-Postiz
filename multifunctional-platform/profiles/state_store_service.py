@@ -217,11 +217,21 @@ def _effect_view(row: dict[str, Any]) -> dict[str, Any]:
                 "not_after": utc_text(row["permit_not_after"])}
     if row["state"] == "consumed":
         return {"state": "consumed", **common, "consumed_at": utc_text(row["consumed_at"])}
+    common.pop("executor_role")
+    common.pop("executor_identity")
     if row["state"] == "recorded":
         return {"state": "recorded", **common, "outcome": row["outcome"],
                 "recorded_at": utc_text(row["recorded_at"])}
     return {"state": "reconciled", **common, "decision": row["decision"],
             "evidence": row["evidence"], "audit_id": row["audit_id"]}
+
+
+def _terminal_effect_reply(reply):
+    effect = reply.get("effect")
+    if isinstance(effect, dict) and effect.get("state") in {"recorded", "reconciled"}:
+        trimmed = {k:v for k,v in effect.items() if k not in {"executor_identity", "executor_role"}}
+        return {**reply, "effect":trimmed}
+    return reply
 
 
 def _proof_matches(row: dict[str, Any], proof: dict[str, Any]) -> bool:
@@ -269,7 +279,7 @@ def _bound_task(cur, proof):
 
 def _authorize_worker_write(cur, request, principal):
     """Serialize supported worker commits with revocation and validate their exact task scope."""
-    if principal["role"] not in {"S08", "S19", "S20"}:
+    if principal["role"] not in {"S08", "S09", "S10", "S19", "S20"}:
         raise StateStoreError("CLAIM_BARRIER_UNAVAILABLE", 503)
     proof = request.get("grant")
     if not proof:
@@ -291,6 +301,10 @@ def _authorize_worker_write(cur, request, principal):
     task = _bound_task(cur, proof)["envelope"]
     if principal["role"] in {"S19", "S20"}:
         _check_planning_scope(cur, request, task, principal["role"])
+        return row["not_after"]
+    if principal["role"] in {"S09", "S10"}:
+        from recipe_model_scope import check_model_scope
+        check_model_scope(cur, request, task, principal["role"])
         return row["not_after"]
     _check_normalizer_scope(request, task)
     # Rejections only mutate the workflow; their predecessor recipe must still be current too.
@@ -830,7 +844,7 @@ class PostgresStateStore:
             if prior:
                 if prior["effect_id"] != effect_id or prior["request_hash"].strip() != request_hash:
                     raise StateStoreError("INPUT_CONFLICT", 409)
-                return prior["reply"]
+                return _terminal_effect_reply(prior["reply"])
             if row["state"] not in {"consumed", "recorded", "reconciled"}:
                 raise StateStoreError("EFFECT_NOT_CONSUMED", 409)
             cur.execute("SELECT * FROM s03.claim_binding WHERE binding_id=%s FOR UPDATE",
@@ -887,7 +901,7 @@ class PostgresStateStore:
             if prior:
                 if prior["effect_id"] != row["effect_id"] or prior["request_hash"].strip() != request_hash:
                     raise StateStoreError("INPUT_CONFLICT", 409)
-                return prior["reply"]
+                return _terminal_effect_reply(prior["reply"])
             if row["state"] not in {"consumed", "recorded"}:
                 raise StateStoreError("EFFECT_NOT_RECONCILABLE", 409)
             if row["state"] == "recorded" and row["outcome"].get("state") != "unknown":

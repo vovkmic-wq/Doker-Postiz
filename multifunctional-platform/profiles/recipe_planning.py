@@ -184,9 +184,9 @@ def planning_command_id(task):
     )
 
 
-def continuation(task):
+def continuation(task, *, command=None, available_at=None):
     """Return the sole internal follow-up allowed by this no-send preparation route."""
-    command = planning_command_id(task)
+    command = command or planning_command_id(task)
     suffix = tagged("", {"command_id": command, "task_type": "advance-workflow"})
     payload = {
         "workflow_id": task["workflow_id"],
@@ -210,7 +210,7 @@ def continuation(task):
         "idempotency_key": "advance-plan-" + suffix,
         "resource": {"kind": "workflow", "id": task["workflow_id"]},
         "priority": 5,
-        "available_at": task["payload"]["as_of"],
+        "available_at": available_at if available_at is not None else task["payload"]["as_of"],
         "envelope": {
             **ident,
             "job_id": "job-plan-" + suffix,
