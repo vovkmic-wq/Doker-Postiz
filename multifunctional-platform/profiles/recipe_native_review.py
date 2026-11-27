@@ -55,8 +55,10 @@ def checked_effect(request, permit, executor, step):
     return entry
 
 
-def capture_step(request, permit, executor, assets, step, invoke):
+def capture_step(request, permit, executor, assets, step, invoke, *, preflight=None):
     entry = checked_effect(request, permit, executor, step)
+    if preflight is not None:
+        preflight()
     outcome = {}
 
     def run():
@@ -104,6 +106,37 @@ def native_timeout(request, *, inference):
     # may take the remaining budget; establishing a connection/issuing a request stays short.
     control = min(10.0, time_left)
     return httpx.Timeout(control, read=min(3600.0, time_left) if inference else control)
+
+
+def check_review_context(http, request):
+    """Reserve the sealed output budget using the serving slot's own template and tokenizer."""
+    origin = "http://ministral:8083"
+    props = http.get(origin + "/props")
+    props.raise_for_status()
+    metadata = props.json()
+    capacity = metadata.get("default_generation_settings", {}).get("n_ctx")
+    if (
+        metadata.get("model_alias") != request["model"]
+        or metadata.get("total_slots") != 1
+        or type(capacity) is not int
+        or capacity <= 0
+    ):
+        raise ValueError("RECIPE_MINISTRAL_CONTEXT_UNVERIFIED")
+    rendered = http.post(origin + "/apply-template", json=request)
+    rendered.raise_for_status()
+    prompt = rendered.json().get("prompt")
+    if not isinstance(prompt, str) or not prompt:
+        raise ValueError("RECIPE_MINISTRAL_TEMPLATE_UNVERIFIED")
+    encoded = http.post(
+        origin + "/tokenize",
+        json={"content": prompt, "add_special": True, "parse_special": True},
+    )
+    encoded.raise_for_status()
+    tokens = encoded.json().get("tokens")
+    if not isinstance(tokens, list) or not tokens or any(type(t) is not int or t < 0 for t in tokens):
+        raise ValueError("RECIPE_MINISTRAL_TOKEN_COUNT_UNVERIFIED")
+    if len(tokens) + request["max_tokens"] > capacity:
+        raise ValueError("RECIPE_MINISTRAL_CONTEXT_INSUFFICIENT")
 
 
 class ReviewProvider:
@@ -158,6 +191,15 @@ class ReviewProvider:
         if value != expected or len(raw_body) > req["budget"]["max_input_bytes"]:
             raise ValueError("RECIPE_NATIVE_PROVIDER_INPUT_MISMATCH")
 
+        def check_capacity():
+            with httpx.Client(
+                transport=self.transport,
+                timeout=native_timeout(req, inference=False),
+                trust_env=False,
+                follow_redirects=False,
+            ) as http:
+                check_review_context(http, expected)
+
         def invoke():
             with httpx.Client(
                 transport=self.transport,
@@ -202,7 +244,7 @@ class ReviewProvider:
             }, raw
 
         result, _ = capture_step(
-            req, req["runtime_permit"], self.executor, self.assets, "review_generate", invoke
+            req, req["runtime_permit"], self.executor, self.assets, "review_generate", invoke, preflight=check_capacity
         )
         return result
 
