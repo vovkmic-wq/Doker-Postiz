@@ -78,3 +78,23 @@ def test_probe_validates_optional_cpu_ticks(monkeypatch):
     assert observer.probe(["synthetic"], 2)["sample"]["cpu_idle_ticks"] == 5
     del raw["cpu_total_ticks"]
     assert observer.probe(["synthetic"], 2)["state"] == "invalid_sample"
+
+
+def test_swap_io_is_measured_separately_from_data_volume_io(monkeypatch):
+    raw = {**sample(), "swap_total_bytes": 8192, "swap_free_bytes":4096,
+           "swap_in_bytes":4096, "swap_out_bytes":8192}
+    monkeypatch.setattr(observer.subprocess, "run", lambda *a, **kw: CompletedProcess([], 0, json.dumps(raw).encode()))
+    old = observer.probe(["sample"], 2)
+    raw.update(uptime_seconds=120, swap_free_bytes=0, swap_out_bytes=8192 + 60 * 4096)
+    new = observer.probe(["sample"], 2)
+    delta = observer.interval(old, new, 60)
+    assert delta["swap_out_bytes_per_second"] == 4096 and delta["swap_in_bytes_per_second"] == 0
+    assert delta["written_bytes_per_second"] == 0
+    assert "swap_out_bytes_per_second" not in observer.interval({"state":"observed","sample":sample()}, new, 60)
+    assert "swap_out_bytes_per_second" not in observer.interval(old, new, 60, observer_elapsed=120)
+    new["sample"]["swap_out_bytes"] = 0
+    assert observer.interval(old, new, 60) == {"continuity":"counter_reset"}
+    raw["swap_free_bytes"] = 16384
+    assert observer.probe(["sample"], 2)["state"] == "invalid_sample"
+    del raw["swap_free_bytes"]
+    assert observer.probe(["sample"], 2)["state"] == "invalid_sample"

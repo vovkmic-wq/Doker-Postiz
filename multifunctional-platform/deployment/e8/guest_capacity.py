@@ -20,6 +20,7 @@ def read_sample(volume):
     cpu = list(map(int, Path("/proc/stat").read_text().splitlines()[0].split()[1:9]))
     total_ticks = sum(cpu)
     idle_ticks = cpu[3] + cpu[4]
+    page_bytes = os.sysconf("SC_PAGE_SIZE")
     return {
         "schema": "linux-capacity-v1",
         "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
@@ -27,6 +28,10 @@ def read_sample(volume):
         "device": device_id,
         "memory_available_bytes": int(meminfo["MemAvailable"].split()[0]) * 1024,
         "memory_total_bytes": int(meminfo["MemTotal"].split()[0]) * 1024,
+        "swap_total_bytes": int(meminfo["SwapTotal"].split()[0]) * 1024,
+        "swap_free_bytes": int(meminfo["SwapFree"].split()[0]) * 1024,
+        "swap_in_bytes": int(vmstat["pswpin"]) * page_bytes,
+        "swap_out_bytes": int(vmstat["pswpout"]) * page_bytes,
         "oom_kills": int(vmstat["oom_kill"]),
         "cpu_total_ticks": total_ticks,
         "cpu_idle_ticks": idle_ticks,

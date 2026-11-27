@@ -65,3 +65,18 @@ def test_mismatched_finance_fact_writer_stops_before_model_work():
     assert not profile_hour("finance", plan, 3, "2026-11-27T12:00:00Z", journal, execute)
     assert len(calls) == 2 and calls[1][-2:] == ["--hour", "3"]
     assert journal.rows[-1][1]["code"] == "E8_FINANCE_FACT_RECEIPT_MISMATCH"
+
+
+def test_sampler_failure_stops_soak_and_cannot_yield_a_clean_result(monkeypatch):
+    import threading
+    import soak_controller as controller
+
+    def broken(*_args):
+        raise KeyError("synthetic diagnostic")
+
+    for observer, code in ((broken, "KeyError"), (lambda *_args: None, "observer_returned")):
+        stop, failures, journal = threading.Event(), threading.Event(), Record()
+        monkeypatch.setattr(controller, "observe", observer)
+        controller.supervise_observer({}, journal, stop, failures)
+        assert stop.is_set() and failures.is_set()
+        assert journal.rows == [("observer_stopped_unexpectedly", {"code": code})]

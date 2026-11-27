@@ -188,6 +188,20 @@ def observe(plan, journal, stop, failures):
         stop.wait(max(0, 60 - (time.monotonic() - tick)))
 
 
+def supervise_observer(plan, journal, stop, failures):
+    """Fail the run if the resource sampler exits before the controller requests shutdown."""
+    reason = "observer_returned"
+    try:
+        observe(plan, journal, stop, failures)
+        if stop.is_set():
+            return
+    except Exception as error:
+        reason = type(error).__name__
+    failures.set()
+    stop.set()
+    journal.write("observer_stopped_unexpectedly", code=reason)
+
+
 def observe_profile(profile, plan, journal):
     queue = plan["backlog"]
     stats = run_stage(queue, queue["argv"], 20)
@@ -269,7 +283,7 @@ def main():
         journal.write("start", start=args.start, requested_hours=args.hours)
         anchor = time.monotonic() + start.timestamp() - time.time()
         stop, failures = threading.Event(), threading.Event()
-        watcher = threading.Thread(target=observe, args=(plan, journal, stop, failures))
+        watcher = threading.Thread(target=supervise_observer, args=(plan, journal, stop, failures))
         watcher.start()
         quarantine = {p: threading.Event() for p in PROFILES}
         try:

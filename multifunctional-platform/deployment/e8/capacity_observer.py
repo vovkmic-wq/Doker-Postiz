@@ -12,6 +12,7 @@ import time
 
 
 COUNTERS = ("oom_kills", "volume_read_bytes", "volume_written_bytes")
+SWAP = ("swap_total_bytes", "swap_free_bytes", "swap_in_bytes", "swap_out_bytes")
 GAUGES = ("memory_available_bytes", "memory_total_bytes", "volume_available_bytes", "volume_available_inodes")
 
 
@@ -38,8 +39,14 @@ def probe(command, timeout):
                 raise ValueError
         else:
             cpu = ()
+        swap = ()
+        if any(key in row for key in SWAP):
+            if (not all(type(row.get(key)) is int and row[key] >= 0 for key in SWAP)
+                    or row["swap_free_bytes"] > row["swap_total_bytes"]):
+                return {"state": "invalid_sample"}
+            swap = SWAP
         return {"state": "observed", "sample": {k: row[k] for k in (
-            "boot_id", "device", "uptime_seconds", *COUNTERS, *GAUGES, *cpu)}}
+            "boot_id", "device", "uptime_seconds", *COUNTERS, *GAUGES, *cpu, *swap)}}
     except (ValueError, KeyError, TypeError, OverflowError, UnicodeError):
         return {"state": "invalid_sample"}
 
@@ -52,7 +59,9 @@ def interval(previous, current, period, *, observer_elapsed=None):
     elapsed = newer["uptime_seconds"] - older["uptime_seconds"]
     if older["boot_id"] != newer["boot_id"]:
         return {"continuity": "reboot"}
-    if older["device"] != newer["device"] or elapsed <= 0 or any(newer[k] < older[k] for k in COUNTERS):
+    swap_counters = tuple(key for key in ("swap_in_bytes", "swap_out_bytes") if key in older and key in newer)
+    if (older["device"] != newer["device"] or elapsed <= 0
+            or any(newer[k] < older[k] for k in (*COUNTERS, *swap_counters))):
         return {"continuity": "counter_reset"}
     # A paused guest can lose an entire host interval while guest uptime barely moves.
     if observer_elapsed is not None and observer_elapsed > period * 1.5:
@@ -66,7 +75,8 @@ def interval(previous, current, period, *, observer_elapsed=None):
         idle = newer["cpu_idle_ticks"] - older["cpu_idle_ticks"]
         if total > 0 and 0 <= idle <= total:
             cpu_metrics["cpu_busy_percent"] = 100 * (total - idle) / total
-    return {"continuity": "continuous", "elapsed_seconds": elapsed, **cpu_metrics,
+    swap_rates = {key + "_per_second": (newer[key] - older[key]) / elapsed for key in swap_counters}
+    return {"continuity": "continuous", **swap_rates, "elapsed_seconds": elapsed, **cpu_metrics,
             "oom_kills": newer["oom_kills"] - older["oom_kills"],
             "read_bytes_per_second": (newer["volume_read_bytes"] - older["volume_read_bytes"]) / elapsed,
             "written_bytes_per_second": (newer["volume_written_bytes"] - older["volume_written_bytes"]) / elapsed}
