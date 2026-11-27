@@ -74,3 +74,27 @@ their archives and checksums. The temporary servers are removed on exit.
 Database rehearsal covers the named fixtures. The full migration rehearsal
 also needs the remaining assets, paused application startup, unknown-outcome
 reconciliation, rollback and the mixed 72-hour workload specified in the acceptance matrix.
+
+## Measuring the synthetic management route
+
+On VM113, set `probe` to the path of `check_profile_latency.cjs` and change
+to the E3 fixture directory containing the private `uistacks` directory. The
+following Bash command starts one authenticated client for each local Postiz
+instance. Each client warms one request, reads and validates 32 complete
+paused profiles in sequence, and checks nearest-rank p95 against 2000 ms.
+
+```bash
+pids=()
+for p in news recipes finance trend-media; do
+  docker exec -i "e3ui-$p-postiz-1" node -e "$(cat "$probe")" <"uistacks/$p/login.json" &
+  pids+=("$!")
+done
+result=0
+for pid in "${pids[@]}"; do wait "$pid" || result=1; done
+exit "$result"
+```
+
+Login and warm-up time are excluded. Errors, redirects, unexpected revisions and
+timeouts fail the run. Only latency summaries are printed. This short measurement
+covers the management read route during concurrent access. Replay traffic,
+per-profile material preparation and mixed-workload soak are measured separately.
