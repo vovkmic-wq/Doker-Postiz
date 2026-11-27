@@ -12,6 +12,7 @@ from media_generation_store import (
     load_events,
     load_job,
     prepare_job,
+    provider_request_id,
     record_job_state,
     record_reconciliation,
     record_submit_rejected,
@@ -63,6 +64,31 @@ def test_snapshot_rejects_unbounded_decimal_before_database_access():
             instance_id="trend-a",
             request_id="job-large-decimal",
             snapshot=snapshot(estimated_cost={"amount": "1e1000000", "currency": "RUB"}),
+            now=NOW,
+        )
+
+
+@pytest.mark.parametrize(
+    ("decision", "matches"),
+    [("absent", 1), ("ambiguous", 1), ("absent", True), ("ambiguous", False)],
+)
+def test_reconciliation_rejects_inconsistent_or_non_integer_match_evidence(decision, matches):
+    evidence = {
+        "provider": "comfy-history-and-queue",
+        "request_id": "job-a",
+        "provider_request_id": provider_request_id("trend-a", "job-a"),
+        "matches": matches,
+        "evidence_sha256": "a" * 64,
+    }
+    with pytest.raises(MediaGenerationStoreError, match="MEDIA_RECONCILIATION_EVIDENCE_INVALID"):
+        record_reconciliation(
+            None,
+            instance_id="trend-a",
+            request_id="job-a",
+            event_id="check-invalid",
+            decision=decision,
+            remote_job_id=None,
+            evidence=evidence,
             now=NOW,
         )
 
@@ -224,10 +250,33 @@ def test_postgres_unknown_generation_is_reconciled_without_reclaim_or_repost():
                     event_id="check-1",
                     decision="absent",
                     remote_job_id=None,
-                    evidence={"provider": "comfy-history-and-queue", "matches": 0},
+                    evidence={
+                        "provider": "comfy-history-and-queue",
+                        "request_id": "job-a",
+                        "provider_request_id": provider_request_id("trend-a", "job-a"),
+                        "matches": 0,
+                        "evidence_sha256": "d" * 64,
+                    },
                     now=NOW,
                 )
                 assert absent["state"] == "submit_unknown"
+                ambiguous = record_reconciliation(
+                    connection,
+                    instance_id="trend-a",
+                    request_id="job-a",
+                    event_id="check-ambiguous",
+                    decision="ambiguous",
+                    remote_job_id=None,
+                    evidence={
+                        "provider": "comfy-history-and-queue",
+                        "request_id": "job-a",
+                        "provider_request_id": provider_request_id("trend-a", "job-a"),
+                        "matches": 2,
+                        "evidence_sha256": "e" * 64,
+                    },
+                    now=NOW,
+                )
+                assert ambiguous["state"] == "submit_unknown"
                 found = record_reconciliation(
                     connection,
                     instance_id="trend-a",
@@ -238,6 +287,7 @@ def test_postgres_unknown_generation_is_reconciled_without_reclaim_or_repost():
                     evidence={
                         "provider": "comfy-history-and-queue",
                         "request_id": "job-a",
+                        "provider_request_id": provider_request_id("trend-a", "job-a"),
                         "remote_job_id": "remote-a",
                         "matches": 1,
                         "evidence_sha256": "d" * 64,
@@ -374,6 +424,7 @@ def test_postgres_unknown_generation_is_reconciled_without_reclaim_or_repost():
                 assert [event["state"] for event in events] == [
                     "prepared",
                     "submitting",
+                    "submit_unknown",
                     "submit_unknown",
                     "submit_unknown",
                     "submitted",

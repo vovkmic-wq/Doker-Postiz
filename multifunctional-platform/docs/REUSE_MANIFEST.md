@@ -182,6 +182,25 @@ changes, profiles + E8 passed 505 tests with 15 PostgreSQL DSN skips and one
 warning; Ruff passes. PostgreSQL acceptance was not rerun because the local
 PostgreSQL binary and Docker engine were unavailable.
 
+## E7. One-shot generation runner — 27 ноября 2026
+
+`profiles/media_generation_runner.py` composes the preceding journal with
+`ComfyImageAdapter`; it adds no job schema. It requires model hash verification
+and exact workflow/backend snapshot binding before a claim. The Comfy adapter
+uses the pinned 0.15.28 backend's existing client/base URL and mirrors its
+history/queue request-ID matching to retain a digest of bounded raw readback
+bytes using an unambiguous instance-scoped provider correlation ID. The digest
+is a fingerprint, not a provider signature. The runner permits only one newly
+claimed submit and resumes interrupted `submitting` jobs through read-only
+reconciliation. It rechecks provider request ID, state, workflow/backend hashes,
+prompt hash, seed and non-publishability from the submit response; a mismatch is
+kept unknown. Synthetic runner/adapter/store regression: 20 passed, 1 PostgreSQL
+case skipped without its DSN; full profiles + E8 regression: 519 passed, 15
+skipped, 1 warning. There is no worker/Compose wiring, live
+generator call, or proof that the verifier is connected to an installed model
+artifact. Component hashes and regression links are in
+[`reuse-manifest.json`](reuse-manifest.json).
+
 ## E8. Reproducible source transfer bundle — 27 ноября 2026
 
 `deployment/e8/source_bundle.py` builds a deterministic source artifact from a

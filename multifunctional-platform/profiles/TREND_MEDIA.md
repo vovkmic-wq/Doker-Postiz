@@ -69,6 +69,22 @@ paths. This is a persistence contract only: no media worker currently wires the
 store to ComfyUI, model-hash verifier, artifact store or QA container; no generator
 was invoked and E7 runtime acceptance remains open.
 
+`media_generation_runner.py` is the next orchestration seam. A caller must
+provide a model-hash verifier that binds the verified artifact hash to the
+checkpoint selected in the workflow; the runner compares workflow/backend
+hashes before the first claim. Only a new claim in `submitting` can call the
+image adapter. A restarted `submitting` job is treated as unknown and reconciled
+against a deterministic instance-scoped provider correlation ID; it is never
+submitted again. The adapter reads bounded Comfy history and queue responses,
+hashes their length-framed raw bytes, and reports zero, one or multiple exact
+correlation matches without saving response content. This hash is a fingerprint,
+not a signature or proof of provider authenticity. Only one match may bind a
+remote job. The submit receipt is checked against exact request/workflow/backend
+hashes, prompt hash and seed; a mismatch remains unknown. Tests use synthetic
+transports and a fake store; PostgreSQL
+acceptance was not rerun after this increment, and the runner is not wired into a
+worker or Compose service.
+
 ## Required observation
 
 An observation binds one topic ID and label to a source, publisher group, region,

@@ -166,6 +166,15 @@ def ddl_sha256() -> str:
     return hashlib.sha256((SCHEMA_META_DDL + "\n" + DDL).encode("utf-8")).hexdigest()
 
 
+def provider_request_id(instance_id: str, request_id: str) -> str:
+    """Return one stable Comfy correlation ID scoped across platform instances."""
+    instance_id = _identifier(instance_id, "MEDIA_INSTANCE_ID_INVALID")
+    request_id = _identifier(request_id, "MEDIA_REQUEST_ID_INVALID")
+    identity = _canonical(["editorial-media-v1", instance_id, request_id]).encode("utf-8")
+    digest = hashlib.sha256(identity).hexdigest()
+    return "mp-" + digest
+
+
 def initialize(connection) -> None:
     """Создать только точную версию схемы; не выполнять скрытую миграцию."""
     digest = ddl_sha256()
@@ -551,17 +560,20 @@ def record_reconciliation(
         or not isinstance(evidence, dict)
     ):
         raise MediaGenerationStoreError("MEDIA_RECONCILIATION_INVALID")
+    matches = evidence.get("matches")
+    if (
+        evidence.get("provider") != "comfy-history-and-queue"
+        or evidence.get("request_id") != request_id
+        or evidence.get("provider_request_id") != provider_request_id(instance_id, request_id)
+        or type(matches) is not int
+        or not isinstance(evidence.get("evidence_sha256"), str)
+        or not _SHA.fullmatch(evidence["evidence_sha256"])
+    ):
+        raise MediaGenerationStoreError("MEDIA_RECONCILIATION_EVIDENCE_INVALID")
     if decision == "found":
         if remote_job_id is None:
             raise MediaGenerationStoreError("MEDIA_REMOTE_JOB_ID_REQUIRED")
-        if (
-            evidence.get("provider") != "comfy-history-and-queue"
-            or evidence.get("request_id") != request_id
-            or evidence.get("remote_job_id") != remote_job_id
-            or evidence.get("matches") != 1
-            or not isinstance(evidence.get("evidence_sha256"), str)
-            or not _SHA.fullmatch(evidence["evidence_sha256"])
-        ):
+        if evidence.get("remote_job_id") != remote_job_id or matches != 1:
             raise MediaGenerationStoreError("MEDIA_RECONCILIATION_EVIDENCE_INVALID")
         return _transition(
             connection,
@@ -576,6 +588,10 @@ def record_reconciliation(
         )
     if remote_job_id is not None:
         raise MediaGenerationStoreError("MEDIA_RECONCILIATION_INVALID")
+    if "remote_job_id" in evidence:
+        raise MediaGenerationStoreError("MEDIA_RECONCILIATION_EVIDENCE_INVALID")
+    if (decision == "absent" and matches != 0) or (decision == "ambiguous" and matches <= 1):
+        raise MediaGenerationStoreError("MEDIA_RECONCILIATION_EVIDENCE_INVALID")
     return _transition(
         connection,
         instance_id=instance_id,

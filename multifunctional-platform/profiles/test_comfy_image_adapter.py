@@ -28,6 +28,9 @@ class Backend:
     def reconcile(self, request_id):
         return self.remote_id if request_id == "request-1" else None
 
+    def configuration(self):
+        return {}
+
     def close(self):
         self.client.close()
 
@@ -62,6 +65,52 @@ def test_unknown_submission_is_preserved_without_automatic_resubmission():
     assert adapter.reconcile("request-1")["state"] == "reconciled"
     assert backend.submit_calls == 1
     assert adapter.reconcile("request-unknown")["state"] == "unknown"
+    backend.close()
+
+
+def test_reconcile_with_evidence_hashes_raw_history_and_queue_and_classifies_matches():
+    history = {"job-1": {"prompt": [0, "job-1", "workflow", {"max_request_id": "request-1"}]}}
+
+    def handler(request):
+        if request.url.path == "/history":
+            return httpx.Response(200, json=history)
+        if request.url.path == "/queue":
+            return httpx.Response(200, json={"queue_running": [], "queue_pending": []})
+        return httpx.Response(404)
+
+    backend = Backend(httpx.MockTransport(handler))
+    result = ComfyImageAdapter(backend).reconcile_with_evidence("request-1")
+    assert result["decision"] == "found"
+    assert result["remote_job_id"] == "job-1"
+    assert result["evidence"]["matches"] == 1
+    history_raw = httpx.Response(200, json=history).content
+    queue_raw = httpx.Response(200, json={"queue_running": [], "queue_pending": []}).content
+    framed_raw = (
+        len(history_raw).to_bytes(8, "big")
+        + history_raw
+        + len(queue_raw).to_bytes(8, "big")
+        + queue_raw
+    )
+    expected_hash = hashlib.sha256(framed_raw).hexdigest()
+    assert result["evidence"]["evidence_sha256"] == expected_hash
+    backend.close()
+
+    ambiguous = {
+        "job-1": {"prompt": [0, "job-1", "w", {"max_request_id": "request-1"}]},
+        "job-2": {"prompt": [0, "job-2", "w", {"max_request_id": "request-1"}]},
+    }
+    backend = Backend(
+        httpx.MockTransport(
+            lambda request: httpx.Response(
+                200,
+                json=ambiguous
+                if request.url.path == "/history"
+                else {"queue_running": [], "queue_pending": []},
+            )
+        )
+    )
+    result = ComfyImageAdapter(backend).reconcile_with_evidence("request-1")
+    assert result["decision"] == "ambiguous" and result["remote_job_id"] is None
     backend.close()
 
 

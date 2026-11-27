@@ -1,5 +1,28 @@
 # История подпроекта
 
+## 1.0.229 — 2026-11-27, Europe/Moscow
+
+- Добавлен E7 `media_generation_runner.py`: модель hash verifier обязателен;
+  workflow/backend hashes сравниваются со snapshot до submit; только свежий
+  durable claim со state `submitting` вызывает ComfyUI один раз. Budget/deadline
+  rejection receipt не трактуется как разрешение submit.
+- После сбоя `submitting` переводится в `submit_unknown`; повторная отправка
+  запрещена. Добавлен synthetic readback Comfy history+queue с SHA исходных
+  response bytes, instance-scoped provider correlation ID и классификацией
+  absent/found/ambiguous. Store отклоняет несовместимые match counts, чужой
+  provider ID и boolean вместо integer. Model verifier получает workflow и
+  обязан связать hash артефакта с checkpoint, выбранным этим workflow.
+- Синтетический regression slice на exact 0.15.28: runner + image adapter + store
+  `20 passed, 1 skipped` (PostgreSQL DSN не задан); Ruff прошёл. Перезапуск
+  PostgreSQL acceptance и реальный ComfyUI не проверялись: локальные PostgreSQL/
+  Docker engine недоступны.
+- Полный профильный набор вместе с E8 source-bundle tests: `519 passed,
+  15 skipped, 1 warning` на exact 0.15.28; все пропуски требуют отсутствующие
+  PostgreSQL test DSN.
+- Обновлены ТЗ, TREND_MEDIA и reuse manifests. Runner не включён в сервис/Compose;
+  генерации, model hash attestation, polling/download/QA и A12/A13 runtime не
+  приняты. VM113 и рабочие серверы не менялись; VM112 не включалась, отправок нет.
+
 ## 1.0.228 — 2026-11-27, Europe/Moscow
 
 - Добавлен E7 PostgreSQL-журнал заданий генерации: immutable request snapshot

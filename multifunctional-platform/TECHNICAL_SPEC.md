@@ -383,6 +383,24 @@ service is not wired to a generation
 worker, ComfyUI, model hash verifier or QA/artifact pipeline. A13 runtime, actual
 model/image/video, deadline and GPU acceptance remain open.
 
+E7 submission orchestration increment 27.11.2026:
+`profiles/media_generation_runner.py` composes the journal and Comfy image
+adapter. A required model hash verifier and exact workflow/backend binding must
+pass before claiming; the verifier receives the actual workflow and must bind
+the verified artifact hash to its selected checkpoint. Only a newly persisted
+`submitting` claim can call the provider; a blocked claim never does. A restart
+in `submitting` moves to `submit_unknown` and reads the same instance-scoped
+correlation ID from history+queue. The adapter hashes length-framed bounded raw
+response bytes without persisting prompts/responses. This digest is a
+fingerprint, not a provider signature or authenticity proof. It classifies
+zero/one/multiple matches; only one exact match binds the existing remote job
+ID. After submit, the runner rechecks request/workflow/backend/prompt/seed
+bindings; a mismatch remains unknown instead of accepting the returned ID.
+This is synthetic orchestration only: no service/Compose wiring,
+model verifier implementation, live ComfyUI request, polling, image QA, or A12/A13
+runtime acceptance. After review changes, local runner/adapter/store tests pass;
+the PostgreSQL integration remains unrerun because the local DB runtime is absent.
+
 ```yaml
 schema_version: 1
 instance_id: news-demo

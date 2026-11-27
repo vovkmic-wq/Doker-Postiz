@@ -572,7 +572,7 @@
       "source": {
         "multifunctional-platform/profiles/trend_scoring.py": "728a1d0722d74735fd8f00c8815e1262bf785950f76d2bc21c7400335351a68d",
         "multifunctional-platform/profiles/test_trend_scoring.py": "9c36e589304f25bc3214790bc5ddfb3496633ef3c06a10d3d474630bb0050106",
-        "multifunctional-platform/profiles/TREND_MEDIA.md": "37e2c4de55ad1fd830147130da50f00105b89be65bb11bf086b6b644b8ebf050"
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "868dd6c59e33dbe44359a6d19d1e16afaa6e88e08c1584f256090b3a12fe1639"
       },
       "tests": [
         "multifunctional-platform/profiles/test_trend_scoring.py"
@@ -589,8 +589,8 @@
         "multifunctional-platform/profiles/trend_store.py": "4e22f56f0e9b6ad028e43562aea9d7a0672d39b2069fb4176ede569278df8943",
         "multifunctional-platform/profiles/trend_scoring.py": "728a1d0722d74735fd8f00c8815e1262bf785950f76d2bc21c7400335351a68d",
         "multifunctional-platform/profiles/test_trend_store.py": "db19009bcb73e46e74e828ac0357654a6923ca172f0ab1fa008221ddd626793d",
-        "multifunctional-platform/profiles/TREND_MEDIA.md": "37e2c4de55ad1fd830147130da50f00105b89be65bb11bf086b6b644b8ebf050",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "ad67a123b26ea7e532df23450791ca9871715762b09622182475ca3db3a49fe2",
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "868dd6c59e33dbe44359a6d19d1e16afaa6e88e08c1584f256090b3a12fe1639",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "2b198eea64dd503111ada2d2e208e6514e20e2fdabbdf22b1b54d528e80bce29",
         "multifunctional-platform/profiles/trend_selection.py": "23ac221bacde66b4d205581456cd0b9572c9c8134aa8a2f658049043ef09e383"
       },
       "tests": [
@@ -667,7 +667,7 @@
       "source": {
         "multifunctional-platform/profiles/media_candidate_gate.py": "437acca40d2294a81de547e641667abf36ee3162b466f346cbdf905a94208740",
         "multifunctional-platform/profiles/test_media_candidate_gate.py": "77c56cd083ca9e4749d91abe72dcb16076ffdf54b6f50251f82205508bcbeb24",
-        "multifunctional-platform/profiles/TREND_MEDIA.md": "37e2c4de55ad1fd830147130da50f00105b89be65bb11bf086b6b644b8ebf050",
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "868dd6c59e33dbe44359a6d19d1e16afaa6e88e08c1584f256090b3a12fe1639",
         "multifunctional-platform/profiles/media_video_qa.py": "c607db22355f7b28e795e90e7ef6e4c9a91c2f8c69767bcaf2f102fa540e3e6e",
         "multifunctional-platform/profiles/test_media_video_qa.py": "575873134ff75ba80f9bbd4a23f8230e6638bf2d5b51badb6efabbed14b2f911"
       },
@@ -716,7 +716,7 @@
         "multifunctional-platform/profiles/test_profiles_api.py": "2625f21ecf6e0734bb7f8b0b2027ad50066cac61abe2b92d773573330eab0153",
         "multifunctional-platform/profiles/test_profile_api_container.py": "5099f47cbc7f2365a93e5413415be555c08e7cabc4250ac9684bbade39fbb680",
         "multifunctional-platform/profiles/README.md": "a4c99da7585798e39993a8381897050cc2cde5bddd714306f26182d68b3c4519",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "60c904a333ebd966b198cf9b110cc8c21e5a49e1c9ecaef4788e454c88d6acc3"
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "f79c802d4ed8bca3c9bb70dc675302a8a0d3c9aeeca4f5aa306dc125c3207f60"
       },
       "tests": [
         "deployment/postiz-max/test-editorial-contract.cjs",
@@ -751,8 +751,8 @@
         "multifunctional-platform/profiles/test_news_pipeline.py": "d006b0a40a4485346c1579d02ba2956bd1e942002cf2113b9feecffcea5f6e0e",
         "multifunctional-platform/profiles/test_news_store.py": "70f62330e6639e9a4a3935f9dcb744cadbfa2587095de64cc8cbdf590af89d17",
         "multifunctional-platform/profiles/README.md": "72589da1650939a0b4b7e95198fb23e3aba94df14650eb9fc1fb1013a953d789",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "ad67a123b26ea7e532df23450791ca9871715762b09622182475ca3db3a49fe2",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "60c904a333ebd966b198cf9b110cc8c21e5a49e1c9ecaef4788e454c88d6acc3",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "2b198eea64dd503111ada2d2e208e6514e20e2fdabbdf22b1b54d528e80bce29",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "f79c802d4ed8bca3c9bb70dc675302a8a0d3c9aeeca4f5aa306dc125c3207f60",
         "multifunctional-platform/profiles/test_news_filter.py": "3c8fce6fd13bbea638a181e9e8a3820e8a23705e1f912b92b0bba0a70f3f1d2c"
       },
       "tests": [
@@ -987,9 +987,9 @@
         "multifunctional-platform/profiles/test_media_qa_runner.py": "4d2685d25f8235f09c96fd71a55433c546f00df5e7b000ffccd05b9fe36e8758",
         "multifunctional-platform/profiles/media_candidate_gate.py": "437acca40d2294a81de547e641667abf36ee3162b466f346cbdf905a94208740",
         "multifunctional-platform/profiles/media_video_qa.py": "c607db22355f7b28e795e90e7ef6e4c9a91c2f8c69767bcaf2f102fa540e3e6e",
-        "multifunctional-platform/profiles/TREND_MEDIA.md": "37e2c4de55ad1fd830147130da50f00105b89be65bb11bf086b6b644b8ebf050",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "ad67a123b26ea7e532df23450791ca9871715762b09622182475ca3db3a49fe2",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "60c904a333ebd966b198cf9b110cc8c21e5a49e1c9ecaef4788e454c88d6acc3"
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "868dd6c59e33dbe44359a6d19d1e16afaa6e88e08c1584f256090b3a12fe1639",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "2b198eea64dd503111ada2d2e208e6514e20e2fdabbdf22b1b54d528e80bce29",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "f79c802d4ed8bca3c9bb70dc675302a8a0d3c9aeeca4f5aa306dc125c3207f60"
       },
       "tests": [
         "multifunctional-platform/profiles/test_media_qa_runner.py",
@@ -1007,7 +1007,7 @@
         "multifunctional-platform/deployment/e1/Dockerfile": "71ab4b373b0340dd7d23935a3c69c24d59420344f3e8134b3808b1d375ed1f93",
         "multifunctional-platform/deployment/e1/test_wheel_pin.py": "abbb27f4b87de753d1096c4cf3b5ad8b475acdd4fa2e5c68273b426e2ff97ae2",
         "multifunctional-platform/deployment/e1/README.md": "06b2bcc56f93425fc2af8c5876c52c0f1af2ecc0e3900fec76394270983a5740",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "60c904a333ebd966b198cf9b110cc8c21e5a49e1c9ecaef4788e454c88d6acc3"
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "f79c802d4ed8bca3c9bb70dc675302a8a0d3c9aeeca4f5aa306dc125c3207f60"
       },
       "tests": [
         "multifunctional-platform/deployment/e1/test_wheel_pin.py"
@@ -1082,9 +1082,9 @@
         "multifunctional-platform/contracts/platform-v1/schemas.json": "a8f55d6eaa8d796cd6c625756ba9162f48cfcf3c46da0dd7f115c3beec26c999",
         "multifunctional-platform/contracts/platform-v1/manifest.json": "ebaf952db0633f8e2eef50fb0070775bea5e811eaa6c7729fcfe5593308dd169",
         "multifunctional-platform/contracts/platform-v1/check_contracts.py": "aba0451fff185abd570c5795459fa7ddc1ca14d8f03c0be4c9c20320bdea1acf",
-        "multifunctional-platform/profiles/TREND_MEDIA.md": "37e2c4de55ad1fd830147130da50f00105b89be65bb11bf086b6b644b8ebf050",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "ad67a123b26ea7e532df23450791ca9871715762b09622182475ca3db3a49fe2",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "60c904a333ebd966b198cf9b110cc8c21e5a49e1c9ecaef4788e454c88d6acc3"
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "868dd6c59e33dbe44359a6d19d1e16afaa6e88e08c1584f256090b3a12fe1639",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "2b198eea64dd503111ada2d2e208e6514e20e2fdabbdf22b1b54d528e80bce29",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "f79c802d4ed8bca3c9bb70dc675302a8a0d3c9aeeca4f5aa306dc125c3207f60"
       },
       "tests": [
         "multifunctional-platform/profiles/test_media_asset_adapter.py"
@@ -1098,14 +1098,14 @@
       "target": "E7-ComfyUI-image-output-and-bounded-download",
       "reason": "Reuse the exact 0.15.28 ComfyUI workflow, submit/request ID, HTTP client and reconciliation; add only image output validation and safe file publication missing from the legacy MP4-only result contract",
       "source": {
-        "multifunctional-platform/profiles/comfy_image_adapter.py": "2ba079c7c72854a0dd77bde33e545534503f2017386a2f398d412fb2dd52a92b",
-        "multifunctional-platform/profiles/test_comfy_image_adapter.py": "9a019291e13832d5afb2a0c2e71eaadb3c71706caf91a96de5820d50445433eb",
+        "multifunctional-platform/profiles/comfy_image_adapter.py": "481036d156fc08f82be743e97a3094f0f1d7ec0356fd4ec6ff74e0d6e92eddde",
+        "multifunctional-platform/profiles/test_comfy_image_adapter.py": "fc28118c680d6958af5fb57d4360eaf33088cdd614bec23338b7344ca0231b84",
         "data/platform-e0/build-source-20261125/src/max_postiz_agent/comfy.py": "05ad9f179909ffa0cb32d642d78db3cd50ac2b2b5fee9038981f3097ee2d0987",
         "data/platform-e0/build-source-20261125/tests/test_hybrid.py": "a1546abc99d40cb9ee34f47333709c0caa43080fa558b6d63a19154364fcf69b",
-        "multifunctional-platform/profiles/TREND_MEDIA.md": "37e2c4de55ad1fd830147130da50f00105b89be65bb11bf086b6b644b8ebf050",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "ad67a123b26ea7e532df23450791ca9871715762b09622182475ca3db3a49fe2",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "60c904a333ebd966b198cf9b110cc8c21e5a49e1c9ecaef4788e454c88d6acc3",
-        "multifunctional-platform/CHANGELOG.md": "a3481489209b94308845984fc4f0eaf7a39618f66f7666f2e9473efc679b855f"
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "868dd6c59e33dbe44359a6d19d1e16afaa6e88e08c1584f256090b3a12fe1639",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "2b198eea64dd503111ada2d2e208e6514e20e2fdabbdf22b1b54d528e80bce29",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "f79c802d4ed8bca3c9bb70dc675302a8a0d3c9aeeca4f5aa306dc125c3207f60",
+        "multifunctional-platform/CHANGELOG.md": "fefdc2cc8c6ebf240460430b29c78d50d7ea0c0917549d1070cfdf9a0fa3b4a4"
       },
       "tests": [
         "multifunctional-platform/profiles/test_comfy_image_adapter.py",
@@ -1116,7 +1116,7 @@
         "package_version": "0.15.28",
         "comfy_source_sha256": "05ad9f179909ffa0cb32d642d78db3cd50ac2b2b5fee9038981f3097ee2d0987"
       },
-      "result": "Five synthetic adapter tests passed; pinned 0.15.28 hybrid suite passed 25 tests including unknown-submit-no-retry and job reconciliation; no live ComfyUI, model hash, PostgreSQL job store, licensed asset, Docker or VM runtime is accepted"
+      "result": "Six synthetic adapter tests pass, including bounded streaming raw history+queue evidence and absent/found/ambiguous matching; pinned 0.15.28 hybrid regression previously passed 25 tests. No live ComfyUI, generator, licensed media, Docker or VM runtime is accepted."
     },
     {
       "role": "media-generation-job-store",
@@ -1124,16 +1124,16 @@
       "target": "E7-instance-scoped-generation-job-ledger",
       "reason": "The pinned ComfyUI provider has submit/reconcile primitives and hybrid video DB tests, but no per-profile durable claim/event journal with exact media input snapshot, deadline and Decimal budget gates. Adapt existing PostgreSQL DDL-hash/append-only patterns rather than copying the provider.",
       "source": {
-        "multifunctional-platform/profiles/media_generation_store.py": "59c167ea1912958b87222a055ee8a06be536e0ed58377131dd61bc2174e885e6",
-        "multifunctional-platform/profiles/test_media_generation_store.py": "13f0c1a4fccdc3678c82f090c9ff18b1a7c661e70a2b5987fc817138cdcae63e",
+        "multifunctional-platform/profiles/media_generation_store.py": "f871afc7580d294c16c172d120dbb0b4ae42dd0ea94242783a1288548f0f3c80",
+        "multifunctional-platform/profiles/test_media_generation_store.py": "2e9e87acb048a73f2ba5bbc003161224044d62e0825d6d890e78afea33f15f01",
         "multifunctional-platform/profiles/trend_store.py": "4e22f56f0e9b6ad028e43562aea9d7a0672d39b2069fb4176ede569278df8943",
-        "multifunctional-platform/profiles/comfy_image_adapter.py": "2ba079c7c72854a0dd77bde33e545534503f2017386a2f398d412fb2dd52a92b",
+        "multifunctional-platform/profiles/comfy_image_adapter.py": "481036d156fc08f82be743e97a3094f0f1d7ec0356fd4ec6ff74e0d6e92eddde",
         "data/platform-e0/build-source-20261125/src/max_postiz_agent/comfy.py": "05ad9f179909ffa0cb32d642d78db3cd50ac2b2b5fee9038981f3097ee2d0987",
         "data/platform-e0/build-source-20261125/tests/test_hybrid.py": "a1546abc99d40cb9ee34f47333709c0caa43080fa558b6d63a19154364fcf69b",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "ad67a123b26ea7e532df23450791ca9871715762b09622182475ca3db3a49fe2",
-        "multifunctional-platform/CHANGELOG.md": "a3481489209b94308845984fc4f0eaf7a39618f66f7666f2e9473efc679b855f",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "60c904a333ebd966b198cf9b110cc8c21e5a49e1c9ecaef4788e454c88d6acc3",
-        "multifunctional-platform/profiles/TREND_MEDIA.md": "37e2c4de55ad1fd830147130da50f00105b89be65bb11bf086b6b644b8ebf050"
+        "multifunctional-platform/TECHNICAL_SPEC.md": "2b198eea64dd503111ada2d2e208e6514e20e2fdabbdf22b1b54d528e80bce29",
+        "multifunctional-platform/CHANGELOG.md": "fefdc2cc8c6ebf240460430b29c78d50d7ea0c0917549d1070cfdf9a0fa3b4a4",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "f79c802d4ed8bca3c9bb70dc675302a8a0d3c9aeeca4f5aa306dc125c3207f60",
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "868dd6c59e33dbe44359a6d19d1e16afaa6e88e08c1584f256090b3a12fe1639"
       },
       "tests": [
         "multifunctional-platform/profiles/test_media_generation_store.py",
@@ -1144,7 +1144,7 @@
         "package_version": "0.15.28",
         "comfy_source_sha256": "05ad9f179909ffa0cb32d642d78db3cd50ac2b2b5fee9038981f3097ee2d0987"
       },
-      "result": "One isolated rollback-only PostgreSQL acceptance passed; the 0.15.28 hybrid regression passed 25 tests and combined profiles/E8 passed 505 with 14 unrelated PostgreSQL skips. No media worker, ComfyUI model, provider runtime, Docker image or VM acceptance is claimed."
+      "result": "Runner/adapter/store synthetic regression: 20 passed, 1 PostgreSQL case skipped without its DSN. Full profiles plus E8 regression: 519 passed, 15 skipped, 1 warning. The earlier rollback-only PostgreSQL acceptance predates current evidence/correlation fixes and was not rerun. No production worker, live ComfyUI, Docker or VM acceptance is claimed."
     },
     {
       "role": "e8-reproducible-source-bundle",
@@ -1155,9 +1155,9 @@
         "multifunctional-platform/deployment/e8/source_bundle.py": "dde9dba32fc11364bad5538681af77f9d30eeaa1ae5f29c3e4c7a1563dd0eb0c",
         "multifunctional-platform/deployment/e8/test_source_bundle.py": "6b92887a527f4998d93c2460b2221e4b7510f6651b5a341a9389a4f6ea8af7b2",
         "multifunctional-platform/deployment/e8/README.md": "40527f50e0909465b0777df24327a3627fd8abecb3fa8b80ba0f3da8cb608daf",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "60c904a333ebd966b198cf9b110cc8c21e5a49e1c9ecaef4788e454c88d6acc3",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "ad67a123b26ea7e532df23450791ca9871715762b09622182475ca3db3a49fe2",
-        "multifunctional-platform/CHANGELOG.md": "a3481489209b94308845984fc4f0eaf7a39618f66f7666f2e9473efc679b855f"
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "f79c802d4ed8bca3c9bb70dc675302a8a0d3c9aeeca4f5aa306dc125c3207f60",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "2b198eea64dd503111ada2d2e208e6514e20e2fdabbdf22b1b54d528e80bce29",
+        "multifunctional-platform/CHANGELOG.md": "fefdc2cc8c6ebf240460430b29c78d50d7ea0c0917549d1070cfdf9a0fa3b4a4"
       },
       "tests": [
         "multifunctional-platform/deployment/e8/test_source_bundle.py"
@@ -1169,6 +1169,37 @@
         "source_archive_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab"
       },
       "result": "24 synthetic tests pass on exact 0.15.28; combined profiles plus E8 suite 496 passed with 14 isolated PostgreSQL cases skipped; atomic no-replace extraction is tested; final current bundle rebuild and VM113 transfer/read-back remain pending"
+    },
+    {
+      "role": "media-generation-submit-runner",
+      "action": "adapt",
+      "target": "E7-one-shot-submit-and-unknown-reconciliation",
+      "reason": "Compose the durable per-instance generation journal with the exact 0.15.28 Comfy image adapter; the source generator has no safe orchestration caller that gates submit on a durable claim or reconciles restart state without resubmitting.",
+      "source": {
+        "multifunctional-platform/profiles/media_generation_runner.py": "5589bee5afdad0de5da66acb097a32a604ed1d9de57d2184e77d487171ee85af",
+        "multifunctional-platform/profiles/test_media_generation_runner.py": "b82d92b367c1c049a2914475ec0b95025db905b3d4ed6d85baa587e0cad9c691",
+        "multifunctional-platform/profiles/media_generation_store.py": "f871afc7580d294c16c172d120dbb0b4ae42dd0ea94242783a1288548f0f3c80",
+        "multifunctional-platform/profiles/comfy_image_adapter.py": "481036d156fc08f82be743e97a3094f0f1d7ec0356fd4ec6ff74e0d6e92eddde",
+        "multifunctional-platform/profiles/test_comfy_image_adapter.py": "fc28118c680d6958af5fb57d4360eaf33088cdd614bec23338b7344ca0231b84",
+        "data/platform-e0/build-source-20261125/src/max_postiz_agent/comfy.py": "05ad9f179909ffa0cb32d642d78db3cd50ac2b2b5fee9038981f3097ee2d0987",
+        "data/platform-e0/build-source-20261125/tests/test_hybrid.py": "a1546abc99d40cb9ee34f47333709c0caa43080fa558b6d63a19154364fcf69b",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "2b198eea64dd503111ada2d2e208e6514e20e2fdabbdf22b1b54d528e80bce29",
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "868dd6c59e33dbe44359a6d19d1e16afaa6e88e08c1584f256090b3a12fe1639",
+        "multifunctional-platform/CHANGELOG.md": "fefdc2cc8c6ebf240460430b29c78d50d7ea0c0917549d1070cfdf9a0fa3b4a4",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "f79c802d4ed8bca3c9bb70dc675302a8a0d3c9aeeca4f5aa306dc125c3207f60",
+        "multifunctional-platform/profiles/test_media_generation_store.py": "2e9e87acb048a73f2ba5bbc003161224044d62e0825d6d890e78afea33f15f01"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_media_generation_runner.py",
+        "multifunctional-platform/profiles/test_comfy_image_adapter.py",
+        "multifunctional-platform/profiles/test_media_generation_store.py"
+      ],
+      "license": "project-authored orchestration adapter; reused source package license remains as recorded in the 0.15.28 inventory and was not independently re-reviewed",
+      "pinned_reuse": {
+        "package_version": "0.15.28",
+        "comfy_source_sha256": "05ad9f179909ffa0cb32d642d78db3cd50ac2b2b5fee9038981f3097ee2d0987"
+      },
+      "result": "Synthetic runner/adapter/store tests: 20 passed, 1 isolated PostgreSQL case skipped without EDITORIAL_MEDIA_JOBS_TEST_DSN; full profiles+E8: 519 passed, 15 skipped, 1 warning. Uses canonical instance-scoped provider correlation, mandatory injected model/workflow binding verifier, one-submit durable claim, post-submit provenance checks, and read-only same-ID restart reconciliation. No real model verifier, worker/Compose wiring, live ComfyUI, image/video generation, or A12/A13 runtime acceptance."
     }
   ],
   "contract_files": {

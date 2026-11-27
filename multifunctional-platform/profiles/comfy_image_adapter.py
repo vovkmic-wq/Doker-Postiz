@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import tempfile
@@ -96,6 +97,90 @@ class ComfyImageAdapter:
             "state": "reconciled",
             "publishable": False,
         }
+
+    def reconcile_with_evidence(self, request_id: str) -> dict[str, Any]:
+        """Сверить history+queue и вернуть хеш сырых ответов без их сохранения."""
+        if not isinstance(request_id, str) or not _ASSET_ID.fullmatch(request_id):
+            raise ComfyImageError("IMAGE_REQUEST_ID_INVALID")
+        client = getattr(self.backend, "client", None)
+        base_url = getattr(self.backend, "base_url", None)
+        configuration = getattr(self.backend, "configuration", None)
+        if (
+            client is None
+            or not isinstance(base_url, str)
+            or not base_url
+            or not callable(configuration)
+        ):
+            raise ComfyImageError("COMFY_BACKEND_INVALID")
+        try:
+            configuration()
+            history_raw, history = self._get_json_bounded(client, base_url + "/history")
+            queue_raw, queue = self._get_json_bounded(client, base_url + "/queue")
+            if not isinstance(history, dict) or not isinstance(queue, dict):
+                raise ValueError
+            prompts = []
+            for entry in history.values():
+                if not isinstance(entry, dict):
+                    raise ValueError
+                prompts.append(entry.get("prompt", []))
+            for key in ("queue_running", "queue_pending"):
+                values = queue.get(key, [])
+                if not isinstance(values, list):
+                    raise ValueError
+                prompts.extend(values)
+            matches = {
+                prompt[1]
+                for prompt in prompts
+                if isinstance(prompt, list)
+                and len(prompt) > 3
+                and isinstance(prompt[1], str)
+                and _REMOTE_ID.fullmatch(prompt[1])
+                and isinstance(prompt[3], dict)
+                and prompt[3].get("max_request_id") == request_id
+            }
+        except Exception:
+            raise ComfyImageError("IMAGE_RECONCILE_UNAVAILABLE") from None
+        framed_raw = (
+            len(history_raw).to_bytes(8, "big")
+            + history_raw
+            + len(queue_raw).to_bytes(8, "big")
+            + queue_raw
+        )
+        raw_sha256 = hashlib.sha256(framed_raw).hexdigest()
+        decision = "absent" if not matches else "found" if len(matches) == 1 else "ambiguous"
+        evidence: dict[str, Any] = {
+            "provider": "comfy-history-and-queue",
+            "request_id": request_id,
+            "matches": len(matches),
+            "evidence_sha256": raw_sha256,
+        }
+        remote_id = next(iter(matches)) if len(matches) == 1 else None
+        if remote_id is not None:
+            evidence["remote_job_id"] = remote_id
+        return {
+            "decision": decision,
+            "request_id": request_id,
+            "remote_job_id": remote_id,
+            "evidence": evidence,
+            "publishable": False,
+        }
+
+    @staticmethod
+    def _get_json_bounded(client: Any, url: str) -> tuple[bytes, Any]:
+        """Read at most 8 MiB from a provider endpoint before JSON parsing."""
+        maximum = 8 * 1024 * 1024
+        content = bytearray()
+        with client.stream("GET", url) as response:
+            response.raise_for_status()
+            declared_length = response.headers.get("content-length")
+            if declared_length is not None and int(declared_length) > maximum:
+                raise ValueError
+            for chunk in response.iter_bytes():
+                content.extend(chunk)
+                if len(content) > maximum:
+                    raise ValueError
+        raw = bytes(content)
+        return raw, json.loads(raw)
 
     def poll(self, remote_job_id: str) -> dict[str, Any]:
         """Прочитать состояние задачи и принять ровно один безопасный image output."""
