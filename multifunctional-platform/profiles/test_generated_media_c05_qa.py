@@ -73,6 +73,17 @@ def test_generated_media_rejects_oversized_dimensions_before_c05_write(tmp_path)
                             validate_contract=_validate)
 
 
+def test_partial_journal_configuration_rejected_before_c05_side_effect():
+    class MustNotWrite:
+        def begin(self, *_args):
+            pytest.fail("invalid journal arguments must fail before C05 begin")
+
+    with pytest.raises(GeneratedMediaC05QAError, match="MEDIA_JOURNAL_CONFIGURATION_INVALID"):
+        persist_and_inspect(MustNotWrite(), PREPARATION, _png(), instance_id="news-a",
+                            request_id="req-invalid-journal", width=32, height=24,
+                            validate_contract=_validate, journal_connection=object())
+
+
 def test_generated_media_rejects_unknown_begin_state(tmp_path):
     class InvalidBegin:
         def begin(self, *_args):

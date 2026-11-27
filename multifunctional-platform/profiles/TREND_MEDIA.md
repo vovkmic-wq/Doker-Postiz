@@ -128,9 +128,17 @@ which launches the already-built image by immutable image ID with no network,
 read-only root filesystem/input, dropped capabilities, resource limits, and no
 Docker socket in application code. The receipt is bound to the C05 record
 through `adapt_c05_media_asset`; rights remain `unknown`, QA remains `pending`,
-and the result is never publishable. Synthetic subprocess tests validate the
-invocation and receipt binding. Real Docker execution, generation-journal
-wiring, S06/PostgreSQL and VM113 runtime acceptance remain unverified.
+and the result is never publishable. The coordinator can append the full
+bounded C05 record, QA envelope and adapted-evidence hash as a new same-state
+event on an already completed generation job. The original completion event
+and result stay unchanged; identical evidence replays idempotently and changed
+evidence conflicts. Synthetic subprocess and fake journal tests validate the
+invocation, receipt binding and append-only event path. Journal evidence is
+explicitly `caller_asserted_structure_validated`: the store checks structure
+and bindings but does not cryptographically authenticate S06 or Docker
+execution. The result remains review-only and cannot authorize publication.
+Real Docker execution, PostgreSQL journal acceptance, S06 and VM113 runtime
+acceptance remain unverified.
 
 ## Required observation
 

@@ -6,12 +6,14 @@ import base64
 import hashlib
 import json
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
 from artifact_store import _sniff
 from media_asset_adapter import adapt_c05_media_asset
 from media_qa_runner import inspect
+import media_generation_store as generation_store
 
 
 class GeneratedMediaC05QAError(ValueError):
@@ -29,11 +31,13 @@ def persist_and_inspect(
     height: int,
     validate_contract,
     qa_executor: Callable[[dict[str, Any], bytes, int, int], dict[str, Any]] | None = None,
+    journal_connection=None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """Finalize synthetic image bytes in C05, read them back, then run byte QA.
 
-    This is a local composition helper; it does not start a Docker container.
-    Callers should pass the S06 scoped identity and a non-production QA boundary.
+    The default QA path is in-process; ``qa_executor`` can provide the isolated
+    host-side Docker runner. Callers pass the S06 scoped identity.
     """
     if (not isinstance(content, bytes) or not content or len(content) > 10 * 1024 * 1024
             or not isinstance(instance_id, str) or not instance_id
@@ -41,6 +45,9 @@ def persist_and_inspect(
             or type(width) is not int or width < 1 or type(height) is not int or height < 1
             or width * height > 40_000_000):
         raise GeneratedMediaC05QAError("GENERATED_MEDIA_INPUT_INVALID")
+    if ((journal_connection is None) != (now is None)
+            or (journal_connection is not None and not isinstance(now, datetime))):
+        raise GeneratedMediaC05QAError("MEDIA_JOURNAL_CONFIGURATION_INVALID")
     digest = hashlib.sha256(content).hexdigest()
     media_type = _sniff(content[:8192])
     if media_type not in {"image/png", "image/jpeg"}:
@@ -123,5 +130,10 @@ def persist_and_inspect(
         except Exception:
             raise GeneratedMediaC05QAError("MEDIA_QA_EXECUTION_FAILED") from None
     adapted = adapt_c05_media_asset(record, qa, validate_contract=validate_contract)
+    if journal_connection is not None:
+        generation_store.record_media_qa(
+            journal_connection, instance_id=instance_id, request_id=request_id,
+            c05_record=record, qa_result=qa, validate_contract=validate_contract, now=now,
+        )
     return {"asset_ref": ref, "c05_record": record, "readback_sha256": digest,
             "qa_result": qa, "adapted": adapted}

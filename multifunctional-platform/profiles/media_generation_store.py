@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from media_asset_adapter import adapt_c05_media_asset
+
 
 SCHEMA_VERSION = 1
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -337,6 +339,7 @@ def _transition(
     payload: dict[str, Any],
     remote_job_id: str | None = None,
     result: dict[str, Any] | None = None,
+    unique_event_payload_key: str | None = None,
     now: datetime,
 ) -> dict[str, Any]:
     instance_id = _identifier(instance_id, "MEDIA_INSTANCE_ID_INVALID")
@@ -401,6 +404,28 @@ def _transition(
                         "result": "duplicate",
                     }
                 raise MediaGenerationStoreError("MEDIA_EVENT_ID_CONFLICT")
+            if unique_event_payload_key is not None:
+                if unique_event_payload_key not in payload:
+                    raise MediaGenerationStoreError("MEDIA_EVENT_INVALID")
+                cursor.execute(
+                    "SELECT revision,state,payload FROM editorial_media.generation_events "
+                    "WHERE instance_id=%s AND request_id=%s AND payload ? %s "
+                    "ORDER BY revision LIMIT 1",
+                    (instance_id, request_id, unique_event_payload_key),
+                )
+                existing_evidence = cursor.fetchone()
+                if existing_evidence:
+                    existing_payload = existing_evidence[2].get(unique_event_payload_key)
+                    if _canonical(existing_payload) == _canonical(payload[unique_event_payload_key]):
+                        return {
+                            "instance_id": instance_id,
+                            "request_id": request_id,
+                            "state": existing_evidence[1],
+                            "revision": existing_evidence[0],
+                            "remote_job_id": old_remote_id,
+                            "result": "duplicate",
+                        }
+                    raise MediaGenerationStoreError("MEDIA_QA_EVIDENCE_CONFLICT")
             if state == "submitting":
                 deadline = datetime.fromisoformat(snapshot["deadline"])
                 block_code = None
@@ -667,6 +692,78 @@ def record_job_state(
         state=state,
         payload={"evidence": evidence},
         result=result,
+        now=now,
+    )
+
+
+def record_media_qa(
+    connection,
+    *,
+    instance_id: str,
+    request_id: str,
+    c05_record: dict[str, Any],
+    qa_result: dict[str, Any],
+    validate_contract,
+    now: datetime,
+) -> dict[str, Any]:
+    """Append exact C05 and byte-QA evidence to an already completed job.
+
+    The generated completion event/result is preserved. QA evidence is a new
+    immutable same-state event and cannot make the job publishable or licensed.
+    Producer authenticity is caller-asserted; this journal validates structure
+    and binding but does not independently authenticate S06 or Docker execution.
+    """
+    instance_id = _identifier(instance_id, "MEDIA_INSTANCE_ID_INVALID")
+    request_id = _identifier(request_id, "MEDIA_REQUEST_ID_INVALID")
+    now = _timestamp(now)
+    current = load_job(connection, instance_id=instance_id, request_id=request_id)
+    if not current or current["state"] != "completed" or not isinstance(current["result"], dict):
+        raise MediaGenerationStoreError("MEDIA_QA_JOB_NOT_COMPLETED")
+    try:
+        record = json.loads(_canonical(c05_record))
+        qa = json.loads(_canonical(qa_result))
+        asset = record["asset"]
+        result = current["result"]
+        if (record["integrity"] != "verified" or record["metadata"]["kind"] != "photo"
+                or record["metadata"]["scope"] != "preparation"
+                or asset["sha256"] != result["sha256"]
+                or record["byte_length"] != result["byte_length"]
+                or record["media_type"] != result["media_type"]
+                or result["rights_status"] != "unknown" or result["qa_status"] != "pending"
+                or result["publishable"] is not False):
+            raise ValueError
+        adapted = adapt_c05_media_asset(record, qa, validate_contract=validate_contract)
+        if (adapted["state"] != "review_only" or adapted["publishable"] is not False
+                or adapted["media_asset"]["rights"]["status"] != "unknown"
+                or adapted["media_asset"]["qa"] != "pending"):
+            raise ValueError
+        asset_ref = {key: asset[key] for key in ("asset_id", "revision", "sha256")}
+        qa_evidence = {
+            "asset_ref": asset_ref,
+            "c05_record": record,
+            "qa_result": qa,
+            "adapted_evidence_sha256": adapted["evidence_sha256"],
+            "state": "review_only",
+            "publishable": False,
+            "evidence_trust": "caller_asserted_structure_validated",
+        }
+        encoded = _canonical(qa_evidence)
+        if len(encoded.encode("utf-8")) > 512 * 1024:
+            raise ValueError
+    except MediaGenerationStoreError:
+        raise
+    except Exception:
+        raise MediaGenerationStoreError("MEDIA_QA_EVIDENCE_INVALID") from None
+    event_id = "media-qa-" + hashlib.sha256(encoded.encode("utf-8")).hexdigest()[:40]
+    return _transition(
+        connection,
+        instance_id=instance_id,
+        request_id=request_id,
+        event_id=event_id,
+        expected={"completed"},
+        state="completed",
+        payload={"media_qa": qa_evidence},
+        unique_event_payload_key="media_qa",
         now=now,
     )
 
