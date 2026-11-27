@@ -24,3 +24,18 @@
 [Закреплённый checkpoint](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/blob/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/v1-5-pruned-emaonly.safetensors),
 [карточка модели](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/blob/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/README.md),
 [текст условий](https://huggingface.co/spaces/CompVis/stable-diffusion-license/blob/14d42d09bffd871b1666a084fc954a50cff72ac0/license.txt).
+
+Подготовьте новый корень экземпляра командой `python prepare_instance.py /путь/к/новому/каталогу`
+в установленном окружении 0.15.28 со снимком исходников E0. Команда повторно
+использует процедуру E3, задаёт три привязки входов графа (описание, отрицательный
+промпт и seed) и проверяет собранный граф через ComfyUI.prepare. В выводе
+содержится backend_binding_sha256 для снимка задания. Передайте созданный
+каталог как MEDIA_EDITORIAL_ROOT, а каталог с pin.json как MEDIA_IMAGE_PIN_ROOT
+(в worker задайте MEDIA_IMAGE_PIN_FILE=/run/pins/pin.json).
+Штатный worker обращается по внутреннему адресу http://comfyui:8188.
+
+На VM113 worker 0.15.28 с UID 10001 прочитал полный файл в 4 265 146 304 байта,
+сверил SHA-256 и подтвердил, что worker и провайдер видят один inode.
+Подготовленный корень прошёл build_runtime; контрольный хеш привязки
+`dee2faf0075d091c7b29e74b86f0c26f9632ea3fd7c9ff1d2c14bb7ba49c36df`.
+Этот запуск закончился до отправки задания генератору.

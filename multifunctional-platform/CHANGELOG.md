@@ -1,5 +1,9 @@
 # История подпроекта
 
+## 1.0.303 — 2026-11-27, Europe/Moscow
+
+- E7/A12. Веса SD1.5 объёмом 4 265 146 304 байта полностью размещены на VM113. Штатный валидатор 0.15.28 под UID 10001 проверил весь SHA-256 модели и граф и прочитал один inode через оба Docker-монтирования. Compose задаёт единый корень моделей, alias comfyui на закрытой сети и путь к pin.json. Подготовка экземпляра переиспользует E3 и проверяет точный результат штатного ComfyUI.prepare до запуска backend. На VM113 build_runtime сверил привязку dee2faf0…; HTTP submit и выходной PNG в этой проверке отсутствуют.
+
 ## 1.0.302 — 2026-11-27, Europe/Moscow
 
 - E8, только synthetic E3. Добавлен нативный read-only browser probe, который сверяет `/profiles`, scoped API, состояние paused/manual, пустые bindings и точные revision/config hashes до и после reload; внешние запросы блокируются, mutations запрещены. Закреплены приватная квитанция VM113 и инструкции в `deployment/e8/UPLOADS_ACCEPTANCE.md`.

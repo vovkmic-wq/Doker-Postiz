@@ -16,13 +16,15 @@ services:
       - /tmp:mode=1777,size=128m
     volumes:
       - type: bind
-        source: ${COMFY_TEST_CHECKPOINT_DIR:?Set the dedicated read-only directory containing the pinned safetensors}
+        source: ${COMFYUI_ROOT:?Set the shared read-only model root}/models/checkpoints
         target: /opt/comfy/models/checkpoints
         read_only: true
         bind:
           create_host_path: false
       - comfy_test_outputs:/outputs
-    networks: [comfy_test]
+    networks:
+      comfy_test:
+        aliases: [comfyui]
     healthcheck:
       test: [CMD, /opt/comfy-venv/bin/python, -c, "import json,urllib.request; s=json.load(urllib.request.urlopen('http://127.0.0.1:8188/system_stats',timeout=5)); assert s['devices'] and all(d['type']=='cpu' for d in s['devices'])"]
       interval: 15s
@@ -31,7 +33,8 @@ services:
       retries: 4
   media-generation-worker:
     environment:
-      COMFYUI_BASE_URL: http://comfy-cpu:8188
+      COMFYUI_BASE_URL: http://comfyui:8188
+      MEDIA_IMAGE_PIN_FILE: /run/pins/pin.json
     networks: [comfy_test]
 networks:
   comfy_test:
