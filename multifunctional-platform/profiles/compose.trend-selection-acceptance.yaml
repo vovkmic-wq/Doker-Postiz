@@ -1,0 +1,29 @@
+services:
+  trend-score:
+    image: ${TREND_SCORE_TEST_IMAGE:?Set the locally pinned Docker trend-score acceptance image}
+    pull_policy: never
+    entrypoint: ["/opt/venv/bin/python"]
+    command: ["-m", "pytest", "-q", "/acceptance/test_trend_score_runner.py"]
+    working_dir: /acceptance
+    environment:
+      EDITORIAL_INSTANCE_ID: e7-trend-selection-test
+      EDITORIAL_CONTROL_TEST_DSN_FILE: /run/secrets/control_test_dsn
+      EDITORIAL_TREND_TEST_DSN_FILE: /run/secrets/trend_test_dsn
+      EDITORIAL_CONTROL_TEST_DISPOSABLE: "1"
+      PYTHONPATH: /opt/trend-score:/acceptance
+    volumes:
+      - ./test_trend_score_runner.py:/acceptance/test_trend_score_runner.py:ro
+      - ./test_trend_scoring.py:/acceptance/test_trend_scoring.py:ro
+      - ./examples/trend-media.json:/acceptance/examples/trend-media.json:ro
+    secrets:
+      - control_test_dsn
+      - trend_test_dsn
+    mem_limit: 768m
+    cpus: "1.0"
+    restart: "no"
+
+secrets:
+  control_test_dsn:
+    file: ${EDITORIAL_CONTROL_TEST_DSN_SECRET_FILE:?Set the isolated control fixture DSN file}
+  trend_test_dsn:
+    file: ${EDITORIAL_TREND_TEST_DSN_SECRET_FILE:?Set the isolated trend fixture DSN file}
