@@ -8,8 +8,9 @@ import pytest
 
 import news_model_editor as module
 from max_postiz_agent.adapters import OpenCode
-from max_postiz_agent.config import AgentError
-from max_postiz_agent.translation import DedicatedTranslator, MADLAD_MODEL
+from max_postiz_agent.config import AgentError, fingerprint
+from max_postiz_agent.translation import (DedicatedTranslator, MADLAD_ARTIFACT_SHA256, MADLAD_BACKEND_CONTRACT,
+                                          MADLAD_MODEL)
 
 
 @pytest.fixture
@@ -29,8 +30,10 @@ def model_clients(tmp_path, monkeypatch):
         path = request.url.path
         requests.append((request.method, path, json.loads(request.content or b"{}")))
         if path == "/translate":
+            metrics = ({"backend_contract": MADLAD_BACKEND_CONTRACT, "artifact_sha256": MADLAD_ARTIFACT_SHA256}
+                       if requests[-1][2]["text"] == "The observatory opened." else {})
             return httpx.Response(200, json={"model": MADLAD_MODEL, "complete": True,
-                                            "text": "Текст.", "metrics": {}})
+                                            "text": "Текст.", "metrics": metrics})
         assert "authorization" in request.headers
         if path == "/api/info":
             return httpx.Response(200, json={"version": "2.0.17"})
@@ -56,7 +59,17 @@ def test_native_sessions_select_independent_models(model_clients):
     editor.run("classify", {})
     assert editor.model == "proxmox/qwen35-9b"
     assert editor.writer.last_completed_generation
-    result, _ = editor.run("verify", {})
+    material = {"language": "ru", "id": "fixture-material"}
+    candidate = {"body": "Тест"}
+    context = {"materials": [material], "draft": candidate, "channel": {"id": "main"}}
+    result, usage = editor.run("verify", context)
+    from news_review_evidence import replay_review
+    assert replay_review(editor.reviewer.root, usage, candidate, material, context["channel"]) == context
+    with pytest.raises(ValueError, match="CONTEXT_MISMATCH"):
+        replay_review(editor.reviewer.root, usage, {"body":"Иной текст"}, material, context["channel"])
+    assert usage["native_completion"] == editor.reviewer.last_completed_generation
+    assert usage["context_sha256"] == fingerprint(context)
+    assert usage["result_sha256"] == fingerprint(result)
     assert result == {"verified": True, "issues": []}
     assert editor.model == "proxmox/qwen25-coder-7b"
     assert editor.reviewer.last_completed_generation
@@ -73,3 +86,42 @@ def test_madlad_missing_artifact_evidence_blocks_without_retry(model_clients):
         editor.run("translate", {"materials": [{"title": "Report", "text": "A report.", "language": "en"}]})
     assert failure.value.code == "TRANSLATION_RESPONSE_INVALID"
     assert [path for _, path, _ in requests] == ["/api/info", "/translate"]
+
+@pytest.mark.parametrize("lang", ["ru", "en"])
+def test_replay_binds_generation_rows_and_detects_changed_native_response(model_clients, lang):
+    from pathlib import Path
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+    from max_postiz_agent.db import Generation
+    from news_review_evidence import check_generation_rows
+
+    editor, _ = model_clients
+    material = {"language": lang, "id": "fixture-material", "title": "Report", "text": "The observatory opened."}
+    channel = {"id":"main"}
+    context = {"materials": [material], "channel": channel}
+    rows = []
+    if lang == "en":
+        translated, usage = editor.run("translate", context)
+        rows.append(("translate", MADLAD_MODEL, usage))
+        context["translation"] = translated["text"]
+    candidate, draft_usage = editor.run("draft", context)
+    _, review_usage = editor.run("verify", {**context, "draft": candidate})
+    settings = SimpleNamespace(root=editor.writer.root, hash="a" * 64)
+    engine = create_engine("sqlite://")
+    try:
+        Generation.__table__.create(engine)
+        with Session(engine) as session:
+            rows.extend([("draft", editor.writer.model, draft_usage), ("verify", editor.reviewer.model, review_usage)])
+            for task, model, usage in rows:
+                session.add(Generation(task_type=task, model=model, runtime="2.0.17",
+                                       state="completed", config_id=settings.hash, usage=usage))
+            session.flush()
+            check_generation_rows(session, settings, candidate, material, channel)
+            with pytest.raises(ValueError, match="MODEL_GENERATION_MISSING"):
+                check_generation_rows(session, settings, {"body":"another draft"}, material, channel)
+            directory = Path(settings.root) / review_usage["native_completion"]["directory"]
+            (directory / "response.raw").write_bytes(b"{}")
+            with pytest.raises(ValueError, match="JOURNAL_CHANGED"):
+                check_generation_rows(session, settings, candidate, material, channel)
+    finally:
+        engine.dispose()

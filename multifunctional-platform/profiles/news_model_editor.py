@@ -2,9 +2,10 @@
 from contextlib import ExitStack
 from contextvars import ContextVar
 from importlib.metadata import version
+from threading import Lock
 
 from max_postiz_agent.adapters import OpenCode
-from max_postiz_agent.config import AgentError
+from max_postiz_agent.config import AgentError, fingerprint
 from max_postiz_agent.translation import MADLAD_MODEL, configured_translator, preflight_segments
 
 
@@ -17,6 +18,8 @@ class NewsModelEditor:
                 or options["required_version"] != "2.0.17" or options.get("local_zero_cost") is not True
                 or options.get("generate_transport") != "session" or options.get("max_format_repairs") != 0):
             raise AgentError("NEWS_MODEL_CONFIG_INVALID")
+        # The 0.15.28 adapter stores the latest session receipt on the client.
+        self._writer_lock, self._reviewer_lock = Lock(), Lock()
         self._active_model = ContextVar("news_model", default="proxmox/qwen35-9b")
         # Service.close delegates resource cleanup to editor.client.close().
         with ExitStack() as resources:
@@ -56,9 +59,20 @@ class NewsModelEditor:
             source = materials[0]
             preflight_segments(source["title"], source["text"], limit=self.translator.segment_chars)
             translated, metrics = self.translator.translate(source["text"])
-            return {"text": translated}, {"model": self.model, "segments": metrics}
+            result = {"text": translated}
+            return result, {"model": self.model, "segments": metrics,
+                            "context_sha256": fingerprint(context), "result_sha256": fingerprint(result)}
         if task_type not in ("classify", "draft", "verify", "cluster"):
             raise AgentError("NEWS_EDITOR_TASK_UNSUPPORTED")
         backend = self.reviewer if task_type == "verify" else self.writer
         self._active_model.set(backend.model)
-        return backend.run(task_type, context)
+        with self._reviewer_lock if task_type == "verify" else self._writer_lock:
+            result, usage = backend.run(task_type, context)
+            completion = backend.last_completed_generation
+            if not completion or completion.get("contract") != "opencode-completed-generation-v1":
+                raise AgentError("NEWS_MODEL_JOURNAL_REQUIRED")
+            evidence = {**usage, "native_completion": completion,
+                        "context_sha256": fingerprint(context), "result_sha256": fingerprint(result)}
+            if task_type == "verify":
+                evidence["candidate_sha256"] = fingerprint(context["draft"])
+            return result, evidence

@@ -1,0 +1,84 @@
+"""Read the 0.15.28 native review journal and bind its decision to one exact news draft."""
+
+from hashlib import sha256
+import re
+
+from sqlalchemy import select
+
+from max_postiz_agent.adapters import _session_json, extract_object
+from max_postiz_agent.completed_review import _Files
+from max_postiz_agent.config import fingerprint, inside, parse_json
+from max_postiz_agent.db import Generation
+from max_postiz_agent.translation import MADLAD_ARTIFACT_SHA256, MADLAD_BACKEND_CONTRACT, MADLAD_MODEL
+
+
+FILES = {"intent.json", "session.json", "create.json", "create.raw",
+         "response.json", "response.raw", "validated.json"}
+
+
+def replay_review(root, usage, candidate, material, channel):
+    completion = usage["native_completion"]
+    directory = completion["directory"]
+    if (completion["contract"] != "opencode-completed-generation-v1"
+            or not re.fullmatch(r"data/opencode-requests/[a-f0-9-]{36}", directory)
+            or set(completion["files"]) != FILES
+            or {p.name for p in inside(root, directory).iterdir()} != FILES):
+        raise ValueError("NEWS_REVIEW_JOURNAL_INVALID")
+    files = _Files(root)
+    raw = {name: files.read(directory + "/" + name) for name in FILES}
+    if any(sha256(raw[name]).hexdigest() != value for name, value in completion["files"].items()):
+        raise ValueError("NEWS_REVIEW_JOURNAL_CHANGED")
+    intent = _session_json(raw["intent.json"])
+    session = _session_json(raw["session.json"])["session_id"]
+    response = _session_json(raw["response.raw"])
+    text = response.get("data", response)["text"]
+    result = extract_object(text)
+    prompt = intent["prompt"]
+    marker = "\nTask type: verify\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
+    preface, sep, payload = prompt.partition(marker)
+    if (not sep or not preface or intent["model"] != {"providerID":"proxmox","id":"qwen25-coder-7b"}
+            or intent["id"] != directory.rsplit("/", 1)[1] or intent["transport"] != "session"
+            or _session_json(raw["create.raw"])["data"]["id"] != session
+            or _session_json(raw["response.json"])["session_id"] != session
+            or _session_json(raw["validated.json"])["session_id"] != session
+            or completion["prompt_sha256"] != sha256(prompt.encode()).hexdigest()
+            or completion["text_sha256"] != sha256(text.encode()).hexdigest()
+            or usage["result_sha256"] != fingerprint(result)
+            or result.get("verified") is not True or result.get("issues") != []):
+        raise ValueError("NEWS_REVIEW_DECISION_INVALID")
+    context = parse_json(payload)
+    keys = {"channel", "materials", "draft"} | ({"translation"} if material["language"] != "ru" else set())
+    if (set(context) != keys or usage["context_sha256"] != fingerprint(context)
+            or context["channel"] != channel or context["materials"] != [material]
+            or context["draft"] != candidate
+            or ("translation" in keys and not isinstance(context["translation"], str))):
+        raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+    return context
+
+
+def check_generation_rows(session, settings, candidate, material, channel):
+    """Require the native review and its corresponding completed draft and translation."""
+    def one(task, alias, field, digest):
+        rows = session.scalars(select(Generation).where(
+            Generation.config_id == settings.hash, Generation.task_type == task,
+            Generation.model == alias, Generation.state == "completed", Generation.runtime == "2.0.17",
+            Generation.usage[field].as_string() == digest)).one_or_none()
+        if rows is None:
+            raise ValueError("NEWS_MODEL_GENERATION_MISSING")
+        return rows.usage
+
+    review = one("verify", "proxmox/qwen25-coder-7b", "candidate_sha256", fingerprint(candidate))
+    context = replay_review(settings.root, review, candidate, material, channel)
+    draft_context = {key: val for key, val in context.items() if key != "draft"}
+    draft = one("draft", "proxmox/qwen35-9b", "context_sha256", fingerprint(draft_context))
+    if draft["result_sha256"] != fingerprint(candidate):
+        raise ValueError("NEWS_DRAFT_MODEL_RESULT_MISMATCH")
+    if "translation" in context:
+        original = {"channel": channel, "materials": [material]}
+        translation = one("translate", MADLAD_MODEL, "context_sha256", fingerprint(original))
+        segments = translation["segments"]
+        if (translation["result_sha256"] != fingerprint({"text": context["translation"]})
+                or not segments or any(segment.get("backend_contract") != MADLAD_BACKEND_CONTRACT
+                                       or segment.get("artifact_sha256") != MADLAD_ARTIFACT_SHA256
+                                       for segment in segments)):
+            raise ValueError("NEWS_TRANSLATION_MODEL_RESULT_MISMATCH")
