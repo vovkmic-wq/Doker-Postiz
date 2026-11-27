@@ -20,6 +20,15 @@ class MediaQADockerError(ValueError):
 
 
 _IMAGE_ID = re.compile(r"^sha256:[a-f0-9]{64}$")
+_MAX_RECEIPT_BYTES = 256 * 1024
+_READ_RECEIPT = (
+    "import os,stat,sys; p='/run/output/qa-receipt.json'; "
+    "fd=os.open(p,os.O_RDONLY|getattr(os,'O_NOFOLLOW',0)); "
+    "f=os.fdopen(fd,'rb'); "
+    "(sys.exit(3) if not stat.S_ISREG(os.fstat(f.fileno()).st_mode) else None); "
+    "data=f.read(262145); "
+    "(sys.exit(4) if len(data)>262144 else None); sys.stdout.buffer.write(data)"
+)
 
 
 def _host_identity() -> tuple[int, int] | None:
@@ -126,7 +135,7 @@ def run_isolated(
             if inspect.stdout.strip() != image_id:
                 raise MediaQADockerError("MEDIA_QA_IMAGE_ID_MISMATCH")
             command = [
-                *prefix, "create", "--pull=never", "--network=none",
+                *prefix, "create", "--rm", "--pull=never", "--network=none",
                 "--tmpfs", f"/tmp:rw,noexec,nosuid,nodev,size=256m,uid={identity[0]},gid={identity[1]}",  # noqa: S108
                 "--tmpfs", f"/run/output:rw,noexec,nosuid,nodev,size=1m,uid={identity[0]},gid={identity[1]}",  # noqa: S108
                 "--read-only",
@@ -134,7 +143,7 @@ def run_isolated(
                 "--pids-limit=64", "--memory=2g", "--cpus=2",
                 f"--user={identity[0]}:{identity[1]}",
                 "--mount", f"type=bind,src={input_dir.resolve()},dst=/run/media,readonly",
-                image_id,
+                "--entrypoint", "/bin/sleep", image_id, str(timeout_seconds + 90),
             ]
             created = subprocess.run(command, check=True, capture_output=True, text=True,
                                      timeout=30, env=env)
@@ -142,13 +151,26 @@ def run_isolated(
             if not re.fullmatch(r"[a-f0-9]{64}", container_id):
                 raise MediaQADockerError("MEDIA_QA_CONTAINER_ID_INVALID")
             try:
-                subprocess.run([*prefix, "start", "--attach", container_id],
+                subprocess.run([*prefix, "start", container_id], check=True, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=30, env=env)
+                # Docker discards container tmpfs mounts on exit; read the receipt before PID 1 stops.
+                subprocess.run([*prefix, "exec", container_id, "/opt/venv/bin/python", "-m", "media_qa_runner"],
                                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                timeout=timeout_seconds, env=env)
-                subprocess.run([*prefix, "cp", f"{container_id}:/run/output/qa-receipt.json",
-                                str(output_dir / "qa-receipt.json")],
-                               check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                               timeout=30, env=env)
+                try:
+                    receipt_result = subprocess.run(
+                        [*prefix, "exec", container_id, "/opt/venv/bin/python", "-c", _READ_RECEIPT],
+                        check=True, capture_output=True, timeout=30, env=env,
+                    )
+                except subprocess.CalledProcessError:
+                    raise MediaQADockerError("MEDIA_QA_RECEIPT_INVALID") from None
+                if not 1 <= len(receipt_result.stdout) <= _MAX_RECEIPT_BYTES:
+                    raise MediaQADockerError("MEDIA_QA_RECEIPT_INVALID")
+                receipt_path = output_dir / "qa-receipt.json"
+                with receipt_path.open("xb") as stream:
+                    stream.write(receipt_result.stdout)
+                    stream.flush()
+                    os.fsync(stream.fileno())
             finally:
                 subprocess.run([*prefix, "rm", "--force", container_id], check=False,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

@@ -67,7 +67,7 @@ def test_runs_exact_image_id_with_isolated_docker_flags_and_binds_receipt(tmp_pa
             return subprocess.CompletedProcess(command, 0, stdout=container_id + "\n", stderr="")
         if command[3] == "start":
             return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
-        if command[3] == "cp":
+        if command[3] == "exec" and "-m" in command:
             input_path = source_state["input"]
             envelope = json.loads((input_path / "candidate.json").read_text())
             raw = (input_path / "asset.bin").read_bytes()
@@ -89,8 +89,11 @@ def test_runs_exact_image_id_with_isolated_docker_flags_and_binds_receipt(tmp_pa
                       "receipt": receipt,
                       "receipt_sha256": hashlib.sha256(json.dumps(
                           receipt, sort_keys=True, separators=(",", ":")).encode()).hexdigest()}
-            Path(command[-1]).write_text(json.dumps(result))
+            source_state["receipt_bytes"] = json.dumps(result).encode()
             return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        if command[3] == "exec" and "-c" in command:
+            assert "262145" in command[-1] and "O_NOFOLLOW" in command[-1]
+            return subprocess.CompletedProcess(command, 0, stdout=source_state["receipt_bytes"], stderr=b"")
         if command[3] == "rm":
             return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
         pytest.fail("unexpected Docker CLI command")
@@ -99,6 +102,8 @@ def test_runs_exact_image_id_with_isolated_docker_flags_and_binds_receipt(tmp_pa
     result = run_isolated(image_id=IMAGE_ID, c05_record=record, content=content,
                           width=20, height=12, validate_contract=_validate)
     command = source_state["command"]
+    assert [cmd[3] for cmd in calls][-5:] == ["create", "start", "exec", "exec", "rm"]
+    assert "--rm" in command and command[command.index("--entrypoint") + 1] == "/bin/sleep"
     assert "--network=none" in command and "--read-only" in command
     assert "--cap-drop=ALL" in command and "--pull=never" in command
     assert any(item.startswith("--tmpfs") for item in command)
@@ -150,11 +155,13 @@ def test_video_media_uses_the_same_constrained_docker_boundary(tmp_path, monkeyp
             state["source"] = Path(source)
             return subprocess.CompletedProcess(command, 0, stdout="e" * 64 + "\n", stderr="")
         if command[3] == "start":
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        if command[3] == "exec" and "-m" in command:
             envelope = json.loads((state["source"] / "candidate.json").read_text())
             assert envelope["kind"] == "video"
             assert (state["source"] / "asset.bin").read_bytes() == content
             return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
-        if command[3] == "cp":
+        if command[3] == "exec" and "-c" in command:
             candidate = json.loads((state["source"] / "candidate.json").read_text())["candidate"]
             receipt = {key: candidate[key] for key in
                        ("asset_id", "revision", "sha256", "byte_length", "media_type")}
@@ -166,8 +173,7 @@ def test_video_media_uses_the_same_constrained_docker_boundary(tmp_path, monkeyp
                   "state": "video_bytes_verified", "publishable": False,
                   "receipt": receipt, "receipt_sha256": hashlib.sha256(json.dumps(
                       receipt, sort_keys=True, separators=(",", ":")).encode()).hexdigest()}
-            Path(command[-1]).write_text(json.dumps(qa))
-            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+            return subprocess.CompletedProcess(command, 0, stdout=json.dumps(qa).encode(), stderr=b"")
         if command[3] == "rm":
             return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
         pytest.fail("unexpected Docker CLI command")
@@ -178,3 +184,60 @@ def test_video_media_uses_the_same_constrained_docker_boundary(tmp_path, monkeyp
     assert result["qa_result"]["kind"] == "video"
     assert result["adapted"]["media_asset"]["duration_ms"] == 1000
     assert result["adapted"]["publishable"] is False
+
+
+def test_rejects_oversized_receipt_and_still_removes_container(monkeypatch):
+    record, content = _asset()
+    monkeypatch.setattr(media_qa_docker, "_host_identity", lambda: (1234, 1234))
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        if command[3:5] == ["context", "inspect"]:
+            return subprocess.CompletedProcess(command, 0, stdout="unix:///var/run/docker.sock\n", stderr="")
+        if command[3:5] == ["image", "inspect"]:
+            return subprocess.CompletedProcess(command, 0, stdout=IMAGE_ID + "\n", stderr="")
+        if command[3] == "create":
+            return subprocess.CompletedProcess(command, 0, stdout="f" * 64 + "\n", stderr="")
+        if command[3] == "exec" and "-c" in command:
+            return subprocess.CompletedProcess(command, 0, stdout=b"x" * (256 * 1024 + 1), stderr=b"")
+        if command[3] in {"start", "exec"}:
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        if command[3] == "rm":
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        pytest.fail("unexpected Docker CLI command")
+
+    monkeypatch.setattr(media_qa_docker.subprocess, "run", fake_run)
+    with pytest.raises(MediaQADockerError, match="MEDIA_QA_RECEIPT_INVALID"):
+        run_isolated(image_id=IMAGE_ID, c05_record=record, content=content,
+                     width=20, height=12, validate_contract=_validate)
+    assert calls[-1][3] == "rm"
+
+
+def test_rejects_unusual_receipt_file_and_still_removes_container(monkeypatch):
+    record, content = _asset()
+    monkeypatch.setattr(media_qa_docker, "_host_identity", lambda: (1234, 1234))
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        if command[3:5] == ["context", "inspect"]:
+            return subprocess.CompletedProcess(command, 0, stdout="unix:///var/run/docker.sock\n", stderr="")
+        if command[3:5] == ["image", "inspect"]:
+            return subprocess.CompletedProcess(command, 0, stdout=IMAGE_ID + "\n", stderr="")
+        if command[3] == "create":
+            return subprocess.CompletedProcess(command, 0, stdout="d" * 64 + "\n", stderr="")
+        if command[3] == "exec" and "-c" in command:
+            assert "S_ISREG" in command[-1] and "O_NOFOLLOW" in command[-1]
+            raise subprocess.CalledProcessError(3, command)
+        if command[3] in {"start", "exec"}:
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        if command[3] == "rm":
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        pytest.fail("unexpected Docker CLI command")
+
+    monkeypatch.setattr(media_qa_docker.subprocess, "run", fake_run)
+    with pytest.raises(MediaQADockerError, match="MEDIA_QA_RECEIPT_INVALID"):
+        run_isolated(image_id=IMAGE_ID, c05_record=record, content=content,
+                     width=20, height=12, validate_contract=_validate)
+    assert calls[-1][3] == "rm"

@@ -1325,6 +1325,23 @@
         "compose_version": "Docker Compose v5.6.0"
       },
       "result": "Exact 0.15.28 contract tests: 5 passed. On VM113, four E3 Postiz projects received distinct named volumes after confirming all previous tmpfs paths were empty. Each synthetic marker survived a later service recreate; 12 cross-profile reads were absent. A04 checked 28 services and 13 internal networks, revisions matched before/after, and 16 sibling UI service IDs were unchanged. E1 and other production services were not changed. Volume backup/restore and HTTP browser upload remain separate acceptance."
+    },
+    {
+      "role": "media-qa-docker-handoff-e7",
+      "action": "adapt",
+      "target": "E7-C05-to-MediaAsset-v1-byte-QA",
+      "reason": "Docker 29.9.0 on VM113 cannot docker-cp the receipt from tmpfs while exec can read it; bounded read over the live container exec stream preserves the isolated QA boundary.",
+      "source": {
+        "multifunctional-platform/profiles/media_qa_docker.py": "e6dce819c52cd90ba9d2e805ecf65f9fe81acb8bb74f708b18e1c663de871599"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_media_qa_docker.py"
+      ],
+      "test_hashes": {
+        "multifunctional-platform/profiles/test_media_qa_docker.py": "541d80abb267abd0853693dc92fe71e462c06b6eabf42b61d6e9a1d548e8520b"
+      },
+      "license": "project-authored adapter; media rights are not asserted",
+      "result": "Exact 0.15.28 local tests: 6 passed; Ruff passed. VM113 pinned image sha256:1ca44e7f493d724e5d2f2950ad3c2b133bf593cdf6a557ffadf5a21ef60cc1ce passed run_isolated for synthetic PNG (135 bytes) and synthetic FFmpeg MP4 (2859 bytes) as host uid 65534/gid 988. Bounded 262145-byte maximum read, regular-file/O_NOFOLLOW, JSON/hash and MediaAsset/v1 validation passed. Both results are review_only, publishable=false, rights unknown, QA pending. No A12/A13 acceptance; synthetic FFmpeg output proves neither real generation nor rights/licensing."
     }
   ],
   "contract_files": {

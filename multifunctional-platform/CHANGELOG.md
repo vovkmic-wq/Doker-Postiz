@@ -1,5 +1,11 @@
 # История подпроекта
 
+## 1.0.267 — 2026-11-27, Europe/Moscow
+
+- E7, агент 0.15.28. В `run_isolated()` receipt handoff перенесён с `docker cp` на ограниченное чтение из живого контейнера: не более 262145 байт, regular-file и `O_NOFOLLOW` проверки внутри контейнера, лимит 256 KiB и проверка JSON/hash на host. На Docker 29.9.0 VM113 `docker cp` не находил файл на tmpfs, хотя `docker exec` видел его; новый путь прошёл.
+- На VM113 под `uid=65534,gid=988` проверены синтетический PNG 135 B и синтетический FFmpeg MP4 2859 B в pinned image `sha256:1ca44e7f493d724e5d2f2950ad3c2b133bf593cdf6a557ffadf5a21ef60cc1ce`. Оба receipt и `MediaAsset/v1` прошли проверку; результат только review-only, `publishable=false`, права `unknown`, QA `pending`. Локальный exact 0.15.28 пакет: 6 passed; Ruff passed.
+- Внешних действий и отправок не было. Синтетический MP4 не является доказательством A12; реальные генерация/лицензирование, media QA для производственного кандидата и публикация остаются открытыми.
+
 ## 1.0.266 — 2026-11-27, Europe/Moscow
 
 - E8/E3. На четырёх test-only Postiz stacks пустой `/uploads` tmpfs заменён отдельным named volume с owner label на профиль; Compose overlay включает `nocopy` и снимает tmpfs. Перед каждым переключением пустота каталога и отсутствие целевого тома проверены. На каждом профиле synthetic marker пережил последующий recreate; 12 cross-profile проверок чтения не нашли чужих файлов. A04 проверил 28 сервисов, 13 внутренних сетей и раздельность mounts.
