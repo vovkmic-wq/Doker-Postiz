@@ -20,9 +20,15 @@ def media_hash(path):
 
 
 class Inbox:
-    def __init__(self, path, destination):
+    def __init__(self, path, destination, *, existing=False):
         self.path = Path(path)
         self.destination = destination
+        if existing:
+            if not self.path.is_file() or self.path.is_symlink():
+                raise ValueError("SOAK_EXISTING_INBOX_REQUIRED")
+            with closing(sqlite3.connect(self.path.resolve().as_uri() + "?mode=rw", uri=True)) as db:
+                db.execute("SELECT id,request_id,destination,body,media,received FROM messages LIMIT 0")
+            return
         with closing(sqlite3.connect(self.path)) as db:
             db.execute("CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, request_id TEXT, "
                        "destination TEXT NOT NULL, body TEXT NOT NULL, media TEXT NOT NULL, received REAL NOT NULL)")
@@ -95,7 +101,23 @@ class FixtureTelegram:
         pass
 
 
-def dispatch_prepared(hub, draft_id, inboxes):
+def draft_pin(session, draft_id):
+    from sqlalchemy import select
+    from max_postiz_agent.config import fingerprint
+    from max_postiz_agent.db import Draft, DraftRevision
+
+    draft = session.get(Draft, draft_id)
+    if draft is None:
+        raise ValueError("SOAK_DRAFT_NOT_FOUND")
+    revision = session.scalars(select(DraftRevision).where(
+        DraftRevision.draft_id == draft.id, DraftRevision.revision == draft.revision)).one()
+    if revision.payload != draft.current or revision.config_id != draft.config_id:
+        raise ValueError("SOAK_DRAFT_HISTORY_MISMATCH")
+    return {"draft_id":draft.id, "draft_revision":draft.revision, "draft_content_sha256":fingerprint(draft.current),
+            "story_id":draft.story_id, "draft":draft.current}
+
+
+def dispatch_prepared(hub, draft_id, inboxes, *, expected_revision=None, expected_content_sha256=None):
     """Run the native exact-approval and due paths for one newly prepared fixture draft."""
     from importlib.metadata import version
     from max_postiz_agent.config import fingerprint
@@ -127,8 +149,16 @@ def dispatch_prepared(hub, draft_id, inboxes):
     with hub.db.session() as session:
         if len(variants) != 2 or session.scalar(select(Dispatch.id).where(Dispatch.variant_id.in_(variants)).limit(1)):
             raise ValueError("SOAK_DRAFT_ALREADY_USED")
+        pin = draft_pin(session, draft_id)
+        if ((expected_revision is not None or expected_content_sha256 is not None)
+                and (pin["draft_revision"] != expected_revision or pin["draft_content_sha256"] != expected_content_sha256)):
+            raise ValueError("SOAK_DRAFT_CHANGED_AFTER_VERIFICATION")
         for ident in variants:
             variant = session.get(Variant, ident)
+            if (variant.source_revision != pin["draft_revision"] or variant.title != pin["draft"].get("title", "")
+                    or variant.body != pin["draft"]["body"]
+                    or {s["id"] for s in variant.sources} != set(pin["draft"]["source_ids"])):
+                raise ValueError("SOAK_VARIANT_DIFFERS_FROM_VERIFIED_DRAFT")
             snapshots[variant.target_id] = (ident, variant.revision, hub.snapshot(variant, session.get(Target, variant.target_id)))
     counts = {name: inbox.count() for name, inbox in inboxes.items()}
     due = now() - 1

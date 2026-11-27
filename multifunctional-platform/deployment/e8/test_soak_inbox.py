@@ -37,6 +37,9 @@ def test_native_due_and_independent_inbox_readback(request, tmp_path, monkeypatc
         for t in targets:
             hub.pause_target(t["id"], False)
         draft_id = hub.edit_story("main", seed(hub))
+        with pytest.raises(ValueError, match="SOAK_DRAFT_CHANGED_AFTER_VERIFICATION"):
+            dispatch_prepared(hub, draft_id, inboxes, expected_revision=1, expected_content_sha256="0"*64)
+        assert not any(inbox.count() for inbox in inboxes.values())
         result = dispatch_prepared(hub, draft_id, inboxes)
         assert set(result) == {"max", "telegram"}
         assert all(row["attempts"] == 1 and row["synthetic_readback"] for row in result.values())
@@ -46,3 +49,10 @@ def test_native_due_and_independent_inbox_readback(request, tmp_path, monkeypatc
     finally:
         hub.routes.close()
         hub.postiz.close()
+
+
+def test_opening_a_lost_inbox_does_not_recreate_messages(tmp_path):
+    missing = tmp_path / "unmounted-inbox.sqlite3"
+    with pytest.raises(ValueError, match="SOAK_EXISTING_INBOX_REQUIRED"):
+        Inbox(missing, "-123", existing=True)
+    assert not missing.exists()

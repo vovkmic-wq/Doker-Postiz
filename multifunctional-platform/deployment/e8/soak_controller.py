@@ -1,6 +1,7 @@
 """Drive four isolated E8 workloads on a real hourly schedule and retain run evidence."""
 
 import argparse
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
@@ -91,14 +92,34 @@ def profile_hour(profile, plan, hour, start, journal, execute=run_stage, quarant
         proof = material["evidence_sha256"]
         if not re.fullmatch("[a-f0-9]{64}", proof):
             raise SoakError("E8_MATERIAL_EVIDENCE_REQUIRED")
-        journal.write("prepared", profile=profile, hour=hour, draft_id=draft, evidence_sha256=proof)
+        active = "verify_prepare"
+        expected = {k: material[k] for k in ("profile", "instance_id", "hour", "draft_id", "draft_revision",
+                                             "draft_content_sha256", "story_id", "material_id", "evidence_sha256")}
+        if (type(expected["draft_revision"]) is not int or expected["draft_revision"] < 1
+                or not re.fullmatch("[a-f0-9]{64}", expected["draft_content_sha256"])):
+            raise SoakError("E8_DRAFT_PIN_INVALID")
+        values["{draft_id}"] = draft
+        for key in ("observation_id", "profile_revision", "material_id", "story_id", "selection_id", "job_id"):
+            if key in material and isinstance(material[key], str):
+                values["{" + key + "}"] = material[key]
+        verifier = plan["verify_prepare"]
+        module = "soak_verify_" + profile.replace("-", "_") + ".py"
+        verify_argv = ["/opt/venv/bin/python", "/run/e8/" + module,
+                       *resolve_args(verifier["arguments"], values)]
+        verified = execute(verifier, verify_argv, 60)
+        if any(verified.get(k) != v for k, v in expected.items()):
+            raise SoakError("E8_PREPARATION_REPLAY_MISMATCH")
+        journal.write("prepared", profile=profile, hour=hour, draft_id=draft, evidence_sha256=proof,
+                      draft_content_sha256=verified["draft_content_sha256"], draft_revision=verified["draft_revision"],
+                      material_id=verified["material_id"], story_id=verified["story_id"])
         active = "dispatch"
         journal.write("start_dispatch", profile=profile, hour=hour, draft_id=draft)
         # This is the installed E8 native Hub wrapper; transport output is read from the two separate inboxes.
         role = plan["dispatch"]
         result = execute(role, ["/opt/venv/bin/python", "/run/e8/soak_dispatch.py", "--draft-id", draft,
                                 "--root", role["settings_root"], "--inbox-dir", role["inbox_dir"],
-                                "--dsn-file", role["dsn_file"]], 180)
+                                "--dsn-file", role["dsn_file"], "--draft-revision", str(verified["draft_revision"]),
+                                "--draft-sha256", verified["draft_content_sha256"]], 180)
         if result["draft_id"] != draft or set(result["routes"]) != {"max", "telegram"}:
             raise SoakError("E8_ROUTE_SET_MISMATCH")
         routes = result["routes"]
@@ -179,7 +200,7 @@ def main():
     offset = plan["preparation_offset_seconds"]
     if not 120 <= offset < 3600:
         parser.error("start preparation after the first two poll intervals and within the hour")
-    refs = {role: set() for role in ("ingestion", "prepare", "dispatch", "backlog", "api")}
+    refs = {role: set() for role in ("ingestion", "prepare", "verify_prepare", "dispatch", "backlog", "api")}
     assigned = set()
     for profile, cfg in plan["profiles"].items():
         own = {cfg[name]["container_id"] for name in refs}
@@ -191,6 +212,14 @@ def main():
         for name in refs:
             refs[name].add(cfg[name]["container_id"])
             verify_container(cfg[name])
+        module_name = "soak_verify_" + profile.replace("-", "_") + ".py"
+        local_module = Path(__file__).with_name(module_name)
+        if not local_module.is_file():
+            parser.error("missing independent preparation verifier for " + profile)
+        image_hash = docker(["exec", cfg["verify_prepare"]["container_id"], "sha256sum",
+                             "/run/e8/" + module_name]).split()[0].decode()
+        if image_hash != hashlib.sha256(local_module.read_bytes()).hexdigest():
+            parser.error("independent verification code differs for " + profile)
     if any(len(ids) != 4 for ids in refs.values()):
         parser.error("each profile must have its own instances")
     with args.journal.open("x", encoding="utf-8") as stream:
