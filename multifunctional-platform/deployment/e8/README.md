@@ -82,6 +82,22 @@ Database rehearsal covers the named fixtures. The full migration rehearsal
 also needs the remaining assets, paused application startup, unknown-outcome
 reconciliation, rollback and the mixed 72-hour workload specified in the acceptance matrix.
 
+### Redis recovery on VM113
+
+Run `bash check_e3_redis_restore.sh` to export an RDB from each profile's pinned
+Redis process. Each archive stays in a private directory on the fixture volume.
+The script verifies its SHA-256 and Redis checksum, starts a fresh socket-only
+clone and compares keys, serialized values and absolute expiration times across
+all configured logical databases. A changed source fails the comparison. The
+inventory is bounded to 4,096 keys per logical database and 32 MiB of used memory
+per source instance for this VM113 rehearsal.
+
+All four VM113 profiles restored with 16 logical databases each. They contained
+no keys at the time of this check. A separate
+`bash check_e3_redis_restore.sh --self-test` restored a string with a TTL and a
+hash under the same key name in two distinct logical databases. This seed and its
+clone run on isolated containers. These RDBs have their own capture times.
+
 ### Rollback after a synthetic external effect
 
 On VM113, `test_soak_inbox.py` exercises the native encrypted Hub backup and restore
