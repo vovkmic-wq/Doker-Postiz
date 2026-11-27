@@ -74,6 +74,9 @@ hex-значения `E1_POSTIZ_DB_PASSWORD`, `E1_POSTIZ_JWT_SECRET`,
 локальные образы Redis `711ce61d9706`, Temporal `2277dbccadde` и
 Elasticsearch `59cf58dd31db`. Их локальные теги задать через
 `E1_REDIS_IMAGE`, `E1_TEMPORAL_IMAGE` и `E1_ES_IMAGE`.
+Для новых запусков закреплён локальный образ нативного Postiz 2.25.1 с адаптером
+агента 0.15.28 (`sha256:b6d97b1ab260cc218fd02887f81ce2bcee5f7bb5575f8fea3adb3c70b45c9bd9`).
+Postiz ожидает, пока команда Temporal подтвердит наличие namespace `default`.
 
 ```sh
 set -eu

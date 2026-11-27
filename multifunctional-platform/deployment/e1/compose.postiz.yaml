@@ -39,6 +39,11 @@ services:
       ENABLE_ES: 'true'
       ES_SEEDS: elasticsearch
       ES_VERSION: v7
+    healthcheck:
+      test: [CMD, temporal, operator, namespace, describe, --address, temporal:7233, --namespace, default]
+      interval: 5s
+      timeout: 5s
+      retries: 60
     networks: [fixture]
     depends_on:
       postiz-db:
@@ -46,7 +51,7 @@ services:
       elasticsearch:
         condition: service_healthy
   postiz:
-    image: max-postiz-linux:0.11.3-schedule-journal
+    image: sha256:b6d97b1ab260cc218fd02887f81ce2bcee5f7bb5575f8fea3adb3c70b45c9bd9
     environment:
       MAIN_URL: http://postiz:5000
       FRONTEND_URL: http://postiz:5000
@@ -76,7 +81,7 @@ services:
       redis:
         condition: service_started
       temporal:
-        condition: service_started
+        condition: service_healthy
   editorial-api:
     extends:
       file: ./compose.yaml

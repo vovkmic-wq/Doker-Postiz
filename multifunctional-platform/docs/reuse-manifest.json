@@ -957,7 +957,7 @@
       "source": {
         "multifunctional-platform/deployment/e1/integration.py": "215138448595ca0d830f130ba257cd54dae71815a89b9b801298194eaa0348e5",
         "multifunctional-platform/deployment/e1/compose.integration.yaml": "6a7c56251632403072b2c08e2235b506dc7d65a9cf4c772c6609389b63cac3a3",
-        "multifunctional-platform/deployment/e1/compose.postiz.yaml": "ec64d0a191b7da36066b7304adfd7b53d51e35839211d830eba024300f32ff62",
+        "multifunctional-platform/deployment/e1/compose.postiz.yaml": "7d3c3776f8d05c1896c117c2405c9c05aad7ac0adaebee2c4366c28565b40290",
         "multifunctional-platform/deployment/e1/test_continuous_fixture.py": "db4a96ce5715b1608e8193307524c94d365ad30f7c35eeff1d82a6a8ff7f7823"
       },
       "tests": [
@@ -1018,7 +1018,7 @@
       "source": {
         "multifunctional-platform/deployment/e1/Dockerfile": "71ab4b373b0340dd7d23935a3c69c24d59420344f3e8134b3808b1d375ed1f93",
         "multifunctional-platform/deployment/e1/test_wheel_pin.py": "abbb27f4b87de753d1096c4cf3b5ad8b475acdd4fa2e5c68273b426e2ff97ae2",
-        "multifunctional-platform/deployment/e1/README.md": "c05d3a47e3d939810b410e29ff7fa209309337708e3873fefb6ec7bc5c16b24a",
+        "multifunctional-platform/deployment/e1/README.md": "84fba0e5eb7f49d34220fbb102ea600f17d46b2c6160b12d7480bc541338eab2",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "6b75b1ff93dd3ab21c3133fc5b4c43f33ec87da07704324ba8be6c943dea7257"
       },
       "tests": [
