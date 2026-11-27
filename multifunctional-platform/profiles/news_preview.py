@@ -1,0 +1,92 @@
+"""Read one source-backed news item for preview under the current profile revision."""
+
+from hashlib import sha256
+import json
+
+from max_postiz_agent.collectors import Item, detect_language
+from news_filter import evaluate_news_candidate
+from news_store import NewsStoreError
+from source_observation import validate_source_observation
+
+
+def preview_news_item(events, profile_record, revision, observation_id):
+    """Return a native input and reproducible provenance. This function only reads."""
+    if not profile_record or profile_record["revision"] != revision:
+        raise NewsStoreError("NEWS_PROFILE_REVISION_MISMATCH")
+    profile = profile_record["config"]
+    instance = profile["instance_id"]
+    if profile["profile"] != "news":
+        raise NewsStoreError("NEWS_PREVIEW_PROFILE_INVALID")
+    with events.cursor() as cursor:
+        cursor.execute(
+            "SELECT source_id, external_id, canonical_url, title, body, published_at, updated_at, "
+            "event_id, received_at, extract(epoch FROM clock_timestamp()) "
+            "FROM editorial_news.observations o WHERE instance_id=%s AND observation_id=%s "
+            "AND gate_accepted AND gate_requested_use='summary' AND decision='new_event' "
+            "AND NOT EXISTS (SELECT 1 FROM editorial_news.observations later "
+            "WHERE later.instance_id=o.instance_id AND later.event_id=o.event_id "
+            "AND later.decision='possible_update' AND later.received_at>=o.received_at) "
+            "AND NOT EXISTS (SELECT 1 FROM editorial_news.source_poll_events p "
+            "WHERE p.instance_id=o.instance_id AND p.source_id=o.source_id AND p.created_at>=o.received_at "
+            "AND p.error_code IN ('SOURCE_LICENSE_TERMS_CHANGED','SOURCE_LICENSE_URL_CHANGED'))",
+            (instance, observation_id),
+        )
+        row = cursor.fetchone()
+        if not row:
+            raise NewsStoreError("NEWS_PREVIEW_OBSERVATION_UNAVAILABLE")
+        source_id, external_id, url, title, body, published, updated, event_id, received, now = row
+        source = next((s for s in profile["sources"] if s["source_id"] == source_id), None)
+        if not source or not source["rights"]["evidence_hashes"]:
+            raise NewsStoreError("NEWS_PREVIEW_SOURCE_UNAVAILABLE")
+        cursor.execute(
+            "SELECT poll_id,state_hash,outcome FROM editorial_news.source_poll_events "
+            "WHERE instance_id=%s AND source_id=%s AND created_at=%s LIMIT 2", (instance, source_id, received),
+        )
+        attempts = cursor.fetchall()
+        if len(attempts) != 1 or attempts[0][2] != "success":
+            raise NewsStoreError("NEWS_PREVIEW_POLL_AMBIGUOUS")
+        poll_id, state_hash, _ = attempts[0]
+        cursor.execute(
+            "SELECT raw_sha256, observation FROM editorial_news.source_observations "
+            "WHERE instance_id=%s AND source_id=%s AND created_at=%s ORDER BY observation_hash LIMIT 22",
+            (instance, source_id, received),
+        )
+        pages = cursor.fetchall()
+    rights = source["rights"]
+    hashes = {"sha256:" + h for h in rights["evidence_hashes"]}
+    source_hashes = []
+    source_verified = False
+    terms_verified = not rights.get("license_url")
+    if len(pages) > 20:
+        raise NewsStoreError("NEWS_PREVIEW_RAW_AMBIGUOUS")
+    for digest, page in pages:
+        validate_source_observation(page)
+        stored = page["rights"]
+        if (page["completeness"] != "complete" or page["raw_hash"] != "sha256:" + digest
+                or stored["status"] != "verified" or stored["basis"] != rights["basis"]
+                or stored.get("license_url") != rights.get("license_url")
+                or set(stored["evidence_hashes"]) != hashes):
+            raise NewsStoreError("NEWS_PREVIEW_PROVENANCE_CHANGED")
+        if page["url"] == rights.get("license_url"):
+            terms_verified = digest == rights["license_terms_sha256"]
+        else:
+            source_hashes.append(digest)
+            source_verified = source_verified or page["url"] == source["url"]
+    if not source_verified or not terms_verified:
+        raise NewsStoreError("NEWS_PREVIEW_RAW_UNAVAILABLE")
+    language = source["collector"]["language_hint"]
+    if language == "auto":
+        language = detect_language(body)
+    candidate = dict(source_id=source_id, title=title, text=body, language=language,
+                     published_at=published, updated_at=updated, requested_use="summary")
+    gate = evaluate_news_candidate(profile, candidate, now=float(now))
+    if not gate["accepted"] or float(now) - published > profile["freshness"]["max_publish_age_seconds"]:
+        raise NewsStoreError("NEWS_PREVIEW_CURRENT_GATE_REJECTED")
+    evidence = dict(instance_id=instance, profile_revision=revision, source_id=source_id,
+                    observation_id=observation_id, event_id=event_id, source_url=url,
+                    poll_id=poll_id, poll_state_sha256=state_hash,
+                    raw_sha256=source_hashes, rights_hashes=sorted(hashes),
+                    body_sha256=sha256(body.encode()).hexdigest(), title_sha256=sha256(title.encode()).hexdigest(),
+                    license_terms_sha256=rights.get("license_terms_sha256"), requested_use="summary")
+    fingerprint = sha256(json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return Item(external_id, title, body, url, published, language), dict(evidence, evidence_sha256=fingerprint)

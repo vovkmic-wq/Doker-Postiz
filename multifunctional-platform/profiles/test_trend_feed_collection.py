@@ -15,7 +15,7 @@ from test_news_poll_worker import FEED, ROOT, activation_for, collectors, make_h
 from test_news_store import pg_connection
 
 
-@pytest.mark.parametrize("profile", ["trend-media", "recipes"])
+@pytest.mark.parametrize("profile", ["trend-media", "recipes", "news"])
 def test_profile_runs_pinned_collector_into_own_feed_journal(profile, pg_connection, tmp_path):
     config = json.loads((Path(__file__).parent / "examples" / (profile + ".json")).read_text(encoding="utf8"))
     config["instance_id"] = profile + "-rss-fixture"
@@ -48,3 +48,18 @@ def test_profile_runs_pinned_collector_into_own_feed_journal(profile, pg_connect
         cursor.execute("SELECT raw_sha256 FROM editorial_news.source_observations WHERE instance_id=%s",
                        (config["instance_id"],))
         assert cursor.fetchall() == [(hashlib.sha256(feed).hexdigest(),)]
+        if profile == "news":
+            from news_preview import preview_news_item
+            from news_store import NewsStoreError
+            cursor.execute("SELECT observation_id FROM editorial_news.observations WHERE instance_id=%s",
+                           (config["instance_id"],))
+            ident, = cursor.fetchone()
+            item, evidence = preview_news_item(pg_connection, record, revision, ident)
+            assert item.title == "Synthetic news" and item.external_id == "news-1"
+            assert evidence["raw_sha256"] == [hashlib.sha256(feed).hexdigest()]
+            with pytest.raises(NewsStoreError, match="NEWS_PROFILE_REVISION_MISMATCH"):
+                preview_news_item(pg_connection, record, "stale-revision", ident)
+            source["rights"]["allowed_uses"] = ["link"]
+            _, changed_revision = canonical_config(config)
+            with pytest.raises(NewsStoreError, match="NEWS_PREVIEW_CURRENT_GATE_REJECTED"):
+                preview_news_item(pg_connection, {"config": config, "revision": changed_revision}, changed_revision, ident)

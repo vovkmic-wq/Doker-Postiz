@@ -92,8 +92,12 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", action="store_true")
     mode.add_argument("--event-digest", action="store_true", help="Read recent event references for editorial review")
+    mode.add_argument("--preview-observation", help="Read one source-backed news item for internal review")
+    parser.add_argument("--revision", help="Exact registered profile revision for the preview")
     mode.add_argument("--healthcheck", action="store_true")
     args = parser.parse_args(argv)
+    if bool(args.revision) != bool(args.preview_observation):
+        parser.error("--preview-observation and --revision must be supplied together")
     try:
         _pinned_runtime()
         if args.healthcheck:
@@ -106,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
         _validate_runtime(instance_id, tick_seconds)
         control_dsn = _read_secret("EDITORIAL_CONTROL_DSN_FILE")
         news_dsn = _read_secret("EDITORIAL_NEWS_DSN_FILE")
-        if args.event_digest:
+        if args.event_digest or args.preview_observation:
             from news_store import read_event_digest
             from registry import get_current_profile
 
@@ -115,7 +119,13 @@ def main(argv: list[str] | None = None) -> int:
             if record is None:
                 raise ValueError("EVENT_DIGEST_PROFILE_UNKNOWN")
             with psycopg.connect(news_dsn) as news:
-                result = read_event_digest(news, record)
+                if args.event_digest:
+                    result = read_event_digest(news, record)
+                else:
+                    from news_preview import preview_news_item
+                    item, evidence = preview_news_item(news, record, args.revision, args.preview_observation)
+                    result = {"state": "preview", "title": item.title, "url": item.url, "evidence": evidence,
+                              "publishable": False}
             print(json.dumps(result, ensure_ascii=False))
             return 0
         source_root = Path(os.environ["EDITORIAL_SOURCE_ROOT"]).resolve(strict=True)
