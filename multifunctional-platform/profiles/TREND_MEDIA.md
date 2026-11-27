@@ -202,3 +202,18 @@ publisher. Twenty-seven synthetic tests pass against the existing `MediaAsset/v1
 schema; this is a contract adapter only, not a runtime or end-to-end acceptance.
 The caller must authenticate the C05 and QA receipt origins; their self-hashes
 alone do not authenticate their producers.
+
+
+## Calendar-day and rolling-hour evidence
+
+A caller scoring the current editorial day passes `version=trend-score-v2`,
+`window_kind=today` and the profile's IANA `timezone` in place of
+`window_seconds`. For an hourly report use `window_kind=rolling_hour`.
+Provide the common measurement cutoff in `window_end` and the evaluation time in
+`now`. Observations may arrive after the cutoff within the TTL. Each matching
+observation must cover exactly the requested period, from local midnight or
+one hour before the cutoff. The snapshot retains the timezone, mode and exact
+UTC bounds. Source counts, coverage, rights evidence, TTL and independence use
+the existing scoring rules. Historical v1 receipts replay under their original
+policy. Synthetic acceptance uses three source groups; it does not measure
+current public popularity.

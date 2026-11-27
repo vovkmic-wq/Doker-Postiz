@@ -1,7 +1,7 @@
 """Synthetic offline checks for deterministic E7 trend score evidence."""
 
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 import json
 
@@ -192,3 +192,34 @@ def test_invalid_weights_do_not_produce_unexplained_scores():
     invalid = policy(weights={"level": "1", "growth": "1", "freshness": "0", "relevance": "0"})
     with pytest.raises(TrendScoringError, match="TREND_WEIGHTS_INVALID"):
         score_trend(global_observations(), now=NOW, policy=invalid)
+
+@pytest.mark.parametrize(("kind", "as_of", "start"), [
+    ("rolling_hour", "2026-03-29T01:30:00Z", "2026-03-29T00:30:00Z"),
+    ("today", "2026-03-29T21:00:00Z", "2026-03-28T23:00:00Z"),
+    ("today", "2026-10-25T22:30:00Z", "2026-10-24T22:00:00Z"),
+    ("today", "2026-11-26T23:00:03Z", "2026-11-26T23:00:00Z"),
+])
+def test_v2_requires_exact_local_day_or_rolling_hour(kind, as_of, start):
+    now = datetime.fromisoformat(as_of)
+    rules = policy(version="trend-score-v2", timezone="Europe/Berlin", window_kind=kind, window_end=as_of)
+    del rules["window_seconds"]
+    rows = [dict(row, window_start=start, window_end=as_of, observed_at=as_of)
+            for row in global_observations()]
+    result = score_trend(rows, now=now, policy=rules)
+    assert result["policy_snapshot"]["window_kind"] == kind
+    assert datetime.fromisoformat(result["policy_snapshot"]["window_start"]) == datetime.fromisoformat(start)
+    assert score_trend(rows[::-1], now=now, policy=rules) == result
+    rows[0]["window_start"] = rows[0]["window_start"].replace(":00Z", ":01Z")
+    with pytest.raises(TrendScoringError, match="TREND_WINDOW_MISMATCH"):
+        score_trend(rows, now=now, policy=rules)
+
+def test_v2_accepts_delayed_observation_only_within_cutoff_ttl():
+    rules = policy(version="trend-score-v2", window_kind="rolling_hour",
+                   timezone="Europe/Moscow", window_end=NOW.isoformat())
+    del rules["window_seconds"]
+    rows = [dict(row, observed_at=(NOW + timedelta(seconds=5)).isoformat()) for row in global_observations()]
+    assert score_trend(rows, now=NOW + timedelta(seconds=10), policy=rules)["state"] == "scored"
+    with pytest.raises(TrendScoringError, match="TREND_WINDOW_EXPIRED"):
+        score_trend(rows, now=NOW + timedelta(seconds=300), policy=rules)
+    with pytest.raises(TrendScoringError, match="TREND_OBSERVATION_BEFORE_CUTOFF"):
+        score_trend(global_observations(), now=NOW + timedelta(seconds=10), policy=rules)

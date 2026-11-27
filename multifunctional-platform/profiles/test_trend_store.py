@@ -603,6 +603,22 @@ def test_postgres_store_isolated_transaction_and_immutable_history():
                     now=NOW,
                 )
                 assert receipt["persisted"] and receipt["state"] == "scored"
+                for kind, start in (("rolling_hour", "2026-11-26T11:00:00Z"),
+                                    ("today", "2026-11-25T21:00:00Z")):
+                    rules = {**policy, "version": "trend-score-v2",
+                             "window_kind": kind, "timezone": "Europe/Moscow", "window_end": NOW.isoformat()}
+                    del rules["window_seconds"]
+                    sample = [dict(row, window_start=start, observed_at=NOW.isoformat(), observation_id=kind + "-" + row["observation_id"])
+                              for row in rows]
+                    for row in sample:
+                        record_observation(connection, instance_id="trend-calendar", observation=row,
+                                           now=NOW, window_seconds=86400, ttl_seconds=300)
+                    calendar = record_score(connection, instance_id="trend-calendar",
+                                            observations=sample, policy=rules, now=NOW)
+                    replayed = replay_score_snapshot(connection, instance_id="trend-calendar",
+                                                     snapshot_id=calendar["snapshot_id"])
+                    assert replayed["matches_recorded"] and replayed["score"]["state"] == "scored"
+                    assert replayed["score"]["policy_snapshot"]["window_kind"] == kind
                 selection_policy = {
                     "version": "trend-selection-v1",
                     "region": "global",
