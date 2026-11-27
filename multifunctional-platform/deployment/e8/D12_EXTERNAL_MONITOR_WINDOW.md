@@ -1,0 +1,73 @@
+# D12: окно независимого наблюдения VM113
+
+Дата: 27 ноября 2026, Europe/Moscow. Процедура предназначена для непрерывного наблюдения во время E3/finance и тестовых стеков. Она ничего не выключает, не приостанавливает и не меняет на VM113, VM112 или гипервизоре. Не запускайте контролируемый отказ в этом окне.
+
+## Что уже доказано
+
+- История фиксирует внешний первый guest capacity sample VM113 и отдельное синтетическое `observed → probe_unavailable → observed`. Для синтетической последовательности гипервизор не останавливался.
+- Исторические Proxmox/QGA записи сообщают, что VM113 была `running`; это отдельные снимки. Нет сохранённого реального перехода VM113 `stopped/unavailable/running`, коррелированного по времени с гостевой телеметрией и health watchdog.
+- `capacity_observer.py` проверяет ответ команды, запущенной наблюдателем в госте, и сохраняет `observed`, `probe_unavailable` или `invalid_sample`. Недоступность probe — потеря наблюдения, а не доказательство, что VM остановлена.
+- `monitor_watchdog` делает bounded GET health endpoint и оценивает актуальность app heartbeat. Он не читает состояние VM у гипервизора. Watchdog `healthy` также не подтверждает, что гостевые ресурсные счётчики доступны.
+- `TECHNICAL_SPEC.md` D12 требует монитор вне VM. `docs/ANDROID_MAX_MONITORING.md` пока отмечает, что отдельный внешний наблюдатель не развёрнут. Процедура ниже готовит доказательства и не объявляет D12 принятым.
+
+Локально установленная для этой процедуры среда подтверждена как `max-postiz-agent==0.15.28`; reference source snapshot `data/platform-e0/source-snapshot.zip` содержит `monitor_watchdog.py` с SHA-256 `89b40e6a02396298418b2d2d9bec4a861d905f0588934e4f1a8005c09e2631da`. Другие версии агента использовать нельзя.
+
+## Наблюдение без отказа
+
+Проводите окно на независимом monitor host вне VM113. Гипервизорный probe должен идти отдельным read-only каналом к Proxmox, гостевые метрики — через `capacity_observer`, а прикладное состояние — через watchdog. Храните три журнала в отдельном закрытом и игнорируемом каталоге. Не помещайте туда ключи, заголовки авторизации или полные ответы API.
+
+1. На Linux monitor host заведите SSH alias с проверенным host key и read-only доступом к Proxmox; проверка только выполняет `qm status 113` на гипервизоре:
+
+   ```sh
+   ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes "$PVE_READONLY_TARGET" 'qm status 113'
+   ```
+
+   Повторяйте команду раз в минуту, записывая только UTC timestamp наблюдателя, `vmid=113`, распознанное `running`/`stopped` или `probe_unavailable`, exit code и идентификатор узла. Не сохраняйте сырые ошибки SSH. Если команда не отвечает, гипервизорный статус неизвестен; timeout нельзя преобразовывать в `stopped`.
+
+2. Для гостевых ресурсов используйте `capacity_observer.py` с новой JSONL-целью. При доступном гостевом SSH штатный вариант:
+
+   ```sh
+   python3 multifunctional-platform/deployment/e8/capacity_observer.py \
+     --output "$PRIVATE_DIR/vm113-capacity.jsonl" --count 4321 --period 60 --timeout 20 -- \
+     ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes "$VM113_READONLY_TARGET" \
+     python3 /opt/acceptance/guest_capacity.py /srv/max-postiz-e1
+   ```
+
+   В текущем срезе гостевой SSH/NIC не подтверждён. На этой Windows станции проверен QGA bridge `data/platform-e3-transfer/vm113.py`; ниже команда запускает только `guest_capacity.py`, пишет новый приватный журнал и не передаёт credential в аргументах:
+
+   ```powershell
+   $Py = 'data/platform-e0/venv-0.15.28/Scripts/python.exe'
+   $Out = 'data/check-runs/d12-vm113-capacity-72h.jsonl'
+   New-Item -ItemType Directory -Force -Path 'data/check-runs' | Out-Null
+   & $Py multifunctional-platform/deployment/e8/capacity_observer.py `
+     --output $Out --count 2161 --period 120 --timeout 70 -- `
+     $Py data/platform-e3-transfer/vm113.py exec `
+     python3 /opt/acceptance/guest_capacity.py /srv/max-postiz-e1
+   ```
+
+   Это 72 часа с интервалом 120 секунд; значения swap включатся, если текущая гостевая версия `guest_capacity.py` их возвращает. Внутренний timeout QGA helper — 60 секунд, внешний timeout меньше периода. При переносе на отдельный Linux monitor host используйте SSH-вариант выше либо отдельный уже проверенный QGA adapter; не копируйте credential-файл в исходный репозиторий. QGA bridge с локальным credential-файлом годится для этой станции, но сам по себе не доказывает, что monitor уже развернут на отдельном OMV/monitor host.
+
+3. На monitor host с агентом 0.15.28 снимайте прикладное состояние раз в минуту без уведомлений и отправок:
+
+   ```sh
+   monitor-agent --root "$MONITOR_ROOT" watchdog-once \
+     --url "$VM113_HEALTH_URL" --instance "$EDITORIAL_INSTANCE_ID"
+   ```
+
+   Сохраняйте только JSON stdout (state, incident key, message, `observed_at`) и UTC время вызова. Owner-заголовки, если нужны закрытому endpoint, передавайте через локальные `MONITOR_WATCHDOG_*` environment variables из защищённого хранилища; не записывайте их в shell history или журнал. Не используйте `--notify` в этом наблюдательном окне. Если watchdog-команда не запустилась, отдельно запишите `observer_error`, а не результат `unavailable` от endpoint.
+
+Период для A22 — 72 реальных часа с тем же составом E3/finance и модельной подготовки, что и основной прогон. Файлы создаются заранее с эксклюзивными именами; для каждого источника сохраняются UTC timestamps, интервалы пропусков и SHA-256 закрытых JSONL после завершения. `capacity_observer` не считает скорость через потерянное наблюдение, reboot или сброс счётчиков. Это доказывает только часть D12/A22 про VM, guest capacity и application availability. Полные D12 метрики (source lag, reserve age/ready, pending/unknown/quarantine, model queue, backup/restore и остальные показатели из ТЗ) остаются отдельными обязательными сигналами.
+
+## Сверка состояний
+
+| Гипервизор | Capacity probe гостя | Watchdog приложения | Интерпретация |
+|---|---|---|---|
+| `running` | `observed` | `healthy` | VM, guest probe и endpoint наблюдались в этом цикле. |
+| `stopped` | `probe_unavailable` | `unavailable` | Согласованное свидетельство остановки, если все три записи имеют перекрывающиеся интервалы и hypervisor query успешен. Это не доказывает причину остановки. |
+| `running` | `probe_unavailable` | `unavailable` | VM числится работающей; проблема гостевой ОС, QGA/SSH или пути к health. Это не VM stop. |
+| `probe_unavailable` | `probe_unavailable` | `unavailable` | Общий сетевой/мониторинговый разрыв либо потеря Proxmox; исход VM неизвестен. Нужен независимый vantage point. |
+| `running` | `observed` | `stale`/`unavailable` | VM и guest probe доступны, но приложение/его heartbeat не подтверждены. |
+
+Возврат считается наблюдённым только после нового успешного hypervisor query (`running`), guest `observed` и watchdog `healthy` с согласованными UTC временами. Сравните guest `boot_id`: изменение означает reboot; дельты ресурсов через такой разрыв не интерпретируются. Если во время естественного окна ни один компонент не отказал, результат — “отказ не наблюдался”, а не D12 acceptance. Контролируемое отключение возможно только в отдельном окне по решению владельца и после остановки/согласования остальных работ.
+
+Проверки локально: среда и исходный модуль watchdog 0.15.28 сверены с pinned snapshot; команды здесь read-only. Реальный мониторинг из независимого host и 72-часовая корреляция ещё не проведены.
