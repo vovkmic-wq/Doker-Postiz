@@ -3,6 +3,7 @@
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import hashlib
+from types import SimpleNamespace
 
 import pytest
 
@@ -107,6 +108,13 @@ class _SyntheticAdapter(ComfyImageAdapter):
     def reconcile_with_evidence(self, _request_id):
         self.reconcile_calls += 1
         return deepcopy(self.reconciliation)
+
+
+class _SubmitConnection:
+    """Minimal stand-in for a dedicated idle autocommit psycopg connection."""
+
+    autocommit = True
+    info = SimpleNamespace(transaction_status="IDLE")
 
 
 class _FakeStore:
@@ -233,14 +241,47 @@ def test_provider_correlation_id_is_stable_and_instance_scoped():
     assert store.provider_request_id("a:b", "c") != store.provider_request_id("a", "b:c")
 
 
+def test_submit_and_reconcile_require_idle_autocommit_connection(monkeypatch):
+    fake_store = _FakeStore()
+    _install_fake_store(monkeypatch, fake_store)
+    adapter = _SyntheticAdapter()
+    worker = _runner(adapter)
+
+    with pytest.raises(MediaGenerationRunnerError, match="MEDIA_SUBMIT_AUTOCOMMIT_REQUIRED"):
+        worker.submit_once(
+            SimpleNamespace(autocommit=False, info=SimpleNamespace(transaction_status="IDLE")),
+            instance_id="trend-test",
+            request_id="request-1",
+            now=NOW,
+        )
+    with pytest.raises(MediaGenerationRunnerError, match="MEDIA_SUBMIT_CONNECTION_NOT_IDLE"):
+        worker.submit_once(
+            SimpleNamespace(autocommit=True, info=SimpleNamespace(transaction_status="INTRANS")),
+            instance_id="trend-test",
+            request_id="request-1",
+            now=NOW,
+        )
+    with pytest.raises(MediaGenerationRunnerError, match="MEDIA_SUBMIT_AUTOCOMMIT_REQUIRED"):
+        worker.reconcile_unknown(
+            SimpleNamespace(autocommit=False, info=SimpleNamespace(transaction_status="IDLE")),
+            instance_id="trend-test",
+            request_id="request-1",
+            now=NOW,
+        )
+
+    assert fake_store.events == []
+    assert adapter.submit_calls == 0
+
+
 def test_submit_claim_calls_backend_once_and_replay_never_calls_again(monkeypatch):
     fake_store = _FakeStore()
     _install_fake_store(monkeypatch, fake_store)
     adapter = _SyntheticAdapter()
     worker = _runner(adapter)
 
-    first = worker.submit_once(None, instance_id="trend-test", request_id="request-1", now=NOW)
-    second = worker.submit_once(None, instance_id="trend-test", request_id="request-1", now=NOW)
+    connection = _SubmitConnection()
+    first = worker.submit_once(connection, instance_id="trend-test", request_id="request-1", now=NOW)
+    second = worker.submit_once(connection, instance_id="trend-test", request_id="request-1", now=NOW)
 
     assert first["state"] == "submitted"
     assert second["result"] == "not_submitted"
@@ -253,11 +294,12 @@ def test_unknown_submit_reconciles_same_request_then_stays_non_retriable(monkeyp
     adapter = _SyntheticAdapter(submit_error=ComfyImageError("IMAGE_SUBMIT_UNKNOWN"))
     worker = _runner(adapter)
 
-    first = worker.submit_once(None, instance_id="trend-test", request_id="request-1", now=NOW)
+    connection = _SubmitConnection()
+    first = worker.submit_once(connection, instance_id="trend-test", request_id="request-1", now=NOW)
     recovered = worker.reconcile_unknown(
-        None, instance_id="trend-test", request_id="request-1", now=NOW
+        connection, instance_id="trend-test", request_id="request-1", now=NOW
     )
-    repeated = worker.submit_once(None, instance_id="trend-test", request_id="request-1", now=NOW)
+    repeated = worker.submit_once(connection, instance_id="trend-test", request_id="request-1", now=NOW)
 
     assert first["state"] == "submit_unknown"
     assert recovered["state"] == "submitted"
@@ -271,7 +313,7 @@ def test_restart_from_submitting_only_reconciles_and_never_submits(monkeypatch):
     adapter = _SyntheticAdapter()
 
     result = _runner(adapter).reconcile_unknown(
-        None, instance_id="trend-test", request_id="request-1", now=NOW
+        _SubmitConnection(), instance_id="trend-test", request_id="request-1", now=NOW
     )
 
     assert result["state"] == "submitted"
@@ -301,7 +343,7 @@ def test_no_or_ambiguous_match_keeps_job_unknown(monkeypatch, decision, matches)
     )
 
     result = _runner(adapter).reconcile_unknown(
-        None, instance_id="trend-test", request_id="request-1", now=NOW
+        _SubmitConnection(), instance_id="trend-test", request_id="request-1", now=NOW
     )
     assert result["state"] == "submit_unknown"
     assert adapter.submit_calls == 0
@@ -318,7 +360,7 @@ def test_model_hash_mismatch_blocks_before_durable_claim_or_submit(monkeypatch):
     )
 
     with pytest.raises(MediaGenerationRunnerError, match="MEDIA_MODEL_HASH_UNVERIFIED"):
-        worker.submit_once(None, instance_id="trend-test", request_id="request-1", now=NOW)
+        worker.submit_once(_SubmitConnection(), instance_id="trend-test", request_id="request-1", now=NOW)
     assert fake_store.events == [] and adapter.submit_calls == 0
 
 
@@ -333,7 +375,7 @@ def test_video_only_workflow_blocks_image_job_before_claim_or_submit(monkeypatch
 
     with pytest.raises(MediaGenerationRunnerError, match="MEDIA_IMAGE_WORKFLOW_INVALID"):
         _runner(adapter).submit_once(
-            None, instance_id="trend-test", request_id="request-1", now=NOW
+            _SubmitConnection(), instance_id="trend-test", request_id="request-1", now=NOW
         )
     assert fake_store.events == [] and adapter.submit_calls == 0
 
@@ -348,7 +390,7 @@ def test_unapproved_additional_output_class_fails_workflow_verifier_before_claim
 
     with pytest.raises(MediaGenerationRunnerError, match="MEDIA_IMAGE_WORKFLOW_UNVERIFIED"):
         _runner(adapter).submit_once(
-            None, instance_id="trend-test", request_id="request-1", now=NOW
+            _SubmitConnection(), instance_id="trend-test", request_id="request-1", now=NOW
         )
     assert fake_store.events == [] and adapter.submit_calls == 0
 
@@ -363,7 +405,7 @@ def test_deadline_rejection_receipt_never_authorizes_backend_call(monkeypatch):
     adapter = _SyntheticAdapter()
 
     result = _runner(adapter).submit_once(
-        None, instance_id="trend-test", request_id="request-1", now=NOW
+        _SubmitConnection(), instance_id="trend-test", request_id="request-1", now=NOW
     )
     assert result["state"] == "rejected" and result["result"] == "not_submitted"
     assert adapter.submit_calls == 0
@@ -375,7 +417,7 @@ def test_binding_mismatch_after_submit_is_unknown_not_submitted(monkeypatch):
     adapter = _SyntheticAdapter(misbound_result=True)
 
     result = _runner(adapter).submit_once(
-        None, instance_id="trend-test", request_id="request-1", now=NOW
+        _SubmitConnection(), instance_id="trend-test", request_id="request-1", now=NOW
     )
     assert result["state"] == "submit_unknown"
     assert fake_store.job["remote_job_id"] is None

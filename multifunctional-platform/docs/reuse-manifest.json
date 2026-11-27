@@ -1225,6 +1225,29 @@
       "result": "Runner now covers one-shot submit, unknown reconciliation, existing-job polling, output staging and durable completion without a second submit path. Focused 0.15.28 suite: 48 passed, one isolated PostgreSQL skip; full profiles+E8: 550 passed, 15 DB skips, one warning. Completed files use no-replace and ACK-loss recovery requires exact size/SHA match. No worker/Compose, C05/S06, QA, approved production workflow/model, live generation or A12/A13 runtime acceptance."
     },
     {
+      "role": "media-generation-durable-claim-commit-boundary",
+      "action": "adapt",
+      "target": "E7-commit-claim-before-provider-request-and-reconcile-crash",
+      "reason": "Require the journal claim to commit before any external HTTP submit. A nested savepoint inside an implicit psycopg transaction is not durable while the provider request is in flight.",
+      "source": {
+        "multifunctional-platform/profiles/media_generation_runner.py": "339a476d99a2f81b21f971268dbc21eeec798b6f375d7e3bed36981600a04603",
+        "multifunctional-platform/profiles/test_media_generation_runner.py": "c916e6408c3192cb4eed6dfa5cb002d3d00f8563b0db3db808d7ee2803877487",
+        "multifunctional-platform/profiles/media_generation_store.py": "90b8fbc3eda79b4d303add471671138be5750647945c645292cd5a4d632451ef",
+        "multifunctional-platform/deployment/e7/VM113_A13_CRASH_RECONCILE.md": "c015fd741fb65ddb7ad51e10274a7ed00f093e5c5cb565c43ce0762709328006",
+        "multifunctional-platform/CHANGELOG.md": "d0734dfc4d852b2c3dad402bd5b97774cbb9f56937e78f541c6bfe54b3d1fe84"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_media_generation_runner.py"
+      ],
+      "license": "Project-authored orchestration guard and tests; existing Comfy adapter remains pinned to 0.15.28.",
+      "pinned_reuse": {
+        "package_version": "0.15.28",
+        "worker_image_id": "sha256:1ca44e7f493d724e5d2f2950ad3c2b133bf593cdf6a557ffadf5a21ef60cc1ce",
+        "postgres_image_id": "sha256:cadebe7c08430c896edac883fa92f8de2c36e330805e770fbee8a7eae13f144f"
+      },
+      "result": "Focused exact 0.15.28 runner tests: 28 passed; Ruff passed. VM113 synthetic PostgreSQL/HTTP acceptance: independent reader observed submitting|none|2|2 before SIGKILL; worker exit 137 preserved that claim; GET-only history/queue reconciliation reached submitted revision 4; one POST, replay not_submitted. No model inference or A12; no real sends."
+    },
+    {
       "role": "comfy-image-workflow-pin-verifier",
       "action": "adapt",
       "target": "E7-strict-image-workflow-and-model-pin",

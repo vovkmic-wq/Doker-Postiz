@@ -26,6 +26,23 @@ class MediaGenerationRunnerError(ValueError):
         self.code = code
 
 
+def _require_idle_autocommit_connection(connection: Any) -> None:
+    """Require a dedicated connection whose transaction blocks commit each claim.
+
+    A submit claim must be durable before any provider request. With a regular
+    psycopg connection, ``connection.transaction()`` inside the store can be a
+    savepoint under an implicit outer transaction, leaving the claim invisible
+    while the HTTP request is already in flight.
+    """
+    if getattr(connection, "autocommit", False) is not True:
+        raise MediaGenerationRunnerError("MEDIA_SUBMIT_AUTOCOMMIT_REQUIRED")
+    info = getattr(connection, "info", None)
+    status = getattr(info, "transaction_status", None)
+    status_name = getattr(status, "name", status)
+    if status_name != "IDLE":
+        raise MediaGenerationRunnerError("MEDIA_SUBMIT_CONNECTION_NOT_IDLE")
+
+
 class MediaGenerationRunner:
     """Связать durable claim с Comfy adapter, не выполняя повторный submit."""
 
@@ -134,7 +151,13 @@ class MediaGenerationRunner:
     def submit_once(
         self, connection, *, instance_id: str, request_id: str, now: datetime
     ) -> dict[str, Any]:
-        """Submit только при новом durable claim; replay никогда не вызывает backend."""
+        """Submit only on an idle autocommit connection after the claim commits.
+
+        The connection is dedicated to this job operation. Store transactions
+        commit on exit so ``submitting`` is durable before calling the backend;
+        replay never invokes the backend.
+        """
+        _require_idle_autocommit_connection(connection)
         job = store.load_job(connection, instance_id=instance_id, request_id=request_id)
         if job is None:
             raise MediaGenerationRunnerError("MEDIA_JOB_NOT_FOUND")
@@ -218,6 +241,7 @@ class MediaGenerationRunner:
         self, connection, *, instance_id: str, request_id: str, now: datetime
     ) -> dict[str, Any]:
         """Reconcile an interrupted/unknown submit from exact Comfy history+queue bytes."""
+        _require_idle_autocommit_connection(connection)
         job = store.load_job(connection, instance_id=instance_id, request_id=request_id)
         if job is None:
             raise MediaGenerationRunnerError("MEDIA_JOB_NOT_FOUND")
