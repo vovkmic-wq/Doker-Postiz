@@ -75,13 +75,26 @@ def _database_environment(root: Path) -> str:
     return database_env
 
 
+def _sqlalchemy_url(dsn: str) -> str:
+    """Передать проверенный libpq DSN движку агента через драйвер psycopg 3."""
+    from psycopg.conninfo import conninfo_to_dict
+    from sqlalchemy.engine import URL
+
+    fields = conninfo_to_dict(dsn)
+    return URL.create(
+        "postgresql+psycopg", username=fields.pop("user"), password=fields.pop("password", None),
+        host=fields.pop("host"), port=int(fields.pop("port", "5432")),
+        database=fields.pop("dbname"), query=fields,
+    ).render_as_string(hide_password=False)
+
+
 def build_core(root: Path, *, database_url: str, initialize: bool = False):
     """Use only the existing 0.15.28 builder; initialization is a one-shot migration role."""
     database_env = _database_environment(root)
     from max_postiz_agent.server_cli import build
 
     previous = os.environ.get(database_env)
-    os.environ[database_env] = database_url
+    os.environ[database_env] = _sqlalchemy_url(database_url)
     try:
         return build(root.resolve(strict=True), activate=False, initialize=initialize)
     finally:

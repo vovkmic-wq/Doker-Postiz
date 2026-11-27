@@ -8,6 +8,22 @@ import yaml
 ROOT = Path(__file__).parent
 
 
+def test_validated_libpq_secret_reaches_sqlalchemy_with_exact_credentials_and_options():
+    from psycopg.conninfo import make_conninfo
+    from sqlalchemy.engine import make_url
+    from profiles_api_entry import _sqlalchemy_url, validate_database_dsn
+
+    password = "synthetic :@%/ +"
+    dsn = make_conninfo(user="editorial", host="postgres", dbname="news_editorial",
+                        password=password, sslmode="require", connect_timeout="5")
+    validate_database_dsn(dsn, expected_db="news_editorial", expected_host="postgres")
+    url = make_url(_sqlalchemy_url(dsn))
+    assert (url.drivername, url.host, url.port, url.database, url.username, url.password) == (
+        "postgresql+psycopg", "postgres", 5432, "news_editorial", "editorial", password,
+    )
+    assert dict(url.query) == {"sslmode": "require", "connect_timeout": "5"}
+
+
 def test_profile_api_image_is_exact_version_and_secret_file_only():
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     entry = (ROOT / "profiles_api_entry.py").read_text(encoding="utf-8")
