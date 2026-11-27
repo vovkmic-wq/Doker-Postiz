@@ -71,3 +71,25 @@ the local GGUF and image IDs and checks available memory before starting the
 model. It creates a model-specific directory exactly once and preserves the
 native request journal on any generation failure. Both containers are removed
 when their check finishes.
+
+## Native VM113 model results, 2026-11-27
+
+The 0.15.28 session client called OpenCode 2.0.17, which streamed each request
+to the local CPU llama.cpp b12649 server. VM113 had 8,878,152 KiB available
+before starting. The launcher verified each GGUF SHA-256 before load and used
+a separate no-network namespace for each model. The client joined that
+namespace to access only loopback. Each model received one synthetic question.
+
+| Model alias | Expected and received answer | Session time | Generation receipt SHA-256 |
+| --- | --- | ---: | --- |
+| `proxmox/qwen35-9b` | green | 27.478 s | `fbc940723d9cb5c4620a31a4b962442d1e913586f877712d6ed81d7764bc423d` |
+| `proxmox/qwen25-coder-7b` (Ministral) | yellow | 27.736 s | `46de6d5b25bd27044441288e936d40494b4003583f44695b1819253b1259b499` |
+
+After both containers for each request exited, an independent read on VM113
+recomputed all seven native journal hashes per session and verified the alias,
+prompt hash, HTTP 200 response, decoded text and text hash. All four containers
+reported `OOMKilled=false`. The controller exited with status 0.
+
+These timings measure one short response per model. The four-profile soak
+still requires measured latency and correct articles for the full editorial
+prompts under concurrent collection.
