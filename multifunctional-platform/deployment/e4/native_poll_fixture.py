@@ -44,10 +44,14 @@ class Feed(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path == "/terms":
+            self.server.terms_reads += 1
+            terms = TERMS
+            if INSTANCE == "finance-replay" and self.server.terms_reads > 1:
+                terms = b"The synthetic fixture changed its terms."
             self.send_response(200)
-            self.send_header("Content-Length", str(len(TERMS)))
+            self.send_header("Content-Length", str(len(terms)))
             self.end_headers()
-            self.wfile.write(TERMS)
+            self.wfile.write(terms)
             return
         if self.path != "/rss":
             self.send_error(404)
@@ -83,7 +87,7 @@ class Feed(BaseHTTPRequestHandler):
 
 def serve():
     server = HTTPServer(("93.184.216.34", 443), Feed)
-    server.feed_requests = server.article_reads = 0
+    server.feed_requests = server.article_reads = server.terms_reads = 0
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain("/run/tls/leaf.pem", "/run/tls/leaf.key")
     server.socket = context.wrap_socket(server.socket, server_side=True)

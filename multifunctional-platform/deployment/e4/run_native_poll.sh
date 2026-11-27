@@ -69,9 +69,12 @@ poll() {
 poll first
 if [[ "$scenario" == finance ]]; then
     docker run --rm "${opts[@]}" "${fixture[@]}" "${state[@]}" --entrypoint "$py" "$image" /run/fixture/probe.py verify_finance
-    docker run --rm "${opts[@]}" "${state[@]}" -e EDITORIAL_INSTANCE_ID="$instance" \
+    digest() {
+        docker run --rm "${opts[@]}" "${state[@]}" -e EDITORIAL_INSTANCE_ID="$instance" \
         -e EDITORIAL_CONTROL_DSN_FILE=/run/secrets/control -e EDITORIAL_NEWS_DSN_FILE=/run/secrets/news \
-        "$image" --event-digest > "$root/finance-digest.json"
+        "$image" --event-digest
+    }
+    digest > "$root/finance-digest.json"
     python3 - "$root/finance-digest.json" <<'PY'
 import json, sys
 digest = json.load(open(sys.argv[1]))
@@ -81,6 +84,18 @@ assert event["title"] == "Synthetic regulator calendar" and event["url"] == "htt
 assert event["event_id"] and event["observation_id"]
 print("E6_FINANCE_DIGEST_OK")
 PY
+    sleep 61
+    poll rights_changed
+    digest > "$root/finance-withdrawn.json"
+    python3 - "$root" <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+error = json.loads((root / "rights_changed.json").read_text())
+assert error["error_code"] == "SOURCE_LICENSE_TERMS_CHANGED" and error["committed"]
+assert json.loads((root / "finance-withdrawn.json").read_text())["events"] == []
+print("E6_CHANGED_TERMS_WITHDREW_EVENT")
+PY
+    docker run --rm "${opts[@]}" "${fixture[@]}" "${state[@]}" --entrypoint "$py" "$image" /run/fixture/probe.py verify_finance
     exit 0
 fi
 poll second

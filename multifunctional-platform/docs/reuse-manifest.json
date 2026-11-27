@@ -132,7 +132,7 @@
         "multifunctional-platform/profiles/test_source_observation.py": "e626c25f8bbc888259977d2227dfa82f5a65159ae45ec98686fe770da6ac918b",
         "multifunctional-platform/profiles/news_poll_worker.py": "4a6ff21836b8802f24e8fee67fe008016c12f1054d7b5454b733010c21c3dd62",
         "multifunctional-platform/profiles/test_news_poll_worker.py": "e60e488683dcda96351c290f3d3f820d424eaa77fe55ae4cc14477cf47782765",
-        "multifunctional-platform/profiles/news_store.py": "f7aca4b5b006096547922ee54f67144ca5529f7c9f81f54af26d0f3e1ff9abc8",
+        "multifunctional-platform/profiles/news_store.py": "71939e544d98c92ca26585f8efe748f1644c4b7c0586db9e897fb83ebfa7c17e",
         "multifunctional-platform/profiles/test_news_store.py": "70f62330e6639e9a4a3935f9dcb744cadbfa2587095de64cc8cbdf590af89d17",
         "multifunctional-platform/profiles/news_poll_runner.py": "ac7e3c2b2fe77f658ff1eaf4b3ddcefbd6c94d76caccfcbcd9b7b3bdb046839b",
         "multifunctional-platform/profiles/test_news_poll_runner.py": "e52dfdb75749fbffa762a2d61593495adbbee0d8712268d38823c43984d97621",
@@ -143,8 +143,8 @@
         "multifunctional-platform/profiles/test_validate_profiles.py": "2df75bff90acf650999a52566e0e9ac3175ee6499be0bb17debc93c4a93e31de",
         "multifunctional-platform/profiles/profile.schema.json": "4bcb304de0c3656f4496c34f10043482f346555f50e62191fdf43bb8f6c8a6bc",
         "multifunctional-platform/deployment/e4/README.md": "8bd8fd03e193f27d3ecc77232f8b5b2bbd4f698184bf535949016b8820879b99",
-        "multifunctional-platform/deployment/e4/native_poll_fixture.py": "a91598a11833dcf7f52e59992d6cd91b68ae9b910b543814faae2a889122396c",
-        "multifunctional-platform/deployment/e4/run_native_poll.sh": "7e7749fb2768ef73899155d3431fbffaf56b13190a7d706128a9b73fffae5f0f"
+        "multifunctional-platform/deployment/e4/native_poll_fixture.py": "75afa5b3f40cfa388476045b34ec10073400aa89a364be07162ecf51109a1616",
+        "multifunctional-platform/deployment/e4/run_native_poll.sh": "1102cf2e2867094f5564f2f1080d35e1d2914a2ddb9103837fe7c13ddea50322"
       },
       "tests": [
         "tests/test_candidate_source_adapters.py",
@@ -761,7 +761,7 @@
         "multifunctional-platform/profiles/news_events.py": "d0de39281341caddc4717a43988b9bcf531a804e75113fe06f3741c458d0bbb2",
         "multifunctional-platform/profiles/news_pipeline.py": "58d4afe6945afd9c25466c8245ccef339455e00f91a36a666dfde031abaf25ed",
         "multifunctional-platform/profiles/news_filter.py": "a90a70da7ec9d29232e6ea1e42f44a57db7a8e124f0694a4303e44a06fd0cde7",
-        "multifunctional-platform/profiles/news_store.py": "f7aca4b5b006096547922ee54f67144ca5529f7c9f81f54af26d0f3e1ff9abc8",
+        "multifunctional-platform/profiles/news_store.py": "71939e544d98c92ca26585f8efe748f1644c4b7c0586db9e897fb83ebfa7c17e",
         "multifunctional-platform/profiles/test_news_events.py": "d87c64cc8f4cfa4bc48155f57835e5ac14d6a0a05cb6ec6c4054017550e565cd",
         "multifunctional-platform/profiles/test_news_pipeline.py": "d006b0a40a4485346c1579d02ba2956bd1e942002cf2113b9feecffcea5f6e0e",
         "multifunctional-platform/profiles/test_news_store.py": "70f62330e6639e9a4a3935f9dcb744cadbfa2587095de64cc8cbdf590af89d17",

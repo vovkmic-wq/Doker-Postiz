@@ -641,7 +641,11 @@ def read_event_digest(connection, profile_record: dict[str, Any]) -> dict[str, A
         cursor.execute(
             "SELECT * FROM (SELECT DISTINCT ON (event_id) event_id, observation_id, source_id, "
             "canonical_url, title, COALESCE(updated_at,published_at) AS event_time, decision "
-            "FROM editorial_news.observations WHERE instance_id=%s AND source_id=ANY(%s) "
+            "FROM editorial_news.observations AS o WHERE instance_id=%s AND source_id=ANY(%s) "
+            "AND NOT EXISTS (SELECT 1 FROM editorial_news.source_poll_events AS p "
+            "WHERE p.instance_id=o.instance_id AND p.source_id=o.source_id "
+            "AND p.created_at >= o.received_at "
+            "AND p.error_code IN ('SOURCE_LICENSE_TERMS_CHANGED','SOURCE_LICENSE_URL_CHANGED')) "
             "AND event_id IS NOT NULL AND gate_accepted AND gate_requested_use='summary' "
             "AND COALESCE(updated_at,published_at) BETWEEN extract(epoch FROM now()) - %s "
             "AND extract(epoch FROM now()) ORDER BY event_id,event_time DESC,received_at DESC,observation_id) "
