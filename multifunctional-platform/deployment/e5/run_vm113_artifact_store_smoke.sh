@@ -8,16 +8,16 @@ set -eu
 : "${S06_PIN_KEY_ID:?Set test C05 pin key ID}"
 : "${S06_IMAGE_ID:?Set the just-verified S06 image ID}"
 
-IMAGE='max-postiz-artifact-store-e5:0.15.28-s06-http-v1'
+IMAGE='max-postiz-e5-artifact-store:0.15.28-recept-1.3.1-r1'
 ACTUAL_IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE")
 test "$ACTUAL_IMAGE_ID" = "$S06_IMAGE_ID" || {
     echo 'Pinned S06 image ID mismatch' >&2
     exit 3
 }
-S08_IMAGE='sha256:e771a320e23aa72fb15340280556d78a89e3dd9e29efdb95b7278a86def81a5f'
-NETWORK=${S06_TEST_NETWORK:-e5-s06-internal-0-15-28}
-VOLUME=${S06_TEST_VOLUME:-e5-s06-assets-0-15-28}
-CONTAINER=${S06_TEST_CONTAINER:-e5-s06-artifact-store-0-15-28}
+S08_IMAGE='sha256:82dfd87cb903c6eee9dbf263873385ef6c4f80444d5251b862342605eaabfec4'
+NETWORK=${S06_TEST_NETWORK:-e5-s06-internal-recept-1-3-1}
+VOLUME=${S06_TEST_VOLUME:-e5-s06-assets-recept-1-3-1}
+CONTAINER=${S06_TEST_CONTAINER:-e5-s06-artifact-store-recept-1-3-1}
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
 test "$(docker image inspect --format '{{.Id}}' max-postiz-editorial-e1:0.15.28)" = \
@@ -64,7 +64,7 @@ docker run -d \
     --env S06_PIN_KEY_ID="$S06_PIN_KEY_ID" \
     --env S06_STORE_ROOT=/var/lib/s06 \
     --env S06_HOST=0.0.0.0 \
-    "$IMAGE"
+    "$S06_IMAGE_ID"
 
 cleanup() {
     docker stop --time 10 "$CONTAINER" >/dev/null 2>&1 || true

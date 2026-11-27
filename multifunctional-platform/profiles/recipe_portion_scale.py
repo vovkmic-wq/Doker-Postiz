@@ -117,14 +117,16 @@ def scale_recipe_portions(request: dict[str, Any]) -> dict[str, Any]:
     issues = []
     servings_amount = {"quantity": original["servings"], "unit": "servings",
                        "lexeme": original["servings"]}
-    _scaled_servings, entry = _amount_map(
+    scaled_servings, entry = _amount_map(
         field="/servings", amount=servings_amount, numerator=target_servings,
         denominator=current_servings, scale=scale,
         rounding=rounding, basis=asset,
     )
-    if entry is not None:
-        entry["converted"]["value"] = _decimal_text(target_servings)
-        conversions.append(entry)
+    if scaled_servings is None:
+        return {"contract": CONTRACT, "status": "editor_required",
+                "original_revision": revision, "issues": [entry], "conversion_map": []}
+    entry["converted"]["value"] = _decimal_text(target_servings)
+    conversions.append(entry)
 
     scaled = copy.deepcopy(original)
     scaled["servings"] = _decimal_text(target_servings)
@@ -141,8 +143,8 @@ def scale_recipe_portions(request: dict[str, Any]) -> dict[str, Any]:
             denominator=current_servings, scale=scale,
             rounding=rounding, basis=asset,
         )
-        if map_entry is None:
-            issues.append(converted)
+        if converted is None:
+            issues.append(map_entry)
         else:
             ingredient["amount"] = converted
             conversions.append(map_entry)

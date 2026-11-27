@@ -132,3 +132,23 @@ def test_stale_original_revision_and_unknown_contract_are_rejected():
     request["contract"] = "RecipePortionScale/v0"
     with pytest.raises(PortionScaleError, match="PORTION_SCALE_CONTRACT_UNSUPPORTED"):
         scale_recipe_portions(request)
+
+
+def test_out_of_range_ingredient_never_produces_null_amount_or_partial_revision():
+    request = scale_request(target="4")
+    request["original"]["ingredients"][0]["amount"]["quantity"] = "999999999999"
+    request["original_revision"]["sha256"] = hashlib.sha256(_canonical(request["original"])).hexdigest()
+    result = scale_recipe_portions(request)
+    assert result["status"] == "editor_required"
+    assert result["issues"] == [{"field": "/ingredients/rice/amount", "code": "AMOUNT_NOT_SCALABLE"}]
+    assert "recipe" not in result and result["conversion_map"] == []
+
+
+def test_unrepresentable_servings_ratio_returns_editor_issue():
+    request = scale_request(target="999999999999")
+    request["original"]["servings"] = "0.000000000001"
+    request["original_revision"]["sha256"] = hashlib.sha256(_canonical(request["original"])).hexdigest()
+    result = scale_recipe_portions(request)
+    assert result["status"] == "editor_required"
+    assert result["issues"] == [{"field": "/servings", "code": "AMOUNT_NOT_SCALABLE"}]
+    assert "recipe" not in result and result["conversion_map"] == []
