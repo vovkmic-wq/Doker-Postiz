@@ -10,7 +10,7 @@ import pytest
 from media_candidate_gate import verify_image_bytes
 from soak_c05_reader import read_asset
 from soak_finance_projection import bulletin
-from soak_verify_recipes import render
+from soak_recipe_projection import render
 from soak_verify_trend_media import replay_qa
 
 
@@ -73,9 +73,9 @@ def test_news_and_finance_have_distinct_per_hour_claims(tmp_path):
     args = dict(item=None,source_id="feed-00",instance="synthetic",revision="sha256:"+"a"*64,
                 observation_id="one",expected_evidence="e"*64,hour=0,journal=tmp_path)
     assert utc_start("2026-11-27T12:00:00Z") == utc_start("1795780800")
-    for profile in ("news","finance"):
+    for profile in ("news","finance","recipes"):
         with pytest.raises(RuntimeError,match="synthetic interruption"):
             prepare_item(hub,profile=profile,**args)
         with pytest.raises(ValueError,match="CLAIM_REQUIRES_RECONCILIATION"):
             prepare_item(hub,profile=profile,**args)
-    assert sorted(p.name for p in tmp_path.glob("*.claim")) == ["synthetic-finance-00.claim","synthetic-news-00.claim"]
+    assert sorted(p.name for p in tmp_path.glob("*.claim")) == ["synthetic-finance-00.claim","synthetic-news-00.claim","synthetic-recipes-00.claim"]

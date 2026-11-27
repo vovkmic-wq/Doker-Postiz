@@ -1,33 +1,22 @@
 """Prepare a separate historical finance bulletin against a bounded synthetic permit."""
 
 import argparse
-from contextlib import ExitStack
-from importlib.metadata import version
 import json
 from pathlib import Path
 import re
 import sys
 
-import psycopg
 from max_postiz_agent.collectors import Item, detect_language
 from news_store import read_event_digest
 from registry import get_current_profile
-from soak_dispatch import open_fixture_hub
 from soak_feed import HOURS, SOURCE_ORIGIN, TERMS_SHA256, identity
 from soak_finance_projection import project
-from soak_inbox import FixtureMAX, FixtureTelegram
-from soak_native_prepare import prepare_item, utc_start
+from soak_native_prepare import prepare_item, require_isolation, scoped_stores, utc_start
 from soak_profile_evidence import digest
 
 
 def prepare_finance(hub, control, events, facts, *, permit, start, hour, batch_path, journal):
-    databases = [conn.info.dbname for conn in (control, events, facts)] + [hub.db.engine.url.database]
-    if (version("max-postiz-agent") != "0.15.28" or hub.db.engine.dialect.name != "postgresql"
-            or len(set(databases)) != 4 or any(not name.endswith(("_fixture", "_test")) for name in databases)
-            or not isinstance(hub.publisher, FixtureMAX)
-            or not isinstance(hub.routes.injected.get("telegram"), FixtureTelegram)
-            or hub.settings.channel("main")["publication"]["mode"] != "review"):
-        raise ValueError("SOAK_FINANCE_ISOLATION_REQUIRED")
+    require_isolation(hub, (control,events,facts))
     if (set(permit) != {"scope", "instance", "revision", "start", "hours", "batch_sha256"}
             or permit["scope"] != "synthetic-finance-prepare" or type(permit["hours"]) is not int
             or type(hour) is not int or not 0 <= hour < permit["hours"] <= HOURS or permit["start"] != start
@@ -72,13 +61,8 @@ def main():
     parser.add_argument("--pinned-models",action="store_true")
     args = parser.parse_args()
     try:
-        with ExitStack() as stack:
-            dbs = [stack.enter_context(psycopg.connect(path.read_text().strip(),connect_timeout=5,
-                                               options="-c default_transaction_read_only=on -c statement_timeout=15000"))
-                   for path in (args.control_dsn_file,args.events_dsn_file,args.facts_dsn_file)]
-            from news_model_editor import NewsModelEditor
-            hub,_ = stack.enter_context(open_fixture_hub(args.root,args.dsn_file,args.inbox_dir,
-                                         editor_factory=NewsModelEditor if args.pinned_models else None))
+        paths = (args.control_dsn_file,args.events_dsn_file,args.facts_dsn_file)
+        with scoped_stores(args,paths) as (hub,dbs):
             receipt = prepare_finance(hub,*dbs,permit=json.loads(args.permit_file.read_bytes()),
                 start=args.start,hour=args.hour,
                 batch_path=args.batch_dir / f"{args.hour:02}.json",journal=args.journal)

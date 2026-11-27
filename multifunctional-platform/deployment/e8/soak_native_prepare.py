@@ -1,6 +1,8 @@
 """Persist one scoped test claim, then run native 0.15.28 ingest and editor exactly once."""
 
+from contextlib import ExitStack, contextmanager
 from datetime import datetime
+from importlib.metadata import version
 import json
 import os
 import re
@@ -21,9 +23,36 @@ def utc_start(value):
     return int(stamp.timestamp())
 
 
+def require_isolation(hub, connections):
+    from soak_inbox import FixtureMAX, FixtureTelegram
+
+    databases = [conn.info.dbname for conn in connections] + [hub.db.engine.url.database]
+    if (version("max-postiz-agent") != "0.15.28" or hub.db.engine.dialect.name != "postgresql"
+            or len(set(databases)) != len(databases) or any(not name.endswith(("_fixture","_test")) for name in databases)
+            or not isinstance(hub.publisher,FixtureMAX)
+            or not isinstance(hub.routes.injected.get("telegram"),FixtureTelegram)
+            or hub.settings.channel("main")["publication"]["mode"] != "review"):
+        raise ValueError("SOAK_PREPARATION_ISOLATION_REQUIRED")
+
+
+@contextmanager
+def scoped_stores(args, db_paths):
+    import psycopg
+    from news_model_editor import NewsModelEditor
+    from soak_dispatch import open_fixture_hub
+
+    with ExitStack() as stack:
+        dbs = [stack.enter_context(psycopg.connect(path.read_text().strip(),connect_timeout=5,
+                           options="-c default_transaction_read_only=on -c statement_timeout=15000"))
+               for path in db_paths]
+        hub,_ = stack.enter_context(open_fixture_hub(args.root,args.dsn_file,args.inbox_dir,
+                                     editor_factory=NewsModelEditor if args.pinned_models else None))
+        yield hub, dbs
+
+
 def prepare_item(hub, *, item, source_id, profile, instance, revision, observation_id, expected_evidence, hour, journal):
     """Caller must first verify profile-specific source permissions and fixture scope."""
-    if profile not in {"news", "finance"}:
+    if profile not in {"news", "finance", "recipes"}:
         raise ValueError("SOAK_PROFILE_UNSUPPORTED")
     if not isinstance(instance,str) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}",instance):
         raise ValueError("SOAK_INVALID_INSTANCE")

@@ -224,14 +224,26 @@ def main():
         helpers = [] if profile == "news" else ["soak_profile_evidence.py"]
         if profile == "finance":
             helpers.append("soak_finance_projection.py")
+        if profile == "recipes":
+            helpers.append("soak_recipe_projection.py")
         if profile in {"recipes", "trend-media"}:
             helpers.append("soak_c05_reader.py")
-        for name in [module_name, *helpers, "soak_inbox.py"]:
-            local_module = Path(__file__).with_name(name)
+        path = Path(__file__).resolve()
+        files = [path.with_name(name) for name in [module_name, *helpers, "soak_inbox.py"]]
+        if profile == "news":
+            files.append(path.parents[2] / "profiles/news_review_evidence.py")
+        if profile == "recipes":
+            files.append(path.parents[2] / "profiles/recipe_translation_output.py")
+        for local_module in files:
             if not local_module.is_file():
                 parser.error("missing independent preparation verifier for " + profile)
-            installed = docker(["exec", cfg["verify_prepare"]["container_id"], "sha256sum", "/run/e8/" + name])
-            if installed.split()[0].decode() != hashlib.sha256(local_module.read_bytes()).hexdigest():
+            # Resolve exactly as the container running /run/e8/soak_verify_<profile>.py.
+            code = ("import hashlib,importlib.util,pathlib,sys;sys.path[0]='/run/e8';"
+                    "p=pathlib.Path(importlib.util.find_spec(sys.argv[1]).origin).resolve(strict=True);"
+                    "assert p.suffix=='.py';print(hashlib.sha256(p.read_bytes()).hexdigest())")
+            installed = docker(["exec",cfg["verify_prepare"]["container_id"],
+                                "/opt/venv/bin/python","-c",code,local_module.stem])
+            if installed.strip().decode() != hashlib.sha256(local_module.read_bytes()).hexdigest():
                 parser.error("independent verification code differs for " + profile)
     if any(len(ids) != 4 for ids in refs.values()):
         parser.error("each profile must have its own instances")
