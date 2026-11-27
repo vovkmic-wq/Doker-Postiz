@@ -10,7 +10,9 @@ The tests cover selection CAS/idempotency, replay, conflict after a profile
 revision change, instance-scoped operation IDs, foreign score/selection
 rejection, and `publishable=false`. The test DSNs are seed/admin credentials;
 the subprocess under test continues to use the separately supplied restricted
-runtime DSN files. No DSN content is printed or copied into the repo.
+runtime DSN files. No DSN content is printed or copied into the repo. The test
+image intentionally does not need pytest: a small standard-library runner
+invokes the same test function and assertions without adding packages.
 
 ## Prepare and build
 
@@ -21,8 +23,8 @@ python multifunctional-platform/deployment/e7/trend_selection_acceptance.py buil
 ```
 
 The command extracts a clean git archive of the pinned commit under ignored
-`data/platform-e7/trend-selection-acceptance/`, builds with `--network=none`,
-and checks that the image contains `max-postiz-agent==0.15.28` and pytest. The
+`data/platform-e7/trend-selection-acceptance-v2/`, builds with `--network=none`,
+and checks that the image contains `max-postiz-agent==0.15.28` and psycopg. The
 image is tagged `max-postiz-trend-score:0.15.28-selection-63bd88a2ba58`.
 It refuses to replace a changed context or overwrite its manifest.
 
@@ -42,7 +44,7 @@ command line:
 
 ```powershell
 python multifunctional-platform/deployment/e7/trend_selection_acceptance.py run `
-  --context data/platform-e7/trend-selection-acceptance/source-63bd88a2ba58 `
+  --context data/platform-e7/trend-selection-acceptance-v2/source-63bd88a2ba58 `
   --control-network <private-control-db-network> `
   --trend-network <private-trend-db-network> `
   --editorial-control-test-dsn-secret-file <ignored-control-test-dsn-file> `
@@ -60,5 +62,10 @@ files. It neither starts nor modifies the saved PostgreSQL containers.
 
 The local check performed while preparing this harness was limited to Python
 syntax/help and the focused pytest entry point. It skipped because disposable
-DSN files were not available. No Docker build, database connection, VM command,
-or runtime acceptance has been performed by that local check.
+DSN files were not available. The first VM run reached the one-shot container
+but exited before the test function because the pinned E1 image has no pytest.
+No test logic ran and no profile or selection rows were written; the two saved
+source databases remain unchanged. The harness was changed to the standard
+library runner described above. A rerun requires a new explicit resource
+window; it must use fresh `_fixture` database clones so the failed setup is not
+reused as an ambiguous run.

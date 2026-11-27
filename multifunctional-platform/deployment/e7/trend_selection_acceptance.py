@@ -67,6 +67,7 @@ def prepare(root: Path, commit: str, base: str, out: Path) -> dict[str, str]:
         Path("multifunctional-platform/profiles/test_trend_score_runner.py"),
         Path("multifunctional-platform/profiles/test_trend_scoring.py"),
         Path("multifunctional-platform/profiles/examples/trend-media.json"),
+        Path("multifunctional-platform/deployment/e7/run_trend_selection_acceptance.py"),
     )
     if not context.exists():
         context.mkdir()
@@ -113,7 +114,7 @@ def main() -> int:
     parser.add_argument("--root")
     parser.add_argument("--commit", default=DEFAULT_COMMIT)
     parser.add_argument("--base-image", default=DEFAULT_BASE)
-    parser.add_argument("--output", default="data/platform-e7/trend-selection-acceptance")
+    parser.add_argument("--output", default="data/platform-e7/trend-selection-acceptance-v2")
     parser.add_argument("--context")
     parser.add_argument("--compose-project", default="e7-trend-selection-acceptance")
     parser.add_argument("--control-network")
@@ -136,7 +137,7 @@ def main() -> int:
             run_checked(command, cwd=root)
             run_checked(["docker", "run", "--rm", "--network", "none", "--entrypoint",
                          "/opt/venv/bin/python", metadata["image"], "-c",
-                         "import importlib.metadata as m, pytest; assert m.version('max-postiz-agent') == '0.15.28'; print('agent=0.15.28 pytest='+pytest.__version__)"], cwd=root)
+                         "import importlib.metadata as m, psycopg, max_postiz_agent as p; assert p.__version__ == m.version('max-postiz-agent') == '0.15.28'; print('agent=0.15.28 psycopg='+psycopg.__version__)"], cwd=root)
         print(json.dumps({k: v for k, v in metadata.items() if k != "context"}, sort_keys=True))
         return 0
 

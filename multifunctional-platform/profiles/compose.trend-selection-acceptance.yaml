@@ -3,7 +3,7 @@ services:
     image: ${TREND_SCORE_TEST_IMAGE:?Set the locally pinned Docker trend-score acceptance image}
     pull_policy: never
     entrypoint: ["/opt/venv/bin/python"]
-    command: ["-m", "pytest", "-q", "/acceptance/test_trend_score_runner.py"]
+    command: ["/acceptance/run_trend_selection_acceptance.py"]
     working_dir: /acceptance
     environment:
       EDITORIAL_INSTANCE_ID: e7-trend-selection-test
@@ -15,6 +15,7 @@ services:
       - ./test_trend_score_runner.py:/acceptance/test_trend_score_runner.py:ro
       - ./test_trend_scoring.py:/acceptance/test_trend_scoring.py:ro
       - ./examples/trend-media.json:/acceptance/examples/trend-media.json:ro
+      - ../deployment/e7/run_trend_selection_acceptance.py:/acceptance/run_trend_selection_acceptance.py:ro
     secrets:
       - control_test_dsn
       - trend_test_dsn
