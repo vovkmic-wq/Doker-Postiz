@@ -7,6 +7,7 @@ from pathlib import Path
 import psycopg
 
 from recipe_normalizer_worker import _sha
+from recipe_translation_output import build_translation
 from recept_asset_store import ReceptAssetStore
 from recept_http import ReceptHTTPClient
 from soak_c05_reader import read_asset
@@ -41,13 +42,20 @@ def replay_database(db, read, store, dossier, workflow_id):
         (workflow_id,),
     ).fetchall()
     ((translate_task,),) = snapshots
-    normalized = translate_task["payload"]["normalized_english"]
+    payload = translate_task["payload"]
+    normalized = payload["normalized_english"]
+    translated = documents["translate"]
+    replayed = build_translation(
+        payload["english"], normalized, payload["conversion_map"], translated["executions"], read
+    )
+    if replayed != translated:
+        raise ValueError("RECIPE_FIXTURE_TRANSLATION_RAW_MISMATCH")
     verify_committed_review(
         db,
         read,
         store,
         workflow_id,
-        documents["translate"],
+        translated,
         normalized,
         result,
         dossier["profile"],
@@ -56,6 +64,7 @@ def replay_database(db, read, store, dossier, workflow_id):
     )
     return {
         "verdict": result["verdict"],
+        "translation_sha256": _sha(translated),
         "report_sha256": result["report"]["sha256"],
         "runtime_raw_sha256": result["review_execution"]["raw"]["sha256"],
         "findings": len(result["findings"]),

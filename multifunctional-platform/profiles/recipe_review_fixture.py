@@ -139,6 +139,21 @@ def exercise_review(
     decision = _canonical({"verified": not issues, "issues": issues}).decode()
 
     def llama(http):
+        path = http.url.path
+        if path in {"/props", "/apply-template", "/tokenize"}:
+            calls.append(path)
+            if path == "/props":
+                return httpx.Response(200, json={
+                    "model_alias": native_profile["model"], "total_slots": 1,
+                    "default_generation_settings": {"n_ctx": 8192},
+                })
+            body = json.loads(http.content)
+            if path == "/apply-template":
+                assert body["model"] == native_profile["model"] and body["messages"]
+                return httpx.Response(200, json={"prompt": "rendered fixture"})
+            assert body == {"content": "rendered fixture", "add_special": True, "parse_special": True}
+            return httpx.Response(200, json={"tokens": [1, 2]})
+        assert path == "/v1/chat/completions"
         calls.append("llama")
         if native_profile.get("wire") == SSE:
             start = {"id": "chatcmpl-fixture", "model": "qwen25-coder-7b", "object": "chat.completion.chunk"}
@@ -308,9 +323,10 @@ def exercise_review(
     assert first["completion"]["state"] == "final" and first["result"]["verdict"] == verdict
     assert first["result"]["findings"] == issues
     assert first["result"]["language"]["findings"][0]["rule_id"] == "FIXTURE_STYLE"
-    assert calls == ["session", "submit", "llama", "lt"]
+    expected_calls = ["session", "submit", "/props", "/apply-template", "/tokenize", "llama", "lt"]
+    assert calls == expected_calls
     assert run()["completion"]["state"] == "reconciled"
-    assert calls == ["session", "submit", "llama", "lt"]
+    assert calls == expected_calls
     sys.path.insert(0, str(base / "deployment/e8"))
     from soak_recipe_review import verify_committed_review
 
