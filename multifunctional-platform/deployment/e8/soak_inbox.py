@@ -151,6 +151,12 @@ def dispatch_prepared(hub, draft_id, inboxes, *, expected_revision=None, expecte
         unresolved = session.scalar(select(Dispatch.id).where(Dispatch.state.notin_(("published", "cancelled"))).limit(1))
         if unresolved:
             raise ValueError("SOAK_DISPATCH_RECONCILIATION_REQUIRED")
+        prior_dispatch = session.scalar(
+            select(Dispatch.id).join(Variant, Variant.id == Dispatch.variant_id)
+            .where(Variant.draft_id == draft_id).limit(1)
+        )
+        if prior_dispatch:
+            raise ValueError("SOAK_DRAFT_ALREADY_USED")
     def verified_pin(session):
         pin = draft_pin(session, draft_id, config_id=hub.settings.hash)
         if expected_revision is not None or expected_content_sha256 is not None:

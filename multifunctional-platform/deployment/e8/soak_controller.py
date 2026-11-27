@@ -189,10 +189,11 @@ def profile_hour(profile, plan, hour, start, journal, execute=run_stage, quarant
         journal.write("start_dispatch", profile=profile, hour=hour, draft_id=draft)
         # This is the installed E8 native Hub wrapper; transport output is read from the two separate inboxes.
         role = plan["dispatch"]
-        result = execute(role, ["/opt/venv/bin/python", "/run/e8/soak_dispatch.py", "--draft-id", draft,
+        database_args = ["--database-scope", plan["hub_database_scope"]] if "hub_database_scope" in plan else []
+        result = execute(role, ["/opt/venv/bin/python", "/run/e8/soak_dispatch.py", "--profile", profile, "--draft-id", draft,
                                 "--root", role["settings_root"], "--inbox-dir", role["inbox_dir"],
                                 "--dsn-file", role["dsn_file"], "--draft-revision", str(verified["draft_revision"]),
-                                "--draft-sha256", verified["draft_content_sha256"], *media_args], 180)
+                                "--draft-sha256", verified["draft_content_sha256"], *database_args, *media_args], 180)
         if result["draft_id"] != draft or set(result["routes"]) != {"max", "telegram"}:
             raise SoakError("E8_ROUTE_SET_MISMATCH")
         routes = result["routes"]
@@ -297,9 +298,30 @@ def measure_control_api(role):
     return json.loads(result)
 
 
+def measure_backlog(role, *arguments):
+    verify_container(role)
+    probe = Path(__file__).with_name("soak_backlog.py").read_bytes()
+    result = docker(
+        ["exec", "-i", "-w", "/run/e8", role["container_id"], "/opt/venv/bin/python", "-", *arguments],
+        timeout=20, stdin=probe,
+    )
+    return json.loads(result)
+
+
+def backlog_dsn(role):
+    if role.get("dsn_file"):
+        return role["dsn_file"]
+    # Existing plans specified the path as the sole CLI option.
+    argv = role.get("argv", [])
+    if len(argv) >= 2 and argv[-2] == "--dsn-file":
+        return argv[-1]
+    raise SoakError("E8_BACKLOG_DSN_REQUIRED")
+
+
 def observe_profile(profile, plan, journal):
     queue = plan["backlog"]
-    stats = run_stage(queue, queue["argv"], 20)
+    stats = measure_backlog(queue, "--dsn-file", backlog_dsn(queue), "--bindings-sha256", plan["hub_bindings_sha256"],
+                            "--database-scope", plan["hub_database_scope"])
     journal.write("backlog", profile=profile, result=stats)
     timing = measure_control_api(plan["api"])
     journal.write("api", profile=profile, result=timing)
@@ -320,7 +342,7 @@ def main():
     plan = json.loads(args.plan.read_bytes())
     if (start.utcoffset() is None or start.utcoffset().total_seconds() or start.microsecond
             or not 1 <= args.hours <= HOURS or set(plan["profiles"]) != set(PROFILES)):
-        parser.error("whole-second UTC start, 1РІР‚вЂњ72 hours, and all four profiles required")
+        parser.error("whole-second UTC start, 1Р В Р’В Р вЂ™Р’В Р В Р’В Р Р†Р вЂљР’В Р В Р’В Р вЂ™Р’В Р В Р вЂ Р В РІР‚С™Р РЋРІвЂћСћР В Р’В Р В РІР‚В Р В Р’В Р Р†Р вЂљРЎв„ўР В Р Р‹Р РЋРІвЂћСћ72 hours, and all four profiles required")
     if time.time() > start.timestamp():
         parser.error("start must be in the future")
     if any(type(value) is not int or value < 1 for value in
@@ -331,6 +353,7 @@ def main():
         parser.error("start preparation after the first two poll intervals and within the hour")
     refs = {role: set() for role in ("ingestion", "prepare", "verify_prepare", "dispatch", "backlog", "api")}
     assigned = set()
+    bindings = set()
     for profile, cfg in plan["profiles"].items():
         own = {cfg[name]["container_id"] for name in refs}
         if "fact_writer" in cfg:
@@ -347,6 +370,18 @@ def main():
             refs[name].add(cfg[name]["container_id"])
             verify_container(cfg[name])
         verify_replay_runtime(cfg["verify_prepare"], profile)
+        dispatch = cfg["dispatch"]
+        stats = measure_backlog(dispatch, "--dsn-file", dispatch["dsn_file"],
+                                "--settings-root", dispatch["settings_root"], "--profile", profile)
+        binding = stats["bindings_sha256"]
+        if binding in bindings:
+            parser.error("Hub bindings shared by different profiles")
+        bindings.add(binding)
+        # Reject a miswired queue monitor before scheduling any preparation.
+        cfg["hub_database_scope"] = stats["database_scope"]
+        measure_backlog(cfg["backlog"], "--dsn-file", backlog_dsn(cfg["backlog"]), "--bindings-sha256", binding,
+                        "--database-scope", cfg["hub_database_scope"])
+        cfg["hub_bindings_sha256"] = binding
     if any(len(ids) != 4 for ids in refs.values()):
         parser.error("each profile must have its own instances")
     with args.journal.open("x", encoding="utf-8") as stream:

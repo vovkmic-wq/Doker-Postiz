@@ -73,7 +73,7 @@ def main():
     args = parser.parse_args()
     try:
         paths = (args.control_dsn_file,args.events_dsn_file,args.facts_dsn_file)
-        with scoped_stores(args,paths) as (hub,dbs):
+        with scoped_stores(args,paths,profile="finance") as (hub,dbs):
             receipt = prepare_finance(hub,*dbs,permit=json.loads(args.permit_file.read_bytes()),
                 start=args.start,hour=args.hour,
                 batch_path=args.batch_dir / f"{args.hour:02}.json",journal=args.journal)

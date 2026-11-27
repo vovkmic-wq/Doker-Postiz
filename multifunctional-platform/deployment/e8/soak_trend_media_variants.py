@@ -230,7 +230,7 @@ def main():
         prepared = json.loads(path.read_bytes())
         from soak_dispatch import open_fixture_hub
 
-        with open_fixture_hub(args.root, args.hub_dsn_file, args.inbox_dir) as (hub, _inboxes):
+        with open_fixture_hub(args.root, args.hub_dsn_file, args.inbox_dir, profile="trend-media") as (hub, _inboxes):
             receipt = prepare_reviewed_variants(hub, prepared, args)
         print(json.dumps(receipt, sort_keys=True, allow_nan=False))
         return 0

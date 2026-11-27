@@ -36,7 +36,7 @@ def require_isolation(hub, connections):
 
 
 @contextmanager
-def scoped_stores(args, db_paths):
+def scoped_stores(args, db_paths, *, profile):
     import psycopg
     from news_model_editor import NewsModelEditor
     from soak_dispatch import open_fixture_hub
@@ -45,7 +45,7 @@ def scoped_stores(args, db_paths):
         dbs = [stack.enter_context(psycopg.connect(path.read_text().strip(),connect_timeout=5,
                            options="-c default_transaction_read_only=on -c statement_timeout=15000"))
                for path in db_paths]
-        hub,_ = stack.enter_context(open_fixture_hub(args.root,args.dsn_file,args.inbox_dir,
+        hub,_ = stack.enter_context(open_fixture_hub(args.root,args.dsn_file,args.inbox_dir,profile=profile,
                                      editor_factory=NewsModelEditor if args.pinned_models else None))
         yield hub, dbs
 

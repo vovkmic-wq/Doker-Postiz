@@ -140,11 +140,11 @@ def test_latency_uses_the_release_probe_and_records_an_over_budget_result(monkey
         return json.dumps(timing).encode()
 
     monkeypatch.setattr(controller, "docker", native)
-    monkeypatch.setattr(controller, "run_stage", lambda *args: {
+    monkeypatch.setattr(controller, "measure_backlog", lambda *args: {
         "job_backlog": 0, "route_backlog": 0, "repeated_dispatch_attempts": 0, "unknown_routes": 0,
     })
     journal = Record()
-    plan = {"backlog": {"argv": ["backlog"], "max_jobs": 0, "max_routes": 0},
+    plan = {"hub_bindings_sha256": "c"*64, "hub_database_scope": "d"*64, "backlog": {"dsn_file": "/test-dsn", "max_jobs": 0, "max_routes": 0},
             "api": pin, "instance_id": "e3-news"}
     assert not controller.observe_profile("news", plan, journal)
     assert calls == [pin]

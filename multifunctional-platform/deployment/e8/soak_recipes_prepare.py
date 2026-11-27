@@ -58,7 +58,7 @@ def main():
     args = parser.parse_args()
     try:
         paths = (args.control_dsn_file,args.events_dsn_file,args.state_dsn_file)
-        with scoped_stores(args,paths) as (hub,dbs), open_store(args.token_file) as asset_store:
+        with scoped_stores(args,paths,profile="recipes") as (hub,dbs), open_store(args.token_file) as asset_store:
             receipt = prepare_recipe(hub,*dbs,asset_store,permit=json.loads(args.permit_file.read_bytes()),start=args.start,
                 hour=args.hour,candidate_path=args.candidate_dir/f"{args.hour:02}.json",journal=args.journal)
         print(json.dumps(receipt,sort_keys=True))

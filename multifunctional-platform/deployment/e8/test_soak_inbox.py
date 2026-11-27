@@ -73,7 +73,7 @@ def prepared_hub(request, tmp_path, monkeypatch):
             db.engine.dispose()
 
 
-def test_native_due_and_independent_inbox_readback(prepared_hub):
+def test_native_due_and_independent_inbox_readback(prepared_hub, monkeypatch):
     hub, draft_id, inboxes = prepared_hub
     with pytest.raises(ValueError, match="SOAK_DRAFT_CHANGED_AFTER_VERIFICATION"):
         dispatch_prepared(hub, draft_id, inboxes, expected_revision=1, expected_content_sha256="0"*64)
@@ -91,6 +91,7 @@ def test_native_due_and_independent_inbox_readback(prepared_hub):
     result = dispatch_prepared(hub, draft_id, inboxes)
     assert set(result) == {"max", "telegram"}
     assert all(row["attempts"] == 1 and row["synthetic_readback"] for row in result.values())
+    monkeypatch.setattr(hub, "make_variants", lambda *_: pytest.fail("used draft reached variant preparation"))
     with pytest.raises(ValueError, match="SOAK_DRAFT_ALREADY_USED"):
         dispatch_prepared(hub, draft_id, inboxes)
     assert all(inbox.count() == 1 for inbox in inboxes.values())

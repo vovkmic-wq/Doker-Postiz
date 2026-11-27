@@ -89,7 +89,7 @@ def main():
             ident, = rows[0]
             _, proof = preview_news_item(events, get_current_profile(control, instance), revision, ident)
             from news_model_editor import NewsModelEditor
-            with open_fixture_hub(args.root, args.dsn_file, args.inbox_dir,
+            with open_fixture_hub(args.root, args.dsn_file, args.inbox_dir, profile="news",
                                   editor_factory=NewsModelEditor if args.pinned_models else None) as (hub, _):
                 result = prepare_news(hub, events, control, instance=instance, revision=revision, observation_id=ident,
                                       expected_evidence=proof["evidence_sha256"], start=args.start, hour=args.hour, journal=args.journal)
