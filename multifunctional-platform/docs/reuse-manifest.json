@@ -1514,6 +1514,45 @@
         "platform_commit": "fe80dcb71b4c9691ed367f5437d784f947bfa868"
       },
       "result": "VM113 returned a completed Qwen classification and OUT_OF_SCOPE on the first fixture. Native review, delivery and the 72-hour soak remain pending. The new second-feed fixture was ingested on VM113 (20 observations)."
+    },
+    {
+      "role": "e8-finance-native-preparation",
+      "action": "adapt",
+      "target": "E8 finance hourly historical bulletin preparation and replay",
+      "reason": "Reuse the pinned agent for collection, editing, translation and review, and reuse the existing event store, finance fact ledger and C05 byte reader for independent evidence.",
+      "source": {
+        "multifunctional-platform/deployment/e8/seed_historical_bulletin.py": "8a923d08fbb9edd38beba9b9f9a66af738fb45a2f5aa2ccb3879a91cb9e4b0a0",
+        "multifunctional-platform/deployment/e8/soak_finance_prepare.py": "10c5f7fbb0018cf0682a1a9f560ca1577890a7536f7acc12434344dcaa235fb1",
+        "multifunctional-platform/deployment/e8/soak_finance_projection.py": "a69e44c8d113bc544da098de3f479b918dca969522821b4693352c51530d5c35",
+        "multifunctional-platform/deployment/e8/soak_verify_finance.py": "d67eed3f7317d7583bf38af7d74b7de06f20f31aa781b8689bbd9864795b837f",
+        "multifunctional-platform/deployment/e8/soak_native_prepare.py": "074b987365cb5c1f2756e80e22b1e9df81282ddd509a525d30b2f4c74c80b241",
+        "multifunctional-platform/deployment/e8/soak_c05_reader.py": "806fef2ea583750e6b1be010501290f26115f866331b42939daf24976609743f",
+        "multifunctional-platform/deployment/e8/soak_feed.py": "8e31ee630eba48f2844fd2cda25a936357b537212ca6e102041ce2e45591d903",
+        "multifunctional-platform/deployment/e8/soak_controller.py": "afca6d0112b2af438cdc12ae4030e71f8c9bc1ff2c4c9b5f2af8d11b2c81f936",
+        "multifunctional-platform/deployment/e8/test_soak_finance_prepare.py": "3f85dadc80eef9912698575b768e9eaab38d2cf9ff912d73d4037ef3463c2942",
+        "multifunctional-platform/deployment/e8/test_soak_controller.py": "6e404fec349bae0000b82a3fe1e50e99e0acd2683da47caefcc1d5a6b4092e38",
+        "multifunctional-platform/deployment/e8/test_soak_feed.py": "f9c09640e95c766471cdc15317b6600a2adb71c6e9c976aaece5ebd5b054a0ad",
+        "multifunctional-platform/profiles/finance_batch.py": "550667b55368f361fe473beebdc9e07ce8805f52a41cca7eec94651038cf6260",
+        "multifunctional-platform/profiles/finance_ingest_runner.py": "aab5589900af807b786979c103a0a0abf5eed67511c0a9889754c3f136368431",
+        "multifunctional-platform/profiles/finance_preview.py": "5bcb4d91df9c5df6c09ddce7f5ecfad9a2853c588669730e188acb34e71d5a49",
+        "multifunctional-platform/profiles/finance_facts.py": "1a8d0ab1d1171427384aa31ff7ac050ccde01a2bf9ec7c7c5aea1443ab3109fa",
+        "multifunctional-platform/profiles/artifact_store.py": "3fc9a1c05633bb2bbad89bf24484c16f20d63909d7262a6b91c9fcad2f77e65d",
+        "multifunctional-platform/profiles/artifact_raw_adapter.py": "f7f14b2376748bb973aacf7501c4c5ba09059ae77632659e572a3d17f947a4f7",
+        "multifunctional-platform/profiles/news_store.py": "624810065b5785448c296a0d7001b0a117525584e3cf379d44ae18dd48d03d29",
+        "multifunctional-platform/profiles/news_model_editor.py": "c62375f2caad1b2a5bb4cbc37bce1e79aba2e5404d98ef4763e64e71616171ab",
+        "multifunctional-platform/profiles/news_review_evidence.py": "116d6c5858e3bf40a0479da09bd87205c2e70920613cb160655c2bf6a1504498",
+        "src/max_postiz_agent/collectors.py": "bc6ed00a8ddd12c5481909fd289344cce4ca11bff39eec61791cb6a18a21553e",
+        "src/max_postiz_agent/hub.py": "18f75f22b27a0512ac018308062cbbb41df0fca449f3ebe10c37c53423e4fe30",
+        "src/max_postiz_agent/adapters.py": "a88fee2cf5460317116dca09252db86dc31bf9d07e933d1190efe1e056baac68",
+        "src/max_postiz_agent/translation.py": "d9dc64056ae09e0ca5eeeb66ec235c72e35524f629f0e27f9077dff97eebaa98"
+      },
+      "tests": [
+        "multifunctional-platform/deployment/e8/test_soak_finance_prepare.py",
+        "multifunctional-platform/deployment/e8/test_soak_controller.py",
+        "multifunctional-platform/deployment/e8/test_soak_feed.py"
+      ],
+      "license": "project license not verified",
+      "result": "VM113 ingested 20 synthetic RSS items, recorded nine conflicts and matched the independent event with the C05-backed historical batch. Separate VM113 writer regression persisted one fact after two calls. Native finance editorial inference, dual synthetic delivery and the 72-hour mixed workload remain unverified."
     }
   ],
   "contract_files": {
@@ -1656,7 +1695,7 @@
   },
   "current_source_matrix": {
     "matrix_version": 1,
-    "release_git_head": "4b0d56a18f70dcd3262f049769f946c238a31db9",
+    "release_git_head": "1dbe5c7ceb3a7445b6c87c065f398a4bb43d252e",
     "package_version": "0.15.28",
     "source_bundle_path": "data/platform-e0/source-snapshot.zip",
     "source_bundle_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
@@ -1710,7 +1749,7 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "ee5192339aca0728619f773f6014b875f98fca3f625facfdbb26bce41eed4401"
+        "sha256": "78442e66d8628b0ec39864e974b3492470e8c78413d8f44aa0eb5c930356e310"
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
@@ -1833,8 +1872,8 @@
         "sha256": "b66f3cff3ab91d334eb991624bed3b980b1c19cd140e6fbac1e183559f87974f"
       },
       "multifunctional-platform/profiles/finance_ingest_runner.py": {
-        "origin": "release_checkout",
-        "sha256": "aab5589900af807b786979c103a0a0abf5eed67511c0a9889754c3f136368431"
+        "sha256": "aab5589900af807b786979c103a0a0abf5eed67511c0a9889754c3f136368431",
+        "origin": "release_checkout"
       },
       "multifunctional-platform/profiles/generated_media_c05_qa.py": {
         "origin": "release_checkout",
@@ -1973,16 +2012,16 @@
         "sha256": "facd43021d612aaf929debae5d67c2d6894692a7e65d7f819706e979807a86c5"
       },
       "src/max_postiz_agent/hub.py": {
-        "origin": "package_bundle",
-        "sha256": "18f75f22b27a0512ac018308062cbbb41df0fca449f3ebe10c37c53423e4fe30"
+        "sha256": "18f75f22b27a0512ac018308062cbbb41df0fca449f3ebe10c37c53423e4fe30",
+        "origin": "package_bundle"
       },
       "src/max_postiz_agent/server_state.py": {
         "origin": "package_bundle",
         "sha256": "3ca2b2b94fd94f1debdc496b804457a963ad62339c9078a8d8a88e493320c364"
       },
       "multifunctional-platform/profiles/news_store.py": {
-        "origin": "release_checkout",
-        "sha256": "5da598f012179ccb90db61d9fdfbebbfa281fa2ea27ad02f9661b7f9bd3868a5"
+        "sha256": "624810065b5785448c296a0d7001b0a117525584e3cf379d44ae18dd48d03d29",
+        "origin": "release_checkout"
       },
       "multifunctional-platform/profiles/news_pipeline.py": {
         "origin": "release_checkout",
@@ -2050,7 +2089,7 @@
       },
       "multifunctional-platform/deployment/e8/README.md": {
         "origin": "release_checkout",
-        "sha256": "e4d898ad8d1b8ca593dfa1bc4c01fcb5472f9fe9363724480076721675263d96"
+        "sha256": "3700f800fb6ba8d0dd28097493db00f04a30d4202c4d99df7b5eaab79e9e12e1"
       },
       "multifunctional-platform/profiles/test_news_filter.py": {
         "origin": "release_checkout",
@@ -2066,11 +2105,11 @@
       },
       "multifunctional-platform/deployment/e8/seed_news_model_acceptance.py": {
         "origin": "release_checkout",
-        "sha256": "20e7753ede4ec881bdaf306810d48bf5a1b65b60d48e63ab6b32a0950094a074"
+        "sha256": "422d5171590d582c718e2d36b8cbce4ca11cdba1012513f94387ee1ec3035fe4"
       },
       "multifunctional-platform/deployment/e8/soak_native_prepare.py": {
-        "origin": "release_checkout",
-        "sha256": "074b987365cb5c1f2756e80e22b1e9df81282ddd509a525d30b2f4c74c80b241"
+        "sha256": "074b987365cb5c1f2756e80e22b1e9df81282ddd509a525d30b2f4c74c80b241",
+        "origin": "release_checkout"
       },
       "multifunctional-platform/deployment/e8/soak_news_prepare.py": {
         "origin": "release_checkout",
@@ -2081,16 +2120,32 @@
         "sha256": "b8c7142a056b6ea0908d8d4aa25700f31a1c323a678b028e092bec1c6adc4baa"
       },
       "multifunctional-platform/profiles/news_model_editor.py": {
-        "origin": "release_checkout",
-        "sha256": "c62375f2caad1b2a5bb4cbc37bce1e79aba2e5404d98ef4763e64e71616171ab"
+        "sha256": "c62375f2caad1b2a5bb4cbc37bce1e79aba2e5404d98ef4763e64e71616171ab",
+        "origin": "release_checkout"
       },
       "multifunctional-platform/profiles/news_review_evidence.py": {
-        "origin": "release_checkout",
-        "sha256": "116d6c5858e3bf40a0479da09bd87205c2e70920613cb160655c2bf6a1504498"
+        "sha256": "116d6c5858e3bf40a0479da09bd87205c2e70920613cb160655c2bf6a1504498",
+        "origin": "release_checkout"
       },
       "multifunctional-platform/profiles/test_news_model_editor.py": {
         "origin": "release_checkout",
         "sha256": "765b0b6bdce4cd28a604fdc8b24bd57c32b85171aa2d09b8696e6cb31583f697"
+      },
+      "multifunctional-platform/deployment/e8/run_news_model_fixture.sh": {
+        "origin": "release_checkout",
+        "sha256": "979f949db622ab67464293f7f69a9f98daa7ccd06d09c137df64e837624d32fa"
+      },
+      "multifunctional-platform/deployment/e8/soak_feed.py": {
+        "sha256": "8e31ee630eba48f2844fd2cda25a936357b537212ca6e102041ce2e45591d903",
+        "origin": "release_checkout"
+      },
+      "multifunctional-platform/deployment/e8/test_soak_feed.py": {
+        "sha256": "f9c09640e95c766471cdc15317b6600a2adb71c6e9c976aaece5ebd5b054a0ad",
+        "origin": "release_checkout"
+      },
+      "multifunctional-platform/profiles/news_preview.py": {
+        "origin": "release_checkout",
+        "sha256": "dcfe552931ff8464a2317dd516c6f60e9c6784be6f47bd2e82c52ff29882f37d"
       }
     }
   }
