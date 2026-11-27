@@ -7,7 +7,7 @@ import hashlib
 import json
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from artifact_store import _sniff
 from media_asset_adapter import adapt_c05_media_asset
@@ -28,6 +28,7 @@ def persist_and_inspect(
     width: int,
     height: int,
     validate_contract,
+    qa_executor: Callable[[dict[str, Any], bytes, int, int], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Finalize synthetic image bytes in C05, read them back, then run byte QA.
 
@@ -44,8 +45,10 @@ def persist_and_inspect(
     media_type = _sniff(content[:8192])
     if media_type not in {"image/png", "image/jpeg"}:
         raise GeneratedMediaC05QAError("GENERATED_MEDIA_TYPE_REJECTED")
+    # One request has one immutable C05 operation: a changed output must conflict
+    # instead of silently creating a second candidate under the same request.
     identity = hashlib.sha256(
-        json.dumps([instance_id, request_id, digest], separators=(",", ":")).encode()
+        json.dumps([instance_id, request_id], separators=(",", ":")).encode()
     ).hexdigest()
     operation_id = "gen-" + identity[:48]
     trace_id = "gen-trace-" + identity[:32]
@@ -106,13 +109,19 @@ def persist_and_inspect(
     readback = b"".join(chunks)
     if hashlib.sha256(readback).hexdigest() != digest or readback != content:
         raise GeneratedMediaC05QAError("C05_READBACK_MISMATCH")
-    candidate = {"asset_id": asset["asset_id"], "revision": asset["revision"], "sha256": digest,
-                 "media_type": media_type, "byte_length": len(readback), "width": width, "height": height}
-    with tempfile.TemporaryDirectory(prefix="generated-media-qa-") as temporary:
-        root = Path(temporary)
-        (root / "candidate.json").write_text(json.dumps({"kind": "image", "candidate": candidate}), encoding="utf-8")
-        (root / "asset.bin").write_bytes(readback)
-        qa = inspect(root)
+    if qa_executor is None:
+        candidate = {"asset_id": asset["asset_id"], "revision": asset["revision"], "sha256": digest,
+                     "media_type": media_type, "byte_length": len(readback), "width": width, "height": height}
+        with tempfile.TemporaryDirectory(prefix="generated-media-qa-") as temporary:
+            root = Path(temporary)
+            (root / "candidate.json").write_text(json.dumps({"kind": "image", "candidate": candidate}), encoding="utf-8")
+            (root / "asset.bin").write_bytes(readback)
+            qa = inspect(root)
+    else:
+        try:
+            qa = qa_executor(record, readback, width, height)
+        except Exception:
+            raise GeneratedMediaC05QAError("MEDIA_QA_EXECUTION_FAILED") from None
     adapted = adapt_c05_media_asset(record, qa, validate_contract=validate_contract)
     return {"asset_ref": ref, "c05_record": record, "readback_sha256": digest,
             "qa_result": qa, "adapted": adapted}

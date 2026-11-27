@@ -122,13 +122,15 @@ so this code does not enable a real generator or close E7 runtime acceptance.
 `generated_media_c05_qa.py` adds a synthetic composition boundary that reuses
 the S06 asset-store interface: it uploads generated image bytes with an
 instance-scoped operation identity, verifies the finalized record and `head`,
-reads the immutable asset back in bounded chunks, and invokes the existing byte
-QA only on those read-back bytes. The resulting QA receipt is bound to the C05
-record through `adapt_c05_media_asset`; rights remain `unknown`, QA remains
-`pending`, and the result is never publishable. Three synthetic regressions
-passed under exact package/import 0.15.28. This helper currently calls the QA
-runner in-process; it does not launch `media-qa` Docker, wire the generation
-journal, or establish S06/PostgreSQL/VM113 runtime acceptance.
+reads the immutable asset back in bounded chunks, and invokes byte QA only on
+those read-back bytes. The QA executor can call host-side `media_qa_docker.py`,
+which launches the already-built image by immutable image ID with no network,
+read-only root filesystem/input, dropped capabilities, resource limits, and no
+Docker socket in application code. The receipt is bound to the C05 record
+through `adapt_c05_media_asset`; rights remain `unknown`, QA remains `pending`,
+and the result is never publishable. Synthetic subprocess tests validate the
+invocation and receipt binding. Real Docker execution, generation-journal
+wiring, S06/PostgreSQL and VM113 runtime acceptance remain unverified.
 
 ## Required observation
 

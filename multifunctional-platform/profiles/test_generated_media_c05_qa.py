@@ -1,21 +1,29 @@
 """Synthetic C05 read-back and media byte-QA handoff regressions."""
 
 import io
+import hashlib
+import json
+from pathlib import Path
+import subprocess
 
 from PIL import Image
 import pytest
 
 from artifact_store import AssetError, VolumeAssetStore
 from generated_media_c05_qa import GeneratedMediaC05QAError, persist_and_inspect
+from media_qa_runner import inspect
+import media_qa_docker
+from media_candidate_gate import verify_image_bytes
+from media_qa_docker import make_executor
 
 
 PREPARATION = {"subject": "media-writer", "read_scopes": ["preparation"],
                "write_scopes": ["preparation"]}
 
 
-def _png():
+def _png(color=(20, 90, 140)):
     stream = io.BytesIO()
-    Image.new("RGB", (32, 24), color=(20, 90, 140)).save(stream, format="PNG")
+    Image.new("RGB", (32, 24), color=color).save(stream, format="PNG")
     return stream.getvalue()
 
 
@@ -74,3 +82,89 @@ def test_generated_media_rejects_unknown_begin_state(tmp_path):
         persist_and_inspect(InvalidBegin(), PREPARATION, _png(), instance_id="news-a",
                             request_id="req-5", width=32, height=24,
                             validate_contract=_validate)
+
+
+def test_changed_bytes_for_same_request_conflict_instead_of_new_asset(tmp_path):
+    store = VolumeAssetStore(tmp_path / "c05")
+    persist_and_inspect(store, PREPARATION, _png(), instance_id="news-a",
+                        request_id="same-request", width=32, height=24,
+                        validate_contract=_validate)
+    with pytest.raises(AssetError):
+        persist_and_inspect(store, PREPARATION, _png((180, 20, 50)),
+                            instance_id="news-a", request_id="same-request",
+                            width=32, height=24, validate_contract=_validate)
+
+
+def test_generated_media_uses_injected_qa_boundary_only_after_c05_readback(tmp_path):
+    store = VolumeAssetStore(tmp_path / "c05")
+    raw = _png()
+    observed = {}
+
+    def qa_boundary(record, exact_bytes, width, height):
+        observed["asset"] = record["asset"]
+        observed["bytes"] = exact_bytes
+        candidate = {**record["asset"], "media_type": record["media_type"],
+                     "byte_length": len(exact_bytes), "width": width, "height": height}
+        qa_dir = tmp_path / "isolated-input"
+        qa_dir.mkdir(exist_ok=True)
+        (qa_dir / "candidate.json").write_text(
+            json.dumps({"kind": "image", "candidate": candidate}), encoding="utf-8")
+        (qa_dir / "asset.bin").write_bytes(exact_bytes)
+        return inspect(qa_dir)
+
+    result = persist_and_inspect(store, PREPARATION, raw, instance_id="news-a",
+                                 request_id="req-6", width=32, height=24,
+                                 validate_contract=_validate, qa_executor=qa_boundary)
+    assert observed["bytes"] == raw
+    assert observed["asset"] == result["asset_ref"]
+    assert result["adapted"]["publishable"] is False
+
+
+def test_c05_readback_flows_into_the_isolated_docker_boundary(tmp_path, monkeypatch):
+    store = VolumeAssetStore(tmp_path / "c05")
+    raw = _png()
+    seen = {}
+    state = {}
+    image_id = "sha256:" + "b" * 64
+    container_id = "d" * 64
+    monkeypatch.setattr(media_qa_docker, "_host_identity", lambda: (1234, 1234))
+
+    def fake_run(command, **kwargs):
+        if command[3:5] == ["context", "inspect"]:
+            return subprocess.CompletedProcess(command, 0, stdout="unix:///var/run/docker.sock\n", stderr="")
+        if command[3:5] == ["image", "inspect"]:
+            return subprocess.CompletedProcess(command, 0, stdout=image_id + "\n", stderr="")
+        if command[3] == "create":
+            source = command[command.index("--mount") + 1].split(",src=", 1)[1].split(",dst=", 1)[0]
+            state["source"] = Path(source)
+            state["command"] = command
+            return subprocess.CompletedProcess(command, 0, stdout=container_id + "\n", stderr="")
+        if command[3] == "start":
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        if command[3] == "cp":
+            source = state["source"]
+            envelope = json.loads((source / "candidate.json").read_text(encoding="utf-8"))
+            mounted = (source / "asset.bin").read_bytes()
+            seen["candidate"] = envelope["candidate"]
+            seen["bytes"] = mounted
+            qa = verify_image_bytes(envelope["candidate"], mounted)
+            receipt = {"version": "media-byte-qa-v1", "kind": "image",
+                       "state": qa["state"], "publishable": False,
+                       "receipt": qa["receipt"], "receipt_sha256": qa["receipt_sha256"]}
+            Path(command[-1]).write_text(json.dumps(receipt), encoding="utf-8")
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        if command[3] == "rm":
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        pytest.fail("unexpected Docker CLI command")
+
+    monkeypatch.setattr(media_qa_docker.subprocess, "run", fake_run)
+    result = persist_and_inspect(
+        store, PREPARATION, raw, instance_id="news-docker", request_id="req-7",
+        width=32, height=24, validate_contract=_validate,
+        qa_executor=make_executor(image_id=image_id, validate_contract=_validate),
+    )
+    assert seen["bytes"] == raw
+    assert seen["candidate"]["asset_id"] == result["asset_ref"]["asset_id"]
+    assert seen["candidate"]["revision"] == result["asset_ref"]["revision"]
+    assert seen["candidate"]["sha256"] == hashlib.sha256(raw).hexdigest()
+    assert result["adapted"]["publishable"] is False

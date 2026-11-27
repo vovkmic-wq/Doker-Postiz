@@ -1,0 +1,175 @@
+"""Run the existing byte-QA entry point in a constrained one-shot Docker container."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import stat
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any, Callable
+
+from media_asset_adapter import adapt_c05_media_asset
+
+
+class MediaQADockerError(ValueError):
+    """Stable failure code without leaking filesystem or subprocess details."""
+
+
+_IMAGE_ID = re.compile(r"^sha256:[a-f0-9]{64}$")
+
+
+def _host_identity() -> tuple[int, int] | None:
+    if os.name != "posix" or not hasattr(os, "getuid") or os.getuid() == 0:
+        return None
+    return os.getuid(), os.getgid()
+
+
+def _read_receipt(path: Path) -> dict[str, Any]:
+    try:
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(path, flags)
+        with os.fdopen(descriptor, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError
+            payload = stream.read(256 * 1024 + 1)
+        if len(payload) > 256 * 1024:
+            raise ValueError
+        receipt = json.loads(payload.decode("utf-8"))
+        if not isinstance(receipt, dict):
+            raise ValueError
+        return receipt
+    except Exception:
+        raise MediaQADockerError("MEDIA_QA_RECEIPT_INVALID") from None
+
+
+def run_isolated(
+    *,
+    image_id: str,
+    c05_record: dict[str, Any],
+    content: bytes,
+    width: int,
+    height: int,
+    validate_contract: Callable[[dict[str, Any]], None],
+    docker_executable: str = "docker",
+    timeout_seconds: int = 180,
+) -> dict[str, Any]:
+    """QA exact finalized C05 bytes in a no-network, read-only container.
+
+    The caller must obtain ``image_id`` from its trusted runtime/image verifier.
+    This host-side runner invokes Docker CLI; application containers need no
+    Docker socket or container-engine credentials.
+    """
+    if (not isinstance(image_id, str) or not _IMAGE_ID.fullmatch(image_id)
+            or not isinstance(docker_executable, str) or not docker_executable
+            or type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 600
+            or not isinstance(content, bytes) or not content
+            or type(width) is not int or width < 1 or type(height) is not int or height < 1
+            or width * height > 40_000_000):
+        raise MediaQADockerError("MEDIA_QA_CONFIGURATION_INVALID")
+    identity = _host_identity()
+    if identity is None:
+        raise MediaQADockerError("MEDIA_QA_HOST_IDENTITY_UNSUPPORTED")
+    env = {key: value for key, value in os.environ.items()
+           if key not in {"DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"}}
+    prefix = [docker_executable, "--context", "default"]
+    try:
+        record = json.loads(json.dumps(c05_record, ensure_ascii=False, allow_nan=False))
+        asset = record["asset"]
+        metadata = record["metadata"]
+        size = record["byte_length"]
+        mime = record["media_type"]
+        if (record["integrity"] != "verified" or metadata["kind"] != "photo"
+                or metadata["scope"] != "preparation" or asset["revision"] < 1
+                or size != len(content) or asset["sha256"] != hashlib.sha256(content).hexdigest()
+                or mime not in {"image/png", "image/jpeg"}):
+            raise ValueError
+    except Exception:
+        raise MediaQADockerError("C05_RECORD_INVALID") from None
+    reference = {key: asset[key] for key in ("asset_id", "revision", "sha256")}
+    candidate = {**reference, "media_type": mime, "byte_length": size,
+                 "width": width, "height": height}
+    try:
+        with tempfile.TemporaryDirectory(prefix="media-qa-docker-") as directory:
+            root = Path(directory)
+            input_dir, output_dir = root / "input", root / "output"
+            input_dir.mkdir(mode=0o700)
+            output_dir.mkdir(mode=0o700)
+            (input_dir / "candidate.json").write_text(
+                json.dumps({"kind": "image", "candidate": candidate}, sort_keys=True,
+                           separators=(",", ":")), encoding="utf-8")
+            (input_dir / "asset.bin").write_bytes(content)
+            for path in input_dir.iterdir():
+                os.chmod(path, 0o400)
+            os.chmod(input_dir, 0o500)
+            os.chmod(output_dir, 0o700)
+            endpoint = subprocess.run(
+                [*prefix, "context", "inspect", "default", "--format", "{{.Endpoints.docker.Host}}"],
+                check=True, capture_output=True, text=True, timeout=15, env=env,
+            )
+            if not endpoint.stdout.strip().startswith("unix://"):
+                raise MediaQADockerError("MEDIA_QA_REMOTE_DOCKER_REJECTED")
+            inspect = subprocess.run(
+                [*prefix, "image", "inspect", image_id, "--format", "{{.Id}}"],
+                check=True, capture_output=True, text=True, timeout=30, env=env,
+            )
+            if inspect.stdout.strip() != image_id:
+                raise MediaQADockerError("MEDIA_QA_IMAGE_ID_MISMATCH")
+            command = [
+                *prefix, "create", "--pull=never", "--network=none",
+                "--tmpfs", f"/tmp:rw,noexec,nosuid,nodev,size=256m,uid={identity[0]},gid={identity[1]}",  # noqa: S108
+                "--tmpfs", f"/run/output:rw,noexec,nosuid,nodev,size=1m,uid={identity[0]},gid={identity[1]}",  # noqa: S108
+                "--read-only",
+                "--cap-drop=ALL", "--security-opt", "no-new-privileges:true",
+                "--pids-limit=64", "--memory=2g", "--cpus=2",
+                f"--user={identity[0]}:{identity[1]}",
+                "--mount", f"type=bind,src={input_dir.resolve()},dst=/run/media,readonly",
+                image_id,
+            ]
+            created = subprocess.run(command, check=True, capture_output=True, text=True,
+                                     timeout=30, env=env)
+            container_id = created.stdout.strip()
+            if not re.fullmatch(r"[a-f0-9]{64}", container_id):
+                raise MediaQADockerError("MEDIA_QA_CONTAINER_ID_INVALID")
+            try:
+                subprocess.run([*prefix, "start", "--attach", container_id],
+                               check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               timeout=timeout_seconds, env=env)
+                subprocess.run([*prefix, "cp", f"{container_id}:/run/output/qa-receipt.json",
+                                str(output_dir / "qa-receipt.json")],
+                               check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               timeout=30, env=env)
+            finally:
+                subprocess.run([*prefix, "rm", "--force", container_id], check=False,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               timeout=30, env=env)
+            receipt_path = output_dir / "qa-receipt.json"
+            qa = _read_receipt(receipt_path)
+            result = adapt_c05_media_asset(record, qa, validate_contract=validate_contract)
+            return {"asset_ref": reference, "qa_result": qa, "adapted": result}
+    except MediaQADockerError:
+        raise
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        raise MediaQADockerError("MEDIA_QA_CONTAINER_FAILED") from None
+
+
+def make_executor(
+    *, image_id: str, validate_contract: Callable[[dict[str, Any]], None],
+    docker_executable: str = "docker", timeout_seconds: int = 180,
+) -> Callable[[dict[str, Any], bytes, int, int], dict[str, Any]]:
+    """Build the callback accepted by ``generated_media_c05_qa``.
+
+    The resulting callable has the exact `(C05 record, bytes, width, height)`
+    signature and returns only the raw QA envelope after container verification.
+    """
+    def execute(record: dict[str, Any], content: bytes, width: int, height: int) -> dict[str, Any]:
+        return run_isolated(
+            image_id=image_id, c05_record=record, content=content, width=width,
+            height=height, validate_contract=validate_contract,
+            docker_executable=docker_executable, timeout_seconds=timeout_seconds,
+        )["qa_result"]
+
+    return execute

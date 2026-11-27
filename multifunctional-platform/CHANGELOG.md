@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.235 — 2026-11-27, Europe/Moscow
+
+- E7: добавлен host-side Docker QA runner для существующего `media-qa`. Он принимает только immutable image ID и локальный Docker `default` context с Unix socket; переменные удалённого context игнорируются. Кандидат и asset read-only монтируются, сеть отключена, rootfs read-only, capabilities сброшены, действуют ограничения CPU/RAM/PID. QA output ограничен 1 MiB tmpfs и переносится точечно через `docker cp`; receipt читается bounded `O_NOFOLLOW`.
+- C05 composition helper теперь принимает тестируемый executor boundary. `make_executor()` совместим с его сигнатурой и возвращает raw QA envelope после проверки. Operation ID стабилен для `(instance_id, request_id)`: другой output для того же запроса конфликтует с immutable C05 спецификацией, второй asset не создаётся.
+- Добавлены synthetic regressions: C05 read-back → Docker CLI fake → receipt; immutable image/context checks; same-request changed bytes; fail-closed states. Code review не выявил блокеров. Проверки точным package/import 0.15.28: полный profiles + E8 — 561 passed, 15 PostgreSQL DSN skips, 1 существующее Starlette предупреждение; Ruff, compileall, diff-check прошли.
+- Ограничения: Docker runner проверен только через synthetic subprocess fake; реальное Docker execution, S06/PostgreSQL runtime acceptance, generation journal/Compose wiring и VM113 acceptance не подтверждены. VM113 изолирована, SSH требует PVE operator auth; VM112, рабочие серверы и внешние отправки не затронуты.
+
 ## 1.0.234 — 2026-11-27, Europe/Moscow
 
 - E7: добавлен synthetic composition helper поверх готового C05/S06 asset interface. Создаёт instance-scoped operation ID, сохраняет generated image как `photo/preparation/internal`, проверяет finalize/head, читает asset обратно порциями и запускает существующий `media_qa_runner` строго на байтах read-back.
