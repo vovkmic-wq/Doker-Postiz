@@ -48,3 +48,20 @@ does not count as a 72-hour soak, prove real collection or translation, or
 authorize publication. At the end of the check, VM113 reported approximately
 2.73 GB `MemAvailable`; subsequent resource tests require a separate bounded
 window and fresh memory check.
+
+## Temporal visibility checkpoint before repair
+
+On VM113 the workflow list returned successfully in news and trend-media. In recipes
+and finance the namespace lookup succeeded, but listing workflows exceeded the
+four-second deadline. The Temporal visibility index was absent in both Elasticsearch
+instances. PostgreSQL in each affected stack retained four executions and two current
+executions in `temporal-system`. The corresponding counts in `default` were zero.
+
+All twelve profile databases were dumped again and restored into isolated PostgreSQL
+containers before repair. Their data fingerprints matched the dumps. A 271152-byte
+archive of the twelve dumps, the restore receipt and four logical visibility inventories
+was copied to the Windows host, encrypted with CurrentUser DPAPI and verified after
+decryption. Its plaintext SHA-256 is
+`7130d38dfb0bd3b40e6aeab5ab57deb16bee3a1d60e75a7f48cf15ed8e9f1116`.
+The inventories record the state observed after the two indexes disappeared. Restoring
+their missing contents still requires separate evidence.
