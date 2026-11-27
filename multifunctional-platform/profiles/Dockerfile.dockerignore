@@ -1,0 +1,11 @@
+**
+!multifunctional-platform/
+!multifunctional-platform/profiles/
+!multifunctional-platform/profiles/*.py
+!multifunctional-platform/profiles/*.json
+multifunctional-platform/profiles/test_*.py
+!multifunctional-platform/contracts/
+!multifunctional-platform/contracts/recipes-v1/
+!multifunctional-platform/contracts/recipes-v1/specs/
+!multifunctional-platform/contracts/recipes-v1/specs/integration/
+!multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json
