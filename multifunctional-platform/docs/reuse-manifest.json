@@ -1613,7 +1613,7 @@
   },
   "current_source_matrix": {
     "matrix_version": 1,
-    "release_git_head": "7b2be5dbd231967c40d03802874dcf4ec1737df8",
+    "release_git_head": "f6ff59c4bbbcc4956937c288a5c9282f1bd2be39",
     "package_version": "0.15.28",
     "source_bundle_path": "data/platform-e0/source-snapshot.zip",
     "source_bundle_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
@@ -1667,7 +1667,7 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "8644e501dec4e5be13e591b0eaad149f4dfba37eef33c63d9b966f1f88b8a197"
+        "sha256": "e526e4c63cb1bf2249b65f97b3ad897b7df2317419405386183f067c5f508216"
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
@@ -2007,7 +2007,7 @@
       },
       "multifunctional-platform/deployment/e8/README.md": {
         "origin": "release_checkout",
-        "sha256": "1ceea9a12ea252cd362526a89680a8b8e0089dacd36795c4a89023a39b8521f8"
+        "sha256": "bd6088fb32b116354fbb0f9ef01e059fd2c1823094d55c6490601a4dc9172f05"
       },
       "multifunctional-platform/profiles/test_news_filter.py": {
         "origin": "release_checkout",
@@ -2015,7 +2015,7 @@
       },
       "multifunctional-platform/profiles/Dockerfile.news-poll-worker": {
         "origin": "release_checkout",
-        "sha256": "b08a60055c6489d663dda3e53210e98ff75c333dc57d22e9a8f7efa6db6f614c"
+        "sha256": "4f676fe6ff06ac76c6992c03c113ecae4073f94d82af27d61ddfd9e4db87b99b"
       },
       "multifunctional-platform/profiles/news_poll_runner.py": {
         "origin": "release_checkout",

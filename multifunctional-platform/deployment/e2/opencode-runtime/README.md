@@ -23,3 +23,24 @@ version numbers and authentication status.
 A health response identifies the OpenCode process. Model acceptance additionally
 requires generation through that process against the pinned private model
 endpoints and a verified editorial result.
+
+## VM113 readiness
+
+On 2026-11-27, VM113 built the image from E1
+`sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971`.
+The resulting image ID was
+`sha256:dcf3154b865cebabada2be65f02307f6b71cc6eec79593cca22d1c338ef78cc1`.
+Both the authenticated request and the original agent's `OpenCode.probe()`
+returned 2.0.17. The image ran as UID 10001 with a read-only root, no network,
+and a 768 MiB memory limit. Provide a writable tmpfs
+`/tmp:rw,mode=1777,size=256m` for both the version check and the server.
+The health receipt SHA-256 was
+`ce1c22598d726fda83e6c94d76cd0f7e485388a4af8237cbcd8249d7dbb485da`.
+The service exited successfully after cleanup, with no OOM kill.
+
+For a separate generation check, mount `check_generation.py` in the client
+and join the pinned llama container's private network namespace. Use the
+0.15.28 example provider configuration with the model URL set to
+`http://127.0.0.1:8083/v1`. The script accepts one alias, verifies both local
+servers, records the intent once, and checks the answer and the native session
+journal. Keep the writable runtime, credentials, and journal in private storage.

@@ -33,8 +33,9 @@ def assemble(source, package, output):
             shutil.copyfileobj(stream, target)
     (output / "serve_opencode.py").write_bytes(wrapper)
     recipe = Path(__file__).resolve().parent
-    for name in ("Dockerfile", "Dockerfile.dockerignore"):
-        (output / name).write_bytes((recipe / name).read_bytes().replace(b"\r\n", b"\n"))
+    (output / "Dockerfile").write_bytes((recipe / "Dockerfile").read_bytes().replace(b"\r\n", b"\n"))
+    # Both legacy Docker and BuildKit must exclude private runtime/ and evidence.
+    (output / ".dockerignore").write_bytes((recipe / "Dockerfile.dockerignore").read_bytes().replace(b"\r\n", b"\n"))
 
 
 def main():
