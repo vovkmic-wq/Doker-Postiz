@@ -4,7 +4,7 @@ import json
 from finance_ingest_runner import load_staged_batch
 from finance_preview import build_persisted_preview
 from news_store import read_event_digest
-from soak_profile_evidence import check_window, parser_for, result, stores
+from soak_profile_evidence import check_window, matches_document, parser_for, result, stores
 
 
 def bulletin(event, preview):
@@ -37,8 +37,7 @@ def verify(args):
                 "sha256:" + source["rights"]["license_terms_sha256"]):
             raise ValueError("SOAK_FINANCE_SOURCE_BINDING_MISMATCH")
         body = bulletin(event, preview)
-        if (material.title != event["title"] or material.url != event["url"] or material.text != body
-                or pin["draft"]["body"] != body or pin["draft"]["title"] != material.title):
+        if (material.title != event["title"] or material.url != event["url"] or not matches_document(material, pin, body)):
             raise ValueError("SOAK_FINANCE_DRAFT_CONTENT_MISMATCH")
         return result(args, "finance", pin, material, {"instance": args.instance, "revision": record["revision"],
                       "observation_id": args.observation_id, "event_id": event["event_id"],

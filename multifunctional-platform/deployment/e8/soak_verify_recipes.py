@@ -6,7 +6,7 @@ from recipe_normalizer_worker import _canonical
 from recipe_source_rights import review_source_rights
 from recipe_task_contract import validate_c07_result
 from soak_c05_reader import open_store, read_asset
-from soak_profile_evidence import check_window, digest, parser_for, result, stores
+from soak_profile_evidence import check_window, digest, matches_document, parser_for, result, stores
 
 
 def normalized(connection, store, workflow_id, epoch):
@@ -110,7 +110,7 @@ def verify(args):
         read_asset(store, candidate["original"], 8_000_000)
         if (settings.source(material.source_id)["endpoint"] != grant["url"] or material.url != source["url"]
                 or material.title != recipe["title"] or pin["draft"]["title"] != recipe["title"]
-                or material.text != render(recipe) or pin["draft"]["body"] != material.text):
+                or not matches_document(material, pin, render(recipe))):
             raise ValueError("SOAK_RECIPE_DRAFT_CONTENT_MISMATCH")
         return result(args, "recipes", pin, material, {"instance":args.instance, "revision":record["revision"],
                       "workflow":args.workflow_id,"snapshot":snapshot,"command":command,"observation":args.observation_id,

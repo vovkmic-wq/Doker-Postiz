@@ -45,3 +45,20 @@ def test_rendered_material_binds_archival_event_and_ingredient_quantities():
     recipe = {"title":"Рис","servings":"2","ingredients":[{"name":"Рис","amount":{"quantity":"25","unit":"g"}}],
               "steps":[{"position":1,"text":"Варить","duration_seconds":60}],"source":{"url":"https://example.invalid/r"}}
     assert render(recipe) == "Рис\nПорций: 2\nРис 25 g\n1. Варить (60 с)\nhttps://example.invalid/r"
+
+
+def test_native_review_state_and_original_editor_wrapper():
+    from types import SimpleNamespace
+    from soak_inbox import require_editorial_readiness
+    from soak_profile_evidence import matches_document
+    source = SimpleNamespace(title="Событие", url="https://example.invalid/item", text="Отчёт")
+    draft = {"title":source.title, "body":"Событие\n\nОтчёт\n\nИсточник: https://example.invalid/item",
+             "decision":"review","checks":["EDITOR_REVIEW_REQUIRED"]}
+    pin = {"draft":draft, "draft_state":"review_pending"}
+    assert matches_document(source,pin,source.text)
+    with pytest.raises(ValueError,match="SOAK_EDITORIAL_REVIEW_REQUIRED"):
+        require_editorial_readiness(pin)
+    draft.update(decision="accept", checks=[])
+    require_editorial_readiness(pin)
+    draft["body"] += " Другая сумма."
+    assert not matches_document(source,pin,source.text)

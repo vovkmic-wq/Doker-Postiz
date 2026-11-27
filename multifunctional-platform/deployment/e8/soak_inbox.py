@@ -114,7 +114,13 @@ def draft_pin(session, draft_id):
     if revision.payload != draft.current or revision.config_id != draft.config_id:
         raise ValueError("SOAK_DRAFT_HISTORY_MISMATCH")
     return {"draft_id":draft.id, "draft_revision":draft.revision, "draft_content_sha256":fingerprint(draft.current),
-            "story_id":draft.story_id, "draft":draft.current}
+            "story_id":draft.story_id, "draft":draft.current, "draft_state":draft.state}
+
+
+def require_editorial_readiness(pin):
+    if (pin["draft_state"] not in {"review_pending", "approved"} or pin["draft"].get("decision") != "accept"
+            or pin["draft"].get("checks") != []):
+        raise ValueError("SOAK_EDITORIAL_REVIEW_REQUIRED")
 
 
 def dispatch_prepared(hub, draft_id, inboxes, *, expected_revision=None, expected_content_sha256=None, expected_media_sha256=None):

@@ -14,7 +14,7 @@ from sqlalchemy.engine import make_url
 from max_postiz_agent.config import Settings, fingerprint
 from max_postiz_agent.db import Database, Material
 from registry import get_current_profile
-from soak_inbox import draft_pin
+from soak_inbox import draft_pin, require_editorial_readiness
 
 
 def digest(value):
@@ -82,7 +82,15 @@ def check_window(value, epoch):
 
 
 def result(args, profile, pin, material, evidence):
+    require_editorial_readiness(pin)
     return {"profile": profile, "instance_id": args.instance, "profile_revision": args.profile_revision,
             "hour": args.hour, "draft_id": args.draft_id, "draft_revision": pin["draft_revision"],
             "draft_content_sha256": pin["draft_content_sha256"], "story_id": pin["story_id"],
             "material_id": material.id, "evidence_sha256": digest(evidence)}
+
+
+def matches_document(material, pin, body):
+    """Allow the original 0.15.28 editor's exact title and source citation wrapper."""
+    wrapped = material.title + "\n\n" + body + "\n\nИсточник: " + material.url
+    return (material.text == body and pin["draft"]["title"] == material.title
+            and pin["draft"]["body"] in (body, wrapped))

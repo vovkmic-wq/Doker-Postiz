@@ -13,7 +13,7 @@ from max_postiz_agent.config import Settings, fingerprint
 from max_postiz_agent.db import Database, Material
 from news_preview import preview_news_item
 from registry import get_current_profile
-from soak_inbox import draft_pin
+from soak_inbox import draft_pin, require_editorial_readiness
 
 
 def verify_news(control, events, hub_session, settings, *, instance, profile_revision, observation_id, draft_id, epoch, hour):
@@ -38,6 +38,7 @@ def verify_news(control, events, hub_session, settings, *, instance, profile_rev
             or not legacy["rights"]["verified"] or not legacy["rights"]["allow_derivative"] or not legacy["rights"]["allow_storage"]
             or legacy["rights"]["evidence_ref"] != "sha256:" + evidence["license_terms_sha256"]):
         raise ValueError("SOAK_DRAFT_SOURCE_BINDING_MISMATCH")
+    require_editorial_readiness(pin)
     return {"profile":"news","instance_id":instance,"hour":hour,"draft_id":draft_id,
             "draft_revision":pin["draft_revision"], "draft_content_sha256":pin["draft_content_sha256"],
             "material_id":material.id, "story_id":pin["story_id"], "evidence_sha256":evidence["evidence_sha256"],
