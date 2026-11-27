@@ -63,7 +63,8 @@ def poll_due(state: dict[str, Any], *, now: float) -> dict[str, Any]:
         "due": delay == 0,
         "next_poll_at": due_at,
         "delay_seconds": delay,
-        "lag_seconds": max(0, math.floor(now - due_at)),
+        # Zero is the initial "due now" sentinel, before a poll has ever been scheduled.
+        "lag_seconds": max(0, math.floor(now - due_at)) if due_at != 0 else 0,
     }
 
 

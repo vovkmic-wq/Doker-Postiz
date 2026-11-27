@@ -51,6 +51,11 @@ def run(batch_path: Path, *, dsn: str | None = None) -> dict[str, object]:
     except (OSError, UnicodeError, ValueError):
         raise FinanceBatchError("FINANCE_BATCH_READ_INVALID") from None
     batch = validate_batch(raw)
+    expected_instance = os.environ.get("EDITORIAL_INSTANCE_ID")
+    if not expected_instance:
+        raise FinanceBatchError("FINANCE_INSTANCE_REQUIRED")
+    if batch["instance_id"] != expected_instance:
+        raise FinanceBatchError("FINANCE_INSTANCE_MISMATCH")
     if dsn is None:
         dsn = _read_dsn()
     import psycopg

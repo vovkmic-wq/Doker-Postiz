@@ -84,3 +84,10 @@ def test_retry_after_http_date_uses_utc_wall_clock():
         policy, {}, outcome="failure", now=now, retry_after=format_datetime(retry_at, usegmt=True)
     )
     assert result["backoff_seconds"] == 300
+
+def test_first_poll_has_no_historical_lag():
+    now = 1795763734
+    for initial in ({}, {"next_poll_at": 0}):
+        assert poll_due(initial, now=now)["lag_seconds"] == 0
+        assert poll_due(initial, now=now)["due"]
+    assert poll_due({"next_poll_at": now - 17}, now=now)["lag_seconds"] == 17

@@ -118,4 +118,16 @@ def test_newly_inserted_conflict_is_reported_on_first_import(tmp_path, monkeypat
     monkeypatch.setattr(psycopg, "connect", lambda _: nullcontext(object()))
     monkeypatch.setattr(finance_ingest_runner, "initialize", lambda _: None)
     monkeypatch.setattr(finance_ingest_runner, "record_fact", lambda *args, **kwargs: next(receipts))
+    monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "finance-test")
     assert run(package, dsn="fixture")["counts"] == {"inserted": 2, "duplicate": 0, "conflict": 1}
+
+@pytest.mark.parametrize("scope,expected", [(None,"FINANCE_INSTANCE_REQUIRED"), ("other","FINANCE_INSTANCE_MISMATCH")])
+def test_rejects_foreign_self_consistent_batch_before_opening_dsn(tmp_path, monkeypatch, scope, expected):
+    package = tmp_path / "batch.json"
+    package.write_text(json.dumps(batch()), encoding="utf-8")
+    monkeypatch.delenv("EDITORIAL_INSTANCE_ID", raising=False)
+    if scope:
+        monkeypatch.setenv("EDITORIAL_INSTANCE_ID", scope)
+    monkeypatch.delenv("EDITORIAL_FINANCE_DSN_FILE", raising=False)
+    with pytest.raises(FinanceBatchError, match=expected):
+        run(package)

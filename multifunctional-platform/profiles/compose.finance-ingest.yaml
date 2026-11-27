@@ -9,6 +9,7 @@ services:
         EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}
     command: ["/run/finance/batch.json"]
     environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the finance instance that owns this import}
       EDITORIAL_FINANCE_DSN_FILE: /run/secrets/finance_dsn
     secrets:
       - finance_dsn

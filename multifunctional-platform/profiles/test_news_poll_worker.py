@@ -163,7 +163,7 @@ def test_one_shot_worker_uses_pinned_collector_and_commits_c05_receipt(monkeypat
 
     assert result["status"] == "success" and result["items_seen"] == 1
     assert result["cursor_revision"] == 1 and result["poll_revision"] == 1
-    assert result["poll_lag_seconds"] == int(NOW)
+    assert result["poll_lag_seconds"] == 0
     assert fixture.requests and all(request.method == "GET" for request in fixture.requests)
     assert seen["source_observation"]["parser_version"] == "max-postiz-agent-0.15.28.collect_web-v1"
     assert seen["items"][0].updated_at == 1795692600
@@ -277,7 +277,7 @@ def test_worker_records_bad_item_with_receipted_raw_without_advancing_cursor(mon
     assert result["status"] == "failed"
     assert result["error_code"] == "LEGACY_ITEM_PUBLISHED_AT_INVALID"
     assert result["cursor_revision"] == 0
-    assert result["poll_lag_seconds"] == int(NOW)
+    assert result["poll_lag_seconds"] == 0
     assert len(seen["raw_pages"]) == 1
     assert seen["raw_pages"][0]["observation"]["completeness"] == "unknown"
     assert (seen["raw_pages"][0]["receipt"]["sha256"]

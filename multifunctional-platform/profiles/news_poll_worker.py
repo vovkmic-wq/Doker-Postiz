@@ -232,11 +232,13 @@ def poll_activated_source(
                     raise NewsStoreError("SOURCE_LICENSE_URL_CHANGED")
                 if hashlib.sha256(terms).hexdigest() != expected_terms:
                     raise NewsStoreError("SOURCE_LICENSE_TERMS_CHANGED")
+            # A license GET has its own receipt. It cannot stand in for a response from the feed.
+            license_pages = len(capture_http.captures)
             items, next_cursor = parse(
                 compile_collector_source(source), snapshot["cursor"] or {}, capture_http, root
             )
             capture = capture_http.last_capture
-            if capture is None and len(capture_http.receipts) == 0:
+            if len(capture_http.captures) == license_pages:
                 # A 304 response has no body or new raw asset; other empty reads
                 # are not accepted as success without the collector's 304 marker.
                 if capture_http.last_status == 304:
@@ -249,13 +251,16 @@ def poll_activated_source(
                     result = commit_source_poll_outcome(
                         connection, profile=profile, source_id=source_id, poll_id=poll_id,
                         state=state, expected_revision=snapshot["poll_revision"],
+                        raw_pages=_raw_observation_pages(profile=profile, source=source,
+                            captures=capture_http.captures, cursor=snapshot["cursor"],
+                            now=state["last_attempt_at"], completeness="complete"),
                     )
                     return {"status": "not_modified", "source_id": source_id,
                             "poll_id": poll_id, "revision": result["revision"],
                             "poll_lag_seconds": due["lag_seconds"]}
                 raise NewsStoreError("POLL_RAW_CAPTURE_MISSING")
             if source["kind"] == "rss" and capture is not None:
-                for page_capture in capture_http.captures:
+                for page_capture in capture_http.captures[license_pages:]:
                     attach_rss_updated_at(items, page_capture)
             # Let the existing adapter validate every Item before the store can
             # advance cursor/CAS. An invalid item becomes an auditable raw failure.
