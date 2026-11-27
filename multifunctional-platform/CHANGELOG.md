@@ -1,3 +1,38 @@
+## 1.0.465 — 2026-11-28, Europe/Moscow
+
+- E3: после read-only сверки подняты только тестовые `e3ui-news-postiz-1` и
+  `e3ui-news-temporal-1`. Внутренние проверки Postiz на 3000/4200/5000 и
+  loopback `/profiles` на 14007 вернули HTTP 200. Read-only Playwright probe на
+  immutable image `sha256:0cda862f6394659a78564b50cf5688c0e2c6c9bc16bb11ebb434d04797510dd0`
+  подтвердил `e3-news` до и после reload: API и видимая конфигурация совпали,
+  профиль `paused/manual`, sources/targets/bindings — 0, polling — paused,
+  page errors — 0; шесть внешних/изменяющих background-запросов заблокированы,
+  `external_actions=0`. Проверка только читала существующий профиль.
+- Ограничение E3: повторный create-RWR остановился на недоступном для click
+  состоянии кнопки; read-only DOM probe показал единственную существующую запись
+  `e3-news` и disabled «Создать на паузе», а итоговый список по-прежнему содержал
+  только один экземпляр. После диагностики read-only browser readback прошёл.
+  Историческая RWR-приёмка 4/4
+  от 27 ноября сохранена отдельными receipts. Три остальные UI оставлены остановленными.
+- E8/D12: точный `guest_capacity.py` размещён на VM113 в
+  `/srv/max-postiz-e1/d12-monitor-20261128-59db1c08/guest_capacity.py`; SHA-256
+  `fe791352ad9caf40d772a4af5c7dab4d5dccdc8872ba77b13ca5ce9c6274245a` совпал
+  с исходником. Внешний capacity observer PID 29244 работает с 02:02 Moscow;
+  в 02:30 было 15 непрерывных `observed` образцов с шагом 120 секунд,
+  `oom_kills=0`. PVE observer на sequence 393 показывал `running`, но его журнал
+  содержит прежний `probe_unavailable`. 72-часовая корреляция, app-watchdog и
+  общий A22 mixed workload не завершены.
+- E7: добавлено уточнение к старой формулировке CPU ComfyUI: отдельная квитанция
+  Wan от 27 ноября подтверждает один синтетический video job на VM113 с
+  cgroup peak 9 663 680 512 байт и завершённым byte QA. Она не подтверждает
+  интеграцию трендов, права на медиа или A22 co-residency.
+- Проверки: `git diff --check`; read-only QGA и Proxmox `qm status` подтвердили
+  VM113 `running`, VM112 `stopped`; тестовые Postiz/Temporal health и browser
+  readback прошли. Реальных отправок, изменений рабочих серверов или исходников
+  пакета 0.15.28 нет.
+- Ограничения: наблюдение D12 — только короткий префикс; profile API health не
+  удовлетворяет контракту heartbeat 0.15.28. E0–E8 остаются незавершёнными.
+
 ## 1.0.464 — 2026-11-28, Europe/Moscow
 
 - E3: на VM113 доставлен официальный Postiz 2.25.1 по закреплённому manifest
