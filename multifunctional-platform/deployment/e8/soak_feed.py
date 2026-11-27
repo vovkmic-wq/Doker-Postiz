@@ -33,6 +33,12 @@ def identity(profile, hour, source, item):
 
 def item_fields(profile, ident, source, item):
     if profile == "news":
+        if ident == identity("news", 0, 1, 0):
+            return ("Observatory reopens its public telescope after mirror repairs",
+                    "The observatory reopened its public telescope after technicians replaced "
+                    "a damaged mirror support. During a test before reopening, the telescope held a star "
+                    "in view for 40 minutes. Visitors can again use the instrument during evening sessions. "
+                    "This bulletin describes a fictional observatory for the editorial test.")
         return f"Observatory report {ident}", f"Observatory {source} measured synthetic telescope event {ident}."
     if profile == "recipes":
         return (f"Soup recipe {ident}", f"Recipe {ident}, two portions. Ingredients: "

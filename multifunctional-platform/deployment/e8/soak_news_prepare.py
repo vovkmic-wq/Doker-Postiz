@@ -8,7 +8,7 @@ from pathlib import Path
 from soak_native_prepare import prepare_item, utc_start
 from news_preview import preview_news_item
 from registry import get_current_profile
-from soak_feed import HOURS, SOURCE_ORIGIN, TERMS_SHA256, identity
+from soak_feed import HOURS, PER_SOURCE, SOURCES, SOURCE_ORIGIN, TERMS_SHA256, identity
 from soak_inbox import FixtureMAX, FixtureTelegram
 
 
@@ -58,7 +58,11 @@ def main():
     args = parser.parse_args()
     try:
         permit = json.loads(args.permit_file.read_bytes())
-        if (set(permit) != {"scope", "instance", "revision", "start", "hours"}
+        fields = {"scope", "instance", "revision", "start", "hours"}
+        source, item = permit.get("source_index", 0), permit.get("item_index", 0)
+        if (set(permit) not in (fields, fields | {"source_index", "item_index"})
+                or type(source) is not int or not 0 <= source < SOURCES
+                or type(item) is not int or not 0 <= item < PER_SOURCE
                 or permit["scope"] != "synthetic-news-prepare" or type(permit["hours"]) is not int
                 or permit["start"] != args.start or not 0 <= args.hour < permit["hours"] <= HOURS):
             raise ValueError("SOAK_NEWS_PERMIT_INVALID")
@@ -67,8 +71,8 @@ def main():
                 args.control_dsn_file.read_text().strip()) as control:
             with events.cursor() as cursor:
                 cursor.execute("SELECT observation_id FROM editorial_news.observations WHERE instance_id=%s "
-                               "AND source_id='feed-00' AND external_id=%s AND published_at=%s AND gate_accepted "
-                               "AND decision='new_event'", (instance, identity("news", args.hour, 0, 0),
+                               "AND source_id=%s AND external_id=%s AND published_at=%s AND gate_accepted "
+                               "AND decision='new_event'", (instance, f"feed-{source:02}", identity("news", args.hour, source, item),
                                                             args.start + args.hour * 3600))
                 rows = cursor.fetchall()
             if len(rows) != 1:

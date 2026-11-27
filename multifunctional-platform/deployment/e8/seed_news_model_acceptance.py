@@ -21,14 +21,14 @@ def seed(source, state, settings_root):
     initialize_hub(settings, hub_dsn, state / "inboxes")
     epoch = int(time.time())
     pair = {role + "_dsn_file": state / (role + ".dsn") for role in ("control", "events")}
-    report = poll_one("news", pair, epoch, 1, uuid4().hex[:8], state)
-    if report["successful_polls"] != 1 or report["ingestion"]["detected_items"] != 10:
+    report = poll_one("news", pair, epoch, 2, uuid4().hex[:8], state)
+    if report["successful_polls"] != 2 or report["ingestion"]["detected_items"] != 20:
         raise ValueError("NEWS_FIXTURE_INGESTION_INCOMPLETE")
     instance = report["instance"]
     with psycopg.connect(pair["control_dsn_file"].read_text().strip()) as control:
         revision = get_current_profile(control, instance)["revision"]
     permit = {"scope": "synthetic-news-prepare", "instance": instance, "revision": revision,
-              "hours": 1, "start": epoch}
+              "hours": 1, "start": epoch, "source_index": 1, "item_index": 0}
     with (state / "permit.json").open("x") as stream:
         json.dump(permit, stream)
     (state / "journal").mkdir(mode=0o700)
@@ -43,7 +43,7 @@ def seed(source, state, settings_root):
     with (runtime / "opencode.json").open("x") as stream:
         json.dump(provider, stream)
     assert Settings.load(settings.root).hash == settings.hash
-    return {"start": epoch, "instance":instance, "profile_revision":revision, "observations":10}
+    return {"start": epoch, "instance":instance, "profile_revision":revision, "observations":report["ingestion"]["detected_items"]}
 
 
 if __name__ == "__main__":
