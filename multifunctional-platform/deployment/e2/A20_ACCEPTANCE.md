@@ -62,11 +62,25 @@ their own stores are independent of this temporary E1 project.
 The present preboot evidence (one E1 embedded smoke and three continuous-fixture
 tests passed) does not prove the native Postiz full-stack run or a VM reboot.
 
-On 2026-11-27 the guarded unit and script were installed on VM113, but the unit
-was left disabled/inactive and the approval marker was absent. The guest
-preflight passed with the pinned images and separate data/Docker volumes. The
-script's synthetic owner/organization JSON parsing was tested after correcting
-the Bash capture expression. This still does not count as the full A20 run.
+On 2026-11-27 the first reboot showed `/srv/max-postiz-e1` was a separate ext4
+volume absent from `/etc/fstab`, so systemd safely skipped the acceptance unit
+and Docker could not resolve E3 secret bind paths. The lower mountpoint had no
+files or symlinks; a private archive of its directory tree and a mode-0600 copy
+of the original `fstab` were retained on the guest before mounting the volume.
+The volume UUID and ext4 label were verified. The recovery now adds that UUID to
+`fstab` and sets `RequiresMountsFor` on both data volumes in Docker and A20,
+preventing Docker bind mounts from falling through to the root filesystem.
+`findmnt --verify` and a second guarded reboot are required before acceptance.
+
+The guarded unit and script were installed on VM113, with their marker and
+enablement applied only for the authorized reboot window. The script's
+synthetic owner/organization JSON parsing was tested after correcting the Bash
+capture expression. The first reboot after the storage fix passed the mount
+guards and ran the complete E1 fixture automatically; the new-boot receipt and
+redacted hashes are recorded in [A20 VM113 acceptance](A20_VM113_ACCEPTANCE.md).
+After the receipt was verified, the temporary acceptance unit was disabled and
+its marker removed to prevent synthetic work on future boots. Persistent data
+mounting and Docker mount dependencies remain enabled.
 
 After a coordinated reboot, E3 profile APIs and PostgreSQL are expected to
 autostart (`unless-stopped`), while UI Postiz and its Redis/Temporal/Elasticsearch

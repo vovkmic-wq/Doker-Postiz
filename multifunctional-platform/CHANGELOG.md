@@ -1,3 +1,9 @@
+## 1.0.348 — 2026-11-27, Europe/Moscow
+
+- A20. Первый post-reboot запуск безопасно пропустился: dedicated ext4 том `/srv/max-postiz-e1` отсутствовал в `/etc/fstab`. Проверены UUID/label и нижележащий путь; до mount сохранены закрытые копии исходного `fstab` и дерева точки монтирования. UUID закреплён в `fstab`, Docker и A20 требуют оба отдельные тома через `RequiresMountsFor`; `findmnt --verify` и `systemd-analyze verify` завершились без ошибок (оставлено существующее предупреждение `swapfile`).
+- После второго reboot systemd автоматически выполнил штатный E1 acceptance на 0.15.28. Для boot ID `23f15de9-f6e1-4e5c-8765-d8e2162d62bf` receipt SHA-256 `b535522ed1503a89b8bdc606e79ac80fdc3cd90bd9ea11c2729175420d8d5b44`: 3 PostgreSQL fixture tests, native Postiz path passed, один synthetic dispatch, повторов и external publications 0, OOM 0. A20 containers/network очищены. Одноразовый unit отключён и marker снят после приёмки; постоянные mount dependencies сохранены.
+- Отчёт без секретов и приватных данных: `deployment/e2/A20_VM113_ACCEPTANCE.md`. Состояние E3 после восстановления проверяется отдельно архитектором.
+
 ## 1.0.347 — 2026-11-27, Europe/Moscow
 
 - E8. Изолированная подготовка новостей связала зарегистрированный источник, неизменяемый снимок опроса и штатные ingest/edit_story 0.15.28. Тестовый допуск задаёт экземпляр, ревизию и часы. До обращения к редактору сохраняется исключительная запись попытки; неизвестный исход удерживается для сверки, штатная очередь не может повторить редактирование.

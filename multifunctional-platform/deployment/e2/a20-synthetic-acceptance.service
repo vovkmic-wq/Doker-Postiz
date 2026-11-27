@@ -3,7 +3,7 @@ Description=A20 isolated 0.15.28 synthetic E1 acceptance after VM boot
 After=docker.service network-online.target
 Wants=network-online.target
 Requires=docker.service
-RequiresMountsFor=/srv/max-postiz-e1
+RequiresMountsFor=/srv/max-postiz-e1 /srv/editorial-containers
 ConditionPathIsMountPoint=/srv/max-postiz-e1
 ConditionPathExists=/srv/max-postiz-e1/a20-prep-20261127/ENABLE_AFTER_ROOT_APPROVAL
 
