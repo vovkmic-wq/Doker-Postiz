@@ -1,6 +1,10 @@
 """Replay the selected trend, generation history, byte QA and independently pinned review."""
 
+import base64
 import json
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from max_postiz_agent.config import parse_json
 
 from media_candidate_gate import verify_image_bytes
 from media_generation_store import load_events, load_job
@@ -32,6 +36,38 @@ def replay_qa(head, raw, saved):
     if (checked["state"] != saved["state"] or checked["state"] not in ("image_bytes_verified", "video_bytes_verified")
             or repeated != original):
         raise ValueError("SOAK_MEDIA_QA_REPLAY_FAILED")
+
+
+def check_scoped_review(store, review_ref, rights, scope, binding):
+    """Read a pinned review, or one signed by a separately pinned fixture reviewer."""
+    if rights["status"] != "verified" or scope["use"] not in rights["allowed_uses"]:
+        raise ValueError("SOAK_GENERATED_MEDIA_REVIEW_UNCONFIRMED")
+    _, review_bytes = read_asset(store, review_ref, 65536)
+    review = parse_json(review_bytes.decode("utf-8"))
+    if review_ref["sha256"] in rights["evidence_hashes"] and review == scope:
+        return
+    if (not isinstance(review, dict) or set(review) != {"version","authority","statement","signature"}
+            or review["version"] != "synthetic-signed-media-review-v1"):
+        raise ValueError("SOAK_GENERATED_MEDIA_REVIEW_UNCONFIRMED")
+    authority_ref = review["authority"]
+    terms = rights.get("license_terms_sha256")
+    if (not terms or terms not in rights["evidence_hashes"]
+            or authority_ref["sha256"] not in rights["evidence_hashes"] or authority_ref["sha256"] == terms):
+        raise ValueError("SOAK_MEDIA_REVIEW_AUTHORITY_UNCONFIRMED")
+    _, authority_bytes = read_asset(store, authority_ref, 65536)
+    authority = parse_json(authority_bytes.decode("utf-8"))
+    key = authority["public_key"]
+    if authority != {"version":"synthetic-media-review-authority-v1","public_key":key,
+                     "instance":scope["instance"],"source_id":binding["source_id"],
+                     "use":scope["use"],"license_terms_sha256":terms}:
+        raise ValueError("SOAK_MEDIA_REVIEW_AUTHORITY_SCOPE_MISMATCH")
+    statement = {**scope, **binding, "license_terms_sha256":terms, "version":"synthetic-media-review-v2"}
+    if review["statement"] != statement:
+        raise ValueError("SOAK_TREND_DRAFT_SCOPE_MISMATCH")
+    public = Ed25519PublicKey.from_public_bytes(base64.b64decode(key, validate=True))
+    payload = json.dumps(statement, ensure_ascii=False, sort_keys=True,
+                         separators=(",", ":"), allow_nan=False).encode()
+    public.verify(base64.b64decode(review["signature"], validate=True), payload)
 
 
 def verify(args):
@@ -73,17 +109,16 @@ def verify(args):
         source = next(s for s in record["config"]["sources"] if
                       s["url"] == settings.source(material.source_id)["endpoint"])
         rights = source["rights"]
-        if (rights["status"] != "verified" or kind not in rights["allowed_uses"]
-                or review_ref["sha256"] not in rights["evidence_hashes"]):
-            raise ValueError("SOAK_GENERATED_MEDIA_REVIEW_UNCONFIRMED")
-        _, review_bytes = read_asset(store,review_ref,65536)
-        review = json.loads(review_bytes)
         scope = {"version":"synthetic-media-review-v1", "instance":args.instance, "use":kind,
                  "topic_id":topic["topic_id"],"topic_label":topic["topic_label"],"source_url":material.url,
                  "asset_sha256":ref["sha256"], "workflow_sha256":job["snapshot"]["workflow_sha256"],
                  "title":pin["draft"]["title"],"body_sha256":digest(pin["draft"]["body"]),
                  "visual_quality":"passed","topic_match":"passed","rights":"verified","duplicate_check":"passed"}
-        if (review != scope or not material.url.startswith("https://")
+        check_scoped_review(store, review_ref, rights, scope, {
+            "source_id":source["source_id"],"profile_revision":args.profile_revision,
+            "selection_id":args.selection_id,"job_id":args.job_id,"epoch":epoch,
+            "generation_request_sha256":job["request_sha256"]})
+        if (not material.url.startswith("https://")
                 or material.title != topic["topic_label"] or material.title != pin["draft"]["title"]
                 or material.text != pin["draft"]["body"] or topic["topic_label"] not in material.text):
             raise ValueError("SOAK_TREND_DRAFT_SCOPE_MISMATCH")
