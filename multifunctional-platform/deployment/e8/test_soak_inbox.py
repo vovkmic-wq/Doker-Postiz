@@ -1,10 +1,34 @@
 """Exercise two offline inboxes via native quality, Hub approvals and due dispatches."""
 
 import json
+import os
 from pathlib import Path
 import pytest
 
 from soak_inbox import FixtureMAX, FixtureTelegram, Inbox, dispatch_prepared
+
+
+def empty_rollback_database(settings, name, sqlite_path):
+    """The optional Linux fixture connects only through its private Unix socket."""
+    from max_postiz_agent.db import Database
+    from sqlalchemy import inspect
+    from sqlalchemy.engine import URL
+
+    socket_dir = os.environ.get("E8_ROLLBACK_POSTGRES_SOCKET")
+    if socket_dir is None:
+        url = "sqlite:///" + sqlite_path.as_posix()
+    else:
+        assert socket_dir == "/run/e8-a19-pg" and name in {"source", "queued", "unknown"}
+        import shutil
+        from conftest import ROOT
+        shutil.copytree(ROOT / "migrations", settings.root / "migrations")
+        shutil.copy2(ROOT / "alembic.ini", settings.root / "alembic.ini")
+        url = URL.create("postgresql+psycopg", username="e8_a19", database=f"e8_a19_{name}_fixture",
+                         query={"host": socket_dir}).render_as_string(hide_password=False)
+    db = Database(settings, url=url)
+    assert not inspect(db.engine).get_table_names(), "rollback fixture database already contains tables"
+    db.initialize()
+    return db
 
 
 @pytest.fixture
@@ -30,7 +54,10 @@ def prepared_hub(request, tmp_path, monkeypatch):
     (Path(service.settings.root) / "config/publishing.json").write_text(json.dumps({
         "schema_version": "1.0", "postiz": {}, "tasks": [], "targets": targets}), encoding="utf-8")
     inboxes = {t["id"]: Inbox(tmp_path / (t["id"] + ".db"), t["destination"]) for t in targets}
-    hub = HubService(service.settings, service.db, editor=service.editor,
+    db = service.db
+    if getattr(request, "param", None) == "rollback" and os.environ.get("E8_ROLLBACK_POSTGRES_SOCKET"):
+        db = empty_rollback_database(service.settings, "source", tmp_path / "unused.db")
+    hub = HubService(service.settings, db, editor=service.editor,
                      publisher=FixtureMAX(inboxes["max"]), http=service.http,
                      route_publishers={"telegram": FixtureTelegram(inboxes["telegram"], service.settings.root)})
     try:
@@ -42,6 +69,8 @@ def prepared_hub(request, tmp_path, monkeypatch):
     finally:
         hub.routes.close()
         hub.postiz.close()
+        if db is not service.db:
+            db.engine.dispose()
 
 
 def test_native_due_and_independent_inbox_readback(prepared_hub):
@@ -92,13 +121,13 @@ def test_standalone_fixture_checks_both_default_route_tables(tmp_path):
         require_isolated_routes(tmp_path)
 
 
+@pytest.mark.parametrize("prepared_hub", ["rollback"], indirect=True)
 def test_native_stale_backup_and_unknown_backup_cannot_repeat_inbox_effects(prepared_hub, tmp_path, monkeypatch):
     import shutil
     from cryptography.fernet import Fernet
     from sqlalchemy import select
     from max_postiz_agent.backup import backup, restore
     from max_postiz_agent.config import Settings
-    from max_postiz_agent.db import Database
     from max_postiz_agent.hub import HubService
     from max_postiz_agent.hub_models import Dispatch, Target, Variant
 
@@ -149,8 +178,7 @@ def test_native_stale_backup_and_unknown_backup_cannot_repeat_inbox_effects(prep
             shutil.copytree(hub.settings.root / directory, root / directory)
         shutil.copy2(hub.settings.root / "TOPIC.md", root / "TOPIC.md")
         settings = Settings.load(root)
-        database = Database(settings, url="sqlite:///" + (root / "fixture.db").as_posix())
-        database.initialize()
+        database = empty_rollback_database(settings, "queued" if archive == queued else "unknown", root / "fixture.db")
         clone = HubService(settings, database, publisher=FixtureMAX(inboxes["max"]),
                            route_publishers={"telegram": FixtureTelegram(inboxes["telegram"], root)},
                            bootstrap_targets=False)

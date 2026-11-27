@@ -82,6 +82,31 @@ Database rehearsal covers the named fixtures. The full migration rehearsal
 also needs the remaining assets, paused application startup, unknown-outcome
 reconciliation, rollback and the mixed 72-hour workload specified in the acceptance matrix.
 
+### Rollback after a synthetic external effect
+
+On VM113, `test_soak_inbox.py` exercises the native encrypted Hub backup and restore
+with the 0.15.28 test fixtures. The MAX inbox records a message, then the transport
+returns an unknown result. Two paused backups are restored into separate empty
+databases, one from before delivery, the other from after acknowledgement loss.
+Each restored worker runs its ordinary due-dispatch command. The test checks both
+target pauses, dispatch IDs and snapshot hashes, the retained unknown state, and
+both independent inbox counts.
+
+The default fixture uses SQLite. For PostgreSQL, use a disposable socket-only
+PostgreSQL instance. Create the login `e8_a19` and three empty databases owned by
+that role, named `e8_a19_source_fixture`, `e8_a19_queued_fixture`, and
+`e8_a19_unknown_fixture`. Mount its socket directory read-only at `/run/e8-a19-pg`
+in the test container. Run with the project test plugin from the verified source
+archive and the project's installed 0.15.28 wheel:
+
+```sh
+E8_ROLLBACK_POSTGRES_SOCKET=/run/e8-a19-pg PYTHONPATH=/baseline/tests:/run/e8 python -m pytest -p conftest -p no:cacheprovider -q /run/e8/test_soak_inbox.py
+```
+
+Both the PostgreSQL and test containers ran with `--network=none`. On VM113 the
+four tests passed with PostgreSQL 16.15. The rollback test used three databases
+and the same two synthetic external inboxes throughout.
+
 ## Measuring the synthetic management route
 
 On VM113, set `probe` to the path of `check_profile_latency.cjs` and change

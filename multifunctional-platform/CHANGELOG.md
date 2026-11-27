@@ -1,3 +1,7 @@
+## 1.0.434 — 2026-11-27, Europe/Moscow
+
+- E8/A19: на VM113 проведён откат с PostgreSQL 16.15. Миграции 0.15.28 развернули исходную БД и два пустых клона через приватный Unix socket. Обе копии восстановились с прежними ID/hashes отправок. Состояние unknown и пауза сохранились, сообщений в двух независимых синтетических inbox не прибавилось. Четыре теста прошли при отключённой сети. В README приведён порядок воспроизведения. Этот тест покрывает откат Hub, общий откат всех стеков остаётся открытым.
+
 ## 1.0.433 — 2026-11-27, Europe/Moscow
 
 - На VM113 точный агент 0.15.28 прошёл synthetic-only E7 trend selection в двух свежих `_fixture` клонах PostgreSQL. Проверены source/terms/publisher hashes, scoring provenance, CAS, replay/idempotency и cross-instance RLS отказ; независимый readback подтвердил три observations, один score и одну selection. Seed counts не изменились.
