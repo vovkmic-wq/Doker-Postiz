@@ -34,13 +34,14 @@ if [[ "$phase" == setup ]]; then
     dc create --pull never --no-build >"$out/create.log" 2>&1
     test "$(docker network inspect -f '{{.Internal}}' "$network")" = true
     admin_password=$(openssl rand -hex 32)
-    printf 'POSTGRES_PASSWORD=%s\nPOSTGRES_HOST_AUTH_METHOD=scram-sha-256\n' "$admin_password" >"$out/postgres.env"
+    printf 'POSTGRES_PASSWORD=%s\nPOSTGRES_HOST_AUTH_METHOD=scram-sha-256\nPOSTGRES_INITDB_ARGS=--auth-host=scram-sha-256\n' "$admin_password" >"$out/postgres.env"
     db=$(docker run -d --pull never --network "$network" --name "$project-db" --restart=no --memory 256m --env-file "$out/postgres.env" --mount "type=bind,src=$out/pg,dst=/var/lib/postgresql/data" "$dbimage")
     echo "$db" >"$out/db.id"
     for i in $(seq 1 45); do
         if docker exec "$db" sh -ec 'test "$(cat /proc/1/comm)" = postgres && pg_isready -q -U postgres'; then break; fi
         sleep 1
     done
+    test "$(docker exec "$db" psql -XAt -v ON_ERROR_STOP=1 -U postgres -c         "SELECT bool_and(error IS NULL AND auth_method='scram-sha-256') FROM pg_hba_file_rules WHERE type LIKE 'host%' OR error IS NOT NULL")" = t
     for role in "${roles[@]}"; do
         name=e8_${profile}_${role}_fixture
         docker exec "$db" createdb -U postgres "$name"
