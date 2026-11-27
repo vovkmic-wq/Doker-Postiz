@@ -140,3 +140,21 @@ above. To repeat against fresh volumes on VM113, transfer
 directory and use a new private output directory and unique eight-character
 suffix. The script refuses reused checkpoint paths or restore volume names; it
 does not start services or attach restored volumes.
+
+### Задержка чтения профиля
+
+Для короткого замера API на VM113 передайте скрипт на stdin процесса в контейнере
+API каждого тестового профиля. Запускайте команду из каталога E8:
+
+```sh
+for profile in news recipes finance trend-media; do
+    docker exec -i "e3-$profile-profile-api-1" /opt/venv/bin/python - < measure_profile_api.py || exit 1
+done
+```
+
+Скрипт использует секреты, уже смонтированные в контейнере, и читает запись
+своего экземпляра через HTTP. Первый запрос измеряется отдельно. p95 считается
+по следующим 25 запросам со свежим TCP-соединением каждый раз. В измерение
+входят API и PostgreSQL. Ответы должны принадлежать одной конфигурации.
+Для 72-часовой приёмки нужны отдельные измерения при смешанной нагрузке,
+включая очереди, подготовку, публикацию через синтетический транспорт и модели.
