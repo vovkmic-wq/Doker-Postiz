@@ -36,33 +36,12 @@ ARTIFACTS = Path("/inputs")
 
 SOURCE_TEXT = {
     "rice-v2": b"Rice. Serves two. Ingredients: 100 g rice, 200 ml water. Cook the rice.",
+    "baked-apples-v4": b"Baked apples. Serves two. Ingredients: 250 g apples and 2 g cinnamon. Slice the apples, sprinkle with cinnamon and bake until soft.",
     "cucumber-v3": b"Cucumber salad. Serves two. Ingredients: 150 g cucumber and 1 g salt. Slice the cucumber and add the salt.",
 }
 
 
-def seed(case):
-    suffix = {"rice-v2": "2", "cucumber-v3": "3"}[case]
-    policy_id = "vm113-recipe-preparation-" + suffix
-    trace_id = "trace-vm113-recipe-" + suffix
-    client = ReceptHTTPClient(
-        role="S02",
-        services={"artifact-store": "http://artifact-store:8000"},
-        tokens={"orchestrator": (SECRETS / "token").read_text().strip()},
-    )
-    public = serialization.load_pem_public_key((SECRETS / "public.pem").read_bytes())
-    adapter = C05RecipeRulesAdapter(
-        ReceptAssetStore(client),
-        principal={"subject": "recipe-s02"},
-        signer=_reject_local_signing,
-        verifier=public.verify,
-        key_id="recipe-test-key",
-    )
-    assets = ModelAssets(adapter, trace_id)
-
-    def save(kind, data):
-        return assets.save("recipe-seed-" + suffix, kind, data)[0]
-
-    original = save("original", SOURCE_TEXT[case])
+def portion_input(original, case, suffix):
     data = portion_request(original)
     recipe = data["original"]
     recipe["recipe_id"] = "recipe-vm113-synthetic-" + suffix
@@ -87,6 +66,55 @@ def seed(case):
         recipe["source"].update(
             source_id="cucumber-fixture", url="https://example.invalid/recipes/cucumber-salad"
         )
+    elif case == "baked-apples-v4":
+        recipe.update(
+            title="Baked apples",
+            category="dessert",
+            ingredients=[
+                {
+                    "ingredient_id": name,
+                    "name": name,
+                    "amount": {"quantity": grams, "unit": "g", "lexeme": grams + " g"},
+                }
+                for name, grams in (("apples", "250"), ("cinnamon", "2"))
+            ],
+            steps=[{
+                "step_id": "bake",
+                "position": 1,
+                "text": "Slice the apples, sprinkle with cinnamon and bake until soft.",
+            }],
+        )
+        recipe["source"].update(
+            source_id="baked-apples-fixture", url="https://example.invalid/recipes/baked-apples"
+        )
+    return data
+
+
+def seed(case):
+    suffix = {"rice-v2": "2", "cucumber-v3": "3", "baked-apples-v4": "4"}[case]
+    policy_id = "vm113-recipe-preparation-" + suffix
+    trace_id = "trace-vm113-recipe-" + suffix
+    client = ReceptHTTPClient(
+        role="S02",
+        services={"artifact-store": "http://artifact-store:8000"},
+        tokens={"orchestrator": (SECRETS / "token").read_text().strip()},
+    )
+    public = serialization.load_pem_public_key((SECRETS / "public.pem").read_bytes())
+    adapter = C05RecipeRulesAdapter(
+        ReceptAssetStore(client),
+        principal={"subject": "recipe-s02"},
+        signer=_reject_local_signing,
+        verifier=public.verify,
+        key_id="recipe-test-key",
+    )
+    assets = ModelAssets(adapter, trace_id)
+
+    def save(kind, data):
+        return assets.save("recipe-seed-" + suffix, kind, data)[0]
+
+    original = save("original", SOURCE_TEXT[case])
+    data = portion_input(original, case, suffix)
+    recipe = data["original"]
     source = recipe["source"]
     terms = save(
         "license",
