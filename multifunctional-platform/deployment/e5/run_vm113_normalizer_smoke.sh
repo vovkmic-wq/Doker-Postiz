@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-IMAGE='max-postiz-e5-normalizer:0.15.28-recept-1.3.1-r1'
-IMAGE_ID='sha256:82dfd87cb903c6eee9dbf263873385ef6c4f80444d5251b862342605eaabfec4'
+IMAGE='max-postiz-e5-normalizer:0.15.28-recept-1.3.1-r2'
+IMAGE_ID='sha256:4d8f85b67f8c63eaf1e78938ac052d8fe1761a9722ff42ed797944060dad1ac2'
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ACTUAL_IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE")

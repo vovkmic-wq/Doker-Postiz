@@ -47,7 +47,7 @@ def prepare_claim(store, *, ambiguous=False, target_servings=None):
     }
     claim["envelope"]["input_hash"] = hashlib.sha256(canonical(identity)).hexdigest()
     claim["grant"]["input_hash"] = claim["envelope"]["input_hash"]
-    claim["proof"]["expected_revision"] = payload["original_revision"]["revision"]
+    claim["proof"]["expected_revision"] = 2
     claim["grant"]["resource"] = {
         "kind": "recipe",
         "id": claim["envelope"]["recipe_id"],

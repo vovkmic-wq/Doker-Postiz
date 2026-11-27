@@ -14,7 +14,7 @@ test "$ACTUAL_IMAGE_ID" = "$S06_IMAGE_ID" || {
     echo 'Pinned S06 image ID mismatch' >&2
     exit 3
 }
-S08_IMAGE='sha256:82dfd87cb903c6eee9dbf263873385ef6c4f80444d5251b862342605eaabfec4'
+S08_IMAGE='sha256:4d8f85b67f8c63eaf1e78938ac052d8fe1761a9722ff42ed797944060dad1ac2'
 NETWORK=${S06_TEST_NETWORK:-e5-s06-internal-recept-1-3-1}
 VOLUME=${S06_TEST_VOLUME:-e5-s06-assets-recept-1-3-1}
 CONTAINER=${S06_TEST_CONTAINER:-e5-s06-artifact-store-recept-1-3-1}

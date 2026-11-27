@@ -74,7 +74,6 @@ def validate_c07_active_claim(claim: Any) -> dict[str, Any]:
         or proof["queue_epoch"] != grant["queue_epoch"]
         or envelope["payload"]["original"]["recipe_id"] != recipe_id
         or envelope["payload"]["original_revision"]["recipe_id"] != recipe_id
-        or proof["expected_revision"] != envelope["payload"]["original_revision"]["revision"]
     ):
         raise ReceptClientError("NORMALIZE_CLAIM_BINDING_MISMATCH")
     identity = {

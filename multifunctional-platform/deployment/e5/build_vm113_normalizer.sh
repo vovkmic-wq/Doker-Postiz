@@ -3,7 +3,7 @@ set -eu
 
 BASE_IMAGE='max-postiz-editorial-e1:0.15.28'
 BASE_IMAGE_ID='sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971'
-OUTPUT_IMAGE='max-postiz-e5-normalizer:0.15.28-recept-1.3.1-r1'
+OUTPUT_IMAGE='max-postiz-e5-normalizer:0.15.28-recept-1.3.1-r2'
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 SOURCE_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/../../.." && pwd)

@@ -340,6 +340,7 @@ class RecipeNormalizerWorker:
             or job.get("job_id") != claim["envelope"]["job_id"]
             or job.get("operation_id") != claim["envelope"]["operation_id"]
             or job.get("input_hash") != claim["envelope"]["input_hash"]
+            or job.get("revision") != proof["expected_revision"]
             or job.get("task_type") != "normalize"
             or job.get("resource") != grant["resource"]
             or not isinstance(lease, dict)
@@ -352,7 +353,8 @@ class RecipeNormalizerWorker:
             raise RecipeWorkerError("C04_COMPLETION_REQUIRES_RECONCILIATION")
         finish = self.client.post(
             "jobs.complete",
-            {"proof": proof, "result_id": result_id, "outcome": outcome},
+            {"proof": proof, "result_id": result_id, "outcome": outcome,
+             "asset_pin_receipts": self.rules_adapter.pin_result_evidence(evidence, result_id)},
         )
         return {"commit": receipt, "completion": finish, "result": result}
 

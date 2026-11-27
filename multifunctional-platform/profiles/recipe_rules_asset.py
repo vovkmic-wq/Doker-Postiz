@@ -335,6 +335,10 @@ class C05RecipeRulesAdapter:
     def _pin(self, asset: dict[str, Any]) -> dict[str, Any]:
         return self._pin_asset(asset, self._pin_reference_id(asset["sha256"]))
 
+    def pin_result_evidence(self, evidence: list[dict[str, Any]], result_id: str) -> list[dict[str, Any]]:
+        """Bind C04's first durable reference to the exact immutable worker result."""
+        return [self._pin_asset(asset, result_id) for asset in evidence]
+
     def _pin_asset(self, asset: dict[str, Any], reference_id: str) -> dict[str, Any]:
         request = {
             "asset": asset,

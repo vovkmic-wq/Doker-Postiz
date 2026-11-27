@@ -1,0 +1,50 @@
+services:
+  job-api:
+    image: ${S04_IMAGE:?Set the verified 0.15.28 S04 image ID}
+    pull_policy: never
+    environment:
+      S04_HOST: 0.0.0.0
+      S04_PORT: 8000
+      S04_STATE_URL: http://state-store:8000
+      S04_DATABASE_DSN_FILE: /run/secrets/s04_database_dsn
+      S04_STATE_TOKEN_FILE: /run/secrets/s04_state_token
+      S04_CREDENTIALS_FILE: /run/secrets/s04_credentials
+      S04_PIN_KEYS_FILE: /run/secrets/s04_pin_keys
+      S04_CLAIM_KEY_FILE: /run/secrets/s04_claim_key
+    secrets:
+      - s04_database_dsn
+      - s04_state_token
+      - s04_credentials
+      - s04_pin_keys
+      - s04_claim_key
+    networks: [recept]
+    init: true
+    restart: on-failure
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 64
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready',timeout=2).read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+networks:
+  recept:
+    external: true
+    name: ${RECEPT_NETWORK:?Set the internal Recept network}
+secrets:
+  s04_database_dsn:
+    file: ${S04_DATABASE_DSN_SECRET_FILE:?Set the s04_job_api DSN file}
+  s04_state_token:
+    file: ${S04_STATE_TOKEN_SECRET_FILE:?Set the S04 credential for S03}
+  s04_credentials:
+    file: ${S04_CREDENTIALS_SECRET_FILE:?Set the service credential hash file}
+  s04_pin_keys:
+    file: ${S04_PIN_KEYS_SECRET_FILE:?Set the trusted S06 key set}
+  s04_claim_key:
+    file: ${S04_CLAIM_KEY_SECRET_FILE:?Set the durable claim HMAC key file}

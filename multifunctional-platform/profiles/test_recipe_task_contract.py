@@ -104,7 +104,6 @@ def test_c07_active_claim_requires_workflow_identity():
     ("path", "value"),
     [
         (("grant", "input_hash"), "b" * 64),
-        (("proof", "expected_revision"), 2),
         (("grant", "queue_epoch"), 8),
     ],
 )
@@ -121,3 +120,9 @@ def test_c07_active_claim_recomputes_input_hash():
     claim["grant"]["input_hash"] = "b" * 64
     with pytest.raises(ReceptClientError, match="NORMALIZE_CLAIM_INPUT_HASH_MISMATCH"):
         validate_c07_active_claim(claim)
+
+
+def test_queue_revision_is_independent_of_recipe_revision():
+    claim = active_claim()
+    claim["proof"]["expected_revision"] = 5
+    assert validate_c07_active_claim(claim) == claim
