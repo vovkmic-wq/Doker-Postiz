@@ -6,9 +6,11 @@ import argparse
 import json
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from finance_batch import FinanceBatchError, validate_batch
+from finance_preview import FinancePreviewError, build_persisted_preview
 from finance_store import FinanceStoreError, initialize, record_fact
 
 
@@ -39,7 +41,7 @@ def _read_dsn() -> str:
     return value
 
 
-def run(batch_path: Path, *, dsn: str | None = None) -> dict[str, object]:
+def run(batch_path: Path, *, dsn: str | None = None, review: bool = False) -> dict[str, object]:
     try:
         with batch_path.open("rb") as stream:
             payload = stream.read(MAX_BATCH_BYTES + 1)
@@ -62,6 +64,8 @@ def run(batch_path: Path, *, dsn: str | None = None) -> dict[str, object]:
 
     counts: dict[str, int] = {"inserted": 0, "duplicate": 0, "conflict": 0}
     with psycopg.connect(dsn) as connection:
+        if review:
+            return build_persisted_preview(connection, batch, now=datetime.now(timezone.utc))
         initialize(connection)
         # One staged batch is one commit, including all conflict snapshots.
         with connection.transaction():
@@ -84,10 +88,12 @@ def run(batch_path: Path, *, dsn: str | None = None) -> dict[str, object]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("batch", type=Path)
+    parser.add_argument("--review", action="store_true",
+                        help="Read a historical bulletin from committed facts and related observations")
     args = parser.parse_args()
     try:
-        result = run(args.batch)
-    except (FinanceBatchError, FinanceStoreError) as exc:
+        result = run(args.batch, review=args.review)
+    except (FinanceBatchError, FinanceStoreError, FinancePreviewError) as exc:
         print(json.dumps({"state": "rejected", "code": exc.code}, separators=(",", ":")))
         return 2
     except Exception:

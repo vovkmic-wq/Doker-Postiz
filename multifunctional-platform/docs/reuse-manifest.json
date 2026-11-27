@@ -648,11 +648,11 @@
         "multifunctional-platform/profiles/finance_batch.py": "550667b55368f361fe473beebdc9e07ce8805f52a41cca7eec94651038cf6260",
         "multifunctional-platform/profiles/finance_bulletin.py": "7cfc3f52f3076e88b072751175e78b7413393cf54d9856499bb4b13b8841d19b",
         "multifunctional-platform/profiles/finance_facts.py": "e9ed5d5dcaf74af67bb589f6d1c178824513f520fdcd2fda148581ad58bd1ce2",
-        "multifunctional-platform/profiles/finance_preview.py": "806835c661f5c121bf19311d28b66113a0efe8fabc27547e241feacb395b0b8d",
-        "multifunctional-platform/profiles/README.md": "72589da1650939a0b4b7e95198fb23e3aba94df14650eb9fc1fb1013a953d789",
+        "multifunctional-platform/profiles/finance_preview.py": "aeaa450a5f543090a8652e5db29e81b2aebd8b1da15cdaa0d284c7c5df0415c6",
+        "multifunctional-platform/profiles/README.md": "8dd30d634dea46a9c3b81f9d17967e9c26c395b49d2876201fe1fe7a4ad09a67",
         "multifunctional-platform/profiles/test_finance_batch.py": "e16dfeef63762a77533378adf8de5d63e0fcd519da2e8b1724cc5d24f49864a0",
         "multifunctional-platform/profiles/test_finance_bulletin.py": "4c9b57a3b1212c7c288589af0027f9aa4888eca54173d3408df986f25f61963a",
-        "multifunctional-platform/profiles/test_finance_preview.py": "d440096af44dad930c61335c7578fc07f56fbbb04dc51000bc6f67e3d88d29e5"
+        "multifunctional-platform/profiles/test_finance_preview.py": "940cc6a69f7db616cd100a5a484e44acf42137ba07cdf0917ecf2b26af0c4f72"
       },
       "tests": [
         "multifunctional-platform/profiles/test_finance_batch.py",
@@ -718,7 +718,7 @@
         "multifunctional-platform/profiles/compose.profile-api.yaml": "acfe8f1270ffb051a5cb10bb1dc9e7108423cfb60dcc640dddad1d16e824848b",
         "multifunctional-platform/profiles/test_profiles_api.py": "41b530f7853e50837fc4cbdf21ebb132572ac957f2bb9ad4bd68f1e55efc2379",
         "multifunctional-platform/profiles/test_profile_api_container.py": "ad5f6b5faf313d2af8da36d6c73a74d3e0d151edc96570b6dc23c4ed0c2a575a",
-        "multifunctional-platform/profiles/README.md": "72589da1650939a0b4b7e95198fb23e3aba94df14650eb9fc1fb1013a953d789",
+        "multifunctional-platform/profiles/README.md": "8dd30d634dea46a9c3b81f9d17967e9c26c395b49d2876201fe1fe7a4ad09a67",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "6b75b1ff93dd3ab21c3133fc5b4c43f33ec87da07704324ba8be6c943dea7257",
         "deployment/postiz-max/editorial-manifest.json": "c2ef08bf10d9736d6947b1761fb185bc5003fc98a91de8af6613fbb4d7ee84b1",
         "deployment/postiz-max/Dockerfile.production": "b8cdac467f3bc0b05c7fec834e571bbb6eab5e2bb529b376e6db7c5ad0cf89e4",
@@ -765,7 +765,7 @@
         "multifunctional-platform/profiles/test_news_events.py": "d87c64cc8f4cfa4bc48155f57835e5ac14d6a0a05cb6ec6c4054017550e565cd",
         "multifunctional-platform/profiles/test_news_pipeline.py": "d006b0a40a4485346c1579d02ba2956bd1e942002cf2113b9feecffcea5f6e0e",
         "multifunctional-platform/profiles/test_news_store.py": "70f62330e6639e9a4a3935f9dcb744cadbfa2587095de64cc8cbdf590af89d17",
-        "multifunctional-platform/profiles/README.md": "72589da1650939a0b4b7e95198fb23e3aba94df14650eb9fc1fb1013a953d789",
+        "multifunctional-platform/profiles/README.md": "8dd30d634dea46a9c3b81f9d17967e9c26c395b49d2876201fe1fe7a4ad09a67",
         "multifunctional-platform/TECHNICAL_SPEC.md": "a4debf1fee1779497c5b29b2828b3022657aacc2e1ab8e79adf6bd08cba2ee93",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "6b75b1ff93dd3ab21c3133fc5b4c43f33ec87da07704324ba8be6c943dea7257",
         "multifunctional-platform/profiles/test_news_filter.py": "3c8fce6fd13bbea638a181e9e8a3820e8a23705e1f912b92b0bba0a70f3f1d2c"
@@ -982,9 +982,9 @@
       "reason": "Reuse the existing finance fact validator, append-only PostgreSQL store and exact 0.15.28 image; the project has no bounded package-to-store runner and no approved live source adapter",
       "source": {
         "multifunctional-platform/profiles/finance_batch.py": "550667b55368f361fe473beebdc9e07ce8805f52a41cca7eec94651038cf6260",
-        "multifunctional-platform/profiles/finance_ingest_runner.py": "c0848270fdd408594d0dd295b8c92d007614f00b43ab493a37f3f71ce3249b72",
+        "multifunctional-platform/profiles/finance_ingest_runner.py": "f2d6b2f7de121e252c1d5655b7148e76f34c552a0ff169c7239a4d54f2cd711b",
         "multifunctional-platform/profiles/test_finance_batch.py": "e16dfeef63762a77533378adf8de5d63e0fcd519da2e8b1724cc5d24f49864a0",
-        "multifunctional-platform/profiles/Dockerfile.finance-ingest": "e087b054131bdc2037e42847ee0224586e43e80477467e5e1de3f944c22a8705",
+        "multifunctional-platform/profiles/Dockerfile.finance-ingest": "24a3774ae2bcf06eeb52ff68195ddcbbeeb8d3c3fe0603294b33a62955c3c674",
         "multifunctional-platform/profiles/compose.finance-ingest.yaml": "34c47544a93aade96466473ab92dd1d245c68003785f9092533ac95dc47524a5",
         "multifunctional-platform/profiles/finance_facts.py": "e9ed5d5dcaf74af67bb589f6d1c178824513f520fdcd2fda148581ad58bd1ce2",
         "multifunctional-platform/profiles/finance_store.py": "4eed0ff2482d810438c07dff81605c92bdc40baf5ba8aafa2e09da461be8ebdb"

@@ -7,7 +7,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
-from finance_batch import FinanceBatchError, validate_batch
+from finance_batch import FinanceBatchError, batch_digest, validate_batch
 from finance_bulletin import FinanceBulletinError, build_finance_bulletin
 
 
@@ -107,3 +107,40 @@ def build_finance_historical_preview(
         "evidence": evidence,
         "evidence_sha256": evidence_sha256,
     }
+
+def build_persisted_preview(connection, batch: dict[str, Any], *, now: datetime) -> dict[str, Any]:
+    """Read a single database snapshot for the validated batch and its peer observations."""
+    if now < batch["checked_at"]:
+        raise FinancePreviewError("FINANCE_PREVIEW_TIME_BEFORE_BATCH")
+    if any(datetime.fromisoformat(fact["received_at"].replace("Z", "+00:00")) > batch["checked_at"]
+           for fact in batch["facts"]):
+        raise FinancePreviewError("FINANCE_PREVIEW_FACT_AFTER_BATCH_CHECK")
+    instance = batch["instance_id"]
+    requested = {fact["fact_id"]: fact for fact in batch["facts"]}
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.execute("SET TRANSACTION READ ONLY")
+        cursor.execute(
+            "SELECT fact FROM editorial_finance.facts WHERE instance_id=%s AND semantic_key_sha256 IN "
+            "(SELECT semantic_key_sha256 FROM editorial_finance.facts WHERE instance_id=%s AND fact_id=ANY(%s)) "
+            "ORDER BY fact_id LIMIT 1001",
+            (instance, instance, list(requested)),
+        )
+        facts = [row[0] for row in cursor.fetchall()]
+    if len(facts) > 1000:
+        raise FinancePreviewError("FINANCE_PREVIEW_TOO_MANY_RELATED_FACTS")
+    committed = {fact["fact_id"]: fact for fact in facts}
+    if any(committed.get(key) != value for key, value in requested.items()):
+        raise FinancePreviewError("FINANCE_PREVIEW_BATCH_NOT_COMMITTED")
+    # A later peer may postdate the input batch. Its provenance belongs to the review snapshot.
+    projection = {**batch, "facts": facts, "checked_at": now.isoformat()}
+    projection["batch_sha256"] = batch_digest(projection)
+    policy = {"version": "finance-bulletin-v1", "ttl_seconds": batch["ttl_seconds"],
+              "max_facts": 1000, "instruments": [], "metrics": []}
+    result = build_finance_historical_preview(projection, expected_instance_id=instance, now=now, policy=policy)
+    evidence = result["evidence"]
+    evidence["version"] = result["version"] = "finance-persisted-preview-v1"
+    evidence["input_batch_sha256"] = batch["batch_sha256"]
+    evidence["input_checked_at"] = batch["checked_at"].isoformat()
+    digest = hashlib.sha256(_canonical(evidence)).hexdigest()
+    result.update(evidence_sha256=digest, preview_id="sha256:" + digest)
+    return result

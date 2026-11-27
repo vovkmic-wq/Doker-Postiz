@@ -443,3 +443,16 @@ and source rights/content evidence into a review receipt, and always returns
 `publishable=false`. It creates no DB row, provider request, approval, Postiz
 mutation or transport action. This is an offline preview slice, not E6 runtime
 acceptance; live source/licensing and PostgreSQL store acceptance remain pending.
+
+The finance container also supports a read-only PostgreSQL review after import:
+
+```sh
+docker compose -f compose.finance-ingest.yaml run --rm finance-ingest --review /run/finance/batch.json
+```
+
+The JSON result includes the input batch hash and source evidence for all committed
+observations of the same financial quantities in this instance. Conflicting values
+from later imports appear together in the review. An uncommitted or changed input
+fact prevents rendering. The reader checks up to 1,000 related facts in one
+PostgreSQL snapshot and rejects larger groups. Store redirected review output in
+an ignored local file.

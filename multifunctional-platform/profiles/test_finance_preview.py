@@ -1,5 +1,6 @@
 """Offline acceptance tests for deterministic historical finance previews."""
 
+from contextlib import nullcontext
 from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
@@ -7,8 +8,8 @@ import json
 
 import pytest
 
-from finance_batch import batch_digest
-from finance_preview import FinancePreviewError, build_finance_historical_preview
+from finance_batch import batch_digest, validate_batch
+from finance_preview import FinancePreviewError, build_finance_historical_preview, build_persisted_preview
 
 
 NOW = datetime(2026, 11, 27, 12, 0, tzinfo=timezone.utc)
@@ -203,3 +204,42 @@ def test_preview_rejects_fact_receipt_after_batch_check_time():
     future_received = fact(received_at="2026-11-27T11:30:00Z")
     with pytest.raises(FinancePreviewError, match="FINANCE_PREVIEW_FACT_AFTER_BATCH_CHECK"):
         preview(batch([future_received]))
+
+class Snapshot:
+    def __init__(self, rows):
+        self.rows = rows
+        self.statements = []
+
+    def transaction(self):
+        return nullcontext()
+
+    def cursor(self):
+        return nullcontext(self)
+
+    def execute(self, statement, params=None):
+        self.statements.append((statement, params))
+
+    def fetchall(self):
+        return [(row,) for row in self.rows]
+
+
+def test_persisted_review_includes_later_conflicting_observation():
+    checked = validate_batch(batch())
+    rows = validate_batch(batch([fact(), fact("other", value="17")]))["facts"]
+    snapshot = Snapshot(rows)
+    result = build_persisted_preview(snapshot, checked, now=NOW)
+    assert snapshot.statements[0][0] == "SET TRANSACTION READ ONLY"
+    assert snapshot.statements[1][1] == ("finance-test", "finance-test", ["fact-a"])
+    assert len(result["conflicts"]) == 1
+    assert all(row["conflict_id"] and not row["current_claim_allowed"] for row in result["facts"])
+    assert result["evidence"]["input_batch_sha256"] == checked["batch_sha256"]
+    assert not result["publishable"]
+
+
+def test_persisted_review_refuses_different_committed_bytes_and_unbounded_peers():
+    checked = validate_batch(batch())
+    wrong = validate_batch(batch([fact(value="45")]))["facts"]
+    with pytest.raises(FinancePreviewError, match="BATCH_NOT_COMMITTED"):
+        build_persisted_preview(Snapshot(wrong), checked, now=NOW)
+    with pytest.raises(FinancePreviewError, match="TOO_MANY_RELATED_FACTS"):
+        build_persisted_preview(Snapshot(wrong * 1001), checked, now=NOW)
