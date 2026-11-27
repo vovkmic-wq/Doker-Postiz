@@ -1,0 +1,18 @@
+{
+  "workflow_sha256": "6046c2a5304f1e2c2bdc484a6081571e72411531dc1942a4a7bd17f54a71ad34",
+  "node_types": {
+    "1": "CheckpointLoaderSimple",
+    "2": "CLIPTextEncode",
+    "3": "CLIPTextEncode",
+    "4": "EmptyLatentImage",
+    "5": "KSampler",
+    "6": "VAEDecode",
+    "7": "SaveImage"
+  },
+  "model_id": "sd15-emaonly-fixture",
+  "model_sha256": "6ce0161689b3853acaa03779ec93eafe75a02f4ced659bee03f50797806fa2fa",
+  "model_path": "models/checkpoints/v1-5-pruned-emaonly.safetensors",
+  "model_node_id": "1",
+  "model_input": "ckpt_name",
+  "model_value": "v1-5-pruned-emaonly.safetensors"
+}
