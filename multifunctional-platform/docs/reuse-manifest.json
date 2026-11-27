@@ -1381,15 +1381,15 @@
       "target": "E7-durable-image-job-to-C05-S06-review-only-byte-QA",
       "reason": "Compose one explicit durable media job with the existing Comfy adapter, authenticated S06/C05 boundary and a separate internal byte-QA service; keep Docker socket out of the worker and preserve rights/QA review gates.",
       "source": {
-        "multifunctional-platform/profiles/media_generation_worker.py": "89ed38cd1ab50bae4c3b9f2a57b735997bee87a37c3d846269bcfb4a8843ebdf",
-        "multifunctional-platform/profiles/media_qa_service.py": "d4c0f0e24aa3a6ce1aacab905091288f3f3e799ca1ad29c6451281a55bbd0e9c",
+        "multifunctional-platform/profiles/media_generation_worker.py": "fcfe7b040287197ab926bad1e004dd24812b892b23b0863d6eb1337efff9e928",
+        "multifunctional-platform/profiles/media_qa_service.py": "b4cbe136dbc1db1774de8b902dbd46c4b54ee0a41e5b837a402e67e3a5e12622",
         "multifunctional-platform/profiles/media_qa_http_client.py": "7c12cc0053794aabdd2c8416ad4979548e59e03eff75a1550f89e5b66dbdf1bb",
         "multifunctional-platform/profiles/media_generation_runner.py": "db50d96088fe48a048a4d40febaeba02d281d0c0b6337c1dc43bcbdcb3955c53",
         "multifunctional-platform/profiles/platform_entry.py": "c9f72338385e92bfba1460896f5ddce5bc3992a4c3cc87103db921a01d280775",
-        "multifunctional-platform/profiles/compose.media-generation.yaml": "14ef52d81f9e918f644f79ee7930d95fa1f20937fa1108116e6b1af3f4aeb8d6",
-        "multifunctional-platform/profiles/Dockerfile.media-generation": "54a0ac8bfe2b0c37e1d8b2837521051494bd112ca623f021ec0e9c19a3847ffc",
-        "multifunctional-platform/profiles/Dockerfile.media-qa-service": "64f2d5ad7e15623dfea31ea824ad3003a6f2e31a0bd07953e82d7185e9f813a9",
-        "multifunctional-platform/deployment/e7/MEDIA_GENERATION_WORKER.md": "7be248507ec5a3937d6e319e58cd73898e9ba34a8dda192dcb88de6190a198c3"
+        "multifunctional-platform/profiles/compose.media-generation.yaml": "6a69c989d8226835bd83201cce350a30d78a4719631225fd6b854ae479fa044b",
+        "multifunctional-platform/profiles/Dockerfile.media-generation": "fba725022bb1566652fcfbb150b83d3f4ee22861d6f31c300b5558917faf5bb6",
+        "multifunctional-platform/profiles/Dockerfile.media-qa-service": "8216041e177c4967215e9499457e54a7512f23911bc51c433f2d4dc3606e0c6e",
+        "multifunctional-platform/deployment/e7/MEDIA_GENERATION_WORKER.md": "7d31ea5c2ce2e803a36929954772fe52da83b10710c705cb3ed4ddda85c9bfb2"
       },
       "tests": [
         "multifunctional-platform/profiles/test_media_generation_worker.py",
@@ -1399,7 +1399,7 @@
       "test_hashes": {
         "multifunctional-platform/profiles/test_media_generation_worker.py": "562b3552665b6c44f170603a4a4d6b8816faa8f6165c1edd57a213557f504fc4",
         "multifunctional-platform/profiles/test_media_generation_runner.py": "489c322d3ca419c5eb9c90396bb075f66eed760c5f9242f1b70ea83234b57e61",
-        "multifunctional-platform/profiles/test_platform_entry.py": "dff00d16970fcef8e983a28a358e0af7eee00019f17950b247e151d007bda58d"
+        "multifunctional-platform/profiles/test_platform_entry.py": "e500ee550ac88af4d47a8256e3403f8d789e159f48503356d6c7716ba043c26f"
       },
       "license": "project-authored orchestration and service boundary; no model, workflow, media or publication rights are asserted",
       "pinned_reuse": {
@@ -1409,7 +1409,7 @@
         "s06_client": "multifunctional-platform/profiles/recept_asset_store.py",
         "media_asset_contract": "multifunctional-platform/contracts/platform-v1/schemas.json"
       },
-      "result": "Local exact 0.15.28 synthetic worker/Compose/QA and runner/C05 suite: 61 passed, one existing Starlette/httpx warning; Ruff passed; Compose config --quiet passed with fixture values. QA service validates exact C05-bound image bytes over internal authenticated HTTP, worker uses no Docker socket, and journal output remains review_only/publishable=false/rights unknown/qa pending. VM Compose, isolated PostgreSQL and S06 HTTP runtime not yet run; no approved production model/workflow and no A12 inference."
+      "result": "Full local exact 0.15.28 E7 slice (media-generation worker, common entrypoint, runner, C05 and Docker QA): 64 passed, one existing Starlette/httpx warning; Ruff passed. VM113 attempt reached service startup but QA returned PLATFORM_ROLE_UNKNOWN from the older base dispatcher and synthetic fixture mount was unreadable to UID 10001; no worker job was submitted. Component images now copy current platform_entry.py, staging has isolated readable synthetic/image-pin/instance-root mounts, and the fixture exposes the expected comfyui network alias. VM rerun not accepted; current MemAvailable was 3.45 GiB, below the 6 GiB guard during E3 restoration/Ministral activity. No A12 or publication acceptance."
     }
   ],
   "contract_files": {

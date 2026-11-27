@@ -18,6 +18,8 @@ ROLE_MODULES = {
     "finance-ingest": "finance_ingest_runner",
     "recipe-normalizer": "recipe_normalizer_runner",
     "media-qa": "media_qa_runner",
+    "media-qa-service": "media_qa_service",
+    "media-generation": "media_generation_worker",
     "max-bridge": "max_bridge_relay",
     "max-browser": "max_browser_entry",
     "artifact-store": "artifact_store_service",

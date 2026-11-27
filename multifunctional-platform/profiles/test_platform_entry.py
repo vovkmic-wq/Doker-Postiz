@@ -24,6 +24,61 @@ def test_role_dispatch_is_allowlisted_and_forwards_cli_arguments(monkeypatch):
     assert received["argv"] == ["platform:finance-ingest", "/input/batch.json"]
 
 
+def test_media_roles_run_through_the_normal_entrypoint(monkeypatch):
+    received = []
+
+    def run():
+        received.append(list(sys.argv))
+        return 0
+
+    monkeypatch.setattr(platform_entry.importlib, "import_module",
+                        lambda name: SimpleNamespace(main=run))
+    assert platform_entry.main(["media-generation"]) == 0
+    assert platform_entry.main(["media-qa-service"]) == 0
+    assert received == [
+        ["platform:media-generation"],
+        ["platform:media-qa-service"],
+    ]
+
+
+def test_media_roles_use_the_real_modules_through_the_common_launcher(monkeypatch, tmp_path):
+    assert platform_entry.main(["media-generation", "--healthcheck"]) == 0
+
+    token_file = tmp_path / "qa-token"
+    token_file.write_text("synthetic-test-token", encoding="utf-8")
+    monkeypatch.setenv("MEDIA_QA_TOKEN_FILE", str(token_file))
+    observed = {}
+
+    def fake_uvicorn_run(app, **kwargs):
+        observed["paths"] = {route.path for route in app.routes}
+        observed["kwargs"] = kwargs
+
+    monkeypatch.setitem(sys.modules, "uvicorn", SimpleNamespace(run=fake_uvicorn_run))
+    assert platform_entry.main(["media-qa-service"]) == 0
+    assert {"/health/ready", "/v1/media/qa"} <= observed["paths"]
+    assert observed["kwargs"]["host"] == "0.0.0.0"  # noqa: S104
+    assert observed["kwargs"]["port"] == 8098
+
+
+def test_media_compose_uses_allowlisted_entrypoint_roles_without_host_ports_or_socket():
+    compose = yaml.safe_load((ROOT / "compose.media-generation.yaml").read_text(encoding="utf-8"))
+    qa = compose["services"]["media-qa-service"]
+    worker = compose["services"]["media-generation-worker"]
+    qa_dockerfile = (ROOT / "Dockerfile.media-qa-service").read_text(encoding="utf-8")
+    worker_dockerfile = (ROOT / "Dockerfile.media-generation").read_text(encoding="utf-8")
+    assert 'CMD ["media-qa-service"]' in qa_dockerfile
+    assert 'CMD ["media-generation"]' in worker_dockerfile
+    assert "ENTRYPOINT" not in qa_dockerfile
+    assert "ENTRYPOINT" not in worker_dockerfile
+    assert "/opt/editorial/profiles" in qa_dockerfile
+    assert "/opt/editorial/profiles" in worker_dockerfile
+    assert "COPY multifunctional-platform/profiles/platform_entry.py ./" in qa_dockerfile
+    assert "COPY multifunctional-platform/profiles/platform_entry.py ./" in worker_dockerfile
+    assert "ports" not in qa and "ports" not in worker
+    for service in (qa, worker):
+        assert all("docker.sock" not in str(mount) for mount in service.get("volumes", []))
+
+
 def test_news_role_receives_explicit_arguments_without_global_module_lookup(monkeypatch):
     received = {}
 
@@ -85,5 +140,6 @@ def test_shared_image_exposes_only_the_documented_role_names():
     assert set(platform_entry.ROLE_MODULES) == {
         "profile-api", "profile-control-init", "profile-control-role-init", "editorial-db-init", "news-poll",
         "finance-ingest", "recipe-normalizer",
-        "media-qa", "max-bridge", "max-browser", "artifact-store", "state-store",
+        "media-qa", "media-qa-service", "media-generation",
+        "max-bridge", "max-browser", "artifact-store", "state-store",
     }

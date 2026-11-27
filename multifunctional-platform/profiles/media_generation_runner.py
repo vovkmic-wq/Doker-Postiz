@@ -372,7 +372,7 @@ class MediaGenerationRunner:
         request_id: str,
         output_dir: Path,
         now: datetime,
-        actual_usage: dict[str, Any] | None = None,
+        actual_usage: dict[str, Any] | Callable[[], dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Опросить только ранее связанный job и записать результат как непубликуемый.
 
@@ -433,10 +433,11 @@ class MediaGenerationRunner:
             receipt = self._download_once(asset, asset_id, Path(output_dir))
             evidence["provider_asset"] = asset
             evidence["asset_id"] = asset_id
+            measured_usage = actual_usage() if callable(actual_usage) else actual_usage
             result = {"asset_id": asset_id, "sha256": receipt["sha256"],
                       "byte_length": receipt["byte_length"], "media_type": receipt["media_type"],
                       "rights_status": "unknown", "qa_status": "pending", "publishable": False,
-                      "actual_usage": actual_usage}
+                      "actual_usage": measured_usage}
         event_id = "provider-" + self._canonical_hash({"state": state, "evidence": evidence,
                                                         "result": result})[:48]
         return store.record_job_state(

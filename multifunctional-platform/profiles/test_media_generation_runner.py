@@ -509,6 +509,20 @@ def test_poll_completed_downloads_one_bound_file_and_records_nonpublishable_usag
     assert adapter.poll_calls == 1 and adapter.download_calls == 1 and adapter.submit_calls == 0
 
 
+def test_poll_completed_evaluates_actual_usage_after_output_download(monkeypatch, tmp_path):
+    fake_store, adapter, worker = _polling_setup(monkeypatch)
+    measured = []
+
+    def usage():
+        measured.append((adapter.poll_calls, adapter.download_calls))
+        return _usage()
+
+    result = worker.poll_once(None, instance_id="trend-test", request_id="request-1",
+                              output_dir=tmp_path, now=NOW, actual_usage=usage)
+    assert result["recorded"]["result"]["actual_usage"] == _usage()
+    assert measured == [(1, 1)]
+
+
 def test_poll_failure_preserves_bound_job_and_never_downloads_or_submits(monkeypatch, tmp_path):
     fake_store, adapter, worker = _polling_setup(
         monkeypatch, poll_result=ComfyImageError("IMAGE_HISTORY_UNAVAILABLE")

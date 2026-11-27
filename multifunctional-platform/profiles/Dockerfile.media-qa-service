@@ -1,0 +1,14 @@
+ARG EDITORIAL_BASE=max-postiz-editorial-platform:0.15.28
+FROM ${EDITORIAL_BASE}
+
+RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'"
+
+WORKDIR /opt/media-qa-service
+COPY multifunctional-platform/profiles/media_candidate_gate.py ./
+COPY multifunctional-platform/profiles/media_qa_service.py ./
+COPY multifunctional-platform/profiles/platform_entry.py ./
+
+ENV PYTHONPATH=/opt/media-qa-service:/opt/editorial/profiles PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
+USER 10001:10001
+EXPOSE 8098
+CMD ["media-qa-service"]
