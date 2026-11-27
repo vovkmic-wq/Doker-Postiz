@@ -35,7 +35,7 @@ The single run used the same exact `0.15.28` Python image with `--network none`
 and a bounded 128 MiB / 0.25 CPU helper. For each source volume it created a
 mode-`0600` TAR, restored into a new empty named volume, and compared the full
 path/type/size/mode/uid/gid/SHA-256 inventory. The checkpoint directory and
-receipt are mode `0700` and `0600`. Each restore volume is labelled with its
+receipt are mode `0700` and `0600`. Volumes in this historical checkpoint were labelled with their
 profile, source volume, and `org.maxpostiz.e8.restore-state=verified`.
 
 | Profile | Restore volume | TAR SHA-256 | TAR bytes | Files |
@@ -97,11 +97,24 @@ docker run --rm --network container:e3ui-news-postiz-1 \
   max-postiz-profile-api-e3:0.15.28-registry-aed999b7 /run/probe.py
 ```
 
+Before mounting a restored volume, supply the private checkpoint directory and the
+receipt SHA-256 retained off-host when the checkpoint completed. New volumes are
+labelled as candidates at creation. Verification compares their current contents,
+owner and reservation to the completed receipt. An interrupted run can leave an
+unverified candidate behind. Earlier completed receipts are also supported.
+
+On 27 November, a second VM113 checkpoint created and verified four fresh volumes
+with suffix `75db7f8d`. The receipt SHA-256 retained outside the VM was
+`4e41f85e3e76bbbd677601b0e42774a33c74a61eabe3bea8a25e7275b9c8662d`.
+Each profile passed the selector against its restored volume. All four running
+or stopped Postiz containers kept their original uploads mounts.
+
 Example for the news fixture, after the paused-state readback:
 
 ```sh
-export E8_RESTORE_VOLUME=e8-uploadrestore-news-4e8c2028
-docker volume inspect -f '{{index .Labels "org.maxpostiz.e3.instance"}} {{index .Labels "org.maxpostiz.e8.restore-state"}}' "$E8_RESTORE_VOLUME"
+set -e
+E8_RESTORE_VOLUME=$(python3 e3_upload_volume_checkpoint.py "$checkpoint_directory"   --verify-for news --receipt-sha256 "$independently_saved_receipt_sha256")
+export E8_RESTORE_VOLUME
 docker compose -p e3ui-news -f compose.json \
   -f multifunctional-platform/deployment/e8/compose.paused-restore.yaml config --quiet
 docker compose -p e3ui-news -f compose.json \

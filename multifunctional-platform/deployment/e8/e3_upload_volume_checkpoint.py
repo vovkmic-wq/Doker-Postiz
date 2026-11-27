@@ -9,11 +9,12 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from uuid import uuid4
 
 
 IMAGE = "max-postiz-profile-api-e3:0.15.28-registry-aed999b7"
 IMAGE_ID = "sha256:0cda862f6394659a78564b50cf5688c0e2c6c9bc16bb11ebb434d04797510dd0"
-SCRIPT = "/srv/max-postiz-e1/e3-ui-20261127/volume_checkpoint.py"
+SCRIPT = Path(__file__).resolve().with_name("volume_checkpoint.py")
 PROFILES = ("news", "recipes", "finance", "trend-media")
 
 
@@ -32,10 +33,10 @@ def inspect_volume(name: str) -> dict:
 
 
 def inventory(volume: str) -> list[dict]:
-    out = docker("run", "--rm", "--network", "none", "--read-only", "--user", "0:0",
+    out = docker("run", "--rm", "--network", "none", "--memory=128m", "--cpus=0.25", "--read-only", "--user", "0:0",
                  "--mount", f"type=volume,src={volume},dst=/data,readonly",
                  "--mount", f"type=bind,src={SCRIPT},dst=/tool.py,readonly",
-                 "--entrypoint", "/opt/venv/bin/python", IMAGE,
+                 "--entrypoint", "/opt/venv/bin/python", IMAGE_ID,
                  "/tool.py", "inventory", "/data", capture=True)
     return json.loads(out)["inventory"]
 
@@ -47,7 +48,7 @@ def archive_volume(volume: str, directory: Path, stem: str) -> dict:
                  "--user", "0:0", "--mount", f"type=volume,src={volume},dst=/source,readonly",
                  "--mount", f"type=bind,src={directory},dst=/checkpoint",
                  "--mount", f"type=bind,src={SCRIPT},dst=/tool.py,readonly",
-                 "--entrypoint", "/opt/venv/bin/python", IMAGE,
+                 "--entrypoint", "/opt/venv/bin/python", IMAGE_ID,
                  "/tool.py", "archive", "/source", f"/checkpoint/{archive.name}", capture=True)
     inventory_rows = json.loads(out)["inventory"]
     os.chmod(archive, 0o600)
@@ -63,7 +64,7 @@ def restore_volume(archive: Path, volume: str, directory: Path) -> list[dict]:
                  "--user", "0:0", "--mount", f"type=bind,src={directory},dst=/checkpoint,readonly",
                  "--mount", f"type=volume,src={volume},dst=/destination",
                  "--mount", f"type=bind,src={SCRIPT},dst=/tool.py,readonly",
-                 "--entrypoint", "/opt/venv/bin/python", IMAGE, "/tool.py", "restore",
+                 "--entrypoint", "/opt/venv/bin/python", IMAGE_ID, "/tool.py", "restore",
                  f"/checkpoint/{archive.name}", "/destination", capture=True)
     return json.loads(out)["inventory"]
 
@@ -78,6 +79,8 @@ def run(directory: Path, suffix: str) -> dict:
         raise ValueError("E8_CHECKPOINT_RUNTIME_IMAGE_MISMATCH")
     report = {"schema": "e8-e3-upload-volumes-checkpoint/v1", "runtime_image_id": IMAGE_ID,
               "profiles": {}, "cross_scope": "verified_by_exact_inventory"}
+    reservation = uuid4().hex
+    report["reservation"] = reservation
     for profile in PROFILES:
         source = f"e3ui-{profile}-postiz-uploads"
         source_info = inspect_volume(source)
@@ -95,15 +98,18 @@ def run(directory: Path, suffix: str) -> dict:
         else:
             raise ValueError("E8_RESTORE_VOLUME_ALREADY_EXISTS")
         docker("volume", "create", "--label", f"org.maxpostiz.e3.instance=e3-{profile}",
-               "--label", "org.maxpostiz.e8.restore-state=verified",
+               "--label", "org.maxpostiz.e8.restore-state=candidate",
+               "--label", f"org.maxpostiz.e8.reservation={reservation}",
                "--label", f"org.maxpostiz.e8.source-volume={source}", restored, capture=True)
+        if inspect_volume(restored)["Labels"].get("org.maxpostiz.e8.reservation") != reservation:
+            raise ValueError("E8_RESTORE_VOLUME_ALREADY_EXISTS")
         restore_rows = restore_volume(directory / checkpoint["archive"], restored, directory)
         if restore_rows != before or inventory(restored) != before:
             raise ValueError("E8_RESTORED_VOLUME_MISMATCH")
         target_info = inspect_volume(restored)
         labels = target_info["Labels"]
         if (labels.get("org.maxpostiz.e3.instance") != f"e3-{profile}"
-                or labels.get("org.maxpostiz.e8.restore-state") != "verified"
+                or labels.get("org.maxpostiz.e8.restore-state") != "candidate"
                 or labels.get("org.maxpostiz.e8.source-volume") != source):
             raise ValueError("E8_RESTORED_VOLUME_LABEL_INVALID")
         report["profiles"][profile] = {"source_volume": source, "restore_volume": restored,
@@ -131,11 +137,53 @@ def run(directory: Path, suffix: str) -> dict:
     return report
 
 
+def verified_volume(directory: Path, profile: str, expected_sha256: str) -> str:
+    """Select a recovered volume by independently retained receipt and current contents."""
+    if profile not in PROFILES or not re.fullmatch(r"[a-f0-9]{64}", expected_sha256):
+        raise ValueError("E8_CHECKPOINT_SELECTOR_INVALID")
+    raw = (directory / "receipt.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != expected_sha256:
+        raise ValueError("E8_CHECKPOINT_RECEIPT_CHANGED")
+    report = json.loads(raw)
+    if (report["schema"] != "e8-e3-upload-volumes-checkpoint/v1" or report["runtime_image_id"] != IMAGE_ID
+            or set(report["profiles"]) != set(PROFILES) or report["restore_volumes_attached_to_running_profiles"] is not False):
+        raise ValueError("E8_CHECKPOINT_RECEIPT_INVALID")
+    row = report["profiles"][profile]
+    source = f"e3ui-{profile}-postiz-uploads"
+    name = row["restore_volume"]
+    if (not re.fullmatch(rf"e8-uploadrestore-{profile}-[a-z0-9]{{8}}", name)
+            or row["source_volume"] != source or row["mode_size_hash_and_scope_match"] is not True):
+        raise ValueError("E8_CHECKPOINT_SCOPE_MISMATCH")
+    info = inspect_volume(name)
+    if (info["Name"] != name or info["Labels"].get("org.maxpostiz.e3.instance") != f"e3-{profile}"
+            or info["Labels"].get("org.maxpostiz.e8.source-volume") != source):
+        raise ValueError("E8_RESTORED_VOLUME_LABEL_INVALID")
+    labels = info["Labels"]
+    reservation = report.get("reservation")
+    if reservation is None:
+        if labels.get("org.maxpostiz.e8.restore-state") != "verified":
+            raise ValueError("E8_RESTORE_RESERVATION_MISMATCH")
+    elif (not re.fullmatch(r"[a-f0-9]{32}", reservation)
+          or labels.get("org.maxpostiz.e8.reservation") != reservation
+          or labels.get("org.maxpostiz.e8.restore-state") != "candidate"):
+        raise ValueError("E8_RESTORE_RESERVATION_MISMATCH")
+    if inventory(name) != row["inventory"]:
+        raise ValueError("E8_RESTORED_VOLUME_MISMATCH")
+    return name
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("suffix")
+    parser.add_argument("suffix", nargs="?")
+    parser.add_argument("--verify-for", choices=PROFILES)
+    parser.add_argument("--receipt-sha256")
     args = parser.parse_args()
+    if args.verify_for and args.receipt_sha256 and not args.suffix:
+        print(verified_volume(args.directory, args.verify_for, args.receipt_sha256))
+        return
+    if not args.suffix or args.verify_for or args.receipt_sha256:
+        parser.error("provide a new suffix or both --verify-for and --receipt-sha256")
     print(json.dumps(run(args.directory, args.suffix), sort_keys=True, separators=(",", ":")))
 
 
