@@ -40,8 +40,21 @@ def configured(role):
         role=role,
         services={s: "http://" + s + ":8000" for s in peers},
         tokens={service: _read_secret(os.environ["RECEPT_TOKEN_FILE"])},
-        timeout=300,
+        timeout=10,
     )
+
+    def model_timeout(request):
+        if request.url.path in {
+            "/v1/model-gateway/infer",
+            "/v1/opencode/infer",
+            "/v1/translation-runtime/infer",
+            "/v1/review-runtime/infer",
+        }:
+            request.extensions["timeout"]["read"] = (
+                max(policy[stage]["timeout_seconds"] for stage in ("translate", "review")) + 15
+            )
+
+    client.client.event_hooks["request"].append(model_timeout)
     adapter = C05RecipeRulesAdapter(
         ReceptAssetStore(client),
         principal={"subject": identity, "read_scopes": ["preparation"], "write_scopes": ["preparation"]},

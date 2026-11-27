@@ -1,0 +1,282 @@
+"""Seed one synthetic recipe and its preparation policy; all model effects start in real workers."""
+
+from hashlib import sha256
+import json
+from pathlib import Path
+
+import psycopg
+from psycopg.types.json import Jsonb
+from cryptography.hazmat.primitives import serialization
+
+from max_postiz_agent.translation import MADLAD_ARTIFACT_SHA256, MADLAD_BACKEND_CONTRACT, MADLAD_MODEL
+from normalizer_container_smoke import portion_request
+from recipe_advance_worker import task_hash
+from recipe_language_review import policy_version
+from recipe_model_worker import ModelAssets
+from recipe_normalizer_runner import _reject_local_signing
+from recipe_normalizer_worker import _canonical, _sha
+from recipe_review_evidence import REVIEW_MODEL, REVIEW_WEIGHTS
+from recipe_rules_asset import C05RecipeRulesAdapter
+from recipe_source_rights import evidence_statement
+from recipe_translator_worker import exact_revision, validated
+from recept_asset_store import ReceptAssetStore
+from recept_http import ReceptHTTPClient
+
+
+POLICY = "vm113-recipe-preparation-1"
+TRACE = "trace-vm113-recipe-1"
+DIR = Path("/staging")
+SECRETS = Path("/run/recipe")
+ARTIFACTS = Path("/inputs")
+
+
+def seed():
+    client = ReceptHTTPClient(
+        role="S02",
+        services={"artifact-store": "http://artifact-store:8000"},
+        tokens={"orchestrator": (SECRETS / "token").read_text().strip()},
+    )
+    public = serialization.load_pem_public_key((SECRETS / "public.pem").read_bytes())
+    adapter = C05RecipeRulesAdapter(
+        ReceptAssetStore(client),
+        principal={"subject": "recipe-s02"},
+        signer=_reject_local_signing,
+        verifier=public.verify,
+        key_id="recipe-test-key",
+    )
+    assets = ModelAssets(adapter, TRACE)
+
+    def save(kind, data):
+        return assets.save("recipe-seed-1", kind, data)[0]
+
+    original = save("original", b"Rice. Serves two. Ingredients: 100 g rice, 200 ml water. Cook the rice.")
+    data = portion_request(original)
+    recipe = data["original"]
+    recipe["recipe_id"] = "recipe-vm113-synthetic-1"
+    source = recipe["source"]
+    terms = save(
+        "license",
+        b"The author of this synthetic fixture permits translation and internal reproduction for this isolated test.",
+    )
+    rights = {
+        "subject": "text",
+        "decision": "verified",
+        "scope": ["reproduce", "translate"],
+        "rights_holder": "VM113 fixture",
+        "attribution": "VM113 fixture",
+        "terms": terms,
+        "license_url": "https://example.invalid/terms",
+        "restrictions": [],
+    }
+    rights["proof"] = save(
+        "proof", evidence_statement(original, source["url"], "text", source["url"], rights)
+    )
+    source["rights_evidence"] = [rights["proof"], terms]
+    grant = {
+        "status": "verified",
+        "basis": "Synthetic fixture owner's permission",
+        "evidence_hashes": [rights["proof"]["sha256"]],
+        "allowed_uses": ["full_translation"],
+    }
+    profile = json.loads((ARTIFACTS / "recipes.json").read_bytes())
+    profile["sources"] = [
+        {
+            "source_id": source["source_id"],
+            "kind": "rss",
+            "enabled": False,
+            "url": "https://example.invalid/rss",
+            "rights": grant,
+            "collector": {"max_items_per_run": 1, "language_hint": "en", "full_text": True},
+        }
+    ]
+    candidate = {
+        "recipe": recipe,
+        "canonical_url": source["url"],
+        "source_url": source["url"],
+        "author": "VM113 fixture",
+        "fetched_at": source["fetched_at"],
+        "original": original,
+        "media": [],
+        "text_rights": rights,
+        "extraction": original,
+        "source_identity_hash": _sha([source["source_id"], source["url"]]),
+        "content_hash": original["sha256"],
+        "recipe_dedup_hash": _sha([recipe["ingredients"], recipe["steps"]]),
+    }
+    validated("PrepCollectedCandidate", candidate)
+    language = {"version": "recipe-vm113-lt6.6-strict-v1", "advisory_rule_ids": []}
+    dossier = {
+        "profile": profile,
+        "candidate": candidate,
+        "current_terms": {"text": terms["sha256"]},
+        "language_policy": language,
+    }
+    prompt = save(
+        "madlad-prompt", b"Translate the exact English segment into Russian with the pinned MADLAD worker."
+    )
+    prompt_version = {"version": "recipe-en-ru-v1", "sha256": prompt["sha256"]}
+    route = {
+        "version": "recipe-s14-v1",
+        "sha256": _sha(["translation-runtime", MADLAD_MODEL, MADLAD_BACKEND_CONTRACT]),
+    }
+    pin = {
+        "role": "translation",
+        "route_profile": route,
+        "model_alias": MADLAD_MODEL,
+        "native_profile": route,
+        "model_manifest_sha256": _sha(MADLAD_ARTIFACT_SHA256),
+        "backend_contract": MADLAD_BACKEND_CONTRACT,
+        "backend_sha256": MADLAD_ARTIFACT_SHA256["worker"],
+        **{
+            field: MADLAD_ARTIFACT_SHA256[key]
+            for field, key in (
+                ("weights_sha256", "model"),
+                ("worker_sha256", "worker"),
+                ("tokenizer_sha256", "tokenizer"),
+                ("config_sha256", "config"),
+            )
+        },
+    }
+    native = {"model": "qwen25-coder-7b", "parameters": {}, "prefix_messages": []}
+    weights = json.loads((ARTIFACTS / "models.lock.json").read_bytes())["artifacts"][
+        "ministral3-8b-abliterated-k2200"
+    ]
+    record = json.loads((ARTIFACTS / "runtime.lock.json").read_bytes())
+    worker = "818dca8bacc7ca4958b54e03bd9e1969360b3567159e3e015318503e2b2cc616"
+    if weights["sha256"] != REVIEW_WEIGHTS or worker not in _canonical(record).decode():
+        raise ValueError("RECIPE_SEED_MODEL_LOCK_CONFLICT")
+    # The single GGUF embeds the tokenizer/config. The backend executable has its own verified hash.
+    reviewer = {
+        "role": "review",
+        "route_profile": {
+            "version": "recipe-s13-s15-v1",
+            "sha256": _sha(["opencode", "review-runtime", REVIEW_MODEL]),
+        },
+        "model_alias": REVIEW_MODEL,
+        "native_profile": {"version": "recipe-openai-v1", "sha256": _sha(native)},
+        "model_manifest_sha256": sha256((ARTIFACTS / "models.lock.json").read_bytes()).hexdigest(),
+        "backend_contract": "llama-b12649",
+        "backend_sha256": worker,
+        "worker_sha256": worker,
+        "weights_sha256": REVIEW_WEIGHTS,
+        "tokenizer_sha256": REVIEW_WEIGHTS,
+        "config_sha256": REVIEW_WEIGHTS,
+    }
+    for model in (reviewer, pin):
+        validated("PrepModelPin", model)
+    budget = {"max_input_bytes": 200000, "max_output_tokens": 1024, "max_raw_bytes": 200000}
+    policy = {
+        "scope": "synthetic-recipes-prepare",
+        "stages": ["translate", "review"],
+        "source_ids": [source["source_id"]],
+        "source_grants": {
+            source["source_id"]: {
+                **grant,
+                "license_url": rights["license_url"],
+                "license_terms_sha256": terms["sha256"],
+            }
+        },
+        "translate": {
+            "timeout_seconds": 3600,
+            "budget": budget,
+            "pin": pin,
+            "format": prompt_version,
+            "executor": "recipe-s14",
+            "profile": {
+                "role": "translation",
+                "route_profile": route,
+                "model_alias": MADLAD_MODEL,
+                "task_version": "recipe-en-ru-v1",
+                "prompt": prompt_version,
+                "prompt_asset": prompt,
+                "segmentation": prompt_version,
+            },
+        },
+        "review": {
+            "timeout_seconds": 3600,
+            "budget": budget,
+            "pin": reviewer,
+            "prompt": save("review-prompt", (ARTIFACTS / "review.txt").read_bytes()),
+            "language": policy_version(language),
+            "actors": {r: "recipe-" + r.lower() for r in ("S10", "S13", "S15")},
+        },
+    }
+    policy_ref = save("policy", _canonical(policy))
+    data["original_revision"] = exact_revision(recipe)
+    t = {
+        "contract_version": "1",
+        "job_id": "job-recipe-vm113-normalize-1",
+        "operation_id": "op-recipe-vm113-normalize-1",
+        "trace_id": TRACE,
+        "task_type": "normalize",
+        "workflow_id": "workflow-recipe-vm113-1",
+        "recipe_id": recipe["recipe_id"],
+        "policy_version": POLICY,
+        "payload": data,
+    }
+    t["input_hash"] = task_hash(t)
+    validated("TaskEnvelope", t)
+    workflow = {
+        "stage": "normalize",
+        "state": "ready",
+        "snapshot_hash": t["input_hash"],
+        "policy_hash": _sha(policy),
+        "evidence": [],
+        "blockers": [],
+    }
+    pol = {"policy_id": POLICY, "policy_hash": _sha(policy), "state": "enabled", "definition": policy_ref}
+    event = {
+        "event_id": "event-recipe-vm113-normalize-1",
+        "idempotency_key": "idem-recipe-vm113-normalize-1",
+        "resource": {"kind": "recipe", "id": recipe["recipe_id"]},
+        "envelope": t,
+        "available_at": source["fetched_at"],
+        "priority": 5,
+    }
+    with psycopg.connect((SECRETS / "dsn").read_text().strip()) as db:
+        if db.info.dbname != "recipe_s03" or db.info.host != "recipe-db":
+            raise ValueError("RECIPE_SEED_DATABASE_INVALID")
+        for kind, key, revision, record in (
+            ("recipe", recipe["recipe_id"], recipe["revision"], recipe),
+            ("workflow", t["workflow_id"], 1, workflow),
+            ("policy", POLICY, 1, pol),
+        ):
+            db.execute(
+                "INSERT INTO s03.resource_head(kind,resource_id,revision,record_hash,record) VALUES(%s,%s,%s,%s,%s)",
+                (kind, key, revision, _sha(record), Jsonb(record)),
+            )
+            db.execute(
+                "INSERT INTO s03.resource_revision(kind,resource_id,revision,record_hash,record,command_id,audit_id) VALUES(%s,%s,%s,%s,%s,'fixture-seed','fixture-seed')",
+                (kind, key, revision, _sha(record), Jsonb(record)),
+            )
+        db.execute(
+            "INSERT INTO s03.outbox_event(event_id,idempotency_key,kind,resource_id,envelope,available_at,priority) VALUES(%s,%s,'recipe',%s,%s,%s,%s)",
+            (
+                event["event_id"],
+                event["idempotency_key"],
+                recipe["recipe_id"],
+                Jsonb(t),
+                event["available_at"],
+                event["priority"],
+            ),
+        )
+        for name, record in (
+            ("policy.json", policy),
+            ("provider.json", native),
+            (original["sha256"] + ".json", dossier),
+            ("event.json", event),
+        ):
+            path = DIR / name
+            raw = _canonical(record)
+            if path.exists():
+                if path.read_bytes() != raw:
+                    raise ValueError("RECIPE_SEED_FILE_CONFLICT")
+            else:
+                with path.open("xb") as stream:
+                    stream.write(raw)
+    client.close()
+    print(json.dumps({"job_id": t["job_id"], "original": original["sha256"], "policy_sha256": _sha(policy)}))
+
+
+if __name__ == "__main__":
+    seed()

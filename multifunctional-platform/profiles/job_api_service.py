@@ -23,7 +23,7 @@ from state_store_service import _load_credentials, _load_pin_keys
 MODEL_TASKS = {"translate", "review"}
 WORKER_TASK = {"S02": "advance-workflow", "S08": "normalize", "S09": "translate", "S10": "review", "S19": "refill-reserve", "S20": "plan"}
 
-SUPPORTED = {"jobs.submit", "jobs.claim", "jobs.complete", "jobs.inspect"}
+SUPPORTED = {"jobs.submit", "jobs.claim", "jobs.complete", "jobs.inspect", "jobs.heartbeat"}
 
 
 class JobError(ValueError):
@@ -440,21 +440,36 @@ class Jobs:
             "COMMIT_NOT_OBSERVED",
         )
 
+    def worker_row(self, db, proof, principal):
+        row = db.execute(
+            "SELECT * FROM s04.normalization_job WHERE job_id=%s FOR UPDATE", (proof["job_id"],)
+        ).fetchone()
+        need(row and WORKER_TASK.get(principal["role"]) == row["submission"]["envelope"]["task_type"]
+             and principal["subject"] == row["worker"] and proof["queue_epoch"] == 1
+             and hmac.compare_digest(proof["claim_token"], self.token(row)), "STALE_CLAIM", 403)
+        return row
+
+    def heartbeat(self, body, principal):
+        """C03 owns lease time and deduplicates the original renewal ID, including a lost ACK."""
+        proof = body["proof"]
+        with self.db() as db:
+            row = self.worker_row(db, proof, principal)
+            need(row["state"] == "running" and row["revision"] == proof["expected_revision"], "STALE_CLAIM")
+            old = row["grant_record"]
+            binding = {k: v for k, v in old.items() if k not in {"not_after", "worker_id"}}
+            reply = self.client.post("state.renew_claim", {"binding":binding, "renewal_id":body["renewal_id"],
+                                                         "lease_seconds":body["lease_seconds"]})
+            grant = reply.get("grant", {})
+            need(reply.get("state") == "active" and grant.get("worker_id") == row["worker"]
+                 and {k:v for k,v in grant.items() if k!="not_after"} == {k:v for k,v in old.items() if k!="not_after"},
+                 "STALE_CLAIM")
+            db.execute("UPDATE s04.normalization_job SET grant_record=%s WHERE job_id=%s", (Jsonb(grant),row["job_id"]))
+            return {"job_id":row["job_id"], "revision":row["revision"], "grant":grant, "lease_until":grant["not_after"]}
+
     def complete(self, body, principal):
         proof = body["proof"]
         with self.db() as db:
-            row = db.execute(
-                "SELECT * FROM s04.normalization_job WHERE job_id=%s FOR UPDATE", (proof["job_id"],)
-            ).fetchone()
-            need(
-                row
-                and WORKER_TASK.get(principal["role"]) == row["submission"]["envelope"]["task_type"]
-                and principal["subject"] == row["worker"]
-                and proof["queue_epoch"] == 1
-                and hmac.compare_digest(proof["claim_token"], self.token(row)),
-                "STALE_CLAIM",
-                403,
-            )
+            row = self.worker_row(db, proof, principal)
             # Persist only the hash of the authorized body; the claim token is
             # derived from a separate secret and never stored in the outcome.
             finish = {k: v for k, v in body.items() if k != "proof"}

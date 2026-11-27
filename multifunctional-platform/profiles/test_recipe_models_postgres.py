@@ -367,6 +367,36 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
     claim = client.post(
         "jobs.claim", {"request_id": "fixture-model-claim", "task_types": ["translate"], "lease_seconds": 300}
     )
+    # Drop the response after C03 commits, before C04 can update its cached grant.
+    from recept_http import ReceptOutcomeUnknown
+
+    renewal = {"proof": claim["proof"], "lease_seconds": 300, "renewal_id": "fixture-model-lease"}
+    original_post = jobs.client.post
+
+    def lose_ack(op, payload):
+        response = original_post(op, payload)
+        if op == "state.renew_claim":
+            raise ReceptOutcomeUnknown(op)
+        return response
+
+    jobs.client.post = lose_ack
+    try:
+        with pytest.raises(AssertionError, match="DEPENDENCY_UNAVAILABLE"):
+            client.post("jobs.heartbeat", renewal)
+    finally:
+        jobs.client.post = original_post
+    renewed = client.post("jobs.heartbeat", renewal)
+    assert renewed == client.post("jobs.heartbeat", renewal)
+    assert (
+        renewed["revision"] == claim["proof"]["expected_revision"]
+        and renewed["grant"]["resource_fence"] == claim["grant"]["resource_fence"]
+    )
+    with psycopg.connect(dsn[0]) as db:
+        assert db.execute(
+            "SELECT count(*) FROM s03.claim_renewal WHERE renewal_id=%s", (renewal["renewal_id"],)
+        ).fetchone() == (1,)
+    with pytest.raises(AssertionError, match="STALE_CLAIM"):
+        access("S10").post("jobs.heartbeat", renewal)
     opts.update(worker=role_ids["S09"], save_raw=lambda op, b: assets.save(op, "translated-raw", b)[0])
 
     from recipe_prepare_runner import PreparationWorker
@@ -391,6 +421,8 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
     first = run()
     assert first["completion"]["state"] == "final" and first["result"]["complete"]
     assert len(actual_calls) == len(task["effect_plan"])
+    with pytest.raises(AssertionError, match="STALE_CLAIM"):
+        client.post("jobs.heartbeat", renewal)
     repeated = run()
     assert repeated["completion"]["state"] == "reconciled" and repeated["result"] == first["result"]
     assert len(actual_calls) == len(task["effect_plan"])

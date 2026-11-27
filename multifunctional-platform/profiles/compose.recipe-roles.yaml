@@ -13,7 +13,7 @@ x-role: &role
   read_only: true
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
-  tmpfs: [/tmp:uid=10001,gid=10001,mode=1777,size=32m]
+  tmpfs: ["/tmp:uid=10001,gid=10001,mode=1777,size=32m"]
 x-env: &env
   C05_PIN_PUBLIC_KEY_FILE: /run/secrets/pin_key
   C05_PIN_KEY_ID: ${C05_PIN_KEY_ID:?Set trusted S06 key ID}
@@ -161,7 +161,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    tmpfs: [/tmp:uid=10001,gid=10001,mode=1777,size=256m]
+    tmpfs: ["/tmp:uid=10001,gid=10001,mode=1777,size=256m"]
     entrypoint: [/opt/venv/bin/python, /etc/recipe/opencode_native.py]
     secrets: [model_policy, provider_profile, provider_token]
     configs:

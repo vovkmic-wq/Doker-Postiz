@@ -25,7 +25,19 @@ def test_restart_observes_terminal_job_without_second_claim(tmp_path):
         def post(self, op, req):
             if op == "jobs.claim":
                 self.claims.append(req["request_id"])
-                return {"state": "active", "envelope": env}
+                return {
+                    "state": "active",
+                    "envelope": env,
+                    "proof": {"job_id": env["job_id"], "expected_revision": 3},
+                    "grant": {"binding_id": "f", "not_after": "2026-01-01T00:00:00Z"},
+                }
+            if op == "jobs.heartbeat":
+                return {
+                    "job_id": env["job_id"],
+                    "revision": 3,
+                    "grant": {"binding_id": "f", "not_after": "2026-01-01T00:01:00Z"},
+                    "lease_until": "2026-01-01T00:01:00Z",
+                }
             assert op == "jobs.inspect"
             return {
                 "state": "found",
@@ -48,7 +60,7 @@ def test_restart_observes_terminal_job_without_second_claim(tmp_path):
 
     first = worker()
 
-    def commit_then_disconnect(_):
+    def commit_then_disconnect(_, **kwargs):
         client.state = "succeeded"
         raise OSError("test disconnect")
 
@@ -81,3 +93,49 @@ def test_private_opencode_config_refuses_different_existing_provider(tmp_path):
     path.write_text(json.dumps(config), "utf8")
     with pytest.raises(ValueError, match="EXISTING_CONFIG_CONFLICT"):
         configure(*args)
+
+
+def test_pending_renewal_reconciles_exact_id_and_lost_fence_blocks_work(tmp_path):
+    from recipe_worker_heartbeat import WorkerHeartbeat
+    from recept_http import ReceptOutcomeUnknown
+
+    class Client:
+        role = "S09"
+        responses = []
+        ids = []
+        mutations = []
+
+        def post(self, op, payload):
+            if op != "jobs.heartbeat":
+                self.mutations.append(op)
+                return {}
+            self.ids.append(payload["renewal_id"])
+            reply = self.responses.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+    c = Client()
+    claim = {
+        "proof": {"job_id": "job", "expected_revision": 3},
+        "grant": {"resource_fence": 1, "not_after": "old"},
+    }
+    ok = {
+        "job_id": "job",
+        "revision": 3,
+        "grant": {"resource_fence": 1, "not_after": "new"},
+        "lease_until": "new",
+    }
+    path = tmp_path / "lease.sqlite"
+    c.responses = [ReceptOutcomeUnknown("heartbeat"), ReceptOutcomeUnknown("heartbeat")]
+    with pytest.raises(ReceptOutcomeUnknown):
+        WorkerHeartbeat(c, claim, path).pulse()
+    c.responses = [ok]
+    WorkerHeartbeat(c, claim, path).pulse()
+    assert len(c.ids) == 3 and len(set(c.ids)) == 1
+    c.responses = [ok, ValueError("fence lost")]
+    with WorkerHeartbeat(c, claim, path, interval=0.01) as lease:
+        lease.thread.join(2)
+        with pytest.raises(ValueError, match="LEASE_UNCONFIRMED"):
+            lease.post("state.write", {})
+    assert not c.mutations

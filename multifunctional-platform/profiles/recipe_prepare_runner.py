@@ -15,6 +15,7 @@ from recipe_language_review import policy_version
 from recipe_model_worker import ModelAssets, execute_claim
 from recipe_normalizer_worker import _identity, _sha
 from recipe_prepare_relay import PreparationRelay
+from recipe_worker_heartbeat import WorkerHeartbeat
 from recipe_sealed_inputs import SealedInputs
 from recipe_review_policy import FORMAT
 from recipe_reviewer_worker import review_claim
@@ -58,16 +59,17 @@ class PreparationWorker:
                 "CREATE TABLE IF NOT EXISTS claim(slot INTEGER PRIMARY KEY CHECK(slot=1),request TEXT NOT NULL,job TEXT,digest TEXT,result TEXT)"
             )
 
-    def invoke(self, claim):
+    def invoke(self, claim, *, client=None):
+        client = client or self.client
         t = claim["envelope"]
         if t["policy_version"] != self.policy_id or t["task_type"] != TASK[self.role]:
             raise ValueError("RECIPE_WORKER_POLICY_MISMATCH")
         a = ModelAssets(self.adapter, t["trace_id"])
         if self.role == "S02":
-            return advance(claim, client=self.client, assets=a, worker=self.identity)
+            return advance(claim, client=client, assets=a, worker=self.identity)
 
         def sealed():
-            return SealedInputs(a, t, read_record(self.client, {"kind": "workflow", "id": t["workflow_id"]}))
+            return SealedInputs(a, t, read_record(client, {"kind": "workflow", "id": t["workflow_id"]}))
 
         p = t["payload"]
         if self.role == "S09":
@@ -81,7 +83,7 @@ class PreparationWorker:
 
                 return translate_claim(
                     claim,
-                    client=self.client,
+                    client=client,
                     worker=self.identity,
                     pin=conf["pin"],
                     budget={**conf["budget"], "deadline_at": p["deadline_at"]},
@@ -114,17 +116,17 @@ class PreparationWorker:
             ):
                 raise ValueError("RECIPE_WORKER_REVIEW_INPUT_MISMATCH")
             normalized = read_record(
-                self.client, {"kind": "recipe", "id": t["recipe_id"]}, ctx["russian_revision"]["revision"] - 1
+                client, {"kind": "recipe", "id": t["recipe_id"]}, ctx["russian_revision"]["revision"] - 1
             )["record"]
 
             def run():
                 return review_claim(
                     claim,
-                    client=self.client,
+                    client=client,
                     worker=self.identity,
                     assets=sealed(),
                     executor=EffectExecutor(
-                        state_client=self.client, executor_role=self.role, executor_identity=self.identity
+                        state_client=client, executor_role=self.role, executor_identity=self.identity
                     ),
                     expected_format=FORMAT,
                     language_policy=dossier["language_policy"],
@@ -137,9 +139,7 @@ class PreparationWorker:
                     transport=self.language_transport,
                 )
 
-        return execute_claim(
-            claim, client=self.client, assets=a, role=self.role, worker=self.identity, invoke=run
-        )
+        return execute_claim(claim, client=client, assets=a, role=self.role, worker=self.identity, invoke=run)
 
     def once(self):
         if self.relay:
@@ -186,7 +186,11 @@ class PreparationWorker:
                 "UPDATE claim SET job=?,digest=?,result=? WHERE request=?",
                 (t["job_id"], t["input_hash"], rid, request),
             )
-        self.invoke(claim)
+        if self.role == "S02":
+            self.invoke(claim)
+        else:
+            with WorkerHeartbeat(self.client, claim, self.path) as bound:
+                self.invoke(claim, client=bound)
         # Read back the C04 terminal result before clearing the persisted request.
         return 0
 
