@@ -13,7 +13,7 @@ import pytest
 from profiles_api import (PLATFORM_CONTRACT_DIGEST, PLATFORM_CONTRACT_VERSION, ProfileCommand,
                           SourceActivationCommand, TargetBindingCommand, attach_profile_api)
 from profiles_api_entry import owner_dependency_for
-from registry import initialize
+from registry import initialize, validate_disposable_test_database
 
 
 EXAMPLES = Path(__file__).parent / "examples"
@@ -30,6 +30,7 @@ def api_client():
     dsn = os.environ.get("EDITORIAL_CONTROL_TEST_DSN")
     if not dsn:
         pytest.skip("EDITORIAL_CONTROL_TEST_DSN is not configured")
+    validate_disposable_test_database(dsn, disposable_marker=os.environ.get("EDITORIAL_CONTROL_TEST_DISPOSABLE", ""))
     psycopg = pytest.importorskip("psycopg")
     connection = psycopg.connect(dsn)
     with connection.transaction():

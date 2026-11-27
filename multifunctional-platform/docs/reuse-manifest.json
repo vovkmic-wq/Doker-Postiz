@@ -15,7 +15,7 @@
         "multifunctional-platform/profiles/profiles_api.py": "ce5e690510a4a8d95008316d6ff62933803ebf4eca2d21a7704a221809aaf229",
         "multifunctional-platform/profiles/profiles_registry_init.py": "d6e37caa50ba71592f21bf9593680d98197f8231272bb39f41ecf19c55d9ff7c",
         "multifunctional-platform/profiles/test_registry.py": "b5afa8c28a6fbdb42fa8ba2c538188a04d6487d0e35881fc1e7f0504ab5517ac",
-        "multifunctional-platform/profiles/test_profiles_api.py": "2625f21ecf6e0734bb7f8b0b2027ad50066cac61abe2b92d773573330eab0153",
+        "multifunctional-platform/profiles/test_profiles_api.py": "41b530f7853e50837fc4cbdf21ebb132572ac957f2bb9ad4bd68f1e55efc2379",
         "src/max_postiz_agent/server_state.py": "b62807a49ebe511dc37ed1442acc3602ddc56166602a5f087ec31ed7501c88c0",
         "src/max_postiz_agent/server_api.py": "a180102dd95595c1257054b0aca8291e7ae22565d070dc104de195bb54ea49ed",
         "src/max_postiz_agent/db.py": "aa8eca30ba9cf7e32f695a311831157c50402edb56974ff025698afecb9266f8",
@@ -50,7 +50,7 @@
         "multifunctional-platform/profiles/profiles_api.py": "ce5e690510a4a8d95008316d6ff62933803ebf4eca2d21a7704a221809aaf229",
         "multifunctional-platform/profiles/profiles_registry_init.py": "d6e37caa50ba71592f21bf9593680d98197f8231272bb39f41ecf19c55d9ff7c",
         "multifunctional-platform/profiles/test_registry.py": "b5afa8c28a6fbdb42fa8ba2c538188a04d6487d0e35881fc1e7f0504ab5517ac",
-        "multifunctional-platform/profiles/test_profiles_api.py": "2625f21ecf6e0734bb7f8b0b2027ad50066cac61abe2b92d773573330eab0153"
+        "multifunctional-platform/profiles/test_profiles_api.py": "41b530f7853e50837fc4cbdf21ebb132572ac957f2bb9ad4bd68f1e55efc2379"
       },
       "tests": [
         "multifunctional-platform/profiles/test_profile_activation.py"
@@ -713,7 +713,7 @@
         "multifunctional-platform/profiles/compose.control-plane.yaml": "73793824dfbf7303d87031e037d545d5f2207620518a39ba7455d0c311654c56",
         "multifunctional-platform/profiles/Dockerfile": "dbeb4e04a1d3eb7380663ef49473c96b3221a4f29d4c98ad441c5ea27b8625bd",
         "multifunctional-platform/profiles/compose.profile-api.yaml": "acfe8f1270ffb051a5cb10bb1dc9e7108423cfb60dcc640dddad1d16e824848b",
-        "multifunctional-platform/profiles/test_profiles_api.py": "2625f21ecf6e0734bb7f8b0b2027ad50066cac61abe2b92d773573330eab0153",
+        "multifunctional-platform/profiles/test_profiles_api.py": "41b530f7853e50837fc4cbdf21ebb132572ac957f2bb9ad4bd68f1e55efc2379",
         "multifunctional-platform/profiles/test_profile_api_container.py": "ad5f6b5faf313d2af8da36d6c73a74d3e0d151edc96570b6dc23c4ed0c2a575a",
         "multifunctional-platform/profiles/README.md": "72589da1650939a0b4b7e95198fb23e3aba94df14650eb9fc1fb1013a953d789",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "6b75b1ff93dd3ab21c3133fc5b4c43f33ec87da07704324ba8be6c943dea7257",
@@ -1137,7 +1137,7 @@
       "reason": "The pinned ComfyUI provider has submit/reconcile primitives and hybrid video DB tests, but no per-profile durable claim/event journal with exact media input snapshot, deadline and Decimal budget gates. Adapt existing PostgreSQL DDL-hash/append-only patterns rather than copying the provider.",
       "source": {
         "multifunctional-platform/profiles/media_generation_store.py": "f871afc7580d294c16c172d120dbb0b4ae42dd0ea94242783a1288548f0f3c80",
-        "multifunctional-platform/profiles/test_media_generation_store.py": "2e9e87acb048a73f2ba5bbc003161224044d62e0825d6d890e78afea33f15f01",
+        "multifunctional-platform/profiles/test_media_generation_store.py": "74db6e1b5adf243334edb767dbb565c76dea2e826de9e14ac1c1da50cc167483",
         "multifunctional-platform/profiles/trend_store.py": "4e22f56f0e9b6ad028e43562aea9d7a0672d39b2069fb4176ede569278df8943",
         "multifunctional-platform/profiles/comfy_image_adapter.py": "cf44d437c8c185a88d4557ae69aa853f9395ccfcdfb4766c6545ba92691c7b6a",
         "data/platform-e0/build-source-20261125/src/max_postiz_agent/comfy.py": "05ad9f179909ffa0cb32d642d78db3cd50ac2b2b5fee9038981f3097ee2d0987",
@@ -1199,7 +1199,7 @@
         "multifunctional-platform/profiles/TREND_MEDIA.md": "cfc4eb06801b91fb7eee742bc6d41e41241ed6c015e729cabbd29c30fdd1050e",
         "multifunctional-platform/CHANGELOG.md": "e70d163ff0f9b6d6a6843029a0504ac2a0d3a8ab9a6c70d3df24e5eaadb094c8",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "6b75b1ff93dd3ab21c3133fc5b4c43f33ec87da07704324ba8be6c943dea7257",
-        "multifunctional-platform/profiles/test_media_generation_store.py": "2e9e87acb048a73f2ba5bbc003161224044d62e0825d6d890e78afea33f15f01",
+        "multifunctional-platform/profiles/test_media_generation_store.py": "74db6e1b5adf243334edb767dbb565c76dea2e826de9e14ac1c1da50cc167483",
         "data/platform-e0/build-source-20261125/config/comfy/wan21-vm109.example.json": "38a2a4e34885269b5062be22f15b0efb615bcf8ff8b15fc306fa157e5fefd550",
         "data/platform-e0/build-source-20261125/scripts/probe_comfy.py": "2db9f66c89a865cb8c3f2ffef455dd0a50d49489b9c3b043690500e79e85f74c"
       },

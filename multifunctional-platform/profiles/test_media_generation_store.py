@@ -277,14 +277,10 @@ def test_postgres_unknown_generation_is_reconciled_without_reclaim_or_repost():
                     now=NOW,
                 )
                 assert ambiguous["state"] == "submit_unknown"
-                found = record_reconciliation(
-                    connection,
-                    instance_id="trend-a",
-                    request_id="job-a",
-                    event_id="check-2",
-                    decision="found",
-                    remote_job_id="remote-a",
-                    evidence={
+                found_event = {
+                    "instance_id": "trend-a", "request_id": "job-a", "event_id": "check-2",
+                    "decision": "found", "remote_job_id": "remote-a", "now": NOW,
+                    "evidence": {
                         "provider": "comfy-history-and-queue",
                         "request_id": "job-a",
                         "provider_request_id": provider_request_id("trend-a", "job-a"),
@@ -292,25 +288,10 @@ def test_postgres_unknown_generation_is_reconciled_without_reclaim_or_repost():
                         "matches": 1,
                         "evidence_sha256": "d" * 64,
                     },
-                    now=NOW,
-                )
+                }
+                found = record_reconciliation(connection, **found_event)
                 assert found["state"] == "submitted" and found["remote_job_id"] == "remote-a"
-                found_replay = record_reconciliation(
-                    connection,
-                    instance_id="trend-a",
-                    request_id="job-a",
-                    event_id="check-2",
-                    decision="found",
-                    remote_job_id="remote-a",
-                    evidence={
-                        "provider": "comfy-history-and-queue",
-                        "request_id": "job-a",
-                        "remote_job_id": "remote-a",
-                        "matches": 1,
-                        "evidence_sha256": "d" * 64,
-                    },
-                    now=NOW,
-                )
+                found_replay = record_reconciliation(connection, **found_event)
                 assert found_replay["result"] == "duplicate"
 
                 running = record_job_state(
