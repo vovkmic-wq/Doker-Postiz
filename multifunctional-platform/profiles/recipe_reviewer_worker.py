@@ -149,6 +149,7 @@ def native_review(claim, request, client, assets):
     ):
         raise ValueError("RECIPE_REVIEW_GATEWAY_CONTEXT_MISMATCH")
     combined = {}
+    session_created_at=None
     for entry, _ in steps:
         inspected = client.post("state.inspect_effect", {k: entry[k] for k in ("effect_id", "operation_id")})
         effect = inspected.get("effect", {})
@@ -166,10 +167,11 @@ def native_review(claim, request, client, assets):
             or effect.get("outcome", {}).get("state") != "succeeded"
         ):
             raise ValueError("RECIPE_REVIEW_EFFECT_UNCONFIRMED")
+        if entry["step"]=="review_session_create":session_created_at=effect["recorded_at"]
         combined.update(capture_manifest(entry, effect["outcome"]["evidence"], assets.read))
     if combined.pop("provider_output") != execution["raw"]:
         raise ValueError("RECIPE_REVIEW_PROVIDER_CAPTURE_MISMATCH")
-    return execution, combined
+    return execution, combined, session_created_at
 
 
 def decide(context, translated, normalized, language, decision, profile, candidate, current_terms, store):
@@ -227,8 +229,8 @@ def review_claim(
         raise ValueError("RECIPE_REVIEW_TRANSLATION_REPLAY_MISMATCH")
     req = gateway_input(task, p["review_prompt"], assets, expected_format)
     model_steps(task, req)
-    execution, captures = native_review(claim, req, client, assets)
-    decision = replay_reviewer(ctx, p["review_prompt"], execution, captures, assets.read, operation_id=task["operation_id"])
+    execution, captures, created = native_review(claim, req, client, assets)
+    decision = replay_reviewer(ctx, p["review_prompt"], execution, captures, assets.read, operation_id=task["operation_id"], budget=p["budget"],session_created_at=created)
     language = check_language(
         claim,
         worker=worker,

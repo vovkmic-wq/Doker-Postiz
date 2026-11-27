@@ -31,6 +31,7 @@ COPY multifunctional-platform/profiles/recipe_review_gateway.py ./
 COPY multifunctional-platform/profiles/recipe_review_policy.py ./
 COPY multifunctional-platform/profiles/recipe_review_wire.py ./
 COPY multifunctional-platform/profiles/recipe_reviewer_worker.py ./
+COPY multifunctional-platform/profiles/recipe_openai_wire.py ./
 COPY multifunctional-platform/profiles/recipe_worker_heartbeat.py ./
 COPY multifunctional-platform/profiles/recipe_sealed_inputs.py ./
 COPY multifunctional-platform/profiles/recipe_role_config.py ./

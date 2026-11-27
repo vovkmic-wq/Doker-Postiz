@@ -15,7 +15,7 @@ def verify_committed_review(
     rows = state.execute(
         "SELECT e.task_snapshot,e.step,e.operation_id,e.input_hash,e.outcome,e.resource_fence,e.grant_binding_id,"
         "e.executor_role,e.executor_identity,e.effect_id,e.step_index,e.kind,e.task_snapshot_hash,e.parent_input_hash,"
-        "o.envelope,o.acked_at,e.state FROM s03.effect_allowance e "
+        "o.envelope,o.acked_at,e.state,e.recorded_at FROM s03.effect_allowance e "
         "JOIN s03.outbox_event o ON o.event_id=e.task_event_id "
         "WHERE e.task_type='review' AND e.resource_kind='recipe' AND e.resource_id=%s "
         "AND e.task_snapshot->>'workflow_id'=%s AND e.task_snapshot#>>'{payload,context,russian_revision,sha256}'=%s",
@@ -30,6 +30,7 @@ def verify_committed_review(
     plan = {e["effect_id"]: e for e in task["effect_plan"]}
     captures = {}
     lt_raw = None
+    session_created_at=None
     for (
         saved,
         step,
@@ -48,6 +49,7 @@ def verify_committed_review(
         original,
         ack,
         status,
+        recorded_at,
     ) in rows:
         entry = {
             "effect_id": effect,
@@ -70,6 +72,7 @@ def verify_committed_review(
             or plan.pop(effect, None) != entry
         ):
             raise ValueError("SOAK_RECIPE_REVIEW_EFFECT_INCOMPLETE")
+        if step=="review_session_create":session_created_at=recorded_at.isoformat()
         if step == "review_generate" and (
             review["review_execution"]["trace"]["operation_id"] != op
             or review["review_execution"]["trace"]["input_hash"] != ihash
@@ -103,7 +106,7 @@ def verify_committed_review(
     ):
         raise ValueError("SOAK_RECIPE_REVIEW_REPORT_MISMATCH")
     execution = review["review_execution"]
-    decision = replay_reviewer(ctx, p["review_prompt"], execution, captures, read, operation_id=task["operation_id"] if p["rubric"] == RUBRIC else None)
+    decision = replay_reviewer(ctx, p["review_prompt"], execution, captures, read, operation_id=task["operation_id"] if p["rubric"] == RUBRIC else None, budget=p["budget"],session_created_at=session_created_at)
     language = language_result(ctx["russian"], policy, review["language"]["input"], lt_raw, read)
     gates, verdict = decide(ctx, translated, normalized, language, decision, profile, candidate, terms, store)
     expected_report = {

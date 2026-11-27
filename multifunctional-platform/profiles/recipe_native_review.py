@@ -5,7 +5,8 @@ from datetime import datetime, timezone
 import httpx
 from max_postiz_agent.adapters import _session_json
 from recipe_normalizer_worker import _canonical
-from recipe_review_evidence import REVIEW_MODEL, REVIEW_WEIGHTS
+from recipe_review_evidence import REVIEW_MODEL, REVIEW_WEIGHTS, checked_read
+from recipe_openai_wire import SSE, expected_request, response_message
 from recipe_reviewer_worker import review_step_hash
 
 
@@ -126,21 +127,33 @@ class ReviewProvider:
         """Forward the original sealed OpenAI request once. This object owns no fallback target."""
         req = self.req
         value = _session_json(raw_body)
-        expected = {
-            **self.profile["parameters"],
-            "messages": [*self.profile["prefix_messages"], {"role": "user", "content": self.prompt}],
-            "model": self.profile["model"],
-            "stream": False,
-            "max_tokens": req["budget"]["max_output_tokens"],
-        }
-        if (
-            value != expected
-            or len(raw_body) > req["budget"]["max_input_bytes"]
-            or any(m.get("role") not in {"system", "developer"} for m in self.profile["prefix_messages"])
-            or set(self.profile["parameters"]) - {"seed", "temperature", "top_p", "top_k"}
-            or any(value.get(k) != v for k, v in req["budget"].items() if k in {"temperature", "seed"})
-        ):
-            raise ValueError("RECIPE_MINISTRAL_NATIVE_REQUEST_MISMATCH")
+        sid = created = None
+        streaming = self.profile.get("wire") == SSE
+        if streaming:
+            from recipe_advance_worker import entry
+            from recipe_reviewer_worker import capture_manifest
+
+            create = entry(req, 0, "review_session_create", "S13", self.profile["session_actor"])
+            create["input_hash"] = review_step_hash(req, create)
+            effect = self.executor.state.post(
+                "state.inspect_effect", {k: create[k] for k in ("operation_id", "effect_id")}
+            ).get("effect", {})
+            if (
+                effect.get("state") != "recorded"
+                or effect.get("outcome", {}).get("state") != "succeeded"
+                or effect.get("job_id") != req["job_id"]
+                or effect.get("input_hash") != create["input_hash"]
+                or any(
+                    effect.get(k) != req["runtime_permit"][k] for k in ("resource_fence", "grant_binding_id")
+                )
+            ):
+                raise ValueError("RECIPE_PROVIDER_SESSION_NOT_COMMITTED")
+            refs = capture_manifest(create, effect["outcome"]["evidence"], self.assets.read)
+            sid = _session_json(checked_read(self.assets.read, refs["session_create"]))["data"]["id"]
+            created = effect["recorded_at"]
+        expected = expected_request(self.profile, self.prompt, req["budget"], sid=sid, created=created)
+        if value != expected or len(raw_body) > req["budget"]["max_input_bytes"]:
+            raise ValueError("RECIPE_NATIVE_PROVIDER_INPUT_MISMATCH")
 
         def invoke():
             with httpx.Client(
@@ -164,7 +177,13 @@ class ReviewProvider:
                     raw = bytes(data)
                     self.assets.save(req["runtime_permit"]["operation_id"], "provider_output", raw)
                     response.raise_for_status()
-            result = _session_json(raw)
+                    if (
+                        streaming
+                        and response.headers.get("content-type", "").split(";")[0].strip()
+                        != "text/event-stream"
+                    ):
+                        raise ValueError("RECIPE_MINISTRAL_SSE_MIME_INVALID")
+            result = response_message(raw, streaming=streaming)
             if (
                 result.get("model") != expected["model"]
                 or not result.get("id")

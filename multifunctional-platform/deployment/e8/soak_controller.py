@@ -226,7 +226,7 @@ def main():
             helpers.append("soak_finance_projection.py")
         if profile == "recipes":
             helpers.extend(["soak_recipe_projection.py", "soak_recipe_review.py"])
-        if profile in {"recipes", "trend-media"}:
+        if profile in {"recipes", "trend-media", "finance"}:
             helpers.append("soak_c05_reader.py")
         path = Path(__file__).resolve()
         files = [path.with_name(name) for name in [module_name, *helpers, "soak_inbox.py"]]
@@ -235,7 +235,7 @@ def main():
         if profile == "recipes":
             files.extend(path.parents[2] / "profiles" / name for name in (
                 "recipe_translation_output.py", "recipe_reviewer_worker.py", "recipe_language_review.py",
-                "recipe_review_evidence.py", "recipe_review_policy.py", "recipe_translator_worker.py", "recipe_model_scope.py"))
+                "recipe_openai_wire.py", "recipe_review_evidence.py", "recipe_review_policy.py", "recipe_translator_worker.py", "recipe_model_scope.py"))
         for local_module in files:
             if not local_module.is_file():
                 parser.error("missing independent preparation verifier for " + profile)

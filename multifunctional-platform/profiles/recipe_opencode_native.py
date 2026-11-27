@@ -30,7 +30,7 @@ def configure(runtime, policy, native, token):
         "cost": {"input": 0, "output": 0},
         "body": {
             **native["parameters"],
-            "stream": False,
+            "stream": native.get("wire") == "opencode-2.0.17-openai-sse-v1",
             "max_tokens": review["budget"]["max_output_tokens"],
         },
     }

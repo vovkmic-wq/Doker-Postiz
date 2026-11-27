@@ -14,6 +14,7 @@ from recipe_advance_worker import task_hash
 from recipe_language_review import policy_version
 from recipe_model_worker import ModelAssets
 from recipe_normalizer_runner import _reject_local_signing
+from recipe_openai_wire import SSE, TEMPLATE_SHA256
 from recipe_normalizer_worker import _canonical, _sha
 from recipe_review_evidence import REVIEW_MODEL, REVIEW_WEIGHTS
 from recipe_rules_asset import C05RecipeRulesAdapter
@@ -23,8 +24,8 @@ from recept_asset_store import ReceptAssetStore
 from recept_http import ReceptHTTPClient
 
 
-POLICY = "vm113-recipe-preparation-1"
-TRACE = "trace-vm113-recipe-1"
+POLICY = "vm113-recipe-preparation-2"
+TRACE = "trace-vm113-recipe-2"
 DIR = Path("/staging")
 SECRETS = Path("/run/recipe")
 ARTIFACTS = Path("/inputs")
@@ -47,12 +48,12 @@ def seed():
     assets = ModelAssets(adapter, TRACE)
 
     def save(kind, data):
-        return assets.save("recipe-seed-1", kind, data)[0]
+        return assets.save("recipe-seed-2", kind, data)[0]
 
     original = save("original", b"Rice. Serves two. Ingredients: 100 g rice, 200 ml water. Cook the rice.")
     data = portion_request(original)
     recipe = data["original"]
-    recipe["recipe_id"] = "recipe-vm113-synthetic-1"
+    recipe["recipe_id"] = "recipe-vm113-synthetic-2"
     source = recipe["source"]
     terms = save(
         "license",
@@ -137,7 +138,17 @@ def seed():
             )
         },
     }
-    native = {"model": "qwen25-coder-7b", "parameters": {}, "prefix_messages": []}
+    template = (ARTIFACTS / "prefix-template.txt").read_bytes()
+    if sha256(template).hexdigest() != TEMPLATE_SHA256:
+        raise ValueError("RECIPE_SEED_OPENCODE_PREFIX_MISMATCH")
+    native = {
+        "model": "qwen25-coder-7b",
+        "parameters": {"seed": 17, "temperature": 0, "top_p": 0.95, "top_k": 40},
+        "wire": SSE,
+        "system_template": template.decode("utf8"),
+        "session_actor": "recipe-s13",
+        "options": {"store": False, "stream_options": {"include_usage": True}},
+    }
     weights = json.loads((ARTIFACTS / "models.lock.json").read_bytes())["artifacts"][
         "ministral3-8b-abliterated-k2200"
     ]
@@ -194,7 +205,7 @@ def seed():
         },
         "review": {
             "timeout_seconds": 3600,
-            "budget": budget,
+            "budget": {**budget, "temperature": 0, "seed": 17, "max_raw_bytes": 1000000},
             "pin": reviewer,
             "prompt": save("review-prompt", (ARTIFACTS / "review.txt").read_bytes()),
             "language": policy_version(language),
@@ -205,11 +216,11 @@ def seed():
     data["original_revision"] = exact_revision(recipe)
     t = {
         "contract_version": "1",
-        "job_id": "job-recipe-vm113-normalize-1",
-        "operation_id": "op-recipe-vm113-normalize-1",
+        "job_id": "job-recipe-vm113-normalize-2",
+        "operation_id": "op-recipe-vm113-normalize-2",
         "trace_id": TRACE,
         "task_type": "normalize",
-        "workflow_id": "workflow-recipe-vm113-1",
+        "workflow_id": "workflow-recipe-vm113-2",
         "recipe_id": recipe["recipe_id"],
         "policy_version": POLICY,
         "payload": data,
@@ -226,8 +237,8 @@ def seed():
     }
     pol = {"policy_id": POLICY, "policy_hash": _sha(policy), "state": "enabled", "definition": policy_ref}
     event = {
-        "event_id": "event-recipe-vm113-normalize-1",
-        "idempotency_key": "idem-recipe-vm113-normalize-1",
+        "event_id": "event-recipe-vm113-normalize-2",
+        "idempotency_key": "idem-recipe-vm113-normalize-2",
         "resource": {"kind": "recipe", "id": recipe["recipe_id"]},
         "envelope": t,
         "available_at": source["fetched_at"],

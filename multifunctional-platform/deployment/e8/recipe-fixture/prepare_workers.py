@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -17,7 +18,7 @@ def prepare(root):
     image = (root / "recipe-roles.image-id").read_text().strip()
     env = {
         "EDITORIAL_BASE": meta["editorial_base"],
-        "RECIPE_POLICY_ID": "vm113-recipe-preparation-1",
+        "RECIPE_POLICY_ID": "vm113-recipe-preparation-2",
         "C05_PIN_PUBLIC_KEY_FILE": keys / "verify.pem",
         "C05_PIN_KEY_ID": "recipe-test-key",
         "S02_MODEL_POLICY_FILE": seed / "policy.json",
@@ -29,6 +30,16 @@ def prepare(root):
     }
     for net in ("recept", "language", "madlad", "ministral"):
         env["RECIPE_" + net.upper() + "_NETWORK"] = p + "_" + net
+    # Only the attested, already-created model network may be borrowed.
+    shared_id = os.environ.get("RECIPE_BORROW_MINISTRAL_NETWORK_ID")
+    if shared_id:
+        if not re.fullmatch(r"[0-9a-f]{64}", shared_id):
+            raise ValueError("RECIPE_BORROW_NETWORK_INVALID")
+        network, = json.loads(subprocess.check_output(["docker", "network", "inspect", shared_id]))
+        if (network["Id"] != shared_id or not network["Internal"]
+                or not re.fullmatch(r"e8_recipe_[0-9a-f]{7}_ministral", network["Name"])):
+            raise ValueError("RECIPE_BORROW_NETWORK_INVALID")
+        env["RECIPE_MINISTRAL_NETWORK"] = network["Name"]
     names = {
         "S02": "recipe-orchestrator",
         "S09": "recipe-translator",

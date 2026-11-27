@@ -7,6 +7,7 @@ import sqlite3
 
 from max_postiz_agent.adapters import OpenCode, _session_json
 from recipe_native_review import SessionTransport
+from recipe_openai_wire import SSE, response_message
 from recipe_normalizer_worker import _canonical, _sha
 from recipe_review_evidence import REVIEW_MODEL, checked_read
 from recipe_reviewer_worker import STEPS, capture_manifest, review_step_hash
@@ -152,7 +153,10 @@ class ReviewGateway:
             if entry["step"] == "review_generate":
                 final_effect = effect
         sid = _session_json(checked_read(self.assets.read, captures["session_create"]))["data"]["id"]
-        raw = _session_json(checked_read(self.assets.read, captures["provider_output"]))
+        policy = json.loads(checked_read(self.assets.read, captures["provider_policy"]))
+        raw = response_message(
+            checked_read(self.assets.read, captures["provider_output"]), streaming=policy.get("wire") == SSE
+        )
         submitted = _session_json(checked_read(self.assets.read, captures["session_response"]))
         text = submitted.get("data", submitted)["text"]
         from hashlib import sha256

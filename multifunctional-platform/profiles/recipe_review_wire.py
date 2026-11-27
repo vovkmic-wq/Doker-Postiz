@@ -10,6 +10,7 @@ from threading import Lock
 
 from max_postiz_agent.adapters import _session_json
 from recipe_model_worker import ModelAssets
+from recipe_openai_wire import SSE, response_message
 from recipe_native_review import ReviewProvider, checked_effect
 from recipe_normalizer_worker import _canonical, _sha
 from recipe_review_evidence import checked_read
@@ -38,7 +39,7 @@ def lookup(req):
     return {k: req[k] for k in ("operation_id", "input_hash")}
 
 
-def native_observation(req, trace, raw, journal):
+def native_observation(req, trace, raw, journal, *, mime="application/json"):
     return {
         **lookup(req),
         "role": "review",
@@ -49,7 +50,7 @@ def native_observation(req, trace, raw, journal):
         "raw": {
             "bytes_b64": base64.b64encode(raw).decode(),
             "bytes": len(raw),
-            "mime": "application/json",
+            "mime": mime,
             "sha256": sha256(raw).hexdigest(),
         },
     }
@@ -187,7 +188,8 @@ class ProviderFacade:
         refs = capture_manifest(entry, effect["outcome"]["evidence"], self.assets.read)
         if checked_read(self.assets.read, refs["provider_output"]) != result:
             raise ValueError("RECIPE_PROVIDER_CAPTURE_CONFLICT")
-        data = _session_json(result)
+        streaming = self.policy.get("wire") == SSE
+        data = response_message(result, streaming=streaming)
         trace = {
             "operation_id": entry["operation_id"],
             "input_hash": entry["input_hash"],
@@ -201,7 +203,13 @@ class ProviderFacade:
             "native_request_id": data["id"],
             "journal_record_hash": _sha(refs),
         }
-        self.journal.finish(req, refs, native_observation(req, trace, result, journal))
+        self.journal.finish(
+            req,
+            refs,
+            native_observation(
+                req, trace, result, journal, mime="text/event-stream" if streaming else "application/json"
+            ),
+        )
         return result
 
     def status(self, req):

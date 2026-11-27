@@ -4,7 +4,8 @@ import hmac
 import json
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+import asyncio
 from starlette.concurrency import run_in_threadpool
 
 from recipe_task_contract import _validator
@@ -112,6 +113,21 @@ def create_model_app(role, backend, credentials, *, provider_token=None):
                 return fail(403, "ACCESS_DENIED")
             try:
                 raw = await content(request)
+                if backend.policy.get("wire") == "opencode-2.0.17-openai-sse-v1":
+
+                    async def events():
+                        task = asyncio.create_task(run_in_threadpool(backend.complete, raw))
+                        try:
+                            while not task.done():
+                                if (await asyncio.wait({task}, timeout=10))[0]:
+                                    break
+                                yield b": waiting for verified response\n\n"
+                            yield await task
+                        except Exception:
+                            # A truncated SSE stream carries no valid terminal observation.
+                            return
+
+                    return StreamingResponse(events(), media_type="text/event-stream")
                 response = await run_in_threadpool(backend.complete, raw)
                 return Response(response, media_type="application/json")
             except Exception:

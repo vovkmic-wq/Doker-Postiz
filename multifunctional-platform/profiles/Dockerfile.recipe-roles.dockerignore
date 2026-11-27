@@ -41,3 +41,4 @@
 !multifunctional-platform/contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json
 !multifunctional-platform/profiles/recipe_sealed_inputs.py
 !multifunctional-platform/profiles/recipe_worker_heartbeat.py
+!multifunctional-platform/profiles/recipe_openai_wire.py

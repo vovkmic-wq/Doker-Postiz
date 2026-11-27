@@ -7,6 +7,7 @@ import re
 
 from max_postiz_agent.adapters import _session_json, extract_object
 from max_postiz_agent.collectors import detect_language
+from recipe_openai_wire import SSE, expected_request, response_message
 from recipe_model_scope import assert_translation_shape
 from recipe_normalizer_worker import _canonical, _sha
 from recipe_translation_output import recipe_fields
@@ -52,7 +53,7 @@ def review_prompt(context, template, read, *, operation_id=None):
     return checked_read(read, template) + MARKER + _canonical(payload)
 
 
-def replay_reviewer(context, template, execution, captures, read, *, operation_id=None):
+def replay_reviewer(context, template, execution, captures, read, *, operation_id=None, budget=None, session_created_at=None):
     """Check the provider's exact message against the final native OpenCode session response."""
     validated("PrepModelEvidence", execution)
     model, trace = execution["model"], execution["trace"]
@@ -76,12 +77,14 @@ def replay_reviewer(context, template, execution, captures, read, *, operation_i
     if (
         model["native_profile"]["sha256"] != _sha(provider_policy)
         or provider_policy["model"] != model["model_alias"].split("/", 1)[1]
-        or backend_request["messages"][:-1] != provider_policy["prefix_messages"]
         or any(backend_request.get(k) != v for k, v in provider_policy["parameters"].items())
     ):
         raise ValueError("RECIPE_REVIEW_NATIVE_PROFILE_MISMATCH")
-    provider = _session_json(checked_read(read, execution["raw"]))
+    streaming=provider_policy.get("wire")==SSE
+    provider = response_message(checked_read(read, execution["raw"]),streaming=streaming)
     prompt = checked_read(read, execution["prompt"]).decode("utf-8")
+    if backend_request!=expected_request(provider_policy,prompt,budget or {"max_output_tokens":backend_request["max_tokens"]},sid=sid,created=session_created_at):
+        raise ValueError("RECIPE_REVIEW_NATIVE_PROFILE_MISMATCH")
     data = generated.get("data", generated)
     choices = provider["choices"]
     if (
@@ -95,7 +98,6 @@ def replay_reviewer(context, template, execution, captures, read, *, operation_i
         or choices[0]["message"]["content"] != data["text"]
         or backend_request["messages"][-1] != {"role": "user", "content": prompt}
         or any(m.get("role") not in {"system", "developer"} for m in backend_request["messages"][:-1])
-        or backend_request.get("stream") is not False
         or backend_request.get("tools")
         or backend_request.get("model") != model["model_alias"].split("/", 1)[1]
         or provider["model"] != backend_request["model"]

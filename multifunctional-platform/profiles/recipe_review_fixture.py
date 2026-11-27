@@ -4,6 +4,9 @@ from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 import json
+import os
+from datetime import datetime, timezone
+from recipe_openai_wire import SSE, expected_request, response_message
 import sys
 
 import httpx
@@ -71,6 +74,15 @@ def review_settings(english, assets, options):
     template = save("fixture-template", (base / "prompts/RECIPE_TRANSLATION_REVIEW.txt").read_bytes())
     fmt = FORMAT
     native_profile = {"model": "qwen25-coder-7b", "parameters": {}, "prefix_messages": []}
+    if os.getenv("RECIPE_WIRE_TEMPLATE_FILE"):
+        native_profile = {
+            "model": "qwen25-coder-7b",
+            "wire": SSE,
+            "session_actor": "session-agent",
+            "system_template": Path(os.environ["RECIPE_WIRE_TEMPLATE_FILE"]).read_text("utf8"),
+            "parameters": {"temperature": 0, "seed": 17, "top_p": 0.95, "top_k": 40},
+            "options": {"store": False, "stream_options": {"include_usage": True}},
+        }
     pin = {
         **options["pin"],
         "role": "review",
@@ -128,6 +140,25 @@ def exercise_review(
 
     def llama(http):
         calls.append("llama")
+        if native_profile.get("wire") == SSE:
+            start = {"id": "chatcmpl-fixture", "model": "qwen25-coder-7b", "object": "chat.completion.chunk"}
+
+            def event(delta, finish):
+                return (
+                    b"data: "
+                    + _canonical(
+                        {**start, "choices": [{"delta": delta, "index": 0, "finish_reason": finish}]}
+                    )
+                    + b"\n\n"
+                )
+
+            wire = (
+                event({"role": "assistant", "content": ""}, None)
+                + event({"content": decision}, None)
+                + event({}, "stop")
+                + b"data: [DONE]\n\n"
+            )
+            return httpx.Response(200, content=wire, headers={"Content-Type": "text/event-stream"})
         return httpx.Response(
             200,
             json={
@@ -185,19 +216,20 @@ def exercise_review(
             return httpx.Response(200, json={"data": {"id": "sesFixture"}})
         if path == "/api/session/sesFixture/generate":
             calls.append("submit")
-            body = {
-                "model": native_profile["model"],
-                "messages": [{"role": "user", "content": json.loads(http.content)["prompt"]}],
-                "stream": False,
-                "max_tokens": payload["budget"]["max_output_tokens"],
-            }
+            body = expected_request(
+                native_profile,
+                json.loads(http.content)["prompt"],
+                payload["budget"],
+                sid="sesFixture",
+                created=datetime.now(timezone.utc).isoformat(),
+            )
             response = peers["review-runtime"].post(
                 "/v1/chat/completions",
                 content=_canonical(body),
                 headers={"Authorization": "Bearer " + provider_token},
             )
             assert response.is_success
-            result = response.json()
+            result = response_message(response.content, streaming=native_profile.get("wire") == SSE)
             return httpx.Response(200, json={"data": {"text": result["choices"][0]["message"]["content"]}})
         return httpx.Response(200, json={})
 
