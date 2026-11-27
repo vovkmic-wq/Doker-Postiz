@@ -1,3 +1,8 @@
+## 1.0.453 — 2026-11-27, Europe/Moscow
+
+- E7/A12, 0.15.28. Подготовлены отдельные синтетические terms и runbook для одного приватного Wan video job на сохранённой fictional trend selection. Указаны exact source/selection/model/workflow/license hashes, одноразовый submit, no-resubmit при unknown, выгрузка Comfy перед C05/video QA и обязательное сохранение `review_only`, `rights=unknown`, `publishable=false`.
+- Terms допускают использование только авторского текста в одном изолированном видео-тесте и приватную проверку; права на модель и output для внешнего использования не заявляются. Условия не переносятся на предыдущий PNG. Документация проверена `git diff --check`; WAN job/inference, C05 и visual QA нового видео не запускались. Следующий heavy запуск ждёт отдельного VM113 resource window.
+
 ## 1.0.452 — 2026-11-27, Europe/Moscow
 
 - E7/A12, synthetic trend, агент 0.15.28. Изолированное задание связало selection/score, исходный synthetic material, отдельные image-generation terms, model/workflow pins и backend binding. Профильная ревизия применялась отдельным disposable admin-соединением; ограниченная `score_reader` прочитала точную ревизию без расширения её прав.
