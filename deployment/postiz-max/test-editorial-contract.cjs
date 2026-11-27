@@ -383,6 +383,11 @@ test('new UI/controller modules pass strict semantic TypeScript with installed R
     'profiles-panel.tsx', 'profiles.page.tsx'].map(name => path.join(__dirname, name)).concat(stubPath), compilerOptions, host);
   const diagnostics = ts.getPreEmitDiagnostics(program).filter(item => item.category === ts.DiagnosticCategory.Error);
   assert.deepEqual(diagnostics.map(item => ts.flattenDiagnosticMessageText(item.messageText, '\n')), []);
+  // Postiz also compiles the panel with implicit-any checking and nullable types.
+  const panel = ts.createProgram([path.join(__dirname, 'profiles-panel.tsx'), stubPath],
+    { ...compilerOptions, strictNullChecks: false, noImplicitAny: true }, host);
+  assert.deepEqual(ts.getPreEmitDiagnostics(panel).filter(item => item.category === ts.DiagnosticCategory.Error)
+    .map(item => ts.flattenDiagnosticMessageText(item.messageText, '\n')), []);
 });
 const initial = { source: 'nasa_svs', interval_seconds: 3600, opaque_server_option: 'keep',
   nasa: { authors: [], keywords: [], min_rating: 0, max_words: 500 },

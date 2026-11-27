@@ -32,10 +32,10 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
 
 function starter(profile: string, instanceId: string) {
   return { schema_version: 1, instance_id: instanceId, profile, timezone: 'Europe/Moscow', state: 'paused',
-    approval: { mode: 'manual' }, topics: { include: [], exclude: [], languages: ['ru', 'en'] }, sources: [],
+    approval: { mode: 'manual' }, topics: { include: [] as string[], exclude: [] as string[], languages: ['ru', 'en'] }, sources: [] as [],
     pipeline: { translation: 'when_needed', independent_review: 'required' },
     freshness: { poll_interval_seconds: 300, max_publish_age_seconds: 7200 },
-    publication: { min_delivery_interval_seconds: 3600, missed_slot_policy: 'skip', route_mode: 'independent', targets: [] },
+    publication: { min_delivery_interval_seconds: 3600, missed_slot_policy: 'skip', route_mode: 'independent', targets: [] as [] },
     media: { mode: 'none', image_generation_enabled: false, video_generation_enabled: false },
     budgets: { max_parallel_preparations: 1, max_repair_attempts: 0 }, profile_options: {} };
 }
