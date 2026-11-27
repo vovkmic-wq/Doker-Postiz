@@ -9,7 +9,7 @@ import re
 from typing import Any
 
 from news_events import MAX_HISTORY, canonical_news_url
-from news_pipeline import plan_news_candidate
+from news_pipeline import _plan_validated_candidate
 from source_observation import validate_source_observation
 from validate_profiles import validate_profile
 
@@ -256,6 +256,11 @@ def record_candidate(connection, *, profile: dict[str, Any],
         validate_profile(profile)
     except (TypeError, ValueError):
         raise NewsStoreError("PROFILE_INVALID") from None
+    return _record_validated_candidate(connection, profile=profile, candidate=candidate)
+
+
+def _record_validated_candidate(connection, *, profile: dict[str, Any],
+                                candidate: dict[str, Any]) -> dict[str, Any]:
     instance_id = profile["instance_id"]
     try:
         with connection.transaction():
@@ -265,7 +270,7 @@ def record_candidate(connection, *, profile: dict[str, Any],
                     (f"editorial_news:{instance_id}",),
                 )
                 history = _history(cursor, instance_id, candidate)
-                plan = plan_news_candidate(profile, history, candidate)
+                plan = _plan_validated_candidate(profile, history, candidate)
                 event_id = plan["event_id"]
                 observation = plan["observation"]
                 if event_id is not None:
@@ -606,8 +611,9 @@ def commit_source_poll_batch(
                 next_cursor=next_cursor,
                 expected_cursor_revision=expected_cursor_revision,
             )
+            # commit_source_page validated this same profile before updating its cursor.
             recorded = [
-                record_candidate(connection, profile=profile, candidate=candidate)
+                _record_validated_candidate(connection, profile=profile, candidate=candidate)
                 for candidate in candidates
             ]
             poll = commit_source_poll_outcome(

@@ -183,6 +183,12 @@ def plan_news_candidate(profile: dict[str, Any], history: list[dict[str, Any]],
     сохранение, согласование или разрешение публикации.
     """
     validate_profile(profile)
+    return _plan_validated_candidate(profile, history, candidate, now=now)
+
+
+def _plan_validated_candidate(profile: dict[str, Any], history: list[dict[str, Any]],
+                              candidate: dict[str, Any], *, now: float | None = None) -> dict[str, Any]:
+    """The caller validates the profile. Every candidate still passes all editorial gates."""
     evaluated_at = time.time() if now is None else now
     gate = evaluate_news_candidate(profile, candidate, now=evaluated_at)
     plan = plan_news_observation(profile, history, candidate)
