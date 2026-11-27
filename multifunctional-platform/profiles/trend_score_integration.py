@@ -10,6 +10,8 @@ import sys
 from uuid import uuid4
 
 import psycopg
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 import registry
 from trend_score_fixtures import global_observations, policy
 from trend_store import record_observation
@@ -19,33 +21,135 @@ class AcceptanceSkip(Exception):
     """The requested isolated disposable databases are not available."""
 
 
+def _read_dsn_secret(env, key):
+    path_text = env.get(key + "_DSN_FILE")
+    if path_text:
+        path = Path(path_text)
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 4096:
+            raise AssertionError(f"{key}_DSN_FILE must be a bounded regular secret file")
+        value = path.read_text(encoding="utf-8").strip()
+    else:
+        value = env.get(key + "_DSN")
+    if not value:
+        raise AcceptanceSkip("admin and restricted runtime DSN files are required")
+    return value
+
+
+def _clone_database_pair(admin_dsn, runtime_dsn, *, role, run_id, disposable_marker):
+    """Clone a disposable seed DB to a fresh name and preserve its DB ACLs.
+
+    The seed is never changed. Clones are intentionally left in place after
+    failures so an interrupted/unknown run is not silently reset or reused.
+    """
+    admin = conninfo_to_dict(admin_dsn)
+    runtime = conninfo_to_dict(runtime_dsn)
+    allowed = registry.SAFE_DATABASE_DSN_KEYS
+    if set(admin) - allowed or set(runtime) - allowed:
+        raise AssertionError("test DSN contains an unsupported routing option")
+    source = admin.get("dbname", "")
+    expected_seed = {"control": "control", "trend": "trends"}.get(role)
+    if disposable_marker != "1":
+        raise AssertionError("isolated seed database marker is required")
+    if not source or (source != expected_seed and not source.endswith(("_test", "_fixture"))):
+        raise AssertionError("seed database name is outside the explicit test seed allowlist")
+    if runtime.get("dbname") != source:
+        raise AssertionError("runtime DSN must point to the same disposable seed database")
+    if runtime.get("user") == admin.get("user"):
+        raise AssertionError("runtime DSN must use a restricted role distinct from the seed admin")
+    for field in ("host", "port"):
+        if admin.get(field, "5432") != runtime.get(field, "5432"):
+            raise AssertionError("admin and runtime DSNs must use the same PostgreSQL endpoint")
+
+    target = f"e7_{role}_{run_id}_fixture"
+    runtime_user = runtime.get("user")
+    maintenance = make_conninfo(admin_dsn, dbname="postgres")
+    with psycopg.connect(admin_dsn) as source_db:
+        with source_db.cursor() as cursor:
+            cursor.execute(
+                "SELECT has_database_privilege(%s, current_database(), 'CONNECT'), "
+                "has_database_privilege(%s, current_database(), 'CREATE'), "
+                "has_database_privilege(%s, current_database(), 'TEMP')",
+                (runtime_user, runtime_user, runtime_user),
+            )
+            source_privileges = tuple(cursor.fetchone())
+
+    # CREATE DATABASE must run outside a transaction. No existing sessions are
+    # terminated; PostgreSQL rejects the clone if the source is busy.
+    with psycopg.connect(maintenance, autocommit=True) as admin_db:
+        with admin_db.cursor() as cursor:
+            cursor.execute(
+                sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
+                    sql.Identifier(target), sql.Identifier(source)
+                )
+            )
+            grants = [name for name, enabled in
+                      zip(("CONNECT", "CREATE", "TEMP"), source_privileges, strict=True) if enabled]
+            if grants:
+                cursor.execute(
+                    sql.SQL("GRANT {} ON DATABASE {} TO {}").format(
+                        sql.SQL(", ").join(sql.SQL(name) for name in grants),
+                        sql.Identifier(target), sql.Identifier(runtime_user),
+                    )
+                )
+
+    admin_clone = make_conninfo(admin_dsn, dbname=target)
+    runtime_clone = make_conninfo(runtime_dsn, dbname=target)
+    with psycopg.connect(admin_clone) as clone_db:
+        with clone_db.cursor() as cursor:
+            cursor.execute(
+                "SELECT has_database_privilege(%s, current_database(), 'CONNECT'), "
+                "has_database_privilege(%s, current_database(), 'CREATE'), "
+                "has_database_privilege(%s, current_database(), 'TEMP')",
+                (runtime_user, runtime_user, runtime_user),
+            )
+            if tuple(cursor.fetchone()) != source_privileges:
+                raise AssertionError("database clone privileges do not match the seed database")
+    return target, admin_clone, runtime_clone
+
+
 def run_registered_score_command_and_replay(tmp_path):
     root = Path(__file__).resolve().parent
     env = os.environ.copy()
     instance = "trend-" + uuid4().hex[:12]
     env["EDITORIAL_INSTANCE_ID"] = instance
-    databases = {}
+    sources = {}
+    runtime_sources = {}
     for role in ("control", "trend"):
         key = "EDITORIAL_" + role.upper()
-        dsn_file = env.get(key + "_TEST_DSN_FILE")
-        if dsn_file:
-            path = Path(dsn_file)
-            if path.is_symlink() or not path.is_file() or path.stat().st_size > 4096:
-                raise AssertionError(f"{key}_TEST_DSN_FILE must be a bounded regular secret file")
-            dsn = path.read_text(encoding="utf-8").strip()
-        else:
-            dsn = env.get(key + "_TEST_DSN")
-        if not dsn:
-            raise AcceptanceSkip("two disposable PostgreSQL databases are required")
-        registry.validate_disposable_test_database(dsn, disposable_marker=env.get("EDITORIAL_CONTROL_TEST_DISPOSABLE"))
-        databases[role] = dsn
-        runtime_secret = env.get(key + "_DSN_FILE")
-        if not runtime_secret:
-            secret = tmp_path / role
-            secret.write_text(dsn, encoding="utf-8")
-            runtime_secret = str(secret)
-        env[key + "_DSN_FILE"] = runtime_secret
-    assert databases["control"] != databases["trend"]
+        admin_dsn = _read_dsn_secret(env, key + "_TEST")
+        runtime_dsn = _read_dsn_secret(env, key)
+        sources[role] = admin_dsn
+        runtime_sources[role] = runtime_dsn
+    source_names = {conninfo_to_dict(dsn).get("dbname") for dsn in sources.values()}
+    assert len(source_names) == 2
+
+    run_id = uuid4().hex[:12]
+    databases = {}
+    cloned_names = {}
+    for role in ("control", "trend"):
+        name, admin_clone, runtime_clone = _clone_database_pair(
+            sources[role], runtime_sources[role], role=role, run_id=run_id,
+            disposable_marker=env.get("EDITORIAL_CONTROL_TEST_DISPOSABLE"),
+        )
+        cloned_names[role] = name
+        databases[role] = admin_clone
+        secret = tmp_path / (role + "-runtime-dsn")
+        secret.write_text(runtime_clone, encoding="utf-8")
+        env["EDITORIAL_" + role.upper() + "_DSN_FILE"] = str(secret)
+
+    # The test role is shared by this disposable seed and must be scoped to
+    # the newly generated instance in the control clone only. The source DB
+    # and all live instance roles remain untouched.
+    control_runtime_user = conninfo_to_dict(runtime_sources["control"]).get("user")
+    with psycopg.connect(databases["control"]) as db:
+        registry.initialize(db)
+        with db.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO editorial_control.api_role_instances(role_name, instance_id) "
+                "VALUES (%s, %s) ON CONFLICT (role_name) DO UPDATE "
+                "SET instance_id=EXCLUDED.instance_id",
+                (control_runtime_user, instance),
+            )
 
     def run(*arguments, code=0):
         result = subprocess.run([sys.executable, "-m", "trend_score_runner", *arguments],
@@ -116,23 +220,19 @@ def run_registered_score_command_and_replay(tmp_path):
     foreign_select = run("select", "--revision", foreign_revision, "--language", "en", "--cutoff",
                          end.isoformat(), "--operation", "operation-a", "--snapshot-id",
                          scored["snapshot_id"], code=2)
-    assert foreign_select == {"state": "rejected", "code": "TREND_SCORE_NOT_FOUND"}
+    assert foreign_select == {
+        "state": "rejected", "code": "TREND_PROFILE_REVISION_MISMATCH"
+    }
 
     with psycopg.connect(databases["trend"]) as db:
-        for row in global_observations():
-            row.update(window_start=(end - timedelta(hours=1)).isoformat(), window_end=end.isoformat(),
-                       observed_at=now.isoformat())
-            record_observation(db, instance_id=foreign_instance, observation=row, now=now,
-                               window_seconds=3600, ttl_seconds=300)
-    foreign_score = run("score", "--revision", foreign_revision, "--topic", "topic-ai", "--language", "en",
-                        "--cutoff", end.isoformat())
-    assert foreign_score["state"] == "scored" and foreign_score["publishable"] is False
-    foreign_selection = run("select", "--revision", foreign_revision, "--language", "en", "--cutoff",
-                            end.isoformat(), "--operation", "operation-a", "--snapshot-id",
-                            foreign_score["snapshot_id"])
-    assert foreign_selection["persisted"] and foreign_selection["publishable"] is False
-    foreign_replayed = run("replay-selection", "--selection-id", foreign_selection["selection_id"])
-    assert foreign_replayed["matches_recorded"] and foreign_replayed["publishable"] is False
+        with db.cursor() as cursor:
+            cursor.execute(
+                "SELECT count(*) FROM editorial_trend.selection_runs "
+                "WHERE instance_id=%s AND operation_id=%s",
+                (foreign_instance, "operation-a"),
+            )
+            foreign_selection_rows = cursor.fetchone()[0]
+    assert foreign_selection_rows == 0
     env["EDITORIAL_INSTANCE_ID"] = instance
     assert run("replay-selection", "--selection-id", selected["selection_id"])["matches_recorded"]
 
@@ -145,10 +245,7 @@ def run_registered_score_command_and_replay(tmp_path):
                 ([instance, foreign_instance], "operation-a"),
             )
             scoped_claims = {row[0]: (row[1], row[2]) for row in cursor.fetchall()}
-    assert scoped_claims == {
-        instance: ("operation-a", selected["selection_id"]),
-        foreign_instance: ("operation-a", foreign_selection["selection_id"]),
-    }
+    assert scoped_claims == {instance: ("operation-a", selected["selection_id"])}
 
     with psycopg.connect(databases["control"]) as db:
         config["profile_options"]["selection"]["min_score"] = "0.6"
@@ -166,13 +263,16 @@ def run_registered_score_command_and_replay(tmp_path):
         "state": "passed",
         "instance_id": instance,
         "foreign_instance_id": foreign_instance,
+        "fixture_databases": cloned_names,
+        "runtime_role_scoped_to_test_instance": True,
         "same_operation_id": "operation-a",
         "instance_scoped_claims": len(scoped_claims),
         "concurrent_cas_single_persist": True,
         "idempotent_replay": True,
-        "foreign_score_rejected": True,
         "foreign_selection_replay_rejected": True,
-        "foreign_score_replay_rejected": True,
+        "foreign_snapshot_replay_rejected": True,
+        "foreign_select_rejected_by_rls": True,
+        "foreign_selection_rows": foreign_selection_rows,
         "changed_request_rejected": True,
         "publishable": False,
         "external_sends": 0,

@@ -3,15 +3,22 @@
 This acceptance slice exercises the exact trend selection/replay-selection
 implementation from commit `63bd88a2ba58855506b5651e849a9ca33df77c8d` in a
 Docker image based on the pinned E1 0.15.28 image. It uses two pre-existing,
-isolated disposable PostgreSQL fixtures: one control registry and one trend
-observation store. It does not create, reset, or stop database services.
+isolated disposable PostgreSQL seed databases: one control registry and one
+trend observation store. Each run creates uniquely named `_fixture` databases
+with `CREATE DATABASE ... TEMPLATE ...`; it never resets, drops, or terminates
+sessions on the seed or cloned databases. Failed clones are retained for
+investigation and never reused.
 
 The tests cover selection CAS/idempotency, replay, conflict after a profile
-revision change, instance-scoped operation IDs, foreign score/selection
-rejection, and `publishable=false`. The test DSNs are seed/admin credentials;
-the subprocess under test continues to use the separately supplied restricted
-runtime DSN files. No DSN content is printed or copied into the repo. The test
-image intentionally does not need pytest: a small standard-library runner
+revision change, instance-scoped operation IDs, RLS rejection of a foreign
+profile selection, absence of a foreign selection row, foreign snapshot/selection
+replay rejection, and `publishable=false`. The test DSNs are seed/admin credentials;
+the subprocess under test uses separately supplied restricted runtime DSN
+files, rewritten in a temporary directory to target the fresh copies. Runtime
+roles must differ from seed admin roles. The runner copies and verifies the
+effective database-level `CONNECT`, `CREATE`, and `TEMP` privileges from each
+seed. No DSN content is printed or copied into the repo. The test image
+intentionally does not need pytest: a small standard-library runner
 invokes the shared integration function; pytest remains a thin wrapper over
 that same function for local test runs.
 
@@ -61,12 +68,10 @@ contains only the non-published test service, and executes with
 existing trend-score Compose and adds only the read-only test inputs and secret
 files. It neither starts nor modifies the saved PostgreSQL containers.
 
-The local check performed while preparing this harness was limited to Python
-syntax/help and the focused pytest entry point. It skipped because disposable
-DSN files were not available. The first VM run reached the one-shot container
-but exited before the test function because the pinned E1 image has no pytest.
-No test logic ran and no profile or selection rows were written; the two saved
-source databases remain unchanged. The harness now calls the shared
-`trend_score_integration.py` function directly through the standard-library
-runner. A rerun requires a new explicit resource window and fresh `_fixture`
-database clones; the failed setup is not reused as an ambiguous run.
+The first VM run failed at `init`: the cloned trend database lacked the source
+database's `CREATE` privilege for restricted role `score_writer`. The harness
+now copies and verifies effective database privileges before invoking the
+application. The clone-and-grant path passed on a temporary loopback-only
+PostgreSQL 17.6 cluster with separate control/runtime roles. The full selection
+integration still needs a fresh resource window and new `_fixture` names; the
+failed VM setup is not reused.
