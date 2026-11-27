@@ -1,3 +1,13 @@
+## 1.0.367 — 2026-11-27, Europe/Moscow
+
+- E7: standalone runner печатает redacted JSON receipt из общей integration
+  функции: два экземпляра, scoped CAS/idempotency, cross-instance rejects,
+  replay invariants, publishable=false и external_sends=0. Pytest wrapper
+  продолжает вызывать ту же функцию и игнорирует return value.
+- Локально точечные 17 тестов trend scoring прошли, DSN-dependent тест
+  пропущен. VM smoke ожидает текущего окна E3 и будет сохранён отдельной
+  квитанцией.
+
 ## 1.0.366 — 2026-11-27, Europe/Moscow
 
 - Для будущих тестовых изображений/видео профиль может закрепить открытый ключ независимого проверяющего до выбора темы. После генерации подпись Ed25519 связывает отчёт с точными условиями, источником, экземпляром, ревизией, часом, selection, job, workflow, файлом и текстом. Прежние заранее закреплённые отчёты читаются по их хешу.

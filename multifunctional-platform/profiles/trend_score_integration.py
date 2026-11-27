@@ -161,3 +161,19 @@ def run_registered_score_command_and_replay(tmp_path):
     assert final_replay["matches_recorded"] and final_replay["publishable"] is False
     env["EDITORIAL_INSTANCE_ID"] = foreign_instance
     assert run("replay", "--snapshot-id", scored["snapshot_id"], code=2)["state"] == "rejected"
+    return {
+        "schema": "trend-selection-integration/v1",
+        "state": "passed",
+        "instance_id": instance,
+        "foreign_instance_id": foreign_instance,
+        "same_operation_id": "operation-a",
+        "instance_scoped_claims": len(scoped_claims),
+        "concurrent_cas_single_persist": True,
+        "idempotent_replay": True,
+        "foreign_score_rejected": True,
+        "foreign_selection_replay_rejected": True,
+        "foreign_score_replay_rejected": True,
+        "changed_request_rejected": True,
+        "publishable": False,
+        "external_sends": 0,
+    }

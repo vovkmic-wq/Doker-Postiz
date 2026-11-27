@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -24,11 +25,11 @@ def main() -> int:
     spec.loader.exec_module(module)
     with tempfile.TemporaryDirectory(prefix="trend-selection-acceptance-") as temporary:
         try:
-            module.run_registered_score_command_and_replay(Path(temporary))
+            result = module.run_registered_score_command_and_replay(Path(temporary))
         except module.AcceptanceSkip as error:
             print(f"skipped: {error}")
             return 2
-    print("1 passed; 0 skipped; publishable=false; external sends=0")
+    print(json.dumps(result, sort_keys=True))
     return 0
 
 
