@@ -40,6 +40,9 @@ def test_native_due_and_independent_inbox_readback(request, tmp_path, monkeypatc
         with pytest.raises(ValueError, match="SOAK_DRAFT_CHANGED_AFTER_VERIFICATION"):
             dispatch_prepared(hub, draft_id, inboxes, expected_revision=1, expected_content_sha256="0"*64)
         assert not any(inbox.count() for inbox in inboxes.values())
+        with pytest.raises(ValueError, match="SOAK_VARIANT_MEDIA_DIFFERS_FROM_VERIFIED_ASSET"):
+            dispatch_prepared(hub, draft_id, inboxes, expected_media_sha256="b"*64)
+        assert not any(inbox.count() for inbox in inboxes.values())
         result = dispatch_prepared(hub, draft_id, inboxes)
         assert set(result) == {"max", "telegram"}
         assert all(row["attempts"] == 1 and row["synthetic_readback"] for row in result.values())

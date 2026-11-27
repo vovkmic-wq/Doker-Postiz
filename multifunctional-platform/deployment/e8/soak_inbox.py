@@ -117,7 +117,7 @@ def draft_pin(session, draft_id):
             "story_id":draft.story_id, "draft":draft.current}
 
 
-def dispatch_prepared(hub, draft_id, inboxes, *, expected_revision=None, expected_content_sha256=None):
+def dispatch_prepared(hub, draft_id, inboxes, *, expected_revision=None, expected_content_sha256=None, expected_media_sha256=None):
     """Run the native exact-approval and due paths for one newly prepared fixture draft."""
     from importlib.metadata import version
     from max_postiz_agent.config import fingerprint
@@ -159,7 +159,10 @@ def dispatch_prepared(hub, draft_id, inboxes, *, expected_revision=None, expecte
                     or variant.body != pin["draft"]["body"]
                     or {s["id"] for s in variant.sources} != set(pin["draft"]["source_ids"])):
                 raise ValueError("SOAK_VARIANT_DIFFERS_FROM_VERIFIED_DRAFT")
-            snapshots[variant.target_id] = (ident, variant.revision, hub.snapshot(variant, session.get(Target, variant.target_id)))
+            frozen = hub.snapshot(variant, session.get(Target, variant.target_id))
+            if expected_media_sha256 is not None and [m["sha256"] for m in frozen["media"]] != [expected_media_sha256]:
+                raise ValueError("SOAK_VARIANT_MEDIA_DIFFERS_FROM_VERIFIED_ASSET")
+            snapshots[variant.target_id] = (ident, variant.revision, frozen)
     counts = {name: inbox.count() for name, inbox in inboxes.items()}
     due = now() - 1
     for name, (ident, revision, frozen) in snapshots.items():

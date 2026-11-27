@@ -99,16 +99,22 @@ def profile_hour(profile, plan, hour, start, journal, execute=run_stage, quarant
                 or not re.fullmatch("[a-f0-9]{64}", expected["draft_content_sha256"])):
             raise SoakError("E8_DRAFT_PIN_INVALID")
         values["{draft_id}"] = draft
-        for key in ("observation_id", "profile_revision", "material_id", "story_id", "selection_id", "job_id"):
+        for key in ("observation_id", "profile_revision", "material_id", "story_id", "selection_id", "job_id", "workflow_id"):
             if key in material and isinstance(material[key], str):
                 values["{" + key + "}"] = material[key]
         verifier = plan["verify_prepare"]
         module = "soak_verify_" + profile.replace("-", "_") + ".py"
         verify_argv = ["/opt/venv/bin/python", "/run/e8/" + module,
                        *resolve_args(verifier["arguments"], values)]
-        verified = execute(verifier, verify_argv, 60)
+        verified = execute(verifier, verify_argv, 240 if profile == "trend-media" else 60)
         if any(verified.get(k) != v for k, v in expected.items()):
             raise SoakError("E8_PREPARATION_REPLAY_MISMATCH")
+        media_args = []
+        if profile == "trend-media":
+            media = verified.get("media_sha256")
+            if not isinstance(media, list) or len(media) != 1 or not re.fullmatch("[a-f0-9]{64}", media[0]):
+                raise SoakError("E8_TREND_MEDIA_PROOF_REQUIRED")
+            media_args = ["--expected-media-sha256", media[0]]
         journal.write("prepared", profile=profile, hour=hour, draft_id=draft, evidence_sha256=proof,
                       draft_content_sha256=verified["draft_content_sha256"], draft_revision=verified["draft_revision"],
                       material_id=verified["material_id"], story_id=verified["story_id"])
@@ -119,7 +125,7 @@ def profile_hour(profile, plan, hour, start, journal, execute=run_stage, quarant
         result = execute(role, ["/opt/venv/bin/python", "/run/e8/soak_dispatch.py", "--draft-id", draft,
                                 "--root", role["settings_root"], "--inbox-dir", role["inbox_dir"],
                                 "--dsn-file", role["dsn_file"], "--draft-revision", str(verified["draft_revision"]),
-                                "--draft-sha256", verified["draft_content_sha256"]], 180)
+                                "--draft-sha256", verified["draft_content_sha256"], *media_args], 180)
         if result["draft_id"] != draft or set(result["routes"]) != {"max", "telegram"}:
             raise SoakError("E8_ROUTE_SET_MISMATCH")
         routes = result["routes"]
@@ -127,6 +133,8 @@ def profile_hour(profile, plan, hour, start, journal, execute=run_stage, quarant
                 or not all(r["synthetic_readback"] is True and r["attempts"] == 1
                            and re.fullmatch("[a-f0-9]{64}", r["snapshot_hash"]) for r in routes.values())):
             raise SoakError("E8_READBACK_MISMATCH")
+        if media_args and any(r["media_sha256"] != media for r in routes.values()):
+            raise SoakError("E8_TREND_MEDIA_READBACK_MISMATCH")
         journal.write("synthetic_routes", profile=profile, hour=hour, draft_id=draft, routes=routes)
         return intake["meets_ingestion_target"] is True
     except Exception as error:
@@ -213,13 +221,16 @@ def main():
             refs[name].add(cfg[name]["container_id"])
             verify_container(cfg[name])
         module_name = "soak_verify_" + profile.replace("-", "_") + ".py"
-        local_module = Path(__file__).with_name(module_name)
-        if not local_module.is_file():
-            parser.error("missing independent preparation verifier for " + profile)
-        image_hash = docker(["exec", cfg["verify_prepare"]["container_id"], "sha256sum",
-                             "/run/e8/" + module_name]).split()[0].decode()
-        if image_hash != hashlib.sha256(local_module.read_bytes()).hexdigest():
-            parser.error("independent verification code differs for " + profile)
+        helpers = [] if profile == "news" else ["soak_profile_evidence.py"]
+        if profile in {"recipes", "trend-media"}:
+            helpers.append("soak_c05_reader.py")
+        for name in [module_name, *helpers, "soak_inbox.py"]:
+            local_module = Path(__file__).with_name(name)
+            if not local_module.is_file():
+                parser.error("missing independent preparation verifier for " + profile)
+            installed = docker(["exec", cfg["verify_prepare"]["container_id"], "sha256sum", "/run/e8/" + name])
+            if installed.split()[0].decode() != hashlib.sha256(local_module.read_bytes()).hexdigest():
+                parser.error("independent verification code differs for " + profile)
     if any(len(ids) != 4 for ids in refs.values()):
         parser.error("each profile must have its own instances")
     with args.journal.open("x", encoding="utf-8") as stream:

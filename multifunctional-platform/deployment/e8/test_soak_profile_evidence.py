@@ -1,0 +1,47 @@
+"""Regressions for independent native profile evidence checks."""
+
+import base64
+import hashlib
+import io
+
+from PIL import Image
+import pytest
+
+from media_candidate_gate import verify_image_bytes
+from soak_c05_reader import read_asset
+from soak_verify_finance import bulletin
+from soak_verify_recipes import render
+from soak_verify_trend_media import replay_qa
+
+
+def test_media_replay_rejects_replaced_c05_bytes_and_replaced_qa():
+    data = io.BytesIO()
+    Image.new("RGB",(13,17),(20,30,40)).save(data,"PNG")
+    raw = data.getvalue()
+    ref = {"asset_id":"asset-synthetic","revision":1,"sha256":hashlib.sha256(raw).hexdigest()}
+    head = {"asset":ref,"media_type":"image/png","integrity":"verified","byte_length":len(raw)}
+    class TestStore:
+        body = raw
+        def head(self, principal, request):
+            return head
+        def read_chunk(self, principal, request):
+            return {**request,"data_base64":base64.b64encode(self.body).decode()}
+    store = TestStore()
+    assert read_asset(store,ref,1024) == (head,raw)
+    saved = {"kind":"image",**verify_image_bytes({**ref,"width":13,"height":17,
+                                                "media_type":"image/png","byte_length":len(raw)},raw)}
+    replay_qa(head, raw, saved)
+    saved["receipt"]["width"] = 14
+    with pytest.raises(ValueError,match="QA_RECEIPT_MISMATCH"):
+        replay_qa(head,raw,saved)
+    store.body = bytes(len(raw))
+    with pytest.raises(ValueError,match="C05_DIGEST_MISMATCH"):
+        read_asset(store,ref,1024)
+
+
+def test_rendered_material_binds_archival_event_and_ingredient_quantities():
+    assert bulletin({"title":"Фонд","url":"https://example.invalid/item"}, {"body":"Архив: 20"}) == (
+        "Фонд\nhttps://example.invalid/item\n\nАрхив: 20")
+    recipe = {"title":"Рис","servings":"2","ingredients":[{"name":"Рис","amount":{"quantity":"25","unit":"g"}}],
+              "steps":[{"position":1,"text":"Варить","duration_seconds":60}],"source":{"url":"https://example.invalid/r"}}
+    assert render(recipe) == "Рис\nПорций: 2\nРис 25 g\n1. Варить (60 с)\nhttps://example.invalid/r"

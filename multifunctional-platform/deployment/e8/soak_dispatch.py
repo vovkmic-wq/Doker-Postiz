@@ -50,10 +50,11 @@ def main():
     parser.add_argument("--dsn-file", required=True, type=Path)
     parser.add_argument("--draft-revision", type=int)
     parser.add_argument("--draft-sha256")
+    parser.add_argument("--expected-media-sha256")
     args = parser.parse_args()
     with open_fixture_hub(args.root, args.dsn_file, args.inbox_dir) as (hub, inboxes):
         routes = dispatch_prepared(hub, args.draft_id, inboxes, expected_revision=args.draft_revision,
-                                   expected_content_sha256=args.draft_sha256)
+                                   expected_content_sha256=args.draft_sha256, expected_media_sha256=args.expected_media_sha256)
         print(json.dumps({"draft_id": args.draft_id, "routes": routes}, sort_keys=True, allow_nan=False))
 
 
