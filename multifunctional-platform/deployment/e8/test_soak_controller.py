@@ -101,3 +101,24 @@ def test_replay_runtime_pins_transitive_profile_code_before_acceptance(monkeypat
         else:
             with pytest.raises(SoakError, match="E8_VERIFIER_CODE_MISMATCH"):
                 controller.verify_replay_runtime(role, "finance")
+
+
+def test_volume_reserve_stops_new_work_before_finance_fact_writer(monkeypatch):
+    import soak_controller as controller
+
+    plan = {**PLAN, "fact_writer": {"state_dir": "/fixture"}}
+    limits = {"volume": "/fixture", "min_free_volume_bytes": 1000, "min_free_volume_inodes": 12}
+    for free_bytes, inodes, reason in ((1000, 11, "INODES"), (999, 12, "BYTES")):
+        row = {"volume_available_bytes": free_bytes, "volume_available_inodes": inodes}
+        monkeypatch.setattr(controller, "read_sample", lambda path: row)
+        calls, journal = [], Record()
+
+        def intake(role, argv, timeout):
+            calls.append(role)
+            return {"profile": "finance", "hour": 3}
+
+        assert not profile_hour("finance", plan, 3, "2026-11-27T12:00:00Z", journal, intake,
+                                capacity_plan=limits)
+        assert calls == [plan["ingestion"]]
+        assert journal.rows[-1][1]["code"] == f"E8_VOLUME_{reason}_BELOW_RESERVE"
+    controller.require_volume_budget(limits, {"volume_available_bytes": 1000, "volume_available_inodes": 12})

@@ -121,7 +121,14 @@ class Journal:
             os.fsync(self.stream.fileno())
 
 
-def profile_hour(profile, plan, hour, start, journal, execute=run_stage, quarantine=None):
+def require_volume_budget(plan, sample):
+    if sample["volume_available_bytes"] < plan["min_free_volume_bytes"]:
+        raise SoakError("E8_VOLUME_BYTES_BELOW_RESERVE")
+    if sample["volume_available_inodes"] < plan.get("min_free_volume_inodes", 128):
+        raise SoakError("E8_VOLUME_INODES_BELOW_RESERVE")
+
+
+def profile_hour(profile, plan, hour, start, journal, execute=run_stage, quarantine=None, capacity_plan=None):
     values = {"{hour}": str(hour), "{start}": start, "{profile}": profile}
     active = "ingestion"
     try:
@@ -129,6 +136,9 @@ def profile_hour(profile, plan, hour, start, journal, execute=run_stage, quarant
         if intake["profile"] != profile or intake["hour"] != hour:
             raise SoakError("E8_INGESTION_SCOPE_MISMATCH")
         journal.write("ingestion", profile=profile, hour=hour, result=intake)
+        if capacity_plan is not None:
+            active = "volume_budget"
+            require_volume_budget(capacity_plan, read_sample(capacity_plan["volume"]))
         if profile == "finance" and "fact_writer" in plan:
             active = "stage_finance_facts"
             writer = plan["fact_writer"]
@@ -214,9 +224,11 @@ def observe(plan, journal, stop, failures):
                              or row["uptime_seconds"] - previous["uptime_seconds"] > 90)):
                 failures.set()
                 journal.write("guest_counter_discontinuity")
-            if row["volume_available_bytes"] < plan["min_free_volume_bytes"]:
+            try:
+                require_volume_budget(plan, row)
+            except SoakError as exc:
                 failures.set()
-                journal.write("volume_budget_exceeded")
+                journal.write("volume_budget_exceeded", code=str(exc))
                 stop.set()
             previous = row
         except (OSError, ValueError):
@@ -276,6 +288,9 @@ def main():
         parser.error("whole-second UTC start, 1–72 hours, and all four profiles required")
     if time.time() > start.timestamp():
         parser.error("start must be in the future")
+    if any(type(value) is not int or value < 1 for value in
+           (plan["min_free_volume_bytes"], plan.get("min_free_volume_inodes", 128))):
+        parser.error("positive byte and inode reserves required")
     offset = plan["preparation_offset_seconds"]
     if not 120 <= offset < 3600:
         parser.error("start preparation after the first two poll intervals and within the hour")
@@ -323,7 +338,7 @@ def main():
                             journal.write("profile_requires_reconciliation", profile=p, hour=hour)
                         else:
                             jobs.append(pool.submit(profile_hour, p, cfg, hour, args.start, journal,
-                                                    quarantine=quarantine[p]))
+                                                    quarantine=quarantine[p], capacity_plan=plan))
                     passed = [j.result() for j in jobs]
                     if not all(passed) or time.monotonic() >= anchor + (hour + 1) * 3600:
                         failures.set()
