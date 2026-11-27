@@ -1613,7 +1613,7 @@
   },
   "current_source_matrix": {
     "matrix_version": 1,
-    "release_git_head": "97317c204ddbc56c8dab3be5c5af71547ee055e5",
+    "release_git_head": "2ea022cee1528cb0908e23317e03ff40f1a0697b",
     "package_version": "0.15.28",
     "source_bundle_path": "data/platform-e0/source-snapshot.zip",
     "source_bundle_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
@@ -1667,7 +1667,7 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "b158e733908b87a692b2f881ef09b8196af87d8f51af8575a24355a202bf907a"
+        "sha256": "d8ec3b5c14474af50db270573e2df5a1f6b6a14487b2509d8a895e71b075d35d"
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
@@ -1775,7 +1775,7 @@
       },
       "multifunctional-platform/profiles/TREND_MEDIA.md": {
         "origin": "release_checkout",
-        "sha256": "feb5bc2020f669ba7a212fdbe118265b381edb5b66c5339b03160f1d2ba7d3df"
+        "sha256": "46a97369d36ad647b3d4d7cae31dfb5a08bbce3aa6d891d32f2dd3078557b978"
       },
       "multifunctional-platform/profiles/check_profiles_api_postgres.py": {
         "origin": "release_checkout",
@@ -1787,7 +1787,7 @@
       },
       "multifunctional-platform/profiles/compose.media-generation.yaml": {
         "origin": "release_checkout",
-        "sha256": "bca8f947d6ce9877456a230d6b3b953dbe41b14d3399f2a1bf33a282f67c76e5"
+        "sha256": "b66f3cff3ab91d334eb991624bed3b980b1c19cd140e6fbac1e183559f87974f"
       },
       "multifunctional-platform/profiles/finance_ingest_runner.py": {
         "origin": "release_checkout",
@@ -1955,7 +1955,35 @@
       },
       "multifunctional-platform/profiles/test_media_video_generation.py": {
         "origin": "release_checkout",
-        "sha256": "d799d54426d1474c5bd374664d0fefb60f6198c98aed6d408ba14a89cca66269"
+        "sha256": "7424723b9f9bbf88c63613b46c8e524901dda093a034bfdc55f891a9c34ddc3b"
+      },
+      "multifunctional-platform/deployment/e2/test_docker_recovery_daemon_full.py": {
+        "origin": "release_checkout",
+        "sha256": "836984a36538ede199d97a9b89e57f10bfb8e8711b512e2f3b7b15e3eb71ff0b"
+      },
+      "multifunctional-platform/deployment/e7/wan-video-fixture/README.md": {
+        "origin": "release_checkout",
+        "sha256": "e2995f1c462b333e28da6610ee4eb2ee8f3ac5b4d79f48d4c20f45d02dfc86d3"
+      },
+      "multifunctional-platform/profiles/README.md": {
+        "origin": "release_checkout",
+        "sha256": "0eead7af44945f6e8c6e120ee1f0b74631276fc1e930f4d9a9adb640fd9f3b37"
+      },
+      "multifunctional-platform/profiles/test_trend_scoring.py": {
+        "origin": "release_checkout",
+        "sha256": "7365e1fcec0c14c2740be20e653e5a95e27581c02c9cf02201448cf274bace02"
+      },
+      "multifunctional-platform/profiles/test_trend_store.py": {
+        "origin": "release_checkout",
+        "sha256": "797c4729bc6945a94adb3c52e4457fb6e485c1953b4f3ba24a5e27dc2214b9ad"
+      },
+      "multifunctional-platform/profiles/trend_scoring.py": {
+        "origin": "release_checkout",
+        "sha256": "0f68a43eb2361cdf60c4e57f99cfa6cdd0b8ef08865b174fcaf672a2a4f89f94"
+      },
+      "multifunctional-platform/profiles/trend_store.py": {
+        "origin": "release_checkout",
+        "sha256": "0d82dd668ffc4d96be457d294498eaee9472ecdac287af497ca01d92d1b81bc1"
       }
     }
   }
