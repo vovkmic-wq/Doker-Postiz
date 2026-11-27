@@ -253,6 +253,7 @@ def test_instance_compose_manifest_is_scoped_private_and_secret_safe():
     assert f"image: {image}" in first
     assert "EDITORIAL_PLATFORM_IMAGE" not in first
     assert 'command: ["profile-api"]' in first
+    assert first_compose["services"]["profile-api"]["environment"]["EDITORIAL_INSTANCE_ID"] == "news-template"
     assert "internal: true" in first
     assert "/news-template/postgres" in first
     assert "/news-template/state" in first

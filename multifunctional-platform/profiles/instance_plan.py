@@ -173,6 +173,7 @@ services:
     command: ["profile-api"]
     environment:
       EDITORIAL_ROOT: /srv/editorial
+      EDITORIAL_INSTANCE_ID: {row["instance_id"]}
       EDITORIAL_DATABASE_URL_FILE: /run/secrets/editorial_database_url
       EDITORIAL_DATABASE_NAME: {db_name}
       PROFILE_CONTROL_DATABASE_URL_FILE: /run/secrets/profile_control_dsn
