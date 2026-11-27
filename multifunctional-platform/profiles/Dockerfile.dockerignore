@@ -9,3 +9,5 @@ multifunctional-platform/profiles/test_*.py
 !multifunctional-platform/contracts/recipes-v1/specs/
 !multifunctional-platform/contracts/recipes-v1/specs/integration/
 !multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json
+!multifunctional-platform/contracts/recipes-v1/specs/integration/openapi.json
+!multifunctional-platform/contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json

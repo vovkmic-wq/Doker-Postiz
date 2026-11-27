@@ -8,6 +8,15 @@ type Instance = { instance_id: string; profile: string; revision: string; profil
 type ProfileResult = { instance_id: string; revision: string; config: Record<string, any> };
 type Activation = { instance_id: string; profile_revision: string; activation_revision: number;
   state: 'paused' | 'polling'; source_ids: string[] };
+type ReserveRow = { reserve_id: string; recipe_id: string; recipe_revision: number; ready_at: string; expires_at: string; state: string };
+type SlotRow = { slot_id: string; logical_id: string; schedule_at: string; timezone: string; targets: {platform: string; target_id: string}[]; state: string };
+type SchedulePage = { instance_id: string; next_cursor: string | null } & (
+  { kind: 'reserve'; entries: ReserveRow[] } | { kind: 'slot'; entries: SlotRow[] }
+);
+const scheduleStates: Record<string,string> = { building: 'В подготовке', ready: 'Готов', reserved: 'Зарезервирован', unknown: 'Требует сверки',
+  quarantined: 'В карантине', expired: 'Просрочен', used: 'Использован', sealed: 'Зафиксирован', occupied_unknown: 'Занят до сверки',
+  released: 'Освобождён', closed: 'Закрыт' };
+
 type Binding = { platform: 'max' | 'telegram'; target_id: string; instance_id: string };
 
 function commandId() {
@@ -48,6 +57,14 @@ export function ProfileInstancesPanel({ instanceId, profile }: { instanceId: str
   const [targetPlatform, setTargetPlatform] = useState<'max' | 'telegram'>('max'), [targetId, setTargetId] = useState('');
   const [sourceIds, setSourceIds] = useState<string[]>([]), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const [schedule, setSchedule] = useState<SchedulePage | null>(null);
+  async function loadSchedule(kind: 'slot' | 'reserve', cursor?: string | null) {
+    setSchedule(null);
+    const next = await request<SchedulePage>(`profile-instances/${encodeURIComponent(instanceId)}/recipe-schedule/${kind}` +
+      (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''));
+    setSchedule(next);
+  }
 
   const refresh = useCallback(async (instanceId = selected) => {
     const [list, targetBindings] = await Promise.all([
@@ -104,6 +121,24 @@ export function ProfileInstancesPanel({ instanceId, profile }: { instanceId: str
     </section>
 
     {record && <>
+      {record.instance_id === instanceId && record.config.profile === 'recipes' && <section aria-label="Рецептурное расписание">
+        <h2>Резерв и расписание</h2>
+        <button type="button" disabled={busy} onClick={() => run(() => loadSchedule('slot'))}>Показать слоты</button>
+        <button type="button" disabled={busy} onClick={() => run(() => loadSchedule('reserve'))}>Показать резерв</button>
+        {schedule?.instance_id === instanceId && <>
+          <h3>{schedule.kind === 'slot' ? 'Слоты' : 'Резерв'}</h3>
+          {schedule.entries.length === 0 && <p>На этой странице записей нет.</p>}
+          {schedule.kind === 'slot' ? <ul>{schedule.entries.map(row => <li key={row.slot_id}>
+            <strong>{row.logical_id}</strong> · {new Date(row.schedule_at).toLocaleString('ru-RU', {timeZone:'UTC'})} UTC ·
+            {' '}{row.targets.map(t => t.platform.toUpperCase() + ' / ' + t.target_id).join(', ')} · {scheduleStates[row.state]}
+          </li>)}</ul> : <ul>{schedule.entries.map(row => <li key={row.reserve_id}>
+            <strong>{row.recipe_id}</strong> · ревизия {row.recipe_revision} · {scheduleStates[row.state]} ·
+            {' '}до {new Date(row.expires_at).toLocaleString('ru-RU', {timeZone:'UTC'})} UTC
+          </li>)}</ul>}
+          {schedule.next_cursor && <button type="button" disabled={busy}
+            onClick={() => run(() => loadSchedule(schedule.kind, schedule.next_cursor))}>Следующая страница</button>}
+        </>}
+      </section>}
       <section aria-label="Редакция профиля">
         <h2>{record.instance_id} · {record.config.profile} · revision {record.revision}</h2>
         <label style={{ display: 'block' }}>JSON конфигурации (state=paused, approval=manual)

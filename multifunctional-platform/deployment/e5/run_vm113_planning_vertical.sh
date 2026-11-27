@@ -18,6 +18,21 @@ for service in state-store job-api platform; do
     }
     echo "$service $(cat "$work/$service.id")"
 done
+browser_args=()
+if [[ ${E5_SCHEDULE_BROWSER:-0} == 1 ]]; then
+    ui=sha256:b6d97b1ab260cc218fd02887f81ce2bcee5f7bb5575f8fea3adb3c70b45c9bd9
+    adapter="$root/deployment/postiz-max"
+    ui_inputs=()
+    for file in editorial-manifest.json editorial.controller.ts profiles-panel.tsx; do
+        ui_inputs+=(-v "$adapter/$file:/src/deployment/postiz-max/$file:ro")
+    done
+    docker run --rm --pull never --network none --read-only --tmpfs /tmp --cap-drop ALL \
+        -e EDITORIAL_TOOLING=/app/node_modules "${ui_inputs[@]}" \
+        -v "$here/build_schedule_browser_fixture.cjs:/src/multifunctional-platform/deployment/e5/build_schedule_browser_fixture.cjs:ro" \
+        -v "$work:/out" --entrypoint node "$ui" /src/multifunctional-platform/deployment/e5/build_schedule_browser_fixture.cjs /out/browser
+    browser_args=(-e E5_SCHEDULE_BROWSER_FIXTURE=/browser -v "$work/browser:/browser:ro"
+                  -v "$here/schedule_browser_gateway.cjs:/probe/schedule_browser_gateway.cjs:ro")
+fi
 common=(--rm --pull never --network none --read-only --cap-drop ALL --tmpfs /tmp)
 docker run "${common[@]}" --entrypoint /opt/venv/bin/python "$(cat "$work/state-store.id")" \
     -c 'from recipe_planning import _validator; import state_store_service; assert _validator("CoreReserveRecord")'
@@ -43,9 +58,12 @@ done
 docker exec "$db" createdb -U postgres unknown_test
 image=$(cat "$work/platform.id")
 for scenario in plan unknown; do
-    docker run --rm --pull never --network "$run_id" --read-only --cap-drop ALL --tmpfs /tmp \
+    docker run --rm --pull never --network "$run_id" --add-host state-store:127.0.0.1 --read-only --cap-drop ALL --tmpfs /tmp --shm-size=160m \
+        -e HOME=/tmp "${browser_args[@]}" \
         -e EDITORIAL_CONTROL_TEST_DISPOSABLE=1 \
         -e "EDITORIAL_CONTROL_TEST_DSN=postgresql://postgres@plan-db:5432/${scenario}_test" \
+        -v "$here/recipe_schedule_http_smoke.py:/probe/recipe_schedule_http_smoke.py:ro" \
+        -v "$profiles/examples/recipes.json:/probe/recipes.json:ro" \
         -v "$here/planning_http_vertical.py:/probe/planning_http_vertical.py:ro" \
         -v "$here/normalizer_container_smoke.py:/probe/normalizer_container_smoke.py:ro" \
         -v "$profiles/state_store_schema.sql:/opt/editorial/profiles/state_store_schema.sql:ro" \

@@ -1506,3 +1506,22 @@ test('image preflight refuses wrong base and never starts or replaces containers
   assert.equal(calls.length, 1);
   assert.throws(() => buildArguments(['--origin', 'http://postiz.test:4007', '--tag', manifest.base_image]), /EDITORIAL_BUILD_BASE_OVERWRITE_FORBIDDEN/);
 });
+
+test('recipe schedule BFF accepts paginated projections and rejects foreign or unfiltered data', async () => {
+  const id = 'recipes-template', time = '2026-11-28T00:00:00Z';
+  const slot = { slot_id: 'slot-1', logical_id: 'recipe/1', schedule_at: time, timezone: 'Europe/Moscow',
+    targets: [{platform: 'max', target_id: 'channel-1'}], state: 'occupied_unknown' };
+  const output = {schema: 'RecipeSchedule/v1', instance_id: id, kind: 'slot', entries: [slot], next_cursor: 'next_schedule_123'};
+  const req = {...request(), query: {cursor:'cursor_schedule_1'}};
+  const {instance,calls} = controller(() => response(output));
+  assert.equal((await instance.recipeSchedule(req,id,'slot')).entries[0].state, 'occupied_unknown');
+  assert.equal(calls[0][0], env.EDITORIAL_INTERNAL_URL + '/profile-instances/' + id + '/recipe-schedule/slot?cursor=cursor_schedule_1');
+  for (const invalid of [{...output, instance_id:'other'}, {...output, kind:'reserve'},
+    {...output, entries:[{...slot,evidence:['private']}]}, {...output, entries:[{...slot, targets:[{platform:'max',target_id:5}]}]}]) {
+    const probe = controller(() => response(invalid));
+    await rejected(probe.instance.recipeSchedule(req,id,'slot'), 'EDITORIAL_RESPONSE_INVALID', 502);
+  }
+  await rejected(instance.recipeSchedule({...req,query:{cursor:'../private'}},id,'slot'), 'EDITORIAL_PROFILE_REQUEST_INVALID', 422);
+  await rejected(instance.recipeSchedule(req,id,'recipes'), 'EDITORIAL_PROFILE_REQUEST_INVALID', 422);
+  assert.equal(calls.length, 1);
+});

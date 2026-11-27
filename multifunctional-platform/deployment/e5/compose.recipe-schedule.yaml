@@ -1,0 +1,19 @@
+services:
+  profile-api:
+    environment:
+      RECIPE_SCHEDULE_TOKEN_FILE: /run/secrets/recipe_schedule_reader
+    secrets:
+      - recipe_schedule_reader
+    networks:
+      - recipe_schedule
+  state-store:
+    networks:
+      - recipe_schedule
+
+networks:
+  recipe_schedule:
+    internal: true
+
+secrets:
+  recipe_schedule_reader:
+    file: ${RECIPE_SCHEDULE_TOKEN_SOURCE:?Set the private S01 schedule reader token file for this recipe instance}

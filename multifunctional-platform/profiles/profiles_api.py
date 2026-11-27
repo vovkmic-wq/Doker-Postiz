@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Callable, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -57,7 +58,7 @@ class SourceActivationCommand(BaseModel):
 
 
 def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], owner_dependency,
-                       scope_instance_id: str | None = None) -> None:
+                       scope_instance_id: str | None = None, recipe_schedule_reader=None) -> None:
     """Подключить маршруты профиля к существующему аутентифицированному Postiz API.
 
     Фабрика передаёт короткоживущие подключения к отдельной control DB. Необязательный
@@ -108,6 +109,30 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
                      "activation_revision": row[4], "enabled_sources": row[5]}
                     for row in rows]
         return run(query)
+
+    @app.get("/internal/editorial/profile-instances/{instance_id}/recipe-schedule/{kind}",
+             dependencies=[Depends(owner_dependency), Depends(require_platform_contract)])
+    def recipe_schedule(instance_id: str, kind: Literal["reserve", "slot"], cursor: str | None = None):
+        enforce_instance_scope(instance_id)
+        if scope_instance_id is None:
+            raise HTTPException(404, detail={"code": "INSTANCE_UNKNOWN"})
+        record = run(lambda connection: get_current_profile(connection, instance_id))
+        if not record or record["config"]["profile"] != "recipes":
+            raise HTTPException(404, detail={"code": "INSTANCE_UNKNOWN"})
+        if cursor is not None and not re.fullmatch(r"[A-Za-z0-9_-]{16,512}", cursor):
+            raise HTTPException(422, detail={"code": "RECIPE_SCHEDULE_CURSOR_INVALID"})
+        if recipe_schedule_reader is None:
+            raise HTTPException(503, detail={"code": "RECIPE_SCHEDULE_UNAVAILABLE"})
+        from recept_http import ReceptClientError, ReceptRequestRejected
+        try:
+            page = recipe_schedule_reader(kind, cursor)
+        except ReceptRequestRejected as exc:
+            if cursor and exc.status_code == 400:
+                raise HTTPException(422, detail={"code": "RECIPE_SCHEDULE_CURSOR_INVALID"}) from None
+            raise HTTPException(503, detail={"code": "RECIPE_SCHEDULE_UNAVAILABLE"}) from None
+        except (ReceptClientError, ValueError, KeyError):
+            raise HTTPException(503, detail={"code": "RECIPE_SCHEDULE_UNAVAILABLE"}) from None
+        return {"schema": "RecipeSchedule/v1", "instance_id": instance_id, "kind": kind, **page}
 
     @app.get("/internal/editorial/profile-instances/{instance_id}/activation")
     def read_activation(instance_id: str,

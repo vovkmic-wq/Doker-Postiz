@@ -388,6 +388,36 @@ export class EditorialController {
     return result;
   }
 
+  @Get('/profile-instances/:instanceId/recipe-schedule/:kind')
+  async recipeSchedule(@Req() request: EditorialRequest, @Param('instanceId') instanceId: string, @Param('kind') kind: string) {
+    const cursor = request.query?.cursor;
+    if (!this.profileInstanceId(instanceId) || !['reserve', 'slot'].includes(kind) ||
+        Object.keys(request.query || {}).some(key => key !== 'cursor') ||
+        (cursor !== undefined && (typeof cursor !== 'string' || !/^[A-Za-z0-9_-]{16,512}$/.test(cursor))))
+      this.fail('EDITORIAL_PROFILE_REQUEST_INVALID', 422);
+    const suffix = typeof cursor === 'string' ? '?cursor=' + encodeURIComponent(cursor) : '';
+    const page = await this.forward(request, 'profile-instances', 'GET', undefined, `/${instanceId}/recipe-schedule/${kind}${suffix}`);
+    const id = (v: unknown) => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$/.test(v);
+    const instant = (v: unknown) => typeof v === 'string' && v.length <= 40 &&
+      /^\d{4}-\d{2}-\d{2}T/.test(v) && v.endsWith('Z') && Number.isFinite(Date.parse(v));
+    const validRow = (v: any) => kind === 'reserve'
+      ? this.exact(v, ['reserve_id', 'recipe_id', 'recipe_revision', 'ready_at', 'expires_at', 'state']) &&
+        id(v.reserve_id) && id(v.recipe_id) && Number.isSafeInteger(v.recipe_revision) && v.recipe_revision > 0 &&
+        instant(v.ready_at) && instant(v.expires_at) && ['building','ready','reserved','unknown','quarantined','expired','used'].includes(v.state)
+      : this.exact(v, ['slot_id', 'logical_id', 'schedule_at', 'timezone', 'targets', 'state']) &&
+        id(v.slot_id) && id(v.logical_id) && instant(v.schedule_at) &&
+        typeof v.timezone === 'string' && /^(UTC|[A-Za-z_+-]+(?:\/[A-Za-z0-9_+-]+)+)$/.test(v.timezone) &&
+        Array.isArray(v.targets) && v.targets.length >= 1 && v.targets.length <= 2 &&
+        v.targets.every((t: any) => this.exact(t, ['platform','target_id']) && ['max','telegram'].includes(t.platform) && id(t.target_id)) &&
+        ['reserved','sealed','occupied_unknown','released','closed'].includes(v.state);
+    if (!this.exact(page, ['schema', 'instance_id', 'kind', 'entries', 'next_cursor']) || page.schema !== 'RecipeSchedule/v1' ||
+        page.instance_id !== instanceId || page.kind !== kind || !Array.isArray(page.entries) ||
+        page.entries.length > 25 || !page.entries.every(validRow) || (page.next_cursor !== null &&
+        (typeof page.next_cursor !== 'string' || !/^[A-Za-z0-9_-]{16,512}$/.test(page.next_cursor))))
+      this.fail('EDITORIAL_RESPONSE_INVALID', 502);
+    return page;
+  }
+
   @Put('/profile-instances/:instanceId')
   async reviseProfile(@Req() request: EditorialRequest, @Param('instanceId') instanceId: string, @Body() body: any) {
     this.authorize(request, true);

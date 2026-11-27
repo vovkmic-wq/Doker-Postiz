@@ -142,12 +142,13 @@ def _load_contract(directory: Path) -> tuple[dict[str, Any], dict[str, Any], dic
     return handoffs, openapi, schemas
 
 
-def _load_credentials(value: Any, handoffs: dict[str, Any]) -> dict[str, dict[str, str]]:
+def _load_credentials(value: Any, handoffs: dict[str, Any], *, allow_schedule_reader=False) -> dict[str, dict[str, str]]:
     if not isinstance(value, list) or not value:
         raise RuntimeError("S03_CREDENTIALS_INVALID")
     result: dict[str, dict[str, str]] = {}
     for item in value:
-        if not isinstance(item, dict) or set(item) != {"token_sha256", "role", "subject"}:
+        if not isinstance(item, dict) or set(item) not in (
+                {"token_sha256", "role", "subject"}, {"token_sha256", "role", "subject", "access"}):
             raise RuntimeError("S03_CREDENTIALS_INVALID")
         token_hash, role, subject = (item.get(k) for k in ("token_sha256", "role", "subject"))
         if (not isinstance(token_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", token_hash)
@@ -155,7 +156,11 @@ def _load_credentials(value: Any, handoffs: dict[str, Any]) -> dict[str, dict[st
                 or not isinstance(subject, str) or not SERVICE_SUBJECT.fullmatch(subject)
                 or token_hash in result):
             raise RuntimeError("S03_CREDENTIALS_INVALID")
+        if "access" in item and (not allow_schedule_reader or role != "S01" or item["access"] != "recipe-schedule-read"):
+            raise RuntimeError("S03_CREDENTIALS_INVALID")
         result[token_hash] = {"role": role, "subject": subject}
+        if "access" in item:
+            result[token_hash]["access"] = item["access"]
     return result
 
 
@@ -269,10 +274,6 @@ def _authorize_worker_write(cur, request, principal):
     proof = request.get("grant")
     if not proof:
         raise StateStoreError("STALE_CLAIM", 409)
-    if principal["role"] in {"S19", "S20"}:
-        # Both workers visit the reserve and calendar in different grant scopes.
-        # Take the edition-wide lock first to avoid a lock-order inversion.
-        cur.execute("SELECT pg_advisory_xact_lock(hashtextextended('recipe-planning', 0))")
     resource = proof["resource"]
     cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
                 (resource["kind"] + ":" + resource["id"],))
@@ -1014,6 +1015,42 @@ class PostgresStateStore:
             reply["next_cursor"] = next_cursor
         return reply
 
+    def schedule_page(self, kind, limit, cursor, token_hash):
+        """Page by time and resource ID at an immutable, per-credential audit watermark."""
+        key = bytes.fromhex(token_hash)
+        with self.connection_factory() as conn, conn.cursor(row_factory=_dict_row()) as cur:
+            if cursor:
+                try:
+                    data = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
+                    tag, raw = data[:16], data[16:]
+                    if not hmac.compare_digest(tag, hmac.digest(key, raw, "sha256")[:16]):
+                        raise ValueError()
+                    ckind, boundary, after_time, after_id = json.loads(raw)
+                    if ckind != kind:
+                        raise ValueError()
+                except (TypeError, ValueError, UnicodeError):
+                    raise StateStoreError("INVALID_INPUT", 400) from None
+            else:
+                cur.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended('recipe-planning', 0))")
+                cur.execute("SELECT COALESCE(max(sequence),0) AS boundary FROM s03.audit_event WHERE kind=%s", (kind,))
+                boundary = cur.fetchone()["boundary"]
+                after_time, after_id = "-infinity", ""
+            time_field = "schedule_at" if kind == "slot" else "expires_at"
+            cur.execute("WITH latest AS (SELECT DISTINCT ON (r.resource_id) r.* FROM s03.resource_revision r "
+                        "JOIN s03.audit_event a ON a.command_id=r.command_id AND a.kind=r.kind AND a.resource_id=r.resource_id "
+                        "WHERE r.kind=%s AND a.action='state_write' AND a.sequence<=%s ORDER BY r.resource_id,r.revision DESC) "
+                        "SELECT * FROM latest WHERE (%s<>'slot' OR record->>'publication_type'='recipe') AND "
+                        "((record->>%s)::timestamptz,resource_id)>(%s::timestamptz,%s) "
+                        "ORDER BY (record->>%s)::timestamptz,resource_id LIMIT %s",
+                        (kind,boundary,kind,time_field,after_time,after_id,time_field,limit+1))
+            rows = cur.fetchall()
+        reply = {"entries": [_record_to_entry(row) for row in rows[:limit]]}
+        if len(rows) > limit:
+            last = rows[limit-1]
+            raw = canonical([kind,boundary,last["record"][time_field],last["resource_id"]])
+            reply["next_cursor"] = base64.urlsafe_b64encode(hmac.digest(key,raw,"sha256")[:16]+raw).decode().rstrip("=")
+        return reply
+
     def write(self, request: dict[str, Any], principal: dict[str, str]) -> dict[str, Any]:
         """Atomically persist authorized state changes, audit rows, and outbox events.
 
@@ -1057,6 +1094,9 @@ class PostgresStateStore:
                     raise StateStoreError("INPUT_CONFLICT", 409)
                 return prior["receipt"]
 
+            if any(c["kind"] in {"reserve", "slot"} for c in request["changes"]):
+                # Order all reserve/slot writers before both resource fences and the read snapshot.
+                cur.execute("SELECT pg_advisory_xact_lock(hashtextextended('recipe-planning', 0))")
             deadline = None
             if actor["kind"] == "service":
                 deadline = _authorize_worker_write(cur, request, principal)
@@ -1341,7 +1381,7 @@ def create_app(*, store: PostgresStateStore, credentials: list[dict[str, Any]],
     _SCHEMA_ROOT = schemas
     _ROLE_RECORDS = [{"role": role, "tasks": record.get("may_write_outbox_for", [])}
                      for role, record in handoffs["roles"].items()]
-    principal_by_hash = _load_credentials(credentials, handoffs)
+    principal_by_hash = _load_credentials(credentials, handoffs, allow_schedule_reader=True)
     operations = {
         (method.upper(), path): operation
         for path, path_item in openapi["paths"].items()
@@ -1389,12 +1429,18 @@ def create_app(*, store: PostgresStateStore, credentials: list[dict[str, Any]],
             schema_name = schema_ref.rsplit("/", 1)[-1]
             _validate_schema(payload, schema_name)
             op_id = operation["operationId"]
+            schedule_reader = principal.get("access") == "recipe-schedule-read"
+            if schedule_reader and (op_id != "state.list" or payload.get("kind") not in {"reserve", "slot"}):
+                raise StateStoreError("ACCESS_DENIED", 403)
             if op_id == "state.read":
                 _authorize_read(principal, payload["resource"]["kind"])
                 reply = store.read(payload["resource"], payload.get("revision"))
             elif op_id == "state.list":
-                _authorize_read(principal, payload["kind"])
-                reply = store.list(payload["kind"], payload["limit"], payload.get("cursor"))
+                if schedule_reader:
+                    reply = store.schedule_page(payload["kind"],payload["limit"],payload.get("cursor"),token_hash)
+                else:
+                    _authorize_read(principal, payload["kind"])
+                    reply = store.list(payload["kind"], payload["limit"], payload.get("cursor"))
             elif op_id == "state.inspect_command":
                 reply = store.inspect_command(payload["command_id"], principal)
             elif op_id == "state.bind_claim":

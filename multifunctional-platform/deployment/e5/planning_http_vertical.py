@@ -30,9 +30,9 @@ from registry import validate_disposable_test_database
 
 
 @contextmanager
-def http(app):
+def http(app, port=0):
     with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
+        sock.bind(("127.0.0.1", port))
         server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_level="error"))
         worker = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
         worker.start()
@@ -68,6 +68,7 @@ def smoke(*, test_unknown):
             db.execute((Path(state_store_service.__file__).parent / sqlfile).read_text())
     services = {}
     roles = {"S02": "orchestrator", "S04": "job-api", "S19": "reserve-worker", "S20": "planner"}
+    roles["S01"] = "editorial-api"
     tokens = {role: secrets.token_hex(32) for role in roles}
     credentials = {
         r: {
@@ -77,6 +78,7 @@ def smoke(*, test_unknown):
         }
         for r, name in roles.items()
     }
+    credentials["S01"]["access"] = "recipe-schedule-read"
     key = Ed25519PrivateKey.generate()
     pins = {"fixture": key.public_key()}
     with ExitStack() as stack:
@@ -137,7 +139,8 @@ def smoke(*, test_unknown):
             http(
                 state_store_service.create_app(
                     store=state, credentials=list(credentials.values()), contract_dir=CONTRACT_DIR
-                )
+                ),
+                port=18003,
             )
         )
         jobs = job_api_service.Jobs(s04, client("S04"), secrets.token_bytes(40), pins)
@@ -330,10 +333,23 @@ def smoke(*, test_unknown):
                 ]["state"]
                 == "reserved"
             )
+            from recipe_schedule_http_smoke import check_schedule_view
+
+            config_file = Path(__file__).with_name("recipes.json")
+            if not config_file.is_file():
+                config_file = Path(__file__).parents[2] / "profiles/examples/recipes.json"
+            check_schedule_view(
+                dsn=dsn,
+                endpoint=lambda app: stack.enter_context(http(app, 18092)),
+                s01=client("S01"),
+                recipe_id=recipe_id,
+                profile=json.loads(config_file.read_bytes()),
+            )
             return {
                 "reserve": "reserved",
                 "logical_recipes": 1,
                 "platform_slots": 2,
+                "schedule_owner_readback": True,
                 "exact_replays": 2,
             }
         blocked = submit("blocked", "plan", {"kind": "slot", "id": "recipe-calendar"}, plan)

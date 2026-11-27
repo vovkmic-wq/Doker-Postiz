@@ -52,14 +52,14 @@ def owner_dependency_for(app: FastAPI):
 
 
 def create_app(core, *, control_connection_factory, store=None,
-               scope_instance_id: str | None = None) -> FastAPI:
+               scope_instance_id: str | None = None, recipe_schedule_reader=None) -> FastAPI:
     """Extend existing internal API while keeping its auth and API-only behavior."""
     from max_postiz_agent.server_api import editorial_app
 
     app = editorial_app(core, store)
     attach_profile_api(app, connection_factory=control_connection_factory,
                        owner_dependency=owner_dependency_for(app),
-                       scope_instance_id=scope_instance_id)
+                       scope_instance_id=scope_instance_id, recipe_schedule_reader=recipe_schedule_reader)
     return app
 
 
@@ -137,7 +137,9 @@ def main() -> int:
     try:
         store = ServerState(core)
         store.read()
-        app = create_app(core, store=store, scope_instance_id=instance_id,
+        from recipe_schedule_reader import configured_reader
+        reader = configured_reader(os.environ)
+        app = create_app(core, store=store, scope_instance_id=instance_id, recipe_schedule_reader=reader,
                          control_connection_factory=lambda: psycopg.connect(control_dsn))
         uvicorn.run(app, host=host, port=port, access_log=False, log_level="warning")
     finally:
