@@ -119,6 +119,17 @@ the configured model root. Synthetic tests cover graph mutation, model mismatch,
 path escape, and duplicate JSON keys. There is still no approved production pin,
 so this code does not enable a real generator or close E7 runtime acceptance.
 
+`generated_media_c05_qa.py` adds a synthetic composition boundary that reuses
+the S06 asset-store interface: it uploads generated image bytes with an
+instance-scoped operation identity, verifies the finalized record and `head`,
+reads the immutable asset back in bounded chunks, and invokes the existing byte
+QA only on those read-back bytes. The resulting QA receipt is bound to the C05
+record through `adapt_c05_media_asset`; rights remain `unknown`, QA remains
+`pending`, and the result is never publishable. Three synthetic regressions
+passed under exact package/import 0.15.28. This helper currently calls the QA
+runner in-process; it does not launch `media-qa` Docker, wire the generation
+journal, or establish S06/PostgreSQL/VM113 runtime acceptance.
+
 ## Required observation
 
 An observation binds one topic ID and label to a source, publisher group, region,

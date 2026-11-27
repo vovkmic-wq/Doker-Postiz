@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.234 — 2026-11-27, Europe/Moscow
+
+- E7: добавлен synthetic composition helper поверх готового C05/S06 asset interface. Создаёт instance-scoped operation ID, сохраняет generated image как `photo/preparation/internal`, проверяет finalize/head, читает asset обратно порциями и запускает существующий `media_qa_runner` строго на байтах read-back.
+- QA receipt связывается с exact C05 record через существующий `adapt_c05_media_asset`; права остаются unknown, QA pending, публикация запрещена. Добавлены replay, scope denial и media type regressions.
+- Code review рекомендаций применены: helper принимает только `staging/finalized`, malformed begin/final record завершаются стабильной ошибкой, размеры ограничены 40 млн пикселей до записи. Проверки точным package/import 0.15.28 окружением: новый test module — 5 passed; полный profiles + E8 — 555 passed, 15 PostgreSQL DSN skips, 1 существующее Starlette предупреждение; Ruff, compileall и diff-check прошли.
+- Ограничения: QA пока вызывается в том же процессе/temp-dir; нет изолированного контейнерного handoff, S06/PostgreSQL runtime acceptance, worker/Compose wiring или VM113 acceptance. VM112, рабочие серверы и внешние отправки не затронуты.
+
 ## 1.0.233 — 2026-11-27, Europe/Moscow
 
 - E7 runner теперь связывает read-only poll уже привязанной Comfy job, bounded raw-history hash, единичный файл output и durable `record_job_state`; повтор после потерянного ACK принимает только совпадающие bytes/size, конфликтующие данные не перезаписывает.
