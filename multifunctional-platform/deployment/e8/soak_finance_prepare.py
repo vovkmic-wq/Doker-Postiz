@@ -1,6 +1,7 @@
 """Prepare a separate historical finance bulletin against a bounded synthetic permit."""
 
 import argparse
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
@@ -66,6 +67,18 @@ def main():
             receipt = prepare_finance(hub,*dbs,permit=json.loads(args.permit_file.read_bytes()),
                 start=args.start,hour=args.hour,
                 batch_path=args.batch_dir / f"{args.hour:02}.json",journal=args.journal)
+        if receipt["state"] == "ready":
+            from soak_verify_finance import verify
+            replay_args = argparse.Namespace(
+                start=datetime.fromtimestamp(args.start, timezone.utc).isoformat(), hour=args.hour,
+                settings_root=args.root, hub_dsn_file=args.dsn_file, control_dsn_file=args.control_dsn_file,
+                events_dsn_file=args.events_dsn_file, facts_dsn_file=args.facts_dsn_file,
+                batch_file=args.batch_dir / f"{args.hour:02}.json", instance=receipt["instance_id"],
+                profile_revision=receipt["profile_revision"], observation_id=receipt["observation_id"],
+                draft_id=receipt["draft_id"],
+            )
+            if any(receipt.get(key) != value for key, value in verify(replay_args).items()):
+                raise ValueError("SOAK_FINANCE_PREPARATION_REPLAY_MISMATCH")
         print(json.dumps(receipt,sort_keys=True))
         return 0 if receipt["state"] == "ready" else 2
     except Exception as exc:

@@ -97,6 +97,18 @@ def test_archival_batch_is_claimed_once_and_real_review_is_preserved(tmp_path, m
                 draft_id=receipt["draft_id"],observation_id=receipt["observation_id"])
             with pytest.raises(ValueError,match="SOAK_EDITORIAL_REVIEW_REQUIRED"):
                 verify(args)
+            # Even a positive readiness flag from the Hub cannot replace native model receipts.
+            import soak_profile_evidence
+            original_pin = soak_profile_evidence.draft_pin
+
+            def unproven_pin(*positional, **keywords):
+                value = original_pin(*positional, **keywords)
+                return {**value, "draft":{**value["draft"], "decision":"accept", "checks":[]}}
+
+            with monkeypatch.context() as patch:
+                patch.setattr(soak_profile_evidence, "draft_pin", unproven_pin)
+                with pytest.raises(ValueError, match="NEWS_MODEL_GENERATION_MISSING"):
+                    verify(args)
             args.observation_id = "wrong-observation"
             with pytest.raises(ValueError,match="SOAK_FINANCE_PREVIEW_INCOMPLETE"):
                 verify(args)
