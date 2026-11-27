@@ -20,6 +20,16 @@ for ((i=0;i<60;i++)); do
     sleep 1
 done
 pg() { docker exec "$server" psql -X -At -U postgres -v ON_ERROR_STOP=1 -d "$1" -c "$2"; }
+fingerprint() {
+    LC_ALL=C awk '
+        /^COPY / && !copy {copy=$0; print "table", copy; next}
+        copy && $0=="\\." {copy=""; next}
+        copy {print copy "\t" $0; next}
+        /^SELECT pg_catalog.setval\(/ {print}
+        /^SELECT pg_catalog.lo_|^ALTER LARGE OBJECT|^INSERT INTO/ {exit 2}
+        END {if (copy) exit 1}
+    ' | LC_ALL=C sort -T "$work" | sha256sum | cut -d' ' -f1
+}
 for role in editorial postiz profile_control api_e3_news api_e3_recipes api_e3_finance api_e3_trend_media; do
     pg postgres "CREATE ROLE $role LOGIN NOSUPERUSER NOBYPASSRLS" >/dev/null
 done
@@ -38,6 +48,9 @@ for p in news recipes finance trend-media; do
         docker exec -i "$server" pg_restore --exit-on-error -U postgres -d "$target" < "$archive"
         count=$(pg "$target" "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema')")
         test "$count" -gt 0
+        expected_data=$(docker exec -i "$server" pg_restore --data-only --no-owner --no-privileges -f - < "$archive" | fingerprint)
+        restored_data=$(docker exec "$server" pg_dump --data-only -U postgres "$target" | fingerprint)
+        test "$restored_data" = "$expected_data"
     done
     expected=$(awk -v p="$p" '$2==p {print $1}' "$files/restore.receipt")
     test "$(sha256sum "$files/$p.tar" | cut -d' ' -f1)" = "$expected"

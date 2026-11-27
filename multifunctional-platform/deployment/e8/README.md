@@ -190,10 +190,13 @@ in a new private VM113 directory matching `/srv/max-postiz-e1/e8-from-windows.*`
 Run `bash check_received_fixture.sh DIRECTORY POSTGRES_IMAGE_ID` with the fixture's
 verified immutable PostgreSQL 16.15 image ID. The command restores the registry
 and the twelve profile databases, opens each registry role in a separate
-session and compares the restored files in sixteen directories. No application
-process connects to the clone. The rehearsal uses checkpoints taken separately
-for each fixture. It does not establish a coordinated production recovery point,
-recovery after loss of the Windows account, or recovery of publishing credentials.
+session and compares the restored files in sixteen directories. For every
+database it also compares the restored COPY rows, empty tables and sequence
+values with a logical data stream from that same authenticated dump. Unsupported
+large-object or INSERT representations fail closed. No application process
+connects to the clone. The rehearsal uses checkpoints taken separately for each
+fixture. It does not establish a coordinated production recovery point, recovery
+after loss of the Windows account, or recovery of publishing credentials.
 
 ## E3 Postiz `/uploads` HTTP and volume recovery
 
