@@ -1374,6 +1374,42 @@
       },
       "license": "project-authored adapter; media rights are not asserted",
       "result": "Exact 0.15.28 local tests: 6 passed; Ruff passed. VM113 pinned image sha256:1ca44e7f493d724e5d2f2950ad3c2b133bf593cdf6a557ffadf5a21ef60cc1ce passed run_isolated for synthetic PNG (135 bytes) and synthetic FFmpeg MP4 (2859 bytes) as host uid 65534/gid 988. Bounded 262145-byte maximum read, regular-file/O_NOFOLLOW, JSON/hash and MediaAsset/v1 validation passed. Both results are review_only, publishable=false, rights unknown, QA pending. No A12/A13 acceptance; synthetic FFmpeg output proves neither real generation nor rights/licensing."
+    },
+    {
+      "role": "e7-media-generation-worker-c05-qa",
+      "action": "compose",
+      "target": "E7-durable-image-job-to-C05-S06-review-only-byte-QA",
+      "reason": "Compose one explicit durable media job with the existing Comfy adapter, authenticated S06/C05 boundary and a separate internal byte-QA service; keep Docker socket out of the worker and preserve rights/QA review gates.",
+      "source": {
+        "multifunctional-platform/profiles/media_generation_worker.py": "89ed38cd1ab50bae4c3b9f2a57b735997bee87a37c3d846269bcfb4a8843ebdf",
+        "multifunctional-platform/profiles/media_qa_service.py": "d4c0f0e24aa3a6ce1aacab905091288f3f3e799ca1ad29c6451281a55bbd0e9c",
+        "multifunctional-platform/profiles/media_qa_http_client.py": "7c12cc0053794aabdd2c8416ad4979548e59e03eff75a1550f89e5b66dbdf1bb",
+        "multifunctional-platform/profiles/media_generation_runner.py": "db50d96088fe48a048a4d40febaeba02d281d0c0b6337c1dc43bcbdcb3955c53",
+        "multifunctional-platform/profiles/platform_entry.py": "c9f72338385e92bfba1460896f5ddce5bc3992a4c3cc87103db921a01d280775",
+        "multifunctional-platform/profiles/compose.media-generation.yaml": "14ef52d81f9e918f644f79ee7930d95fa1f20937fa1108116e6b1af3f4aeb8d6",
+        "multifunctional-platform/profiles/Dockerfile.media-generation": "54a0ac8bfe2b0c37e1d8b2837521051494bd112ca623f021ec0e9c19a3847ffc",
+        "multifunctional-platform/profiles/Dockerfile.media-qa-service": "64f2d5ad7e15623dfea31ea824ad3003a6f2e31a0bd07953e82d7185e9f813a9",
+        "multifunctional-platform/deployment/e7/MEDIA_GENERATION_WORKER.md": "7be248507ec5a3937d6e319e58cd73898e9ba34a8dda192dcb88de6190a198c3"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_media_generation_worker.py",
+        "multifunctional-platform/profiles/test_media_generation_runner.py",
+        "multifunctional-platform/profiles/test_platform_entry.py"
+      ],
+      "test_hashes": {
+        "multifunctional-platform/profiles/test_media_generation_worker.py": "562b3552665b6c44f170603a4a4d6b8816faa8f6165c1edd57a213557f504fc4",
+        "multifunctional-platform/profiles/test_media_generation_runner.py": "489c322d3ca419c5eb9c90396bb075f66eed760c5f9242f1b70ea83234b57e61",
+        "multifunctional-platform/profiles/test_platform_entry.py": "dff00d16970fcef8e983a28a358e0af7eee00019f17950b247e151d007bda58d"
+      },
+      "license": "project-authored orchestration and service boundary; no model, workflow, media or publication rights are asserted",
+      "pinned_reuse": {
+        "package_version": "0.15.28",
+        "comfy_image_adapter": "multifunctional-platform/profiles/comfy_image_adapter.py",
+        "c05_adapter": "multifunctional-platform/profiles/generated_media_c05_qa.py",
+        "s06_client": "multifunctional-platform/profiles/recept_asset_store.py",
+        "media_asset_contract": "multifunctional-platform/contracts/platform-v1/schemas.json"
+      },
+      "result": "Local exact 0.15.28 synthetic worker/Compose/QA and runner/C05 suite: 61 passed, one existing Starlette/httpx warning; Ruff passed; Compose config --quiet passed with fixture values. QA service validates exact C05-bound image bytes over internal authenticated HTTP, worker uses no Docker socket, and journal output remains review_only/publishable=false/rights unknown/qa pending. VM Compose, isolated PostgreSQL and S06 HTTP runtime not yet run; no approved production model/workflow and no A12 inference."
     }
   ],
   "contract_files": {

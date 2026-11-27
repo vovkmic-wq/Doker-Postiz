@@ -32,6 +32,16 @@ docker run --name "$container" -d --pull never --network none --read-only --cap-
     -e LLAMA_BINARY_SHA256=818dca8bacc7ca4958b54e03bd9e1969360b3567159e3e015318503e2b2cc616 \
     -e LLAMA_WEIGHTS_SHA256="$sha" "$image" >/dev/null
 cleanup() {
+    # Sample the running model's cgroup before removal releases its counters.
+    read -r cid pid < <(docker inspect -f '{{.Id}} {{.State.Pid}}' "$container") || true
+    if [[ "${pid:-}" =~ ^[1-9][0-9]*$ && -r /proc/$pid/cgroup ]]; then
+        group=$(awk -F: '$1=="0" {print $3}' "/proc/$pid/cgroup") || group=""
+        if [[ "$group" == *"$cid"* && -r "/sys/fs/cgroup$group/memory.peak" ]]; then
+            cat "/sys/fs/cgroup$group/memory.peak" >"$work/cgroup-memory-peak-bytes" || true
+            cat "/sys/fs/cgroup$group/memory.events" >"$work/cgroup-memory-events" || true
+            awk '/^(VmHWM|VmRSS):/ {print}' "/proc/$pid/status" >"$work/process-memory-kib" || true
+        fi
+    fi
     docker logs "$container" >"$work/runtime.log" 2>&1 || true
     docker inspect -f 'OOMKilled={{.State.OOMKilled}} exit_code={{.State.ExitCode}}' "$container" >"$work/container-state"
     docker rm -f "$container" >/dev/null
