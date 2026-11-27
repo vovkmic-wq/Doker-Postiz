@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
 from synthetic_trend_fixture import (
     FIXTURE_ROOT, ORIGINAL, PUBLISHERS, TERMS, build_observations, build_profile, fixture_hashes,
@@ -164,3 +165,17 @@ def test_repeated_group_or_region_cannot_claim_independent_coverage(tmp_path, mo
         fixture.build_observations(window_start="2026-11-27T11:00:00Z",
                                    window_end="2026-11-27T12:00:00Z",
                                    observed_at="2026-11-27T12:00:00Z")
+
+
+def test_acceptance_compose_uses_existing_private_networks_and_both_role_pairs():
+    path = Path(__file__).parent / "compose.trend-selection-acceptance.yaml"
+    compose = yaml.safe_load(path.read_text(encoding="utf-8"))
+    service = compose["services"]["trend-score"]
+    assert set(service["networks"]) == {"control-test", "trend-test"}
+    assert service["environment"]["EDITORIAL_CONTROL_TEST_DSN_FILE"] == "/run/secrets/control_test_dsn"
+    assert service["environment"]["EDITORIAL_TREND_TEST_DSN_FILE"] == "/run/secrets/trend_test_dsn"
+    assert service["environment"]["EDITORIAL_CONTROL_DSN_FILE"] == "/run/secrets/control_runtime_dsn"
+    assert service["environment"]["EDITORIAL_TREND_DSN_FILE"] == "/run/secrets/trend_runtime_dsn"
+    assert all(compose["networks"][name]["external"] is True
+               for name in ("control-test", "trend-test"))
+    assert service["restart"] == "no" and not service.get("ports")

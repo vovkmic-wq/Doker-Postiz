@@ -1,3 +1,8 @@
+## 1.0.428 — 2026-11-27, Europe/Moscow
+
+- E7 acceptance Compose теперь монтирует обе пары ролей, которые использует штатный `trend_score_integration`: отдельные `*_TEST_DSN_SECRET_FILE` для клонирования и ограниченные `*_DSN_SECRET_FILE` для runtime чтения/записи. Имена ролей и значения DSN остаются только в закрытых файлах.
+- Exact 0.15.28 unit/regression: 32 trend scoring/selection + fixture tests passed; Ruff and py_compile passed. Первый гостевой запуск создал отдельную пустую clone pair, но не зарегистрировал профиль и не записал observations/scores/selections; read-only сверка подтвердила, что fixture seed counts не менялись. Следующий сохранённый runner раскрыл отсутствующие runtime DSN mounts и корректно skipped до новых БД. Compose wiring исправлена; end-to-end PostgreSQL результат ещё предстоит.
+
 ## 1.0.427 — 2026-11-27, Europe/Moscow
 
 - E8/D11: смешанный контроллер проверяет свободные байты и иноды рабочего тома после опроса и до записи новых фактов или вызова редактора. Минутный наблюдатель останавливает прогон с отдельной причиной по исчерпанному ресурсу. Старые планы получают настраиваемый резерв в 128 инодов.
