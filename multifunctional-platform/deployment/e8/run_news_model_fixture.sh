@@ -3,6 +3,15 @@
 set -euo pipefail
 umask 077
 phase=$1
+profile=${4:-news}
+roles=(control events hub)
+prepare_args=()
+case "$profile" in
+    news) ;;
+    finance) roles+=(facts); prepare_args+=(--facts-dsn-file /case/facts.dsn --batch-dir /case/batches);;
+    *) exit 2 ;;
+esac
+hub_database=e8_${profile}_hub_fixture
 bundle=$(realpath "$2")
 models=$(realpath "$3")
 out="$bundle/fixture"
@@ -14,7 +23,7 @@ export QWEN_ASSETS=/srv/max-postiz-e1/e2-b12649-weights/qwen35-9b MINISTRAL_ASSE
 export MADLAD_ASSET_DIR=/srv/max-postiz-e1/integration/models/artifacts MADLAD_CONFIG=/srv/max-postiz-e1/integration/models/madlad.json
 export MADLAD_STATE_DIR="$out/madlad-state" EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28
 : "${LLAMA_INTERNAL_SUBNET:?private test subnet required}"
-project=e8-news-$(basename "$bundle" | sha256sum | cut -c1-12)
+project=e8-${profile}-$(basename "$bundle" | sha256sum | cut -c1-12)
 network=${project}_ai_internal
 dc() { docker compose -p "$project" -f "$models/compose.models.yaml" -f "$models/compose.llama-router.yaml" -f "$models/compose.madlad-router.yaml" "$@"; }
 if [[ "$phase" == setup ]]; then
@@ -29,8 +38,8 @@ if [[ "$phase" == setup ]]; then
         if docker exec "$db" sh -ec 'test "$(cat /proc/1/comm)" = postgres && pg_isready -q -U postgres'; then break; fi
         sleep 1
     done
-    for role in control events hub; do
-        name=e8_news_${role}_fixture
+    for role in "${roles[@]}"; do
+        name=e8_${profile}_${role}_fixture
         docker exec "$db" createdb -U postgres "$name"
         echo "postgresql://postgres@127.0.0.1/$name" >"$out/state/$role.dsn"
         chown 10001:10001 "$out/state/$role.dsn"
@@ -43,10 +52,10 @@ else
     exit 2
 fi
 opts=(--pull never --network "container:$db" --read-only --cap-drop ALL --security-opt no-new-privileges --user 10001:10001 --memory 768m --memory-swap 768m --tmpfs /tmp:rw,mode=1777,size=256m --env-file "$out/fixture.env"
-    -e PYTHONPATH=/code/profiles:/code/deployment/e8 -e DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1/e8_news_hub_fixture -e E8_SYNTHETIC_TRANSPORT=1
+    -e PYTHONPATH=/code/profiles:/code/deployment/e8 -e DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1/$hub_database -e E8_SYNTHETIC_TRANSPORT=1
     --mount "type=bind,src=$out/state,dst=/case" --mount "type=bind,src=$code,dst=/code,readonly" --mount "type=bind,src=$bundle/source,dst=/source,readonly")
 if [[ "$phase" == setup ]]; then
-    docker run --rm "${opts[@]}" --entrypoint /opt/venv/bin/python "$editor" /code/deployment/e8/seed_news_model_acceptance.py --source /source --state /case --settings-root /case/settings >"$out/seed.json" 2>"$out/seed-error.private"
+    docker run --rm "${opts[@]}" --entrypoint /opt/venv/bin/python "$editor" /code/deployment/e8/seed_news_model_acceptance.py --source /source --state /case --settings-root /case/settings --profile "$profile" >"$out/seed.json" 2>"$out/seed-error.private"
     exit 0
 fi
 test -s "$out/seed.json"
@@ -88,7 +97,7 @@ done
 test "$i" -lt 75
 epoch=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["start"])' "$out/seed.json")
 rc=0
-docker exec "$client" /opt/venv/bin/python /code/deployment/e8/soak_news_prepare.py --pinned-models --root /case/settings --dsn-file /case/hub.dsn --inbox-dir /case/inboxes --control-dsn-file /case/control.dsn --events-dsn-file /case/events.dsn --permit-file /case/permit.json --journal /case/journal --start "$epoch" --hour 0 >"$out/prepare.json" 2>"$out/prepare-error.private" || rc=$?
-docker exec "$db" psql -XAt -U postgres -d e8_news_hub_fixture -c "SELECT task_type,model,state FROM generation_runs ORDER BY created_at" >"$out/generations.txt"
-docker exec "$db" psql -XAt -U postgres -d e8_news_hub_fixture -c "SELECT (SELECT count(*) FROM materials),(SELECT count(*) FROM drafts),(SELECT count(*) FROM hub_dispatches)" >"$out/counts.txt"
+docker exec "$client" /opt/venv/bin/python "/code/deployment/e8/soak_${profile}_prepare.py" "${prepare_args[@]}" --pinned-models --root /case/settings --dsn-file /case/hub.dsn --inbox-dir /case/inboxes --control-dsn-file /case/control.dsn --events-dsn-file /case/events.dsn --permit-file /case/permit.json --journal /case/journal --start "$epoch" --hour 0 >"$out/prepare.json" 2>"$out/prepare-error.private" || rc=$?
+docker exec "$db" psql -XAt -U postgres -d "$hub_database" -c "SELECT task_type,model,state FROM generation_runs ORDER BY created_at" >"$out/generations.txt"
+docker exec "$db" psql -XAt -U postgres -d "$hub_database" -c "SELECT (SELECT count(*) FROM materials),(SELECT count(*) FROM drafts),(SELECT count(*) FROM hub_dispatches)" >"$out/counts.txt"
 exit "$rc"

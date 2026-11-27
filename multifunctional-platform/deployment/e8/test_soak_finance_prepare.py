@@ -1,5 +1,6 @@
 """Exercise the historical finance preparation path with four disposable PostgreSQL databases."""
 
+import base64
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -118,3 +119,27 @@ def test_archival_batch_is_claimed_once_and_real_review_is_preserved(tmp_path, m
             assert all(inbox.count() == 0 for inbox in sinks.values())
     finally:
         hub.close()
+
+def test_fixture_batch_persists_exact_synthetic_quote(tmp_path, monkeypatch):
+    from artifact_store import VolumeAssetStore
+    from seed_historical_bulletin import stage_batch
+
+    dsn_file = os.getenv("SOAK_FINANCE_FACTS_DSN_FILE")
+    if not dsn_file:
+        pytest.skip("dedicated finance facts PostgreSQL required")
+    (tmp_path / "facts.dsn").write_bytes(Path(dsn_file).read_bytes())
+    instance = "finance-" + uuid4().hex[:10]
+    monkeypatch.setenv("EDITORIAL_INSTANCE_ID", instance)
+    batch_hash = stage_batch(tmp_path, instance, int(datetime.now(timezone.utc).timestamp()))
+    batch = json.loads((tmp_path / "batches/00.json").read_bytes())
+    raw = json.loads((tmp_path / "batches/source-receipt.json").read_bytes())
+    fact, = batch["facts"]
+    assert batch["batch_sha256"] == batch_hash
+    assert fact["source"]["content_sha256"] == raw["sha256"]
+    store = VolumeAssetStore(tmp_path / instance)
+    ref = {key: raw[key] for key in ("asset_id","revision","sha256")}
+    principal = {"subject":instance, "read_scopes":["source"]}
+    response = store.read_chunk(principal, {"asset": ref, "offset":0, "max_bytes":raw["size_bytes"]})
+    quote = json.loads(base64.b64decode(response["data_base64"], validate=True))
+    assert quote == {key:fact[key] for key in quote}
+    assert quote["value"] == "12.50" and fact["availability"] == "historical"

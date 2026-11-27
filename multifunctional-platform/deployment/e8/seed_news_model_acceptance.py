@@ -1,6 +1,7 @@
-"""Initialize a new isolated news acceptance fixture and register two synthetic feeds."""
+"""Initialize an isolated native editor with synthetic sources and a profile-scoped permit."""
 import argparse
 import json
+import os
 from pathlib import Path
 import time
 from uuid import uuid4
@@ -14,22 +15,30 @@ from check_news_reviewer import review_response_format
 from soak_hub_setup import create_tree, initialize_hub
 
 
-def seed(source, state, settings_root):
+def seed(source, state, settings_root, profile="news"):
+    if profile not in {"news", "finance"}:
+        raise ValueError("SOAK_MODEL_FIXTURE_PROFILE_INVALID")
     # Source is the checked E0 archive. All generated files belong to a fresh run.
-    settings = create_tree(source, settings_root, "news", source / "config/app.example.json",
-                           pinned_news_models=True)
+    settings = create_tree(source, settings_root, profile, source / "config/app.example.json",
+                           pinned_news_models=profile == "news", pinned_finance_models=profile == "finance")
     hub_dsn = state / "hub.dsn"
     initialize_hub(settings, hub_dsn, state / "inboxes")
     epoch = int(time.time())
     pair = {role + "_dsn_file": state / (role + ".dsn") for role in ("control", "events")}
-    report = poll_one("news", pair, epoch, 2, uuid4().hex[:8], state)
+    report = poll_one(profile, pair, epoch, 2, uuid4().hex[:8], state)
     if report["successful_polls"] != 2 or report["ingestion"]["detected_items"] != 20:
         raise ValueError("NEWS_FIXTURE_INGESTION_INCOMPLETE")
     instance = report["instance"]
     with psycopg.connect(pair["control_dsn_file"].read_text().strip()) as control:
         revision = get_current_profile(control, instance)["revision"]
-    permit = {"scope": "synthetic-news-prepare", "instance": instance, "revision": revision,
-              "hours": 1, "start": epoch, "source_index": 1, "item_index": 0}
+    permit = {"scope": f"synthetic-{profile}-prepare", "instance": instance, "revision": revision,
+              "hours": 1, "start": epoch}
+    if profile == "news":
+        permit.update(source_index=1, item_index=0)
+    else:
+        from seed_historical_bulletin import stage_batch
+        os.environ["EDITORIAL_INSTANCE_ID"] = instance
+        permit["batch_sha256"] = {"0": stage_batch(state, instance, epoch)}
     with (state / "permit.json").open("x") as stream:
         json.dump(permit, stream)
     (state / "journal").mkdir(mode=0o700)
@@ -52,5 +61,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("source","state","settings-root"):
         parser.add_argument("--"+name, type=Path, required=True)
+    parser.add_argument("--profile", choices=["news", "finance"], default="news")
     args = parser.parse_args()
-    print(json.dumps(seed(args.source, args.state, args.settings_root)))
+    print(json.dumps(seed(args.source, args.state, args.settings_root, args.profile)))
