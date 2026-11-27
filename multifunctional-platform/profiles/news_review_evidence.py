@@ -16,7 +16,7 @@ FILES = {"intent.json", "session.json", "create.json", "create.raw",
          "response.json", "response.raw", "validated.json"}
 
 
-def replay_review(root, usage, candidate, material, channel):
+def _replay_generation(root, usage, task, model_id):
     completion = usage["native_completion"]
     directory = completion["directory"]
     if (completion["contract"] != "opencode-completed-generation-v1"
@@ -34,21 +34,29 @@ def replay_review(root, usage, candidate, material, channel):
     text = response.get("data", response)["text"]
     result = extract_object(text)
     prompt = intent["prompt"]
-    marker = "\nTask type: verify\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
+    marker = f"\nTask type: {task}\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
     preface, sep, payload = prompt.partition(marker)
-    if (not sep or not preface or intent["model"] != {"providerID":"proxmox","id":"qwen25-coder-7b"}
+    if (not sep or not preface or intent["model"] != {"providerID":"proxmox","id":model_id}
             or intent["id"] != directory.rsplit("/", 1)[1] or intent["transport"] != "session"
             or _session_json(raw["create.raw"])["data"]["id"] != session
             or _session_json(raw["response.json"])["session_id"] != session
             or _session_json(raw["validated.json"])["session_id"] != session
             or completion["prompt_sha256"] != sha256(prompt.encode()).hexdigest()
             or completion["text_sha256"] != sha256(text.encode()).hexdigest()
-            or usage["result_sha256"] != fingerprint(result)
-            or result.get("verified") is not True or result.get("issues") != []):
+            or usage["result_sha256"] != fingerprint(result)):
         raise ValueError("NEWS_REVIEW_DECISION_INVALID")
     context = parse_json(payload)
+    if usage["context_sha256"] != fingerprint(context):
+        raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+    return context, result
+
+
+def replay_review(root, usage, candidate, material, channel):
+    context, result = _replay_generation(root, usage, "verify", "qwen25-coder-7b")
+    if result.get("verified") is not True or result.get("issues") != []:
+        raise ValueError("NEWS_REVIEW_DECISION_INVALID")
     keys = {"channel", "materials", "draft"} | ({"translation"} if material["language"] != "ru" else set())
-    if (set(context) != keys or usage["context_sha256"] != fingerprint(context)
+    if (set(context) != keys
             or context["channel"] != channel or context["materials"] != [material]
             or context["draft"] != candidate
             or ("translation" in keys and not isinstance(context["translation"], str))):
@@ -71,7 +79,8 @@ def check_generation_rows(session, settings, candidate, material, channel):
     context = replay_review(settings.root, review, candidate, material, channel)
     draft_context = {key: val for key, val in context.items() if key != "draft"}
     draft = one("draft", "proxmox/qwen35-9b", "context_sha256", fingerprint(draft_context))
-    if draft["result_sha256"] != fingerprint(candidate):
+    writer_context, writer_result = _replay_generation(settings.root, draft, "draft", "qwen35-9b")
+    if writer_context != draft_context or writer_result != candidate:
         raise ValueError("NEWS_DRAFT_MODEL_RESULT_MISMATCH")
     if "translation" in context:
         original = {"channel": channel, "materials": [material]}

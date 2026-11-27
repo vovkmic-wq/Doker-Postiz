@@ -119,6 +119,12 @@ def test_replay_binds_generation_rows_and_detects_changed_native_response(model_
             check_generation_rows(session, settings, candidate, material, channel)
             with pytest.raises(ValueError, match="MODEL_GENERATION_MISSING"):
                 check_generation_rows(session, settings, {"body":"another draft"}, material, channel)
+            writer_response = Path(settings.root) / draft_usage["native_completion"]["directory"] / "response.raw"
+            original_response = writer_response.read_bytes()
+            writer_response.write_bytes(b"{}")
+            with pytest.raises(ValueError, match="JOURNAL_CHANGED"):
+                check_generation_rows(session, settings, candidate, material, channel)
+            writer_response.write_bytes(original_response)
             directory = Path(settings.root) / review_usage["native_completion"]["directory"]
             (directory / "response.raw").write_bytes(b"{}")
             with pytest.raises(ValueError, match="JOURNAL_CHANGED"):
