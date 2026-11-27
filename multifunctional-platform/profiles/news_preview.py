@@ -25,7 +25,7 @@ def preview_news_item(events, profile_record, revision, observation_id):
             "AND gate_accepted AND gate_requested_use='summary' AND decision='new_event' "
             "AND NOT EXISTS (SELECT 1 FROM editorial_news.observations later "
             "WHERE later.instance_id=o.instance_id AND later.event_id=o.event_id "
-            "AND later.decision='possible_update' AND later.received_at>=o.received_at) "
+            "AND later.decision IN ('possible_update','conflict_review') AND later.received_at>=o.received_at) "
             "AND NOT EXISTS (SELECT 1 FROM editorial_news.source_poll_events p "
             "WHERE p.instance_id=o.instance_id AND p.source_id=o.source_id AND p.created_at>=o.received_at "
             "AND p.error_code IN ('SOURCE_LICENSE_TERMS_CHANGED','SOURCE_LICENSE_URL_CHANGED'))",

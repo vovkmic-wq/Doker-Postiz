@@ -59,7 +59,18 @@ def test_profile_runs_pinned_collector_into_own_feed_journal(profile, pg_connect
             assert evidence["raw_sha256"] == [hashlib.sha256(feed).hexdigest()]
             with pytest.raises(NewsStoreError, match="NEWS_PROFILE_REVISION_MISMATCH"):
                 preview_news_item(pg_connection, record, "stale-revision", ident)
+            prior_uses = source["rights"]["allowed_uses"]
             source["rights"]["allowed_uses"] = ["link"]
             _, changed_revision = canonical_config(config)
             with pytest.raises(NewsStoreError, match="NEWS_PREVIEW_CURRENT_GATE_REJECTED"):
                 preview_news_item(pg_connection, {"config": config, "revision": changed_revision}, changed_revision, ident)
+            source["rights"]["allowed_uses"] = prior_uses
+            from news_store import record_candidate
+            conflict = record_candidate(pg_connection, profile=config, candidate={
+                "source_id": "feed-one", "external_id": item.external_id, "url": item.url,
+                "title": item.title, "text": item.text + " A second account recorded 127 units.",
+                "published_at": item.published_at, "language": item.language,
+            })
+            assert conflict["decision"] == "conflict_review" and conflict["event_id"] == evidence["event_id"]
+            with pytest.raises(NewsStoreError, match="NEWS_PREVIEW_OBSERVATION_UNAVAILABLE"):
+                preview_news_item(pg_connection, record, revision, ident)
