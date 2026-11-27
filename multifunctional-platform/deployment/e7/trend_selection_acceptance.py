@@ -64,8 +64,8 @@ def prepare(root: Path, commit: str, base: str, out: Path) -> dict[str, str]:
     context = out / f"source-{resolved[:12]}"
     dockerfile_relative = Path("multifunctional-platform/profiles/Dockerfile.trend-score")
     test_paths = (
-        Path("multifunctional-platform/profiles/test_trend_score_runner.py"),
-        Path("multifunctional-platform/profiles/test_trend_scoring.py"),
+        Path("multifunctional-platform/profiles/trend_score_integration.py"),
+        Path("multifunctional-platform/profiles/trend_score_fixtures.py"),
         Path("multifunctional-platform/profiles/examples/trend-media.json"),
         Path("multifunctional-platform/deployment/e7/run_trend_selection_acceptance.py"),
     )
@@ -114,7 +114,7 @@ def main() -> int:
     parser.add_argument("--root")
     parser.add_argument("--commit", default=DEFAULT_COMMIT)
     parser.add_argument("--base-image", default=DEFAULT_BASE)
-    parser.add_argument("--output", default="data/platform-e7/trend-selection-acceptance-v2")
+    parser.add_argument("--output", default="data/platform-e7/trend-selection-acceptance-v3")
     parser.add_argument("--context")
     parser.add_argument("--compose-project", default="e7-trend-selection-acceptance")
     parser.add_argument("--control-network")

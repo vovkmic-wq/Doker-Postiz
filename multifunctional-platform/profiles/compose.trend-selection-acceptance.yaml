@@ -12,8 +12,8 @@ services:
       EDITORIAL_CONTROL_TEST_DISPOSABLE: "1"
       PYTHONPATH: /opt/trend-score:/acceptance
     volumes:
-      - ./test_trend_score_runner.py:/acceptance/test_trend_score_runner.py:ro
-      - ./test_trend_scoring.py:/acceptance/test_trend_scoring.py:ro
+      - ./trend_score_integration.py:/acceptance/trend_score_integration.py:ro
+      - ./trend_score_fixtures.py:/acceptance/trend_score_fixtures.py:ro
       - ./examples/trend-media.json:/acceptance/examples/trend-media.json:ro
       - ../deployment/e7/run_trend_selection_acceptance.py:/acceptance/run_trend_selection_acceptance.py:ro
     secrets:
