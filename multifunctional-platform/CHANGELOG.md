@@ -1,3 +1,8 @@
+## 1.0.419 — 2026-11-27, Europe/Moscow
+
+- Добавлена изолированная synthetic-only trend fixture: авторский fictional source и terms, три distinct publisher-group/region evidence записи, точные content/terms/rights hashes и paused/manual trend-media профиль без активных источников, медиа-генерации и targets. Shared E7 DB integration теперь использует эту фикстуру вместо демонстрационных AI наблюдений. Добавлен hash-bound deterministic score/selection regression и pending handoff независимому reviewer; ни подпись, ни готовность, ни внешние права для результатов не созданы.
+- Проверки на exact 0.15.28: trend scoring/selection и synthetic fixture — 31 passed; Ruff и py_compile трёх изменённых Python-файлов прошли. Live/PG integration, VM и inference не запускались. Ограничение: это синтетическая локальная проверка, не доказательство реальной популярности, модели или права внешнего использования.
+
 ## 1.0.418 — 2026-11-27, Europe/Moscow
 
 - До и после модельной проверки NEWS повторно читаются действующая редакция профиля, исходное событие, его права, свежесть и квитанция опроса. Изменение источника при обработке блокирует положительный результат. Девять целевых тестов прошли, включая отзыв источника после ответа модели и сохранение unknown без второй попытки. Проверка синтетическая, агент 0.15.28.

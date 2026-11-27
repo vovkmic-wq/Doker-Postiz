@@ -13,7 +13,7 @@ import psycopg
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 import registry
-from trend_score_fixtures import global_observations, policy
+from synthetic_trend_fixture import build_observations, build_profile
 from trend_store import record_observation
 
 
@@ -110,7 +110,7 @@ def _clone_database_pair(admin_dsn, runtime_dsn, *, role, run_id, disposable_mar
 def run_registered_score_command_and_replay(tmp_path):
     root = Path(__file__).resolve().parent
     env = os.environ.copy()
-    instance = "trend-" + uuid4().hex[:12]
+    instance = "trend-synthetic-" + uuid4().hex[:12]
     env["EDITORIAL_INSTANCE_ID"] = instance
     sources = {}
     runtime_sources = {}
@@ -158,30 +158,23 @@ def run_registered_score_command_and_replay(tmp_path):
         return json.loads(result.stderr if code else result.stdout)
 
     assert run("init")["state"] == "ready"
-    config = json.loads((root / "examples/trend-media.json").read_text(encoding="utf-8"))
-    config["instance_id"] = instance
-    rules = policy()
-    config["profile_options"].update({k: rules[k] for k in
-                                      ("weights", "ttl_seconds", "min_independent_sources", "min_regions", "region")})
-    config["profile_options"].update(trend_score_version="2", trend_window_kind="rolling_hour")
-    config["profile_options"]["selection"] = {
-        "max_topics": 1, "max_score_age_seconds": 3600, "cooldown_seconds": 3600,
-        "min_score": "0.5", "min_confidence": "0.5", "max_per_category": 1,
-        "topic_categories": {"topic-ai": "science"},
-    }
+    template = json.loads((root / "examples/trend-media.json").read_text(encoding="utf-8"))
+    config = build_profile(instance_id=instance, source_template=template)
     with psycopg.connect(databases["control"]) as db:
         registry.initialize(db)
         revision = registry.apply_profile_command(db, config=config, command_id=str(uuid4()),
                                                   actor="fixture-owner", expected_revision=None)["revision"]
     now = datetime.now(timezone.utc)
     end = now - timedelta(seconds=5)
-    args = ("score", "--revision", revision, "--topic", "topic-ai", "--language", "en", "--cutoff")
+    topic_id = "topic-glass-gardens-v1"
+    args = ("score", "--revision", revision, "--topic", topic_id, "--language", "en", "--cutoff")
     assert run(*args, (now - timedelta(hours=1)).isoformat(), code=2)["code"] == "TREND_WINDOW_EXPIRED"
     assert run(*args, end.isoformat())["state"] == "insufficient_evidence"
     with psycopg.connect(databases["trend"]) as db:
-        for row in global_observations():
-            row.update(window_start=(end - timedelta(hours=1)).isoformat(), window_end=end.isoformat(),
-                       observed_at=now.isoformat())
+        for row in build_observations(
+            window_start=(end - timedelta(hours=1)).isoformat(),
+            window_end=end.isoformat(), observed_at=end.isoformat(),
+        ):
             record_observation(db, instance_id=instance, observation=row, now=now, window_seconds=3600,
                                ttl_seconds=300)
     scored = run(*args, end.isoformat())
@@ -197,7 +190,7 @@ def run_registered_score_command_and_replay(tmp_path):
         selected, concurrent = sorted((f.result() for f in futures), key=lambda r: not r["persisted"])
     assert not concurrent["persisted"] and concurrent["selection_id"] == selected["selection_id"]
     assert selected["persisted"] and not selected["publishable"]
-    assert selected["selection"]["selected"][0]["topic_id"] == "topic-ai"
+    assert selected["selection"]["selected"][0]["topic_id"] == topic_id
     repeated = run(*selection_args, "operation-a")
     assert repeated["selection_id"] == selected["selection_id"] and not repeated["persisted"]
     cooldown = run(*selection_args, "operation-b")
@@ -275,5 +268,7 @@ def run_registered_score_command_and_replay(tmp_path):
         "foreign_selection_rows": foreign_selection_rows,
         "changed_request_rejected": True,
         "publishable": False,
+        "synthetic_fixture_only": True,
+        "real_popularity_claim": False,
         "external_sends": 0,
     }
