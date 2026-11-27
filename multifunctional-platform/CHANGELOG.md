@@ -1,5 +1,22 @@
 # История подпроекта
 
+## 1.0.227 — 2026-11-27, Europe/Moscow
+
+- Добавлен E7 `comfy_image_adapter.py`: адаптер использует exact 0.15.28
+  ComfyUI submit/request-ID/history reconcile и извлекает один bounded
+  PNG/JPEG/WebP output; повторного submit-пути нет. Локальная запись SHA-bound
+  файла атомарна и запрещает overwrite. Права остаются unknown, QA pending,
+  публикация запрещена.
+- Добавлены пять synthetic transport/failure tests; E7 media/trend subset —
+  72 passed; exact 0.15.28 `test_hybrid.py` — 25 passed, включая unknown submit
+  без повтора; объединённый `profiles` + E8 набор — 504 passed, 14 PostgreSQL
+  skips без disposable DSN, 1 существующее warning. Ruff и py_compile прошли.
+  ТЗ, TREND_MEDIA и source/reuse manifest обновлены. VM113/VM112/рабочие серверы
+  и сетевые настройки не менялись.
+- Ограничения: нет durable media-job orchestrator, model-hash attestation,
+  лицензированных источников, реального ComfyUI workflow/inference и A12/A13
+  runtime acceptance; Docker daemon локально недоступен.
+
 ## 1.0.224 — 2026-11-27, Europe/Moscow
 
 - Усилена запись квитанции E7 media QA: данные сначала записываются и fsync-ятся

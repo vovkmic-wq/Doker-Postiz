@@ -572,7 +572,7 @@
       "source": {
         "multifunctional-platform/profiles/trend_scoring.py": "728a1d0722d74735fd8f00c8815e1262bf785950f76d2bc21c7400335351a68d",
         "multifunctional-platform/profiles/test_trend_scoring.py": "9c36e589304f25bc3214790bc5ddfb3496633ef3c06a10d3d474630bb0050106",
-        "multifunctional-platform/profiles/TREND_MEDIA.md": "ab86e497e62a9d11d01b7061e49663069c56fb7f1fac96620485bd25ee60a23a"
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "5f405e5e8cbc3858336933f2b5f80a9a7951cdb195118a96296b5a7f35a562d5"
       },
       "tests": [
         "multifunctional-platform/profiles/test_trend_scoring.py"
@@ -589,8 +589,8 @@
         "multifunctional-platform/profiles/trend_store.py": "4e22f56f0e9b6ad028e43562aea9d7a0672d39b2069fb4176ede569278df8943",
         "multifunctional-platform/profiles/trend_scoring.py": "728a1d0722d74735fd8f00c8815e1262bf785950f76d2bc21c7400335351a68d",
         "multifunctional-platform/profiles/test_trend_store.py": "db19009bcb73e46e74e828ac0357654a6923ca172f0ab1fa008221ddd626793d",
-        "multifunctional-platform/profiles/TREND_MEDIA.md": "ab86e497e62a9d11d01b7061e49663069c56fb7f1fac96620485bd25ee60a23a",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "b543a8a1171e9da8e8c306698355ee81debe5ce1a6e10f09db16c1b32dac9a51",
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "5f405e5e8cbc3858336933f2b5f80a9a7951cdb195118a96296b5a7f35a562d5",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "178bce6deec7da18a87f1867f1170a98d76760e278c0e97fa99001f5bfda1057",
         "multifunctional-platform/profiles/trend_selection.py": "23ac221bacde66b4d205581456cd0b9572c9c8134aa8a2f658049043ef09e383"
       },
       "tests": [
@@ -667,7 +667,7 @@
       "source": {
         "multifunctional-platform/profiles/media_candidate_gate.py": "437acca40d2294a81de547e641667abf36ee3162b466f346cbdf905a94208740",
         "multifunctional-platform/profiles/test_media_candidate_gate.py": "77c56cd083ca9e4749d91abe72dcb16076ffdf54b6f50251f82205508bcbeb24",
-        "multifunctional-platform/profiles/TREND_MEDIA.md": "ab86e497e62a9d11d01b7061e49663069c56fb7f1fac96620485bd25ee60a23a",
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "5f405e5e8cbc3858336933f2b5f80a9a7951cdb195118a96296b5a7f35a562d5",
         "multifunctional-platform/profiles/media_video_qa.py": "c607db22355f7b28e795e90e7ef6e4c9a91c2f8c69767bcaf2f102fa540e3e6e",
         "multifunctional-platform/profiles/test_media_video_qa.py": "575873134ff75ba80f9bbd4a23f8230e6638bf2d5b51badb6efabbed14b2f911"
       },
@@ -716,7 +716,7 @@
         "multifunctional-platform/profiles/test_profiles_api.py": "2625f21ecf6e0734bb7f8b0b2027ad50066cac61abe2b92d773573330eab0153",
         "multifunctional-platform/profiles/test_profile_api_container.py": "5099f47cbc7f2365a93e5413415be555c08e7cabc4250ac9684bbade39fbb680",
         "multifunctional-platform/profiles/README.md": "a4c99da7585798e39993a8381897050cc2cde5bddd714306f26182d68b3c4519",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "501fe9c7e6813386f2b06f796aebd3e047376d04d931e906095d8ff9ac8b9a1f"
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "6eb82e08313566862aa57588e9cbe6f5976c632f7fdf4d41a4c8bf05b92fe654"
       },
       "tests": [
         "deployment/postiz-max/test-editorial-contract.cjs",
@@ -751,8 +751,8 @@
         "multifunctional-platform/profiles/test_news_pipeline.py": "d006b0a40a4485346c1579d02ba2956bd1e942002cf2113b9feecffcea5f6e0e",
         "multifunctional-platform/profiles/test_news_store.py": "70f62330e6639e9a4a3935f9dcb744cadbfa2587095de64cc8cbdf590af89d17",
         "multifunctional-platform/profiles/README.md": "72589da1650939a0b4b7e95198fb23e3aba94df14650eb9fc1fb1013a953d789",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "b543a8a1171e9da8e8c306698355ee81debe5ce1a6e10f09db16c1b32dac9a51",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "501fe9c7e6813386f2b06f796aebd3e047376d04d931e906095d8ff9ac8b9a1f",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "178bce6deec7da18a87f1867f1170a98d76760e278c0e97fa99001f5bfda1057",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "6eb82e08313566862aa57588e9cbe6f5976c632f7fdf4d41a4c8bf05b92fe654",
         "multifunctional-platform/profiles/test_news_filter.py": "3c8fce6fd13bbea638a181e9e8a3820e8a23705e1f912b92b0bba0a70f3f1d2c"
       },
       "tests": [
@@ -987,9 +987,9 @@
         "multifunctional-platform/profiles/test_media_qa_runner.py": "4d2685d25f8235f09c96fd71a55433c546f00df5e7b000ffccd05b9fe36e8758",
         "multifunctional-platform/profiles/media_candidate_gate.py": "437acca40d2294a81de547e641667abf36ee3162b466f346cbdf905a94208740",
         "multifunctional-platform/profiles/media_video_qa.py": "c607db22355f7b28e795e90e7ef6e4c9a91c2f8c69767bcaf2f102fa540e3e6e",
-        "multifunctional-platform/profiles/TREND_MEDIA.md": "ab86e497e62a9d11d01b7061e49663069c56fb7f1fac96620485bd25ee60a23a",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "b543a8a1171e9da8e8c306698355ee81debe5ce1a6e10f09db16c1b32dac9a51",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "501fe9c7e6813386f2b06f796aebd3e047376d04d931e906095d8ff9ac8b9a1f"
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "5f405e5e8cbc3858336933f2b5f80a9a7951cdb195118a96296b5a7f35a562d5",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "178bce6deec7da18a87f1867f1170a98d76760e278c0e97fa99001f5bfda1057",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "6eb82e08313566862aa57588e9cbe6f5976c632f7fdf4d41a4c8bf05b92fe654"
       },
       "tests": [
         "multifunctional-platform/profiles/test_media_qa_runner.py",
@@ -1007,7 +1007,7 @@
         "multifunctional-platform/deployment/e1/Dockerfile": "71ab4b373b0340dd7d23935a3c69c24d59420344f3e8134b3808b1d375ed1f93",
         "multifunctional-platform/deployment/e1/test_wheel_pin.py": "abbb27f4b87de753d1096c4cf3b5ad8b475acdd4fa2e5c68273b426e2ff97ae2",
         "multifunctional-platform/deployment/e1/README.md": "06b2bcc56f93425fc2af8c5876c52c0f1af2ecc0e3900fec76394270983a5740",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "501fe9c7e6813386f2b06f796aebd3e047376d04d931e906095d8ff9ac8b9a1f"
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "6eb82e08313566862aa57588e9cbe6f5976c632f7fdf4d41a4c8bf05b92fe654"
       },
       "tests": [
         "multifunctional-platform/deployment/e1/test_wheel_pin.py"
@@ -1082,15 +1082,41 @@
         "multifunctional-platform/contracts/platform-v1/schemas.json": "a8f55d6eaa8d796cd6c625756ba9162f48cfcf3c46da0dd7f115c3beec26c999",
         "multifunctional-platform/contracts/platform-v1/manifest.json": "ebaf952db0633f8e2eef50fb0070775bea5e811eaa6c7729fcfe5593308dd169",
         "multifunctional-platform/contracts/platform-v1/check_contracts.py": "aba0451fff185abd570c5795459fa7ddc1ca14d8f03c0be4c9c20320bdea1acf",
-        "multifunctional-platform/profiles/TREND_MEDIA.md": "ab86e497e62a9d11d01b7061e49663069c56fb7f1fac96620485bd25ee60a23a",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "b543a8a1171e9da8e8c306698355ee81debe5ce1a6e10f09db16c1b32dac9a51",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "501fe9c7e6813386f2b06f796aebd3e047376d04d931e906095d8ff9ac8b9a1f"
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "5f405e5e8cbc3858336933f2b5f80a9a7951cdb195118a96296b5a7f35a562d5",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "178bce6deec7da18a87f1867f1170a98d76760e278c0e97fa99001f5bfda1057",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "6eb82e08313566862aa57588e9cbe6f5976c632f7fdf4d41a4c8bf05b92fe654"
       },
       "tests": [
         "multifunctional-platform/profiles/test_media_asset_adapter.py"
       ],
       "license": "project-authored adapter; source project license not independently verified",
       "result": "27 synthetic tests pass on exact 0.15.28 environment; exact image/video receipt shape and QA-state consistency are checked; review_only output is always non-publishable with rights unknown and QA pending; producer authenticity is caller responsibility; no runtime, database, rights, generation, or publisher integration is claimed"
+    },
+    {
+      "role": "comfy-image-output-adapter",
+      "action": "adapt",
+      "target": "E7-ComfyUI-image-output-and-bounded-download",
+      "reason": "Reuse the exact 0.15.28 ComfyUI workflow, submit/request ID, HTTP client and reconciliation; add only image output validation and safe file publication missing from the legacy MP4-only result contract",
+      "source": {
+        "multifunctional-platform/profiles/comfy_image_adapter.py": "2ba079c7c72854a0dd77bde33e545534503f2017386a2f398d412fb2dd52a92b",
+        "multifunctional-platform/profiles/test_comfy_image_adapter.py": "9a019291e13832d5afb2a0c2e71eaadb3c71706caf91a96de5820d50445433eb",
+        "data/platform-e0/build-source-20261125/src/max_postiz_agent/comfy.py": "05ad9f179909ffa0cb32d642d78db3cd50ac2b2b5fee9038981f3097ee2d0987",
+        "data/platform-e0/build-source-20261125/tests/test_hybrid.py": "a1546abc99d40cb9ee34f47333709c0caa43080fa558b6d63a19154364fcf69b",
+        "multifunctional-platform/profiles/TREND_MEDIA.md": "5f405e5e8cbc3858336933f2b5f80a9a7951cdb195118a96296b5a7f35a562d5",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "178bce6deec7da18a87f1867f1170a98d76760e278c0e97fa99001f5bfda1057",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "6eb82e08313566862aa57588e9cbe6f5976c632f7fdf4d41a4c8bf05b92fe654",
+        "multifunctional-platform/CHANGELOG.md": "48e7fa776a0c5329106ca3cbb9f09d1de078a056404dfb84d7988fa9bd2cd1e2"
+      },
+      "tests": [
+        "multifunctional-platform/profiles/test_comfy_image_adapter.py",
+        "data/platform-e0/build-source-20261125/tests/test_hybrid.py"
+      ],
+      "license": "project-authored adapter; source package license is recorded in the pinned 0.15.28 source inventory and was not independently re-reviewed for this change",
+      "pinned_reuse": {
+        "package_version": "0.15.28",
+        "comfy_source_sha256": "05ad9f179909ffa0cb32d642d78db3cd50ac2b2b5fee9038981f3097ee2d0987"
+      },
+      "result": "Five synthetic adapter tests passed; pinned 0.15.28 hybrid suite passed 25 tests including unknown-submit-no-retry and job reconciliation; no live ComfyUI, model hash, PostgreSQL job store, licensed asset, Docker or VM runtime is accepted"
     },
     {
       "role": "e8-reproducible-source-bundle",
@@ -1101,9 +1127,9 @@
         "multifunctional-platform/deployment/e8/source_bundle.py": "dde9dba32fc11364bad5538681af77f9d30eeaa1ae5f29c3e4c7a1563dd0eb0c",
         "multifunctional-platform/deployment/e8/test_source_bundle.py": "6b92887a527f4998d93c2460b2221e4b7510f6651b5a341a9389a4f6ea8af7b2",
         "multifunctional-platform/deployment/e8/README.md": "40527f50e0909465b0777df24327a3627fd8abecb3fa8b80ba0f3da8cb608daf",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "501fe9c7e6813386f2b06f796aebd3e047376d04d931e906095d8ff9ac8b9a1f",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "b543a8a1171e9da8e8c306698355ee81debe5ce1a6e10f09db16c1b32dac9a51",
-        "multifunctional-platform/CHANGELOG.md": "58a1ff9183c4d8e9b475a6e25178c8232c13b4aac09fca1b2ca95e3fafd3474f"
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "6eb82e08313566862aa57588e9cbe6f5976c632f7fdf4d41a4c8bf05b92fe654",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "178bce6deec7da18a87f1867f1170a98d76760e278c0e97fa99001f5bfda1057",
+        "multifunctional-platform/CHANGELOG.md": "48e7fa776a0c5329106ca3cbb9f09d1de078a056404dfb84d7988fa9bd2cd1e2"
       },
       "tests": [
         "multifunctional-platform/deployment/e8/test_source_bundle.py"

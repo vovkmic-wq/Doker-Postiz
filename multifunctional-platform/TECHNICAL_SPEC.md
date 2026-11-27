@@ -351,6 +351,19 @@ gate tests pass; Compose config parses. Receipt explicitly remains
 generation, trend evidence or live video backend acceptance; local video test
 dependencies and Docker runtime are unavailable in this checkout.
 
+E7 image output increment 27.11.2026: `profiles/comfy_image_adapter.py` reuses
+the exact 0.15.28 ComfyUI workflow validation, submit, request ID and history
+reconciliation to accept one bounded PNG/JPEG/WebP output. Its HTTP transport
+cannot resubmit; an ambiguous or lost submission stays unknown until the same
+request is reconciled. The downloaded file is SHA-bound and atomically published
+without overwrite, while rights remain unknown, QA pending and publishability
+false. Five synthetic tests pass on the exact 0.15.28 environment. Submit and
+download evidence are separate; a durable caller must bind them to the same
+request. This closes the adapter's image-output gap only: durable job
+orchestration, model hash attestation, licensed sources, a real ComfyUI
+image/video workflow, measured GPU/runtime, deadlines and A12/A13 live
+acceptance remain open.
+
 ```yaml
 schema_version: 1
 instance_id: news-demo

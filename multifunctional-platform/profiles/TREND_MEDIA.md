@@ -17,9 +17,9 @@ comparator reuses the pinned 0.15.28 Hamming/RGB-distance rule. Results remain
 non-publishable and flagged footage requires review. `record_selection()`
 serializes selection under an instance lock, persists immutable run/topic
 receipts, and replays the same operation ID after an unknown database ACK.
-These modules do not query trend platforms, collect images, generate media, or
-publish. A score is evidence for editorial selection; it is not itself a
-claim that a topic is popular.
+These modules do not query trend platforms, collect images, or publish. A score
+is evidence for editorial selection; it is not itself a claim that a topic is
+popular.
 
 `media_qa_runner.py` packages the existing image byte verifier and pinned video
 QA into a one-shot container contract. It reads only `candidate.json` and
@@ -29,6 +29,20 @@ output mount. The receipt is marked `publishable=false`; no rights, visual
 relevance, trend truth or approval is inferred. `Dockerfile.media-qa` asserts
 the inherited application package is exactly 0.15.28. This is QA container
 preparation, not media-generation or licensed-source acceptance.
+
+`comfy_image_adapter.py` extends the exact 0.15.28 ComfyUI provider boundary to
+collect a single PNG/JPEG/WebP output while reusing its approved workflow,
+request ID, network client and history reconciliation. It refuses ambiguous
+outputs and unsafe names, bounds the download, and atomically publishes the
+file without replacement. A lost submit response stays unknown until the caller
+reconciles the existing request ID; this adapter has no resubmit path. Submit
+evidence records prompt/workflow/backend hashes and seed; download evidence
+records the actual file hash. A caller must persistently bind both to the same
+request because this adapter is not a durable job orchestrator. It does not
+attest the installed model hash, rights, relevance or quality. Output is always
+`publishable=false`, `rights=unknown`, `qa=pending` and must pass the
+separate `media_qa_runner` before further review. Synthetic transport tests do
+not prove a live ComfyUI workflow or model.
 
 ## Required observation
 

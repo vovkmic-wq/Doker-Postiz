@@ -147,6 +147,21 @@ or publication. The caller must authenticate the C05/QA receipt origins; a
 self-hash alone does not authenticate a producer. DB cases remain skipped
 without an isolated test DSN.
 
+## E7. ComfyUI image-output adapter — 27 ноября 2026
+
+`profiles/comfy_image_adapter.py` wraps the exact 0.15.28
+`max_postiz_agent.comfy.ComfyUI` implementation (pinned source SHA
+`05ad9f179909ffa0cb32d642d78db3cd50ac2b2b5fee9038981f3097ee2d0987`) instead of copying its workflow validator, submit
+transport or job history reconciliation. It adapts the missing image-output
+selection and bounded `/view` download; exact single-output semantics, safe
+filename/subfolder validation, no-overwrite atomic file publication and
+non-publishable rights/QA state are new because the legacy backend only returns
+MP4 assets. Five synthetic tests pass in the exact 0.15.28 environment. The
+adapter does not prove a live workflow/model, PostgreSQL job durability, source
+license, quality or publication; a model-hash attestation and real image/video
+runtime remain required for E7 acceptance. File hashes and test mapping are in
+[`reuse-manifest.json`](reuse-manifest.json).
+
 ## E8. Reproducible source transfer bundle — 27 ноября 2026
 
 `deployment/e8/source_bundle.py` builds a deterministic source artifact from a
