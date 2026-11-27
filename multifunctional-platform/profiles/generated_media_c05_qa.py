@@ -114,7 +114,7 @@ def persist_and_inspect(
         raise GeneratedMediaC05QAError("C05_HEAD_MISMATCH")
     chunks, offset = [], 0
     while offset < len(content):
-        response = store.read_chunk(principal_scope, {"asset": ref, "offset": offset, "max_bytes": min(1024 * 1024, len(content) - offset)})
+        response = store.read_chunk(principal_scope, {"asset": ref, "offset": offset, "max_bytes": min(256 * 1024, len(content) - offset)})
         try:
             chunk = base64.b64decode(response["data_base64"], validate=True)
         except Exception:
