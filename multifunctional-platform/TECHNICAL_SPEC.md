@@ -420,6 +420,21 @@ and it is not wired to a service. Targeted tests and broader suite results are
 recorded in CHANGELOG. Docker, PostgreSQL, VM113, and live ComfyUI acceptance are
 not claimed.
 
+E7 poll/download orchestration increment 27.11.2026: `media_generation_runner.py`
+now polls only a durable submitted/running job's bound remote ID, hashes the
+bounded raw history response (8 MiB maximum; output subfolders are capped at
+512 characters/16 segments and reject Unicode controls), stages one safe output,
+verifies bytes, and records append-only completion with caller-measured usage. A lost database ACK is
+recoverable only when a fresh download exactly matches the existing local
+file; mismatched bytes are blocked and never overwrite it. Completion remains
+non-publishable with unknown rights and pending byte QA. The Comfy history
+response is a fingerprint, not authenticated proof. Exact 0.15.28 synthetic
+runner/adapter/store checks: 48 passed; isolated PostgreSQL test skipped because
+its dedicated DSN is not configured. C05/S06 asset-store and QA wiring, worker/
+Compose integration, approved model/workflow and live ComfyUI inference remain
+open, so this does not accept E7 runtime. Full profiles + E8 regression on exact
+0.15.28: 550 passed, 15 DB skips and one existing warning.
+
 ```yaml
 schema_version: 1
 instance_id: news-demo

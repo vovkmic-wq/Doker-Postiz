@@ -69,21 +69,38 @@ paths. This is a persistence contract only: no media worker currently wires the
 store to ComfyUI, model-hash verifier, artifact store or QA container; no generator
 was invoked and E7 runtime acceptance remains open.
 
-`media_generation_runner.py` is the next orchestration seam. A caller must
-provide a model-hash verifier that binds the verified artifact hash to the
-checkpoint selected in the workflow; the runner compares workflow/backend
-hashes before the first claim. Only a new claim in `submitting` can call the
-image adapter. A restarted `submitting` job is treated as unknown and reconciled
+`media_generation_runner.py` now composes the durable claim, image adapter, and
+job journal for submit, unknown recovery, polling, and local output retention.
+A caller provides the model-hash verifier that binds the verified artifact hash
+to the checkpoint selected in the workflow; workflow/backend hashes are checked
+before the first claim. Only a new claim in `submitting` may call the submit
+adapter. A restarted `submitting` job is treated as unknown and reconciled
 against a deterministic instance-scoped provider correlation ID; it is never
-submitted again. The adapter reads bounded Comfy history and queue responses,
-hashes their length-framed raw bytes, and reports zero, one or multiple exact
-correlation matches without saving response content. This hash is a fingerprint,
-not a signature or proof of provider authenticity. Only one match may bind a
-remote job. The submit receipt is checked against exact request/workflow/backend
-hashes, prompt hash and seed; a mismatch remains unknown. Tests use synthetic
-transports and a fake store; PostgreSQL
-acceptance was not rerun after this increment, and the runner is not wired into a
-worker or Compose service.
+submitted again. Polling accepts only the already-bound `remote_job_id` for a
+`submitted`/`running` job. It hashes bounded raw Comfy history bytes with a
+length prefix, so the state receipt identifies the exact bytes read but is not a
+signature or proof of provider authenticity. Poll transport failures preserve
+the current job state. History is capped at 8 MiB; output subfolders are capped
+at 512 characters and 16 safe path segments before use in the download query.
+A completed job must report one safe output and
+`publishable=false`; the runner stages the bounded download under the configured
+output volume, checks the actual file size/hash/type, then hard-links one
+request-scoped file without replacement. A retry after a lost database ACK
+re-downloads the same provider output and accepts an existing file only when its
+hash and size match; different bytes are retained as a collision error. The
+append-only event records remote job ID, provider asset metadata, raw readback
+hash, output hash/size/type and caller-measured usage. Completion remains
+`publishable=false`, `rights=unknown`, and `qa=pending`.
+
+Synthetic runner/adapter/store tests pass on Python 3.12 with the exact
+`max-postiz-agent` package/import version `0.15.28` (48 passed; one PostgreSQL
+case skipped). The full profiles + E8 suite passed 550 with 15 DB skips and one
+existing Starlette warning. The isolated
+PostgreSQL scenario was skipped because `EDITORIAL_MEDIA_JOBS_TEST_DSN` is not
+configured; its prior run predates recent review fixes. The runner is not wired
+into a worker or Compose service, local output retention is not yet routed
+through C05/S06 Artifact Store, and no separate byte QA, approved production
+workflow/model, Docker, VM113, or real ComfyUI inference is established.
 
 The runner rejects an image job unless its Comfy graph has one connected
 `SaveImage` node, contains no known video sink, and passes a trusted verifier of

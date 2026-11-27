@@ -205,6 +205,28 @@ SaveImage` probe (no generative model) and a Wan `SaveVideo` example. Neither is
 an approved production image workflow/model. The preflight requires a trusted
 full-graph verifier and rejects before claiming if that proof is unavailable.
 
+### E7. Poll, download and durable completion — 27 ноября 2026
+
+The existing Comfy request/claim and PostgreSQL event journal are reused; this
+increment adds no second submit path or new generation schema. Polling only
+accepts a remote ID already bound to a `submitted`/`running` row. The adapter
+reads at most 8 MiB of history and supplies a length-framed raw-byte SHA-256
+fingerprint. Output subfolders are capped at 512 characters and 16 safe segments
+and reject Unicode control characters before reaching the download query. The
+runner accepts one safe image output, checks the staged file's actual
+size/hash/type and atomically keeps it under a request-scoped asset ID.
+After a lost DB ACK, it can complete the same known job only when a fresh
+download exactly matches any existing file; a mismatch cannot overwrite it.
+Completion records remote ID, source asset fields, history fingerprint, local
+asset ID/hash/size/type and caller-measured usage. Rights remain unknown, QA is
+pending, and `publishable` stays false. The fingerprint does not authenticate
+ComfyUI. Targeted exact 0.15.28 tests: 48 passed; one PostgreSQL acceptance case
+was skipped because its dedicated DSN is not configured. This runner is still
+not connected to C05/S06 Asset Store, QA, worker/Compose, or a production-pinned
+Comfy model/workflow. The full profiles + E8 suite passed 550 tests with 15 DB
+skips and one existing warning. Source and test hashes are recorded in
+[`reuse-manifest.json`](reuse-manifest.json).
+
 ## E8. Reproducible source transfer bundle — 27 ноября 2026
 
 `deployment/e8/source_bundle.py` builds a deterministic source artifact from a

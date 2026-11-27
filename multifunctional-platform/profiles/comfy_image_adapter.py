@@ -7,6 +7,7 @@ import json
 import os
 import re
 import tempfile
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,27 @@ _REMOTE_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _ASSET_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _IMAGE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_. -]{0,180}\.(?:png|jpe?g|webp)$", re.I)
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
+_MAX_SUBFOLDER_CHARS = 512
+_MAX_SUBFOLDER_SEGMENTS = 16
+
+
+def is_safe_output_subfolder(value: Any) -> bool:
+    """Bound a Comfy output subfolder before it reaches an HTTP query string."""
+    if not isinstance(value, str) or len(value) > _MAX_SUBFOLDER_CHARS:
+        return False
+    try:
+        encoded_length = len(value.encode("utf-8"))
+    except UnicodeEncodeError:
+        return False
+    if (encoded_length > _MAX_SUBFOLDER_CHARS * 4
+            or value.startswith("/") or "\\" in value or ":" in value
+            or any(unicodedata.category(char) == "Cc" for char in value)):
+        return False
+    if not value:
+        return True
+    parts = value.split("/")
+    return (len(parts) <= _MAX_SUBFOLDER_SEGMENTS
+            and all(part not in {"", ".", ".."} and len(part) <= 128 for part in parts))
 
 
 class ComfyImageError(ValueError):
@@ -99,7 +121,12 @@ class ComfyImageAdapter:
         }
 
     def reconcile_with_evidence(self, request_id: str) -> dict[str, Any]:
-        """Сверить history+queue и вернуть хеш сырых ответов без их сохранения."""
+        """Сверить history и queue по request ID, сохранив только fingerprint ответов.
+
+        Хеш включает длину и байты каждого raw response до JSON-разбора; payload
+        не копируется в evidence. Результат ``absent``/``found``/``ambiguous``
+        всегда ``publishable=False`` и не разрешает повторный submit.
+        """
         if not isinstance(request_id, str) or not _ASSET_ID.fullmatch(request_id):
             raise ComfyImageError("IMAGE_REQUEST_ID_INVALID")
         client = getattr(self.backend, "client", None)
@@ -167,7 +194,11 @@ class ComfyImageAdapter:
 
     @staticmethod
     def _get_json_bounded(client: Any, url: str) -> tuple[bytes, Any]:
-        """Read at most 8 MiB from a provider endpoint before JSON parsing."""
+        """Прочитать не более 8 MiB и вернуть пару (исходные bytes, разобранный JSON).
+
+        Сначала ограничивается поток ответа, затем выполняется JSON-разбор;
+        вызывающий код может связать доказательство с точными полученными bytes.
+        """
         maximum = 8 * 1024 * 1024
         content = bytearray()
         with client.stream("GET", url) as response:
@@ -183,7 +214,13 @@ class ComfyImageAdapter:
         return raw, json.loads(raw)
 
     def poll(self, remote_job_id: str) -> dict[str, Any]:
-        """Прочитать состояние задачи и принять ровно один безопасный image output."""
+        """Прочитать history известной задачи и вернуть status/fingerprint/output ref.
+
+        Fingerprint привязан к длине и точным raw bytes ответа до JSON-разбора.
+        Принимается только один безопасный output reference; байты здесь не
+        скачиваются. Все состояния имеют ``publishable=False``: completed ещё
+        требует отдельной QA-проверки и подтверждения прав.
+        """
         if not isinstance(remote_job_id, str) or not _REMOTE_ID.fullmatch(remote_job_id):
             raise ComfyImageError("IMAGE_JOB_ID_INVALID")
         client = getattr(self.backend, "client", None)
@@ -191,18 +228,20 @@ class ComfyImageAdapter:
         if client is None or not isinstance(base_url, str) or not base_url:
             raise ComfyImageError("COMFY_BACKEND_INVALID")
         try:
-            response = client.get(base_url + "/history/" + remote_job_id)
-            response.raise_for_status()
-            history = response.json().get(remote_job_id)
+            raw, payload = self._get_json_bounded(client, base_url + "/history/" + remote_job_id)
+            if not isinstance(payload, dict):
+                raise ValueError
+            history = payload.get(remote_job_id)
         except Exception:
             raise ComfyImageError("IMAGE_HISTORY_UNAVAILABLE") from None
+        evidence_sha256 = hashlib.sha256(len(raw).to_bytes(8, "big") + raw).hexdigest()
         if not history:
-            return {"state": "running", "publishable": False}
+            return {"state": "running", "evidence_sha256": evidence_sha256, "publishable": False}
         status = history.get("status", {})
         if not isinstance(status, dict):
             raise ComfyImageError("IMAGE_HISTORY_INVALID")
         if status.get("status_str") == "error":
-            return {"state": "failed", "publishable": False}
+            return {"state": "failed", "evidence_sha256": evidence_sha256, "publishable": False}
         images = []
         outputs = history.get("outputs", {})
         if not isinstance(outputs, dict):
@@ -226,24 +265,28 @@ class ComfyImageAdapter:
             if (
                 not isinstance(name, str)
                 or not _IMAGE_NAME.fullmatch(name)
-                or not isinstance(subfolder, str)
-                or subfolder.startswith("/")
-                or any(part in {".", ".."} for part in re.split(r"[/\\]", subfolder))
-                or any(char in subfolder for char in ("\\", ":"))
+                or not is_safe_output_subfolder(subfolder)
                 or kind not in {None, "output"}
             ):
                 raise ComfyImageError("IMAGE_OUTPUT_PATH_INVALID")
             return {
                 "state": "completed",
                 "asset": {"filename": name, "subfolder": subfolder, "type": "output"},
+                "evidence_sha256": evidence_sha256,
                 "publishable": False,
             }
         if status.get("completed"):
-            return {"state": "failed", "publishable": False}
-        return {"state": "running", "publishable": False}
+            return {"state": "failed", "evidence_sha256": evidence_sha256, "publishable": False}
+        return {"state": "running", "evidence_sha256": evidence_sha256, "publishable": False}
 
     def download(self, asset: dict[str, Any], asset_id: str, output_dir: Path) -> dict[str, Any]:
-        """Ограниченно скачать изображение и атомарно создать файл без перезаписи."""
+        """Ограниченно скачать output и атомарно создать файл через no-replace link.
+
+        Возвращает измеренные length/SHA и тип; receipt всегда содержит
+        ``publishable=False``, ``rights_status=unknown`` и ``qa_status=pending``.
+        Конфликт целевого имени или ошибка backend/storage вызывает
+        ``ComfyImageError``; наличие файла не является разрешением на публикацию.
+        """
         if not isinstance(asset, dict) or set(asset) != {"filename", "subfolder", "type"}:
             raise ComfyImageError("IMAGE_ASSET_INVALID")
         name = asset["filename"]
@@ -251,10 +294,7 @@ class ComfyImageAdapter:
         if (
             not isinstance(name, str)
             or not _IMAGE_NAME.fullmatch(name)
-            or not isinstance(subfolder, str)
-            or subfolder.startswith("/")
-            or any(part in {".", ".."} for part in re.split(r"[/\\]", subfolder))
-            or any(char in subfolder for char in ("\\", ":"))
+            or not is_safe_output_subfolder(subfolder)
             or asset["type"] != "output"
         ):
             raise ComfyImageError("IMAGE_OUTPUT_PATH_INVALID")

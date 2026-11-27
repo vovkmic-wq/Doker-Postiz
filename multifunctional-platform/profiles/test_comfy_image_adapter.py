@@ -5,7 +5,7 @@ import hashlib
 import httpx
 import pytest
 
-from comfy_image_adapter import ComfyImageAdapter, ComfyImageError
+from comfy_image_adapter import ComfyImageAdapter, ComfyImageError, is_safe_output_subfolder
 from max_postiz_agent.config import AgentError
 
 
@@ -127,9 +127,11 @@ def test_poll_accepts_one_image_and_rejects_ambiguous_or_unsafe_output():
         httpx.MockTransport(lambda request: httpx.Response(200, json={"job-1": histories["job-1"]}))
     )
     adapter = ComfyImageAdapter(backend)
+    raw_history = httpx.Response(200, json={"job-1": histories["job-1"]}).content
     assert adapter.poll("job-1") == {
         "state": "completed",
         "asset": {"filename": "frame.webp", "subfolder": "", "type": "output"},
+        "evidence_sha256": hashlib.sha256(len(raw_history).to_bytes(8, "big") + raw_history).hexdigest(),
         "publishable": False,
     }
     backend.client.close()
@@ -207,4 +209,38 @@ def test_download_rejects_oversize_output_and_never_publishes_partial_file(tmp_p
             {"filename": "image.jpg", "subfolder": "", "type": "output"}, "asset-1", tmp_path
         )
     assert not (tmp_path / "asset-1.jpg").exists()
+    backend.close()
+
+
+@pytest.mark.parametrize("subfolder", [
+    "x" * 513,
+    "/absolute",
+    "../traversal",
+    "/".join(["nested"] * 17),
+    "folder/\x00name",
+    "folder/\u0085name",
+])
+def test_poll_rejects_unbounded_or_unsafe_subfolder_before_accepting_asset(subfolder):
+    backend = Backend(httpx.MockTransport(lambda request: httpx.Response(200, json={
+        "job-1": {"status": {"completed": True}, "outputs": {
+            "1": {"images": [{"filename": "image.png", "subfolder": subfolder,
+                               "type": "output"}]},
+        }},
+    })))
+    with pytest.raises(ComfyImageError, match="IMAGE_OUTPUT_PATH_INVALID"):
+        ComfyImageAdapter(backend).poll("job-1")
+    backend.close()
+
+
+def test_output_subfolder_rejects_non_utf8_surrogate():
+    assert is_safe_output_subfolder("folder/\ud800") is False
+
+
+@pytest.mark.parametrize("subfolder", ["x" * 513, "/absolute", "../traversal"])
+def test_download_rejects_unbounded_or_unsafe_subfolder_before_http(subfolder, tmp_path):
+    backend = Backend(httpx.MockTransport(lambda request: pytest.fail("unsafe output must not issue HTTP")))
+    with pytest.raises(ComfyImageError, match="IMAGE_OUTPUT_PATH_INVALID"):
+        ComfyImageAdapter(backend).download(
+            {"filename": "image.png", "subfolder": subfolder, "type": "output"}, "asset-1", tmp_path
+        )
     backend.close()

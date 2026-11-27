@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.103 — 2026-11-27: E7 связывает polling и безопасное сохранение результата
+
+- Runner читает только заранее закреплённый remote job ID, сохраняет raw-history fingerprint, скачивает один безопасный output во временную папку и сохраняет его атомарно без перезаписи; после потерянного DB ACK повтор сверяет hash/size и не допускает подмену bytes.
+- Completion журналирует output hash/size/MIME и caller-measured usage, оставаясь non-publishable с неизвестными правами и pending QA. HTTP poll ограничен 8 MiB; output subfolder ограничен 512 символами/16 сегментами и исключает Unicode controls.
+- Проверки на Python 3.12 с package/source 0.15.28: focused 48 passed, 1 PostgreSQL skip; полный profiles + E8 — 550 passed, 15 DB skips и 1 warning; Ruff и compileall прошли. Synthetic regressions проверяют malformed readback, транспортную ошибку, ACK-loss, коллизии, traversal и cleanup partial output.
+- Ограничения: нет PostgreSQL повторного acceptance, C05/S06/QA wiring, worker/Compose, утверждённой модели/workflow и реального Comfy inference. E3 VM113 runtime остаётся отдельным внешним блокером.
+
 ## 1.3.102 — 2026-11-27: исправлена проверка локальных pins Postiz UI
 
 - В `planPatch` проверка имени source pin теперь сверяется с ключами точной карты адаптеров, а не с путями назначения.

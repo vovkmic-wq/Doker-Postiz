@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import stat
+import tempfile
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Callable
 
 import media_generation_store as store
-from comfy_image_adapter import ComfyImageAdapter, ComfyImageError
+from comfy_image_adapter import ComfyImageAdapter, ComfyImageError, is_safe_output_subfolder
 
 _KNOWN_VIDEO_SINKS = {"SaveVideo", "CreateVideo", "VHS_VideoCombine", "VideoCombine"}
 
@@ -32,7 +36,11 @@ class MediaGenerationRunner:
         verify_image_workflow: Callable[[dict[str, Any]], bool],
         verify_model_binding: Callable[[str, str, dict[str, Any]], bool],
     ):
-        """Require trusted image-graph and model-to-checkpoint binding verifiers."""
+        """Подключить adapter и обязательные проверяющие callback-и workflow/model.
+
+        Отсутствие доверенных проверок конфигурации отклоняется через
+        ``MediaGenerationRunnerError``.
+        """
         if (
             not isinstance(adapter, ComfyImageAdapter)
             or not callable(verify_image_workflow)
@@ -247,4 +255,167 @@ class MediaGenerationRunner:
             remote_job_id=reconciliation["remote_job_id"],
             evidence=evidence,
             now=now,
+        )
+
+    @staticmethod
+    def _canonical_hash(value: Any) -> str:
+        """Хешировать канонический JSON для детерминированного ID события."""
+        try:
+            raw = json.dumps(value, ensure_ascii=False, sort_keys=True,
+                             separators=(",", ":"), allow_nan=False).encode("utf-8")
+        except (TypeError, ValueError):
+            raise MediaGenerationRunnerError("MEDIA_PROVIDER_EVIDENCE_INVALID") from None
+        return hashlib.sha256(raw).hexdigest()
+
+    @staticmethod
+    def _file_receipt(path: Path) -> dict[str, Any]:
+        """Проверить обычный файл и вернуть измеренные размер и SHA-256."""
+        try:
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_size < 1 or info.st_size > 1_073_741_824:
+                raise ValueError
+            digest = hashlib.sha256()
+            size = 0
+            with path.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    size += len(chunk)
+                    if size > 1_073_741_824:
+                        raise ValueError
+                    digest.update(chunk)
+            if size != info.st_size:
+                raise ValueError
+            return {"byte_length": size, "sha256": digest.hexdigest()}
+        except (OSError, ValueError):
+            raise MediaGenerationRunnerError("MEDIA_OUTPUT_FILE_INVALID") from None
+
+    def _download_once(self, asset: dict[str, Any], asset_id: str, output_dir: Path) -> dict[str, Any]:
+        """Скачать один bounded output во staging и атомарно закрепить без замены.
+
+        Повтор существующего файла допустим только при совпадении размера и SHA.
+        Подтверждённые байты сами по себе не подтверждают права или QA и не
+        переводят asset в публикуемое состояние.
+        """
+        try:
+            if not output_dir.is_absolute():
+                raise ValueError
+            for parent in (output_dir, *output_dir.parents):
+                if parent.exists() and parent.is_symlink():
+                    raise ValueError
+            output_dir.mkdir(parents=True, exist_ok=True)
+            if output_dir.is_symlink() or not output_dir.is_dir():
+                raise ValueError
+            with tempfile.TemporaryDirectory(prefix=".media-stage-", dir=output_dir) as stage_name:
+                stage_dir = Path(stage_name)
+                receipt = self.adapter.download(asset, asset_id, stage_dir)
+                if (not isinstance(receipt, dict)
+                        or set(receipt) != {"path", "byte_length", "sha256", "media_type",
+                                            "publishable", "rights_status", "qa_status"}
+                        or receipt.get("publishable") is not False
+                        or receipt.get("rights_status") != "unknown"
+                        or receipt.get("qa_status") != "pending"):
+                    raise MediaGenerationRunnerError("MEDIA_DOWNLOAD_RECEIPT_INVALID")
+                staged_path = Path(receipt["path"])
+                if staged_path.parent.resolve() != stage_dir.resolve():
+                    raise MediaGenerationRunnerError("MEDIA_OUTPUT_PATH_INVALID")
+                if staged_path.name not in {f"{asset_id}.png", f"{asset_id}.jpg", f"{asset_id}.webp"}:
+                    raise MediaGenerationRunnerError("MEDIA_OUTPUT_NAME_INVALID")
+                measured = self._file_receipt(staged_path)
+                if (measured["byte_length"] != receipt["byte_length"]
+                        or measured["sha256"] != receipt["sha256"]):
+                    raise MediaGenerationRunnerError("MEDIA_DOWNLOAD_HASH_MISMATCH")
+                media_types = {".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}
+                extension = staged_path.suffix.lower()
+                if media_types.get(extension) != receipt["media_type"]:
+                    raise MediaGenerationRunnerError("MEDIA_DOWNLOAD_TYPE_MISMATCH")
+                target = output_dir / f"{asset_id}{extension}"
+                try:
+                    os.link(staged_path, target)
+                except FileExistsError:
+                    existing = self._file_receipt(target)
+                    if existing != measured:
+                        raise MediaGenerationRunnerError("MEDIA_OUTPUT_COLLISION") from None
+                return {**measured, "media_type": receipt["media_type"], "path": str(target)}
+        except (ComfyImageError, MediaGenerationRunnerError):
+            raise
+        except (OSError, ValueError):
+            raise MediaGenerationRunnerError("MEDIA_OUTPUT_STORAGE_FAILED") from None
+
+    def poll_once(
+        self,
+        connection,
+        *,
+        instance_id: str,
+        request_id: str,
+        output_dir: Path,
+        now: datetime,
+        actual_usage: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Опросить только ранее связанный job и записать результат как непубликуемый.
+
+        Ошибка/таймаут history оставляет durable state без изменений; этот путь
+        только читает status и при завершении скачивает готовый output, но никогда
+        не submit-ит задачу повторно. ``actual_usage`` измеряет и передаёт вызывающий
+        код: runner не выводит usage из ответа Comfy. Сырой history payload
+        представлен fingerprint-ом в evidence. Poll states остаются
+        ``publishable=False``; результат завершённого asset дополнительно содержит
+        ``rights_status=unknown`` и ``qa_status=pending``.
+        """
+        job = store.load_job(connection, instance_id=instance_id, request_id=request_id)
+        if job is None:
+            raise MediaGenerationRunnerError("MEDIA_JOB_NOT_FOUND")
+        if job["state"] not in {"submitted", "running"}:
+            return {"state": job["state"], "result": "not_polled", "request_id": request_id}
+        remote_job_id = job.get("remote_job_id")
+        if not isinstance(remote_job_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", remote_job_id):
+            raise MediaGenerationRunnerError("MEDIA_REMOTE_JOB_ID_INVALID")
+        self._verify_binding(job, require_model=False)
+        try:
+            poll = self.adapter.poll(remote_job_id)
+        except ComfyImageError as exc:
+            current = store.load_job(connection, instance_id=instance_id, request_id=request_id)
+            return {"state": current["state"], "result": "poll_unavailable", "error_code": exc.code,
+                    "request_id": request_id}
+        except Exception:
+            current = store.load_job(connection, instance_id=instance_id, request_id=request_id)
+            return {"state": current["state"], "result": "poll_unavailable",
+                    "error_code": "IMAGE_HISTORY_UNAVAILABLE", "request_id": request_id}
+        if (not isinstance(poll, dict) or poll.get("publishable") is not False
+                or poll.get("state") not in {"running", "completed", "failed"}
+                or not isinstance(poll.get("evidence_sha256"), str)
+                or not re.fullmatch(r"[a-f0-9]{64}", poll["evidence_sha256"])
+                or (poll["state"] == "completed"
+                    and (set(poll) != {"state", "asset", "evidence_sha256", "publishable"}
+                         or not isinstance(poll.get("asset"), dict)))
+                or (poll["state"] != "completed" and set(poll) !=
+                    {"state", "evidence_sha256", "publishable"})):
+            raise MediaGenerationRunnerError("MEDIA_PROVIDER_STATE_INVALID")
+        state = poll["state"]
+        evidence = {"provider": "comfyui-history", "remote_job_id": remote_job_id,
+                    "state": state, "readback_sha256": poll["evidence_sha256"]}
+        result = None
+        asset_id = store.provider_request_id(instance_id, request_id)
+        if state == "completed":
+            if actual_usage is None:
+                raise MediaGenerationRunnerError("MEDIA_USAGE_REQUIRED")
+            asset = poll["asset"]
+            filename, subfolder = asset.get("filename"), asset.get("subfolder")
+            if (set(asset) != {"filename", "subfolder", "type"}
+                    or not isinstance(filename, str)
+                    or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_. -]{0,180}\.(?:png|jpe?g|webp)",
+                                        filename, re.IGNORECASE)
+                    or not is_safe_output_subfolder(subfolder)
+                    or asset.get("type") != "output"):
+                raise MediaGenerationRunnerError("MEDIA_PROVIDER_STATE_INVALID")
+            receipt = self._download_once(asset, asset_id, Path(output_dir))
+            evidence["provider_asset"] = asset
+            evidence["asset_id"] = asset_id
+            result = {"asset_id": asset_id, "sha256": receipt["sha256"],
+                      "byte_length": receipt["byte_length"], "media_type": receipt["media_type"],
+                      "rights_status": "unknown", "qa_status": "pending", "publishable": False,
+                      "actual_usage": actual_usage}
+        event_id = "provider-" + self._canonical_hash({"state": state, "evidence": evidence,
+                                                        "result": result})[:48]
+        return store.record_job_state(
+            connection, instance_id=instance_id, request_id=request_id, state=state,
+            event_id=event_id, evidence=evidence, result=result, now=now,
         )

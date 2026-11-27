@@ -1,5 +1,12 @@
 # История подпроекта
 
+## 1.0.233 — 2026-11-27, Europe/Moscow
+
+- E7 runner теперь связывает read-only poll уже привязанной Comfy job, bounded raw-history hash, единичный файл output и durable `record_job_state`; повтор после потерянного ACK принимает только совпадающие bytes/size, конфликтующие данные не перезаписывает.
+- Завершение остаётся `publishable=false`, права неизвестны, QA ожидает отдельный шаг; caller передаёт measured usage. HTTP poll ограничен 8 MiB, subfolder — 512 символами/16 сегментами, Unicode control characters запрещены.
+- Проверки на отдельном Python 3.12 окружении, импортирующем distribution/source 0.15.28: focused suite — 48 passed, 1 skipped без выделенного PostgreSQL DSN; полный profiles + E8 — 550 passed, 15 DB skips, 1 warning; Ruff и compileall прошли.
+- Ограничения: нет повторного PostgreSQL acceptance после последних fixes, C05/S06 integration, QA/job worker/Compose wiring, утверждённых workflow/model или реального ComfyUI inference. E3 runtime отдельно не принят.
+
 ## 1.0.232 — 2026-11-27, Europe/Moscow
 
 - E3: исправлен source preflight production Postiz build — закреплённые Git blob

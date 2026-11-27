@@ -121,6 +121,8 @@ class _FakeStore:
             "remote_job_id": None,
         }
         self.events = []
+        self.provider_events = {}
+        self.record_state_error = None
 
     def load_job(self, _connection, **_kwargs):
         return deepcopy(self.job)
@@ -158,6 +160,23 @@ class _FakeStore:
         self.job["state"] = "submit_unknown"
         return {"state": "submit_unknown", "result": "transitioned"}
 
+    def record_job_state(self, _connection, *, state, event_id, evidence, result, **_kwargs):
+        if self.record_state_error:
+            error, self.record_state_error = self.record_state_error, None
+            raise error
+        current = {"state": state, "evidence": deepcopy(evidence), "result": deepcopy(result)}
+        prior = self.provider_events.get(event_id)
+        if prior is not None:
+            if prior != current:
+                raise runner_module.store.MediaGenerationStoreError("MEDIA_EVENT_ID_CONFLICT")
+            return {"state": state, "result": "duplicate"}
+        if self.job["state"] not in {"submitted", "running"}:
+            raise runner_module.store.MediaGenerationStoreError("MEDIA_JOB_STATE_CONFLICT")
+        self.provider_events[event_id] = current
+        self.job.update(state=state, result=deepcopy(result))
+        self.events.append("provider-" + state)
+        return {"state": state, "result": "transitioned", "recorded": current}
+
 
 def _install_fake_store(monkeypatch, fake):
     for name in (
@@ -167,6 +186,7 @@ def _install_fake_store(monkeypatch, fake):
         "record_submit_unknown",
         "record_submit_rejected",
         "record_reconciliation",
+        "record_job_state",
     ):
         monkeypatch.setattr(runner_module.store, name, getattr(fake, name))
 
@@ -360,3 +380,215 @@ def test_binding_mismatch_after_submit_is_unknown_not_submitted(monkeypatch):
     assert result["state"] == "submit_unknown"
     assert fake_store.job["remote_job_id"] is None
     assert adapter.submit_calls == 1
+
+
+class _PollingAdapter(_SyntheticAdapter):
+    def __init__(self, poll_result, *, payload=b"synthetic PNG bytes", download_error=None,
+                 receipt_overrides=None):
+        super().__init__()
+        self.poll_result = poll_result
+        self.payload = payload
+        self.download_error = download_error
+        self.receipt_overrides = receipt_overrides or {}
+        self.poll_calls = 0
+        self.download_calls = 0
+
+    def poll(self, remote_job_id):
+        self.poll_calls += 1
+        assert remote_job_id == "synthetic-job-1"
+        if isinstance(self.poll_result, Exception):
+            raise self.poll_result
+        return deepcopy(self.poll_result)
+
+    def download(self, asset, asset_id, output_dir):
+        from pathlib import Path
+
+        self.download_calls += 1
+        assert asset == {"filename": "output.png", "subfolder": "", "type": "output"}
+        path = Path(output_dir) / f"{asset_id}.png"
+        if self.download_error:
+            path.write_bytes(self.payload[:3])
+            raise self.download_error
+        path.write_bytes(self.payload)
+        return {
+            "path": str(path), "byte_length": len(self.payload),
+            "sha256": hashlib.sha256(self.payload).hexdigest(), "media_type": "image/png",
+            "publishable": False, "rights_status": "unknown", "qa_status": "pending",
+            **self.receipt_overrides,
+        }
+
+
+def _poll_result(state="completed", *, asset=True):
+    result = {"state": state, "evidence_sha256": "e" * 64, "publishable": False}
+    if state == "completed" and asset:
+        result["asset"] = {"filename": "output.png", "subfolder": "", "type": "output"}
+    return result
+
+
+def _polling_setup(monkeypatch, state="submitted", poll_result=None, **adapter_args):
+    fake_store = _FakeStore(state=state)
+    fake_store.job["remote_job_id"] = "synthetic-job-1"
+    _install_fake_store(monkeypatch, fake_store)
+    adapter = _PollingAdapter(_poll_result() if poll_result is None else poll_result, **adapter_args)
+    return fake_store, adapter, _runner(adapter)
+
+
+def _usage():
+    return {"elapsed_ms": 1250, "cost": {"amount": "0.00", "currency": "RUB"},
+            "resource_ref": "local-comfy-worker-1"}
+
+
+def test_poll_running_persists_readback_without_download_or_submit(monkeypatch, tmp_path):
+    fake_store, adapter, worker = _polling_setup(monkeypatch, poll_result=_poll_result("running"))
+    result = worker.poll_once(None, instance_id="trend-test", request_id="request-1",
+                              output_dir=tmp_path, now=NOW)
+    assert result["state"] == "running"
+    assert fake_store.job["state"] == "running"
+    assert fake_store.events == ["provider-running"]
+    assert adapter.poll_calls == 1 and adapter.download_calls == 0 and adapter.submit_calls == 0
+
+
+def test_poll_completed_downloads_one_bound_file_and_records_nonpublishable_usage(monkeypatch, tmp_path):
+    fake_store, adapter, worker = _polling_setup(monkeypatch)
+    result = worker.poll_once(None, instance_id="trend-test", request_id="request-1",
+                              output_dir=tmp_path, now=NOW, actual_usage=_usage())
+    recorded = result["recorded"]["result"]
+    asset_path = tmp_path / f"{store.provider_request_id('trend-test', 'request-1')}.png"
+    assert asset_path.read_bytes() == adapter.payload
+    assert recorded["asset_id"] == store.provider_request_id("trend-test", "request-1")
+    assert recorded["sha256"] == hashlib.sha256(adapter.payload).hexdigest()
+    assert recorded["byte_length"] == len(adapter.payload)
+    assert recorded["media_type"] == "image/png"
+    assert recorded["actual_usage"] == _usage()
+    assert recorded["publishable"] is False and recorded["rights_status"] == "unknown"
+    assert recorded["qa_status"] == "pending"
+    assert result["recorded"]["evidence"]["remote_job_id"] == "synthetic-job-1"
+    assert fake_store.job["state"] == "completed"
+    assert adapter.poll_calls == 1 and adapter.download_calls == 1 and adapter.submit_calls == 0
+
+
+def test_poll_failure_preserves_bound_job_and_never_downloads_or_submits(monkeypatch, tmp_path):
+    fake_store, adapter, worker = _polling_setup(
+        monkeypatch, poll_result=ComfyImageError("IMAGE_HISTORY_UNAVAILABLE")
+    )
+    result = worker.poll_once(None, instance_id="trend-test", request_id="request-1",
+                              output_dir=tmp_path, now=NOW)
+    assert result == {"state": "submitted", "result": "poll_unavailable",
+                      "error_code": "IMAGE_HISTORY_UNAVAILABLE", "request_id": "request-1"}
+    assert fake_store.job["state"] == "submitted"
+    assert adapter.poll_calls == 1 and adapter.download_calls == 0 and adapter.submit_calls == 0
+
+
+def test_provider_failed_status_is_journaled_without_asset_or_submit(monkeypatch, tmp_path):
+    fake_store, adapter, worker = _polling_setup(monkeypatch, poll_result=_poll_result("failed"))
+    result = worker.poll_once(None, instance_id="trend-test", request_id="request-1",
+                              output_dir=tmp_path, now=NOW)
+    assert result["state"] == "failed"
+    assert result["recorded"]["result"] is None
+    assert fake_store.job["state"] == "failed"
+    assert adapter.poll_calls == 1 and adapter.download_calls == 0 and adapter.submit_calls == 0
+
+
+def test_completed_file_recovery_after_lost_database_ack_is_idempotent(monkeypatch, tmp_path):
+    fake_store, adapter, worker = _polling_setup(monkeypatch)
+    fake_store.record_state_error = runner_module.store.MediaGenerationStoreError("SYNTHETIC_ACK_LOST")
+    with pytest.raises(runner_module.store.MediaGenerationStoreError, match="SYNTHETIC_ACK_LOST"):
+        worker.poll_once(None, instance_id="trend-test", request_id="request-1",
+                         output_dir=tmp_path, now=NOW, actual_usage=_usage())
+    assert fake_store.job["state"] == "submitted"
+    result = worker.poll_once(None, instance_id="trend-test", request_id="request-1",
+                              output_dir=tmp_path, now=NOW, actual_usage=_usage())
+    assert result["state"] == "completed"
+    assert len(list(tmp_path.glob("*.png"))) == 1
+    assert adapter.poll_calls == 2 and adapter.download_calls == 2 and adapter.submit_calls == 0
+
+
+def test_changed_bytes_after_lost_database_ack_are_quarantined_by_collision(monkeypatch, tmp_path):
+    fake_store, adapter, worker = _polling_setup(monkeypatch)
+    fake_store.record_state_error = runner_module.store.MediaGenerationStoreError("SYNTHETIC_ACK_LOST")
+    with pytest.raises(runner_module.store.MediaGenerationStoreError):
+        worker.poll_once(None, instance_id="trend-test", request_id="request-1",
+                         output_dir=tmp_path, now=NOW, actual_usage=_usage())
+    asset_path = tmp_path / f"{store.provider_request_id('trend-test', 'request-1')}.png"
+    original = asset_path.read_bytes()
+    adapter.payload = b"different provider output"
+    with pytest.raises(MediaGenerationRunnerError, match="MEDIA_OUTPUT_COLLISION"):
+        worker.poll_once(None, instance_id="trend-test", request_id="request-1",
+                         output_dir=tmp_path, now=NOW, actual_usage=_usage())
+    assert asset_path.read_bytes() == original
+    assert fake_store.job["state"] == "submitted" and fake_store.events == []
+    assert adapter.submit_calls == 0
+
+
+def test_completed_output_collision_is_not_overwritten_or_journaled(monkeypatch, tmp_path):
+    fake_store, adapter, worker = _polling_setup(monkeypatch)
+    asset_path = tmp_path / f"{store.provider_request_id('trend-test', 'request-1')}.png"
+    asset_path.write_bytes(b"unrelated existing bytes")
+    with pytest.raises(MediaGenerationRunnerError, match="MEDIA_OUTPUT_COLLISION"):
+        worker.poll_once(None, instance_id="trend-test", request_id="request-1",
+                         output_dir=tmp_path, now=NOW, actual_usage=_usage())
+    assert asset_path.read_bytes() == b"unrelated existing bytes"
+    assert fake_store.events == [] and fake_store.job["state"] == "submitted"
+    assert adapter.submit_calls == 0
+
+
+@pytest.mark.parametrize("receipt_overrides", [
+    {"sha256": "0" * 64},
+    {"media_type": "image/jpeg"},
+])
+def test_mismatched_download_receipt_is_cleaned_and_never_completed(
+    monkeypatch, tmp_path, receipt_overrides
+):
+    fake_store, adapter, worker = _polling_setup(monkeypatch, receipt_overrides=receipt_overrides)
+    with pytest.raises(MediaGenerationRunnerError):
+        worker.poll_once(None, instance_id="trend-test", request_id="request-1",
+                         output_dir=tmp_path, now=NOW, actual_usage=_usage())
+    assert not list(tmp_path.glob("*.png"))
+    assert not list(tmp_path.glob(".media-stage-*"))
+    assert fake_store.job["state"] == "submitted" and fake_store.events == []
+    assert adapter.submit_calls == 0
+
+
+@pytest.mark.parametrize("poll_result", [
+    {"state": "completed", "asset": {"filename": "../unsafe.png", "subfolder": "", "type": "output"},
+     "evidence_sha256": "e" * 64, "publishable": False},
+    {"state": "completed", "asset": {"filename": "output.png", "subfolder": "", "type": "output"},
+     "evidence_sha256": "bad-hash", "publishable": False},
+    {"state": "completed", "asset": {"filename": "output.png", "subfolder": "", "type": "output"},
+     "evidence_sha256": "e" * 64, "publishable": True},
+    {"state": "completed", "asset": {"filename": "output.png", "subfolder": "", "type": "output"},
+     "evidence_sha256": "e" * 64, "publishable": False, "remote_job_id": "other-job"},
+    {"state": "completed", "asset": {"filename": "output.png", "subfolder": "x" * 513, "type": "output"},
+     "evidence_sha256": "e" * 64, "publishable": False},
+])
+def test_malformed_completed_poll_is_rejected_before_download(monkeypatch, tmp_path, poll_result):
+    fake_store, adapter, worker = _polling_setup(monkeypatch, poll_result=poll_result)
+    with pytest.raises(MediaGenerationRunnerError):
+        worker.poll_once(None, instance_id="trend-test", request_id="request-1",
+                         output_dir=tmp_path, now=NOW, actual_usage=_usage())
+    assert adapter.download_calls == 0 and adapter.submit_calls == 0
+    assert fake_store.events == [] and fake_store.job["state"] == "submitted"
+
+
+def test_missing_usage_or_download_failure_never_marks_output_completed(monkeypatch, tmp_path):
+    fake_store, adapter, worker = _polling_setup(monkeypatch)
+    with pytest.raises(MediaGenerationRunnerError, match="MEDIA_USAGE_REQUIRED"):
+        worker.poll_once(None, instance_id="trend-test", request_id="request-1",
+                         output_dir=tmp_path, now=NOW)
+    assert adapter.download_calls == 0
+    adapter.download_error = ComfyImageError("IMAGE_DOWNLOAD_FAILED")
+    with pytest.raises(ComfyImageError, match="IMAGE_DOWNLOAD_FAILED"):
+        worker.poll_once(None, instance_id="trend-test", request_id="request-1",
+                         output_dir=tmp_path, now=NOW, actual_usage=_usage())
+    assert fake_store.events == [] and fake_store.job["state"] == "submitted"
+    assert not list(tmp_path.glob("*.png"))
+    assert not list(tmp_path.glob(".media-stage-*"))
+    assert adapter.submit_calls == 0
+
+
+def test_terminal_job_is_not_polled_again(monkeypatch, tmp_path):
+    fake_store, adapter, worker = _polling_setup(monkeypatch, state="completed")
+    result = worker.poll_once(None, instance_id="trend-test", request_id="request-1",
+                              output_dir=tmp_path, now=NOW)
+    assert result["result"] == "not_polled"
+    assert adapter.poll_calls == 0 and adapter.submit_calls == 0
