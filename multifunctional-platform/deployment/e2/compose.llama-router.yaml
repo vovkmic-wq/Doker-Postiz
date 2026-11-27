@@ -1,0 +1,51 @@
+services:
+  llama-router:
+    image: sha256:22db9ee2c672f50447a19b1792f7bd0ac64f4d9ef86c7197664efd2a9cdb4f46
+    pull_policy: never
+    init: true
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    cpus: 2
+    mem_limit: 7g
+    memswap_limit: 7g
+    environment:
+      HOME: /tmp
+    tmpfs: ["/tmp:rw,mode=1777,size=128m"]
+    networks: [ai_internal]
+    entrypoint: [/opt/venv/bin/python, /opt/e2/llama_router_entry.py]
+    volumes:
+      - type: bind
+        source: ./llama_router_entry.py
+        target: /opt/e2/llama_router_entry.py
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./models.lock.json
+        target: /opt/e2/models.lock.json
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${QWEN_ASSETS:?}/model.gguf
+        target: /models/qwen35-9b.gguf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${MINISTRAL_ASSETS:?}/model.gguf
+        target: /models/qwen25-coder-7b.gguf
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -c, "import json,urllib.request as u; assert {m['id'] for m in json.load(u.urlopen('http://127.0.0.1:8083/models',timeout=3))['data']} == {'qwen35-9b','qwen25-coder-7b'}"]
+      start_period: 180s
+      interval: 10s
+      timeout: 5s
+      retries: 3
+networks:
+  ai_internal:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${LLAMA_INTERNAL_SUBNET:?Set an unused subnet for the private model network}
