@@ -44,7 +44,7 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
     ``accepted`` означает прохождение этого gate, но не разрешение на подготовку
     или публикацию. Функция не меняет входы и не загружает данные из сети.
     """
-    if profile.get("profile") != "news":
+    if profile.get("profile") not in ("news", "finance"):
         raise ValueError("PROFILE_KIND_NOT_NEWS")
     if profile.get("state") != "paused":
         raise ValueError("PROFILE_MUST_REMAIN_PAUSED")

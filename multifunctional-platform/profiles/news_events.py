@@ -88,7 +88,7 @@ def plan_news_observation(
     к review вместо автоматического объединения. Невалидный вход вызывает
     ``ValueError`` с кодом причины.
     """
-    if profile.get("profile") != "news":
+    if profile.get("profile") not in ("news", "finance"):
         raise ValueError("PROFILE_KIND_NOT_NEWS")
     if not isinstance(history, list) or len(history) > MAX_HISTORY:
         raise ValueError("NEWS_HISTORY_LIMIT_EXCEEDED")

@@ -104,6 +104,8 @@ def test_all_topic_mode_requires_every_include_phrase():
 def test_rejects_wrong_profile_or_invalid_match_mode():
     profile = profile_copy()
     profile["profile"] = "finance"
+    assert evaluate_news_candidate(profile, candidate(), now=1000)["accepted"]
+    profile["profile"] = "recipes"
     with pytest.raises(ValueError, match="PROFILE_KIND_NOT_NEWS"):
         evaluate_news_candidate(profile, candidate(), now=1000)
     profile["profile"] = "news"

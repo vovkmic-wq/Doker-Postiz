@@ -456,3 +456,16 @@ from later imports appear together in the review. An uncommitted or changed inpu
 fact prevents rendering. The reader checks up to 1,000 related facts in one
 PostgreSQL snapshot and rejects larger groups. Store redirected review output in
 an ignored local file.
+
+Для новостей финансовой редакции используется тот же контейнер сбора, что и
+для новостного профиля. Укажите собственные instance ID, БД и том исходников.
+После сбора эта команда возвращает редакционную сводку до 20 свежих событий:
+
+```sh
+docker compose -f compose.news-poll-worker.yaml run --rm news-poll-worker --event-digest
+```
+
+Срок свежести берётся из настроек профиля. Для каждого события выводится одна
+ссылка на наблюдение, которое прошло проверку права на сводку и относится к
+по-прежнему разрешённому источнику. Числовые факты и конфликты между значениями
+можно отдельно проверить командой `finance-ingest --review`.

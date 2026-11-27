@@ -6,9 +6,12 @@ mountpoint -q /srv/max-postiz-e1
 image=${1:?immutable news image required}
 [[ "$image" =~ ^sha256:[0-9a-f]{64}$ ]]
 scenario=${2:-conditional}
+profile=news
+instance=e4-replay
 case "$scenario" in
     conditional) seed=seed ;;
     multiple) seed=seed_multiple ;;
+    finance) seed=seed; profile=finance; instance=finance-replay ;;
     *) exit 2 ;;
 esac
 pg=sha256:cadebe7c08430c896edac883fa92f8de2c36e330805e770fbee8a7eae13f144f
@@ -42,10 +45,10 @@ mkdir -p sources/config/extraction
 printf '%s' '{"title_selector":"h1","body_selector":"article","date_selector":"time"}' > sources/config/extraction/fixture.json
 chmod 755 sources sources/config sources/config/extraction
 chmod 444 sources/config/extraction/fixture.json
-opts=(--pull never --network "container:$name-db" --read-only --cap-drop ALL --security-opt no-new-privileges \
+opts=(-e "FIXTURE_INSTANCE=$instance" --pull never --network "container:$name-db" --read-only --cap-drop ALL --security-opt no-new-privileges \
       --memory 240m --pids-limit 64 --user 10001:10001 --tmpfs /tmp:rw,nosuid,nodev,size=32m,mode=1777)
 fixture=(--mount "type=bind,src=$here/native_poll_fixture.py,dst=/run/fixture/probe.py,readonly"
-         --mount "type=bind,src=$here/../../profiles/examples/news.json,dst=/run/fixture/news.json,readonly")
+         --mount "type=bind,src=$here/../../profiles/examples/$profile.json,dst=/run/fixture/profile.json,readonly")
 state=(-v "$root/keys:/run/secrets:ro" -v "$root/raw:/var/lib/news-raw" -v "$root/sources:/etc/editorial:ro")
 py=/opt/venv/bin/python
 docker run --rm "${opts[@]}" "${fixture[@]}" "${state[@]}" --entrypoint "$py" "$image" /run/fixture/probe.py "$seed"
@@ -59,11 +62,27 @@ done
 poll() {
     local pass=$1
     docker run --rm "${opts[@]}" "${state[@]}" -v "$root/tls/leaf.pem:$ca:ro" \
-        -e EDITORIAL_INSTANCE_ID=e4-replay -e EDITORIAL_CONTROL_DSN_FILE=/run/secrets/control \
+        -e EDITORIAL_INSTANCE_ID="$instance" -e EDITORIAL_CONTROL_DSN_FILE=/run/secrets/control \
         -e EDITORIAL_NEWS_DSN_FILE=/run/secrets/news -e EDITORIAL_SOURCE_ROOT=/etc/editorial \
         "$image" --once | tee "$root/$pass.json"
 }
 poll first
+if [[ "$scenario" == finance ]]; then
+    docker run --rm "${opts[@]}" "${fixture[@]}" "${state[@]}" --entrypoint "$py" "$image" /run/fixture/probe.py verify_finance
+    docker run --rm "${opts[@]}" "${state[@]}" -e EDITORIAL_INSTANCE_ID="$instance" \
+        -e EDITORIAL_CONTROL_DSN_FILE=/run/secrets/control -e EDITORIAL_NEWS_DSN_FILE=/run/secrets/news \
+        "$image" --event-digest > "$root/finance-digest.json"
+    python3 - "$root/finance-digest.json" <<'PY'
+import json, sys
+digest = json.load(open(sys.argv[1]))
+assert not digest["publishable"] and digest["instance_id"] == "finance-replay"
+[event] = digest["events"]
+assert event["title"] == "Synthetic regulator calendar" and event["url"] == "https://93.184.216.34/first"
+assert event["event_id"] and event["observation_id"]
+print("E6_FINANCE_DIGEST_OK")
+PY
+    exit 0
+fi
 poll second
 if [[ "$scenario" == multiple ]]; then
     delay=$(python3 - "$root" <<'PY'

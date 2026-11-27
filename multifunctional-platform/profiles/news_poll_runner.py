@@ -89,8 +89,10 @@ def _pinned_runtime() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--once", action="store_true")
-    parser.add_argument("--healthcheck", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--once", action="store_true")
+    mode.add_argument("--event-digest", action="store_true", help="Read recent event references for editorial review")
+    mode.add_argument("--healthcheck", action="store_true")
     args = parser.parse_args(argv)
     try:
         _pinned_runtime()
@@ -104,6 +106,18 @@ def main(argv: list[str] | None = None) -> int:
         _validate_runtime(instance_id, tick_seconds)
         control_dsn = _read_secret("EDITORIAL_CONTROL_DSN_FILE")
         news_dsn = _read_secret("EDITORIAL_NEWS_DSN_FILE")
+        if args.event_digest:
+            from news_store import read_event_digest
+            from registry import get_current_profile
+
+            with psycopg.connect(control_dsn) as control:
+                record = get_current_profile(control, instance_id)
+            if record is None:
+                raise ValueError("EVENT_DIGEST_PROFILE_UNKNOWN")
+            with psycopg.connect(news_dsn) as news:
+                result = read_event_digest(news, record)
+            print(json.dumps(result, ensure_ascii=False))
+            return 0
         source_root = Path(os.environ["EDITORIAL_SOURCE_ROOT"]).resolve(strict=True)
         if not source_root.is_dir():
             raise RuntimeError("EDITORIAL_SOURCE_ROOT_INVALID")

@@ -2,6 +2,7 @@
 import hashlib
 import json
 import ssl
+import os
 import sys
 import uuid
 from datetime import datetime, timezone
@@ -14,7 +15,7 @@ import news_store
 import registry
 
 SOURCE = "https://93.184.216.34/rss"
-INSTANCE = "e4-replay"
+INSTANCE = os.environ.get("FIXTURE_INSTANCE", "e4-replay")
 SOURCE_ID = "e4-fixture-feed"
 TERMS = b"Synthetic grant to produce summaries for this fixture."
 
@@ -64,10 +65,13 @@ class Feed(BaseHTTPRequestHandler):
             self.send_header("Retry-After", "190")
             self.end_headers()
             return
+        title, summary = "Synthetic observatory news", "The synthetic observatory opened today."
+        if INSTANCE == "finance-replay":
+            title, summary = "Synthetic regulator calendar", "The regulator released its meeting calendar."
         date = formatdate(usegmt=True)
         body = (f"<rss version='2.0'><channel><title>Fixture</title><item><guid>e4-first</guid>"
-                f"<title>Synthetic observatory news</title><link>https://93.184.216.34/first</link>"
-                f"<description>The synthetic observatory opened today.</description><pubDate>{date}</pubDate>"
+                f"<title>{title}</title><link>https://93.184.216.34/first</link>"
+                f"<description>{summary}</description><pubDate>{date}</pubDate>"
                 "</item></channel></rss>").encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/rss+xml")
@@ -91,8 +95,10 @@ def db(name):
 
 
 def seed(multiple=False):
-    config = json.loads(Path("/run/fixture/news.json").read_bytes())
+    config = json.loads(Path("/run/fixture/profile.json").read_bytes())
     config.update(instance_id=INSTANCE, topics={"include":["observatory"],"exclude":[],"languages":["en"]})
+    if config["profile"] == "finance":
+        config["topics"]["include"] = ["regulator"]
     config["freshness"]["poll_interval_seconds"] = 60
     config["sources"] = [{"source_id":SOURCE_ID,"kind":"rss","url":SOURCE,"enabled":False,
                           "collector":{"max_items_per_run":10,"language_hint":"en","full_text":False},
@@ -158,5 +164,17 @@ def verify_multiple():
     print("E4_THREE_SOURCES_OK html_failure_preserved_cursor=1 conditional_rss_revision=1 api_revision=2")
 
 
+def verify_finance():
+    with db("news") as news:
+        rows = news.execute(
+            "SELECT title, gate_accepted, gate_requested_use, decision FROM editorial_news.observations "
+            "WHERE instance_id=%s", (INSTANCE,),
+        ).fetchall()
+        assert rows == [("Synthetic regulator calendar", True, "summary", "new_event")], rows
+    raw = Path("/var/lib/news-raw")
+    assert any(p.is_file() and b"The regulator released" in p.read_bytes() for p in raw.rglob("*"))
+    print("E6_FINANCE_SOURCE_OK accepted_summary=1 events=1")
+
+
 if __name__ == "__main__":
-    {"serve":serve, "seed":seed, "seed_multiple":lambda:seed(True), "verify_multiple":verify_multiple, "verify":verify, "backoff":lambda:verify(True)}[sys.argv[1]]()
+    {"verify_finance":verify_finance, "serve":serve, "seed":seed, "seed_multiple":lambda:seed(True), "verify_multiple":verify_multiple, "verify":verify, "backoff":lambda:verify(True)}[sys.argv[1]]()

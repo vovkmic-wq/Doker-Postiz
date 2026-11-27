@@ -626,3 +626,29 @@ def commit_source_poll_batch(
         # An outer transaction error may occur after commit was attempted; callers
         # must inspect the durable cursor and poll journal before any retry.
         raise NewsStoreError("NEWS_BATCH_COMMIT_UNKNOWN") from exc
+
+
+def read_event_digest(connection, profile_record: dict[str, Any]) -> dict[str, Any]:
+    """Return recent event references for editorial review within one instance."""
+    config = profile_record["config"]
+    if config["profile"] not in ("finance", "news"):
+        raise NewsStoreError("EVENT_DIGEST_PROFILE_INVALID")
+    sources = [source["source_id"] for source in config["sources"]
+               if source["rights"]["status"] == "verified"
+               and "summary" in source["rights"]["allowed_uses"]]
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.execute("SET TRANSACTION READ ONLY")
+        cursor.execute(
+            "SELECT * FROM (SELECT DISTINCT ON (event_id) event_id, observation_id, source_id, "
+            "canonical_url, title, COALESCE(updated_at,published_at) AS event_time, decision "
+            "FROM editorial_news.observations WHERE instance_id=%s AND source_id=ANY(%s) "
+            "AND event_id IS NOT NULL AND gate_accepted AND gate_requested_use='summary' "
+            "AND COALESCE(updated_at,published_at) BETWEEN extract(epoch FROM now()) - %s "
+            "AND extract(epoch FROM now()) ORDER BY event_id,event_time DESC,received_at DESC,observation_id) "
+            "AS recent ORDER BY event_time DESC,event_id LIMIT 20",
+            (config["instance_id"], sources, config["freshness"]["max_publish_age_seconds"]),
+        )
+        fields = ("event_id", "observation_id", "source_id", "url", "title", "event_time", "decision")
+        events = [dict(zip(fields, row, strict=True)) for row in cursor.fetchall()]
+    return {"version": "event-digest-review-v1", "instance_id": config["instance_id"],
+            "profile_revision": profile_record["revision"], "events": events, "publishable": False}
