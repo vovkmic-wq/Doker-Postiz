@@ -66,3 +66,21 @@ def test_opening_a_lost_inbox_does_not_recreate_messages(tmp_path):
     with pytest.raises(ValueError, match="SOAK_EXISTING_INBOX_REQUIRED"):
         Inbox(missing, "-123", existing=True)
     assert not missing.exists()
+
+
+def test_standalone_fixture_checks_both_default_route_tables(tmp_path):
+    from soak_dispatch import require_isolated_routes
+
+    v4 = tmp_path / "route"
+    v6 = tmp_path / "ipv6_route"
+    local = "0" * 32 + " 00 " + "0" * 32 + " 00 " + "0" * 32 + " ffffffff 00000001 00000000 00200200 lo\n"
+    v4.write_text("Iface Destination Gateway Flags\neth0 000012C6 00000000 0001\n")
+    v6.write_text(local)
+    require_isolated_routes(tmp_path)
+    v6.write_text(local + local.replace(" lo", " eth0"))
+    with pytest.raises(ValueError, match="without a default route"):
+        require_isolated_routes(tmp_path)
+    v6.write_text(local)
+    v4.write_text("Iface Destination Gateway Flags\neth0 00000000 010012C6 0003\n")
+    with pytest.raises(ValueError, match="without a default route"):
+        require_isolated_routes(tmp_path)

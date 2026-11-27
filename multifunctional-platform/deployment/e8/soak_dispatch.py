@@ -14,6 +14,16 @@ from max_postiz_agent.hub import HubService
 from soak_inbox import FixtureMAX, FixtureTelegram, Inbox, dispatch_prepared
 
 
+def require_isolated_routes(net):
+    """Apply the controller's IPv4 and IPv6 isolation checks to direct fixture runs."""
+    ipv4 = (net / "route").read_text().splitlines()[1:]
+    ipv6 = (net / "ipv6_route").read_text().splitlines()
+    if (any(row.split()[1] == "00000000" for row in ipv4)
+            or any(fields[0] == "0" * 32 and fields[1] == "00" and fields[-1] != "lo"
+                   for fields in (row.split() for row in ipv6))):
+        raise ValueError("isolated namespace without a default route required")
+
+
 @contextmanager
 def open_fixture_hub(root, dsn_file, inbox_dir, *, editor_factory=None):
     """Open only an existing initialized isolated test Hub and its independent inboxes."""
@@ -21,8 +31,7 @@ def open_fixture_hub(root, dsn_file, inbox_dir, *, editor_factory=None):
     # settings, and its two synthetic target bindings belong to this profile.
     if os.environ.get("E8_SYNTHETIC_TRANSPORT") != "1":
         raise ValueError("E8_SYNTHETIC_TRANSPORT=1 required")
-    if any(line.split()[1] == "00000000" for line in Path("/proc/net/route").read_text().splitlines()[1:]):
-        raise ValueError("isolated namespace without a default route required")
+    require_isolated_routes(Path("/proc/net"))
     settings = Settings.load(root)
     targets = json.loads((settings.root / "config/publishing.json").read_bytes())["targets"]
     if ({t["id"] for t in targets} != {"max", "telegram"} or len(targets) != 2
