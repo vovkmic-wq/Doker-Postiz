@@ -1,3 +1,8 @@
+## 1.0.351 — 2026-11-27, Europe/Moscow
+
+- E2/E8. Подготовлена изолированная сборка OpenCode 2.0.17 для агента 0.15.28. Используется исходный serve_opencode.py из закреплённого архива и официальный Linux x64 baseline из его npm lock. Проверяется SHA-512 пакета и SHA-256 ELF, npm install не требуется.
+- Локально получены и проверены 90 133 472 байта tarball и 203 130 336 байт ELF. Файл передан на VM113; гостевой SHA-256 tarball 1e76b987ad8000589135222611d27860548cc85395cdd5983827d8f43389505e совпал. Утилита сборки сформировала контекст на диске D. Запуск процесса, проверка версии через /api/info и генерация через OpenCode пока не включены в этот результат.
+
 ## 1.0.350 — 2026-11-27, Europe/Moscow
 
 - E3/A20 postboot restoration checkpoint added at `deployment/e3/E3_POSTBOOT_RESTORE_20261127.md`. After successful A20 boot acceptance, all 16 UI-specific dependencies and 4 Postiz UI containers were restored with original IDs; baseline comparison passed 29/29 for IDs, images, mounts, restart policies/counts and running state.

@@ -1,0 +1,4 @@
+Dockerfile
+*
+!cli-linux-x64-baseline-2.0.17.tgz
+!serve_opencode.py

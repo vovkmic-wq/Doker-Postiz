@@ -1,0 +1,25 @@
+# OpenCode 2.0.17 for the 0.15.28 editorial image
+
+The accepted agent source archive pins the Linux x64 baseline executable in
+`package-lock.json`. Fetch the tarball from the lock entry
+`node_modules/@opencode/cli-linux-x64-baseline` into ignored local storage.
+Build on Linux from the accepted E1 agent image:
+
+```sh
+python prepare_context.py --source "$SOURCE_01528_ZIP" --package "$OPENCODE_TARBALL" --output "$NEW_CONTEXT"
+docker build --network none --build-arg EDITORIAL_BASE="$E1_IMAGE_ID" -t max-postiz-opencode-e2:2.0.17-agent-0.15.28 "$NEW_CONTEXT"
+```
+
+The context builder checks the full source archive SHA-256 and npm SHA-512.
+The image build checks the tarball SHA-256, the extracted ELF SHA-256 and the
+original 0.15.28 process wrapper. No npm installation scripts run. A writable
+private volume at `/runtime/data/opencode-runtime` belongs to UID 10001. The
+wrapper writes the process credentials there with mode 0600 and listens on
+loopback port 4108. Use the same network namespace and private credential
+volume for the client. The readiness probe reads the private credential to
+check the authenticated version through `/api/info`. It prints only the two
+version numbers and authentication status.
+
+A health response identifies the OpenCode process. Model acceptance additionally
+requires generation through that process against the pinned private model
+endpoints and a verified editorial result.
