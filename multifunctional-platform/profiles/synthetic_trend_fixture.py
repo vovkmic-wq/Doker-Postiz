@@ -98,7 +98,6 @@ def build_profile(*, instance_id: str, source_template: dict[str, Any]) -> dict[
     profile.update(instance_id=instance_id, state="paused", approval={"mode": "manual"})
     profile["topics"] = {
         "include": ["Fictional glass gardens"], "exclude": [], "languages": ["en"],
-        "publisher_groups": ["fixture-group-gb-b", "fixture-group-jp-c", "fixture-group-us-a"],
     }
     manifest = json.loads(_read(PUBLISHERS))
     terms_hash = _sha(_read(TERMS))

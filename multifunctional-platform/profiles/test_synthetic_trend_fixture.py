@@ -52,6 +52,7 @@ def test_fixture_profile_is_valid_paused_disabled_and_exactly_hash_bound():
     assert profile["publication"]["targets"] == []
     assert profile["media"]["image_generation_enabled"] is False
     assert profile["media"]["video_generation_enabled"] is False
+    assert "publisher_groups" not in profile["topics"]
     assert all(source["enabled"] is False for source in profile["sources"])
     assert profile["profile_options"]["synthetic_fixture_only"] is True
     assert profile["profile_options"]["synthetic_fixture_terms_sha256"] == hashes[TERMS.name]

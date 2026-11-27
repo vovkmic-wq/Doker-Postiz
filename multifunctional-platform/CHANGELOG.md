@@ -1,3 +1,8 @@
+## 1.0.430 — 2026-11-27, Europe/Moscow
+
+- Совместимость synthetic trend profile с закреплённым 0.15.28 validator: publisher group evidence остаётся у каждого disabled source, но не записывается в `topics.publisher_groups`, которое эта версия schema не принимает для `trend-media`. Ошибка PROFILE_INVALID из первого гостевого профиля отражена; никаких observations, scores или selections не появилось. Добавлена regression проверки источников/прав и paused state.
+- Exact 0.15.28 локальный trend scoring/selection + fixture suite: 32 passed; Ruff и py_compile прошли. Повторная PostgreSQL попытка требует новых `_fixture` database clones. Предыдущая изолированная clone сохранена для истории, seed базы не менялись.
+
 ## 1.0.429 — 2026-11-27, Europe/Moscow
 
 - E8, VM113: финансовый выпуск прошёл четыре реальные генерации на 0.15.28 (Qwen classify, три сегмента MADLAD, Qwen draft и независимый Ministral verify). В PostgreSQL один материал, один черновик и ноль dispatch. Рецензент вернул verified=false, 10 замечаний; SHA-256 сырого ответа c15b973c9cca0d566c77a651e5f4500cff330c1c2241886b8ca7b28b3c4f8f89. Итог review_required: CLAIM_NOT_IN_BODY, EDITOR_REVIEW_REQUIRED, TRANSLATION_EDITOR_REVIEW, UNSUPPORTED_NUMBER. Исходная историческая цена 12.50 SYN, в тексте 12,5; UTC timestamp и инструмент не сохранены в исходной записи целиком в той же форме. Ни одного OOM kill по журналам контейнеров. Повтор задания не выполнялся.
