@@ -277,7 +277,7 @@ def test_c05_readback_flows_into_the_isolated_docker_boundary(tmp_path, monkeypa
             return subprocess.CompletedProcess(command, 0, stdout=container_id + "\n", stderr="")
         if command[3] == "start":
             return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
-        if command[3] == "cp":
+        if command[3:8] == ["exec", container_id, "/opt/venv/bin/python", "-m", "media_qa_runner"]:
             source = state["source"]
             envelope = json.loads((source / "candidate.json").read_text(encoding="utf-8"))
             mounted = (source / "asset.bin").read_bytes()
@@ -287,8 +287,10 @@ def test_c05_readback_flows_into_the_isolated_docker_boundary(tmp_path, monkeypa
             receipt = {"version": "media-byte-qa-v1", "kind": "image",
                        "state": qa["state"], "publishable": False,
                        "receipt": qa["receipt"], "receipt_sha256": qa["receipt_sha256"]}
-            Path(command[-1]).write_text(json.dumps(receipt), encoding="utf-8")
+            state["receipt"] = json.dumps(receipt).encode("utf-8")
             return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        if command[3:7] == ["exec", container_id, "/opt/venv/bin/python", "-c"]:
+            return subprocess.CompletedProcess(command, 0, stdout=state["receipt"], stderr=b"")
         if command[3] == "rm":
             return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
         pytest.fail("unexpected Docker CLI command")
