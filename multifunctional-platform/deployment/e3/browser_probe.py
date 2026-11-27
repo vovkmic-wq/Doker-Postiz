@@ -1,0 +1,369 @@
+"""Synthetic owner-only browser read/write/read acceptance for the E3 profile UI.
+
+The probe is deliberately pinned to a disposable loopback Postiz test stack. It
+uses a short-lived login response cookie in an ephemeral Playwright context, but
+never reads, persists, exports, or logs cookie values. The only permitted browser
+mutation is creating the configured instance through the normal /profiles UI.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import stat
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import BrowserContext, Route, sync_playwright
+
+
+BASE_URL = "http://127.0.0.1:14007"
+BASE_ORIGIN = BASE_URL
+LOGIN_PATH = "/api/auth/login"
+PROFILE_LIST_PATH = "/api/editorial/profile-instances"
+TARGET_BINDINGS_PATH = "/api/editorial/profile-target-bindings"
+CONTRACT_HEADERS = {
+    "X-Editorial-Contract-Version": "1",
+    "X-Editorial-Contract-Digest":
+        "sha256:09b3541762dcdca6e3fa5ec58d7b0b6747531f40af7a08838b560d287195da61",
+}
+_INSTANCE_ID = re.compile(r"^[a-z][a-z0-9-]{2,47}$")
+_PROFILES = {"science", "news", "recipes", "finance", "trend-media"}
+_LOGIN_KEYS = {"email", "password"}
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_FORBIDDEN_PATHS = {
+    "/api/editorial/routes",
+    "/api/editorial/route-action",
+    "/api/editorial/control",
+    "/api/editorial/settings",
+}
+_FORBIDDEN_PREFIXES = (
+    "/api/editorial/dispatch",
+    "/api/editorial/publish",
+    "/api/editorial/approval",
+)
+
+
+class ProbeFailure(Exception):
+    """A stable, redacted browser-probe result code."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def _read_login() -> tuple[str, str]:
+    raw_path = os.environ.get("E3_TEST_LOGIN_FILE", "")
+    if not raw_path:
+        raise ProbeFailure("E3_LOGIN_FILE_REQUIRED")
+    path = Path(raw_path)
+    try:
+        if not path.is_absolute():
+            path = _REPO_ROOT / path
+        lexical_path = Path(os.path.abspath(path))
+        lexical_path.relative_to(_REPO_ROOT / "data")
+        resolved_path = path.resolve(strict=True)
+        resolved_path.relative_to((_REPO_ROOT / "data").resolve())
+        if path.is_symlink() or not stat.S_ISREG(resolved_path.stat().st_mode):
+            raise ValueError
+        raw = resolved_path.read_bytes()
+        if not 1 <= len(raw) <= 8192:
+            raise ValueError
+        value = json.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        raise ProbeFailure("E3_LOGIN_FILE_INVALID") from None
+    if (not isinstance(value, dict) or set(value) != _LOGIN_KEYS
+            or not isinstance(value.get("email"), str)
+            or not value["email"].lower().endswith(".invalid")
+            or len(value["email"]) > 254
+            or not isinstance(value.get("password"), str)
+            or not 12 <= len(value["password"]) <= 256
+            or "\n" in value["password"] or "\r" in value["password"]):
+        raise ProbeFailure("E3_SYNTHETIC_LOGIN_REQUIRED")
+    return value["email"], value["password"]
+
+
+def _configuration() -> tuple[str, str, str | None]:
+    instance_id = os.environ.get("E3_INSTANCE_ID", "")
+    profile = os.environ.get("E3_PROFILE", "")
+    forbidden = os.environ.get("E3_FORBIDDEN_INSTANCE_ID") or None
+    if not _INSTANCE_ID.fullmatch(instance_id) or profile not in _PROFILES:
+        raise ProbeFailure("E3_INSTANCE_CONFIGURATION_INVALID")
+    if forbidden is not None and (
+        not _INSTANCE_ID.fullmatch(forbidden) or forbidden == instance_id
+    ):
+        raise ProbeFailure("E3_FORBIDDEN_INSTANCE_INVALID")
+    return instance_id, profile, forbidden
+
+
+def _same_origin_url(url: str) -> bool:
+    try:
+        parsed = urlsplit(url)
+        return (
+            parsed.scheme == "http"
+            and parsed.netloc == "127.0.0.1:14007"
+            and parsed.username is None
+            and parsed.password is None
+        )
+    except ValueError:
+        return False
+
+
+def _get_json(context: BrowserContext, path: str) -> tuple[int, object]:
+    """Fetch through the browser's same-origin cookie jar without exposing it."""
+    result = context.pages[0].evaluate(
+        """async ({path, headers}) => {
+          const response = await fetch(path, {
+            method: 'GET', credentials: 'same-origin', cache: 'no-store',
+            redirect: 'error', headers,
+          });
+          let body;
+          try { body = await response.json(); } catch { body = null; }
+          return {status: response.status, body};
+        }""",
+        {"path": path, "headers": CONTRACT_HEADERS},
+    )
+    if not isinstance(result, dict) or type(result.get("status")) is not int:
+        raise ProbeFailure("E3_BROWSER_READ_INVALID")
+    return result["status"], result.get("body")
+
+
+def _validate_profile(record: object, *, instance_id: str, profile: str) -> dict:
+    if not isinstance(record, dict) or record.get("instance_id") != instance_id:
+        raise ProbeFailure("E3_PROFILE_READ_INVALID")
+    config = record.get("config")
+    if (not isinstance(config, dict) or config.get("instance_id") != instance_id
+            or config.get("profile") != profile or config.get("state") != "paused"
+            or config.get("approval") != {"mode": "manual"}
+            or config.get("sources") != []):
+        raise ProbeFailure("E3_PROFILE_INVARIANT_FAILED")
+    publication = config.get("publication")
+    if not isinstance(publication, dict) or publication.get("targets") != []:
+        raise ProbeFailure("E3_PROFILE_TARGETS_NOT_EMPTY")
+    revision = record.get("revision")
+    if not isinstance(revision, str) or not revision:
+        raise ProbeFailure("E3_PROFILE_REVISION_INVALID")
+    return config
+
+
+def run() -> dict:
+    email, password = _read_login()
+    instance_id, profile, forbidden_id = _configuration()
+    chromium_executable = os.environ.get("E3_CHROMIUM_EXECUTABLE") or None
+    if chromium_executable is not None:
+        executable_path = Path(chromium_executable)
+        if not executable_path.is_absolute() or not executable_path.is_file():
+            raise ProbeFailure("E3_CHROMIUM_EXECUTABLE_INVALID")
+    external_requests: list[str] = []
+    forbidden_mutations: list[str] = []
+    forbidden_routes: list[str] = []
+    request_paths: list[str] = []
+    allowed_mutations: list[str] = []
+    page_errors: list[bool] = []
+    create_route = f"/api/editorial/profile-instances/{instance_id}"
+
+    def guard(route: Route) -> None:
+        request = route.request
+        parsed = urlsplit(request.url)
+        path = parsed.path
+        request_paths.append(path or "/")
+        if not _same_origin_url(request.url):
+            external_requests.append(path or "<invalid-origin>")
+            route.abort()
+            return
+
+        if path in _FORBIDDEN_PATHS or path.startswith(_FORBIDDEN_PREFIXES):
+            forbidden_routes.append(path)
+            route.abort()
+            return
+
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            # The one allowed write is the standard UI creation of the fixed,
+            # current instance. Inspect it only in memory; never log its body.
+            headers = request.headers
+            allowed = (
+                request.method == "PUT"
+                and path == create_route
+                and headers.get("origin") == BASE_ORIGIN
+                and headers.get("content-type", "").lower().startswith("application/json")
+                and not allowed_mutations
+            )
+            body = None
+            if allowed:
+                try:
+                    body = request.post_data_json
+                except Exception:
+                    allowed = False
+            config = body.get("config") if isinstance(body, dict) else None
+            publication = config.get("publication") if isinstance(config, dict) else None
+            if (not allowed or not isinstance(body, dict)
+                    or body.get("expected_revision", "not-null") is not None
+                    or not isinstance(body.get("command_id"), str)
+                    or not re.fullmatch(
+                        r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+                        body.get("command_id", ""), re.IGNORECASE,
+                    )
+                    or not isinstance(config, dict)
+                    or config.get("instance_id") != instance_id
+                    or config.get("profile") != profile
+                    or config.get("state") != "paused"
+                    or config.get("approval") != {"mode": "manual"}
+                    or config.get("sources") != []
+                    or not isinstance(publication, dict)
+                    or publication.get("targets") != []):
+                forbidden_mutations.append(f"{request.method} {path}")
+                route.abort()
+                return
+            allowed_mutations.append(f"{request.method} {path}")
+        route.continue_()
+
+    with sync_playwright() as playwright:
+        launch_options = {"headless": True}
+        if chromium_executable is not None:
+            launch_options["executable_path"] = chromium_executable
+        browser = playwright.chromium.launch(**launch_options)
+        context = browser.new_context(viewport={"width": 1440, "height": 960})
+        # BrowserContext cookies are ephemeral. The probe never reads cookie
+        # headers, browser storage, or response Set-Cookie values.
+        context.route("**/*", guard)
+        try:
+            login = context.request.post(
+                BASE_URL + LOGIN_PATH,
+                data={"email": email, "password": password, "provider": "LOCAL"},
+                timeout=15000,
+                max_redirects=0,
+            )
+            if login.status != 200:
+                raise ProbeFailure("E3_TEST_OWNER_LOGIN_FAILED")
+
+            page = context.new_page()
+            page.on("pageerror", lambda _error: page_errors.append(True))
+            try:
+                response = page.goto(BASE_URL + "/profiles", wait_until="domcontentloaded", timeout=30000)
+            except Exception:
+                raise ProbeFailure("E3_PROFILES_PAGE_UNAVAILABLE") from None
+            if (not response or response.status >= 400 or not _same_origin_url(page.url)
+                    or urlsplit(page.url).path != "/profiles"):
+                raise ProbeFailure("E3_PROFILES_PAGE_REDIRECTED")
+            try:
+                page.get_by_role("heading", name="Экземпляры редакции").wait_for(timeout=15000)
+                page.get_by_role("button", name="Создать на паузе").wait_for(timeout=15000)
+            except Exception:
+                raise ProbeFailure("E3_PROFILES_UI_NOT_READY") from None
+
+            list_status, instances = _get_json(context, PROFILE_LIST_PATH)
+            binding_status, bindings = _get_json(context, TARGET_BINDINGS_PATH)
+            if list_status != 200 or not isinstance(instances, list):
+                raise ProbeFailure("E3_PROFILE_LIST_READ_FAILED")
+            if any(isinstance(row, dict) and row.get("instance_id") == instance_id for row in instances):
+                raise ProbeFailure("E3_FIXTURE_INSTANCE_ALREADY_EXISTS")
+            if binding_status != 200 or not isinstance(bindings, list) or bindings:
+                raise ProbeFailure("E3_FIXTURE_TARGET_BINDINGS_NOT_EMPTY")
+
+            if forbidden_id:
+                status, _body = _get_json(
+                    context,
+                    f"{PROFILE_LIST_PATH}/{forbidden_id}",
+                )
+                # Current UI is pinned to one instance; a sibling that exists
+                # in the control registry must still be invisible through this BFF.
+                if status not in {403, 404}:
+                    raise ProbeFailure("E3_CROSS_INSTANCE_READ_ALLOWED")
+
+            page.get_by_role("button", name="Создать на паузе").click()
+            try:
+                page.get_by_role("status").filter(
+                    has_text=f"Создан paused экземпляр {instance_id}"
+                ).wait_for(timeout=15000)
+            except Exception:
+                raise ProbeFailure("E3_PROFILE_CREATE_FAILED") from None
+
+            page.reload(wait_until="domcontentloaded", timeout=30000)
+            try:
+                page.get_by_role("heading", name="Экземпляры редакции").wait_for(timeout=15000)
+                page.get_by_label("JSON конфигурации (state=paused, approval=manual)").wait_for(timeout=15000)
+            except Exception:
+                raise ProbeFailure("E3_PROFILE_RELOAD_FAILED") from None
+
+            profile_status, record = _get_json(
+                context,
+                f"{PROFILE_LIST_PATH}/{instance_id}",
+            )
+            activation_status, activation = _get_json(
+                context,
+                f"{PROFILE_LIST_PATH}/{instance_id}/activation",
+            )
+            bindings_status, final_bindings = _get_json(context, TARGET_BINDINGS_PATH)
+            if profile_status != 200 or activation_status != 200 or bindings_status != 200:
+                raise ProbeFailure("E3_PROFILE_REREAD_FAILED")
+            config = _validate_profile(record, instance_id=instance_id, profile=profile)
+            if (not isinstance(activation, dict) or activation.get("state") != "paused"
+                    or activation.get("source_ids") != []):
+                raise ProbeFailure("E3_POLLING_NOT_PAUSED")
+            if final_bindings != []:
+                raise ProbeFailure("E3_TARGET_BINDING_CREATED")
+            try:
+                rendered_config = json.loads(
+                    page.get_by_label("JSON конфигурации (state=paused, approval=manual)").input_value()
+                )
+            except Exception:
+                raise ProbeFailure("E3_UI_REREAD_INVALID") from None
+            if rendered_config != config:
+                raise ProbeFailure("E3_UI_API_STATE_MISMATCH")
+            if (external_requests or forbidden_mutations or forbidden_routes
+                    or len(allowed_mutations) != 1):
+                raise ProbeFailure("E3_BROWSER_GUARD_VIOLATION")
+            if page_errors:
+                raise ProbeFailure("E3_BROWSER_PAGE_ERROR")
+
+            return {
+                "schema": "e3-browser-smoke/v1",
+                "state": "passed",
+                "origin": BASE_ORIGIN,
+                "instance_id": instance_id,
+                "profile": profile,
+                "revision": record["revision"],
+                "reload_verified": True,
+                "paused": True,
+                "approval_mode": "manual",
+                "source_count": len(config["sources"]),
+                "target_count": len(config["publication"]["targets"]),
+                "target_binding_count": len(final_bindings),
+                "activation_state": activation["state"],
+                "cross_instance_read_blocked": forbidden_id is not None,
+                "external_request_count": len(external_requests),
+                "request_paths": request_paths,
+                "mutating_requests": allowed_mutations,
+                "forbidden_mutation_count": len(forbidden_mutations),
+                "forbidden_route_count": len(forbidden_routes),
+                "cookie_values_read": False,
+                "cookie_values_logged": False,
+                "external_actions": 0,
+                "page_errors": len(page_errors),
+            }
+        finally:
+            # Closing the context discards its ephemeral authentication cookie.
+            context.close()
+            browser.close()
+
+
+def main() -> int:
+    try:
+        result = run()
+        print(json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+        return 0
+    except ProbeFailure as exc:
+        print(json.dumps({"schema": "e3-browser-smoke/v1", "state": "failed", "code": exc.code},
+                         sort_keys=True, separators=(",", ":")))
+        return 1
+    except Exception:
+        # Do not print Playwright exceptions: they can embed URLs or headers.
+        print(json.dumps({"schema": "e3-browser-smoke/v1", "state": "failed",
+                          "code": "E3_BROWSER_PROBE_FAILED"}, sort_keys=True, separators=(",", ":")))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
