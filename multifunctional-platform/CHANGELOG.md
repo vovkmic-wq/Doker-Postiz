@@ -1,3 +1,10 @@
+## 1.0.543 — 2026-11-28, Europe/Moscow
+
+- На exact wheel 0.15.28 завершён полный локальный `profiles + deployment/e8`
+  regression: **1028 passed, 31 skipped, 1 warning** за 39 секунд. Skips требуют
+  disposable PostgreSQL DSN/service fixtures; warning — используемый TestClient/httpx
+  pairing устарел. Это не VM/Docker/model acceptance.
+
 ## 1.0.542 — 2026-11-28, Europe/Moscow
 
 - Локальный NEWS RU regression run выполнен в изолированном Python 3.12 venv с

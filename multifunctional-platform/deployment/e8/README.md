@@ -599,3 +599,13 @@ used a local Python 3.12 venv whose test dependencies were resolved from the whe
 constraints, without a separate dependency lock. It validates local contract and mock
 behavior only; it did not start models, Docker, VM113, or synthetic destinations. The
 post-D12 A25 runtime checks remain required.
+
+
+#### Full local profiles + E8 regression — 28 ноября 2026
+
+Using the approved `max_postiz_agent-0.15.28` wheel in an isolated Python 3.12 venv,
+the complete `profiles` + `deployment/e8` suite passed: **1028 passed, 31 skipped,
+1 warning** in 39 seconds. Skips require disposable PostgreSQL DSNs/service fixtures;
+the warning is the deprecated Starlette TestClient/httpx combination. The test
+dependencies were resolved from wheel constraints without a separate lock. This run
+did not start Docker, models, VM113, or external destinations.

@@ -1,3 +1,10 @@
+## 1.3.165 — 2026-11-28, Europe/Moscow
+
+- Полный локальный прогон `multifunctional-platform/profiles` +
+  `multifunctional-platform/deployment/e8` на pinned wheel 0.15.28: **1028 passed,
+  31 skipped, 1 warning** за 39 секунд. PostgreSQL/fixture skips и deprecated
+  Starlette TestClient/httpx отмечены в отчёте; VM113/runtime не запускались.
+
 ## 1.3.164 — 2026-11-28, Europe/Moscow
 
 - NEWS RU: в изолированном окружении установлен и проверен wheel 0.15.28; набор

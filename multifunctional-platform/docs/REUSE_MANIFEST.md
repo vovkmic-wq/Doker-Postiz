@@ -1394,3 +1394,12 @@ PostgreSQL роли/RLS, VM113 или synthetic MAX/Telegram read-back.
 disposable PostgreSQL DSN. Зависимости тестового окружения не были зафиксированы
 отдельным lock-файлом. Это mock/local contract validation; inference, Compose,
 PostgreSQL/RLS, VM113 и synthetic destinations/read-back не запускались.
+
+## Profiles + E8 local regression after D11 index — 28 ноября 2026
+
+Exact wheel 0.15.28, isolated Python 3.12 venv: полный `profiles + deployment/e8`
+набор — **1028 passed, 31 skipped, 1 warning** за 39 секунд. Skips требуют
+disposable PostgreSQL DSN или service fixture; warning — устаревшее сочетание
+Starlette TestClient/httpx. Вне среды остались PostgreSQL runtime, Docker, модели,
+VM113 и synthetic read-back. Dependency versions этого локального venv не записаны
+в lock-файл.

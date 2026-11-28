@@ -1794,3 +1794,15 @@ NEWS тестов и 3 NEWS E8 tests: **226 passed, 7 skipped**. Все skips с
 отдельным lock-файлом. Результат покрывает локальные контракты/mocks, но не живой
 inference, PostgreSQL роли/RLS, Docker topology, VM113 или synthetic MAX/Telegram
 read-back. Эти gates остаются после завершения D12 soak.
+
+
+#### Profiles + E8 local regression after D11 source index — 28 ноября 2026
+
+Полный локальный набор `multifunctional-platform/profiles` и
+`multifunctional-platform/deployment/e8` выполнен в отдельном Python 3.12 venv с
+wheel 0.15.28: **1028 passed, 31 skipped, 1 warning** за 39 секунд. Пропуски
+обусловлены отсутствующими disposable PostgreSQL DSN и service fixture; warning
+относится к TestClient/httpx compatibility. Использованные зависимости тестовой среды
+установлены из ограничений wheel без отдельного lock. Исполнение не запускало
+Docker, модели или VM113. Результат не изменяет открытые PostgreSQL/restore, runtime,
+72-hour D12 и A25 acceptance gates.
