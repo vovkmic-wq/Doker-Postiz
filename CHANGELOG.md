@@ -1,3 +1,12 @@
+## 1.3.156 — 2026-11-28, Europe/Moscow
+
+- Добавлена versioned JSON Schema `c05-archive-restore-proof-v1` и fixture-тесты
+  generated proof; контракт требует verified seal, source_preserved=true и
+  source_purge_invoked=false.
+- Exact 0.15.28: C05/schema targeted **32 passed**; profiles + E8 **1022 passed,
+  29 skipped**, одно существующее предупреждение. Ruff, py_compile и reuse matrix
+  проходят; runtime/Docker/VM и внешних действий нет, D12 активен.
+
 ## 1.3.155 — 2026-11-28, Europe/Moscow
 
 - Retention record contract declares UTC date-time fields; runtime validation rejects

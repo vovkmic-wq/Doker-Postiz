@@ -7,7 +7,9 @@ from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
 import json
+from pathlib import Path
 
+import jsonschema
 import pytest
 
 import storage_c05_archive_fixture as archive_fixture
@@ -149,6 +151,14 @@ def test_proof_is_bound_to_current_record_and_never_authorizes_purge(tmp_path, m
     record = _retention_record(ref, source_record["byte_length"])
     _separate_devices(monkeypatch, source, archive)
     proof = _run(source, archive, record, ref)
+    proof_schema_path = Path(__file__).resolve().parents[2] / "profiles" / "c05-archive-restore-proof.schema.json"
+    proof_schema = json.loads(proof_schema_path.read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator.check_schema(proof_schema)
+    proof_validator = jsonschema.Draft202012Validator(proof_schema)
+    assert proof_validator.is_valid(proof)
+    invalid_contract = deepcopy(proof)
+    invalid_contract["source_purge_invoked"] = True
+    assert not proof_validator.is_valid(invalid_contract)
     archived = deepcopy(record)
     archived["archive_ref"] = proof["archive_ref"]
 
@@ -164,6 +174,7 @@ def test_proof_is_bound_to_current_record_and_never_authorizes_purge(tmp_path, m
     assert held_plan["items"][0]["reason"] == "ACTIVE_REFERENCE_OR_HOLD"
     tampered = deepcopy(proof)
     tampered["archive_readback_manifest_sha256"] = "f" * 64
+    assert proof_validator.is_valid(tampered)
     invalid_plan = plan_retention([archived], _policy(), archive_proofs={ref["asset_id"]: tampered}, now=NOW)
     assert invalid_plan["items"][0]["reason"] == "ARCHIVE_READBACK_OR_RESTORE_UNVERIFIED"
 

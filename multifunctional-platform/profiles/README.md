@@ -190,7 +190,9 @@ the `storage-policy-v1`/`storage-snapshot-v1` contracts, reserved thresholds and
 retention dry-run semantics. Caller inventory rows use
 [`retention-record.schema.json`](retention-record.schema.json); an archived C05
 reference requires the exact asset revision, while legacy verification booleans
-are ignored in favor of a policy-bound proof. It has no DB/C05/Docker/sender access and cannot
+are ignored in favor of a policy-bound proof described by
+[`c05-archive-restore-proof.schema.json`](c05-archive-restore-proof.schema.json).
+It has no DB/C05/Docker/sender access and cannot
 collect live metrics, archive, restore or purge. Its policy sample is explicitly
 `synthetic_only`; no real-instance policy is enabled.
 

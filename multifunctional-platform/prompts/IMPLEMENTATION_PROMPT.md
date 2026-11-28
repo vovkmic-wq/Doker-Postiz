@@ -104,7 +104,8 @@ Advisory fence дополняет durable lease и не охватывает HTT
 sizes без двойного учёта и cluster WAL отдельно, C05/raw/media, Postiz, Temporal,
 search, backups, Docker и temp. Считай рост и прогноз до hard floor. Retention
 policy versioned и synthetic-only; inventory rows валидируй по
-`profiles/retention-record.schema.json`. Для C05 archive ref сохраняй точную
+`profiles/retention-record.schema.json`, а C05 evidence — по
+`profiles/c05-archive-restore-proof.schema.json`. Для C05 archive ref сохраняй точную
 положительную `asset_revision`; legacy verification booleans не являются proof.
 Неизвестным классам, старым использованным
 источникам, claims/approvals/dispatch/receipts/pins, sending/unknown, карантину,

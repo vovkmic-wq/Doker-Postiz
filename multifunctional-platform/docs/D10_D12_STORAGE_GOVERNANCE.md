@@ -17,6 +17,8 @@ Retention input rows follow
 [`retention-record.schema.json`](../profiles/retention-record.schema.json): an
 existing C05 archive reference requires a positive exact `asset_revision`; legacy
 read-back/restore booleans are descriptive only and do not validate archive proof.
+The C05 evidence envelope is described in
+[`c05-archive-restore-proof.schema.json`](../profiles/c05-archive-restore-proof.schema.json).
 The optional one-shot Compose service is
 [`compose.storage-governance.yaml`](../profiles/compose.storage-governance.yaml).
 It has no network, database credentials, C05 credentials, sender credentials,

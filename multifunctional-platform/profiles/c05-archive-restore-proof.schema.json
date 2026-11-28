@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.max-postiz.invalid/storage/c05-archive-restore-proof-v1.json",
+  "title": "C05 archive restore proof v1",
+  "description": "Synthetic copy/read-back envelope. proof_sha256 is unkeyed integrity metadata, not authentication or purge authorization.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "instance_id", "profile", "policy_id", "policy_revision", "operation_id",
+    "resource_id", "asset", "byte_length", "source_volume_id", "archive_volume_id",
+    "archive_ref", "source_checkpoint_id", "source_manifest_sha256", "source_manifest_count",
+    "archive_checkpoint_id", "archive_manifest_sha256", "archive_seal_state",
+    "archive_readback_checkpoint_id", "archive_readback_manifest_sha256",
+    "archive_readback_count", "source_content_sha256", "archive_content_sha256",
+    "package_state", "source_preserved", "source_purge_invoked", "verified", "proof_sha256"
+  ],
+  "properties": {
+    "schema": {"const": "c05-archive-restore-proof-v1"},
+    "instance_id": {"$ref": "#/$defs/id"},
+    "profile": {"enum": ["science_legacy", "news", "recipes", "finance", "trend_media"]},
+    "policy_id": {"$ref": "#/$defs/id"},
+    "policy_revision": {"type": "integer", "minimum": 1},
+    "operation_id": {"$ref": "#/$defs/id"},
+    "resource_id": {"$ref": "#/$defs/id"},
+    "asset": {
+      "type": "object", "additionalProperties": false,
+      "required": ["asset_id", "revision", "sha256"],
+      "properties": {
+        "asset_id": {"$ref": "#/$defs/id"},
+        "revision": {"type": "integer", "minimum": 1},
+        "sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "byte_length": {"type": "integer", "minimum": 0},
+    "source_volume_id": {"$ref": "#/$defs/id"},
+    "archive_volume_id": {"$ref": "#/$defs/id"},
+    "archive_ref": {"$ref": "#/$defs/id"},
+    "source_checkpoint_id": {"$ref": "#/$defs/id"},
+    "source_manifest_sha256": {"$ref": "#/$defs/sha256"},
+    "source_manifest_count": {"type": "integer", "minimum": 1},
+    "archive_checkpoint_id": {"$ref": "#/$defs/id"},
+    "archive_manifest_sha256": {"$ref": "#/$defs/sha256"},
+    "archive_seal_state": {"const": "verified"},
+    "archive_readback_checkpoint_id": {"$ref": "#/$defs/id"},
+    "archive_readback_manifest_sha256": {"$ref": "#/$defs/sha256"},
+    "archive_readback_count": {"type": "integer", "minimum": 1},
+    "source_content_sha256": {"$ref": "#/$defs/sha256"},
+    "archive_content_sha256": {"$ref": "#/$defs/sha256"},
+    "package_state": {"const": "verified"},
+    "source_preserved": {"const": true},
+    "source_purge_invoked": {"const": false},
+    "verified": {"const": true},
+    "proof_sha256": {"$ref": "#/$defs/sha256"}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$"},
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  }
+}

@@ -1,3 +1,12 @@
+## 1.0.534 — 2026-11-28, Europe/Moscow
+
+- Формализован envelope `c05-archive-restore-proof-v1` в JSON Schema; fixture проверяет
+  сгенерированный proof и контрактные запреты на purge. Обновлены профильные и D10
+  документы.
+- Exact 0.15.28: C05/schema **32 passed**, profiles + E8 **1022 passed, 29 skipped**,
+  одно существующее предупреждение. Ruff, py_compile, reuse matrix — passed; VM/Docker
+  и внешние действия не запускались.
+
 ## 1.0.533 — 2026-11-28, Europe/Moscow
 
 - Retention schema documents UTC date-time fields; runtime test confirms malformed

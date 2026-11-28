@@ -3396,6 +3396,38 @@
         "No coordinated backup/restore, C05 purge, Docker, VM113 or physical reclamation acceptance",
         "D12 remains active; VM112 and working servers unchanged; no external sends"
       ]
+    },
+    {
+      "id": "D10-C05-archive-proof-v1-schema-2026-11-28",
+      "baseline_commit": "2fcad1cc311254ac393d9392b5401283610e71d1",
+      "classification": "project_authored_archive_evidence_contract",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "2e9193256b298d7c3553ac733b0ad066184d118729212c47b1fd18815fe24e23",
+        "multifunctional-platform/CHANGELOG.md": "a3ffbc486745c988614e7950af9957ebd40f6e1361a1e60aad80884128480233",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "6a6f73c2374e5539360143a67b37dceb01934261f2bfd6b28e3edc33c91c972e",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "a8ca2ea7c1b876cab5f04c6e4382a9ff59f701229a6fe091215848a1510f077b",
+        "multifunctional-platform/agent.md": "2265ed2c8a6f150d7009f59b0f209ee5d242e7d775c1dd08a9fce6a5cd19136f",
+        "multifunctional-platform/profiles/README.md": "364d89893daa56d26f248d03b66a695c6b506ae8c8e8c62675695796b5904971",
+        "multifunctional-platform/profiles/c05-archive-restore-proof.schema.json": "ffc563660603d386b039a48845d6c1436c83f5cc715073cff2115de254114cc6",
+        "multifunctional-platform/deployment/e8/test_storage_c05_archive_fixture.py": "c88ff03f300c9276e3ee34a605a6449432a7d0389a4c3ea539cf053bd341dfc2",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "35db5b180473f463352b5cecf2d29bada51030fea6216f0341c1ed71e666a089",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "5d536a0ae85b27e748c6981776343a9b8e002c0b948bb59fbcf7df4a6889b40f"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "c05_and_storage_contract_tests": "32 passed",
+        "profiles_plus_e8": "1022 passed, 29 skipped; one existing Starlette/httpx deprecation warning",
+        "reuse_matrix": "passed (4 tests verified in same workstream)",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Schema constrains envelope shape only; proof_sha256 is not an authentication signature",
+        "No C05 purge, coordinated backup/restore, live DB, Docker, VM113 or physical reclamation acceptance",
+        "D12 remains active; VM112 and working servers unchanged; no external sends"
+      ]
     }
   ]
 }

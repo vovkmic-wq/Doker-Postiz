@@ -150,7 +150,9 @@ The follow-up `retention-record-v1` schema makes `asset_revision` nullable befor
 archiving and mandatory with a positive integer when `archive_ref` is set. Legacy
 verification booleans remain in the compatibility shape as untrusted hints; only
 the separately matched C05 proof changes the dry-run reason, never the preserve
-action.
+action. `c05-archive-restore-proof-v1` is separately described by a strict schema
+that fixes the verified seal and preserved-source/no-purge fields; its envelope hash
+is integrity metadata, not an authentication signature.
 
 ## Финальная матрица исходников E8 — 27 ноября 2026
 
