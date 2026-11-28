@@ -1,3 +1,14 @@
+## 1.3.151 — 2026-11-28, Europe/Moscow
+
+- Закрыт риск случайного открытия произвольного C05 пути: E8 CLI требует
+  marker-bound disposable root и точные instance/role store markers до создания
+  VolumeAssetStore; source principal лишён write scopes. Read-back уточнён как
+  повторное чтение из отдельного archive store.
+- Exact 0.15.28 focused fixture tests: 7 passed; profiles + E8: 1020 passed,
+  29 skipped, one existing Starlette/httpx deprecation warning. Reuse matrix: 4 passed;
+  Ruff, py_compile и git diff --check passed. Docker/VM/live services и внешние
+  действия не использовались; D12 остаётся активным.
+
 ## 1.3.150 — 2026-11-28, Europe/Moscow
 
 - Added a synthetic E8 proof for archiving one retention candidate through the

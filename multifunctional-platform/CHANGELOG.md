@@ -1,3 +1,14 @@
+## 1.0.529 — 2026-11-28, Europe/Moscow
+
+- E8 C05 CLI теперь принимает только marker-bound disposable fixture root с точными
+  путями и маркерами source/archive по instance и роли; проверка выполняется до
+  SQLite open/schema initialization. Source principal без write scopes. Документы
+  уточняют, что read-back — повторное чтение отдельного archive store.
+- Exact 0.15.28 focused tests: **7 passed**; profiles + E8: **1020 passed, 29
+  skipped**, одно существующее Starlette/httpx deprecation warning; reuse matrix —
+  **4 passed**. Ruff, py_compile и git diff --check прошли. Docker/VM и внешние
+  действия не запускались; runtime acceptance остаётся отложенным до конца D12.
+
 ## 1.0.528 — 2026-11-28, Europe/Moscow
 
 - Добавлен E8 synthetic proof одного retention-кандидата через существующие C05

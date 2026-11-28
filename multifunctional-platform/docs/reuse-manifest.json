@@ -3266,6 +3266,38 @@
         "No coordinated backup/restore, live C05 authorization, physical reclamation, Docker or VM113 acceptance",
         "D12 remains active; VM112 and working servers unchanged; no external sends"
       ]
+    },
+    {
+      "id": "E8-C05-fixture-cli-marker-guard-2026-11-28",
+      "baseline_commit": "65c47d35a9e1d4ac6eebd4dd0c330869d884297e",
+      "classification": "project_authored_synthetic_fixture_safety_hardening",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "ea7932307e44e4fdde1a62bb3d8c337976f88b67918f6bf7fef90eb4d62eb333",
+        "multifunctional-platform/CHANGELOG.md": "baa2013cfcad9c120d189d38340654a03811cf0b0f13c1187915916a329cb3a9",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "cbec00b6a4d5d2e7f746a8bfd66312504c75d1ae254bd89d45665fa8e8a3e334",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "a38f83d040eaf705d5b5a1bf7769fdea08fd8ded0f69b7e8390f6550d3389580",
+        "multifunctional-platform/agent.md": "db2cfaa8d66fd1351f8fab578bcf3eb303a94e265915d2891edfb76af1a0fede",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "be60ead93fa8833fda9d7a3554dcb1bd0188cd4104e1a9ae24ec2a90447ab8ab",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "b3e91d5e6d6f5d18156d18dd2ae3239372bebb5b999f5150bc8068b271ac79ec",
+        "multifunctional-platform/deployment/e8/README.md": "20517f46d9fb3357a744fcd8b3d7b62fc5b3235c64286e36fde9576681e47253",
+        "multifunctional-platform/deployment/e8/storage_c05_archive_fixture.py": "b086d92493112af8f519a6cde4381dbb11a35eda4c570a4f8527725338f2bd87",
+        "multifunctional-platform/deployment/e8/test_storage_c05_archive_fixture.py": "6126c25848075db315651a3d618d076c9703cf861503927a3055f6d045ff8662"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "focused_c05_archive_fixture": "7 passed",
+        "profiles_plus_e8": "1020 passed, 29 skipped; one existing Starlette/httpx deprecation warning",
+        "reuse_matrix": "4 passed",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "CLI path guard uses explicit synthetic markers; markers are caller-created fixture assertions, not service authentication",
+        "No coordinated backup/restore, live C05 authorization, physical reclamation, Docker or VM113 acceptance",
+        "D12 remains active; VM112 and working servers unchanged; no external sends"
+      ]
     }
   ]
 }

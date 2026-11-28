@@ -927,7 +927,8 @@ C05 purge остаётся за существующим authorizer. Неизв�
 сохраняется. Служебные БД обслуживаются поддерживаемыми средствами, WAL руками не
 удаляется и VACUUM FULL не автоматизируется.
 
-Локальный E8 synthetic fixture проверяет копирование одного dry-run
+Локальный E8 synthetic fixture требует marker-bound disposable root/store paths
+до открытия SQLite и проверяет копирование одного dry-run
 `archive_candidate` через существующие C05 export/import/seal: исходный checkpoint,
 стабильный ID/revision, manifest и независимый полный byte read-back на отдельном
 устройстве. Исходный объект сохраняется, purge authorizer не вызывается. Это не

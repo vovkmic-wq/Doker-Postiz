@@ -23,6 +23,8 @@ from storage_governance import plan_retention, validate_storage_policy
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
 _CHUNK = 256 * 1024
+_FIXTURE_MARKER = ".e8-c05-fixture-root.json"
+_STORE_MARKER = ".e8-c05-fixture-store.json"
 
 
 def _canonical(value: Any) -> bytes:
@@ -35,6 +37,58 @@ def _filesystem_device(root: Path) -> int:
     if root.is_symlink() or not root.is_dir():
         raise ValueError("E8_C05_STORE_ROOT_INVALID")
     return root.stat().st_dev
+
+
+def _is_link_or_junction(path: Path) -> bool:
+    junction_check = getattr(path, "is_junction", None)
+    return path.is_symlink() or (callable(junction_check) and junction_check())
+
+
+def _require_fixture_markers(fixture_root: Path, instance_id: str,
+                             source_root: Path, archive_root: Path) -> None:
+    """Refuse CLI operation outside an explicitly marked disposable fixture tree."""
+    if (not isinstance(instance_id, str) or not instance_id.startswith("e8-")
+            or not _ID.fullmatch(instance_id) or _is_link_or_junction(fixture_root)
+            or not fixture_root.is_dir()):
+        raise ValueError("E8_C05_FIXTURE_ROOT_INVALID")
+    root = fixture_root.resolve(strict=True)
+    marker = root / _FIXTURE_MARKER
+    if _is_link_or_junction(marker) or not marker.is_file() or marker.stat().st_size > 1024:
+        raise ValueError("E8_C05_FIXTURE_MARKER_INVALID")
+    try:
+        marker_data = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        raise ValueError("E8_C05_FIXTURE_MARKER_INVALID") from None
+    if marker_data != {"schema": "e8-c05-fixture-root-v1", "synthetic_only": True}:
+        raise ValueError("E8_C05_FIXTURE_MARKER_INVALID")
+    expected = {
+        "source": root / "stores" / instance_id / "source",
+        "archive": root / "stores" / instance_id / "archive",
+    }
+    supplied = {"source": source_root, "archive": archive_root}
+    for role, path in supplied.items():
+        if not path.is_dir():
+            raise ValueError("E8_C05_STORE_PATH_INVALID")
+        expected_path = expected[role]
+        if path.resolve(strict=True) != expected_path.resolve(strict=True):
+            raise ValueError("E8_C05_STORE_PATH_INVALID")
+        relative_parts = expected_path.relative_to(root).parts
+        current = root
+        for part in relative_parts:
+            current = current / part
+            if _is_link_or_junction(current):
+                raise ValueError("E8_C05_STORE_PATH_INVALID")
+        store_marker = path / _STORE_MARKER
+        if (_is_link_or_junction(store_marker) or not store_marker.is_file()
+                or store_marker.stat().st_size > 1024):
+            raise ValueError("E8_C05_STORE_MARKER_INVALID")
+        try:
+            store_data = json.loads(store_marker.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            raise ValueError("E8_C05_STORE_MARKER_INVALID") from None
+        if store_data != {"schema": "e8-c05-store-v1", "synthetic_only": True,
+                          "instance_id": instance_id, "role": role}:
+            raise ValueError("E8_C05_STORE_MARKER_INVALID")
 
 
 def _pages(store: VolumeAssetStore, principal: dict[str, Any], checkpoint_id: str) -> tuple[list[dict[str, Any]], str, int]:
@@ -292,25 +346,34 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True,
                         help="private synthetic JSON with policy, record, asset ref and operation identity")
+    parser.add_argument("--fixture-root", type=Path, required=True,
+                        help="marked disposable root containing this instance's source/archive stores")
     parser.add_argument("--source-root", type=Path, required=True)
     parser.add_argument("--archive-root", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        if args.input.is_symlink() or not args.input.is_file() or args.input.stat().st_size > 2 * 1024 * 1024:
+        if (_is_link_or_junction(args.input) or not args.input.is_file()
+                or args.input.stat().st_size > 2 * 1024 * 1024):
             raise ValueError("E8_C05_INPUT_INVALID")
         value = json.loads(args.input.read_text(encoding="utf-8"))
         required = {"instance_id", "policy", "retention_record", "asset_ref", "source_volume_id",
                     "archive_volume_id", "operation_id"}
-        if not isinstance(value, dict) or set(value) != required or not value["instance_id"].startswith("e8-"):
+        if (not isinstance(value, dict) or set(value) != required
+                or not isinstance(value.get("instance_id"), str)):
             raise ValueError("E8_C05_INPUT_INVALID")
+        _require_fixture_markers(args.fixture_root, value["instance_id"],
+                                 args.source_root, args.archive_root)
         source = VolumeAssetStore(args.source_root)
         archive = VolumeAssetStore(args.archive_root)
-        principal = {"subject": "e8-storage-maintenance",
-                     "read_scopes": ["source", "maintenance"],
-                     "write_scopes": ["source", "maintenance"]}
+        source_principal = {"subject": "e8-storage-source-reader",
+                            "read_scopes": ["source", "maintenance"],
+                            "write_scopes": []}
+        archive_principal = {"subject": "e8-storage-archive-writer",
+                             "read_scopes": ["source", "maintenance"],
+                             "write_scopes": ["source", "maintenance"]}
         proof = build_c05_archive_restore_proof(
             source_store=source, archive_store=archive,
-            source_principal=principal, archive_principal=principal,
+            source_principal=source_principal, archive_principal=archive_principal,
             policy=value["policy"], retention_record=value["retention_record"],
             asset_ref=value["asset_ref"], source_volume_id=value["source_volume_id"],
             archive_volume_id=value["archive_volume_id"], operation_id=value["operation_id"],

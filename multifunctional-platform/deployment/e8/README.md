@@ -557,7 +557,7 @@ No service/container, model inference or VM113 scenario was started.
 which `plan_retention()` classifies as `archive_candidate`. It freezes the source
 C05 manifest, selects the exact unpinned asset, imports it into a separate
 `VolumeAssetStore` through `import_begin`/`write_chunk`/`finalize`/`import_seal`,
-then independently reads the archive manifest and full content back. The proof
+then repeats manifest and full-content reads from the separate archive store. The proof
 binds the retention policy revision, source checkpoint/hash, archive checkpoint,
 stable asset ID/revision, byte count and SHA-256. Replaying the same operation is
 idempotent; interruption after content finalization resumes through C05's stable
@@ -571,3 +571,12 @@ Run only after the active D12 window, with fresh disposable C05 roots and
 synthetic policy/input. The C05 authorizer and purge remain separate gates; no
 physical reclamation is demonstrated. Local tests are in
 `test_storage_c05_archive_fixture.py` and are not VM113 acceptance.
+
+The command-line entrypoint requires `--fixture-root` with an exact
+`.e8-c05-fixture-root.json` marker. Source and archive paths must be the exact
+`stores/<instance_id>/{source,archive}` children, each with a role-bound
+`.e8-c05-fixture-store.json` marker. It validates all markers before constructing
+`VolumeAssetStore`, so an arbitrary path cannot trigger SQLite initialization.
+The source principal has no write scopes; the archive uses a separate writer
+principal. The input and markers remain synthetic caller assertions, so this is
+still an offline fixture guard, not authentication for a maintenance service.

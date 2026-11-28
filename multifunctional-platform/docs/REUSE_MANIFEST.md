@@ -135,9 +135,12 @@ OpenCode, а не inference или оценка точности.
 `deployment/e8/storage_c05_archive_fixture.py` reuses the existing C05
 `VolumeAssetStore` export/import/seal operations for one synthetic dry-run
 `archive_candidate`. It binds source/archive checkpoints, exact stable asset ID and
-revision, manifest and full content SHA-256 read-back, and resumes a lost import/seal
-response by stable operation IDs. The source stays available; the fixture never calls
-the purge authorizer. Five focused tests passed on exact Python 0.15.28. This is not
+revision, manifest and a repeated full-content SHA-256 read from the separate archive
+store, and resumes a lost import/seal response by stable operation IDs. The command
+line requires a marked fixture root with instance/role-bound store markers before
+opening SQLite. The source stays available; the fixture never calls the purge
+authorizer. The guarded CLI fixture passed seven focused tests and the full profiles + E8 suite
+passed 1020 tests with 29 PostgreSQL/runtime skips on exact Python 0.15.28. This is not
 coordinated backup/restore, live C05 authorization, retention apply or physical
 reclamation. Per-file hashes and checks are in machine `implementation_addenda`.
 

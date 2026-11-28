@@ -59,8 +59,9 @@ PostgreSQL, reconcile bind mounts, produce a coordinated cross-service checkpoin
 perform archive apply, authorize C05 purge, run VACUUM, rotate backup dependencies,
 or demonstrate physical disk reclamation. A separate E8 synthetic fixture now
 copies one exact `archive_candidate` through C05 export/import/seal between two
-different devices, then verifies manifest identity and full byte read-back. It
-retains the hot source and does not call the purge authorizer; it is not a runtime
+different devices, then verifies manifest identity and full byte read-back. Its
+CLI requires marker-bound disposable paths before opening SQLite. It retains the
+hot source and does not call the purge authorizer; it is not a runtime
 maintenance service or a production retention proof. The complete per-table/path
 registry for each profile is also unproven. All policy examples remain
 `synthetic_only=true`; no production threshold or retention period has been

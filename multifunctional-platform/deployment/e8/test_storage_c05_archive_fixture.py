@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 from datetime import datetime, timezone
 import hashlib
+import json
 
 import pytest
 
@@ -190,3 +191,65 @@ def test_same_backing_device_is_rejected_before_checkpoint_or_copy(tmp_path, mon
     with pytest.raises(ValueError, match="E8_C05_ARCHIVE_VOLUME_NOT_SEPARATE"):
         _run(source, archive, record, ref)
     assert source_fixture_count(archive) == 0
+
+
+def _mark_fixture_tree(root, instance_id="e8-storage-cli"):
+    root.mkdir(parents=True, exist_ok=True)
+    (root / archive_fixture._FIXTURE_MARKER).write_text(
+        json.dumps({"schema": "e8-c05-fixture-root-v1", "synthetic_only": True}),
+        encoding="utf-8",
+    )
+    stores = root / "stores" / instance_id
+    for role in ("source", "archive"):
+        path = stores / role
+        path.mkdir(parents=True)
+        (path / archive_fixture._STORE_MARKER).write_text(json.dumps({
+            "schema": "e8-c05-store-v1", "synthetic_only": True,
+            "instance_id": instance_id, "role": role,
+        }), encoding="utf-8")
+    return stores
+
+
+def test_cli_fixture_markers_bind_exact_instance_and_store_roles(tmp_path):
+    root = tmp_path / "fixture"
+    stores = _mark_fixture_tree(root)
+    archive_fixture._require_fixture_markers(
+        root, "e8-storage-cli", stores / "source", stores / "archive",
+    )
+    with pytest.raises(ValueError, match="E8_C05_STORE_MARKER_INVALID"):
+        (stores / "archive" / archive_fixture._STORE_MARKER).write_text(
+            json.dumps({"schema": "e8-c05-store-v1", "synthetic_only": True,
+                        "instance_id": "e8-other", "role": "archive"}), encoding="utf-8",
+        )
+        archive_fixture._require_fixture_markers(
+            root, "e8-storage-cli", stores / "source", stores / "archive",
+        )
+
+
+def test_cli_rejects_arbitrary_live_looking_path_before_store_open(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "fixture"
+    stores = _mark_fixture_tree(root)
+    live = tmp_path / "live"
+    live.mkdir()
+    sentinel = live / "manifest.sqlite3"
+    sentinel.write_bytes(b"must remain untouched")
+    input_path = root / "input.json"
+    input_path.write_text(json.dumps({
+        "instance_id": "e8-storage-cli", "policy": {}, "retention_record": {},
+        "asset_ref": {}, "source_volume_id": "hot", "archive_volume_id": "cold",
+        "operation_id": "e8-cli-op",
+    }), encoding="utf-8")
+
+    def forbidden_open(_path):
+        raise AssertionError("C05 store must not be opened before marker validation")
+
+    monkeypatch.setattr(archive_fixture, "VolumeAssetStore", forbidden_open)
+    result = archive_fixture.main([
+        "--input", str(input_path), "--fixture-root", str(root),
+        "--source-root", str(live), "--archive-root", str(stores / "archive"),
+    ])
+    assert result == 2
+    assert json.loads(capsys.readouterr().out) == {
+        "code": "E8_C05_STORE_PATH_INVALID", "verified": False,
+    }
+    assert sentinel.read_bytes() == b"must remain untouched"
