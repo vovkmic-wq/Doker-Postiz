@@ -113,6 +113,7 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
     @app.get("/internal/editorial/profile-instances/{instance_id}/finance-digest",
              dependencies=[Depends(owner_dependency), Depends(require_platform_contract)])
     def finance_digest(instance_id: str):
+        """Вернуть read-only сводку finance для экземпляра в разрешённой области."""
         enforce_instance_scope(instance_id)
         if scope_instance_id is None:
             raise HTTPException(404, detail={"code": "INSTANCE_UNKNOWN"})
@@ -130,6 +131,7 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
     @app.get("/internal/editorial/profile-instances/{instance_id}/recipe-schedule/{kind}",
              dependencies=[Depends(owner_dependency), Depends(require_platform_contract)])
     def recipe_schedule(instance_id: str, kind: Literal["reserve", "slot"], cursor: str | None = None):
+        """Прочитать страницу резерва или слотов рецептов; cursor передаётся без изменений."""
         enforce_instance_scope(instance_id)
         if scope_instance_id is None:
             raise HTTPException(404, detail={"code": "INSTANCE_UNKNOWN"})

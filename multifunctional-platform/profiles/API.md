@@ -132,12 +132,14 @@ X-Editorial-Contract-Digest: sha256:09b3541762dcdca6e3fa5ec58d7b0b6747531f40af7a
 | `403` | `EDITORIAL_ACCESS_DENIED` | Owner-аутентификация отклонила запрос; `code` |
 | `404` | `INSTANCE_UNKNOWN` | Экземпляр отсутствует, скрыт областью или не подходит для специализированного чтения; `detail.code` |
 | `409` | `REVISION_CONFLICT`, `COMMAND_ID_REUSED`, `TARGET_ALREADY_OWNED`, `PROFILE_IMMUTABLE`, `PROFILE_POLLING_ACTIVE`, `ACTIVATION_REVISION_CONFLICT`, `ACTIVATION_COMMAND_ID_REUSED`, `ACTIVATION_PROFILE_REVISION_CONFLICT` | CAS-конфликт, повторное использование ID с другим телом, занятый адресат или активная ревизия; `detail.code` |
-| `422` | `INPUT_INVALID`, `PROFILE_INVALID`, `INSTANCE_ID_MISMATCH`, `COMMAND_ID_INVALID`, `ACTOR_INVALID`, `PLATFORM_INVALID`, `TARGET_ID_INVALID`, `INSTANCE_ID_INVALID`, `ACTIVATION_COMMAND_ID_INVALID`, `ACTIVATION_REQUEST_INVALID`, `RECIPE_SCHEDULE_CURSOR_INVALID` | Ошибка входной схемы (`code`) либо команда/профиль/ID/cursor (как правило, `detail.code`) |
+| `422` | `INPUT_INVALID`, `PROFILE_INVALID`, `INSTANCE_ID_MISMATCH`, `COMMAND_ID_INVALID`, `ACTOR_INVALID`, `PLATFORM_INVALID`, `TARGET_ID_INVALID`, `INSTANCE_ID_INVALID`, `ACTIVATION_COMMAND_ID_INVALID`, `ACTIVATION_REQUEST_INVALID`, `ACTIVATION_STATE_INVALID`, `ACTIVATION_SOURCES_INVALID`, `ACTIVATION_SOURCES_DUPLICATED`, `PAUSED_ACTIVATION_HAS_SOURCES`, `POLLING_ACTIVATION_EMPTY`, `ACTIVATION_SOURCE_UNKNOWN`, `ACTIVATION_SOURCE_RIGHTS_UNVERIFIED`, `ACTIVATION_SOURCE_TEXT_USE_NOT_ALLOWED`, `ACTIVATION_ACTOR_INVALID`, `RECIPE_SCHEDULE_CURSOR_INVALID` | Ошибка входной схемы (`code`) либо команда/профиль/ID/cursor (как правило, `detail.code`) |
 | `500` | `ACTIVATION_COMMIT_UNKNOWN`, `ACTIVATION_EVENT_CORRUPT` | Результат фиксации неизвестен или журнал повреждён; `detail.code`, сначала требуется сверка |
 | `503` | `FINANCE_DIGEST_UNAVAILABLE`, `RECIPE_SCHEDULE_UNAVAILABLE` | Опциональный источник данных не настроен или недоступен; `detail.code` |
 
-Каталог показывает основные коды маршрутов профилей; Registry может возвращать
-дополнительные предметные ошибки. Для точного списка сверяйтесь с
+Список типичный, а не исчерпывающий: Registry и профильные обработчики могут
+возвращать дополнительные предметные ошибки. Ошибки активации опроса относятся
+к конкретным полям состояния и источников; их полный набор и условия возврата
+описаны в `profile_activation.py`. Для точного списка сверяйтесь с
 `profiles_api.py`, `registry.py` и обработчиками API версии `0.15.28`.
 
 При `409`, `500` или сетевом timeout сначала сверьте текущее состояние и
