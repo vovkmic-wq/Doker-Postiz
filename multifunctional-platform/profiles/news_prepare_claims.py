@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from typing import Any
 from uuid import UUID, uuid4
@@ -17,7 +18,50 @@ _TRANSITIONS = {
     "completed": set(), "review_required": set(), "duplicate": set(), "blocked_unknown": set(),
 }
 _DETAIL_FIELDS = {"hub_job_id", "material_id", "story_id", "draft_id", "draft_revision",
-                  "draft_sha256", "result", "error_code"}
+                  "draft_sha256", "result", "error_code", "language_checks"}
+_LANGUAGE_CHECK_FIELDS = {"language", "confidence", "reason_code", "model", "context_sha256",
+                          "result_sha256", "native_completion"}
+_LANGUAGE_MODELS = {"proxmox/qwen35-9b", "proxmox/qwen25-coder-7b"}
+_COMPLETION_FILES = {"intent.json", "session.json", "create.json", "create.raw", "response.json",
+                     "response.raw", "validated.json"}
+
+
+def _validate_language_checks(value: Any, *, allow_partial: bool = False) -> None:
+    if (not isinstance(value, list) or not (1 <= len(value) <= 2)
+            or (len(value) != 2 and not allow_partial)):
+        raise NewsStoreError("NEWS_PREPARE_TRANSITION_INVALID")
+    models = set()
+    for row in value:
+        if (not isinstance(row, dict) or set(row) != _LANGUAGE_CHECK_FIELDS
+                or row.get("language") not in {"ru", "non_ru", "mixed", "uncertain"}
+                or type(row.get("confidence")) not in (int, float)
+                or not math.isfinite(row["confidence"]) or not 0 <= row["confidence"] <= 1
+                or row.get("reason_code") not in {"RU_CONFIRMED", "NON_RUSSIAN", "MIXED", "UNCERTAIN"}
+                or row.get("model") not in _LANGUAGE_MODELS
+                or not isinstance(row.get("context_sha256"), str)
+                or not re.fullmatch(r"[a-f0-9]{64}", row["context_sha256"])
+                or not isinstance(row.get("result_sha256"), str)
+                or not re.fullmatch(r"[a-f0-9]{64}", row["result_sha256"])):
+            raise NewsStoreError("NEWS_PREPARE_TRANSITION_INVALID")
+        expected_reason = {"ru": "RU_CONFIRMED", "non_ru": "NON_RUSSIAN",
+                           "mixed": "MIXED", "uncertain": "UNCERTAIN"}[row["language"]]
+        completion = row.get("native_completion")
+        if (row["reason_code"] != expected_reason or not isinstance(completion, dict)
+                or set(completion) != {"contract", "directory", "prompt_sha256", "text_sha256", "files"}
+                or completion.get("contract") != "opencode-completed-generation-v1"
+                or not isinstance(completion.get("directory"), str)
+                or not re.fullmatch(r"data/opencode-requests/[0-9a-f-]{36}", completion["directory"])
+                or any(not isinstance(completion.get(key), str)
+                       or not re.fullmatch(r"[a-f0-9]{64}", completion[key])
+                       for key in ("prompt_sha256", "text_sha256"))
+                or not isinstance(completion.get("files"), dict)
+                or set(completion["files"]) != _COMPLETION_FILES
+                or any(not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest)
+                       for digest in completion["files"].values())):
+            raise NewsStoreError("NEWS_PREPARE_TRANSITION_INVALID")
+        models.add(row["model"])
+    if (len(models) != len(value) or (len(value) == 2 and models != _LANGUAGE_MODELS)):
+        raise NewsStoreError("NEWS_PREPARE_TRANSITION_INVALID")
 
 
 def _valid_identity(instance_id: str, observation_id: str, revision: int, evidence_sha256: str) -> None:
@@ -93,6 +137,10 @@ def transition_claim(connection, *, instance_id: str, observation_id: str, claim
         raise NewsStoreError("NEWS_PREPARE_CLAIM_INVALID") from None
     _valid_identity(instance_id, observation_id, 1, "0" * 64)
     values = details or {}
+    if "language_checks" in values:
+        if state not in {"review_required", "duplicate", "bound", "blocked_unknown"}:
+            raise NewsStoreError("NEWS_PREPARE_TRANSITION_INVALID")
+        _validate_language_checks(values["language_checks"], allow_partial=state == "blocked_unknown")
     for key in ("hub_job_id", "material_id", "story_id", "draft_id", "draft_sha256", "error_code"):
         if key in values and (not isinstance(values[key], str) or not values[key] or len(values[key]) > 256):
             raise NewsStoreError("NEWS_PREPARE_TRANSITION_INVALID")

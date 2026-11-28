@@ -158,12 +158,15 @@ It requires Docker Compose v2.24.4 or later for `!override`/`!reset`. Pair it on
 with the paused template `examples/news-ru-no-translation.json`; the worker checks
 the active registry revision is NEWS, RU-only and `translation=none`. The legacy
 `examples/news.json` remains the separate multilingual template. The RU mode still
-requires source-rights evidence and independent review. Its local language gate is
-deterministic and conservative: it derives a per-item signal from the actual title
-and body instead of trusting a feed's static language hint, rejects foreign Cyrillic
-markers and requires Russian lexical evidence. Ambiguous/short/mixed inputs are
-rejected before draft. This is still a conservative heuristic, not a general-purpose
-language detector; production source selection must retain editorial review.
+requires source-rights evidence and independent review. The preliminary gate derives
+a per-item parser/script signal from actual title/body rather than trusting a feed's
+static language hint. Before Hub ingestion or draft, independent
+`proxmox/qwen35-9b` and `proxmox/qwen25-coder-7b` calls must both return RU_CONFIRMED
+with confidence >= 0.95. Their native completion receipts and context/result hashes
+are recorded in the claim. Disagreement becomes terminal `review_required`; call or
+evidence failure becomes `blocked_unknown`. The script gate does not reliably
+distinguish all Cyrillic languages, and model confidence is not calibrated; live
+model accuracy and VM113 end-to-end acceptance remain open.
 If a previously accepted observation fails the current preview gate, a terminal
 claim records its observation, profile revision and reason so later cycles skip it.
 

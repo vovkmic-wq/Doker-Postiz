@@ -1,3 +1,12 @@
+## 1.0.496 — 2026-11-28, Europe/Moscow
+
+- При неоднозначном сбое второго NEWS RU model-вызова сохраняется уже завершённая
+  первая модельная квитанция в `blocked_unknown`; неполные проверки запрещены для
+  иных состояний и не позволяют повторить ingestion.
+- Exact 0.15.28 NEWS suite: 177 passed, 7 PostgreSQL tests skipped without isolated
+  DSN; Ruff, `py_compile` and `git diff --check` passed. OpenCode inference and VM113
+  remain pending; active 72-hour window and server state were not changed.
+
 ## 1.0.494 — 2026-11-28, Europe/Moscow
 
 - Добавлен synthetic-only read-only storage evaluator: per-volume bytes/inodes,

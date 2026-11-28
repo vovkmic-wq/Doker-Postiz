@@ -2451,6 +2451,68 @@
         "No VM113 acceptance; current D12 72-hour window remains untouched",
         "No real sends or production retention policy"
       ]
+    },
+    {
+      "id": "E4-news-ru-independent-language-checks-2026-11-28",
+      "baseline_commit": "68bde78fb3e4779c713c22d96e9e0c744418be34",
+      "classification": "project_authored_branch_adaptation",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "1d683c164789d71e12bca29099555e88cdd00a57b65d41a3da544ab7498bc753",
+        "multifunctional-platform/CHANGELOG.md": "05ed86caf1a1f254f2288b89dfd5618d6604b918594771d33dd8ced9ba4f4ec7",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "7c53cca9ba9d101fd37b0062d8c90a4bb6a86abf1829a7bc7d3234f6ee7bb938",
+        "multifunctional-platform/agent.md": "ae4886444d750eb53d291661f0f9ef4019ba3646a621e54ca5843d381a858344",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "fdc1de76bb86b26125dec0b277a79a813c03ba403fd3e7d78e962b066676deeb",
+        "multifunctional-platform/README.md": "1593645165ee72453be508e3326e92a01c21256a55b6442ddfffba686985a0e9",
+        "multifunctional-platform/profiles/README.md": "3fc62eae804f249e3ad1d8b3d2a3e9ab562928b99d7103380e30fcb439347304",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "37edae5e6e039e8b140040174ab4f9747a74643efd6543319d7325565d4b63ef",
+        "multifunctional-platform/profiles/news_model_editor.py": "9706a8437d3fc9b57dc4085e80ef47e0273600ca26416350635505e571a6340c",
+        "multifunctional-platform/profiles/news_prepare_claims.py": "b3968337a3e36546e2d3d7749ba379c74ad2ad69cc07f050859234b65c10a322",
+        "multifunctional-platform/profiles/news_prepare_runner.py": "7082f4fdbb705c8bd4116a5aec8797d766b1f737338bb885de7bf4a495faa2f3",
+        "multifunctional-platform/profiles/news_ru_language.py": "c4cc75bccb2ab114b78914a7df2a92a61ca162624a2c9db0cf9aaeb4080ddf12",
+        "multifunctional-platform/profiles/test_news_model_editor.py": "19d4b4984312db15ae90b6149ddcd7c1374c727c7f02fd49e1642689837c520e",
+        "multifunctional-platform/profiles/test_news_prepare_runner.py": "38d5aa34daaff7e8e62cd56c070c6c9b1540128ee7e484cd142969fec7407e2c",
+        "multifunctional-platform/profiles/test_news_ru_language.py": "58676bc4c68b8d972ae2bd74b30b7abd7b05cc4a2752a4568806d7ca49d77cfd"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "news_suite": "176 passed, 7 skipped (PostgreSQL DSN not configured)",
+        "ruff": "passed",
+        "py_compile": "passed"
+      },
+      "limits": [
+        "OpenCode responses mocked; no model inference or language accuracy claim",
+        "No VM113/PostgreSQL/Postiz end-to-end acceptance",
+        "Active D12 72-hour window untouched",
+        "No production server changes, VM112 remains off, no external sends"
+      ]
+    },
+    {
+      "id": "E4-news-ru-partial-model-receipt-2026-11-28",
+      "baseline_commit": "68bde78fb3e4779c713c22d96e9e0c744418be34",
+      "classification": "project_authored_branch_hardening",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "76b2fd7b277bb1273f5df8bf2b53870023f69fcd9816e081d48b0b4712a938c8",
+        "multifunctional-platform/CHANGELOG.md": "2771198ab083d1d135cd051e2e6f22174b8395836133aab9e9524abde5dec396",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "37edae5e6e039e8b140040174ab4f9747a74643efd6543319d7325565d4b63ef",
+        "multifunctional-platform/profiles/news_prepare_claims.py": "3509665e8bb1028951773ea7be6668120b6a58e28a78a596c1da8c30f0830926",
+        "multifunctional-platform/profiles/news_prepare_runner.py": "a219ccf7c826ae869c18514bd85464d49b725a10a0455025c84a6c80ceba81b7",
+        "multifunctional-platform/profiles/test_news_prepare_claims.py": "a7f58535713f47bdbbd4d28e3223be00f28bfbdcce54196b3278800ed38d72a2"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "news_suite": "177 passed, 7 skipped (PostgreSQL DSN not configured)",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "OpenCode responses mocked; no model inference or language accuracy claim",
+        "No VM113/PostgreSQL/Postiz end-to-end acceptance",
+        "Active D12 72-hour window untouched",
+        "No production server changes, VM112 remains off, no external sends"
+      ]
     }
   ]
 }

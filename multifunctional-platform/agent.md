@@ -16,10 +16,15 @@ MAX и Telegram. Основная панель — Postiz; действующи�
 
 Текущий приоритет — NEWS как первый кандидат на выпуск, включая отдельный RU
 pass-through (`topics.languages=["ru"]`, `pipeline.translation="none"`). Его
-языковой intake не доверяет статическому `language_hint`: сигнал берётся из
-фактических title/body и сверяется консервативным lexical gate; неизвестный или
-неоднозначный кириллический текст блокируется. Это heuristic, не универсальный
-language detector, поэтому source registry и редакционная проверка обязательны.
+языковой intake не доверяет статическому `language_hint`: после предварительной
+проверки parser signal, длины и письменности до ingestion/draft два независимых
+моделя (`proxmox/qwen35-9b` и `proxmox/qwen25-coder-7b`) должны подтвердить русский
+язык с reason `RU_CONFIRMED` и confidence не ниже 0.95. Обе native completion
+квитанции и хеши сохраняются в claim; расхождение становится terminal
+`review_required`, ошибка вызова/доказательства — `blocked_unknown`. Число confidence
+не калибровано и не доказывает точность. Script gate сам по себе не классифицирует
+болгарский или бессмыслицу; source registry и точные правила допуска остаются
+обязательны.
 При отказе preview сохраняй terminal claim с точной observation/revision/reason,
 чтобы не повторять проверку старого материала на каждом цикле. Для RU-пути
 подтверждай ноль вызовов перевода. Рецепты,

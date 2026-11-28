@@ -20,7 +20,7 @@ from role_leadership import role_leadership
 
 _STATUS_LOCK = threading.Lock()
 _STATUS_PHASES = {"leader_acquired", "cycle_complete", "cycle_error", "configuration_blocked"}
-_MODEL_TASKS = {"classify", "draft", "verify", "cluster", "translate"}
+_MODEL_TASKS = {"classify", "draft", "verify", "cluster", "translate", "language", "language_review"}
 
 
 def _require_exact_base() -> None:
@@ -285,12 +285,33 @@ def prepare_one(core, control, events, *, instance_id: str) -> dict[str, Any]:
 
         claim_state = "claimed"
         job_id = None
+        language_checks = []
         try:
+            language_context = {"expected_language": "ru", "parser_signal": item.language,
+                               "title": item.title, "text": item.text}
+            qwen_result, qwen_usage = core.editor.run("language", language_context)
+            language_checks.append(_language_check_receipt(
+                qwen_result, qwen_usage, expected_model="proxmox/qwen35-9b", context=language_context))
+            ministral_result, ministral_usage = core.editor.run("language_review", language_context)
+            language_checks.append(_language_check_receipt(
+                ministral_result, ministral_usage, expected_model="proxmox/qwen25-coder-7b",
+                context=language_context))
+            if (any(row["language"] != "ru" or row["confidence"] < 0.95
+                    or row["reason_code"] != "RU_CONFIRMED" for row in language_checks)
+                    or len({row["model"] for row in language_checks}) != 2):
+                transition_claim(events, instance_id=instance_id, observation_id=observation_id,
+                                claim_id=claim["claim_id"], expected_state="claimed",
+                                state="review_required",
+                                details={"error_code": "NEWS_RU_MODEL_LANGUAGE_UNCONFIRMED",
+                                         "language_checks": language_checks})
+                return {"state": "review_required", "observation_id": observation_id,
+                        "error_code": "NEWS_RU_MODEL_LANGUAGE_UNCONFIRMED"}
             accepted = core.ingest(proof["source_id"], [item])
             if accepted != 1:
                 transition_claim(events, instance_id=instance_id, observation_id=observation_id,
                                  claim_id=claim["claim_id"], expected_state="claimed", state="duplicate",
-                                 details={"error_code": "NEWS_PREPARE_INGEST_DUPLICATE"})
+                                 details={"error_code": "NEWS_PREPARE_INGEST_DUPLICATE",
+                                          "language_checks": language_checks})
                 continue
             from sqlalchemy import select
             from max_postiz_agent.db import Material
@@ -304,7 +325,8 @@ def prepare_one(core, control, events, *, instance_id: str) -> dict[str, Any]:
             transition_claim(events, instance_id=instance_id, observation_id=observation_id,
                              claim_id=claim["claim_id"], expected_state="claimed", state="bound",
                              details={"hub_job_id": job_info.get("job_id", "unavailable"),
-                                      "material_id": job_info["material_id"], "story_id": story_id})
+                                      "material_id": job_info["material_id"], "story_id": story_id,
+                                      "language_checks": language_checks})
             claim_state = "bound"
             job_id = job_info.get("job_id")
             if job_info["state"] != "claimed":
@@ -335,18 +357,21 @@ def prepare_one(core, control, events, *, instance_id: str) -> dict[str, Any]:
                     job = session.get(Job, job_id) if job_id else None
                     if job and job.state != "succeeded":
                         job.state = "blocked_unknown"
+                blocked_details = {"error_code": _error_code(exc)}
+                if language_checks:
+                    blocked_details["language_checks"] = language_checks
                 if claim_state == "claimed":
                     transition_claim(events, instance_id=instance_id, observation_id=observation_id,
                                      claim_id=claim["claim_id"], expected_state="claimed",
-                                     state="blocked_unknown", details={"error_code": _error_code(exc)})
+                                     state="blocked_unknown", details=blocked_details)
                 elif claim_state == "bound":
                     transition_claim(events, instance_id=instance_id, observation_id=observation_id,
                                      claim_id=claim["claim_id"], expected_state="bound",
-                                     state="blocked_unknown", details={"error_code": _error_code(exc)})
+                                     state="blocked_unknown", details=blocked_details)
                 elif claim_state == "model_started":
                     transition_claim(events, instance_id=instance_id, observation_id=observation_id,
                                      claim_id=claim["claim_id"], expected_state="model_started",
-                                     state="blocked_unknown", details={"error_code": _error_code(exc)})
+                                     state="blocked_unknown", details=blocked_details)
             except Exception:
                 raise RuntimeError("NEWS_PREPARE_RECONCILIATION_FAILED") from None
             raise
@@ -428,6 +453,45 @@ def _translation_mode_block_reason(profile: dict[str, Any], runtime_mode: str) -
     elif pipeline.get("translation") == "none":
         return "NEWS_RU_NO_TRANSLATION_RUNTIME_REQUIRED"
     return None
+
+
+def _language_check_receipt(result: Any, usage: Any, *, expected_model: str,
+                            context: dict[str, Any]) -> dict[str, Any]:
+    """Validate and redact one independent model's language classification receipt."""
+    from max_postiz_agent.config import fingerprint
+
+    if (not isinstance(result, dict) or set(result) != {"language", "confidence", "reason_code"}
+            or result.get("language") not in {"ru", "non_ru", "mixed", "uncertain"}
+            or type(result.get("confidence")) not in (int, float)
+            or not math.isfinite(result["confidence"]) or not 0 <= result["confidence"] <= 1):
+        raise RuntimeError("NEWS_LANGUAGE_CLASSIFICATION_INVALID")
+    reason_codes = {"ru": "RU_CONFIRMED", "non_ru": "NON_RUSSIAN",
+                    "mixed": "MIXED", "uncertain": "UNCERTAIN"}
+    if result.get("reason_code") != reason_codes[result["language"]]:
+        raise RuntimeError("NEWS_LANGUAGE_CLASSIFICATION_INVALID")
+    if (not isinstance(usage, dict) or usage.get("model") != expected_model
+            or usage.get("context_sha256") != fingerprint(context)
+            or usage.get("result_sha256") != fingerprint(result)):
+        raise RuntimeError("NEWS_LANGUAGE_EVIDENCE_INVALID")
+    completion = usage.get("native_completion")
+    names = {"intent.json", "session.json", "create.json", "create.raw", "response.json",
+             "response.raw", "validated.json"}
+    if (not isinstance(completion, dict)
+            or set(completion) != {"contract", "directory", "prompt_sha256", "text_sha256", "files"}
+            or completion.get("contract") != "opencode-completed-generation-v1"
+            or not isinstance(completion.get("directory"), str)
+            or not re.fullmatch(r"data/opencode-requests/[0-9a-f-]{36}", completion["directory"])
+            or any(not isinstance(completion.get(key), str)
+                   or not re.fullmatch(r"[a-f0-9]{64}", completion[key])
+                   for key in ("prompt_sha256", "text_sha256"))
+            or not isinstance(completion.get("files"), dict) or set(completion["files"]) != names
+            or any(not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value)
+                   for value in completion["files"].values())):
+        raise RuntimeError("NEWS_LANGUAGE_EVIDENCE_INVALID")
+    return {"language": result["language"], "confidence": result["confidence"],
+            "reason_code": result["reason_code"], "model": expected_model,
+            "context_sha256": usage["context_sha256"], "result_sha256": usage["result_sha256"],
+            "native_completion": completion}
 
 
 def _status_path() -> Path:

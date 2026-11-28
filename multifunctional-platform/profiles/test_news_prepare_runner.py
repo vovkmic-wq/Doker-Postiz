@@ -141,7 +141,9 @@ def test_duplicate_ingestion_is_terminal_without_model_retry(monkeypatch):
     monkeypatch.setattr(news_store, "read_event_digest",
                         lambda *_: {"events": [{"observation_id": "synthetic-observation",
                                                  "source_id": "source-a"}]})
-    item = object()
+    from types import SimpleNamespace
+    item = SimpleNamespace(language="ru", title="Тестовая новость",
+                           text="Российская команда сообщила о событии сегодня.")
     proof = {"source_id": "source-a", "evidence_sha256": "a" * 64}
     monkeypatch.setattr(news_preview, "preview_news_item", lambda *_: (item, proof))
     monkeypatch.setattr("news_prepare_runner._profile_source_binding", lambda *_: {})
@@ -150,11 +152,19 @@ def test_duplicate_ingestion_is_terminal_without_model_retry(monkeypatch):
     monkeypatch.setattr(news_prepare_claims, "read_claim", lambda *_args, **_kwargs: None)
     transitions = []
     monkeypatch.setattr(news_prepare_claims, "transition_claim", lambda *a, **k: transitions.append(k))
+    monkeypatch.setattr("news_prepare_runner._language_check_receipt",
+                        lambda result, usage, **_: {"language": result["language"], "confidence": 0.99,
+                            "reason_code": "RU_CONFIRMED", "model": usage,
+                            "context_sha256": "a" * 64, "result_sha256": "b" * 64,
+                            "native_completion": {"fixture": True}})
 
     class Core:
         def __init__(self):
             self.ingest_calls = 0
             self.edit_calls = 0
+            self.editor = type("Editor", (), {"run": lambda _self, task, _context:
+                ({"language": "ru", "confidence": 0.99, "reason_code": "RU_CONFIRMED"},
+                 "proxmox/qwen35-9b" if task == "language" else "proxmox/qwen25-coder-7b")})()
 
         def ingest(self, *_args):
             self.ingest_calls += 1
@@ -170,6 +180,64 @@ def test_duplicate_ingestion_is_terminal_without_model_retry(monkeypatch):
     assert core.ingest_calls == 1 and core.edit_calls == 0
     assert [(row["expected_state"], row["state"]) for row in transitions] == [("claimed", "duplicate")]
     assert transitions[0]["details"]["error_code"] == "NEWS_PREPARE_INGEST_DUPLICATE"
+
+
+def test_model_language_disagreement_fences_claim_before_ingestion(monkeypatch):
+    import news_preview
+    import news_prepare_claims
+    import news_store
+    import registry
+    from types import SimpleNamespace
+
+    observation_id = "synthetic-language-check"
+    record = {"config": {"instance_id": "e3-news", "profile": "news",
+                          "topics": {"languages": ["ru"]},
+                          "pipeline": {"translation": "none", "independent_review": "required"}},
+              "revision": 7}
+    monkeypatch.setattr(registry, "get_current_profile", lambda *_: record)
+    monkeypatch.setattr(registry, "get_source_polling_activation",
+                        lambda *_: {"state": "polling", "profile_revision": 7, "source_ids": ["source-a"]})
+    monkeypatch.setattr(news_store, "read_event_digest",
+                        lambda *_: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
+    item = SimpleNamespace(language="ru", title="Смешанная лента", text="Текст с mixed English content.")
+    monkeypatch.setattr(news_preview, "preview_news_item", lambda *_: (item, {
+        "source_id": "source-a", "evidence_sha256": "a" * 64}))
+    monkeypatch.setattr("news_prepare_runner._profile_source_binding", lambda *_: {})
+    monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
+    claim = {"created": True, "claim_id": "claim-language"}
+    monkeypatch.setattr(news_prepare_claims, "begin_claim", lambda *_a, **_k: claim)
+    monkeypatch.setattr(news_prepare_claims, "read_claim", lambda *_a, **_k: None)
+    transitions = []
+    monkeypatch.setattr(news_prepare_claims, "transition_claim", lambda *_a, **kwargs: transitions.append(kwargs))
+    monkeypatch.setattr("news_prepare_runner._language_check_receipt",
+                        lambda result, usage, **_: {"language": result["language"],
+                            "confidence": result["confidence"], "reason_code": result["reason_code"],
+                            "model": usage, "context_sha256": "a" * 64, "result_sha256": "b" * 64,
+                            "native_completion": {"fixture": True}})
+
+    class Core:
+        ingest_calls = 0
+        edit_calls = 0
+        def __init__(self):
+            self.editor = type("Editor", (), {"run": lambda _self, task, _context:
+                (({"language": "ru", "confidence": 0.99, "reason_code": "RU_CONFIRMED"},
+                  "proxmox/qwen35-9b") if task == "language" else
+                 ({"language": "mixed", "confidence": 0.99, "reason_code": "MIXED"},
+                  "proxmox/qwen25-coder-7b"))})()
+        def ingest(self, *_a):
+            self.ingest_calls += 1
+            raise AssertionError("unconfirmed language must not enter ingestion")
+        def edit_story(self, *_a):
+            self.edit_calls += 1
+            raise AssertionError("unconfirmed language must not create a draft")
+
+    core = Core()
+    result = prepare_one(core, object(), object(), instance_id="e3-news")
+    assert result == {"state": "review_required", "observation_id": observation_id,
+                      "error_code": "NEWS_RU_MODEL_LANGUAGE_UNCONFIRMED"}
+    assert core.ingest_calls == core.edit_calls == 0
+    assert [(row["expected_state"], row["state"]) for row in transitions] == [("claimed", "review_required")]
+    assert len(transitions[0]["details"]["language_checks"]) == 2
 
 
 def test_preview_language_rejection_becomes_durable_and_is_not_retried(monkeypatch):

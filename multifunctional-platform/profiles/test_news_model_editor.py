@@ -40,6 +40,10 @@ def model_clients(tmp_path, monkeypatch):
         if path == "/api/session":
             return httpx.Response(200, json={"data": {"id": "sesFixture"}})
         if path.endswith("/generate"):
+            prompt = json.dumps(requests[-1][2])
+            if "Classify the language of the exact title and body" in prompt:
+                return httpx.Response(200, json={"data": {"text": json.dumps(
+                    {"language": "ru", "confidence": 0.99, "reason_code": "RU_CONFIRMED"})}})
             if "Task type: classify" in json.dumps(requests[-1][2]):
                 return httpx.Response(200, json={"data": {"text": json.dumps(
                     {"relevance": 0.8, "decision": "accept", "reason": "Relevant."})}})
@@ -81,6 +85,34 @@ def test_native_sessions_select_independent_models(model_clients):
         {"providerID": "proxmox", "id": name} for name in ("qwen35-9b", "qwen25-coder-7b")]
     assert all(body["permissions"] == [{"action": "*", "resource": "*", "effect": "deny"}]
                for body in creates)
+
+
+def test_language_gate_uses_both_pinned_models_and_native_receipts(model_clients):
+    editor, requests = model_clients
+    context = {"expected_language": "ru", "parser_signal": "ru",
+               "title": "Новая обсерватория начала наблюдения",
+               "text": "Российская команда сообщила о начале наблюдений на новой площадке."}
+    writer_result, writer_usage = editor.run("language", context)
+    review_result, review_usage = editor.run("language_review", context)
+    assert writer_result == review_result == {
+        "language": "ru", "confidence": 0.99, "reason_code": "RU_CONFIRMED"}
+    assert writer_usage["model"] == "proxmox/qwen35-9b"
+    assert review_usage["model"] == "proxmox/qwen25-coder-7b"
+    assert writer_usage["context_sha256"] == review_usage["context_sha256"] == fingerprint(context)
+    assert writer_usage["native_completion"]["contract"] == "opencode-completed-generation-v1"
+    assert review_usage["native_completion"]["contract"] == "opencode-completed-generation-v1"
+    assert len([1 for _, path, _ in requests if path == "/api/session"]) == 2
+
+
+@pytest.mark.parametrize("result", [
+    {"language": "ru", "confidence": True, "reason_code": "RU_CONFIRMED"},
+    {"language": "ru", "confidence": 1.1, "reason_code": "RU_CONFIRMED"},
+    {"language": "non_ru", "confidence": 0.99, "reason_code": "RU_CONFIRMED"},
+    {"language": "ru", "confidence": 0.99, "reason_code": "UNVERIFIED"},
+])
+def test_language_classification_contract_rejects_malformed_answers(result):
+    with pytest.raises(AgentError, match="NEWS_LANGUAGE_CLASSIFICATION_INVALID"):
+        module.validate_language_classification(result)
 
 
 def test_madlad_missing_artifact_evidence_blocks_without_retry(model_clients):

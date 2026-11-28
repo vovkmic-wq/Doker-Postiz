@@ -43,12 +43,17 @@ def test_unknown_parser_signal_is_not_inferred_from_ru_domain_or_text():
      "Това е много важна новина, която беше съобщена от институциите. "
      "Хората очакват повече подробности за събитието."),
     ("Абвгдеёжзийклмнопрстуфхцчшщъыьэюя", ("Абвгдеёжзийклмнопрстуфхцчшщъыьэюя " * 3)),
-    ("Їхня важлива новина для людей", "Їхня важлива новина, що була повідомлена сьогодні для всіх людей."),
 ])
-def test_rejects_other_cyrillic_languages_and_gibberish(title, text):
-    assert validate_russian_material(title, text, "ru") == {
-        "accepted": False,
-        "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"
-        if "ї" in title.casefold()
-        else "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED",
-    }
+def test_preliminary_script_gate_defers_non_russian_cyrillic_to_models(title, text):
+    result = validate_russian_material(title, text, "ru")
+    assert result["accepted"] is True
+    assert result["language"] == "ru"  # Provisional parser/script gate only; worker model consensus is still mandatory.
+
+
+def test_preliminary_script_gate_rejects_distinctively_ukrainian_characters():
+    result = validate_russian_material(
+        "Їхня важлива новина для людей",
+        "Їхня важлива новина, що була повідомлена сьогодні для всіх людей.",
+        "ru",
+    )
+    assert result == {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"}

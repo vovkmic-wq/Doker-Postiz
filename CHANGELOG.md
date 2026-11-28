@@ -1,3 +1,12 @@
+## 1.3.124 — 2026-11-28, Europe/Moscow
+
+- Уточнено durable recovery evidence для RU language gate: если второй независимый
+  вызов завершается неоднозначно, первая завершённая модельная квитанция сохраняется
+  в `blocked_unknown`; неполные receipts запрещены для остальных переходов.
+- Exact 0.15.28 NEWS suite: 177 passed, 7 PostgreSQL tests skipped without isolated
+  DSN; Ruff, `py_compile` and `git diff --check` passed. Реальный inference/VM113
+  приёмка не выполнялись; D12 окно не затронуто, внешних отправок нет.
+
 # Changelog
 
 ## 1.3.122 — 2026-11-28, Europe/Moscow

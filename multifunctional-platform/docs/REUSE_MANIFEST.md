@@ -23,21 +23,26 @@ retention policy or thresholds are enabled.
 со значениями `required` (прежний путь с MADLAD) и `none` (translator не создаётся,
 а translate task запрещён). Worker допускает второй режим только при текущем
 профиле NEWS с точным `languages=[ru]`, `translation=none` и обязательным
-independent review. Static feed `language_hint` не считается сигналом конкретной
-записи: проверка получает подсказку из фактического title/body, нормализует Unicode,
-отсекает известные нерусские кириллические символы и требует несколько русских
-лексических маркеров. Короткие, смешанные и неоднозначные материалы отклоняются.
-Это консервативный heuristic, а не универсальный распознаватель языка.
+independent review. Static feed `language_hint` не считается сигналом конкретной записи: предварительный
+gate использует parser signal, фактический title/body, длину и Unicode script.
+До Hub ingestion/draft два независимых model-вызова (`proxmox/qwen35-9b` и
+`proxmox/qwen25-coder-7b`) обязаны вернуть `ru`/`RU_CONFIRMED` с confidence >= 0.95.
+В claim сохраняются обе native completion receipts и hashes контекста/ответа;
+разногласие переводит запись в terminal `review_required`, сбой или неполное
+доказательство — в `blocked_unknown`. Самооценка confidence не калибрована,
+предварительный script gate не различает все кириллические языки.
 `compose.news-prepare-ru.yaml` исключает
 MADLAD network, не добавляя новый сервис или переводную модель. Новые source/test
 SHA хранятся в machine `implementation_addenda`; baseline source matrix не
 переписывается.
 
-Exact 0.15.28 проверка: 95 NEWS poll/editor/language/worker/deployment unit tests,
+Предыдущий Exact 0.15.28 NEWS набор: 95 poll/editor/language/worker/deployment unit tests,
 Ruff, `py_compile`, Compose merge parse и RU example JSON Schema прошли. Это не
 доказывает полный worker/PostgreSQL/Postiz сценарий, корректность языка для всех
 текстов, durable quarantine, живые права источника, отсутствие MADLAD на VM,
-backup/restore, destination read-back или production readiness.
+backup/restore, destination read-back или production readiness. После добавления
+двух model gates точечный editor/worker/claim/language набор: 47 passed; это mocked
+OpenCode, а не inference или оценка точности.
 
 ## Финальная матрица исходников E8 — 27 ноября 2026
 
