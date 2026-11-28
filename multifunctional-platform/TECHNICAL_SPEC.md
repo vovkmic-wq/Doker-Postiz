@@ -955,7 +955,8 @@ durable attempt записи; отказ записи означает ноль 
 
 NEWS admission consumes the existing read-only `storage_governance.evaluate_storage`
 gates only for new collection and new preparation. Recipe S04 checks new preparation
-claims before durable claim/bind. Trend Media image and video generation also check
+claims before durable claim/bind. Finance historical batch import checks new
+collection before fact writes. Trend Media image and video generation also check
 admission for a fresh submit. Compose sets mode `required` and
 mounts `policy.json` plus `snapshot.json` read-only from an explicit per-instance
 directory. The poll gate runs after due/activation reads but before durable poll lease
@@ -992,7 +993,8 @@ checks immediately before `claim_submission`; a denied decision keeps the reques
 prepared with no claim/provider call, while an admitted bounded receipt is persisted
 in the immutable submit-claim event. Unknown reconciliation, polling and QA remain
 available for existing work. Raw policy/snapshot data and paths do not enter logs.
-Finance's profile-specific worker path remains unwired.
+Finance historical batch import consumes `new_collection`; live financial source
+collection/provider paths remain unwired.
 
 **D12 — наблюдение.** Внешний monitor вне VM редакции показывает per-instance
 и shared-volume байты/inode, прирост/прогноз до порога, очереди/источники, app
@@ -1951,5 +1953,26 @@ Bounded admission receipt записывается в `claim_request.admission_r
 `allowed` сохраняют обычную конкуренцию. Все старые claim/read/recovery пути
 доступны без нового admission. Локальные synthetic unit tests проверяют blocked,
 warning-limit и replay. PostgreSQL migration/integration, Compose runtime и VM113
-не проверялись; D12 окно не затронуто, runtime policy не подписана, финансовый
-профиль ещё не подключён.
+не проверялись; D12 окно не затронуто, runtime policy не подписана, Finance
+runtime admission/DB migration не приняты.
+
+#### D11 Finance historical batch admission — 28 ноября 2026
+
+`finance_ingest_runner` проверяет batch digest и instance, под блокировкой ищет
+точный уже committed batch, и только для нового импорта проверяет D11
+`new_collection` до вставки фактов. Unset/disabled, blocked и malformed receipt
+останавливают запись. В одной READ COMMITTED транзакции сохраняются facts и
+неизменяемая строка `editorial_finance.ingest_batches` с batch SHA, bounded
+admission receipt, количеством фактов и результатами. Точный replay возвращает
+закреплённый результат/receipt без новой оценки или повторной записи фактов.
+
+Schema v4 расширяет RLS и immutability на batch ledger, включая reader/writer ACL.
+`initialize` принимает только точный известный v3 DDL hash для аддитивной миграции
+к v4; неизвестные и v1/v2 схемы остаются без изменений и требуют отдельного плана.
+Тесты на изолированных fake/синтетических транзакциях проверяют block/unset,
+receipt, replay, потерю ACK и v3→v4 migration; Finance subset — **35 passed,
+1 skipped**; полный pinned profiles + E8 набор — **1087 passed, 33 skipped,
+1 warning**. Реальный disposable PostgreSQL не настроен,
+поэтому миграция и ACL/RLS runtime не подтверждены. Docker/VM113 не запускались;
+D12 окно не затронуто, политика не утверждена, реальные котировки и публикации
+не использовались.

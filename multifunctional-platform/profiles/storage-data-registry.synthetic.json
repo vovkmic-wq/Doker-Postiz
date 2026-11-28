@@ -1121,6 +1121,13 @@
           "scope": "unresolved",
           "source_file": "profiles/finance_store.py",
           "source_status": "declaration_verified"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_finance.ingest_batches",
+          "scope": "unresolved",
+          "source_file": "profiles/finance_store.py",
+          "source_status": "declaration_verified"
         }
       ],
       "evidence": [

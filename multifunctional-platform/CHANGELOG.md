@@ -1,3 +1,19 @@
+## 1.0.552 — 2026-11-28, Europe/Moscow
+
+- Finance D11: новый historical batch проходит `new_collection` admission перед
+  фактами. Exact replay сверяется с неизменяемым `ingest_batches` receipt ledger;
+  receipt/digest/counts записываются атомарно с facts. Потеря ACK не запускает
+  автоматический повтор, возвращает `FINANCE_COMMIT_UNKNOWN`.
+- Schema v4 сохраняет старые факты и допускает только exact известную migration
+  v3→v4; RLS/ACL/immutable trigger распространены на ledger. Writer Compose
+  использует required signed read-only inputs; preview/schema миграция не получает
+  admission-секреты. Source-derived registry, prompt, agent, спецификация, FINANCE
+  runbook и CHANGELOG обновлены. Версия приложения остаётся 0.15.28.
+- Фокусные synthetic tests: **35 passed, 1 skipped**; полный pinned-0.15.28 набор
+  `profiles + deployment/e8`: **1087 passed, 33 skipped, 1 existing warning**.
+  Реальный PostgreSQL migration/RLS, Docker и VM113 не проверялись. Finance policy
+  не утверждена; котировки и публикации не запрашивались/не отправлялись.
+
 ## 1.0.551 — 2026-11-28, Europe/Moscow
 
 - D11 Recipe claims подключены к S04 storage admission до фиксации новой

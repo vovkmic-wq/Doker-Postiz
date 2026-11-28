@@ -9,10 +9,12 @@ from datetime import datetime
 from typing import Any
 
 from finance_facts import detect_conflicts, freshness_gate, validate_financial_fact
+from storage_admission import valid_durable_admission_receipt
 
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 _INSTANCE_ID = re.compile(r"^[a-z][a-z0-9-]{2,47}$")
+_SCHEMA_V3_SHA256 = "5d964449e5b7985da553d454a492ee251946561c7a1fc86835f81f0a0519745c"
 SCHEMA_META_DDL = """
 CREATE SCHEMA IF NOT EXISTS editorial_finance;
 CREATE TABLE IF NOT EXISTS editorial_finance.schema_meta (
@@ -57,6 +59,15 @@ CREATE TABLE IF NOT EXISTS editorial_finance.conflicts (
     recorded_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (instance_id, conflict_id)
 );
+CREATE TABLE IF NOT EXISTS editorial_finance.ingest_batches (
+    instance_id text NOT NULL,
+    batch_sha256 text NOT NULL CHECK (batch_sha256 ~ '^[a-f0-9]{64}$'),
+    admission_receipt jsonb NOT NULL,
+    fact_count integer NOT NULL CHECK (fact_count > 0),
+    result_counts jsonb NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (instance_id, batch_sha256)
+);
 CREATE OR REPLACE FUNCTION editorial_finance.reject_history_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -78,12 +89,20 @@ BEGIN
         BEFORE UPDATE OR DELETE ON editorial_finance.conflicts
         FOR EACH ROW EXECUTE FUNCTION editorial_finance.reject_history_mutation();
     END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'finance_ingest_batches_immutable'
+                   AND tgrelid = 'editorial_finance.ingest_batches'::regclass) THEN
+        CREATE TRIGGER finance_ingest_batches_immutable
+        BEFORE UPDATE OR DELETE ON editorial_finance.ingest_batches
+        FOR EACH ROW EXECUTE FUNCTION editorial_finance.reject_history_mutation();
+    END IF;
 END;
 $$;
 ALTER TABLE editorial_finance.facts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE editorial_finance.facts FORCE ROW LEVEL SECURITY;
 ALTER TABLE editorial_finance.conflicts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE editorial_finance.conflicts FORCE ROW LEVEL SECURITY;
+ALTER TABLE editorial_finance.ingest_batches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE editorial_finance.ingest_batches FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS finance_facts_instance_permissive ON editorial_finance.facts;
 CREATE POLICY finance_facts_instance_permissive ON editorial_finance.facts
     AS PERMISSIVE FOR ALL TO PUBLIC
@@ -101,6 +120,16 @@ CREATE POLICY finance_conflicts_instance_permissive ON editorial_finance.conflic
     WITH CHECK (instance_id = editorial_finance.bound_instance_id());
 DROP POLICY IF EXISTS finance_conflicts_instance_restrictive ON editorial_finance.conflicts;
 CREATE POLICY finance_conflicts_instance_restrictive ON editorial_finance.conflicts
+    AS RESTRICTIVE FOR ALL TO PUBLIC
+    USING (instance_id = editorial_finance.bound_instance_id())
+    WITH CHECK (instance_id = editorial_finance.bound_instance_id());
+DROP POLICY IF EXISTS finance_ingest_batches_instance_permissive ON editorial_finance.ingest_batches;
+CREATE POLICY finance_ingest_batches_instance_permissive ON editorial_finance.ingest_batches
+    AS PERMISSIVE FOR ALL TO PUBLIC
+    USING (instance_id = editorial_finance.bound_instance_id())
+    WITH CHECK (instance_id = editorial_finance.bound_instance_id());
+DROP POLICY IF EXISTS finance_ingest_batches_instance_restrictive ON editorial_finance.ingest_batches;
+CREATE POLICY finance_ingest_batches_instance_restrictive ON editorial_finance.ingest_batches
     AS RESTRICTIVE FOR ALL TO PUBLIC
     USING (instance_id = editorial_finance.bound_instance_id())
     WITH CHECK (instance_id = editorial_finance.bound_instance_id());
@@ -183,7 +212,7 @@ SELECT rolname,
                   (a.object_kind='schema' AND a.object_schema='editorial_finance'
                    AND a.privilege_type='USAGE')
                   OR (a.object_kind='relation' AND a.object_schema='editorial_finance'
-                      AND a.object_name IN ('facts','conflicts')
+                      AND a.object_name IN ('facts','conflicts','ingest_batches')
                       AND (a.privilege_type='SELECT'
                            OR (pg_roles.rolname=%s AND a.privilege_type='INSERT')))
                   OR (a.object_kind='function' AND a.object_schema='editorial_finance'
@@ -247,7 +276,8 @@ def initialize(connection, *, instance_id: str) -> None:
                 "SELECT version, ddl_sha256 FROM editorial_finance.schema_meta WHERE singleton=true"
             )
             existing = cursor.fetchone()
-            if existing and existing != (SCHEMA_VERSION, digest):
+            migrate_v3 = existing == (3, _SCHEMA_V3_SHA256)
+            if existing and existing != (SCHEMA_VERSION, digest) and not migrate_v3:
                 raise FinanceStoreError("SCHEMA_MIGRATION_REQUIRED")
             if existing is None:
                 cursor.execute("SELECT to_regclass('editorial_finance.facts')")
@@ -260,6 +290,14 @@ def initialize(connection, *, instance_id: str) -> None:
                     "VALUES (true, %s, %s)",
                     (SCHEMA_VERSION, digest),
                 )
+            elif migrate_v3:
+                cursor.execute(
+                    "UPDATE editorial_finance.schema_meta SET version=%s, ddl_sha256=%s "
+                    "WHERE singleton=true AND version=3 AND ddl_sha256=%s",
+                    (SCHEMA_VERSION, digest, _SCHEMA_V3_SHA256),
+                )
+                if cursor.rowcount != 1:
+                    raise FinanceStoreError("SCHEMA_MIGRATION_REQUIRED")
             cursor.execute(
                 "SELECT instance_id FROM editorial_finance.instance_binding WHERE singleton=true"
             )
@@ -315,6 +353,7 @@ def provision_runtime_roles(connection, *, instance_id: str) -> None:
         schema = sql.Identifier("editorial_finance")
         facts = sql.Identifier("editorial_finance", "facts")
         conflicts = sql.Identifier("editorial_finance", "conflicts")
+        batches = sql.Identifier("editorial_finance", "ingest_batches")
         function = sql.SQL("editorial_finance.bound_instance_id()")
         cursor.execute(sql.SQL("REVOKE ALL ON SCHEMA {} FROM PUBLIC").format(schema))
         cursor.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA {} FROM PUBLIC").format(schema))
@@ -325,9 +364,11 @@ def provision_runtime_roles(connection, *, instance_id: str) -> None:
             cursor.execute(sql.SQL("REVOKE ALL ON SCHEMA {} FROM {}").format(schema, role))
             cursor.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(schema, role))
             cursor.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA {} FROM {}").format(schema, role))
-            cursor.execute(sql.SQL("GRANT SELECT ON {}, {} TO {}").format(facts, conflicts, role))
+            cursor.execute(sql.SQL("GRANT SELECT ON {}, {}, {} TO {}").format(
+                facts, conflicts, batches, role))
             cursor.execute(sql.SQL("GRANT EXECUTE ON FUNCTION {} TO {}").format(function, role))
-        cursor.execute(sql.SQL("GRANT INSERT ON {}, {} TO {}").format(facts, conflicts, writer))
+        cursor.execute(sql.SQL("GRANT INSERT ON {}, {}, {} TO {}").format(
+            facts, conflicts, batches, writer))
 
 
 def assert_instance_access(connection, *, instance_id: str, mode: str) -> None:
@@ -340,6 +381,43 @@ def assert_instance_access(connection, *, instance_id: str, mode: str) -> None:
         identity = cursor.fetchone()
     if identity != (expected_role, instance_id):
         raise FinanceStoreError("FINANCE_INSTANCE_ACCESS_DENIED")
+
+
+def find_ingest_batch(connection, *, instance_id: str, batch_sha256: str):
+    """Read one prior committed import receipt for exact idempotent replay."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT admission_receipt, fact_count, result_counts "
+            "FROM editorial_finance.ingest_batches WHERE instance_id=%s AND batch_sha256=%s",
+            (instance_id, batch_sha256),
+        )
+        return cursor.fetchone()
+
+
+def record_ingest_batch(connection, *, instance_id: str, batch_sha256: str,
+                        admission_receipt: dict[str, Any], fact_count: int,
+                        result_counts: dict[str, int]) -> None:
+    """Commit a bounded admission receipt with one batch's fact transaction."""
+    if (not isinstance(instance_id, str) or not _INSTANCE_ID.fullmatch(instance_id)
+            or not isinstance(batch_sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", batch_sha256)
+            or type(fact_count) is not int or fact_count < 1
+            or not isinstance(result_counts, dict)
+            or set(result_counts) != {"inserted", "duplicate", "conflict"}
+            or any(type(value) is not int or value < 0 for value in result_counts.values())):
+        raise FinanceStoreError("FINANCE_INGEST_BATCH_RECORD_INVALID")
+    if not valid_durable_admission_receipt(
+        admission_receipt, operation="new_collection", instance_id=instance_id, profile="finance"
+    ):
+        raise FinanceStoreError("FINANCE_INGEST_ADMISSION_RECORD_INVALID")
+    payload = json.dumps(admission_receipt, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    counts = json.dumps(result_counts, sort_keys=True, separators=(",", ":"))
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO editorial_finance.ingest_batches "
+            "(instance_id,batch_sha256,admission_receipt,fact_count,result_counts) "
+            "VALUES (%s,%s,%s::jsonb,%s,%s::jsonb)",
+            (instance_id, batch_sha256, payload, fact_count, counts),
+        )
 
 
 def _semantic_key(fact: dict[str, Any]) -> tuple[str, ...]:

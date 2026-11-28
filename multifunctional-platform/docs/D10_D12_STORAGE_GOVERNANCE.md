@@ -111,9 +111,17 @@ claimed later; read/recovery paths remain available. The Recipe job-api Compose
 requires the exact policy pin, trusted public keys, and a read-only input mount.
 S04 rejects the shared adapter's legacy `disabled` decision; an unset or missing
 mode cannot issue a Recipe claim.
+Finance historical batch ingestion now checks `new_collection` after validating
+the canonical batch digest/instance and after looking for an exact committed replay,
+but before fact writes. Its schema-v4 append-only `ingest_batches` ledger stores the
+receipt, digest, fact count and result counts atomically with imported facts. Replays
+reuse the saved result and receipt. `finance-ingest` Compose requires the signed
+read-only policy inputs; preview and schema migration remain read/administrative
+paths. Schema migration accepts only the exact known v3 DDL digest and applies v4
+additively. The profile does not fetch market data or send publications.
 This is local synthetic unit evidence only: Docker/PostgreSQL runtime acceptance,
-including migration of a running S04 database, is still pending. Finance and the
-remaining profile-specific admission points are not wired.
+including finance v3→v4 migration, is still pending. Finance live/runtime policy
+approval and market-source/provider integration remain open.
 
 ## Dry-run policy
 
@@ -124,8 +132,8 @@ missing mounts, unavailable components and unsafe relation accounting mark the
 new collection/preparation/generation gates blocked in the report. NEWS consumes
 collection/preparation, Recipe S04 consumes `new_preparation` for durable job
 claims, and Trend Media consumes `new_generation` for image/video submissions.
-Finance profile-specific admission is not wired; sender code does not use capacity
-admission.
+Finance historical batch ingestion consumes `new_collection`; sender code does not
+use capacity admission.
 Send remains subject to the existing policy and durable-attempt behavior;
 the report marks it blocked when the durable journal or database is unavailable
 or capacity evidence is unsafe. Stale backup/restore blocks the report's

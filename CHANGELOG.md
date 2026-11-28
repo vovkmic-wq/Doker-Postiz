@@ -1,3 +1,18 @@
+## 1.3.173 — 2026-11-28, Europe/Moscow
+
+- D11 Finance historical batch import теперь проверяет `new_collection` до записи
+  фактов, сохраняет admission receipt с digest/counts в append-only ledger и
+  разрешает точный replay без повторной оценки/записи. Потерянный ACK commit
+  явно возвращает `FINANCE_COMMIT_UNKNOWN` для сверки по batch hash.
+- Finance schema v4 добавляет RLS/immutable `ingest_batches` ledger и только
+  hash-проверенную аддитивную миграцию с известного v3 DDL. Compose ограничивает
+  policy/snapshot inputs и public verification keys сервисом importer.
+- Фокусные Finance tests: **35 passed, 1 skipped**; полный pinned-0.15.28
+  profiles + E8: **1087 passed, 33 skipped, 1 existing warning**. Ruff и
+  py_compile прошли. Нет
+  disposable PostgreSQL, Docker или VM113 проверок; D12 окно не затронуто,
+  VM112 выключена, рабочие серверы и внешние отправки не менялись.
+
 ## 1.3.172 — 2026-11-28, Europe/Moscow
 
 - D11 Recipe: подключил storage admission на общей S04 claim-границе для ролей

@@ -9,15 +9,18 @@ import pytest
 
 from finance_store import (
     DDL,
+    _SCHEMA_V3_SHA256,
     _ROLE_ACL_AUDIT_SQL,
     SCHEMA_META_DDL,
     SCHEMA_VERSION,
     FinanceStoreError,
     assert_instance_access,
     ddl_sha256,
+    find_ingest_batch,
     initialize,
     provision_runtime_roles,
     writer_role,
+    record_ingest_batch,
     record_fact,
 )
 
@@ -55,6 +58,7 @@ class FakeCursor:
         self.connection = connection
         self.result = None
         self.rows = []
+        self.rowcount = 0
 
     def __enter__(self):
         return self
@@ -79,6 +83,9 @@ class FakeCursor:
             self.result = ("editorial_finance.facts" if self.connection.initialized else None,)
         elif statement.startswith("INSERT INTO editorial_finance.schema_meta"):
             self.connection.meta = (params[0], params[1])
+        elif statement.startswith("UPDATE editorial_finance.schema_meta"):
+            self.connection.meta = (params[0], params[1])
+            self.rowcount = 1
         elif statement == DDL:
             self.connection.initialized = True
         elif "SELECT fingerprint_sha256, freshness_state, age_seconds" in statement:
@@ -139,6 +146,7 @@ class FakeConnection:
         self.session_user = writer_role(binding) if binding else "finance_owner"
         self.facts = {}
         self.conflicts = []
+        self.ingest_batches = {}
         self.statements = []
 
     def transaction(self):
@@ -166,6 +174,31 @@ def test_initializer_is_versioned_idempotent_and_rejects_implicit_upgrade():
     with pytest.raises(FinanceStoreError, match="SCHEMA_MIGRATION_REQUIRED"):
         initialize(unversioned, instance_id="finance-a")
     assert DDL not in unversioned.statements
+    unknown_v3 = FakeConnection((3, "d" * 64), initialized=True)
+    with pytest.raises(FinanceStoreError, match="SCHEMA_MIGRATION_REQUIRED"):
+        initialize(unknown_v3, instance_id="finance-a")
+    assert DDL not in unknown_v3.statements
+
+
+def test_initializer_performs_only_the_exact_known_v3_to_v4_additive_migration():
+    connection = FakeConnection((3, _SCHEMA_V3_SHA256),
+                                initialized=True, binding="finance-a")
+    initialize(connection, instance_id="finance-a")
+    assert connection.meta == (SCHEMA_VERSION, ddl_sha256())
+    assert connection.statements.count(DDL) == 1
+    assert any(statement.startswith("UPDATE editorial_finance.schema_meta")
+               for statement in connection.statements)
+
+
+def test_batch_ledger_refuses_unbounded_or_unscoped_receipts_before_insert():
+    from finance_store import record_ingest_batch
+
+    connection = FakeConnection()
+    with pytest.raises(FinanceStoreError, match="FINANCE_INGEST_ADMISSION_RECORD_INVALID"):
+        record_ingest_batch(connection, instance_id="finance-a", batch_sha256="c" * 64,
+                            admission_receipt={"allowed": True}, fact_count=1,
+                            result_counts={"inserted": 1, "duplicate": 0, "conflict": 0})
+    assert not connection.statements
 
 
 def test_fact_store_is_idempotent_and_keeps_conflicting_values():
@@ -212,8 +245,8 @@ def test_fact_store_binds_database_to_one_instance_and_rejects_cross_scope():
         )
 
 
-def test_schema_forces_rls_and_binds_both_finance_tables_to_database_identity():
-    assert SCHEMA_VERSION == 3
+def test_schema_forces_rls_and_binds_finance_tables_to_database_identity():
+    assert SCHEMA_VERSION == 4
     assert "REVOKE ALL ON FUNCTION editorial_finance.bound_instance_id() FROM PUBLIC" in DDL
     assert "REVOKE ALL ON FUNCTION editorial_finance.reject_history_mutation() FROM PUBLIC" in DDL
     assert "FORCE ROW LEVEL SECURITY" in DDL
@@ -221,6 +254,8 @@ def test_schema_forces_rls_and_binds_both_finance_tables_to_database_identity():
     assert "WITH CHECK (instance_id = editorial_finance.bound_instance_id())" in DDL
     assert "finance_facts_instance_restrictive" in DDL
     assert "finance_conflicts_instance_restrictive" in DDL
+    assert "finance_ingest_batches_instance_restrictive" in DDL
+    assert "finance_ingest_batches_immutable" in DDL
     assert "FROM pg_shdepend" in _ROLE_ACL_AUDIT_SQL
     assert "deptype='o'" in _ROLE_ACL_AUDIT_SQL
     assert "pg_default_acl" in _ROLE_ACL_AUDIT_SQL
@@ -229,7 +264,7 @@ def test_schema_forces_rls_and_binds_both_finance_tables_to_database_identity():
     assert "acldefault('f', p.proowner)" in _ROLE_ACL_AUDIT_SQL
     assert "a.object_name='bound_instance_id()'" in _ROLE_ACL_AUDIT_SQL
     assert "a.grantee=0" in _ROLE_ACL_AUDIT_SQL
-    assert "a.object_name IN ('facts','conflicts')" in _ROLE_ACL_AUDIT_SQL
+    assert "a.object_name IN ('facts','conflicts','ingest_batches')" in _ROLE_ACL_AUDIT_SQL
     assert writer_role("finance-test") == "finance_ingest_finance_test"
     with pytest.raises(FinanceStoreError, match="FINANCE_INSTANCE_ID_INVALID"):
         writer_role("finance_test")
@@ -361,6 +396,21 @@ def test_postgres_fact_history_conflicts_and_immutability_on_isolated_database()
         )
         assert first["persisted"] and duplicate["state"] == "duplicate"
         assert conflict["state"] == "conflict"
+        admission = {"allowed": True, "state": "allowed", "reason_code": "STORAGE_ADMISSION_ALLOWED",
+                     "policy_id": "finance-fixture", "policy_revision": 1,
+                     "policy_sha256": "a" * 64, "snapshot_sha256": "b" * 64,
+                     "operation": "new_collection", "profile": "finance",
+                     "instance_id": instance_id}
+        record_ingest_batch(writer, instance_id=instance_id, batch_sha256="c" * 64,
+                            admission_receipt=admission, fact_count=2,
+                            result_counts={"inserted": 2, "duplicate": 0, "conflict": 1})
+        saved_batch = find_ingest_batch(writer, instance_id=instance_id, batch_sha256="c" * 64)
+        assert saved_batch == (admission, 2, {"inserted": 2, "duplicate": 0, "conflict": 1})
+        assert find_ingest_batch(writer, instance_id="finance-other", batch_sha256="c" * 64) is None
+        with pytest.raises(psycopg.Error, match="row-level security"):
+            record_ingest_batch(writer, instance_id="finance-other", batch_sha256="d" * 64,
+                                admission_receipt=admission, fact_count=1,
+                                result_counts={"inserted": 1, "duplicate": 0, "conflict": 0})
         with writer.cursor() as cursor:
             cursor.execute("SELECT count(*) FROM editorial_finance.facts")
             assert cursor.fetchone()[0] == 2

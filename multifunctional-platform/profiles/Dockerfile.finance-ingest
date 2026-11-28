@@ -10,6 +10,9 @@ COPY multifunctional-platform/profiles/finance_store.py ./
 COPY multifunctional-platform/profiles/finance_bulletin.py ./
 COPY multifunctional-platform/profiles/finance_preview.py ./
 COPY multifunctional-platform/profiles/finance_ingest_runner.py ./
+COPY multifunctional-platform/profiles/storage_admission.py ./
+COPY multifunctional-platform/profiles/storage_governance.py ./
+COPY multifunctional-platform/profiles/storage_governance_runtime.py ./
 
 ENV PYTHONPATH=/opt/finance-ingest PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
 USER 10001:10001

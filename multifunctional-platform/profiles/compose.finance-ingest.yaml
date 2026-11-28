@@ -35,10 +35,24 @@ services:
     environment:
       EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the finance instance that owns this import}
       EDITORIAL_FINANCE_WRITE_DSN_FILE: /run/secrets/finance_write_dsn
+      EDITORIAL_STORAGE_ADMISSION_MODE: required
+      EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /etc/editorial/storage-admission
+      EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the approved policy SHA-256}
+      EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the policy signing key ID}
+      EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/secrets/storage_policy_public_key
+      EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID:?Set the observer signing key ID}
+      EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE: /run/secrets/storage_snapshot_public_key
     secrets:
       - finance_write_dsn
+      - storage_policy_public_key
+      - storage_snapshot_public_key
     volumes:
       - ${EDITORIAL_FINANCE_BATCH_DIR:?Set an immutable staged batch directory}:/run/finance:ro
+      - type: bind
+        source: ${EDITORIAL_FINANCE_STORAGE_ADMISSION_INPUT_DIR:?Set the finance signed policy/snapshot directory}
+        target: /etc/editorial/storage-admission
+        read_only: true
+        bind: {create_host_path: false}
     networks:
       - finance_db
     init: true
@@ -81,3 +95,7 @@ secrets:
     file: ${EDITORIAL_FINANCE_WRITE_DSN_SECRET_FILE:?Set the per-instance INSERT-only finance login DSN}
   finance_read_dsn:
     file: ${EDITORIAL_FINANCE_READ_DSN_SECRET_FILE:?Set the per-instance SELECT-only finance login DSN}
+  storage_policy_public_key:
+    file: ${EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_SECRET_FILE:?Set the policy verification public key file}
+  storage_snapshot_public_key:
+    file: ${EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_SECRET_FILE:?Set the observer verification public key file}

@@ -14,7 +14,13 @@ until an approved provider adapter exists, only `historical` facts are accepted
 and all `live`, `delayed` or `close` facts are rejected before opening PostgreSQL.
 The runner writes only to `editorial_finance`, uses
 existing append-only/dedupe/conflict transactions, and emits counts without
-payloads or connection details. Its Docker role is based on the exact 0.15.28
+payloads or connection details. New imports require D11 `new_collection` admission
+before the first fact write. A transactional advisory lock serializes imports per
+instance; a bounded signed-policy receipt and exact batch digest/result counts are
+stored in the append-only `ingest_batches` ledger in the same transaction as facts.
+Exact committed batch replay returns the stored receipt/counts without repeating
+fact writes or re-evaluating capacity. An invalid or disabled/unset admission result
+fails closed. Its Docker role is based on the exact 0.15.28
 application image, has a read-only staged batch mount, secret-file DSN, no host
 ports, no provider egress and no Postiz dependency. It is one-shot and intended
 for an operator-reviewed batch, not a live collector.
@@ -22,12 +28,15 @@ for an operator-reviewed batch, not a live collector.
 Schema-owner migration, per-instance importer and preview are separate Compose
 commands and DSNs. Each external internal network must attach only the dedicated
 PostgreSQL endpoint for that finance instance; do not share a DB network or
-cluster between profiles. A schema-v3 database stores one immutable instance binding;
-`FORCE ROW LEVEL SECURITY` checks it on both facts and conflicts. The migration
+cluster between profiles. A schema-v4 database stores one immutable instance binding;
+`FORCE ROW LEVEL SECURITY` checks it on facts, conflicts and the batch receipt ledger.
+The only supported upgrade is an additive v3-to-v4 migration whose old DDL digest
+matches the pinned v3 hash; v1/v2 and unknown DDL are rejected without mutation.
+The migration
 role is not mounted in the runtime commands. The DB administrator pre-provisions
 writer and reader LOGIN roles from the instance slug; the migration verifies
 they have no role membership in either direction, ownership of any PostgreSQL
-object, or explicit ACLs outside the allowlist for this schema, its two tables,
+object, or explicit ACLs outside the allowlist for this schema, its three tables,
 the exact zero-argument binding function, and CONNECT to this database. Ambient
 PUBLIC ACLs are limited to current-database CONNECT/TEMPORARY and `public` schema
 USAGE; implicit PUBLIC EXECUTE on user functions is audited too, and both

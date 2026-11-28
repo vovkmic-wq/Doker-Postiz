@@ -685,7 +685,7 @@ The finance deployment keeps schema migration, import and preview identities
 separate. Create the per-instance internal DB network first and attach only that
 instance's dedicated PostgreSQL endpoint/cluster; do not share the DB network or
 cluster across profiles. Its database must be dedicated to the
-`EDITORIAL_INSTANCE_ID`. Apply schema v3 explicitly
+`EDITORIAL_INSTANCE_ID`. Apply schema v4 explicitly
 with the owner-only migration secret, then import using the writer DSN. Preview
 uses a distinct SELECT-only login:
 
@@ -697,7 +697,9 @@ docker compose -f compose.finance-ingest.yaml run --rm finance-preview
 ```
 
 The schema command creates a single immutable instance binding and restrictive
-RLS on both facts and conflicts. The writer login is instance-specific and has
+RLS on facts, conflicts and the append-only batch receipt ledger. It migrates only
+an exact recognized schema v3 DDL digest additively; unknown DDL and v1/v2 stop
+without mutation. The writer login is instance-specific and has
 SELECT/INSERT only; the preview login has SELECT only. Neither runtime service
 receives the migration DSN. The importer checks database binding and `session_user`
 before processing. Existing v1 databases are rejected rather than upgraded
@@ -713,6 +715,17 @@ from PUBLIC, allowing only CONNECT/TEMPORARY on the current database and USAGE
 on the default `public` schema, and includes implicit PUBLIC EXECUTE defaults
 for user functions; both finance functions revoke that default. The binding-function grant is limited to the exact
 `bound_instance_id()` signature.
+
+Only the `finance-ingest` service gets D11 runtime admission secrets and a
+read-only signed policy/snapshot directory. Each new batch verifies its canonical
+digest and instance, checks for an exact committed replay, then evaluates
+`new_collection` before any fact write. The bounded receipt, batch digest, fact
+count and result counts commit atomically with the facts in schema-v4
+`editorial_finance.ingest_batches`. A repeat returns the saved outcome without
+rerunning admission or appending facts. `finance-preview` remains read-only and
+does not require capacity admission. Unset/disabled decisions and malformed saved
+receipts fail closed. Synthetic fixtures are local test inputs only, never runtime
+budgets.
 
 The JSON result includes the input batch hash and source evidence for all committed
 observations of the same financial quantities in this instance. Conflicting values

@@ -168,6 +168,16 @@ worker/request ID не выполняет capacity check повторно. Block
 accepted, а существующие read/recovery/replay пути не блокируй. Отклоняй
 `disabled`/unset-mode decision для нового Recipe claim; Compose `required` не
 заменяет fail-closed поведение самого S04.
+Для Finance historical import валидируй canonical batch digest и instance, затем
+проверь exact committed replay под per-instance advisory transaction lock. Только
+новый batch проверяет `new_collection` до первой записи fact. В одной транзакции
+фиксируй все факты и append-only `ingest_batches` row с batch hash, bounded receipt,
+count и результатом; exact replay отдаёт прежнюю запись без повторной обработки.
+Проверяй сохранённую receipt перед replay. `finance-ingest` Compose обязан
+использовать `required`, pinned read-only signed inputs и отдельные trusted public
+keys; preview и schema initializer не получают этих прав. Schema v4 принимает
+только exact известный v3 DDL hash для аддитивной миграции, неизвестные схемы
+не меняй и сохраняй отказ до отдельного migration plan.
 При `allowed_with_warning` NEWS collection ограничивает параллелизм одним source на
 цикл и повторно проверяет gate у каждого due source непосредственно перед lease.
 Возвращай только bounded warning receipt с policy ID/revision, без snapshot/секретов.

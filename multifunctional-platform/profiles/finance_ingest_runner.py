@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import json
 import os
 import sys
@@ -14,13 +15,28 @@ from finance_preview import FinancePreviewError, build_persisted_preview
 from finance_store import (
     FinanceStoreError,
     assert_instance_access,
+    find_ingest_batch,
     initialize,
     provision_runtime_roles,
+    record_ingest_batch,
     record_fact,
 )
+from storage_admission import check_storage_admission, valid_durable_admission_receipt
 
 
 MAX_BATCH_BYTES = 16 * 1024 * 1024
+
+
+@contextmanager
+def _ingest_transaction(connection):
+    """Keep commit uncertainty explicit so callers reconcile the exact batch."""
+    try:
+        with connection.transaction():
+            yield
+    except FinanceStoreError:
+        raise
+    except Exception:
+        raise FinanceStoreError("FINANCE_COMMIT_UNKNOWN") from None
 
 
 def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -74,28 +90,64 @@ def run(batch_path: Path, *, dsn: str | None = None, review: bool = False) -> di
                         else "EDITORIAL_FINANCE_WRITE_DSN_FILE")
     import psycopg
 
-    counts: dict[str, int] = {"inserted": 0, "duplicate": 0, "conflict": 0}
     with psycopg.connect(dsn) as connection:
-        assert_instance_access(connection, instance_id=batch["instance_id"],
-                                mode="read" if review else "write")
         if review:
+            assert_instance_access(connection, instance_id=batch["instance_id"], mode="read")
             return build_persisted_preview(connection, batch, now=datetime.now(timezone.utc))
-        # One staged batch is one commit, including all conflict snapshots.
-        with connection.transaction():
+        # Serialize by profile before checking for an exact committed replay. The
+        # receipt and all facts are then recorded in this same transaction.
+        with _ingest_transaction(connection):
+            with connection.cursor() as cursor:
+                cursor.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+                cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
+                               ("finance-ingest:" + batch["instance_id"],))
+            assert_instance_access(connection, instance_id=batch["instance_id"], mode="write")
+            previous = find_ingest_batch(connection, instance_id=batch["instance_id"],
+                                         batch_sha256=batch["batch_sha256"])
+            if previous:
+                receipt, fact_count, prior_counts = previous
+                if (type(fact_count) is not int or fact_count != len(batch["facts"])
+                        or not isinstance(prior_counts, dict)
+                        or set(prior_counts) != {"inserted", "duplicate", "conflict"}
+                        or any(type(value) is not int or value < 0 for value in prior_counts.values())
+                        or not valid_durable_admission_receipt(
+                    receipt, operation="new_collection", instance_id=batch["instance_id"],
+                    profile="finance")):
+                    raise FinanceStoreError("FINANCE_INGEST_ADMISSION_RECORD_INVALID")
+                return {"state": "ingested", "fact_count": fact_count, "counts": prior_counts,
+                        "replayed": True, "storage_admission": receipt}
+            decision = check_storage_admission(
+                "new_collection", instance_id=batch["instance_id"], profile="finance"
+            )
+            if not isinstance(decision, dict) or not decision.get("allowed"):
+                code = (decision.get("reason_code", "STORAGE_ADMISSION_BLOCKED")
+                        if isinstance(decision, dict) else "STORAGE_ADMISSION_BLOCKED")
+                raise FinanceStoreError(code)
+            if not valid_durable_admission_receipt(
+                decision, operation="new_collection", instance_id=batch["instance_id"],
+                profile="finance",
+            ):
+                raise FinanceStoreError("FINANCE_STORAGE_ADMISSION_RECEIPT_INVALID")
+            counts: dict[str, int] = {"inserted": 0, "duplicate": 0, "conflict": 0}
             for fact in batch["facts"]:
-                receipt = record_fact(
+                fact_receipt = record_fact(
                     connection,
                     instance_id=batch["instance_id"],
                     fact=fact,
                     now=batch["checked_at"],
                     ttl_seconds=batch["ttl_seconds"],
                 )
-                state = receipt["state"]
-                if receipt["persisted"]:
+                state = fact_receipt["state"]
+                if fact_receipt["persisted"]:
                     counts["inserted"] += 1
                 if state in {"duplicate", "conflict"}:
                     counts[state] += 1
-    return {"state": "ingested", "fact_count": len(batch["facts"]), "counts": counts}
+            record_ingest_batch(
+                connection, instance_id=batch["instance_id"], batch_sha256=batch["batch_sha256"],
+                admission_receipt=decision, fact_count=len(batch["facts"]), result_counts=counts,
+            )
+        return {"state": "ingested", "fact_count": len(batch["facts"]), "counts": counts,
+                "replayed": False, "storage_admission": decision}
 
 
 def main() -> int:
@@ -117,7 +169,7 @@ def main() -> int:
                 initialize(connection, instance_id=instance_id)
                 provision_runtime_roles(connection, instance_id=instance_id)
             print(json.dumps({"state": "schema_ready", "instance_id": instance_id,
-                              "schema_version": 2}, sort_keys=True, separators=(",", ":")))
+                              "schema_version": 4}, sort_keys=True, separators=(",", ":")))
             return 0
         if args.batch is None:
             raise FinanceStoreError("FINANCE_BATCH_REQUIRED")

@@ -25,6 +25,13 @@ def test_finance_compose_separates_schema_writer_and_reader_secrets():
     assert writer["environment"]["EDITORIAL_FINANCE_WRITE_DSN_FILE"].endswith(
         "/finance_write_dsn"
     )
+    assert writer["environment"]["EDITORIAL_STORAGE_ADMISSION_MODE"] == "required"
+    assert writer["environment"]["EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256"]
+    assert {"storage_policy_public_key", "storage_snapshot_public_key"} <= set(writer["secrets"])
+    assert any(isinstance(volume, dict) and volume.get("read_only") is True
+               and volume.get("target") == "/etc/editorial/storage-admission"
+               for volume in writer["volumes"])
+    assert "EDITORIAL_STORAGE_ADMISSION_MODE" not in reader["environment"]
     assert reader["environment"]["EDITORIAL_FINANCE_READ_DSN_FILE"].endswith(
         "/finance_read_dsn"
     )

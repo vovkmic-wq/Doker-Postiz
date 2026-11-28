@@ -86,7 +86,7 @@ E9 и реальные публикации требуют отдельного 
    сохраняет источник и не является runtime retention acceptance. Учитывай archive
    ref только с проверенным proof текущей policy/asset; checksum не является
    подписью и не заменяет C05 purge authorizer.
-10. NEWS collection/preparation, Recipe S04 claims и Trend Media image/video submit admission используют только
+10. NEWS collection/preparation, Recipe S04 claims, Finance historical batch ingestion и Trend Media image/video submit admission используют только
     `profiles/storage_admission.py` поверх read-only D11 evaluator. Compose обязан
     выставлять `EDITORIAL_STORAGE_ADMISSION_MODE=required` и монтировать отдельный
     per-instance input только read-only. Runtime evaluator есть, но production
@@ -101,14 +101,17 @@ E9 и реальные публикации требуют отдельного 
     ComfyUI. Recipe также отклоняет adapter result `disabled`; отсутствующий mode
     не может выдать claim. Recipe receipt хранится в `s04.claim_request.admission_receipt`;
     replay исходного claim request проходит без нового gate, а hard block оставляет
-    job accepted. При Recipe warning один активный job на instance ограничивает
+    job accepted. Finance допускает только новые historical batches после
+    `new_collection`; receipt с canonical batch hash хранится в immutable
+    `editorial_finance.ingest_batches` атомарно с фактами, replay не пишет повторно.
+    Схема v4 мигрирует только известный v3 DDL hash. При Recipe warning один активный job на instance ограничивает
     claims ролей S02/S08/S09/S10/S19/S20. Все новые admitted claims сериализуются
     per-instance в `READ COMMITTED`;
     только warning ограничивает одну активную генерацию, включая `submit_unknown`,
     до сверки. Terminal rejection/recovery, preview,
     unknown reconciliation, polling
-    и QA остаются доступными. Docker/PostgreSQL acceptance Recipe/Trend Media и
-    admission для финансов остаются открытыми. Admission mode unset оставлен
+    и QA остаются доступными. Docker/PostgreSQL acceptance Recipe/Finance/Trend
+    Media и signed runtime policy остаются открытыми. Admission mode unset оставлен
     только для legacy unit harnesses; все runtime Compose workers выставляют
     `required`, и compatibility path запрещён в production.
 

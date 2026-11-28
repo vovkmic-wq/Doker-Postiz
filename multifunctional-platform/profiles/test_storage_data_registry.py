@@ -135,6 +135,7 @@ def test_source_derived_table_groups_are_present():
     assert "s04.normalization_job" in refs("platform.s04-jobs")
     assert "editorial_news.observations" in refs("news.editorial-state")
     assert "editorial_finance.facts" in refs("finance.editorial-state")
+    assert "editorial_finance.ingest_batches" in refs("finance.editorial-state")
     assert "editorial_trend.selected_topics" in refs("trend.editorial-state")
     assert "editorial_media.generation_jobs" in refs("media.generation-state")
 

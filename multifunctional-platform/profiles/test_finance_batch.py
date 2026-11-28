@@ -7,7 +7,69 @@ import json
 import pytest
 
 from finance_batch import FinanceBatchError, batch_digest, validate_batch
+from finance_store import FinanceStoreError
 from finance_ingest_runner import MAX_BATCH_BYTES, run
+
+
+def admission_receipt():
+    return {"allowed": True, "state": "allowed", "reason_code": "STORAGE_ADMISSION_ALLOWED",
+            "policy_id": "finance-fixture-policy", "policy_revision": 1,
+            "policy_sha256": "a" * 64, "snapshot_sha256": "b" * 64,
+            "operation": "new_collection", "profile": "finance", "instance_id": "finance-test"}
+
+
+class ImportConnection:
+    def __init__(self, prior=None, fail_commit=False):
+        self.prior = prior
+        self.records = []
+        self.statements = []
+        self.active = False
+        self.fail_commit = fail_commit
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    @contextmanager
+    def transaction(self):
+        self.active = True
+        try:
+            yield
+            if self.fail_commit:
+                raise OSError("synthetic lost commit response")
+        finally:
+            self.active = False
+
+    def cursor(self):
+        return ImportCursor(self)
+
+
+class ImportCursor:
+    def __init__(self, connection):
+        self.connection = connection
+        self.result = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def execute(self, statement, params=None):
+        self.connection.statements.append((" ".join(statement.split()), params))
+        self.result = None
+        if "FROM editorial_finance.ingest_batches WHERE" in statement:
+            self.result = self.connection.prior
+        elif statement.startswith("INSERT INTO editorial_finance.ingest_batches"):
+            instance_id, digest_value, receipt_json, fact_count, result_counts = params
+            self.connection.records.append((instance_id, digest_value, json.loads(receipt_json),
+                                            fact_count, json.loads(result_counts)))
+            self.connection.prior = (json.loads(receipt_json), fact_count, json.loads(result_counts))
+
+    def fetchone(self):
+        return self.result
 
 
 def fact(fact_id="fx-one"):
@@ -115,18 +177,7 @@ def test_newly_inserted_conflict_is_reported_on_first_import(tmp_path, monkeypat
     package.write_text(json.dumps(batch([fact(), second])), encoding="utf-8")
     receipts = iter([{"persisted": True, "state": "historical"},
                      {"persisted": True, "state": "conflict"}])
-    class Connection:
-        active = False
-
-        @contextmanager
-        def transaction(self):
-            self.active = True
-            try:
-                yield
-            finally:
-                self.active = False
-
-    connection = Connection()
+    connection = ImportConnection()
 
     def record_in_batch(conn, **kwargs):
         assert conn.active
@@ -135,8 +186,125 @@ def test_newly_inserted_conflict_is_reported_on_first_import(tmp_path, monkeypat
     monkeypatch.setattr(psycopg, "connect", lambda _: nullcontext(connection))
     monkeypatch.setattr(finance_ingest_runner, "assert_instance_access", lambda *_a, **_k: None)
     monkeypatch.setattr(finance_ingest_runner, "record_fact", record_in_batch)
+    monkeypatch.setattr(finance_ingest_runner, "check_storage_admission",
+                        lambda *_a, **_k: admission_receipt())
     monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "finance-test")
-    assert run(package, dsn="fixture")["counts"] == {"inserted": 2, "duplicate": 0, "conflict": 1}
+    monkeypatch.setattr(psycopg, "connect", lambda _: connection)
+    result = run(package, dsn="fixture")
+    assert result["counts"] == {"inserted": 2, "duplicate": 0, "conflict": 1}
+    assert result["storage_admission"] == admission_receipt() and not result["replayed"]
+    assert len(connection.records) == 1
+
+
+def test_blocked_and_unset_admission_do_not_write_finance_facts(tmp_path, monkeypatch):
+    import finance_ingest_runner
+    import psycopg
+
+    package = tmp_path / "batch.json"
+    package.write_text(json.dumps(batch()), encoding="utf-8")
+    connection = ImportConnection()
+    records = []
+    monkeypatch.setattr(psycopg, "connect", lambda _: connection)
+    monkeypatch.setattr(finance_ingest_runner, "assert_instance_access", lambda *_a, **_k: None)
+    monkeypatch.setattr(finance_ingest_runner, "record_fact", lambda *_a, **_k: records.append("fact"))
+    monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "finance-test")
+    monkeypatch.setattr(finance_ingest_runner, "check_storage_admission",
+                        lambda *_a, **_k: {"allowed": False, "state": "blocked",
+                                            "reason_code": "STORAGE_ADMISSION_HARD_FLOOR"})
+    with pytest.raises(FinanceStoreError, match="STORAGE_ADMISSION_HARD_FLOOR"):
+        run(package, dsn="fixture")
+    assert not records and not connection.records
+
+    monkeypatch.setattr(finance_ingest_runner, "check_storage_admission",
+                        lambda *_a, **_k: {"allowed": True, "state": "disabled",
+                                            "reason_code": "STORAGE_ADMISSION_MODE_UNSET"})
+    with pytest.raises(FinanceStoreError, match="FINANCE_STORAGE_ADMISSION_RECEIPT_INVALID"):
+        run(package, dsn="fixture")
+    assert not records and not connection.records
+
+
+def test_committed_finance_batch_replay_skips_gate_and_does_not_repeat_writes(tmp_path, monkeypatch):
+    import finance_ingest_runner
+    import psycopg
+
+    package_data = batch()
+    package = tmp_path / "batch.json"
+    package.write_text(json.dumps(package_data), encoding="utf-8")
+    receipt = admission_receipt()
+    prior = (receipt, len(package_data["facts"]), {"inserted": 1, "duplicate": 0, "conflict": 0})
+    connection = ImportConnection(prior=prior)
+    fact_calls = []
+    monkeypatch.setattr(psycopg, "connect", lambda _: connection)
+    monkeypatch.setattr(finance_ingest_runner, "assert_instance_access", lambda *_a, **_k: None)
+    monkeypatch.setattr(finance_ingest_runner, "record_fact", lambda *_a, **_k: fact_calls.append("fact"))
+    monkeypatch.setattr(finance_ingest_runner, "check_storage_admission",
+                        lambda *_a, **_k: pytest.fail("exact committed batch replay must bypass admission"))
+    monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "finance-test")
+
+    result = run(package, dsn="fixture")
+
+    assert result == {"state": "ingested", "fact_count": 1,
+                      "counts": {"inserted": 1, "duplicate": 0, "conflict": 0},
+                      "replayed": True, "storage_admission": receipt}
+    assert not fact_calls and not connection.records
+
+
+def test_corrupt_committed_admission_receipt_blocks_batch_replay(tmp_path, monkeypatch):
+    import finance_ingest_runner
+    import psycopg
+
+    package = tmp_path / "batch.json"
+    package.write_text(json.dumps(batch()), encoding="utf-8")
+    connection = ImportConnection(prior=({"allowed": True, "state": "disabled"}, 1,
+                                         {"inserted": 1, "duplicate": 0, "conflict": 0}))
+    monkeypatch.setattr(psycopg, "connect", lambda _: connection)
+    monkeypatch.setattr(finance_ingest_runner, "assert_instance_access", lambda *_a, **_k: None)
+    monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "finance-test")
+
+    with pytest.raises(FinanceStoreError, match="FINANCE_INGEST_ADMISSION_RECORD_INVALID"):
+        run(package, dsn="fixture")
+
+
+def test_corrupt_committed_batch_summary_blocks_replay(tmp_path, monkeypatch):
+    import finance_ingest_runner
+    import psycopg
+
+    package = tmp_path / "batch.json"
+    package.write_text(json.dumps(batch()), encoding="utf-8")
+    connection = ImportConnection(prior=(admission_receipt(), 2,
+                                         {"inserted": 1, "duplicate": 0, "conflict": 0}))
+    monkeypatch.setattr(psycopg, "connect", lambda _: connection)
+    monkeypatch.setattr(finance_ingest_runner, "assert_instance_access", lambda *_a, **_k: None)
+    monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "finance-test")
+
+    with pytest.raises(FinanceStoreError, match="FINANCE_INGEST_ADMISSION_RECORD_INVALID"):
+        run(package, dsn="fixture")
+
+
+def test_lost_commit_ack_is_unknown_then_exact_batch_lookup_reconciles(tmp_path, monkeypatch):
+    import finance_ingest_runner
+    import psycopg
+
+    package = tmp_path / "batch.json"
+    package.write_text(json.dumps(batch()), encoding="utf-8")
+    connection = ImportConnection(fail_commit=True)
+    fact_calls = []
+    monkeypatch.setattr(psycopg, "connect", lambda _: connection)
+    monkeypatch.setattr(finance_ingest_runner, "assert_instance_access", lambda *_a, **_k: None)
+    monkeypatch.setattr(finance_ingest_runner, "record_fact",
+                        lambda *_a, **_k: fact_calls.append("fact") or {"persisted": True, "state": "historical"})
+    monkeypatch.setattr(finance_ingest_runner, "check_storage_admission",
+                        lambda *_a, **_k: admission_receipt())
+    monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "finance-test")
+
+    with pytest.raises(FinanceStoreError, match="FINANCE_COMMIT_UNKNOWN"):
+        run(package, dsn="fixture")
+    assert len(fact_calls) == 1 and len(connection.records) == 1
+
+    connection.fail_commit = False
+    replay = run(package, dsn="fixture")
+    assert replay["replayed"] is True
+    assert len(fact_calls) == 1
 
 @pytest.mark.parametrize("scope,expected", [(None,"FINANCE_INSTANCE_REQUIRED"), ("other","FINANCE_INSTANCE_MISMATCH")])
 def test_rejects_foreign_self_consistent_batch_before_opening_dsn(tmp_path, monkeypatch, scope, expected):
@@ -163,11 +331,16 @@ def test_ingest_and_review_select_separate_runtime_dsns(tmp_path, monkeypatch):
     monkeypatch.setattr(finance_ingest_runner, "assert_instance_access", lambda *_a, **_k: None)
     monkeypatch.setattr(finance_ingest_runner, "record_fact",
                         lambda *_a, **_k: {"persisted": True, "state": "historical"})
+    monkeypatch.setattr(finance_ingest_runner, "check_storage_admission",
+                        lambda *_a, **_k: admission_receipt())
     monkeypatch.setattr(finance_ingest_runner, "build_persisted_preview", lambda *_a, **_k: {
         "state": "historical_review", "publishable": False,
     })
 
     class Connection:
+        def __init__(self):
+            self.connection = ImportConnection()
+
         def __enter__(self):
             return self
 
@@ -176,6 +349,9 @@ def test_ingest_and_review_select_separate_runtime_dsns(tmp_path, monkeypatch):
 
         def transaction(self):
             return nullcontext()
+
+        def cursor(self):
+            return self.connection.cursor()
 
     import psycopg
     monkeypatch.setattr(psycopg, "connect", lambda _dsn: Connection())

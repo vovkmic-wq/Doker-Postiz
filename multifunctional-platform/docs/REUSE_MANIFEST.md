@@ -1442,3 +1442,19 @@ evidence, миграция еще не применялась на сервис�
 policy не утверждена. Текущие хеши перечислены в новом machine addendum;
 исторический Trend Media addendum сохранен как датированный снимок, поскольку
 хеши нескольких его путей изменились после последующих append-only записей.
+
+## D11 Finance historical batch admission — 28 ноября 2026
+
+Finance importer now gates only new batches after canonical digest/instance and
+exact committed replay lookup, but before fact writes. Facts and append-only
+`editorial_finance.ingest_batches` (batch digest, bounded receipt, fact count and
+result counts) commit in one transaction. A lost commit ACK is classified as
+`FINANCE_COMMIT_UNKNOWN`; a later exact lookup reconciles the prior batch and does
+not rerun writes or admission. Schema v4 adds instance RLS and immutable receipt
+ledger, and accepts only the pinned exact schema-v3 DDL hash for additive migration.
+`compose.finance-ingest.yaml` gives required signed read-only policy inputs only to
+the writer service. Synthetic checks: finance batch/store/deployment/data-registry
+tests **35 passed, 1 skipped**; full pinned `profiles + E8` regression **1087
+passed, 33 skipped, 1 warning**; Ruff/py_compile passed. Disposable PostgreSQL RLS
+and migration integration skipped because no fixture DSNs were configured. No
+Docker or VM113 runtime was run; no live quotes/publications; VM112 remains off.

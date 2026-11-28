@@ -4114,6 +4114,53 @@
         "Finance storage admission remains unwired; VM112 remained off, no working servers changed and no sends occurred",
         "The prior Trend Media addendum remains an immutable historical record; current versions of overlapping paths are hash-pinned in this appended record"
       ]
+    },
+    {
+      "id": "D11-finance-historical-batch-admission-2026-11-28",
+      "baseline_commit": "9fab811ca0733ce5cb200e04c10046f86afffe9b",
+      "classification": "local_finance_batch_storage_admission_and_schema_v4",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "cc1d1d3d85a789d98ce0a77f0891a7113d3c9ee2ade5582f771bba6a8a053fb3",
+        "multifunctional-platform/CHANGELOG.md": "0eded7fa03f310edba60064a04975a9b13ce1654eda45c8917e9761488009e85",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "77ec4a7f8b76f1a4a4c079d4fef6d489fc4387135f83e217c9b39a07084a9eb9",
+        "multifunctional-platform/agent.md": "9a36715ac23708c61fcfd81fe81e185d5a20271b907831e61e594fbd7ea9cfb3",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "3b5b4baf7acb610f9396bdb2e7696183a320a48ca087131ffe2e6e18840a99fa",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "ead783bc03aa94d4ccd9c5f77240c66d597efc72484d78c45f3b0e7a09c5ae86",
+        "multifunctional-platform/profiles/Dockerfile.finance-ingest": "d7be9fa66ed696ab6e04cdf1a5b4f79b677c8fd4a078c7e0eb078cddbec092f7",
+        "multifunctional-platform/profiles/FINANCE.md": "0cfee98c089b9ce4d620559716bfcb063b5abc37c62cda12eb112fa8a228a903",
+        "multifunctional-platform/profiles/README.md": "92e3bd0812562897c397c74e775c19fbd3629e4a32adfa5ca5b8c1b879a3c8cd",
+        "multifunctional-platform/profiles/compose.finance-ingest.yaml": "9cd9a06473dca8afbb8837dccebadd2d1066378ea3959f3beeb89e2c724b2b40",
+        "multifunctional-platform/profiles/finance_ingest_runner.py": "fd45edd630cd3f08200b10cc239a8691db0ddf641300b74a64679ce5311d5e12",
+        "multifunctional-platform/profiles/finance_store.py": "111562e0ab6e2fa6d523dfb2c5be7b8124df2fa4789659c58669db0386cc54d9",
+        "multifunctional-platform/profiles/storage-data-registry.synthetic.json": "58f651d991b7e516ca152f652e561d1a889e993d291741b40c4e65388497ac3c",
+        "multifunctional-platform/profiles/test_finance_batch.py": "fc7bfa9bbc5c8b89138d969a233bad7dc7b8a79953ec24c3eff6f1bf49dc4caf",
+        "multifunctional-platform/profiles/test_finance_deployment.py": "bd457e9019dda990b9694fd66a59eeb5acf92c0f9e34f3981ec095fdbc6e777b",
+        "multifunctional-platform/profiles/test_finance_store.py": "42e0986c7a99383c92ef9b41b3422d0fa3002289cd80005778af560a19ffc3ca",
+        "multifunctional-platform/profiles/test_storage_data_registry.py": "8c0fe1ef700ba94460bf8337308f8b8b978c276d584a842413495167e3d4a4df",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "e9821cab0a4d75be437df1485378de444670a5449d6b1f6778601b66b3a39f4c"
+      },
+      "checks": {
+        "application_version": "0.15.28",
+        "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+        "focused_command": "pytest multifunctional-platform/profiles/test_finance_batch.py multifunctional-platform/profiles/test_finance_store.py multifunctional-platform/profiles/test_finance_deployment.py multifunctional-platform/profiles/test_storage_data_registry.py -q",
+        "focused_result": "35 passed, 1 skipped because disposable finance PostgreSQL DSNs are not configured",
+        "full_command": "pytest multifunctional-platform/profiles multifunctional-platform/deployment/e8 -q",
+        "full_result": "1087 passed, 33 skipped, 1 existing Starlette/httpx deprecation warning",
+        "ruff": "passed for all changed Finance Python modules and tests",
+        "py_compile": "passed for finance_store.py and finance_ingest_runner.py",
+        "compose_contract": "PyYAML parsed Compose; finance-ingest alone requires policy pin, separate trusted public keys, signed read-only admission mount",
+        "migration_digest": "verified exact HEAD 9fab811 v3 source: SHA256(SCHEMA_META_DDL + LF + DDL)=5d964449e5b7985da553d454a492ee251946561c7a1fc86835f81f0a0519745c",
+        "code_review": "Finance review completed; reviewer retracted initial digest finding after reproducing exact LF hash from HEAD; no remaining code blockers in reviewed scope",
+        "git_diff_check": "passed; Git reports only line-ending normalization warnings"
+      },
+      "limits": [
+        "Disposable PostgreSQL v3-to-v4 migration, RLS/ACL and transaction integration did not run because fixture DSNs were not configured",
+        "No Docker build/runtime or VM113 test was run; active D12 window was untouched",
+        "No signed runtime storage policy was approved; required Compose blocks new imports until valid policy/snapshot inputs are provisioned",
+        "Finance source-provider/live quote path and production acceptance remain open; no live quotes or publications were used",
+        "VM112 stayed off; working servers were not changed; no external sends occurred"
+      ]
     }
   ]
 }
