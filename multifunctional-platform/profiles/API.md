@@ -181,3 +181,9 @@ production readiness остаются отдельными проверками.
 `docker compose config --quiet` для control plane, пяти профильных шаблонов и
 пяти role-provision overlays; сервисы этим шагом не запускались. Это проверка
 конфигураций, а не запуск четырёх стеков.
+
+Для следующей изолированной browser-проверки harness использует штатную страницу
+`/auth/login` вместо прямого APIRequestContext POST. Guard пропускает только один
+точный synthetic owner login; остальные мутации остаются запрещены. Изменённый
+путь ещё не проверялся на общем image, поэтому timeout и E3 acceptance остаются
+открытыми.

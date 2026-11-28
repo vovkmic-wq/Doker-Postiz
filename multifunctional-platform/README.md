@@ -12,9 +12,11 @@ registry/API/contracts и owner-страница Postiz; официальный 
 сначала для `news`, затем для четырёх профилей: PostgreSQL/RLS, собственные
 записи и browser read-back после reload подтверждены для 4/4 на специализированном
 API-образе. Это историческая квитанция, не приёмка общего образа. На общем образе
-четыре API healthy и читают собственные записи, но browser/BFF login POST завершился
-timeout до создания профиля; общий-image browser read-back и cross-instance RLS
-остаются открытыми. Квитанции и границы проверки приведены в
+четыре API healthy и читают собственные записи, но прежний browser/BFF login POST
+завершился timeout до создания профиля; причина не установлена. Browser harness теперь
+открывает штатную страницу входа Postiz и вводит только синтетические `.invalid`
+credentials с fail-closed guard. Новый путь ещё не запускался на общем image; browser
+read-back и cross-instance RLS остаются открытыми. Квитанции и границы проверки приведены в
 [E3 acceptance](deployment/e3/VM113_ACCEPTANCE.md) и
 [postboot checkpoint](deployment/e3/E3_POSTBOOT_RESTORE_20261127.md). 28 ноября
 для read-only проверки снова запущены Postiz UI и Temporal только профиля `news`.

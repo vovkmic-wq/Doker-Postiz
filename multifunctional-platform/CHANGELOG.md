@@ -4536,6 +4536,16 @@
   Интеграционные PostgreSQL проверки пропускаются без выделенной тестовой БД;
   VM113 acceptance ждёт завершения D12. Реальные отправки не выполнялись.
 
+## 1.0.518 — 2026-11-28, Europe/Moscow
+
+- E3 `browser_probe.py` переведён с прямого APIRequestContext login на штатную
+  форму Postiz. Fail-closed guard пропускает один точный синтетический `.invalid`
+  owner POST и проверяет `provider=LOCAL`; query/fragment на login/create URL
+  блокируются, дополнительные мутации запрещены.
+- Точный venv 0.15.28: E3 suite — **45 passed**, Ruff, py_compile и diff-check прошли.
+  Browser/runtime приёмка не выполнялась: Playwright host package и Docker daemon
+  отсутствуют, D12 ещё активен; прежняя причина timeout не установлена.
+
 ## 1.0.517 — 2026-11-28, Europe/Moscow
 
 - Переименовал gateway probe description и тест, чтобы они описывали только

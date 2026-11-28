@@ -1539,6 +1539,13 @@ Chrome 157 запустился и локальный UI GET вернул `/auth
 относится к специализированному API image и не считается browser acceptance
 для нового общего image. Внешних отправок не было.
 
+Локальный harness обновлён: вход теперь выполняется через штатную страницу
+`/auth/login`, а guard разрешает ровно один same-origin POST только с точными
+synthetic `.invalid` credentials, `provider=LOCAL` и пустым `providerToken`.
+Cookie не читается и не выводится. Это устраняет расхождение с UI-сценарием, но не
+устанавливает причину прежнего timeout и не является VM113 acceptance; новый browser
+путь ещё нужно проверить после закрытия D12.
+
 #### E3 Postiz auth timeout diagnostics — 28 ноября 2026
 
 Read-only диагностика после неуспешного browser probe подтвердила, что Postiz

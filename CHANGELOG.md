@@ -9596,6 +9596,16 @@
 - Combined exact 0.15.28 tests: 52 passed, 1 PostgreSQL skipped; Ruff и diff check
   прошли. DB-backed collection/live model/Compose acceptance не подтверждены.
 
+## 1.3.149 — 2026-11-28, Europe/Moscow
+
+- E3 browser harness now exercises Postiz's native `/auth/login` UI. Its request
+  guard accepts one exact synthetic `.invalid` local-login payload and rejects any
+  extra auth/profile mutation; login and profile-write URLs reject query strings and
+  fragments. Credentials/cookies are not emitted or logged.
+- Exact venv 0.15.28 E3 tests: **45 passed**; Ruff, compile and diff-check passed.
+  No Playwright runtime, Docker, VM113, or real send was run; D12 remains active and
+  the prior timeout cause/runtime acceptance remain unresolved.
+
 ## 1.3.148 — 2026-11-28, Europe/Moscow
 
 - Уточнил docstring gateway probe и имя регрессионного теста: probe проверяет HTTP

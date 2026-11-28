@@ -73,6 +73,14 @@ project name on subsequent starts. Both ports then terminate at the same nginx
 server. The loopback listener is available again when the Postiz container
 restarts.
 
+The acceptance probe signs in through Postiz's `/auth/login` page using the
+browser's same-origin fetch. Its route guard permits exactly one POST to
+`/api/auth/login`, and only when method, origin, JSON body, `.invalid` owner,
+`provider=LOCAL`, and empty `providerToken` match; query strings and fragments are
+rejected for login and profile creation. It never reads or logs cookie values. A
+timeout remains a failed acceptance; the harness does not retry login or infer
+success from a later API request.
+
 ## Persistent uploads for the disposable E3 stacks
 
 `compose.uploads-fixture.yaml` replaces the default `/uploads` tmpfs with a

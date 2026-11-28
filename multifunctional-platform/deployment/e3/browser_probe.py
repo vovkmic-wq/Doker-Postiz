@@ -1,9 +1,9 @@
 """Synthetic owner-only browser read/write/read acceptance for the E3 profile UI.
 
 The probe is deliberately pinned to a disposable loopback Postiz test stack. It
-uses a short-lived login response cookie in an ephemeral Playwright context, but
-never reads, persists, exports, or logs cookie values. The only permitted browser
-mutation is creating the configured instance through the normal /profiles UI.
+authenticates through the native Postiz login form in an ephemeral Playwright
+context, but never reads, persists, exports, or logs cookie values. The only
+permitted profile mutation is creating the configured instance through /profiles.
 """
 
 from __future__ import annotations
@@ -122,6 +122,37 @@ def _same_origin_url(url: str) -> bool:
         return False
 
 
+def _exact_loopback_endpoint(url: str, expected_path: str) -> bool:
+    """Match one loopback endpoint without query strings or fragments."""
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return False
+    return (
+        _same_origin_url(url)
+        and parsed.path == expected_path
+        and not parsed.query
+        and not parsed.fragment
+    )
+
+
+def _allowed_login_request(method: str, path: str, headers: dict[str, str], body: object,
+                           *, email: str, password: str) -> bool:
+    """Allow only the native login form's exact synthetic credential payload."""
+    return (
+        method == "POST"
+        and path == LOGIN_PATH
+        and headers.get("origin") == BASE_ORIGIN
+        and headers.get("content-type", "").lower().startswith("application/json")
+        and isinstance(body, dict)
+        and set(body) == {"email", "password", "provider", "providerToken"}
+        and body.get("email") == email
+        and body.get("password") == password
+        and body.get("provider") == "LOCAL"
+        and body.get("providerToken") == ""
+    )
+
+
 def _blocked_background_kind(method: str, url: str) -> str | None:
     """Recognize only the exact upstream background requests seen on E3 /profiles.
 
@@ -195,6 +226,7 @@ def run() -> dict:
     forbidden_mutations: list[str] = []
     forbidden_routes: list[str] = []
     request_paths: list[str] = []
+    allowed_login_requests: list[str] = []
     allowed_mutations: list[str] = []
     page_errors: list[bool] = []
     create_route = f"/api/editorial/profile-instances/{instance_id}"
@@ -231,12 +263,25 @@ def run() -> dict:
             return
 
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            if (request.method == "POST"
+                    and _exact_loopback_endpoint(request.url, LOGIN_PATH)
+                    and not allowed_login_requests):
+                try:
+                    login_body = request.post_data_json
+                except Exception:
+                    login_body = None
+                if _allowed_login_request(request.method, path, request.headers, login_body,
+                                          email=email, password=password):
+                    allowed_login_requests.append(f"{request.method} {path}")
+                    route.continue_()
+                    return
+
             # The one allowed write is the standard UI creation of the fixed,
             # current instance. Inspect it only in memory; never log its body.
             headers = request.headers
             allowed = (
                 request.method == "PUT"
-                and path == create_route
+                and _exact_loopback_endpoint(request.url, create_route)
                 and headers.get("origin") == BASE_ORIGIN
                 and headers.get("content-type", "").lower().startswith("application/json")
                 and not allowed_mutations
@@ -271,7 +316,7 @@ def run() -> dict:
         route.continue_()
 
     try:
-        from playwright.sync_api import sync_playwright
+        from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
     except ImportError:
         raise ProbeFailure("E3_PLAYWRIGHT_UNAVAILABLE") from None
 
@@ -281,25 +326,46 @@ def run() -> dict:
             launch_options["executable_path"] = chromium_executable
         browser = playwright.chromium.launch(**launch_options)
         context = browser.new_context(
-            viewport={"width": 1440, "height": 960}, service_workers="block",
+            viewport={"width": 1440, "height": 960}, service_workers="block", locale="en-US",
         )
         # BrowserContext cookies are ephemeral. The probe never reads cookie
         # headers, browser storage, or response Set-Cookie values.
         context.route("**/*", guard)
         try:
-            login = context.request.post(
-                BASE_URL + LOGIN_PATH,
-                data={"email": email, "password": password, "provider": "LOCAL"},
-                timeout=15000,
-                max_redirects=0,
-            )
-            if login.status != 200:
-                raise ProbeFailure("E3_TEST_OWNER_LOGIN_FAILED")
-
             page = context.new_page()
             page.on("pageerror", lambda _error: page_errors.append(True))
             try:
+                login_page = page.goto(BASE_URL + "/auth/login", wait_until="domcontentloaded", timeout=30000)
+                if (not login_page or login_page.status >= 400 or not _same_origin_url(page.url)
+                        or urlsplit(page.url).path != "/auth/login"):
+                    raise ProbeFailure("E3_TEST_OWNER_LOGIN_PAGE_UNAVAILABLE")
+                email_input = page.get_by_label("Email", exact=True)
+                password_input = page.get_by_label("Password", exact=True)
+                email_input.wait_for(state="visible", timeout=15000)
+                password_input.wait_for(state="visible", timeout=15000)
+                sign_in = page.get_by_role("button", name=re.compile(r"^sign in$", re.IGNORECASE))
+                sign_in.wait_for(state="visible", timeout=15000)
+                with page.expect_response(
+                    lambda response: (
+                        _exact_loopback_endpoint(response.url, LOGIN_PATH)
+                        and response.request.method == "POST"
+                    ),
+                    timeout=15000,
+                ) as login_response:
+                    email_input.fill(email)
+                    password_input.fill(password)
+                    sign_in.click()
+                login = login_response.value
+            except PlaywrightTimeoutError:
+                raise ProbeFailure("E3_TEST_OWNER_LOGIN_TIMEOUT") from None
+            if login.status != 200:
+                raise ProbeFailure("E3_TEST_OWNER_LOGIN_FAILED")
+            if len(allowed_login_requests) != 1:
+                raise ProbeFailure("E3_TEST_OWNER_LOGIN_GUARD_FAILED")
+            try:
                 response = page.goto(BASE_URL + "/profiles", wait_until="domcontentloaded", timeout=30000)
+            except PlaywrightTimeoutError:
+                raise ProbeFailure("E3_PROFILES_PAGE_TIMEOUT") from None
             except Exception:
                 raise ProbeFailure("E3_PROFILES_PAGE_UNAVAILABLE") from None
             if (not response or response.status >= 400 or not _same_origin_url(page.url)
@@ -452,6 +518,8 @@ def run() -> dict:
                 "forbidden_route_count": len(forbidden_routes),
                 "cookie_values_read": False,
                 "cookie_values_logged": False,
+                "browser_login_status": login.status,
+                "browser_login_request_count": len(allowed_login_requests),
                 "external_actions": 0,
                 "page_errors": len(page_errors),
             }
@@ -470,8 +538,11 @@ def main() -> int:
         print(json.dumps({"schema": "e3-browser-smoke/v1", "state": "failed", "code": exc.code},
                          sort_keys=True, separators=(",", ":")))
         return 1
-    except Exception:
-        # Do not print Playwright exceptions: they can embed URLs or headers.
+    except Exception as exc:
+        if exc.__class__.__name__ == "TimeoutError":
+            print(json.dumps({"schema": "e3-browser-smoke/v1", "state": "failed",
+                              "code": "E3_BROWSER_TIMEOUT"}, sort_keys=True, separators=(",", ":")))
+            return 1
         print(json.dumps({"schema": "e3-browser-smoke/v1", "state": "failed",
                           "code": "E3_BROWSER_PROBE_FAILED"}, sort_keys=True, separators=(",", ":")))
         return 1
