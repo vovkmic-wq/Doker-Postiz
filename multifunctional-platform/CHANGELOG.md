@@ -1,3 +1,17 @@
+## 1.0.557 — 2026-11-28, Europe/Moscow
+
+- Расширена D11 S03 regression: отдельно покрыты оба адресата MAX/Telegram,
+  отсутствие storage admission для model-step и consumed replay без повторной
+  оценки. Exact 0.15.28 focused — 99 passed, 2 skipped; полный profiles + E8 —
+  1097 passed, 33 skipped, 1 warning. Пропуски связаны с отсутствующими disposable
+  PostgreSQL/service fixtures и Windows symlink support. Runtime не запускался.
+
+## 1.0.556 — 2026-11-28, Europe/Moscow
+
+- Сверена D11 S03 запись в ТЗ с фактической проверкой: синтетический
+  `docker compose config --quiet` прошёл, контейнеры не запускались. Перенос в
+  runtime/PostgreSQL/VM113 и production-policy остаются незакрытыми.
+
 ## 1.0.555 — 2026-11-28, Europe/Moscow
 
 - Дополнено evidence D11 S03: review не выявил блокеров; `docker compose config --quiet`

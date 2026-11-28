@@ -1,3 +1,20 @@
+## 1.3.175 — 2026-11-28, Europe/Moscow
+
+- D11 S03: расширены проверки storage gate — MAX и Telegram receipt, обход для
+  model-step и запрет повторной оценки consumed effect. Exact 0.15.28 focused: 99
+  passed, 2 skipped; полный profiles + E8: 1097 passed, 33 skipped, 1 existing
+  warning. Ruff, py_compile, Compose config render и diff-check прошли. PostgreSQL,
+  Docker image и VM113 runtime не проверялись; D12 окно не затронуто.
+
+## 1.3.174 — 2026-11-28, Europe/Moscow
+
+- D11 S03: storage admission now gates MAX/Telegram send permit consumption before
+  `consumed`; the bounded signed-policy receipt is retained in the immutable C03
+  event. Focused suite: 96 passed, 2 skipped, 1 existing warning; Ruff and
+  py_compile passed. Synthetic `docker compose config --quiet` render passed with
+  no containers started. PostgreSQL/image/VM runtime, approved production policy,
+  Telegram transport and reason-specific admission diagnostics remain open.
+
 ## 1.3.173 — 2026-11-28, Europe/Moscow
 
 - D11 Finance historical batch import теперь проверяет `new_collection` до записи

@@ -4207,6 +4207,54 @@
         "Telegram transport service is not yet implemented, though its publish_send step is covered by the same S03 gate",
         "Storage-admission failure details are currently normalized to a generic S03 blocked code; improve reason-specific operator versus wait diagnostics."
       ]
+    },
+    {
+      "id": "D11-s03-doc-evidence-reconciliation-2026-11-28",
+      "baseline_commit": "19e6eac",
+      "classification": "d11_s03_documentation_evidence_reconciliation",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "518f278d28ffcf650431aac4d3c5380e17bdda71c86c21eda776fe1e0c6cf115",
+        "multifunctional-platform/CHANGELOG.md": "bd406faac654a08c3c61964a57db8c7fcc0dce6f1ca401e22e38409058654d86",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "5421bcb6125161ea4483d0615a7435093c687336a86484069987b71d77dbf536",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "5e66afbd84916a007c1affb2820596d01cc14fb6d1e9fdcd32b14d298cf0e827"
+      },
+      "checks": {
+        "compose_config": "synthetic config --quiet passed; no containers started",
+        "tests": "no code changed in this documentation-only addendum",
+        "runtime": "not run; active D12 window preserved"
+      },
+      "limits": [
+        "No PostgreSQL/image/VM113 runtime acceptance or approved production policy",
+        "Storage-admission reason codes remain flattened by the current S03 response path"
+      ]
+    },
+    {
+      "id": "D11-s03-send-step-regression-2026-11-28",
+      "baseline_commit": "19e6eac",
+      "classification": "d11_s03_send_step_and_replay_regression",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "a3a07d2ef007f104caf237d661cd65b91660567272a37e025931ad0d1c14227a",
+        "multifunctional-platform/CHANGELOG.md": "2816aacfce16bece0b807767de310425878268ced155778d0fedd1105c6fb73d",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "ac0326f3f9a5b54f551e91d71b8ba542e4e75ccb2b03afeca88c3170dff933c1",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "ffbe9f4787e570a016f371631fee8a97bf21d401fdcc84decac2c9bd7100e337",
+        "multifunctional-platform/profiles/test_state_store_service.py": "cf26a77fedd70a3226e98013b1635892392726738925d999de2fa7ff0f390a22"
+      },
+      "checks": {
+        "focused": "99 passed, 2 skipped, 1 existing warning",
+        "profiles_plus_e8": "1097 passed, 33 skipped, 1 existing warning",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "docker_compose_config": "synthetic config --quiet passed; no containers started",
+        "code_review": "passed; no findings",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "No PostgreSQL, Docker image build or VM113 runtime acceptance",
+        "Storage-admission reason details remain flattened by S03 response mapping",
+        "Active D12 window preserved; no working servers changed; no external sends"
+      ]
     }
   ]
 }

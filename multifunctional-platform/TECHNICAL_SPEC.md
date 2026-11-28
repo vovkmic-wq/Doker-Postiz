@@ -2012,6 +2012,16 @@ is already immutable JSONB. The S03 image copies the pinned 0.15.28 storage
 evaluator modules; Compose supplies read-only instance-scoped signed inputs.
 Focused local synthetic regression: **96 passed, 2 skipped, 1 existing warning**
 across S03, S22/S23, storage adapter and governance. Ruff and `py_compile` passed;
-the Compose YAML contract test passed, but rendered Compose config was not run.
-Docker/PostgreSQL/VM113 acceptance is open;
+the Compose YAML contract test and a synthetic `docker compose config --quiet` render passed; no containers were started. Docker image build, PostgreSQL and VM113 runtime acceptance remain open;
 no runtime policy is approved and D12 remains untouched.
+
+##### D11 S03 regression expansion — 28 ноября 2026
+
+После commit `19e6eac` fake-C03 регрессия дополнительно проверяет точную receipt
+для MAX и Telegram, отсутствие `new_send` gate у `model_call`, блокировку до
+consume и отсутствие повторной оценки уже consumed effect. Focused набор: **99
+passed, 2 skipped, 1 warning**. Полный `profiles + deployment/e8` набор на закреплённом
+venv 0.15.28: **1097 passed, 33 skipped, 1 existing warning**. Пропуски относятся
+к отсутствующим disposable PostgreSQL/service fixtures и Windows symlink support.
+Это локальная синтетическая регрессия: PostgreSQL, Docker image, VM113 и реальные
+отправки не запускались.

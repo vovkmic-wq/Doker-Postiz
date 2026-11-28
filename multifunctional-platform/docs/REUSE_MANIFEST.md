@@ -1458,3 +1458,24 @@ tests **35 passed, 1 skipped**; full pinned `profiles + E8` regression **1087
 passed, 33 skipped, 1 warning**; Ruff/py_compile passed. Disposable PostgreSQL RLS
 and migration integration skipped because no fixture DSNs were configured. No
 Docker or VM113 runtime was run; no live quotes/publications; VM112 remains off.
+## D11 S03 durable new-send admission — 28 ноября 2026
+
+S03 checks the signed per-instance storage decision for `publish_send` at
+`state.use_effect`, after permit/binding/fence checks and before consuming the
+durable allowance. The bounded receipt is written to the immutable C03 event
+before S23 calls native transport. A blocked gate leaves the effect prepared and
+returns a known policy response without a transport call or retry. Exact 0.15.28
+focused tests: 96 passed, 2 skipped, 1 existing warning; Ruff, `py_compile`, and
+synthetic `docker compose config --quiet` passed. No container was started. The
+production policy is unapproved; PostgreSQL/image/VM113 acceptance is open, and
+reason-specific operator versus wait diagnostics remain to be improved. See the
+machine `implementation_addenda` entry `D11-s03-durable-new-send-admission-2026-11-28`.
+
+### D11 S03 test expansion — 28 ноября 2026
+
+Добавлены transaction-fake tests для обоих send steps (`max_send`, `telegram_send`),
+безопасного model-step и consumed replay без повторной storage-admission оценки.
+Focused regression: **99 passed, 2 skipped**; полный `profiles + deployment/e8`
+на закреплённом 0.15.28 venv: **1097 passed, 33 skipped, 1 warning**. Ruff,
+`py_compile` и Compose config render прошли. Нет PostgreSQL, Docker-image или VM113
+runtime evidence.

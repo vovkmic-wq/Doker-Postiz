@@ -126,7 +126,16 @@ def test_effect_audit_redacts_capability_but_retains_exact_request_hash():
     assert "permit_token_sha256" in str(cursor.args[6].obj["permit"])
 
 
-def test_new_send_admission_receipt_is_bound_to_consume_event_before_transport_attempt(monkeypatch):
+@pytest.mark.parametrize(
+    ("kind", "step", "admission_expected"),
+    [
+        ("publish_send", "max_send", True),
+        ("publish_send", "telegram_send", True),
+        ("model_call", "madlad_translate", False),
+    ],
+)
+def test_send_admission_receipt_is_bound_to_consume_event_before_transport_attempt(
+        monkeypatch, kind, step, admission_expected):
     now = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)
     binding_id = "binding-storage-send"
     effect_id = "effect-storage-send"
@@ -135,8 +144,8 @@ def test_new_send_admission_receipt_is_bound_to_consume_event_before_transport_a
     permit_row = {
         "effect_id": effect_id, "request_hash": "a" * 64, "grant_binding_id": binding_id,
         "resource_fence": 5, "executor_role": "S23", "executor_identity": "browser-test",
-        "operation_id": operation_id, "input_hash": input_hash, "kind": "publish_send",
-        "step": "max_send", "step_index": 0, "state": "prepared", "job_id": "job-send",
+        "operation_id": operation_id, "input_hash": input_hash, "kind": kind,
+        "step": step, "step_index": 0, "state": "prepared", "job_id": "job-send",
         "resource_kind": "recipe", "resource_id": "recipe-send", "permit_not_after": now + timedelta(minutes=1),
     }
     store = service.PostgresStateStore(lambda: None, permit_key=b"synthetic-permit-key-32-bytes-long")
@@ -148,7 +157,8 @@ def test_new_send_admission_receipt_is_bound_to_consume_event_before_transport_a
         "snapshot_sha256": "d" * 64, "operation": "new_send", "profile": "news",
         "instance_id": "news-channel",
     }
-    monkeypatch.setattr(store, "_admit_new_send", lambda: receipt)
+    admission_calls = []
+    monkeypatch.setattr(store, "_admit_new_send", lambda: admission_calls.append(True) or receipt)
     statements = []
     event_args = []
 
@@ -188,7 +198,7 @@ def test_new_send_admission_receipt_is_bound_to_consume_event_before_transport_a
             return Cursor()
 
     store.connection_factory = Connection
-    request = {"permit": permit, "kind": "publish_send", "step": "max_send", "step_index": 0,
+    request = {"permit": permit, "kind": kind, "step": step, "step_index": 0,
                "operation_id": operation_id, "input_hash": input_hash}
     result = store.use_effect(request, {"role": "S23", "subject": "browser-test"})
 
@@ -197,20 +207,33 @@ def test_new_send_admission_receipt_is_bound_to_consume_event_before_transport_a
                          if query.startswith("UPDATE s03.effect_allowance"))
     assert event_args
     saved_request = event_args[0][5].obj
-    assert saved_request["storage_admission"] == receipt
-    assert service.digest({**request, "storage_admission": receipt}) == event_args[0][4]
+    assert ("storage_admission" in saved_request) is admission_expected
+    assert admission_calls == ([True] if admission_expected else [])
+    if admission_expected:
+        assert saved_request["storage_admission"] == receipt
+        assert service.digest({**request, "storage_admission": receipt}) == event_args[0][4]
+    else:
+        assert service.digest(request) == event_args[0][4]
     assert statements.index("SELECT clock_timestamp() AS now") < consume_query
     assert receipt["operation"] == "new_send"
 
 
-def test_blocked_new_send_does_not_consume_prepared_effect(monkeypatch):
+@pytest.mark.parametrize(
+    ("initial_state", "expected_error", "admission_expected"),
+    [
+        ("prepared", "STORAGE_ADMISSION_BLOCKED", True),
+        ("consumed", "EFFECT_ALREADY_CONSUMED", False),
+    ],
+)
+def test_new_send_gate_blocks_before_consume_and_skips_spent_replay(
+        monkeypatch, initial_state, expected_error, admission_expected):
     now = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)
     row = {"effect_id": "effect-blocked", "request_hash": "a" * 64,
            "grant_binding_id": "binding-blocked", "resource_fence": 5,
            "executor_role": "S23", "executor_identity": "browser-test",
            "operation_id": "operation-blocked", "input_hash": "b" * 64,
            "kind": "publish_send", "step": "max_send", "step_index": 0,
-           "state": "prepared", "job_id": "job-blocked", "resource_kind": "recipe",
+           "state": initial_state, "job_id": "job-blocked", "resource_kind": "recipe",
            "resource_id": "recipe-blocked", "permit_not_after": now + timedelta(minutes=1)}
     store = service.PostgresStateStore(lambda: None, permit_key=b"synthetic-permit-key-32-bytes-long")
     permit = service.PostgresStateStore._effect_permit(row, store._permit_token(row))
@@ -237,13 +260,16 @@ def test_blocked_new_send_does_not_consume_prepared_effect(monkeypatch):
         def cursor(self, **_kwargs): return Cursor()
 
     store.connection_factory = Connection
+    admission_calls = []
     def blocked():
+        admission_calls.append(True)
         raise service.StateStoreError("STORAGE_ADMISSION_BLOCKED", 429)
     monkeypatch.setattr(store, "_admit_new_send", blocked)
     request = {"permit": permit, "kind": "publish_send", "step": "max_send", "step_index": 0,
                "operation_id": "operation-blocked", "input_hash": "b" * 64}
-    with pytest.raises(service.StateStoreError, match="STORAGE_ADMISSION_BLOCKED"):
+    with pytest.raises(service.StateStoreError, match=expected_error):
         store.use_effect(request, {"role": "S23", "subject": "browser-test"})
+    assert admission_calls == ([True] if admission_expected else [])
     assert not any(query.startswith("UPDATE s03.effect_allowance") for query in statements)
     assert not any(query.startswith("INSERT INTO s03.effect_event") for query in statements)
 
