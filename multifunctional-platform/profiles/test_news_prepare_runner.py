@@ -42,6 +42,15 @@ def test_worker_result_allowlist_drops_private_and_unexpected_fields():
     assert _safe_result({"state": "../etc/passwd", "secret": "never"}) == {"state": "unknown"}
 
 
+def test_worker_result_preserves_only_bounded_configuration_reason():
+    assert _safe_result({"state": "blocked_configuration",
+                         "error_code": "NEWS_RU_NO_TRANSLATION_PROFILE_REQUIRED",
+                         "source_url": "https://private.invalid"}) == {
+        "state": "blocked_configuration",
+        "error_code": "NEWS_RU_NO_TRANSLATION_PROFILE_REQUIRED",
+    }
+
+
 def test_worker_health_is_not_ready_without_a_database_leader_receipt(tmp_path, monkeypatch):
     monkeypatch.setenv("EDITORIAL_PREPARE_STATUS_FILE", str(tmp_path / "status.json"))
     assert _healthcheck(tmp_path) is False

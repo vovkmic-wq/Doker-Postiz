@@ -4354,3 +4354,13 @@
 - Exact 0.15.28 rights suite: 9 passed; Ruff, `py_compile`, and `git diff
   --check` passed on a synthetic C05 fixture. Live rights/source/VM and media
   publication remain unaccepted.
+
+## 1.0.502 — 2026-11-28, Europe/Moscow
+
+- NEWS preparation worker now preserves a bounded uppercase `error_code` in
+  its safe result allowlist, retaining the exact reason when RU no-translation
+  profile requirements block preparation. Other fields remain dropped.
+- NEWS RU + storage governance regression on pinned 0.15.28: 104 passed.
+  Ruff, `py_compile`, schemas, Compose config and diff checks passed. This does
+  not establish integrated PostgreSQL, VM113, source rights, or
+  destination read-back acceptance.

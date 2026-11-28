@@ -9418,3 +9418,11 @@
 - Exact 0.15.28 rights suite — 9 passed; Ruff, `py_compile`, `git diff --check`
   passed. Проверка выполнена на synthetic C05 fixture; live rights/source/VM и
   публикация медиа не приняты.
+
+## 1.3.134 — 2026-11-28, Europe/Moscow
+
+- NEWS worker сохраняет ограниченный `error_code` в безопасном результате,
+  чтобы профильная блокировка русского режима без перевода была видна оператору.
+- Проверки NEWS RU и storage governance на точном 0.15.28 — 104 passed;
+  Ruff, `py_compile`, схемы, Compose config и `git diff --check` прошли.
+  VM113 acceptance и live pipeline остаются открытыми.

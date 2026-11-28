@@ -369,11 +369,14 @@ def _safe_result(value: Any) -> dict[str, Any]:
         return {"state": "unknown"}
     keys = ("state", "instance_id", "profile_revision", "observation_id", "draft_id",
             "draft_revision", "draft_sha256", "story_id", "material_id", "publishable",
-            "quality_state", "checks")
+            "quality_state", "checks", "error_code")
     result = {key: value[key] for key in keys if key in value}
     if (not isinstance(result.get("state"), str)
             or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", result["state"])):
         return {"state": "unknown"}
+    if "error_code" in result and (not isinstance(result["error_code"], str)
+                                   or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,127}", result["error_code"])):
+        result.pop("error_code")
     return result
 
 
