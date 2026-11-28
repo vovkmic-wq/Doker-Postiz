@@ -1840,11 +1840,11 @@
       },
       "multifunctional-platform/profiles/news_poll_worker.py": {
         "origin": "release_checkout",
-        "sha256": "cd8f278ca0fe2a943cbf767875bb85b6a702f798f93b1a47e6a4b85e4d434692"
+        "sha256": "a3bdf52b037acdc3fb7a3c65aebc0c68eccc27057841006ae0986d424d36ee20"
       },
       "multifunctional-platform/profiles/test_news_poll_worker.py": {
         "origin": "release_checkout",
-        "sha256": "b1c79ef0c412128f44ca4ae0430614adf2b313066a6fd0b87ccee96fc7bfb3a8"
+        "sha256": "63cd565682abe945fe8bd72afb8257a05625b96f2a85aedca0030ef57fa1f9b6"
       },
       "multifunctional-platform/profiles/news_store.py": {
         "origin": "release_checkout",
@@ -2301,6 +2301,10 @@
       "multifunctional-platform/deployment/e8/soak_hub_setup.py": {
         "origin": "release_checkout",
         "sha256": "438dd469bcc0f6f5f70009dd3cfe71c49bb899f2d607cc1e9094898db2e64dca"
+      },
+      "multifunctional-platform/profiles/source_observation.py": {
+        "origin": "release_checkout",
+        "sha256": "3ab9c98d04caf94f32070f6760528e1389f445fd77ad6ff4da99e04e2e2c818a"
       }
     }
   },
@@ -2901,6 +2905,32 @@
         "Dedicated disposable PostgreSQL was unavailable for the optional integration test",
         "No Docker Compose runtime or model inference",
         "No VM113 acceptance while D12 remained active",
+        "No external sends"
+      ]
+    },
+    {
+      "id": "E4-source-url-redirect-guard-exact-wheel-2026-11-28",
+      "baseline_commit": "e1afeb6fb14be94c4599f98ffa5fb687e5a78d19",
+      "classification": "project_authored_local_verification",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "checks": {
+        "e4_news_poll_worker_tests": "17 passed",
+        "ruff": "passed",
+        "python_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "files": {
+        "multifunctional-platform/CHANGELOG.md": "6f8f16b054ce341316058f1fbca9b735c037884d892b873b9e2fc39ef2de5996",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "54bd79f32f780a30ff883b34ae275e6a68e29a0a344e2a4afeabd2618a3234cc",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "2c1d8f9e3642ea826f2ce74d334344d5fc313b7a8720eacd6933ba3d87b78032",
+        "multifunctional-platform/profiles/news_poll_worker.py": "a3bdf52b037acdc3fb7a3c65aebc0c68eccc27057841006ae0986d424d36ee20",
+        "multifunctional-platform/profiles/source_observation.py": "3ab9c98d04caf94f32070f6760528e1389f445fd77ad6ff4da99e04e2e2c818a",
+        "multifunctional-platform/profiles/test_news_poll_worker.py": "63cd565682abe945fe8bd72afb8257a05625b96f2a85aedca0030ef57fa1f9b6"
+      },
+      "limits": [
+        "PostgreSQL worker integration not run",
+        "Docker runtime and VM113 replay not run during active D12",
         "No external sends"
       ]
     }

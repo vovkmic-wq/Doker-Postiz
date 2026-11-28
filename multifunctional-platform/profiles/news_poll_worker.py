@@ -144,6 +144,12 @@ def _raw_observation_pages(*, profile, source, captures, cursor, now: float,
     } for capture in captures]
 
 
+def _registered_urls_only(captures: list[dict[str, Any]]) -> None:
+    """Reject any response reached after an unregistered source URL redirect."""
+    if any(capture.get("requested_url") != capture.get("final_url") for capture in captures):
+        raise NewsStoreError("SOURCE_URL_CHANGED")
+
+
 def _commit_failure(connection, *, profile, source, raw_pages, snapshot, policy,
                     poll_id: str, now: float, error_code: str, retry_after: str | None,
                     poll_lag_seconds: int, failure_type: str | None = None):
@@ -220,6 +226,8 @@ def poll_activated_source(
             return {"status": "activation_changed", "source_id": source_id,
                     "poll_lag_seconds": due["lag_seconds"]}
 
+        feed_response_start = 0
+        feed_started = False
         try:
             parse = collector or _default_collector()
             rights = source["rights"]
@@ -238,10 +246,13 @@ def poll_activated_source(
                     raise NewsStoreError("SOURCE_LICENSE_TERMS_CHANGED")
             # A license GET has its own receipt. It cannot stand in for a response from the feed.
             license_pages = len(capture_http.captures)
+            feed_response_start = len(capture_http.responses)
+            feed_started = True
             items, next_cursor = parse(
                 compile_collector_source(source), snapshot["cursor"] or {}, capture_http, root
             )
             capture = capture_http.last_capture
+            _registered_urls_only(capture_http.responses[feed_response_start:])
             if len(capture_http.captures) == license_pages:
                 # A 304 response has no body or new raw asset; other empty reads
                 # are not accepted as success without the collector's 304 marker.
@@ -273,6 +284,10 @@ def poll_activated_source(
         except Exception as exc:
             code, retry_after = _safe_error(exc)
             captures = capture_http.captures
+            if feed_started and any(
+                    response.get("requested_url") != response.get("final_url")
+                    for response in capture_http.responses[feed_response_start:]):
+                code, retry_after = "SOURCE_URL_CHANGED", None
             current = activation_reader()
             if not _same_activation(activation, current):
                 return {"status": "activation_changed", "source_id": source_id,

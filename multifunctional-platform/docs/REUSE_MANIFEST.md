@@ -1096,6 +1096,21 @@ observations, all 1,000 within 120 seconds, p95 20.062 seconds. This accepts
 the synthetic throughput replay; mixed four-profile A22 and full E4 acceptance
 remain open.
 
+### E4 exact source URL guard — 28 November 2026
+
+The 0.15.28 NEWS polling adapter records each requested/final URL pair, including
+responses without a body. A redirect away from the registered source URL is
+rejected as `SOURCE_URL_CHANGED`; 200 response bytes retain their C05 receipt as
+unknown evidence, and neither candidates nor cursor are committed. A 304 reached
+through such a redirect is rejected too. License redirects retain the specific
+`SOURCE_LICENSE_URL_CHANGED` cause. Exact-wheel worker tests cover public source
+redirects returning 200/304 and a 429 on page two after page one was captured.
+The 17-test worker suite passed; the combined worker, raw-capture, source-matrix,
+and exact collector checks passed (45 tests total). Ruff, `py_compile`, and
+`git diff --check` passed, and current source/test hashes were synchronized in
+the machine reuse manifest. PostgreSQL worker acceptance, Docker runtime and VM113 replay remain outstanding;
+the active D12 window was not changed.
+
 ## E5/S07. Bounded recipe JSON-LD parser — 28 November 2026
 
 Added `profiles/recipe_jsonld_parser.py` as a network-free extraction boundary

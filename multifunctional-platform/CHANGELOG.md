@@ -1,3 +1,18 @@
+## 1.0.513 — 2026-11-28, Europe/Moscow
+
+- NEWS E4 теперь отклоняет любой ответ, включая 304, после redirect с точного
+  зарегистрированного URL. Полученные байты сохраняются с raw receipt и причиной
+  `SOURCE_URL_CHANGED`, но кандидаты и cursor не фиксируются.
+- Добавлены синтетические регрессии публичного redirect с ответами 200/304,
+  redirect лицензии с сохранением `SOURCE_LICENSE_URL_CHANGED` и сбоя HTTP 429
+  на второй странице после захвата первой. На exact wheel и metadata 0.15.28 E4
+  worker suite: **17 passed**, reuse-manifest matrix: **4 passed**; Ruff,
+  py_compile и `git diff --check` прошли. Совмещённые проверки worker,
+  RawCaptureHTTP, reuse matrix и exact collector: **45 passed**; source/test SHA
+  синхронизированы в machine reuse manifest. VM113 не менялась; D12 остаётся
+  активным, runtime и PostgreSQL
+  acceptance E4 остаются открытыми. Реальных отправок нет.
+
 ## 1.0.512 — 2026-11-28, Europe/Moscow
 
 - Расширил synthetic NEWS RU RSS: English, mixed-language и слишком короткий материалы

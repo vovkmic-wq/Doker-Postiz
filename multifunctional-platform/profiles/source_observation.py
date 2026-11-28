@@ -24,6 +24,7 @@ class RawCaptureHTTP:
         self.raw_store = raw_store
         self.receipts: list[dict[str, Any]] = []
         self.captures: list[dict[str, Any]] = []
+        self.responses: list[dict[str, Any]] = []
         self.captured_bytes = 0
         self.last_capture: dict[str, Any] | None = None
         self.last_status: int | None = None
@@ -33,6 +34,11 @@ class RawCaptureHTTP:
         self.last_status = None
         status, content, response_headers, final_url = self.http.get(url, headers)
         self.last_status = status
+        self.responses.append({
+            "requested_url": url,
+            "final_url": final_url,
+            "status": status,
+        })
         if status == 200:
             if (len(self.captures) >= self.MAX_CAPTURED_PAGES
                     or self.captured_bytes + len(content) > self.MAX_CAPTURED_BYTES):

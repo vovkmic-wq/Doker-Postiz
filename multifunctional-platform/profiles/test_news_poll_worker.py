@@ -173,12 +173,13 @@ def test_one_shot_worker_uses_pinned_collector_and_commits_c05_receipt(monkeypat
     assert connection.calls.count("SELECT pg_advisory_unlock(hashtextextended(%s, 0))") == 1
 
 
-@pytest.mark.parametrize(("terms", "expected_status", "expected_error"), [
-    (b"Synthetic license terms v1", "success", None),
-    (b"Synthetic license terms v2", "failed", "SOURCE_LICENSE_TERMS_CHANGED"),
+@pytest.mark.parametrize(("terms", "expected_status", "expected_error", "redirect_license"), [
+    (b"Synthetic license terms v1", "success", None, False),
+    (b"Synthetic license terms v2", "failed", "SOURCE_LICENSE_TERMS_CHANGED", False),
+    (b"Synthetic license terms v1", "failed", "SOURCE_LICENSE_URL_CHANGED", True),
 ])
 def test_worker_revalidates_pinned_license_terms_before_collection(
-        monkeypatch, tmp_path, terms, expected_status, expected_error):
+        monkeypatch, tmp_path, terms, expected_status, expected_error, redirect_license):
     import news_poll_worker as worker
 
     license_url = "https://license.example.test/terms"
@@ -195,6 +196,10 @@ def test_worker_revalidates_pinned_license_terms_before_collection(
     def respond(request):
         requests.append(str(request.url))
         if request.url.path == "/terms":
+            if redirect_license and request.headers.get("host") == "license.example.test":
+                return httpx.Response(302, headers={
+                    "location": "https://mirror.example.test/terms"
+                }, request=request)
             return httpx.Response(200, content=terms, request=request)
         return httpx.Response(200, content=FEED, headers={"etag": '"feed-v1"'}, request=request)
 
@@ -392,7 +397,12 @@ def test_worker_commits_every_page_receipt_for_pinned_json_pagination(monkeypatc
     assert seen["source_observation"] == seen["raw_pages"][-1]["observation"]
 
 
-def test_worker_retains_all_pages_on_json_parse_failure_without_cursor_advance(monkeypatch, tmp_path):
+@pytest.mark.parametrize(("second_status", "second_body", "expected_error", "expected_pages"), [
+    (200, b"{invalid-json", "SOURCE_JSON_INVALID", 2),
+    (429, b"", "SOURCE_HTTP_429", 1),
+])
+def test_worker_retains_captured_pages_after_later_page_failure_without_cursor_advance(
+        monkeypatch, tmp_path, second_status, second_body, expected_error, expected_pages):
     import news_poll_worker as worker
 
     source = {
@@ -418,14 +428,17 @@ def test_worker_retains_all_pages_on_json_parse_failure_without_cursor_advance(m
         def __call__(self, request):
             self.requests.append(str(request.url))
             if request.url.params.get("cursor") == "page-2":
-                body = b"{invalid-json"
+                body = second_body
+                status = second_status
+                headers = {"retry-after": "120"} if second_status == 429 else {}
             else:
                 body = json.dumps({"items": [{
                     "id": "story-1", "title": "First story", "text": "Body one.",
                     "url": "https://news.example.test/1",
                     "published_at": "2026-11-26T10:00:00Z",
                 }], "next": "page-2"}).encode()
-            return httpx.Response(200, content=body, headers={}, request=request)
+                status, headers = 200, {}
+            return httpx.Response(status, content=body, headers=headers, request=request)
 
     fixture = Pages()
     http = network.SafeHTTP(
@@ -453,9 +466,9 @@ def test_worker_retains_all_pages_on_json_parse_failure_without_cursor_advance(m
         raw_store=raw, root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
     )
     http.close()
-    assert result["status"] == "failed" and result["error_code"] == "SOURCE_JSON_INVALID"
+    assert result["status"] == "failed" and result["error_code"] == expected_error
     assert len(fixture.requests) == 2
-    assert len(seen["raw_pages"]) == 2
+    assert len(seen["raw_pages"]) == expected_pages
     assert all(page["observation"]["completeness"] == "unknown"
                for page in seen["raw_pages"])
     assert result["cursor_revision"] == 0
@@ -559,6 +572,65 @@ def test_worker_blocks_redirect_to_private_address_before_second_request(monkeyp
     assert result["status"] == "failed" and result["error_code"] == "SOURCE_URL_FORBIDDEN"
     assert len(fixture.requests) == 1
     assert seen["raw_pages"] == []
+    assert result["cursor_revision"] == 0
+
+
+@pytest.mark.parametrize("redirect_status", [200, 304])
+def test_worker_rejects_public_redirect_outside_registered_source_url(
+        monkeypatch, tmp_path, redirect_status):
+    import news_poll_worker as worker
+
+    record = profile_record()
+    activation = activation_for(record)
+    requests = []
+
+    def transport(request):
+        requests.append(request)
+        if request.headers.get("host") == "feed.example.test":
+            return httpx.Response(302, headers={
+                "location": "https://mirror.example.test/rss"
+            }, request=request)
+        return httpx.Response(redirect_status,
+                              content=FEED if redirect_status == 200 else b"",
+                              request=request)
+
+    http = network.SafeHTTP(
+        transport=httpx.MockTransport(transport),
+        resolver=lambda host, port, **kwargs: [
+            (None, None, None, None, ("93.184.216.34", port))
+        ],
+    )
+    raw = C05RawAssetAdapter(
+        VolumeAssetStore(tmp_path / "c05-redirect"),
+        principal={"subject": "news-worker", "write_scopes": ["source"],
+                   "read_scopes": ["source"]},
+    )
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: snapshot())
+    committed = {}
+    monkeypatch.setattr(worker, "commit_source_poll_outcome",
+                        lambda connection, **kwargs: committed.update(kwargs) or {"revision": 1})
+    monkeypatch.setattr(worker, "commit_legacy_poll_batch",
+                        lambda *args, **kwargs: pytest.fail("redirected content must not advance cursor"))
+
+    def collector(_source, _cursor, client, _root):
+        client.get(FEED_URL)
+        return [], {}
+
+    result = poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        raw_store=raw, root=ROOT, collector=collector, now=lambda: NOW,
+    )
+    http.close()
+
+    assert result["status"] == "failed" and result["error_code"] == "SOURCE_URL_CHANGED"
+    assert len(requests) == 2
+    if redirect_status == 200:
+        assert len(committed["raw_pages"]) == 1
+        assert committed["raw_pages"][0]["observation"]["url"] == "https://mirror.example.test/rss"
+        assert committed["raw_pages"][0]["observation"]["completeness"] == "unknown"
+    else:
+        assert committed["raw_pages"] == []
     assert result["cursor_revision"] == 0
 
 
