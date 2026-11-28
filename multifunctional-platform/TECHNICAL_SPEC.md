@@ -1806,3 +1806,18 @@ wheel 0.15.28: **1028 passed, 31 skipped, 1 warning** за 39 секунд. Пр
 установлены из ограничений wheel без отдельного lock. Исполнение не запускало
 Docker, модели или VM113. Результат не изменяет открытые PostgreSQL/restore, runtime,
 72-hour D12 и A25 acceptance gates.
+
+
+#### E3 Postiz 2.25.1 fresh UI build recipe — 28 ноября 2026
+
+`deployment/postiz-max/Dockerfile.production` начинается с digest-pinned upstream
+Postiz 2.25.1 image и перестраивает native backend, orchestrator и frontend после
+проверки исходных source pins; compiled artifacts прежних локальных Postiz tags не
+используются. Профильная UI адаптация копируется из manifest-pinned файлов и входит
+в fresh frontend build. В локальной проверке `node --test` для production build,
+editorial UI и startup прошли **145 тестов**; `build-production-image.cjs --check`
+вернул `image_built=false`, `build_status=NOT_BUILT`,
+`upstream_source_checked=false`, `runtime_verified=false`. Поэтому это проверенная
+сборочная схема, но не собранный локально image и не VM113 browser acceptance. Для
+закрытия нужны build на disposable VM113, проверка image/source pins и полные profile
+create/edit/read-back через штатный Postiz browser BFF; реальных отправок нет.

@@ -1,3 +1,11 @@
+## 1.3.166 — 2026-11-28, Europe/Moscow
+
+- E3 Postiz UI: локально проверена сборочная схема из immutable Postiz 2.25.1 base
+  digest с native backend/orchestrator/frontend rebuild и profile UI overlay.
+  Node regression: **145 passed**; `build-production-image.cjs --check` подтвердил
+  pins, но вернул `image_built=false`, `build_status=NOT_BUILT`,
+  `upstream_source_checked=false`, `runtime_verified=false`. Docker/VM не запускались.
+
 ## 1.3.165 — 2026-11-28, Europe/Moscow
 
 - Полный локальный прогон `multifunctional-platform/profiles` +

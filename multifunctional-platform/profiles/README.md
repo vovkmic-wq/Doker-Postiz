@@ -815,3 +815,14 @@ Registry records exact Compose source/volume keys and container targets. A Compo
 project prefix alone does not prove physical per-instance or shared-volume identity.
 Finance batch input is tracked separately from durable facts; unresolved volume IDs
 and host paths remain production-policy blockers.
+
+
+#### E3 fresh Postiz UI build check — 28 November 2026
+
+The local fresh-build path pins upstream Postiz 2.25.1 by immutable image digest,
+checks source and adapter manifests, rebuilds native backend/orchestrator/frontend,
+and does not reuse an older compiled Postiz image. The profile page is included in
+the native frontend build. The local Node build/UI/startup suite passed 145 tests.
+`build-production-image.cjs --check` returned `image_built=false`,
+`upstream_source_checked=false`, and `runtime_verified=false`; no Docker image or VM
+was started. Full VM113 profile create/edit/read-back in the browser remains open.

@@ -1403,3 +1403,11 @@ disposable PostgreSQL DSN или service fixture; warning — устаревше
 Starlette TestClient/httpx. Вне среды остались PostgreSQL runtime, Docker, модели,
 VM113 и synthetic read-back. Dependency versions этого локального venv не записаны
 в lock-файл.
+
+## E3 Postiz 2.25.1 build-path regression — 28 ноября 2026
+
+Node 26.7.0 suite for pinned source/adapter verification, profile UI, origin security
+and startup: **145 passed**. Structural build check confirmed 11 upstream source pins,
+2 editorial sources and 7 adapter sources, but reported `upstream_source_checked=false`,
+`image_built=false`, `runtime_verified=false`. This is a local build-recipe check only;
+no Docker build or VM113 browser run occurred.

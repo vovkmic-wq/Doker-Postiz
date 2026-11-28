@@ -1,3 +1,10 @@
+## 1.0.544 — 2026-11-28, Europe/Moscow
+
+- E3: свежая схема Postiz UI строится только от pin Postiz 2.25.1; compiled artifacts
+  старых кастомных image не переиспользуются. Node suite для build/UI/startup —
+  **145 passed**; structural check `NOT_BUILT`, upstream source unverified в этой
+  локальной среде, runtime/browser read-back остаются открытыми.
+
 ## 1.0.543 — 2026-11-28, Europe/Moscow
 
 - На exact wheel 0.15.28 завершён полный локальный `profiles + deployment/e8`
