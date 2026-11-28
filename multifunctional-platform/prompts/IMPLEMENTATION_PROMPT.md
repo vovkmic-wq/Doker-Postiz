@@ -233,3 +233,9 @@ Runtime evidence, cookies, credentials, БД, weights, installers и прива�
 Не считать генерацию RSS доказательством language gate или сквозной приёмки A25;
 нужно отдельно проверить разрешённый источник, worker, нулевые translate-вызовы,
 дедупликацию, unknown и synthetic read-back двух целей.
+
+Для E8 проверить русскую NEWS коллекцию запускайте отдельной disposable DB-копией
+с `rehearse_soak_collectors.py --news-russian`. Флаг использует только NEWS RU/no-
+translation профиль; он не меняет English default и другие редакции. Считайте это
+только collector rehearsal, не полной A25 приёмкой: нужны штатный worker, две
+модельные языковые проверки, отсутствие translate/MADLAD и synthetic target read-back.

@@ -4469,3 +4469,12 @@
 - Added a feed-level regression for RU content and invalid language selection. The fixture
   does not itself establish source-language gating, model inference, worker preparation,
   MADLAD-off readiness, or two-target read-back; these remain E8 acceptance work.
+
+## 1.0.502 — 2026-11-28, Europe/Moscow
+
+- `rehearse_soak_collectors.py --news-russian` проводит NEWS через закреплённый
+  0.15.28 collector в отдельном RU-only/no-translation profile и подаёт русскую RSS
+  фикстуру. По умолчанию прежняя английская конфигурация сохраняется.
+- Тесты конфигуратора подтверждают RU контракт, English default и отказ для чужого
+  профиля. Это локальная конфигурационная/fixture проверка; PostgreSQL ingestion,
+  worker, модели и target read-back остаются не подтверждены.

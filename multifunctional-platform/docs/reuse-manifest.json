@@ -2613,6 +2613,34 @@
         "Active D12 observation window remains untouched",
         "No VM113 or production changes; no external sends"
       ]
+    },
+    {
+      "id": "E8-russian-news-collector-fixture-2026-11-28",
+      "baseline_commit": "a21b755",
+      "classification": "project_authored_synthetic_acceptance-fixture",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "54d3052a66dc9bcf2fc7b36fe513e2e1e42c9a7bdbc86b60f129ed14021ced68",
+        "multifunctional-platform/CHANGELOG.md": "de8a315a69b5f79e2beecf28726dc6351b2f86a21215ef7d4d22e4a31a010ed3",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "accab97d1449f6e4a19c0cf9cce1b05adb54084fae003dc6a16b4e2ff14abead",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "6e65c83fee078f01fef4010cba9d478adf46bf459cc8b3b8807e5b79680e48df",
+        "multifunctional-platform/agent.md": "e1ded6ffa4301f42ce31dcd02fdec0d5a06b7ccfb196b723bbb4ce186226d929",
+        "multifunctional-platform/deployment/e8/soak_feed.py": "f5191f545f5aa0b730bf9757997d26bae5f29e562ebb152f6726e0d00e158f6f",
+        "multifunctional-platform/deployment/e8/test_soak_feed.py": "d977ec7c83af80ff96076fae92dfa8df678c6f4913eefaa03cb50d50019f90cb",
+        "multifunctional-platform/deployment/e8/soak_seed.py": "c1557fc10c569a4c8af020acbf8e1554abf912650ef0bbc6f5b4835680cb8496",
+        "multifunctional-platform/deployment/e8/rehearse_soak_collectors.py": "06b4564cdc36834f1a61796871bd31822675dadb70a53f9790e6e3d007c0e522"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "tests": "8 passed, 1 PostgreSQL skipped (dedicated DSN unavailable)",
+        "ruff": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Synthetic RSS/profile fixture and local config test only",
+        "No PostgreSQL collector run, live inference, Compose or VM113 acceptance",
+        "D12 72-hour observation window remains active; no external sends or production changes"
+      ]
     }
   ]
 }

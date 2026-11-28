@@ -12,7 +12,7 @@ from uuid import uuid4
 from soak_feed import PROFILES, SOURCE_ORIGIN, SOURCES, TERMS, render_feed
 
 
-def poll_one(profile, pair, epoch, sources, run, raw_root):
+def poll_one(profile, pair, epoch, sources, run, raw_root, news_russian=False):
     import httpx
     import psycopg
     from max_postiz_agent.network import SafeHTTP
@@ -27,18 +27,21 @@ def poll_one(profile, pair, epoch, sources, run, raw_root):
 
     _pinned_runtime()
     instance = f"e8-{profile}-{run}"
+    if news_russian and profile != "news":
+        raise ValueError("SOAK_RU_NEWS_PROFILE_REQUIRED")
     control = Path(pair["control_dsn_file"]).read_text().strip()
     events = Path(pair["events_dsn_file"]).read_text().strip()
     with psycopg.connect(control) as c, psycopg.connect(events) as e:
         register(c, e, template_dir=platform / "profiles/examples", instance=instance,
-                 profile=profile, source_count=sources)
+                 profile=profile, source_count=sources, news_russian=news_russian)
     routes = {f"{SOURCE_ORIGIN}/{profile}/replay/{n:02}": n for n in range(sources)}
 
     def response(request):
         if str(request.url) == SOURCE_ORIGIN + "/terms":
             payload = TERMS
         else:
-            payload = render_feed(profile, routes[str(request.url)], epoch, 0)
+            payload = render_feed(profile, routes[str(request.url)], epoch, 0,
+                                  language="ru" if news_russian else "en")
         return httpx.Response(200, content=payload, request=request,
                               headers={"ETag": '"' + sha256(payload).hexdigest() + '"'})
 
@@ -63,6 +66,8 @@ def main():
     parser.add_argument("--database-map", required=True, type=Path)
     parser.add_argument("--raw-root", required=True, type=Path)
     parser.add_argument("--sources", type=int, choices=(1, SOURCES), default=SOURCES)
+    parser.add_argument("--news-russian", action="store_true",
+                        help="Poll NEWS with RU-only/no-translation synthetic configuration")
     args = parser.parse_args()
     pairs = json.loads(args.database_map.read_bytes())
     if set(pairs) != set(PROFILES):
@@ -81,7 +86,8 @@ def main():
     epoch = int(time.time())
     run = uuid4().hex[:8]
     with ProcessPoolExecutor(max_workers=4) as pool:
-        jobs = [pool.submit(poll_one, name, pairs[name], epoch, args.sources, run, args.raw_root)
+        jobs = [pool.submit(poll_one, name, pairs[name], epoch, args.sources, run, args.raw_root,
+                            args.news_russian and name == "news")
                 for name in PROFILES]
         receipts = [j.result() for j in jobs]
     print(json.dumps({"transport": "synthetic_http", "source_epoch": epoch, "profiles": receipts}, sort_keys=True))

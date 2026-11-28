@@ -9516,3 +9516,13 @@
   синтетический feed, а не приемка language gate или публикационного маршрута.
 - Exact 0.15.28 tests: 7 passed, 1 PostgreSQL skipped; Ruff и diff check прошли.
   D12 72-часовое окно продолжено без изменений; VM113 acceptance отложен до конца.
+
+## 1.3.130 — 2026-11-28, Europe/Moscow
+
+- E8 NEWS collector rehearsal now has an explicit `--news-russian` synthetic mode:
+  it provisions only NEWS with `topics.languages=["ru"]`,
+  `pipeline.translation="none"`, Russian feed hints and actual Russian fixture text.
+  Other profiles and the existing English default remain unchanged.
+- Exact 0.15.28 E8 fixture tests, Ruff and diff check are recorded in the platform
+  changelog. Database-backed collection and VM113 acceptance still require the
+  post-soak window; no publication or production service was touched.

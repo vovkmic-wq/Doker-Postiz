@@ -54,6 +54,23 @@ def test_russian_news_fixture_is_russian_and_other_profiles_cannot_select_it():
     with pytest.raises(ValueError, match="SOAK_LANGUAGE_INVALID"):
         render_feed("news", 1, START, 0, language="fr")
 
+
+def test_e8_news_seed_preserves_multilingual_default_and_has_explicit_russian_mode():
+    from pathlib import Path
+    from soak_seed import fixture_config
+
+    templates = Path(__file__).resolve().parents[2] / "profiles/examples"
+    default = fixture_config(template_dir=templates, instance="e8-news-en", profile="news", source_count=1)
+    russian = fixture_config(template_dir=templates, instance="e8-news-ru", profile="news", source_count=1,
+                             news_russian=True)
+    assert default["topics"]["languages"] == ["en"]
+    assert default["pipeline"]["translation"] == "when_needed"
+    assert russian["topics"]["languages"] == ["ru"]
+    assert russian["pipeline"] == {"translation": "none", "independent_review": "required"}
+    assert russian["sources"][0]["collector"]["language_hint"] == "ru"
+    with pytest.raises(ValueError, match="SOAK_RU_NEWS_PROFILE_REQUIRED"):
+        fixture_config(template_dir=templates, instance="e8-recipes-ru", profile="recipes", news_russian=True)
+
 def test_read_hour_against_disposable_postgres(monkeypatch):
     import os
     import psycopg

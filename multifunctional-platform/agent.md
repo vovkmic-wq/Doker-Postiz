@@ -125,3 +125,8 @@ Europe/Moscow, версией, проверками и ограничениям�
 `render_feed("news", ..., language="ru")`; базовая фикстура остаётся английской.
 Эта тестовая генерация не заменяет профильный language gate и не является
 подтверждением A25, worker/model/Compose или MAX/Telegram read-back.
+
+Для русской NEWS коллекционной репетиции E8 используйте отдельную пару disposable
+БД и `rehearse_soak_collectors.py --news-russian`. Опция создаёт RU-only/no-translation
+конфигурацию только для NEWS; без флага сохраняются старые English fixtures.
+Не называйте collector rehearsal полной A25 приёмкой.

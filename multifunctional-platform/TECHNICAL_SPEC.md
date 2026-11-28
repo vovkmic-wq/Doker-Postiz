@@ -1584,3 +1584,17 @@ Postiz/BFF browser readback на этом образе, повторному cro
 профиля. Это лишь генератор синтетического RSS: он не подтверждает сбор разрешённого
 источника, language gate, worker, вызовы моделей, Compose, MADLAD-off readiness или
 read-back MAX/Telegram. Полный acceptance A25 остаётся обязательным.
+
+#### E8 RU NEWS collector rehearsal — 28 ноября 2026
+
+Опция `rehearse_soak_collectors.py --news-russian` применяется только к NEWS паре
+БД и строит profile с `topics.languages=["ru"]`,
+`pipeline.translation="none"`, parser hint `ru` и синтетическим русским RSS. Остальные
+редакции и default English режим не меняются. `legacy_collector_adapter` затем
+классифицирует фактический текст до сохранения и помечает нерусское/неопределённое
+в карантин согласно действующим правилам.
+
+Это добавляет воспроизводимый collector путь, но само по себе не подтверждает
+PostgreSQL ingestion, штатный worker, фактические вызовы Qwen/Ministral, ноль
+MADLAD вызовов в Compose или MAX/Telegram synthetic read-back; эти проверки остаются
+критерием A25 после D12 окна.
