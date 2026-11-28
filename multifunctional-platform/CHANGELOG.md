@@ -1,3 +1,20 @@
+## 1.0.522 — 2026-11-28, Europe/Moscow
+
+- Расширена NEWS RU synthetic E8-фикстура: отдельный GUID из второго источника
+  ссылается на тот же canonical URL и текст, но опубликован на минуту раньше.
+  Для двухисточникового acceptance seed poll_concurrency=1, реестр сортирует
+  primary feed-00 перед более ранним mirror feed-01; проверяется linked
+  `new_event`/`duplicate`. После подготовки mirror и primary replay требуют
+  `no_candidate`, mirror claim отсутствует, primary claim неизменен, связанные
+  material/story/draft/revision counts стабильны; новых generation/model calls нет.
+  Metric принимает ровно одну mirror строку от feed-00 и feed-01, но отклоняет
+  отсутствующее/неверно датированное зеркало и любые посторонние повторы. Seed
+  проверяет persisted `published_at`: feed-00 — начало окна, feed-01 — на 60 с раньше.
+- Локальный полный набор exact 0.15.28 `profiles` + E8: **980 passed, 31 skipped**,
+  один Starlette/httpx deprecation warning. Ruff, py_compile и `git diff --check`
+  прошли. PostgreSQL integration, модели, Compose, VM113 и MAX/Telegram read-back
+  этим локальным набором не подтверждены; реальных отправок не было. D12 продолжается.
+
 ## 1.0.521 — 2026-11-28, Europe/Moscow
 
 - S07 `recipe-jsonld-v2` extracts at most 50 canonical HTTPS source-image

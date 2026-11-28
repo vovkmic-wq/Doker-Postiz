@@ -279,8 +279,12 @@ count as runtime acceptance.
 The Russian fixture must contain a permitted Russian candidate plus English, mixed-
 language and too-short cases. On the full worker path, verify each rejected item's
 stored reason, `no_candidate` result, absence from Hub materials/drafts, and zero extra
-model calls. Keep the negative cases in the same synthetic RSS run as the positive
-candidate; a unit-only language gate is insufficient for this acceptance.
+model calls. Include a distinct-GUID cross-source mirror with the same canonical URL
+and content, older than the permitted primary. Verify the same event's `new_event` /
+`duplicate` history, then invoke the worker for the mirror and primary replay: both
+must return `no_candidate` without a second material, draft, revision, generation, or
+model call. Keep all cases in the same synthetic RSS run; a unit-only language gate
+is insufficient for this acceptance.
 
 In the post-soak `news-russian` E8 model run, after independent draft replay invoke
 `soak_dispatch.py` with the exact draft revision/hash and require exactly one

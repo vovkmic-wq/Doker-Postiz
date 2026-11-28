@@ -2326,6 +2326,41 @@
   },
   "implementation_addenda": [
     {
+      "id": "E8-news-ru-mirror-replay-2026-11-28",
+      "baseline_commit": "d3428457e494978c14babf3d395666e91dada6a4",
+      "classification": "project_authored_branch_hardening",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/CHANGELOG.md": "224e6758f5c89ed84fae7917eb417754fa5e8227a2b24d12356e970b6701f7e3",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "1618159b6e4b2fac491b702ea4d5330a201a8100da82fee2d882e44576ab90b5",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "232ab7374a811ca38b837fbebbdd6648e2d40ba19ef17e84ac429a4c84b54195",
+        "multifunctional-platform/deployment/e8/NEWS_LANGUAGE_ACCEPTANCE.md": "cef35c8ba075765ed1c1fa418812ffc4e328842a5105e57ada6f244e695133d5",
+        "multifunctional-platform/deployment/e8/soak_feed.py": "83c7f9fc1a1d1553c5512348a9a8209dd801036bbb93afe4d6ffd305126476d8",
+        "multifunctional-platform/deployment/e8/soak_seed.py": "36b32ef2b99792ae929cc7a2ce0ac24b65af337fa74e9867ce6312a6ad2ba347",
+        "multifunctional-platform/deployment/e8/soak_ingestion.py": "6a8b5a474a828398f9b054376e146491f5edf4fde1aa4798f09915e399cb62c1",
+        "multifunctional-platform/deployment/e8/rehearse_soak_collectors.py": "d0389857329640b22eeb35dd5f94fee44b80f4a825833211eb1a7cbb2bd0e57b",
+        "multifunctional-platform/deployment/e8/seed_news_model_acceptance.py": "b79978faac27267223bb101a34484cdd8d5eff6a5b6bbde4f089caa39b1fe6ff",
+        "multifunctional-platform/deployment/e8/soak_news_prepare.py": "8df1335b289e9e1b35974c0590610a99d0ec16c624a4ffc786e0d6036f4e1892",
+        "multifunctional-platform/deployment/e8/test_soak_feed.py": "2bfa88cd55cf7bd17e3b625daff1865cd93aaab594912497ec375fbaaaad3dc2",
+        "multifunctional-platform/profiles/README.md": "8cc440a33a72c295434cbc63e214e649f709e1706571cfcb9934f8b3a8708ad7",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "bd38f9c3a6f5d44cc7b03ddee77975c922b7e09365a93eb1883cd22cde9d40d7"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "profiles_plus_e8": "980 passed, 31 skipped",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "PostgreSQL integration fixture skipped because dedicated DSN is unavailable",
+        "No pinned model inference or Docker/Compose acceptance",
+        "No VM113 run while D12 window is active",
+        "No MAX/Telegram read-back in this local test",
+        "No external sends"
+      ]
+    },
+    {
       "id": "E5-S07-source-media-refs-2026-11-28",
       "baseline_commit": "1eec74e32251e0fb7bb3320f54a740fb99718ae6",
       "classification": "project_authored_branch_hardening",

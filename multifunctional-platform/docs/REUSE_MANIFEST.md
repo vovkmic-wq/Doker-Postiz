@@ -1261,3 +1261,21 @@ to deterministic top-level `PrepSourceMedia` entries marked
 Synthetic tests cover accepted forms, deduplication, malformed/ambiguous/control URLs,
 size bounds, preview schema shape, and continued rights review. No live source,
 asset-store, Docker, VM113, or publication acceptance is implied.
+
+
+## E8 NEWS RU mirror/replay fixture — 28 November 2026
+
+The pinned 0.15.28 Russian NEWS acceptance seed now includes a distinct-GUID
+feed-01 mirror with primary feed-00's canonical HTTPS URL and exact content,
+published 60 seconds earlier. With serial polling (`poll_concurrency=1`) in the
+registry's sorted source order, it asserts persisted `new_event`/`duplicate`
+linkage and exact event, then replays mirror and primary through the ordinary
+preparation worker. Both must be `no_candidate`; the mirror claim stays absent,
+the primary claim unchanged, primary-linked material/story/draft/revision counts
+fixed, and no extra generation run/model call occurs. The unique-ingestion metric
+accepts exactly one correctly timed mirror row from each source and rejects a
+missing/mistimed mirror or any unrelated duplicate. Three negative language cases and
+zero translation calls remain in the same fixture. Local `profiles`+E8 checks
+passed (980 passed, 31 skipped), plus Ruff and compilation. Disposable PostgreSQL,
+actual pinned models, Compose, VM113, synthetic destinations/read-back, and full
+A25 acceptance remain outstanding until the D12 window closes.

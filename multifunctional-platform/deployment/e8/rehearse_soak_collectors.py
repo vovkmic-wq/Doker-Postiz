@@ -56,7 +56,7 @@ def poll_one(profile, pair, epoch, sources, run, raw_root, news_russian=False):
                        news_connect=lambda: psycopg.connect(events), http_factory=http, raw_store=with_state,
                        source_root=raw_root)
     with psycopg.connect(events) as e:
-        receipt = read_hour(e, instance, profile, epoch, 0, 60)
+        receipt = read_hour(e, instance, profile, epoch, 0, 60, news_russian=news_russian)
     return {"instance": instance, "successful_polls": sum(r["status"] == "success" for r in result),
             "ingestion": receipt}
 
@@ -91,8 +91,17 @@ def main():
                 for name in PROFILES]
         receipts = [j.result() for j in jobs]
     print(json.dumps({"transport": "synthetic_http", "source_epoch": epoch, "profiles": receipts}, sort_keys=True))
-    return 0 if all(r["successful_polls"] == args.sources and r["ingestion"]["detected_items"] == args.sources * 10
-                    and (args.sources < SOURCES or r["ingestion"]["meets_ingestion_target"]) for r in receipts) else 1
+    def accepted(receipt):
+        is_russian_news = args.news_russian and receipt["profile"] == "news"
+        expected = args.sources * 10 - 1 if is_russian_news else args.sources * 10
+        mirror_accounted = (not is_russian_news or
+                            (receipt["ingestion"]["duplicate_rows"] == 1
+                             and receipt["ingestion"]["unexpected_rows"] == 0))
+        return (receipt["successful_polls"] == args.sources
+                and receipt["ingestion"]["detected_items"] == expected and mirror_accounted
+                and (args.sources < SOURCES or receipt["ingestion"]["meets_ingestion_target"]))
+
+    return 0 if all(accepted(receipt) for receipt in receipts) else 1
 
 
 if __name__ == "__main__":

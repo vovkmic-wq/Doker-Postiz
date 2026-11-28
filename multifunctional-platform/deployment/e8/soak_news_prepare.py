@@ -9,13 +9,13 @@ from pathlib import Path
 from soak_native_prepare import prepare_item, utc_start
 from news_preview import preview_news_item
 from registry import get_current_profile
-from soak_feed import (HOURS, PER_SOURCE, RU_REJECTION_CASES, SOURCES, SOURCE_ORIGIN,
+from soak_feed import (HOURS, PER_SOURCE, RU_MIRROR_CASE, RU_REJECTION_CASES, SOURCES, SOURCE_ORIGIN,
                        TERMS_SHA256, identity)
 from soak_inbox import FixtureMAX, FixtureTelegram
 
 
 def prepare_news(hub, events, control, *, instance, revision, observation_id, expected_evidence, start, hour, journal,
-                 russian_worker=False, russian_rejections=()):
+                 russian_worker=False, russian_rejections=(), russian_duplicates=()):
     """A local fixture call authorizes this exact input only. Never send or approve."""
     if (type(hour) is not int or not 0 <= hour < HOURS or version("max-postiz-agent") != "0.15.28"
             or not isinstance(hub.publisher, FixtureMAX) or not isinstance(hub.routes.injected.get("telegram"), FixtureTelegram)
@@ -84,9 +84,15 @@ def prepare_news(hub, events, control, *, instance, revision, observation_id, ex
                 hub, control, events, instance=instance, revision=revision,
                 rejected_cases=russian_rejections, model_tasks=model_tasks,
             )
+            duplicate_cases = verify_russian_duplicates(
+                hub, control, events, instance=instance, revision=revision,
+                duplicate_cases=russian_duplicates, primary_observation_id=observation_id,
+                prepared=verified, model_tasks=model_tasks,
+            )
             return {**result, "state": "ready", "worker_state": "completed", "verified": True,
                     "model_tasks": model_tasks, "translate_calls": 0, "madlad_enabled": False,
-                    "russian_negative_cases": negative_cases}
+                    "russian_negative_cases": negative_cases,
+                    "russian_duplicate_cases": duplicate_cases}
         return {**result, "model_tasks": model_tasks, "translate_calls": 0, "madlad_enabled": False}
     result = prepare_item(hub, item=item, source_id=source_id, profile="news", instance=instance,
                         revision=revision, observation_id=observation_id, expected_evidence=expected_evidence,
@@ -162,6 +168,85 @@ def verify_russian_rejections(hub, control, events, *, instance, revision, rejec
     return checked
 
 
+def verify_russian_duplicates(hub, control, events, *, instance, revision, duplicate_cases,
+                              primary_observation_id, prepared, model_tasks):
+    """Prove a cross-source mirror and a primary replay cannot create a second draft."""
+    from sqlalchemy import func, select
+    from max_postiz_agent.db import Draft, DraftRevision, Generation, Material, Story
+    from news_prepare_claims import read_claim
+    from news_prepare_runner import prepare_one
+    from registry import get_current_profile
+
+    profile_record = get_current_profile(control, instance)
+    if profile_record is None or profile_record.get("revision") != revision:
+        raise ValueError("SOAK_NEWS_RU_PROFILE_REVISION_CHANGED")
+    if (not isinstance(duplicate_cases, list) or len(duplicate_cases) != 1
+            or not isinstance(duplicate_cases[0], dict)
+            or set(duplicate_cases[0]) != {"observation_id", "primary_observation_id", "source_index",
+                                           "item_index", "reason_code"}):
+        raise ValueError("SOAK_NEWS_RU_MIRROR_SET_INVALID")
+    case = duplicate_cases[0]
+    if (case["primary_observation_id"] != primary_observation_id
+            or (case["source_index"], case["item_index"]) !=
+            (RU_MIRROR_CASE["source_index"], RU_MIRROR_CASE["item_index"])
+            or case["reason_code"] != RU_MIRROR_CASE["reason_code"]):
+        raise ValueError("SOAK_NEWS_RU_MIRROR_CASE_INVALID")
+    with events.cursor() as cursor:
+        cursor.execute(
+            "SELECT observation_id, source_id, canonical_url, text_hash, event_id, decision, gate_accepted "
+            "FROM editorial_news.observations WHERE instance_id=%s AND observation_id=ANY(%s)",
+            (instance, [primary_observation_id, case["observation_id"]]),
+        )
+        rows = {row[0]: row for row in cursor.fetchall()}
+    primary, mirror = rows.get(primary_observation_id), rows.get(case["observation_id"])
+    if (len(rows) != 2 or primary is None or mirror is None
+            or primary[1] != "feed-00" or mirror[1] != "feed-01" or primary[4] is None
+            or primary[4] != mirror[4] or primary[2] != mirror[2] or primary[3] != mirror[3]
+            or primary[5] != "new_event" or mirror[5] != "duplicate"
+            or primary[6] is not True or mirror[6] is not True):
+        raise ValueError("SOAK_NEWS_RU_MIRROR_EVIDENCE_MISMATCH")
+    if read_claim(events, instance_id=instance, observation_id=case["observation_id"]) is not None:
+        raise ValueError("SOAK_NEWS_RU_MIRROR_ALREADY_CLAIMED")
+    primary_claim_before = read_claim(events, instance_id=instance, observation_id=primary_observation_id)
+    if primary_claim_before is None or primary_claim_before.get("state") != "completed":
+        raise ValueError("SOAK_NEWS_RU_PRIMARY_CLAIM_NOT_TERMINAL")
+
+    def counts():
+        with hub.db.session() as session:
+            return {
+                "primary_materials": session.scalar(select(func.count()).select_from(Material).where(
+                    Material.source_id == "feed-00", Material.external_id == identity("news", 0, 0, 0))),
+                "mirror_materials": session.scalar(select(func.count()).select_from(Material).where(
+                    Material.source_id == "feed-01", Material.external_id == identity("news", 0, 1, 0))),
+                "stories": session.scalar(select(func.count()).select_from(Story).where(Story.id == prepared["story_id"])),
+                "drafts": session.scalar(select(func.count()).select_from(Draft).where(Draft.id == prepared["draft_id"])),
+                "revisions": session.scalar(select(func.count()).select_from(DraftRevision).where(
+                    DraftRevision.draft_id == prepared["draft_id"])),
+                "generation_runs": session.scalar(select(func.count()).select_from(Generation)),
+            }
+
+    before = counts()
+    if before != {"primary_materials": 1, "mirror_materials": 0, "stories": 1,
+                  "drafts": 1, "revisions": 1, "generation_runs": before["generation_runs"]}:
+        raise ValueError("SOAK_NEWS_RU_MIRROR_BASELINE_INVALID")
+    task_count = len(model_tasks)
+    mirror_result = prepare_one(hub, control, events, instance_id=instance,
+                                observation_id=case["observation_id"])
+    replay_result = prepare_one(hub, control, events, instance_id=instance,
+                                observation_id=primary_observation_id)
+    after = counts()
+    mirror_claim_after = read_claim(events, instance_id=instance, observation_id=case["observation_id"])
+    primary_claim_after = read_claim(events, instance_id=instance, observation_id=primary_observation_id)
+    if (mirror_result.get("state") != "no_candidate" or replay_result.get("state") != "no_candidate"
+            or mirror_claim_after is not None or primary_claim_after != primary_claim_before
+            or len(model_tasks) != task_count or after != before):
+        raise ValueError("SOAK_NEWS_RU_MIRROR_CREATED_EFFECT")
+    return {"event_id": primary[4], "mirror_observation_id": case["observation_id"],
+            "primary_observation_id": primary_observation_id,
+            "mirror_prepare_state": mirror_result["state"], "replay_prepare_state": replay_result["state"],
+            "additional_model_calls": 0, "additional_materials": 0, "additional_drafts": 0}
+
+
 def main():
     import psycopg
     from soak_dispatch import open_fixture_hub
@@ -182,7 +267,8 @@ def main():
         source, item = permit.get("source_index", 0), permit.get("item_index", 0)
         allowed_permit_shapes = {frozenset(fields), frozenset(fields | {"source_index", "item_index"})}
         if args.russian_worker:
-            allowed_permit_shapes.add(frozenset(fields | {"source_index", "item_index", "russian_rejections"}))
+            allowed_permit_shapes.add(frozenset(fields | {"source_index", "item_index", "russian_rejections",
+                                                       "russian_duplicates"}))
         if (frozenset(permit) not in allowed_permit_shapes
                 or type(source) is not int or not 0 <= source < SOURCES
                 or type(item) is not int or not 0 <= item < PER_SOURCE
@@ -196,6 +282,9 @@ def main():
                 or [row.get("item_index") for row in russian_rejections if isinstance(row, dict)]
                 != list(RU_REJECTION_CASES)):
             raise ValueError("SOAK_NEWS_RU_REJECTION_SET_INVALID")
+        russian_duplicates = permit.get("russian_duplicates", [])
+        if args.russian_worker and (not isinstance(russian_duplicates, list) or len(russian_duplicates) != 1):
+            raise ValueError("SOAK_NEWS_RU_MIRROR_SET_INVALID")
         instance, revision = permit["instance"], permit["revision"]
         if args.russian_worker and not args.pinned_models:
             raise ValueError("SOAK_NEWS_RUSSIAN_MODELS_REQUIRED")
@@ -221,7 +310,8 @@ def main():
                 result = prepare_news(hub, events, control, instance=instance, revision=revision, observation_id=ident,
                                       expected_evidence=proof["evidence_sha256"], start=args.start, hour=args.hour,
                                       journal=args.journal, russian_worker=args.russian_worker,
-                                      russian_rejections=russian_rejections)
+                                      russian_rejections=russian_rejections,
+                                      russian_duplicates=russian_duplicates)
         print(json.dumps(result, sort_keys=True))
         return 0 if result["state"] == "ready" else 2
     except Exception as exc:

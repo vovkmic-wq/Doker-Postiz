@@ -5,7 +5,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from soak_feed import (PROFILES, RU_REJECTION_CASES, SOURCE_ORIGIN, hour_at,
+from soak_feed import (PROFILES, RU_MIRROR_CASE, RU_REJECTION_CASES, SOURCES, SOURCE_ORIGIN, hour_at,
                        identity, render_feed)
 from soak_ingestion import measure
 
@@ -56,6 +56,77 @@ def test_russian_news_fixture_is_russian_and_other_profiles_cannot_select_it():
         render_feed("news", 1, START, 0, language="fr")
 
 
+def test_russian_news_mirror_is_older_same_canonical_story_and_deduplicates(monkeypatch):
+    from pathlib import Path
+
+    profiles = Path(__file__).resolve().parents[2] / "profiles"
+    monkeypatch.syspath_prepend(str(profiles))
+    primary_xml = ET.fromstring(render_feed("news", 0, START, 0, language="ru"))  # noqa: S314 - trusted renderer
+    mirror_xml = ET.fromstring(render_feed("news", 1, START, 0, language="ru"))  # noqa: S314 - trusted renderer
+    primary = primary_xml.find("channel/item")
+    mirror = mirror_xml.find("channel/item")
+    assert RU_MIRROR_CASE == {"source_index": 1, "item_index": 0,
+                              "reason_code": "SAME_CANONICAL_URL_ALREADY_SEEN"}
+    assert primary.findtext("guid") == identity("news", 0, 0, 0)
+    assert mirror.findtext("guid") == identity("news", 0, 1, 0)
+    assert mirror.findtext("link") == primary.findtext("link")
+    assert mirror.findtext("title") == primary.findtext("title")
+    assert mirror.findtext("description") == primary.findtext("description")
+    primary_time = parsedate_to_datetime(primary.findtext("pubDate")).timestamp()
+    mirror_time = parsedate_to_datetime(mirror.findtext("pubDate")).timestamp()
+    assert primary_time == START and mirror_time == START - 60
+
+    from news_events import plan_news_observation
+    profile = {"profile": "news", "sources": [{"source_id": "feed-00"}, {"source_id": "feed-01"}]}
+    common = {"external_id": primary.findtext("guid"), "url": primary.findtext("link"),
+              "title": primary.findtext("title"), "text": primary.findtext("description"),
+              "published_at": primary_time}
+    first = plan_news_observation(profile, [], {**common, "source_id": "feed-00"})
+    assert first["decision"] == "new_event"
+    mirror_plan = plan_news_observation(
+        profile, [{**first["observation"], "event_id": first["event_id"]}],
+        {**common, "external_id": mirror.findtext("guid"), "source_id": "feed-01",
+         "published_at": mirror_time},
+    )
+    assert mirror_plan["decision"] == "duplicate"
+    assert mirror_plan["reason_codes"] == [RU_MIRROR_CASE["reason_code"]]
+    assert mirror_plan["event_id"] == first["event_id"]
+    assert mirror_plan["related_observation_ids"] == [first["observation"]["observation_id"]]
+
+
+def test_russian_news_mirror_is_accounted_without_inflating_unique_ingestion():
+    rows = []
+    for source in range(SOURCES):
+        for item in range(10):
+            ident = identity("news", 0, source, item)
+            url_ident = identity("news", 0, 0, 0) if source == 1 and item == 0 else ident
+            stamp = START - 60 if source == 1 and item == 0 else START
+            rows.append((f"feed-{source:02}", f"{SOURCE_ORIGIN}/materials/{url_ident}", stamp, stamp + 5))
+    receipt = measure(rows, "news", START, 0, 60, news_russian=True)
+    assert receipt["expected_items"] == receipt["detected_items"] == 999
+    assert receipt["missing_items"] == 0
+    assert receipt["duplicate_rows"] == 1 and receipt["unexpected_rows"] == 0
+    assert receipt["detected_sources"] == 100 and receipt["meets_ingestion_target"]
+
+    mirror_url = f"{SOURCE_ORIGIN}/materials/{identity('news', 0, 0, 0)}"
+    missing_mirror = [row for row in rows if not (row[0] == "feed-01" and row[1] == mirror_url)]
+    assert not measure(missing_mirror, "news", START, 0, 60, news_russian=True)["meets_ingestion_target"]
+    unrelated_url = f"{SOURCE_ORIGIN}/materials/{identity('news', 0, 0, 1)}"
+    wrong_duplicate = list(missing_mirror)
+    wrong_duplicate.append(next(row for row in missing_mirror
+                                if row[0] == "feed-00" and row[1] == unrelated_url))
+    wrong_receipt = measure(wrong_duplicate, "news", START, 0, 60, news_russian=True)
+    assert wrong_receipt["duplicate_rows"] == 1 and not wrong_receipt["meets_ingestion_target"]
+    swapped_timestamps = [
+        (source, url, START - 60 if source == "feed-00" else START, received)
+        if url == mirror_url and source in {"feed-00", "feed-01"}
+        else (source, url, stamp, received)
+        for source, url, stamp, received in rows
+    ]
+    assert not measure(swapped_timestamps, "news", START, 0, 60,
+                       news_russian=True)["meets_ingestion_target"]
+
+
 @pytest.mark.parametrize(("item_index", "expected_reason"), [
     (1, "NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED"),
     (2, "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"),
@@ -90,6 +161,9 @@ def test_e8_news_seed_preserves_multilingual_default_and_has_explicit_russian_mo
     assert default["pipeline"]["translation"] == "when_needed"
     assert russian["topics"]["languages"] == ["ru"]
     assert russian["pipeline"] == {"translation": "none", "independent_review": "required"}
+    paired_russian = fixture_config(template_dir=templates, instance="e8-news-ru-pair", profile="news",
+                                    source_count=2, news_russian=True)
+    assert paired_russian["freshness"]["poll_concurrency"] == 1
     assert russian["sources"][0]["collector"]["language_hint"] == "ru"
     with pytest.raises(ValueError, match="SOAK_RU_NEWS_PROFILE_REQUIRED"):
         fixture_config(template_dir=templates, instance="e8-recipes-ru", profile="recipes", news_russian=True)

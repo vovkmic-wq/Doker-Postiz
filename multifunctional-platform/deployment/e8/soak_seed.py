@@ -22,6 +22,8 @@ def fixture_config(*, template_dir, instance, profile, source_count=SOURCES, new
     if news_russian:
         config["pipeline"] = {"translation": "none", "independent_review": "required"}
     config["freshness"]["poll_interval_seconds"] = 60
+    if news_russian and source_count == 2:
+        config["freshness"]["poll_concurrency"] = 1
     config["sources"] = [{
         "source_id": f"feed-{n:02}", "kind": "rss", "url": f"{SOURCE_ORIGIN}/{profile}/replay/{n:02}",
         "enabled": False, "collector": {"max_items_per_run": 10, "language_hint": language, "full_text": False},
@@ -48,10 +50,11 @@ def register(control, events, *, template_dir, instance, profile, source_count=S
     command = registry.apply_profile_command(control, config=config, expected_revision=None,
                                             actor="soak-fixture", command_id=str(uuid4()))
     news_store.initialize(events)
+    source_ids = [row["source_id"] for row in config["sources"]]
     registry.set_source_polling_activation(control, instance_id=instance,
                                            expected_profile_revision=command["revision"],
                                            expected_activation_revision=0, state="polling",
-                                           source_ids=[row["source_id"] for row in config["sources"]],
+                                           source_ids=source_ids,
                                            actor="soak-fixture", command_id=str(uuid4()))
     return command
 

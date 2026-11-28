@@ -1639,6 +1639,20 @@ PostgreSQL ingestion, штатный worker, фактические вызовы
 MADLAD вызовов в Compose или MAX/Telegram synthetic read-back; эти проверки остаются
 критерием A25 после D12 окна.
 
+#### E8 RU NEWS mirror/replay extension — 28 ноября 2026
+
+Синтетическая NEWS RU модельная фикстура содержит отдельный GUID feed-01 с тем
+же каноническим URL и текстом, опубликованный на минуту раньше primary feed-00.
+Реестр сортирует source IDs; poll_concurrency=1 сохраняет этот порядок.
+До запуска модели seed должен доказать одну запись `new_event` и одну связанную `duplicate` в том же event ID. После подготовки
+worker повторно обрабатывает зеркало и исходную запись: обе команды должны вернуть
+`no_candidate`; у mirror отсутствует claim, claim primary не меняется, связанные с
+primary material/story/draft/revision counts стабильны, общие generation runs и
+model calls не растут. Ingestion metric допускает только ровно по одной строке от
+feed-00 и feed-01 для exact mirror URL (primary на старте окна, mirror ровно на
+60 секунд раньше); отсутствие/неверное время зеркала или иной повтор отвергаются. Это локальная синтетическая проверка; DB,
+модель, Compose и VM113 runtime acceptance остаются обязательны после D12.
+
 #### Russian NEWS collector and worker regression follow-up — 28 ноября 2026
 
 RU-only synthetic collection is wired into the E8 rehearsal behind `--news-russian`.

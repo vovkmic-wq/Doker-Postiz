@@ -172,7 +172,16 @@ If a previously accepted observation fails the current preview gate, a terminal
 claim records its observation, profile revision and reason so later cycles skip it.
 The post-soak E8 RU synthetic RSS also carries English, mixed-language and too-short
 items; the full worker fixture verifies their stored rejection reason, `no_candidate`
-result, and absence of Hub material or extra model calls.
+result, and absence of Hub material or extra model calls. It also carries an older
+feed-01 mirror with a distinct GUID but the same canonical URL/text as primary feed-00.
+With `poll_concurrency=1`, registry source order ensures the primary is recorded first.
+The fixture verifies linked `new_event`/`duplicate` history; mirror and primary replay
+must return `no_candidate`, with the mirror claim absent, primary claim unchanged,
+primary-linked material/story/draft/revision counts fixed and no extra generation run
+or model call. Unique-ingestion accounting accepts only one row from each source for
+the exact mirror URL, with feed-00 at window start and feed-01 exactly 60 seconds
+earlier; it rejects a missing/mistimed mirror or any unrelated repeated URL. This
+is synthetic coverage only until post-soak DB/model/Compose/VM113 acceptance passes.
 
 `compose.storage-governance.yaml` is a one-shot, networkless, read-only report role
 for synthetic D10–D12 inputs. See

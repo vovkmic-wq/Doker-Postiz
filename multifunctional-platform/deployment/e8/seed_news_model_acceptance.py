@@ -12,7 +12,7 @@ from max_postiz_agent.config import Settings
 from rehearse_soak_collectors import poll_one
 from registry import get_current_profile
 from check_news_reviewer import review_response_format
-from soak_feed import HOURS, RU_REJECTION_CASES, identity
+from soak_feed import HOURS, RU_MIRROR_CASE, RU_REJECTION_CASES, identity
 from soak_hub_setup import create_tree, initialize_hub
 
 
@@ -32,12 +32,16 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
     epoch = int(time.time())
     pair = {role + "_dsn_file": state / (role + ".dsn") for role in ("control", "events")}
     report = poll_one(profile, pair, epoch, 2, uuid4().hex[:8], state, news_russian=news_russian)
-    if report["successful_polls"] != 2 or report["ingestion"]["detected_items"] != 20:
+    expected_unique = 19 if news_russian else 20
+    if (report["successful_polls"] != 2 or report["ingestion"]["detected_items"] != expected_unique
+            or (news_russian and (report["ingestion"]["duplicate_rows"] != 1
+                                  or report["ingestion"]["unexpected_rows"] != 0))):
         raise ValueError("NEWS_FIXTURE_INGESTION_INCOMPLETE")
     instance = report["instance"]
     with psycopg.connect(pair["control_dsn_file"].read_text().strip()) as control:
         revision = get_current_profile(control, instance)["revision"]
     rejected_cases = []
+    duplicate_cases = []
     if news_russian:
         with psycopg.connect(pair["events_dsn_file"].read_text().strip()) as events:
             with events.cursor() as cursor:
@@ -55,12 +59,35 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
                     rejected_cases.append({"item_index": item_index,
                                            "observation_id": rows[0][0],
                                            "reason_code": reason_code})
+                primary_id = identity("news", 0, 0, 0)
+                mirror_id = identity("news", 0, 1, 0)
+                cursor.execute(
+                    "SELECT observation_id, source_id, canonical_url, text_hash, event_id, published_at, "
+                    "decision, gate_accepted, reason_codes FROM editorial_news.observations "
+                    "WHERE instance_id=%s AND external_id=ANY(%s)",
+                    (instance, [primary_id, mirror_id]),
+                )
+                rows = {row[1]: row for row in cursor.fetchall()}
+                primary, mirror = rows.get("feed-00"), rows.get("feed-01")
+                if (len(rows) != 2 or primary is None or mirror is None
+                        or primary[0] == mirror[0] or primary[2] != mirror[2]
+                        or primary[3] != mirror[3] or primary[4] is None or primary[4] != mirror[4]
+                        or primary[5] != epoch or mirror[5] != epoch - 60
+                        or primary[6] != "new_event" or mirror[6] != "duplicate"
+                        or primary[7] is not True or mirror[7] is not True
+                        or RU_MIRROR_CASE["reason_code"] not in mirror[8]):
+                    raise ValueError("NEWS_RU_MIRROR_FIXTURE_INVALID")
+                duplicate_cases.append({"observation_id": mirror[0], "primary_observation_id": primary[0],
+                                        "source_index": RU_MIRROR_CASE["source_index"],
+                                        "item_index": RU_MIRROR_CASE["item_index"],
+                                        "reason_code": RU_MIRROR_CASE["reason_code"]})
     permit = {"scope": f"synthetic-{profile}-prepare", "instance": instance, "revision": revision,
               "hours": hours, "start": epoch}
     if profile == "news":
-        permit.update(source_index=1, item_index=0)
+        permit.update(source_index=0, item_index=0)
         if news_russian:
             permit["russian_rejections"] = rejected_cases
+            permit["russian_duplicates"] = duplicate_cases
     else:
         from seed_historical_bulletin import planned_batch, stage_batch
         os.environ["EDITORIAL_INSTANCE_ID"] = instance
@@ -111,7 +138,7 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
     assert Settings.load(settings.root).hash == settings.hash
     return {"start": epoch, "instance": instance, "profile_revision": revision,
             "observations": report["ingestion"]["detected_items"],
-            "russian_rejections": rejected_cases}
+            "russian_rejections": rejected_cases, "russian_duplicates": duplicate_cases}
 
 
 if __name__ == "__main__":

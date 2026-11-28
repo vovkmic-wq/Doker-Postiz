@@ -21,6 +21,8 @@ RU_REJECTION_CASES = {
     2: "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN",
     3: "NEWS_RU_MATERIAL_TOO_SHORT",
 }
+RU_MIRROR_CASE = {"source_index": 1, "item_index": 0,
+                  "reason_code": "SAME_CANONICAL_URL_ALREADY_SEEN"}
 SOURCE_ORIGIN = "https://93.184.216.34"
 TERMS = b"Synthetic E8 fixture. Collection, editorial adaptation, translation and summaries permitted."
 TERMS_SHA256 = sha256(TERMS).hexdigest()
@@ -39,12 +41,13 @@ def identity(profile, hour, source, item):
 def item_fields(profile, ident, source, item, *, language="en"):
     if profile == "news":
         if language == "ru":
-            if ident == identity("news", 0, 1, 0):
-                return ("Обсерватория вновь открыла телескоп после ремонта зеркала",
+            if source in {0, 1} and item == 0:
+                hour = int(ident.split("-")[2])
+                return (f"Обсерватория вновь открыла телескоп после ремонта зеркала: выпуск {hour}",
                         "Обсерватория вновь открыла публичный телескоп после того, как техники заменили "
                         "повреждённую опору зеркала. Во время испытания перед открытием телескоп удерживал "
                         "звезду в поле зрения 40 минут. Посетители снова могут пользоваться прибором "
-                        "во время вечерних сеансов. Это вымышленное сообщение для редакционной проверки.")
+                        f"во время вечерних сеансов. Выпуск {hour} — вымышленное сообщение для редакционной проверки.")
             if ident == identity("news", 0, 1, 1):
                 return ("English-only synthetic news report",
                         "An English-only synthetic report with enough words to prove the Russian intake gate "
@@ -98,13 +101,19 @@ def render_feed(profile, source, start, hour, *, language="en"):
     channel = ET.Element("channel")
     ET.SubElement(channel, "title").text = f"Synthetic {profile} feed {source:02}"
     if 0 <= hour < HOURS:
-        date = formatdate(start + hour * 3600, usegmt=True)
         for item in range(PER_SOURCE):
             ident = identity(profile, hour, source, item)
             title, body = item_fields(profile, ident, source, item, language=language)
+            published = start + hour * 3600
+            url_ident = ident
+            if profile == "news" and language == "ru" and source == 1 and item == 0:
+                # feed-00 is the primary in sorted profile order; feed-01 is its older mirror.
+                published -= 60
+                url_ident = identity("news", hour, 0, 0)
             node = ET.SubElement(channel, "item")
-            fields = {"guid": ident, "title": title, "description": body, "pubDate": date,
-                      "link": f"{SOURCE_ORIGIN}/materials/{ident}", f"{{{DC}}}creator": "Fixture Reporter"}
+            fields = {"guid": ident, "title": title, "description": body,
+                      "pubDate": formatdate(published, usegmt=True),
+                      "link": f"{SOURCE_ORIGIN}/materials/{url_ident}", f"{{{DC}}}creator": "Fixture Reporter"}
             for key, value in fields.items():
                 ET.SubElement(node, key).text = value
     doc = ET.Element("rss", version="2.0")

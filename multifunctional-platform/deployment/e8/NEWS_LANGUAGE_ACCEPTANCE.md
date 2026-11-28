@@ -59,4 +59,14 @@ The same synthetic RSS fixture now includes English, mixed-language and too-shor
 items. Its database seed checks each exact persisted gate reason. The full runner
 checks `no_candidate` from the ordinary worker, no corresponding Hub material, and no
 additional model calls for those rejected items before it accepts the Russian draft.
+It also inserts a distinct-GUID, same-canonical-URL Russian mirror from feed-01,
+with an older publication time than primary feed-00. The registry's source order is
+serial (`poll_concurrency=1`), so the seed verifies one `new_event` plus one linked
+`duplicate`. After preparing the primary, the runner tries the mirror and primary
+again and requires `no_candidate`; the mirror claim stays absent, the primary claim is
+unchanged, primary-linked material/story/draft/revision counts stay fixed, and there
+are no added generation runs or model calls. Unique ingestion accounting records the
+duplicate separately and accepts only one row from each of `feed-00` and `feed-01`
+for the exact mirror URL, with feed-00 at the current hour and feed-01 exactly 60
+seconds earlier; a missing/mistimed mirror or any other repeated URL fails the target.
 This coverage is local until the post-soak model run completes.
