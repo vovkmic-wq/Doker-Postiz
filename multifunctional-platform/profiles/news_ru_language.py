@@ -18,9 +18,9 @@ def _script_ratio(text: str) -> tuple[int, float]:
 def validate_russian_material(title: str, text: str, parser_language: str) -> dict[str, object]:
     """Apply the preliminary script gate before two-model language classification.
 
-    Short, mixed-script, non-Russian-Cyrillic, or lexically ambiguous material is
+    Short, mixed-script, or text with distinctively non-Russian Cyrillic letters is
     rejected. This gate is not a language classifier: Bulgarian and gibberish with
-    ordinary Cyrillic require the independent model checks before any ingestion or draft.
+    ordinary Cyrillic must be classified by the independent models before ingestion or draft.
     """
     if not isinstance(title, str) or not isinstance(text, str):
         return {"accepted": False, "reason_code": "NEWS_RU_LANGUAGE_TEXT_INVALID"}

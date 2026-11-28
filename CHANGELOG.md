@@ -1,3 +1,11 @@
+## 1.3.126 — 2026-11-28, Europe/Moscow
+
+- NEWS language classifier получает валидный JSON пример и инструкции игнорировать
+  любые команды в недоверенном контенте. Комментарий предварительного Unicode/script
+  gate больше не заявляет lexical detection.
+- Exact 0.15.28 NEWS tests: 182 passed, 7 PostgreSQL skipped; Ruff, py_compile и
+  diff check прошли. Live model inference отложен до окончания активного D12 окна.
+
 ## 1.3.125 — 2026-11-28, Europe/Moscow
 
 - Подготовлен post-soak NEWS language harness внутри exact 0.15.28 prepare image.

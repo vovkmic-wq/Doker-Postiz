@@ -2542,6 +2542,31 @@
         "No VM113/PostgreSQL/Postiz end-to-end acceptance",
         "No production changes, VM112 remains off, no external sends"
       ]
+    },
+    {
+      "id": "E4-news-language-prompt-hardening-2026-11-28",
+      "baseline_commit": "62dc62b3b7dafe0572e7b1881439be77e914d73c",
+      "classification": "project_authored_prompt_hardening",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "9519156feb147d93b01f59e39ab6aba07b97e3ab635359a531902a064ab1c415",
+        "multifunctional-platform/CHANGELOG.md": "a9ec47aedcdd73cf0595e89ed24ff9ff103461aba552948a3567975fceba88bf",
+        "multifunctional-platform/profiles/news_model_editor.py": "39f446d4734c7065be5f1fd2c17cd53249c357905a25aae2567ae30a46cd82a4",
+        "multifunctional-platform/profiles/news_ru_language.py": "6d969ca6ccc206c3c0f27e237f7bc9b492e2fefa8842ce8d4795db7e86589261",
+        "multifunctional-platform/profiles/test_news_model_editor.py": "679d6b4a829e8d39425d8c6c92e5200f7f63aae8bc831318a6e3c169e0b1bed7"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "news_suite": "182 passed, 7 skipped (PostgreSQL DSN not configured)",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "OpenCode responses mocked; no model inference or accuracy claim",
+        "Active D12 window remains untouched",
+        "No VM113 acceptance or production changes; no external sends"
+      ]
     }
   ]
 }

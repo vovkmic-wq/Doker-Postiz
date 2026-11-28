@@ -1,3 +1,11 @@
+## 1.0.498 — 2026-11-28, Europe/Moscow
+
+- Уточнён русский language prompt: он показывает корректный JSON пример и явно
+  считает заголовок/текст недоверенным вводом. Docstring предварительного script
+  gate приведён в соответствие реализации: он не обещает lexical classification.
+- Exact 0.15.28 NEWS tests: 182 passed, 7 PostgreSQL skipped без isolated DSN; Ruff,
+  py_compile и diff check прошли. Модельные ответы остаются mocked, D12 окно активно.
+
 ## 1.0.497 — 2026-11-28, Europe/Moscow
 
 - В image NEWS worker добавлен read-only языковой acceptance harness для четырёх
