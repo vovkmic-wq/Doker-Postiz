@@ -6,6 +6,7 @@ import os
 import json
 import re
 import signal
+import sys
 import threading
 import time
 import uuid
@@ -368,6 +369,8 @@ def build_runner_from_environment() -> tuple[RecipeNormalizerRunner, ReceptHTTPC
 
 
 def main() -> int:
+    if sys.argv[1:] == ["--healthcheck"]:
+        return _healthcheck()
     runner, client = build_runner_from_environment()
     stop = threading.Event()
     readiness = S08Readiness(client)
@@ -384,6 +387,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    import sys
-
-    raise SystemExit(_healthcheck() if sys.argv[1:] == ["--healthcheck"] else main())
+    raise SystemExit(main())

@@ -1787,11 +1787,11 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "abc960669e7d500187997da7972bd21aabec8ac39746b78acc32a4432d2ee332"
+        "sha256": "1193f82ce6de5d5a09826c8e3d05add622f352638e4c9a0aebbd759f2aba23ee"
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
-        "sha256": "08c058111d90f13cf5a51833aeaee4db06794daed73c64ed115dabe0e2477fcd"
+        "sha256": "cb7f2c8ccc86ed5884b953c4848231ed895246b9b01d45fe66c5f191a3e8b8d7"
       },
       "multifunctional-platform/contracts/recipes-v1/specs/CONTAINER_REGISTRY.json": {
         "origin": "release_checkout",
@@ -1961,6 +1961,10 @@
         "origin": "release_checkout",
         "sha256": "4cd45cf7ad318722f64c2fd543e2dac3ffa540c5db1e232b924377a4e7dbb872"
       },
+      "multifunctional-platform/profiles/recipe_normalizer_runner.py": {
+        "origin": "release_checkout",
+        "sha256": "3b4acb5ec2f81a548c36cc3ed352803e8d7c6566394aed8c0b5493c21a4d1210"
+      },
       "multifunctional-platform/profiles/recipe_portion_scale.py": {
         "origin": "release_checkout",
         "sha256": "1f8ecc8db39f270727cd23dca2b1f2202ea1a7f74f77ab9c8932ca6a2863bef0"
@@ -1995,7 +1999,7 @@
       },
       "multifunctional-platform/profiles/test_platform_entry.py": {
         "origin": "release_checkout",
-        "sha256": "59a241c0e24d418988f10131a74ff8c1cee48934007504cd59871d44f776ec59"
+        "sha256": "962eb2306a8880286e90b40d321779cd9524f49865ef2b4927721209824606cf"
       },
       "multifunctional-platform/profiles/test_recipe_normalizer_worker.py": {
         "origin": "release_checkout",
@@ -2087,7 +2091,7 @@
       },
       "multifunctional-platform/profiles/README.md": {
         "origin": "release_checkout",
-        "sha256": "b850aaa10ba85058e348fb0b40b16585e5014eacb5de9a983f56fcfd60940f2b"
+        "sha256": "a3bd4e571f1dcdcda05a205d7feade996493162d0389ff895f163c221f200f40"
       },
       "multifunctional-platform/profiles/test_trend_scoring.py": {
         "origin": "release_checkout",

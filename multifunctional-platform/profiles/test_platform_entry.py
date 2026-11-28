@@ -43,6 +43,18 @@ def test_media_roles_run_through_the_normal_entrypoint(monkeypatch):
     ]
 
 
+def test_recipe_normalizer_healthcheck_runs_through_shared_entrypoint(monkeypatch):
+    import recipe_normalizer_runner
+
+    calls = []
+    monkeypatch.setattr(
+        recipe_normalizer_runner, "_healthcheck", lambda: calls.append(True) or 0
+    )
+
+    assert platform_entry.main(["recipe-normalizer", "--healthcheck"]) == 0
+    assert calls == [True]
+
+
 def test_media_roles_use_the_real_modules_through_the_common_launcher(monkeypatch, tmp_path):
     assert platform_entry.main(["media-generation", "--healthcheck"]) == 0
     assert platform_entry.main(["media-video-generation", "--healthcheck"]) == 0

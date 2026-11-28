@@ -1380,3 +1380,24 @@ passed, `test_docker_recovery_daemon_full.py` — 1 passed. Recovery receipt,
 ограничения и redacted evidence указаны в [E2 README](deployment/e2/README.md)
 и записи 1.0.473. Реальная перезагрузка VM113 и полный runtime-recovery на
 сервисном стеке остаются открытыми.
+
+### E3 shared platform image — 28 ноября 2026
+
+Общий `Dockerfile.platform` собран на VM113 из curated context с 200 файлами;
+все их SHA-256 совпали с локальным checkout. Base image проверен как exact
+`0.15.28`; build выполнялся с `--pull=false --network=none`. Image
+`sha256:952583d4d3e3068ea5338d39c2252c782b3245ace9b2d39523f0255a77f21803`
+прошёл offline `version-check`, Compose config и одноразовый Compose smoke.
+Пятнадцать allowlisted role modules импортировались внутри контейнера; news,
+image/video и recipe-normalizer healthchecks прошли только с loopback synthetic
+readiness. Контейнер был read-only, без сети и capabilities, с UID/GID 10001.
+
+Первый runtime smoke обнаружил, что `--healthcheck` normalizer работал только в
+прямом запуске модуля, не через shared dispatcher. Проверка перенесена в `main`
+и покрыта тестом `platform_entry → recipe-normalizer`. На pinned environment,
+где импортируемый package и metadata равны `0.15.28`, focused набор завершился
+`21 passed`. Этот этап принимает сборку и изолированный launcher smoke, но не
+принимает отдельные DB/API роли, четыре Compose стека, миграции, backup/recovery,
+модельный router или transport. Первый build-вызов с голым `sha256:` как base
+остановился до Dockerfile из-за трактовки значения как registry reference;
+исправленный build использовал уже проверенный локальный E1 tag.

@@ -1,3 +1,43 @@
+## 1.0.475 — 2026-11-28, Europe/Moscow
+
+- На VM113 собран общий `Dockerfile.platform` только из проверенного локального
+  E1 image tag `max-postiz-editorial-e1:0.15.28`; package и installed metadata
+  в base равны 0.15.28. Curated context содержал 200 файлов; каждый файл был
+  сверён по SHA-256 между локальным checkout и VM113. Архив context:
+  566020 bytes, SHA-256
+  `5639b37322edc4721f5a07f96c64468f859da1c639e901237d6b5e394af5cc41`.
+  Build был `--pull=false --network=none`; итоговый image ID
+  `sha256:952583d4d3e3068ea5338d39c2252c782b3245ace9b2d39523f0255a77f21803`.
+- В одноразовом контейнере с `network=none`, read-only root, UID/GID 10001,
+  dropped capabilities и `no-new-privileges` прошли module/distribution
+  `version-check`, импорт всех 15 allowlisted ролей, synthetic healthchecks для
+  news и media image/video workers и finance CLI help. Recipe-normalizer
+  healthcheck проходил через shared dispatcher только после исправления
+  маршрутизации `--healthcheck`; положительная проверка использовала
+  loopback-only synthetic readiness endpoint. Compose config и
+  `compose.platform-image.yaml run --pull never --no-deps` также прошли.
+- Регрессионная проверка на pinned venv: package/module metadata и импорт
+  указывали `0.15.28`; `test_platform_entry.py` +
+  `test_recipe_normalizer_runner.py` — 21 passed. Первый build вызов с голым
+  `sha256:<image-id>` остановился до выполнения Dockerfile: BuildKit трактовал
+  значение как registry reference; повтор выполнен с уже проверенным локальным
+  E1 тегом и без pull. Изменения коснулись только shared image и healthcheck,
+  живые контейнеры не пересоздавались.
+- Ограничения: приняты только общий image и offline launcher smoke. DB-backed
+  API/worker flows, все четыре полноценные Compose stacks, миграции,
+  backup/recovery и transport остаются отдельными критериями. Отправок,
+  polling реальных источников и изменений рабочих серверов не было; VM112
+  оставалась выключенной. Тестовые build context и logs сохранены на VM113 в
+  `/srv/max-postiz-e1/platform-build-c873454-healthfix/`. Локальная ignored
+  redacted квитанция
+  `data/check-runs/e3-platform-vm113-20261128-c873454-healthfix-manifest.json`
+  имеет SHA-256
+  `48141001eba43c53939980b43d0ac81cb5d8529ce1d7d11a8dcaa813efebec60`; hashes
+  build/runtime logs и построчная карта SHA context сохранены рядом. Лог первой
+  попытки с неверной формой base сохранён в ignored
+  `data/check-runs/e3-platform-initial-build-attempt-vm113-20261128-c873454.log`
+  (SHA-256 `c8b3cc8dc44d91164716713d91c5b8ce39f4a3aa04ca94c2c4eb2dd4f1a71b8f`).
+
 ## 1.0.474 — 2026-11-28, Europe/Moscow
 
 - Исправлено описание результата первого fixture-прогона в локальном ignored

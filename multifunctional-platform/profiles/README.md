@@ -24,14 +24,28 @@ docker compose -f multifunctional-platform/profiles/compose.platform-image.yaml 
 docker compose -f multifunctional-platform/profiles/compose.platform-image.yaml run --rm editorial-platform-image-check
 ```
 
-Set `EDITORIAL_BASE` only to the verified 0.15.28 E1 image ID/digest. The
+Set `EDITORIAL_BASE` to a local image reference that resolves to the verified
+0.15.28 E1 image, for example `max-postiz-editorial-e1:0.15.28`. Do not pass a
+bare `sha256:…` image ID as a `FROM` reference: BuildKit can interpret it as a
+registry image name. The
 `version-check` command verifies module and distribution versions in the built
-image. This adds the common image and role dispatcher. Per-instance Compose
-rendering is documented below, while PostgreSQL-backed cross-instance tests
-and build/runtime acceptance of the shared `Dockerfile.platform` remain open.
-Docker build/runtime were not run in this Windows environment. This status is
-separate from the E3 Postiz 2.25.1 UI image: its synthetic four-profile
-browser/RLS read-back is recorded in the
+image. This adds the common image and role dispatcher. On 28 November 2026 the
+shared image was built on isolated VM113 from a curated context whose 200 source
+files matched their local SHA-256 values. The verified base was
+`sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971`; the
+result was `sha256:952583d4d3e3068ea5338d39c2252c782b3245ace9b2d39523f0255a77f21803`.
+`docker build --pull=false --network=none`, Compose config rendering, and the
+one-shot Compose `version-check` all passed. The image imported all 15 allowlisted
+role modules, passed synthetic healthchecks for news polling and media image/video
+workers, and passed the recipe-normalizer dispatcher healthcheck against a
+loopback-only synthetic readiness endpoint. The worker ran as UID/GID 10001 with
+read-only root, dropped capabilities, no-new-privileges, and no network.
+
+This accepts the shared image build and isolated launcher smoke only. It does not
+accept role-specific API/DB workflows, four running profile stacks,
+cross-instance PostgreSQL tests, backup/recovery, or publication transport.
+This status is separate from the E3 Postiz 2.25.1 UI image: its synthetic
+four-profile browser/RLS read-back is recorded in the
 [VM113 E3 acceptance report](../deployment/e3/VM113_ACCEPTANCE.md).
 
 `profile.schema.json` defines the version 1 configuration shape. The five JSON
