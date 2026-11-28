@@ -7,6 +7,9 @@ WORKDIR /opt/state-store
 COPY multifunctional-platform/profiles/state_store_service.py ./
 COPY multifunctional-platform/profiles/state_store_migrate.py ./
 COPY multifunctional-platform/profiles/state_store_schema.sql ./
+COPY multifunctional-platform/profiles/storage_admission.py ./
+COPY multifunctional-platform/profiles/storage_governance.py ./
+COPY multifunctional-platform/profiles/storage_governance_runtime.py ./
 COPY multifunctional-platform/deployment/e5/state_store_http_smoke.py ./
 COPY multifunctional-platform/deployment/e5/state_store_claim_http_smoke.py ./
 COPY multifunctional-platform/deployment/e5/state_store_effect_http_smoke.py ./

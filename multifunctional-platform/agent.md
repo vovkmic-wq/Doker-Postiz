@@ -151,6 +151,11 @@ metadata; query, credentials, cookies и payload не сохранять.
    Сгенерированное медиа не выдаётся за документальную запись события.
 8. При сбое модели можно отправлять уже готовое. При невозможности сохранить
    durable attempt отправка запрещена. Пропущенные слоты не догонять пачкой.
+9. Новый MAX/Telegram `publish_send` проходит серверную `new_send` admission в
+   S03 непосредственно перед consume durable attempt. S03 вычисляет admission по
+   подписанным scoped inputs сам, сохраняет разрешённую квитанцию в immutable
+   consume event до callback и оставляет эффект prepared при отказе. Для уже
+   consumed/unknown/reconciliation новых admission checks нет.
 
 ## Порядок работы и доказательства
 

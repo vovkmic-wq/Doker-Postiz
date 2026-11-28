@@ -52,6 +52,58 @@ def test_effect_permit_is_stable_and_view_never_exposes_it():
     assert view["state"] == "prepared" and "permit_token" not in view
 
 
+def test_s03_new_send_gate_requires_required_mode_and_valid_scoped_receipt(monkeypatch):
+    store = service.PostgresStateStore(lambda: None, storage_admission_env={
+        "EDITORIAL_STORAGE_ADMISSION_MODE": "required",
+        "EDITORIAL_INSTANCE_ID": "news-channel", "EDITORIAL_PROFILE": "news",
+    })
+    expected = {
+        "allowed": True, "state": "warning", "reason_code": "STORAGE_ADMISSION_WARNING",
+        "policy_id": "policy-news", "policy_revision": 2, "policy_sha256": "c" * 64,
+        "snapshot_sha256": "d" * 64, "operation": "new_send", "profile": "news",
+        "instance_id": "news-channel",
+    }
+    calls = []
+    monkeypatch.setattr("storage_admission.check_storage_admission",
+                        lambda *args, **kwargs: calls.append((args, kwargs)) or expected)
+    assert store._admit_new_send() == expected
+    assert calls[0][0] == ("new_send",)
+    assert calls[0][1]["instance_id"] == "news-channel"
+    assert calls[0][1]["profile"] == "news"
+
+    unconfigured = service.PostgresStateStore(lambda: None, storage_admission_env={})
+    with pytest.raises(service.StateStoreError, match="STORAGE_ADMISSION_CONFIGURATION_REQUIRED"):
+        unconfigured._admit_new_send()
+
+    monkeypatch.setattr("storage_admission.check_storage_admission",
+                        lambda *_args, **_kwargs: {**expected, "instance_id": "other-profile"})
+    with pytest.raises(service.StateStoreError, match="STORAGE_ADMISSION_BLOCKED"):
+        store._admit_new_send()
+
+
+def test_s03_compose_requires_signed_storage_inputs_and_bundles_evaluator():
+    import yaml
+
+    root = Path(__file__).parents[1]
+    compose = yaml.safe_load((root / "profiles/compose.state-store.yaml").read_text())
+    service_config = compose["services"]["state-store"]
+    environment = service_config["environment"]
+    assert environment["EDITORIAL_STORAGE_ADMISSION_MODE"] == "required"
+    assert environment["EDITORIAL_INSTANCE_ID"] == "${EDITORIAL_INSTANCE_ID:?Set the isolated editorial instance ID}"
+    assert environment["EDITORIAL_PROFILE"] == "${EDITORIAL_PROFILE:?Set the isolated editorial profile}"
+    assert environment["EDITORIAL_STORAGE_ADMISSION_INPUT_DIR"] == "/run/storage-admission"
+    assert environment["EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE"] == "/run/secrets/s03_storage_policy_public_key"
+    assert environment["EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE"] == "/run/secrets/s03_storage_snapshot_public_key"
+    assert any(entry.endswith(":/run/storage-admission:ro")
+               for entry in service_config["volumes"])
+    assert "s03_storage_policy_public_key" in service_config["secrets"]
+    assert "s03_storage_snapshot_public_key" in service_config["secrets"]
+    dockerfile = (root / "profiles/Dockerfile.state-store").read_text()
+    for module in ("storage_admission.py", "storage_governance.py",
+                   "storage_governance_runtime.py"):
+        assert module in dockerfile
+
+
 def test_effect_audit_redacts_capability_but_retains_exact_request_hash():
     request = {"permit": {"effect_id": "effect-test-2", "permit_token": "raw-capability"},
                "operation_id": "step-test-2", "input_hash": "a" * 64}
@@ -72,6 +124,128 @@ def test_effect_audit_redacts_capability_but_retains_exact_request_hash():
     assert "raw-capability" not in str(cursor.args[5].obj)
     assert "reply-capability" not in str(cursor.args[6].obj)
     assert "permit_token_sha256" in str(cursor.args[6].obj["permit"])
+
+
+def test_new_send_admission_receipt_is_bound_to_consume_event_before_transport_attempt(monkeypatch):
+    now = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)
+    binding_id = "binding-storage-send"
+    effect_id = "effect-storage-send"
+    operation_id = "operation-storage-send"
+    input_hash = "b" * 64
+    permit_row = {
+        "effect_id": effect_id, "request_hash": "a" * 64, "grant_binding_id": binding_id,
+        "resource_fence": 5, "executor_role": "S23", "executor_identity": "browser-test",
+        "operation_id": operation_id, "input_hash": input_hash, "kind": "publish_send",
+        "step": "max_send", "step_index": 0, "state": "prepared", "job_id": "job-send",
+        "resource_kind": "recipe", "resource_id": "recipe-send", "permit_not_after": now + timedelta(minutes=1),
+    }
+    store = service.PostgresStateStore(lambda: None, permit_key=b"synthetic-permit-key-32-bytes-long")
+    permit = service.PostgresStateStore._effect_permit(permit_row, store._permit_token(permit_row))
+    permit_row["permit_token_hash"] = hashlib.sha256(permit["permit_token"].encode()).hexdigest()
+    receipt = {
+        "allowed": True, "state": "allowed", "reason_code": "STORAGE_ADMISSION_ALLOWED",
+        "policy_id": "policy-news", "policy_revision": 2, "policy_sha256": "c" * 64,
+        "snapshot_sha256": "d" * 64, "operation": "new_send", "profile": "news",
+        "instance_id": "news-channel",
+    }
+    monkeypatch.setattr(store, "_admit_new_send", lambda: receipt)
+    statements = []
+    event_args = []
+
+    class Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def execute(self, query, args=None):
+            statements.append(query)
+            if query.startswith("INSERT INTO s03.effect_event"):
+                event_args.append(args)
+
+        def fetchone(self):
+            query = statements[-1]
+            if "claim_binding" in query:
+                return {"state": "active", "not_after": now + timedelta(minutes=1),
+                        "resource_fence": 5}
+            if "resource_fence" in query:
+                return {"fence": 5}
+            if "clock_timestamp" in query:
+                return {"now": now}
+            if query.startswith("UPDATE s03.effect_allowance"):
+                return {**permit_row, "state": "consumed", "consumed_at": now}
+            return permit_row
+
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def cursor(self, **_kwargs):
+            return Cursor()
+
+    store.connection_factory = Connection
+    request = {"permit": permit, "kind": "publish_send", "step": "max_send", "step_index": 0,
+               "operation_id": operation_id, "input_hash": input_hash}
+    result = store.use_effect(request, {"role": "S23", "subject": "browser-test"})
+
+    assert result["state"] == "granted_once"
+    consume_query = next(index for index, query in enumerate(statements)
+                         if query.startswith("UPDATE s03.effect_allowance"))
+    assert event_args
+    saved_request = event_args[0][5].obj
+    assert saved_request["storage_admission"] == receipt
+    assert service.digest({**request, "storage_admission": receipt}) == event_args[0][4]
+    assert statements.index("SELECT clock_timestamp() AS now") < consume_query
+    assert receipt["operation"] == "new_send"
+
+
+def test_blocked_new_send_does_not_consume_prepared_effect(monkeypatch):
+    now = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)
+    row = {"effect_id": "effect-blocked", "request_hash": "a" * 64,
+           "grant_binding_id": "binding-blocked", "resource_fence": 5,
+           "executor_role": "S23", "executor_identity": "browser-test",
+           "operation_id": "operation-blocked", "input_hash": "b" * 64,
+           "kind": "publish_send", "step": "max_send", "step_index": 0,
+           "state": "prepared", "job_id": "job-blocked", "resource_kind": "recipe",
+           "resource_id": "recipe-blocked", "permit_not_after": now + timedelta(minutes=1)}
+    store = service.PostgresStateStore(lambda: None, permit_key=b"synthetic-permit-key-32-bytes-long")
+    permit = service.PostgresStateStore._effect_permit(row, store._permit_token(row))
+    row["permit_token_hash"] = hashlib.sha256(permit["permit_token"].encode()).hexdigest()
+    statements = []
+
+    class Cursor:
+        def __enter__(self): return self
+        def __exit__(self, *_args): return False
+        def execute(self, query, _args=None): statements.append(query)
+        def fetchone(self):
+            query = statements[-1]
+            if "claim_binding" in query:
+                return {"state": "active", "not_after": now + timedelta(minutes=1), "resource_fence": 5}
+            if "resource_fence" in query:
+                return {"fence": 5}
+            if "clock_timestamp" in query:
+                return {"now": now}
+            return row
+
+    class Connection:
+        def __enter__(self): return self
+        def __exit__(self, *_args): return False
+        def cursor(self, **_kwargs): return Cursor()
+
+    store.connection_factory = Connection
+    def blocked():
+        raise service.StateStoreError("STORAGE_ADMISSION_BLOCKED", 429)
+    monkeypatch.setattr(store, "_admit_new_send", blocked)
+    request = {"permit": permit, "kind": "publish_send", "step": "max_send", "step_index": 0,
+               "operation_id": "operation-blocked", "input_hash": "b" * 64}
+    with pytest.raises(service.StateStoreError, match="STORAGE_ADMISSION_BLOCKED"):
+        store.use_effect(request, {"role": "S23", "subject": "browser-test"})
+    assert not any(query.startswith("UPDATE s03.effect_allowance") for query in statements)
+    assert not any(query.startswith("INSERT INTO s03.effect_event") for query in statements)
 
 
 def test_job_effect_scan_uses_fixed_watermark_and_parent_scope():

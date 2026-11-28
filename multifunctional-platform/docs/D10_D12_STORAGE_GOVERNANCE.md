@@ -193,3 +193,19 @@ D12 runtime inventory or approve cleanup.
 ## Path and volume provenance — 28 November 2026
 
 Known mount entries now pair the Compose volume/source key with the exact container target in the same `volumes` section declaration and point to the declaring Compose file; decoy mappings in other sections are ignored. An environment-based host path marked unresolved is checked only for its fixed target, not claimed as a resolved host location. Recept recipe journals are volume mappings, not filesystem paths. NEWS OpenCode volumes carry the explicit instance-ID naming from Compose; the raw NEWS volume remains unresolved because its actual project-scoped name is not proven. Postiz/Temporal/Search volume identity remains unresolved; the E3 search targets are `/usr/share/elasticsearch/data` and `/mnt/search-repository`. Finance `/run/finance` is a separate immutable, read-only staging input, not durable facts storage. Backup, WAL/temp, Docker and host-log placeholders remain gaps, not measured paths.
+
+## D11 durable send admission — 28 November 2026
+
+S03 evaluates `new_send` for a prepared `publish_send` (`max_send` or
+`telegram_send`) inside `state.use_effect`, after permit/binding/fence checks and
+before the atomic consume. It independently reads the pinned read-only policy and
+snapshot, verifies their Ed25519 signatures and exact instance/profile scope, and
+does not trust a receipt supplied by S23. An allowed/warning receipt is included
+in the immutable C03 consume event before the executor can invoke the external
+transport. A blocked decision leaves the effect prepared and returns a known
+policy response; it creates no consumed attempt and calls no transport. Already
+consumed, unknown and reconciliation paths do not repeat capacity evaluation.
+Compose mounts two trusted public keys and the signed per-instance inputs read-only.
+The local tests prove decision ordering, receipt binding, and S22/S23 no-retry
+handling. No approved production policy exists; Docker, PostgreSQL and VM113
+acceptance remain open, and the current D12 window was not changed.

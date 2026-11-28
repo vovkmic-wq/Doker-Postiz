@@ -21,7 +21,7 @@ from storage_governance import evaluate_storage
 
 
 _PROFILES = {"science_legacy", "news", "recipes", "finance", "trend_media"}
-_OPERATIONS = {"new_collection", "new_preparation", "new_generation"}
+_OPERATIONS = {"new_collection", "new_preparation", "new_generation", "new_send"}
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
 _MAX_INPUT_BYTES = 2 * 1024 * 1024
 _ISSUE_REASONS = {

@@ -11,7 +11,7 @@ import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Mapping
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -479,11 +479,31 @@ class PostgresStateStore:
     """Transactional C03 repository. DDL is installed only by explicit migration."""
 
     def __init__(self, connection_factory: Callable[[], Any], pin_keys: dict[str, Any] | None = None,
-                 permit_key: bytes | None = None, model_policies=None):
+                 permit_key: bytes | None = None, model_policies=None,
+                 storage_admission_env: Mapping[str, str] | None = None):
         self.connection_factory = connection_factory
         self.pin_keys = pin_keys or {}
         self.permit_key = permit_key
         self.model_policies = model_policies or {}
+        self.storage_admission_env = storage_admission_env
+
+    def _admit_new_send(self) -> dict[str, Any]:
+        """Evaluate signed capacity immediately before durable send-attempt consume."""
+        from storage_admission import check_storage_admission, valid_durable_admission_receipt
+
+        env = self.storage_admission_env if self.storage_admission_env is not None else os.environ
+        if env.get("EDITORIAL_STORAGE_ADMISSION_MODE") != "required":
+            raise StateStoreError("STORAGE_ADMISSION_CONFIGURATION_REQUIRED", 503)
+        instance_id = env.get("EDITORIAL_INSTANCE_ID", "")
+        profile = env.get("EDITORIAL_PROFILE", "")
+        decision = check_storage_admission(
+            "new_send", instance_id=instance_id, profile=profile, env=env,
+        )
+        if (not valid_durable_admission_receipt(
+                decision, operation="new_send", instance_id=instance_id, profile=profile)
+                or decision.get("allowed") is not True):
+            raise StateStoreError("STORAGE_ADMISSION_BLOCKED", 429)
+        return decision
 
     def ready(self) -> bool:
         """Return whether the required C03 schema version is installed."""
@@ -982,11 +1002,17 @@ class PostgresStateStore:
                 raise StateStoreError("STALE_CLAIM", 409)
             if row["state"] != "prepared":
                 raise StateStoreError("EFFECT_ALREADY_CONSUMED", 409)
+            consume_request = request
+            if request["kind"] == "publish_send":
+                if request["step"] not in {"max_send", "telegram_send"}:
+                    raise StateStoreError("PUBLISH_SEND_STEP_UNSUPPORTED", 409)
+                admission = self._admit_new_send()
+                consume_request = {**request, "storage_admission": admission}
             cur.execute("UPDATE s03.effect_allowance SET state='consumed',consumed_at=%s "
                         "WHERE effect_id=%s RETURNING *", (now, row["effect_id"]))
             consumed = cur.fetchone()
             reply = {"state": "granted_once", "effect_id": row["effect_id"], "consumed_at": utc_text(now)}
-            self._record_effect_event(cur, consumed, "consume", request, reply, principal)
+            self._record_effect_event(cur, consumed, "consume", consume_request, reply, principal)
             return reply
 
     def read(self, resource: dict[str, str], revision: int | None = None) -> dict[str, Any]:
@@ -1513,8 +1539,12 @@ def create_app(*, store: PostgresStateStore, credentials: list[dict[str, Any]],
                 category = "validation"
             if exc.status in (501, 503):
                 category = "dependency"
+            if exc.code == "STORAGE_ADMISSION_BLOCKED":
+                category = "policy"
             recovery = "inspect" if exc.status == 503 or exc.code in (
                 "REVISION_CONFLICT", "STALE_CLAIM", "STALE_FENCE", "EFFECT_ALREADY_CONSUMED") else "fix_input"
+            if exc.code == "STORAGE_ADMISSION_BLOCKED":
+                recovery = "wait"
             if exc.code in ("CLAIM_BARRIER_UNAVAILABLE", "PERMIT_KEY_MISMATCH"):
                 recovery = "operator"
             return JSONResponse({"code": exc.code, "category": category,

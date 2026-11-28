@@ -178,6 +178,12 @@ def create_app(*, client: ReceptHTTPClient, credentials: Any) -> FastAPI:
         except ReceptOutcomeUnknown:
             return _error("MAX_EFFECT_OUTCOME_UNKNOWN", 503, "reconcile")
         except ReceptRequestRejected as exc:
+            if isinstance(exc.body, dict) and exc.body.get("code") == "STORAGE_ADMISSION_BLOCKED":
+                return JSONResponse({
+                    "code": "STORAGE_ADMISSION_BLOCKED", "category": "policy",
+                    "message": "Storage policy paused this new send before transport execution.",
+                    "recovery": "wait",
+                }, status_code=429)
             return _error("MAX_DISPATCH_REJECTED", exc.status_code, "fix_input")
         except Exception:
             # Do not retry writes. The caller must reconcile the existing effect.

@@ -96,7 +96,7 @@ def test_synthetic_fixture_runtime_contract_evaluates_and_binds_identity():
     assert report["policy_id"] == "synthetic-news-storage"
     assert report["snapshot_id"] == "fixture-snapshot"
     assert report["gates"]["new_collection"] == "allowed"
-    assert report["gates"]["new_send"] == "requires_existing_send_policy_and_durable_attempt"
+    assert report["gates"]["new_send"] == "allowed"
 
 
 @pytest.mark.parametrize(("mutate", "reason"), [

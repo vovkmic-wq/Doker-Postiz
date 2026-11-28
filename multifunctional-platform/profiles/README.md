@@ -215,8 +215,16 @@ isolated tests only and requires `E8_SYNTHETIC_TRANSPORT=1`; it is not runtime o
 capacity acceptance. A hard block prevents a new poll lease or accepted-candidate
 prepare claim, while recovery, deterministic terminal rejection and read-only
 preview/reconciliation remain available. A warning caps poll concurrency at one
-and is returned as a bounded warning receipt. Generation and non-NEWS roles are
-not wired to this gate.
+and is returned as a bounded warning receipt. Trend Media image/video generation,
+Recipe claims and Finance historical batch imports are also wired. S03 evaluates
+`new_send` immediately before a prepared MAX/Telegram `publish_send` effect is
+durably consumed, then appends the exact allowed/warning receipt to the immutable
+C03 consume event before S23 can invoke the transport. A blocked decision leaves
+the effect prepared and returns a known `STORAGE_ADMISSION_BLOCKED`/429 response;
+inspect and reconciliation of already-consumed/unknown effects do not evaluate a
+new-send gate. State-store Compose requires an instance-scoped signed
+policy/snapshot directory and separate trusted public keys. No production policy
+is approved, so sends remain fail-closed in required mode.
 
 `compose.news-prepare.yaml` is a per-instance overlay. The NEWS schema migration
 uses a separate one-shot schema-owner DSN and a different NEWS runtime DSN; the

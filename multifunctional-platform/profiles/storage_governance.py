@@ -406,10 +406,7 @@ def evaluate_storage(snapshot: Any, policy: Any, *, history: list[dict[str, Any]
         "new_collection": "blocked" if blocked else "allowed_with_warning" if issues else "allowed",
         "new_preparation": "blocked" if blocked else "allowed_with_warning" if issues else "allowed",
         "new_generation": "blocked" if blocked else "allowed_with_warning" if issues else "allowed",
-        "new_send": "blocked" if blocked else
-                    "blocked" if any(item["code"] in {"CAPACITY_SAMPLE_STALE", "HARD_CAPACITY_FLOOR",
-                                                        "REQUIRED_MOUNT_MISSING", "VOLUME_SAMPLE_MISSING"} for item in issues)
-                    else "requires_existing_send_policy_and_durable_attempt",
+        "new_send": "blocked" if blocked else "allowed_with_warning" if issues else "allowed",
         "retention_apply": "blocked" if not retention_allowed else "requires_concrete_archive_package",
     }
     postgres = snapshot["postgres"]

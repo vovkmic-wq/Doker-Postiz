@@ -1,3 +1,24 @@
+## 1.0.555 — 2026-11-28, Europe/Moscow
+
+- Дополнено evidence D11 S03: review не выявил блокеров; `docker compose config --quiet`
+  прошёл с синтетическими переменными и без запуска контейнеров. Причины отказа
+  storage admission пока нормализуются до общего кода; runtime DB/VM не проверены.
+
+## 1.0.554 — 2026-11-28, Europe/Moscow
+
+- D11 `new_send` теперь используется общей политикой хранения и fail-closed
+  адаптером. S03 повторно вычисляет gate перед consume prepared MAX/Telegram
+  `publish_send` permit, добавляет разрешённую bounded receipt в immutable C03
+  consume event до transport callback. Blocked оставляет effect prepared; S22/S23
+  передают известный 429 policy result без retry.
+- Compose state-store требует scoped signed policy/snapshot inputs и два trusted
+  public keys; Dockerfile включает evaluator. Runtime migration не нужна: C03 event
+  уже хранит неизменяемый JSONB request. Синхронизированы prompt, agent, storage
+  runbooks и техническое задание; версия приложения остаётся 0.15.28.
+- Локально exact 0.15.28: focused S03/S22/S23/storage tests — **96 passed, 2
+  skipped, 1 existing warning**. Docker/PostgreSQL/VM113 не запускались; production
+  policy не утверждена, D12 окно не тронуто, реальные отправки отсутствуют.
+
 ## 1.0.553 — 2026-11-28, Europe/Moscow
 
 - E3 browser probe дополнен fail-closed WebSocket guard: блокируются все

@@ -16,7 +16,7 @@ from max_browser_service import (
 from max_browser_native_adapter import (
     BrowserNativeAdapter, S03PreclickGuard, _canonical,
 )
-from recept_http import CONTRACT_VERSION, ReceptHTTPClient
+from recept_http import CONTRACT_VERSION, ReceptHTTPClient, ReceptRequestRejected
 
 
 def asset(asset_id, digest="a" * 64):
@@ -226,9 +226,10 @@ def test_s23_role_client_can_read_c03_binding_from_pinned_contract():
 class FakeS23StateClient:
     role = "S23"
 
-    def __init__(self, *, effect_state="prepared"):
+    def __init__(self, *, effect_state="prepared", use_error=None):
         self.calls = []
         self.effect_state = effect_state
+        self.use_error = use_error
 
     def post(self, operation, payload):
         self.calls.append((operation, payload))
@@ -244,6 +245,8 @@ class FakeS23StateClient:
                 "grant_binding_id": "binding-executor-1", "resource_fence": 3,
             }}
         if operation == "state.use_effect":
+            if self.use_error is not None:
+                raise self.use_error
             return {"state": "granted_once", "effect_id": "effect-executor-1",
                     "consumed_at": "2026-11-26T12:00:01Z"}
         if operation == "state.record_effect":
@@ -367,6 +370,33 @@ def test_s23_endpoint_rejects_wrong_role_and_contract_before_handler():
     assert no_auth.status_code == 401
     assert wrong_contract.status_code == 412
     assert called == []
+
+
+def test_s23_reports_storage_block_as_known_pre_effect_policy_rejection():
+    credential = "synthetic-s22-credential"
+    calls = []
+    state = FakeS23StateClient(use_error=ReceptRequestRejected(
+        429, {"code": "STORAGE_ADMISSION_BLOCKED", "category": "policy", "recovery": "wait"},
+    ))
+    handler = EffectBoundMaxBrowserSend(
+        state_client=state, executor_identity="max-browser-test", schemas=json.loads(
+            (__import__("pathlib").Path(__file__).parents[1]
+             / "contracts/recipes-v1/specs/integration/schemas.json").read_text()),
+        preclick_guard=lambda _request: True,
+        native_send=lambda request: calls.append(request) or {},
+        clock=lambda: datetime(2026, 11, 26, 12, 0, 10, tzinfo=timezone.utc),
+    )
+    app = create_app(handler=handler,
+                     credentials=[{"token_sha256": hashlib.sha256(credential.encode()).hexdigest(),
+                                   "role": "S22", "subject": "bridge-test"}])
+    response = TestClient(app).post("/v1/max-browser/send", headers={
+        "Authorization": f"Bearer {credential}", "X-Recept-Contract": CONTRACT_VERSION,
+        "X-Recept-Contract-SHA256": CONTRACT_SHA256,
+    }, json=send_request())
+    assert response.status_code == 429
+    assert response.json()["code"] == "STORAGE_ADMISSION_BLOCKED"
+    assert response.json()["recovery"] == "wait"
+    assert calls == []
 
 
 def test_preclick_guard_blocks_native_callback_after_permit_consume():

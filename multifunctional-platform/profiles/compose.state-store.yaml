@@ -12,6 +12,15 @@ services:
       S03_CREDENTIALS_FILE: /run/secrets/s03_credentials
       S03_PIN_KEYS_FILE: /run/secrets/s03_pin_keys
       S03_PERMIT_KEY_FILE: /run/secrets/s03_permit_key
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the isolated editorial instance ID}
+      EDITORIAL_PROFILE: ${EDITORIAL_PROFILE:?Set the isolated editorial profile}
+      EDITORIAL_STORAGE_ADMISSION_MODE: required
+      EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
+      EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the signed runtime policy SHA-256}
+      EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the trusted policy key ID}
+      EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/secrets/s03_storage_policy_public_key
+      EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID:?Set the trusted snapshot key ID}
+      EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE: /run/secrets/s03_storage_snapshot_public_key
       S03_HOST: 0.0.0.0
       S03_PORT: 18003
     secrets:
@@ -19,6 +28,10 @@ services:
       - s03_credentials
       - s03_pin_keys
       - s03_permit_key
+      - s03_storage_policy_public_key
+      - s03_storage_snapshot_public_key
+    volumes:
+      - ${S03_STORAGE_ADMISSION_INPUT_HOST_DIR:?Set the read-only signed policy and snapshot directory}:/run/storage-admission:ro
     networks:
       - editorial_storage
     init: true
@@ -52,3 +65,7 @@ secrets:
     file: ${S03_PIN_KEYS_SECRET_FILE:?Set an ignored trusted artifact-store public key file}
   s03_permit_key:
     file: ${S03_PERMIT_KEY_SECRET_FILE:?Set an ignored private S03 effect permit key file}
+  s03_storage_policy_public_key:
+    file: ${S03_STORAGE_POLICY_PUBLIC_KEY_FILE:?Set the trusted storage policy public key file}
+  s03_storage_snapshot_public_key:
+    file: ${S03_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE:?Set the trusted storage snapshot public key file}

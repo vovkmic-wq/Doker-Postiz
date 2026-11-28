@@ -178,6 +178,13 @@ count и результатом; exact replay отдаёт прежнюю зап
 keys; preview и schema initializer не получают этих прав. Schema v4 принимает
 только exact известный v3 DDL hash для аддитивной миграции, неизвестные схемы
 не меняй и сохраняй отказ до отдельного migration plan.
+Для любого `publish_send` (`max_send`/`telegram_send`) S03 сам вычисляет `new_send`
+по подписанным per-instance метрикам после проверки permit/binding/fence, но до
+атомарного consume durable attempt. Не доверяй квитанции, присланной S23. При
+допуске включай точную bounded квитанцию в неизменяемое событие consume до вызова
+транспорта; при блокировке оставляй эффект prepared и возвращай известный policy
+отказ без native callback. Unknown/consumed/reconciliation пути не переоценивай.
+Пауза профиля сохраняется; capacity допуска не заменяет approval или target policy.
 При `allowed_with_warning` NEWS collection ограничивает параллелизм одним source на
 цикл и повторно проверяет gate у каждого due source непосредственно перед lease.
 Возвращай только bounded warning receipt с policy ID/revision, без snapshot/секретов.

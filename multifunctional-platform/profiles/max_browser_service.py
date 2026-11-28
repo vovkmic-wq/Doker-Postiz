@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from jsonschema import Draft202012Validator, FormatChecker
 
 from effect_executor import EffectExecutor
-from recept_http import CONTRACT_ARTIFACT_SHA256, CONTRACT_VERSION
+from recept_http import CONTRACT_ARTIFACT_SHA256, CONTRACT_VERSION, ReceptRequestRejected
 
 
 CONTRACT_DIR = Path(__file__).parents[1] / "contracts" / "recipes-v1" / "specs" / "integration"
@@ -217,6 +217,16 @@ def create_app(*, handler: EffectBoundMaxBrowserSend,
             return _error("REQUEST_SCHEMA_INVALID", 400)
         try:
             response = handler(payload)
+        except ReceptRequestRejected as exc:
+            if isinstance(exc.body, dict) and exc.body.get("code") == "STORAGE_ADMISSION_BLOCKED":
+                return JSONResponse({
+                    "code": "STORAGE_ADMISSION_BLOCKED", "category": "policy",
+                    "message": "Storage policy paused this new send before transport execution.",
+                    "recovery": "wait",
+                }, status_code=429)
+            return JSONResponse({"code": "MAX_EFFECT_OUTCOME_UNKNOWN", "category": "dependency",
+                                 "message": "The transport outcome could not be confirmed.",
+                                 "recovery": "reconcile"}, status_code=503)
         except Exception:
             # The operation is external. The caller must treat a lost/failed
             # response as unknown and reconcile the durable effect before acting.

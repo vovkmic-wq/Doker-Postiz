@@ -197,6 +197,20 @@ check прошли. Это не PostgreSQL acceptance: Docker Desktop недос
 Синтетический `S03_PERMIT_KEY_SECRET_FILE` должен быть отдельным ignored-файлом,
 доступным UID 10001 с режимом 0400; production ключ не копируется в тестовый контур.
 
+#### D11 S03 new-send capacity gate
+
+`compose.state-store.yaml` now requires the exact instance/profile, pinned signed
+policy and snapshot directory, and separate policy-authority/observer public-key
+secrets. In `state.use_effect`, only a prepared `publish_send` step (`max_send` or
+`telegram_send`) evaluates `new_send`; the check occurs after binding/fence/permit
+validation but before the atomic consumed transition. The immutable C03 consume
+event stores the exact bounded admission receipt in its request and hash before
+the external callback can run. A hard block leaves the prepared allowance
+unconsumed and returns an explicit 429 policy response through S23/S22. Replayed,
+consumed, unknown and reconciliation paths do not re-evaluate the gate. This is
+local source/test evidence only; no production storage policy is approved and the
+Docker/PostgreSQL/VM113 acceptance remains open.
+
 Активный контракт `recipes-v1` 1.3.0 допускает необязательный строгий `effect_plan`
 в `TaskEnvelope`; план включается в parent hash. Точная версия 1.2.0 сохранена
 неизменной в `contracts/recipes-v1.2.0/`. Service валидирует сохранённый envelope

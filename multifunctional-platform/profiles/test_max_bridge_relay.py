@@ -122,6 +122,26 @@ def test_s22_returns_unknown_without_retry_after_s23_write_timeout():
     assert len(calls) == 1
 
 
+def test_s22_preserves_known_storage_block_without_retrying_s23():
+    calls = []
+
+    def blocked(request):
+        calls.append(request)
+        return httpx.Response(429, json={
+            "code": "STORAGE_ADMISSION_BLOCKED", "category": "policy",
+            "message": "blocked", "recovery": "wait",
+        })
+
+    app, token = app_with_transport(httpx.MockTransport(blocked))
+    response = TestClient(app).post(
+        "/v1/max-bridge/dispatch", headers=headers(token), json=dispatch_request()
+    )
+    assert response.status_code == 429
+    assert response.json()["code"] == "STORAGE_ADMISSION_BLOCKED"
+    assert response.json()["recovery"] == "wait"
+    assert len(calls) == 1
+
+
 def test_s22_refuses_arbitrary_s23_host_and_duplicate_json_keys():
     unsafe = ReceptHTTPClient(
         role="S22",

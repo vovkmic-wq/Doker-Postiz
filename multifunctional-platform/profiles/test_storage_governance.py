@@ -73,7 +73,7 @@ def test_clear_report_counts_each_view_without_adding_component_bytes():
     result = evaluate_storage(snapshot(), policy(), now=NOW)
     assert result["state"] == "ready"
     assert result["gates"]["new_collection"] == "allowed"
-    assert result["gates"]["new_send"] == "requires_existing_send_policy_and_durable_attempt"
+    assert result["gates"]["new_send"] == "allowed"
     assert result["volumes"][0]["hard_free_floor_bytes"] == 760
     assert result["volumes"][0]["hard_free_floor_inodes"] == 440
     assert result["postgres"][0]["wal_bytes_cluster_total"] == 300
@@ -106,6 +106,14 @@ def test_soft_floor_warns_but_keeps_bounded_work_allowed():
     result = evaluate_storage(sample, policy(), now=NOW)
     assert result["state"] == "warning"
     assert result["gates"]["new_collection"] == "allowed_with_warning"
+    assert result["gates"]["new_send"] == "allowed_with_warning"
+
+
+def test_durable_attempt_journal_unavailable_blocks_new_send():
+    sample = snapshot()
+    sample["critical_services"]["durable_attempt_journal"] = "not_ready"
+    result = evaluate_storage(sample, policy(), now=NOW)
+    assert result["gates"]["new_send"] == "blocked"
 
 
 def test_inode_soft_floor_warns_and_growth_projects_time_to_hard_floor():

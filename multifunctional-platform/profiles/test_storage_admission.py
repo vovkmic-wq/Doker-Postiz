@@ -93,7 +93,11 @@ def test_required_runtime_v2_requires_exact_deployment_policy_pin(tmp_path):
         (tmp_path / "policy.json").read_bytes()).hexdigest()
     allowed = check_storage_admission("new_collection", instance_id="news-a", profile="news",
                                       env=env, now=NOW)
+    send = check_storage_admission("new_send", instance_id="news-a", profile="news",
+                                   env=env, now=NOW)
     assert allowed["allowed"] and allowed["state"] == "allowed"
+    assert send["allowed"] and send["state"] == "allowed"
+    assert send["operation"] == "new_send"
     assert allowed["policy_sha256"] == env["EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256"]
     assert allowed["snapshot_sha256"] == hashlib.sha256(
         (tmp_path / "snapshot.json").read_bytes()).hexdigest()

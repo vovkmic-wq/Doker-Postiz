@@ -1,6 +1,6 @@
 # Техническое задание: многофункциональная редакционная платформа в Docker
 
-Версия документа **1.0.5**, 28 ноября 2026, Europe/Moscow.
+Версия документа **1.0.6**, 28 ноября 2026, Europe/Moscow.
 Статус: спецификация реализации. Основание: поручение владельца, уточнение о
 максимальном переиспользовании кода, [живой аудит](PROJECT_AUDIT.md),
 [правила проекта](../AGENTS.md). Версия документа не является версией Python-пакета.
@@ -1991,3 +1991,27 @@ receipt, replay, потерю ACK и v3→v4 migration; Finance subset — **35 
 поэтому миграция и ACL/RLS runtime не подтверждены. Docker/VM113 не запускались;
 D12 окно не затронуто, политика не утверждена, реальные котировки и публикации
 не использовались.
+
+#### D11 S03 durable new-send admission — 28 ноября 2026
+
+`storage_governance` now returns `allowed`/`allowed_with_warning` for `new_send`
+when measured storage is within policy and `durable_attempt_journal` is ready;
+the existing hard capacity/service blockers still deny it. The shared adapter
+accepts `new_send`. S03 performs this check itself only for a prepared
+`publish_send` step (`max_send` or `telegram_send`) in `state.use_effect`, after
+permit, role, active binding and fence validation and before the atomic transition
+to `consumed`. It uses required pinned runtime policy/snapshot inputs and separate
+trusted policy-authority/observer public keys. S23 cannot supply or forge the
+receipt. The exact bounded allowed/warning receipt is included in the immutable
+C03 consume event request/hash before S23 invokes the native transport. A blocked
+decision leaves the effect prepared, records no consumed attempt, and propagates a
+known policy 429 through S23/S22 without native callback or retry. A replay of a
+consumed effect, unknown reconciliation, read or inspection does not re-evaluate
+admission. No database schema change is needed because `s03.effect_event.request`
+is already immutable JSONB. The S03 image copies the pinned 0.15.28 storage
+evaluator modules; Compose supplies read-only instance-scoped signed inputs.
+Focused local synthetic regression: **96 passed, 2 skipped, 1 existing warning**
+across S03, S22/S23, storage adapter and governance. Ruff and `py_compile` passed;
+the Compose YAML contract test passed, but rendered Compose config was not run.
+Docker/PostgreSQL/VM113 acceptance is open;
+no runtime policy is approved and D12 remains untouched.

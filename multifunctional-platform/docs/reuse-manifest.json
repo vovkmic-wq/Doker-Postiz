@@ -4161,6 +4161,52 @@
         "Finance source-provider/live quote path and production acceptance remain open; no live quotes or publications were used",
         "VM112 stayed off; working servers were not changed; no external sends occurred"
       ]
+    },
+    {
+      "id": "D11-s03-durable-new-send-admission-2026-11-28",
+      "baseline_commit": "7d321aa",
+      "classification": "local_s03_new_send_storage_admission",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/CHANGELOG.md": "24d649ed56ff53ed48cb3458a877f17b48f8310a4ab404d49a552325acb68da0",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "736fbd5fce2913d7ade6f70520aee82280d6d2a05e62e5bccf8eb2862923105b",
+        "multifunctional-platform/agent.md": "93da033532943621eedfe88dfeb92d04aa9013ee9d17dfac446225d3f3666965",
+        "multifunctional-platform/deployment/e5/README.md": "5e6a13f20d446477f7acf43e136aba06f45df261a9b66e1079061ad049e818ba",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "e0e52f3ee1d11b08cd05cde9255638adadf7d8ed5e41daa55bb76165088b03eb",
+        "multifunctional-platform/profiles/README.md": "39297bdd895933c90cb6e83547020ecb793f0b491206b381a7d600061df8cdda",
+        "multifunctional-platform/profiles/Dockerfile.state-store": "e42b7d6b3f8a8d5be959f21923d418770fbaef19f32daf3e63e7a6db39bad6ad",
+        "multifunctional-platform/profiles/compose.state-store.yaml": "9c7d8d2b6806a16fbfdff51bbecf44786792b844a52a2a6d45e676c1330c8996",
+        "multifunctional-platform/profiles/max_browser_service.py": "4c29310ce31f1b9b41f89a46c10c55bfe52575f3e437f45f71b10fcf045322e4",
+        "multifunctional-platform/profiles/max_bridge_relay.py": "ab8635d7bf36d87392a1692cf5ca0790c83b400b6f2970cd4553b4e20b592186",
+        "multifunctional-platform/profiles/state_store_service.py": "14da880e8e2b527e51abafec6d01bf1967728f327a31a3b5e38428de409d5eab",
+        "multifunctional-platform/profiles/storage_admission.py": "6089572fce07475822aa79802bb3805e3a761e23e238628f5780bbacb45638a9",
+        "multifunctional-platform/profiles/storage_governance.py": "4005b9c48384465757190c760066112503d6a4a27eef368233a99f0a71b7adb3",
+        "multifunctional-platform/profiles/test_max_bridge_relay.py": "4bd00d12216e599ee6701006ad7101e207c3bcb27dc7fbd6a8d5f8e078c92a4e",
+        "multifunctional-platform/profiles/test_max_browser_service.py": "a36edf7af068d46e8860671271dc7ff296a18725c019966a75c4001b5b872f9f",
+        "multifunctional-platform/profiles/test_state_store_service.py": "5194c2ce8245ea9a7189358b9388112f492e0555388746ea5d62a6e29382511e",
+        "multifunctional-platform/profiles/test_storage_admission.py": "d4eefe79556002d464e6e274d5bd3085982e41d46da3299b05e41d226e41cc9e",
+        "multifunctional-platform/profiles/test_storage_governance.py": "273c7235ce6329612d8658f846f362732a058e1b109fcf979340a769c6d37b70",
+        "multifunctional-platform/profiles/test_storage_governance_runtime.py": "a13c3af66e93255b8ed421e1f53a5bd0938c2fb848c81edb2b10fcef35aaea6c",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "1b5e7dc75be32af27eb23d438a1782b5db9d4444e35ce1047ad0f7165d71b8c7"
+      },
+      "checks": {
+        "application_version": "0.15.28",
+        "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+        "focused_command": "pytest multifunctional-platform/profiles/test_state_store_service.py multifunctional-platform/profiles/test_max_browser_service.py multifunctional-platform/profiles/test_max_bridge_relay.py multifunctional-platform/profiles/test_storage_admission.py multifunctional-platform/profiles/test_storage_governance.py multifunctional-platform/profiles/test_storage_governance_runtime.py -q",
+        "focused_result": "96 passed, 2 skipped, 1 existing Starlette/httpx deprecation warning",
+        "ruff": "passed for changed Python implementation and tests",
+        "py_compile": "passed for changed state-store, S22/S23, storage adapter and tests",
+        "compose_yaml_contract": "passed structural test: required mode, scope, read-only mount, trusted public keys and evaluator modules",
+        "code_review": "passed: no blocking findings; diagnostic reason-code normalization noted",
+        "git_diff_check": "passed",
+        "docker_compose_config": "passed synthetic docker compose config --quiet; no containers started"
+      },
+      "limits": [
+        "No signed production storage policy exists; state-store required mode blocks sends until scoped policy/snapshot and trusted keys are provisioned",
+        "Active D12 window was not changed; VM112 remained off; no working servers changed and no external sends occurred",
+        "Telegram transport service is not yet implemented, though its publish_send step is covered by the same S03 gate",
+        "Storage-admission failure details are currently normalized to a generic S03 blocked code; improve reason-specific operator versus wait diagnostics."
+      ]
     }
   ]
 }
