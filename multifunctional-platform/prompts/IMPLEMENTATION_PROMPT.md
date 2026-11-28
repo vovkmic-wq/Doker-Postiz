@@ -450,3 +450,8 @@ manifest, проверки schema/workflow изменений и отдельн�
 Для любой сборки `--source-root` обязателен: без точного Git HEAD и сверки всех
 закреплённых исходников, включая dashboard method allowlist, сборщик должен
 завершаться fail-closed до обращения к Docker.
+До E3 runtime acceptance отдельно проверь schema diff Postiz 2.26.0: поле
+`User.timezoneName` требует управляемой additive migration для существующей БД;
+не запускай `prisma db push` автоматически или на retained/production данных.
+Не запускай новый Temporal `encryptTokensWorkflow` без отдельного плана для
+ENCRYPTION_PROVIDER, проверки восстановления и явного разрешения.

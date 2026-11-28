@@ -4594,6 +4594,32 @@
         "This closes source provenance omission only; it does not prevent manual retag/direct Compose",
         "production_eligible remains false; E9 is separate"
       ]
+    },
+    {
+      "id": "postiz-2.26.0-schema-and-temporal-review-2026-11-29",
+      "baseline_commit": "866f388",
+      "classification": "e3_postiz_upstream_schema_workflow_review",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e3/README.md": "e5eb0ecc9f453eba5deae0bb866aa5690381ed8421f697633ce982c4c1d9dd56",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "d58f80f82bd9d6f4dcf7a773125bc1d19eb0b2b94d8421de561034b9243c88e3",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "f5b0f1c79b996f020c40a17ce1a585a41a404058dca1828cdfe01cd6a6cde3f4",
+        "CHANGELOG.md": "527c524863d2b953c60d0d59fdf34f80807103b14c0c93a3059cdf1623defa73",
+        "multifunctional-platform/CHANGELOG.md": "adab7a94533fe00f8c733b84caec189cb8b646b45ff065851128972dbffd0b8d"
+      },
+      "checks": {
+        "source_comparison": "Pinned 2.26.0 commit 132859f32d854830ce44b509da87409c3ec10a77 compared with historical 2.25.1 commit 91c91f633a0175fb3914dba64c932928c514b72a",
+        "schema": "schema.prisma adds User.timezoneName plus five indexes; release diff has no checked-in migration file",
+        "timezone_write": "new users.repository.updateTimezone writes timezoneName; frontend reads and updates it, so old DB schema cannot serve this UI path until upgraded",
+        "startup": "production image runs prisma generate only; checked startup allowlist does not run schema migration/db push",
+        "workflow": "encryptTokensWorkflow is newly exported, source says manual Temporal/UI or CLI start; no automatic invocation found; excluded from normal test start"
+      },
+      "limits": [
+        "No additive migration authored or validated yet",
+        "No Postgres disposable-copy migration test, Docker build or VM113 runtime",
+        "No token encryption workflow execution",
+        "production_eligible remains false"
+      ]
     }
   ]
 }

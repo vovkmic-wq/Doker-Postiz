@@ -85,6 +85,16 @@ amd64 image digest and source commit are pinned. The v2.26.0 release also change
 Prisma indexes and adds a workflow; inspect those changes against our no-implicit-
 migration startup before runtime acceptance.
 
+The schema diff adds `User.timezoneName` as well as five indexes. The upstream
+release diff contains no checked-in database migration for these additions, and
+this image only runs `prisma generate`; startup deliberately does not apply a
+schema change. Therefore the candidate is not accepted against an existing
+database until an additive migration plan is reviewed and exercised on a
+disposable copy. Do not use an unreviewed `prisma db push` against retained data.
+The new `encryptTokensWorkflow` is exported for an operator-started Temporal run;
+do not start it as part of this E3 test, because token encryption needs its own
+explicit environment and data-recovery review.
+
 The build command is **not runtime acceptance**: no v2.26.0 image has been built
 or started in this checkout. The CLI only permits an explicit test-candidate
 build with a required exact `--source-root`, literal loopback origin and a

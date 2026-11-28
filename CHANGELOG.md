@@ -1,3 +1,7 @@
+## 1.3.185 — 2026-11-29, Europe/Moscow
+
+- По diff Postiz 2.25.1→2.26.0 выявлен migration gate: добавлены `User.timezoneName` и пять индексов без отдельной checked-in Prisma migration; startup не делает schema upgrade. Документы блокируют E3 acceptance существующей БД до additive migration на disposable-копии и запрещают unreviewed `db push`. Новый token-encryption workflow остаётся ручным и не запускается. Source diff проверен локально; Docker/VM не менялись.
+
 ## 1.3.184 — 2026-11-29, Europe/Moscow
 
 - По ревью закрыт обход provenance в E3 builder: test-only сборка теперь требует `--source-root`, проверяющий точный upstream HEAD и route allowlist до Docker. Добавлен regression test; полный scoped E3 набор — 148 passed. Документация и reuse evidence синхронизированы. Image по-прежнему не собран; production eligibility=false.

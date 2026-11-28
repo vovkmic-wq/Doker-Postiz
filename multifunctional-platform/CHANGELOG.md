@@ -1,3 +1,7 @@
+## 1.0.568 — 2026-11-29, Europe/Moscow
+
+- Зафиксирован runtime blocker Postiz 2.26.0: schema добавляет timezoneName и пять индексов, но release diff не содержит миграции; обновлены E3 runbook, ТЗ и промпт с требованием управляемого upgrade на disposable DB. Ручной token-encryption workflow исключён из E3 старта. Источник проверен статическим Git diff; runtime не запускался.
+
 ## 1.0.567 — 2026-11-29, Europe/Moscow
 
 - Усилен E3 provenance gate: Postiz 2.26.0 test-only image нельзя собирать без обязательного `--source-root`; точный upstream commit и dashboard allowlist проверяются до Docker. Добавлен отказной тест; scoped E3 suite — 148 passed. Обновлены implementation prompt и E3 runbook; runtime и image не запускались.

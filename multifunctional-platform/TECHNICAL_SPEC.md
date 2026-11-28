@@ -2134,3 +2134,11 @@ schema-migration review до полного E3 acceptance. Старые E3 recei
 точный upstream HEAD и все закреплённые исходники, включая route allowlist.
 Это усиливает provenance сборки, но не превращает builder в runtime deployment
 guard и не снимает ограничение `production_eligible=false`.
+
+Проверка upstream diff 2.25.1→2.26.0 также установила: `schema.prisma` добавляет
+`User.timezoneName` и пять индексов, но release diff не содержит отдельной
+Prisma migration. Новый UI обновляет timezone через это поле. Пока нет проверенной
+additive migration для существующей БД и проверки на disposable-копии, общий образ
+не проходит E3 acceptance; запуск не должен автоматически применять `db push`.
+`encryptTokensWorkflow` лишь экспортирован для ручного запуска в Temporal; его
+миграцию токенов не запускать в рамках обычного E3 старта.
