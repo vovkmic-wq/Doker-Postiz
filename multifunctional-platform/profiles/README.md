@@ -329,7 +329,19 @@ Missing/failed reads stay
 `hold_unknown`; mismatches stay `conflict`; a lost finish reply is
 `finish_unknown`. The helper does not refetch, expire leases or infer `aborted`.
 This code has unit coverage only; its runtime DB grants and operator workflow are
-not yet accepted. Synthetic
+not yet accepted. The worker exposes a one-shot CLI for an exact source/poll ID;
+exercise it only against a separate disposable instance after the active D12
+window, never against a working server or an in-flight soak:
+
+```sh
+docker compose -f compose.news-poll-worker.yaml run --rm news-poll-worker \
+  --reconcile-poll "$SOURCE_ID" --poll-id "$POLL_ID"
+```
+
+Exit 0 means terminal state was read back as reconciled/already reconciled; 2 is
+`hold_unknown`, 3 is `conflict`, 4 is `finish_unknown`, and 5 is an unexpected
+status. The CLI performs no source fetch. No Docker/PostgreSQL operator runtime
+acceptance has been performed. Synthetic
 worker coverage includes activation changing before
 commit, 429 Retry-After, private
 redirect rejection and malformed JSON on page two. If a source pins both

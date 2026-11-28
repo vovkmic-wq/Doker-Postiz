@@ -264,9 +264,14 @@ event пока не содержит activation/profile revisions,
 развёрнутой операторской процедуры. `reconciled` подтверждает terminal read-back,
 но не приписывает запись конкретному вызову: finisher идемпотентен,
 `mutation_performed=null`. API и NEWS worker имеют отдельные per-instance
-control DB logins и секреты: API меняет
-профиль/activation и запрашивает паузу, worker имеет только scoped SELECT и
-исполнение двух lease-функций. Poll worker не может менять activation или
+control DB logins и секреты: API меняет профиль/activation и запрашивает паузу,
+worker имеет только scoped SELECT и исполнение двух lease-функций. Для вызова из
+закреплённого poll-worker добавлен one-shot CLI
+`--reconcile-poll SOURCE_ID --poll-id UUID`; exit codes различают
+`hold_unknown`/`conflict`/`finish_unknown`. Разрешено проверять его только на
+отдельной disposable instance после D12; запуск на работающем сервере или в
+активном soak не входит в эту задачу. CLI/runtime/DB grant acceptance ещё не
+выполнены. Poll worker не может менять activation или
 закрывать pause; API не может создавать/закрывать leases. Отдельные admin/schema
 credentials не монтируются в runtime worker/API. Для v3 control registry нужна
 явная миграция v3→v4 до provisioning worker login. Fetch/C05 capture не

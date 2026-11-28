@@ -1,3 +1,22 @@
+## 1.0.526 — 2026-11-28, Europe/Moscow
+
+- Исправлена редакционная ошибка в E4 разделе ТЗ: описание отдельных per-instance
+  control DB logins и разрешений API/NEWS worker теперь не разорвано абзацем CLI.
+- Проверка: визуальная сверка раздела и `git diff --check`. Runtime/VM и внешние
+  сервисы не затрагивались; D12 продолжается, VM112 остаётся выключенной.
+
+## 1.0.525 — 2026-11-28, Europe/Moscow
+
+- У poll-worker 0.15.28 добавлен one-shot CLI `--reconcile-poll SOURCE_ID
+  --poll-id UUID`; Dockerfile включает reconciliation-модуль. CLI читает обе
+  БД с worker-only DSN, закрывает lease только на отдельном idle control-соединении
+  и подтверждает terminal row read-back. Повторного fetch или retry-loop нет.
+- Точечные synthetic reconciliation/runner/container tests: **40 passed**; полный
+  `profiles` + E8: **1011 passed, 31 skipped**, одно предупреждение Starlette/
+  httpx. Ruff, `py_compile`, reuse-matrix и `git diff --check` прошли. Нет Docker/
+  PostgreSQL runtime или operator acceptance; D12 продолжается, VM112 выключена,
+  рабочие серверы и внешние отправки не затронуты.
+
 ## 1.0.524 — 2026-11-28, Europe/Moscow
 
 - Добавлен one-shot reconciler NEWS poll lease. Он сверяет точные записи control

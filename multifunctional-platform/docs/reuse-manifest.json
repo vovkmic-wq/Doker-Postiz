@@ -1856,15 +1856,15 @@
       },
       "multifunctional-platform/profiles/news_poll_runner.py": {
         "origin": "release_checkout",
-        "sha256": "f8975e9d10dd71ed6f725b57390b34f163978f5939faee7464b8d2c57c197131"
+        "sha256": "2ddbab39965535c8aa001a086553c612feee1ff94f3bdb8d7ad520396ac76bcd"
       },
       "multifunctional-platform/profiles/test_news_poll_runner.py": {
         "origin": "release_checkout",
-        "sha256": "dcb3f3d7dda677d888d8b3c107d81dafb0143ad0726bad14475ea812f4d865a5"
+        "sha256": "d2886af4959b99fb91b741fe767663c0d83d65a0a77d145a4c305100843572ac"
       },
       "multifunctional-platform/profiles/Dockerfile.news-poll-worker": {
         "origin": "release_checkout",
-        "sha256": "4f676fe6ff06ac76c6992c03c113ecae4073f94d82af27d61ddfd9e4db87b99b"
+        "sha256": "eebcb743197976e5ffb9d3af7abf51af00e3d601e122b76fd2addf63a72a6ea3"
       },
       "multifunctional-platform/profiles/validate_profiles.py": {
         "origin": "release_checkout",
@@ -2320,7 +2320,7 @@
       },
       "multifunctional-platform/profiles/test_news_poll_container.py": {
         "origin": "release_checkout",
-        "sha256": "d7d17ac58fd86f40668c79e99acea9c0378c9d832295c0eec94e0f33eb659a78"
+        "sha256": "05cbd43d5f0e6f234786c86807bc9c342227d9b1a47526e527ea37cf9165008b"
       }
     }
   },
@@ -3201,6 +3201,38 @@
         "No isolated PostgreSQL DSNs; database-role and live finisher acceptance not run",
         "Cross-database event schema does not independently match activation/profile revisions",
         "No VM or Docker runtime; D12 observation remains active; VM112 stayed off; no external sends"
+      ]
+    },
+    {
+      "id": "E4-news-poll-reconciliation-cli-2026-11-28",
+      "baseline_commit": "892391a9788db126e8b351e2ad1d358f4c1321cd",
+      "classification": "project_authored_branch_hardening",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "03bf0d919c83a41f1548aaa5fb36ebe0243200cc41abae5ff1b50d46e2aca48f",
+        "multifunctional-platform/CHANGELOG.md": "3720c7c30562c9b89553fdb2c410648228969bd8365054e849b7d1f549576128",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "61c7b87c63bd6a53ddc3af7401dec6e875d0ce67088aeb582c70841c7af8f34e",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "8582a32137e89684e8896d78896e44fb68a74c7e9f9551e6a45d3adfc83e28a5",
+        "multifunctional-platform/profiles/README.md": "ec653d71083dd0541dceb183e1444892714e5ed28dd8b7afa6505faae23a6b43",
+        "multifunctional-platform/profiles/news_poll_runner.py": "2ddbab39965535c8aa001a086553c612feee1ff94f3bdb8d7ad520396ac76bcd",
+        "multifunctional-platform/profiles/test_news_poll_runner.py": "d2886af4959b99fb91b741fe767663c0d83d65a0a77d145a4c305100843572ac",
+        "multifunctional-platform/profiles/Dockerfile.news-poll-worker": "eebcb743197976e5ffb9d3af7abf51af00e3d601e122b76fd2addf63a72a6ea3",
+        "multifunctional-platform/profiles/test_news_poll_container.py": "05cbd43d5f0e6f234786c86807bc9c342227d9b1a47526e527ea37cf9165008b",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "db4e5f23d48478b33e3524f5661191085df9b59882e8739cc35d8fce2122b449"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "focused_reconciliation_runner_container": "40 passed",
+        "profiles_plus_e8": "1011 passed, 31 skipped; one Starlette/httpx deprecation warning",
+        "reuse_matrix": "20 passed",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "No Docker build or PostgreSQL role/operator acceptance",
+        "CLI not run against a VM or server; D12 remains active and VM112 stayed off",
+        "No external sends"
       ]
     }
   ]

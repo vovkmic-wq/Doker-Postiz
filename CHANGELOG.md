@@ -1,3 +1,24 @@
+## 1.3.148 — 2026-11-28, Europe/Moscow
+
+- Исправлена редакционная ошибка в E4 разделе ТЗ: описание отдельных per-instance
+  control DB logins и разрешений API/NEWS worker теперь не разорвано абзацем CLI.
+- Проверка: визуальная сверка раздела и `git diff --check`. Runtime/VM и внешние
+  сервисы не затрагивались; D12 продолжается, VM112 остаётся выключенной.
+
+## 1.3.147 — 2026-11-28, Europe/Moscow
+
+- Added a single-shot `--reconcile-poll SOURCE_ID --poll-id UUID` mode to the
+  exact 0.15.28 NEWS poll worker and packaged its reconciliation module. The
+  command uses worker-only DSNs, a distinct fresh finisher connection, and
+  terminal read-back; it does not fetch sources or run a retry loop. Reuse
+  matrix hashes for the worker runner, Dockerfile, and runner/container tests
+  were refreshed.
+- Exact 0.15.28 focused reconciliation/runner/container tests: 40 passed. Full
+  profiles + E8: 1011 passed, 31 skipped, one Starlette/httpx deprecation
+  warning. Ruff, `py_compile`, reuse-matrix validation, and `git diff --check`
+  passed. No Docker/PostgreSQL runtime, VM, or external send was used; D12
+  continues and VM112 remains off.
+
 ## 1.3.146 — 2026-11-28, Europe/Moscow
 
 - Added exact-ID NEWS poll lease reconciliation. It verifies one immutable event

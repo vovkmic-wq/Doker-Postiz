@@ -13,6 +13,18 @@ The in-memory C05-compatible fixture is not authenticated persistent receipt
 verification or full S07 transaction acceptance; no Docker, VM113, or external
 sends were involved.
 
+## E4 NEWS poll reconciliation worker CLI — 28 November 2026
+
+The pinned `news-poll-worker` entrypoint exposes a one-shot
+`--reconcile-poll SOURCE_ID --poll-id UUID` mode and packages the reconciliation
+module into its exact 0.15.28 image. It uses the worker's per-instance DSNs and a
+distinct fresh control connection for the scoped finisher; no source fetch or
+loop runs. Status-specific exits preserve `hold_unknown`, `conflict`, and
+`finish_unknown`. Local tests cover DSN separation, CLI JSON/exit mapping, and
+Dockerfile module inclusion. No Docker build, PostgreSQL role/grant check, VM,
+or operator execution is claimed; run only against a disposable instance after
+D12 has ended.
+
 ## E4 NEWS poll lease reconciliation — 28 November 2026
 
 Added a bounded one-shot helper that reads one exact control lease and the NEWS

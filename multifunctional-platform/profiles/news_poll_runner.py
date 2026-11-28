@@ -131,15 +131,38 @@ def _pinned_runtime() -> None:
         raise RuntimeError("PINNED_COLLECTOR_VERSION_MISMATCH")
 
 
+def reconcile_poll_once(*, instance_id: str, source_id: str, poll_id: str,
+                        control_dsn: str, news_dsn: str,
+                        connection_factory: Callable[[str], Any] | None = None) -> dict[str, Any]:
+    """Read both journals and reconcile one poll using a fresh finisher connection."""
+    if connection_factory is None:
+        import psycopg
+
+        connection_factory = psycopg.connect
+    from news_poll_reconciliation import reconcile_poll_lease
+
+    with connection_factory(control_dsn) as control:
+        with connection_factory(news_dsn) as news:
+            return reconcile_poll_lease(
+                control, news, instance_id=instance_id, source_id=source_id, poll_id=poll_id,
+                finish_connection_factory=lambda: connection_factory(control_dsn),
+            )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", action="store_true")
     mode.add_argument("--event-digest", action="store_true", help="Read recent event references for editorial review")
     mode.add_argument("--preview-observation", help="Read one source-backed news item for internal review")
+    mode.add_argument("--reconcile-poll", metavar="SOURCE_ID",
+                      help="Reconcile one exact durable poll lease by its UUID")
+    parser.add_argument("--poll-id", help="Exact durable poll UUID required with --reconcile-poll")
     parser.add_argument("--revision", help="Exact registered profile revision for the preview")
     mode.add_argument("--healthcheck", action="store_true")
     args = parser.parse_args(argv)
+    if bool(args.poll_id) != bool(args.reconcile_poll):
+        parser.error("--reconcile-poll and --poll-id must be supplied together")
     if bool(args.revision) != bool(args.preview_observation):
         parser.error("--preview-observation and --revision must be supplied together")
     try:
@@ -154,6 +177,16 @@ def main(argv: list[str] | None = None) -> int:
         _validate_runtime(instance_id, tick_seconds)
         control_dsn = _read_secret("EDITORIAL_CONTROL_DSN_FILE")
         news_dsn = _read_secret("EDITORIAL_NEWS_DSN_FILE")
+        if args.reconcile_poll:
+            result = reconcile_poll_once(
+                instance_id=instance_id, source_id=args.reconcile_poll, poll_id=args.poll_id,
+                control_dsn=control_dsn, news_dsn=news_dsn,
+            )
+            print(json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+            return {"reconciled": 0, "already_reconciled": 0,
+                    "hold_unknown": 2, "conflict": 3, "finish_unknown": 4}.get(
+                        result.get("status"), 5
+                    )
         if args.event_digest or args.preview_observation:
             from news_store import read_event_digest
             from registry import get_current_profile

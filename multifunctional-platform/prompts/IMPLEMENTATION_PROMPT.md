@@ -86,6 +86,9 @@ top-level commit boundary и точный read-back terminal state/outcome пр�
 revisions; фиксируй это ограничение,
 не заявляя независимое cross-DB совпадение ревизий. Ручной/PostgreSQL acceptance
 и развёрнутый операторский запуск остаются отдельными проверками.
+CLI запускай только на disposable instance после окончания D12, не в активном
+soak или на рабочем сервере. Проверяй structured status/exit code без fetch;
+затем отдельным чтением подтверди poll lease и тот же pause command.
 API и NEWS poll worker имеют отдельные per-instance control DB logins и secret-файлы:
 API управляет профилем и паузой, worker только читает свой scope и вызывает две
 lease-функции. Admin/schema credentials не подключаются к runtime; worker не
