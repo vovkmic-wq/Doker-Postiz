@@ -118,17 +118,27 @@ X-Editorial-Contract-Digest: sha256:09b3541762dcdca6e3fa5ec58d7b0b6747531f40af7a
 
 ## Ошибки
 
-Ожидаемая форма ошибок: `{"detail":{"code":"..."}}`.
+Формат зависит от типа обработчика. `AgentError` из штатного API Postiz
+возвращается как `{"code":"..."}`; в частности, отказ owner-аутентификации
+имеет HTTP `403` и body `{"code":"EDITORIAL_ACCESS_DENIED"}`. Ошибки
+валидации входа FastAPI/Pydantic возвращаются как HTTP `422` и
+`{"code":"INPUT_INVALID"}` без отражения присланных значений. Ошибки
+`HTTPException` маршрутов профиля и Registry преобразуются в
+`{"detail":{"code":"..."}}`.
 
-| HTTP | Типичные коды | Значение |
+| HTTP | Типичные коды | Значение и формат |
 | --- | --- | --- |
-| `400` | `CONTRACT_VERSION_UNSUPPORTED` | Версия или digest платформенного контракта не совпали |
-| `403` | `EDITORIAL_ACCESS_DENIED` | Штатная owner-аутентификация отклонила запрос |
-| `404` | `INSTANCE_UNKNOWN` | Экземпляр отсутствует, скрыт областью или не подходит для специализированного чтения |
-| `409` | `REVISION_CONFLICT`, `COMMAND_ID_REUSED`, `TARGET_ALREADY_OWNED`, `PROFILE_IMMUTABLE`, `PROFILE_POLLING_ACTIVE`, `ACTIVATION_REVISION_CONFLICT`, `ACTIVATION_COMMAND_ID_REUSED`, `ACTIVATION_PROFILE_REVISION_CONFLICT` | CAS-конфликт, повторное использование ID с другим телом, занятый адресат или активная ревизия |
-| `422` | `PROFILE_INVALID`, `INSTANCE_ID_MISMATCH`, `ACTIVATION_*`, `RECIPE_SCHEDULE_CURSOR_INVALID` | Невалидная команда, профиль, revision или cursor; ошибки валидации Pydantic также возвращают 422 |
-| `500` | `ACTIVATION_COMMIT_UNKNOWN`, `ACTIVATION_EVENT_CORRUPT` | Результат фиксации неизвестен или журнал повреждён; сначала нужна сверка |
-| `503` | `FINANCE_DIGEST_UNAVAILABLE`, `RECIPE_SCHEDULE_UNAVAILABLE` | Опциональный источник данных не настроен или недоступен |
+| `400` | `CONTRACT_VERSION_UNSUPPORTED` | Не совпала версия или digest контракта; `detail.code` |
+| `403` | `EDITORIAL_ACCESS_DENIED` | Owner-аутентификация отклонила запрос; `code` |
+| `404` | `INSTANCE_UNKNOWN` | Экземпляр отсутствует, скрыт областью или не подходит для специализированного чтения; `detail.code` |
+| `409` | `REVISION_CONFLICT`, `COMMAND_ID_REUSED`, `TARGET_ALREADY_OWNED`, `PROFILE_IMMUTABLE`, `PROFILE_POLLING_ACTIVE`, `ACTIVATION_REVISION_CONFLICT`, `ACTIVATION_COMMAND_ID_REUSED`, `ACTIVATION_PROFILE_REVISION_CONFLICT` | CAS-конфликт, повторное использование ID с другим телом, занятый адресат или активная ревизия; `detail.code` |
+| `422` | `INPUT_INVALID`, `PROFILE_INVALID`, `INSTANCE_ID_MISMATCH`, `COMMAND_ID_INVALID`, `ACTOR_INVALID`, `PLATFORM_INVALID`, `TARGET_ID_INVALID`, `INSTANCE_ID_INVALID`, `ACTIVATION_COMMAND_ID_INVALID`, `ACTIVATION_REQUEST_INVALID`, `RECIPE_SCHEDULE_CURSOR_INVALID` | Ошибка входной схемы (`code`) либо команда/профиль/ID/cursor (как правило, `detail.code`) |
+| `500` | `ACTIVATION_COMMIT_UNKNOWN`, `ACTIVATION_EVENT_CORRUPT` | Результат фиксации неизвестен или журнал повреждён; `detail.code`, сначала требуется сверка |
+| `503` | `FINANCE_DIGEST_UNAVAILABLE`, `RECIPE_SCHEDULE_UNAVAILABLE` | Опциональный источник данных не настроен или недоступен; `detail.code` |
+
+Каталог показывает основные коды маршрутов профилей; Registry может возвращать
+дополнительные предметные ошибки. Для точного списка сверяйтесь с
+`profiles_api.py`, `registry.py` и обработчиками API версии `0.15.28`.
 
 При `409`, `500` или сетевом timeout сначала сверьте текущее состояние и
 неизменяемую историю команд/событий. Идемпотентность применима только к точному

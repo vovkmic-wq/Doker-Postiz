@@ -944,3 +944,31 @@ acceptance remain open.
 | Component | Mode | Source and SHA-256 | Contract | Verification |
 | --- | --- | --- | --- | --- |
 | Per-profile uploads volume fixture | adapt, test-only | `deployment/e3/compose.uploads-fixture.yaml`: `be171cb8a52601308404dbfd5598e7302591f602c43d0068215f1247e69f1703`; `check_stack_isolation.py`: `8f91e5d38d598189b5625624e60107308300a5f1844b663d119b02ee469c5d25`; `test_stack_isolation.py`: `5915f9cf931c49b99f169dae035385a392da44bf28f94160315e2d6e7da23405` | The E3 test-only overlay replaces `/uploads` tmpfs with one explicitly named `nocopy` Docker volume per Postiz Compose project. Owner labels and volume identity are checked by A04. E1 disposable Compose remains unchanged. | Exact 0.15.28 local contract tests: 5 passed. VM113 recreated only four E3 Postiz services; synthetic markers survived recreate, 12 cross-profile marker reads were absent, profile revisions matched and A04 checked 28 services/13 internal networks. Upload volume backup/restore and HTTP browser upload are separate checks. |
+
+## E4 NEWS poll concurrency adaptation — 28 November 2026
+
+The existing VM113 synthetic replay used the exact 0.15.28 worker image and
+recorded all 1,000 observations, but only 890 arrived within 120 seconds
+(p95 163.985 seconds), below the 950-item target. `news_poll_runner.py` now
+adapts the existing per-source worker into a bounded profile-level pool; each
+task still uses its own HTTP client and DB connection, the source advisory lock,
+activation reread and atomic PostgreSQL cursor/poll commit. The profile schema
+allows optional `freshness.poll_concurrency` from 1 to 16; absent value remains
+1. Only the isolated single-host replay fixture requests 8 workers. The exact
+source hashes are in `reuse-manifest.json`. The first replay after parallelizing
+the fixture completed in 16.16 seconds p95 but recorded 980/1,000 items: two
+concurrent captures of identical license bytes exposed a C05 same-operation
+finalization race. `C05RawAssetAdapter` now reconciles `ACCESS_DENIED` only when
+the same owner, operation and exact spec are durably finalized; unfinished work
+still fails. The fixture backlog is also sized above its eight workers. A
+deterministic test covers peer finalization. Exact 0.15.28 local focused tests
+pass (146 passed, six PostgreSQL checks skipped without a disposable DSN); a
+1,200-call same-content concurrency stress passed after the adapter change. The
+worker now includes `source_id` on failed poll receipts and exposes only the
+exception class when no stable error code exists, never the exception message.
+The corrected exact-0.15.28 VM113 image
+`sha256:5499ae1e5bdff425b6062d665a4ed9b30ce2b1b2e8ff6553a57221faf5ab5e0e`
+passed the replay: 100 sources/cursors, 1,000 received/distinct/accepted
+observations, all 1,000 within 120 seconds, p95 20.062 seconds. This accepts
+the synthetic throughput replay; mixed four-profile A22 and full E4 acceptance
+remain open.

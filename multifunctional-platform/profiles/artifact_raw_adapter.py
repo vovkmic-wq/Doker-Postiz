@@ -6,7 +6,7 @@ import base64
 import hashlib
 from typing import Any
 
-from artifact_store import VolumeAssetStore, _sniff
+from artifact_store import AssetError, VolumeAssetStore, _sniff
 
 
 class C05RawAssetAdapter:
@@ -46,26 +46,37 @@ class C05RawAssetAdapter:
             self._verify_record(record, digest, len(content))
             return self._receipt(record)
         upload = started["upload"]
-        offset = upload["next_offset"]
-        while offset < len(content):
-            chunk = content[offset : offset + upload["chunk_limit"]]
-            response = self.store.write_chunk(
+        try:
+            offset = upload["next_offset"]
+            while offset < len(content):
+                chunk = content[offset : offset + upload["chunk_limit"]]
+                response = self.store.write_chunk(
+                    self.principal,
+                    {
+                        "upload_id": upload["upload_id"],
+                        "offset": offset,
+                        "byte_length": len(chunk),
+                        "sha256": hashlib.sha256(chunk).hexdigest(),
+                        "data_base64": base64.b64encode(chunk).decode("ascii"),
+                    },
+                )
+                if response["next_offset"] != offset + len(chunk):
+                    raise ValueError("RAW_CHUNK_RECEIPT_INVALID")
+                offset = response["next_offset"]
+            record = self.store.finalize(
                 self.principal,
-                {
-                    "upload_id": upload["upload_id"],
-                    "offset": offset,
-                    "byte_length": len(chunk),
-                    "sha256": hashlib.sha256(chunk).hexdigest(),
-                    "data_base64": base64.b64encode(chunk).decode("ascii"),
-                },
+                {"upload_id": upload["upload_id"], "operation_id": operation_id},
             )
-            if response["next_offset"] != offset + len(chunk):
-                raise ValueError("RAW_CHUNK_RECEIPT_INVALID")
-            offset = response["next_offset"]
-        record = self.store.finalize(
-            self.principal,
-            {"upload_id": upload["upload_id"], "operation_id": operation_id},
-        )
+        except AssetError as error:
+            if error.code != "ACCESS_DENIED":
+                raise
+            # Another worker can finish this exact content-addressed upload
+            # after our begin() and before write_chunk(). Reconcile by the
+            # same owner/operation/spec; never treat an unfinished upload as success.
+            current = self.store.begin(self.principal, request)
+            if current.get("state") != "finalized":
+                raise
+            record = current.get("record")
         self._verify_record(record, digest, len(content))
         return self._receipt(record)
 

@@ -157,7 +157,40 @@
         "multifunctional-platform/profiles/test_news_poll_container.py"
       ],
       "license": "project license not verified",
-      "result": "source hashes verified against exact 0.15.28 snapshot; synthetic transport acceptance exercises pinned RSS/HTML/paginated JSON parsers; SourceObservation/v1 and schema-v5 PostgreSQL store support append-only raw receipts, candidate/event persistence, cursor CAS and poll-state/event CAS; one-shot worker plus persistent paused-safe runner package added; all bounded collector response pages are retained and atomically referenced in the store, success commits candidates/cursor/poll state together, parse failures retain captured pages without cursor revision change, 304 updates poll state only and HTTP 429 uses Retry-After with bounded backoff, private redirects are rejected, and malformed later pages retain prior receipts without cursor advance; worker checks activation/profile hashes and source advisory lock and exposes poll_lag_seconds; synthetic source-license revalidation now fails closed on unavailable/changed terms and preserves C05 evidence without cursor advance; 45 focused worker/profile tests pass locally; full suite/runtime status recorded in CHANGELOG; Docker YAML/static checks pass, but image build/runtime, PostgreSQL acceptance, VM113 deployment, network isolation, live license acceptance remains pending"
+      "result": "Reuse of exact 0.15.28 collector and NEWS store remains pinned by the historical source evidence. Current E4 adaptation adds bounded polling concurrency and safe C05 identical-upload reconciliation; the final synthetic VM113 replay passed all 100 sources/100 cursors and 1000/1000 accepted observations within 120 seconds at p95 20.062366 seconds. PostgreSQL-specific local tests without a disposable DSN remain skipped; mixed four-profile A22 and broader E4-E8 acceptance remain open.",
+      "current_adaptation": {
+        "date": "2026-11-28",
+        "action": "adapt",
+        "summary": "Bounded, profile-configurable parallel polling reuses poll_activated_source, its advisory lock, activation reread, isolated HTTP client and PostgreSQL CAS; absent concurrency defaults to 1, maximum is 16. The synthetic E4 replay fixture uses eight workers and a threaded accept queue. Identical C05 raw uploads reconcile ACCESS_DENIED only after the same owner, operation and exact specification are durably finalized. Failed receipts carry source_id and only a sanitized exception class for unclassified failures.",
+        "source_paths": [
+          "multifunctional-platform/profiles/news_poll_runner.py",
+          "multifunctional-platform/profiles/profile.schema.json",
+          "multifunctional-platform/profiles/validate_profiles.py",
+          "multifunctional-platform/profiles/test_news_poll_runner.py",
+          "multifunctional-platform/profiles/test_validate_profiles.py",
+          "multifunctional-platform/deployment/e4/native_poll_fixture.py",
+          "multifunctional-platform/profiles/artifact_raw_adapter.py",
+          "multifunctional-platform/profiles/test_artifact_store.py",
+          "multifunctional-platform/profiles/news_poll_worker.py",
+          "multifunctional-platform/profiles/test_news_poll_worker.py",
+          "multifunctional-platform/deployment/e4/README.md",
+          "multifunctional-platform/docs/REUSE_MANIFEST.md"
+        ],
+        "tests": [
+          "profiles/test_news_poll_runner.py",
+          "profiles/test_validate_profiles.py",
+          "deployment/e4/native_poll_fixture.py",
+          "profiles/test_artifact_store.py",
+          "profiles/test_news_poll_worker.py"
+        ],
+        "acceptance": "VM113 replay r1 before bounded pool: 890/1000 within 120 seconds, p95 163.985 seconds. Parallel replay r2 exposed and then resolved a duplicate C05 finalization race; r2 recorded 990/1000 with one unclassified worker error. Final image sha256:5499ae1e5bdff425b6062d665a4ed9b30ce2b1b2e8ff6553a57221faf5ab5e0e passed synthetic replay: 100 sources, 100 cursors, 1000 received/distinct/accepted, all 1000 within 120 seconds, p95 20.062366 seconds; all 100 worker outcomes succeeded. Exact 0.15.28 local subset: 146 passed, six PostgreSQL checks skipped without DSN; same-content C05 stress: 1200 operations, zero failures.",
+        "limitations": [
+          "No public sources contacted by the fixture.",
+          "Default concurrency remains 1; concurrency 8 is test-only.",
+          "No delivery or external mutation is part of this poll path.",
+          "Mixed four-profile A22, E4 recovery and overall E4-E8 acceptance remain open."
+        ]
+      }
     },
     {
       "role": "models",
@@ -1749,7 +1782,7 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "78442e66d8628b0ec39864e974b3492470e8c78413d8f44aa0eb5c930356e310"
+        "sha256": "2f8450320b9b1a8974c29d46097d0bcb80c502b1af9afa9e14883921ba772f21"
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
@@ -1805,11 +1838,11 @@
       },
       "multifunctional-platform/deployment/e4/README.md": {
         "origin": "release_checkout",
-        "sha256": "886a7a400e03ac4872f099e785e842d703fed17141e1f97edf980a141317b307"
+        "sha256": "f1b061cfb874e8387e29f91d8b00f52f335d509ce3481e462a481ab78d4bdd77"
       },
       "multifunctional-platform/deployment/e4/native_poll_fixture.py": {
         "origin": "release_checkout",
-        "sha256": "a8bdbbce6e3fe0541394f8c4e05136059ae5d98bb21ce98d735aaa902caefbdf"
+        "sha256": "2700cdc47264496c005c13f34a332003f1592bdd59cc962a94164e57246ed237"
       },
       "multifunctional-platform/deployment/e4/run_native_poll.sh": {
         "origin": "release_checkout",
@@ -1841,7 +1874,7 @@
       },
       "multifunctional-platform/docs/REUSE_MANIFEST.md": {
         "origin": "release_checkout",
-        "sha256": "4c3e25fc8fcff42af71cdffd85776cc58cfc09e5852ab49c32bf16ffa28a4e0b"
+        "sha256": "a8662a85bc6bf3b403d13462181538837401a8a9f4013d9ca9d09d18722307f9"
       },
       "multifunctional-platform/profiles/Dockerfile": {
         "origin": "release_checkout",
@@ -1977,7 +2010,7 @@
       },
       "multifunctional-platform/profiles/test_validate_profiles.py": {
         "origin": "release_checkout",
-        "sha256": "18116e692c438ba8b5c1e4a7c3031fcbbe935815085fcc1e598c1b99857e1cc2"
+        "sha256": "2100559c58708db04bf232a84300c41804a853dddcea45bfb996ec81f1733089"
       },
       "recipes-v1/ROLE_HANDOFFS.json": {
         "origin": "release_checkout",
@@ -2085,7 +2118,7 @@
       },
       "multifunctional-platform/profiles/validate_profiles.py": {
         "origin": "release_checkout",
-        "sha256": "d8d1938197945d686d0d499e6cbabfa7c90a62fff6d11daaf429f2c12007599c"
+        "sha256": "c317e0d15b56ccbd5bf5df9b9a05e4eecc2c2536ef58203daca8c0739ae0cdd1"
       },
       "multifunctional-platform/deployment/e8/README.md": {
         "origin": "release_checkout",
@@ -2101,7 +2134,7 @@
       },
       "multifunctional-platform/profiles/news_poll_runner.py": {
         "origin": "release_checkout",
-        "sha256": "e5a0fe6e288aebaaa0978ac4dfe64e32717ccc8c1bf10b6b784a4662c98565c7"
+        "sha256": "363488bd13f64e9045cda55a97d0452444142f2fbed6f2051ba1b80ee9362e60"
       },
       "multifunctional-platform/deployment/e8/seed_news_model_acceptance.py": {
         "origin": "release_checkout",
@@ -2146,6 +2179,30 @@
       "multifunctional-platform/profiles/news_preview.py": {
         "origin": "release_checkout",
         "sha256": "dcfe552931ff8464a2317dd516c6f60e9c6784be6f47bd2e82c52ff29882f37d"
+      },
+      "multifunctional-platform/profiles/profile.schema.json": {
+        "origin": "release_checkout",
+        "sha256": "9894ca8ef2a573f8f67825e3c6550d48435719643cf38df072db4ad73005107a"
+      },
+      "multifunctional-platform/profiles/test_news_poll_runner.py": {
+        "origin": "release_checkout",
+        "sha256": "5843c42c5c1a35b6d26f2009f028eec6da891c4e9cb64496ded91ddcf87acc81"
+      },
+      "multifunctional-platform/profiles/artifact_raw_adapter.py": {
+        "origin": "release_checkout",
+        "sha256": "c20a1b44c2cd4cd28bcd829b822e69c677e091ee9cd37f3631f415d097974aff"
+      },
+      "multifunctional-platform/profiles/test_artifact_store.py": {
+        "origin": "release_checkout",
+        "sha256": "15157f7ec481b1180b75c6d8a3c0db25aafb4f4cbbe5edb95c721bc268ce7461"
+      },
+      "multifunctional-platform/profiles/news_poll_worker.py": {
+        "origin": "release_checkout",
+        "sha256": "cd8f278ca0fe2a943cbf767875bb85b6a702f798f93b1a47e6a4b85e4d434692"
+      },
+      "multifunctional-platform/profiles/test_news_poll_worker.py": {
+        "origin": "release_checkout",
+        "sha256": "b1c79ef0c412128f44ca4ae0430614adf2b313066a6fd0b87ccee96fc7bfb3a8"
       }
     }
   }

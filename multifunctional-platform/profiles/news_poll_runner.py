@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import importlib.metadata
 import json
 import os
@@ -53,8 +54,13 @@ def run_cycle(
     if activation.get("state") != "polling":
         return [{"status": "paused", "instance_id": instance_id}]
 
-    outcomes = []
-    for source_id in activation.get("source_ids", []):
+    freshness = profile_record.get("config", {}).get("freshness", {})
+    max_workers = freshness.get("poll_concurrency", 1)
+    if type(max_workers) is not int or not 1 <= max_workers <= 16:
+        raise ValueError("NEWS_POLL_CONCURRENCY_INVALID")
+    source_ids = activation.get("source_ids", [])
+
+    def poll_one(source_id: str) -> dict[str, Any]:
         def current_activation():
             with control_connect() as control:
                 _, current = authorization_loader(control, instance_id)
@@ -63,7 +69,7 @@ def run_cycle(
         http = http_factory()
         try:
             with news_connect() as news:
-                outcome = poll(
+                return poll(
                     profile_record=profile_record,
                     activation=activation,
                     source_id=source_id,
@@ -73,10 +79,16 @@ def run_cycle(
                     raw_store=raw_store,
                     root=source_root,
                 )
-            outcomes.append(outcome)
         finally:
             http.close()
-    return outcomes
+
+    if not source_ids:
+        return []
+    with ThreadPoolExecutor(max_workers=min(max_workers, len(source_ids)),
+                            thread_name_prefix="news-source-poll") as executor:
+        futures = [executor.submit(poll_one, source_id) for source_id in source_ids]
+        # Preserve configured order even when independent source polls finish out of order.
+        return [future.result() for future in futures]
 
 
 def _pinned_runtime() -> None:

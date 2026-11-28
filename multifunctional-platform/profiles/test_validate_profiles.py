@@ -459,6 +459,9 @@ def _add_secret_like_option(profile):
     lambda p: p["pipeline"].update(review_mode="bypass"),
     lambda p: p["media"].update(video_generation_enabled="yes"),
     lambda p: p["budgets"].update(max_repair_attempts=3),
+    lambda p: p["freshness"].update(poll_concurrency=0),
+    lambda p: p["freshness"].update(poll_concurrency=17),
+    lambda p: p["freshness"].update(poll_concurrency=True),
     _add_secret_like_option,
     lambda p: p.update(timezone="Not/AZone"),
 ])

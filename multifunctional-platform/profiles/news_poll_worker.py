@@ -146,7 +146,7 @@ def _raw_observation_pages(*, profile, source, captures, cursor, now: float,
 
 def _commit_failure(connection, *, profile, source, raw_pages, snapshot, policy,
                     poll_id: str, now: float, error_code: str, retry_after: str | None,
-                    poll_lag_seconds: int):
+                    poll_lag_seconds: int, failure_type: str | None = None):
     state = _failure_state(policy, snapshot["poll_state"], now=now,
                            error_code=error_code, retry_after=retry_after)
     # A failed parse retains its raw receipt/history but does not increment the
@@ -156,11 +156,15 @@ def _commit_failure(connection, *, profile, source, raw_pages, snapshot, policy,
         state=state, expected_revision=snapshot["poll_revision"],
         raw_pages=raw_pages,
     )
-    return {"status": "failed", "error_code": error_code, "poll_id": poll_id,
-            "next_poll_at": state["next_poll_at"], "committed": True,
-            "revision": result["revision"],
-            "cursor_revision": snapshot["cursor_revision"],
-            "poll_lag_seconds": poll_lag_seconds}
+    outcome = {"status": "failed", "source_id": source["source_id"],
+               "error_code": error_code, "poll_id": poll_id,
+               "next_poll_at": state["next_poll_at"], "committed": True,
+               "revision": result["revision"],
+               "cursor_revision": snapshot["cursor_revision"],
+               "poll_lag_seconds": poll_lag_seconds}
+    if isinstance(failure_type, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", failure_type):
+        outcome["failure_type"] = failure_type
+    return outcome
 
 
 def _default_collector():
@@ -283,6 +287,7 @@ def poll_activated_source(
                 snapshot=snapshot, policy=policy, poll_id=poll_id, now=now(),
                 error_code=code, retry_after=retry_after,
                 poll_lag_seconds=due["lag_seconds"],
+                failure_type=type(exc).__name__ if code == "COLLECTOR_FAILED" else None,
             )
 
         current = activation_reader()

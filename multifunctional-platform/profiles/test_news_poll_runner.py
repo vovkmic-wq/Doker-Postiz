@@ -2,6 +2,7 @@
 
 from contextlib import nullcontext
 from pathlib import Path
+from threading import Barrier, Lock
 
 import pytest
 
@@ -54,6 +55,48 @@ def test_poll_runner_reads_activation_between_calls_and_closes_http():
     assert touched == [("authorization", "news-channel"),
                        ("authorization", "news-channel"),
                        ("poll", "source-one"), "http-closed"]
+
+
+def test_poll_runner_uses_bounded_parallelism_and_preserves_receipt_order():
+    activation = {"state": "polling", "source_ids": ["one", "two", "three", "four"]}
+    lock = Lock()
+    overlap = Barrier(2, timeout=3)
+    active = 0
+    peak = 0
+    closed = []
+    closed_lock = Lock()
+
+    class HTTP:
+        def close(self):
+            with closed_lock:
+                closed.append(True)
+
+    def poll(**kwargs):
+        nonlocal active, peak
+        kwargs["activation_reader"]()
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        overlap.wait()
+        with lock:
+            active -= 1
+        return {"status": "success", "source_id": kwargs["source_id"]}
+
+    outcomes = run_cycle(
+        instance_id="news-channel",
+        control_connect=lambda: nullcontext(object()),
+        news_connect=lambda: nullcontext(object()),
+        http_factory=HTTP,
+        raw_store=object(), source_root=Path("."),
+        authorization_loader=lambda connection, instance_id: (
+            {"config": {"freshness": {"poll_concurrency": 2}}, "revision": "pinned"},
+            activation,
+        ),
+        poll=poll,
+    )
+    assert peak == 2
+    assert [outcome["source_id"] for outcome in outcomes] == activation["source_ids"]
+    assert len(closed) == len(activation["source_ids"])
 
 
 @pytest.mark.parametrize("instance_id,tick", [("UPPER", 30), ("valid-id", 4), ("valid-id", 301)])

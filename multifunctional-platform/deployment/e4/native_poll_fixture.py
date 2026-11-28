@@ -8,7 +8,7 @@ import sys
 import uuid
 from datetime import datetime, timezone
 from email.utils import formatdate
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import psycopg
@@ -20,6 +20,12 @@ INSTANCE = os.environ.get("FIXTURE_INSTANCE", "e4-replay")
 SOURCE_ID = "e4-fixture-feed"
 REPLAY_INSTANCES = {"e8-news-replay", "e8-finance-replay"}
 TERMS = b"Synthetic grant to produce summaries for this fixture."
+
+
+class SyntheticThreadingHTTPServer(ThreadingHTTPServer):
+    """Keep the synthetic accept queue above the bounded worker concurrency."""
+
+    request_queue_size = 128
 
 
 class Feed(BaseHTTPRequestHandler):
@@ -117,7 +123,10 @@ class Feed(BaseHTTPRequestHandler):
 
 
 def serve():
-    server = HTTPServer(("93.184.216.34", 443), Feed)
+    # The 100-source replay measures the worker's bounded concurrency. A
+    # single-threaded fixture would serialize every HTTPS response and mask it.
+    server = SyntheticThreadingHTTPServer(("93.184.216.34", 443), Feed)
+    server.daemon_threads = True
     server.published_at = datetime.now(timezone.utc).timestamp()
     server.feed_requests = server.article_reads = server.terms_reads = 0
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -137,6 +146,10 @@ def seed(multiple=False):
         config["topics"].update(include=["regulator"], entities=["regulator"], places=["Helsinki"],
                                 authors=["Fixture Reporter"], publisher_groups=["fixture-regulator"])
     config["freshness"]["poll_interval_seconds"] = 60
+    if INSTANCE in REPLAY_INSTANCES:
+        # Replay is an internal synthetic source; exercise bounded concurrency without
+        # increasing request volume against public providers.
+        config["freshness"]["poll_concurrency"] = 8
     config["sources"] = [{"source_id":SOURCE_ID,"kind":"rss","url":SOURCE,"enabled":False,
                           "collector":{"max_items_per_run":10,"language_hint":"en","full_text":False},
                           "rights":{"status":"verified","basis":"Synthetic fixture license for summaries",
@@ -176,9 +189,15 @@ def seed(multiple=False):
 def verify(backoff=False):
     with db("news") as news:
         counts = {}
-        for table in ("source_observations","source_cursors","source_poll_events","observations","events"):
-            counts[table] = news.execute(f"SELECT count(*) FROM editorial_news.{table} WHERE instance_id=%s",
-                                         (INSTANCE,)).fetchone()[0]
+        count_queries = (
+            ("source_observations", "SELECT count(*) FROM editorial_news.source_observations WHERE instance_id=%s"),
+            ("source_cursors", "SELECT count(*) FROM editorial_news.source_cursors WHERE instance_id=%s"),
+            ("source_poll_events", "SELECT count(*) FROM editorial_news.source_poll_events WHERE instance_id=%s"),
+            ("observations", "SELECT count(*) FROM editorial_news.observations WHERE instance_id=%s"),
+            ("events", "SELECT count(*) FROM editorial_news.events WHERE instance_id=%s"),
+        )
+        for table, statement in count_queries:
+            counts[table] = news.execute(statement, (INSTANCE,)).fetchone()[0]
         expected = {table: 1 for table in counts}
         expected["source_poll_events"] = 3 if backoff else 1
         expected["source_observations"] = 4 if backoff else 2

@@ -3822,3 +3822,28 @@
   actionable замечаний.
 - Ограничения: синтетический offline preview; DB/provider/VM113 runtime и
   публикаций нет.
+
+## 1.0.218 — 2026-11-28, Europe/Moscow
+
+- Исправлена проверка производительности E4: синтетический HTTPS replay fixture
+  теперь обслуживает независимые источники параллельно с увеличенной очередью;
+  тест ограниченного параллелизма использует `Barrier` вместо таймера, а SQL
+  receipt использует явные фиксированные имена таблиц.
+- Исправлен race C05 при одинаковом content-addressed raw asset: `ACCESS_DENIED`
+  сверяется по тому же владельцу, operation и спецификации и считается успехом
+  только после проверки завершённой квитанции. Добавлен детерминированный тест.
+- Неуспешная квитанция NEWS теперь содержит `source_id`; для общего
+  `COLLECTOR_FAILED` добавляется только класс исключения, без его текста.
+- Исправлен API.md по фактическим форматам `AgentError`, `HTTPException` и
+  ошибок FastAPI/Pydantic; добавлены отсутствовавшие коды валидации Registry.
+- Проверки exact 0.15.28: focused subset — 146 passed, 6 PostgreSQL tests
+  skipped без `EDITORIAL_NEWS_TEST_DSN`, 1 существующее предупреждение;
+  C05 stress — 1,200 параллельных операций без ошибок; Ruff, compileall,
+  `git diff --check` и canonical source hashes прошли. VM113 replay после
+  исправления C05: 990/1000, 99/100 sources, p95 18.05 сек; остался один
+  `COLLECTOR_FAILED`, поэтому порог приёмки не достигнут. Новый pinned image
+  `sha256:5499ae1e…` собран и прошёл healthcheck; replay r3 прошёл: 100/100
+  sources/cursors, 1000/1000 received/distinct/accepted, 1000/1000 в окне
+  120 секунд, p95 20.062 секунды; все worker outcomes успешны.
+- Ограничения: принята только синтетическая throughput-проверка E4; mixed
+  four-profile A22, recovery и полная приёмка E4–E8 остаются открытыми.

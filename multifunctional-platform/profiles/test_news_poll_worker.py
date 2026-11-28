@@ -276,6 +276,8 @@ def test_worker_records_bad_item_with_receipted_raw_without_advancing_cursor(mon
 
     assert result["status"] == "failed"
     assert result["error_code"] == "LEGACY_ITEM_PUBLISHED_AT_INVALID"
+    assert result["source_id"] == "feed-one"
+    assert "failure_type" not in result
     assert result["cursor_revision"] == 0
     assert result["poll_lag_seconds"] == 0
     assert len(seen["raw_pages"]) == 1
@@ -283,6 +285,37 @@ def test_worker_records_bad_item_with_receipted_raw_without_advancing_cursor(mon
     assert (seen["raw_pages"][0]["receipt"]["sha256"]
             == seen["raw_pages"][0]["observation"]["raw_hash"].removeprefix("sha256:"))
     assert seen["state"]["last_outcome"] == "failure"
+
+
+def test_worker_reports_sanitized_type_for_unclassified_collector_failure(monkeypatch, tmp_path):
+    import news_poll_worker as worker
+
+    record = profile_record()
+    activation = activation_for(record)
+    _, http = make_http()
+    raw = C05RawAssetAdapter(
+        VolumeAssetStore(tmp_path / "c05"),
+        principal={"subject": "news-worker", "write_scopes": ["source"],
+                   "read_scopes": ["source"]},
+    )
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: snapshot())
+    monkeypatch.setattr(worker, "commit_source_poll_outcome", lambda *args, **kwargs: {"revision": 1})
+
+    def broken_collector(*_args):
+        raise RuntimeError("private upstream diagnostic")
+
+    result = poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        raw_store=raw, root=ROOT, collector=broken_collector, now=lambda: NOW,
+    )
+    http.close()
+
+    assert result["status"] == "failed"
+    assert result["source_id"] == "feed-one"
+    assert result["error_code"] == "COLLECTOR_FAILED"
+    assert result["failure_type"] == "RuntimeError"
+    assert "private upstream diagnostic" not in repr(result)
 
 
 def test_worker_commits_every_page_receipt_for_pinned_json_pagination(monkeypatch, tmp_path):

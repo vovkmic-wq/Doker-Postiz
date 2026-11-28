@@ -136,6 +136,9 @@ def validate_profile(profile: dict) -> None:
     freshness = profile["freshness"]
     if not 60 <= freshness.get("poll_interval_seconds", 0) <= 86400:
         _fail("poll_interval_seconds is outside bounds")
+    poll_concurrency = freshness.get("poll_concurrency", 1)
+    if type(poll_concurrency) is not int or not 1 <= poll_concurrency <= 16:
+        _fail("poll_concurrency is outside bounds")
     if freshness.get("max_publish_age_seconds", 0) < 60:
         _fail("max_publish_age_seconds is outside bounds")
     publication = profile["publication"]

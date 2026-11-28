@@ -379,6 +379,32 @@ def test_source_raw_capture_uses_c05_and_preserves_exact_bytes(tmp_path):
     assert committed["raw_asset"]["sha256"] == receipt["sha256"]
 
 
+def test_source_raw_adapter_reconciles_same_operation_finalized_by_peer(tmp_path, monkeypatch):
+    store = VolumeAssetStore(tmp_path)
+    raw_store = C05RawAssetAdapter(store, principal=OWNER)
+    operation_id = "raw-" + hashlib.sha256(BODY).hexdigest()[:48]
+    original_write_chunk = store.write_chunk
+
+    def peer_finishes_upload(principal, request):
+        original_write_chunk(principal, request)
+        store.finalize(
+            principal,
+            {"upload_id": request["upload_id"], "operation_id": operation_id},
+        )
+        raise AssetError("ACCESS_DENIED")
+
+    monkeypatch.setattr(store, "write_chunk", peer_finishes_upload)
+    receipt = raw_store.put(BODY, expected_sha256=hashlib.sha256(BODY).hexdigest())
+    record = store.head(OWNER, {"asset": {
+        "asset_id": receipt["asset_id"],
+        "revision": receipt["revision"],
+        "sha256": receipt["sha256"],
+    }})
+
+    assert receipt["sha256"] == hashlib.sha256(BODY).hexdigest()
+    assert record["integrity"] == "verified"
+
+
 def test_export_checkpoint_is_frozen_paginated_and_requires_maintenance_scope(tmp_path):
     store = VolumeAssetStore(tmp_path)
     first = put(store)
