@@ -159,7 +159,8 @@ with the paused template `examples/news-ru-no-translation.json`; the worker chec
 the active registry revision is NEWS, RU-only and `translation=none`. The legacy
 `examples/news.json` remains the separate multilingual template. The RU mode still
 requires source-rights evidence and independent review. The preliminary gate derives
-a per-item parser/script signal from actual title/body rather than trusting a feed's
+a per-item parser signal and requires a Cyrillic-letter ratio of at least 80% among
+all Unicode letters in both actual title and body rather than trusting a feed's
 static language hint. Before Hub ingestion or draft, independent
 `proxmox/qwen35-9b` and `proxmox/qwen25-coder-7b` calls must both return RU_CONFIRMED
 with confidence >= 0.95. Their native completion receipts and context/result hashes

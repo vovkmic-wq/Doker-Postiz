@@ -57,3 +57,39 @@ def test_preliminary_script_gate_rejects_distinctively_ukrainian_characters():
         "ru",
     )
     assert result == {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"}
+
+
+def test_preliminary_script_gate_counts_non_latin_unicode_letters_as_mixed():
+    russian = "Российские астрономы сообщили о новой планете после наблюдений в течение нескольких месяцев. "
+    result = validate_russian_material(
+        "Российская обсерватория обнаружила новую планету",
+        russian * 3 + "宇宙科学消息" * 40,
+        "ru",
+    )
+    assert result == {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"}
+
+
+def test_script_ratio_boundary_is_per_field_and_includes_exact_eighty_percent():
+    at_boundary = validate_russian_material(
+        "Кириллический заголовок",
+        "аб" * 16 + "宇宙科学" * 2,
+        "ru",
+    )
+    below_boundary_in_body = validate_russian_material(
+        "Кириллический заголовок",
+        "аб" * 16 + "宇宙科学" * 2 + "宇",
+        "ru",
+    )
+    below_boundary_in_title = validate_russian_material(
+        "Кирилл宇宇", "аб" * 20, "ru"
+    )
+
+    assert at_boundary["accepted"] is True  # 32 of 40 Unicode letters are Cyrillic.
+    assert below_boundary_in_body == {
+        "accepted": False,
+        "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN",
+    }
+    assert below_boundary_in_title == {
+        "accepted": False,
+        "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN",
+    }

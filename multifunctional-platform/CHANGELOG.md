@@ -1,3 +1,16 @@
+## 1.0.520 — 2026-11-28, Europe/Moscow
+
+- NEWS RU preliminary script gate теперь считает долю кириллических букв среди
+  всех Unicode-букв отдельно для title и body; если хотя бы одно поле ниже 80%,
+  до ingestion сохраняется terminal mixed/non-Russian причина.
+- Добавлена регрессия для смешения русского текста с Han-письменностью. Точечный
+  NEWS RU набор на exact 0.15.28: **54 passed**; полный profiles + E8: **970 passed,
+  31 skipped**, один Starlette/httpx deprecation warning. Ruff, py_compile и
+  `git diff --check` прошли.
+- Это остаётся предварительным фильтром: похожие кириллические языки классифицируют
+  два независимых model gates. Live inference и VM113 acceptance не заявляются; D12
+  активен, VM112 выключена, внешних отправок нет.
+
 ## 1.0.519 — 2026-11-28, Europe/Moscow
 
 - Исправлены восемь устаревших SHA-256 в `current_source_matrix.final_overrides` для

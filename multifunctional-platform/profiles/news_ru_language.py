@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import unicodedata
 
 
@@ -10,8 +9,8 @@ _NON_RUSSIAN_CYRILLIC = frozenset("ієїґўғқҳђћќњљѓѕј")
 
 
 def _script_ratio(text: str) -> tuple[int, float]:
-    letters = re.findall(r"[A-Za-zА-Яа-яЁё]", text)
-    cyrillic = sum("А" <= char.upper() <= "Я" or char in "Ёё" for char in letters)
+    letters = [char for char in text if char.isalpha()]
+    cyrillic = sum(unicodedata.name(char, "").startswith("CYRILLIC ") for char in letters)
     return len(letters), (cyrillic / len(letters)) if letters else 0.0
 
 

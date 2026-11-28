@@ -3050,6 +3050,33 @@
         "PostgreSQL integration skipped without isolated DSNs; Docker and VM113 runtime acceptance not performed",
         "D12 window remains active; VM112 stayed off; no working-server changes or external sends"
       ]
+    },
+    {
+      "id": "E4-news-ru-unicode-script-gate-2026-11-28",
+      "baseline_commit": "36d83ff010643548b0b20f920d13fe7916e6ce86",
+      "classification": "project_authored_branch_hardening",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/profiles/news_ru_language.py": "07571a673fca8b6cb5da3b2b378b14f6c16f33d5184f02ea6ddaabff899473a3",
+        "multifunctional-platform/profiles/test_news_ru_language.py": "08d734dfc2ac27932bc34e11e578e4a85931f7e988c9a20913ee5b58ac0650c6",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "2fbb836411d59f2e49d1a423b3371f0178d731ce4aaa3c79632b58ffba9d7689",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "32151794108b2672034def36ff05371752be0cfd7ab631d382a15e6e047d092c",
+        "multifunctional-platform/profiles/README.md": "3c30fb52f95f671fdf878ebd330ad3cdffae0a55d2eb62dde775d6aee89e1265",
+        "multifunctional-platform/CHANGELOG.md": "c754ce46fc581a98255daa53b044e02057d5441aeaf8e475a2f1b4da1a9a29bd",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "fa704fb8e397ae50b4085a0c2caee1e8548d5b0de85799f30fdc0b2b6974be4e"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "focused_news_ru": "54 passed",
+        "profiles_e8": "970 passed, 31 skipped; one Starlette TestClient/httpx deprecation warning",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Script ratio is a preliminary gate; similar Cyrillic languages still require the two independent model checks",
+        "No live inference, Docker/PostgreSQL runtime or VM113 acceptance; D12 remains active and no external sends occurred"
+      ]
     }
   ]
 }

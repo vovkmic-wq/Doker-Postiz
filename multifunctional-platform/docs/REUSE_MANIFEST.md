@@ -69,6 +69,14 @@ MADLAD network, не добавляя новый сервис или перев�
 SHA хранятся в machine `implementation_addenda`; baseline source matrix не
 переписывается.
 
+### Unicode script gate clarification — 28 ноября 2026
+
+Последующая локальная hardening правка считает все Unicode-буквы в знаменателе и
+кириллические Unicode-буквы в числителе отдельно для title и body. Любое поле ниже
+80% блокируется до ingestion; ровно 80% проходит предварительный gate. Это не
+заменяет два независимых model gates и не распознаёт все языки с кириллическим
+письмом. Текущие hashes и проверки закреплены в отдельном машинном addendum.
+
 Предыдущий Exact 0.15.28 NEWS набор: 95 poll/editor/language/worker/deployment unit tests,
 Ruff, `py_compile`, Compose merge parse и RU example JSON Schema прошли. Это не
 доказывает полный worker/PostgreSQL/Postiz сценарий, корректность языка для всех
