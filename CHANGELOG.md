@@ -1,3 +1,11 @@
+## 1.3.187 — 2026-11-29, Europe/Moscow
+
+- Усилен Postiz migration verifier: сравнивает canonical B-tree key clause через `pg_get_indexdef`, проверяет число key/total attributes и отвергает INCLUDE, nondefault opclass/collation/order, partial/expression, unique и invalid/not-ready indexes. Independent reviewer не нашёл статических замечаний; runtime на PostgreSQL остаётся открытым.
+
+## 1.3.186 — 2026-11-29, Europe/Moscow
+
+- Подготовлен E3 additive Postgres migration пакет для Postiz 2.26.0: nullable `User.timezoneName`, пять `CREATE INDEX CONCURRENTLY IF NOT EXISTS` и read-only catalog verifier. Prisma 6.5.0 diff статически совпал с точными five index definitions. Disposable PostgreSQL не запускался; применение к retained/production данным запрещено до runtime review.
+
 ## 1.3.185 — 2026-11-29, Europe/Moscow
 
 - По diff Postiz 2.25.1→2.26.0 выявлен migration gate: добавлены `User.timezoneName` и пять индексов без отдельной checked-in Prisma migration; startup не делает schema upgrade. Документы блокируют E3 acceptance существующей БД до additive migration на disposable-копии и запрещают unreviewed `db push`. Новый token-encryption workflow остаётся ручным и не запускается. Source diff проверен локально; Docker/VM не менялись.

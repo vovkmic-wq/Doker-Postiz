@@ -1532,3 +1532,26 @@ and `production_eligible` remains false. Historical 2.25.1 E3 receipts are not
 acceptance of this 2.26.0 candidate. The candidate also has Prisma index changes
 and a new token-encryption Temporal workflow; schema/index operations and workflow
 compatibility require separate review before runtime acceptance.
+
+### Postiz 2.26.0 source-root provenance correction — 29 ноября 2026
+
+Code review found that the candidate builder accepted `--build` without
+`--source-root`, so the pinned source commit and dashboard method allowlist could
+be skipped. The builder now requires the root for every build and verifies the
+exact Git HEAD and all pins before Docker. A regression test covers omission;
+scoped Node suite: **148 passed**. This is a build provenance gate, not a runtime
+deployment guard; manual retag/direct Compose remain outside it.
+
+### Postiz 2.26.0 additive schema plan — 29 ноября 2026
+
+Prisma 6.5.0 `migrate diff` between the exact 2.25.1 and 2.26.0 schemas reports
+one nullable `User.timezoneName` column and five B-tree indexes. The local
+`deployment/postiz-max/migrations/2.26.0/` bundle contains concurrent,
+idempotent index DDL and a read-only verifier for the exact column/index
+definitions. The verifier checks canonical B-tree keys, valid/ready state, absence
+of INCLUDE columns, and default key expression; independent code review found no
+remaining static issue. A static comparison matched every generated index
+definition. PostgreSQL is unavailable locally, so this bundle has not been executed or
+verified against a disposable database; E3 acceptance remains open. The new
+`encryptTokensWorkflow` is operator-started and was neither run nor included in
+the normal E3 startup path.

@@ -1,3 +1,11 @@
+## 1.0.570 — 2026-11-29, Europe/Moscow
+
+- Усилен verifier Postiz migration: канонический B-tree key clause, valid/ready, без INCLUDE и отличающихся operator class/collation/order; independent static review пройден. SQL не применялся, PostgreSQL runtime и failure-retry поведение не проверены.
+
+## 1.0.569 — 2026-11-29, Europe/Moscow
+
+- Добавлен отдельный E3 migration bundle для поля timezone и пяти новых индексов Postiz 2.26.0 с concurrent, idempotent DDL и post-migration catalog verification. Сверка точного DDL с Prisma 6.5.0 diff прошла; проверка на disposable PostgreSQL, Docker и VM113 ещё не выполнялась.
+
 ## 1.0.568 — 2026-11-29, Europe/Moscow
 
 - Зафиксирован runtime blocker Postiz 2.26.0: schema добавляет timezoneName и пять индексов, но release diff не содержит миграции; обновлены E3 runbook, ТЗ и промпт с требованием управляемого upgrade на disposable DB. Ручной token-encryption workflow исключён из E3 старта. Источник проверен статическим Git diff; runtime не запускался.

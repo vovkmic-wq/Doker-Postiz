@@ -89,8 +89,16 @@ The schema diff adds `User.timezoneName` as well as five indexes. The upstream
 release diff contains no checked-in database migration for these additions, and
 this image only runs `prisma generate`; startup deliberately does not apply a
 schema change. Therefore the candidate is not accepted against an existing
-database until an additive migration plan is reviewed and exercised on a
-disposable copy. Do not use an unreviewed `prisma db push` against retained data.
+database until the additive migration is reviewed and exercised on a disposable
+copy. The proposed SQL is in `deployment/postiz-max/migrations/2.26.0/`; its DDL
+was compared against Prisma 6.5.0 `migrate diff` output and matches the nullable
+column and all five index definitions. This is static evidence only. Run
+`verify_timezone_and_indexes.sql` after applying it. It checks the canonical
+`USING btree (columns)` clause, valid/ready status, and key/total column counts,
+rejecting nondefault opclasses/collations/order and `INCLUDE`; `IF NOT EXISTS`
+alone does not prove that an existing index with the same name has the right definition.
+If a concurrent index build fails, inspect the catalog and resolve any invalid
+index before rerunning. Do not use an unreviewed `prisma db push` against retained data.
 The new `encryptTokensWorkflow` is exported for an operator-started Temporal run;
 do not start it as part of this E3 test, because token encryption needs its own
 explicit environment and data-recovery review.

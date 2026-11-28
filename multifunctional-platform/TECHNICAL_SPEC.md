@@ -2142,3 +2142,12 @@ additive migration для существующей БД и проверки на
 не проходит E3 acceptance; запуск не должен автоматически применять `db push`.
 `encryptTokensWorkflow` лишь экспортирован для ручного запуска в Temporal; его
 миграцию токенов не запускать в рамках обычного E3 старта.
+
+Подготовлен SQL-пакет `deployment/postiz-max/migrations/2.26.0/`: команда Prisma
+6.5.0 `migrate diff` подтвердила, что он описывает в точности nullable `TEXT` и
+пять индексных определений из закреплённых схем. Индексы создаются `CONCURRENTLY`
+и migration file нельзя оборачивать в транзакцию. Этот static diff check не
+подменяет исполнение на disposable PostgreSQL; verify script проверяет canonical
+B-tree key clause, отсутствие `INCLUDE`, состояние valid/ready и nullable text
+column. Ошибка concurrent build требует осмотра
+каталога до повтора, так как `IF NOT EXISTS` само по себе не удаляет invalid index.

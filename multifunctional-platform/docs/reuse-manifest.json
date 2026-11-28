@@ -4620,6 +4620,58 @@
         "No token encryption workflow execution",
         "production_eligible remains false"
       ]
+    },
+    {
+      "id": "postiz-2.26.0-additive-migration-static-plan-2026-11-29",
+      "baseline_commit": "f3cf987",
+      "classification": "e3_postiz_schema_migration_plan",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "deployment/postiz-max/migrations/2.26.0/001_add_timezone_name.sql": "f2b5d65d2e7f1460978802044db2fecb133923dc05a62de52617892b436a57c8",
+        "deployment/postiz-max/migrations/2.26.0/verify_timezone_and_indexes.sql": "16f574294ed5ce1c18611b555017597f29104abdcf5482e4cebe5e9ee91880bf",
+        "multifunctional-platform/deployment/e3/README.md": "b433c33c6608c047023311a9e5f6332a001c260fc62e45dffb0c81de61d2a7f5",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "78c8ebf73eda784b5b6e5e2477d52af01b3eb7d0a1b4fef892f74a7be96d6723",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "803b6e638ba65171410018d384a3178291579a4186003ec826353ad44609ec86",
+        "CHANGELOG.md": "9e1cdb8b4950779c61c186a8b8471027146f0c6e2d5f084844200e6214b7b68d",
+        "multifunctional-platform/CHANGELOG.md": "45c3677a792fbebefecf3a20388c9a0ee9106ba0a729b33bcaf60030a39bc298"
+      },
+      "checks": {
+        "prisma_cli": "Prisma 6.5.0 migrate diff against pinned 2.25.1/2.26.0 schemas: one nullable TEXT column and five indexes",
+        "ddl_comparison": "migration DDL matches all five generated index names and ordered columns, plus timezoneName nullable TEXT; read-only verifier names all five indexes",
+        "runtime": "not executed; no local PostgreSQL/psql and Docker daemon unavailable; D12 VM113 soak remains active"
+      },
+      "limits": [
+        "Do not apply to retained or production data",
+        "No disposable database migration test or recovery rehearsal yet",
+        "Concurrent index failure may leave invalid index; inspect before rerunning",
+        "E3 remains unaccepted; no image build, VM runtime or external sends"
+      ]
+    },
+    {
+      "id": "postiz-2.26.0-migration-verifier-completeness-2026-11-29",
+      "baseline_commit": "f3cf987",
+      "classification": "e3_postiz_migration_verifier_review_fix",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "deployment/postiz-max/migrations/2.26.0/verify_timezone_and_indexes.sql": "4420f35a2f59625994eb6c41dea2c8cd9601509cd9be742aa1379e81a26b35ec",
+        "multifunctional-platform/deployment/e3/README.md": "861e3f6f134386744ff3bfd17baddd381c6e80ded95670837c16c70bd45dd2e9",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "8cc6623563c57e9f5b3247393f22b1068f7d191065827e371308c41bbd2c011a",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "0628cee8a75a6234579e641e760d84193e5ad0395a1653dc3cf550d319b1e5ca",
+        "CHANGELOG.md": "491a0904888ebb23aec08ce71fa1a596daa92b04e0f8ede87f5bf0c34e2ba42f",
+        "multifunctional-platform/CHANGELOG.md": "85f02b2ed5621a0911563715f90d2f00fafd24e1b7c5fd9583937f3de6d67373"
+      },
+      "checks": {
+        "code_review": "Independent static reviewer found and closed incomplete index-definition verification; follow-up found no static issue",
+        "verifier": "pg_get_indexdef canonical B-tree key clause, exact key count, rejects INCLUDE through total/key mismatch; valid/ready, nonunique, nonpartial, nonexpression",
+        "migration_contract": "Prisma 6.5.0 diff still matches one nullable TEXT column and five ordered index definitions",
+        "e3_tests": "148 passed, 0 failed",
+        "runtime": "not run; local PostgreSQL/psql and Docker daemon unavailable; VM113 D12 soak active"
+      },
+      "limits": [
+        "Verifier and migration have not been executed against PostgreSQL",
+        "Server-version compatibility, lock behavior and interrupted concurrent-index recovery remain unverified",
+        "No Docker image, VM113 runtime or production eligibility"
+      ]
     }
   ]
 }
