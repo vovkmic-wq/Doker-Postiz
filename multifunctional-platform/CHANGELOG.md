@@ -1,3 +1,12 @@
+## 1.0.510 — 2026-11-28, Europe/Moscow
+
+- Повторил локальную NEWS RU gateway/native OpenCode проверку в изолированном
+  окружении из точного wheel 0.15.28 с SHA-256
+  `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`.
+  Package и metadata version совпали; **18 tests passed**, Ruff passed.
+- Compose config/static network контракт прошёл без запуска контейнеров.
+  Gateway inference, Compose up и VM113 runtime остаются отложенными до закрытия D12.
+
 ## 1.0.509 — 2026-11-28, Europe/Moscow
 
 - E8 NEWS RU настраивает OpenCode через model-gateway, собранный из закреплённого

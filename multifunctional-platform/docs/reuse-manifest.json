@@ -2774,6 +2774,47 @@
         "No VM113 acceptance during the active D12 window",
         "No external sends"
       ]
+    },
+    {
+      "id": "E8-NEWS-RU-exact-wheel-verification-2026-11-28",
+      "baseline_commit": "7c96743",
+      "classification": "project_authored_local_verification",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "files": {
+        "CHANGELOG.md": "98111d919af511867bae80059b4d0a07d8b81f70b43fedb1588fa2fd869007df",
+        "multifunctional-platform/CHANGELOG.md": "697352da41650224ad169285bab3e928021559d1f6a0724e332502ad572338b4",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "2d712fda962204d9571887bcea8f731ee3197a27c71f205a52f7502e967723ab",
+        "multifunctional-platform/deployment/e8/README.md": "600f8c3b44a4b1ca76e14963911867ebfffa8fd97e5509774ec932f45e982f6e",
+        "multifunctional-platform/deployment/e8/compose.news-russian-gateway.yaml": "7be3057c6883394f521ca32d7a3679c4867d3c89898b858ea50f43f3040526c7",
+        "multifunctional-platform/deployment/e8/run_news_model_fixture.sh": "922da5a656c80d5ae979c531888b5e8b0bf3190cceea551ebba47b5dd0456570",
+        "multifunctional-platform/deployment/e8/seed_news_model_acceptance.py": "eea9469577092f1f99a54b1a572f66f71a7709b04714aa1ce8c147f7424b27a1",
+        "multifunctional-platform/deployment/e8/test_news_russian_gateway_contract.py": "a6a76049117d7b46cd0018e07354e52d4c18f17b5c9adead25bc3f69478c1463",
+        "multifunctional-platform/deployment/e8/test_reuse_source_matrix.py": "77692550d104e4c3b9c4ae04d10b7a870c7b7a574987a5c8540c2c958f0ef76b",
+        "multifunctional-platform/deployment/e8/test_verify_news_gateway_fixture.py": "8b3afb28f34a2304b537b67e618825deee698260d174533716482a2e140d2232",
+        "multifunctional-platform/deployment/e8/verify_news_gateway_fixture.py": "42f8ad80bccbf4f2c8f26c09c96902dcf5dc1f222f81f038171d060e3b0209b2",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "ec7b069f776f03b057a48cf9be8b5634f4731a3b166ff620004c174d76de5962",
+        "multifunctional-platform/profiles/model_gateway_service.py": "69235d9df7efca785069d8a011cb3db761f4f38ada06452c5b3b93f5b25e7356",
+        "multifunctional-platform/profiles/news_opencode_native.py": "45d8bbc761d6bb837e9a9da0ea6efdaa8f0c5c6d1c41f0248da16bdf1469b4a8",
+        "multifunctional-platform/profiles/test_model_gateway_service.py": "bcf29d0afb8e5869a513dce06f3ff4df0cef39f66dba07a693a3e97cc6a95e07",
+        "multifunctional-platform/profiles/test_news_opencode_native.py": "e8e9959a4f77b3c71ed73d5924060dd8f5b74a4190302d1d0f3ecc53254f8ced"
+      },
+      "checks": {
+        "wheel_package_and_metadata_version": "0.15.28 matched",
+        "pytest_focus": "18 passed",
+        "ruff": "passed",
+        "python_compile": "passed",
+        "compose_topology": "passed",
+        "git_bash_syntax": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Compose configuration rendered statically; no container started",
+        "Gateway auth probe tested with mocked responses, not against live service",
+        "No model inference or translation calls",
+        "No VM113 runtime acceptance during active D12",
+        "No external sends"
+      ]
     }
   ]
 }

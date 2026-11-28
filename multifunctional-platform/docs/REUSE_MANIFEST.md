@@ -11,10 +11,11 @@ model listing, neighbor-token denial, and rejection of the MADLAD alias without 
 model call; it has not been run.
 
 Static verification passed: Python AST/compile, Ruff, Git Bash syntax, merged Compose
-topology and `git diff --check`. Focused gateway, fixture and reuse-matrix checks passed (9 tests).
-The native OpenCode configuration tests need an installed exact 0.15.28 package and
-remain unconfirmed in this host. Docker Desktop is unavailable. The runtime probe,
-gateway inference and VM113 acceptance were not performed; D12 remains active.
+topology and `git diff --check`. In the isolated venv using the approved exact wheel
+SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`, native
+OpenCode, gateway, fixture and reuse-matrix checks passed (18 tests). Docker Desktop
+is unavailable. The runtime probe, gateway inference and VM113 acceptance were not
+performed; D12 remains active.
 
 ## D10–D12 storage governance addendum — 28 ноября 2026
 

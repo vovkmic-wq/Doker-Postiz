@@ -536,3 +536,9 @@ have no route to `llama-router`, no gateway port is published, and MADLAD is abs
 The gateway image is built from the verified 0.15.28 editor image with build networking
 disabled. These are harness safeguards; the runtime network and token probes still
 require execution after the D12 window and are not VM113 evidence yet.
+
+Local exact-version validation: using the approved `max_postiz_agent-0.15.28` wheel
+(SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`), the
+focused native OpenCode, gateway, RU harness and reuse-matrix suite passed 18 tests;
+Ruff and Compose static topology validation passed. No service/container, model
+inference or VM113 scenario was started.

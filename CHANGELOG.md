@@ -1,3 +1,12 @@
+## 1.3.142 — 2026-11-28, Europe/Moscow
+
+- Повторил E8 NEWS RU unit/contract suite в изолированном venv из утверждённого
+  wheel 0.15.28 (SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`);
+  import metadata и package version совпали. **18 passed**, Ruff прошёл.
+- Compose-конфигурация и сетевые инварианты проверены без запуска контейнеров.
+  D12 observer остаётся непрерывным; gateway build/inference, Docker runtime и
+  VM113 E8 acceptance по-прежнему ожидают окончания 72-часового окна.
+
 ## 1.3.141 — 2026-11-28, Europe/Moscow
 
 - E8 NEWS RU теперь настраивает OpenCode через `news_opencode_native.configure` и

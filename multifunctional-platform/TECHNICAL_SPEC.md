@@ -1643,3 +1643,11 @@ and offline auth/alias tests are not runtime acceptance. VM113 must still confir
 network topology, successful own-token inference, neighbor-token/unknown-alias denial,
 zero translate calls, exact draft replay and synthetic destination read-back after the
 active D12 window.
+
+#### E8 NEWS RU local verification update — 28 ноября 2026
+
+На утверждённом exact 0.15.28 wheel `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`
+совпали package version и installed metadata. В изолированном `check-venv-0.15.28`
+прошли 18 native OpenCode, gateway, RU fixture и reuse-matrix unit/contract тестов;
+Ruff и Compose config/topology assertions прошли. Docker daemon недоступен: это не
+подтверждает gateway runtime, inference, реальную Compose-сеть или VM113 E8.
