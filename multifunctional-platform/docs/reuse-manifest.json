@@ -4468,6 +4468,39 @@
         "Postiz 2.25.1 production pin awaits security disposition against later upstream security releases",
         "No external sends"
       ]
+    },
+    {
+      "id": "postiz-2.25.1-known-vulnerable-test-only-gate-2026-11-29",
+      "baseline_commit": "4404147",
+      "classification": "e3_postiz_security_release_gate",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "deployment/postiz-max/source-manifest.json": "8d52a496b2e18c319f7b25178bf99972efefad991e221ea6b8a25ab4829dcbaa",
+        "deployment/postiz-max/build-production-image.cjs": "92ec5766d7e214c8156a6a7abad35c8948bb052531e94a0ccbaace385c566fa7",
+        "deployment/postiz-max/test-production-build.cjs": "26d94bd4672853ac24344b0dbeb4a1ba4e27f34e5223bc703c1b4dbccf937f7c",
+        "multifunctional-platform/deployment/e3/README.md": "96fbac72450ed3a283ed3843bfaa9f67842a19166d87ada441759ced01c258ac",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "c6f5448393166e4d4e06b17b166599ee12b441be67a1422718f8698112724656",
+        "multifunctional-platform/README.md": "ae201e6ba93937b560e197fb87307a8b6bd69f2464f769c6eb364acd9fda560f",
+        "docs/FOUR_PLATFORM_PRODUCTION.md": "495a0c937fc2400b46c5184f19962ab6b983394f1852137cf0cc657775825b9e",
+        "CHANGELOG.md": "60c4853c501db23f2d846bf90057d82755b85b25da56c02299d9d01c5aef3ef3",
+        "multifunctional-platform/CHANGELOG.md": "4c2fc73bfe4e699656582c950a97b5e1012214414f051fc3cd58bbe70911aef4",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "7ef9b3deef6361664f2df5e23e30b93c1a27ef17344fbfe243ee3675bfba8766"
+      },
+      "checks": {
+        "advisory_2_25_2": "v2.25.2 commit 9383f5be4d310c346e33a3748a9a7ded64c96fed; fixes CVE-2026-115931 / PSA-2026-JNXM56",
+        "advisory_2_25_3": "v2.25.3 commit a5affe62c74e39c1e7ac960d50d8418b807d532c; fixes CVE-2026-115932/115933 / PSA-2026-E9AHFV / PSA-2026-YT2HMH",
+        "upstream_diff": "162 upstream paths differ from v2.25.1 to v2.25.3; 7 overlap the current custom source pins",
+        "builder_tests": "24 passed, 0 failed",
+        "source_check": "pinned 2.25.1 source commit and 11 byte-normalized source hashes previously verified; current --check remains non-building",
+        "git_diff_check": "passed",
+        "postiz_ui_api_startup_suite": "146 passed, 0 failed (production build, editorial UI, startup contracts)",
+        "source_gate": "exact v2.25.1 source HEAD and 11 pins pass; unrelated checkout rejected as PRODUCTION_UPSTREAM_REVISION_MISMATCH"
+      },
+      "limits": [
+        "Pinned 2.25.1 remains only for synthetic E3 acceptance and is not production-eligible",
+        "No Docker image build, VM113 change, exploit reproduction or external send",
+        "Production requires an owner-approved patched Postiz release, adapted source pins, and full E3 reacceptance"
+      ]
     }
   ]
 }

@@ -1891,12 +1891,35 @@ hashes в `source-manifest.json` совпали. Build gate теперь доп�
 вернул `upstream_source_checked=true`, но `image_built=false` и
 `runtime_verified=false`; checkout и образ не запускались как приложение.
 
-Production gate остаётся закрыт: pinned Postiz v2.25.1 ниже последующих релизов,
-включая [`v2.25.3`](https://github.com/gitroomhq/postiz-app/releases/tag/v2.25.3), который в официальных release notes перечисляет два новых
-security fixes и рекомендует обновление. Версию 2.25.1 пока сохраняем как заданную
-приёмочную базу; до production требуется отдельная security disposition и
-перенос/повтор приёмки на одобренную версию. Это не повод обходить закреплённые
-источники или подменять UI старым локальным образом.
+Production gate остаётся закрыт по конкретным CVE. Postiz 2.25.1 затронут
+CVE-2026-115931 (unrestricted provider methods: arbitrary file read/backend crash,
+fixed in 2.25.2), CVE-2026-115932 (media path traversal/arbitrary file read) и
+CVE-2026-115933 (forged signed tokens/session or organization takeover); последние
+два исправлены в 2.25.3. Vendor records: [CVE-2026-115931](https://gadvisory.org/advisories/PSA-2026-JNXM56),
+[CVE-2026-115932](https://www.cve.org/CVERecord?id=CVE-2026-115932),
+[CVE-2026-115933](https://www.cve.org/CVERecord?id=CVE-2026-115933). Официальный
+[release 2.25.3](https://github.com/gitroomhq/postiz-app/releases/tag/v2.25.3)
+рекомендует обновление. Поэтому 2.25.1 остаётся исключительно E3 test pin:
+source manifest отмечает три findings, builder отказывает без явного
+`--test-only-vulnerable-upstream`, а разрешённый путь требует loopback origin и
+тег `-test-only`. Никакая registration-настройка не снимает эти CVE. Production
+требует исправленного Postiz pin и полного повторения E3/browser приёмки; тестовый
+образ не может быть назван production-eligible.
+
+#### E3 known-vulnerable Postiz test-only build guard — 29 ноября 2026
+
+`source-manifest.json` теперь помечает pinned Postiz 2.25.1 как
+`known-vulnerable-test-only` и перечисляет три critical finding. `--check` явно
+возвращает `production_eligible=false`; обычный `--build` fail-closed. Для
+согласованной синтетической E3-проверки допустим только явный
+`--test-only-vulnerable-upstream`, literal loopback origin и image tag с суффиксом
+`-test-only`; OCI labels тоже несут test-only и security-status. Это не мера
+исправления уязвимостей и не production mitigation. Сравнение официальных Git trees
+2.25.1 → 2.25.3 показывает 162 изменённых upstream paths, из них семь пересекаются
+с source pins MAX/editorial patch; простой bump версии без переработки pin/patch set
+недопустим. Подтверждено `node --test deployment/postiz-max/test-production-build.cjs`:
+**24 passed**; `--check --source-root` и чужой-HEAD отказ проверены. Docker image,
+VM113 и runtime не запускались, реальные отправки отсутствуют.
 
 #### D11 NEWS admission local regression — 28 ноября 2026
 

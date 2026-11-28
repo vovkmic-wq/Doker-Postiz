@@ -144,7 +144,13 @@ intent; само наличие clicks=0 без проверенного про�
 процесс. История approvals, claims, journal и прежние отказы не переписываются.
 При откате неизвестный внешний исход не повторяется даже старой версией.
 
-## Новый Postiz image
+## Историческая инструкция: Postiz image 0.12.2
+
+> Это историческая команда для предыдущего среза 0.12.2. В текущем E3 проекте
+> pinned Postiz 2.25.1 имеет три опубликованных critical CVE; актуальный builder
+> блокирует обычную сборку и разрешает только loopback test-only image. См.
+> [E3 instructions](../multifunctional-platform/deployment/e3/README.md). Для
+> production нужен исправленный upstream pin и повторная приёмка UI/API.
 
 ```sh
 node deployment/postiz-max/build-production-image.cjs --check

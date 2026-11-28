@@ -1,3 +1,7 @@
+## 1.0.564 — 2026-11-29, Europe/Moscow
+
+- Postiz 2.25.1 сохранён только как E3 test pin после подтверждения трёх critical CVE. Build CLI теперь fail-closed для обычной сборки; разрешённая synthetic-сборка ограничена loopback и `-test-only`, а image labels отражают уязвимый статус. Проверен diff 2.25.1→2.25.3 (162 paths, 7 adapter-pin overlaps) и 24 builder tests. Runtime и VM113 не затрагивались.
+
 ## 1.0.563 — 2026-11-29, Europe/Moscow
 
 - E3 source provenance подтверждён для Postiz v2.25.1 commit `91c91f633a0175fb3914dba64c932928c514b72a`; source gate проверяет exact HEAD и 11 hashes, неподходящий checkout fail-closed. Изолированный `--check` и targeted 145 Node tests прошли; image/runtime acceptance не заявляется. Два отдельные тестовых harness из широкого glob требуют готовых `/app` outputs/EDITORIAL_TOOLING и в этом checkout не запускаются. Production security disposition по более поздним upstream fixes остаётся открытым.

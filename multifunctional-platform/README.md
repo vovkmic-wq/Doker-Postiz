@@ -111,6 +111,11 @@ production cutover.
 - Закреплённый Postiz 2.25.1 (`sha256:d2b37802…`) доставлен в локальный Docker
   VM113 и сверён по SHA архива до импорта. Готовый E3 UI-образ
   `max-postiz-linux:0.15.28-e3-28f80a792983` уже присутствует и не пересобирался.
+  Security review 29 ноября классифицировал Postiz 2.25.1 и этот производный UI
+  image как test-only: версия уязвима к CVE-2026-115931, CVE-2026-115932 и
+  CVE-2026-115933. Это исторический образ, он не имеет production approval и не
+  должен продвигаться или переназначаться на production tag. Builder теперь
+  требует explicit test-only override, loopback origin и tag `-test-only`.
   Сейчас `news` Postiz и Temporal работают; три остальных Postiz UI остановлены.
   Внутренние HTTP-проверки Postiz вернули 200. Текущий news read-only browser
   readback прошёл до и после перезагрузки страницы; сведения — в записи 1.0.465.

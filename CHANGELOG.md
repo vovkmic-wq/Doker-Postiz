@@ -1,3 +1,7 @@
+## 1.3.181 — 2026-11-29, Europe/Moscow
+
+- Изучены vendor advisories: Postiz 2.25.1 затронут тремя critical CVE (CVE-2026-115931/115932/115933). Этот pin оставлен только для синтетической E3-приёмки. Обычная сборка теперь блокируется; test-only путь требует явный флаг, loopback origin, суффикс `-test-only` и помечает OCI labels. Сравнение 2.25.1→2.25.3: 162 upstream files, 7 пересекаются с адаптерными pins. Builder tests: 24 passed. Docker/VM113 не запускались.
+
 ## 1.3.180 — 2026-11-29, Europe/Moscow
 
 - E3 Postiz build теперь закреплён на официальном upstream commit `91c91f633a0175fb3914dba64c932928c514b72a`: точный checkout и 11 исходных SHA проверены, mismatched HEAD отвергнут, `--check` не строил image. Scoped Postiz production/UI/startup suite: 145 passed. Общий glob `test-*.cjs` не является валидной командой для Windows checkout: два standalone harness требуют отсутствующих compiled `/app` artifacts и `EDITORIAL_TOOLING`; 189 остальных тестов прошли. Официальный v2.25.3 перечисляет дополнительные security fixes; production удерживается до security disposition. Docker/VM113 не затрагивались.

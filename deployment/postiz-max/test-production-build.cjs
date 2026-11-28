@@ -10,7 +10,8 @@ const frontend = require('./patch-production-frontend.cjs');
 const backend = require('./patch-production-backend.cjs');
 const originSecurity = require('./production-origin.cjs');
 
-const args = ['--build', '--origin', 'http://127.0.0.1:14007', '--tag', 'max-postiz-linux:0.12.1-production-test'];
+const args = ['--build', '--test-only-vulnerable-upstream', '--origin', 'http://127.0.0.1:14007',
+  '--tag', 'max-postiz-linux:0.15.28-e3-test-only'];
 function docker(options = {}) {
   const calls = [];
   const run = (command, parameters) => {
@@ -38,6 +39,11 @@ test('fresh recipe checks exact pinned source sets and rebuilds all native targe
   const editorial = JSON.parse(fs.readFileSync(path.join(__dirname, 'editorial-manifest.json')));
   assert.equal(upstream.upstream_version, '2.25.1');
   assert.equal(upstream.upstream_commit, '91c91f633a0175fb3914dba64c932928c514b72a');
+  assert.equal(upstream.security_status, 'known-vulnerable-test-only');
+  assert.deepEqual(upstream.security_findings.map(item => item.cve), [
+    'CVE-2026-115931', 'CVE-2026-115932', 'CVE-2026-115933',
+  ]);
+  assert.equal(checked.production_eligible, false);
   const repositoryRoot = path.resolve(__dirname, '..', '..');
   const repositoryHead = spawnSync('git', ['-C', repositoryRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
   assert.equal(repositoryHead.status, 0);
@@ -194,20 +200,13 @@ test('direct Docker origin validator refuses implicit legacy HTTP and accepts on
   }
 });
 
-test('legacy runner profile is explicit, bound to the build and rejects environment contradictions before Docker', () => {
+test('known-vulnerable runner refuses non-loopback legacy origins before Docker', () => {
   const profile = originSecurity.LEGACY_ORIGIN_PROFILE;
   const selected = args.map(value => value === 'http://127.0.0.1:14007' ? originSecurity.LEGACY_PRIVATE_ORIGIN : value);
   assert.throws(() => argumentsFor(selected), /PRODUCTION_BUILD_ORIGIN_INVALID/);
   const explicit = [...selected, '--origin-profile', profile];
-  const { run, calls } = docker();
-  const result = main(explicit, run, __dirname, Object.freeze({ PRODUCTION_ORIGIN_PROFILE: profile }));
-  const built = calls.find(call => call.includes('build'));
-  assert.ok(built.includes('PRODUCTION_ORIGIN_PROFILE=' + profile));
-  assert.ok(built.includes('PRODUCTION_NOT_SECURED=true'));
-  assert.equal(result.origin_profile, profile);
-  for (const environment of [{ PRODUCTION_ORIGIN_PROFILE: 'https-or-loopback-v1' }, { production_origin_profile: 'unknown' }]) {
-    assert.throws(() => main(explicit, () => assert.fail('No Docker for contradictory profile'), __dirname, environment), /PRODUCTION_ORIGIN_PROFILE_INVALID/);
-  }
+  for (const environment of [{}, { PRODUCTION_ORIGIN_PROFILE: 'https-or-loopback-v1' }, { production_origin_profile: 'unknown' }])
+    assert.throws(() => main(explicit, () => assert.fail('No Docker for non-loopback origin'), __dirname, environment), /PRODUCTION_BUILD_TEST_ORIGIN_REQUIRED/);
   assert.throws(() => argumentsFor(['--check', '--origin-profile', profile]), /PRODUCTION_BUILD_ARGUMENTS_INVALID/);
 });
 
@@ -227,16 +226,11 @@ test('direct Docker validator accepts an explicit empty HTTPS argument and refus
   }
 });
 
-test('runner passes the explicit derived HTTPS empty build argument and rejects conflicting caller environment before Docker', () => {
+test('known-vulnerable runner rejects HTTPS and contradictory loopback cookie modes before Docker', () => {
   const secureArgs = args.map(value => value === 'http://127.0.0.1:14007' ? 'https://postiz.example' : value);
-  const { run, calls } = docker();
-  main(secureArgs, run, __dirname, Object.freeze({ NOT_SECURED: '', PRODUCTION_NOT_SECURED: '' }));
-  const built = calls.find(call => call.includes('build'));
-  assert.ok(built.includes('PRODUCTION_NOT_SECURED='));
-  for (const environment of [{ NOT_SECURED: 'true' }, { NOT_SECURED: 'false' }, { PRODUCTION_NOT_SECURED: 'true' }]) {
-    assert.throws(() => main(secureArgs, () => assert.fail('No Docker for contradictory security'), __dirname, environment), /PRODUCTION_COOKIE_MODE_INVALID/);
-  }
-  assert.throws(() => main(args, () => assert.fail('No Docker for contradictory security'), __dirname, { NOT_SECURED: '' }), /PRODUCTION_COOKIE_MODE_INVALID/);
+  assert.throws(() => main(secureArgs, () => assert.fail('No Docker for HTTPS vulnerable build'), __dirname, {}), /PRODUCTION_BUILD_TEST_ORIGIN_REQUIRED/);
+  for (const environment of [{ NOT_SECURED: '' }, { NOT_SECURED: 'false' }, { PRODUCTION_NOT_SECURED: '' }])
+    assert.throws(() => main(args, () => assert.fail('No Docker for contradictory security'), __dirname, environment), /PRODUCTION_COOKIE_MODE_INVALID/);
   const publicHttp = args.map(value => value === 'http://127.0.0.1:14007' ? 'http://postiz.example' : value);
   assert.throws(() => main(publicHttp, () => assert.fail('No Docker for public HTTP'), __dirname, {}), /PRODUCTION_BUILD_ORIGIN_INVALID/);
 });
@@ -257,6 +251,20 @@ test('check is strictly local and never claims a built image or accesses Docker'
   const result = main(['--check'], () => assert.fail('No Docker in structural check'));
   assert.equal(result.image_built, false); assert.equal(result.build_status, 'NOT_BUILT');
   assert.equal(result.runtime_verified, false); assert.equal(result.upstream_source_checked, false);
+  assert.equal(result.security_status, 'known-vulnerable-test-only');
+  assert.equal(result.production_eligible, false);
+});
+
+test('known-vulnerable upstream cannot be built without explicit test-only flag, loopback origin and test-only tag', () => {
+  assert.throws(() => main(['--build', '--origin', 'http://127.0.0.1:14007', '--tag', args.at(-1)],
+    () => assert.fail('No Docker for missing security override'), __dirname, {}),
+  /PRODUCTION_BUILD_SECURITY_GATE_BLOCKED/);
+  for (const [values, error] of [
+    [['--build', '--test-only-vulnerable-upstream', '--origin', 'https://postiz.example.org', '--tag', args.at(-1)],
+      /PRODUCTION_BUILD_TEST_ORIGIN_REQUIRED/],
+    [['--build', '--test-only-vulnerable-upstream', '--origin', 'http://127.0.0.1:14007', '--tag', 'max-postiz-linux:production'],
+      /PRODUCTION_BUILD_TEST_TAG_REQUIRED/],
+  ]) assert.throws(() => main(values, () => assert.fail('No Docker for unsafe test build'), __dirname, {}), error);
 });
 
 test('fresh build invokes only local-context probes and one Docker build, no service or volume operations', () => {
@@ -289,7 +297,7 @@ test('remote, missing daemon and unknown absence are fail-closed without buildin
 });
 
 test('bad origins, duplicate flags, historical tags and arbitrary arguments fail before Docker', () => {
-  for (const values of [[], ['--check', '--build'], ['--check', '--check'], ['--check', '--unknown'],
+  for (const values of [[], ['--check', '--build'], ['--check', '--test-only-vulnerable-upstream'], ['--check', '--check'], ['--check', '--unknown'],
     ['--build'], ['--check', '--origin', 'http://user:secret@postiz.test'],
     ['--check', '--origin', 'http://postiz.test/path'], ['--check', '--tag', 'max-postiz-linux:0.5.1']]) {
     assert.throws(() => main(values, () => assert.fail('No Docker for bad input')), /PRODUCTION_BUILD_/);

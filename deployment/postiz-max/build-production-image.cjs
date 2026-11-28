@@ -16,8 +16,8 @@ function argumentsFor(args) {
   const options = {};
   for (let index = 0; index < args.length; index++) {
     const key = args[index];
-    if (!['--check', '--build', '--origin', '--origin-profile', '--tag', '--source-root'].includes(key) || key in options) throw Error('PRODUCTION_BUILD_ARGUMENTS_INVALID');
-    if (key === '--check' || key === '--build') options[key] = true;
+    if (!['--check', '--build', '--test-only-vulnerable-upstream', '--origin', '--origin-profile', '--tag', '--source-root'].includes(key) || key in options) throw Error('PRODUCTION_BUILD_ARGUMENTS_INVALID');
+    if (key === '--check' || key === '--build' || key === '--test-only-vulnerable-upstream') options[key] = true;
     else {
       const value = args[++index];
       if (!value || value.startsWith('--')) throw Error('PRODUCTION_BUILD_ARGUMENTS_INVALID');
@@ -25,6 +25,7 @@ function argumentsFor(args) {
     }
   }
   if (Boolean(options['--check']) === Boolean(options['--build'])) throw Error('PRODUCTION_BUILD_ARGUMENTS_INVALID');
+  if (options['--test-only-vulnerable-upstream'] && !options['--build']) throw Error('PRODUCTION_BUILD_SECURITY_FLAG_INVALID');
   if (options['--build'] && (!options['--origin'] || !options['--tag'])) throw Error('PRODUCTION_BUILD_ARGUMENTS_INVALID');
   if (options['--origin-profile'] && !options['--origin']) throw Error('PRODUCTION_BUILD_ARGUMENTS_INVALID');
   if (options['--origin']) {
@@ -45,6 +46,8 @@ function structuralCheck(adapter, sourceRoot) {
   const maxPatch = fs.readFileSync(path.join(adapter, 'patch-image.cjs'), 'utf8');
   if (upstream.upstream_version !== '2.25.1' ||
       upstream.upstream_commit !== '91c91f633a0175fb3914dba64c932928c514b72a' ||
+      upstream.security_status !== 'known-vulnerable-test-only' ||
+      !Array.isArray(upstream.security_findings) || upstream.security_findings.length !== 3 ||
       upstream.base_image !== pinned ||
       !dockerfile.includes('\nFROM ' + pinned + '\n') || editorial.typescript_version !== '5.5.4' ||
       Object.keys(editorial.sources).sort().join('|') !== ['apps/backend/src/api/api.module.ts', 'apps/frontend/src/components/layout/top.menu.tsx'].join('|')) {
@@ -106,12 +109,18 @@ function structuralCheck(adapter, sourceRoot) {
     frontend_config_source_pin_count: 1,
     backend_bootstrap_source_pin_count: 1,
     compiled_artifact_reused: false, full_native_rebuild_required: true, image_built: false,
-    build_status: 'NOT_BUILT', runtime_verified: false };
+    build_status: 'NOT_BUILT', runtime_verified: false,
+    security_status: upstream.security_status, security_findings: upstream.security_findings,
+    production_eligible: false };
 }
 
 function main(args, run = spawnSync, adapter = __dirname, environment = process.env) {
   const options = argumentsFor(args), checked = structuralCheck(adapter, options['--source-root']);
   if (options['--check']) return checked; // No Docker, network, files or services are changed.
+  if (!options['--test-only-vulnerable-upstream']) throw Error('PRODUCTION_BUILD_SECURITY_GATE_BLOCKED');
+  const originHost = new URL(options['--origin']).hostname;
+  if (!['127.0.0.1', '[::1]'].includes(originHost)) throw Error('PRODUCTION_BUILD_TEST_ORIGIN_REQUIRED');
+  if (!/-test-only$/i.test(options['--tag'])) throw Error('PRODUCTION_BUILD_TEST_TAG_REQUIRED');
   const originProfile = options['--origin-profile'] || DEFAULT_ORIGIN_PROFILE;
   const cookieMode = securityForOrigin(options['--origin'], originProfile).not_secured;
   const overrides = new Set(['DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_TLS', 'DOCKER_TLS_VERIFY',
@@ -147,12 +156,16 @@ function main(args, run = spawnSync, adapter = __dirname, environment = process.
   const absent = docker(['image', 'ls', '--quiet', '--no-trunc', '--filter', `reference=${tag}`]);
   if (absent.status !== 0) throw Error('PRODUCTION_DOCKER_UNAVAILABLE');
   if (absent.stdout.trim()) throw Error('PRODUCTION_TAG_ALREADY_EXISTS');
-  const built = run(binary, ['--context', context, 'build', '--builder', 'default', '--network', 'none', '--file', path.join(adapter, 'Dockerfile.production'),
+  const built = run(binary, ['--context', context, 'build', '--builder', 'default', '--network', 'none',
+    '--label', 'org.opencontainers.image.version=2.25.1',
+    '--label', 'io.max-postiz.security-status=known-vulnerable-test-only',
+    '--file', path.join(adapter, 'Dockerfile.production'),
     '--build-arg', `PUBLIC_ORIGIN=${options['--origin']}`, '--build-arg', `PRODUCTION_NOT_SECURED=${cookieMode}`,
     '--build-arg', `PRODUCTION_ORIGIN_PROFILE=${originProfile}`,
     '--tag', tag, adapter], { stdio: 'inherit', env: childEnv });
   if (built.status !== 0) throw Error('PRODUCTION_BUILD_FAILED');
-  return { ...checked, image_built: true, build_status: 'BUILT', tag, origin_profile: originProfile, runtime_verified: false };
+  return { ...checked, image_built: true, build_status: 'BUILT', tag, origin_profile: originProfile,
+    test_only: true, runtime_verified: false };
 }
 module.exports = { argumentsFor, structuralCheck, main, sourceHash };
 if (require.main === module) {

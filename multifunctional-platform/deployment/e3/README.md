@@ -69,17 +69,23 @@ The current local checkout is kept under ignored `data/postiz-2.25.1-source/`.
 node deployment/postiz-max/build-production-image.cjs --check \
   --source-root data/postiz-2.25.1-source
 node deployment/postiz-max/build-production-image.cjs --build \
+  --test-only-vulnerable-upstream \
   --source-root data/postiz-2.25.1-source \
-  --origin https://postiz.example.invalid \
-  --tag max-postiz-linux:0.15.28-e3-2.25.1
+  --origin http://127.0.0.1:14007 \
+  --tag max-postiz-linux:0.15.28-e3-test-only
 ```
 
 The build command is still **not runtime acceptance**: it requires an available
 local Docker daemon, a fresh unused image tag and approved real origin. No
 Postiz image has been built or started in this checkout. Upstream v2.25.3 later
-announced two additional security fixes and recommends upgrading ([release notes](https://github.com/gitroomhq/postiz-app/releases/tag/v2.25.3)); v2.25.1 remains
-the requested test pin, but production release needs a recorded security decision
-and, if the pin changes, a full UI/read-back rerun on the approved version.
+is known vulnerable to three critical issues: [CVE-2026-115931](https://gadvisory.org/advisories/PSA-2026-JNXM56) (fixed in 2.25.2),
+CVE-2026-115932 and CVE-2026-115933 (fixed in 2.25.3). The official 2.25.3 release
+announces those latter two fixes and recommends upgrading ([release notes](https://github.com/gitroomhq/postiz-app/releases/tag/v2.25.3));
+the vendor-assigned CVE records describe [arbitrary file read via media](https://www.cve.org/CVERecord?id=CVE-2026-115932)
+and [forged signed tokens](https://www.cve.org/CVERecord?id=CVE-2026-115933). The
+builder therefore rejects ordinary builds of the 2.25.1 pin. Its explicit
+test-only escape hatch requires literal loopback origin and a `-test-only` tag;
+production requires a patched pin and a full E3 reacceptance.
 
 The E3 Postiz image runs the upstream nginx service on port 5000. The browser
 probe opens its compiled loopback origin on port 14007 inside the fixture

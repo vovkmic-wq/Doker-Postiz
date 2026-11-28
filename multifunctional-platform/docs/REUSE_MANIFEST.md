@@ -1504,3 +1504,7 @@ contract 1.3.2 пока не развёрнут.
 ### Postiz 2.25.1 source commit pin — 29 ноября 2026
 
 Официальный release tag `v2.25.1` закреплён commit `91c91f633a0175fb3914dba64c932928c514b72a`. Для E3 source-root должен иметь точно такой Git HEAD и пройти 11 закреплённых source hashes. Scoped production/UI/startup tests: **145 passed**; `--check --source-root` подтвердил только источник, не image/runtime. Публичный release v2.25.3 сообщил о двух новых security fixes и рекомендует обновление; версия 2.25.1 остаётся test pin до принятия отдельного security решения.
+
+### Postiz 2.25.1 test-only security gate — 29 ноября 2026
+
+Vendor advisories/CVE records classify the pinned Postiz 2.25.1 as affected by CVE-2026-115931 (fixed 2.25.2) and CVE-2026-115932/115933 (fixed 2.25.3). The builder reports `production_eligible=false`, refuses normal builds and permits only an explicit test-only override with literal loopback origin, `-test-only` tag and OCI test-only labels. This preserves the pinned E3 UI test while preventing accidental promotion. The 2.25.1→2.25.3 upstream tree changes 162 paths, seven overlapping current custom source pins; a version bump needs source/patch rework plus full E3 reacceptance. Node builder suite: **24 passed**. No Docker/VM runtime or exploitation test was run.
