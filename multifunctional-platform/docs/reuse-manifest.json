@@ -3172,6 +3172,36 @@
         "No full S07 collection transaction, Docker, or VM113 acceptance",
         "D12 remained active; VM112 stayed off; no external sends"
       ]
+    },
+    {
+      "id": "E4-news-poll-lease-reconciliation-2026-11-28",
+      "baseline_commit": "2fc7c0b3f148f9d753481a22a918ea6407225b08",
+      "classification": "project_authored_branch_hardening",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "cbbb8e84a715cdbb91c403af1b8a7bc428033964939fadf134bb9d44648620d6",
+        "multifunctional-platform/CHANGELOG.md": "2c6e05035ad1c5fd3c69fcef097b36431d7571a19ab5e4507528763cfb7221b4",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "e258ac59c4fdbc589978c7fbeca3e3e11f2c29a7662f6562ba550ac94afd1fc7",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "c181511ef11513bf4c7a7d37c971d06611f84ec8c8cd6f52ea7987b7d3c7baf5",
+        "multifunctional-platform/profiles/API.md": "600a31b2b5c8fe07f50591fd8a6071cf7900456cbb0d5cf2bf622e072567b43e",
+        "multifunctional-platform/profiles/README.md": "e0af24ef46dca373f1e0903afa0869cf1e45b79a2e5a9c8890b695704592e313",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "e1118b25bdbfa2c1438c6ca5a77b616fd37fe2bac26e49be3133e364e5f22624",
+        "multifunctional-platform/profiles/news_poll_reconciliation.py": "c4ce0429f98ed7f30003f529f74fa413c2e15ac29ac3c8e519f2517b99ac4acb",
+        "multifunctional-platform/profiles/test_news_poll_reconciliation.py": "fe28e03d96e1b81884eaa5b982afde34b3394058d588f0d57a4141bc4a397a3b"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "focused_poll_reconciliation": "22 passed",
+        "profiles_plus_e8": "1003 passed, 31 skipped; one Starlette/httpx deprecation warning",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "No isolated PostgreSQL DSNs; database-role and live finisher acceptance not run",
+        "Cross-database event schema does not independently match activation/profile revisions",
+        "No VM or Docker runtime; D12 observation remains active; VM112 stayed off; no external sends"
+      ]
     }
   ]
 }

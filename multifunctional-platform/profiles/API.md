@@ -116,6 +116,20 @@ X-Editorial-Contract-Digest: sha256:09b3541762dcdca6e3fa5ec58d7b0b6747531f40af7a
 pause command с тем же `command_id` и ожидаемыми ревизиями, чтобы зафиксировать
 `paused`. Само состояние `pause_pending` не разрешает повторять fetch.
 
+`news_poll_reconciliation.reconcile_poll_lease` — внутренний one-shot helper, не
+HTTP endpoint. Он читает одну запись control lease и события NEWS по точным
+`instance_id/source_id/poll_id`. При активном lease и единственном допустимом
+NEWS outcome с совпавшим state hash он вызывает существующую scoped функцию
+закрытия lease на отдельном новом idle control-соединении, затем читает обратно
+зафиксированные terminal state/outcome. Отсутствующий/неполный snapshot остаётся `hold_unknown`; terminal
+mismatch или повреждённое событие — `conflict`; потерянный ответ закрытия —
+`finish_unknown`. Helper не делает fetch, не освобождает lease по времени и не
+выводит `aborted` из отсутствия NEWS event. `reconciled` означает, что terminal
+row подтверждён read-back; поскольку scoped finisher идемпотентен, поле
+`mutation_performed` остаётся `null` и не утверждает, что именно этот вызов
+изменил строку. Повторный poll требует отдельного
+разрешённого прохода после reconciliation.
+
 ## Специализированные чтения
 
 `recipe-schedule/{kind}` принимает `kind=reserve` или `kind=slot` и необязательный

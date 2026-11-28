@@ -249,8 +249,22 @@ commit. Запрос паузы фиксирует `pause_pending` и запре
 worker закрывает lease только после подтверждённого NEWS commit; API повторяет
 тот же pause command и записывает `paused`, когда все leases стали terminal.
 Unknown commit, потеря процесса или ошибка закрытия lease оставляют его активным
-без TTL и блокируют подтверждение паузы до сверки точного poll_id. API и NEWS
-worker имеют отдельные per-instance control DB logins и секреты: API меняет
+без TTL и блокируют подтверждение паузы до сверки точного poll_id.
+Внутренний `news_poll_reconciliation.reconcile_poll_lease` читает control lease
+и NEWS events по точным instance/source/poll ID, проверяет состояние события и
+канонический state hash и вызывает существующую scoped-функцию завершения только
+при одном однозначном durable NEWS outcome. Неполные или отсутствующие данные
+остаются `hold_unknown`; противоречие — `conflict`; потерянный ответ завершения —
+`finish_unknown`. Helper не делает повторный fetch и не выводит `aborted` из
+отсутствия события. Он использует отдельное idle control-соединение для финишера,
+проверяет top-level commit boundary и читает обратно terminal lease. Схема NEWS
+event пока не содержит activation/profile revisions,
+поэтому cross-database join подтверждает instance/source/poll ID, а не независимое
+совпадение ревизий. Unit/helper tests не доказывают PostgreSQL grants или работу
+развёрнутой операторской процедуры. `reconciled` подтверждает terminal read-back,
+но не приписывает запись конкретному вызову: finisher идемпотентен,
+`mutation_performed=null`. API и NEWS worker имеют отдельные per-instance
+control DB logins и секреты: API меняет
 профиль/activation и запрашивает паузу, worker имеет только scoped SELECT и
 исполнение двух lease-функций. Poll worker не может менять activation или
 закрывать pause; API не может создавать/закрывать leases. Отдельные admin/schema

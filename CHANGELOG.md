@@ -1,3 +1,15 @@
+## 1.3.146 — 2026-11-28, Europe/Moscow
+
+- Added exact-ID NEWS poll lease reconciliation. It verifies one immutable event
+  and its canonical state hash before calling the existing scoped lease finisher;
+  missing/incomplete evidence stays unknown, conflicts fail closed, and a lost
+  finish response remains unknown. No source fetch is repeated.
+- Exact 0.15.28 focused poll reconciliation tests: 22 passed. The full
+  profiles + E8 suite passed: 1003 passed, 31 skipped, one Starlette/httpx
+  deprecation warning. Ruff, `py_compile`, and `git diff --check` passed. No
+  PostgreSQL DSN was configured for DB acceptance; no VM or Docker runtime was
+  touched. D12 continues, VM112 remains off, and no external sends occurred.
+
 ## 1.3.145 — 2026-11-28, Europe/Moscow
 
 - Added a synthetic S07 integration regression joining JSON-LD image refs to the

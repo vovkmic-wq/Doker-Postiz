@@ -320,6 +320,16 @@ The durable lease prevents a control-session loss from making the pause appear
 complete before an independent NEWS commit. HTTP fetch and C05 writes happen
 outside the advisory fence. A lease is not expired by time: unknown outcomes keep
 the instance in `pause_pending` until exact poll-ID reconciliation. Synthetic
+operator reconciliation uses `news_poll_reconciliation.reconcile_poll_lease` to
+read the exact control lease and NEWS event by instance/source/poll ID, validate
+the persisted poll-state hash, and call the existing scoped finisher using a new
+idle control connection only when the NEWS outcome is complete and unambiguous.
+It requires a top-level commit boundary and confirms the terminal lease by read-back.
+Missing/failed reads stay
+`hold_unknown`; mismatches stay `conflict`; a lost finish reply is
+`finish_unknown`. The helper does not refetch, expire leases or infer `aborted`.
+This code has unit coverage only; its runtime DB grants and operator workflow are
+not yet accepted. Synthetic
 worker coverage includes activation changing before
 commit, 429 Retry-After, private
 redirect rejection and malformed JSON on page two. If a source pins both

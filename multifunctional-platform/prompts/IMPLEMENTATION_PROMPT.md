@@ -72,6 +72,20 @@ commit. Пауза сначала фиксирует `pause_pending` и блок
 pause command после того, как все leases стали terminal, и фиксирует `paused`.
 Не снимай lease по TTL; неизвестный NEWS commit, потеря процесса или ошибка
 закрытия lease блокируют новую обработку и требуют сверки точного `poll_id`.
+Для bounded reconciliation используй `news_poll_reconciliation.reconcile_poll_lease`:
+прочитай control lease и immutable NEWS event по точным instance/source/poll ID,
+проверь state schema/hash и закрывай только активный lease с одним допустимым
+исходом. Нет события/полного snapshot — `hold_unknown`; конфликт IDs, state или
+hash — `conflict`; потерянный ответ закрытия — `finish_unknown`. Не делай fetch,
+не снимай lease по времени и не выводи `aborted` из отсутствия NEWS event.
+Финишер запускай только на отдельном новом idle control-соединении; требуй
+top-level commit boundary и точный read-back terminal state/outcome прежде чем
+возвращать `reconciled`; не приписывай изменение строки этому вызову, если
+идемпотентный finisher не различает новую запись и совпавшее terminal состояние
+(`mutation_performed=null`). Схема NEWS event пока не содержит activation/profile
+revisions; фиксируй это ограничение,
+не заявляя независимое cross-DB совпадение ревизий. Ручной/PostgreSQL acceptance
+и развёрнутый операторский запуск остаются отдельными проверками.
 API и NEWS poll worker имеют отдельные per-instance control DB logins и secret-файлы:
 API управляет профилем и паузой, worker только читает свой scope и вызывает две
 lease-функции. Admin/schema credentials не подключаются к runtime; worker не

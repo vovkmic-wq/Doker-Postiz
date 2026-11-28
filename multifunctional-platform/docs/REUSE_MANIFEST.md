@@ -13,6 +13,24 @@ The in-memory C05-compatible fixture is not authenticated persistent receipt
 verification or full S07 transaction acceptance; no Docker, VM113, or external
 sends were involved.
 
+## E4 NEWS poll lease reconciliation — 28 November 2026
+
+Added a bounded one-shot helper that reads one exact control lease and the NEWS
+poll event by `instance_id/source_id/poll_id`. It validates the persisted poll
+state schema and canonical SHA-256 before proposing/calling the existing scoped
+lease finisher. Missing or incomplete reads remain `hold_unknown`; contradictory
+snapshots return `conflict`; an unconfirmed finish response remains
+`finish_unknown`. Finishing uses a distinct idle connection, requires a top-level
+commit boundary, and reads the exact terminal row before returning `reconciled`;
+the idempotent receipt does not establish which concurrent caller performed the
+write. No HTTP source fetch, lease TTL, abort inference, or automatic retry is
+introduced. The NEWS event schema does not carry profile/activation
+revisions, so this cross-database join does not claim an independent revision
+match. Exact 0.15.28 local tests cover all outcomes, missing/foreign/duplicate
+events, hash mismatch, and finish uncertainty. PostgreSQL permissions and the
+operator workflow remain unaccepted; no Docker/VM runtime or external send is
+claimed.
+
 ## E4 NEWS durable poll lease hash reconciliation — 28 ноября 2026
 
 Локальный полный запуск `profiles` + `deployment/e8` на точном окружении 0.15.28

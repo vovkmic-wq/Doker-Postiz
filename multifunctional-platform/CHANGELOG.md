@@ -1,3 +1,17 @@
+## 1.0.524 — 2026-11-28, Europe/Moscow
+
+- Добавлен one-shot reconciler NEWS poll lease. Он сверяет точные записи control
+  lease и immutable NEWS event, проверяет schema/state hash и вызывает существующий
+  scoped finisher только для однозначного committed outcome. Нет события или
+  полного снимка — `hold_unknown`; конфликт — `conflict`; потерянный ответ —
+  `finish_unknown`. Повторного fetch и TTL cleanup нет.
+- Только локальные synthetic проверки exact 0.15.28: **22 passed**; полный
+  `profiles` + E8: **1003 passed, 31 skipped**, одно Starlette/httpx deprecation
+  warning. Ruff, `py_compile` и `git diff --check` прошли. Не проверены DB grants,
+  PostgreSQL operator workflow или runtime reconciliation; cross-DB join не
+  доказывает независимое совпадение activation/profile revisions. VM113/VM112,
+  рабочие серверы и внешние отправки не затронуты.
+
 ## 1.0.523 — 2026-11-28, Europe/Moscow
 
 - Добавлена синтетическая сквозная регрессия S07: image ref из JSON-LD проходит
