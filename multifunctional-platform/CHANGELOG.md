@@ -1,3 +1,11 @@
+## 1.0.470 — 2026-11-28, Europe/Moscow
+
+- Выборочный regression-набор E5/E6 и смежных profile adapters запущен только в
+  закреплённом Python venv с `max-postiz-agent==0.15.28`: 154 passed, 1 PostgreSQL
+  тест пропущен из-за отсутствующего disposable DSN, одно существующее предупреждение.
+- Проверка не использовала корневой исходник 0.15.18, внешние сервисы или реальные
+  отправки; E5/E6 DB/Compose/provider acceptance остаётся открытой.
+
 ## 1.0.469 — 2026-11-28, Europe/Moscow
 
 - Добавлен read-only срез VM113 для D12: capacity/PVE receipts, состояние четырёх
