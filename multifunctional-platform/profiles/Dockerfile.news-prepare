@@ -26,6 +26,7 @@ COPY multifunctional-platform/profiles/source_observation.py ./
 COPY multifunctional-platform/profiles/validate_profiles.py ./
 COPY multifunctional-platform/profiles/profile.schema.json ./
 COPY multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json /opt/contracts/recipes-v1/specs/integration/
+COPY multifunctional-platform/deployment/e8/check_news_russian_language.py ./
 
 ENV PYTHONPATH=/opt/news-prepare PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
 USER 10001:10001

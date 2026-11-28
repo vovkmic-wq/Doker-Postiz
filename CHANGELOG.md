@@ -1,3 +1,13 @@
+## 1.3.125 — 2026-11-28, Europe/Moscow
+
+- Подготовлен post-soak NEWS language harness внутри exact 0.15.28 prepare image.
+  Он проверяет четыре синтетических класса двумя моделями без доступа к БД,
+  draft или sender; helper имеет обязательный translation=none.
+- Тесты harness и Dockerfile pin: NEWS/Compose suite 181 passed, 7 PostgreSQL tests
+  skipped без isolated DSN; Ruff, py_compile и diff check прошли. Live inference/VM113
+  acceptance не выполнялись; D12 процесс не прерывался, VM112 и рабочие серверы
+  не затронуты, внешних отправок нет.
+
 ## 1.3.124 — 2026-11-28, Europe/Moscow
 
 - Уточнено durable recovery evidence для RU language gate: если второй независимый

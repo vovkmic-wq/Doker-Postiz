@@ -1,3 +1,14 @@
+## 1.0.497 — 2026-11-28, Europe/Moscow
+
+- В image NEWS worker добавлен read-only языковой acceptance harness для четырёх
+  синтетических случаев через реальные Qwen35/Ministral aliases; harness запрещает
+  перевод, не подключает БД/отправителя и сохраняет только redacted receipts.
+- Добавлены offline fixture tests и инструкция запускать его лишь после D12 окна на
+  изолированном синтетическом профиле.
+- Exact 0.15.28 NEWS/Compose tests: 181 passed, 7 PostgreSQL skipped без isolated DSN;
+  Ruff, `py_compile`, `git diff --check` прошли. Реальный inference и VM113 acceptance
+  не выполнялись; наблюдатель PID 29244 и soak не менялись.
+
 ## 1.0.496 — 2026-11-28, Europe/Moscow
 
 - При неоднозначном сбое второго NEWS RU model-вызова сохраняется уже завершённая

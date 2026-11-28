@@ -2513,6 +2513,35 @@
         "Active D12 72-hour window untouched",
         "No production server changes, VM112 remains off, no external sends"
       ]
+    },
+    {
+      "id": "E4-news-ru-post-soak-language-harness-2026-11-28",
+      "baseline_commit": "97ab5789f423896946c383729658a23e36012d70",
+      "classification": "project_authored_acceptance_harness",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "f15ae439a504e4d32667b19d7f5b86f96ead1a0a6f396538ada106fd082ca657",
+        "multifunctional-platform/CHANGELOG.md": "b302bb296e9af2c8a97827d3d1e37f54a3b392771ef9a01b5fc6b80e867178f1",
+        "multifunctional-platform/profiles/Dockerfile.news-prepare": "9421c3ecd1b8a3228221eb8ec526ba0d94b65d651a342facf76d4493810571d4",
+        "multifunctional-platform/profiles/test_news_prepare_deployment.py": "528e24d7a73485e781aec6768b95095d1f7f7ed07ee0b446cc360768563a1503",
+        "multifunctional-platform/deployment/e8/README.md": "b566dc8b25216438fbbfec23e50c04c15165bcdb9f81e36ab31dfc805301cdbb",
+        "multifunctional-platform/deployment/e8/NEWS_LANGUAGE_ACCEPTANCE.md": "156f3cabaa454fe0cac37b62514933c970f4cb2a397956f8a97578101a3b40a2",
+        "multifunctional-platform/deployment/e8/check_news_russian_language.py": "2cdde25d3078b0f1cc533940ca2f4f751c4c818bebeca39c66c79d5f1e04c99d",
+        "multifunctional-platform/deployment/e8/test_check_news_russian_language.py": "d2dc8f8451ee3a3582fefdf1b8db9381ca3dc0c293b107975093ceb033d3faa6"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "news_compose_suite": "181 passed, 7 skipped (PostgreSQL DSN not configured)",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "OpenCode inference is intentionally deferred until D12 window ends",
+        "Local Docker daemon unavailable; pinned image not rebuilt here",
+        "No VM113/PostgreSQL/Postiz end-to-end acceptance",
+        "No production changes, VM112 remains off, no external sends"
+      ]
     }
   ]
 }

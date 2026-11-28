@@ -38,3 +38,8 @@ def test_news_prepare_images_pin_both_module_and_distribution_to_01528():
         text = (ROOT / filename).read_text(encoding="utf-8")
         assert "p.__version__ == '0.15.28'" in text
         assert "m.version('max-postiz-agent') == '0.15.28'" in text
+
+
+def test_news_prepare_image_contains_post_soak_language_acceptance_harness():
+    dockerfile = (ROOT / "Dockerfile.news-prepare").read_text(encoding="utf-8")
+    assert "deployment/e8/check_news_russian_language.py" in dockerfile
