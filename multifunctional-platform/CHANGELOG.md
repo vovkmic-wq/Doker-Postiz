@@ -1,3 +1,17 @@
+## 1.0.484 — 2026-11-28, Europe/Moscow
+
+- Добавлен изолированный PostgreSQL leader-lock adapter роли `news-prepare`.
+  Он использует отдельный advisory key, проверяет живой backend PID и наличие
+  удерживаемой блокировки, прикрепляет fail-closed `editorial_leader_check` к
+  данному core и отзывает callback при завершении. Используется тот же принцип
+  fencing 0.15.28, не общий publisher lock.
+- Проверки: локальные contract-тесты отдельной роли, конкурирующего лидера,
+  потери lock и запрета неподдерживаемых ролей/SQLite; запускаются только в
+  pinned source/venv 0.15.28; `git diff --check`.
+- Ограничения: lock пока не подключён к постоянному NEWS worker или Compose;
+  отдельная работа publisher/prepare на VM, recovery и фактический inference не
+  приняты. VM/Docker не менялись, отправок нет, VM112 выключена.
+
 ## 1.0.483 — 2026-11-28, Europe/Moscow
 
 - Добавлен NEWS-specific OpenCode bootstrap для синтетической подготовки:
