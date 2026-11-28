@@ -1,3 +1,17 @@
+## 1.0.561 — 2026-11-28, Europe/Moscow
+
+- Machine reuse manifest фиксирует активный recipes-v1 1.3.2 и сохраняет 1.3.1
+  отдельно. Archive описан точно: 75 файлов сверены с Git, `.gitattributes` добавлен
+  как архивные метаданные. E5 build/smoke tags приведены к 1.3.2. JSON и shell syntax
+  проверены; полный profiles + E8 набор: 1102 passed, 33 skipped, 1 warning. Bash syntax прошёл; runtime не запускался.
+
+## 1.0.560 — 2026-11-28, Europe/Moscow
+
+- Контракт `recipes-v1` обновлён до 1.3.2 для reason-coded storage admission 429
+  до consume; прежняя 1.3.1 целиком заархивирована и проверена по байтам.
+  `check_package.py` прошёл; focused S03/S06/S22/S23/transport — 66 passed,
+  1 warning. Docker, PostgreSQL, VM113 не проверялись; контракт branch-only.
+
 ## 1.0.559 — 2026-11-28, Europe/Moscow
 
 - Уточнена диагностика D11: capacity/sample/service allowlist возвращает

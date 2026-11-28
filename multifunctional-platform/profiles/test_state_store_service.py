@@ -356,10 +356,22 @@ def test_job_effect_scan_uses_fixed_watermark_and_parent_scope():
         store.inspect_job_effects({**request, "cursor": tampered})
 
 
-def test_begin_and_use_effect_routes_validate_contract_and_role():
+@pytest.mark.parametrize(
+    ("error_code", "expected_category", "expected_recovery"),
+    [
+        (None, None, None),
+        ("STORAGE_ADMISSION_HARD_FLOOR", "policy", "wait"),
+        ("STORAGE_ADMISSION_POLICY_SIGNATURE_INVALID", "dependency", "operator"),
+    ],
+)
+def test_begin_and_use_effect_routes_validate_contract_and_role(
+        error_code, expected_category, expected_recovery):
     from fastapi.testclient import TestClient
 
     class EffectStore:
+        def __init__(self):
+            self.error_code = error_code
+
         def begin_effect(self, request, principal):
             assert principal["role"] == "S21"
             return {"state": "prepared", "permit": {
@@ -371,6 +383,8 @@ def test_begin_and_use_effect_routes_validate_contract_and_role():
 
         def use_effect(self, request, principal):
             assert principal == {"role": "S23", "subject": "max-browser-test"}
+            if self.error_code:
+                raise service.StateStoreError(self.error_code, 429)
             return {"state": "granted_once", "effect_id": request["permit"]["effect_id"],
                     "consumed_at": "2026-11-26T12:00:01Z"}
 
@@ -402,7 +416,13 @@ def test_begin_and_use_effect_routes_validate_contract_and_role():
         assert prepared.status_code == 200 and prepared.json()["state"] == "prepared"
         consumed = client.post("/v1/state-store/use-effect", headers={**common,
                                "Authorization": "Bearer " + tokens["browser"]}, json=use)
-        assert consumed.status_code == 200 and consumed.json()["state"] == "granted_once"
+        if error_code is None:
+            assert consumed.status_code == 200 and consumed.json()["state"] == "granted_once"
+        else:
+            assert consumed.status_code == 429
+            assert consumed.json()["code"] == error_code
+            assert consumed.json()["category"] == expected_category
+            assert consumed.json()["recovery"] == expected_recovery
 
 
 def test_s23_can_inspect_active_binding_read_only_and_s21_is_denied():

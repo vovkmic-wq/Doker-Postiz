@@ -1,8 +1,9 @@
 #!/bin/sh
 set -eu
 
-IMAGE='max-postiz-e5-normalizer:0.15.28-recept-1.3.1-r2'
-IMAGE_ID='sha256:4d8f85b67f8c63eaf1e78938ac052d8fe1761a9722ff42ed797944060dad1ac2'
+IMAGE='max-postiz-e5-normalizer:0.15.28-recept-1.3.2-r2'
+: "${S08_IMAGE_ID:?Set the just-verified 0.15.28 / recipes-v1 1.3.2 S08 image ID}"
+IMAGE_ID="$S08_IMAGE_ID"
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ACTUAL_IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE")

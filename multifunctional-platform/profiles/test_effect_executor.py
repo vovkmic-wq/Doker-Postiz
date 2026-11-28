@@ -219,7 +219,7 @@ def test_s21_issues_and_s23_consumes_exact_plan_permit_over_pinned_clients():
     assert [request.url.path for request in executor_requests] == [
         "/v1/state-store/inspect-effect", "/v1/state-store/use-effect",
         "/v1/state-store/record-effect"]
-    expected_contract = "523940db1f6c5f4fab2aee80f0a8d9fcea2db8a5c8c4163f4c6c0f7182f27e6a"
+    expected_contract = "908e707339326297f98cfa92bd94468536afebf163a1b04cdf71cd37c48e65e9"
     assert all(request.headers["X-Recept-Contract-SHA256"] == expected_contract
                for request in issuer_requests + executor_requests)
 

@@ -20,8 +20,8 @@ CONTRACT_DIR = Path(__file__).parents[1] / "contracts" / "recipes-v1" / "specs" 
 CONTRACT_VERSION = "1"
 MAX_JSON_BYTES = 16 * 1024 * 1024
 CONTRACT_ARTIFACT_SHA256 = {
-    "ROLE_HANDOFFS.json": "82c5f90efc67bf0a48f3e91ca56c5fe767d15ae9a1677f4364c198085d157515",
-    "openapi.json": "6080f743993cf7326656051aaa916db3508256807e1981bdb1394c9ee6934a88",
+    "ROLE_HANDOFFS.json": "3bb1bb2b368aa2b7e1263eccd83220f99b296073361cbe993056f7d3384762ab",
+    "openapi.json": "f92c96f36e8165adeb38169ca698d762517513c506a51b350172d0077019c4dd",
     "schemas.json": "616047ed9866cf73aa02f209147df331b6f14d29a01a45305a80c8c90122905c",
 }
 
@@ -114,7 +114,7 @@ class ReceptHTTPClient:
         if (
             not isinstance(digest, str)
             or self.openapi.get("x-contract-sha256") != digest
-            or self.openapi.get("info", {}).get("version") != "1.3.1"
+            or self.openapi.get("info", {}).get("version") != "1.3.2"
         ):
             raise ReceptClientError("CONTRACT_DIGEST_MISMATCH")
         role_record = self.handoffs.get("roles", {}).get(role)

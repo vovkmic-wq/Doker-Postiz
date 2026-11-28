@@ -1489,3 +1489,14 @@ invalid metrics and unknown causes map to `dependency/operator`. All are known 4
 pre-effect denials; no native callback/retry runs. Focused exact 0.15.28 tests:
 **102 passed, 2 skipped**; profiles + E8: **1100 passed, 33 skipped, 1 warning**.
 Runtime PostgreSQL/Docker/VM113 remains unverified.
+
+### recipes-v1 1.3.2 archive and send-admission semantics — 28 ноября 2026
+
+`state.use_effect` теперь явно отражает S03 `new_send` gate для publish_send MAX/
+Telegram до consume и reason-coded known 429. OpenAPI 429 описывает rate limit либо
+policy gate rejection; ErrorBody и request/response schemas не изменились. Contract
+1.3.1 сохранён как snapshot из 75 исходных файлов, сверенных с Git blobs, и одного
+архивного `.gitattributes` с метаданными заморозки импорта. Обновлены generated handoffs/OpenAPI, contract revision ledger и
+все live client/service pins. `check_package.py` и focused 0.15.28 contract/service
+tests прошли: **66 passed, 1 warning**. Это не Docker/PostgreSQL/VM113 acceptance;
+contract 1.3.2 пока не развёрнут.

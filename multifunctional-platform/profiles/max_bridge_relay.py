@@ -23,7 +23,7 @@ from recept_http import (
 )
 
 
-CONTRACT_SHA256 = "523940db1f6c5f4fab2aee80f0a8d9fcea2db8a5c8c4163f4c6c0f7182f27e6a"
+CONTRACT_SHA256 = "908e707339326297f98cfa92bd94468536afebf163a1b04cdf71cd37c48e65e9"
 MAX_BODY_BYTES = 16 * 1024 * 1024
 S23_URL = "http://max-browser:18023"
 S23_OPERATION = "max_browser.send"

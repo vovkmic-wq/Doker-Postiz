@@ -9217,7 +9217,7 @@
       "response": "CoreUseEffectReply",
       "contract": "C03",
       "effect": "write",
-      "semantics": "Designated executor consumes once under the same resource lock immediately before external dispatch. A duplicate or lost consume ACK gives no second grant. Expiry, revocation, stale fence or mismatched identity fails closed."
+      "semantics": "Designated executor consumes once under the same resource lock immediately before external dispatch. Before consuming a publish_send max_send or telegram_send effect, S03 independently evaluates the required instance-scoped storage admission; a denial returns ErrorBody 429 and leaves the effect prepared. S03 does not trust a caller-supplied admission receipt. An allowed bounded receipt is retained in the immutable consume event before dispatch. A duplicate or lost consume ACK gives no second grant. Expiry, revocation, stale fence or mismatched identity fails closed."
     },
     {
       "id": "state.write",

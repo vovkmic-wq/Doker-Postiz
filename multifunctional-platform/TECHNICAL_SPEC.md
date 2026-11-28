@@ -2037,3 +2037,18 @@ default to operator. S23/S22 preserve code/category/recovery and never call or r
 the native transport for these rejections. Focused suite: **102 passed, 2 skipped**;
 full `profiles + deployment/e8`: **1100 passed, 33 skipped, 1 warning** on exact
 0.15.28. No PostgreSQL, image build or VM113 runtime was run.
+
+#### recipes-v1 1.3.2: D11 storage admission — 28 ноября 2026
+
+Активная branch-only редакция контрактов теперь 1.3.2. `state.use_effect` явно
+описывает серверную проверку `new_send` для `publish_send` (`max_send`/
+`telegram_send`) до durable consume и reason-coded `ErrorBody` 429 без consume при
+отказе. 429 в OpenAPI теперь означает rate limit или известный policy gate до
+потребления эффекта. Запрос, успешный response schema и major header не изменялись.
+Точная прежняя редакция 1.3.1 сохранена в `contracts/recipes-v1.3.1/`: 75 исходных
+файлов сверены с Git blobs, а архив дополнен одним `.gitattributes` с метаданными
+заморозки импорта; SHA/source digest и artifact pins 1.3.2
+обновлены в S03/S06/S22/S23 clients. `check_package.py --write` и check прошли;
+прикладной pinned 0.15.28 focused suite — **66 passed, 1 existing warning**.
+Это контрактное/локальное evidence: нет PostgreSQL, Docker image, VM113 runtime,
+утверждённой production policy или реальных отправок.

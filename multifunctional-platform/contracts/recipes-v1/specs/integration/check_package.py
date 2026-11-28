@@ -4,7 +4,6 @@ import argparse
 import base64
 import hashlib
 import json
-import re
 from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -21,7 +20,7 @@ STATUSES = {
     '404': 'Resource absent in authorized scope',
     '409': 'State, revision, claim, idempotency or effect conflict',
     '413': 'Request exceeds the configured limit',
-    '429': 'Rate limit',
+    '429': 'Rate limit or a known policy gate rejection before effect consumption',
     '503': 'Dependency unavailable before a proven effect',
     '500': 'Unexpected server failure, inspect durable outcome',
 }
@@ -203,7 +202,7 @@ def verify_and_derive():
             'responses': responses,
         }}
     api = {
-        'openapi': '3.1.0', 'info': {'title': 'MAX postiz recept internal APIs', 'version': '1.3.1'},
+        'openapi': '3.1.0', 'info': {'title': 'MAX postiz recept internal APIs', 'version': '1.3.2'},
         'jsonSchemaDialect': DIALECT, 'x-contract-sha256': digest,
         'security': [{'serviceToken': []}],
         'components': {'securitySchemes': {'serviceToken': {'type': 'http', 'scheme': 'bearer'}}},

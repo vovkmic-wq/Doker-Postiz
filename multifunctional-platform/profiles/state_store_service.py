@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from jsonschema import Draft202012Validator, FormatChecker
 
 CONTRACT_VERSION = "1"
-CONTRACT_SHA256 = "523940db1f6c5f4fab2aee80f0a8d9fcea2db8a5c8c4163f4c6c0f7182f27e6a"
+CONTRACT_SHA256 = "908e707339326297f98cfa92bd94468536afebf163a1b04cdf71cd37c48e65e9"
 MAX_BODY_BYTES = 16 * 1024 * 1024
 MAX_SAFE_INTEGER = 9007199254740991
 SERVICE_SUBJECT = re.compile(r"^[a-z][a-z0-9._:-]{0,127}$")
@@ -124,8 +124,8 @@ def _decode_signed_cursor(value: str, key: bytes, *, kind: str, namespace: str) 
 def _load_contract(directory: Path) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     names = ("ROLE_HANDOFFS.json", "openapi.json", "schemas.json")
     expected = {
-        "ROLE_HANDOFFS.json": "82c5f90efc67bf0a48f3e91ca56c5fe767d15ae9a1677f4364c198085d157515",
-        "openapi.json": "6080f743993cf7326656051aaa916db3508256807e1981bdb1394c9ee6934a88",
+        "ROLE_HANDOFFS.json": "3bb1bb2b368aa2b7e1263eccd83220f99b296073361cbe993056f7d3384762ab",
+        "openapi.json": "f92c96f36e8165adeb38169ca698d762517513c506a51b350172d0077019c4dd",
         "schemas.json": "616047ed9866cf73aa02f209147df331b6f14d29a01a45305a80c8c90122905c",
     }
     try:
@@ -137,7 +137,7 @@ def _load_contract(directory: Path) -> tuple[dict[str, Any], dict[str, Any], dic
         raise RuntimeError("S03_CONTRACT_HASH_MISMATCH") from None
     if (handoffs.get("contract_sha256") != CONTRACT_SHA256
             or openapi.get("x-contract-sha256") != CONTRACT_SHA256
-            or openapi.get("info", {}).get("version") != "1.3.1"):
+            or openapi.get("info", {}).get("version") != "1.3.2"):
         raise RuntimeError("S03_CONTRACT_DIGEST_MISMATCH")
     return handoffs, openapi, schemas
 

@@ -7,17 +7,18 @@ set -eu
 : "${S06_PIN_PUBLIC_KEY_FILE:?Set matching test Ed25519 public key file on VM113}"
 : "${S06_PIN_KEY_ID:?Set test C05 pin key ID}"
 : "${S06_IMAGE_ID:?Set the just-verified S06 image ID}"
+: "${S08_IMAGE_ID:?Set the just-verified 0.15.28 / recipes-v1 1.3.2 S08 image ID}"
 
-IMAGE='max-postiz-e5-artifact-store:0.15.28-recept-1.3.1-r1'
+IMAGE='max-postiz-e5-artifact-store:0.15.28-recept-1.3.2-r1'
 ACTUAL_IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE")
 test "$ACTUAL_IMAGE_ID" = "$S06_IMAGE_ID" || {
     echo 'Pinned S06 image ID mismatch' >&2
     exit 3
 }
-S08_IMAGE='sha256:4d8f85b67f8c63eaf1e78938ac052d8fe1761a9722ff42ed797944060dad1ac2'
-NETWORK=${S06_TEST_NETWORK:-e5-s06-internal-recept-1-3-1}
-VOLUME=${S06_TEST_VOLUME:-e5-s06-assets-recept-1-3-1}
-CONTAINER=${S06_TEST_CONTAINER:-e5-s06-artifact-store-recept-1-3-1}
+S08_IMAGE="$S08_IMAGE_ID"
+NETWORK=${S06_TEST_NETWORK:-e5-s06-internal-recept-1-3-2}
+VOLUME=${S06_TEST_VOLUME:-e5-s06-assets-recept-1-3-2}
+CONTAINER=${S06_TEST_CONTAINER:-e5-s06-artifact-store-recept-1-3-2}
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
 test "$(docker image inspect --format '{{.Id}}' max-postiz-editorial-e1:0.15.28)" = \

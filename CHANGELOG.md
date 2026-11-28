@@ -1,3 +1,21 @@
+## 1.3.178 — 2026-11-28, Europe/Moscow
+
+- Синхронизирован machine reuse manifest: активный contract pin — 1.3.2,
+  1.3.1 сохранён отдельно. Точно описан архив: 75 исходных файлов сверены с Git,
+  один `.gitattributes` содержит метаданные заморозки. E5 build/smoke tags обновлены
+  на 1.3.2. Contract check, full profiles + E8 suite (1102 passed, 33 skipped, 1 warning)
+  and Bash syntax passed;
+  Docker/VM113 smoke не запускались.
+
+## 1.3.177 — 2026-11-28, Europe/Moscow
+
+- Выпущена branch-only ревизия recipes-v1 1.3.2: `state.use_effect` документирует
+  независимый S03 `new_send` gate для MAX/Telegram до consume; 429 description
+  уточнён. Неизменённый контракт 1.3.1 сохранён в `contracts/recipes-v1.3.1/`
+  (76 файлов сверены byte-for-byte до изменения исходника). Генератор/check_package
+  прошёл; pinned 0.15.28 tests: 66 passed, 1 warning. Runtime/Docker/VM113 не
+  запускались, ревизия не развёрнута.
+
 ## 1.3.176 — 2026-11-28, Europe/Moscow
 
 - D11 S03 теперь сохраняет bounded причину storage admission. Только явно

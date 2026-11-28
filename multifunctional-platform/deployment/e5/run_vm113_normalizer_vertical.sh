@@ -6,11 +6,15 @@ mountpoint -q /srv/max-postiz-e1
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d /srv/max-postiz-e1/e5-vertical.XXXXXXXX)
 project="e5-vertical-${work##*.}"; project=${project,,}
-export EDITORIAL_POSTGRES_IMAGE=sha256:cadebe7c08430c896edac883fa92f8de2c36e330805e770fbee8a7eae13f144f
-s03=sha256:b9385949b7efe90d537b51c2c56f69e616cc26407992a6168eb3561fc11fdfbf
-s04=sha256:f2f9a17f8abb441eccef7019a2f675e09d224e39d83978281af1b64badee526c
-s06=sha256:94542d792094d2f02bd96dc256b79b206d1f86671a86b8a6efa50e32297f7202
-s08=sha256:4d8f85b67f8c63eaf1e78938ac052d8fe1761a9722ff42ed797944060dad1ac2
+: "${EDITORIAL_POSTGRES_IMAGE:?Set the verified disposable PostgreSQL image ID}"
+: "${E5_S03_IMAGE_ID:?Set the verified 0.15.28 / recipes-v1 1.3.2 S03 image ID}"
+: "${E5_S04_IMAGE_ID:?Set the verified 0.15.28 / recipes-v1 1.3.2 S04 image ID}"
+: "${E5_S06_IMAGE_ID:?Set the verified 0.15.28 / recipes-v1 1.3.2 S06 image ID}"
+: "${E5_S08_IMAGE_ID:?Set the verified 0.15.28 / recipes-v1 1.3.2 S08 image ID}"
+s03="$E5_S03_IMAGE_ID"
+s04="$E5_S04_IMAGE_ID"
+s06="$E5_S06_IMAGE_ID"
+s08="$E5_S08_IMAGE_ID"
 for image in "$s03" "$s04" "$s06" "$s08" "$EDITORIAL_POSTGRES_IMAGE"; do docker image inspect "$image" >/dev/null; done
 cd "$work"
 mkdir postgres state jobs assets worker seed check journal store

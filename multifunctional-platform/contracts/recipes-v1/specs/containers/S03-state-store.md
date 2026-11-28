@@ -84,3 +84,15 @@
 - Образ, C03 schemas, DDL/migrations, ACL, export/import, матрица инвариантов и реальные отчёты restore/A/B.
 - Текущая поставка — ТЗ; транзакционная изоляция, восстановление и альтернативный адаптер ещё не подтверждены.
 
+## D11 storage admission для новой отправки
+
+Для `state.use_effect` с `kind=publish_send` и шагом `max_send`/`telegram_send`
+S03 сам проверяет подписанные scoped inputs `new_send` после permit/binding/fence
+и до перехода allowance в `consumed`. Квитанция caller не является полномочием;
+разрешённая bounded receipt сохраняется в immutable consume event до dispatch.
+Отказ возвращает `ErrorBody` 429 с bounded `STORAGE_ADMISSION_*` code и оставляет
+effect `prepared`. Временные sample/capacity/service причины — `policy/wait`;
+configuration/signature/scope/coverage/unsafe metrics и неизвестные причины —
+`dependency/operator`. S22/S23 сохраняют ответ и не вызывают transport. Replay
+consumed/unknown/reconciliation не выполняет повторную admission. Production policy
+пока не утверждена; это описание кода, не runtime acceptance.

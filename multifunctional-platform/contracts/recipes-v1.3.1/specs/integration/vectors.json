@@ -1,0 +1,705 @@
+{
+  "schema_cases": [
+    {
+      "id": "recipe-en",
+      "schema": "Recipe",
+      "value": {
+        "recipe_id": "recipe-1",
+        "revision": 1,
+        "language": "en",
+        "title": "Rice",
+        "cuisine": "japanese",
+        "category": "rice",
+        "servings": "2",
+        "ingredients": [
+          {
+            "ingredient_id": "rice",
+            "name": "Rice",
+            "amount": {
+              "quantity": "150",
+              "unit": "g",
+              "lexeme": "150 g"
+            }
+          },
+          {
+            "ingredient_id": "water",
+            "name": "Water",
+            "amount": {
+              "quantity": "300",
+              "unit": "ml",
+              "lexeme": "300 ml"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "step_id": "step-1",
+            "position": 1,
+            "text": "Cook the rice in water.",
+            "duration_seconds": 900
+          }
+        ],
+        "equipment": [
+          "pan"
+        ],
+        "source": {
+          "source_id": "source-1",
+          "url": "https://example.test/recipe/1",
+          "original": {
+            "asset_id": "original-1",
+            "revision": 1,
+            "sha256": "81312c8d0701180f1f9c2c9fcce6531deb73288fe5bac15b2fc8f9745267b41f"
+          },
+          "fetched_at": "2026-11-06T09:00:00Z",
+          "extractor_version": "collector-1",
+          "rights_evidence": []
+        },
+        "media": []
+      },
+      "valid": true
+    },
+    {
+      "id": "normalizer-input",
+      "schema": "PrepNormalizeInput",
+      "value": {
+        "original": {
+          "recipe_id": "recipe-1",
+          "revision": 1,
+          "language": "en",
+          "title": "Rice",
+          "cuisine": "japanese",
+          "category": "rice",
+          "servings": "2",
+          "ingredients": [
+            {
+              "ingredient_id": "rice",
+              "name": "Rice",
+              "amount": {
+                "quantity": "150",
+                "unit": "g",
+                "lexeme": "150 g"
+              }
+            },
+            {
+              "ingredient_id": "water",
+              "name": "Water",
+              "amount": {
+                "quantity": "300",
+                "unit": "ml",
+                "lexeme": "300 ml"
+              }
+            }
+          ],
+          "steps": [
+            {
+              "step_id": "step-1",
+              "position": 1,
+              "text": "Cook the rice in water.",
+              "duration_seconds": 900
+            }
+          ],
+          "equipment": [
+            "pan"
+          ],
+          "source": {
+            "source_id": "source-1",
+            "url": "https://example.test/recipe/1",
+            "original": {
+              "asset_id": "original-1",
+              "revision": 1,
+              "sha256": "81312c8d0701180f1f9c2c9fcce6531deb73288fe5bac15b2fc8f9745267b41f"
+            },
+            "fetched_at": "2026-11-06T09:00:00Z",
+            "extractor_version": "collector-1",
+            "rights_evidence": []
+          },
+          "media": []
+        },
+        "original_revision": {
+          "recipe_id": "recipe-1",
+          "revision": 1,
+          "sha256": "c6dfea75ed2bc8a89844c2f1e8332139525087b993ec9f243e94a4bb629ccd33"
+        },
+        "original_asset": {
+          "asset_id": "original-1",
+          "revision": 1,
+          "sha256": "81312c8d0701180f1f9c2c9fcce6531deb73288fe5bac15b2fc8f9745267b41f"
+        },
+        "rules": {
+          "unit_standard": {
+            "version": "si-1",
+            "sha256": "3e86c732132dd8b2408f6689ae1f1f6d6a0d2926f9affb59fb6dc595f116a2e8"
+          },
+          "rounding_rules": {
+            "version": "rounding-1",
+            "sha256": "f08fc92249b2e593646c26adeefff38ca102ee416e26384b528f5dec47b0f175"
+          },
+          "fraction_locale": "en-US",
+          "decimal_scale": 2,
+          "rounding": "half_even"
+        }
+      },
+      "valid": true
+    },
+    {
+      "id": "envelope-normalize",
+      "schema": "TaskEnvelope",
+      "value": {
+        "contract_version": "1",
+        "task_type": "normalize",
+        "recipe_id": "recipe-1",
+        "workflow_id": "workflow-recipe-1",
+        "policy_version": "culinary-v1",
+        "payload": {
+          "original": {
+            "recipe_id": "recipe-1",
+            "revision": 1,
+            "language": "en",
+            "title": "Rice",
+            "cuisine": "japanese",
+            "category": "rice",
+            "servings": "2",
+            "ingredients": [
+              {
+                "ingredient_id": "rice",
+                "name": "Rice",
+                "amount": {
+                  "quantity": "150",
+                  "unit": "g",
+                  "lexeme": "150 g"
+                }
+              },
+              {
+                "ingredient_id": "water",
+                "name": "Water",
+                "amount": {
+                  "quantity": "300",
+                  "unit": "ml",
+                  "lexeme": "300 ml"
+                }
+              }
+            ],
+            "steps": [
+              {
+                "step_id": "step-1",
+                "position": 1,
+                "text": "Cook the rice in water.",
+                "duration_seconds": 900
+              }
+            ],
+            "equipment": [
+              "pan"
+            ],
+            "source": {
+              "source_id": "source-1",
+              "url": "https://example.test/recipe/1",
+              "original": {
+                "asset_id": "original-1",
+                "revision": 1,
+                "sha256": "81312c8d0701180f1f9c2c9fcce6531deb73288fe5bac15b2fc8f9745267b41f"
+              },
+              "fetched_at": "2026-11-06T09:00:00Z",
+              "extractor_version": "collector-1",
+              "rights_evidence": []
+            },
+            "media": []
+          },
+          "original_revision": {
+            "recipe_id": "recipe-1",
+            "revision": 1,
+            "sha256": "c6dfea75ed2bc8a89844c2f1e8332139525087b993ec9f243e94a4bb629ccd33"
+          },
+          "original_asset": {
+            "asset_id": "original-1",
+            "revision": 1,
+            "sha256": "81312c8d0701180f1f9c2c9fcce6531deb73288fe5bac15b2fc8f9745267b41f"
+          },
+          "rules": {
+            "unit_standard": {
+              "version": "si-1",
+              "sha256": "3e86c732132dd8b2408f6689ae1f1f6d6a0d2926f9affb59fb6dc595f116a2e8"
+            },
+            "rounding_rules": {
+              "version": "rounding-1",
+              "sha256": "f08fc92249b2e593646c26adeefff38ca102ee416e26384b528f5dec47b0f175"
+            },
+            "fraction_locale": "en-US",
+            "decimal_scale": 2,
+            "rounding": "half_even"
+          }
+        },
+        "job_id": "job-1",
+        "operation_id": "normalize-1",
+        "trace_id": "trace-1",
+        "input_hash": "155e0a3f8bea2eee26d7b1ba367bd670c509a66dcfa539bdd9314b6c3d250315"
+      },
+      "valid": true
+    },
+    {
+      "id": "binary-chunk",
+      "schema": "CoreAssetChunkRequest",
+      "value": {
+        "upload_id": "upload-1",
+        "offset": 0,
+        "byte_length": 5,
+        "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "data_base64": "aGVsbG8="
+      },
+      "valid": true
+    },
+    {
+      "id": "timeout-unknown",
+      "schema": "ErrorBody",
+      "value": {
+        "code": "TIMEOUT_UNKNOWN",
+        "category": "timeout",
+        "message": "Effect outcome awaits reconciliation",
+        "recovery": "reconcile",
+        "trace_id": "trace-1"
+      },
+      "valid": true
+    },
+    {
+      "id": "decimal-not-binary-float",
+      "schema": "RecipeAmount",
+      "value": {
+        "quantity": 1.25,
+        "unit": "ml",
+        "lexeme": "1.25 ml"
+      },
+      "valid": false
+    },
+    {
+      "id": "bad-sha",
+      "schema": "Sha256",
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "valid": false
+    },
+    {
+      "id": "bad-asset-revision",
+      "schema": "AssetRef",
+      "value": {
+        "asset_id": "original-1",
+        "revision": 0,
+        "sha256": "81312c8d0701180f1f9c2c9fcce6531deb73288fe5bac15b2fc8f9745267b41f"
+      },
+      "valid": false
+    },
+    {
+      "id": "scope-injection",
+      "schema": "PrepNormalizeInput",
+      "value": {
+        "original": {
+          "recipe_id": "recipe-1",
+          "revision": 1,
+          "language": "en",
+          "title": "Rice",
+          "cuisine": "japanese",
+          "category": "rice",
+          "servings": "2",
+          "ingredients": [
+            {
+              "ingredient_id": "rice",
+              "name": "Rice",
+              "amount": {
+                "quantity": "150",
+                "unit": "g",
+                "lexeme": "150 g"
+              }
+            },
+            {
+              "ingredient_id": "water",
+              "name": "Water",
+              "amount": {
+                "quantity": "300",
+                "unit": "ml",
+                "lexeme": "300 ml"
+              }
+            }
+          ],
+          "steps": [
+            {
+              "step_id": "step-1",
+              "position": 1,
+              "text": "Cook the rice in water.",
+              "duration_seconds": 900
+            }
+          ],
+          "equipment": [
+            "pan"
+          ],
+          "source": {
+            "source_id": "source-1",
+            "url": "https://example.test/recipe/1",
+            "original": {
+              "asset_id": "original-1",
+              "revision": 1,
+              "sha256": "81312c8d0701180f1f9c2c9fcce6531deb73288fe5bac15b2fc8f9745267b41f"
+            },
+            "fetched_at": "2026-11-06T09:00:00Z",
+            "extractor_version": "collector-1",
+            "rights_evidence": []
+          },
+          "media": []
+        },
+        "original_revision": {
+          "recipe_id": "recipe-1",
+          "revision": 1,
+          "sha256": "c6dfea75ed2bc8a89844c2f1e8332139525087b993ec9f243e94a4bb629ccd33"
+        },
+        "original_asset": {
+          "asset_id": "original-1",
+          "revision": 1,
+          "sha256": "81312c8d0701180f1f9c2c9fcce6531deb73288fe5bac15b2fc8f9745267b41f"
+        },
+        "rules": {
+          "unit_standard": {
+            "version": "si-1",
+            "sha256": "3e86c732132dd8b2408f6689ae1f1f6d6a0d2926f9affb59fb6dc595f116a2e8"
+          },
+          "rounding_rules": {
+            "version": "rounding-1",
+            "sha256": "f08fc92249b2e593646c26adeefff38ca102ee416e26384b528f5dec47b0f175"
+          },
+          "fraction_locale": "en-US",
+          "decimal_scale": 2,
+          "rounding": "half_even"
+        },
+        "target_url": "https://example.test/"
+      },
+      "valid": false
+    },
+    {
+      "id": "unsupported-version",
+      "schema": "TaskEnvelope",
+      "value": {
+        "contract_version": "2",
+        "task_type": "normalize",
+        "recipe_id": "recipe-1",
+        "workflow_id": "workflow-recipe-1",
+        "policy_version": "culinary-v1",
+        "payload": {
+          "original": {
+            "recipe_id": "recipe-1",
+            "revision": 1,
+            "language": "en",
+            "title": "Rice",
+            "cuisine": "japanese",
+            "category": "rice",
+            "servings": "2",
+            "ingredients": [
+              {
+                "ingredient_id": "rice",
+                "name": "Rice",
+                "amount": {
+                  "quantity": "150",
+                  "unit": "g",
+                  "lexeme": "150 g"
+                }
+              },
+              {
+                "ingredient_id": "water",
+                "name": "Water",
+                "amount": {
+                  "quantity": "300",
+                  "unit": "ml",
+                  "lexeme": "300 ml"
+                }
+              }
+            ],
+            "steps": [
+              {
+                "step_id": "step-1",
+                "position": 1,
+                "text": "Cook the rice in water.",
+                "duration_seconds": 900
+              }
+            ],
+            "equipment": [
+              "pan"
+            ],
+            "source": {
+              "source_id": "source-1",
+              "url": "https://example.test/recipe/1",
+              "original": {
+                "asset_id": "original-1",
+                "revision": 1,
+                "sha256": "81312c8d0701180f1f9c2c9fcce6531deb73288fe5bac15b2fc8f9745267b41f"
+              },
+              "fetched_at": "2026-11-06T09:00:00Z",
+              "extractor_version": "collector-1",
+              "rights_evidence": []
+            },
+            "media": []
+          },
+          "original_revision": {
+            "recipe_id": "recipe-1",
+            "revision": 1,
+            "sha256": "c6dfea75ed2bc8a89844c2f1e8332139525087b993ec9f243e94a4bb629ccd33"
+          },
+          "original_asset": {
+            "asset_id": "original-1",
+            "revision": 1,
+            "sha256": "81312c8d0701180f1f9c2c9fcce6531deb73288fe5bac15b2fc8f9745267b41f"
+          },
+          "rules": {
+            "unit_standard": {
+              "version": "si-1",
+              "sha256": "3e86c732132dd8b2408f6689ae1f1f6d6a0d2926f9affb59fb6dc595f116a2e8"
+            },
+            "rounding_rules": {
+              "version": "rounding-1",
+              "sha256": "f08fc92249b2e593646c26adeefff38ca102ee416e26384b528f5dec47b0f175"
+            },
+            "fraction_locale": "en-US",
+            "decimal_scale": 2,
+            "rounding": "half_even"
+          }
+        },
+        "job_id": "job-1",
+        "operation_id": "normalize-1",
+        "trace_id": "trace-1",
+        "input_hash": "155e0a3f8bea2eee26d7b1ba367bd670c509a66dcfa539bdd9314b6c3d250315"
+      },
+      "valid": false
+    },
+    {
+      "id": "no-fence-in-activating",
+      "schema": "CoreJobClaimReply",
+      "value": {
+        "state": "activating",
+        "job_id": "job-1",
+        "binding_id": "binding-1",
+        "poll_after_ms": 1000,
+        "claim_token": "fake"
+      },
+      "valid": false
+    },
+    {
+      "id": "retired-feedback-step",
+      "schema": "CoreEffectStep",
+      "value": "feedback_reply",
+      "valid": false
+    },
+    {
+      "id": "unknown-is-not-retry",
+      "schema": "ErrorBody",
+      "value": {
+        "code": "TIMEOUT_UNKNOWN",
+        "category": "timeout",
+        "message": "Effect outcome awaits reconciliation",
+        "recovery": "retry",
+        "trace_id": "trace-1"
+      },
+      "valid": false
+    },
+    {
+      "id": "valid-activation-without-grant",
+      "schema": "CoreJobClaimReply",
+      "value": {
+        "state": "activating",
+        "job_id": "job-1",
+        "binding_id": "binding-1",
+        "poll_after_ms": 1000
+      },
+      "valid": true
+    },
+    {
+      "id": "effect-plan-valid",
+      "schema": "CoreEffectPlan",
+      "value": {
+        "effect_id": "effect-1",
+        "kind": "source_fetch",
+        "step": "collect_fetch",
+        "step_index": 0,
+        "operation_id": "step-1",
+        "input_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "executor_role": "S07",
+        "executor_identity": "collector-1"
+      },
+      "valid": true
+    },
+    {
+      "id": "effect-plan-rejects-unknown",
+      "schema": "CoreEffectPlan",
+      "value": {
+        "effect_id": "effect-1",
+        "kind": "source_fetch",
+        "step": "collect_fetch",
+        "step_index": 0,
+        "operation_id": "step-1",
+        "input_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "executor_role": "S07",
+        "executor_identity": "collector-1",
+        "unexpected": true
+      },
+      "valid": false
+    }
+  ],
+  "hash_cases": [
+    {
+      "id": "asset-chunk-hello",
+      "utf8_base64": "aGVsbG8=",
+      "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+    },
+    {
+      "id": "recipe-en-jcs",
+      "utf8_base64": "eyJjYXRlZ29yeSI6InJpY2UiLCJjdWlzaW5lIjoiamFwYW5lc2UiLCJlcXVpcG1lbnQiOlsicGFuIl0sImluZ3JlZGllbnRzIjpbeyJhbW91bnQiOnsibGV4ZW1lIjoiMTUwIGciLCJxdWFudGl0eSI6IjE1MCIsInVuaXQiOiJnIn0sImluZ3JlZGllbnRfaWQiOiJyaWNlIiwibmFtZSI6IlJpY2UifSx7ImFtb3VudCI6eyJsZXhlbWUiOiIzMDAgbWwiLCJxdWFudGl0eSI6IjMwMCIsInVuaXQiOiJtbCJ9LCJpbmdyZWRpZW50X2lkIjoid2F0ZXIiLCJuYW1lIjoiV2F0ZXIifV0sImxhbmd1YWdlIjoiZW4iLCJtZWRpYSI6W10sInJlY2lwZV9pZCI6InJlY2lwZS0xIiwicmV2aXNpb24iOjEsInNlcnZpbmdzIjoiMiIsInNvdXJjZSI6eyJleHRyYWN0b3JfdmVyc2lvbiI6ImNvbGxlY3Rvci0xIiwiZmV0Y2hlZF9hdCI6IjIwMjYtMTEtMDZUMDk6MDA6MDBaIiwib3JpZ2luYWwiOnsiYXNzZXRfaWQiOiJvcmlnaW5hbC0xIiwicmV2aXNpb24iOjEsInNoYTI1NiI6IjgxMzEyYzhkMDcwMTE4MGYxZjljMmM5ZmNjZTY1MzFkZWI3MzI4OGZlNWJhYzE1YjJmYzhmOTc0NTI2N2I0MWYifSwicmlnaHRzX2V2aWRlbmNlIjpbXSwic291cmNlX2lkIjoic291cmNlLTEiLCJ1cmwiOiJodHRwczovL2V4YW1wbGUudGVzdC9yZWNpcGUvMSJ9LCJzdGVwcyI6W3siZHVyYXRpb25fc2Vjb25kcyI6OTAwLCJwb3NpdGlvbiI6MSwic3RlcF9pZCI6InN0ZXAtMSIsInRleHQiOiJDb29rIHRoZSByaWNlIGluIHdhdGVyLiJ9XSwidGl0bGUiOiJSaWNlIn0=",
+      "sha256": "c6dfea75ed2bc8a89844c2f1e8332139525087b993ec9f243e94a4bb629ccd33"
+    },
+    {
+      "id": "normalize-task-input-jcs",
+      "utf8_base64": "eyJjb250cmFjdF92ZXJzaW9uIjoiMSIsInBheWxvYWQiOnsib3JpZ2luYWwiOnsiY2F0ZWdvcnkiOiJyaWNlIiwiY3Vpc2luZSI6ImphcGFuZXNlIiwiZXF1aXBtZW50IjpbInBhbiJdLCJpbmdyZWRpZW50cyI6W3siYW1vdW50Ijp7ImxleGVtZSI6IjE1MCBnIiwicXVhbnRpdHkiOiIxNTAiLCJ1bml0IjoiZyJ9LCJpbmdyZWRpZW50X2lkIjoicmljZSIsIm5hbWUiOiJSaWNlIn0seyJhbW91bnQiOnsibGV4ZW1lIjoiMzAwIG1sIiwicXVhbnRpdHkiOiIzMDAiLCJ1bml0IjoibWwifSwiaW5ncmVkaWVudF9pZCI6IndhdGVyIiwibmFtZSI6IldhdGVyIn1dLCJsYW5ndWFnZSI6ImVuIiwibWVkaWEiOltdLCJyZWNpcGVfaWQiOiJyZWNpcGUtMSIsInJldmlzaW9uIjoxLCJzZXJ2aW5ncyI6IjIiLCJzb3VyY2UiOnsiZXh0cmFjdG9yX3ZlcnNpb24iOiJjb2xsZWN0b3ItMSIsImZldGNoZWRfYXQiOiIyMDI2LTExLTA2VDA5OjAwOjAwWiIsIm9yaWdpbmFsIjp7ImFzc2V0X2lkIjoib3JpZ2luYWwtMSIsInJldmlzaW9uIjoxLCJzaGEyNTYiOiI4MTMxMmM4ZDA3MDExODBmMWY5YzJjOWZjY2U2NTMxZGViNzMyODhmZTViYWMxNWIyZmM4Zjk3NDUyNjdiNDFmIn0sInJpZ2h0c19ldmlkZW5jZSI6W10sInNvdXJjZV9pZCI6InNvdXJjZS0xIiwidXJsIjoiaHR0cHM6Ly9leGFtcGxlLnRlc3QvcmVjaXBlLzEifSwic3RlcHMiOlt7ImR1cmF0aW9uX3NlY29uZHMiOjkwMCwicG9zaXRpb24iOjEsInN0ZXBfaWQiOiJzdGVwLTEiLCJ0ZXh0IjoiQ29vayB0aGUgcmljZSBpbiB3YXRlci4ifV0sInRpdGxlIjoiUmljZSJ9LCJvcmlnaW5hbF9hc3NldCI6eyJhc3NldF9pZCI6Im9yaWdpbmFsLTEiLCJyZXZpc2lvbiI6MSwic2hhMjU2IjoiODEzMTJjOGQwNzAxMTgwZjFmOWMyYzlmY2NlNjUzMWRlYjczMjg4ZmU1YmFjMTViMmZjOGY5NzQ1MjY3YjQxZiJ9LCJvcmlnaW5hbF9yZXZpc2lvbiI6eyJyZWNpcGVfaWQiOiJyZWNpcGUtMSIsInJldmlzaW9uIjoxLCJzaGEyNTYiOiJjNmRmZWE3NWVkMmJjOGE4OTg0NGMyZjFlODMzMjEzOTUyNTA4N2I5OTNlYzlmMjQzZTk0YTRiYjYyOWNjZDMzIn0sInJ1bGVzIjp7ImRlY2ltYWxfc2NhbGUiOjIsImZyYWN0aW9uX2xvY2FsZSI6ImVuLVVTIiwicm91bmRpbmciOiJoYWxmX2V2ZW4iLCJyb3VuZGluZ19ydWxlcyI6eyJzaGEyNTYiOiJmMDhmYzkyMjQ5YjJlNTkzNjQ2YzI2YWRlZWZmZjM4Y2ExMDJlZTQxNmUyNjM4NGI1MjhmNWRlYzQ3YjBmMTc1IiwidmVyc2lvbiI6InJvdW5kaW5nLTEifSwidW5pdF9zdGFuZGFyZCI6eyJzaGEyNTYiOiIzZTg2YzczMjEzMmRkOGIyNDA4ZjY2ODlhZTFmMWY2ZDZhMGQyOTI2ZjlhZmZiNTlmYjZkYzU5NWYxMTZhMmU4IiwidmVyc2lvbiI6InNpLTEifX19LCJwb2xpY3lfdmVyc2lvbiI6ImN1bGluYXJ5LXYxIiwicmVjaXBlX2lkIjoicmVjaXBlLTEiLCJ0YXNrX3R5cGUiOiJub3JtYWxpemUiLCJ3b3JrZmxvd19pZCI6IndvcmtmbG93LXJlY2lwZS0xIn0=",
+      "sha256": "bc98db2a0412c6c097c5f7359965221cd32e6603c0b33293e1275a5c77c1d7d4"
+    },
+    {
+      "id": "effect-plan-task-input-jcs",
+      "utf8_base64": "eyJjb250cmFjdF92ZXJzaW9uIjoiMSIsImVmZmVjdF9wbGFuIjpbeyJlZmZlY3RfaWQiOiJlZmZlY3QtMSIsImV4ZWN1dG9yX2lkZW50aXR5IjoiY29sbGVjdG9yLTEiLCJleGVjdXRvcl9yb2xlIjoiUzA3IiwiaW5wdXRfaGFzaCI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJraW5kIjoic291cmNlX2ZldGNoIiwib3BlcmF0aW9uX2lkIjoic3RlcC0xIiwic3RlcCI6ImNvbGxlY3RfZmV0Y2giLCJzdGVwX2luZGV4IjowfV0sInBheWxvYWQiOnsicXVlcnlfZW4iOiJzeW50aGV0aWMifSwicG9saWN5X3ZlcnNpb24iOiJwb2xpY3ktdjEiLCJ0YXNrX3R5cGUiOiJjb2xsZWN0In0=",
+      "sha256": "80d8ed209693d65aea0f201a8784731463fa6c32c0f89cc0f45d9df7cb4ed7e0"
+    }
+  ],
+  "routes": [
+    {
+      "id": "max-recipe",
+      "edges": [
+        {
+          "caller": "S21",
+          "operation": "postiz.execute_max",
+          "provider": "S29"
+        },
+        {
+          "caller": "S29",
+          "operation": "max.dispatch",
+          "provider": "S22"
+        },
+        {
+          "caller": "S22",
+          "operation": "max_browser.send",
+          "provider": "S23"
+        },
+        {
+          "caller": "S23",
+          "operation": "state.use_effect",
+          "provider": "S03"
+        },
+        {
+          "caller": "S23",
+          "operation": "state.inspect_binding",
+          "provider": "S03"
+        },
+        {
+          "caller": "S21",
+          "operation": "max_verifier.readback",
+          "provider": "S25"
+        }
+      ]
+    },
+    {
+      "id": "max-reply",
+      "edges": [
+        {
+          "caller": "S21",
+          "operation": "max.dispatch",
+          "provider": "S22"
+        },
+        {
+          "caller": "S22",
+          "operation": "max_browser.send",
+          "provider": "S23"
+        },
+        {
+          "caller": "S23",
+          "operation": "state.use_effect",
+          "provider": "S03"
+        },
+        {
+          "caller": "S23",
+          "operation": "state.inspect_binding",
+          "provider": "S03"
+        }
+      ]
+    },
+    {
+      "id": "telegram",
+      "edges": [
+        {
+          "caller": "S21",
+          "operation": "telegram.send",
+          "provider": "S24"
+        },
+        {
+          "caller": "S24",
+          "operation": "state.use_effect",
+          "provider": "S03"
+        },
+        {
+          "caller": "S21",
+          "operation": "telegram_verifier.readback",
+          "provider": "S26"
+        }
+      ]
+    },
+    {
+      "id": "grant-activation",
+      "edges": [
+        {
+          "caller": "S08",
+          "operation": "jobs.claim",
+          "provider": "S04"
+        },
+        {
+          "caller": "S04",
+          "operation": "state.bind_claim",
+          "provider": "S03"
+        }
+      ]
+    }
+  ],
+  "task_chain": [
+    {
+      "task_type": "collect",
+      "worker": "S07",
+      "producer": "S02"
+    },
+    {
+      "task_type": "normalize",
+      "worker": "S08",
+      "producer": "S02"
+    },
+    {
+      "task_type": "translate",
+      "worker": "S09",
+      "producer": "S02"
+    },
+    {
+      "task_type": "review",
+      "worker": "S10",
+      "producer": "S02"
+    },
+    {
+      "task_type": "prepare-media",
+      "worker": "S18",
+      "producer": "S02"
+    },
+    {
+      "task_type": "refill-reserve",
+      "worker": "S19",
+      "producer": "S02"
+    },
+    {
+      "task_type": "plan",
+      "worker": "S20",
+      "producer": "S02"
+    },
+    {
+      "task_type": "project-delivery",
+      "worker": "S21",
+      "producer": "S02"
+    },
+    {
+      "task_type": "publish",
+      "worker": "S21",
+      "producer": "S02"
+    }
+  ]
+}
