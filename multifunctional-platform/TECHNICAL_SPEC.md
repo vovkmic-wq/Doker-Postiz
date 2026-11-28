@@ -1645,8 +1645,10 @@ zero translate calls, exact draft replay and synthetic destination read-back aft
 active D12 window.
 
 The gateway authorization probe supplies a distinct random credential representing a
-neighboring profile and requires HTTP 401. It does not log either credential. This is
-runtime evidence only when the probe runs against the pinned gateway container.
+neighboring profile and requires HTTP 401. It does not log either credential or claim
+to measure backend calls. The gateway service unit test separately proves that invalid
+tokens and aliases do not call the configured upstream; runtime HTTP status alone does
+not establish that fact.
 
 #### E8 NEWS RU local verification update — 28 ноября 2026
 

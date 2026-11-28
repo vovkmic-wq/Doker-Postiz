@@ -4536,6 +4536,22 @@
   Интеграционные PostgreSQL проверки пропускаются без выделенной тестовой БД;
   VM113 acceptance ждёт завершения D12. Реальные отправки не выполнялись.
 
+## 1.0.517 — 2026-11-28, Europe/Moscow
+
+- Переименовал gateway probe description и тест, чтобы они описывали только
+  наблюдаемые HTTP auth/alias ответы, без неподтверждённого утверждения о model calls.
+- Тесты gateway probe/service на точном venv 0.15.28: **5 passed**; Ruff/diff-check
+  прошли. Docker runtime не запускался.
+
+## 1.0.516 — 2026-11-28, Europe/Moscow
+
+- Убрал неподтверждённый runtime `model_calls=0`: probe NEWS gateway фиксирует только
+  наблюдаемые HTTP статусы. Отсутствие upstream вызова для запрещённого alias
+  проверяется unit-тестом gateway с пустым backend mock; runtime-отчёт не заявляет
+  независимый backend counter.
+- На закреплённом окружении 0.15.28 повторно прошли `profiles + E8`: **961 passed,
+  28 skipped**; Ruff, compile и diff-check прошли. VM113 и Docker не запускались.
+
 ## 1.0.515 — 2026-11-28, Europe/Moscow
 
 - В NEWS RU harness добавил отдельный синтетический токен соседнего профиля. Probe

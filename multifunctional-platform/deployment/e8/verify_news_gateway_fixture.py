@@ -1,4 +1,4 @@
-"""Check the fixture-scoped NEWS gateway token and alias boundary without model calls."""
+"""Check fixture-scoped NEWS gateway authentication and alias HTTP responses."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def check_gateway(token_file: Path, neighbor_token_file: Path) -> dict[str, obje
     if neighbor.status_code != 401 or unknown.status_code != 422:
         raise ValueError("E8_GATEWAY_DENIAL_CONTRACT_FAILED")
     return {"state": "verified", "own_token_models": 200, "neighbor_token": 401,
-            "unknown_alias": 422, "model_calls": 0}
+            "unknown_alias": 422}
 
 
 def main() -> int:

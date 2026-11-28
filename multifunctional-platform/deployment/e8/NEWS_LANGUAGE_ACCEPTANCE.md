@@ -47,7 +47,9 @@ step. This local harness has not yet been run; setup or unit tests are not accep
 
 The `news-russian` model-runner creates a separate synthetic neighbor-profile token
 and requires it to receive HTTP 401 from the NEWS gateway; the NEWS token must list
-only its two allowed model aliases. The runner continues after independent draft
+only its two allowed model aliases. The probe reports only observed HTTP outcomes.
+The gateway unit test separately checks that rejected credentials and aliases create
+no upstream calls. The runner continues after independent draft
 replay by calling `soak_dispatch.py` with the exact draft revision/content hash. It
 succeeds only when both synthetic inboxes report `synthetic_readback=true` and one attempt.
 A failed/unknown fixture dispatch remains in the isolated database for reconciliation;

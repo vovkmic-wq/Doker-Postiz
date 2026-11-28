@@ -33,7 +33,7 @@ class _Client:
         return _Response(422)
 
 
-def test_probe_checks_owner_neighbor_and_unknown_alias_without_inference(tmp_path, monkeypatch):
+def test_probe_checks_owner_neighbor_and_unknown_alias_statuses(tmp_path, monkeypatch):
     token_file = tmp_path / "token"
     token_file.write_text("a" * 64, encoding="utf-8")
     neighbor_token_file = tmp_path / "neighbor-token"
@@ -48,7 +48,7 @@ def test_probe_checks_owner_neighbor_and_unknown_alias_without_inference(tmp_pat
     monkeypatch.setattr(probe.httpx, "Client", fake_client)
     result = probe.check_gateway(token_file, neighbor_token_file)
     assert result == {"state": "verified", "own_token_models": 200, "neighbor_token": 401,
-                      "unknown_alias": 422, "model_calls": 0}
+                      "unknown_alias": 422}
     assert [call[0] for call in clients[0].calls] == ["get", "get", "post"]
     assert clients[0].calls[1][2]["Authorization"] == "Bearer " + "b" * 64
     assert clients[0].calls[-1][3]["model"] == "madlad400-3b-q4k-causal-v2"

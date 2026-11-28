@@ -9596,6 +9596,22 @@
 - Combined exact 0.15.28 tests: 52 passed, 1 PostgreSQL skipped; Ruff и diff check
   прошли. DB-backed collection/live model/Compose acceptance не подтверждены.
 
+## 1.3.148 — 2026-11-28, Europe/Moscow
+
+- Уточнил docstring gateway probe и имя регрессионного теста: probe проверяет HTTP
+  auth/alias responses и не заявляет прямое измерение model/backend calls.
+- Exact 0.15.28: gateway probe + service unit suite — **5 passed**; Ruff и diff-check
+  прошли. Runtime gateway не запускался.
+
+## 1.3.147 — 2026-11-28, Europe/Moscow
+
+- Убрал `model_calls: 0` из runtime probe: HTTP 422 сам по себе не доказывает,
+  что конкретный gateway не обращался к backend. Квитанция содержит только ответы
+  HTTP; отсутствие upstream вызова подтверждает отдельный gateway unit test с пустым
+  mock-счётчиком. Runtime acceptance это различие сохраняет.
+- Повторный exact 0.15.28 `profiles + E8`: **961 passed, 28 skipped**; Ruff,
+  `py_compile`, `git diff --check` прошли. Контейнер и VM113 не запускались.
+
 ## 1.3.146 — 2026-11-28, Europe/Moscow
 
 - Усилил NEWS RU gateway probe: вместо фиксированного нулевого значения он получает
