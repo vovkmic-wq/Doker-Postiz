@@ -2062,7 +2062,11 @@
         "sha256": "3ca2b2b94fd94f1debdc496b804457a963ad62339c9078a8d8a88e493320c364"
       },
       "multifunctional-platform/profiles/news_store.py": {
-        "sha256": "624810065b5785448c296a0d7001b0a117525584e3cf379d44ae18dd48d03d29",
+        "sha256": "5211251ab1e1dc01f82633ff9a449cbc8ef95dd80b1db0a584a51897933afd65",
+        "origin": "release_checkout"
+      },
+      "multifunctional-platform/profiles/test_news_store.py": {
+        "sha256": "13d78ea49e5bd85502d35b37060e17028d57d4f048e6c47d88be29c3c6bc01ab",
         "origin": "release_checkout"
       },
       "multifunctional-platform/profiles/news_pipeline.py": {

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.119 — 2026-11-28, Europe/Moscow
+
+- E0/E2 traceability: обновлён current-source override reuse manifest для
+  NEWS schema v6 и её теста: `news_store.py` SHA-256
+  `5211251ab1e1dc01f82633ff9a449cbc8ef95dd80b1db0a584a51897933afd65`,
+  `test_news_store.py` SHA-256
+  `13d78ea49e5bd85502d35b37060e17028d57d4f048e6c47d88be29c3c6bc01ab`.
+- Проверки: полный локальный набор `multifunctional-platform/profiles` и `e8`
+  на pinned 0.15.28 — 820 passed, 28 skipped без отдельных тестовых DSN;
+  source-matrix/C05 RSS replay subset — 5 passed. Первый прогон обнаружил
+  устаревший override, после обновления повторный полный прогон прошёл.
+- VM113 не менялась; D12 наблюдатель продолжает короткий ресурсный префикс.
+  Приёмка 72h, приложение и полная корреляция сигналов ещё не подтверждены.
+
 ## 1.3.118 — 2026-11-28, Europe/Moscow
 
 - E2/E1, агент 0.15.28: healthcheck NEWS prepare учитывает число подряд

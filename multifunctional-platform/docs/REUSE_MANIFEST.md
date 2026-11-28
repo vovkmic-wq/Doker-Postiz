@@ -465,6 +465,16 @@ runtime, проверка PostgreSQL grants, фактические модель
 проверками. Никаких отправок и изменений работающих серверов не было.
 
 
+### Traceability correction — 28 ноября 2026
+
+Изменения NEWS schema v6 обновили закреплённый `news_store.py` и его migration
+tests. Машинный source matrix теперь содержит итоговые normalized SHA-256:
+`news_store.py` — `5211251ab1e1dc01f82633ff9a449cbc8ef95dd80b1db0a584a51897933afd65`;
+`test_news_store.py` — `13d78ea49e5bd85502d35b37060e17028d57d4f048e6c47d88be29c3c6bc01ab`.
+Полный локальный профильно-E8 набор на exact 0.15.28 прошёл: 820 passed,
+28 skipped без отдельных тестовых БД; source-matrix и RSS/C05 replay — 5 passed.
+Это локальная regression evidence, не runtime acceptance на VM113.
+
 25 ноября 2026, VM113. MADLAD остаётся штатным шлюзом 0.15.28; Docker получает
 только тонкий адаптер и внутреннюю DNS-сеть. Этот шаг не переносит модельные
 веса в Git и не включает хостовый egress.

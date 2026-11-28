@@ -1,3 +1,14 @@
+## 1.0.487 — 2026-11-28, Europe/Moscow
+
+- Исправлена актуальность `docs/reuse-manifest.json`: current-source overrides
+  теперь покрывают NEWS schema v6 и migration tests с exact normalized hashes.
+  Исправленная traceability проверена совместно с RSS/C05 persistence regression.
+- Полный локальный `profiles` + `deployment/e8` regression на pinned 0.15.28:
+  820 passed, 28 skipped без отдельных PostgreSQL fixture DSN; source matrix
+  и RSS/C05 subset — 5 passed.
+- D12 capacity observer на VM113 оставлен работать; это пока короткий префикс,
+  не 72h acceptance. VM112 выключена, отправок нет.
+
 ## 1.0.486 — 2026-11-28, Europe/Moscow
 
 - NEWS prepare worker: healthcheck теперь ограничивает серию ошибок цикла;
