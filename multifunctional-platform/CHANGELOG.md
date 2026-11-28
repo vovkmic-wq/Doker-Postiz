@@ -1,3 +1,19 @@
+## 1.0.480 — 2026-11-28, Europe/Moscow
+
+- Выполнен read-only разбор Nginx access log `e3ui-news-postiz-1`: 4061 строки,
+  43 `POST /api/auth/login` (34 HTTP 200, 9 HTTP 502). Последние две записи
+  завершились HTTP 200 с 14 байтами ответа; старые 502 датированы 27 ноября.
+  Сводный receipt без исходных строк: ignored
+  `data/check-runs/e3-nginx-auth-log-summary-vm113-20261128-524585b.json`,
+  SHA-256 `6a84eb9e61ce86d984dbcf7a81b303f7fc5fc510d5f7fa396c083eb0654604d0`.
+- Проверки: remote read-only QGA `docker exec ... cat` access log; локальная
+  агрегация без сохранения содержимого строк; сверка последних timestamp/status;
+  receipt JSON/hash и ignored-статуса; `git diff --check`.
+- Ограничения: access log не содержит duration/upstream timing; HTTP 200 не
+  доказывает доставку ответа Playwright или успешную аутентификацию. Причина
+  timeout не установлена, новый login/probe не выполнялся. VM/Docker не менялись,
+  отправок нет, VM112 не включалась.
+
 ## 1.0.479 — 2026-11-28, Europe/Moscow
 
 - Уточнена граница E3: исторический browser/RLS read-back 4/4 явно отнесён к

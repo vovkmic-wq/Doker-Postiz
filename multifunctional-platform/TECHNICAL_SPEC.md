@@ -1468,6 +1468,16 @@ read-only API list подтвердил единственный исходны�
 `data/check-runs/e3-common-image-postiz-auth-diagnostic-vm113-20261128-8647d1b.json`,
 SHA-256 `b3718b186e94da0aaa5bc1152499bd9526f0166ae17c782a3a36650c9c4167b6`.
 
+Дополнительный read-only разбор access log контейнера от 28 ноября: 43 записи
+`POST /api/auth/login`, из них 34 HTTP 200 и 9 HTTP 502. Последние две записи
+(`03:08:53Z`, `03:11:00Z`) завершились HTTP 200 с 14 байтами ответа. Все девять
+502 относятся к более ранним временам 27 ноября. Лог не содержит длительность
+запроса; код 200 и размер тела не доказывают, что Playwright получил ответ или
+успешно прошёл аутентификацию. Сводная квитанция не содержит исходных строк:
+ignored `data/check-runs/e3-nginx-auth-log-summary-vm113-20261128-524585b.json`,
+SHA-256 `6a84eb9e61ce86d984dbcf7a81b303f7fc5fc510d5f7fa396c083eb0654604d0`.
+Диагноз остаётся открытым; повторный login не запускался.
+
 Локальная redacted квитанция четырёх API:
 `data/check-runs/e3-common-image-four-profile-api-vm113-20261128-8647d1b.json`,
 SHA-256 `7e9b0d965c24165ebc0c66cba4a7100f14f4299cff01b7c011a5c9eeca95860b`.
