@@ -69,10 +69,16 @@ services:
       EDITORIAL_NEWS_DSN_FILE: /run/secrets/news_runtime_dsn
       EDITORIAL_STORAGE_ADMISSION_MODE: required
       EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
+      EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the reviewed storage-policy-v2 SHA-256 pin}
+      EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the trusted storage policy signer key ID}
+      EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/secrets/storage_policy_public_key
+      EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID:?Set the trusted storage observer key ID}
+      EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE: /run/secrets/storage_snapshot_public_key
       EDITORIAL_PREPARE_TICK_SECONDS: ${EDITORIAL_PREPARE_TICK_SECONDS:-15}
       EDITORIAL_PREPARE_PROGRESS_MAX_AGE_SECONDS: "1200"
       EDITORIAL_OPENCODE_STARTUP_TIMEOUT_SECONDS: "180"
-    secrets: [editorial_database_url, control_dsn, news_runtime_dsn]
+    secrets: [editorial_database_url, control_dsn, news_runtime_dsn,
+      storage_policy_public_key, storage_snapshot_public_key]
     volumes:
       - ${EDITORIAL_SETTINGS_ROOT:?Set an immutable per-profile settings directory}:/srv/editorial:ro
       - ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}:/run/storage-admission:ro
@@ -155,6 +161,10 @@ networks:
     name: ${MODEL_BACKEND_NETWORK:?Internal model-only network containing the pinned router}
 
 secrets:
+  storage_policy_public_key:
+    file: ${EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_HOST_FILE:?Set the reviewed runtime policy signer public key}
+  storage_snapshot_public_key:
+    file: ${EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_HOST_FILE:?Set the pinned storage observer public key}
   editorial_database_url:
     file: ${EDITORIAL_DATABASE_URL_SECRET_FILE:?Set ignored local profile DB secret file}
   control_dsn:

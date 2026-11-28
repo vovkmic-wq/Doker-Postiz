@@ -1,3 +1,20 @@
+## 1.0.549 — 2026-11-28, Europe/Moscow
+
+- D11: добавлены отдельные runtime-контракты `storage-policy-v2` и
+  `storage-snapshot-v2`; v1 оставлен неизменным synthetic-only. Runtime admission
+  требует точный deployment SHA-256 pin, полный scope/collector/coverage и
+  72-часовой evidence envelope. Policy и snapshot проверяются Ed25519 по отдельным
+  Compose secrets с закреплёнными key ID; evidence старше семи дней и policy со
+  сроком более семи дней отклоняются. V1 остаётся synthetic-only.
+- Добавлены schema/unit проверки на только синтетических тестовых фикстурах; они не
+  считаются D12 evidence. Unit tests генерируют ephemeral private keys;
+  повторно используемых fixture private keys в репозитории нет. Доверенный policy
+  signer обязан проверить ссылки на report, registry и backup/restore artifacts до подписания.
+- Проверки exact 0.15.28: storage-focused набор **59 passed, 2 skipped** (нет
+  symlink support); полный `profiles + deployment/e8` — **1068 passed, 33 skipped,
+  1 предупреждение**. Ruff, `py_compile` и `git diff --check` прошли. Docker runtime,
+  PostgreSQL и VM113 не проверялись; D12 не затрагивался, VM112 выключена, отправок нет.
+
 ## 1.0.545 — 2026-11-28, Europe/Moscow
 
 - Added a fail-closed `storage_admission` adapter over the existing D11 evaluator;

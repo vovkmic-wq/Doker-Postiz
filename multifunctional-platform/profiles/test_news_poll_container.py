@@ -17,6 +17,7 @@ def test_worker_image_copies_all_local_runtime_modules_and_pins_01528():
         "profile_activation.py", "registry.py", "rss_update_metadata.py",
         "source_observation.py", "source_polling.py", "validate_profiles.py",
         "profile.schema.json", "storage_admission.py", "storage_governance.py",
+        "storage_governance_runtime.py",
     }
     copied = {line.split()[1].rsplit("/", 1)[-1]
               for line in dockerfile.splitlines()
@@ -57,7 +58,14 @@ def test_worker_compose_preserves_isolated_poll_only_runtime_contract():
     assert worker["environment"]["EDITORIAL_CONTROL_DSN_FILE"] == "/run/secrets/poll_worker_control_dsn"
     assert worker["environment"]["EDITORIAL_NEWS_DSN_FILE"] == "/run/secrets/news_dsn"
     assert worker["environment"]["EDITORIAL_SOURCE_ROOT"] == "/etc/editorial/source-config"
-    assert worker["secrets"] == ["poll_worker_control_dsn", "news_dsn"]
+    assert worker["secrets"] == ["poll_worker_control_dsn", "news_dsn",
+                                  "storage_policy_public_key", "storage_snapshot_public_key"]
+    assert worker["environment"]["EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE"] == (
+        "/run/secrets/storage_policy_public_key"
+    )
+    assert worker["environment"]["EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE"] == (
+        "/run/secrets/storage_snapshot_public_key"
+    )
     assert worker["volumes"] == [
         "news_raw_assets:/var/lib/news-raw",
         "${EDITORIAL_SOURCE_CONFIG:?Set an immutable extraction-config directory}:/etc/editorial/source-config:ro",
@@ -74,7 +82,8 @@ def test_worker_compose_preserves_isolated_poll_only_runtime_contract():
     assert not ({"ports", "devices", "privileged", "container_name"} & set(worker))
     assert compose["networks"]["editorial"]["external"] is True
     assert compose["volumes"] == {"news_raw_assets": None}
-    assert set(compose["secrets"]) == {"poll_worker_control_dsn", "news_dsn"}
+    assert set(compose["secrets"]) == {"poll_worker_control_dsn", "news_dsn",
+                                       "storage_policy_public_key", "storage_snapshot_public_key"}
 
 
 def test_storage_admission_blocks_new_poll_before_durable_lease_or_fetch(monkeypatch, tmp_path):

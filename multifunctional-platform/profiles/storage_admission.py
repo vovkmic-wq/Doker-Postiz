@@ -1,9 +1,8 @@
-"""Fail-closed runtime admission from a read-only D11 storage snapshot.
+"""Fail-closed admission from a read-only, pinned D11 storage snapshot.
 
-The adapter does not collect metrics or mutate storage. Production admission is
-deliberately unavailable until a non-synthetic runtime policy is supported by
-the governance evaluator. A narrowly marked E8 synthetic mode exercises the
-same existing gate calculation without making its fixtures production policy.
+The adapter does not collect metrics or mutate storage. Runtime policy v2 must
+be pinned by deployment configuration. The explicitly marked E8 synthetic mode
+continues to exercise the v1 calculation without making fixtures runtime policy.
 """
 
 from __future__ import annotations
@@ -15,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import base64
 from typing import Any, Mapping
 
 from storage_governance import evaluate_storage
@@ -127,6 +127,69 @@ def _input_directory(env: Mapping[str, str]) -> Path:
     return resolved
 
 
+def _verify_runtime_signature(document: dict[str, Any], *, env: Mapping[str, str],
+                              input_directory: Path,
+                              key_id_env: str, key_file_env: str,
+                              failure_code: str) -> None:
+    """Verify canonical JSON with a deployment-provisioned Ed25519 public key."""
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+        signature = document.get("signature")
+        if (not isinstance(signature, dict) or set(signature) != {"algorithm", "key_id", "value"}
+                or signature["algorithm"] != "Ed25519"
+                or not isinstance(signature["key_id"], str)
+                or signature["key_id"] != env.get(key_id_env)
+                or not isinstance(signature["value"], str)):
+            raise ValueError(failure_code)
+        key_path_text = env.get(key_file_env)
+        if not isinstance(key_path_text, str) or not key_path_text:
+            raise ValueError(failure_code)
+        key_path = Path(key_path_text)
+        if not key_path.is_absolute() or ".." in key_path.parts:
+            raise ValueError(failure_code)
+        resolved_key_path = key_path.resolve(strict=True)
+        if (resolved_key_path != key_path.absolute()
+                or resolved_key_path.is_relative_to(input_directory.resolve(strict=True))):
+            raise ValueError(failure_code)
+        metadata = key_path.lstat()
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 4096:
+            raise ValueError(failure_code)
+        flags = (os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+                 | getattr(os, "O_NONBLOCK", 0))
+        descriptor = os.open(key_path, flags)
+        try:
+            opened = os.fstat(descriptor)
+            if not stat.S_ISREG(opened.st_mode) or opened.st_size > 4096:
+                raise ValueError(failure_code)
+            key_bytes = bytearray()
+            while len(key_bytes) <= 4096:
+                chunk = os.read(descriptor, 4097 - len(key_bytes))
+                if not chunk:
+                    break
+                key_bytes.extend(chunk)
+        finally:
+            os.close(descriptor)
+        if len(key_bytes) > 4096:
+            raise ValueError(failure_code)
+        if len(key_bytes) > 4096:
+            raise ValueError(failure_code)
+        public_key = serialization.load_pem_public_key(bytes(key_bytes))
+        if not isinstance(public_key, Ed25519PublicKey):
+            raise ValueError(failure_code)
+        signature_bytes = base64.b64decode(signature["value"], validate=True)
+        payload = dict(document)
+        payload.pop("signature")
+        canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                               separators=(",", ":"), allow_nan=False).encode("utf-8")
+        public_key.verify(signature_bytes, canonical)
+    except Exception as exc:
+        if isinstance(exc, ValueError) and str(exc) == failure_code:
+            raise
+        raise ValueError(failure_code) from None
+
+
 def check_storage_admission(
     operation: str,
     *,
@@ -176,11 +239,58 @@ def check_storage_admission(
         if policy.get("mode") != "dry_run" or policy.get("synthetic_only") is not True:
             return _blocked("STORAGE_ADMISSION_SYNTHETIC_POLICY_REQUIRED")
     else:
-        if policy.get("synthetic_only") is True or policy.get("mode") == "dry_run":
+        if (policy.get("schema") != "storage-policy-v2" or policy.get("mode") != "runtime"
+                or policy.get("synthetic_only") is not False):
             return _blocked("STORAGE_ADMISSION_RUNTIME_POLICY_REQUIRED")
-        # storage_governance currently validates synthetic dry-run policies only.
-        # Never reinterpret such a policy as a runtime budget or weaken that gate.
-        return _blocked("STORAGE_ADMISSION_RUNTIME_POLICY_UNSUPPORTED")
+        policy_pin = env.get("EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256")
+        if not isinstance(policy_pin, str) or not _SHA256.fullmatch(policy_pin):
+            return _blocked("STORAGE_ADMISSION_POLICY_PIN_REQUIRED")
+        if policy_pin != policy_sha256:
+            return _blocked("STORAGE_ADMISSION_POLICY_PIN_MISMATCH")
+        try:
+            _verify_runtime_signature(
+                policy, env=env, input_directory=directory,
+                key_id_env="EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID",
+                key_file_env="EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE",
+                failure_code="STORAGE_ADMISSION_POLICY_SIGNATURE_INVALID",
+            )
+            _verify_runtime_signature(
+                snapshot, env=env, input_directory=directory,
+                key_id_env="EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID",
+                key_file_env="EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE",
+                failure_code="STORAGE_ADMISSION_SNAPSHOT_SIGNATURE_INVALID",
+            )
+        except ValueError as exc:
+            return _blocked(str(exc))
+        from storage_governance_runtime import evaluate_runtime_storage
+
+        try:
+            report = evaluate_runtime_storage(snapshot, policy, now=now)
+        except (TypeError, ValueError, OverflowError):
+            return _blocked("STORAGE_ADMISSION_EVALUATION_INVALID")
+        if not isinstance(report, dict):
+            return _blocked("STORAGE_ADMISSION_REPORT_INVALID")
+        gates = report.get("gates")
+        result = gates.get(operation) if isinstance(gates, dict) else None
+        if (report.get("instance_id") != instance_id or report.get("profile") != profile
+                or report.get("policy_schema") != "storage-policy-v2"
+                or report.get("policy_id") != policy_id or report.get("policy_revision") != revision):
+            return _blocked("STORAGE_ADMISSION_REPORT_SCOPE_MISMATCH")
+        if result not in {"allowed", "allowed_with_warning", "blocked"}:
+            return _blocked("STORAGE_ADMISSION_GATE_INVALID")
+        reason = "STORAGE_ADMISSION_GOVERNANCE_BLOCKED"
+        if result == "blocked":
+            issue_codes = {row.get("code") for row in report.get("issues", []) if isinstance(row, dict)}
+            reason = next((_ISSUE_REASONS[code] for code in sorted(issue_codes)
+                           if code in _ISSUE_REASONS), reason)
+        return {"allowed": result != "blocked",
+                "state": "allowed" if result == "allowed" else
+                         "warning" if result == "allowed_with_warning" else "blocked",
+                "reason_code": "STORAGE_ADMISSION_ALLOWED" if result == "allowed" else
+                               "STORAGE_ADMISSION_WARNING" if result == "allowed_with_warning" else reason,
+                "policy_id": policy_id, "policy_revision": revision,
+                "policy_sha256": policy_sha256, "snapshot_sha256": snapshot_sha256,
+                "operation": operation, "profile": profile, "instance_id": instance_id}
 
     try:
         report = evaluate_storage(snapshot, policy, now=now)

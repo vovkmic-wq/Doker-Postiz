@@ -30,6 +30,10 @@ def test_prepare_compose_keeps_gateway_off_database_and_worker_off_sender_routes
     assert worker["read_only"] is True and gateway["read_only"] is True
     assert worker["cap_drop"] == ["ALL"] and gateway["cap_drop"] == ["ALL"]
     assert "EDITORIAL_INSTANCE_ID" in worker["environment"]
+    assert worker["environment"]["EDITORIAL_STORAGE_ADMISSION_MODE"] == "required"
+    assert worker["environment"]["EDITORIAL_STORAGE_ADMISSION_INPUT_DIR"] == "/run/storage-admission"
+    assert any(value.endswith(":/run/storage-admission:ro")
+               for value in worker["volumes"])
     assert "profile_id" not in gateway["environment"]
 
 

@@ -16,9 +16,16 @@ services:
       EDITORIAL_RAW_ASSET_ROOT: /var/lib/news-raw
       EDITORIAL_STORAGE_ADMISSION_MODE: required
       EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
+      EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the reviewed storage-policy-v2 SHA-256 pin}
+      EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the trusted storage policy signer key ID}
+      EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/secrets/storage_policy_public_key
+      EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID:?Set the trusted storage observer key ID}
+      EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE: /run/secrets/storage_snapshot_public_key
     secrets:
       - poll_worker_control_dsn
       - news_dsn
+      - storage_policy_public_key
+      - storage_snapshot_public_key
     volumes:
       - news_raw_assets:/var/lib/news-raw
       - ${EDITORIAL_SOURCE_CONFIG:?Set an immutable extraction-config directory}:/etc/editorial/source-config:ro
@@ -45,6 +52,10 @@ networks:
     name: ${EDITORIAL_INTERNAL_NETWORK:?Set isolated internal network name}
 
 secrets:
+  storage_policy_public_key:
+    file: ${EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_HOST_FILE:?Set the reviewed runtime policy signer public key}
+  storage_snapshot_public_key:
+    file: ${EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_HOST_FILE:?Set the pinned storage observer public key}
   poll_worker_control_dsn:
     file: ${EDITORIAL_POLL_WORKER_CONTROL_DSN_SECRET_FILE:?Set ignored local poll-worker DSN file}
   news_dsn:

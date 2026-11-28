@@ -61,10 +61,29 @@ snapshot contents, and paths are never copied into application logs.
 Unset mode remains a compatibility path for existing unit harnesses only; a
 configured input directory without a mode and any unknown mode fail closed.
 `synthetic_test` requires `E8_SYNTHETIC_TRANSPORT=1` and an explicitly synthetic
-dry-run policy. `required` rejects synthetic policies. The current evaluator accepts
-only synthetic dry-run policy, so required runtime admission is intentionally
-blocked until a separately versioned, evidence-backed non-synthetic policy and
-evaluator contract exist. Do not relabel synthetic thresholds as runtime budgets.
+dry-run policy. `required` accepts only `storage-policy-v2` in runtime mode and
+`storage-snapshot-v2` with matching instance/profile/policy revision, full component
+coverage and exact collector identity. The deployment must provide
+`EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256` matching the exact policy bytes and
+separately provision trusted Ed25519 public keys/key IDs for the policy authority
+and observer through Compose secrets. Both signatures cover canonical UTF-8 JSON
+with the `signature` member removed. Missing keys, signer mismatch or altered payload
+blocks. V2 also requires a complete 72-hour measurement envelope, registry coverage,
+per-volume measured peak evidence, backup/restore receipt hashes and an explicit
+approval record. D12 evidence may be at most seven days old; a policy is valid for
+no more than seven days. V1 remains unchanged and synthetic-only.
+
+The v2 test fixtures are synthetic contract fixtures, not D12 observation, trusted
+approval, backup/restore proof, or runtime policy. A SHA-256 pin detects content
+drift; Ed25519 signatures authenticate the exact payload to deployment-provisioned
+keys. Unit tests generate ephemeral private keys per process; no reusable test
+private keys are stored in the repository. Before signing, the policy authority must
+read and verify the exact report, complete registry, backup/restore receipts, and
+approval record (authorized principal, policy ID/revision and scope); the observer
+key must remain exclusive to the pinned collector. Hashes inside a signed policy do
+not replace reading and checking their referenced artifacts when issuing that policy. No
+production thresholds have been selected. Do not deploy test fixtures or relabel
+synthetic thresholds as measured budgets.
 This slice wires NEWS collection and preparation only; generation and other
 profiles still need their own admission integration before relying on D11 gates.
 
@@ -74,9 +93,10 @@ Missing metrics, policy classes and mounts fail closed. Missing policy classes
 are reported as `unbudgeted_preserve`; no expiry is inferred from absence of a
 policy. Soft thresholds return warning gates; hard thresholds, stale metrics,
 missing mounts, unavailable components and unsafe relation accounting mark the
-new collection/preparation/generation gates blocked in the report. The evaluator
-only emits these gate values; runtime admission and sender code do not yet consume
-them. Send remains subject to the existing policy and durable-attempt behavior;
+new collection/preparation/generation gates blocked in the report. The NEWS runtime
+admission adapter consumes only the collection and preparation gates. Generation
+and non-NEWS profiles are not wired; sender code does not use capacity admission.
+Send remains subject to the existing policy and durable-attempt behavior;
 the report marks it blocked when the durable journal or database is unavailable
 or capacity evidence is unsafe. Stale backup/restore blocks the report's
 `retention_apply` gate, but `plan_retention` may still emit dry-run candidates;
@@ -107,7 +127,8 @@ but it still preserves the row and requires the existing C05 authorizer to purge
 The complete per-table/path
 registry for each profile is also unproven. All policy examples remain
 `synthetic_only=true`; no production threshold or retention period has been
-selected. VM113 validation is postponed until the active 72-hour D12 window ends.
+selected. Runtime-v2 currently has only local synthetic contract tests. VM113
+validation is postponed until the active 72-hour D12 window ends.
 VM112 and working services remain untouched.
 
 ## Source-derived profile inventory — 28 November 2026

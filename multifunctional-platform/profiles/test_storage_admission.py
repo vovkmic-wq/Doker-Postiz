@@ -48,7 +48,7 @@ def test_configured_input_without_mode_fails_closed():
     assert result["reason_code"] == "STORAGE_ADMISSION_MODE_REQUIRED" and not result["allowed"]
 
 
-def test_required_mode_rejects_synthetic_policy_and_currently_unsupported_runtime_policy(tmp_path):
+def test_required_mode_rejects_synthetic_policy_and_legacy_runtime_policy(tmp_path):
     env = inputs(tmp_path)
     env["EDITORIAL_STORAGE_ADMISSION_MODE"] = "required"
     env.pop("E8_SYNTHETIC_TRANSPORT")
@@ -58,8 +58,59 @@ def test_required_mode_rejects_synthetic_policy_and_currently_unsupported_runtim
     inputs(tmp_path, policy=runtime_policy)
     unsupported = check_storage_admission("new_preparation", instance_id="news-a", profile="news", env=env)
     assert synthetic["reason_code"] == "STORAGE_ADMISSION_RUNTIME_POLICY_REQUIRED"
-    assert unsupported["reason_code"] == "STORAGE_ADMISSION_RUNTIME_POLICY_UNSUPPORTED"
+    assert unsupported["reason_code"] == "STORAGE_ADMISSION_RUNTIME_POLICY_REQUIRED"
     assert not synthetic["allowed"] and not unsupported["allowed"]
+
+
+def test_required_runtime_v2_requires_exact_deployment_policy_pin(tmp_path):
+    from test_storage_governance_runtime import (
+        POLICY_KEY_ID, POLICY_PRIVATE_KEY, SNAPSHOT_KEY_ID, SNAPSHOT_PRIVATE_KEY,
+        public_key_pem, runtime_policy, runtime_snapshot,
+    )
+
+    policy = runtime_policy()
+    snapshot = runtime_snapshot()
+    (tmp_path / "policy.json").write_text(json.dumps(policy), encoding="utf-8")
+    (tmp_path / "snapshot.json").write_text(json.dumps(snapshot), encoding="utf-8")
+    trusted_dir = tmp_path.parent / (tmp_path.name + "-trusted")
+    trusted_dir.mkdir()
+    (trusted_dir / "policy-public.pem").write_bytes(public_key_pem(POLICY_PRIVATE_KEY))
+    (trusted_dir / "snapshot-public.pem").write_bytes(public_key_pem(SNAPSHOT_PRIVATE_KEY))
+    env = {"EDITORIAL_STORAGE_ADMISSION_MODE": "required",
+           "EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": str(tmp_path),
+           "EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID": POLICY_KEY_ID,
+           "EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE": str(trusted_dir / "policy-public.pem"),
+           "EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID": SNAPSHOT_KEY_ID,
+           "EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE": str(trusted_dir / "snapshot-public.pem")}
+    missing_pin = check_storage_admission("new_collection", instance_id="news-a", profile="news",
+                                          env=env, now=NOW)
+    assert missing_pin["reason_code"] == "STORAGE_ADMISSION_POLICY_PIN_REQUIRED"
+    env["EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256"] = "0" * 64
+    wrong_pin = check_storage_admission("new_collection", instance_id="news-a", profile="news",
+                                        env=env, now=NOW)
+    assert wrong_pin["reason_code"] == "STORAGE_ADMISSION_POLICY_PIN_MISMATCH"
+    env["EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256"] = hashlib.sha256(
+        (tmp_path / "policy.json").read_bytes()).hexdigest()
+    allowed = check_storage_admission("new_collection", instance_id="news-a", profile="news",
+                                      env=env, now=NOW)
+    assert allowed["allowed"] and allowed["state"] == "allowed"
+    assert allowed["policy_sha256"] == env["EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256"]
+    assert allowed["snapshot_sha256"] == hashlib.sha256(
+        (tmp_path / "snapshot.json").read_bytes()).hexdigest()
+    snapshot["metrics"]["volumes"][0]["free_bytes"] += 1
+    (tmp_path / "snapshot.json").write_text(json.dumps(snapshot), encoding="utf-8")
+    tampered = check_storage_admission("new_collection", instance_id="news-a", profile="news",
+                                       env=env, now=NOW)
+    assert tampered["reason_code"] == "STORAGE_ADMISSION_SNAPSHOT_SIGNATURE_INVALID"
+    assert not tampered["allowed"]
+    env["EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE"] = str(trusted_dir / "snapshot-public.pem")
+    copied_key = tmp_path / "copied-public.pem"
+    copied_key.write_bytes(public_key_pem(SNAPSHOT_PRIVATE_KEY))
+    env["EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE"] = str(copied_key)
+    inside_input = check_storage_admission("new_collection", instance_id="news-a", profile="news",
+                                           env=env, now=NOW)
+    assert inside_input["reason_code"] == "STORAGE_ADMISSION_SNAPSHOT_SIGNATURE_INVALID"
+    assert not inside_input["allowed"]
 
 
 def test_synthetic_test_requires_explicit_e8_marker_and_exact_scope(tmp_path, monkeypatch):

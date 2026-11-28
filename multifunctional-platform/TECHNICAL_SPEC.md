@@ -963,9 +963,20 @@ preview-language rejection still creates its one terminal rejection claim; exist
 active claims take their normal unknown-recovery path. Digest/preview/read/reconcile
 paths do not wait for storage admission. Only explicit `synthetic_test` with
 `E8_SYNTHETIC_TRANSPORT=1` may evaluate a synthetic dry-run policy. `required` never
-accepts that policy, and current evaluator policy validation supports no live policy,
-so required admission remains fail-closed pending an evidence-backed policy/evaluator
-revision after D12. A warning admission limits NEWS source-poll concurrency to one
+accepts that policy. Runtime admission uses separate `storage-policy-v2` and
+`storage-snapshot-v2` contracts; exact policy bytes must match the deployment
+`EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256` pin. V2 binds instance/profile/revision,
+a 72-hour measurement envelope, complete registry/metrics coverage, observer image
+and config identity, volume peaks, backup/restore receipt hashes and approval record.
+The exact policy and snapshot payloads require Ed25519 signatures verified against
+separately provisioned policy-authority and observer public keys. The policy
+authority must validate the exact referenced D12/registry/backup/restore artifacts
+and authorized approval record for this policy/revision/scope before signing; SHA
+fields alone are not that validation. D12 evidence expires after seven
+days and policy validity is at most seven days. Current v2 fixtures are synthetic
+contract tests, not D12 evidence or production policy; runtime provisioning and
+acceptance remain pending D12 and independent provenance verification.
+A warning admission limits NEWS source-poll concurrency to one
 for the cycle, followed by a fresh per-source gate; poll/prepare results include a
 bounded warning receipt. Every allowed/warning receipt carries SHA-256 of exact raw
 policy and snapshot bytes plus operation/profile/instance. Poll stores it in the

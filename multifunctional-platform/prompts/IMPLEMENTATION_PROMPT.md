@@ -139,9 +139,14 @@ capacity warning, иначе материал будет повторно про
 Unset mode оставлен только для прежних unit harnesses вне обязательного Compose;
 пустой/неизвестный режим или input dir без режима блокирует. `synthetic_test` разрешён
 только при `E8_SYNTHETIC_TRANSPORT=1` и synthetic dry-run policy. `required` не должен
-принимать synthetic policy. Пока evaluator не поддерживает утверждённую non-synthetic
-runtime policy, `required` остаётся fail-closed; не ослабляй evaluator и не выдавай
-synthetic thresholds за runtime бюджеты. Этот срез соединяет только NEWS poll/prepare;
+принимать synthetic policy; он принимает только отдельные storage-policy-v2 и
+storage-snapshot-v2 с полным scope/evidence и pin exact policy bytes через
+`EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256`; policy и snapshot также должны иметь
+Ed25519 подписи от отдельно provisioned trusted keys. Policy authority до подписи
+проверяет exact D12/registry/backup/restore artifacts и authorized approval для
+точной policy/revision/scope; hashes сами по себе этого не доказывают. D12 evidence старше семи дней и policy validity дольше
+семи дней блокируются. Тестовые v2 fixtures не являются D12 evidence и запрещены для
+runtime. Не выдавай synthetic thresholds за runtime бюджеты. Этот срез соединяет только NEWS poll/prepare;
 до включения D11 для генерации и других профилей добавь отдельные admission точки.
 При `allowed_with_warning` NEWS collection ограничивает параллелизм одним source на
 цикл и повторно проверяет gate у каждого due source непосредственно перед lease.

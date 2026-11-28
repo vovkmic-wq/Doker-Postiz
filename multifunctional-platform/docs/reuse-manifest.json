@@ -1896,11 +1896,11 @@
       },
       "multifunctional-platform/profiles/Dockerfile.news-poll-worker": {
         "origin": "release_checkout",
-        "sha256": "a384c37d97e1f2d434dd87264bbb921b6fa3ac1c0ef6913615b77119dbc90a8a"
+        "sha256": "1f58ceec2c709c3de3a723f39837abe23f37212b8b92a23f3579989a6e058b99"
       },
       "multifunctional-platform/profiles/Dockerfile.news-prepare": {
         "origin": "release_checkout",
-        "sha256": "c29c44e786a6ff175920ba8b729419fa0aa3252847d74e638cd0cabca801fc17"
+        "sha256": "a6101798eaeb7e4f68486af38cbb96c292b1a480c3d83fbd18e60994851e1562"
       },
       "multifunctional-platform/profiles/compose.news-prepare.yaml": {
         "origin": "release_checkout",
@@ -2356,11 +2356,11 @@
       },
       "multifunctional-platform/profiles/compose.news-poll-worker.yaml": {
         "origin": "release_checkout",
-        "sha256": "cb5f61c53ed4610b7bf6f4fd017a5eaa95a94ed8b142e053c2f35838889690ee"
+        "sha256": "932eae70851146d931962f44b1328f29dc0ee40621c4e9a85c352324f6507917"
       },
       "multifunctional-platform/profiles/test_news_poll_container.py": {
         "origin": "release_checkout",
-        "sha256": "028b842f581db08d1cf8877322e8f6e5b33149b62b5f35a6d7242d61a4fd3f70"
+        "sha256": "8e0420c3a072c1331bb4f7f7cb475aeb9c1c7433675b3a4c398a1eb409e5c0c3"
       }
     }
   },
@@ -3969,6 +3969,52 @@
         "No Docker build, source-root comparison, or VM113 browser acceptance was performed",
         "No runtime profile create/edit/read-back; prior HTTP BFF response is not browser acceptance",
         "No external sends"
+      ]
+    },
+    {
+      "id": "D11-signed-storage-runtime-v2-2026-11-28",
+      "baseline_commit": "ce5860fff6c1bec57d65a659671e6d0b995e4f75",
+      "classification": "local_signed_storage_runtime_contract_regression",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "17611bb616db22c838417fe301a0c24de4440f19fe5e38bc82d69af36ca45502",
+        "multifunctional-platform/CHANGELOG.md": "a268d89f964c3aef265b578e1f4ce3e61ba17b1ec1a857e923448ad5f371711d",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "d2c4cf166284d00724c4f06ea73c43728c5a5ea7ce1d31b0a62bc8c57f65e8f2",
+        "multifunctional-platform/agent.md": "2b07c58d1d65cfa7b00737dbc75ddee63714cdb623a1e8dc53c0e0294dd1e453",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "9340fbe19aabc68db79e2fc66d43586a9bceb14b99b21d77023ff342e1aea926",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "d136fea056067bfcca1a9a49cdb9d7a6959ee71bf491bea92d504f881dda6b2c",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "a5cdef5859eaa9b73afc9f02eb52c3532c1814cab42f264e1fce3a27d2cbc78b",
+        "multifunctional-platform/profiles/README.md": "27a4806aefadffd79334b712a29b0ffce545577439ce564af09edaa283ac9987",
+        "multifunctional-platform/profiles/Dockerfile.news-poll-worker": "1f58ceec2c709c3de3a723f39837abe23f37212b8b92a23f3579989a6e058b99",
+        "multifunctional-platform/profiles/Dockerfile.news-prepare": "a6101798eaeb7e4f68486af38cbb96c292b1a480c3d83fbd18e60994851e1562",
+        "multifunctional-platform/profiles/compose.news-poll-worker.yaml": "932eae70851146d931962f44b1328f29dc0ee40621c4e9a85c352324f6507917",
+        "multifunctional-platform/profiles/compose.news-prepare.yaml": "45addbd02cf4e4b6577f1680cb8728062d7ff6afac095adc13a04b7d24ac95f6",
+        "multifunctional-platform/profiles/storage-policy-v2.schema.json": "0dad3d14bd36872cf435fae5a23804226be018f9bcf839333a2ea96f0528e22c",
+        "multifunctional-platform/profiles/storage-snapshot-v2.schema.json": "091e3d13fbe3497cf9379a130d67dc46dc7308d65a31c66e672c618175c21e39",
+        "multifunctional-platform/profiles/storage_admission.py": "fdcb746a38286f44da115e34280590af47f14edf9c67d179ed66df4efc1c7257",
+        "multifunctional-platform/profiles/storage_governance_runtime.py": "fa57ed0bea65698ca3a51cd8e369070670c1ea7975b7397f71256917447cc234",
+        "multifunctional-platform/profiles/test_storage_admission.py": "c214d387ff155d08eaadbe4ffb3309fe3f972e5c7d3d16447ef5853046f3df47",
+        "multifunctional-platform/profiles/test_storage_governance_runtime.py": "67256fbc260630c0a6068a041d0ecd22772c09e108a6ff960e9248fd4dcd82ce",
+        "multifunctional-platform/profiles/test_news_poll_container.py": "8e0420c3a072c1331bb4f7f7cb475aeb9c1c7433675b3a4c398a1eb409e5c0c3",
+        "multifunctional-platform/profiles/test_news_prepare_deployment.py": "f05b2a255dbe1ddd8f1ce735fa81ea762548abfbe95ce0227f0f7170ea057d09"
+      },
+      "checks": {
+        "application_version": "0.15.28",
+        "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+        "focused_command": "pytest multifunctional-platform/profiles/test_storage_governance_runtime.py multifunctional-platform/profiles/test_storage_governance.py multifunctional-platform/profiles/test_storage_admission.py -q",
+        "focused_result": "59 passed, 2 skipped (symlink support unavailable)",
+        "full_command": "pytest multifunctional-platform/profiles multifunctional-platform/deployment/e8 -q",
+        "full_result": "1068 passed, 33 skipped, 1 existing Starlette/httpx deprecation warning",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "compose_yaml_contract": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Runtime test inputs are synthetic cryptographic fixtures, not D12 evidence or approved policy",
+        "Policy signer must independently validate referenced report, registry and backup/restore artifacts before signing",
+        "No Docker runtime, PostgreSQL integration or VM113 acceptance; active D12 window remains untouched",
+        "VM112 remains off; no working servers changed; no external sends"
       ]
     }
   ]

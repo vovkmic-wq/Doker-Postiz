@@ -1,3 +1,17 @@
+## 1.3.170 — 2026-11-28, Europe/Moscow
+
+- D11 storage admission: добавлены отдельные runtime v2 policy/snapshot schemas и
+  validator/evaluator с точным deployment policy SHA-256 pin; synthetic v1 контракт
+  не менялся. Coverage, instance/profile/revision, collector identity и 72-hour
+  measurement envelope проверяются до допуска NEWS collection/preparation. Policy и
+  snapshot требуют Ed25519 подписи отдельными Compose secrets; evidence max age и
+  срок policy ограничены семью днями.
+- Pinned 0.15.28: focused suite **59 passed, 2 skipped**; полный `profiles + E8`
+  набор **1068 passed, 33 skipped, 1 предупреждение**. Ruff, `py_compile`, JSON/YAML
+  contract tests и `git diff --check` прошли. Fixture данные — только синтетические
+  contract tests, не D12 evidence. Docker runtime, PostgreSQL и VM113 не запускались;
+  D12 окно не трогали, VM112 выключена, отправок нет.
+
 ## 1.3.166 — 2026-11-28, Europe/Moscow
 
 - E3 Postiz UI: локально проверена сборочная схема из immutable Postiz 2.25.1 base

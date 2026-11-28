@@ -1411,3 +1411,18 @@ and startup: **145 passed**. Structural build check confirmed 11 upstream source
 2 editorial sources and 7 adapter sources, but reported `upstream_source_checked=false`,
 `image_built=false`, `runtime_verified=false`. This is a local build-recipe check only;
 no Docker build or VM113 browser run occurred.
+
+## D11 signed runtime storage contract — 28 ноября 2026
+
+Добавлены `storage-policy-v2` и `storage-snapshot-v2`, не изменяя synthetic-only
+v1. Required NEWS admission проверяет exact policy byte pin, Ed25519 signatures
+policy/snapshot по отдельным Compose secrets и key IDs, полное scope/coverage,
+не старше семи дней D12 evidence и срок policy не более семи дней. Policy signer
+должен проверить оригинальные report, registry, backup/restore artifacts и
+authorized approval точной policy/revision/scope прежде чем подписать. Синтетические unit fixtures проверяют формат/ветвления и никогда
+не являются admission данными. Full local pinned-0.15.28 `profiles + E8` regression:
+1068 passed, 33 skipped, one existing Starlette/httpx warning. Docker/PostgreSQL/
+VM113 acceptance не выполнялись; D12 окно не затронуто, VM112 выключена, отправок нет.
+Unit tests generate ephemeral private keys; no reusable fixture private key is
+stored in the source tree.
+Хеши файлов и точная команда сохранены в machine `implementation_addenda`.

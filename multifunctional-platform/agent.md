@@ -1,5 +1,13 @@
 # Основные положения проекта
 
+Для D11 storage admission сохраняй `storage-policy-v1` только synthetic/dry-run.
+Runtime использует отдельные v2 policy/snapshot contracts и exact deployment SHA-256
+pin плюс Ed25519-подписи от ключей, provisioned вне input-каталога. Policy authority
+должен проверить исходные D12/registry/backup/restore artifacts до подписания;
+одни хеши этого не доказывают. Test fixtures не являются D12 доказательством;
+runtime policy включать только после доверенной проверки происхождения и полного
+D12/restore gate.
+
 Версия документа 1.0.2, 28 ноября 2026, Europe/Moscow.
 
 ## Назначение

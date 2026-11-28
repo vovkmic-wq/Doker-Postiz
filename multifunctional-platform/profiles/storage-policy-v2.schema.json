@@ -1,0 +1,477 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-postiz.local/schemas/storage-policy-v2.json",
+  "title": "Evidence-bound runtime storage policy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "policy_id",
+    "revision",
+    "profile",
+    "mode",
+    "synthetic_only",
+    "metric_max_age_seconds",
+    "backup_max_age_seconds",
+    "restore_max_age_seconds",
+    "volumes",
+    "data_classes",
+    "instance_id",
+    "valid_from",
+    "valid_until",
+    "measurement_evidence",
+    "approval",
+    "signature"
+  ],
+  "properties": {
+    "schema": {
+      "const": "storage-policy-v2"
+    },
+    "policy_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "profile": {
+      "enum": [
+        "science_legacy",
+        "news",
+        "recipes",
+        "finance",
+        "trend_media"
+      ]
+    },
+    "mode": {
+      "const": "runtime"
+    },
+    "synthetic_only": {
+      "const": false
+    },
+    "metric_max_age_seconds": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "backup_max_age_seconds": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "restore_max_age_seconds": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "volumes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/volume"
+      }
+    },
+    "data_classes": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/dataClass"
+      }
+    },
+    "instance_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{2,47}$"
+    },
+    "valid_from": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+    },
+    "valid_until": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+    },
+    "measurement_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "window_id",
+        "report_sha256",
+        "report_schema_sha256",
+        "observer_id",
+        "observer_version",
+        "observer_image_digest",
+        "observer_config_sha256",
+        "window_started_at",
+        "window_ended_at",
+        "sample_count",
+        "sample_interval_seconds",
+        "volume_ids",
+        "volume_peaks",
+        "registry_sha256",
+        "registry_coverage",
+        "backup_receipt_sha256",
+        "restore_receipt_sha256",
+        "throughput_per_hour"
+      ],
+      "properties": {
+        "window_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$"
+        },
+        "report_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "report_schema_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "observer_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$"
+        },
+        "observer_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "observer_image_digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "observer_config_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "window_started_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+        },
+        "window_ended_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+        },
+        "sample_count": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "sample_interval_seconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "volume_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "volume_peaks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/volumePeak"
+          }
+        },
+        "registry_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "registry_coverage": {
+          "const": "complete"
+        },
+        "backup_receipt_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "restore_receipt_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "throughput_per_hour": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decision_id",
+        "approval_ref",
+        "approval_record_sha256",
+        "approved_by",
+        "approved_at"
+      ],
+      "properties": {
+        "decision_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$"
+        },
+        "approval_ref": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$"
+        },
+        "approval_record_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "approved_by": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$"
+        },
+        "approved_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "key_id",
+        "value"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "Ed25519"
+        },
+        "key_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$"
+        },
+        "value": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 88,
+          "maxLength": 88
+        }
+      }
+    }
+  },
+  "$defs": {
+    "nonNegative": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "volume": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "volume_id",
+        "mount_path",
+        "sharing_scope",
+        "consumers",
+        "hard_free_bytes",
+        "soft_free_bytes",
+        "hard_free_inodes",
+        "soft_free_inodes",
+        "wal_peak_bytes",
+        "temporary_peak_bytes",
+        "restore_reserve_bytes",
+        "log_reserve_bytes",
+        "backup_build_reserve_bytes",
+        "measured_peak_bytes",
+        "temporary_peak_inodes",
+        "restore_reserve_inodes",
+        "log_reserve_inodes",
+        "backup_build_reserve_inodes",
+        "measured_peak_inodes"
+      ],
+      "properties": {
+        "volume_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$"
+        },
+        "mount_path": {
+          "type": "string",
+          "pattern": "^/(?!.*(?:^|/)\\.\\.(?:/|$)).+"
+        },
+        "sharing_scope": {
+          "enum": [
+            "instance",
+            "shared"
+          ]
+        },
+        "consumers": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "hard_free_bytes": {
+          "$ref": "#/$defs/nonNegative"
+        },
+        "soft_free_bytes": {
+          "$ref": "#/$defs/nonNegative"
+        },
+        "hard_free_inodes": {
+          "$ref": "#/$defs/nonNegative"
+        },
+        "soft_free_inodes": {
+          "$ref": "#/$defs/nonNegative"
+        },
+        "wal_peak_bytes": {
+          "$ref": "#/$defs/nonNegative"
+        },
+        "temporary_peak_bytes": {
+          "$ref": "#/$defs/nonNegative"
+        },
+        "restore_reserve_bytes": {
+          "$ref": "#/$defs/nonNegative"
+        },
+        "log_reserve_bytes": {
+          "$ref": "#/$defs/nonNegative"
+        },
+        "backup_build_reserve_bytes": {
+          "$ref": "#/$defs/nonNegative"
+        },
+        "measured_peak_bytes": {
+          "$ref": "#/$defs/nonNegative"
+        },
+        "temporary_peak_inodes": {
+          "$ref": "#/$defs/nonNegative"
+        },
+        "restore_reserve_inodes": {
+          "$ref": "#/$defs/nonNegative"
+        },
+        "log_reserve_inodes": {
+          "$ref": "#/$defs/nonNegative"
+        },
+        "backup_build_reserve_inodes": {
+          "$ref": "#/$defs/nonNegative"
+        },
+        "measured_peak_inodes": {
+          "$ref": "#/$defs/nonNegative"
+        }
+      }
+    },
+    "dataClass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "class_id",
+        "owner",
+        "locations",
+        "restore_procedure",
+        "dedupe_keys_hot",
+        "protected_states",
+        "max_hot_bytes",
+        "hot_retention_days",
+        "archive_allowed",
+        "archive_after_days",
+        "archive_retention_days",
+        "auto_expire"
+      ],
+      "properties": {
+        "class_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$"
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "locations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "reference"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "table",
+                  "path"
+                ]
+              },
+              "reference": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "restore_procedure": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dedupe_keys_hot": {
+          "type": "boolean"
+        },
+        "protected_states": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "max_hot_bytes": {
+          "$ref": "#/$defs/nonNegative"
+        },
+        "hot_retention_days": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "archive_allowed": {
+          "type": "boolean"
+        },
+        "archive_after_days": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "archive_retention_days": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "auto_expire": {
+          "type": "boolean"
+        }
+      }
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "volumePeak": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "volume_id",
+        "measured_peak_bytes",
+        "measured_peak_inodes"
+      ],
+      "properties": {
+        "volume_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$"
+        },
+        "measured_peak_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "measured_peak_inodes": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

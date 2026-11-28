@@ -1,0 +1,180 @@
+"""Contract tests for storage runtime v2 using synthetic-only fixture data.
+
+These fixtures exercise validation logic; they are not D12 measurements, approval,
+or production evidence and must never be deployed as admission inputs.
+"""
+
+from copy import deepcopy
+from datetime import datetime, timezone
+import base64
+import json
+from pathlib import Path
+
+import jsonschema
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from storage_governance_runtime import evaluate_runtime_storage, validate_runtime_policy
+from test_storage_governance import policy as v1_policy
+from test_storage_governance import snapshot as v1_snapshot
+
+
+NOW = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)
+POLICY_KEY_ID = "policy-authority-unit-test"
+SNAPSHOT_KEY_ID = "storage-observer-unit-test"
+# Ephemeral test-only keys are generated per process; no reusable private key is
+# stored in source or can be installed as a production trust anchor.
+POLICY_PRIVATE_KEY = Ed25519PrivateKey.generate()
+SNAPSHOT_PRIVATE_KEY = Ed25519PrivateKey.generate()
+
+
+def public_key_pem(private_key):
+    return private_key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+
+
+def signed(document, *, key_id, private_key):
+    canonical = json.dumps(document, ensure_ascii=False, sort_keys=True,
+                           separators=(",", ":"), allow_nan=False).encode("utf-8")
+    document["signature"] = {"algorithm": "Ed25519", "key_id": key_id,
+                             "value": base64.b64encode(private_key.sign(canonical)).decode("ascii")}
+    return document
+
+
+def runtime_policy():
+    policy = v1_policy()
+    policy.update({
+        "schema": "storage-policy-v2", "mode": "runtime", "synthetic_only": False,
+        "instance_id": "news-a", "valid_from": "2026-11-27T12:00:00Z",
+        "valid_until": "2026-12-04T12:00:00Z",
+        "measurement_evidence": {
+            "window_id": "fixture-window", "report_sha256": "a" * 64,
+            "report_schema_sha256": "b" * 64, "observer_id": "fixture-observer",
+            "observer_version": "test-only", "observer_image_digest": "sha256:" + "c" * 64,
+            "observer_config_sha256": "d" * 64,
+            "window_started_at": "2026-11-25T12:00:00Z",
+            "window_ended_at": "2026-11-28T12:00:00Z", "sample_count": 73,
+            "sample_interval_seconds": 3600, "volume_ids": ["news-data"],
+            "volume_peaks": [{"volume_id": "news-data", "measured_peak_bytes": 1000,
+                               "measured_peak_inodes": 1000}],
+            "registry_sha256": "e" * 64, "registry_coverage": "complete",
+            "backup_receipt_sha256": "f" * 64, "restore_receipt_sha256": "1" * 64,
+            "throughput_per_hour": 1,
+        },
+        "approval": {"decision_id": "fixture-decision", "approval_ref": "fixture-ref",
+                     "approval_record_sha256": "2" * 64, "approved_by": "fixture-reviewer",
+                     "approved_at": "2026-11-28T12:00:00Z"},
+    })
+    return signed(policy, key_id=POLICY_KEY_ID, private_key=POLICY_PRIVATE_KEY)
+
+
+def runtime_snapshot():
+    metrics = v1_snapshot()
+    result = {
+        "schema": "storage-snapshot-v2", "snapshot_id": "fixture-snapshot",
+        "instance_id": "news-a", "profile": "news", "policy_id": "synthetic-news-storage",
+        "policy_revision": 1, "observed_at": metrics["observed_at"],
+        "collector": {"observer_id": "fixture-observer", "observer_version": "test-only",
+                      "image_digest": "sha256:" + "c" * 64, "config_sha256": "d" * 64},
+        "coverage": {"complete": True,
+                     "expected_components": sorted({
+                         "postgres_database", "postgres_wal", "c05_media_raw", "postiz", "temporal",
+                         "search", "backup_archive", "docker", "temporary"}),
+                     "missing_components": [], "unavailable_metrics": []},
+        "metrics": metrics,
+    }
+    return signed(result, key_id=SNAPSHOT_KEY_ID, private_key=SNAPSHOT_PRIVATE_KEY)
+
+
+def test_synthetic_fixture_runtime_contract_evaluates_and_binds_identity():
+    # This verifies code paths only. Fixture evidence is not valid deployment evidence.
+    report = evaluate_runtime_storage(runtime_snapshot(), runtime_policy(), now=NOW)
+    assert report["instance_id"] == "news-a"
+    assert report["profile"] == "news"
+    assert report["policy_schema"] == "storage-policy-v2"
+    assert report["policy_id"] == "synthetic-news-storage"
+    assert report["snapshot_id"] == "fixture-snapshot"
+    assert report["gates"]["new_collection"] == "allowed"
+    assert report["gates"]["new_send"] == "requires_existing_send_policy_and_durable_attempt"
+
+
+@pytest.mark.parametrize(("mutate", "reason"), [
+    (lambda p: p["measurement_evidence"].update(window_ended_at="2026-11-28T11:59:59Z"),
+     "STORAGE_RUNTIME_POLICY_WINDOW_INVALID"),
+    (lambda p: p["measurement_evidence"].update(registry_coverage="partial"),
+     "STORAGE_RUNTIME_POLICY_COVERAGE_INCOMPLETE"),
+    (lambda p: p["measurement_evidence"]["volume_peaks"][0].update(measured_peak_bytes=999),
+     "STORAGE_RUNTIME_POLICY_PEAK_EVIDENCE_MISMATCH"),
+    (lambda p: p["measurement_evidence"].update(restore_receipt_sha256="bad"),
+     "STORAGE_RUNTIME_POLICY_EVIDENCE_DIGEST_INVALID"),
+    (lambda p: p.update(valid_until="2026-11-28T11:00:00Z"),
+     "STORAGE_RUNTIME_POLICY_EXPIRED"),
+    (lambda p: p["measurement_evidence"].update(window_ended_at="2026-11-20T12:00:00Z"),
+     "STORAGE_RUNTIME_POLICY_EVIDENCE_STALE"),
+    (lambda p: p.update(valid_until="2026-12-20T12:00:00Z"),
+     "STORAGE_RUNTIME_POLICY_VALIDITY_TOO_LONG"),
+])
+def test_incomplete_or_invalid_runtime_evidence_fails_closed(mutate, reason):
+    candidate = deepcopy(runtime_policy())
+    mutate(candidate)
+    with pytest.raises(ValueError, match=reason):
+        validate_runtime_policy(candidate, now=NOW)
+
+
+@pytest.mark.parametrize(("field", "value", "reason"), [
+    ("instance_id", "finance-a", "STORAGE_RUNTIME_SNAPSHOT_SCOPE_MISMATCH"),
+    ("policy_revision", 2, "STORAGE_RUNTIME_SNAPSHOT_SCOPE_MISMATCH"),
+    ("policy_revision", True, "STORAGE_RUNTIME_SNAPSHOT_SCOPE_MISMATCH"),
+    ("observed_at", "2026-12-02T00:00:00Z", "STORAGE_RUNTIME_SNAPSHOT_TIME_INVALID"),
+])
+def test_runtime_snapshot_scope_and_time_are_bound(field, value, reason):
+    candidate = runtime_snapshot()
+    candidate[field] = value
+    with pytest.raises(ValueError, match=reason):
+        evaluate_runtime_storage(candidate, runtime_policy(), now=NOW)
+
+
+def test_collector_and_component_coverage_must_match_approved_evidence():
+    sample = runtime_snapshot()
+    sample["collector"]["image_digest"] = "sha256:" + "9" * 64
+    with pytest.raises(ValueError, match="STORAGE_RUNTIME_COLLECTOR_MISMATCH"):
+        evaluate_runtime_storage(sample, runtime_policy(), now=NOW)
+
+
+def test_signed_documents_are_invalidated_by_any_payload_change(tmp_path):
+    from storage_admission import _verify_runtime_signature
+
+    policy = runtime_policy()
+    key_path = tmp_path / "trusted-policy.pem"
+    (tmp_path / "inputs").mkdir()
+    key_path.write_bytes(public_key_pem(POLICY_PRIVATE_KEY))
+    env = {"EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID": POLICY_KEY_ID,
+           "EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE": str(key_path)}
+    _verify_runtime_signature(policy, env=env, input_directory=tmp_path / "inputs",
+                              key_id_env="EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID",
+                              key_file_env="EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE",
+                              failure_code="STORAGE_ADMISSION_POLICY_SIGNATURE_INVALID")
+    policy["instance_id"] = "finance-a"
+    with pytest.raises(ValueError, match="STORAGE_ADMISSION_POLICY_SIGNATURE_INVALID"):
+        _verify_runtime_signature(policy, env=env, input_directory=tmp_path / "inputs",
+                                  key_id_env="EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID",
+                                  key_file_env="EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE",
+                                  failure_code="STORAGE_ADMISSION_POLICY_SIGNATURE_INVALID")
+    sample = runtime_snapshot()
+    sample["coverage"]["missing_components"] = ["postgres_wal"]
+    with pytest.raises(ValueError, match="STORAGE_RUNTIME_SNAPSHOT_COVERAGE_INCOMPLETE"):
+        evaluate_runtime_storage(sample, runtime_policy(), now=NOW)
+
+
+def test_v2_schemas_are_valid_and_accept_only_test_fixture_contract_shape():
+    profiles = Path(__file__).parent
+    policy_schema = json.loads((profiles / "storage-policy-v2.schema.json").read_text(encoding="utf-8"))
+    snapshot_schema = json.loads((profiles / "storage-snapshot-v2.schema.json").read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator.check_schema(policy_schema)
+    jsonschema.Draft202012Validator.check_schema(snapshot_schema)
+    assert jsonschema.Draft202012Validator(policy_schema).is_valid(runtime_policy())
+    assert jsonschema.Draft202012Validator(snapshot_schema).is_valid(runtime_snapshot())
+    invalid = deepcopy(runtime_policy())
+    invalid["measurement_evidence"].pop("restore_receipt_sha256")
+    assert not jsonschema.Draft202012Validator(policy_schema).is_valid(invalid)

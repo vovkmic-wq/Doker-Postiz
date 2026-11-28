@@ -200,8 +200,17 @@ NEWS collection and preparation overlays require
 `EDITORIAL_STORAGE_ADMISSION_MODE=required` and a per-instance directory mounted
 read-only at `/run/storage-admission`. The directory must contain bounded
 `policy.json` and `snapshot.json` inputs; do not put credentials or mutable runtime
-state there. At present, `required` intentionally denies new work because the
-evaluator only accepts synthetic dry-run policy. The `synthetic_test` mode is for
+state there. `required` accepts only a v2 runtime policy and v2 snapshot bound to
+the exact instance, profile, policy revision, complete metrics coverage and pinned
+collector. Compose requires `EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256` for the exact
+policy bytes and separately provisioned policy-authority/observer Ed25519 public-key
+secrets with pinned key IDs. Both signatures cover canonical JSON without the
+signature member. Missing key, mismatch or altered payload blocks work. V2 unit
+fixtures are synthetic contract tests only and are not deployable evidence. The
+policy authority must validate exact D12/registry/backup/restore artifacts and the
+authorized approval record for this policy/revision/scope before signing. D12
+evidence expires after seven days; policy validity is at most
+seven days. The `synthetic_test` mode is for
 isolated tests only and requires `E8_SYNTHETIC_TRANSPORT=1`; it is not runtime or
 capacity acceptance. A hard block prevents a new poll lease or accepted-candidate
 prepare claim, while recovery, deterministic terminal rejection and read-only
