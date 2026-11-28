@@ -1361,3 +1361,13 @@ distribution check до первого `COPY` отдельный `test_image_ver
 прошёл (`1 passed`), затем полный набор прошёл. Это source regression, а не
 Docker build/VM acceptance: локальный Docker daemon отсутствовал, а VM113 не
 менялась.
+
+#### E2 recovery source regression — 28 ноября 2026
+
+В pinned venv 0.15.28 выполнен набор `deployment/e2` с тестовыми фикстурами
+`conftest.py` и смежных исходных тестов из того же source snapshot: 80 passed,
+3 skipped без disposable `TEST_DATABASE_URL`, одно существующее предупреждение
+Starlette. Эти проверки покрывают unit-поведение recovery daemon, receipt,
+quarantine и model adapters, но интеграционные PostgreSQL/Docker recovery
+сценарии не выполнялись. В частности, квитанция автоматического восстановления
+после реального сбоя контейнера на VM113 и reboot recovery остаются открытыми.

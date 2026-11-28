@@ -1,3 +1,12 @@
+## 1.0.472 — 2026-11-28, Europe/Moscow
+
+- E2 source regression на закреплённом venv 0.15.28: 80 passed, 3 Docker-recovery
+  integration tests пропущены без disposable `TEST_DATABASE_URL`, одно
+  существующее предупреждение Starlette. Применён только fixture `conftest.py`
+  из закреплённого source snapshot 0.15.28.
+- Ограничения: тесты не запускали Docker adapter на VM113; crash/recovery receipt
+  в полном PostgreSQL/Docker сценарии остаётся открытым.
+
 ## 1.0.471 — 2026-11-28, Europe/Moscow
 
 - Исправлен E3 idle-candidate Dockerfile: добавлена обязательная build-time
