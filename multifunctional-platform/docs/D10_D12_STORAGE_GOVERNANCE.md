@@ -78,3 +78,21 @@ registry for each profile is also unproven. All policy examples remain
 `synthetic_only=true`; no production threshold or retention period has been
 selected. VM113 validation is postponed until the active 72-hour D12 window ends.
 VM112 and working services remain untouched.
+
+## Source-derived profile inventory — 28 November 2026
+
+[`profiles/storage-data-registry.synthetic.json`](../profiles/storage-data-registry.synthetic.json)
+and its schema are a conservative source-derived inventory for `science_legacy`,
+`news`, `recipes`, `finance` and `trend_media`. It groups known tables and path/
+volume declarations by owner and lists source evidence. `coverage_status=partial` is
+intentional: Compose/DDL declarations do not prove which services, tables, external
+databases or mounts are present in a running instance. Postiz/Temporal/search
+internal schemas and host-specific WAL, backup, Docker, model and temporary paths
+still need runtime evidence.
+
+Every class keeps exact dedupe keys hot, protects sending/unknown, quarantine and
+disputed states, and has no numeric budget, expiry or archive permission. Unknown
+paths/classes default to preserve. All gaps block production retention policy. Four
+local contract tests validate the five profile entries, control-plane coverage in all profiles, Recept-only S03/S04/C05 mappings,
+evidence paths and fail-closed defaults; they do not replace D12 runtime
+inventory or approve cleanup.

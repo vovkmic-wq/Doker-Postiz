@@ -1,3 +1,14 @@
+## 1.3.157 — 2026-11-28, Europe/Moscow
+
+- Добавлен source-derived D11 inventory пяти профилей, schema и тесты. Уточнены
+  реальные границы: SQLite C05 и S03/S04 относятся к Recept evidence; legacy DB —
+  к science_legacy. Реестр partial/synthetic-only; runtime gaps блокируют production
+  policy, auto archive/expiry выключены.
+- Проверенный wheel 0.15.28 SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`;
+  profiles + E8: **1026 passed, 29 skipped, 1 warning**. Ruff, compileall и diff check
+  прошли. Live/Docker/VM113 не запускались во время D12 soak; VM112 и рабочие серверы
+  не менялись, отправок не было.
+
 ## 1.3.156 — 2026-11-28, Europe/Moscow
 
 - Добавлена versioned JSON Schema `c05-archive-restore-proof-v1` и fixture-тесты

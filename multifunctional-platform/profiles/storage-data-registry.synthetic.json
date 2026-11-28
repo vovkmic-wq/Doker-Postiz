@@ -1,0 +1,1311 @@
+{
+  "schema": "storage-data-registry-v1",
+  "revision": 1,
+  "synthetic_only": true,
+  "coverage_status": "partial",
+  "profiles": [
+    "science_legacy",
+    "news",
+    "recipes",
+    "finance",
+    "trend_media"
+  ],
+  "default_policy": {
+    "unknown_class_action": "preserve",
+    "unknown_path_action": "preserve",
+    "auto_archive": false,
+    "auto_expire": false
+  },
+  "data_classes": [
+    {
+      "class_id": "platform.control-plane",
+      "owner": "platform.control",
+      "profiles": [
+        "science_legacy",
+        "news",
+        "recipes",
+        "finance",
+        "trend_media"
+      ],
+      "locations": [
+        {
+          "kind": "table",
+          "reference": "editorial_control.instances",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_control.profile_revisions",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_control.commands",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_control.target_bindings",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_control.target_binding_commands",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_control.profile_activation_state",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_control.profile_activation_events",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_control.schema_meta",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_control.api_role_instances",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_control.poll_role_instances",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_control.source_poll_leases",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_control.source_poll_lease_events",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_control.source_poll_pause_requests",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_control.source_poll_pause_events",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "control_data:/var/lib/postgresql/data",
+          "scope": "shared"
+        }
+      ],
+      "evidence": [
+        "profiles/registry.py",
+        "profiles/compose.control-plane.yaml"
+      ],
+      "protected_states": [
+        "active",
+        "sending",
+        "unknown",
+        "quarantine",
+        "disputed",
+        "claim",
+        "approval",
+        "dispatch",
+        "receipt",
+        "pinned",
+        "used",
+        "cancelled"
+      ],
+      "dedupe_keys_hot": true,
+      "restore_procedure": "Restore the coordinated backup to an isolated paused instance; verify stable IDs, exact hashes, links, claims and dedupe keys before read-only reconciliation.",
+      "inventory_state": "partial_runtime",
+      "retention": {
+        "max_hot_bytes": null,
+        "hot_retention_days": null,
+        "archive_allowed": false,
+        "archive_after_days": null,
+        "archive_retention_days": null,
+        "auto_expire": false,
+        "decision": "preserve_until_explicit_policy"
+      }
+    },
+    {
+      "class_id": "platform.s03-ledger",
+      "owner": "platform.state_store",
+      "profiles": [
+        "recipes"
+      ],
+      "locations": [
+        {
+          "kind": "table",
+          "reference": "s03.schema_version",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "s03.resource_head",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "s03.resource_revision",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "s03.command_receipt",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "s03.audit_event",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "s03.outbox_event",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "s03.resource_fence",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "s03.claim_binding",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "s03.claim_renewal",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "s03.claim_revocation",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "s03.claim_event",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "s03.effect_allowance",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "s03.effect_event",
+          "scope": "unresolved"
+        }
+      ],
+      "evidence": [
+        "profiles/state_store_schema.sql",
+        "profiles/compose.state-store.yaml"
+      ],
+      "protected_states": [
+        "active",
+        "sending",
+        "unknown",
+        "quarantine",
+        "disputed",
+        "claim",
+        "approval",
+        "dispatch",
+        "receipt",
+        "pinned",
+        "used",
+        "cancelled"
+      ],
+      "dedupe_keys_hot": true,
+      "restore_procedure": "Restore the coordinated backup to an isolated paused instance; verify stable IDs, exact hashes, links, claims and dedupe keys before read-only reconciliation.",
+      "inventory_state": "partial_runtime",
+      "retention": {
+        "max_hot_bytes": null,
+        "hot_retention_days": null,
+        "archive_allowed": false,
+        "archive_after_days": null,
+        "archive_retention_days": null,
+        "auto_expire": false,
+        "decision": "preserve_until_explicit_policy"
+      }
+    },
+    {
+      "class_id": "platform.s04-jobs",
+      "owner": "platform.job_api",
+      "profiles": [
+        "recipes"
+      ],
+      "locations": [
+        {
+          "kind": "table",
+          "reference": "s04.normalization_job",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "s04.claim_request",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "s04.job_event",
+          "scope": "unresolved"
+        }
+      ],
+      "evidence": [
+        "profiles/job_api_schema.sql",
+        "profiles/compose.job-api.yaml"
+      ],
+      "protected_states": [
+        "active",
+        "sending",
+        "unknown",
+        "quarantine",
+        "disputed",
+        "claim",
+        "approval",
+        "dispatch",
+        "receipt",
+        "pinned",
+        "used",
+        "cancelled"
+      ],
+      "dedupe_keys_hot": true,
+      "restore_procedure": "Restore the coordinated backup to an isolated paused instance; verify stable IDs, exact hashes, links, claims and dedupe keys before read-only reconciliation.",
+      "inventory_state": "partial_runtime",
+      "retention": {
+        "max_hot_bytes": null,
+        "hot_retention_days": null,
+        "archive_allowed": false,
+        "archive_after_days": null,
+        "archive_retention_days": null,
+        "auto_expire": false,
+        "decision": "preserve_until_explicit_policy"
+      }
+    },
+    {
+      "class_id": "platform.c05-assets",
+      "owner": "platform.c05",
+      "profiles": [
+        "recipes"
+      ],
+      "locations": [
+        {
+          "kind": "sqlite_table",
+          "reference": "uploads",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "sqlite_table",
+          "reference": "chunks",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "sqlite_table",
+          "reference": "assets",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "sqlite_table",
+          "reference": "asset_pins",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "sqlite_table",
+          "reference": "export_checkpoints",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "sqlite_table",
+          "reference": "import_sessions",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "sqlite_table",
+          "reference": "import_entries",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "sqlite_table",
+          "reference": "purge_audit",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "/var/lib/s06/manifest.sqlite3",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "/var/lib/s06/staging/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "/var/lib/s06/objects/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "s06_assets:/var/lib/s06",
+          "scope": "per_instance"
+        }
+      ],
+      "evidence": [
+        "profiles/artifact_store.py",
+        "profiles/artifact_store_service.py",
+        "profiles/compose.artifact-store.yaml"
+      ],
+      "protected_states": [
+        "active",
+        "sending",
+        "unknown",
+        "quarantine",
+        "disputed",
+        "claim",
+        "approval",
+        "dispatch",
+        "receipt",
+        "pinned",
+        "used",
+        "cancelled"
+      ],
+      "dedupe_keys_hot": true,
+      "restore_procedure": "Restore the coordinated backup to an isolated paused instance; verify stable IDs, exact hashes, links, claims and dedupe keys before read-only reconciliation.",
+      "inventory_state": "partial_runtime",
+      "retention": {
+        "max_hot_bytes": null,
+        "hot_retention_days": null,
+        "archive_allowed": false,
+        "archive_after_days": null,
+        "archive_retention_days": null,
+        "auto_expire": false,
+        "decision": "preserve_until_explicit_policy"
+      }
+    },
+    {
+      "class_id": "agent.01528-legacy-state",
+      "owner": "agent.0.15.28",
+      "profiles": [
+        "science_legacy"
+      ],
+      "locations": [
+        {
+          "kind": "table",
+          "reference": "approvals",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "audit_events",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "budget_ledger",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "campaigns",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "channels",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "config_versions",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "draft_revisions",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "drafts",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "generation_runs",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "inbox_events",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "jobs",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "material_media",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "materials",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "metrics",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "publication_attempts",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "publication_intents",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "source_cursors",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "stories",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "video_assets",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "video_projects",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "video_scenes",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "hub_recurring_tasks",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "hub_source_archive",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "hub_targets",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "hub_variants",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "hub_approvals",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "hub_remote_drafts",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "hub_variant_revisions",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "hub_dispatches",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "hub_dispatch_attempts",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "hub_bridge_posts",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "hub_reddit_submissions",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_control",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_article_ledger",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "publication_slots",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_preparation_claims",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "mobile_item_holds",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "mobile_plans",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "mobile_operations",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "max_schedule_journal",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "data/state/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "data/media/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "data/logs/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "data/opencode/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "data/opencode-runtime/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "data/max-browser/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "data/hourly-articles/**",
+          "scope": "unresolved"
+        }
+      ],
+      "evidence": [
+        "docs/reuse-manifest.json",
+        "profiles/README.md"
+      ],
+      "protected_states": [
+        "active",
+        "sending",
+        "unknown",
+        "quarantine",
+        "disputed",
+        "claim",
+        "approval",
+        "dispatch",
+        "receipt",
+        "pinned",
+        "used",
+        "cancelled"
+      ],
+      "dedupe_keys_hot": true,
+      "restore_procedure": "Restore the coordinated backup to an isolated paused instance; verify stable IDs, exact hashes, links, claims and dedupe keys before read-only reconciliation.",
+      "inventory_state": "partial_runtime",
+      "retention": {
+        "max_hot_bytes": null,
+        "hot_retention_days": null,
+        "archive_allowed": false,
+        "archive_after_days": null,
+        "archive_retention_days": null,
+        "auto_expire": false,
+        "decision": "preserve_until_explicit_policy"
+      }
+    },
+    {
+      "class_id": "news.editorial-state",
+      "owner": "profile.news",
+      "profiles": [
+        "news"
+      ],
+      "locations": [
+        {
+          "kind": "table",
+          "reference": "editorial_news.schema_meta",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_news.events",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_news.observations",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_news.source_cursors",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_news.source_observations",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_news.source_poll_state",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_news.source_poll_events",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_news.prepare_claims",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_news.prepare_claim_events",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_news.translation_review_role_instances",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_news.translation_review_claims",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "/var/lib/news-raw/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "news_opencode_runtime/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "news_opencode_requests/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "news_raw_assets:/var/lib/news-raw",
+          "scope": "per_instance"
+        }
+      ],
+      "evidence": [
+        "profiles/news_store.py",
+        "profiles/news_translation_policy.py",
+        "profiles/compose.news-prepare-ru.yaml"
+      ],
+      "protected_states": [
+        "active",
+        "sending",
+        "unknown",
+        "quarantine",
+        "disputed",
+        "claim",
+        "approval",
+        "dispatch",
+        "receipt",
+        "pinned",
+        "used",
+        "cancelled"
+      ],
+      "dedupe_keys_hot": true,
+      "restore_procedure": "Restore the coordinated backup to an isolated paused instance; verify stable IDs, exact hashes, links, claims and dedupe keys before read-only reconciliation.",
+      "inventory_state": "partial_runtime",
+      "retention": {
+        "max_hot_bytes": null,
+        "hot_retention_days": null,
+        "archive_allowed": false,
+        "archive_after_days": null,
+        "archive_retention_days": null,
+        "auto_expire": false,
+        "decision": "preserve_until_explicit_policy"
+      }
+    },
+    {
+      "class_id": "recipes.role-evidence",
+      "owner": "profile.recipes",
+      "profiles": [
+        "recipes"
+      ],
+      "locations": [
+        {
+          "kind": "path_template",
+          "reference": "/var/lib/recipe-role/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "s02_journal/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "s09_journal/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "s10_journal/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "s12_journal/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "s13_journal/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "s14_journal/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "s15_journal/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "s02_journal:/var/lib/recipe-role",
+          "scope": "per_instance"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "s09_journal:/var/lib/recipe-role",
+          "scope": "per_instance"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "s10_journal:/var/lib/recipe-role",
+          "scope": "per_instance"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "s12_journal:/var/lib/recipe-role",
+          "scope": "per_instance"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "s13_journal:/var/lib/recipe-role",
+          "scope": "per_instance"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "s14_journal:/var/lib/recipe-role",
+          "scope": "per_instance"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "s15_journal:/var/lib/recipe-role",
+          "scope": "per_instance"
+        }
+      ],
+      "evidence": [
+        "profiles/compose.recipe-roles.yaml",
+        "profiles/README.md"
+      ],
+      "protected_states": [
+        "active",
+        "sending",
+        "unknown",
+        "quarantine",
+        "disputed",
+        "claim",
+        "approval",
+        "dispatch",
+        "receipt",
+        "pinned",
+        "used",
+        "cancelled"
+      ],
+      "dedupe_keys_hot": true,
+      "restore_procedure": "Restore the coordinated backup to an isolated paused instance; verify stable IDs, exact hashes, links, claims and dedupe keys before read-only reconciliation.",
+      "inventory_state": "partial_runtime",
+      "retention": {
+        "max_hot_bytes": null,
+        "hot_retention_days": null,
+        "archive_allowed": false,
+        "archive_after_days": null,
+        "archive_retention_days": null,
+        "auto_expire": false,
+        "decision": "preserve_until_explicit_policy"
+      }
+    },
+    {
+      "class_id": "finance.editorial-state",
+      "owner": "profile.finance",
+      "profiles": [
+        "finance"
+      ],
+      "locations": [
+        {
+          "kind": "table",
+          "reference": "editorial_finance.schema_meta",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_finance.instance_binding",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_finance.facts",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_finance.conflicts",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "/run/finance/**",
+          "scope": "unresolved"
+        }
+      ],
+      "evidence": [
+        "profiles/finance_store.py",
+        "profiles/compose.finance-ingest.yaml"
+      ],
+      "protected_states": [
+        "active",
+        "sending",
+        "unknown",
+        "quarantine",
+        "disputed",
+        "claim",
+        "approval",
+        "dispatch",
+        "receipt",
+        "pinned",
+        "used",
+        "cancelled"
+      ],
+      "dedupe_keys_hot": true,
+      "restore_procedure": "Restore the coordinated backup to an isolated paused instance; verify stable IDs, exact hashes, links, claims and dedupe keys before read-only reconciliation.",
+      "inventory_state": "partial_runtime",
+      "retention": {
+        "max_hot_bytes": null,
+        "hot_retention_days": null,
+        "archive_allowed": false,
+        "archive_after_days": null,
+        "archive_retention_days": null,
+        "auto_expire": false,
+        "decision": "preserve_until_explicit_policy"
+      }
+    },
+    {
+      "class_id": "trend.editorial-state",
+      "owner": "profile.trend_media",
+      "profiles": [
+        "trend_media"
+      ],
+      "locations": [
+        {
+          "kind": "table",
+          "reference": "editorial_trend.schema_meta",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_trend.observations",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_trend.score_snapshots",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_trend.selection_runs",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_trend.selected_topics",
+          "scope": "unresolved"
+        }
+      ],
+      "evidence": [
+        "profiles/trend_store.py",
+        "profiles/compose.trend-score.yaml"
+      ],
+      "protected_states": [
+        "active",
+        "sending",
+        "unknown",
+        "quarantine",
+        "disputed",
+        "claim",
+        "approval",
+        "dispatch",
+        "receipt",
+        "pinned",
+        "used",
+        "cancelled"
+      ],
+      "dedupe_keys_hot": true,
+      "restore_procedure": "Restore the coordinated backup to an isolated paused instance; verify stable IDs, exact hashes, links, claims and dedupe keys before read-only reconciliation.",
+      "inventory_state": "partial_runtime",
+      "retention": {
+        "max_hot_bytes": null,
+        "hot_retention_days": null,
+        "archive_allowed": false,
+        "archive_after_days": null,
+        "archive_retention_days": null,
+        "auto_expire": false,
+        "decision": "preserve_until_explicit_policy"
+      }
+    },
+    {
+      "class_id": "media.generation-state",
+      "owner": "profile.trend_media",
+      "profiles": [
+        "trend_media"
+      ],
+      "locations": [
+        {
+          "kind": "table",
+          "reference": "editorial_media.schema_meta",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_media.generation_jobs",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "table",
+          "reference": "editorial_media.generation_events",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "/var/lib/media-output/**",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "media_generation_outputs:/var/lib/media-output",
+          "scope": "per_instance"
+        }
+      ],
+      "evidence": [
+        "profiles/media_generation_store.py",
+        "profiles/compose.media-generation.yaml"
+      ],
+      "protected_states": [
+        "active",
+        "sending",
+        "unknown",
+        "quarantine",
+        "disputed",
+        "claim",
+        "approval",
+        "dispatch",
+        "receipt",
+        "pinned",
+        "used",
+        "cancelled"
+      ],
+      "dedupe_keys_hot": true,
+      "restore_procedure": "Restore the coordinated backup to an isolated paused instance; verify stable IDs, exact hashes, links, claims and dedupe keys before read-only reconciliation.",
+      "inventory_state": "partial_runtime",
+      "retention": {
+        "max_hot_bytes": null,
+        "hot_retention_days": null,
+        "archive_allowed": false,
+        "archive_after_days": null,
+        "archive_retention_days": null,
+        "auto_expire": false,
+        "decision": "preserve_until_explicit_policy"
+      }
+    },
+    {
+      "class_id": "postiz.dependencies",
+      "owner": "platform.postiz",
+      "profiles": [
+        "science_legacy",
+        "news",
+        "recipes",
+        "finance",
+        "trend_media"
+      ],
+      "locations": [
+        {
+          "kind": "volume_mount",
+          "reference": "postgres-volume:/var/lib/postgresql/data",
+          "scope": "shared"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "postiz-redis-data:/data",
+          "scope": "shared"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "postiz-config:/config",
+          "scope": "shared"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "postiz-uploads:/uploads",
+          "scope": "shared"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "temporal-postgres-data:/var/lib/postgresql/data",
+          "scope": "shared"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "temporal-elasticsearch-data:/usr/share/elasticsearch/data",
+          "scope": "shared"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "search_data:/var/lib/search",
+          "scope": "shared"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "search_repository:/var/lib/search-repository",
+          "scope": "shared"
+        }
+      ],
+      "evidence": [
+        "deployment/e1/README.md",
+        "deployment/e3/compose.search-storage.yaml"
+      ],
+      "protected_states": [
+        "active",
+        "sending",
+        "unknown",
+        "quarantine",
+        "disputed",
+        "claim",
+        "approval",
+        "dispatch",
+        "receipt",
+        "pinned",
+        "used",
+        "cancelled"
+      ],
+      "dedupe_keys_hot": true,
+      "restore_procedure": "Restore the coordinated backup to an isolated paused instance; verify stable IDs, exact hashes, links, claims and dedupe keys before read-only reconciliation.",
+      "inventory_state": "partial_runtime",
+      "retention": {
+        "max_hot_bytes": null,
+        "hot_retention_days": null,
+        "archive_allowed": false,
+        "archive_after_days": null,
+        "archive_retention_days": null,
+        "auto_expire": false,
+        "decision": "preserve_until_explicit_policy"
+      }
+    },
+    {
+      "class_id": "platform.backup-and-runtime",
+      "owner": "platform.operations",
+      "profiles": [
+        "science_legacy",
+        "news",
+        "recipes",
+        "finance",
+        "trend_media"
+      ],
+      "locations": [
+        {
+          "kind": "path_template",
+          "reference": "configured backup/archive root (environment-specific)",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "PostgreSQL WAL/temporary paths (cluster-specific)",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "Docker data root (host-specific)",
+          "scope": "unresolved"
+        },
+        {
+          "kind": "path_template",
+          "reference": "host logs and model artifacts (environment-specific)",
+          "scope": "unresolved"
+        }
+      ],
+      "evidence": [
+        "docs/D10_D12_STORAGE_GOVERNANCE.md"
+      ],
+      "protected_states": [
+        "active",
+        "sending",
+        "unknown",
+        "quarantine",
+        "disputed",
+        "claim",
+        "approval",
+        "dispatch",
+        "receipt",
+        "pinned",
+        "used",
+        "cancelled"
+      ],
+      "dedupe_keys_hot": true,
+      "restore_procedure": "Restore the coordinated backup to an isolated paused instance; verify stable IDs, exact hashes, links, claims and dedupe keys before read-only reconciliation.",
+      "inventory_state": "partial_runtime",
+      "retention": {
+        "max_hot_bytes": null,
+        "hot_retention_days": null,
+        "archive_allowed": false,
+        "archive_after_days": null,
+        "archive_retention_days": null,
+        "auto_expire": false,
+        "decision": "preserve_until_explicit_policy"
+      }
+    }
+  ],
+  "inventory_gaps": [
+    {
+      "gap_id": "runtime.instance-volume-map",
+      "profiles": [
+        "science_legacy",
+        "news",
+        "recipes",
+        "finance",
+        "trend_media"
+      ],
+      "description": "No current read-only runtime snapshot binds each profile instance to database clusters, actual mounts, shared consumers, owners, bytes or inode counts.",
+      "blocks_production_policy": true
+    },
+    {
+      "gap_id": "service.internal-schemas",
+      "profiles": [
+        "science_legacy",
+        "news",
+        "recipes",
+        "finance",
+        "trend_media"
+      ],
+      "description": "Postiz, Temporal, Redis and search internal schemas and supported retention procedures are not fully catalogued by service version.",
+      "blocks_production_policy": true
+    },
+    {
+      "gap_id": "legacy.table-deployment",
+      "profiles": [
+        "science_legacy",
+        "news",
+        "recipes",
+        "finance",
+        "trend_media"
+      ],
+      "description": "The 0.15.28 source migrations identify legacy tables but do not prove which tables or role services exist in each deployed profile instance.",
+      "blocks_production_policy": true
+    },
+    {
+      "gap_id": "external-database-placement",
+      "profiles": [
+        "news",
+        "finance",
+        "trend_media",
+        "recipes",
+        "science_legacy"
+      ],
+      "description": "External PostgreSQL DSNs and physical PGDATA/WAL/temp placement are environment-specific and not confirmed by source declarations.",
+      "blocks_production_policy": true
+    },
+    {
+      "gap_id": "archive-backup-model-docker-paths",
+      "profiles": [
+        "science_legacy",
+        "news",
+        "recipes",
+        "finance",
+        "trend_media"
+      ],
+      "description": "Backup/archive, model, Docker-root and host-log paths, device separation, inode budgets and recovery dependencies need runtime host evidence.",
+      "blocks_production_policy": true
+    },
+    {
+      "gap_id": "budget-baselines-and-holds",
+      "profiles": [
+        "science_legacy",
+        "news",
+        "recipes",
+        "finance",
+        "trend_media"
+      ],
+      "description": "No production bytes/inode/time budgets or class-specific expiry/archive periods are approved; all active links, holds, unknown outcomes and audit history remain preserved.",
+      "blocks_production_policy": true
+    }
+  ]
+}

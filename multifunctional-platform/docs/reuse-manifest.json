@@ -3428,6 +3428,43 @@
         "No C05 purge, coordinated backup/restore, live DB, Docker, VM113 or physical reclamation acceptance",
         "D12 remains active; VM112 and working servers unchanged; no external sends"
       ]
+    },
+    {
+      "id": "D11-source-storage-registry-v1-2026-11-28",
+      "baseline_commit": "0ea24deda468f77f5a77d573b0d64016761c59cd",
+      "classification": "project_authored_source_inventory_contract",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "c58fb42d97f1e3a52f1e9fcf1b55e0f4423902f82cab6d1179ed774660942d67",
+        "multifunctional-platform/CHANGELOG.md": "cabda0a47a639607bdf4624929b483afff7456c8b945e3a5c5bb41c2c7198a8c",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "0499def307ba6665db0d8bce1537ccbb2a2805d9c4e42661d4a050f473d55c1e",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "b2bdc326f312a91248482f7177fda1083180b52391a447fddc7d8d68d307ccad",
+        "multifunctional-platform/agent.md": "a32ca4715be116ee787ac92dbe95cdc4ef46b0c6324560b797f1a90298b7154d",
+        "multifunctional-platform/README.md": "60ea4993cec813da4729d7f4c2adacf62d1e031c34f577c21471a765cd09caf1",
+        "multifunctional-platform/profiles/README.md": "d48cc4fffb9017377a5a42999d0af65266207ea21499b5d9d86985d2b9d09ed0",
+        "multifunctional-platform/profiles/storage-data-registry.schema.json": "312e1c51bb6793755208eca0d522a4092c94e5be94aceaa394b96cc531b58e84",
+        "multifunctional-platform/profiles/storage-data-registry.synthetic.json": "12d60fefb6212155ca6f12b390e3ca18b545ebd090bd4a8748e3755aa14f1df7",
+        "multifunctional-platform/profiles/test_storage_data_registry.py": "51ed35cfeb1fc027beda16ea1350c7d7a27049153acd6099d65260e5e7974b8b",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "4bdf7f4dc5f7ef5db4392037691826cd6d45676b74137e9088aae6e965f63514",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "d9588eef609e38fc6c45a9c549d08d4258134358b8d894c42b93c2f0f37c74f0"
+      },
+      "checks": {
+        "application_version": "0.15.28",
+        "approved_wheel": "data/platform-e0/max_postiz_agent-0.15.28-py3-none-any.whl",
+        "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+        "runner_python": "3.12; exact wheel installed into ignored isolated target with --no-deps",
+        "profiles_plus_e8": "1026 passed, 29 skipped, 1 existing Starlette/httpx deprecation warning",
+        "registry_contract_tests": "4 passed (included above)",
+        "ruff": "passed",
+        "compileall": "passed",
+        "git_diff_check": "passed; Git reports expected CRLF-to-LF normalization notices"
+      },
+      "limits": [
+        "Registry is synthetic_only and partial; source declarations do not prove live service/table/mount state",
+        "Control is mapped to all profiles; S03/S04/C05 SQLite storage is scoped to Recept evidence and legacy DB to science_legacy",
+        "No numeric production budgets, archive permission or expiry enabled; unknown classes and paths preserve data",
+        "No VM113 or Docker runtime validation because D12 soak is active; VM112 and working servers unchanged; no external sends"
+      ]
     }
   ]
 }

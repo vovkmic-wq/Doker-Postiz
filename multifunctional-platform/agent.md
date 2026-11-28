@@ -174,3 +174,9 @@ mixed-language и слишком короткий элементы. После �
 элементов сохранённую причину языкового отказа, `no_candidate` у штатного worker,
 отсутствие Hub material/draft и ноль дополнительных model calls. Unit-проверка gate
 не заменяет этот сквозной отрицательный сценарий.
+
+   Поддерживай `profiles/storage-data-registry.schema.json` и актуальный
+   source-derived реестр всех пяти профилей. `coverage_status=partial` означает,
+   что production policy запрещена; runtime mounts/DB/table presence проверяй
+   отдельно на read-only снимке, не угадывай по декларациям. Неизвестное сохраняй,
+   пока нет явной политики, подтверждённого бюджета и restore evidence.

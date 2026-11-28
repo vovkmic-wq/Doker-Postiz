@@ -1,3 +1,14 @@
+## 1.0.535 — 2026-11-28, Europe/Moscow
+
+- Добавлен source-derived storage registry для пяти профилей. C05 SQLite store и
+  S03/S04 ограничены подтверждённым Recept-контекстом; legacy state указан только
+  у science_legacy. Регистрируются runtime gaps; budgets не утверждены, auto
+  archive/expiry выключены.
+- Проверенный wheel 0.15.28 SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`;
+  profiles + E8: **1026 passed, 29 skipped, 1 warning**. Ruff/compileall/diff check
+  прошли. VM113 отложена до конца D12 soak; VM112 выключена, рабочие серверы и
+  отправки не затронуты.
+
 ## 1.0.534 — 2026-11-28, Europe/Moscow
 
 - Формализован envelope `c05-archive-restore-proof-v1` в JSON Schema; fixture проверяет

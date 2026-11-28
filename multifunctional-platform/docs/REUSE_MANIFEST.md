@@ -1348,3 +1348,7 @@ zero translation calls remain in the same fixture. Local `profiles`+E8 checks
 passed (980 passed, 31 skipped), plus Ruff and compilation. Disposable PostgreSQL,
 actual pinned models, Compose, VM113, synthetic destinations/read-back, and full
 A25 acceptance remain outstanding until the D12 window closes.
+
+## D11 source-derived inventory — 28 November 2026
+
+Added a versioned, synthetic-only source inventory for all five profiles with explicit evidence and blocking runtime gaps. The inventory is deliberately partial because Compose/DDL does not prove deployed tables, databases, mounts, ownership or actual capacity. The control plane is represented for each profile; S03/S04 and the SQLite C05 manifest store are scoped to the Recept deployment evidence, while legacy state is scoped to science_legacy. SQLite tables are explicitly distinct from PostgreSQL tables. All classes keep hot dedupe keys and protected states; unknown data is preserved and archive/expiry are disabled. The verified 0.15.28 wheel hash is recorded in the machine addendum. No VM or runtime services were touched.

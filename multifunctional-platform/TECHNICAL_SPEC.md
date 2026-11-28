@@ -1758,3 +1758,13 @@ review, draft replay and two synthetic destination read-backs. Focused exact-whe
 regressions passed: 67 passed, one optional PostgreSQL test skipped. Python compile and
 Ruff passed. This is local harness validation only; the 72-hour D12 window remains
 active, and Docker/model/VM113 acceptance has not been run.
+
+Текущий source-derived inventory
+`profiles/storage-data-registry.synthetic.json` включает все пять профилей, но
+имеет `coverage_status=partial` и `synthetic_only=true`: он перечисляет только
+подтверждённые исходниками DDL/Compose декларации и отмечает runtime-пробелы.
+Такой реестр не может включать production policy, сроки или автоматическую
+очистку. Перед утверждением бюджетов необходимо на каждом экземпляре сопоставить
+реально установленные таблицы/роли, базы и кластеры PostgreSQL, фактические
+mount/device, shared consumers, WAL/temp/backup/archive/Docker пути, байты и inode;
+неизвестная область сохраняется и блокирует retention apply.

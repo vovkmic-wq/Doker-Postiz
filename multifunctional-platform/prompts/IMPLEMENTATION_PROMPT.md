@@ -330,3 +330,12 @@ The acceptance fixture must pass a separately generated neighbor-profile token f
 require HTTP 401 without emitting either token, and send no completion request for the
 unknown alias beyond the gateway validation boundary.
 Do not treat source-level Compose checks or gateway unit tests as live E8 acceptance.
+
+Для D11 веди также `profiles/storage-data-registry.schema.json` и версионированный
+source-derived `storage-data-registry.synthetic.json` по всем пяти профилям.
+Реестр обязан указывать source evidence и runtime gaps; пока покрытие partial,
+числовые бюджеты/сроки не утверждены, unknown paths/classes сохраняются, а
+archive/expiry automation запрещены. Не выводи наличие runtime таблицы, тома или
+данных только из DDL/Compose. Сначала read-only runtime mapping по каждому
+экземпляру и shared volume; лишь измерения плюс проверяемое восстановление могут
+обосновать отдельную политику.

@@ -802,3 +802,11 @@ docker compose -f compose.news-poll-worker.yaml run --rm news-poll-worker --prev
 без однозначного подтверждения опроса либо событие с ожидающим обновлением
 не подходят для предварительного просмотра. Команда доступна в режиме
 `paused` и оставляет очереди подготовки и доставки без новых заданий.
+
+Пяти-профильный source inventory:
+[`storage-data-registry.synthetic.json`](storage-data-registry.synthetic.json),
+контракт: [`storage-data-registry.schema.json`](storage-data-registry.schema.json).
+Он намеренно частичный: исходные декларации не доказывают runtime presence. Во
+всех классах сохраняются ключи дедупликации и защищённые состояния; архив,
+истечение, byte/time budgets не включены. Пробелы блокируют production retention
+policy до read-only замеров каждого экземпляра и shared volume.
