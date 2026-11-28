@@ -1,3 +1,14 @@
+## 1.0.492 — 2026-11-28, Europe/Moscow
+
+- Added a pure S07 preview adapter that shapes exact parser output as a
+  recipes-v1.2.0 `PrepCollectedCandidate`. It hash-binds caller-provided raw
+  HTML, extraction JSON and terms bytes to their refs, replays the pinned parser
+  over the original, and rejects mismatched extraction or nested C02 fields.
+- The wrapper and text rights remain unverified; no source policy, asset-store
+  receipt, media rights, cursor commit, readiness, or publication is asserted.
+- Exact 0.15.28 combined parser/preview tests: 23 passed; C02 schemas, Ruff,
+  `py_compile`, and `git diff --check` passed. Live S07 acceptance remains open.
+
 ## 1.0.491 — 2026-11-28, Europe/Moscow
 
 - Added a bounded, network-free S07 Recipe JSON-LD content parser for
@@ -4236,3 +4247,13 @@
   120 секунд, p95 20.062 секунды; все worker outcomes успешны.
 - Ограничения: принята только синтетическая throughput-проверка E4; mixed
   four-profile A22, recovery и полная приёмка E4–E8 остаются открытыми.
+
+## 1.0.493 — 2026-11-28, Europe/Moscow
+
+- Hardened the S07 candidate preview with pre-parse byte caps: 2,000,000 bytes
+  for source HTML and 8 MiB each for extraction and terms artifacts. The adapter
+  replays the exact `recipe-jsonld-v1` parser and rejects changed C02 nested
+  fields or mismatched extraction.
+- Exact 0.15.28 combined parser/preview suite: 25 passed; C02 schema checks,
+  Ruff, `py_compile`, and `git diff --check` passed. Live S07/source/C05 and
+  VM113 acceptance remain open; no external sends.

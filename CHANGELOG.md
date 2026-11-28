@@ -9292,3 +9292,27 @@
 - Exact 0.15.28: parser tests — 15 passed; payload ingredient/step проверен
   против C02 schemas; Ruff и `py_compile` прошли. Live source, права, C05, S07
   worker и VM113 acceptance остаются открытыми; отправок нет.
+
+## 1.3.124 — 2026-11-28, Europe/Moscow
+
+- Добавлен pure S07 preview adapter: он переводит output parser в
+  C02 `PrepCollectedCandidate`, закрепляя AssetRef SHA для исходного HTML,
+  extraction JSON и terms bytes. Перед сборкой точная версия парсера повторно
+  обрабатывает исходный HTML; несовпадение с extraction блокируется.
+- Preview всегда помечает text rights как `unverified`; все флаги прав, C05
+  receipt, media readiness, source policy и cursor остаются false. Candidate
+  hash/identity детерминированы; вложенная C02 структура проверяется отдельно.
+- Exact 0.15.28: combined parser/preview tests — 23 passed, оба payload
+  ingredient/step и `PrepCollectedCandidate` сверены с recipes-v1.2.0 schemas;
+  Ruff, `py_compile`, `git diff --check` прошли. Live S07/C05/source/VM остаются
+  открытыми; отправок нет.
+
+## 1.3.125 — 2026-11-28, Europe/Moscow
+
+- Ужесточен pure S07 preview adapter: исходный HTML ограничен 2,000,000 байтами,
+  extraction JSON и terms bytes — 8 MiB каждый до хеширования/декодирования.
+  Парсер версии `recipe-jsonld-v1` повторно обрабатывает оригинал; несовпадение
+  extraction или вложенных C02 полей отклоняется.
+- Exact 0.15.28: combined parser/preview suite — 25 passed; C02 schemas,
+  Ruff, `py_compile`, `git diff --check` passed. Live S07/C05/source rights,
+  VM113 acceptance remain open; no external sends.

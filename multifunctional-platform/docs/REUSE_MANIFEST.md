@@ -1045,3 +1045,28 @@ cursor CAS, media permissions, and candidate readiness stay outside this
 module. The 15 focused 0.15.28-environment tests exercise synthetic content and
 validate emitted ingredient/step objects against the pinned recipes-v1.2.0 C02
 schemas; they do not constitute live S07 acceptance or permit source collection.
+
+## E5/S07 addendum. C02 candidate preview boundary — 28 November 2026
+
+`profiles/recipe_candidate_preview.py` maps the parser's fixed
+`parsed_unverified` result to the recipes-v1.2.0 `PrepCollectedCandidate` shape
+only when the caller supplies original HTML, serialized extraction and terms
+bytes with matching AssetRef hashes. It creates deterministic source/recipe/
+content/dedup identities and sets text rights to `unverified`; source policy,
+media and C05 receipt verification, workflow readiness and cursor commit remain
+false. A local SHA match is not an artifact-store receipt or a license decision.
+Synthetic candidate tests validate the assembled object against the pinned C02
+schema; this adapter does not fetch, persist or make any candidate publishable.
+
+Follow-up hardening replays the exact supported parser over the original bytes
+and requires the reproduced extraction to match the supplied extraction JSON;
+an arbitrary but correctly hashed original can no longer be paired with another
+page's parsed content. The parser version is exact, not merely a syntactically
+valid ID. Nested ingredient/step/equipment/servings/duration fields are bounded
+and checked against the C02 shape before candidate construction. Synthetic
+regressions cover original/extraction mismatch and altered nested fields.
+
+The preview also caps original HTML at 2,000,000 bytes and extraction/terms
+artifacts at 8 MiB before hashing or JSON decoding. Oversized values are rejected
+with stable bounded-input errors; synthetic tests exercise each large artifact
+path. These local bounds do not replace the source-specific C06 response budget.

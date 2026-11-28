@@ -25,12 +25,26 @@ prefix maps exactly to Schema.org. Contexts are never fetched; a later
 conflicting `@vocab` overrides an earlier value and makes short names fail
 closed. A path that merely ends with `/Recipe` is not recognized.
 
-The result is deliberately not a C02 `Recipe` or `PrepCollectedCandidate`:
+The parser result is deliberately not a C02 `Recipe` or `PrepCollectedCandidate`:
 `candidate_ready`, `rights_assessed`, and `media_assessed` are false. S07 must
 still persist the exact original/extraction bytes in C05, resolve source policy
 and current terms, verify text/media rights, assign durable IDs and hashes, and
 commit the C06 cursor only after durable candidate evidence. A parser result
 does not authorize translation, publication, or media reuse.
+
+`profiles/recipe_candidate_preview.py` is the next pure adapter boundary. It
+accepts the parser result plus caller-supplied original, extraction, and terms
+bytes/references; it checks byte/reference SHA binding and exact extraction JSON,
+replays the exact supported parser over the original HTML, and requires that
+result to match the extraction before returning a C02-shaped
+`PrepCollectedCandidate` nested in
+`candidate_unverified`. Original bytes are capped at 2,000,000 bytes, and both
+serialized extraction and terms bytes at 8 MiB before hashing/JSON parsing. The
+text-rights decision is always `unverified`, media
+and rights evidence are empty, and readiness/C05 receipt/source-policy/cursor
+flags stay false. Local hash equality does not verify any asset-store receipt
+or license, so callers must retain the wrapper gates and perform the full S07
+durable checks before the candidate can enter the workflow.
 
 Tests in `profiles/test_recipe_jsonld_parser.py` use synthetic HTML only. They
 cover complete and incomplete JSON-LD, graph duplication/ambiguity, malformed

@@ -1768,7 +1768,7 @@
     "final_overrides": {
       "CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "9d9bcf43beb661aa46bc7f570686a57ba7d16825992a4f16466d70c3f6b94ae1"
+        "sha256": "117504321b2e8ae41c2c6c5571a4d65e3c404d8a765b344185f0c3d61a26acbe"
       },
       "deployment/postiz-max/editorial-manifest.json": {
         "origin": "release_checkout",
@@ -1788,7 +1788,7 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "12bf99f1b0d3221869675d58f4d29f3edae8c934bfcd53db8c8faf5d883e5824"
+        "sha256": "f8320031403e1d9d28d50b52ea1044394b3619a6230346381742101b10e470c9"
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
@@ -1880,7 +1880,7 @@
       },
       "multifunctional-platform/docs/REUSE_MANIFEST.md": {
         "origin": "release_checkout",
-        "sha256": "a5d5f0c9ec93c70b2ab50bb283092c70ad4ef3472e174fd0af47c5a3c9dfdbff"
+        "sha256": "6042c8da3391ef730b6824a2dbf766d69864320f99597943590f19801ae05a1d"
       },
       "multifunctional-platform/profiles/Dockerfile": {
         "origin": "release_checkout",
@@ -2261,6 +2261,26 @@
       "multifunctional-platform/profiles/test_finance_store.py": {
         "origin": "release_checkout",
         "sha256": "b2e9c890223359f47bd414cf3f44933db64c53d122691b730254551fa747df0c"
+      },
+      "multifunctional-platform/docs/S07_JSONLD_PARSER.md": {
+        "origin": "release_checkout",
+        "sha256": "e0bd5b7d225dee33a25bfba7b52a4a7dbfbce4ef53861cd67eabd5fe6958311c"
+      },
+      "multifunctional-platform/profiles/recipe_jsonld_parser.py": {
+        "origin": "release_checkout",
+        "sha256": "2af2e78e1a019364ddf484c8d05557e946c22a1b08cc64cc2fe54bc58bba64a0"
+      },
+      "multifunctional-platform/profiles/test_recipe_jsonld_parser.py": {
+        "origin": "release_checkout",
+        "sha256": "6c53361e646fd6534f06076c6e6b2dbeb9a9849078aac5b2823cf31d3294106c"
+      },
+      "multifunctional-platform/profiles/recipe_candidate_preview.py": {
+        "origin": "release_checkout",
+        "sha256": "cd3f5ff582d76d7169b9721a7e7513b0c04aa3a1785029aeb436ea1fa4ddd574"
+      },
+      "multifunctional-platform/profiles/test_recipe_candidate_preview.py": {
+        "origin": "release_checkout",
+        "sha256": "69cab7d7ec11c280fd6b22e40201000d4603002af94fa3dfe82366037399cd40"
       }
     }
   }
