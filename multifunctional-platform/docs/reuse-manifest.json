@@ -2567,6 +2567,29 @@
         "Active D12 window remains untouched",
         "No VM113 acceptance or production changes; no external sends"
       ]
+    },
+    {
+      "id": "E4-news-worker-success-path-regression-2026-11-28",
+      "baseline_commit": "b10eaf168083bb975af8bd8f02fe2a1875242913",
+      "classification": "project_authored_test_hardening",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "bf7755af331a3415eb5299b37f7733d55fe889a3f7eff03a9af6ca41ff8a4c20",
+        "multifunctional-platform/CHANGELOG.md": "d96d11f3445c3a0779b4507be8acd7e0d55c606e0ae04733bb5427baae6ed2ae",
+        "multifunctional-platform/profiles/test_news_prepare_runner.py": "16342e7f909c22a6a9e37c815bc68c144e51710c630e07d5ee30832aac5acd8f"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "news_suite": "183 passed, 7 skipped (PostgreSQL DSN not configured)",
+        "gateway_security_tests": "3 passed",
+        "ruff": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Successful worker path uses mocked DB/editor receipts",
+        "OpenCode inference intentionally deferred until D12 window ends",
+        "No VM113 or live Compose acceptance"
+      ]
     }
   ]
 }

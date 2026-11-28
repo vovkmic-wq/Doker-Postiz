@@ -1,3 +1,12 @@
+## 1.0.499 — 2026-11-28, Europe/Moscow
+
+- Добавлен синтетический успешный RU NEWS worker regression: два языковых решения
+  предшествуют ingestion и черновику; проверяются запрещённый translate, claim
+  transitions и draft receipt.
+- Exact 0.15.28 NEWS suite: 183 passed, 7 PostgreSQL skipped без isolated DSN; с
+  дополнительными gateway security tests всего 186 passed. Ruff и diff check прошли.
+  Это mocked worker/models, не live inference, DB или VM113 acceptance.
+
 ## 1.0.498 — 2026-11-28, Europe/Moscow
 
 - Уточнён русский language prompt: он показывает корректный JSON пример и явно

@@ -240,6 +240,107 @@ def test_model_language_disagreement_fences_claim_before_ingestion(monkeypatch):
     assert len(transitions[0]["details"]["language_checks"]) == 2
 
 
+def test_russian_worker_success_runs_language_claims_before_native_draft_without_translation(monkeypatch):
+    import contextlib
+    import news_preview
+    import news_prepare_claims
+    import news_prepare_runner
+    import news_store
+    import registry
+    from types import SimpleNamespace
+
+    observation_id = "synthetic-russian-worker-success"
+    record = {"config": {"instance_id": "e3-news", "profile": "news",
+                          "topics": {"languages": ["ru"]},
+                          "pipeline": {"translation": "none", "independent_review": "required"}},
+              "revision": 11}
+    item = SimpleNamespace(language="ru", title="Российская обсерватория начала наблюдения",
+                           text="Российская команда сообщила о начале наблюдений на новой площадке и проверит результаты сегодня.",
+                           external_id="synthetic-ru-1", url="https://fixture.invalid/news/1")
+    proof = {"source_id": "source-a", "evidence_sha256": "a" * 64}
+    monkeypatch.setattr(registry, "get_current_profile", lambda *_: record)
+    monkeypatch.setattr(registry, "get_source_polling_activation",
+                        lambda *_: {"state": "polling", "profile_revision": 11, "source_ids": ["source-a"]})
+    monkeypatch.setattr(news_store, "read_event_digest",
+                        lambda *_: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
+    monkeypatch.setattr(news_preview, "preview_news_item", lambda *_: (item, proof))
+    monkeypatch.setattr(news_prepare_runner, "_profile_source_binding", lambda *_: {})
+    monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
+    claim = {"created": True, "claim_id": "claim-success"}
+    monkeypatch.setattr(news_prepare_claims, "begin_claim", lambda *_a, **_k: claim)
+    monkeypatch.setattr(news_prepare_claims, "read_claim", lambda *_a, **_k: None)
+    transitions = []
+    monkeypatch.setattr(news_prepare_claims, "transition_claim",
+                        lambda *_a, **kwargs: transitions.append(kwargs))
+    monkeypatch.setattr(news_prepare_runner, "_language_check_receipt",
+                        lambda result, usage, **_: {"language": result["language"],
+                            "confidence": result["confidence"], "reason_code": result["reason_code"],
+                            "model": usage, "context_sha256": "a" * 64, "result_sha256": "b" * 64,
+                            "native_completion": {"fixture": True}})
+    calls = []
+    receipts = {
+        "language": ({"language": "ru", "confidence": 0.99, "reason_code": "RU_CONFIRMED"},
+                     "proxmox/qwen35-9b"),
+        "language_review": ({"language": "ru", "confidence": 0.98, "reason_code": "RU_CONFIRMED"},
+                             "proxmox/qwen25-coder-7b"),
+    }
+
+    class Editor:
+        def run(self, task, _context):
+            calls.append(task)
+            assert task in receipts, "translate and unplanned model tasks are forbidden in RU mode"
+            return receipts[task]
+
+    class FakeColumn:
+        def __eq__(self, _other):
+            return True
+
+    class FakeMaterial:
+        source_id = external_id = url = title = text = FakeColumn()
+        story_id = "story-success"
+
+    class FakeSelect:
+        def where(self, *_args):
+            return self
+
+    class FakeSession:
+        def scalars(self, _query):
+            return SimpleNamespace(one=lambda: FakeMaterial())
+
+    import sqlalchemy
+    import max_postiz_agent.db
+    monkeypatch.setattr(sqlalchemy, "select", lambda *_args: FakeSelect())
+    monkeypatch.setattr(max_postiz_agent.db, "Material", FakeMaterial)
+    monkeypatch.setattr(news_prepare_runner, "_mark_hub_job_attempt",
+                        lambda *_a, **_k: {"job_id": "job-success", "material_id": "material-success",
+                                           "state": "claimed"})
+    monkeypatch.setattr(news_prepare_runner, "_verify_prepared_draft",
+                        lambda *_a: {"state": "ready", "draft_id": "draft-success", "draft_revision": 1,
+                                     "draft_sha256": "c" * 64, "checks": [], "publishable": False})
+    monkeypatch.setattr(news_prepare_runner, "_finish_hub_job", lambda *_a, **_k: None)
+
+    class Core:
+        editor = Editor()
+        db = SimpleNamespace(session=lambda: contextlib.nullcontext(FakeSession()))
+        def ingest(self, _source, items):
+            calls.append("ingest")
+            assert items == [item]
+            return 1
+        def edit_story(self, channel, story_id):
+            calls.append("draft")
+            assert (channel, story_id) == ("main", "story-success")
+            return "draft-success"
+
+    result = news_prepare_runner.prepare_one(Core(), object(), object(), instance_id="e3-news")
+    assert result["state"] == "ready" and result["draft_id"] == "draft-success"
+    assert calls == ["language", "language_review", "ingest", "draft"]
+    assert [(row["expected_state"], row["state"]) for row in transitions] == [
+        ("claimed", "bound"), ("bound", "model_started"), ("model_started", "completed")]
+    assert len(transitions[0]["details"]["language_checks"]) == 2
+    assert all(row["details"].get("result", {}).get("publishable") is False
+               for row in transitions[-1:])
+
+
 def test_preview_language_rejection_becomes_durable_and_is_not_retried(monkeypatch):
     import news_prepare_claims
     import news_preview

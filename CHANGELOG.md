@@ -1,3 +1,11 @@
+## 1.3.127 — 2026-11-28, Europe/Moscow
+
+- Regression успешного RU worker пути подтверждает, что обе модельные проверки
+  выполняются до ingestion/draft, отсутствует translate, а claim проходит
+  claimed → bound → model_started → completed с проверяемым draft receipt.
+- Exact 0.15.28 NEWS tests: 183 passed, 7 PostgreSQL tests skipped; отдельно gateway
+  security tests доводят combined run до 186 passed. Live runtime/VM113 не проверялись.
+
 ## 1.3.126 — 2026-11-28, Europe/Moscow
 
 - NEWS language classifier получает валидный JSON пример и инструкции игнорировать
