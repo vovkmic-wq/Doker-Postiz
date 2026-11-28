@@ -32,6 +32,20 @@ def test_profile_directory_ignores_other_versioned_configuration_documents():
     assert "storage-policy-news-synthetic.json" not in {row["file"] for row in result}
 
 
+def test_profile_directory_rejects_malformed_profile_even_with_unknown_schema(tmp_path):
+    for path in (ROOT / "examples").glob("*.json"):
+        value = json.loads(path.read_text(encoding="utf-8"))
+        if value.get("schema") == "storage-policy-v1":
+            continue
+        if value.get("instance_id") == "news-template":
+            value.pop("schema_version")
+            value["schema"] = "unknown-profile-schema"
+        (tmp_path / path.name).write_text(json.dumps(value), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="profile does not match schema"):
+        validate_directory(tmp_path)
+
+
 def _configured_news(source_url="https://feeds.example.test/news.xml"):
     profile = json.loads((ROOT / "examples" / "news.json").read_text(encoding="utf-8"))
     profile["sources"] = [{

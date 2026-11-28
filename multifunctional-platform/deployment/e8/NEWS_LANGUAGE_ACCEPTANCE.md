@@ -45,9 +45,11 @@ client call. Success requires a completed worker claim, a ready draft and indepe
 `soak_verify_news` replay. Synthetic MAX/Telegram dispatch/read-back are a separate
 step. This local harness has not yet been run; setup or unit tests are not acceptance.
 
-The `news-russian` model-runner now continues after the independent draft replay by
-calling `soak_dispatch.py` with the exact draft revision/content hash. It succeeds
-only when both synthetic inboxes report `synthetic_readback=true` and one attempt.
+The `news-russian` model-runner creates a separate synthetic neighbor-profile token
+and requires it to receive HTTP 401 from the NEWS gateway; the NEWS token must list
+only its two allowed model aliases. The runner continues after independent draft
+replay by calling `soak_dispatch.py` with the exact draft revision/content hash. It
+succeeds only when both synthetic inboxes report `synthetic_readback=true` and one attempt.
 A failed/unknown fixture dispatch remains in the isolated database for reconciliation;
 do not reset or rerun that same draft.
 

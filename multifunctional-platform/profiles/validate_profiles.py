@@ -162,10 +162,9 @@ def validate_directory(directory: Path) -> list[dict]:
         if path.name == "profile.schema.json":
             continue
         value = json.loads(path.read_text(encoding="utf-8"))
-        # Example directories may also hold versioned policy/configuration
-        # documents. Only profile documents carry schema_version; leave other
-        # document families to their own validators.
-        if isinstance(value, dict) and "schema" in value and "schema_version" not in value:
+        # This directory also carries one synthetic storage-policy fixture;
+        # skip only its exact schema ID so malformed profile-shaped files fail.
+        if isinstance(value, dict) and value.get("schema") == "storage-policy-v1":
             continue
         validate_profile(value)
         if value["sources"]:

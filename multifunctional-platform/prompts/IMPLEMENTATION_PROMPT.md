@@ -272,4 +272,7 @@ Attach worker/OpenCode only to the isolated disposable-DB and `profile_model` ne
 attach the gateway to `profile_model` and the private router backend network. The DB
 and worker must not join the router network, no model-gateway port may be published,
 and unknown aliases or a neighboring profile token must fail before upstream access.
+The acceptance fixture must pass a separately generated neighbor-profile token file,
+require HTTP 401 without emitting either token, and send no completion request for the
+unknown alias beyond the gateway validation boundary.
 Do not treat source-level Compose checks or gateway unit tests as live E8 acceptance.

@@ -1644,6 +1644,10 @@ network topology, successful own-token inference, neighbor-token/unknown-alias d
 zero translate calls, exact draft replay and synthetic destination read-back after the
 active D12 window.
 
+The gateway authorization probe supplies a distinct random credential representing a
+neighboring profile and requires HTTP 401. It does not log either credential. This is
+runtime evidence only when the probe runs against the pinned gateway container.
+
 #### E8 NEWS RU local verification update — 28 ноября 2026
 
 На утверждённом exact 0.15.28 wheel `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`

@@ -46,6 +46,8 @@ def test_russian_fixture_gateway_and_worker_network_contract():
 
     runner = (E8 / "run_news_model_fixture.sh").read_text(encoding="utf-8")
     assert 'client_network_args=(--network "$db_network")' in runner
+    assert 'printf \'%s\' "$token" >"$out/state/neighbor-token"' in runner
     assert 'docker network connect "$profile_network" "$client"' in runner
+    assert "--neighbor-token-file /case/neighbor-token" in runner
     assert "assert networks(client)=={db,profile}" in runner
     assert "assert networks(gateway)=={profile,backend}" in runner

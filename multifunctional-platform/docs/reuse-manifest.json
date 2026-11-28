@@ -1796,7 +1796,7 @@
       },
       "multifunctional-platform/profiles/test_validate_profiles.py": {
         "origin": "release_checkout",
-        "sha256": "90a49e68ba71264b07f757bf6d895bd3ff4f2fc8c6f4cf6caaa0728cf2a1fe4c"
+        "sha256": "e58ae32b2c00b7c828b50c000b99804208fa32bf4e52715675e0ff648b5f12ef"
       },
       "multifunctional-platform/profiles/test_platform_entry.py": {
         "origin": "release_checkout",
@@ -1868,7 +1868,7 @@
       },
       "multifunctional-platform/profiles/validate_profiles.py": {
         "origin": "release_checkout",
-        "sha256": "76ac6510ffb10a82734d0498577795173054fc03e02de257420a0f7610c32fc3"
+        "sha256": "afcf67b8b4f57068834e48016c4e56cfa46072cd6051d5e773aa05d70861aad1"
       },
       "multifunctional-platform/profiles/profile.schema.json": {
         "origin": "release_checkout",
@@ -2260,7 +2260,7 @@
       },
       "multifunctional-platform/deployment/e8/run_news_model_fixture.sh": {
         "origin": "release_checkout",
-        "sha256": "5d9594324077c3ea144121f37202c8680588dda597f61b69453f0834ad999698"
+        "sha256": "2b3e450031a6cbda8eca03bb1d56e4b7d74ee667b708bdc86b90d765ba91e136"
       },
       "multifunctional-platform/deployment/e8/soak_feed.py": {
         "origin": "release_checkout",

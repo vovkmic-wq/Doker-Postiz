@@ -9596,6 +9596,16 @@
 - Combined exact 0.15.28 tests: 52 passed, 1 PostgreSQL skipped; Ruff и diff check
   прошли. DB-backed collection/live model/Compose acceptance не подтверждены.
 
+## 1.3.146 — 2026-11-28, Europe/Moscow
+
+- Усилил NEWS RU gateway probe: вместо фиксированного нулевого значения он получает
+  отдельный случайный synthetic neighbor-profile token и требует HTTP 401; секреты
+  не попадают в квитанцию. Неизвестный alias проверяется через gateway без inference.
+- После fail-closed правки валидатора профилей и fixture gateway probe точный набор
+  0.15.28 `profiles + E8`: **961 passed, 28 skipped**. Локальные E2/E3/E5 tests с
+  утверждённым source snapshot: **114 passed, 3 skipped**. Docker и VM113 runtime
+  недоступны для этого прогона; D12 продолжается, отправок нет.
+
 ## 1.3.145 — 2026-11-28, Europe/Moscow
 
 - Full exact 0.15.28 profile/E8 regression found that `validate_directory` treated

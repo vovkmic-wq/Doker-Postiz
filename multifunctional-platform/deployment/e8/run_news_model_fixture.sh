@@ -55,12 +55,14 @@ if [[ "$phase" == setup ]]; then
         docker network create --internal --label "com.max-postiz.e8=$project" "$db_network" >"$out/db-network.id"
         token=$(openssl rand -hex 32)
         printf '%s' "$token" >"$out/state/gateway-token"
+        token=$(openssl rand -hex 32)
+        printf '%s' "$token" >"$out/state/neighbor-token"
         unset token
         cat >"$out/state/gateway-policy.json" <<'POLICY'
 {"allowed_models":{"qwen25-coder-7b":4096,"qwen35-9b":4096},"instance_id":"e8-news","max_concurrency":1,"max_request_bytes":4194304,"max_response_bytes":8388608,"operations":["GET /v1/models","POST /v1/chat/completions"],"requests_per_minute":60,"schema":"news-model-gateway-policy-v1"}
 POLICY
-        chown 10001:10001 "$out/state/gateway-token" "$out/state/gateway-policy.json"
-        chmod 400 "$out/state/gateway-token" "$out/state/gateway-policy.json"
+        chown 10001:10001 "$out/state/gateway-token" "$out/state/neighbor-token" "$out/state/gateway-policy.json"
+        chmod 400 "$out/state/gateway-token" "$out/state/neighbor-token" "$out/state/gateway-policy.json"
         dc build --pull=false news-model-gateway >"$out/gateway-build.log" 2>&1
     fi
     dc create --pull never --no-build >"$out/create.log" 2>&1
@@ -188,7 +190,8 @@ assert networks(client)=={db,profile}
 assert networks(gateway)=={profile,backend}
 PY
     docker exec "$client" /opt/venv/bin/python /code/deployment/e8/verify_news_gateway_fixture.py \
-        --token-file /case/gateway-token >"$out/gateway-check.json" 2>"$out/gateway-check-error.private"
+        --token-file /case/gateway-token --neighbor-token-file /case/neighbor-token \
+        >"$out/gateway-check.json" 2>"$out/gateway-check-error.private"
 fi
 for i in $(seq 1 75); do
     if docker exec "$client" test -s /case/settings/data/opencode-runtime/access.json; then break; fi
