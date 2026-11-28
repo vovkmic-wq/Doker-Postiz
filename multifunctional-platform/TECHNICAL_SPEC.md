@@ -1401,3 +1401,56 @@ readiness. Контейнер был read-only, без сети и capabilities,
 модельный router или transport. Первый build-вызов с голым `sha256:` как base
 остановился до Dockerfile из-за трактовки значения как registry reference;
 исправленный build использовал уже проверенный локальный E1 tag.
+
+#### API и Compose fixture — продолжение E3, 28 ноября 2026
+
+На том же image запущен один контейнер `profile-api` с двумя временными
+PostgreSQL 16.15: control plane и отдельная БД тестового экземпляра. Сеть
+`e3-common-api-8647d1b` внутренняя (`198.18.0.0/28`), опубликованных host ports
+нет. Синтетический сценарий создал paused `news-template`, проверил точное
+readback и получил HTTP 422 на попытку состояния `active`; revision после отказа
+не изменился. Текущий read-only запрос подтвердил `/health` 200, version 0.15.28,
+одну сохранённую paused-запись и healthy API/DB containers. Квитанция
+`data/check-runs/e3-common-api-vertical-vm113-20261128-8647d1b.json` (игнорируемый
+файл, SHA-256 `4563f120c8141372c5da11ddee1df233a010426f985b6780b85cd5c5f2e2aeec`) не содержит секретов. VM112 прочитана
+как `stopped`; VM113 — `running`.
+
+Отдельно на VM113 `docker compose config --quiet` прошёл для закреплённого
+compose set: control plane, пять шаблонов (news, recipes, finance, trend-media,
+legacy science) и пять role-provision overlays. Проверка только отрендерила
+конфигурации — дополнительные сервисы не запускались. Отдельный отчёт от
+27 ноября содержит четырёхпрофильные API/DB и browser readback на предыдущем
+специализированном образе 0.15.28; это доказательство не переносится на новый
+общий image автоматически. Для завершения E3 требуется проверить четыре API на
+общем image и повторно сверить profile/API readback. Cross-instance RLS и
+recovery принимаются только отдельными сценариями. Ни этот fixture, ни общий
+image не включают внешние отправки.
+
+#### E3 rollout of the shared API image — 28 ноября 2026
+
+Четыре текущих синтетических API (`e3-news`, `e3-recipes`, `e3-finance`,
+`e3-trend-media`) последовательно пересозданы только для сервиса `profile-api`
+с `--no-deps` на образе
+`sha256:952583d4d3e3068ea5338d39c2252c782b3245ace9b2d39523f0255a77f21803`.
+Все четыре контейнера healthy. В каждом прямые authenticated `GET /health` и
+`GET /internal/editorial/profile-instances` вернули HTTP 200; версия равна
+0.15.28, виден только собственный instance с `profile_state=paused` и revision.
+Control/instance PostgreSQL и Postiz UI не пересоздавались этими командами.
+Синтетический read-only scope других владельцев проверялся в отчёте
+27 ноября на специализированном API image; полный RLS replay после переноса
+общего image требуется повторить.
+
+Повторный browser probe был ограничен одной новой синтетической news-записью.
+Chrome 157 запустился и локальный UI GET вернул `/auth` (200), но auth POST на
+том же loopback origin завершился `TimeoutError`. Probe не выдал успешную
+квитанцию; последующий API list подтвердил, что целевой профиль не появился,
+а исходный `e3-news` остался paused. Прежний успешный UI/RLS отчёт от 27 ноября
+относится к специализированному API image и не считается browser acceptance
+для нового общего image. Внешних отправок не было.
+
+Локальная redacted квитанция четырёх API:
+`data/check-runs/e3-common-image-four-profile-api-vm113-20261128-8647d1b.json`,
+SHA-256 `7e9b0d965c24165ebc0c66cba4a7100f14f4299cff01b7c011a5c9eeca95860b`.
+Поэтому E3 принял четыре shared-image API роли, но остаётся открытым по
+Postiz/BFF browser readback на этом образе, повторному cross-instance RLS и
+общему recovery/restore.

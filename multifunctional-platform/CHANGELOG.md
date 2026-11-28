@@ -1,3 +1,56 @@
+## 1.0.477 — 2026-11-28, Europe/Moscow
+
+- Все четыре синтетических API `news`, `recipes`, `finance`, `trend-media` на
+  VM113 переведены по одному на общий Docker image
+  `sha256:952583d4d3e3068ea5338d39c2252c782b3245ace9b2d39523f0255a77f21803`.
+  Compose использовал точный локальный tag с `pull_policy: never`, `--no-deps`
+  и healthcheck на loopback `/health`, требующий version 0.15.28.
+- Все четыре контейнера `healthy`; authenticated API list каждого вернул
+  HTTP 200, одну запись соответствующего `e3-<profile>` в `paused` и revision.
+  DB и Postiz UI контейнеры этими командами не пересоздавались. Redacted receipt
+  хранится в ignored
+  `data/check-runs/e3-common-image-four-profile-api-vm113-20261128-8647d1b.json`
+  (SHA-256 `7e9b0d965c24165ebc0c66cba4a7100f14f4299cff01b7c011a5c9eeca95860b`).
+- Browser probe для нового synthetic instance не прошёл: Chrome 157 и local UI
+  GET `/auth` работали, но loopback auth POST завершился `TimeoutError` до
+  создания профиля. Read-only сверка подтвердила отсутствие новой записи.
+  Прежний четырёхпрофильный browser/RLS receipt остаётся доказательством только
+  для специализированного API image; cross-instance replay и browser readback
+  общего image открыты.
+- Проверки: `docker compose config --quiet` перед переключением каждого API;
+  container image ID/version/health и authenticated GET `/health` + profile list
+  для четырёх ролей; отсутствие нового профиля после failed browser probe;
+  `git diff --check`. Реальных отправок не было; VM112 оставлена выключенной.
+- Ограничения: принят общий image для четырёх API, не полный E3 UI/BFF browser
+  acceptance, общий RLS replay, backup/recovery или production readiness.
+
+## 1.0.476 — 2026-11-28, Europe/Moscow
+
+- Продолжена приёмка E3 на VM113 без изменений рабочих серверов. Общий image
+  `sha256:952583d4d3e3068ea5338d39c2252c782b3245ace9b2d39523f0255a77f21803`
+  версии 0.15.28 запустил роль `profile-api` в отдельной внутренней Docker-сети
+  с двумя synthetic PostgreSQL 16.15. Создание и чтение paused `news-template`
+  прошли; переход в `active` отклонён с HTTP 422, revision сохранился.
+- Read-only VM113-проверка подтвердила API health 200/version 0.15.28,
+  контейнер healthy и одну сохранённую paused-запись. VM112 — `stopped`, VM113 —
+  `running`. Ignored redacted receipt:
+  `data/check-runs/e3-common-api-vertical-vm113-20261128-8647d1b.json`, SHA-256
+  `4563f120c8141372c5da11ddee1df233a010426f985b6780b85cd5c5f2e2aeec`; fixture archive SHA-256
+  `42db02b1b26eec100e8c437b43c160993c4e0956407f2fe11820a4b57c6774ee`.
+- На digest-pinned Compose-наборе прошёл `docker compose config --quiet` для
+  control plane, пяти шаблонов и пяти provisioning overlays; дополнительные
+  сервисы не стартовали. Проверка конфигурации не заменяет четыре работающих
+  профиля и cross-instance RLS acceptance.
+- Проверки: прямой GET `/health` (200), authenticated list/readback (200),
+  Docker health для API и двух БД (`healthy`), состояние VM112/VM113,
+  предыдущий синтетический create/readback/422 сценарий; `git diff --check`.
+- Ограничения: принят только один synthetic profile API vertical и рендеринг
+  Compose-конфигураций на общем image. Отчёт от 27 ноября подтверждает четыре
+  профиля и browser readback на специализированном образе 0.15.28; применение
+  общего image ко всем четырём API и повторный readback ещё не выполнены.
+  Cross-instance RLS, миграции/recovery и production readiness открыты.
+  Реальных отправок не было, VM112 не включалась.
+
 ## 1.0.475 — 2026-11-28, Europe/Moscow
 
 - На VM113 собран общий `Dockerfile.platform` только из проверенного локального

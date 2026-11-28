@@ -153,3 +153,29 @@ authentication, заголовки контракта, CAS, историю ре�
 владение адресатами. Эти проверки не доказывают доставку. Browser read-back и
 полная четырёхпрофильная приёмка должны подтверждаться отдельными receipts;
 production cutover не заявлен.
+
+На VM113 в изолированной сети дополнительно проверен контейнерный vertical
+fixture `profile-api` на общем image
+`sha256:952583d4d3e3068ea5338d39c2252c782b3245ace9b2d39523f0255a77f21803`
+(агент 0.15.28) с отдельными synthetic control и instance PostgreSQL. API
+ответил `GET /health` и чтением профиля `news-template`; созданный профиль
+остался `paused`, а попытка перевести его в `active` получила HTTP 422 без
+изменения revision. Повторный read-only запрос подтвердил health 200, version
+0.15.28 и одну сохранённую paused-запись. Redacted квитанция хранится только в
+ignored `data/check-runs/e3-common-api-vertical-vm113-20261128-8647d1b.json`
+(SHA-256 `4563f120c8141372c5da11ddee1df233a010426f985b6780b85cd5c5f2e2aeec`). Fixture archive SHA-256:
+`42db02b1b26eec100e8c437b43c160993c4e0956407f2fe11820a4b57c6774ee`.
+
+Это принимает один synthetic экземпляр profile API с отдельными БД control
+plane и instance. Затем все четыре текущих синтетических API (`e3-news`,
+`e3-recipes`, `e3-finance`, `e3-trend-media`) перешли на общий image; каждый
+healthy, его собственный list/readback вернул HTTP 200, paused state, revision
+и версию 0.15.28. Browser/RLS отчёт от 27 ноября относится к предыдущему
+специализированному image 0.15.28. Повторный browser probe на общем image
+завершился `TimeoutError` на loopback auth POST до создания профиля; read-only
+reconciliation подтвердил, что новая запись не появилась. Полный
+cross-instance RLS, browser readback на общем image, миграция/восстановление и
+production readiness остаются отдельными проверками. `instance_plan.py --render-set` отдельно прошёл
+`docker compose config --quiet` для control plane, пяти профильных шаблонов и
+пяти role-provision overlays; сервисы этим шагом не запускались. Это проверка
+конфигураций, а не запуск четырёх стеков.

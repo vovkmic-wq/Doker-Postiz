@@ -48,6 +48,37 @@ This status is separate from the E3 Postiz 2.25.1 UI image: its synthetic
 four-profile browser/RLS read-back is recorded in the
 [VM113 E3 acceptance report](../deployment/e3/VM113_ACCEPTANCE.md).
 
+#### VM113 API role on the shared image
+
+On 28 November 2026 the shared image ran all four existing E3 `profile-api`
+roles on VM113: news, recipes, finance and trend-media. Each container uses
+image `sha256:952583d4d3e3068ea5338d39c2252c782b3245ace9b2d39523f0255a77f21803`,
+passed a healthcheck requiring API version 0.15.28, and returned authenticated
+HTTP 200 with its own paused profile and revision. The per-instance control and
+editorial PostgreSQL databases and Postiz UI services were not recreated by
+the API-only Compose commands.
+
+A separate disposable API fixture with two PostgreSQL 16.15 databases tested
+create/readback for `news-template` and rejected an active state with HTTP 422
+without changing revision. A subsequent read-only check confirmed the paused
+record. Its receipt is kept only in ignored
+`data/check-runs/e3-common-api-vertical-vm113-20261128-8647d1b.json`.
+The four-container readback and browser-probe outcome are recorded in ignored
+`data/check-runs/e3-common-image-four-profile-api-vm113-20261128-8647d1b.json`.
+
+The previous four-profile browser/RLS acceptance used the specialized 0.15.28
+API image. A fresh browser probe against the shared image reached the Postiz
+`/auth` page but timed out at its local authentication POST before a profile
+was created; read-only API reconciliation confirmed no new profile. Thus the
+common-image API roles are accepted, while Postiz/BFF browser readback on this
+image and its full cross-instance RLS replay remain open.
+
+`instance_plan.py --render-set` also rendered a digest-pinned Compose set for
+the control plane, five example profiles and five per-role provisioning
+overlays; `docker compose config --quiet` passed on VM113. That render-only
+check did not start those services. No external send was performed; VM112
+stayed stopped.
+
 `profile.schema.json` defines the version 1 configuration shape. The five JSON
 files under `examples/` are inert templates: they contain no source URLs or
 real publication targets, each instance is paused/manual, and generation is
