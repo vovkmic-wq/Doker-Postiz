@@ -126,6 +126,17 @@ purge. Это не заменяет runtime backup/restore/retention acceptance.
 Не меняй текущий D12 soak; fault injection и VM113 проверки проводи на отдельной
 синтетической копии после окна.
 
+Read-only maintenance CLI может вывести один детерминированный
+`retention-review-proposal-v1` только после того, как caller-supplied row snapshot
+прошёл archive candidate plan и связан с валидным C05 read-back/restore proof.
+Привяжи storage report, expected row revision и policy/record/proof digests; proposal
+не является подтверждением актуальности строки БД или аутентичности self-hash proof.
+Proposal должен связывать checkpoint/volume identity,
+устанавливать `apply_allowed=false`, `source_removal_allowed=false` и
+`purge_authorization_required=true`, а также перечислять все повторные проверки
+актуальных связей/holds и C05 authorizer. Не добавляй к этому пути исполнение или
+удаление исходных байтов.
+
 Для NEWS новых сборов и подготовок используй `storage_admission.check_storage_admission`
 поверх действующих D11 gates. Compose обязан задавать
 `EDITORIAL_STORAGE_ADMISSION_MODE=required` и монтировать `policy.json`/`snapshot.json`

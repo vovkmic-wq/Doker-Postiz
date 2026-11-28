@@ -14,7 +14,8 @@ import pytest
 
 import storage_c05_archive_fixture as archive_fixture
 from artifact_store import VolumeAssetStore
-from storage_governance import plan_retention, validate_archive_restore_proof
+from storage_governance import evaluate_storage, plan_retention, validate_archive_restore_proof
+from retention_proposal import build_retention_review_proposal
 
 
 SOURCE = {"subject": "source-writer", "read_scopes": ["source", "maintenance"],
@@ -60,6 +61,42 @@ def _policy():
             "archive_retention_days": 365, "auto_expire": False,
         }],
     }
+
+
+def _storage_report(policy):
+    stamp = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+    components = (
+        "postgres_database", "postgres_wal", "c05_media_raw", "postiz", "temporal",
+        "search", "backup_archive", "docker", "temporary",
+    )
+    sample = {
+        "schema": "storage-snapshot-v1", "instance_id": "e8-news-fixture", "profile": "news",
+        "observed_at": stamp,
+        "volumes": [{
+            "volume_id": volume["volume_id"], "mount_path": volume["mount_path"], "mounted": True,
+            "consumers": volume["consumers"], "total_bytes": 10000, "free_bytes": 5000,
+            "total_inodes": 10000, "free_inodes": 5000,
+        } for volume in policy["volumes"]],
+        "postgres": [{"cluster_id": "e8-cluster", "database": "e8-news-fixture",
+                      "database_bytes": 1000, "wal_bytes": 100,
+                      "relation_size_method": "pg_total_relation_size",
+                      "relation_scope": "non_toast_user_tables", "relations": []}],
+        "components": [{"component_id": item, "volume_id": "hot", "path": f"/srv/hot/{item}",
+                        "state": "measured", "bytes": 10, "inodes": 1} for item in components],
+        "data_class_bytes": {"raw": 100},
+        "critical_services": {name: "ready" for name in (
+            "editorial_db", "job_api", "artifact_store", "durable_attempt_journal",
+        )},
+        "backup_restore": {"last_verified_backup_at": stamp, "last_restore_test_at": stamp,
+                           "last_restore_test_state": "passed"},
+    }
+    report = evaluate_storage(sample, policy, now=NOW)
+    report["policy_id"] = policy["policy_id"]
+    report["policy_revision"] = policy["revision"]
+    report["policy_sha256"] = hashlib.sha256(json.dumps(
+        policy, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    return report
 
 
 def _retention_record(asset_ref, byte_length):
@@ -242,6 +279,92 @@ def test_changed_archive_bytes_fail_readback_and_source_is_retained(tmp_path, mo
     with pytest.raises(ValueError, match="E8_C05_READBACK_HASH_MISMATCH"):
         _run(source, archive, record, ref)
     assert source_fixture_count(source) == 1
+
+
+def test_retention_review_proposal_is_repeatable_non_executable_and_rechecks_live_holds(
+    tmp_path, monkeypatch,
+):
+    source = VolumeAssetStore(tmp_path / "hot")
+    archive = VolumeAssetStore(tmp_path / "archive")
+    data = b"retention proposal fixture\n" * 100
+    ref, source_record = _put(source, data)
+    record = _retention_record(ref, source_record["byte_length"])
+    _separate_devices(monkeypatch, source, archive)
+    proof = _run(source, archive, record, ref)
+    archived_record = {**record, "archive_ref": proof["archive_ref"]}
+    storage_report = _storage_report(_policy())
+
+    proposal = build_retention_review_proposal(
+        _policy(), archived_record, proof, storage_report,
+        expected_record_revision=3, now=NOW,
+    )
+    replay = build_retention_review_proposal(
+        _policy(), archived_record, proof, storage_report,
+        expected_record_revision=3, now=NOW,
+    )
+    schema_path = Path(__file__).resolve().parents[2] / "profiles" / "retention-review-proposal.schema.json"
+    proposal_schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator.check_schema(proposal_schema)
+    assert jsonschema.Draft202012Validator(proposal_schema).is_valid(proposal)
+    assert proposal == replay
+    assert proposal["proposal_sha256"] == replay["proposal_sha256"]
+    assert proposal["state"] == "review_required"
+    assert proposal["applied"] is False
+    assert proposal["apply_allowed"] is False
+    assert proposal["purge_authorization_required"] is True
+    assert proposal["source_removal_allowed"] is False
+    assert proposal["archive_proof_sha256"] == proof["proof_sha256"]
+    assert proposal["record_revision"] == 3
+    assert proposal["storage_report_sha256"]
+    assert proposal["archive_proof_authentication"] == "caller_supplied_unkeyed_digest_only"
+    proposal_body = dict(proposal)
+    proposal_digest = proposal_body.pop("proposal_sha256")
+    assert hashlib.sha256(json.dumps(
+        proposal_body, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")).hexdigest() == proposal_digest
+    assert source_fixture_count(source) == 1
+
+    held_record = {**archived_record, "pinned": True}
+    with pytest.raises(ValueError, match="RETENTION_PROPOSAL_ARCHIVE_REVIEW_GATE_FAILED"):
+        build_retention_review_proposal(
+            _policy(), held_record, proof, storage_report,
+            expected_record_revision=4, now=NOW,
+        )
+    with pytest.raises(ValueError, match="RETENTION_PROPOSAL_RECORD_REVISION_INVALID"):
+        build_retention_review_proposal(
+            _policy(), archived_record, proof, storage_report,
+            expected_record_revision=0, now=NOW,
+        )
+
+    altered_proof = deepcopy(proof)
+    altered_proof["archive_content_sha256"] = "f" * 64
+    _rehash(altered_proof)
+    with pytest.raises(ValueError, match="RETENTION_ARCHIVE_PROOF_CONTENT_INVALID"):
+        build_retention_review_proposal(
+            _policy(), archived_record, altered_proof, storage_report,
+            expected_record_revision=3, now=NOW,
+        )
+
+    newer_policy = _policy()
+    newer_policy["revision"] += 1
+    with pytest.raises(ValueError, match="RETENTION_PROPOSAL_POLICY_SCOPE_MISMATCH"):
+        build_retention_review_proposal(
+            newer_policy, archived_record, proof, storage_report,
+            expected_record_revision=3, now=NOW,
+        )
+    newer_report = _storage_report(newer_policy)
+    with pytest.raises(ValueError, match="RETENTION_ARCHIVE_PROOF_IDENTITY_INVALID"):
+        build_retention_review_proposal(
+            newer_policy, archived_record, proof, newer_report,
+            expected_record_revision=3, now=NOW,
+        )
+
+    mismatched_report = {**storage_report, "instance_id": "e8-other-instance"}
+    with pytest.raises(ValueError, match="RETENTION_PROPOSAL_INSTANCE_SCOPE_MISMATCH"):
+        build_retention_review_proposal(
+            _policy(), archived_record, proof, mismatched_report,
+            expected_record_revision=3, now=NOW,
+        )
 
 
 def test_same_backing_device_is_rejected_before_checkpoint_or_copy(tmp_path, monkeypatch):

@@ -1,3 +1,11 @@
+## 1.3.196 — 2026-11-29, Europe/Moscow
+
+- Добавлен offline retention review proposal: caller-supplied запись, storage report и C05 read-back/restore proof связываются в детерминированный пакет с expected row revision; несовпадение instance и закрытый backup/restore gate блокируются. CLI и Compose image read-only; в пакете запрещён apply/source removal, unkeyed C05 hash прямо отмечен как неаутентифицированный. Focused governance/runtime/registry + C05 fixture suite exact 0.15.28: 61 passed; полный `profiles + E8`: 1107 passed, 33 skipped, 1 warning. Ruff и py_compile прошли. Нет purge, DB/Docker runtime или VM изменений.
+
+## 1.3.195 — 2026-11-29, Europe/Moscow
+
+- Синхронизирована acceptance matrix A06–A13 с историческим ограниченным finance browser/API read-back из E6: он выполнен на test-only Postiz 2.25.1, не закрывает полный E6, current shared image, approved provider/license или PostgreSQL. Матрица обновлена на HEAD bf30dac; локальная проверка `profiles + E8` на exact 0.15.28: 1102 passed, 33 skipped, 1 warning. Runtime не запускался.
+
 ## 1.3.194 — 2026-11-29, Europe/Moscow
 
 - Закрыт выявленный code review обход E1 wheel gate: валидатор теперь разрешает только точную последовательность Dockerfile-инструкций и единственную закреплённую `RUN`-цепочку без parser directives. Семь тестов exact 0.15.28 прошли, включая `ADD`, lowercase `copy`, BuildKit bind mount, параметры pip и подмену источника установки. Wheel SHA совпал с утверждённым pin. Образ не собирался, runtime не запускался.

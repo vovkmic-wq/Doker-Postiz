@@ -195,6 +195,13 @@ are ignored in favor of a policy-bound proof described by
 It has no DB/C05/Docker/sender access and cannot
 collect live metrics, archive, restore or purge. Its policy sample is explicitly
 `synthetic_only`; no real-instance policy is enabled.
+An optional `--retention-review` input emits one deterministic
+[`retention-review-proposal.schema.json`](retention-review-proposal.schema.json)
+artifact only when a caller-supplied archived row snapshot and C05 proof pass the
+dry-run gates and the storage report matches the same instance. Its input revision
+and hashes are advisory, not an authoritative live read. The artifact is never
+executable: it requires a later lock/CAS and C05 authorizer
+recheck, and source bytes remain untouched.
 
 NEWS collection and preparation overlays require
 `EDITORIAL_STORAGE_ADMISSION_MODE=required` and a per-instance directory mounted

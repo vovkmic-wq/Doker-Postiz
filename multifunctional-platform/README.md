@@ -58,7 +58,9 @@ Post-soak NEWS RU harness включает English, mixed-language и слишк
 Локально начат D10–D12 storage governance: read-only evaluator, synthetic-only
 versioned policy, floor/growth report и dry-run retention planner; описание и
 пределы — в [storage governance](docs/D10_D12_STORAGE_GOVERNANCE.md). Эта стадия не
-собирает live метрики и не удаляет/архивирует данные. Действующее 72-часовое окно
+собирает live метрики и не удаляет/архивирует данные. Одноэлементный review proposal
+для уже архивированной записи доступен как неисполняемый artifact с обязательной
+C05 authorizer/CAS-повторной проверкой. Действующее 72-часовое окно
 остаётся без изменений; VM113 acceptance и production retention policy открыты.
 NEWS poll/prepare overlays дополнительно fail-closed требуют read-only per-instance
 policy/snapshot input. Пока нет runtime policy, `required` блокирует новые poll и

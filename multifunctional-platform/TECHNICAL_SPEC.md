@@ -942,6 +942,19 @@ instance/profile, asset ID/revision/hash/size, archive reference и volume IDs �
 остаются coordinated backup/restore, повторная CAS-проверка holds, разрешённый purge
 и измерение физического освобождения.
 
+Новый `profiles/retention_proposal.py` строит только детерминированный review artifact
+для одной записи, если прежний план допускает архивирование, а caller-supplied row
+snapshot и C05 proof проходят проверку. Контракт `retention-review-proposal-v1`
+связывает policy revision/digest, snapshot точной inventory row, отдельную ожидаемую
+row revision, storage-report digest, asset revision/hash/size и source/archive/read-back
+checkpoints. Snapshot не подтверждает актуальное состояние БД; C05 самохеш не является
+аутентификацией. В артефакте всегда `apply_allowed=false`, `source_removal_allowed=false`
+и `purge_authorization_required=true`; обязательная повторная проверка перечисляет
+актуальные claims/holds/links, dedupe history, C05 proof и штатный authorizer.
+CLI принимает только один явный `--retention-review` input и выводит proposal рядом
+с read-only report. Это не блокировка/CAS и не исполняемый maintenance job; реальный
+apply до отдельного runtime implementation/acceptance отсутствует.
+
 Съёмка отдельно показывает по реально смонтированному тому байты/inode/free space,
 по PostgreSQL — размер БД, невложенный `pg_total_relation_size` таблиц/индексов/TOAST
 и WAL кластера, отдельно — C05/media/raw, Postiz, Temporal, search, backup/archive,

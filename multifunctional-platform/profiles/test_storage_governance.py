@@ -280,6 +280,54 @@ def test_read_only_cli_rejects_path_traversal(tmp_path, monkeypatch, capsys):
     assert capsys.readouterr().err.strip() == "STORAGE_INPUT_FILE_INVALID"
 
 
+def test_read_only_cli_rejects_incomplete_retention_review_input(tmp_path, monkeypatch, capsys):
+    sample = snapshot()
+    fresh_stamp = datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+    sample["observed_at"] = fresh_stamp
+    sample["backup_restore"].update(last_verified_backup_at=fresh_stamp, last_restore_test_at=fresh_stamp)
+    (tmp_path / "policy.json").write_text(json.dumps(policy()), encoding="utf-8")
+    (tmp_path / "snapshot.json").write_text(json.dumps(sample), encoding="utf-8")
+    (tmp_path / "review.json").write_text(json.dumps({}), encoding="utf-8")
+    monkeypatch.setenv("STORAGE_GOVERNANCE_INPUT_DIR", str(tmp_path))
+
+    assert governance_main(["--retention-review", "review.json"]) == 2
+    assert capsys.readouterr().err.strip() == "RETENTION_PROPOSAL_INPUT_INVALID"
+
+
+def test_read_only_cli_blocks_retention_review_when_backup_restore_gate_is_closed(
+    tmp_path, monkeypatch, capsys,
+):
+    sample = snapshot()
+    sample["backup_restore"]["last_restore_test_state"] = "failed"
+    fresh_stamp = datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+    sample["observed_at"] = fresh_stamp
+    sample["backup_restore"].update(last_verified_backup_at=fresh_stamp, last_restore_test_at=fresh_stamp)
+    (tmp_path / "policy.json").write_text(json.dumps(policy()), encoding="utf-8")
+    (tmp_path / "snapshot.json").write_text(json.dumps(sample), encoding="utf-8")
+    (tmp_path / "review.json").write_text(json.dumps({"record": {}, "archive_proof": {}}), encoding="utf-8")
+    monkeypatch.setenv("STORAGE_GOVERNANCE_INPUT_DIR", str(tmp_path))
+
+    assert governance_main(["--retention-review", "review.json"]) == 2
+    assert capsys.readouterr().err.strip() == "RETENTION_PROPOSAL_STORAGE_GATE_BLOCKED"
+
+
+def test_read_only_cli_rejects_retention_review_for_another_instance(
+    tmp_path, monkeypatch, capsys,
+):
+    sample = snapshot()
+    fresh_stamp = datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+    sample["observed_at"] = fresh_stamp
+    sample["backup_restore"].update(last_verified_backup_at=fresh_stamp, last_restore_test_at=fresh_stamp)
+    review = {"record": {"instance_id": "news-b"}, "record_revision": 1, "archive_proof": {}}
+    (tmp_path / "policy.json").write_text(json.dumps(policy()), encoding="utf-8")
+    (tmp_path / "snapshot.json").write_text(json.dumps(sample), encoding="utf-8")
+    (tmp_path / "review.json").write_text(json.dumps(review), encoding="utf-8")
+    monkeypatch.setenv("STORAGE_GOVERNANCE_INPUT_DIR", str(tmp_path))
+
+    assert governance_main(["--retention-review", "review.json"]) == 2
+    assert capsys.readouterr().err.strip() == "RETENTION_PROPOSAL_INSTANCE_SCOPE_MISMATCH"
+
+
 def test_versioned_storage_examples_match_schemas():
     from pathlib import Path
 
@@ -290,3 +338,11 @@ def test_versioned_storage_examples_match_schemas():
     validate_storage_policy(policy_value)
     snapshot_schema = json.loads((root / "storage-snapshot.schema.json").read_text())
     jsonschema.validate(snapshot(), snapshot_schema)
+
+
+def test_storage_governance_image_includes_non_executable_retention_proposal_contract():
+    dockerfile = (Path(__file__).parent / "Dockerfile.storage-governance").read_text(encoding="utf-8")
+
+    assert "COPY multifunctional-platform/profiles/retention_proposal.py ./" in dockerfile
+    assert "COPY multifunctional-platform/profiles/retention-review-proposal.schema.json ./" in dockerfile
+    assert 'ENTRYPOINT ["/opt/venv/bin/python", "-m", "storage_governance_cli"]' in dockerfile

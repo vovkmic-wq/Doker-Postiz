@@ -2378,6 +2378,40 @@
   },
   "implementation_addenda": [
     {
+      "id": "D10-retention-review-proposal-v1-2026-11-29",
+      "baseline_commit": "bf30dac",
+      "classification": "non_executable_retention_review_proposal",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/profiles/retention_proposal.py": "8a14247c871334ee758b57125cd2a90597e23f945feb1974805cc9334fa3d132",
+        "multifunctional-platform/profiles/retention-review-proposal.schema.json": "398a510b48d09ed7db58c45effdfc99bdec4d083a6cde22e3236f02f23e3e13a",
+        "multifunctional-platform/profiles/storage_governance_cli.py": "ab560d068328dabb0b68be915b95bf17dba74f9b188564d3b0224fbdebe16507",
+        "multifunctional-platform/profiles/Dockerfile.storage-governance": "f1223f62ea3ceb72027c61ab8ed6b67472e3c27f38712f3ac1479eccf7192110",
+        "multifunctional-platform/profiles/test_storage_governance.py": "c372031910d020ab528c0172ed8553cc02e6d095a9b7b4d6702ea661f4b98ef8",
+        "multifunctional-platform/deployment/e8/test_storage_c05_archive_fixture.py": "6e2ad462c866904a262dbbf103757793d941248723e5be2072514ccdc1e37189",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "35525793e9c10e7c5aa52e9c8162e31d54e5290b2db3763baf8bfb75938a33be",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "ff72aa34966d6e6bea8a905077d787ce9cc50185c62adfe7090b755381dc06e4",
+        "multifunctional-platform/agent.md": "452ec640b4230fdf9eb8e0eee83c69905f97159eb59b016bbf7a21742faaeca8",
+        "multifunctional-platform/README.md": "34156f9a6b5cd22375ea5c10aaaf8c337b306d0dae52587c4d30f7bb5bc75a19",
+        "multifunctional-platform/profiles/README.md": "6af57b24647854ba148a574a023bcf3b773916775683311ecf2b5e7aeb73151a",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "b0af5a102925f4123e41cbd29a8670673046ca368f8253c9da5bb65a24b34eb5",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "28090204f63cbe2772dbd4fd5324e82fa704d9fd8f21aa89db44a33f2e04d535",
+        "CHANGELOG.md": "cd025230f6fdd91623c4cf38c2f91025a4ad2cd4a73cfc182a1d1b5dad2419f8",
+        "multifunctional-platform/CHANGELOG.md": "81a997130027a0b57772b14bc7bed7ae0d4f665adfeecb5c946c97f48a80a1f2"
+      },
+      "checks": {
+        "test": "exact 0.15.28; storage governance/runtime/registry and C05 fixture suite: 61 passed",
+        "static": "Ruff and py_compile passed; schema checked in integration test",
+        "result": "proposal binds policy/report/row revision/asset/C05 proof; report-to-instance and report-to-policy checks pass; apply/source removal forbidden",
+        "runtime": "no database, C05 mutation, Docker runtime, VM, or external send"
+      },
+      "limits": [
+        "Synthetic storage-policy-v1 inputs only; does not prove production policy, real archive authenticity, or coordinated backup/restore",
+        "Proposal does not implement apply, live lock/CAS recheck, or C05 purge authorization",
+        "Physical bytes/inodes reclaimed and retention plateau remain unmeasured"
+      ]
+    },
+    {
       "id": "E1-01528-wheel-only-source-guard-2026-11-29",
       "baseline_commit": "2b6f0c0",
       "classification": "exact_01528_application_build_source_guard",
@@ -2385,12 +2419,12 @@
       "files": {
         "multifunctional-platform/deployment/e1/test_wheel_pin.py": "2d43367f431dc6f04d66ce430eff3528a247acca08f406f3f5ccd051571007db",
         "multifunctional-platform/deployment/e1/README.md": "cc457d8895e76c6abd148e0d1f7e074f9f7f7cafd4737fd7de6fb7dde633ae0a",
-        "multifunctional-platform/agent.md": "4b14e1319b367e1849123184f69d2ced382b1e6e5dc5c16f0979877750c6dcda",
-        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "8366aea54504c391d2fc0d727f0db233986eeab33898098a179ffbbba6d5e664",
-        "multifunctional-platform/README.md": "e7d6dd54f74f95cac9703c5bea4d85aed63b6a0d534964993381bd5ed8d08b66",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "bb17a8e8961581b21058cc429e0642fd18f0aebc04deefab7fce0007a0102294",
-        "CHANGELOG.md": "328d94b4897ccc7f615edda00a978a495a2c1dd614d6bc7018e4faacc3e021f7",
-        "multifunctional-platform/CHANGELOG.md": "5a24a5a2daae1dbcbdc713ffcda9d96d6bf5744a013106d6fec237b0cc5c4981"
+        "multifunctional-platform/agent.md": "452ec640b4230fdf9eb8e0eee83c69905f97159eb59b016bbf7a21742faaeca8",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "ff72aa34966d6e6bea8a905077d787ce9cc50185c62adfe7090b755381dc06e4",
+        "multifunctional-platform/README.md": "34156f9a6b5cd22375ea5c10aaaf8c337b306d0dae52587c4d30f7bb5bc75a19",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "28090204f63cbe2772dbd4fd5324e82fa704d9fd8f21aa89db44a33f2e04d535",
+        "CHANGELOG.md": "cd025230f6fdd91623c4cf38c2f91025a4ad2cd4a73cfc182a1d1b5dad2419f8",
+        "multifunctional-platform/CHANGELOG.md": "81a997130027a0b57772b14bc7bed7ae0d4f665adfeecb5c946c97f48a80a1f2"
       },
       "checks": {
         "wheel": "max_postiz_agent-0.15.28-py3-none-any.whl SHA-256 95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
@@ -2410,12 +2444,12 @@
       "classification": "acceptance_evidence_traceability",
       "hash_algorithm": "sha256-lf-normalized",
       "files": {
-        "multifunctional-platform/docs/A06_A13_TRACEABILITY.md": "b466826589d9ee2374f200e325d93d9b5f389cfcaf8410af48972ac473639995",
-        "multifunctional-platform/README.md": "59d2d11245081e38966a4bdd0f43309c3c77fb4b0678b00c22a8aaf85d147a76",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "324cf98c5df738933d2370cca57060a948df9a0e751bc7739a6825570929e7ae",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "a6c86652cb4bf32fd21ba71086f0e2b868a40301574857491e4141e4e42fea84",
-        "CHANGELOG.md": "a321964e5008f2f896d3d812e33d6040d798fe514e3266194ef685b573f15708",
-        "multifunctional-platform/CHANGELOG.md": "0fa5752e6965e4a2c211f9ad653ec3b58c36c615f57c1be8dea8cdd3b3e59514"
+        "multifunctional-platform/docs/A06_A13_TRACEABILITY.md": "c2c5b2ed7290465d0a6293f2bd412566a5b5d74891b233f4cb5044b894f468b8",
+        "multifunctional-platform/README.md": "34156f9a6b5cd22375ea5c10aaaf8c337b306d0dae52587c4d30f7bb5bc75a19",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "35525793e9c10e7c5aa52e9c8162e31d54e5290b2db3763baf8bfb75938a33be",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "28090204f63cbe2772dbd4fd5324e82fa704d9fd8f21aa89db44a33f2e04d535",
+        "CHANGELOG.md": "cd025230f6fdd91623c4cf38c2f91025a4ad2cd4a73cfc182a1d1b5dad2419f8",
+        "multifunctional-platform/CHANGELOG.md": "81a997130027a0b57772b14bc7bed7ae0d4f665adfeecb5c946c97f48a80a1f2"
       },
       "checks": {
         "scope": "A06-A13 acceptance requirements mapped to current tests, documented runtime slices, and open full gates",

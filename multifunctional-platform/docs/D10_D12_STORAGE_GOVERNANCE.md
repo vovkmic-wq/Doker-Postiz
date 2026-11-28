@@ -1,4 +1,4 @@
-# D10–D12 storage governance — 28 ноября 2026
+# D10–D12 storage governance — 29 ноября 2026
 
 ## Current implementation slice
 
@@ -7,6 +7,21 @@ The exact 0.15.28 based `storage_governance` module evaluates a caller-supplied
 read-only. `plan_retention` yields `archive_candidate` / `expire_candidate` or
 `preserve`; it never changes a database, archive, filesystem, backup, WAL or C05
 object and never calls the C05 authorizer.
+
+The optional CLI flag `--retention-review <file>` accepts exactly one archived
+caller-supplied record snapshot, its expected row revision and C05 proof; it emits a
+deterministic `retention-review-proposal-v1` bound to policy, storage report, record,
+asset and archive checkpoint digests. It re-evaluates archive eligibility from the
+supplied snapshot and requires the C05 proof to match exact asset revision, hash,
+size, instance, policy and separate volumes. The storage report must pass its
+backup/restore gate and match the record instance. Neither report nor row snapshot
+is independently signed by this CLI, and the C05 proof hash is unkeyed integrity
+metadata rather than authentication.
+The output is always `review_required`, `apply_allowed=false`,
+`source_removal_allowed=false`, and `purge_authorization_required=true`. Before any
+future execution, a separate implementation must reread the current row, recheck
+holds/references/dedupe and invoke the existing C05 authorizer under lock/CAS. The
+proposal path itself has no apply, SQL, filesystem deletion or C05 mutation path.
 
 The synthetic policy sample is
 [`profiles/examples/storage-policy-news-synthetic.json`](../profiles/examples/storage-policy-news-synthetic.json).
@@ -19,6 +34,8 @@ existing C05 archive reference requires a positive exact `asset_revision`; legac
 read-back/restore booleans are descriptive only and do not validate archive proof.
 The C05 evidence envelope is described in
 [`c05-archive-restore-proof.schema.json`](../profiles/c05-archive-restore-proof.schema.json).
+The non-executable review artifact follows
+[`retention-review-proposal.schema.json`](../profiles/retention-review-proposal.schema.json).
 The optional one-shot Compose service is
 [`compose.storage-governance.yaml`](../profiles/compose.storage-governance.yaml).
 It has no network, database credentials, C05 credentials, sender credentials,

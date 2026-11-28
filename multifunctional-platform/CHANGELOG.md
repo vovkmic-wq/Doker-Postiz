@@ -1,3 +1,11 @@
+## 1.0.579 — 2026-11-29, Europe/Moscow
+
+- Добавлены schema и одноэлементный `retention-review-proposal-v1`: archive candidate, C05 proof, policy-bound storage report того же instance и expected row revision связаны hashes. У unkeyed C05 proof явно указан статус caller-supplied/unauthenticated. CLI выдаёт только review artifact с `apply_allowed=false`; записи в DB/C05/файлы и будущий apply отсутствуют. Применение требует live reread, lock/CAS и штатный authorizer. Focused набор: 61 passed; полный `profiles + E8` на exact 0.15.28: 1107 passed, 33 skipped, 1 warning. Runtime acceptance не заявляется.
+
+## 1.0.578 — 2026-11-29, Europe/Moscow
+
+- Исправлена строка A10: добавлен ограниченный исторический synthetic finance browser/API read-back на Postiz 2.25.1 с явной пометкой test-only и открытыми full E6/current-image/provider/license/PostgreSQL gates. Матрица ссылается на точный runtime отчет; новая runtime-приёмка не заявляется.
+
 ## 1.0.577 — 2026-11-29, Europe/Moscow
 
 - E1 wheel gate ограничен fail-closed allowlist Dockerfile и одной точной `RUN`-цепочкой, чтобы блокировать скрытые источники через дополнительные инструкции, BuildKit mounts, parser directives и альтернативный pip install. `test_wheel_pin.py`: 7 passed в exact 0.15.28; runtime image не собирался.

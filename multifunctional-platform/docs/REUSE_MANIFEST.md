@@ -1,3 +1,21 @@
+## D10–D12 non-executable retention review proposal — 29 November 2026
+
+Added `profiles/retention_proposal.py` and
+`profiles/retention-review-proposal.schema.json`. The read-only governance CLI can
+emit one deterministic review artifact after a prior archive-candidate plan and a
+caller-supplied row snapshot bound to the exact C05 read-back/restore proof and a
+passing same-instance storage report bound to the same policy id/revision/digest.
+The proposal binds policy, report,
+row snapshot/revision, asset, checkpoint and volume hashes, lists live rechecks, and
+labels the C05 proof as an unkeyed caller-supplied digest rather than authentication.
+The CLI rejects report/record instance or report/policy mismatches. It lists the live
+rechecks required before any future apply, and hard-codes `apply_allowed=false` and
+`source_removal_allowed=false`. The storage-governance Dockerfile includes the
+helper/schema; the role still has no DB/C05/sender access. The four-module exact
+0.15.28 governance/runtime/registry/C05-fixture suite passed 61 tests, with Ruff
+and `py_compile` clean. No archive/purge, database, Docker runtime or VM was used;
+CAS-protected application and production retention acceptance remain open.
+
 ## E1 exact 0.15.28 wheel/source guard — 29 November 2026
 
 The current repository-root `pyproject.toml` and `src/max_postiz_agent/__init__.py`
@@ -18,8 +36,11 @@ synthetic test modules, separately documented VM113 runtime evidence, and the
 remaining full gate. The matrix distinguishes E4 synthetic throughput and A07
 PostgreSQL slices, E5 numeric normalizer smoke, E7 Wan/A13 fixtures, and profile
 unit tests from complete stage acceptance. All 32 referenced Python test module
-names were checked to exist. This is a documentation audit, not a re-run or upgrade
-of runtime receipts; no model, Docker, VM, or external target was used.
+names were checked to exist. A10 now records the limited historical synthetic
+finance browser/API read-back from test-only Postiz 2.25.1, while keeping the
+current shared-image, approved-provider/license and disposable-PostgreSQL gates
+open. This is a documentation correction, not a re-run or upgrade of runtime
+receipts; no model, Docker, VM, or external target was used.
 
 ## Полная локальная регрессия `profiles` + E8 — 29 ноября 2026
 
