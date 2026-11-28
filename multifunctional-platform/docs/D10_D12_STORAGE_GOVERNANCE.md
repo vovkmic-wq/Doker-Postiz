@@ -25,8 +25,9 @@ database/relation/WAL counters and named component paths (C05/media/raw, Postiz,
 Temporal, search, backup/archive, Docker and temporary files) are separate views
 and must not be added to volume usage. `pg_total_relation_size` is accepted only
 for non-TOAST user tables; WAL is recorded separately at cluster scope. Shared
-volume consumers must match the policy exactly. Reserve calculation includes the
-measured peak plus WAL/temp/restore/log/backup-build bytes and inode reserves.
+volume consumers must match the policy exactly. The hard floor is the larger of
+the configured floor and 25% of the measured peak plus WAL/temp/restore/log/
+backup-build byte and inode reserves.
 The report exposes growth rate and projected hours to the hard floor when there
 are at least two distinct observations.
 
@@ -35,11 +36,14 @@ are at least two distinct observations.
 Missing metrics, policy classes and mounts fail closed. Missing policy classes
 are reported as `unbudgeted_preserve`; no expiry is inferred from absence of a
 policy. Soft thresholds return warning gates; hard thresholds, stale metrics,
-missing mounts, unavailable components and unsafe relation accounting block new
-collection/preparation/generation. Send remains subject to existing policy and
-durable attempt behavior, and blocks when the durable journal or its database
-is unavailable or capacity evidence is unsafe. Stale backup/restore blocks
-retention planning/apply, not read-only reconciliation.
+missing mounts, unavailable components and unsafe relation accounting mark the
+new collection/preparation/generation gates blocked in the report. The evaluator
+only emits these gate values; runtime admission and sender code do not yet consume
+them. Send remains subject to the existing policy and durable-attempt behavior;
+the report marks it blocked when the durable journal or database is unavailable
+or capacity evidence is unsafe. Stale backup/restore blocks the report's
+`retention_apply` gate, but `plan_retention` may still emit dry-run candidates;
+neither operation mutates data. Read-only reconciliation remains available.
 
 Retention records preserve active references/holds, unknown, sending, quarantine,
 dispute, claims, approvals, dispatch, receipts, pins, used/cancelled items without
@@ -50,11 +54,15 @@ instruction to delete.
 
 ## Not yet accepted
 
-This slice does not collect live metrics, query PostgreSQL, reconcile bind mounts,
-produce a coordinated cross-service checkpoint, create or restore an archive,
-authorize C05 purge, perform VACUUM, rotate backup dependencies, or demonstrate
-physical disk reclamation. It does not yet prove the complete per-table/path data
-registry for each profile. Its policy is `synthetic_only=true`; no production
-threshold or retention period has been selected. VM113 validation is postponed
-until the active 72-hour D12 window ends. VM112 and working services remain
-untouched.
+The `storage_governance` role still does not collect live metrics, query
+PostgreSQL, reconcile bind mounts, produce a coordinated cross-service checkpoint,
+perform archive apply, authorize C05 purge, run VACUUM, rotate backup dependencies,
+or demonstrate physical disk reclamation. A separate E8 synthetic fixture now
+copies one exact `archive_candidate` through C05 export/import/seal between two
+different devices, then verifies manifest identity and full byte read-back. It
+retains the hot source and does not call the purge authorizer; it is not a runtime
+maintenance service or a production retention proof. The complete per-table/path
+registry for each profile is also unproven. All policy examples remain
+`synthetic_only=true`; no production threshold or retention period has been
+selected. VM113 validation is postponed until the active 72-hour D12 window ends.
+VM112 and working services remain untouched.

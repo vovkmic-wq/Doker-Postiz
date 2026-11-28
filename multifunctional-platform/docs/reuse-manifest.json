@@ -3234,6 +3234,38 @@
         "CLI not run against a VM or server; D12 remains active and VM112 stayed off",
         "No external sends"
       ]
+    },
+    {
+      "id": "E8-synthetic-C05-archive-copy-proof-2026-11-28",
+      "baseline_commit": "9e1c14e06a2947142e116f259049487d70a44138",
+      "classification": "project_authored_synthetic_c05_archive_restore_proof",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "d3e443489f568f9cedadbebe05f7ff334af063589b042d553a4c90713fa5a8a6",
+        "multifunctional-platform/CHANGELOG.md": "1b60fbc2ca5adde1fdb357fedf868dd3463fc1d79686d90027edf33611edbb42",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "98d3e366832435addbedde9e75e35ca9c9708d2d98dbbd854db089b99d6d775b",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "e82dd2aafdb6a4fe94eee40d88d727daefa82695e27a2f25a818c85bf08fcf77",
+        "multifunctional-platform/agent.md": "b9511e83e3ae5fbcbc4c23daef3270d96dc98fabee2f3766df49fa630711e078",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "0dad053386a5916c87c832c9d478654f5140068c260ef452f3f7af5d44ed0794",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "d2047a2afb0ef3366f13e9f9c289270c13210ef9622007db3b9006d532cf8184",
+        "multifunctional-platform/deployment/e8/README.md": "7bd24a4c3bc12f53ea433983a9eb446f9db9351b75e728defb2c16edea7b4c79",
+        "multifunctional-platform/deployment/e8/storage_c05_archive_fixture.py": "71ad4fd0ebbef4b9b49e2c676dab1b2f64862d6bcfc07f84f1cdaa8c9532cde9",
+        "multifunctional-platform/deployment/e8/test_storage_c05_archive_fixture.py": "4d28c32e8c2272a50c4fd62586d64eedc5babb6fa49dff4d66288a45ca559452"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "focused_c05_archive_fixture": "5 passed",
+        "profiles_plus_e8": "1018 passed, 29 skipped; one existing Starlette/httpx deprecation warning",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed",
+        "reuse_matrix": "4 passed"
+      },
+      "limits": [
+        "Synthetic copy/read-back proof only; source was retained and purge authorizer was not called",
+        "No coordinated backup/restore, live C05 authorization, physical reclamation, Docker or VM113 acceptance",
+        "D12 remains active; VM112 and working servers unchanged; no external sends"
+      ]
     }
   ]
 }

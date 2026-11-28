@@ -1,3 +1,23 @@
+## 1.3.150 — 2026-11-28, Europe/Moscow
+
+- Added a synthetic E8 proof for archiving one retention candidate through the
+  existing C05 export/import/seal paths onto a different device. It verifies
+  exact IDs, manifest and full-byte SHA-256 read-back, resumes an interrupted
+  copy idempotently, and never purges the hot source or invokes an authorizer.
+- Exact 0.15.28 focused tests: 5 passed; full profiles + E8: 1018 passed, 29
+  skipped, one existing Starlette/httpx deprecation warning. Ruff, py_compile, reuse matrix (4 passed) and
+  git diff --check passed. Docker, VM, live services and external actions were not
+  used; D12 remains active.
+
+## 1.3.149 — 2026-11-28, Europe/Moscow
+
+- Уточнена документация D10–D12: формула hard floor соответствует 25% measured
+  peak плюс резервы; отчетные admission gates пока не подключены к runtime;
+  stale backup/restore блокирует retention apply gate, но не выдачу dry-run
+  кандидатов.
+- Проверка: read-only сверка текста с `storage_governance.py`,
+  `git diff --check`. Runtime, VM и внешние сервисы не затрагивались.
+
 ## 1.3.148 — 2026-11-28, Europe/Moscow
 
 - Исправлена редакционная ошибка в E4 разделе ТЗ: описание отдельных per-instance

@@ -107,7 +107,11 @@ policy versioned и synthetic-only; неизвестным классам, ст�
 источникам, claims/approvals/dispatch/receipts/pins, sending/unknown, карантину,
 спорам и holds назначай сохранение. Сначала read-only report и конкретный dry-run.
 Архивируй только после manifest, независимого read-back, restore proof и CAS/
-повторной проверки holds; физическое освобождение измеряй отдельно. Не удаляй WAL
+повторной проверки holds; физическое освобождение измеряй отдельно. Локальный E8
+C05 synthetic fixture доказывает только копирование одного dry-run кандидата на
+отдельное устройство с полным read-back; он сохраняет исходник и не вызывает
+purge authorizer, поэтому не заменяет runtime backup/restore/retention acceptance.
+Не удаляй WAL
 вручную, не используй VACUUM FULL автоматически, не обслуживай Postiz/Temporal
 универсальным SQL. Hard floor/missing mount/stale critical metric блокирует новые
 тяжёлые входы; отправка требует запаса и надёжно сохранённого durable attempt.

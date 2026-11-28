@@ -550,3 +550,24 @@ Local exact-version validation: using the approved `max_postiz_agent-0.15.28` wh
 combined NEWS RU core and E8 harness suite passed 106 tests; Ruff and Compose static
 topology validation passed. One Starlette `TestClient` deprecation warning was reported.
 No service/container, model inference or VM113 scenario was started.
+
+## C05 synthetic archive and restore proof
+
+`storage_c05_archive_fixture.py` is an isolated E8 helper that accepts one record
+which `plan_retention()` classifies as `archive_candidate`. It freezes the source
+C05 manifest, selects the exact unpinned asset, imports it into a separate
+`VolumeAssetStore` through `import_begin`/`write_chunk`/`finalize`/`import_seal`,
+then independently reads the archive manifest and full content back. The proof
+binds the retention policy revision, source checkpoint/hash, archive checkpoint,
+stable asset ID/revision, byte count and SHA-256. Replaying the same operation is
+idempotent; interruption after content finalization resumes through C05's stable
+operation IDs. Same-device roots, new holds, missing pins evidence, incomplete
+copy and corrupted read-back fail closed.
+
+This E8 fixture only writes the archive copy and source checkpoint on synthetic
+stores on distinct devices. It does not remove the hot source, call `/purge`,
+authorize retention, operate on a live instance or replace a coordinated backup.
+Run only after the active D12 window, with fresh disposable C05 roots and
+synthetic policy/input. The C05 authorizer and purge remain separate gates; no
+physical reclamation is demonstrated. Local tests are in
+`test_storage_c05_archive_fixture.py` and are not VM113 acceptance.

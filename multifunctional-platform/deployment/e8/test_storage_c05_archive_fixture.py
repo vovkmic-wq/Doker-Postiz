@@ -1,0 +1,192 @@
+"""Synthetic regression for exact C05 archive copy and restore proof."""
+
+from __future__ import annotations
+
+import base64
+from datetime import datetime, timezone
+import hashlib
+
+import pytest
+
+import storage_c05_archive_fixture as archive_fixture
+from artifact_store import VolumeAssetStore
+
+
+SOURCE = {"subject": "source-writer", "read_scopes": ["source", "maintenance"],
+          "write_scopes": ["source", "maintenance"]}
+ARCHIVE = {"subject": "archive-writer", "read_scopes": ["source", "maintenance"],
+           "write_scopes": ["source", "maintenance"]}
+NOW = datetime(2026, 11, 28, tzinfo=timezone.utc)
+
+
+def _policy():
+    return {
+        "schema": "storage-policy-v1", "policy_id": "e8-news-storage", "revision": 7,
+        "profile": "news", "mode": "dry_run", "synthetic_only": True,
+        "metric_max_age_seconds": 600, "backup_max_age_seconds": 86400,
+        "restore_max_age_seconds": 604800,
+        "volumes": [{
+            "volume_id": "hot", "mount_path": "/srv/hot", "sharing_scope": "instance",
+            "consumers": ["c05"], "hard_free_bytes": 100, "soft_free_bytes": 200,
+            "hard_free_inodes": 10, "soft_free_inodes": 20,
+            "wal_peak_bytes": 0, "temporary_peak_bytes": 0, "restore_reserve_bytes": 0,
+            "log_reserve_bytes": 0, "backup_build_reserve_bytes": 0, "measured_peak_bytes": 0,
+            "temporary_peak_inodes": 0, "restore_reserve_inodes": 0,
+            "log_reserve_inodes": 0, "backup_build_reserve_inodes": 0,
+            "measured_peak_inodes": 0,
+        }],
+        "data_classes": [{
+            "class_id": "raw", "owner": "news",
+            "locations": [{"kind": "path", "reference": "/srv/hot/raw"}],
+            "restore_procedure": "C05 import then exact asset ref and content SHA read-back",
+            "dedupe_keys_hot": True,
+            "protected_states": ["sending", "unknown", "quarantine", "disputed"],
+            "max_hot_bytes": 100000, "hot_retention_days": 30,
+            "archive_allowed": True, "archive_after_days": 60,
+            "archive_retention_days": 365, "auto_expire": False,
+        }],
+    }
+
+
+def _retention_record(asset_ref, byte_length):
+    return {
+        "resource_id": asset_ref["asset_id"], "instance_id": "e8-news-fixture", "profile": "news",
+        "data_class": "raw", "state": "completed", "created_at": "2026-01-01T00:00:00Z",
+        "bytes": byte_length, "sha256": asset_ref["sha256"], "ref_count": 0,
+        "dedup_key_hot": True, "used_or_cancelled": False, "temporary": False,
+        "expires_at": None, "archive_ref": None, "archive_readback_verified": False,
+        "archive_restore_verified": False, "active": False, "pinned": False,
+        "has_live_links": False, "has_claim": False, "has_approval": False,
+        "has_dispatch": False, "has_receipt": False, "sending_or_unknown": False,
+        "quarantined": False, "disputed": False, "legal_hold": False,
+    }
+
+
+def _put(store, data):
+    ref_spec = {
+        "byte_length": len(data), "media_type": "text/plain",
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "metadata": {"kind": "source_original", "scope": "source", "privacy": "public_source",
+                     "source_url": "https://fixture.invalid/news/1", "rights_evidence": []},
+    }
+    begin = store.begin(SOURCE, {"mode": "create", "operation_id": "e8-source-put",
+                                 "trace_id": "e8-source-trace", "spec": ref_spec})
+    upload = begin["upload"]
+    for offset in range(0, len(data), store.chunk_limit):
+        content = data[offset:offset + store.chunk_limit]
+        store.write_chunk(SOURCE, {
+            "upload_id": upload["upload_id"], "offset": offset, "byte_length": len(content),
+            "sha256": hashlib.sha256(content).hexdigest(),
+            "data_base64": base64.b64encode(content).decode(),
+        })
+    record = store.finalize(SOURCE, {"upload_id": upload["upload_id"], "operation_id": "e8-source-put"})
+    return record["asset"], record
+
+
+def _run(source, archive, record, ref):
+    return archive_fixture.build_c05_archive_restore_proof(
+        source_store=source, archive_store=archive,
+        source_principal=SOURCE, archive_principal=ARCHIVE,
+        policy=_policy(), retention_record=record, asset_ref=ref,
+        source_volume_id="hot-volume", archive_volume_id="archive-volume",
+        operation_id="e8-retention-package-001", now=NOW,
+    )
+
+
+def _separate_devices(monkeypatch, source, archive):
+    real = archive_fixture._filesystem_device
+    monkeypatch.setattr(archive_fixture, "_filesystem_device",
+                        lambda root: 11 if root == source.root else 22 if root == archive.root else real(root))
+
+
+def test_c05_archive_import_and_independent_readback_are_idempotent(tmp_path, monkeypatch):
+    source = VolumeAssetStore(tmp_path / "hot")
+    archive = VolumeAssetStore(tmp_path / "archive")
+    data = b"synthetic archive fixture\n" * 20000
+    ref, source_record = _put(source, data)
+    record = _retention_record(ref, source_record["byte_length"])
+    _separate_devices(monkeypatch, source, archive)
+
+    first = _run(source, archive, record, ref)
+    replay = _run(source, archive, record, ref)
+
+    assert first["verified"] is replay["verified"] is True
+    assert first["proof_sha256"] == replay["proof_sha256"]
+    assert first["source_manifest_sha256"] == replay["source_manifest_sha256"]
+    assert first["archive_manifest_sha256"] == replay["archive_manifest_sha256"]
+    assert first["archive_content_sha256"] == ref["sha256"]
+    assert first["source_preserved"] is True
+    assert first["source_purge_invoked"] is False
+    assert archive.head(ARCHIVE, {"asset": ref}) == source_record
+    assert archive_fixture._verify_bytes(archive, ARCHIVE, source_record) == ref["sha256"]
+    assert source_fixture_count(source) == 1
+
+
+def source_fixture_count(store):
+    with store._db() as db:
+        return db.execute("SELECT count(*) FROM assets WHERE retired_at IS NULL").fetchone()[0]
+
+
+def test_archive_restarts_after_copy_before_seal_without_duplicate_revision(tmp_path, monkeypatch):
+    source = VolumeAssetStore(tmp_path / "hot")
+    archive = VolumeAssetStore(tmp_path / "archive")
+    data = b"crash-between-copy-and-seal" * 12000
+    ref, source_record = _put(source, data)
+    record = _retention_record(ref, source_record["byte_length"])
+    _separate_devices(monkeypatch, source, archive)
+    real_seal = archive.import_seal
+    calls = 0
+
+    def fail_once(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("synthetic crash after content finalization")
+        return real_seal(*args, **kwargs)
+
+    monkeypatch.setattr(archive, "import_seal", fail_once)
+    with pytest.raises(RuntimeError, match="synthetic crash"):
+        _run(source, archive, record, ref)
+    monkeypatch.setattr(archive, "import_seal", real_seal)
+    proof = _run(source, archive, record, ref)
+
+    assert proof["verified"] is True
+    assert archive.head(ARCHIVE, {"asset": ref}) == source_record
+    assert source_fixture_count(archive) == 1
+
+
+def test_new_pin_or_hold_blocks_archive_candidate(tmp_path, monkeypatch):
+    source = VolumeAssetStore(tmp_path / "hot")
+    archive = VolumeAssetStore(tmp_path / "archive")
+    ref, source_record = _put(source, b"held source")
+    record = _retention_record(ref, source_record["byte_length"])
+    record["legal_hold"] = True
+    _separate_devices(monkeypatch, source, archive)
+    with pytest.raises(ValueError, match="E8_C05_RETENTION_CANDIDATE_REQUIRED"):
+        _run(source, archive, record, ref)
+    assert source_fixture_count(archive) == 0
+
+
+def test_changed_archive_bytes_fail_readback_and_source_is_retained(tmp_path, monkeypatch):
+    source = VolumeAssetStore(tmp_path / "hot")
+    archive = VolumeAssetStore(tmp_path / "archive")
+    ref, source_record = _put(source, b"exact source contents")
+    record = _retention_record(ref, source_record["byte_length"])
+    _separate_devices(monkeypatch, source, archive)
+    _run(source, archive, record, ref)
+    path = archive.objects / f"{ref['asset_id']}-{ref['revision']}-{ref['sha256']}"
+    path.write_bytes(b"x" * source_record["byte_length"])
+    with pytest.raises(ValueError, match="E8_C05_READBACK_HASH_MISMATCH"):
+        _run(source, archive, record, ref)
+    assert source_fixture_count(source) == 1
+
+
+def test_same_backing_device_is_rejected_before_checkpoint_or_copy(tmp_path, monkeypatch):
+    source = VolumeAssetStore(tmp_path / "hot")
+    archive = VolumeAssetStore(tmp_path / "archive")
+    ref, source_record = _put(source, b"synthetic data")
+    record = _retention_record(ref, source_record["byte_length"])
+    monkeypatch.setattr(archive_fixture, "_filesystem_device", lambda _root: 11)
+    with pytest.raises(ValueError, match="E8_C05_ARCHIVE_VOLUME_NOT_SEPARATE"):
+        _run(source, archive, record, ref)
+    assert source_fixture_count(archive) == 0

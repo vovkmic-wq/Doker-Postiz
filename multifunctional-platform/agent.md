@@ -71,6 +71,7 @@ E9 и реальные публикации требуют отдельного 
    dry-run. Сохраняй данные без политики, все unknown/holds и точные ключи дедупа;
    не выполняй универсальный SQL DELETE, ручное удаление WAL или автоматический
    VACUUM FULL. C05 purge разрешён только штатным authorizer после read-back/restore.
+   E8 synthetic archive-copy proof сохраняет источник и не является runtime retention acceptance.
 
 ## Контент и доставка
 

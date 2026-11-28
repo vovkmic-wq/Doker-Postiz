@@ -927,6 +927,13 @@ C05 purge остаётся за существующим authorizer. Неизв�
 сохраняется. Служебные БД обслуживаются поддерживаемыми средствами, WAL руками не
 удаляется и VACUUM FULL не автоматизируется.
 
+Локальный E8 synthetic fixture проверяет копирование одного dry-run
+`archive_candidate` через существующие C05 export/import/seal: исходный checkpoint,
+стабильный ID/revision, manifest и независимый полный byte read-back на отдельном
+устройстве. Исходный объект сохраняется, purge authorizer не вызывается. Это не
+приёмка D10/D11: остаются coordinated backup/restore, повторная CAS-проверка holds,
+разрешённый purge и измерение физического освобождения.
+
 Съёмка отдельно показывает по реально смонтированному тому байты/inode/free space,
 по PostgreSQL — размер БД, невложенный `pg_total_relation_size` таблиц/индексов/TOAST
 и WAL кластера, отдельно — C05/media/raw, Postiz, Temporal, search, backup/archive,

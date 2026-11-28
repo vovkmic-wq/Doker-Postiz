@@ -130,6 +130,17 @@ backup/restore, destination read-back или production readiness. После д
 двух model gates точечный editor/worker/claim/language набор: 47 passed; это mocked
 OpenCode, а не inference или оценка точности.
 
+## E8 synthetic C05 archive-copy proof — 28 ноября 2026
+
+`deployment/e8/storage_c05_archive_fixture.py` reuses the existing C05
+`VolumeAssetStore` export/import/seal operations for one synthetic dry-run
+`archive_candidate`. It binds source/archive checkpoints, exact stable asset ID and
+revision, manifest and full content SHA-256 read-back, and resumes a lost import/seal
+response by stable operation IDs. The source stays available; the fixture never calls
+the purge authorizer. Five focused tests passed on exact Python 0.15.28. This is not
+coordinated backup/restore, live C05 authorization, retention apply or physical
+reclamation. Per-file hashes and checks are in machine `implementation_addenda`.
+
 ## Финальная матрица исходников E8 — 27 ноября 2026
 
 `reuse-manifest.json` сохраняет `components[].source` как исторические доказательства

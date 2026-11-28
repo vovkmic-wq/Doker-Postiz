@@ -1,3 +1,23 @@
+## 1.0.528 — 2026-11-28, Europe/Moscow
+
+- Добавлен E8 synthetic proof одного retention-кандидата через существующие C05
+  export/import/seal: отдельное устройство архива, точные ID/revision/manifest и
+  полный SHA-256 read-back. Повтор идемпотентен; исходник сохраняется, purge и
+  authorizer не вызываются. Обновлены D10–D12 границы acceptance.
+- Exact 0.15.28 focused tests: **5 passed**; profiles + E8: **1018 passed, 29
+  skipped**, одно существующее Starlette/httpx deprecation warning. Ruff, py_compile, reuse
+  matrix (**4 passed**) и `git diff --check` прошли. Docker/VM и внешние действия не запускались; скрипт
+  остаётся synthetic-only, runtime acceptance ожидает конца D12.
+
+## 1.0.527 — 2026-11-28, Europe/Moscow
+
+- Уточнена документация D10–D12: формула hard floor соответствует 25% measured
+  peak плюс резервы; отчетные admission gates пока не подключены к runtime;
+  stale backup/restore блокирует retention apply gate, но не выдачу dry-run
+  кандидатов.
+- Проверка: read-only сверка текста с `storage_governance.py`,
+  `git diff --check`. Runtime, VM и внешние сервисы не затрагивались.
+
 ## 1.0.526 — 2026-11-28, Europe/Moscow
 
 - Исправлена редакционная ошибка в E4 разделе ТЗ: описание отдельных per-instance
