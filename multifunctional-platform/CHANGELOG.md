@@ -1,3 +1,7 @@
+## 1.0.573 — 2026-11-29, Europe/Moscow
+
+- В exact 0.15.28 isolated venv пройдено 119 NEWS RU language/prepare/model-editor/OpenCode/fixture tests. Это mock/synthetic regression, не inference или VM acceptance; Docker и внешние назначения не запускались, D12 продолжает удерживать A25 runtime.
+
 ## 1.0.572 — 2026-11-29, Europe/Moscow
 
 - Добавлен transfer bundle builder для тестовой E3-проверки Postiz 2.26.0 на VM113 после D12. Пакет включает только закреплённый upstream checkout и committed adapter allowlist/Dockerfile, связывает archive SHA/size receipt с READY marker, отказывает для существующего пути и symlink/junction компонентов. Четыре offline unit-теста, `py_compile`, Ruff, pinned builder `--check`, digest/traversal, collision и junction probes прошли. Runtime eligibility остаётся false; Docker/VM113 не запускались, реальные отправки отсутствуют.

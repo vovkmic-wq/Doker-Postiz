@@ -1802,6 +1802,15 @@ regressions passed: 67 passed, one optional PostgreSQL test skipped. Python comp
 Ruff passed. This is local harness validation only; the 72-hour D12 window remains
 active, and Docker/model/VM113 acceptance has not been run.
 
+#### E8 NEWS RU focused preparation regression — 29 November 2026
+
+В изолированной среде с установленной версией `max-postiz-agent` 0.15.28
+выполнены 9 профильных модулей по русскому language gate, `NewsModelEditor`,
+prepare runner/claims, pipeline/filter, OpenCode adapter и NEWS RU E8 fixtures:
+**119 passed**. Проверка синтетическая/local и не вызывала модели или Docker.
+Она не подтверждает gateway topology, inference, две destination read-back или
+VM113 acceptance; A25 runtime остаётся открытым после D12.
+
 Текущий source-derived inventory
 `profiles/storage-data-registry.synthetic.json` включает все пять профилей, но
 имеет `coverage_status=partial` и `synthetic_only=true`: он перечисляет только

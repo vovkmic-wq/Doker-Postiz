@@ -609,3 +609,12 @@ the complete `profiles` + `deployment/e8` suite passed: **1028 passed, 31 skippe
 the warning is the deprecated Starlette TestClient/httpx combination. The test
 dependencies were resolved from wheel constraints without a separate lock. This run
 did not start Docker, models, VM113, or external destinations.
+
+#### NEWS RU focused preparation regression — 29 November 2026
+
+Using the isolated environment whose installed `max-postiz-agent` metadata is
+0.15.28, the focused Russian language, model editor, prepare runner/claims,
+pipeline/filter, OpenCode adapter and NEWS RU E8 fixture tests passed: **119
+passed**. This is local synthetic/mock coverage; it does not call models, start
+Docker, prove the gateway network, or exercise VM113. A25 runtime acceptance
+after D12 is still required.

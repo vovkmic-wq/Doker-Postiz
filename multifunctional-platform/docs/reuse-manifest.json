@@ -2378,6 +2378,28 @@
   },
   "implementation_addenda": [
     {
+      "id": "news-ru-focused-local-regression-2026-11-29",
+      "baseline_commit": "430fd57",
+      "classification": "e8_news_russian_local_mock_regression",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/README.md": "9e4ed84686193b2033b5312ec2c8652563368a63da1420280d685411e88be592",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "6c8c513f42479fcd2e48d58bc85d8858b58b50b7f8a15c67b9d70265a6616671",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "98b468ab4d015f6a49f23e41d0ce23bce1ec51c900459fb2c9dedbfb312d9d0f",
+        "CHANGELOG.md": "ea3055da3de40449c10869c8fc2d82fdb42a0bfd79ca4e421726127ae62ca972",
+        "multifunctional-platform/CHANGELOG.md": "6442f0d40716dcf90d5f309101e6cc4045d2b9b5a6fa139ef2846608794ea710"
+      },
+      "checks": {
+        "environment": "isolated venv data/platform-e0/venv-0.15.28; installed max-postiz-agent metadata 0.15.28",
+        "tests": "9 focused NEWS RU modules: 119 passed",
+        "runtime": "no model calls, Docker, VM113, or synthetic destination read-back"
+      },
+      "limits": [
+        "Local synthetic/mock coverage only",
+        "A25 model/gateway and two-destination read-back acceptance remains pending after D12"
+      ]
+    },
+    {
       "id": "postiz-2.26.0-vm113-transfer-bundle-2026-11-29",
       "baseline_commit": "45d7c8b",
       "classification": "e3_postiz_test_only_vm113_source_bundle",

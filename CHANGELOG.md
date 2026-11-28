@@ -1,3 +1,7 @@
+## 1.3.190 — 2026-11-29, Europe/Moscow
+
+- На изолированном Python-окружении с установленным `max-postiz-agent` 0.15.28 прошёл focused NEWS RU regression: 119 passed по языковому gate, редактору, prepare runner/claims, pipeline/filter, OpenCode adapter и E8 fixture. Модели, Docker, VM113 и назначения не запускались; A25 runtime acceptance остаётся открытым до завершения D12.
+
 ## 1.3.189 — 2026-11-29, Europe/Moscow
 
 - Добавлен E3 упаковщик test-only Postiz 2.26.0 для VM113: только точный pinned source commit и adapter allowlist/файлы из committed HEAD, хеш-квитанция и READY marker; reparse пути отвергаются, публикация не заменяет существующий каталог. Четыре offline unit-теста, `py_compile`, Ruff, архивная сверка, builder `--check`, collision и junction probes прошли. Образ не собран; VM113/native PostgreSQL/browser acceptance остаются открытыми. Вывод требует приватного каталога без недоверенных конкурирующих писателей.

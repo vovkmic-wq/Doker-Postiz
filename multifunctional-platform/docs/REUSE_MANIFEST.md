@@ -1,3 +1,13 @@
+## E8 NEWS RU focused preparation regression — 29 November 2026
+
+The isolated environment under `data/platform-e0/venv-0.15.28` reports the
+installed `max-postiz-agent` version as 0.15.28. Nine focused language, editor,
+prepare runner/claim, pipeline/filter, OpenCode adapter and NEWS RU fixture
+modules passed: 119 tests. The run used local synthetic/mock tests only; it made
+no model calls and did not start Docker, VM113, or synthetic destinations. The
+result does not close A25's gateway/model/zero-translation and two-target
+read-back requirements, which remain post-D12 runtime gates.
+
 ## E3 Postiz 2.26.0 transfer bundle — 29 November 2026
 
 Added `deployment/e3/package_postiz_candidate.py` to prepare a test-only VM113
