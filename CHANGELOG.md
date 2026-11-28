@@ -1,3 +1,17 @@
+## 1.3.141 — 2026-11-28, Europe/Moscow
+
+- E8 NEWS RU теперь настраивает OpenCode через `news_opencode_native.configure` и
+  синтетический per-run model-gateway с allowlist Qwen35/Qwen25 reviewer. Worker
+  и временная PostgreSQL подключаются к отдельной DB-сети и внутренней
+  `profile_model`; gateway один соединён с private router backend. Добавлен probe
+  для последующей проверки собственного/соседнего токена и неизвестного alias без
+  inference. Сам probe, MADLAD и реальные адресаты не запускались.
+- Python AST/compile, Ruff, Git Bash syntax, Compose topology assertions, `git diff --check`,
+  2 новых fixture tests, 4 reuse-matrix tests и 3 gateway service tests прошли.
+  Native OpenCode tests в host не подтвердились из-за отсутствующей установки
+  `max_postiz_agent==0.15.28`; Docker daemon недоступен. Probe, model inference и
+  VM113 acceptance отложены до окончания D12.
+
 ## 1.3.140 — 2026-11-28, Europe/Moscow
 
 - RU E8 runner теперь после точного draft replay выполняет изолированный `soak_dispatch.py`

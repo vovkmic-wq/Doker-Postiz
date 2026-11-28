@@ -1619,8 +1619,9 @@ and diff check passed. No live inference or VM113 acceptance.
 claims и нативные draft/job записи; после этого `soak_verify_news.verify_news`
 независимо перечитывает точные source, rights, draft и revision. Успешный receipt
 содержит `translate_calls=0`, `madlad_enabled=false` и подтверждённую ревизию.
-Отправка в MAX/Telegram выполняется только следующим отдельным этапом и только в
-синтетические inbox.
+Код E8 runner после independent draft replay вызывает штатный dispatch в disposable
+synthetic inbox и сверяет оба read-back; реальные адресаты не используются. Этот
+сквозной runtime-сценарий ещё не запускался.
 
 Этот вариант пока не запускался на PostgreSQL, моделях, Docker или VM113. Его
 runtime-проверка отложена до окончания активного D12 окна; локальные тесты не
@@ -1631,3 +1632,14 @@ path after a ready draft is independently verified. It runs `soak_dispatch.py` w
 the exact draft revision/hash and requires one read-back from each isolated MAX and
 Telegram inbox. A failure remains in that disposable run's evidence for reconciliation;
 the runner does not retry the same draft or clear its dispatch state.
+
+The RU fixture also uses `news_opencode_native.configure` and the existing
+`model_gateway_service` boundary with a unique per-run synthetic token and a server-side
+allowlist limited to `qwen35-9b` and `qwen25-coder-7b`. Worker/OpenCode use only the
+disposable DB network and an internal per-run `profile_model` network. The gateway
+alone joins the private router network as well; neither DB nor worker has a direct
+route to `llama-router`, and the gateway has no published port. Compose configuration
+and offline auth/alias tests are not runtime acceptance. VM113 must still confirm the
+network topology, successful own-token inference, neighbor-token/unknown-alias denial,
+zero translate calls, exact draft replay and synthetic destination read-back after the
+active D12 window.

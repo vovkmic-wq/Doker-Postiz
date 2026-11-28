@@ -1,0 +1,45 @@
+services:
+  news-model-gateway:
+    image: ${E8_NEWS_MODEL_GATEWAY_IMAGE:?Set an isolated gateway image built from the pinned 0.15.28 base}
+    build:
+      context: ../../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.model-gateway
+      network: none
+      args:
+        EDITORIAL_BASE: ${E8_EDITORIAL_BASE:?Set the verified exact 0.15.28 editor image}
+    pull_policy: never
+    environment:
+      MODEL_GATEWAY_POLICY_FILE: /run/secrets/model_gateway_policy
+      MODEL_GATEWAY_TOKEN_FILE: /run/secrets/model_gateway_token
+    secrets: [model_gateway_policy, model_gateway_token]
+    networks:
+      profile_model:
+        aliases: [model-gateway]
+      ai_internal: {}
+    expose: ["8083"]
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      llama-router:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8083/health/ready', timeout=3).read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+networks:
+  profile_model:
+    name: ${E8_NEWS_PROFILE_MODEL_NETWORK:?Set a unique internal network per E8 fixture}
+    internal: true
+
+secrets:
+  model_gateway_policy:
+    file: ${E8_NEWS_GATEWAY_POLICY_FILE:?Set the synthetic per-profile policy file}
+  model_gateway_token:
+    file: ${E8_NEWS_GATEWAY_TOKEN_FILE:?Set the unique synthetic per-profile token file}

@@ -107,15 +107,25 @@ def configure(runtime: Path, policy: dict, native: dict, token: str) -> Path:
     for alias, display in ((WRITER_ALIAS, "Qwen 3.5 9B"),
                            (REVIEWER_ALIAS, "Qwen 2.5 Coder 7B reviewer")):
         profile = native["models"][alias]
-        if not isinstance(profile, dict) or set(profile) != {"parameters"}:
+        if not isinstance(profile, dict) or set(profile) - {"parameters", "response_format"} \
+                or "parameters" not in profile:
             raise ValueError("NEWS_OPENCODE_MODEL_PROFILE_INVALID")
         parameters = _validate_parameters(profile["parameters"])
+        response_format = profile.get("response_format")
+        if (response_format is not None
+                and response_format not in ({"type": "text"}, {"type": "json_object"})):
+            raise ValueError("NEWS_OPENCODE_MODEL_PROFILE_INVALID")
         models[alias] = {
             "name": display,
             "capabilities": {"tools": False, "input": ["text"], "output": ["text"]},
             "limit": {"context": 16384, "output": 4096},
             "cost": {"input": 0, "output": 0},
-            "body": {**parameters, "stream": True, "max_tokens": 4096},
+            "body": {
+                **parameters,
+                **({"response_format": response_format} if response_format else {}),
+                "stream": True,
+                "max_tokens": 4096,
+            },
         }
     config = {
         "$schema": "https://opencode.ai/config.json",

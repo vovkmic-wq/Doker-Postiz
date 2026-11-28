@@ -1,3 +1,16 @@
+## 1.0.509 — 2026-11-28, Europe/Moscow
+
+- E8 NEWS RU настраивает OpenCode через model-gateway, собранный из закреплённого
+  образа 0.15.28; gateway разрешает только Qwen35 и Qwen25 reviewer по отдельному
+  synthetic token. Worker/OpenCode и БД отделены от сети router; добавлен probe
+  для runtime-проверки соседнего токена и неизвестного alias без inference. Сам
+  probe пока не запускался.
+- Python AST/compile, Ruff, Git Bash syntax, Compose topology assertions, `git diff --check`, 2
+  новых fixture tests, 4 reuse-matrix tests и 3 gateway service tests прошли. Native
+  OpenCode tests в host заблокированы отсутствующей установкой `max_postiz_agent`
+  0.15.28; Docker и VM113 acceptance не выполнялись. Сам probe, network runtime и
+  реальный model inference ждут окончания D12.
+
 ## 1.0.508 — 2026-11-28, Europe/Moscow
 
 - The Russian NEWS E8 model run now continues to native `soak_dispatch.py` after

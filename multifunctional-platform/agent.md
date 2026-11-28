@@ -139,9 +139,13 @@ item's actual text.
 Для полной model-backed NEWS RU E8-репетиции после текущего D12 окна используйте
 `run_news_model_fixture.sh setup BUNDLE MODELS news news-russian`, затем `run`. Режим
 отключает MADLAD Compose, использует RU-only/no-translation профиль, штатный durable
-worker 0.15.28, точное observation и независимый read-back черновика; `translate`
-блокируется до обращения к model client. Синтетические MAX/Telegram read-back —
-отдельный следующий шаг. Локальный harness пока не запускался.
+worker 0.15.28, точное observation и независимое чтение черновика; `translate`
+блокируется до обращения к модели. OpenCode направляется через уникальный токен
+на запуск и allowlist Qwen35/Qwen25 reviewer. Worker/OpenCode подключаются только
+к временной БД и внутренней сети профиля; gateway один также подключён к закрытой
+сети model-router. Harness содержит probe токена и alias, но он ещё не запускался.
+Нужны сетевые проверки и чтение из тестовых MAX/Telegram inbox. Локальный
+harness/runtime на VM113 пока не запускался.
 
 Вариант `news-russian` после проверки точной ревизии вызывает штатный `soak_dispatch.py`
 с точным draft hash и требует один synthetic read-back для каждого fixture inbox MAX

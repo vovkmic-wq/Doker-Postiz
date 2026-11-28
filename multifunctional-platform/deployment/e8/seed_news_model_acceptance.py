@@ -16,7 +16,8 @@ from soak_feed import HOURS
 from soak_hub_setup import create_tree, initialize_hub
 
 
-def seed(source, state, settings_root, profile="news", hours=1, news_russian=False):
+def seed(source, state, settings_root, profile="news", hours=1, news_russian=False,
+         gateway_token_file=None):
     if profile not in {"news", "finance"}:
         raise ValueError("SOAK_MODEL_FIXTURE_PROFILE_INVALID")
     if not 1 <= hours <= HOURS or (profile != "finance" and hours != 1):
@@ -50,17 +51,43 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
     with (state / "permit.json").open("x") as stream:
         json.dump(permit, stream)
     (state / "journal").mkdir(mode=0o700)
-    provider = json.loads((source / "config/opencode.example.json").read_bytes())
-    route = provider["providers"]["proxmox"]
-    route["settings"] = {"baseURL":"http://llama-router:8083/v1"}
-    for alias, limit in (("qwen35-9b", 1536), ("qwen25-coder-7b", 512)):
-        route["models"][alias]["body"] = {"max_tokens":limit, "temperature":0,
-                                         "chat_template_kwargs":{"enable_thinking":False}}
-    route["models"]["qwen25-coder-7b"]["body"]["response_format"] = review_response_format()
     runtime = settings.root / "data/opencode-runtime"
     runtime.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with (runtime / "opencode.json").open("x") as stream:
-        json.dump(provider, stream)
+    if news_russian:
+        if (gateway_token_file is None or gateway_token_file.is_symlink()
+                or not gateway_token_file.is_file()):
+            raise ValueError("NEWS_RUSSIAN_GATEWAY_TOKEN_REQUIRED")
+        from hashlib import sha256
+        from news_opencode_native import configure
+        native = {
+            "base_url": "http://model-gateway:8083/v1",
+            "models": {
+                "qwen35-9b": {"parameters": {"temperature": 0, "seed": 42}},
+                "qwen25-coder-7b": {"parameters": {"temperature": 0},
+                                     "response_format": review_response_format()},
+            },
+        }
+        canonical = json.dumps(native, sort_keys=True, ensure_ascii=False,
+                               separators=(",", ":"), allow_nan=False).encode()
+        policy = {
+            "scope": "synthetic-news-prepare",
+            "native_profile_sha256": sha256(canonical).hexdigest(),
+            "writer_model": "proxmox/qwen35-9b",
+            "reviewer_model": "proxmox/qwen25-coder-7b",
+            "max_output_tokens": 4096,
+        }
+        token = gateway_token_file.read_text(encoding="utf-8").strip()
+        configure(settings.root, policy, native, token)
+    else:
+        provider = json.loads((source / "config/opencode.example.json").read_bytes())
+        route = provider["providers"]["proxmox"]
+        route["settings"] = {"baseURL":"http://llama-router:8083/v1"}
+        for alias, limit in (("qwen35-9b", 1536), ("qwen25-coder-7b", 512)):
+            route["models"][alias]["body"] = {"max_tokens":limit, "temperature":0,
+                                             "chat_template_kwargs":{"enable_thinking":False}}
+        route["models"]["qwen25-coder-7b"]["body"]["response_format"] = review_response_format()
+        with (runtime / "opencode.json").open("x") as stream:
+            json.dump(provider, stream)
     assert Settings.load(settings.root).hash == settings.hash
     return {"start": epoch, "instance":instance, "profile_revision":revision, "observations":report["ingestion"]["detected_items"]}
 
@@ -72,7 +99,9 @@ if __name__ == "__main__":
     parser.add_argument("--profile", choices=["news", "finance"], default="news")
     parser.add_argument("--news-russian", action="store_true",
                         help="Seed Russian-only NEWS without a translation service")
+    parser.add_argument("--gateway-token-file", type=Path,
+                        help="Private per-fixture token for the isolated NEWS model gateway")
     parser.add_argument("--hours", type=int, choices=range(1, HOURS + 1), default=1)
     args = parser.parse_args()
     print(json.dumps(seed(args.source, args.state, args.settings_root, args.profile, args.hours,
-                          news_russian=args.news_russian)))
+                          news_russian=args.news_russian, gateway_token_file=args.gateway_token_file)))

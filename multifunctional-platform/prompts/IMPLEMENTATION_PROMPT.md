@@ -250,11 +250,20 @@ items never reach ingestion or draft.
 Post-soak NEWS RU full fixture: `run_news_model_fixture.sh setup BUNDLE MODELS news
 news-russian`, then `run`. It must omit MADLAD services, use the RU-only/no-translation
 profile, call the exact 0.15.28 durable prepare worker for the authorized observation,
-block translate before any model call, and independently reread the draft. Synthetic
-MAX and Telegram dispatch/read-back remain a separate step. Do not execute during the
-active 72-hour D12 window or count unit/seed checks as runtime acceptance.
+block translate before any model call, independently reread the draft, then run the
+synthetic MAX/Telegram dispatch/read-back as a separate gated action. Wait until the
+active 72-hour D12 window ends before running this scenario. Unit/seed checks do not
+count as runtime acceptance.
 
 In the post-soak `news-russian` E8 model run, after independent draft replay invoke
 `soak_dispatch.py` with the exact draft revision/hash and require exactly one
 synthetic read-back in each MAX/Telegram fixture inbox. Preserve failed/unknown
 fixture dispatch for reconciliation; do not retry the same draft or reset its state.
+
+The RU model harness must use `news_opencode_native.configure` and a unique synthetic
+per-run model-gateway token/policy allowing only `qwen35-9b` and `qwen25-coder-7b`.
+Attach worker/OpenCode only to the isolated disposable-DB and `profile_model` networks;
+attach the gateway to `profile_model` and the private router backend network. The DB
+and worker must not join the router network, no model-gateway port may be published,
+and unknown aliases or a neighboring profile token must fail before upstream access.
+Do not treat source-level Compose checks or gateway unit tests as live E8 acceptance.

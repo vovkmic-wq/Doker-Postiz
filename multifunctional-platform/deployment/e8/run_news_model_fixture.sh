@@ -32,8 +32,13 @@ fi
 : "${LLAMA_INTERNAL_SUBNET:?private test subnet required}"
 project=e8-${profile}-$(basename "$bundle" | sha256sum | cut -c1-12)
 network=${project}_ai_internal
+profile_network=${project}_profile_model
+db_network=${project}_db_internal
 if [[ "$variant" == news-russian ]]; then
-    compose_args=(-f "$models/compose.llama-router.yaml")
+    compose_args=(-f "$models/compose.llama-router.yaml" -f "$code/deployment/e8/compose.news-russian-gateway.yaml")
+    export E8_NEWS_MODEL_GATEWAY_IMAGE=max-postiz-news-model-gateway-e8:0.15.28
+    export E8_EDITORIAL_BASE="$editor" E8_NEWS_PROFILE_MODEL_NETWORK="$profile_network"
+    export E8_NEWS_GATEWAY_POLICY_FILE="$out/state/gateway-policy.json" E8_NEWS_GATEWAY_TOKEN_FILE="$out/state/gateway-token"
 else
     compose_args=(-f "$models/compose.models.yaml" -f "$models/compose.llama-router.yaml" -f "$models/compose.madlad-router.yaml")
 fi
@@ -46,11 +51,25 @@ if [[ "$phase" == setup ]]; then
     else
         chown 10001:10001 "$out/state"
     fi
+    if [[ "$variant" == news-russian ]]; then
+        docker network create --internal --label "com.max-postiz.e8=$project" "$db_network" >"$out/db-network.id"
+        token=$(openssl rand -hex 32)
+        printf '%s' "$token" >"$out/state/gateway-token"
+        unset token
+        cat >"$out/state/gateway-policy.json" <<'POLICY'
+{"allowed_models":{"qwen25-coder-7b":4096,"qwen35-9b":4096},"instance_id":"e8-news","max_concurrency":1,"max_request_bytes":4194304,"max_response_bytes":8388608,"operations":["GET /v1/models","POST /v1/chat/completions"],"requests_per_minute":60,"schema":"news-model-gateway-policy-v1"}
+POLICY
+        chown 10001:10001 "$out/state/gateway-token" "$out/state/gateway-policy.json"
+        chmod 400 "$out/state/gateway-token" "$out/state/gateway-policy.json"
+        dc build --pull=false news-model-gateway >"$out/gateway-build.log" 2>&1
+    fi
     dc create --pull never --no-build >"$out/create.log" 2>&1
     test "$(docker network inspect -f '{{.Internal}}' "$network")" = true
     admin_password=$(openssl rand -hex 32)
     printf 'POSTGRES_PASSWORD=%s\nPOSTGRES_HOST_AUTH_METHOD=scram-sha-256\nPOSTGRES_INITDB_ARGS=--auth-host=scram-sha-256\n' "$admin_password" >"$out/postgres.env"
-    db=$(docker run -d --pull never --network "$network" --name "$project-db" --restart=no --memory 256m --env-file "$out/postgres.env" --mount "type=bind,src=$out/pg,dst=/var/lib/postgresql/data" "$dbimage")
+    db_primary_network="$network"
+    if [[ "$variant" == news-russian ]]; then db_primary_network="$db_network"; fi
+    db=$(docker run -d --pull never --network "$db_primary_network" --network-alias "$project-db" --name "$project-db" --restart=no --memory 256m --env-file "$out/postgres.env" --mount "type=bind,src=$out/pg,dst=/var/lib/postgresql/data" "$dbimage")
     echo "$db" >"$out/db.id"
     for i in $(seq 1 45); do
         if docker exec "$db" sh -ec 'test "$(cat /proc/1/comm)" = postgres && pg_isready -q -U postgres'; then break; fi
@@ -60,24 +79,35 @@ if [[ "$phase" == setup ]]; then
     for role in "${roles[@]}"; do
         name=e8_${profile}_${role}_fixture
         docker exec "$db" createdb -U postgres "$name"
-        printf 'postgresql://postgres:%s@127.0.0.1/%s\n' "$admin_password" "$name" >"$out/state/$role.dsn"
+        db_host=127.0.0.1
+        if [[ "$variant" == news-russian ]]; then db_host="$project-db"; fi
+        printf 'postgresql://postgres:%s@%s/%s\n' "$admin_password" "$db_host" "$name" >"$out/state/$role.dsn"
         chown 10001:10001 "$out/state/$role.dsn"
     done
-    printf 'APP_AUTH_SECRET=%s\nDATABASE_URL=postgresql+psycopg://postgres:%s@127.0.0.1/%s\n'         "$(openssl rand -hex 32)" "$admin_password" "$hub_database" >"$out/fixture.env"
+    hub_host=127.0.0.1
+    if [[ "$variant" == news-russian ]]; then hub_host="$project-db"; fi
+    printf 'APP_AUTH_SECRET=%s\nDATABASE_URL=postgresql+psycopg://postgres:%s@%s/%s\n' \
+        "$(openssl rand -hex 32)" "$admin_password" "$hub_host" "$hub_database" >"$out/fixture.env"
     unset admin_password
 elif [[ "$phase" == run ]]; then
     db=$(cat "$out/db.id")
-    test "$(docker inspect -f '{{.Id}} {{.Image}} {{.HostConfig.NetworkMode}}' "$db")" = "$db $dbimage $network"
+    db_network_mode="$network"
+    if [[ "$variant" == news-russian ]]; then db_network_mode="$db_network"; fi
+    test "$(docker inspect -f '{{.Id}} {{.Image}} {{.HostConfig.NetworkMode}}' "$db")" = "$db $dbimage $db_network_mode"
 else
     exit 2
 fi
-opts=(--pull never --network "container:$db" --read-only --cap-drop ALL --security-opt no-new-privileges --user 10001:10001 --memory 768m --memory-swap 768m --tmpfs /tmp:rw,mode=1777,size=256m --env-file "$out/fixture.env"
+client_network_args=(--network "container:$db")
+if [[ "$variant" == news-russian ]]; then client_network_args=(--network "$db_network"); fi
+opts=(--pull never "${client_network_args[@]}" --read-only --cap-drop ALL --security-opt no-new-privileges --user 10001:10001 --memory 768m --memory-swap 768m --tmpfs /tmp:rw,mode=1777,size=256m --env-file "$out/fixture.env"
     -e PYTHONPATH=/code/profiles:/code/deployment/e8 -e E8_SYNTHETIC_TRANSPORT=1
     --mount "type=bind,src=$out/state,dst=/case" --mount "type=bind,src=$code,dst=/code,readonly" --mount "type=bind,src=$bundle/source,dst=/source,readonly")
 if [[ "$phase" == setup ]]; then
     seed_args=()
+    seed_gateway_args=()
     if [[ "$variant" == news-russian ]]; then seed_args+=(--news-russian); fi
-    docker run --rm "${opts[@]}" --entrypoint /opt/venv/bin/python "$editor" /code/deployment/e8/seed_news_model_acceptance.py --source /source --state /case --settings-root /case/settings --profile "$profile" "${seed_args[@]}" >"$out/seed.json" 2>"$out/seed-error.private"
+    if [[ "$variant" == news-russian ]]; then seed_gateway_args+=(--gateway-token-file /case/gateway-token); fi
+    docker run --rm "${opts[@]}" --entrypoint /opt/venv/bin/python "$editor" /code/deployment/e8/seed_news_model_acceptance.py --source /source --state /case --settings-root /case/settings --profile "$profile" "${seed_args[@]}" "${seed_gateway_args[@]}" >"$out/seed.json" 2>"$out/seed-error.private"
     if [[ "$profile" == news && "$variant" == default ]]; then
         instance=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["instance"])' "$out/seed.json")
         docker run --rm "${opts[@]}" --entrypoint /opt/venv/bin/python "$editor" /code/deployment/e8/seed_news_translation_review.py --state /case --control-dsn-file /case/control.dsn --c05-root "/case/$instance" >"$out/translation-rights-seed.json" 2>"$out/translation-rights-seed-error.private"
@@ -125,13 +155,16 @@ cleanup() {
     docker stop "$db" >/dev/null && docker rm "$db" >/dev/null
     dc logs --no-color >"$out/models.private.log"
     dc down || result=1
+    if [[ "$variant" == news-russian ]]; then docker network rm "$db_network" >/dev/null 2>&1 || result=1; fi
     return "$result"
 }
 trap 'cleanup || exit $?' EXIT
 dc start
 if [[ "$variant" == news-russian ]]; then
     for i in $(seq 1 120); do
-        if [[ "$(docker inspect -f '{{.State.Health.Status}}' "$(dc ps -q llama-router)")" == healthy ]]; then break; fi
+        gateway_id=$(dc ps -q news-model-gateway)
+        if [[ "$(docker inspect -f '{{.State.Health.Status}}' "$(dc ps -q llama-router)")" == healthy \
+                && "$(docker inspect -f '{{.State.Health.Status}}' "$gateway_id")" == healthy ]]; then break; fi
         sleep 2
     done
     test "$i" -lt 120
@@ -143,6 +176,20 @@ else
     test "$i" -lt 120
 fi
 client=$(docker run -d --init "${opts[@]}" --entrypoint /opt/venv/bin/python "$editor" /opt/opencode/serve_opencode.py --root /case/settings --binary /usr/local/bin/opencode --port 4108)
+if [[ "$variant" == news-russian ]]; then
+    docker network connect "$profile_network" "$client"
+    python3 - "$client" "$db_network" "$profile_network" "$network" "$(dc ps -q news-model-gateway)" <<'PY'
+import json,subprocess,sys
+client,db,profile,backend,gateway=sys.argv[1:]
+def networks(container):
+    value=json.loads(subprocess.check_output(["docker","inspect","-f","{{json .NetworkSettings.Networks}}",container],text=True))
+    return set(value)
+assert networks(client)=={db,profile}
+assert networks(gateway)=={profile,backend}
+PY
+    docker exec "$client" /opt/venv/bin/python /code/deployment/e8/verify_news_gateway_fixture.py \
+        --token-file /case/gateway-token >"$out/gateway-check.json" 2>"$out/gateway-check-error.private"
+fi
 for i in $(seq 1 75); do
     if docker exec "$client" test -s /case/settings/data/opencode-runtime/access.json; then break; fi
     sleep 1

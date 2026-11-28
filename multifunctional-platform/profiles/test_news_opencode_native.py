@@ -34,6 +34,7 @@ def policy_for(native):
 
 def test_bootstrap_creates_exact_two_models_with_tools_denied(tmp_path, native_profile):
     native = copy.deepcopy(native_profile)
+    native["models"]["qwen25-coder-7b"]["response_format"] = {"type": "json_object"}
     path = configure(tmp_path, policy_for(native), native, "synthetic-model-gateway-token")
     config = json.loads(path.read_bytes())
 
@@ -48,6 +49,7 @@ def test_bootstrap_creates_exact_two_models_with_tools_denied(tmp_path, native_p
     assert all(model["capabilities"]["tools"] is False for model in provider["models"].values())
     assert config["permissions"] == [{"action": "*", "resource": "*", "effect": "deny"}]
     assert provider["models"]["qwen25-coder-7b"]["name"] == "Qwen 2.5 Coder 7B reviewer"
+    assert provider["models"]["qwen25-coder-7b"]["body"]["response_format"] == {"type": "json_object"}
 
 
 def test_bootstrap_is_idempotent_but_never_replaces_existing_config(tmp_path, native_profile):
@@ -89,3 +91,10 @@ def test_bootstrap_rejects_unrecognized_policy_fields(tmp_path, native_profile):
     policy["allow_tools"] = True
     with pytest.raises(ValueError, match="NEWS_OPENCODE_PROVIDER_POLICY_MISMATCH"):
         configure(tmp_path, policy, native_profile, "synthetic-model-gateway-token")
+
+
+def test_bootstrap_rejects_unrecognized_response_format(tmp_path, native_profile):
+    native = copy.deepcopy(native_profile)
+    native["models"]["qwen25-coder-7b"]["response_format"] = {"type": "json_schema", "schema": {}}
+    with pytest.raises(ValueError, match="NEWS_OPENCODE_MODEL_PROFILE_INVALID"):
+        configure(tmp_path, policy_for(native), native, "synthetic-model-gateway-token")

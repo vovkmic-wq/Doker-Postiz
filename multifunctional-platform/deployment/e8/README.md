@@ -518,11 +518,21 @@ an RU-only/no-translation NEWS profile, collects Russian synthetic RSS, and invo
 the normal durable `news_prepare_runner` with the permit's exact observation ID. A
 task recorder blocks `translate` before a model call; independent draft read-back is
 required. Do not run this variant during the current D12 observation window. It has
-not yet been executed on PostgreSQL/models/VM113. Synthetic target dispatch/read-back
-remains a separate step.
+not yet been executed on PostgreSQL/models/VM113. After the independently verified
+draft, the same runner performs the synthetic target dispatch/read-back described below.
 
 For the `news-russian` variant, the runner proceeds from the verified draft to the
 native `soak_dispatch.py` path using its exact revision and hash, then verifies a single
 read-back in each isolated MAX/Telegram inbox. A failed or unknown result stays in the
 disposable fixture for reconciliation; do not retry the same draft. This does not
 contact real destinations.
+
+The `news-russian` variant routes OpenCode only to a per-run `news-model-gateway`
+using `news_opencode_native.configure`, a unique synthetic token, and a policy
+allowing only `qwen35-9b` plus `qwen25-coder-7b`. The worker/OpenCode network namespace
+joins only the disposable database network and the internal `profile_model` network;
+the gateway alone also joins the private model-router network. The worker and database
+have no route to `llama-router`, no gateway port is published, and MADLAD is absent.
+The gateway image is built from the verified 0.15.28 editor image with build networking
+disabled. These are harness safeguards; the runtime network and token probes still
+require execution after the D12 window and are not VM113 evidence yet.
