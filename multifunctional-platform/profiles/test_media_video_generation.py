@@ -141,14 +141,17 @@ class FakeStore:
                     "request_sha256": MediaVideoGenerationRunner._snapshot_hash(snapshot),
                     "state": state, "revision": 1, "remote_job_id": None, "result": None}
         self.events = []
+        self.admission_receipts = []
 
     def load_job(self, _connection, **_kwargs):
         return deepcopy(self.job)
 
-    def claim_submission(self, _connection, *, now, **_kwargs):
+    def claim_submission(self, _connection, *, now, admission_receipt=None, **_kwargs):
         if self.job["state"] != "prepared":
             return {"state": self.job["state"], "result": "duplicate"}
         self.job["state"] = "submitting"
+        if admission_receipt is not None:
+            self.admission_receipts.append(deepcopy(admission_receipt))
         self.events.append("claim")
         return {"state": "submitting", "result": "transitioned"}
 
@@ -190,6 +193,16 @@ def _install_store(monkeypatch, fake):
                  "record_submit_unknown", "record_submit_rejected",
                  "record_reconciliation", "record_job_state"):
         monkeypatch.setattr(runner_module.store, name, getattr(fake, name))
+    import storage_admission
+    monkeypatch.setattr(storage_admission, "check_storage_admission",
+                        lambda _operation, *, instance_id, profile, **_kw: {
+                            "allowed": True, "state": "allowed",
+                            "reason_code": "STORAGE_ADMISSION_ALLOWED",
+                            "policy_id": "trend-test-policy", "policy_revision": 1,
+                            "policy_sha256": "d" * 64, "snapshot_sha256": "e" * 64,
+                            "operation": "new_generation", "profile": profile,
+                            "instance_id": instance_id,
+                        })
 
 
 def test_owner_wan_pin_matches_actual_graph_and_three_bindings():
@@ -266,6 +279,81 @@ def test_successful_submit_commits_claim_then_binds_exact_remote_job(monkeypatch
     assert backend.calls[0][0] == "submit"
     assert backend.calls[0][1]["duration_seconds"] == 1.0
     assert backend.calls[0][2] == store.provider_request_id("trend-video", "job-1")
+    backend.client.close()
+
+
+def test_video_storage_admission_block_prevents_claim_and_comfy(monkeypatch):
+    pin_doc, _ = _synthetic_pin()
+    backend = FakeBackend()
+    backend.options["workflow_sha256"] = pin_doc["workflow_sha256"]
+    runner = MediaVideoGenerationRunner(
+        ComfyVideoAdapter(backend), verify_video_workflow=lambda graph: graph == _video_graph(),
+        verify_model_binding=lambda *_args: True,
+        verify_model_metadata=lambda *_args: True,
+    )
+    fake = FakeStore(pin=pin_doc)
+    _install_store(monkeypatch, fake)
+    import storage_admission
+    monkeypatch.setattr(storage_admission, "check_storage_admission", lambda *_a, **_kw: {
+        "allowed": False, "state": "blocked", "reason_code": "STORAGE_ADMISSION_HARD_FLOOR",
+    })
+    result = runner.submit_once(IdleAutocommit(), instance_id="trend-video",
+                                request_id="job-1", now=NOW)
+    assert result["result"] == "storage_admission_blocked"
+    assert result["reason_code"] == "STORAGE_ADMISSION_HARD_FLOOR"
+    assert fake.job["state"] == "prepared" and fake.events == []
+    assert backend.calls == []
+    backend.client.close()
+
+
+def test_video_storage_admission_receipt_is_bound_to_submit_claim(monkeypatch):
+    pin_doc, _ = _synthetic_pin()
+    backend = FakeBackend()
+    backend.options["workflow_sha256"] = pin_doc["workflow_sha256"]
+    runner = MediaVideoGenerationRunner(
+        ComfyVideoAdapter(backend), verify_video_workflow=lambda graph: graph == _video_graph(),
+        verify_model_binding=lambda *_args: True,
+        verify_model_metadata=lambda *_args: True,
+    )
+    fake = FakeStore(pin=pin_doc)
+    _install_store(monkeypatch, fake)
+    receipt = {"allowed": True, "state": "warning", "reason_code": "STORAGE_ADMISSION_WARNING",
+               "policy_id": "trend-storage-v1", "policy_revision": 1,
+               "policy_sha256": "d" * 64, "snapshot_sha256": "e" * 64,
+               "operation": "new_generation", "profile": "trend_media",
+               "instance_id": "trend-video"}
+    import storage_admission
+    monkeypatch.setattr(storage_admission, "check_storage_admission", lambda *_a, **_kw: receipt)
+    result = runner.submit_once(IdleAutocommit(), instance_id="trend-video",
+                                request_id="job-1", now=NOW)
+    assert result["state"] == "submitted"
+    assert fake.admission_receipts == [receipt]
+    assert fake.events[0] == "claim"
+    backend.client.close()
+
+
+def test_video_unset_storage_admission_mode_fails_closed(monkeypatch):
+    pin_doc, _ = _synthetic_pin()
+    backend = FakeBackend()
+    backend.options["workflow_sha256"] = pin_doc["workflow_sha256"]
+    runner = MediaVideoGenerationRunner(
+        ComfyVideoAdapter(backend), verify_video_workflow=lambda graph: graph == _video_graph(),
+        verify_model_binding=lambda *_args: True,
+        verify_model_metadata=lambda *_args: True,
+    )
+    fake = FakeStore(pin=pin_doc)
+    import storage_admission
+    check_admission = storage_admission.check_storage_admission
+    _install_store(monkeypatch, fake)
+    monkeypatch.setattr(storage_admission, "check_storage_admission",
+                        lambda operation, **kwargs: check_admission(
+                            operation, env={}, **kwargs))
+    result = runner.submit_once(IdleAutocommit(), instance_id="trend-video",
+                                request_id="job-1", now=NOW)
+    assert result["result"] == "storage_admission_blocked"
+    assert result["reason_code"] == "STORAGE_ADMISSION_DECISION_INVALID"
+    assert fake.job["state"] == "prepared" and fake.events == []
+    assert backend.calls == []
     backend.client.close()
 
 
@@ -456,6 +544,14 @@ def test_video_worker_isolated_compose_and_allowlisted_role():
     assert service["image"] == "max-postiz-media-video-generation:0.15.28"
     assert service["environment"]["COMFYUI_BASE_URL"] == "http://comfyui:8188"
     assert service["environment"]["MEDIA_VIDEO_PIN_FILE"] == "/run/pins/video-pin.json"
+    assert service["environment"]["EDITORIAL_STORAGE_ADMISSION_MODE"] == "required"
+    assert service["environment"]["EDITORIAL_STORAGE_ADMISSION_INPUT_DIR"] == "/run/storage-admission"
+    assert service["environment"]["EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE"] == "/run/secrets/storage_policy_public_key"
+    assert service["environment"]["EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE"] == "/run/secrets/storage_snapshot_public_key"
+    assert "storage_policy_public_key" in service["secrets"]
+    assert "storage_snapshot_public_key" in service["secrets"]
+    assert any(v == "${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}:/run/storage-admission:ro"
+               for v in service["volumes"])
     assert service["restart"] == "no" and service["read_only"] is True
     assert "ports" not in service
     assert service["networks"] == ["editorial", "recept", "mediaqa"]

@@ -1,3 +1,23 @@
+## 1.0.550 — 2026-11-28, Europe/Moscow
+
+- D11 Trend Media: production Compose для image и video generation требует runtime
+  storage admission до durable submit claim и ComfyUI. Hard block сохраняет состояние `prepared`, а
+  разрешённая квитанция входит в immutable claim event. Compose для обоих worker
+  закрепляет policy SHA и отдельные доверенные ключи observer/policy authority.
+- Все admitted claims используют per-instance advisory transaction lock при
+  принудительном `READ COMMITTED`; только warning считает active jobs и ограничивает
+  новый submit одной задачей, включая `submitting`, `submit_unknown`, `submitted`
+  и `running`. Потерянный ответ не освобождает лимит до reconciliation.
+- Проверено на pinned wheel/source 0.15.28 после явной установки уровня изоляции:
+  media store tests — **6 passed, 1 skipped**; полный `profiles + E8` regression —
+  **1075 passed, 33 skipped, 1 warning**. Ruff passed для изменённых Python-файлов.
+  Неправильный корневой `.venv` 0.15.18 дал три версионных сбоя; принят только
+  повтор на exact `data/platform-e0/venv-0.15.28`. Docker/PostgreSQL/VM113 и D12
+  runtime evidence не проверялись; остальные профили ещё не подключены.
+- Shared adapter сохраняет unset-mode compatibility result; оба Trend Media runner
+  отклоняют его без receipt. Unit tests передают явную synthetic receipt, production
+  Compose закрепляет `required`.
+
 ## 1.0.549 — 2026-11-28, Europe/Moscow
 
 - D11: добавлены отдельные runtime-контракты `storage-policy-v2` и

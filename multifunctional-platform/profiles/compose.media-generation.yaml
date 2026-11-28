@@ -42,6 +42,13 @@ services:
         EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 platform image ID or digest}
     environment:
       EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set one isolated editorial instance ID}
+      EDITORIAL_STORAGE_ADMISSION_MODE: required
+      EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
+      EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the reviewed storage-policy-v2 SHA-256 pin}
+      EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the trusted storage policy signer key ID}
+      EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/secrets/storage_policy_public_key
+      EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID:?Set the trusted storage observer key ID}
+      EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE: /run/secrets/storage_snapshot_public_key
       MEDIA_REQUEST_ID: ${MEDIA_REQUEST_ID:-}
       MEDIA_JOBS_DSN_FILE: /run/secrets/media_jobs_dsn
       MEDIA_S06_TOKEN_FILE: /run/secrets/s06_token
@@ -54,9 +61,11 @@ services:
       MEDIA_OUTPUT_DIR: /var/lib/media-output
       MEDIA_RESOURCE_REF: ${MEDIA_RESOURCE_REF:-local-comfy-worker}
       MEDIA_ACTUAL_COST: ${MEDIA_ACTUAL_COST:-0}
-    secrets: [media_jobs_dsn, s06_token, qa_token]
+    secrets: [media_jobs_dsn, s06_token, qa_token,
+      storage_policy_public_key, storage_snapshot_public_key]
     volumes:
       - ${MEDIA_EDITORIAL_ROOT:?Set the verified instance root directory}:/srv/editorial:ro
+      - ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}:/run/storage-admission:ro
       - type: bind
         source: ${MEDIA_IMAGE_PIN_ROOT:-/run/max-postiz/unconfigured-image-pin}
         target: /run/pins
@@ -97,6 +106,13 @@ services:
         EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 platform image ID or digest}
     environment:
       EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set one isolated editorial instance ID}
+      EDITORIAL_STORAGE_ADMISSION_MODE: required
+      EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
+      EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the reviewed storage-policy-v2 SHA-256 pin}
+      EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the trusted storage policy signer key ID}
+      EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/secrets/storage_policy_public_key
+      EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID:?Set the trusted storage observer key ID}
+      EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE: /run/secrets/storage_snapshot_public_key
       MEDIA_VIDEO_REQUEST_ID: ${MEDIA_VIDEO_REQUEST_ID:-}
       MEDIA_JOBS_DSN_FILE: /run/secrets/media_jobs_dsn
       MEDIA_S06_TOKEN_FILE: /run/secrets/s06_token
@@ -109,9 +125,11 @@ services:
       MEDIA_OUTPUT_DIR: /var/lib/media-output
       MEDIA_RESOURCE_REF: ${MEDIA_RESOURCE_REF:-local-comfy-video-worker}
       MEDIA_ACTUAL_COST: ${MEDIA_ACTUAL_COST:-0}
-    secrets: [media_jobs_dsn, s06_token, qa_token]
+    secrets: [media_jobs_dsn, s06_token, qa_token,
+      storage_policy_public_key, storage_snapshot_public_key]
     volumes:
       - ${MEDIA_EDITORIAL_ROOT:?Set the verified instance root directory}:/srv/editorial:ro
+      - ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}:/run/storage-admission:ro
       - type: bind
         source: ${MEDIA_VIDEO_PIN_ROOT:-/run/max-postiz/unconfigured-video-pin}
         target: /run/pins
@@ -153,6 +171,10 @@ networks:
     name: ${MEDIA_QA_NETWORK:?Set a unique internal QA network name}
 
 secrets:
+  storage_policy_public_key:
+    file: ${EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_HOST_FILE:?Set the reviewed runtime policy signer public key}
+  storage_snapshot_public_key:
+    file: ${EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_HOST_FILE:?Set the pinned storage observer public key}
   media_jobs_dsn:
     file: ${MEDIA_JOBS_DSN_SECRET_FILE:?Set an ignored media-journal DSN file}
   s06_token:

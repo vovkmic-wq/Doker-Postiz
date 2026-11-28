@@ -176,6 +176,12 @@ def test_compose_worker_and_qa_service_are_isolated_and_socket_free():
                for service in (worker, qa))
     assert "ports" not in worker and "ports" not in qa
     assert worker["environment"]["MEDIA_QA_SERVICE_URL"] == "http://media-qa-service:8098"
+    assert worker["environment"]["EDITORIAL_STORAGE_ADMISSION_MODE"] == "required"
+    assert worker["environment"]["EDITORIAL_STORAGE_ADMISSION_INPUT_DIR"] == "/run/storage-admission"
+    assert "storage_policy_public_key" in worker["secrets"]
+    assert "storage_snapshot_public_key" in worker["secrets"]
+    assert any("/run/storage-admission:ro" in str(mount)
+               for mount in worker["volumes"])
     assert worker["volumes"][-1].endswith(":ro") is False
     assert platform_entry.ROLE_MODULES["media-generation"] == "media_generation_worker"
     assert platform_entry.ROLE_MODULES["media-qa-service"] == "media_qa_service"

@@ -146,17 +146,30 @@ Ed25519 подписи от отдельно provisioned trusted keys. Policy au
 проверяет exact D12/registry/backup/restore artifacts и authorized approval для
 точной policy/revision/scope; hashes сами по себе этого не доказывают. D12 evidence старше семи дней и policy validity дольше
 семи дней блокируются. Тестовые v2 fixtures не являются D12 evidence и запрещены для
-runtime. Не выдавай synthetic thresholds за runtime бюджеты. Этот срез соединяет только NEWS poll/prepare;
-до включения D11 для генерации и других профилей добавь отдельные admission точки.
+runtime. Не выдавай synthetic thresholds за runtime бюджеты. NEWS collection/preparation
+и Trend Media image/video submission подключены
+к D11 runtime admission. Для каждого нового тяжёлого входа остальных профилей
+добавляй отдельную admission-точку перед durable claim и внешним/model/provider
+вызовом; сохраняй receipt в immutable событии попытки. Recovery, reconciliation,
+polling и чтение существующих задач не блокируй новой admission-проверкой.
+Оба Trend Media runner отклоняют legacy `disabled` decision без valid receipt;
+unit tests передают только явные синтетические квитанции. Не используй unset mode
+как способ обхода D11 admission.
+Сериализуй все admitted submit claims per-instance под `READ COMMITTED`, чтобы
+запрос после advisory lock видел актуальное состояние. Только receipt `warning`
+ограничивает новую генерацию при наличии другого job в `submitting`,
+`submit_unknown`, `submitted` или `running`; неизвестный исход удерживает лимит до
+сверки. `allowed` проходит сериализованный claim без этого concurrency cap.
 При `allowed_with_warning` NEWS collection ограничивает параллелизм одним source на
 цикл и повторно проверяет gate у каждого due source непосредственно перед lease.
 Возвращай только bounded warning receipt с policy ID/revision, без snapshot/секретов.
 Каждый admission receipt связывай с SHA-256 точных raw bytes policy и snapshot,
 profile/instance/operation и сохраняй долговечно до тяжёлой работы: для poll — в
 immutable NEWS poll outcome state с покрытием `state_hash`, для preparation — в
-initial immutable claim event до model/ingestion. Не копируй содержимое policy/snapshot
-или пути в логи. Если poll outcome commit неизвестен, сохраняй active lease до точной
-сверки и не запускай повторный poll.
+initial immutable claim event до model/ingestion; для Trend Media — в submit-claim
+event до ComfyUI. Не копируй содержимое policy/snapshot или пути в логи. Если poll
+outcome commit неизвестен, сохраняй active lease до точной сверки и не запускай
+повторный poll.
 
 ## Этап 0: установи точную базу
 

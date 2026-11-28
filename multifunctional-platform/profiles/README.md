@@ -848,3 +848,22 @@ the native frontend build. The local Node build/UI/startup suite passed 145 test
 `build-production-image.cjs --check` returned `image_built=false`,
 `upstream_source_checked=false`, and `runtime_verified=false`; no Docker image or VM
 was started. Full VM113 profile create/edit/read-back in the browser remains open.
+
+#### D11 runtime storage admission for Trend Media
+
+The production Compose image and video workers require runtime storage admission
+before their durable ComfyUI submit claim. Compose sets
+`EDITORIAL_STORAGE_ADMISSION_MODE=required`,
+pins the exact policy bytes, provisions separate trusted policy/observer public
+keys, and mounts each instance's policy/snapshot directory read-only. A blocked
+decision leaves the job in `prepared`; an allowed or warning receipt is attached
+to the immutable submit-claim event before ComfyUI is called. Unknown-result
+reconciliation and polling remain available. All admitted claims use an
+instance-scoped PostgreSQL transaction lock under `READ COMMITTED`. Only `warning`
+limits active generation to one; `submitting`, `submit_unknown`, `submitted` and
+`running` consume the allowance until reconciliation/completion. Local synthetic
+tests cover both
+workers; Docker/PostgreSQL runtime acceptance is still pending and no D12 evidence
+or production policy is supplied by these fixtures. The shared adapter's unset-mode
+compatibility result is rejected by both generation runners; tests inject a bounded
+synthetic receipt, and unset mode must not be used in production.

@@ -499,19 +499,63 @@ def _transition(
 
 
 def claim_submission(
-    connection, *, instance_id: str, request_id: str, now: datetime
+    connection, *, instance_id: str, request_id: str, now: datetime,
+    admission_receipt: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Durably claim the sole submit call; any repeated claim cannot authorize another call."""
-    return _transition(
-        connection,
-        instance_id=instance_id,
-        request_id=request_id,
-        event_id="submit-claim",
-        expected={"prepared"},
-        state="submitting",
-        payload={},
-        now=now,
-    )
+    payload = {}
+    warning_limited = False
+    if admission_receipt is not None:
+        from storage_admission import valid_durable_admission_receipt
+
+        if not valid_durable_admission_receipt(
+                admission_receipt, operation="new_generation", instance_id=instance_id,
+                profile="trend_media"):
+            raise MediaGenerationStoreError("STORAGE_ADMISSION_RECEIPT_INVALID")
+        payload["storage_admission"] = admission_receipt
+        warning_limited = admission_receipt["state"] == "warning"
+
+    def transition():
+        return _transition(
+            connection,
+            instance_id=instance_id,
+            request_id=request_id,
+            event_id="submit-claim",
+            expected={"prepared"},
+            state="submitting",
+            payload=payload,
+            now=now,
+        )
+
+    if admission_receipt is None:
+        return transition()
+
+    # Serialize all admitted claims per instance so a warning snapshot can
+    # enforce a single active generation without racing an allowed snapshot.
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                (f"trend-media-generation:{instance_id}",),
+            )
+            if warning_limited:
+                cursor.execute(
+                    "SELECT count(*) FROM editorial_media.generation_jobs "
+                    "WHERE instance_id=%s AND request_id<>%s "
+                    "AND state IN ('submitting','submit_unknown','submitted','running')",
+                    (instance_id, request_id),
+                )
+                active_count = cursor.fetchone()[0]
+                if active_count:
+                    return {
+                        "instance_id": instance_id,
+                        "request_id": request_id,
+                        "state": "prepared",
+                        "result": "storage_admission_warning_limit",
+                        "reason_code": "STORAGE_ADMISSION_WARNING_CONCURRENCY_LIMIT",
+                    }
+        return transition()
 
 
 def record_submit_result(

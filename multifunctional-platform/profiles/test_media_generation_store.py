@@ -94,6 +94,64 @@ def test_reconciliation_rejects_inconsistent_or_non_integer_match_evidence(decis
         )
 
 
+def test_warning_admission_serializes_claim_and_blocks_when_generation_is_active():
+    class _Cursor:
+        def __init__(self):
+            self.statements = []
+            self.result = None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def execute(self, statement, parameters=None):
+            self.statements.append((statement, parameters))
+            if "SELECT count(*) FROM editorial_media.generation_jobs" in statement:
+                self.result = (1,)
+
+        def fetchone(self):
+            return self.result
+
+    class _Connection:
+        def __init__(self):
+            self.sql = _Cursor()
+
+        def transaction(self):
+            return self
+
+        def cursor(self):
+            return self.sql
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    connection = _Connection()
+    receipt = {
+        "allowed": True, "state": "warning", "reason_code": "STORAGE_ADMISSION_WARNING",
+        "policy_id": "trend-storage-v1", "policy_revision": 1,
+        "policy_sha256": "d" * 64, "snapshot_sha256": "e" * 64,
+        "operation": "new_generation", "profile": "trend_media",
+        "instance_id": "trend-a",
+    }
+    result = claim_submission(
+        connection, instance_id="trend-a", request_id="job-new",
+        admission_receipt=receipt, now=NOW,
+    )
+    assert result == {
+        "instance_id": "trend-a", "request_id": "job-new", "state": "prepared",
+        "result": "storage_admission_warning_limit",
+        "reason_code": "STORAGE_ADMISSION_WARNING_CONCURRENCY_LIMIT",
+    }
+    assert connection.sql.statements[0][0] == "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"
+    assert "pg_advisory_xact_lock" in connection.sql.statements[1][0]
+    assert "SELECT count(*) FROM editorial_media.generation_jobs" in connection.sql.statements[2][0]
+
+
 def test_postgres_unknown_generation_is_reconciled_without_reclaim_or_repost():
     connection = _connection()
     try:

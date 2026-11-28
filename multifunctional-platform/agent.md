@@ -8,7 +8,7 @@ pin плюс Ed25519-подписи от ключей, provisioned вне input-
 runtime policy включать только после доверенной проверки происхождения и полного
 D12/restore gate.
 
-Версия документа 1.0.2, 28 ноября 2026, Europe/Moscow.
+Версия документа 1.0.3, 28 ноября 2026, Europe/Moscow.
 
 ## Назначение
 
@@ -86,15 +86,26 @@ E9 и реальные публикации требуют отдельного 
    сохраняет источник и не является runtime retention acceptance. Учитывай archive
    ref только с проверенным proof текущей policy/asset; checksum не является
    подписью и не заменяет C05 purge authorizer.
-10. NEWS collection/preparation admission использует только
+10. NEWS collection/preparation и Trend Media image/video submit admission используют только
     `profiles/storage_admission.py` поверх read-only D11 evaluator. Compose обязан
     выставлять `EDITORIAL_STORAGE_ADMISSION_MODE=required` и монтировать отдельный
-    per-instance input только read-only. Сейчас runtime policy/evaluator нет, поэтому
-    `required` блокирует новую работу. `synthetic_test` допустим лишь с
+    per-instance input только read-only. Runtime evaluator есть, но production
+    policy пока не утверждена, поэтому `required` fail-closed блокирует новую работу.
+    `synthetic_test` допустим лишь с
     `E8_SYNTHETIC_TRANSPORT=1` и synthetic dry-run policy; не выдавай его за runtime
-    acceptance. Hard block не создаёт poll lease/новый prepare claim. Warning
-    ограничивает poll concurrency до 1 и сохраняется в bounded receipt. Terminal
-    rejection/recovery, preview и reconciliation остаются доступными.
+    acceptance. Trend Media runner отвергает disabled decision без валидной receipt;
+    его unit tests используют явную синтетическую квитанцию. Hard block не создаёт
+    poll lease/новый prepare claim/media submit
+    claim. Warning ограничивает poll concurrency до 1 и сохраняется в bounded
+    receipt; generation receipt сохраняется в immutable submit-claim event до
+    ComfyUI. Все admitted claims сериализованы per-instance в `READ COMMITTED`;
+    только warning ограничивает одну активную генерацию, включая `submit_unknown`,
+    до сверки. Terminal rejection/recovery, preview,
+    unknown reconciliation, polling
+    и QA остаются доступными. Docker/PostgreSQL acceptance Trend Media и admission
+    для остальных профилей остаются открытыми. Admission mode unset оставлен
+    только для legacy unit harnesses; все runtime Compose workers выставляют
+    `required`, и compatibility path запрещён в production.
 
 ## Контент и доставка
 

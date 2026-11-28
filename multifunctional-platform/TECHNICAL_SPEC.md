@@ -954,7 +954,8 @@ durable attempt записи; отказ записи означает ноль 
 не снимает ручные паузы.
 
 NEWS admission consumes the existing read-only `storage_governance.evaluate_storage`
-gates only for new collection and new preparation. Compose sets mode `required` and
+gates only for new collection and new preparation. Trend Media image and video
+generation also check admission for a fresh submit. Compose sets mode `required` and
 mounts `policy.json` plus `snapshot.json` read-only from an explicit per-instance
 directory. The poll gate runs after due/activation reads but before durable poll lease
 and fetch. The prepare gate runs after existing-claim recovery and a read-only preview,
@@ -981,9 +982,12 @@ for the cycle, followed by a fresh per-source gate; poll/prepare results include
 bounded warning receipt. Every allowed/warning receipt carries SHA-256 of exact raw
 policy and snapshot bytes plus operation/profile/instance. Poll stores it in the
 immutable NEWS poll event state covered by `state_hash`; preparation stores it in the
-initial immutable claim event before model/ingestion. Raw policy/snapshot data and
-paths do not enter logs. Generation and non-NEWS worker paths are not yet wired to
-this adapter.
+initial immutable claim event before model/ingestion. Each Trend Media generator
+checks immediately before `claim_submission`; a denied decision keeps the request
+prepared with no claim/provider call, while an admitted bounded receipt is persisted
+in the immutable submit-claim event. Unknown reconciliation, polling and QA remain
+available for existing work. Raw policy/snapshot data and paths do not enter logs.
+Other non-NEWS worker paths remain unwired.
 
 **D12 — наблюдение.** Внешний monitor вне VM редакции показывает per-instance
 и shared-volume байты/inode, прирост/прогноз до порога, очереди/источники, app
@@ -1890,3 +1894,34 @@ D11 implementation entries и `git diff --check` прошли. Receipt с state 
 консистентную пару state/reason. Windows не разрешила symlink regression tests;
 PostgreSQL skips требуют выделенных DSN. Docker daemon unavailable, поэтому runtime,
 Compose/DB на VM113 и D12 soak не затрагивались. Реальных отправок не было.
+
+#### D11 Trend Media generation admission — 28 ноября 2026
+
+Image и video submit используют `check_storage_admission(new_generation)` после
+read-only загрузки job и до durable submit claim, model verification и ComfyUI
+вызова в обязательном Compose режиме `required`. При hard block job остаётся
+`prepared`, claim и provider-вызов отсутствуют. Точный compatibility result
+`STORAGE_ADMISSION_MODE_UNSET` не является admission receipt и блокирует submit.
+Unit tests передают явную синтетическую receipt через stub; этот режим запрещён
+для production.
+При allowed/warning receipt передаётся в общий `claim_submission`, где scope
+проверяется и полная bounded receipt записывается в immutable submit-claim event.
+Every allowed/warning claim serializes через per-instance PostgreSQL transaction
+advisory lock under explicitly set `READ COMMITTED`, so the post-lock query gets a
+fresh statement snapshot even when the connection role's default differs. Только
+warning перед CAS сверяет активные job states; если есть другой `submitting`,
+`submit_unknown`, `submitted` или `running`, новый job остаётся `prepared` с
+`STORAGE_ADMISSION_WARNING_CONCURRENCY_LIMIT`. Lock и claim выполняются в одной
+транзакции, поэтому параллельный submit не проходит между проверкой и фиксацией.
+Unknown reconciliation, polling и QA существующих работ продолжают работать без
+новой admission-квитанции. Оба Compose worker используют `required`, точный policy
+SHA pin, две раздельные trusted public-key secrets и read-only per-instance mount;
+Dockerfile включает runtime adapter/evaluator. На exact pinned 0.15.28 media
+image/video/store focused tests: **64 passed, 1 skipped**; полный
+`profiles + deployment/e8` regression: **1075 passed, 33 skipped, 1 warning**.
+Ruff прошёл для изменённых Python-файлов.
+Полный профильный Ruff также запускался, но выявил шесть прежних замечаний в
+неизменённых recipe-файлах. Первичный запуск через корневой venv
+0.15.18 не считается результатом; exact venv повтор подтвердил тесты. Это локальные
+synthetic tests, не Docker/PostgreSQL/VM113 acceptance. D12 окно не затронуто;
+runtime policy не утверждена, остальные профили всё ещё требуют admission wiring.

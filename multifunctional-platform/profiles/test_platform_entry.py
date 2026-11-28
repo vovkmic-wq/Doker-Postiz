@@ -94,6 +94,15 @@ def test_media_compose_uses_allowlisted_entrypoint_roles_without_host_ports_or_s
     assert "COPY multifunctional-platform/profiles/platform_entry.py ./" in qa_dockerfile
     assert "COPY multifunctional-platform/profiles/platform_entry.py ./" in worker_dockerfile
     assert "COPY multifunctional-platform/profiles/platform_entry.py ./" in video_worker_dockerfile
+    for filename, dockerfile in (("media-generation", worker_dockerfile),
+                                  ("media-video-generation", video_worker_dockerfile)):
+        for module in ("storage_admission.py", "storage_governance.py",
+                       "storage_governance_runtime.py"):
+            assert f"COPY multifunctional-platform/profiles/{module} ./" in dockerfile
+        service = compose["services"][filename + "-worker"]
+        assert service["environment"]["EDITORIAL_STORAGE_ADMISSION_MODE"] == "required"
+        assert any("/run/storage-admission:ro" in str(mount)
+                   for mount in service["volumes"])
     assert "ports" not in qa and "ports" not in worker and "ports" not in video_worker
     for service in (qa, worker, video_worker):
         assert all("docker.sock" not in str(mount) for mount in service.get("volumes", []))

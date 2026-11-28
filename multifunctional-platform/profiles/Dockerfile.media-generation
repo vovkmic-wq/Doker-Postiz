@@ -11,6 +11,9 @@ COPY multifunctional-platform/profiles/generated_media_c05_qa.py ./
 COPY multifunctional-platform/profiles/media_asset_adapter.py ./
 COPY multifunctional-platform/profiles/media_generation_store.py ./
 COPY multifunctional-platform/profiles/media_generation_runner.py ./
+COPY multifunctional-platform/profiles/storage_admission.py ./
+COPY multifunctional-platform/profiles/storage_governance.py ./
+COPY multifunctional-platform/profiles/storage_governance_runtime.py ./
 COPY multifunctional-platform/profiles/media_generation_worker.py ./
 COPY multifunctional-platform/profiles/media_qa_http_client.py ./
 COPY multifunctional-platform/profiles/platform_entry.py ./

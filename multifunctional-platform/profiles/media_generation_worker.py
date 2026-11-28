@@ -195,6 +195,7 @@ def _run_one(instance_id: str, request_id: str) -> dict[str, Any]:
                 result = runner.submit_once(connection, instance_id=instance_id,
                                             request_id=request_id, now=now)
                 return {"state": result["state"], "result": result.get("result", "transitioned"),
+                        "reason_code": result.get("reason_code"),
                         "request_id": request_id, "publishable": False}
             if job["state"] in {"submitting", "submit_unknown"}:
                 result = runner.reconcile_unknown(connection, instance_id=instance_id,

@@ -84,7 +84,25 @@ key must remain exclusive to the pinned collector. Hashes inside a signed policy
 not replace reading and checking their referenced artifacts when issuing that policy. No
 production thresholds have been selected. Do not deploy test fixtures or relabel
 synthetic thresholds as measured budgets.
-This slice wires NEWS collection and preparation only; generation and other
+NEWS collection/preparation and Trend Media image/video generation now use the
+runtime admission adapter in production Compose `required` mode. Both generation
+workers check immediately before
+creating the durable submit claim and call to ComfyUI; a blocked decision leaves
+the job prepared, and an admitted decision is persisted with the immutable claim
+event. Existing submitting/unknown reconciliation, polling, read and QA paths do
+not require a new admission receipt. The per-profile Compose services require the
+runtime policy pin, trusted key IDs/public keys, and a read-only admission mount.
+Every allowed/warning claim is serialized by a per-instance PostgreSQL transaction
+advisory lock under explicitly set `READ COMMITTED`, so active-job visibility is
+refreshed after any lock wait. Only `warning` counts active jobs and holds new work
+while another job is `submitting`, `submit_unknown`,
+`submitted` or `running`; an unknown outcome therefore continues to consume the
+single-generation allowance until reconciliation.
+The shared adapter still returns its legacy unset-mode compatibility result,
+but both Trend Media runners reject it because it is not an admission receipt.
+Tests inject an explicit synthetic receipt; unset mode is not a production option.
+This is local implementation and synthetic unit evidence only: Trend Media
+runtime admission has not been tested against Docker/PostgreSQL, and the other
 profiles still need their own admission integration before relying on D11 gates.
 
 ## Dry-run policy

@@ -167,9 +167,31 @@ class MediaGenerationRunner:
                 "result": "not_submitted",
                 "request_id": request_id,
             }
+        admission_receipt = None
+        from storage_admission import (
+            check_storage_admission,
+            valid_durable_admission_receipt,
+        )
+
+        admission = check_storage_admission(
+            "new_generation", instance_id=instance_id, profile="trend_media", now=now
+        )
+        if isinstance(admission, dict) and admission.get("allowed") is False:
+            reason = (admission.get("reason_code") if isinstance(admission, dict)
+                      else "STORAGE_ADMISSION_DECISION_INVALID")
+            return {"state": "prepared", "result": "storage_admission_blocked",
+                    "reason_code": reason, "request_id": request_id}
+        if not valid_durable_admission_receipt(
+                admission, operation="new_generation", instance_id=instance_id,
+                profile="trend_media"):
+            return {"state": "prepared", "result": "storage_admission_blocked",
+                    "reason_code": "STORAGE_ADMISSION_DECISION_INVALID",
+                    "request_id": request_id}
+        admission_receipt = admission
         snapshot, _workflow = self._verify_binding(job, require_model=True)
         claim = store.claim_submission(
-            connection, instance_id=instance_id, request_id=request_id, now=now
+            connection, instance_id=instance_id, request_id=request_id, now=now,
+            admission_receipt=admission_receipt,
         )
         if claim["result"] != "transitioned" or claim["state"] != "submitting":
             return {**claim, "result": "not_submitted"}

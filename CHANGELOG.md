@@ -1,3 +1,26 @@
+## 1.3.171 — 2026-11-28, Europe/Moscow
+
+- D11 Trend Media: подключил runtime storage admission к image и video submit.
+  В production Compose с обязательным режимом оба worker fail-closed до durable
+  claim и вызова ComfyUI; hard block оставляет задачу в `prepared`, а разрешённый
+  receipt сохраняется в immutable submit event.
+- Все admitted claims сериализуются per-instance transaction advisory lock при
+  принудительном `READ COMMITTED`; только `warning` считает активные jobs и
+  удерживает новый submit при другом `submitting`, `submit_unknown`, `submitted`
+  или `running`. Потерянный ответ не освобождает лимит до сверки.
+  Compose требует точный policy pin, отдельные public keys trusted policy/observer
+  и read-only admission mount.
+- Exact pinned 0.15.28 after the isolation-level fix: media generation store focused
+  tests **6 passed, 1 skipped**; full `profiles + E8` regression **1075 passed,
+  33 skipped, 1 warning**. Ruff passed for changed Python files.
+  Первый запуск через корневой `.venv` версии 0.15.18 дал 3 версионных сбоя;
+  принят только повтор на закреплённом `venv-0.15.28`. Docker/PostgreSQL/VM113 не
+  запускались; runtime admission и D12 evidence не проверены. VM112 выключена,
+  рабочие серверы не менялись, отправок нет.
+- Shared adapter сохраняет legacy unset-mode result, но Trend Media runners его
+  отвергают; tests инъектируют явную synthetic receipt. Production Compose задаёт
+  `required`, обход через unset mode запрещён.
+
 ## 1.3.170 — 2026-11-28, Europe/Moscow
 
 - D11 storage admission: добавлены отдельные runtime v2 policy/snapshot schemas и

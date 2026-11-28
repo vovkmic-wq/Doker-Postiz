@@ -108,9 +108,30 @@ class MediaVideoGenerationRunner:
             raise MediaVideoRunnerError("MEDIA_JOB_NOT_FOUND")
         if job["state"] != "prepared":
             return {"state": job["state"], "result": "not_submitted", "request_id": request_id}
+        from storage_admission import (
+            check_storage_admission,
+            valid_durable_admission_receipt,
+        )
+
+        admission = check_storage_admission(
+            "new_generation", instance_id=instance_id, profile="trend_media", now=now
+        )
+        if isinstance(admission, dict) and admission.get("allowed") is False:
+            reason = (admission.get("reason_code") if isinstance(admission, dict)
+                      else "STORAGE_ADMISSION_DECISION_INVALID")
+            return {"state": "prepared", "result": "storage_admission_blocked",
+                    "reason_code": reason, "request_id": request_id}
+        if not valid_durable_admission_receipt(
+                admission, operation="new_generation", instance_id=instance_id,
+                profile="trend_media"):
+            return {"state": "prepared", "result": "storage_admission_blocked",
+                    "reason_code": "STORAGE_ADMISSION_DECISION_INVALID",
+                    "request_id": request_id}
+        admission_receipt = admission
         snapshot = self._verify_binding(job, require_models=True)
         claim = store.claim_submission(connection, instance_id=instance_id,
-                                       request_id=request_id, now=now)
+                                       request_id=request_id, now=now,
+                                       admission_receipt=admission_receipt)
         if claim.get("result") != "transitioned" or claim.get("state") != "submitting":
             return {**claim, "result": "not_submitted"}
         scene = {"prompt": snapshot["prompt"],

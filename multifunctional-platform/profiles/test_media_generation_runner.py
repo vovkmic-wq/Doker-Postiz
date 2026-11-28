@@ -129,19 +129,22 @@ class _FakeStore:
             "remote_job_id": None,
         }
         self.events = []
+        self.admission_receipts = []
         self.provider_events = {}
         self.record_state_error = None
 
     def load_job(self, _connection, **_kwargs):
         return deepcopy(self.job)
 
-    def claim_submission(self, _connection, *, now, **_kwargs):
+    def claim_submission(self, _connection, *, now, admission_receipt=None, **_kwargs):
         if self.job["state"] != "prepared":
             return {"state": self.job["state"], "result": "duplicate"}
         if datetime.fromisoformat(self.job["snapshot"]["deadline"]) <= now:
             self.job["state"] = "rejected"
             return {"state": "rejected", "result": "transitioned"}
         self.job["state"] = "submitting"
+        if admission_receipt is not None:
+            self.admission_receipts.append(deepcopy(admission_receipt))
         self.events.append("claim")
         return {"state": "submitting", "result": "transitioned"}
 
@@ -197,6 +200,16 @@ def _install_fake_store(monkeypatch, fake):
         "record_job_state",
     ):
         monkeypatch.setattr(runner_module.store, name, getattr(fake, name))
+    import storage_admission
+    monkeypatch.setattr(storage_admission, "check_storage_admission",
+                        lambda _operation, *, instance_id, profile, **_kw: {
+                            "allowed": True, "state": "allowed",
+                            "reason_code": "STORAGE_ADMISSION_ALLOWED",
+                            "policy_id": "trend-test-policy", "policy_revision": 1,
+                            "policy_sha256": "d" * 64, "snapshot_sha256": "e" * 64,
+                            "operation": "new_generation", "profile": profile,
+                            "instance_id": instance_id,
+                        })
 
 
 def _runner(adapter):
@@ -286,6 +299,63 @@ def test_submit_claim_calls_backend_once_and_replay_never_calls_again(monkeypatc
     assert first["state"] == "submitted"
     assert second["result"] == "not_submitted"
     assert adapter.submit_calls == 1
+
+
+def test_storage_admission_block_stops_before_durable_claim_and_comfy(monkeypatch):
+    fake_store = _FakeStore()
+    _install_fake_store(monkeypatch, fake_store)
+    adapter = _SyntheticAdapter()
+    import storage_admission
+
+    monkeypatch.setattr(storage_admission, "check_storage_admission", lambda *_a, **_kw: {
+        "allowed": False, "state": "blocked", "reason_code": "STORAGE_ADMISSION_HARD_FLOOR",
+        "policy_id": None, "policy_revision": None,
+    })
+    result = _runner(adapter).submit_once(
+        _SubmitConnection(), instance_id="trend-test", request_id="request-1", now=NOW
+    )
+    assert result == {"state": "prepared", "result": "storage_admission_blocked",
+                      "reason_code": "STORAGE_ADMISSION_HARD_FLOOR", "request_id": "request-1"}
+    assert fake_store.events == [] and adapter.submit_calls == 0
+    assert fake_store.job["state"] == "prepared"
+
+
+def test_storage_admission_receipt_is_bound_to_durable_submit_claim(monkeypatch):
+    fake_store = _FakeStore()
+    _install_fake_store(monkeypatch, fake_store)
+    adapter = _SyntheticAdapter()
+    receipt = {"allowed": True, "state": "warning", "reason_code": "STORAGE_ADMISSION_WARNING",
+               "policy_id": "trend-storage-v1", "policy_revision": 1,
+               "policy_sha256": "d" * 64, "snapshot_sha256": "e" * 64,
+               "operation": "new_generation", "profile": "trend_media",
+               "instance_id": "trend-test"}
+    import storage_admission
+
+    monkeypatch.setattr(storage_admission, "check_storage_admission", lambda *_a, **_kw: receipt)
+    result = _runner(adapter).submit_once(
+        _SubmitConnection(), instance_id="trend-test", request_id="request-1", now=NOW
+    )
+    assert result["state"] == "submitted"
+    assert fake_store.admission_receipts == [receipt]
+    assert fake_store.events[0] == "claim" and adapter.submit_calls == 1
+
+
+def test_unset_storage_admission_mode_fails_closed(monkeypatch):
+    fake_store = _FakeStore()
+    import storage_admission
+    check_admission = storage_admission.check_storage_admission
+    _install_fake_store(monkeypatch, fake_store)
+    adapter = _SyntheticAdapter()
+    monkeypatch.setattr(storage_admission, "check_storage_admission",
+                        lambda operation, **kwargs: check_admission(
+                            operation, env={}, **kwargs))
+    result = _runner(adapter).submit_once(
+        _SubmitConnection(), instance_id="trend-test", request_id="request-1", now=NOW
+    )
+    assert result["result"] == "storage_admission_blocked"
+    assert result["reason_code"] == "STORAGE_ADMISSION_DECISION_INVALID"
+    assert fake_store.job["state"] == "prepared"
+    assert fake_store.events == [] and adapter.submit_calls == 0
 
 
 def test_unknown_submit_reconciles_same_request_then_stays_non_retriable(monkeypatch):

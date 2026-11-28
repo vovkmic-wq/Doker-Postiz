@@ -4016,6 +4016,60 @@
         "No Docker runtime, PostgreSQL integration or VM113 acceptance; active D12 window remains untouched",
         "VM112 remains off; no working servers changed; no external sends"
       ]
+    },
+    {
+      "id": "D11-trend-media-image-video-admission-2026-11-28",
+      "baseline_commit": "18253b45e3e712ff94ef7bde53d9d2192eba4454",
+      "classification": "local_trend_media_storage_admission_regression",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "b1cff4c600fb9930e8797245d14913215aff59af7e671d9857b39a86d4a3487e",
+        "multifunctional-platform/CHANGELOG.md": "6c0fe73036bbc39607af7c352fd867c0d73818e7ecc72d2f8d8fa09389845d4c",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "c30d9215e7de71ed011f7eceec16a4127a110e82186ec41f904b738da8656ea2",
+        "multifunctional-platform/agent.md": "a1c5e02828838eaa476fe4492454185987ff7b99dffe0644552d37ad546608dd",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "c550bf47c9fb6800c202be85d39eafddb1f09d2ecb6cb0583c70dd51044ef995",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "85aae79664246502f6bc967c58b15aa111dc62ec6656ca616a70465ced9ae555",
+        "multifunctional-platform/profiles/README.md": "355cb2b354e688be0b89784d6a87563f5498978498b382f7cda285c2abb7c65e",
+        "multifunctional-platform/profiles/Dockerfile.media-generation": "2d211c6eabf01e815ddaab59575b2a64fa8b112c2aa1f5837241c55c012f43f8",
+        "multifunctional-platform/profiles/Dockerfile.media-video-generation": "be81ac311a191c3a37ef3f87ea6aad983af9d7740965cc2a002073379421ad9f",
+        "multifunctional-platform/profiles/compose.media-generation.yaml": "c719e84825d02ac15a78a083ec43f7d6af6b4d2318b2c2416e70f7a261ad5713",
+        "multifunctional-platform/profiles/media_generation_runner.py": "7367ad4e9e77f2f6626e182ef3d654283919fbcf560bd5f068adb81b8d55d016",
+        "multifunctional-platform/profiles/media_generation_store.py": "3840d954c442965a349869dbcf3fe3b9121d9334003350eb65cced73e0c53d45",
+        "multifunctional-platform/profiles/media_generation_worker.py": "02427e507ea0fdc17e62f4f9fa4ec9529312d6724ef9ca72a6bdc8868f5ac74c",
+        "multifunctional-platform/profiles/media_video_generation_runner.py": "a9500bd7a59ffec0fe1b5fb5b828192a6d6575a0c456a685142d72337b24746e",
+        "multifunctional-platform/profiles/media_video_generation_worker.py": "0c5995cb6cd94d5bd8b63c03223e51f13124476187c0b51a94ffb5b151790ecc",
+        "multifunctional-platform/profiles/test_media_generation_runner.py": "9ff6146e5bb920d7c17c2ae541706556efce38124df7151fe74302e09264fbec",
+        "multifunctional-platform/profiles/test_media_video_generation.py": "beb186d86034dbc3afdca2e6e3abee32c78bea80902233378e3dee0f25327df1",
+        "multifunctional-platform/profiles/test_media_generation_worker.py": "340e33ab7b6a3f8f68481c27441a52a0ba9b7c62bcbf41ed4b929ac64e80601b",
+        "multifunctional-platform/profiles/test_platform_entry.py": "90d9237a498059f4c3e7769e3e1279411703ecb2b3de1471116fb90b43db5b1c",
+        "multifunctional-platform/profiles/test_media_generation_store.py": "4a6288ce50bd618dc1c79060dd2229961678037555a9e644ebb68475c5fa53a5"
+      },
+      "checks": {
+        "application_version": "0.15.28",
+        "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+        "focused_command": "pytest multifunctional-platform/profiles/test_media_generation_runner.py multifunctional-platform/profiles/test_media_generation_worker.py multifunctional-platform/profiles/test_media_video_generation.py -q",
+        "focused_result": "58 passed, 1 existing Starlette/httpx deprecation warning",
+        "ruff": "passed for all changed Python files; whole profiles Ruff run separately reports six pre-existing findings in untouched recipe files",
+        "compose_contract": "passed: image/video workers require runtime mode, read-only admission mount, signer/observer key secrets and copy pinned evaluator modules",
+        "git_diff_check": "passed (Git reports line-ending normalization warnings only)",
+        "full_command": "pytest multifunctional-platform/profiles multifunctional-platform/deployment/e8 -q",
+        "full_result": "1075 passed, 33 skipped, 1 existing Starlette/httpx deprecation warning",
+        "py_compile": "passed for changed workers/runners/store",
+        "unset_mode_regression": "image/video use the real adapter with empty env; both remain prepared with no claim event or Comfy call",
+        "code_review": "P2 unset-mode bypass and REPEATABLE READ snapshot race closed; reviewer confirmed claim transaction order",
+        "documentation_review": "reviewed: production Compose guarantee and allowed-vs-warning locking semantics are explicit",
+        "warning_limit": "all admitted claims take per-instance advisory xact lock; warning count is under explicit READ COMMITTED; blocked job remains prepared",
+        "store_command": "pytest multifunctional-platform/profiles/test_media_generation_store.py -q",
+        "store_result": "6 passed, 1 skipped because isolated PostgreSQL DSN is not configured"
+      },
+      "limits": [
+        "The first focused attempt used the unrelated root .venv with package version 0.15.18 and failed three version guards; only pinned data/platform-e0/venv-0.15.28 results are accepted",
+        "PostgreSQL integration test for media store was skipped because no disposable DSN is configured; no Docker or VM runtime was started",
+        "Trend Media runners reject the shared adapter legacy unset-mode decision; production Compose sets required",
+        "Warning concurrency behavior has local synthetic unit coverage; no live PostgreSQL race test was run",
+        "Active D12 window remains untouched; no D12 evidence or approved runtime policy is supplied",
+        "Other profile admission wiring remains outstanding; VM112 remains off and no external sends were made"
+      ]
     }
   ]
 }
