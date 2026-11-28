@@ -2146,8 +2146,9 @@ additive migration для существующей БД и проверки на
 Подготовлен SQL-пакет `deployment/postiz-max/migrations/2.26.0/`: команда Prisma
 6.5.0 `migrate diff` подтвердила, что он описывает в точности nullable `TEXT` и
 пять индексных определений из закреплённых схем. Индексы создаются `CONCURRENTLY`
-и migration file нельзя оборачивать в транзакцию. Этот static diff check не
-подменяет исполнение на disposable PostgreSQL; verify script проверяет canonical
-B-tree key clause, отсутствие `INCLUDE`, состояние valid/ready и nullable text
-column. Ошибка concurrent build требует осмотра
+и migration file нельзя оборачивать в транзакцию. Apply, verify, повтор, сохранение
+синтетических строк, а также неверные колонка/индекс прошли на ephemeral PGlite
+0.6.1 / PostgreSQL-WASM 19.0; это не заменяет native PostgreSQL/VM113 acceptance.
+Verify script проверяет canonical B-tree key clause, отсутствие `INCLUDE`,
+состояние valid/ready и nullable text column. Ошибка concurrent build требует осмотра
 каталога до повтора, так как `IF NOT EXISTS` само по себе не удаляет invalid index.

@@ -92,8 +92,11 @@ schema change. Therefore the candidate is not accepted against an existing
 database until the additive migration is reviewed and exercised on a disposable
 copy. The proposed SQL is in `deployment/postiz-max/migrations/2.26.0/`; its DDL
 was compared against Prisma 6.5.0 `migrate diff` output and matches the nullable
-column and all five index definitions. This is static evidence only. Run
-`verify_timezone_and_indexes.sql` after applying it. It checks the canonical
+column and all five index definitions. It was then applied to synthetic tables
+in an ephemeral PGlite 0.6.1 PostgreSQL-WASM engine (server version 19.0): apply,
+verification, repeat application, row preservation, wrong index shape, and wrong
+timezone-column cases all behaved as expected. This is not native PostgreSQL/
+VM113 acceptance. Run `verify_timezone_and_indexes.sql` after applying it. It checks the canonical
 `USING btree (columns)` clause, valid/ready status, and key/total column counts,
 rejecting nondefault opclasses/collations/order and `INCLUDE`; `IF NOT EXISTS`
 alone does not prove that an existing index with the same name has the right definition.

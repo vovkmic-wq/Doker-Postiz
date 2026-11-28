@@ -1,3 +1,7 @@
+## 1.0.571 — 2026-11-29, Europe/Moscow
+
+- PGlite/PostgreSQL-WASM 19.0 успешно исполнил Postiz 2.26 additive migration на синтетических таблицах, verifier и повтор; строки сохранились, неверная timezone-колонка и одноимённый неверный индекс отклонены. Native PostgreSQL, Docker и VM113 не использовались; E3 acceptance остаётся открытой.
+
 ## 1.0.570 — 2026-11-29, Europe/Moscow
 
 - Усилен verifier Postiz migration: канонический B-tree key clause, valid/ready, без INCLUDE и отличающихся operator class/collation/order; independent static review пройден. SQL не применялся, PostgreSQL runtime и failure-retry поведение не проверены.

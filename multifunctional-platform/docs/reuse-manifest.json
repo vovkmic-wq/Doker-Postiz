@@ -4672,6 +4672,30 @@
         "Server-version compatibility, lock behavior and interrupted concurrent-index recovery remain unverified",
         "No Docker image, VM113 runtime or production eligibility"
       ]
+    },
+    {
+      "id": "postiz-2.26.0-pglite-migration-execution-2026-11-29",
+      "baseline_commit": "30db7c5",
+      "classification": "e3_postiz_migration_ephemeral_postgres_wasm_check",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e3/README.md": "6eff5a2cb9ea1845580de63302a42c035e223d34eb4f92aa7eebab4775d9b1a1",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "be5606e65be90722e58fd4b627fe390d45003d25ad242162bb2e3026e21f8274",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "721e1da961c87e277c48bcdf3a3bc1973c93d8662f5df99a25925f6dab927402",
+        "CHANGELOG.md": "8d4df5a0579d76aa802e9dc2937860903611f3576793407a6923a1b2110f880d",
+        "multifunctional-platform/CHANGELOG.md": "06c1de0e180f48056b423874fc7f2e7297a9b2316661211c3ed01fe924caf400"
+      },
+      "checks": {
+        "engine": "@electric-sql/pglite@0.6.1; PostgreSQL-WASM server_version 19.0",
+        "migration": "apply, independent verifier and repeat apply passed on synthetic schema",
+        "data_preservation": "one synthetic row each in User/Post/Notifications/Errors remained after migration",
+        "negative_cases": "wrong-order existing index with expected name rejected; wrong preexisting timezoneName type/nullability/default rejected",
+        "native_runtime": "not tested; no local PostgreSQL/psql, Docker daemon unavailable, VM113 D12 soak remains live"
+      },
+      "limits": [
+        "PGlite WASM is not native PostgreSQL and does not establish target server 16.x compatibility or native concurrent-index failure recovery",
+        "No VM113 runtime, image build, retained data, production database or external send"
+      ]
     }
   ]
 }

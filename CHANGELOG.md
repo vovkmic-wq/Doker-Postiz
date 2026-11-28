@@ -1,3 +1,7 @@
+## 1.3.188 — 2026-11-29, Europe/Moscow
+
+- Выполнена изолированная SQL-проверка Postiz 2.26 migration в ephemeral PGlite 0.6.1 (PostgreSQL-WASM 19.0): apply, verifier, повтор, сохранение синтетических строк и отказы для неверной колонки/одноимённого индекса прошли. Отчёт в ignored `data/check-runs/postiz-pglite-validation/report.json`; native PostgreSQL/VM113 runtime остаётся открытым.
+
 ## 1.3.187 — 2026-11-29, Europe/Moscow
 
 - Усилен Postiz migration verifier: сравнивает canonical B-tree key clause через `pg_get_indexdef`, проверяет число key/total attributes и отвергает INCLUDE, nondefault opclass/collation/order, partial/expression, unique и invalid/not-ready indexes. Independent reviewer не нашёл статических замечаний; runtime на PostgreSQL остаётся открытым.

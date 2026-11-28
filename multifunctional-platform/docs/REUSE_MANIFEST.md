@@ -1551,7 +1551,8 @@ idempotent index DDL and a read-only verifier for the exact column/index
 definitions. The verifier checks canonical B-tree keys, valid/ready state, absence
 of INCLUDE columns, and default key expression; independent code review found no
 remaining static issue. A static comparison matched every generated index
-definition. PostgreSQL is unavailable locally, so this bundle has not been executed or
-verified against a disposable database; E3 acceptance remains open. The new
+definition. Apply/repeat/verify and synthetic row-preservation plus wrong-column
+and wrong-index cases passed on ephemeral PGlite 0.6.1 / PostgreSQL-WASM 19.0.
+This is not native PostgreSQL/VM113 evidence; E3 acceptance remains open. The new
 `encryptTokensWorkflow` is operator-started and was neither run nor included in
 the normal E3 startup path.
