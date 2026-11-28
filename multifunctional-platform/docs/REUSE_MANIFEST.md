@@ -11,7 +11,7 @@ database/C05/sender credentials, Docker socket or writeable input mount. Existin
 source matrix and 0.15.28 package bundle are not changed. New files and operational
 docs are pinned in the machine `implementation_addenda`.
 
-Exact 0.15.28 validation: 22 synthetic tests, Ruff, `py_compile`, policy/snapshot
+Exact 0.15.28 validation: 23 synthetic tests, Ruff, `py_compile`, policy/snapshot
 schema validation, Compose config rendering and `git diff --check` passed. This is
 not a live collector, coordinated backup, archive/read-back/restore, C05 purge,
 database migration, physical disk reclamation or VM acceptance. No production

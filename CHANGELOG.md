@@ -8,7 +8,7 @@
 - Добавлены policy/snapshot schemas, synthetic NEWS policy, no-network maintenance
   Compose role, CLI и runbook; отражены A26 и запрет автоматической очистки,
   ручного удаления WAL и VACUUM FULL.
-- Exact 0.15.28 synthetic storage tests: 22 passed; Ruff, schema/example, CLI,
+- Exact 0.15.28 synthetic storage tests: 23 passed; Ruff, schema/example, CLI,
   Compose parse и diff checks пройдены. Live metric collector, coordinated
   backup/restore, архив, C05 authorizer/cleanup, физическое освобождение и VM113
   не принимались; окно D12 не менялось, VM112 и рабочие серверы не затрагивались.

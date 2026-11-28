@@ -9,7 +9,7 @@
 - Добавлены версии policy/snapshot schemas, NEWS synthetic sample, no-network
   one-shot Compose/Docker role и D10–D12 runbook. Зафиксированы критерии A26 и
   правила backup/restore/admission в ТЗ, prompt и agent.md.
-- Exact 0.15.28 synthetic storage tests: 22 passed; Ruff, schema/example, CLI,
+- Exact 0.15.28 synthetic storage tests: 23 passed; Ruff, schema/example, CLI,
   Compose parse и diff checks пройдены. Live collector/DB/archive/restore,
   resource-floor measurements, physical reclamation, VM113 and the current D12
   72-hour window remain open/untouched. No real sends or production writes.

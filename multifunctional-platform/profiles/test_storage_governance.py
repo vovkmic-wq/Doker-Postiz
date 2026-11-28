@@ -91,6 +91,14 @@ def test_hard_floor_stops_collection_preparation_generation_and_new_send(field, 
                ("new_collection", "new_preparation", "new_generation", "new_send"))
 
 
+def test_wal_peak_reserve_contributes_to_the_hard_byte_floor():
+    reserve_policy = policy()
+    reserve_policy["volumes"][0]["wal_peak_bytes"] = 4500
+    result = evaluate_storage(snapshot(), reserve_policy, now=NOW)
+    assert result["volumes"][0]["hard_free_floor_bytes"] == 5160
+    assert result["gates"]["new_collection"] == "blocked"
+
+
 def test_soft_floor_warns_but_keeps_bounded_work_allowed():
     sample = snapshot()
     sample["volumes"][0]["free_bytes"] = 900
