@@ -16,19 +16,21 @@ from soak_feed import HOURS
 from soak_hub_setup import create_tree, initialize_hub
 
 
-def seed(source, state, settings_root, profile="news", hours=1):
+def seed(source, state, settings_root, profile="news", hours=1, news_russian=False):
     if profile not in {"news", "finance"}:
         raise ValueError("SOAK_MODEL_FIXTURE_PROFILE_INVALID")
     if not 1 <= hours <= HOURS or (profile != "finance" and hours != 1):
         raise ValueError("SOAK_MODEL_FIXTURE_HOURS_INVALID")
     # Source is the checked E0 archive. All generated files belong to a fresh run.
     settings = create_tree(source, settings_root, profile, source / "config/app.example.json",
-                           pinned_news_models=profile == "news", pinned_finance_models=profile == "finance")
+                           pinned_news_models=profile == "news" and not news_russian,
+                           pinned_news_russian=news_russian,
+                           pinned_finance_models=profile == "finance")
     hub_dsn = state / "hub.dsn"
     initialize_hub(settings, hub_dsn, state / "inboxes")
     epoch = int(time.time())
     pair = {role + "_dsn_file": state / (role + ".dsn") for role in ("control", "events")}
-    report = poll_one(profile, pair, epoch, 2, uuid4().hex[:8], state)
+    report = poll_one(profile, pair, epoch, 2, uuid4().hex[:8], state, news_russian=news_russian)
     if report["successful_polls"] != 2 or report["ingestion"]["detected_items"] != 20:
         raise ValueError("NEWS_FIXTURE_INGESTION_INCOMPLETE")
     instance = report["instance"]
@@ -68,6 +70,9 @@ if __name__ == "__main__":
     for name in ("source","state","settings-root"):
         parser.add_argument("--"+name, type=Path, required=True)
     parser.add_argument("--profile", choices=["news", "finance"], default="news")
+    parser.add_argument("--news-russian", action="store_true",
+                        help="Seed Russian-only NEWS without a translation service")
     parser.add_argument("--hours", type=int, choices=range(1, HOURS + 1), default=1)
     args = parser.parse_args()
-    print(json.dumps(seed(args.source, args.state, args.settings_root, args.profile, args.hours)))
+    print(json.dumps(seed(args.source, args.state, args.settings_root, args.profile, args.hours,
+                          news_russian=args.news_russian)))

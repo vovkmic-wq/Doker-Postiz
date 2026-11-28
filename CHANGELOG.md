@@ -1,3 +1,50 @@
+## 1.3.139 — 2026-11-28, Europe/Moscow
+
+- E8 model-backed NEWS RU runner binds the durable worker to the permitted observation,
+  omits MADLAD services, blocks `translate` before model calls and independently
+  replays the exact draft revision.
+- Focused exact 0.15.28 profiles/E8: 57 passed, 3 PostgreSQL tests skipped; Ruff,
+  Python compile, Git Bash syntax, Russian no-MADLAD Compose config and diff check
+  passed. No VM113 runtime was run during the active D12 soak.
+
+## 1.3.133 — 2026-11-28, Europe/Moscow
+
+- Усилен recipe rights evaluator: media proof связывает `observed_in_original`,
+  C05 read-back сверяет все chunk metadata и общий SHA; transport failure даёт
+  `evidence_unavailable`, malformed terms отклоняются до проверки.
+- Exact 0.15.28 rights suite — 9 passed; Ruff, `py_compile`, `git diff --check`
+  passed. Проверка выполнена на synthetic C05 fixture; live rights/source/VM и
+  публикация медиа не приняты.
+
+## 1.3.132 — 2026-11-28, Europe/Moscow
+
+- Документация S07 описывает дополнительную сверку declared item count и
+  блокировку дублей candidate ID/hash в `planned_not_committed` planner.
+- Сверено с 22 passing planner tests и append-only reuse addendum; live source,
+  право и C06 CAS не заявляются.
+
+## 1.3.131 — 2026-11-28, Europe/Moscow
+
+- S07 planner отклоняет дубли candidate ID, конфликтующий hash одного ID и
+  одинаковый hash у разных ID; далее C02 candidate identity остаётся однозначной.
+- Exact 0.15.28 planner suite — 22 passed; Ruff, `py_compile`,
+  `git diff --check` passed. Внешние эффекты и C06 CAS не выполняются.
+
+## 1.3.130 — 2026-11-28, Europe/Moscow
+
+- Добавлена уникальность stored candidate ID и hash в S07 planner. Повторный ID
+  с другим hash и повторный hash под другим ID fail closed до cursor eligibility.
+- Exact 0.15.28 planner suite — 22 passed; Ruff, `py_compile` и
+  `git diff --check` passed. Это локальная проверка планировщика, не live C06.
+
+## 1.3.129 — 2026-11-28, Europe/Moscow
+
+- В S07 eligibility planner добавлена сверка declared item count с числом
+  outcome и explicit unprocessed count; несходимость блокирует cursor plan.
+- Exact 0.15.28 planner suite — 19 passed; Ruff, `py_compile` и
+  `git diff --check` passed. Полнота найденной страницы по-прежнему не
+  аутентифицируется planner-ом; реальный C06 CAS остаётся отдельным шагом.
+
 ## 1.3.128 — 2026-11-28, Europe/Moscow
 
 - NEWS RU model-timeout regression подтверждает сохранение unknown, отсутствие
@@ -9423,44 +9470,6 @@
 - Exact 0.15.28 verifier на чистом worktree и закреплённом source bundle:
   303 source files checked, 0 mismatches (264 release checkout, 39 package
   bundle). VM и рабочие серверы не менялись; live acceptance не заявляется.
-
-## 1.3.129 — 2026-11-28, Europe/Moscow
-
-- В S07 eligibility planner добавлена сверка declared item count с числом
-  outcome и explicit unprocessed count; несходимость блокирует cursor plan.
-- Exact 0.15.28 planner suite — 19 passed; Ruff, `py_compile` и
-  `git diff --check` passed. Полнота найденной страницы по-прежнему не
-  аутентифицируется planner-ом; реальный C06 CAS остаётся отдельным шагом.
-
-## 1.3.130 — 2026-11-28, Europe/Moscow
-
-- Добавлена уникальность stored candidate ID и hash в S07 planner. Повторный ID
-  с другим hash и повторный hash под другим ID fail closed до cursor eligibility.
-- Exact 0.15.28 planner suite — 22 passed; Ruff, `py_compile` и
-  `git diff --check` passed. Это локальная проверка планировщика, не live C06.
-
-## 1.3.131 — 2026-11-28, Europe/Moscow
-
-- S07 planner отклоняет дубли candidate ID, конфликтующий hash одного ID и
-  одинаковый hash у разных ID; далее C02 candidate identity остаётся однозначной.
-- Exact 0.15.28 planner suite — 22 passed; Ruff, `py_compile`,
-  `git diff --check` passed. Внешние эффекты и C06 CAS не выполняются.
-
-## 1.3.132 — 2026-11-28, Europe/Moscow
-
-- Документация S07 описывает дополнительную сверку declared item count и
-  блокировку дублей candidate ID/hash в `planned_not_committed` planner.
-- Сверено с 22 passing planner tests и append-only reuse addendum; live source,
-  право и C06 CAS не заявляются.
-
-## 1.3.133 — 2026-11-28, Europe/Moscow
-
-- Усилен recipe rights evaluator: media proof связывает `observed_in_original`,
-  C05 read-back сверяет все chunk metadata и общий SHA; transport failure даёт
-  `evidence_unavailable`, malformed terms отклоняются до проверки.
-- Exact 0.15.28 rights suite — 9 passed; Ruff, `py_compile`, `git diff --check`
-  passed. Проверка выполнена на synthetic C05 fixture; live rights/source/VM и
-  публикация медиа не приняты.
 
 ## 1.3.134 — 2026-11-28, Europe/Moscow
 

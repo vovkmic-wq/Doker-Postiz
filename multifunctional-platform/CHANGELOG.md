@@ -1,3 +1,53 @@
+## 1.0.507 — 2026-11-28, Europe/Moscow
+
+- Added a model-backed `news-russian` E8 runner variant without MADLAD Compose services.
+  It prepares the exact permitted observation with the 0.15.28 durable NEWS worker,
+  rejects `translate` before model-client access and requires independent draft replay.
+- Exact 0.15.28 focused profiles/E8: 57 passed, 3 PostgreSQL skips; Ruff, Python
+  compile, Git Bash syntax, Compose service resolution and diff check passed. Runtime
+  acceptance remains pending after the active D12 window.
+
+## 1.0.505 — 2026-11-28, Europe/Moscow
+
+- Stale observations rejected by the stricter RU preview gate now get a durable
+  terminal review-required claim keyed by immutable observation ID, profile
+  revision and reason; subsequent cycles inspect the claim before preview and
+  skip it. Runtime/profile translation mismatch stops the worker and fails health.
+- Exact 0.15.28 NEWS tests: 94 passed; storage governance: 23; reuse matrix: 4
+  (121 total). Ruff, `py_compile` and RU Compose merge passed. Russian language
+  gate is still a conservative heuristic; VM113/live acceptance is open.
+
+## 1.0.504 — 2026-11-28, Europe/Moscow
+
+- Worker now blocks the RU `translation=none` profile when deployed with the
+  `required` runtime image mode. Per-item intake derives its language signal
+  from actual title/body, rejects known foreign Cyrillic markers and requires
+  conservative Russian lexical signals; the new uncertainty reason persists.
+- Exact 0.15.28 NEWS + storage suite: 110 passed; source-matrix verifier tests:
+  4 passed (114 total). Ruff, `py_compile` and RU Compose merge passed. No VM113,
+  external source-rights, real model inference or destination read-back accepted.
+
+## 1.0.503 — 2026-11-28, Europe/Moscow
+
+- NEWS RU language intake now derives its per-item signal from actual content,
+  not the static feed hint; NFKC normalization, foreign-Cyrillic rejection and
+  conservative Russian lexical markers reject ambiguous Cyrillic material.
+  Preview uses the same pinned 0.15.28 detector path, and filter persists the
+  new unconfirmed-language reason. RU profile/runtime mode mismatches fail closed.
+- Exact 0.15.28 NEWS RU + storage regression: 110 passed; Ruff and compile
+  checks passed. The detector remains a conservative heuristic, not general
+  language identification; no integrated DB, VM113 or destination acceptance.
+
+## 1.0.502 — 2026-11-28, Europe/Moscow
+
+- NEWS preparation worker now preserves a bounded uppercase `error_code` in
+  its safe result allowlist, retaining the exact reason when RU no-translation
+  profile requirements block preparation. Other fields remain dropped.
+- NEWS RU + storage governance regression on pinned 0.15.28: 104 passed.
+  Ruff, `py_compile`, schemas, Compose config and diff checks passed. This does
+  not establish integrated PostgreSQL, VM113, source rights, or
+  destination read-back acceptance.
+
 ## 1.0.501 — 2026-11-28, Europe/Moscow
 
 - E8 synthetic RSS теперь имеет явный RU NEWS fixture с детерминированным русским
@@ -4409,47 +4459,6 @@
   --check` passed on a synthetic C05 fixture. Live rights/source/VM and media
   publication remain unaccepted.
 
-## 1.0.502 — 2026-11-28, Europe/Moscow
-
-- NEWS preparation worker now preserves a bounded uppercase `error_code` in
-  its safe result allowlist, retaining the exact reason when RU no-translation
-  profile requirements block preparation. Other fields remain dropped.
-- NEWS RU + storage governance regression on pinned 0.15.28: 104 passed.
-  Ruff, `py_compile`, schemas, Compose config and diff checks passed. This does
-  not establish integrated PostgreSQL, VM113, source rights, or
-  destination read-back acceptance.
-
-## 1.0.503 — 2026-11-28, Europe/Moscow
-
-- NEWS RU language intake now derives its per-item signal from actual content,
-  not the static feed hint; NFKC normalization, foreign-Cyrillic rejection and
-  conservative Russian lexical markers reject ambiguous Cyrillic material.
-  Preview uses the same pinned 0.15.28 detector path, and filter persists the
-  new unconfirmed-language reason. RU profile/runtime mode mismatches fail closed.
-- Exact 0.15.28 NEWS RU + storage regression: 110 passed; Ruff and compile
-  checks passed. The detector remains a conservative heuristic, not general
-  language identification; no integrated DB, VM113 or destination acceptance.
-
-## 1.0.504 — 2026-11-28, Europe/Moscow
-
-- Worker now blocks the RU `translation=none` profile when deployed with the
-  `required` runtime image mode. Per-item intake derives its language signal
-  from actual title/body, rejects known foreign Cyrillic markers and requires
-  conservative Russian lexical signals; the new uncertainty reason persists.
-- Exact 0.15.28 NEWS + storage suite: 110 passed; source-matrix verifier tests:
-  4 passed (114 total). Ruff, `py_compile` and RU Compose merge passed. No VM113,
-  external source-rights, real model inference or destination read-back accepted.
-
-## 1.0.505 — 2026-11-28, Europe/Moscow
-
-- Stale observations rejected by the stricter RU preview gate now get a durable
-  terminal review-required claim keyed by immutable observation ID, profile
-  revision and reason; subsequent cycles inspect the claim before preview and
-  skip it. Runtime/profile translation mismatch stops the worker and fails health.
-- Exact 0.15.28 NEWS tests: 94 passed; storage governance: 23; reuse matrix: 4
-  (121 total). Ruff, `py_compile` and RU Compose merge passed. Russian language
-  gate is still a conservative heuristic; VM113/live acceptance is open.
-
 ## 1.0.506 — 2026-11-28, Europe/Moscow
 
 - RU language evidence must appear in both title and body and meet a conservative
@@ -4469,21 +4478,3 @@
 - Added a feed-level regression for RU content and invalid language selection. The fixture
   does not itself establish source-language gating, model inference, worker preparation,
   MADLAD-off readiness, or two-target read-back; these remain E8 acceptance work.
-
-## 1.0.502 — 2026-11-28, Europe/Moscow
-
-- `rehearse_soak_collectors.py --news-russian` проводит NEWS через закреплённый
-  0.15.28 collector в отдельном RU-only/no-translation profile и подаёт русскую RSS
-  фикстуру. По умолчанию прежняя английская конфигурация сохраняется.
-- Тесты конфигуратора подтверждают RU контракт, English default и отказ для чужого
-  профиля. Это локальная конфигурационная/fixture проверка; PostgreSQL ingestion,
-  worker, модели и target read-back остаются не подтверждены.
-
-## 1.0.503 — 2026-11-28, Europe/Moscow
-
-- Regression RSS language-hint test уточнён: теперь проверяет отказ английского
-  фактического материала, помеченного статическим `ru` hint; обновлён точный
-  source-matrix override hash. Содержимое с кириллицей, отличной от русского,
-  остаётся предметом независимой модельной проверки до worker ingestion/draft.
-- Combined exact 0.15.28 profiles/E8 run: 52 passed, 1 PostgreSQL skip; Ruff и
-  diff check пройдены. Live model, DB и VM113 acceptance остаются открытыми.

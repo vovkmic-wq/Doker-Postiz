@@ -1608,3 +1608,20 @@ obtain two independent RU confirmations before ingestion or drafting. The regres
 for static `ru` hints now uses English text and proves that parser metadata cannot
 admit it. Exact 0.15.28 focused suite: 52 passed, one PostgreSQL test skipped; Ruff
 and diff check passed. No live inference or VM113 acceptance.
+
+#### E8 model-backed NEWS RU prepare mode — 28 ноября 2026
+
+`run_news_model_fixture.sh` принимает вариант `news-russian` только для NEWS.
+Он строит изолированную конфигурацию Qwen/Ministral без MADLAD service/router,
+создаёт RU-only/no-translation профиль и проводит синтетический материал через
+штатный `news_prepare_runner.prepare_one` 0.15.28 с точным observation ID. Обёртка
+редактора блокирует `translate` до downstream-вызова. Worker сохраняет durable
+claims и нативные draft/job записи; после этого `soak_verify_news.verify_news`
+независимо перечитывает точные source, rights, draft и revision. Успешный receipt
+содержит `translate_calls=0`, `madlad_enabled=false` и подтверждённую ревизию.
+Отправка в MAX/Telegram выполняется только следующим отдельным этапом и только в
+синтетические inbox.
+
+Этот вариант пока не запускался на PostgreSQL, моделях, Docker или VM113. Его
+runtime-проверка отложена до окончания активного D12 окна; локальные тесты не
+заменяют A25 и не разрешают реальные отправки.

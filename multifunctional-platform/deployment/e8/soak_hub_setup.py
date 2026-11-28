@@ -16,12 +16,17 @@ def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def create_tree(source, destination, profile, app_path, *, pinned_news_models=False, pinned_finance_models=False, pinned_recipe_models=False):
+def create_tree(source, destination, profile, app_path, *, pinned_news_models=False, pinned_news_russian=False,
+                pinned_finance_models=False, pinned_recipe_models=False):
     if (profile not in PROFILES or tomllib.loads((source/"pyproject.toml").read_text(encoding="utf-8"))
             ["project"]["version"] != "0.15.28"):
         raise ValueError("SOAK_PIN_INVALID")
     if pinned_news_models and profile != "news":
         raise ValueError("SOAK_NEWS_MODEL_PROFILE_REQUIRED")
+    if pinned_news_russian and profile != "news":
+        raise ValueError("SOAK_NEWS_RUSSIAN_PROFILE_REQUIRED")
+    if pinned_news_models and pinned_news_russian:
+        raise ValueError("SOAK_NEWS_MODEL_MODE_CONFLICT")
     if pinned_finance_models and profile != "finance":
         raise ValueError("SOAK_FINANCE_MODEL_PROFILE_REQUIRED")
     if pinned_recipe_models and profile != "recipes":
@@ -35,12 +40,13 @@ def create_tree(source, destination, profile, app_path, *, pinned_news_models=Fa
     app = json.loads(app_path.read_bytes())
     app.update(topic_path="TOPIC.md", sources_path="config/sources.json", database_url_env="DATABASE_URL",
                require_postgresql=True, state_dir="data/state", media_dir="data/media", logs_dir="data/logs")
-    if pinned_news_models or pinned_finance_models or pinned_recipe_models:
-        from max_postiz_agent.translation import MADLAD_MODEL
+    if pinned_news_models or pinned_news_russian or pinned_finance_models or pinned_recipe_models:
         app["opencode"].update(adapter_mode="live", required_version="2.0.17", local_zero_cost=True,
                                generate_transport="session", max_format_repairs=0,
                                local_access_path="data/opencode-runtime/access.json",
                                runtime_dir="data/opencode-runtime", task_timeout_seconds=600)
+    if pinned_news_models or pinned_finance_models or pinned_recipe_models:
+        from max_postiz_agent.translation import MADLAD_MODEL
         write_json(config/"translation.json", {"enabled": True, "model": MADLAD_MODEL,
                                                "base_url": "http://madlad:18099"})
     write_json(config/"app.json", app)
@@ -58,10 +64,11 @@ def create_tree(source, destination, profile, app_path, *, pinned_news_models=Fa
     sources = json.loads((source/"config/sources.example.json").read_bytes())
     prototype = next(r for r in sources["sources"] if r["type"] == "rss")
     sources["sources"] = []
+    language = "ru" if pinned_news_russian else "en"
     for n in range(SOURCES):
         endpoint = f"{SOURCE_ORIGIN}/{profile}/replay/{n:02}"
         row = {**prototype, "id":f"feed-{n:02}", "enabled": True, "channel_ids":["main"],
-               "name":f"E8 {profile} {n:02}", "endpoint":endpoint, "language_hint":"en",
+               "name":f"E8 {profile} {n:02}", "endpoint":endpoint, "language_hint":language,
                "trust":"primary", "interval_seconds":60, "max_items_per_run":10,
                "rights":{**prototype["rights"], "verified":True, "basis":"permission",
                          "evidence_ref":"sha256:"+TERMS_SHA256, "allow_storage":True,

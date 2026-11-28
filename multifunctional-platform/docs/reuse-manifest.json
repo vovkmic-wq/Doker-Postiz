@@ -1980,7 +1980,7 @@
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
-        "sha256": "bf98a798b24765d0f2c81b5d3e2be2d3d3eb1fb98fec77f6165daf60e4049a27"
+        "sha256": "1cbfe9d6335ab2e54030efc5b73b9bd07b5b01417adc35d6431814f25f7ac50c"
       },
       "multifunctional-platform/profiles/trend_selection.py": {
         "origin": "release_checkout",
@@ -2036,11 +2036,11 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "f67079404e5460ae438fe3deff078ac5936cfba6df689c80467dbcebff2ece3d"
+        "sha256": "1962551aa723a72c3d7248f542ce45646d9866434f45b39e990f9d4f141d3816"
       },
       "CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "45ad38577d28b02f3863472737c4b3cbc03f5b1645acfdd6387c88d2b769bf31"
+        "sha256": "11e575d13143b3e13453c4da7c2f93e6d681921dd7d85e410d632ccaf064f086"
       },
       "multifunctional-platform/profiles/news_events.py": {
         "origin": "release_checkout",
@@ -2144,7 +2144,7 @@
       },
       "multifunctional-platform/deployment/e8/README.md": {
         "origin": "release_checkout",
-        "sha256": "3f6c18b45d73e70dd516d761dbc0ecc1dcf3a411aa3b65df5ff7448ec4b99ad8"
+        "sha256": "89631b8f7fd7adf88a2013e6892daee19a3a75dee9e36129a27ca7e6165ebc3e"
       },
       "multifunctional-platform/profiles/media_generation_runner.py": {
         "origin": "release_checkout",
@@ -2244,7 +2244,7 @@
       },
       "multifunctional-platform/deployment/e8/soak_news_prepare.py": {
         "origin": "release_checkout",
-        "sha256": "20624a6ae1e95ff7d6bfaa7a831aa7186563d2234328ae1dd6cebabf7f399b45"
+        "sha256": "d3dff675dd3cddfc8ad2434cdb4e82facc7e8e986407ab3f00fb850fdc5bceea"
       },
       "multifunctional-platform/deployment/e8/soak_verify_news.py": {
         "origin": "release_checkout",
@@ -2256,11 +2256,11 @@
       },
       "multifunctional-platform/deployment/e8/seed_news_model_acceptance.py": {
         "origin": "release_checkout",
-        "sha256": "422d5171590d582c718e2d36b8cbce4ca11cdba1012513f94387ee1ec3035fe4"
+        "sha256": "5eb479ad14c47e5b56cab47ea7d2cf7442d7c6fd883f80ba04f12349a1998372"
       },
       "multifunctional-platform/deployment/e8/run_news_model_fixture.sh": {
         "origin": "release_checkout",
-        "sha256": "30dbcc15b38b9149dd4530e260359aaa7f0d9462d71b9a43c0b5b87e6c747589"
+        "sha256": "289325d4333ec3ebc3fd620a262e34cc6dab6e8da7490eb444c6b10daaa78e4b"
       },
       "multifunctional-platform/deployment/e8/soak_feed.py": {
         "origin": "release_checkout",
@@ -2268,7 +2268,7 @@
       },
       "multifunctional-platform/deployment/e8/test_soak_feed.py": {
         "origin": "release_checkout",
-        "sha256": "f9c09640e95c766471cdc15317b6600a2adb71c6e9c976aaece5ebd5b054a0ad"
+        "sha256": "e5d715389fb70e60c2714cbebec4c83f40c90aeb4025cf8ebc8147a813a5b107"
       },
       "multifunctional-platform/deployment/e8/soak_finance_prepare.py": {
         "origin": "release_checkout",
@@ -2297,6 +2297,10 @@
       "multifunctional-platform/profiles/artifact_raw_adapter.py": {
         "origin": "release_checkout",
         "sha256": "c20a1b44c2cd4cd28bcd829b822e69c677e091ee9cd37f3631f415d097974aff"
+      },
+      "multifunctional-platform/deployment/e8/soak_hub_setup.py": {
+        "origin": "release_checkout",
+        "sha256": "438dd469bcc0f6f5f70009dd3cfe71c49bb899f2d607cc1e9094898db2e64dca"
       }
     }
   },
@@ -2665,6 +2669,42 @@
         "Preliminary script/language gate is not a complete Cyrillic language classifier",
         "Independent model confirmations still require live VM113 validation after D12 window",
         "No real sends or production changes"
+      ]
+    },
+    {
+      "id": "E8-news-russian-model-backed-worker-harness-2026-11-28",
+      "baseline_commit": "c02e105",
+      "classification": "project_authored_synthetic-worker-runner",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "11e575d13143b3e13453c4da7c2f93e6d681921dd7d85e410d632ccaf064f086",
+        "multifunctional-platform/CHANGELOG.md": "1962551aa723a72c3d7248f542ce45646d9866434f45b39e990f9d4f141d3816",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "1cbfe9d6335ab2e54030efc5b73b9bd07b5b01417adc35d6431814f25f7ac50c",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "917de68185902603ccdb53f2541a0ee40989389e0f6192081315266826efda12",
+        "multifunctional-platform/agent.md": "3706a2ec016329d2b0fa890b786cc9fbd511f992bc7adeda63ae590bce0c04bf",
+        "multifunctional-platform/deployment/e8/NEWS_LANGUAGE_ACCEPTANCE.md": "1be2320c0d647386a9c21bbebbddf3de01f1c50c676e0ce451ad0a0c45a32b63",
+        "multifunctional-platform/deployment/e8/README.md": "89631b8f7fd7adf88a2013e6892daee19a3a75dee9e36129a27ca7e6165ebc3e",
+        "multifunctional-platform/deployment/e8/run_news_model_fixture.sh": "289325d4333ec3ebc3fd620a262e34cc6dab6e8da7490eb444c6b10daaa78e4b",
+        "multifunctional-platform/deployment/e8/seed_news_model_acceptance.py": "5eb479ad14c47e5b56cab47ea7d2cf7442d7c6fd883f80ba04f12349a1998372",
+        "multifunctional-platform/deployment/e8/soak_hub_setup.py": "438dd469bcc0f6f5f70009dd3cfe71c49bb899f2d607cc1e9094898db2e64dca",
+        "multifunctional-platform/deployment/e8/soak_news_prepare.py": "d3dff675dd3cddfc8ad2434cdb4e82facc7e8e986407ab3f00fb850fdc5bceea",
+        "multifunctional-platform/deployment/e8/test_soak_feed.py": "e5d715389fb70e60c2714cbebec4c83f40c90aeb4025cf8ebc8147a813a5b107",
+        "multifunctional-platform/profiles/news_prepare_runner.py": "919b4bb1a16d5f4879a6537620be98534e3eb4196ddc9af7d398e450ae0bd88b",
+        "multifunctional-platform/profiles/test_news_prepare_runner.py": "d13f88101739e53d3ad97ad7410e7682dfa1716165a78b1ffd8b0aee572ea55c"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "focused_profiles_e8_tests": "57 passed, 3 PostgreSQL skipped",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_bash_syntax": "passed",
+        "git_diff_check": "passed",
+        "compose_service_config": "passed; only llama-router present in RU variant"
+      },
+      "limits": [
+        "Model/PostgreSQL/Compose execution deferred while the 72-hour D12 window is live",
+        "No VM113 acceptance or synthetic two-target dispatch/read-back yet",
+        "No real external sends; VM112 and production servers untouched"
       ]
     }
   ]

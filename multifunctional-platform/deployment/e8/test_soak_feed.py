@@ -71,6 +71,22 @@ def test_e8_news_seed_preserves_multilingual_default_and_has_explicit_russian_mo
     with pytest.raises(ValueError, match="SOAK_RU_NEWS_PROFILE_REQUIRED"):
         fixture_config(template_dir=templates, instance="e8-recipes-ru", profile="recipes", news_russian=True)
 
+
+def test_russian_model_fixture_has_qwen_reviewers_without_madlad_service(tmp_path):
+    import json
+    from pathlib import Path
+    from soak_hub_setup import create_tree
+
+    source = Path(__file__).resolve().parents[3] / "data/platform-e0/build-source-20261125"
+    root = tmp_path / "settings"
+    create_tree(source, root, "news", source / "config/app.example.json", pinned_news_russian=True)
+    assert not (root / "config/translation.json").exists()
+    sources = json.loads((root / "config/sources.json").read_bytes())
+    assert {row["language_hint"] for row in sources["sources"]} == {"ru"}
+    with pytest.raises(ValueError, match="SOAK_NEWS_MODEL_MODE_CONFLICT"):
+        create_tree(source, tmp_path / "conflict", "news", source / "config/app.example.json",
+                    pinned_news_models=True, pinned_news_russian=True)
+
 def test_read_hour_against_disposable_postgres(monkeypatch):
     import os
     import psycopg

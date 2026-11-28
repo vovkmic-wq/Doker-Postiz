@@ -135,3 +135,10 @@ The RU collector's script check is only preliminary. Do not claim it distinguish
 Cyrillic languages; worker-level independent Qwen and Ministral confirmations remain
 mandatory before ingestion/draft. Static source language hints must not override the
 item's actual text.
+
+Для полной model-backed NEWS RU E8-репетиции после текущего D12 окна используйте
+`run_news_model_fixture.sh setup BUNDLE MODELS news news-russian`, затем `run`. Режим
+отключает MADLAD Compose, использует RU-only/no-translation профиль, штатный durable
+worker 0.15.28, точное observation и независимый read-back черновика; `translate`
+блокируется до обращения к model client. Синтетические MAX/Telegram read-back —
+отдельный следующий шаг. Локальный harness пока не запускался.

@@ -246,3 +246,10 @@ production worker still requires independent Qwen and Ministral RU confirmations
 before ingestion/drafting. Verify that an English item with a static `ru` source hint
 is rejected at the collector gate, and that model-classified `non_ru`/`uncertain`
 items never reach ingestion or draft.
+
+Post-soak NEWS RU full fixture: `run_news_model_fixture.sh setup BUNDLE MODELS news
+news-russian`, then `run`. It must omit MADLAD services, use the RU-only/no-translation
+profile, call the exact 0.15.28 durable prepare worker for the authorized observation,
+block translate before any model call, and independently reread the draft. Synthetic
+MAX and Telegram dispatch/read-back remain a separate step. Do not execute during the
+active 72-hour D12 window or count unit/seed checks as runtime acceptance.

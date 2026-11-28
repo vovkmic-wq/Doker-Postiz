@@ -206,8 +206,9 @@ def _mark_hub_job_attempt(core, *, story_id: str, source_id: str, item) -> dict[
         return {"state": "claimed", "job_id": job.id, "material_id": material.id, "story_id": story_id}
 
 
-def prepare_one(core, control, events, *, instance_id: str) -> dict[str, Any]:
-    """Select one current source observation and prepare it without delivery effects."""
+def prepare_one(core, control, events, *, instance_id: str,
+                observation_id: str | None = None) -> dict[str, Any]:
+    """Prepare one current observation, optionally binding a fixture to its exact ID."""
     from news_preview import preview_news_item
     from news_prepare_claims import begin_claim, read_claim, recover_active_claim, transition_claim
     from news_store import NewsStoreError, read_event_digest
@@ -231,8 +232,11 @@ def prepare_one(core, control, events, *, instance_id: str) -> dict[str, Any]:
         return {"state": "paused", "instance_id": instance_id,
                 "profile_revision": profile_record["revision"]}
     digest = read_event_digest(events, profile_record)
+    requested_observation_id = observation_id
     for candidate in digest["events"]:
         observation_id = candidate["observation_id"]
+        if requested_observation_id is not None and observation_id != requested_observation_id:
+            continue
         existing_claim = read_claim(events, instance_id=instance_id, observation_id=observation_id)
         if existing_claim is not None:
             if existing_claim["state"] in {"claimed", "bound", "model_started"}:

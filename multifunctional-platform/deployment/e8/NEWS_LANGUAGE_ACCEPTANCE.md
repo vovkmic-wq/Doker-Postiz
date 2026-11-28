@@ -30,3 +30,17 @@ replace the full worker test: approved RU source → durable claim → draft →
 independent editorial review, `translate` call count zero, and two synthetic
 destination read-backs remain separate checks. A mismatch is a failure to
 reconcile, not permission to lower the threshold or retry the same case.
+
+## Full worker rehearsal for Russian NEWS (post-soak only)
+
+The model runner accepts an explicit `news-russian` variant and omits both MADLAD
+service/router Compose files. On a fresh isolated bundle, invoke
+`run_news_model_fixture.sh setup BUNDLE MODELS news news-russian`, then invoke the
+same command with `run` instead of `setup`. Run this only after the active D12 window
+has closed. The seed creates the RU-only/no-translation NEWS profile and collects
+synthetic Russian RSS using the pinned 0.15.28 collector. The run calls the durable
+`news_prepare_runner` for the permit's exact observation ID, requires two independent
+language decisions and uses a task recorder that blocks `translate` before any model
+client call. Success requires a completed worker claim, a ready draft and independent
+`soak_verify_news` replay. Synthetic MAX/Telegram dispatch/read-back are a separate
+step. This local harness has not yet been run; setup or unit tests are not acceptance.

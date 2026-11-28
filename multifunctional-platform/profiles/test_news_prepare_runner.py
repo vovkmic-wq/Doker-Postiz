@@ -262,8 +262,11 @@ def test_russian_worker_success_runs_language_claims_before_native_draft_without
     monkeypatch.setattr(registry, "get_source_polling_activation",
                         lambda *_: {"state": "polling", "profile_revision": 11, "source_ids": ["source-a"]})
     monkeypatch.setattr(news_store, "read_event_digest",
-                        lambda *_: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
-    monkeypatch.setattr(news_preview, "preview_news_item", lambda *_: (item, proof))
+                        lambda *_: {"events": [{"observation_id": "other-observation", "source_id": "source-a"},
+                                               {"observation_id": observation_id, "source_id": "source-a"}]})
+    previewed = []
+    monkeypatch.setattr(news_preview, "preview_news_item",
+                        lambda _events, _record, _revision, ident: (previewed.append(ident) or (item, proof)))
     monkeypatch.setattr(news_prepare_runner, "_profile_source_binding", lambda *_: {})
     monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
     claim = {"created": True, "claim_id": "claim-success"}
@@ -331,8 +334,10 @@ def test_russian_worker_success_runs_language_claims_before_native_draft_without
             assert (channel, story_id) == ("main", "story-success")
             return "draft-success"
 
-    result = news_prepare_runner.prepare_one(Core(), object(), object(), instance_id="e3-news")
+    result = news_prepare_runner.prepare_one(Core(), object(), object(), instance_id="e3-news",
+                                            observation_id=observation_id)
     assert result["state"] == "ready" and result["draft_id"] == "draft-success"
+    assert previewed == [observation_id]
     assert calls == ["language", "language_review", "ingest", "draft"]
     assert [(row["expected_state"], row["state"]) for row in transitions] == [
         ("claimed", "bound"), ("bound", "model_started"), ("model_started", "completed")]

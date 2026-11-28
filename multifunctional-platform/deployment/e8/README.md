@@ -510,3 +510,13 @@ JUnit XML `75648784d6c1ca5670f9b0afa87721022d050eaab778163fb466da42935ce9f7`.
 (проверка установщика, маркера прежнего Postiz и mock-управления питанием).
 Хеш XML `e46500601321af8d86967e5424260f466ba8cd4bc9c1656327215cd021b35328`.
 Для шести тестов владения деревом процессов требуется отдельный Linux cgroup с делегированием.
+
+The pinned model runner has a dedicated Russian no-translation variant:
+`run_news_model_fixture.sh setup BUNDLE MODELS news news-russian`, followed after
+setup by the same command with `run`. It omits both MADLAD Compose files, seeds only
+an RU-only/no-translation NEWS profile, collects Russian synthetic RSS, and invokes
+the normal durable `news_prepare_runner` with the permit's exact observation ID. A
+task recorder blocks `translate` before a model call; independent draft read-back is
+required. Do not run this variant during the current D12 observation window. It has
+not yet been executed on PostgreSQL/models/VM113. Synthetic target dispatch/read-back
+remains a separate step.
