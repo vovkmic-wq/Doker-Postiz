@@ -326,6 +326,24 @@ current-quote claim. No provider, PostgreSQL
 runtime or Docker image build is accepted; official CBR data remains excluded
 pending separate commercial/rights review.
 
+Финансовая БД выделяется отдельно на каждый instance. Schema-owner migration,
+импортёр и preview используют разные DSN/логины; миграционный secret не
+монтируется в runtime-контейнеры. База фиксирует единственный instance binding,
+а `facts` и `conflicts` используют ENABLE/FORCE RLS с restrictive policy по
+этой записи. Импортёр/preview сверяют binding с ожидаемым instance и точным
+`session_user` до чтения или записи. Writer имеет только SELECT/INSERT, preview
+только SELECT; общего DSN между экземплярами нет. Пакетный instance ID и
+`EDITORIAL_INSTANCE_ID` сами по себе не являются границей безопасности.
+Runtime-сеть каждого профиля подключается только к его выделенному PostgreSQL
+endpoint/cluster; общие DB-сети и кластер с другими профилями запрещены.
+Provisioning отклоняет роли с членством в обе стороны, любым объектом во владении
+и прямыми ACL вне allowlist одной finance-БД, включая default ACL и ACL
+PostgreSQL 16.15; допустимые grants проверяются до каждого provisioning.
+Ambient ACL `PUBLIC` ограничены CONNECT/TEMPORARY текущей БД и USAGE схемы
+`public`, включая неявный default EXECUTE пользовательских функций; обе finance-
+функции отзывают его, а runtime EXECUTE выдаётся только точной функции
+`bound_instance_id()`.
+
 Для E7 добавлен `profiles/trend_scoring.py` с формулой `trend-score-v1`:
 per-source normalization, clipped growth, freshness и relevance; веса закрепляет
 policy. Покрытие сигналами, независимыми publisher groups, регионами и freshness

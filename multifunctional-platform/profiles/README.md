@@ -548,11 +548,38 @@ and source rights/content evidence into a review receipt, and always returns
 mutation or transport action. This is an offline preview slice, not E6 runtime
 acceptance; live source/licensing and PostgreSQL store acceptance remain pending.
 
-The finance container also supports a read-only PostgreSQL review after import:
+The finance deployment keeps schema migration, import and preview identities
+separate. Create the per-instance internal DB network first and attach only that
+instance's dedicated PostgreSQL endpoint/cluster; do not share the DB network or
+cluster across profiles. Its database must be dedicated to the
+`EDITORIAL_INSTANCE_ID`. Apply schema v3 explicitly
+with the owner-only migration secret, then import using the writer DSN. Preview
+uses a distinct SELECT-only login:
 
 ```sh
-docker compose -f compose.finance-ingest.yaml run --rm finance-ingest --review /run/finance/batch.json
+docker compose -f compose.finance-ingest.yaml build finance-schema finance-ingest
+docker compose -f compose.finance-ingest.yaml run --rm finance-schema
+docker compose -f compose.finance-ingest.yaml run --rm finance-ingest
+docker compose -f compose.finance-ingest.yaml run --rm finance-preview
 ```
+
+The schema command creates a single immutable instance binding and restrictive
+RLS on both facts and conflicts. The writer login is instance-specific and has
+SELECT/INSERT only; the preview login has SELECT only. Neither runtime service
+receives the migration DSN. The importer checks database binding and `session_user`
+before processing. Existing v1 databases are rejected rather than upgraded
+implicitly; prepare and review an explicit migration before using them.
+The DB administrator must pre-provision the two LOGIN roles using the exact
+slug-derived names (`finance_ingest_<instance>` and `finance_view_<instance>`,
+with hyphens replaced by underscores), with no role membership, ownership,
+superuser, `CREATEROLE`, `CREATEDB`, replication or `BYPASSRLS` privileges.
+The schema command rejects ownership anywhere in PostgreSQL and explicit ACLs
+outside the narrow allowlist before granting table access; the allowlist is
+checked again on later provisioning runs. It also checks privileges inherited
+from PUBLIC, allowing only CONNECT/TEMPORARY on the current database and USAGE
+on the default `public` schema, and includes implicit PUBLIC EXECUTE defaults
+for user functions; both finance functions revoke that default. The binding-function grant is limited to the exact
+`bound_instance_id()` signature.
 
 The JSON result includes the input batch hash and source evidence for all committed
 observations of the same financial quantities in this instance. Conflicting values
@@ -572,7 +599,7 @@ docker compose -f compose.news-poll-worker.yaml run --rm news-poll-worker --even
 Срок свежести берётся из настроек профиля. Для каждого события выводится одна
 ссылка на наблюдение, которое прошло проверку права на сводку и относится к
 по-прежнему разрешённому источнику. Числовые факты и конфликты между значениями
-можно отдельно проверить командой `finance-ingest --review`.
+проверяются отдельной командой `finance-preview` с read-only DSN.
 
 ### Оценка тренда по зарегистрированному профилю
 

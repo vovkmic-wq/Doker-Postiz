@@ -133,7 +133,7 @@ def test_newly_inserted_conflict_is_reported_on_first_import(tmp_path, monkeypat
         return next(receipts)
 
     monkeypatch.setattr(psycopg, "connect", lambda _: nullcontext(connection))
-    monkeypatch.setattr(finance_ingest_runner, "initialize", lambda _: None)
+    monkeypatch.setattr(finance_ingest_runner, "assert_instance_access", lambda *_a, **_k: None)
     monkeypatch.setattr(finance_ingest_runner, "record_fact", record_in_batch)
     monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "finance-test")
     assert run(package, dsn="fixture")["counts"] == {"inserted": 2, "duplicate": 0, "conflict": 1}
@@ -145,6 +145,40 @@ def test_rejects_foreign_self_consistent_batch_before_opening_dsn(tmp_path, monk
     monkeypatch.delenv("EDITORIAL_INSTANCE_ID", raising=False)
     if scope:
         monkeypatch.setenv("EDITORIAL_INSTANCE_ID", scope)
-    monkeypatch.delenv("EDITORIAL_FINANCE_DSN_FILE", raising=False)
+    monkeypatch.delenv("EDITORIAL_FINANCE_WRITE_DSN_FILE", raising=False)
     with pytest.raises(FinanceBatchError, match=expected):
         run(package)
+
+
+def test_ingest_and_review_select_separate_runtime_dsns(tmp_path, monkeypatch):
+    import finance_ingest_runner
+
+    package = tmp_path / "batch.json"
+    package.write_text(json.dumps(batch()), encoding="utf-8")
+    selected = []
+    monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "finance-test")
+    monkeypatch.setenv("EDITORIAL_FINANCE_WRITE_DSN_FILE", "ignored-write-secret")
+    monkeypatch.setenv("EDITORIAL_FINANCE_READ_DSN_FILE", "ignored-read-secret")
+    monkeypatch.setattr(finance_ingest_runner, "_read_dsn", lambda key: selected.append(key) or key)
+    monkeypatch.setattr(finance_ingest_runner, "assert_instance_access", lambda *_a, **_k: None)
+    monkeypatch.setattr(finance_ingest_runner, "record_fact",
+                        lambda *_a, **_k: {"persisted": True, "state": "historical"})
+    monkeypatch.setattr(finance_ingest_runner, "build_persisted_preview", lambda *_a, **_k: {
+        "state": "historical_review", "publishable": False,
+    })
+
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def transaction(self):
+            return nullcontext()
+
+    import psycopg
+    monkeypatch.setattr(psycopg, "connect", lambda _dsn: Connection())
+    assert run(package)["state"] == "ingested"
+    assert run(package, review=True)["state"] == "historical_review"
+    assert selected == ["EDITORIAL_FINANCE_WRITE_DSN_FILE", "EDITORIAL_FINANCE_READ_DSN_FILE"]

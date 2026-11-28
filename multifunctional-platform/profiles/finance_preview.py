@@ -110,6 +110,12 @@ def build_finance_historical_preview(
 
 def build_persisted_preview(connection, batch: dict[str, Any], *, now: datetime) -> dict[str, Any]:
     """Read a single database snapshot for the validated batch and its peer observations."""
+    from finance_store import FinanceStoreError, assert_instance_access
+
+    try:
+        assert_instance_access(connection, instance_id=batch["instance_id"], mode="read")
+    except FinanceStoreError as exc:
+        raise FinancePreviewError(exc.code) from None
     if now < batch["checked_at"]:
         raise FinancePreviewError("FINANCE_PREVIEW_TIME_BEFORE_BATCH")
     if any(datetime.fromisoformat(fact["received_at"].replace("Z", "+00:00")) > batch["checked_at"]

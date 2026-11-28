@@ -12,7 +12,7 @@ from finance_facts import FinanceFactError, validate_financial_fact
 
 
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
-_INSTANCE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_INSTANCE = re.compile(r"^[a-z][a-z0-9-]{2,47}$")
 _FIELDS = {"version", "instance_id", "checked_at", "ttl_seconds", "facts", "batch_sha256"}
 
 

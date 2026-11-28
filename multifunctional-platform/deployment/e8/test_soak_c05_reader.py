@@ -14,6 +14,7 @@ from artifact_store import VolumeAssetStore
 from artifact_raw_adapter import C05RawAssetAdapter
 from finance_batch import validate_batch
 from finance_facts import validate_financial_fact
+from finance_store import reader_role
 from recipe_rules_asset import C05RecipeRulesAdapter
 from seed_historical_bulletin import planned_batch
 from soak_c05_reader import DeferredWriteVolumeAssetStore, ReadOnlyVolumeAssetStore
@@ -206,8 +207,9 @@ def test_finance_projection_verifies_every_peer_in_rendered_bulletin(tmp_path):
     (batch_dir / f"source-{receipts[1]['sha256']}.json").write_text(json.dumps(receipts[1]))
 
     class Cursor:
-        def __init__(self, facts):
+        def __init__(self, facts, instance):
             self.facts = facts
+            self.instance = instance
 
         def __enter__(self):
             return self
@@ -218,21 +220,25 @@ def test_finance_projection_verifies_every_peer_in_rendered_bulletin(tmp_path):
         def execute(self, *_args):
             return None
 
+        def fetchone(self):
+            return (reader_role(self.instance), self.instance)
+
         def fetchall(self):
             return [(fact,) for fact in self.facts]
 
     class Connection:
-        def __init__(self, facts):
+        def __init__(self, facts, instance):
             self.facts = facts
+            self.instance = instance
 
         def transaction(self):
             from contextlib import nullcontext
             return nullcontext()
 
         def cursor(self):
-            return Cursor(self.facts)
+            return Cursor(self.facts, self.instance)
 
-    connection = Connection([batch["facts"][0], peer_fact])
+    connection = Connection([batch["facts"][0], peer_fact], instance)
     preview = build_persisted_preview(connection, batch, now=batch["checked_at"])
     assert {row["fact_id"] for row in preview["facts"]} == {batch["facts"][0]["fact_id"], "historical-peer"}
     assert {source["content_sha256"] for source in preview["evidence"]["source_evidence"]} == {

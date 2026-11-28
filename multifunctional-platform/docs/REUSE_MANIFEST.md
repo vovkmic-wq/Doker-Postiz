@@ -135,6 +135,24 @@ DB runtime acceptance; PostgreSQL test пропущен без отдельно�
 commercial/rights review. Synthetic validation passed; live DB, build и VM113
 runtime acceptance остаются открытыми. Hashes внесены в machine manifest.
 
+### E6. Runtime-role membership review — 28 ноября 2026
+
+Повторное code review выявило неохваченное направление PostgreSQL role
+membership: runtime login мог быть выдан другой роли, даже если сам не состоял
+в роли. Provisioning проверяет обе стороны `pg_auth_members`, все PostgreSQL
+ownership dependencies и явные ACL по базе; до выдачи grants отклоняются чужое
+владение и права вне узкого allowlist для finance schema, двух таблиц, точной
+сигнатуры binding-функции и CONNECT только к текущей БД. Аудит также проверяет
+ambient grants `PUBLIC`, оставляя только CONNECT/TEMPORARY текущей БД и USAGE
+схемы `public`, включая стандартный EXECUTE пользовательских функций; обе
+finance-функции отзывают этот default до provisioning.
+Периметр требует отдельного PostgreSQL endpoint/cluster на профиль и запрещает
+общую БД-сеть. Регрессионный fake-catalog тест покрывает membership, role
+attributes, ownership, чужой и PUBLIC ACL; полный локальный набор на
+pinned 0.15.28 прошёл: 831 passed,
+28 skipped. Finance PostgreSQL integration case пропущен без отдельных
+admin/writer/reader fixture DSN; проверка на живой БД ещё нужна.
+
 ## E7. Media candidate and image byte gate — 26 ноября 2026
 
 `media_candidate_gate.py` keeps metadata evidence explicitly review-only and

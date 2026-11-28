@@ -11,13 +11,31 @@
 for an immutable staged JSON batch. The package digest covers its canonical body;
 scope, aware check time, TTL, exact fact schemas and duplicate IDs are validated;
 until an approved provider adapter exists, only `historical` facts are accepted
-and all `live`, `delayed` or `close` facts are rejected.
-before opening PostgreSQL. The runner writes only to `editorial_finance`, uses
+and all `live`, `delayed` or `close` facts are rejected before opening PostgreSQL.
+The runner writes only to `editorial_finance`, uses
 existing append-only/dedupe/conflict transactions, and emits counts without
 payloads or connection details. Its Docker role is based on the exact 0.15.28
 application image, has a read-only staged batch mount, secret-file DSN, no host
 ports, no provider egress and no Postiz dependency. It is one-shot and intended
 for an operator-reviewed batch, not a live collector.
+
+Schema-owner migration, per-instance importer and preview are separate Compose
+commands and DSNs. Each external internal network must attach only the dedicated
+PostgreSQL endpoint for that finance instance; do not share a DB network or
+cluster between profiles. A schema-v3 database stores one immutable instance binding;
+`FORCE ROW LEVEL SECURITY` checks it on both facts and conflicts. The migration
+role is not mounted in the runtime commands. The DB administrator pre-provisions
+writer and reader LOGIN roles from the instance slug; the migration verifies
+they have no role membership in either direction, ownership of any PostgreSQL
+object, or explicit ACLs outside the allowlist for this schema, its two tables,
+the exact zero-argument binding function, and CONNECT to this database. Ambient
+PUBLIC ACLs are limited to current-database CONNECT/TEMPORARY and `public` schema
+USAGE; implicit PUBLIC EXECUTE on user functions is audited too, and both
+finance functions explicitly revoke that default. It then grants
+INSERT/SELECT and SELECT-only respectively. The runner checks
+both `session_user` and the database binding before reading or writing; a wrong
+instance, shared database, or wrong secret fails closed. Existing schema v1/v2
+is not silently upgraded and requires a separately reviewed migration.
 
 ## Вход факта
 
@@ -50,13 +68,19 @@ observation time, receive time, availability и provenance. В provenance нуж
   immutable triggers. Смена fact ID с другим содержимым блокируется. Если
   результат конфликта повторно читается, он остаётся `conflict` и теряет
   `supports_current_claim`.
+- База привязана к одному instance ID, а обе таблицы используют ENABLE/FORCE
+  RLS с проверкой immutable database binding и restrictive policy. Importer
+  и preview сверяют ожидаемый per-instance login с ролью из соединения. В самих
+  отображаемых текстовых полях запрещены управляющие символы и разделители строк.
 
 ## Граница приёмки
 
 `test_finance_batch.py`, `test_finance_facts.py`, `test_finance_store.py` и
 `test_finance_bulletin.py`
-используют синтетические фикстуры; тест PostgreSQL пропускается без отдельного
-`EDITORIAL_FINANCE_TEST_DSN` на БД с суффиксом `_test`/`_fixture`. Нет живого
+используют синтетические фикстуры; PostgreSQL RLS acceptance пропускается без
+трёх отдельных `EDITORIAL_FINANCE_TEST_ADMIN_DSN`, `EDITORIAL_FINANCE_TEST_WRITER_DSN`
+и `EDITORIAL_FINANCE_TEST_READER_DSN` на одноразовой БД с суффиксом `_test`/`_fixture`.
+Нет живого
 поставщика, проверки договора API, source polling, пересчёта агрегатов. `finance_bulletin.py` формирует только reviewable текст
 из переданных проверенных фактов, сохраняет provenance и evidence hash,
 размечает stale/delayed/close и блокирует конфликтующие значения; он не

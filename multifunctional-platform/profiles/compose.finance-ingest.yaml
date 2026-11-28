@@ -1,4 +1,28 @@
 services:
+  finance-schema:
+    image: max-postiz-finance-ingest:0.15.28
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.finance-ingest
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}
+    command: ["--initialize-schema"]
+    environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the finance instance bound to this database}
+      EDITORIAL_FINANCE_MIGRATION_DSN_FILE: /run/secrets/finance_migration_dsn
+    secrets:
+      - finance_migration_dsn
+    networks:
+      - finance_db
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=8m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+
   finance-ingest:
     image: max-postiz-finance-ingest:0.15.28
     build:
@@ -10,9 +34,29 @@ services:
     command: ["/run/finance/batch.json"]
     environment:
       EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the finance instance that owns this import}
-      EDITORIAL_FINANCE_DSN_FILE: /run/secrets/finance_dsn
+      EDITORIAL_FINANCE_WRITE_DSN_FILE: /run/secrets/finance_write_dsn
     secrets:
-      - finance_dsn
+      - finance_write_dsn
+    volumes:
+      - ${EDITORIAL_FINANCE_BATCH_DIR:?Set an immutable staged batch directory}:/run/finance:ro
+    networks:
+      - finance_db
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=8m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+
+  finance-preview:
+    image: max-postiz-finance-ingest:0.15.28
+    command: ["--review", "/run/finance/batch.json"]
+    environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the finance instance bound to this database}
+      EDITORIAL_FINANCE_READ_DSN_FILE: /run/secrets/finance_read_dsn
+    secrets:
+      - finance_read_dsn
     volumes:
       - ${EDITORIAL_FINANCE_BATCH_DIR:?Set an immutable staged batch directory}:/run/finance:ro
     networks:
@@ -28,8 +72,12 @@ services:
 networks:
   finance_db:
     external: true
-    name: ${EDITORIAL_FINANCE_NETWORK:?Set the isolated finance database network}
+    name: ${EDITORIAL_FINANCE_NETWORK:?Set the isolated per-instance finance database network}
 
 secrets:
-  finance_dsn:
-    file: ${EDITORIAL_FINANCE_DSN_SECRET_FILE:?Set an ignored local finance DSN file}
+  finance_migration_dsn:
+    file: ${EDITORIAL_FINANCE_MIGRATION_DSN_SECRET_FILE:?Set the ignored per-instance schema-owner DSN}
+  finance_write_dsn:
+    file: ${EDITORIAL_FINANCE_WRITE_DSN_SECRET_FILE:?Set the per-instance INSERT-only finance login DSN}
+  finance_read_dsn:
+    file: ${EDITORIAL_FINANCE_READ_DSN_SECRET_FILE:?Set the per-instance SELECT-only finance login DSN}

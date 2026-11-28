@@ -9,6 +9,7 @@ import json
 import pytest
 
 from finance_batch import batch_digest, validate_batch
+from finance_store import reader_role
 from finance_preview import FinancePreviewError, build_finance_historical_preview, build_persisted_preview
 
 
@@ -217,7 +218,11 @@ class Snapshot:
         return nullcontext(self)
 
     def execute(self, statement, params=None):
-        self.statements.append((statement, params))
+        if not statement.startswith("SELECT session_user,"):
+            self.statements.append((statement, params))
+
+    def fetchone(self):
+        return (reader_role("finance-test"), "finance-test")
 
     def fetchall(self):
         return [(row,) for row in self.rows]
@@ -243,3 +248,11 @@ def test_persisted_review_refuses_different_committed_bytes_and_unbounded_peers(
         build_persisted_preview(Snapshot(wrong), checked, now=NOW)
     with pytest.raises(FinancePreviewError, match="TOO_MANY_RELATED_FACTS"):
         build_persisted_preview(Snapshot(wrong * 1001), checked, now=NOW)
+
+
+def test_persisted_review_refuses_wrong_database_binding():
+    checked = validate_batch(batch())
+    snapshot = Snapshot(checked["facts"])
+    snapshot.fetchone = lambda: (reader_role("other-profile"), "other-profile")
+    with pytest.raises(FinancePreviewError, match="FINANCE_INSTANCE_ACCESS_DENIED"):
+        build_persisted_preview(snapshot, checked, now=NOW)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import unicodedata
 from datetime import datetime, timezone
 from decimal import Context, Decimal, InvalidOperation, localcontext
 from typing import Any
@@ -70,7 +71,9 @@ def _decimal(value: Any, code: str = "FINANCE_VALUE_INVALID") -> Decimal:
 
 
 def _text(value: Any, code: str, *, limit: int = 256) -> str:
-    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+    if (not isinstance(value, str) or not value.strip() or len(value) > limit
+            or any(unicodedata.category(char) == "Cc" or char in "\u0085\u2028\u2029"
+                   for char in value)):
         raise FinanceFactError(code)
     return value
 

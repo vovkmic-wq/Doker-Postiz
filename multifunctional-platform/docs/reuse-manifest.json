@@ -1029,7 +1029,8 @@
       },
       "tests": [
         "multifunctional-platform/profiles/test_finance_batch.py",
-        "multifunctional-platform/profiles/test_finance_store.py"
+        "multifunctional-platform/profiles/test_finance_store.py",
+        "multifunctional-platform/profiles/test_finance_deployment.py"
       ],
       "license": "project license not verified",
       "result": "28 synthetic E6 tests pass, one isolated PostgreSQL test skipped; canonical batch SHA and per-fact gates precede DB writes; historical facts only until approved source adapter; compose config parses; no provider egress, Docker runtime, DB acceptance or publication"
@@ -1767,7 +1768,7 @@
     "final_overrides": {
       "CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "f4e5a870a0d6046692a1437804e614a136aa0f4384f07cc27dc7d519f197898d"
+        "sha256": "30e26b16d63835c70d1ac2c6f929cdb0e8a9251ba1bab86fa0c64be1a199b3c9"
       },
       "deployment/postiz-max/editorial-manifest.json": {
         "origin": "release_checkout",
@@ -1787,11 +1788,11 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "1193f82ce6de5d5a09826c8e3d05add622f352638e4c9a0aebbd759f2aba23ee"
+        "sha256": "ba6961c769b670e5bcec62e09c259f0e13bf5dc9e1c669505f34684991c60aac"
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
-        "sha256": "cb7f2c8ccc86ed5884b953c4848231ed895246b9b01d45fe66c5f191a3e8b8d7"
+        "sha256": "bf98a798b24765d0f2c81b5d3e2be2d3d3eb1fb98fec77f6165daf60e4049a27"
       },
       "multifunctional-platform/contracts/recipes-v1/specs/CONTAINER_REGISTRY.json": {
         "origin": "release_checkout",
@@ -1879,7 +1880,7 @@
       },
       "multifunctional-platform/docs/REUSE_MANIFEST.md": {
         "origin": "release_checkout",
-        "sha256": "b16d50e8c65c6fb1025071f22a5d7d0b331658f195783c3e10ec7555670b15cb"
+        "sha256": "5d821120b88d94c66aca6e6318a4a56105554c322e4db220cabc4c2e9c871b68"
       },
       "multifunctional-platform/profiles/Dockerfile": {
         "origin": "release_checkout",
@@ -1910,8 +1911,8 @@
         "sha256": "b66f3cff3ab91d334eb991624bed3b980b1c19cd140e6fbac1e183559f87974f"
       },
       "multifunctional-platform/profiles/finance_ingest_runner.py": {
-        "sha256": "aab5589900af807b786979c103a0a0abf5eed67511c0a9889754c3f136368431",
-        "origin": "release_checkout"
+        "origin": "release_checkout",
+        "sha256": "ba4e213b91902bf51fe640be4212b2deb118dac41d39e705bcac47a7fb0a4cd1"
       },
       "multifunctional-platform/profiles/generated_media_c05_qa.py": {
         "origin": "release_checkout",
@@ -2095,7 +2096,7 @@
       },
       "multifunctional-platform/profiles/README.md": {
         "origin": "release_checkout",
-        "sha256": "a3bd4e571f1dcdcda05a205d7feade996493162d0389ff895f163c221f200f40"
+        "sha256": "adc63a7739ee8a90dadc28ac3e6e5220ecf5aa92fb6fab51cf24bd1d3d1eb912"
       },
       "multifunctional-platform/profiles/test_trend_scoring.py": {
         "origin": "release_checkout",
@@ -2220,6 +2221,46 @@
       "multifunctional-platform/deployment/e2/README.md": {
         "origin": "release_checkout",
         "sha256": "8df80834654b7160d44bfe928330f9af63545f975532c911ccd4ee8bec3973cc"
+      },
+      "multifunctional-platform/profiles/FINANCE.md": {
+        "origin": "release_checkout",
+        "sha256": "8f407caddd2caf3d5939938ad078f94e4b4fbf378021b660a62e258456b1948f"
+      },
+      "multifunctional-platform/profiles/compose.finance-ingest.yaml": {
+        "origin": "release_checkout",
+        "sha256": "2425559e1f081309e3d67e220a9b97a559fe266a42d682373dc88401b5cbac4e"
+      },
+      "multifunctional-platform/profiles/finance_batch.py": {
+        "origin": "release_checkout",
+        "sha256": "8b6d1f208f670c6282672c825a36c3402c513f8c8f3564e25d936092702c46f0"
+      },
+      "multifunctional-platform/profiles/finance_facts.py": {
+        "origin": "release_checkout",
+        "sha256": "a22d3155beabd5b1780434d8287cfb6178c2a74295c4d81b1868fc8f12dbba85"
+      },
+      "multifunctional-platform/profiles/finance_preview.py": {
+        "origin": "release_checkout",
+        "sha256": "23babf62e9842dc11141146f598d290ab59073bd2029e37c61da1c84fe1bbd12"
+      },
+      "multifunctional-platform/profiles/finance_store.py": {
+        "origin": "release_checkout",
+        "sha256": "707bbff9269dbb59894b9b82cd3e381661c57dfad8a9ef7775a354cbfea2e430"
+      },
+      "multifunctional-platform/profiles/test_finance_batch.py": {
+        "origin": "release_checkout",
+        "sha256": "f7e5bc8d1d005f6189e54d31f8fad5a1757dde59cff1f063c348dda5495ea5f7"
+      },
+      "multifunctional-platform/profiles/test_finance_facts.py": {
+        "origin": "release_checkout",
+        "sha256": "3bf3710b8e2c4feb9cccfb6211cfeaf7b7b99432c0fe0ac6d630fc0ad183f738"
+      },
+      "multifunctional-platform/profiles/test_finance_preview.py": {
+        "origin": "release_checkout",
+        "sha256": "11688145024eefb7dd51d9e52a078e214b01c2292dd3f4b68fbef27f52f04f2f"
+      },
+      "multifunctional-platform/profiles/test_finance_store.py": {
+        "origin": "release_checkout",
+        "sha256": "b2e9c890223359f47bd414cf3f44933db64c53d122691b730254551fa747df0c"
       }
     }
   }

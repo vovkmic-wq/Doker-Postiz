@@ -11,7 +11,13 @@ from pathlib import Path
 
 from finance_batch import FinanceBatchError, validate_batch
 from finance_preview import FinancePreviewError, build_persisted_preview
-from finance_store import FinanceStoreError, initialize, record_fact
+from finance_store import (
+    FinanceStoreError,
+    assert_instance_access,
+    initialize,
+    provision_runtime_roles,
+    record_fact,
+)
 
 
 MAX_BATCH_BYTES = 16 * 1024 * 1024
@@ -26,8 +32,8 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return value
 
 
-def _read_dsn() -> str:
-    path = os.environ.get("EDITORIAL_FINANCE_DSN_FILE")
+def _read_dsn(env_name: str) -> str:
+    path = os.environ.get(env_name)
     if not path:
         raise FinanceStoreError("FINANCE_DSN_FILE_REQUIRED")
     try:
@@ -64,14 +70,16 @@ def load_staged_batch(batch_path: Path, expected_instance: str | None) -> dict:
 def run(batch_path: Path, *, dsn: str | None = None, review: bool = False) -> dict[str, object]:
     batch = load_staged_batch(batch_path, os.environ.get("EDITORIAL_INSTANCE_ID"))
     if dsn is None:
-        dsn = _read_dsn()
+        dsn = _read_dsn("EDITORIAL_FINANCE_READ_DSN_FILE" if review
+                        else "EDITORIAL_FINANCE_WRITE_DSN_FILE")
     import psycopg
 
     counts: dict[str, int] = {"inserted": 0, "duplicate": 0, "conflict": 0}
     with psycopg.connect(dsn) as connection:
+        assert_instance_access(connection, instance_id=batch["instance_id"],
+                                mode="read" if review else "write")
         if review:
             return build_persisted_preview(connection, batch, now=datetime.now(timezone.utc))
-        initialize(connection)
         # One staged batch is one commit, including all conflict snapshots.
         with connection.transaction():
             for fact in batch["facts"]:
@@ -92,11 +100,27 @@ def run(batch_path: Path, *, dsn: str | None = None, review: bool = False) -> di
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("batch", type=Path)
+    parser.add_argument("batch", type=Path, nargs="?")
+    parser.add_argument("--initialize-schema", action="store_true",
+                        help="Initialize the bound schema using only the migration DSN")
     parser.add_argument("--review", action="store_true",
                         help="Read a historical bulletin from committed facts and related observations")
     args = parser.parse_args()
     try:
+        if args.initialize_schema:
+            if args.batch is not None or args.review:
+                raise FinanceStoreError("FINANCE_SCHEMA_COMMAND_ARGUMENTS_INVALID")
+            instance_id = os.environ.get("EDITORIAL_INSTANCE_ID", "")
+            dsn = _read_dsn("EDITORIAL_FINANCE_MIGRATION_DSN_FILE")
+            import psycopg
+            with psycopg.connect(dsn) as connection:
+                initialize(connection, instance_id=instance_id)
+                provision_runtime_roles(connection, instance_id=instance_id)
+            print(json.dumps({"state": "schema_ready", "instance_id": instance_id,
+                              "schema_version": 2}, sort_keys=True, separators=(",", ":")))
+            return 0
+        if args.batch is None:
+            raise FinanceStoreError("FINANCE_BATCH_REQUIRED")
         result = run(args.batch, review=args.review)
     except (FinanceBatchError, FinanceStoreError, FinancePreviewError) as exc:
         print(json.dumps({"state": "rejected", "code": exc.code}, separators=(",", ":")))

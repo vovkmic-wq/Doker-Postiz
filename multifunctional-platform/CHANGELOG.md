@@ -1,3 +1,24 @@
+## 1.0.488 — 2026-11-28, Europe/Moscow
+
+- Закрыты P2 security gaps в finance provisioning: сверяются обе стороны
+  `pg_auth_members`, глобальные ownership dependencies и прямые ACL. Роль
+  отклоняется, если уже имеет/предоставляет членство, владеет любым объектом
+  либо обладает правами вне allowlist одной finance-БД. Проверяются также
+  ambient grants `PUBLIC`, а execute разрешён только функции с точной сигнатурой
+  `bound_instance_id()`. Добавлены отрицательные regression cases для этих
+  границ и опасных role attributes.
+- Finance schema закреплена как v3: DDL сразу отзывает стандартный PUBLIC
+  EXECUTE у обеих finance-функций, чтобы первоначальный аудит ambient ACL
+  проходил fail-closed. Schema v1/v2 требует отдельной миграции.
+- ACL-аудит учитывает default EXECUTE для пользовательских функций; Compose
+  должен подключаться только к выделенному per-instance PostgreSQL endpoint/
+  cluster, чтобы runtime credentials не имели маршрута к другим профилям.
+- Точечные тесты finance store: 6 passed, 1 PostgreSQL test skipped без
+  отдельных admin/writer/reader DSN. Полный локальный набор `profiles` + E8 на
+  закреплённом коде 0.15.28: 831 passed, 28 skipped, 1 dependency warning.
+- Реальный PostgreSQL, Docker и VM113 acceptance не выполнены; D12 soak остаётся
+  обязательным gate. VM112 выключена, отправок и изменений рабочих серверов нет.
+
 ## 1.0.487 — 2026-11-28, Europe/Moscow
 
 - Исправлена актуальность `docs/reuse-manifest.json`: current-source overrides

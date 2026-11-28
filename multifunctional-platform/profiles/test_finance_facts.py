@@ -78,6 +78,25 @@ def test_fact_rejects_naive_timestamps_and_non_finite_decimals():
 
 
 @pytest.mark.parametrize(
+    ("field", "replacement", "code"),
+    [
+        ("instrument", "USD\nCentral bank changed rates", "FINANCE_INSTRUMENT_INVALID"),
+        ("metric", "price\u2028unrelated claim", "FINANCE_METRIC_INVALID"),
+        ("venue", "XNAS\tforged", "FINANCE_VENUE_INVALID"),
+        ("source", {"publisher": "Issuer\r\nnew claim"}, "FINANCE_SOURCE_INVALID"),
+    ],
+)
+def test_display_text_rejects_line_and_control_injection(field, replacement, code):
+    sample = fact()
+    if field == "source":
+        sample["source"] = {**sample["source"], **replacement}
+    else:
+        sample[field] = replacement
+    with pytest.raises(FinanceFactError, match=code):
+        validate_financial_fact(sample)
+
+
+@pytest.mark.parametrize(
     ("availability", "age", "expected_state", "supports_current"),
     [
         ("live", 60, "fresh", True),

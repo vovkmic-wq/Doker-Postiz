@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.3.120 — 2026-11-28, Europe/Moscow
+
+- E6 finance DB-role provisioning теперь блокирует оба вида role membership:
+  runtime-логин не может входить в другую роль, а runtime-роли не могут быть
+  выданы другим участникам. Дополнительно проверяются ownership в каталогах
+  БД, явные ACL ролей и ambient ACL `PUBLIC`; вне узкого allowlist для текущей
+  finance-схемы и одной БД уже существующие права/владение ведут к отказу.
+  Учитываются стандартные PUBLIC execute ACL функций, разрешён только точный
+  `bound_instance_id()` без перегрузок. Runtime использует выделенный
+  per-instance PostgreSQL endpoint/cluster. Добавлены
+  регрессии для membership, опасных атрибутов, ownership, чужих ACL и PUBLIC.
+- Schema version повышена до 3: PUBLIC EXECUTE отзывается у обеих finance
+  функций в DDL до role audit;
+  старые v1/v2 состояния требуют отдельной проверенной миграции.
+- Проверки на закреплённом Python/source 0.15.28: полный набор `profiles` и
+  `deployment/e8` — 831 passed, 28 skipped; один существующий deprecation
+  warning. Изолированные PostgreSQL DSN не настроены, поэтому реальное
+  provisioning/RLS acceptance не подтверждено.
+- Обновлена current-source traceability. Docker/VM не менялись; VM112 выключена,
+  отправок нет.
+
 ## 1.3.119 — 2026-11-28, Europe/Moscow
 
 - E0/E2 traceability: обновлён current-source override reuse manifest для
