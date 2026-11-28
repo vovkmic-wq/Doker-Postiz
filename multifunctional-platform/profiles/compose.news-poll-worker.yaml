@@ -10,12 +10,12 @@ services:
     environment:
       EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set one isolated profile instance ID}
       EDITORIAL_POLL_TICK_SECONDS: ${EDITORIAL_POLL_TICK_SECONDS:-30}
-      EDITORIAL_CONTROL_DSN_FILE: /run/secrets/control_dsn
+      EDITORIAL_CONTROL_DSN_FILE: /run/secrets/poll_worker_control_dsn
       EDITORIAL_NEWS_DSN_FILE: /run/secrets/news_dsn
       EDITORIAL_SOURCE_ROOT: /etc/editorial/source-config
       EDITORIAL_RAW_ASSET_ROOT: /var/lib/news-raw
     secrets:
-      - control_dsn
+      - poll_worker_control_dsn
       - news_dsn
     volumes:
       - news_raw_assets:/var/lib/news-raw
@@ -42,8 +42,8 @@ networks:
     name: ${EDITORIAL_INTERNAL_NETWORK:?Set isolated internal network name}
 
 secrets:
-  control_dsn:
-    file: ${EDITORIAL_CONTROL_DSN_SECRET_FILE:?Set ignored local control DSN file}
+  poll_worker_control_dsn:
+    file: ${EDITORIAL_POLL_WORKER_CONTROL_DSN_SECRET_FILE:?Set ignored local poll-worker DSN file}
   news_dsn:
     file: ${EDITORIAL_NEWS_DSN_SECRET_FILE:?Set ignored local NEWS DSN file}
 

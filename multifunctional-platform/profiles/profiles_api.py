@@ -75,7 +75,8 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
             status = 404 if code == "INSTANCE_UNKNOWN" else 409 if code in {
                 "REVISION_CONFLICT", "COMMAND_ID_REUSED", "TARGET_ALREADY_OWNED", "PROFILE_IMMUTABLE",
                 "PROFILE_POLLING_ACTIVE", "ACTIVATION_REVISION_CONFLICT",
-                "ACTIVATION_COMMAND_ID_REUSED", "ACTIVATION_PROFILE_REVISION_CONFLICT"
+                "ACTIVATION_COMMAND_ID_REUSED", "ACTIVATION_PROFILE_REVISION_CONFLICT",
+                "POLL_PAUSE_PENDING", "PAUSE_ALREADY_PENDING"
             } else 500 if code in {"ACTIVATION_COMMIT_UNKNOWN", "ACTIVATION_EVENT_CORRUPT"} else 422
             raise HTTPException(status_code=status, detail={"code": code}) from None
 
@@ -94,7 +95,11 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
                 statement = (
                     "SELECT i.instance_id, i.profile_id, i.current_revision, "
                     "COALESCE(a.state, 'paused'), COALESCE(a.activation_revision, 0), "
-                    "COALESCE(jsonb_array_length(a.source_ids), 0) "
+                    "COALESCE(jsonb_array_length(a.source_ids), 0), "
+                    "EXISTS (SELECT 1 FROM editorial_control.source_poll_pause_requests p "
+                    "WHERE p.instance_id=i.instance_id AND p.state='pending'), "
+                    "(SELECT count(*) FROM editorial_control.source_poll_leases l "
+                    "WHERE l.instance_id=i.instance_id AND l.state='active') "
                     "FROM editorial_control.instances i LEFT JOIN editorial_control.profile_activation_state a "
                     "USING(instance_id)"
                 )
@@ -105,8 +110,10 @@ def attach_profile_api(app: FastAPI, *, connection_factory: Callable[[], Any], o
                                    (scope_instance_id,))
                 rows = cursor.fetchall()
             return [{"instance_id": row[0], "profile": row[1], "revision": row[2],
-                     "profile_state": "paused", "polling_state": row[3],
-                     "activation_revision": row[4], "enabled_sources": row[5]}
+                     "profile_state": "paused",
+                     "polling_state": "pause_pending" if row[6] else row[3],
+                     "activation_revision": row[4], "enabled_sources": row[5],
+                     "in_flight_polls": row[7]}
                     for row in rows]
         return run(query)
 

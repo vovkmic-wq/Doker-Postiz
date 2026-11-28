@@ -78,12 +78,16 @@ E9 и реальные публикации требуют отдельного 
    источника и RSS не равна разрешению полного перевода или распространения.
 2. Сохранять оригиналы, hashes, версии политик/промптов, raw моделей, отказы,
    отмены, использованные источники, lineage медиа и доказательства качества.
-   NEWS poll перед commit перечитывает activation под коротким shared fence;
-   это сериализует штатные pause/profile writers, пока control-соединение живо.
-   Fence не является межбазовой гарантией при потере control-сессии во время
-   независимого NEWS commit. До durable in-flight lease/pause protocol такую
-   паузу нельзя считать подтверждённой гарантией отсутствия поздней записи.
-   HTTP fetch не выполняется под fence.
+   NEWS poll до fetch фиксирует durable in-flight lease в control DB. Lease
+   завершается только после commit NEWS DB. API и poll worker используют разные
+   scoped per-instance DB login/secret. API может управлять activation/pause,
+   но не создавать или закрывать leases; worker читает свой scope и вызывает
+   только две lease-функции, без доступа к activation writes, sender или Docker.
+   Pause сначала ставит `pause_pending` и блокирует новые leases. После закрытия
+   всех leases API повторяет тот же pause command и фиксирует `paused`. Unknown,
+   потеря процесса и ошибка фиксации lease удерживают pause pending; TTL не
+   снимает защиту. Короткий advisory fence сериализует штатных writer'ов, HTTP
+   fetch не выполняется под ним.
 3. Exact snapshot включает текст, формат, медиа, дату и адресата. Postiz DRAFT,
    QUEUE, доступ к каналу и owner_attested не являются подтверждённой доставкой.
 4. Не повторять Send или неизвестную генерацию после таймаута. `unknown` сохранять.

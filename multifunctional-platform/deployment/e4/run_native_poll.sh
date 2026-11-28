@@ -35,6 +35,8 @@ for n in control news; do
     docker exec "$name-db" createdb -U postgres "e4_${n}_fixture"
     echo "postgresql://postgres@127.0.0.1/e4_${n}_fixture" > "keys/$n"
 done
+worker_role="poll_${instance//-/_}"
+echo "postgresql://${worker_role}@127.0.0.1/e4_control_fixture" > keys/poll-control
 pid=$(docker inspect -f '{{.State.Pid}}' "$name-db")
 test "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$name-db")" = none
 # The approved 0.15.28 HTTP resolver sees the fixture address only inside this namespace.
@@ -64,7 +66,7 @@ done
 poll() {
     local pass=$1
     docker run --rm "${opts[@]}" "${state[@]}" -v "$root/tls/leaf.pem:$ca:ro" \
-        -e EDITORIAL_INSTANCE_ID="$instance" -e EDITORIAL_CONTROL_DSN_FILE=/run/secrets/control \
+        -e EDITORIAL_INSTANCE_ID="$instance" -e EDITORIAL_CONTROL_DSN_FILE=/run/secrets/poll-control \
         -e EDITORIAL_NEWS_DSN_FILE=/run/secrets/news -e EDITORIAL_SOURCE_ROOT=/etc/editorial \
         "$image" --once | tee "$root/$pass.json"
 }
@@ -78,7 +80,7 @@ if [[ "$scenario" == finance ]]; then
     docker run --rm "${opts[@]}" "${fixture[@]}" "${state[@]}" --entrypoint "$py" "$image" /run/fixture/probe.py verify_finance
     digest() {
         docker run --rm "${opts[@]}" "${state[@]}" -e EDITORIAL_INSTANCE_ID="$instance" \
-        -e EDITORIAL_CONTROL_DSN_FILE=/run/secrets/control -e EDITORIAL_NEWS_DSN_FILE=/run/secrets/news \
+        -e EDITORIAL_CONTROL_DSN_FILE=/run/secrets/poll-control -e EDITORIAL_NEWS_DSN_FILE=/run/secrets/news \
         "$image" --event-digest
     }
     digest > "$root/finance-digest.json"

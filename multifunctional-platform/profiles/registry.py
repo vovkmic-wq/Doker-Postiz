@@ -109,9 +109,228 @@ BEGIN
 END;
 $$;
 """
-SCHEMA_VERSION = 3
+POLL_LEASE_DDL = """
+CREATE TABLE IF NOT EXISTS editorial_control.poll_role_instances (
+    role_name name PRIMARY KEY,
+    instance_id text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+REVOKE ALL ON editorial_control.poll_role_instances FROM PUBLIC;
+CREATE OR REPLACE FUNCTION editorial_control.current_instance_id()
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, editorial_control AS $$
+    SELECT instance_id::text FROM editorial_control.api_role_instances
+      WHERE role_name=session_user::name
+    UNION ALL
+    SELECT instance_id::text FROM editorial_control.poll_role_instances
+      WHERE role_name=session_user::name
+    LIMIT 1
+$$;
+REVOKE ALL ON FUNCTION editorial_control.current_instance_id() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION editorial_control.current_instance_id() TO PUBLIC;
+CREATE TABLE IF NOT EXISTS editorial_control.source_poll_leases (
+    instance_id text NOT NULL REFERENCES editorial_control.instances(instance_id),
+    poll_id uuid NOT NULL,
+    source_id text NOT NULL,
+    activation_revision bigint NOT NULL CHECK (activation_revision >= 1),
+    profile_revision text NOT NULL CHECK (profile_revision ~ '^sha256:[a-f0-9]{64}$'),
+    state text NOT NULL CHECK (state IN ('active', 'committed', 'aborted')),
+    outcome text CHECK (outcome IN ('success', 'failure', 'not_modified', 'aborted')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    completed_at timestamptz,
+    PRIMARY KEY (instance_id, poll_id),
+    CHECK ((state='active' AND outcome IS NULL AND completed_at IS NULL)
+        OR (state='committed' AND outcome IN ('success', 'failure', 'not_modified')
+            AND completed_at IS NOT NULL)
+        OR (state='aborted' AND outcome='aborted' AND completed_at IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS source_poll_leases_active
+    ON editorial_control.source_poll_leases(instance_id, source_id, created_at) WHERE state='active';
+CREATE TABLE IF NOT EXISTS editorial_control.source_poll_lease_events (
+    event_id uuid PRIMARY KEY,
+    instance_id text NOT NULL,
+    poll_id uuid NOT NULL,
+    state text NOT NULL CHECK (state IN ('active', 'committed', 'aborted')),
+    outcome text CHECK (outcome IN ('success', 'failure', 'not_modified', 'aborted')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CHECK ((state='active' AND outcome IS NULL)
+        OR (state='committed' AND outcome IN ('success', 'failure', 'not_modified'))
+        OR (state='aborted' AND outcome='aborted')),
+    FOREIGN KEY (instance_id, poll_id)
+        REFERENCES editorial_control.source_poll_leases(instance_id, poll_id)
+);
+CREATE TABLE IF NOT EXISTS editorial_control.source_poll_pause_requests (
+    command_id uuid PRIMARY KEY,
+    instance_id text NOT NULL REFERENCES editorial_control.instances(instance_id),
+    expected_profile_revision text NOT NULL CHECK (expected_profile_revision ~ '^sha256:[a-f0-9]{64}$'),
+    expected_activation_revision bigint NOT NULL CHECK (expected_activation_revision >= 0),
+    actor text NOT NULL,
+    state text NOT NULL CHECK (state IN ('pending', 'completed')),
+    resulting_activation_revision bigint,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CHECK ((state='pending' AND resulting_activation_revision IS NULL)
+        OR (state='completed' AND resulting_activation_revision IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS source_poll_one_pending_pause
+    ON editorial_control.source_poll_pause_requests(instance_id) WHERE state='pending';
+CREATE TABLE IF NOT EXISTS editorial_control.source_poll_pause_events (
+    event_id uuid PRIMARY KEY,
+    command_id uuid NOT NULL,
+    instance_id text NOT NULL REFERENCES editorial_control.instances(instance_id),
+    event text NOT NULL CHECK (event IN ('requested', 'completed')),
+    expected_profile_revision text NOT NULL CHECK (expected_profile_revision ~ '^sha256:[a-f0-9]{64}$'),
+    expected_activation_revision bigint NOT NULL CHECK (expected_activation_revision >= 0),
+    resulting_activation_revision bigint,
+    actor text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CHECK ((event='requested' AND resulting_activation_revision IS NULL)
+        OR (event='completed' AND resulting_activation_revision IS NOT NULL)),
+    FOREIGN KEY (command_id) REFERENCES editorial_control.source_poll_pause_requests(command_id)
+);
+CREATE OR REPLACE FUNCTION editorial_control.create_source_poll_lease(
+    p_event_id uuid, p_instance_id text, p_poll_id uuid, p_source_id text,
+    p_activation_revision bigint, p_profile_revision text
+) RETURNS text LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, editorial_control AS $$
+DECLARE
+    scoped_instance text;
+BEGIN
+    scoped_instance := editorial_control.current_instance_id();
+    IF scoped_instance IS NULL OR scoped_instance <> p_instance_id THEN
+        RAISE EXCEPTION 'POLL_LEASE_SCOPE_DENIED';
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended(p_instance_id, 0));
+    IF EXISTS (SELECT 1 FROM editorial_control.source_poll_pause_requests
+               WHERE instance_id=p_instance_id AND state='pending') THEN
+        RETURN 'pause_pending';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM editorial_control.profile_activation_state a
+        WHERE a.instance_id=p_instance_id AND a.state='polling'
+          AND a.activation_revision=p_activation_revision
+          AND a.profile_revision=p_profile_revision AND a.source_ids @> jsonb_build_array(p_source_id)
+    ) THEN
+        RETURN 'activation_changed';
+    END IF;
+    IF EXISTS (SELECT 1 FROM editorial_control.source_poll_leases
+               WHERE instance_id=p_instance_id AND source_id=p_source_id AND state='active') THEN
+        RETURN 'lease_unknown';
+    END IF;
+    INSERT INTO editorial_control.source_poll_leases
+        (instance_id,poll_id,source_id,activation_revision,profile_revision,state)
+    VALUES (p_instance_id,p_poll_id,p_source_id,p_activation_revision,p_profile_revision,'active');
+    INSERT INTO editorial_control.source_poll_lease_events
+        (event_id,instance_id,poll_id,state) VALUES (p_event_id,p_instance_id,p_poll_id,'active');
+    RETURN 'leased';
+END;
+$$;
+CREATE OR REPLACE FUNCTION editorial_control.finish_source_poll_lease(
+    p_event_id uuid, p_instance_id text, p_poll_id uuid, p_outcome text
+) RETURNS text LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, editorial_control AS $$
+DECLARE
+    scoped_instance text;
+    lease_state text;
+    lease_outcome text;
+    terminal_state text;
+BEGIN
+    scoped_instance := editorial_control.current_instance_id();
+    IF scoped_instance IS NULL OR scoped_instance <> p_instance_id THEN
+        RAISE EXCEPTION 'POLL_LEASE_SCOPE_DENIED';
+    END IF;
+    IF p_outcome NOT IN ('success','failure','not_modified','aborted') THEN
+        RAISE EXCEPTION 'POLL_LEASE_OUTCOME_INVALID';
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended(p_instance_id, 0));
+    SELECT state,outcome INTO lease_state,lease_outcome
+      FROM editorial_control.source_poll_leases
+      WHERE instance_id=p_instance_id AND poll_id=p_poll_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'POLL_LEASE_UNKNOWN'; END IF;
+    terminal_state := CASE WHEN p_outcome='aborted' THEN 'aborted' ELSE 'committed' END;
+    IF lease_state IN ('committed','aborted') THEN
+        IF lease_outcome <> p_outcome THEN RAISE EXCEPTION 'POLL_LEASE_OUTCOME_CONFLICT'; END IF;
+        RETURN lease_state;
+    END IF;
+    UPDATE editorial_control.source_poll_leases
+       SET state=terminal_state,outcome=p_outcome,completed_at=now()
+     WHERE instance_id=p_instance_id AND poll_id=p_poll_id AND state='active';
+    IF NOT FOUND THEN RAISE EXCEPTION 'POLL_LEASE_STATE_CONFLICT'; END IF;
+    INSERT INTO editorial_control.source_poll_lease_events
+        (event_id,instance_id,poll_id,state,outcome)
+    VALUES (p_event_id,p_instance_id,p_poll_id,terminal_state,p_outcome);
+    RETURN terminal_state;
+END;
+$$;
+CREATE OR REPLACE FUNCTION editorial_control.request_source_poll_pause(
+    p_event_id uuid, p_command_id uuid, p_instance_id text,
+    p_profile_revision text, p_activation_revision bigint, p_actor text
+) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, editorial_control AS $$
+DECLARE
+    scoped_instance text;
+BEGIN
+    scoped_instance := editorial_control.current_instance_id();
+    IF scoped_instance IS NULL OR scoped_instance <> p_instance_id THEN
+        RAISE EXCEPTION 'POLL_PAUSE_SCOPE_DENIED';
+    END IF;
+    INSERT INTO editorial_control.source_poll_pause_requests
+        (command_id,instance_id,expected_profile_revision,expected_activation_revision,actor,state)
+    VALUES (p_command_id,p_instance_id,p_profile_revision,p_activation_revision,p_actor,'pending');
+    INSERT INTO editorial_control.source_poll_pause_events
+        (event_id,command_id,instance_id,event,expected_profile_revision,
+         expected_activation_revision,actor)
+    VALUES (p_event_id,p_command_id,p_instance_id,'requested',p_profile_revision,
+            p_activation_revision,p_actor);
+END;
+$$;
+CREATE OR REPLACE FUNCTION editorial_control.complete_source_poll_pause(
+    p_event_id uuid, p_command_id uuid, p_instance_id text, p_resulting_revision bigint
+) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, editorial_control AS $$
+DECLARE
+    scoped_instance text;
+    request_row editorial_control.source_poll_pause_requests%ROWTYPE;
+BEGIN
+    scoped_instance := editorial_control.current_instance_id();
+    IF scoped_instance IS NULL OR scoped_instance <> p_instance_id THEN
+        RAISE EXCEPTION 'POLL_PAUSE_SCOPE_DENIED';
+    END IF;
+    SELECT * INTO request_row FROM editorial_control.source_poll_pause_requests
+     WHERE command_id=p_command_id AND instance_id=p_instance_id FOR UPDATE;
+    IF NOT FOUND OR request_row.state <> 'pending' THEN
+        RAISE EXCEPTION 'POLL_PAUSE_REQUEST_STATE_CONFLICT';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM editorial_control.profile_activation_events
+        WHERE command_id=p_command_id AND instance_id=p_instance_id
+          AND state='paused' AND resulting_activation_revision=p_resulting_revision
+          AND profile_revision=request_row.expected_profile_revision
+          AND expected_activation_revision=request_row.expected_activation_revision
+          AND actor=request_row.actor
+    ) THEN
+        RAISE EXCEPTION 'POLL_PAUSE_EVENT_MISSING';
+    END IF;
+    UPDATE editorial_control.source_poll_pause_requests
+       SET state='completed',resulting_activation_revision=p_resulting_revision,updated_at=now()
+     WHERE command_id=p_command_id AND state='pending';
+    INSERT INTO editorial_control.source_poll_pause_events
+        (event_id,command_id,instance_id,event,expected_profile_revision,
+         expected_activation_revision,resulting_activation_revision,actor)
+    VALUES (p_event_id,p_command_id,p_instance_id,'completed',
+            request_row.expected_profile_revision,request_row.expected_activation_revision,
+            p_resulting_revision,request_row.actor);
+END;
+$$;
+REVOKE ALL ON FUNCTION editorial_control.create_source_poll_lease(uuid,text,uuid,text,bigint,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION editorial_control.finish_source_poll_lease(uuid,text,uuid,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION editorial_control.request_source_poll_pause(uuid,uuid,text,text,bigint,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION editorial_control.complete_source_poll_pause(uuid,uuid,text,bigint) FROM PUBLIC;
+"""
+SCHEMA_VERSION = 4
 SCHEMA_V1_DDL_SHA256 = "aab68fee9018c137d77ca1c7eaf6bd32938673308d420074b1a78ae86d637fd2"
 SCHEMA_V2_DDL_SHA256 = "fa9514cec9c0f97d1282516c3cda803b503193ac97240c0bd5cebc1a8d583d8b"
+SCHEMA_V3_DDL_SHA256 = "8413962609051ba9344e3d57f0b99a4cc19e8c8726c75b61777dca608486779f"
 SCHEMA_META_DDL = """
 CREATE SCHEMA IF NOT EXISTS editorial_control;
 CREATE TABLE IF NOT EXISTS editorial_control.schema_meta (
@@ -213,6 +432,39 @@ CREATE TRIGGER immutable_history BEFORE UPDATE OR DELETE ON editorial_control.pr
     FOR EACH ROW EXECUTE FUNCTION editorial_control.reject_immutable_registry_mutation();
 """
 
+POLL_LEASE_RLS_DDL = """
+ALTER TABLE editorial_control.source_poll_leases ENABLE ROW LEVEL SECURITY;
+ALTER TABLE editorial_control.source_poll_leases FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS instance_scope ON editorial_control.source_poll_leases;
+CREATE POLICY instance_scope ON editorial_control.source_poll_leases
+    USING (instance_id = editorial_control.current_instance_id())
+    WITH CHECK (instance_id = editorial_control.current_instance_id());
+ALTER TABLE editorial_control.source_poll_lease_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE editorial_control.source_poll_lease_events FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS instance_scope ON editorial_control.source_poll_lease_events;
+CREATE POLICY instance_scope ON editorial_control.source_poll_lease_events
+    USING (instance_id = editorial_control.current_instance_id())
+    WITH CHECK (instance_id = editorial_control.current_instance_id());
+ALTER TABLE editorial_control.source_poll_pause_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE editorial_control.source_poll_pause_requests FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS instance_scope ON editorial_control.source_poll_pause_requests;
+CREATE POLICY instance_scope ON editorial_control.source_poll_pause_requests
+    USING (instance_id = editorial_control.current_instance_id())
+    WITH CHECK (instance_id = editorial_control.current_instance_id());
+ALTER TABLE editorial_control.source_poll_pause_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE editorial_control.source_poll_pause_events FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS instance_scope ON editorial_control.source_poll_pause_events;
+CREATE POLICY instance_scope ON editorial_control.source_poll_pause_events
+    USING (instance_id = editorial_control.current_instance_id())
+    WITH CHECK (instance_id = editorial_control.current_instance_id());
+DROP TRIGGER IF EXISTS immutable_history ON editorial_control.source_poll_lease_events;
+CREATE TRIGGER immutable_history BEFORE UPDATE OR DELETE ON editorial_control.source_poll_lease_events
+    FOR EACH ROW EXECUTE FUNCTION editorial_control.reject_immutable_registry_mutation();
+DROP TRIGGER IF EXISTS immutable_history ON editorial_control.source_poll_pause_events;
+CREATE TRIGGER immutable_history BEFORE UPDATE OR DELETE ON editorial_control.source_poll_pause_events
+    FOR EACH ROW EXECUTE FUNCTION editorial_control.reject_immutable_registry_mutation();
+"""
+
 
 class RegistryError(ValueError):
     """A rejected registry command with a stable machine-readable code."""
@@ -268,7 +520,8 @@ def canonical_config(config: dict[str, Any]) -> tuple[bytes, str]:
 def initialize(connection) -> None:
     """Initialize or verify the pinned control schema; never upgrade implicitly."""
     ddl_digest = hashlib.sha256(
-        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL).encode("utf-8")
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL).encode("utf-8")
     ).hexdigest()
     with connection.transaction():
         with connection.cursor() as cursor:
@@ -284,6 +537,8 @@ def initialize(connection) -> None:
                     raise RegistryError("SCHEMA_MIGRATION_REQUIRED")
             cursor.execute(DDL)
             cursor.execute(INSTANCE_RLS_DDL)
+            cursor.execute(POLL_LEASE_DDL)
+            cursor.execute(POLL_LEASE_RLS_DDL)
             if existing is None:
                 cursor.execute("INSERT INTO editorial_control.schema_meta(singleton, version, ddl_sha256) "
                                "VALUES (true, %s, %s)", (SCHEMA_VERSION, ddl_digest))
@@ -341,6 +596,72 @@ def migrate_v2_to_v3(connection) -> None:
                 "UPDATE editorial_control.schema_meta SET version=3, ddl_sha256=%s "
                 "WHERE singleton=true AND version=2 AND ddl_sha256=%s",
                 (ddl_digest, SCHEMA_V2_DDL_SHA256),
+            )
+            if cursor.rowcount != 1:
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+
+
+def migrate_v3_to_v4(connection) -> None:
+    """Add durable poll leases and pause requests to the verified v3 registry."""
+    ddl_digest = hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL).encode("utf-8")
+    ).hexdigest()
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(SCHEMA_META_DDL)
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('editorial_control_schema', 0))")
+            cursor.execute(
+                "SELECT version, ddl_sha256 FROM editorial_control.schema_meta "
+                "WHERE singleton=true FOR UPDATE"
+            )
+            existing = cursor.fetchone()
+            if existing == (4, ddl_digest):
+                return
+            if existing != (3, SCHEMA_V3_DDL_SHA256):
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+            cursor.execute("SELECT to_regclass('editorial_control.instances')")
+            if cursor.fetchone()[0] is None:
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+            cursor.execute(POLL_LEASE_DDL)
+            cursor.execute(POLL_LEASE_RLS_DDL)
+            from psycopg import sql
+
+            cursor.execute("SELECT role_name FROM editorial_control.api_role_instances")
+            for (role_name,) in cursor.fetchall():
+                identifier = sql.Identifier(role_name)
+                for table in ("source_poll_leases", "source_poll_lease_events",
+                              "source_poll_pause_requests", "source_poll_pause_events"):
+                    cursor.execute(sql.SQL(
+                        "GRANT SELECT ON editorial_control.{} TO {}"
+                    ).format(sql.Identifier(table), identifier))
+                for signature in (
+                    "request_source_poll_pause(uuid,uuid,text,text,bigint,text)",
+                    "complete_source_poll_pause(uuid,uuid,text,bigint)",
+                ):
+                    cursor.execute(sql.SQL(
+                        "GRANT EXECUTE ON FUNCTION editorial_control.{} TO {}"
+                    ).format(sql.SQL(signature), identifier))
+            cursor.execute("SELECT role_name FROM editorial_control.poll_role_instances")
+            for (role_name,) in cursor.fetchall():
+                identifier = sql.Identifier(role_name)
+                for table in ("instances", "profile_revisions", "profile_activation_state",
+                              "profile_activation_events", "source_poll_leases",
+                              "source_poll_lease_events", "source_poll_pause_requests",
+                              "source_poll_pause_events"):
+                    cursor.execute(sql.SQL("GRANT SELECT ON editorial_control.{} TO {}").format(
+                        sql.Identifier(table), identifier))
+                for signature in (
+                    "create_source_poll_lease(uuid,text,uuid,text,bigint,text)",
+                    "finish_source_poll_lease(uuid,text,uuid,text)",
+                ):
+                    cursor.execute(sql.SQL(
+                        "GRANT EXECUTE ON FUNCTION editorial_control.{} TO {}"
+                    ).format(sql.SQL(signature), identifier))
+            cursor.execute(
+                "UPDATE editorial_control.schema_meta SET version=4, ddl_sha256=%s "
+                "WHERE singleton=true AND version=3 AND ddl_sha256=%s",
+                (ddl_digest, SCHEMA_V3_DDL_SHA256),
             )
             if cursor.rowcount != 1:
                 raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
@@ -439,11 +760,103 @@ def provision_instance_api_role(connection, *, instance_id: str, password: str) 
                 "target_binding_commands": "SELECT, INSERT",
                 "profile_activation_state": "SELECT, INSERT, UPDATE",
                 "profile_activation_events": "SELECT, INSERT",
+                "source_poll_leases": "SELECT",
+                "source_poll_lease_events": "SELECT",
+                "source_poll_pause_requests": "SELECT",
+                "source_poll_pause_events": "SELECT",
             }
             for table, privileges in table_privileges.items():
                 cursor.execute(sql.SQL("GRANT {} ON editorial_control.{} TO {}")
                                .format(sql.SQL(privileges), sql.Identifier(table),
                                        sql.Identifier(role_name)))
+            for signature in (
+                "request_source_poll_pause(uuid,uuid,text,text,bigint,text)",
+                "complete_source_poll_pause(uuid,uuid,text,bigint)",
+            ):
+                cursor.execute(sql.SQL(
+                    "GRANT EXECUTE ON FUNCTION editorial_control.{} TO {}"
+                ).format(sql.SQL(signature), sql.Identifier(role_name)))
+    return role_name
+
+
+def poll_worker_role_name(instance_id: str) -> str:
+    """Return the deterministic database login for one isolated NEWS poll worker."""
+    if not isinstance(instance_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id):
+        raise RegistryError("INSTANCE_ID_INVALID")
+    return "poll_" + instance_id.replace("-", "_")
+
+
+def provision_instance_poll_worker_role(connection, *, instance_id: str, password: str) -> str:
+    """Create a profile-scoped read/lease-only login for the NEWS poll process."""
+    from psycopg import sql
+
+    role_name = poll_worker_role_name(instance_id)
+    if not isinstance(password, str) or len(password) < 32 or "\n" in password or "\r" in password:
+        raise RegistryError("POLL_WORKER_ROLE_PASSWORD_INVALID")
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT instance_id FROM editorial_control.poll_role_instances WHERE role_name=%s",
+                           (role_name,))
+            mapping = cursor.fetchone()
+            if mapping is not None and mapping[0] != instance_id:
+                raise RegistryError("POLL_WORKER_ROLE_MAPPING_CONFLICT")
+            cursor.execute(
+                "SELECT rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls "
+                "FROM pg_roles WHERE rolname=%s", (role_name,),
+            )
+            existing = cursor.fetchone()
+            if existing:
+                cursor.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_shdepend WHERE refclassid='pg_authid'::regclass "
+                    "AND refobjid=(SELECT oid FROM pg_roles WHERE rolname=%s) AND deptype='o')",
+                    (role_name,),
+                )
+                if cursor.fetchone()[0]:
+                    raise RegistryError("POLL_WORKER_ROLE_OWNS_DATABASE_OBJECT")
+            statement = "ALTER ROLE" if existing else "CREATE ROLE"
+            cursor.execute(sql.SQL(
+                "{} {} LOGIN PASSWORD {} NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
+                "NOREPLICATION NOBYPASSRLS"
+            ).format(sql.SQL(statement), sql.Identifier(role_name), sql.Literal(password)))
+            cursor.execute(
+                "SELECT granted.rolname,member.rolname FROM pg_auth_members m "
+                "JOIN pg_roles granted ON granted.oid=m.roleid "
+                "JOIN pg_roles member ON member.oid=m.member "
+                "WHERE member.rolname=%s OR granted.rolname=%s", (role_name, role_name),
+            )
+            for granted, member in cursor.fetchall():
+                if member == role_name:
+                    cursor.execute(sql.SQL("REVOKE {} FROM {}").format(
+                        sql.Identifier(granted), sql.Identifier(role_name)))
+                else:
+                    cursor.execute(sql.SQL("REVOKE {} FROM {}").format(
+                        sql.Identifier(role_name), sql.Identifier(member)))
+            cursor.execute("SELECT current_database()")
+            database_name = cursor.fetchone()[0]
+            cursor.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role_name)))
+            cursor.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
+                sql.Identifier(database_name), sql.Identifier(role_name)))
+            cursor.execute(
+                "INSERT INTO editorial_control.poll_role_instances(role_name,instance_id) "
+                "VALUES (%s,%s) ON CONFLICT(role_name) DO UPDATE SET instance_id=EXCLUDED.instance_id "
+                "WHERE editorial_control.poll_role_instances.instance_id=EXCLUDED.instance_id",
+                (role_name, instance_id),
+            )
+            if cursor.rowcount != 1:
+                raise RegistryError("POLL_WORKER_ROLE_MAPPING_CONFLICT")
+            cursor.execute(sql.SQL("GRANT USAGE ON SCHEMA editorial_control TO {}").format(
+                sql.Identifier(role_name)))
+            for table in ("instances", "profile_revisions", "profile_activation_state",
+                          "profile_activation_events", "source_poll_leases", "source_poll_lease_events",
+                          "source_poll_pause_requests", "source_poll_pause_events"):
+                cursor.execute(sql.SQL("GRANT SELECT ON editorial_control.{} TO {}").format(
+                    sql.Identifier(table), sql.Identifier(role_name)))
+            for signature in (
+                "create_source_poll_lease(uuid,text,uuid,text,bigint,text)",
+                "finish_source_poll_lease(uuid,text,uuid,text)",
+            ):
+                cursor.execute(sql.SQL("GRANT EXECUTE ON FUNCTION editorial_control.{} TO {}").format(
+                    sql.SQL(signature), sql.Identifier(role_name)))
     return role_name
 
 
@@ -607,6 +1020,13 @@ def set_source_polling_activation(connection, *, command_id: str, actor: str,
                     if prior_plan.get("plan_sha256") != prior[4]:
                         raise RegistryError("ACTIVATION_EVENT_CORRUPT")
                     return {**prior_plan, "activation_revision": prior[7], "result": "idempotent"}
+                if state == "polling":
+                    cursor.execute(
+                        "SELECT 1 FROM editorial_control.source_poll_pause_requests "
+                        "WHERE instance_id=%s AND state='pending' LIMIT 1", (instance_id,),
+                    )
+                    if cursor.fetchone():
+                        raise RegistryError("POLL_PAUSE_PENDING")
                 cursor.execute(
                     "SELECT r.config, i.current_revision FROM editorial_control.instances i "
                     "JOIN editorial_control.profile_revisions r USING(instance_id) "
@@ -636,6 +1056,34 @@ def set_source_polling_activation(connection, *, command_id: str, actor: str,
                 actual_revision = current[0] if current else 0
                 if actual_revision != expected_activation_revision:
                     raise RegistryError("ACTIVATION_REVISION_CONFLICT")
+                if state == "paused":
+                    cursor.execute(
+                        "SELECT command_id,expected_profile_revision,expected_activation_revision,actor "
+                        "FROM editorial_control.source_poll_pause_requests "
+                        "WHERE instance_id=%s AND state='pending' ORDER BY created_at LIMIT 1 "
+                        "FOR UPDATE", (instance_id,),
+                    )
+                    pending = cursor.fetchone()
+                    if pending and (str(pending[0]) != command_id
+                                    or pending[1] != expected_profile_revision
+                                    or pending[2] != expected_activation_revision
+                                    or pending[3] != str(actor).strip()):
+                        raise RegistryError("PAUSE_ALREADY_PENDING")
+                    if not pending:
+                        cursor.execute(
+                            "SELECT editorial_control.request_source_poll_pause(%s,%s,%s,%s,%s,%s)",
+                            (str(uuid.uuid4()), command_id, instance_id, expected_profile_revision,
+                             expected_activation_revision, str(actor).strip()),
+                        )
+                    cursor.execute(
+                        "SELECT count(*) FROM editorial_control.source_poll_leases "
+                        "WHERE instance_id=%s AND state='active'", (instance_id,),
+                    )
+                    active_count = cursor.fetchone()[0]
+                    if active_count > 0:
+                        return {"instance_id": instance_id, "state": "pause_pending",
+                                "pause_pending": True, "in_flight_polls": active_count,
+                                "activation_revision": actual_revision, "result": "pause_pending"}
                 new_revision = actual_revision + 1
                 plan_json = json.dumps(plan, ensure_ascii=False, sort_keys=True,
                                        separators=(",", ":"), allow_nan=False)
@@ -663,6 +1111,11 @@ def set_source_polling_activation(connection, *, command_id: str, actor: str,
                 )
                 if current and cursor.rowcount != 1:
                     raise RegistryError("ACTIVATION_REVISION_CONFLICT")
+                if state == "paused":
+                    cursor.execute(
+                        "SELECT editorial_control.complete_source_poll_pause(%s,%s,%s,%s)",
+                        (str(uuid.uuid4()), command_id, instance_id, new_revision),
+                    )
         return {**plan, "activation_revision": new_revision, "result": "updated"}
     except RegistryError:
         raise
@@ -685,7 +1138,9 @@ def get_source_polling_activation(connection, instance_id: str) -> dict[str, Any
     if row is None:
         return {"instance_id": instance_id, "profile_revision": profile["revision"],
                 "activation_revision": 0, "state": "paused", "source_ids": [],
-                "plan_sha256": None, "actor": None, "command_id": None}
+                "plan_sha256": None, "actor": None, "command_id": None,
+                "pause_pending": False, "pending_pause": None, "in_flight_polls": 0,
+                "active_poll_leases": []}
     source_ids = row[3]
     if isinstance(source_ids, str):
         source_ids = json.loads(source_ids)
@@ -693,10 +1148,83 @@ def get_source_polling_activation(connection, instance_id: str) -> dict[str, Any
         raise RegistryError("ACTIVATION_STATE_CORRUPT")
     if row[2] == "polling" and row[1] != profile["revision"]:
         raise RegistryError("ACTIVATION_PROFILE_REVISION_CONFLICT")
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT command_id::text,expected_profile_revision,expected_activation_revision,actor,created_at "
+            "FROM editorial_control.source_poll_pause_requests "
+            "WHERE instance_id=%s AND state='pending' ORDER BY created_at LIMIT 1", (instance_id,),
+        )
+        pending_row = cursor.fetchone()
+        cursor.execute(
+            "SELECT poll_id::text,source_id,activation_revision,profile_revision,created_at "
+            "FROM editorial_control.source_poll_leases "
+            "WHERE instance_id=%s AND state='active' ORDER BY created_at,poll_id",
+            (instance_id,),
+        )
+        active_leases = [
+            {"poll_id": item[0], "source_id": item[1], "activation_revision": item[2],
+             "profile_revision": item[3], "created_at": item[4]}
+            for item in cursor.fetchall()
+        ]
     return {"instance_id": instance_id, "activation_revision": row[0],
             "profile_revision": row[1], "state": row[2], "source_ids": source_ids,
             "plan_sha256": row[4], "actor": row[5],
-            "command_id": str(row[6]) if row[6] else None}
+            "command_id": str(row[6]) if row[6] else None,
+            "pause_pending": pending_row is not None,
+            "pending_pause": ({"command_id": pending_row[0],
+                               "expected_profile_revision": pending_row[1],
+                               "expected_activation_revision": pending_row[2],
+                               "actor": pending_row[3], "created_at": pending_row[4]}
+                              if pending_row else None),
+            "in_flight_polls": len(active_leases),
+            "active_poll_leases": active_leases}
+
+
+def begin_source_poll_lease(connection, *, instance_id: str, activation: dict[str, Any],
+                            source_id: str, poll_id: str) -> dict[str, Any]:
+    """Durably fence one source poll before fetch; pending pauses deny new leases."""
+    try:
+        normalized_poll_id = str(uuid.UUID(poll_id))
+    except (TypeError, ValueError, AttributeError):
+        raise RegistryError("POLL_LEASE_ID_INVALID") from None
+    if (not isinstance(source_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{1,47}", source_id)
+            or not isinstance(activation, dict)
+            or type(activation.get("activation_revision")) is not int
+            or activation["activation_revision"] < 1
+            or not isinstance(activation.get("profile_revision"), str)
+            or not re.fullmatch(r"sha256:[a-f0-9]{64}", activation["profile_revision"])):
+        raise RegistryError("POLL_LEASE_REQUEST_INVALID")
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT editorial_control.create_source_poll_lease(%s,%s,%s,%s,%s,%s)",
+                (str(uuid.uuid4()), instance_id, normalized_poll_id, source_id,
+                 activation.get("activation_revision"), activation.get("profile_revision")),
+            )
+            status = cursor.fetchone()[0]
+    return {"status": status, "poll_id": normalized_poll_id if status == "leased" else None,
+            "instance_id": instance_id}
+
+
+def finish_source_poll_lease(connection, *, instance_id: str, poll_id: str,
+                             outcome: str) -> dict[str, Any]:
+    """Close a lease only after the corresponding NEWS outcome commit is confirmed."""
+    try:
+        normalized_poll_id = str(uuid.UUID(poll_id))
+    except (TypeError, ValueError, AttributeError):
+        raise RegistryError("POLL_LEASE_ID_INVALID") from None
+    if outcome not in {"success", "failure", "not_modified", "aborted"}:
+        raise RegistryError("POLL_LEASE_OUTCOME_INVALID")
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT editorial_control.finish_source_poll_lease(%s,%s,%s,%s)",
+                (str(uuid.uuid4()), instance_id, normalized_poll_id, outcome),
+            )
+            terminal_state = cursor.fetchone()[0]
+    result = {"status": "aborted" if terminal_state == "aborted" else "committed",
+              "outcome": outcome}
+    return result
 
 
 @contextmanager

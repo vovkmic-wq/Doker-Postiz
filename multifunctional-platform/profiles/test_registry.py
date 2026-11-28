@@ -14,8 +14,11 @@ import pytest
 from registry import (DDL, SCHEMA_META_DDL, SCHEMA_VERSION, RegistryError, apply_profile_command, bind_target,
                       canonical_config, get_current_profile, get_source_polling_activation, initialize,
                       migrate_v1_to_v2, migrate_v2_to_v3, SCHEMA_V1_DDL_SHA256,
-                      SCHEMA_V2_DDL_SHA256, api_role_name, provision_instance_api_role,
-                      INSTANCE_RLS_DDL, set_source_polling_activation,
+                      SCHEMA_V2_DDL_SHA256, api_role_name, poll_worker_role_name,
+                      provision_instance_api_role, provision_instance_poll_worker_role,
+                      INSTANCE_RLS_DDL, POLL_LEASE_DDL, POLL_LEASE_RLS_DDL,
+                      SCHEMA_V3_DDL_SHA256, begin_source_poll_lease, finish_source_poll_lease,
+                      migrate_v3_to_v4, set_source_polling_activation,
                       source_polling_commit_fence,
                       validate_disposable_test_database)
 
@@ -82,12 +85,15 @@ class SchemaMetaCursor:
         elif statement.startswith("INSERT INTO editorial_control.schema_meta"):
             self.connection.meta = (params[0], params[1])
         elif statement.startswith("UPDATE editorial_control.schema_meta"):
-            target_version = 2 if "SET version=2" in statement else 3
+            target_version = 2 if "SET version=2" in statement else 3 if "SET version=3" in statement else 4
             self.connection.meta = (target_version, params[0])
             self.rowcount = 1
 
     def fetchone(self):
         return self.result
+
+    def fetchall(self):
+        return []
 
 
 class SchemaMetaConnection:
@@ -107,7 +113,8 @@ def test_schema_initializer_is_idempotent_and_refuses_implicit_upgrade():
     connection = SchemaMetaConnection()
     initialize(connection)
     expected_digest = hashlib.sha256(
-        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL).encode("utf-8")
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL).encode("utf-8")
     ).hexdigest()
     assert connection.meta == (SCHEMA_VERSION, expected_digest)
     inserts = sum(statement.startswith("INSERT INTO editorial_control.schema_meta")
@@ -127,6 +134,23 @@ def test_schema_initializer_is_idempotent_and_refuses_implicit_upgrade():
     with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_REQUIRED"):
         initialize(unversioned)
     assert DDL not in unversioned.statements
+
+
+def test_registry_v3_to_v4_migration_adds_durable_poll_leases_and_pending_pause():
+    connection = SchemaMetaConnection((3, SCHEMA_V3_DDL_SHA256), existing_tables=True)
+    migrate_v3_to_v4(connection)
+    expected_digest = hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL).encode("utf-8")
+    ).hexdigest()
+    assert connection.meta == (4, expected_digest)
+    assert POLL_LEASE_DDL in connection.statements
+    assert POLL_LEASE_RLS_DDL in connection.statements
+
+    incompatible = SchemaMetaConnection((3, "f" * 64), existing_tables=True)
+    with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_SOURCE_MISMATCH"):
+        migrate_v3_to_v4(incompatible)
+    assert POLL_LEASE_DDL not in incompatible.statements
 
 
 def test_registry_v1_to_v2_migration_requires_pinned_source_and_updates_digest():
@@ -158,9 +182,12 @@ def test_registry_v2_to_v3_migration_requires_pinned_source_and_enables_rls():
 
 def test_api_database_roles_are_deterministic_and_instance_scoped():
     assert api_role_name("news-template") == "api_news_template"
+    assert poll_worker_role_name("news-template") == "poll_news_template"
     for invalid in ("News-template", "ab", "contains_underscore", "bad/name"):
         with pytest.raises(RegistryError, match="INSTANCE_ID_INVALID"):
             api_role_name(invalid)
+        with pytest.raises(RegistryError, match="INSTANCE_ID_INVALID"):
+            poll_worker_role_name(invalid)
     with pytest.raises(RegistryError, match="API_ROLE_PASSWORD_INVALID"):
         provision_instance_api_role(
             None, instance_id="news-template", password="short",  # noqa: S106 - synthetic invalid test input
@@ -168,6 +195,11 @@ def test_api_database_roles_are_deterministic_and_instance_scoped():
     assert "session_user" in INSTANCE_RLS_DDL
     assert "FORCE ROW LEVEL SECURITY" in INSTANCE_RLS_DDL
     assert "BYPASSRLS" not in INSTANCE_RLS_DDL
+    assert "poll_role_instances" in POLL_LEASE_DDL
+    assert "UNION ALL" in POLL_LEASE_DDL
+    assert '"create_source_poll_lease(uuid,text,uuid,text,bigint,text)"' not in (
+        __import__("inspect").getsource(provision_instance_api_role)
+    )
 
 
 def test_destructive_postgres_checks_require_disposable_marker_and_database_name():
@@ -272,6 +304,12 @@ def test_pg_api_role_cannot_read_or_write_another_instance(pg_connection):
             (role_name,),
         )
         assert cursor.fetchone()[0] is False
+        cursor.execute(
+            "SELECT has_function_privilege(%s, "
+            "'editorial_control.finish_source_poll_lease(uuid,text,uuid,text)', 'EXECUTE')",
+            (role_name,),
+        )
+        assert cursor.fetchone()[0] is False
     admin = pg_connection.info
     api_dsn = (
         f"host={admin.host} port={admin.port} dbname={admin.dbname} "
@@ -323,6 +361,62 @@ def test_pg_api_role_cannot_read_or_write_another_instance(pg_connection):
 
         with pg_connection.cursor() as cursor:
             cursor.execute("DELETE FROM editorial_control.api_role_instances WHERE role_name=%s", (role_name,))
+            cursor.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role_name)))
+            cursor.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role_name)))
+
+
+def test_pg_poll_worker_role_is_read_and_lease_scoped(pg_connection):
+    import psycopg
+    from psycopg import sql
+
+    suffix = uuid.uuid4().hex[:12]
+    own = example("news.json")
+    own["instance_id"] = "news-poll-" + suffix
+    sibling = json.loads(json.dumps(own, ensure_ascii=False))
+    sibling["instance_id"] = "recipe-poll-" + suffix
+    own_revision = apply_profile_command(
+        pg_connection, command_id=str(uuid.uuid4()), actor="fixture", config=own,
+        expected_revision=None,
+    )["revision"]
+    apply_profile_command(
+        pg_connection, command_id=str(uuid.uuid4()), actor="fixture", config=sibling,
+        expected_revision=None,
+    )
+    role_name = poll_worker_role_name(own["instance_id"])
+    password = "w" * 40
+    with pg_connection.transaction():
+        with pg_connection.cursor() as cursor:
+            cursor.execute(sql.SQL("CREATE ROLE {} LOGIN").format(sql.Identifier(role_name)))
+        provision_instance_poll_worker_role(
+            pg_connection, instance_id=own["instance_id"], password=password,
+        )
+    with pg_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT has_table_privilege(%s, 'editorial_control.profile_activation_state', 'UPDATE'), "
+            "has_table_privilege(%s, 'editorial_control.source_poll_leases', 'UPDATE'), "
+            "has_function_privilege(%s, "
+            "'editorial_control.finish_source_poll_lease(uuid,text,uuid,text)', 'EXECUTE'), "
+            "has_function_privilege(%s, "
+            "'editorial_control.request_source_poll_pause(uuid,uuid,text,text,bigint,text)', 'EXECUTE')",
+            (role_name, role_name, role_name, role_name),
+        )
+        assert cursor.fetchone() == (False, False, True, False)
+    admin = pg_connection.info
+    dsn = (f"host={admin.host} port={admin.port} dbname={admin.dbname} "
+           f"user={role_name} password={password}")
+    try:
+        with psycopg.connect(dsn, autocommit=True) as scoped:
+            assert get_current_profile(scoped, own["instance_id"])["revision"] == own_revision
+            assert get_current_profile(scoped, sibling["instance_id"]) is None
+            with scoped.cursor() as cursor:
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    cursor.execute(
+                        "SELECT editorial_control.request_source_poll_pause(%s,%s,%s,%s,%s,%s)",
+                        (str(uuid.uuid4()), str(uuid.uuid4()), own["instance_id"], own_revision, 0, "worker"),
+                    )
+    finally:
+        with pg_connection.cursor() as cursor:
+            cursor.execute("DELETE FROM editorial_control.poll_role_instances WHERE role_name=%s", (role_name,))
             cursor.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role_name)))
             cursor.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role_name)))
 
@@ -551,3 +645,70 @@ def test_pg_pause_waits_for_short_news_commit_fence(pg_connection):
     assert errors == []
     assert outcomes == ["news_commit", "pause_committed"]
     assert get_source_polling_activation(pg_connection, config["instance_id"])["state"] == "paused"
+
+
+def test_pg_pause_pending_blocks_new_leases_until_confirmed_poll_commit(pg_connection):
+    config = example()
+    config["instance_id"] = "news-lease-test"
+    config["sources"] = [{
+        "source_id": "source-one", "kind": "rss", "url": "https://example.org/feed.xml",
+        "enabled": False,
+        "collector": {"max_items_per_run": 20, "language_hint": "auto", "full_text": True},
+        "rights": {"status": "verified", "basis": "synthetic test rights",
+                   "evidence_hashes": ["a" * 64], "allowed_uses": ["summary"]},
+    }]
+    created = apply_profile_command(pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
+                                    config=config, expected_revision=None)
+    revision = created["revision"]
+    active = set_source_polling_activation(
+        pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
+        instance_id=config["instance_id"], expected_profile_revision=revision,
+        expected_activation_revision=0, state="polling", source_ids=["source-one"],
+    )
+    poll_id = str(uuid.uuid4())
+    lease = begin_source_poll_lease(
+        pg_connection, instance_id=config["instance_id"], activation=active,
+        source_id="source-one", poll_id=poll_id,
+    )
+    assert lease["status"] == "leased"
+    duplicate_attempt = begin_source_poll_lease(
+        pg_connection, instance_id=config["instance_id"], activation=active,
+        source_id="source-one", poll_id=str(uuid.uuid4()),
+    )
+    assert duplicate_attempt["status"] == "lease_unknown"
+
+    pause_command_id = str(uuid.uuid4())
+    pause = set_source_polling_activation(
+        pg_connection, command_id=pause_command_id, actor="test-owner",
+        instance_id=config["instance_id"], expected_profile_revision=revision,
+        expected_activation_revision=1, state="paused", source_ids=[],
+    )
+    assert pause["result"] == "pause_pending"
+    observed = get_source_polling_activation(pg_connection, config["instance_id"])
+    assert observed["state"] == "polling" and observed["pause_pending"] is True
+    assert observed["pending_pause"]["command_id"] == pause_command_id
+    assert observed["pending_pause"]["expected_profile_revision"] == revision
+    assert observed["pending_pause"]["expected_activation_revision"] == 1
+    assert observed["in_flight_polls"] == 1
+    assert observed["active_poll_leases"][0]["poll_id"] == poll_id
+    assert observed["active_poll_leases"][0]["source_id"] == "source-one"
+    assert begin_source_poll_lease(
+        pg_connection, instance_id=config["instance_id"], activation=active,
+        source_id="source-one", poll_id=str(uuid.uuid4()),
+    )["status"] == "pause_pending"
+
+    completed = finish_source_poll_lease(
+        pg_connection, instance_id=config["instance_id"], poll_id=poll_id, outcome="success",
+    )
+    assert completed["status"] == "committed"
+    still_pending = get_source_polling_activation(pg_connection, config["instance_id"])
+    assert still_pending["state"] == "polling" and still_pending["pause_pending"] is True
+    pause_final = set_source_polling_activation(
+        pg_connection, command_id=pause_command_id, actor="test-owner",
+        instance_id=config["instance_id"], expected_profile_revision=revision,
+        expected_activation_revision=1, state="paused", source_ids=[],
+    )
+    assert pause_final["result"] == "updated"
+    final = get_source_polling_activation(pg_connection, config["instance_id"])
+    assert final["state"] == "paused" and final["pause_pending"] is False
+    assert final["activation_revision"] == 2

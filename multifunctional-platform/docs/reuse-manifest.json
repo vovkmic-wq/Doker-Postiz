@@ -2974,6 +2974,53 @@
         "No Docker Compose runtime or VM113 acceptance while D12 remains active",
         "No external sends"
       ]
+    },
+    {
+      "id": "E4-news-poll-role-split-2026-11-28",
+      "baseline_commit": "5674f0a4d9ef19e5d8ad5e97b90e74460d6d5259",
+      "classification": "project_authored_branch_hardening",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/CHANGELOG.md": "6361a3cca2bae1b854e65d796fc0979f2ead29a3f0560acc746c4ef7fd266baf",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "567a8e8d856c7edb494e7b90ad96eeb02ee4b27a323864460759ed94a4185a0a",
+        "multifunctional-platform/agent.md": "823178691086c108585efc140d09f09dbd4464a60378dc81b2cb62cf8180cf8c",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "8aebe1c6739637743ac84514c0cfc52cb19aa0a7f438d0485250ba37518b7ecf",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "87c8dadf62739e592fa907265904866d6ec1eaf77c478204b1995d9422ef85d2",
+        "multifunctional-platform/profiles/API.md": "0503c8e1be4fb006b7db0ac946e504644dd2b24eacffd76e004527f0bef135ed",
+        "multifunctional-platform/profiles/README.md": "234b1e22a0bddbcb490ff2ca6443b644182afc0f6771908c084e780f130b4ab2",
+        "multifunctional-platform/profiles/registry.py": "ce8a5e58127a16b2467d734e5cfe6698ea79018fc3a113f6c03245bdd63113a0",
+        "multifunctional-platform/profiles/profiles_registry_role_init.py": "674b638614d9f6d600a1b41a2fd856b951412b4dc9d9243ef60161ed03955cd0",
+        "multifunctional-platform/profiles/instance_plan.py": "72117e46928dfb4d46e236b82a3ce351b44d67470215bcd393fb28d12b73c6f3",
+        "multifunctional-platform/profiles/profiles_api.py": "0fd777cb455601259ac7580f08ac885bb741bf99220caf2c68c48c253f0a753f",
+        "multifunctional-platform/profiles/profiles_registry_init.py": "7702e880be4e2e702bcc096ea5f259b70d1515e9970d619bdb298ab8266f284e",
+        "multifunctional-platform/profiles/news_poll_runner.py": "f8975e9d10dd71ed6f725b57390b34f163978f5939faee7464b8d2c57c197131",
+        "multifunctional-platform/profiles/news_poll_worker.py": "904dce1b398d50f83317f51e1953ab87a5604389d51d417e272f616ce3f76447",
+        "multifunctional-platform/profiles/compose.news-poll-worker.yaml": "3389f02d003af2773ff9769311efeb7e55f075a78a2ee4850415d663bbfbe1f6",
+        "multifunctional-platform/profiles/test_registry.py": "a1c98936723667d71283a0d843a84d57db4da60fdf37f901c2bbec10b79b6b95",
+        "multifunctional-platform/profiles/test_news_poll_container.py": "d7d17ac58fd86f40668c79e99acea9c0378c9d832295c0eec94e0f33eb659a78",
+        "multifunctional-platform/profiles/test_validate_profiles.py": "e62278605695d13d0fe070c1af8846de746587cc64f0f8aa04f99ef671b6bd10",
+        "multifunctional-platform/profiles/test_news_poll_runner.py": "dcb3f3d7dda677d888d8b3c107d81dafb0143ad0726bad14475ea812f4d865a5",
+        "multifunctional-platform/profiles/test_news_poll_worker.py": "541322da5ed3743ae115323992910e92e656b8e00ab9766df3a6aa5b9f72e940",
+        "multifunctional-platform/profiles/test_trend_feed_collection.py": "f538e9b6713725b900d5abc9b449adba683ff8a82c1e2e7837e0a6b405385330",
+        "multifunctional-platform/deployment/e4/README.md": "a83254b6da0630b511d1f40ac063a64fdeca3ddbbb0f28373450a696d3b3345b",
+        "multifunctional-platform/deployment/e4/run_native_poll.sh": "0eab06cdadbbfcc586b9d2149402eb412e0564440d60915f0af78e7ea120898e",
+        "multifunctional-platform/deployment/e4/native_poll_fixture.py": "7b235779269a376287de266736661814580a926fdd6201eabaa3c74478db9dfe"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "focused_tests": "92 passed, 8 skipped (dedicated PostgreSQL DSN unavailable)",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_bash_syntax": "passed",
+        "git_diff_check": "passed",
+        "reuse_matrix_tests": "4 passed",
+        "code_review": "no blocking findings"
+      },
+      "limits": [
+        "PostgreSQL role grant/RLS acceptance not run without a disposable DSN",
+        "Docker Compose runtime and VM113 acceptance not run; D12 window remains active",
+        "No VM112 start, working-server change, or external send"
+      ]
     }
   ]
 }

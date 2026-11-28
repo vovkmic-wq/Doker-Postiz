@@ -1,4 +1,5 @@
 """Integration of the registered trend and recipe profiles with the existing feed collector."""
+from contextlib import nullcontext
 from email.utils import formatdate
 import hashlib
 import json
@@ -12,7 +13,12 @@ from artifact_store import VolumeAssetStore
 from news_poll_worker import poll_activated_source
 from registry import canonical_config
 from test_news_poll_worker import FEED, ROOT, activation_for, collectors, make_http, profile_record
-from test_news_store import pg_connection
+from test_news_store import pg_connection as _pg_connection_fixture  # noqa: F401
+
+
+@pytest.fixture(name="pg_connection")
+def shared_pg_connection(request):
+    return request.getfixturevalue("_pg_connection_fixture")
 
 
 @pytest.mark.parametrize("profile", ["trend-media", "recipes", "news"])
@@ -35,7 +41,10 @@ def test_profile_runs_pinned_collector_into_own_feed_journal(profile, pg_connect
                                         "read_scopes": ["source"]})
     try:
         result = poll_activated_source(profile_record=record, activation=activation, source_id="feed-one",
-                                       activation_reader=lambda: activation, connection=pg_connection, http=http,
+                                       activation_reader=lambda: activation,
+                                       poll_lease_begin=lambda **_lease: {"status": "leased"},
+                                       activation_fence=lambda: nullcontext(activation),
+                                       connection=pg_connection, http=http,
                                        raw_store=raw, root=ROOT, collector=collectors.collect_web, now=lambda: checked_at)
     finally:
         http.close()

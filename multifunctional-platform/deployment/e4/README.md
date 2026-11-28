@@ -18,6 +18,13 @@
 историю попыток и отсутствие новых кандидатов при обоих ответах. Внешние
 поставщики новостей, публикация и реальная лицензия в проверке не участвуют.
 
+Скрипт хранит bootstrap control DSN только в seed-контейнере. Seed создаёт
+отдельный `poll_<instance>` login с узкими правами; сам worker и digest-команда
+подключаются по poll DSN, а не по администраторской учётной записи. В Compose
+проверке на VM должны быть отдельные API, poll-worker, NEWS runtime и migration
+credentials; эта изолированная fixture использует только synthetic PostgreSQL
+auth и не заменяет production role/secret acceptance.
+
 Режим `run_native_poll.sh <image-id> multiple` проверяет три источника одного профиля. Первый опрос сохраняет по материалу из RSS, JSON API и HTML. После интервала JSON API возвращает обновление, RSS отвечает 304, а изменённая HTML-страница вызывает ARTICLE_SELECTOR_NO_MATCH. Проверка сверяет три курсора в PostgreSQL и сохранение наблюдений по каждому источнику.
 
 Режим `run_native_poll.sh <image-id> finance` загружает профиль финансовой

@@ -18,7 +18,7 @@ import pytest
 
 from artifact_raw_adapter import C05RawAssetAdapter
 from artifact_store import VolumeAssetStore
-from news_poll_worker import poll_activated_source
+from news_poll_worker import poll_activated_source as _poll_activated_source
 from news_store import NewsStoreError
 from profile_activation import compile_source_activation
 from registry import canonical_config
@@ -40,6 +40,12 @@ collectors = importlib.import_module(f"{package_name}.collectors")
 network = importlib.import_module(f"{package_name}.network")
 assert package.__version__ == "0.15.28"
 assert tomllib.loads((PINNED_SOURCE / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == "0.15.28"
+
+
+def poll_activated_source(**kwargs):
+    """Supply a synthetic durable-lease boundary for one-shot worker tests."""
+    kwargs.setdefault("poll_lease_begin", lambda **_lease: {"status": "leased"})
+    return _poll_activated_source(**kwargs)
 
 
 NOW = 1795694400.0

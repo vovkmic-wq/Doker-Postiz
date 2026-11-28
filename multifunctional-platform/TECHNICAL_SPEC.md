@@ -242,9 +242,21 @@ advisory fence, сверяет точную activation/profile revision и уд�
 lock. Это сериализует штатную конкуренцию, пока control-сессия жива. Поскольку
 control и NEWS — отдельные базы, потеря control-сессии может снять fence до
 завершения независимой NEWS-транзакции. Это не строгая межбазовая гарантия паузы.
-До обещания «после подтверждённой паузы поздних записей не будет» нужны durable
-in-flight poll leases, состояние `pause_pending` и точная сверка неизвестных
-результатов по `poll_id`. Fetch/C05 capture не выполняются под fence. Результат каждого
+Каждый poll до fetch также получает durable control-plane lease с точными
+instance/source/profile/activation revisions и poll_id. Runner завершает lease
+только после выхода из внешней NEWS connection transaction и подтверждённого
+commit. Запрос паузы фиксирует `pause_pending` и запрещает новые leases. NEWS
+worker закрывает lease только после подтверждённого NEWS commit; API повторяет
+тот же pause command и записывает `paused`, когда все leases стали terminal.
+Unknown commit, потеря процесса или ошибка закрытия lease оставляют его активным
+без TTL и блокируют подтверждение паузы до сверки точного poll_id. API и NEWS
+worker имеют отдельные per-instance control DB logins и секреты: API меняет
+профиль/activation и запрашивает паузу, worker имеет только scoped SELECT и
+исполнение двух lease-функций. Poll worker не может менять activation или
+закрывать pause; API не может создавать/закрывать leases. Отдельные admin/schema
+credentials не монтируются в runtime worker/API. Для v3 control registry нужна
+явная миграция v3→v4 до provisioning worker login. Fetch/C05 capture не
+выполняются под advisory fence. Результат каждого
 исхода содержит `poll_lag_seconds`, который persistent runner пишет как
 структурированный операторский лог; 429 применяет сохранённый Retry-After и
 bounded backoff; private redirect блокируется до второго запроса, а ошибка

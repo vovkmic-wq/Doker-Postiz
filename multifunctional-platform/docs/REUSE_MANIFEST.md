@@ -1111,22 +1111,24 @@ and exact collector checks passed (45 tests total). Ruff, `py_compile`, and
 the machine reuse manifest. PostgreSQL worker acceptance, Docker runtime and VM113 replay remain outstanding;
 the active D12 window was not changed.
 
-### E4 NEWS activation commit fence — 28 November 2026
+### E4 NEWS durable pause fence — 28 November 2026
 
-The exact 0.15.28 poll runner now requires a control-plane commit fence. It takes
-the shared advisory lock coordinated with activation/profile writers, re-reads
-the exact activation, and holds the lock through one NEWS DB success/failure/304
-transaction. Network fetches and C05 capture stay outside the lock. A synthetic
-worker test proves a pause observed at the commit fence blocks the fetched batch.
-This serializes ordinary competition while the control session remains alive;
-since NEWS commits in a separate database, connection loss can release the
-control fence before NEWS commit completes. This is not a strict cross-database
-pause guarantee. Durable in-flight poll leases and `pause_pending` remain required
-to claim that confirmed pause prevents every late write. An optional two-connection
-PostgreSQL test verifies live-session pause serialization, but was skipped because
-`EDITORIAL_CONTROL_TEST_DSN` is unavailable. The exact 0.15.28 worker,
-runner and registry suite passed (33 passed, six skipped); Ruff, `py_compile`,
-and `git diff --check` passed. VM113 remains reserved by D12.
+The exact 0.15.28 runner now creates a durable control-plane poll lease before
+fetch. It carries instance, source, profile/activation revisions and `poll_id`.
+The runner closes the lease only after the enclosing NEWS connection context
+commits; if that context reports an unknown outcome, the lease remains active.
+Pause requests first record `pause_pending`, block new leases, and become `paused`
+only in the same control transaction that closes the final lease. Lease and pause
+events are append-only, active IDs are exposed for reconciliation, and no TTL
+clears unknown work. A short advisory fence remains around the final activation
+read/NEWS write, while network fetch and C05 capture remain outside it. The
+explicit control schema migration is pinned v3→v4 and grants the new RLS-scoped
+tables to already registered per-instance roles. Synthetic tests prove the runner
+does not close a lease when NEWS connection commit is unknown and check pause
+pending/lease transitions in an optional PostgreSQL integration test. The exact
+0.15.28 focused suite passed (42 passed; 11 PostgreSQL tests skipped because test
+DSNs are unavailable); Ruff and `py_compile` passed. Docker is not available in
+this environment; VM113 remains reserved by D12, and no external sends occurred.
 
 ## E5/S07. Bounded recipe JSON-LD parser — 28 November 2026
 
@@ -1201,3 +1203,24 @@ the ordinary worker to return `no_candidate`, and checks for no Hub materials or
 model calls. Python compilation, Ruff, Git Bash syntax and `git diff --check` passed.
 This is local harness evidence only; D12 is active and no Docker, model or VM113 runtime
 acceptance was performed. See the machine `implementation_addenda` for per-file hashes.
+
+## E4 NEWS poll role separation — 28 ноября 2026
+
+The v3→v4 control migration includes a separate RLS identity mapping for a
+per-instance NEWS poll-worker login. The generated opt-in role-provision overlay
+accepts distinct API and worker DSN files. The API role keeps profile and pause
+commands but has no lease create/finish function grants; the worker role gets
+scoped reads and only the two lease SECURITY DEFINER functions. It has no write
+grant on profile, activation, lease or pause tables and cannot request a pause.
+The NEWS poll Compose uses `EDITORIAL_POLL_WORKER_CONTROL_DSN_SECRET_FILE` and
+retains its separate NEWS database DSN. Lease completion no longer attempts an
+activation write from the worker. Once leases are terminal, the API must replay
+the exact pending pause command to commit `paused`.
+
+The exact 0.15.28 focused suite passed (92 passed; 8 optional PostgreSQL tests
+skipped without a disposable DSN); reuse source-matrix tests passed (4). Ruff,
+compile, Git Bash syntax and diff checks passed. Compose/YAML and fake-cursor checks do not
+prove catalog grants, RLS behavior, live Docker startup, or VM113 acceptance.
+The 72-hour D12 run remains active, VM112 remains off, and no external sends
+occurred. Hashes for changed source/docs are pinned in the machine manifest's
+`implementation_addenda`.

@@ -4,6 +4,7 @@ import json
 import ssl
 import os
 import re
+import secrets
 import sys
 import uuid
 from datetime import datetime, timezone
@@ -182,6 +183,9 @@ def seed(multiple=False):
         registry.set_source_polling_activation(control, command_id=str(uuid.uuid4()), actor="fixture-owner",
                                                instance_id=INSTANCE, expected_profile_revision=record["revision"],
                                                expected_activation_revision=0, state="polling",source_ids=[s["source_id"] for s in config["sources"]])
+        registry.provision_instance_poll_worker_role(
+            control, instance_id=INSTANCE, password=secrets.token_urlsafe(40),
+        )
     with db("news") as news:
         news_store.initialize(news)
 

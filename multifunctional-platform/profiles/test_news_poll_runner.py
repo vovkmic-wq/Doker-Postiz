@@ -1,7 +1,6 @@
 """Container-cycle tests using synthetic authorization and source dependencies."""
 
-from contextlib import nullcontext
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from threading import Barrier, Lock
 
@@ -46,26 +45,84 @@ def test_poll_runner_reads_activation_and_passes_commit_fence(monkeypatch):
         yield activation
 
     monkeypatch.setattr("registry.source_polling_commit_fence", fence)
+    monkeypatch.setattr("registry.begin_source_poll_lease",
+                        lambda _connection, **kwargs: {"status": "leased"})
+
+    def finish(_connection, **kwargs):
+        touched.append(("finish-lease", kwargs["outcome"]))
+        return {"status": "committed"}
+
+    monkeypatch.setattr("registry.finish_source_poll_lease", finish)
+
+    @contextmanager
+    def news_connect():
+        yield object()
+        touched.append("news-commit")
 
     def poll(**kwargs):
         assert kwargs["activation_reader"]() == activation
+        assert callable(kwargs["poll_lease_begin"])
+        assert kwargs["poll_lease_begin"](
+            instance_id="news-channel", activation=activation,
+            source_id="source-one", poll_id="poll-1",
+        )["status"] == "leased"
         with kwargs["activation_fence"]() as fenced:
             assert fenced == activation
         touched.append(("poll", kwargs["source_id"]))
-        return {"status": "not_due", "source_id": kwargs["source_id"]}
+        return {"status": "success", "source_id": kwargs["source_id"],
+                "_lease_outcome": "success", "_lease_poll_id": "poll-1"}
 
     outcomes = run_cycle(
         instance_id="news-channel",
         control_connect=lambda: nullcontext(object()),
-        news_connect=lambda: nullcontext(object()),
+        news_connect=news_connect,
         http_factory=HTTP, raw_store=object(), source_root=Path("."),
         authorization_loader=loader, poll=poll,
     )
-    assert outcomes == [{"status": "not_due", "source_id": "source-one"}]
+    assert outcomes == [{"status": "success", "source_id": "source-one"}]
     assert touched == [("authorization", "news-channel"),
                        ("authorization", "news-channel"),
                        ("fence", "news-channel"),
-                       ("poll", "source-one"), "http-closed"]
+                       ("poll", "source-one"), "news-commit",
+                       ("finish-lease", "success"), "http-closed"]
+
+
+def test_poll_runner_keeps_lease_if_news_connection_commit_is_unknown(monkeypatch):
+    activation = {"state": "polling", "source_ids": ["source-one"]}
+    touched = []
+
+    class HTTP:
+        def close(self):
+            touched.append("http-closed")
+
+    @contextmanager
+    def broken_news_connection():
+        yield object()
+        raise RuntimeError("synthetic NEWS commit unknown")
+
+    monkeypatch.setattr("registry.begin_source_poll_lease",
+                        lambda _connection, **_kwargs: {"status": "leased"})
+    monkeypatch.setattr("registry.finish_source_poll_lease",
+                        lambda *_args, **_kwargs: pytest.fail("unknown NEWS commit cannot close lease"))
+
+    def poll(**kwargs):
+        assert kwargs["poll_lease_begin"](
+            instance_id="news-channel", activation=activation,
+            source_id="source-one", poll_id="poll-1",
+        )["status"] == "leased"
+        return {"status": "success", "_lease_outcome": "success", "_lease_poll_id": "poll-1"}
+
+    with pytest.raises(RuntimeError, match="synthetic NEWS commit unknown"):
+        run_cycle(
+            instance_id="news-channel", control_connect=lambda: nullcontext(object()),
+            news_connect=broken_news_connection, http_factory=HTTP, raw_store=object(),
+            source_root=Path("."),
+            authorization_loader=lambda _connection, _instance: (
+                {"config": {}, "revision": "pinned"}, activation,
+            ),
+            poll=poll,
+        )
+    assert touched == ["http-closed"]
 
 
 def test_poll_runner_uses_bounded_parallelism_and_preserves_receipt_order():

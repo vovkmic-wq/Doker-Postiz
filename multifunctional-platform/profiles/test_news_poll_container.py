@@ -33,7 +33,7 @@ def test_worker_compose_has_no_sender_ports_or_docker_socket():
     assert "read_only: true" in compose
     assert "cap_drop: [ALL]" in compose
     assert "no-new-privileges:true" in compose
-    assert "EDITORIAL_CONTROL_DSN_SECRET_FILE" in compose
+    assert "EDITORIAL_POLL_WORKER_CONTROL_DSN_SECRET_FILE" in compose
     assert "EDITORIAL_NEWS_DSN_SECRET_FILE" in compose
     assert "news_raw_assets:/var/lib/news-raw" in compose
     assert "docker.sock" not in compose
@@ -52,10 +52,10 @@ def test_worker_compose_preserves_isolated_poll_only_runtime_contract():
     assert worker["environment"]["EDITORIAL_INSTANCE_ID"] == (
         "${EDITORIAL_INSTANCE_ID:?Set one isolated profile instance ID}"
     )
-    assert worker["environment"]["EDITORIAL_CONTROL_DSN_FILE"] == "/run/secrets/control_dsn"
+    assert worker["environment"]["EDITORIAL_CONTROL_DSN_FILE"] == "/run/secrets/poll_worker_control_dsn"
     assert worker["environment"]["EDITORIAL_NEWS_DSN_FILE"] == "/run/secrets/news_dsn"
     assert worker["environment"]["EDITORIAL_SOURCE_ROOT"] == "/etc/editorial/source-config"
-    assert worker["secrets"] == ["control_dsn", "news_dsn"]
+    assert worker["secrets"] == ["poll_worker_control_dsn", "news_dsn"]
     assert worker["volumes"] == [
         "news_raw_assets:/var/lib/news-raw",
         "${EDITORIAL_SOURCE_CONFIG:?Set an immutable extraction-config directory}:/etc/editorial/source-config:ro",
@@ -71,4 +71,4 @@ def test_worker_compose_preserves_isolated_poll_only_runtime_contract():
     assert not ({"ports", "devices", "privileged", "container_name"} & set(worker))
     assert compose["networks"]["editorial"]["external"] is True
     assert compose["volumes"] == {"news_raw_assets": None}
-    assert set(compose["secrets"]) == {"control_dsn", "news_dsn"}
+    assert set(compose["secrets"]) == {"poll_worker_control_dsn", "news_dsn"}

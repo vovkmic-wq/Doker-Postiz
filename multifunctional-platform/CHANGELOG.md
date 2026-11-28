@@ -1,3 +1,21 @@
+## 1.0.515 — 2026-11-28, Europe/Moscow
+
+- E4 NEWS durable poll lease разделил control DB credentials API и poll worker.
+  Добавлены отдельная scoped worker-role mapping/provisioning и отдельный
+  Compose secret `poll_worker_control_dsn`. API больше не может закрыть lease;
+  poll worker не может менять профиль/activation или запрашивать паузу. Завершение
+  последнего lease теперь само не меняет activation: API фиксирует тот же pause
+  command после подтверждённой сверки terminal leases; GET возвращает точный
+  pending command/revisions. Synthetic native poll harness использует отдельный
+  worker login вместо bootstrap control DSN.
+- Обновлены профили, API, ТЗ, implementation prompt, agent.md и reuse manifest:
+  описаны роли, точные lease IDs, pause_pending и отсутствие TTL очистки.
+- На exact wheel/metadata 0.15.28: **92 passed, 8 skipped** (нет отдельного
+  disposable PostgreSQL DSN). Статические проверки локальны; PostgreSQL role/RLS,
+  Docker Compose runtime и VM113 acceptance не выполнялись. Reuse source matrix:
+  **4 passed**; Ruff, py_compile, Git Bash syntax и diff check прошли. Активный D12 прогон
+  не затронут; VM112 выключена; реальных отправок нет.
+
 ## 1.0.514 — 2026-11-28, Europe/Moscow
 
 - NEWS polling commits теперь защищены коротким control-plane advisory fence.
@@ -4623,3 +4641,19 @@
 - Проверки на закреплённом venv и wheel 0.15.28: 33 passed, 6 optional PostgreSQL
   skipped (нет `EDITORIAL_CONTROL_TEST_DSN`); Ruff, py_compile и `git diff --check`
   прошли. Runtime/VM113 не запускались из-за активного D12 окна; отправок не было.
+
+## 1.0.516 — 2026-11-28, Europe/Moscow
+
+- E4: реализованы schema v4 durable per-source poll leases, неизменяемые события
+  lease/pause и pause request с состоянием `pause_pending`. Новые poll leases
+  блокируются после запроса паузы; подтверждённая пауза фиксируется только после
+  завершения NEWS connection transaction и закрытия последнего lease. При
+  неизвестном commit или потере процесса активный lease не истекает автоматически.
+- Worker передаёт `poll_id` и точные profile/activation revisions; runner закрывает
+  lease лишь после выхода из NEWS connection context. Добавлена явная digest-pinned
+  миграция control registry v3→v4 с grant новых таблиц существующим scoped ролям.
+- Проверки на exact wheel 0.15.28: 42 passed, 11 optional PostgreSQL tests skipped
+  (нет disposable DSN); Ruff и py_compile прошли. Docker daemon отсутствует,
+  поэтому Compose/PostgreSQL runtime не проверялись. VM113 не менялась, D12 остаётся
+  активным; реальных отправок не было. Точная operator reconciliation неизвестного
+  lease и PostgreSQL acceptance остаются открытыми.

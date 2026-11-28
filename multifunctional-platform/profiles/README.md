@@ -215,11 +215,45 @@ were not modified, and no external requests or sends were made.
 journal. Polling requires verified rights evidence and at least one allowed
 content use (`summary`, `full_translation` or `full_repost`). The plan grants
 only `fetch_sources`; it does not mutate the immutable paused profile, fetch a
-URL, prepare content, bind a target or publish. The control registry migration
-from v1 is explicit: `profiles_registry_init.py --migrate-v1-to-v2` checks the
-exact previous DDL digest before adding v2 activation records. Local migration
-tests use a fake DB cursor; PostgreSQL migration/API acceptance still requires
-the isolated test DSN.
+URL, prepare content, bind a target or publish. Control registry migrations are
+explicit and digest-pinned. A v3 registry must run
+`profiles_registry_init.py --migrate-v3-to-v4` before this worker/API version;
+the normal initializer never upgrades an existing database implicitly. Schema v4
+adds durable per-source poll leases, immutable lease/pause events and durable pause
+requests. A pause with active polls returns `pause_pending` and blocks new leases.
+The NEWS runner closes its lease only after the NEWS connection context commits.
+Once all leases are terminal, the API must retry the same exact pause command to
+commit the paused activation; the poll worker cannot finish a pause or call the
+activation API.
+Unknown commits, process loss or a failed lease-close keep the lease active; there
+is no TTL cleanup or automatic replay. The activation read exposes active poll IDs
+and the exact pending pause command/revisions for reconciliation and safe replay with
+the original command ID; a new pause command ID is rejected. Local migration tests use a fake DB cursor;
+PostgreSQL migration/API acceptance still requires the isolated test DSN.
+
+The role-provision overlay reads three private files: the central administrator
+DSN (migration/provision only), `{instance}/profile_control_dsn` (profile API),
+and `{instance}/poll_worker_control_dsn` (NEWS poll worker). The worker Compose
+binds the latter as `poll_worker_control_dsn`; it separately receives its own
+NEWS runtime DSN. Do not reuse the API/admin credential for the worker or mount
+the administrator DSN in either runtime container. Provisioning runs only after
+the explicit schema migration and before starting the matching 0.15.28 services.
+
+For a dedicated v3 control registry, apply the explicit migration before starting
+the v4 API and NEWS poll worker:
+
+```sh
+docker compose -f compose.control-plane.yaml run --rm profile-control-init --migrate-v3-to-v4
+```
+
+The migration adds lease/pause tables, a separate poll-worker role mapping and RLS
+policies. API roles retain pause/activation operations but cannot create or finish
+poll leases. The poll-worker login has a separate DSN and only scoped reads plus
+the two lease functions; it cannot change profile/activation state or request
+pauses. Back up and verify
+the control database through the normal D12 procedure before applying it; never
+run this migration against a shared registry during the synthetic acceptance
+window.
 
 `legacy_collector_adapter.py` maps the paused profile's RSS, HTML or JSON API
 definition to the input field names consumed by the exact 0.15.28
@@ -267,16 +301,16 @@ updates only poll state and is ignored if activation changed. This worker does
 not prepare content or publish. Synthetic tests cover success, invalid source
 data, due/lock gates and 304. `news_poll_runner.py` adds a persistent cycle
 process that remains idle for paused instances and re-reads activation between
-source calls. Before success/failure/304 is committed, the runner holds a short
+source calls. Before fetch, the worker durably records an in-flight poll lease.
+The runner closes it only after the enclosing NEWS connection context has
+committed. Before success/failure/304 is committed, it holds a short
 shared control-plane advisory fence over the final activation read and NEWS
 transaction; activation pause/profile writers use the matching exclusive key.
-This serializes ordinary competition while the control session stays alive.
-Because NEWS commits in a separate database, loss of the control session can
-release the fence before that transaction finishes. This fence alone is not a
-strict cross-database pause guarantee. Durable in-flight poll leases and a
-`pause_pending` state are still required before claiming that a confirmed pause
-prevents every late poll write. HTTP fetch and C05 writes happen outside the
-fence. Synthetic worker coverage includes activation changing before
+The durable lease prevents a control-session loss from making the pause appear
+complete before an independent NEWS commit. HTTP fetch and C05 writes happen
+outside the advisory fence. A lease is not expired by time: unknown outcomes keep
+the instance in `pause_pending` until exact poll-ID reconciliation. Synthetic
+worker coverage includes activation changing before
 commit, 429 Retry-After, private
 redirect rejection and malformed JSON on page two. If a source pins both
 `rights.license_url` and an exact `rights.license_terms_sha256` (also listed in

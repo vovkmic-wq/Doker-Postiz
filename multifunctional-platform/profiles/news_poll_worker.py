@@ -190,6 +190,7 @@ def poll_activated_source(
     activation: dict[str, Any],
     source_id: str,
     activation_reader: Callable[[], dict[str, Any]],
+    poll_lease_begin: Callable[..., dict[str, Any]] | None = None,
     connection,
     http,
     raw_store,
@@ -207,6 +208,8 @@ def poll_activated_source(
     policy = source_poll_policy(profile, source)
     if not callable(activation_fence):
         raise NewsStoreError("POLL_COMMIT_FENCE_REQUIRED")
+    if not callable(poll_lease_begin):
+        raise NewsStoreError("POLL_DURABLE_LEASE_REQUIRED")
     if not _poll_lock(connection, instance_id=profile["instance_id"], source_id=source_id, acquire=True):
         return {"status": "busy", "source_id": source_id}
 
@@ -228,6 +231,16 @@ def poll_activated_source(
         if not _same_activation(activation, active):
             return {"status": "activation_changed", "source_id": source_id,
                     "poll_lag_seconds": due["lag_seconds"]}
+        lease = poll_lease_begin(
+            instance_id=profile["instance_id"], activation=activation,
+            source_id=source_id, poll_id=poll_id,
+        )
+        if lease.get("status") != "leased":
+            return {"status": lease.get("status", "lease_rejected"), "source_id": source_id,
+                    "poll_lag_seconds": due["lag_seconds"]}
+
+        def complete(outcome: str, result: dict[str, Any]) -> dict[str, Any]:
+            return {**result, "_lease_outcome": outcome, "_lease_poll_id": poll_id}
 
         feed_response_start = 0
         feed_started = False
@@ -281,26 +294,27 @@ def poll_activated_source(
                 code, retry_after = "SOURCE_URL_CHANGED", None
             with activation_fence() as current:
                 if not _same_activation(activation, current):
-                    return {"status": "activation_changed", "source_id": source_id,
+                    return complete("aborted", {"status": "activation_changed", "source_id": source_id,
                             "raw_receipts_retained": len(captures),
-                            "poll_lag_seconds": due["lag_seconds"]}
+                            "poll_lag_seconds": due["lag_seconds"]})
                 raw_pages = _raw_observation_pages(
                     profile=profile, source=source, captures=captures,
                     cursor=snapshot["cursor"], now=now(), completeness="unknown",
                 )
-                return _commit_failure(
+                result = _commit_failure(
                     connection, profile=profile, source=source, raw_pages=raw_pages,
                     snapshot=snapshot, policy=policy, poll_id=poll_id, now=now(),
                     error_code=code, retry_after=retry_after,
                     poll_lag_seconds=due["lag_seconds"],
                     failure_type=type(exc).__name__ if code == "COLLECTOR_FAILED" else None,
                 )
+                return complete("failure", result)
 
         if not_modified:
             with activation_fence() as current:
                 if not _same_activation(activation, current):
-                    return {"status": "activation_changed", "source_id": source_id,
-                            "poll_lag_seconds": due["lag_seconds"]}
+                    return complete("aborted", {"status": "activation_changed", "source_id": source_id,
+                            "poll_lag_seconds": due["lag_seconds"]})
                 state = record_poll_outcome(policy, snapshot["poll_state"],
                                             outcome="not_modified", now=now())
                 result = commit_source_poll_outcome(
@@ -310,17 +324,17 @@ def poll_activated_source(
                         captures=capture_http.captures, cursor=snapshot["cursor"],
                         now=state["last_attempt_at"], completeness="complete"),
                 )
-                return {"status": "not_modified", "source_id": source_id,
+                return complete("not_modified", {"status": "not_modified", "source_id": source_id,
                         "poll_id": poll_id, "revision": result["revision"],
-                        "poll_lag_seconds": due["lag_seconds"]}
+                        "poll_lag_seconds": due["lag_seconds"]})
 
         if capture is None:
             raise NewsStoreError("POLL_RAW_CAPTURE_MISSING")
         with activation_fence() as current:
             if not _same_activation(activation, current):
-                return {"status": "activation_changed", "source_id": source_id,
+                return complete("aborted", {"status": "activation_changed", "source_id": source_id,
                         "raw_receipts_retained": len(capture_http.captures),
-                        "poll_lag_seconds": due["lag_seconds"]}
+                        "poll_lag_seconds": due["lag_seconds"]})
             completed_at = now()
             state = record_poll_outcome(policy, snapshot["poll_state"], outcome="success", now=completed_at)
             raw_pages = _raw_observation_pages(
@@ -336,11 +350,11 @@ def poll_activated_source(
                 poll_id=poll_id, poll_state=state,
                 expected_poll_revision=snapshot["poll_revision"], raw_pages=raw_pages,
             )
-            return {"status": "success", "source_id": source_id, "poll_id": poll_id,
+            return complete("success", {"status": "success", "source_id": source_id, "poll_id": poll_id,
                     "items_seen": len(items), "candidates": len(result["candidates"]),
                     "cursor_revision": result["page"]["cursor_revision"],
                     "poll_revision": result["poll"]["revision"],
-                    "poll_lag_seconds": due["lag_seconds"]}
+                    "poll_lag_seconds": due["lag_seconds"]})
     finally:
         if not _poll_lock(connection, instance_id=profile["instance_id"],
                           source_id=source_id, acquire=False):

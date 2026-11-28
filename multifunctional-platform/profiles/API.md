@@ -26,11 +26,11 @@ X-Editorial-Contract-Digest: sha256:09b3541762dcdca6e3fa5ec58d7b0b6747531f40af7a
 
 | Метод и путь | Назначение | Ответ при успехе |
 | --- | --- | --- |
-| `GET /internal/editorial/profile-instances` | Список экземпляров в разрешённой области | Массив `{instance_id, profile, revision, profile_state, polling_state, activation_revision, enabled_sources}` |
+| `GET /internal/editorial/profile-instances` | Список экземпляров в разрешённой области | Массив `{instance_id, profile, revision, profile_state, polling_state, activation_revision, enabled_sources, in_flight_polls}` |
 | `GET /internal/editorial/profile-instances/{instance_id}` | Текущая конфигурация и revision | `{instance_id, config, revision}` |
 | `PUT /internal/editorial/profile-instances/{instance_id}` | Создание или обновление paused/manual ревизии через CAS | `{instance_id, revision, result}` |
-| `GET /internal/editorial/profile-instances/{instance_id}/activation` | Текущее разрешение опроса | `{instance_id, profile_revision, activation_revision, state, source_ids, plan_sha256, actor, command_id}` |
-| `PUT /internal/editorial/profile-instances/{instance_id}/activation` | Смена polling-only разрешения через CAS | План `SourcePollActivationPlan/v1`, `activation_revision`, `result` |
+| `GET /internal/editorial/profile-instances/{instance_id}/activation` | Текущее разрешение опроса и состояние паузы | `{instance_id, profile_revision, activation_revision, state, source_ids, plan_sha256, actor, command_id, pause_pending, pending_pause, in_flight_polls, active_poll_leases}` |
+| `PUT /internal/editorial/profile-instances/{instance_id}/activation` | Смена polling-only разрешения через CAS | План `SourcePollActivationPlan/v1`, `activation_revision`, `result`; пауза может вернуть `pause_pending` |
 | `GET /internal/editorial/profile-target-bindings` | Список закреплённых адресатов | Массив `{platform, target_id, instance_id, bound_at}` |
 | `POST /internal/editorial/profile-target-bindings` | Закрепить MAX/Telegram target за экземпляром | `{platform, target_id, instance_id, result}` |
 | `GET /internal/editorial/profile-instances/{instance_id}/recipe-schedule/{kind}` | Read-only страница резерва или слотов | `RecipeSchedule/v1` |
@@ -103,6 +103,19 @@ X-Editorial-Contract-Digest: sha256:09b3541762dcdca6e3fa5ec58d7b0b6747531f40af7a
 включает профиль, не создаёт Docker-ресурсы, не готовит материалы, не назначает
 адресата, не согласует и не публикует контент. В этой группе маршрутов нет маршрута публикации или отправки.
 
+До сетевого запроса NEWS worker создаёт durable lease с точными `poll_id`,
+источником и ревизиями. API-login и poll-worker-login — разные per-instance
+роли и разные secret-файлы. API может менять activation и запрашивать pause,
+но не может создавать/закрывать lease. Worker имеет только scoped SELECT и
+исполнение двух lease-функций; он не может изменять профиль, activation,
+запросы паузы или адресаты. `pause_pending=true` запрещает новые leases.
+`pending_pause` хранит исходный `command_id`, actor и expected revisions, чтобы
+после перезапуска клиента можно было повторить только ту же команду.
+`active_poll_leases` содержит точные `poll_id`; неизвестные исходы и потеря
+процесса не очищаются по TTL. После сверки закрытых lease повторяется тот же
+pause command с тем же `command_id` и ожидаемыми ревизиями, чтобы зафиксировать
+`paused`. Само состояние `pause_pending` не разрешает повторять fetch.
+
 ## Специализированные чтения
 
 `recipe-schedule/{kind}` принимает `kind=reserve` или `kind=slot` и необязательный
@@ -133,7 +146,7 @@ X-Editorial-Contract-Digest: sha256:09b3541762dcdca6e3fa5ec58d7b0b6747531f40af7a
 | `400` | `CONTRACT_VERSION_UNSUPPORTED` | Не совпала версия или digest контракта; `detail.code` |
 | `403` | `EDITORIAL_ACCESS_DENIED` | Owner-аутентификация отклонила запрос; `code` |
 | `404` | `INSTANCE_UNKNOWN` | Экземпляр отсутствует, скрыт областью или не подходит для специализированного чтения; `detail.code` |
-| `409` | `REVISION_CONFLICT`, `COMMAND_ID_REUSED`, `TARGET_ALREADY_OWNED`, `PROFILE_IMMUTABLE`, `PROFILE_POLLING_ACTIVE`, `ACTIVATION_REVISION_CONFLICT`, `ACTIVATION_COMMAND_ID_REUSED`, `ACTIVATION_PROFILE_REVISION_CONFLICT` | CAS-конфликт, повторное использование ID с другим телом, занятый адресат или активная ревизия; `detail.code` |
+| `409` | `REVISION_CONFLICT`, `COMMAND_ID_REUSED`, `TARGET_ALREADY_OWNED`, `PROFILE_IMMUTABLE`, `PROFILE_POLLING_ACTIVE`, `ACTIVATION_REVISION_CONFLICT`, `ACTIVATION_COMMAND_ID_REUSED`, `ACTIVATION_PROFILE_REVISION_CONFLICT`, `POLL_PAUSE_PENDING`, `PAUSE_ALREADY_PENDING` | CAS-конфликт, повторное использование ID с другим телом, занятый адресат, активная ревизия или несовпадающая pending-пауза; `detail.code` |
 | `422` | `INPUT_INVALID`, `PROFILE_INVALID`, `INSTANCE_ID_MISMATCH`, `COMMAND_ID_INVALID`, `ACTOR_INVALID`, `PLATFORM_INVALID`, `TARGET_ID_INVALID`, `INSTANCE_ID_INVALID`, `ACTIVATION_COMMAND_ID_INVALID`, `ACTIVATION_REQUEST_INVALID`, `ACTIVATION_STATE_INVALID`, `ACTIVATION_SOURCES_INVALID`, `ACTIVATION_SOURCES_DUPLICATED`, `PAUSED_ACTIVATION_HAS_SOURCES`, `POLLING_ACTIVATION_EMPTY`, `ACTIVATION_SOURCE_UNKNOWN`, `ACTIVATION_SOURCE_RIGHTS_UNVERIFIED`, `ACTIVATION_SOURCE_TEXT_USE_NOT_ALLOWED`, `ACTIVATION_ACTOR_INVALID`, `RECIPE_SCHEDULE_CURSOR_INVALID` | Ошибка входной схемы (`code`) либо команда/профиль/ID/cursor (как правило, `detail.code`) |
 | `500` | `ACTIVATION_COMMIT_UNKNOWN`, `ACTIVATION_EVENT_CORRUPT` | Результат фиксации неизвестен или журнал повреждён; `detail.code`, сначала требуется сверка |
 | `503` | `FINANCE_DIGEST_UNAVAILABLE`, `RECIPE_SCHEDULE_UNAVAILABLE` | Опциональный источник данных не настроен или недоступен; `detail.code` |

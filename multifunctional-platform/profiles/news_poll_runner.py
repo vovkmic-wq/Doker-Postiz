@@ -75,20 +75,42 @@ def run_cycle(
                 with source_polling_commit_fence(control, instance_id) as current:
                     yield current
 
+        def poll_lease_begin(**kwargs):
+            from registry import begin_source_poll_lease
+
+            with control_connect() as control:
+                return begin_source_poll_lease(control, **kwargs)
+
+        def poll_lease_finish(**kwargs):
+            from registry import finish_source_poll_lease
+
+            with control_connect() as control:
+                return finish_source_poll_lease(control, **kwargs)
+
         http = http_factory()
         try:
             with news_connect() as news:
-                return poll(
+                result = poll(
                     profile_record=profile_record,
                     activation=activation,
                     source_id=source_id,
                     activation_reader=current_activation,
+                    poll_lease_begin=poll_lease_begin,
                     activation_fence=activation_fence,
                     connection=news,
                     http=http,
                     raw_store=raw_store,
                     root=source_root,
                 )
+            lease_outcome = result.pop("_lease_outcome", None)
+            lease_poll_id = result.pop("_lease_poll_id", None)
+            if lease_outcome is not None:
+                if not isinstance(lease_poll_id, str):
+                    raise RuntimeError("POLL_LEASE_RESULT_INVALID")
+                poll_lease_finish(
+                    instance_id=instance_id, poll_id=lease_poll_id, outcome=lease_outcome,
+                )
+            return result
         finally:
             http.close()
 

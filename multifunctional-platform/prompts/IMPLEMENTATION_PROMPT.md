@@ -62,12 +62,19 @@ revision; не пересматривай тот же неподходящий �
 независимый review и все общие права, дедуп, claims, revisions, approval и unknown.
 Перед записью poll outcome, включая success/failure/304, повторно прочитай
 activation под коротким shared control-plane fence и держи его до завершения
-NEWS DB commit. Это сериализует штатную конкуренцию, пока control-сессия жива,
-но не закрывает потерю этой сессии при отдельном NEWS commit. Не выдавай это за
-строгую межбазовую гарантию. Для неё реализуй durable in-flight lease и
-pause_pending: пауза запрещает новые leases и становится paused только после
-завершения или точной сверки всех начатых poll_id. Не снимай lease по TTL и не
-повторяй unknown poll. Не держи advisory fence во время HTTP fetch.
+NEWS DB commit. До fetch создай durable control-plane lease с точными
+instance/source/profile/activation revisions и `poll_id`. Закрывай его только
+после выхода из внешней NEWS connection transaction, то есть после подтверждённого
+commit. Пауза сначала фиксирует `pause_pending` и блокирует новые leases. Worker
+закрывает lease только после подтверждённого NEWS commit; API повторяет тот же
+pause command после того, как все leases стали terminal, и фиксирует `paused`.
+Не снимай lease по TTL; неизвестный NEWS commit, потеря процесса или ошибка
+закрытия lease блокируют новую обработку и требуют сверки точного `poll_id`.
+API и NEWS poll worker имеют отдельные per-instance control DB logins и secret-файлы:
+API управляет профилем и паузой, worker только читает свой scope и вызывает две
+lease-функции. Admin/schema credentials не подключаются к runtime; worker не
+получает права менять activation, pause requests, targets, approval или sender.
+Advisory fence дополняет durable lease и не охватывает HTTP fetch.
 Остальные редакции допускаются по одной после NEWS; их код можно разрабатывать
 параллельно только в изолированных тестах. Production cutover и реальные отправки
 относятся к E9 и требуют отдельного прямого поручения.
