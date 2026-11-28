@@ -164,6 +164,20 @@ assert r.get("state")=="ready" and r.get("worker_state")=="completed" and r.get(
 assert r.get("translate_calls")==0 and r.get("madlad_enabled") is False
 assert "translate" not in r.get("model_tasks",[])
 PY
+        draft_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["draft_id"])' "$out/prepare.json")
+        draft_revision=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["draft_revision"])' "$out/prepare.json")
+        draft_sha256=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["draft_sha256"])' "$out/prepare.json")
+        docker exec "$client" /opt/venv/bin/python /code/deployment/e8/soak_dispatch.py \
+            --profile news --draft-id "$draft_id" --draft-revision "$draft_revision" \
+            --draft-sha256 "$draft_sha256" --root /case/settings --inbox-dir /case/inboxes \
+            --dsn-file /case/hub.dsn >"$out/dispatch.json" 2>"$out/dispatch-error.private"
+        python3 - "$out/dispatch.json" <<'PY'
+import json,sys
+r=json.load(open(sys.argv[1],encoding="utf-8"))
+routes=r.get("routes",{})
+assert set(routes)=={"max","telegram"}
+assert all(x.get("synthetic_readback") is True and x.get("attempts")==1 for x in routes.values())
+PY
         exit 0
     fi
     if [[ "$rc" -ne 0 && "$rc" -ne 2 ]]; then exit "$rc"; fi

@@ -1,3 +1,11 @@
+## 1.0.508 — 2026-11-28, Europe/Moscow
+
+- The Russian NEWS E8 model run now continues to native `soak_dispatch.py` after
+  independent draft replay and requires exactly one synthetic MAX and Telegram inbox
+  read-back. Failed/unknown dispatch evidence is retained; the runner never retries it.
+- Exact 0.15.28 inbox/worker tests: 26 passed, 3 optional fixture/PostgreSQL tests
+  skipped; Ruff, Git Bash syntax and diff check passed. No live model/VM acceptance yet.
+
 ## 1.0.507 — 2026-11-28, Europe/Moscow
 
 - Added a model-backed `news-russian` E8 runner variant without MADLAD Compose services.

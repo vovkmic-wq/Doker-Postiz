@@ -520,3 +520,9 @@ task recorder blocks `translate` before a model call; independent draft read-bac
 required. Do not run this variant during the current D12 observation window. It has
 not yet been executed on PostgreSQL/models/VM113. Synthetic target dispatch/read-back
 remains a separate step.
+
+For the `news-russian` variant, the runner proceeds from the verified draft to the
+native `soak_dispatch.py` path using its exact revision and hash, then verifies a single
+read-back in each isolated MAX/Telegram inbox. A failed or unknown result stays in the
+disposable fixture for reconciliation; do not retry the same draft. This does not
+contact real destinations.

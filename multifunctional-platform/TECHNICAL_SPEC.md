@@ -1625,3 +1625,9 @@ claims и нативные draft/job записи; после этого `soak_v
 Этот вариант пока не запускался на PostgreSQL, моделях, Docker или VM113. Его
 runtime-проверка отложена до окончания активного D12 окна; локальные тесты не
 заменяют A25 и не разрешают реальные отправки.
+
+E8 model fixture Russian variant was extended to use the native synthetic delivery
+path after a ready draft is independently verified. It runs `soak_dispatch.py` with
+the exact draft revision/hash and requires one read-back from each isolated MAX and
+Telegram inbox. A failure remains in that disposable run's evidence for reconciliation;
+the runner does not retry the same draft or clear its dispatch state.

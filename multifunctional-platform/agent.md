@@ -142,3 +142,8 @@ item's actual text.
 worker 0.15.28, точное observation и независимый read-back черновика; `translate`
 блокируется до обращения к model client. Синтетические MAX/Telegram read-back —
 отдельный следующий шаг. Локальный harness пока не запускался.
+
+Вариант `news-russian` после проверки точной ревизии вызывает штатный `soak_dispatch.py`
+с точным draft hash и требует один synthetic read-back для каждого fixture inbox MAX
+и Telegram. При failed/unknown оставляйте состояние для сверки; не повторяйте тот же
+draft и не очищайте его. Реальные адресаты не используются.

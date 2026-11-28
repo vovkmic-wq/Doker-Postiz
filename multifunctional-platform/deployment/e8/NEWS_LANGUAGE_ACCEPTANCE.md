@@ -44,3 +44,9 @@ language decisions and uses a task recorder that blocks `translate` before any m
 client call. Success requires a completed worker claim, a ready draft and independent
 `soak_verify_news` replay. Synthetic MAX/Telegram dispatch/read-back are a separate
 step. This local harness has not yet been run; setup or unit tests are not acceptance.
+
+The `news-russian` model-runner now continues after the independent draft replay by
+calling `soak_dispatch.py` with the exact draft revision/content hash. It succeeds
+only when both synthetic inboxes report `synthetic_readback=true` and one attempt.
+A failed/unknown fixture dispatch remains in the isolated database for reconciliation;
+do not reset or rerun that same draft.

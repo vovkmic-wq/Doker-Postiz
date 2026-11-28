@@ -1,3 +1,11 @@
+## 1.3.140 — 2026-11-28, Europe/Moscow
+
+- RU E8 runner теперь после точного draft replay выполняет изолированный `soak_dispatch.py`
+  и требует один native synthetic read-back в каждом fixture inbox MAX и Telegram.
+- Exact 0.15.28 dispatch/inbox/worker regressions: 26 passed, 3 skipped (optional
+  service fixture/PostgreSQL); Ruff, Git Bash syntax and diff check passed. Model and
+  VM113 execution remain deferred until D12 closes.
+
 ## 1.3.139 — 2026-11-28, Europe/Moscow
 
 - E8 model-backed NEWS RU runner binds the durable worker to the permitted observation,

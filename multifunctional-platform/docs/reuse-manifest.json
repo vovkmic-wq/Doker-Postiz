@@ -1980,7 +1980,7 @@
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
-        "sha256": "1cbfe9d6335ab2e54030efc5b73b9bd07b5b01417adc35d6431814f25f7ac50c"
+        "sha256": "de4b5240cd417485b2696f388b8db91ff47d49c6ef9e9ce1363dc798ef1fe16f"
       },
       "multifunctional-platform/profiles/trend_selection.py": {
         "origin": "release_checkout",
@@ -2036,11 +2036,11 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "1962551aa723a72c3d7248f542ce45646d9866434f45b39e990f9d4f141d3816"
+        "sha256": "a8aca0a3a46a999e7abdfd0ef088557f3ebf45ed72bbcd8042709ed2af6ecbbc"
       },
       "CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "11e575d13143b3e13453c4da7c2f93e6d681921dd7d85e410d632ccaf064f086"
+        "sha256": "21f43a905ccc13f83fcf9df2718ae8d66b53a9bccc9000f8747469f072273895"
       },
       "multifunctional-platform/profiles/news_events.py": {
         "origin": "release_checkout",
@@ -2144,7 +2144,7 @@
       },
       "multifunctional-platform/deployment/e8/README.md": {
         "origin": "release_checkout",
-        "sha256": "89631b8f7fd7adf88a2013e6892daee19a3a75dee9e36129a27ca7e6165ebc3e"
+        "sha256": "48840dce48013ce79216b9430d9b618fba7edc861004e5071e13f664590ad2fb"
       },
       "multifunctional-platform/profiles/media_generation_runner.py": {
         "origin": "release_checkout",
@@ -2260,7 +2260,7 @@
       },
       "multifunctional-platform/deployment/e8/run_news_model_fixture.sh": {
         "origin": "release_checkout",
-        "sha256": "289325d4333ec3ebc3fd620a262e34cc6dab6e8da7490eb444c6b10daaa78e4b"
+        "sha256": "5d9594324077c3ea144121f37202c8680588dda597f61b69453f0834ad999698"
       },
       "multifunctional-platform/deployment/e8/soak_feed.py": {
         "origin": "release_checkout",
@@ -2705,6 +2705,34 @@
         "Model/PostgreSQL/Compose execution deferred while the 72-hour D12 window is live",
         "No VM113 acceptance or synthetic two-target dispatch/read-back yet",
         "No real external sends; VM112 and production servers untouched"
+      ]
+    },
+    {
+      "id": "E8-news-russian-synthetic-dispatch-readback-2026-11-28",
+      "baseline_commit": "ef10b90",
+      "classification": "project_authored-synthetic-target-readback",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "21f43a905ccc13f83fcf9df2718ae8d66b53a9bccc9000f8747469f072273895",
+        "multifunctional-platform/CHANGELOG.md": "a8aca0a3a46a999e7abdfd0ef088557f3ebf45ed72bbcd8042709ed2af6ecbbc",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "de4b5240cd417485b2696f388b8db91ff47d49c6ef9e9ce1363dc798ef1fe16f",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "dfe6aece550c8baede729338660ee57ba67895c79c924f491386196662af373d",
+        "multifunctional-platform/agent.md": "510011a40e6305779a34373fd05d449744255511b011eb040f8331ac09c5d56e",
+        "multifunctional-platform/deployment/e8/NEWS_LANGUAGE_ACCEPTANCE.md": "b27716b5f3e05b585061ae35f74669cf26dbfd43defe710d82083f85b6c43d97",
+        "multifunctional-platform/deployment/e8/README.md": "48840dce48013ce79216b9430d9b618fba7edc861004e5071e13f664590ad2fb",
+        "multifunctional-platform/deployment/e8/run_news_model_fixture.sh": "5d9594324077c3ea144121f37202c8680588dda597f61b69453f0834ad999698"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "inbox_worker_tests": "26 passed, 3 skipped (optional service/PostgreSQL fixtures)",
+        "ruff": "passed",
+        "git_bash_syntax": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Runtime runner not executed while D12 72-hour window remains active",
+        "No PostgreSQL/model/VM113 acceptance yet",
+        "Targets are synthetic fixture inboxes only; no external effects"
       ]
     }
   ]

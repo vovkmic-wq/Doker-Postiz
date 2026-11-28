@@ -253,3 +253,8 @@ profile, call the exact 0.15.28 durable prepare worker for the authorized observ
 block translate before any model call, and independently reread the draft. Synthetic
 MAX and Telegram dispatch/read-back remain a separate step. Do not execute during the
 active 72-hour D12 window or count unit/seed checks as runtime acceptance.
+
+In the post-soak `news-russian` E8 model run, after independent draft replay invoke
+`soak_dispatch.py` with the exact draft revision/hash and require exactly one
+synthetic read-back in each MAX/Telegram fixture inbox. Preserve failed/unknown
+fixture dispatch for reconciliation; do not retry the same draft or reset its state.
