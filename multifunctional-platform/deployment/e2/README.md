@@ -174,21 +174,25 @@ wheelhouse. На VM113 сценарий
 контейнеров. Тестовый контейнер не получает Docker socket. Единственный proxy
 разрешает ограниченный набор операций для двух полных ID.
 
-Сквозной сценарий вызвал существующий recovery loop и PostgreSQL-транзакцию
-0.15.28: состояние dispatch не изменилось, synthetic transport вызван ровно
-один раз с `unknown`, durable marker стал `completed`, обе роли получили новые
-здоровые поколения. Docker receipt содержит `external_outcome=unknown` и
-`publication_performed=false`. Каталог receipts находится на временном
-root-owned пути; `/tmp` не проходит проверку доверия. На VM113: `1 passed`
-(одно предупреждение Starlette), тестовый образ
+На VM113 прошли все три DB-bound сценария: `test_docker_quarantine.py` —
+`2 passed`; `test_docker_recovery_daemon_full.py` — `1 passed` в отдельном
+изолированном запуске. В сквозном сценарии использованы существующий recovery
+loop и PostgreSQL-транзакция 0.15.28: состояние dispatch не изменилось,
+synthetic transport вызван ровно один раз с `unknown`, durable marker стал
+`completed`, обе роли получили новые здоровые поколения. Docker receipt
+содержал `external_outcome=unknown` и `publication_performed=false`. Каталог
+receipts находился на root-owned пути под `/run`; `/tmp` не проходит проверку
+доверия. Образ тестов
 `sha256:89e4c2a428cfc8d19866b79769b7ba3ac7a23903256f492ee02e2c20815a8f9f`.
 Все временные контейнеры, сети и receipt-каталог удалены. VM112 осталась
 выключенной; активные службы VM113 не менялись.
 
 Реальная перезагрузка VM113 не выполнялась, поскольку на ней активны
-MAX/Postiz-связанные host-службы. Остаются reboot recovery, inference
-Qwen/Ministral/Hy-MT, общий model router и Postiz-to-model путь. Внешних
-отправок не было.
+MAX/Postiz-связанные host-службы. Короткие синтетические CPU inference для
+Qwen, Ministral и Hy-MT уже выполнены и описаны ниже; новые запросы в текущем
+окне не запускались из-за memory gate. Длинная редакционная генерация,
+совместная нагрузка, reboot recovery, общий model router и Postiz-to-model
+путь остаются открытыми. Внешних отправок не было.
 
 ### Мониторинг и резервная копия
 

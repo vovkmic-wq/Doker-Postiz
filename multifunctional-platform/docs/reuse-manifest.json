@@ -213,7 +213,7 @@
         "multifunctional-platform/deployment/e2/test_models_lock.py"
       ],
       "license": "project license not verified",
-      "result": "Exact 0.15.28 model-service sources stay pinned; peer probe now pins scheme/host/port/path, disables proxy and redirects, and bounds responses to 64 KiB; synthetic tests cover redirects and oversized responses; model runtime remains pending."
+      "result": "Exact 0.15.28 model-service sources and peer contracts remain pinned; scheme/host/port/path, proxy/redirect refusal and 64 KiB response bound have synthetic coverage. VM113 completed one short CPU synthetic completion for each pinned full GGUF (Hy-MT, Qwen, Ministral) on attested b12649. Shared model router, Postiz-to-model, long editorial generation, co-resident load and production approval remain open; memory gate blocks new runs in the current window."
     },
     {
       "role": "delivery",
@@ -248,15 +248,18 @@
         "multifunctional-platform/deployment/e2/docker_recovery_daemon.py": "44452d651c30d9dbcd50bf8d56114cc8cfe526a6b766103035db2cb06428ac6c",
         "multifunctional-platform/deployment/e2/docker_recovery.py": "8d85b0f01de3c8d55df3d57da0e66f4ff78eb98f1154db3468b5d292914c629d",
         "multifunctional-platform/deployment/e2/docker_api_proxy.py": "5c3db81fe53991452635f2014138b863ec92dca8597042980287f699ab10bfd3",
-        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon.py": "aa1e845291497deb038ca2be848dc7930c664e850eada448afa5b934f9800302"
+        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon.py": "aa1e845291497deb038ca2be848dc7930c664e850eada448afa5b934f9800302",
+        "multifunctional-platform/deployment/e2/test_docker_quarantine.py": "9d972af4fb78107e52642f2e915cea943c6396225cca9a549f7aa76ebd29c8ad",
+        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon_full.py": "836984a36538ede199d97a9b89e57f10bfb8e8711b512e2f3b7b15e3eb71ff0b"
       },
       "tests": [
         "multifunctional-platform/deployment/e2/test_docker_recovery_daemon.py",
         "multifunctional-platform/deployment/e2/test_docker_api_proxy.py",
-        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon_full.py"
+        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon_full.py",
+        "multifunctional-platform/deployment/e2/test_docker_quarantine.py"
       ],
       "license": "project license not verified",
-      "result": "Uses exact 0.15.28 quarantine/recovery modules. E2 local suite: 57 passed, 3 PostgreSQL skipped without TEST_DATABASE_URL; VM113 DB-bound fixture subsequently failed with AgentError before a pass, cleanup not independently rechecked, no automatic rerun."
+      "result": "Exact 0.15.28 quarantine/recovery modules; latest local E2 suite: 80 passed, 3 PostgreSQL tests skipped without TEST_DATABASE_URL. VM113 DB-bound acceptance then passed test_docker_quarantine.py (2 tests) and, in a separate isolated invocation, test_docker_recovery_daemon_full.py (1 test). Receipt backend docker-pair-v1, dispatch unchanged, one synthetic timeout, external_outcome=unknown, publication_performed=false, completed marker and two healthy new generations. Fixture setup corrections were limited to runner mounts/identity/trust path; cleanup verified. VM113 reboot recovery remains open."
     },
     {
       "role": "media",
@@ -513,15 +516,17 @@
       "reason": "Reuses PostgreSQL fixture, production run_loop/run_once and Docker proxy; no Docker socket in test container",
       "source": {
         "multifunctional-platform/deployment/e2/run-docker-recovery-daemon-db-fixture.sh": "4e305581e14e240792f796dd6133cd2573a75f930ba63fdf419a1a8fbc98b909",
-        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon_full.py": "bba4379a1f5712aedbf2aef694a33610cd9fcbdffdeaaa936e60ec43a8edc602",
+        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon_full.py": "836984a36538ede199d97a9b89e57f10bfb8e8711b512e2f3b7b15e3eb71ff0b",
         "multifunctional-platform/deployment/e2/test_docker_quarantine.py": "9d972af4fb78107e52642f2e915cea943c6396225cca9a549f7aa76ebd29c8ad"
       },
       "tests": [
         "multifunctional-platform/deployment/e2/test_docker_recovery_daemon.py",
-        "multifunctional-platform/deployment/e2/test_docker_api_proxy.py"
+        "multifunctional-platform/deployment/e2/test_docker_api_proxy.py",
+        "multifunctional-platform/deployment/e2/test_docker_quarantine.py",
+        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon_full.py"
       ],
       "license": "project license not verified",
-      "result": "VM113 attempt failed before the expected recovery pass with AgentError; no publication; trap cleanup is not independently confirmed. Local exact-0.15.28 fixture tests: 3 PostgreSQL cases skipped without TEST_DATABASE_URL."
+      "result": "VM113: two PostgreSQL quarantine tests passed and a separate PostgreSQL/Docker daemon-loop test passed. Test image and app module/distribution are pinned to 0.15.28. The final test proved unchanged dispatch, one synthetic timeout, durable completed recovery marker, docker-pair-v1 receipt with external_outcome=unknown/publication_performed=false and both same synthetic containers healthy in new generations. Temporary containers/network/database/receipt directories were removed; no real send occurred. Earlier runner setup failures were corrected without lifecycle calls; redacted evidence manifest is ignored locally."
     },
     {
       "role": "recipe-s08-worker",
@@ -1368,7 +1373,7 @@
         "artifact_sha256": "619afdef397198af6f03aa5ed892e5d1cf6e156b2c4183a10ee38d0e04840fe1",
         "attestation_id": "70965633"
       },
-      "result": "Exact 0.15.28 local verifier/network tests: 37 passed. VM113 Docker build used the verified local base image ID b194237a2792dfd29042aca0247a09c22b95d7583a2a810a0e3279b0bd4112d1, BuildKit memory resource 384 MiB, CPU quota 100000 and network none; result image ID 22db9ee2c672f50447a19b1792f7bd0ac64f4d9ef86c7197664efd2a9cdb4f46. Compose config, expected exit-78 missing-artifact guard, --version (build 12649/commit 1f8baae28), --help and ldd passed in offline no-model containers; E3 container snapshot was unchanged. No model weights or inference were used; Qwen/Ministral/Hy-MT runtime acceptance remains pending."
+      "result": "Exact 0.15.28 verifier/network tests: 37 passed. VM113 attested b12649 image sha256:22db9ee2c672f50447a19b1792f7bd0ac64f4d9ef86c7197664efd2a9cdb4f46; build, Compose parse, no-model hash guard, --version and ldd passed. Full pinned GGUFs for Hy-MT, Qwen and Ministral each completed one short synthetic CPU request; receipts/hashes and measurements are in deployment/e2/README.md and models.lock.json. This does not prove long editorial generation, shared model routing, Postiz-to-model, concurrent load or production approval; inference_approved remains false."
     },
     {
       "role": "e3-postiz-uploads-storage",
@@ -1782,11 +1787,11 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "2f8450320b9b1a8974c29d46097d0bcb80c502b1af9afa9e14883921ba772f21"
+        "sha256": "92ec024cc66b0026b99b0b9102b40f0f1dc28cacdb1067f7a8c0aa67fe9b1548"
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
-        "sha256": "0451ef6e9e900b749171fb1109ab8199f8256d644d7e1f5379782cf96f971e5b"
+        "sha256": "08c058111d90f13cf5a51833aeaee4db06794daed73c64ed115dabe0e2477fcd"
       },
       "multifunctional-platform/contracts/recipes-v1/specs/CONTAINER_REGISTRY.json": {
         "origin": "release_checkout",
@@ -1874,7 +1879,7 @@
       },
       "multifunctional-platform/docs/REUSE_MANIFEST.md": {
         "origin": "release_checkout",
-        "sha256": "a8662a85bc6bf3b403d13462181538837401a8a9f4013d9ca9d09d18722307f9"
+        "sha256": "b16d50e8c65c6fb1025071f22a5d7d0b331658f195783c3e10ec7555670b15cb"
       },
       "multifunctional-platform/profiles/Dockerfile": {
         "origin": "release_checkout",
@@ -2082,7 +2087,7 @@
       },
       "multifunctional-platform/profiles/README.md": {
         "origin": "release_checkout",
-        "sha256": "25fc639944c217e5ac1a374ef25244e6074d6e54984952e2c702c55e86fb7c79"
+        "sha256": "b850aaa10ba85058e348fb0b40b16585e5014eacb5de9a983f56fcfd60940f2b"
       },
       "multifunctional-platform/profiles/test_trend_scoring.py": {
         "origin": "release_checkout",
@@ -2203,6 +2208,10 @@
       "multifunctional-platform/profiles/test_news_poll_worker.py": {
         "origin": "release_checkout",
         "sha256": "b1c79ef0c412128f44ca4ae0430614adf2b313066a6fd0b87ccee96fc7bfb3a8"
+      },
+      "multifunctional-platform/deployment/e2/README.md": {
+        "origin": "release_checkout",
+        "sha256": "8df80834654b7160d44bfe928330f9af63545f975532c911ccd4ee8bec3973cc"
       }
     }
   }

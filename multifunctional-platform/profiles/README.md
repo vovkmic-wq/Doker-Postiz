@@ -28,8 +28,11 @@ Set `EDITORIAL_BASE` only to the verified 0.15.28 E1 image ID/digest. The
 `version-check` command verifies module and distribution versions in the built
 image. This adds the common image and role dispatcher. Per-instance Compose
 rendering is documented below, while PostgreSQL-backed cross-instance tests
-and VM113 build acceptance remain open. Docker build/runtime were not run in
-this Windows environment.
+and build/runtime acceptance of the shared `Dockerfile.platform` remain open.
+Docker build/runtime were not run in this Windows environment. This status is
+separate from the E3 Postiz 2.25.1 UI image: its synthetic four-profile
+browser/RLS read-back is recorded in the
+[VM113 E3 acceptance report](../deployment/e3/VM113_ACCEPTANCE.md).
 
 `profile.schema.json` defines the version 1 configuration shape. The five JSON
 files under `examples/` are inert templates: they contain no source URLs or

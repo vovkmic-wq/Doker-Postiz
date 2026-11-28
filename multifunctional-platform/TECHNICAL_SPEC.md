@@ -78,7 +78,11 @@ Kubernetes, торговые операции, обход доступа к ис
 [карте аудита](PROJECT_AUDIT.md#6-что-переиспользовать-и-что-добавить).
 Приоритет: актуальные `db/hub/server_state`, claims/CAS/ledger, резерв,
 MAX/Telegram transport, readback, Postiz provider, quality, backup, monitor,
-контейнеризация gateway и восстановление 0.15.25–0.15.28.
+контейнеризация gateway и восстановительные изменения, обнаруженные при аудите
+исторического диапазона 0.15.25–0.15.28. Этот диапазон задаёт область поиска и
+сверки истории, а не перечень допустимых runtime-версий: переносимый snapshot,
+исполняемый код и образы используют только 0.15.28 и явно проверенные патчи к
+нему.
 
 **BASE-04.** Рецептурный комплект `MAX postiz recept` импортировать как версионированный
 источник требований и контрактов. Сохранить S01–S42 и интеграционные схемы с hashes.
@@ -1368,6 +1372,11 @@ Docker build/VM acceptance: локальный Docker daemon отсутство�
 `conftest.py` и смежных исходных тестов из того же source snapshot: 80 passed,
 3 skipped без disposable `TEST_DATABASE_URL`, одно существующее предупреждение
 Starlette. Эти проверки покрывают unit-поведение recovery daemon, receipt,
-quarantine и model adapters, но интеграционные PostgreSQL/Docker recovery
-сценарии не выполнялись. В частности, квитанция автоматического восстановления
-после реального сбоя контейнера на VM113 и reboot recovery остаются открытыми.
+quarantine и model adapters. Позднее 28 ноября на VM113 три PostgreSQL/Docker
+сценария прошли в изолированных запусках: `test_docker_quarantine.py` — 2
+passed, `test_docker_recovery_daemon_full.py` — 1 passed. Recovery receipt,
+неизменность dispatch, synthetic `unknown`, завершённый marker и новые healthy
+поколения проверены; временная тестовая инфраструктура удалена. Полные детали,
+ограничения и redacted evidence указаны в [E2 README](deployment/e2/README.md)
+и записи 1.0.473. Реальная перезагрузка VM113 и полный runtime-recovery на
+сервисном стеке остаются открытыми.

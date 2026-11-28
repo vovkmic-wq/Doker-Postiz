@@ -1,3 +1,39 @@
+## 1.0.473 — 2026-11-28, Europe/Moscow
+
+- E2 DB-bound Docker recovery на VM113 подтверждён на строго закреплённом коде
+  агента 0.15.28 и тестовом образе `sha256:89e4c2a428cfc8d19866b79769b7ba3ac7a23903256f492ee02e2c20815a8f9f`.
+  `test_docker_quarantine.py` завершился с 2 passed; отдельный штатный recovery
+  loop / PostgreSQL / Docker receipt сценарий — с 1 passed. Тестовый runner был
+  подключён к Docker API только через proxy для двух синтетических контейнеров
+  на `Internal=true` сети; доступа к Docker socket у runner не было.
+- Recovery сохранил dispatch без изменений, использовал один synthetic timeout,
+  зафиксировал `external_outcome=unknown`, `publication_performed=false` и
+  durable marker `completed`, затем поднял обе роли в новых healthy-поколениях.
+  Первые fixture-запуски выявили отсутствовавшие migrations/identity env и
+  неподходящий путь receipt-каталога; исправлялись только параметры тестового
+  runner. Перед итоговым успешным запуском lifecycle-операции не выполнялись.
+  Сводный redacted manifest сохранён в ignored
+  `data/check-runs/e2-docker-recovery-vm113-20261128-a63f-manifest.json`
+  (SHA-256 `c1d251814d76dddb7ab88069838b95139fa0db5600613a568fc749f38e31b772`);
+  raw receipts и логи также оставлены только в ignored evidence. Временные
+  контейнеры, база, сеть и VM receipt-каталоги удалены.
+- Согласованы статусы в README и TECHNICAL_SPEC: короткие synthetic inference
+  Qwen/Ministral/Hy-MT уже подтверждены предыдущими receipts; новые запросы в
+  этом окне не запускались из-за memory gate. Исправлено уточнение BASE-03:
+  диапазон 0.15.25–0.15.28 задаёт только область исторического поиска, runtime
+  ограничен 0.15.28 и проверенными патчами. Незакрытая сборка профилей относится
+  к общему `Dockerfile.platform`, отдельно от принятой E3 страницы Postiz 2.25.1
+  с четырёхпрофильным read-back. Текстовый и JSON reuse-manifest обновлены:
+  добавлены актуальные E2 recovery/model results и пересверенные source hashes.
+- Проверки: hashes семи E2 test/runtime файлов совпали между checkout и VM113;
+  package metadata и импортируемый модуль в образе равны 0.15.28; три DB-bound
+  assertions прошли в изолированных запусках; Proxmox read-only вернул VM112
+  `stopped`, VM113 `running`; `git diff --check`.
+- Ограничения: это synthetic recovery acceptance, не завершение E2. Реальная
+  перезагрузка VM113, длинная редакционная/совместная модельная нагрузка, общий
+  model router и путь Postiz-to-model остаются открыты. Реальных отправок не
+  было; рабочие сервисы не менялись.
+
 ## 1.0.472 — 2026-11-28, Europe/Moscow
 
 - E2 source regression на закреплённом venv 0.15.28: 80 passed, 3 Docker-recovery
