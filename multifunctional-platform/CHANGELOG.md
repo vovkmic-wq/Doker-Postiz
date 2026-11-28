@@ -1,3 +1,16 @@
+## 1.0.516 — 2026-11-28, Europe/Moscow
+
+- Исправлены восемь устаревших SHA-256 в `current_source_matrix.final_overrides` для
+  текущих E4 NEWS poll worker/lease исходников и проверок. Исторические
+  `components[].source` не изменялись; E4 addendum остаётся источником provenance.
+- Повторный регрессионный тест RSS/C05 вместе с unit-проверками reuse matrix:
+  **5 passed**. Полный набор `profiles` + `deployment/e8` на точном окружении
+  0.15.28: **968 passed, 31 skipped**; skips требуют изолированные PostgreSQL DSN,
+  отдельные сервисные fixtures или Windows symlink capability. Один warning —
+  deprecation Starlette TestClient/httpx. Код и зависимости остаются версии 0.15.28.
+- VM113 не проверялась из-за активного D12 окна; VM112 оставлена выключенной.
+  Рабочие серверы не менялись, реальные отправки не выполнялись.
+
 ## 1.0.515 — 2026-11-28, Europe/Moscow
 
 - E4 NEWS durable poll lease разделил control DB credentials API и poll worker.

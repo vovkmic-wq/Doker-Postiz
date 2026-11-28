@@ -1796,7 +1796,7 @@
       },
       "multifunctional-platform/profiles/test_validate_profiles.py": {
         "origin": "release_checkout",
-        "sha256": "e58ae32b2c00b7c828b50c000b99804208fa32bf4e52715675e0ff648b5f12ef"
+        "sha256": "e62278605695d13d0fe070c1af8846de746587cc64f0f8aa04f99ef671b6bd10"
       },
       "multifunctional-platform/profiles/test_platform_entry.py": {
         "origin": "release_checkout",
@@ -1840,11 +1840,11 @@
       },
       "multifunctional-platform/profiles/news_poll_worker.py": {
         "origin": "release_checkout",
-        "sha256": "49c06fe2d175241b62a6bd66b94e7821db0d189ce1bca1e1aed4d95c9090b6dc"
+        "sha256": "904dce1b398d50f83317f51e1953ab87a5604389d51d417e272f616ce3f76447"
       },
       "multifunctional-platform/profiles/test_news_poll_worker.py": {
         "origin": "release_checkout",
-        "sha256": "556c56ec3fa037c09ab84a96197a66dd9346ff2cf572831ccd52dec85e77c4bc"
+        "sha256": "541322da5ed3743ae115323992910e92e656b8e00ab9766df3a6aa5b9f72e940"
       },
       "multifunctional-platform/profiles/news_store.py": {
         "origin": "release_checkout",
@@ -1856,11 +1856,11 @@
       },
       "multifunctional-platform/profiles/news_poll_runner.py": {
         "origin": "release_checkout",
-        "sha256": "1b80f6bd3b07eb5762c28c46cc80ea7aba2b485a0af5f53ce28e612bb28e7385"
+        "sha256": "f8975e9d10dd71ed6f725b57390b34f163978f5939faee7464b8d2c57c197131"
       },
       "multifunctional-platform/profiles/test_news_poll_runner.py": {
         "origin": "release_checkout",
-        "sha256": "1692d4f29bea144b17a820e3d780e2dd72877b2466eaef1c50ca26a5280fc200"
+        "sha256": "dcb3f3d7dda677d888d8b3c107d81dafb0143ad0726bad14475ea812f4d865a5"
       },
       "multifunctional-platform/profiles/Dockerfile.news-poll-worker": {
         "origin": "release_checkout",
@@ -1876,15 +1876,15 @@
       },
       "multifunctional-platform/deployment/e4/README.md": {
         "origin": "release_checkout",
-        "sha256": "f1b061cfb874e8387e29f91d8b00f52f335d509ce3481e462a481ab78d4bdd77"
+        "sha256": "a83254b6da0630b511d1f40ac063a64fdeca3ddbbb0f28373450a696d3b3345b"
       },
       "multifunctional-platform/deployment/e4/native_poll_fixture.py": {
         "origin": "release_checkout",
-        "sha256": "2700cdc47264496c005c13f34a332003f1592bdd59cc962a94164e57246ed237"
+        "sha256": "7b235779269a376287de266736661814580a926fdd6201eabaa3c74478db9dfe"
       },
       "multifunctional-platform/deployment/e4/run_native_poll.sh": {
         "origin": "release_checkout",
-        "sha256": "e3b3b7876b9507bfd14b2cdd31e037c4aa6d085d0c929cbaacfe50a0e1a34f6c"
+        "sha256": "0eab06cdadbbfcc586b9d2149402eb412e0564440d60915f0af78e7ea120898e"
       },
       "multifunctional-platform/profiles/recipe_portion_scale.py": {
         "origin": "release_checkout",
@@ -2313,6 +2313,14 @@
       "multifunctional-platform/profiles/test_registry.py": {
         "origin": "release_checkout",
         "sha256": "221472514d44ef7a95b2d8e05e4d55fcb9d35897518a54364567b7653802b37d"
+      },
+      "multifunctional-platform/profiles/compose.news-poll-worker.yaml": {
+        "origin": "release_checkout",
+        "sha256": "3389f02d003af2773ff9769311efeb7e55f075a78a2ee4850415d663bbfbe1f6"
+      },
+      "multifunctional-platform/profiles/test_news_poll_container.py": {
+        "origin": "release_checkout",
+        "sha256": "d7d17ac58fd86f40668c79e99acea9c0378c9d832295c0eec94e0f33eb659a78"
       }
     }
   },
@@ -3020,6 +3028,27 @@
         "PostgreSQL role grant/RLS acceptance not run without a disposable DSN",
         "Docker Compose runtime and VM113 acceptance not run; D12 window remains active",
         "No VM112 start, working-server change, or external send"
+      ]
+    },
+    {
+      "id": "E4-news-poll-hash-reconciliation-2026-11-28",
+      "baseline_commit": "efeedc7b4f78eb9672da3d0ff2120df0e55e88b9",
+      "classification": "project_authored_branch_hardening",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/CHANGELOG.md": "791327f0f5cbd0266ff2484b954d3a4adfeee0e6dc6cdfbf5385f9b9b0b4a924",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "b445baa4018cbd5e60e308ba8501f18210648a357c09d6c26384c598cf7f2e63"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "focused_regression": "5 passed (legacy RSS/C05 plus reuse matrix tests)",
+        "full_profiles_e8": "968 passed, 31 skipped; one Starlette TestClient/httpx deprecation warning",
+        "git_diff_check": "passed",
+        "manifest_override_hashes": "10 NEWS poll E4 source files updated; historical components[].source preserved"
+      },
+      "limits": [
+        "PostgreSQL integration skipped without isolated DSNs; Docker and VM113 runtime acceptance not performed",
+        "D12 window remains active; VM112 stayed off; no working-server changes or external sends"
       ]
     }
   ]

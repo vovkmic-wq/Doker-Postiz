@@ -1,3 +1,18 @@
+## E4 NEWS durable poll lease hash reconciliation — 28 ноября 2026
+
+Локальный полный запуск `profiles` + `deployment/e8` на точном окружении 0.15.28
+сначала выявил один отказ в `test_legacy_collector_runtime`: matrix override для
+E4-файлов отставал от текущего содержимого после выделения отдельной роли poll
+worker и durable pause lease. Сверены и обновлены SHA-256 десяти файлов, имеющих
+исторические source entries; исторические `components[].source` и закреплённая
+база release не менялись. После обновления регрессионный тест RSS/C05 вместе с reuse matrix прошёл: 5 passed.
+Полный набор `profiles` + `deployment/e8` на точном окружении 0.15.28 завершился:
+968 passed, 31 skipped. Исторические `components[].source` и закреплённая база release
+не менялись. Skips относятся к отсутствующим изолированным PostgreSQL DSN, сервисным
+fixtures и symlink capability Windows; остался Starlette TestClient/httpx deprecation
+warning. Это локальная проверка manifest, не live Postgres, Docker runtime или VM
+acceptance.
+
 # Этап E0. Исходная база и переиспользование
 
 ## E8 NEWS RU gateway isolation — 28 ноября 2026
