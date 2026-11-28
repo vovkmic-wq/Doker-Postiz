@@ -207,5 +207,8 @@ policy response; it creates no consumed attempt and calls no transport. Already
 consumed, unknown and reconciliation paths do not repeat capacity evaluation.
 Compose mounts two trusted public keys and the signed per-instance inputs read-only.
 The local tests prove decision ordering, receipt binding, and S22/S23 no-retry
-handling. No approved production policy exists; Docker, PostgreSQL and VM113
-acceptance remain open, and the current D12 window was not changed.
+handling. 429 responses preserve a bounded `STORAGE_ADMISSION_*` reason: only
+explicit transient sample/capacity/service causes map to `policy/wait`; configuration,
+signature, scope, coverage/accounting and unknown causes map to `dependency/operator`.
+No approved production policy exists; Docker, PostgreSQL and VM113 acceptance remain
+open, and the current D12 window was not changed.

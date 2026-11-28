@@ -122,14 +122,21 @@ def test_s22_returns_unknown_without_retry_after_s23_write_timeout():
     assert len(calls) == 1
 
 
-def test_s22_preserves_known_storage_block_without_retrying_s23():
+@pytest.mark.parametrize(
+    ("code", "category", "recovery"),
+    [
+        ("STORAGE_ADMISSION_HARD_FLOOR", "policy", "wait"),
+        ("STORAGE_ADMISSION_POLICY_SIGNATURE_INVALID", "dependency", "operator"),
+    ],
+)
+def test_s22_preserves_known_storage_admission_result_without_retrying_s23(code, category, recovery):
     calls = []
 
     def blocked(request):
         calls.append(request)
         return httpx.Response(429, json={
-            "code": "STORAGE_ADMISSION_BLOCKED", "category": "policy",
-            "message": "blocked", "recovery": "wait",
+            "code": code, "category": category,
+            "message": "blocked", "recovery": recovery,
         })
 
     app, token = app_with_transport(httpx.MockTransport(blocked))
@@ -137,8 +144,9 @@ def test_s22_preserves_known_storage_block_without_retrying_s23():
         "/v1/max-bridge/dispatch", headers=headers(token), json=dispatch_request()
     )
     assert response.status_code == 429
-    assert response.json()["code"] == "STORAGE_ADMISSION_BLOCKED"
-    assert response.json()["recovery"] == "wait"
+    assert response.json()["code"] == code
+    assert response.json()["category"] == category
+    assert response.json()["recovery"] == recovery
     assert len(calls) == 1
 
 

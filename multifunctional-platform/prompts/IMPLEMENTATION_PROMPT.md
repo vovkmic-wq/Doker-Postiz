@@ -182,8 +182,12 @@ keys; preview и schema initializer не получают этих прав. Sch
 по подписанным per-instance метрикам после проверки permit/binding/fence, но до
 атомарного consume durable attempt. Не доверяй квитанции, присланной S23. При
 допуске включай точную bounded квитанцию в неизменяемое событие consume до вызова
-транспорта; при блокировке оставляй эффект prepared и возвращай известный policy
-отказ без native callback. Unknown/consumed/reconciliation пути не переоценивай.
+транспорта; при блокировке оставляй эффект prepared и возвращай известный 429 с
+`STORAGE_ADMISSION_*` reason code без native callback. Только явно временные
+причины (stale sample, hard floor, class budget, service unavailable) имеют
+`policy/wait`; ошибки конфигурации, подписи, scope, покрытия/метрик и неизвестные
+коды требуют `dependency/operator`. S22/S23 сохраняют code/category/recovery без
+транспортного retry. Unknown/consumed/reconciliation пути не переоценивай.
 Пауза профиля сохраняется; capacity допуска не заменяет approval или target policy.
 При `allowed_with_warning` NEWS collection ограничивает параллелизм одним source на
 цикл и повторно проверяет gate у каждого due source непосредственно перед lease.

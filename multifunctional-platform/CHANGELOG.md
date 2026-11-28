@@ -1,3 +1,11 @@
+## 1.0.559 — 2026-11-28, Europe/Moscow
+
+- Уточнена диагностика D11: capacity/sample/service allowlist возвращает
+  `policy/wait`, структурные/config/signature/scope/unknown ошибки —
+  `dependency/operator`; bounded reason code сохраняется через S03→S23→S22.
+  Focused: 102 passed, 2 skipped; profiles + E8: 1100 passed, 33 skipped, 1
+  warning. Runtime acceptance не выполнялась.
+
 ## 1.0.557 — 2026-11-28, Europe/Moscow
 
 - Расширена D11 S03 regression: отдельно покрыты оба адресата MAX/Telegram,

@@ -159,6 +159,25 @@ def test_durable_receipt_is_bound_to_operation_instance_profile_and_input_hashes
         operation="new_collection")
 
 
+def test_admission_recovery_distinguishes_capacity_from_operator_errors():
+    from storage_admission import storage_admission_recovery
+
+    assert storage_admission_recovery("STORAGE_ADMISSION_HARD_FLOOR") == "wait"
+    assert storage_admission_recovery("STORAGE_ADMISSION_SAMPLE_STALE") == "wait"
+    assert storage_admission_recovery("STORAGE_ADMISSION_CLASS_BUDGET_EXCEEDED") == "wait"
+    assert storage_admission_recovery("STORAGE_ADMISSION_POLICY_SIGNATURE_INVALID") == "operator"
+    assert storage_admission_recovery("STORAGE_ADMISSION_RECEIPT_INVALID") == "operator"
+    for structural_issue in (
+        "STORAGE_ADMISSION_VOLUME_SCOPE_MISMATCH",
+        "STORAGE_ADMISSION_CLASS_UNBUDGETED",
+        "STORAGE_ADMISSION_METRIC_UNSAFE",
+        "STORAGE_ADMISSION_METRIC_INVALID",
+        "STORAGE_ADMISSION_GOVERNANCE_BLOCKED",
+        "STORAGE_ADMISSION_UNKNOWN_REASON",
+    ):
+        assert storage_admission_recovery(structural_issue) == "operator"
+
+
 def test_missing_or_invalid_inputs_are_bounded_fail_closed(tmp_path):
     env = {"EDITORIAL_STORAGE_ADMISSION_MODE": "synthetic_test",
            "EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": str(tmp_path), "E8_SYNTHETIC_TRANSPORT": "1"}

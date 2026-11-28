@@ -1479,3 +1479,13 @@ Focused regression: **99 passed, 2 skipped**; полный `profiles + deploymen
 на закреплённом 0.15.28 venv: **1097 passed, 33 skipped, 1 warning**. Ruff,
 `py_compile` и Compose config render прошли. Нет PostgreSQL, Docker-image или VM113
 runtime evidence.
+
+### D11 S03 reason-specific recovery — 28 ноября 2026
+
+Bounded `STORAGE_ADMISSION_*` codes are preserved from S03 through S23/S22. An
+explicit allowlist of stale sample, hard floor, class budget and critical service
+causes maps to `policy/wait`; configuration, signature, scope, coverage, unsafe or
+invalid metrics and unknown causes map to `dependency/operator`. All are known 429
+pre-effect denials; no native callback/retry runs. Focused exact 0.15.28 tests:
+**102 passed, 2 skipped**; profiles + E8: **1100 passed, 33 skipped, 1 warning**.
+Runtime PostgreSQL/Docker/VM113 remains unverified.

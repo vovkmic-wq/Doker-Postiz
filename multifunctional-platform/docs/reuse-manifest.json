@@ -4255,6 +4255,45 @@
         "Storage-admission reason details remain flattened by S03 response mapping",
         "Active D12 window preserved; no working servers changed; no external sends"
       ]
+    },
+    {
+      "id": "D11-s03-reason-specific-admission-recovery-2026-11-28",
+      "baseline_commit": "00d7cf1",
+      "classification": "d11_s03_reason_specific_known_pre_effect_denials",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "9a8c944a436a7fd24529313521f49b8ab74f8e14046dd8861a4c65a41ec1886d",
+        "multifunctional-platform/CHANGELOG.md": "f733a9d6132cc3334dff33e54e668bc948f4489de900c3d90ac6aeaf244bb620",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "0c35c98f333ca62c19b048899a7490a8c41f1662544525d7da38c63b87476a7e",
+        "multifunctional-platform/agent.md": "d73f58929e6c147daf75e1f831cc0bd2f52de3298a58cbd92ea0891fdd4f0319",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "a7231eac859b4e896057b9ff1ce4d61743fa5498c23268cf5a79a70ca7deac8d",
+        "multifunctional-platform/profiles/README.md": "8d79358205af0fc3ee5975a90801e51746dd038a30dbac501dccc93be1302037",
+        "multifunctional-platform/deployment/e5/README.md": "83d0e978107d55c0ae1f8e2924fcd968854820a25acbeaeb6c6f547d36459a4f",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "bbfc5dcec84620a5c3b264064705aa41b3034093d8c15f631bc7e5d52eed66fb",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "18297e953367b021a02cd80a32b01d37a9af707980ffd494e1fc159a1ff28400",
+        "multifunctional-platform/profiles/storage_admission.py": "36b4d95e23c30ac96433e4b84b3feceab0c89332454931df3cbece77da62e53a",
+        "multifunctional-platform/profiles/state_store_service.py": "ae7a20ef1be914bbe854facec3c2bacff7df6031bf617610594aef99d5a462da",
+        "multifunctional-platform/profiles/max_browser_service.py": "0a789ba2980f2cf266c0cb0ae11e71275fb7ee1bb13fcbcbaeec09ec714fe5be",
+        "multifunctional-platform/profiles/max_bridge_relay.py": "d51c3bf0de7fea58d5fb937c26d6cf45203d4854c060a2badd3fcdd608150f33",
+        "multifunctional-platform/profiles/test_storage_admission.py": "540a8da25aba99299267f94c952bbe62857a3bd3c011c598f844dec952689ecc",
+        "multifunctional-platform/profiles/test_state_store_service.py": "320e915d5a9609e336c8828bb30cc53ce915d7c6e90626c5a29b1858e87a6aea",
+        "multifunctional-platform/profiles/test_max_browser_service.py": "be27e34e251c6af09d59befeeb70856d7fd3bc9d70c136c6a90cbf161c65683a",
+        "multifunctional-platform/profiles/test_max_bridge_relay.py": "d94043bc08523385a5c90276fceb6c15b1809ff856fd007caf6ec1d9a746559e"
+      },
+      "checks": {
+        "focused": "102 passed, 2 skipped, 1 existing warning",
+        "profiles_plus_e8": "1100 passed, 33 skipped, 1 existing warning",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "code_review": "passed after allowlist correction",
+        "docker_compose_config": "configuration unchanged; prior synthetic config --quiet passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "No PostgreSQL, Docker image or VM113 runtime acceptance",
+        "Runtime storage policy remains unapproved; D12 window preserved",
+        "No external sends; VM112 remains off"
+      ]
     }
   ]
 }

@@ -218,11 +218,15 @@ def create_app(*, handler: EffectBoundMaxBrowserSend,
         try:
             response = handler(payload)
         except ReceptRequestRejected as exc:
-            if isinstance(exc.body, dict) and exc.body.get("code") == "STORAGE_ADMISSION_BLOCKED":
+            body = exc.body if isinstance(exc.body, dict) else {}
+            code, category, recovery = body.get("code"), body.get("category"), body.get("recovery")
+            if (isinstance(code, str) and re.fullmatch(r"STORAGE_ADMISSION_[A-Z0-9_]{1,80}", code)
+                    and category in {"policy", "dependency"}
+                    and recovery in {"wait", "operator"}):
                 return JSONResponse({
-                    "code": "STORAGE_ADMISSION_BLOCKED", "category": "policy",
-                    "message": "Storage policy paused this new send before transport execution.",
-                    "recovery": "wait",
+                    "code": code, "category": category,
+                    "message": "Storage admission denied this new send before transport execution.",
+                    "recovery": recovery,
                 }, status_code=429)
             return JSONResponse({"code": "MAX_EFFECT_OUTCOME_UNKNOWN", "category": "dependency",
                                  "message": "The transport outcome could not be confirmed.",

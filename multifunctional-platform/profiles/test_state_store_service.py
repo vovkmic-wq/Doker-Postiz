@@ -77,8 +77,16 @@ def test_s03_new_send_gate_requires_required_mode_and_valid_scoped_receipt(monke
 
     monkeypatch.setattr("storage_admission.check_storage_admission",
                         lambda *_args, **_kwargs: {**expected, "instance_id": "other-profile"})
-    with pytest.raises(service.StateStoreError, match="STORAGE_ADMISSION_BLOCKED"):
+    with pytest.raises(service.StateStoreError, match="STORAGE_ADMISSION_RECEIPT_INVALID"):
         store._admit_new_send()
+
+    monkeypatch.setattr("storage_admission.check_storage_admission", lambda *_args, **_kwargs: {
+        "allowed": False, "state": "blocked", "reason_code": "STORAGE_ADMISSION_HARD_FLOOR",
+        "policy_id": None, "policy_revision": None,
+    })
+    with pytest.raises(service.StateStoreError, match="STORAGE_ADMISSION_HARD_FLOOR") as blocked:
+        store._admit_new_send()
+    assert blocked.value.status == 429
 
 
 def test_s03_compose_requires_signed_storage_inputs_and_bundles_evaluator():

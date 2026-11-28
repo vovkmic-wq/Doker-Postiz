@@ -372,11 +372,18 @@ def test_s23_endpoint_rejects_wrong_role_and_contract_before_handler():
     assert called == []
 
 
-def test_s23_reports_storage_block_as_known_pre_effect_policy_rejection():
+@pytest.mark.parametrize(
+    ("code", "category", "recovery"),
+    [
+        ("STORAGE_ADMISSION_HARD_FLOOR", "policy", "wait"),
+        ("STORAGE_ADMISSION_POLICY_SIGNATURE_INVALID", "dependency", "operator"),
+    ],
+)
+def test_s23_reports_storage_admission_as_known_pre_effect_rejection(code, category, recovery):
     credential = "synthetic-s22-credential"
     calls = []
     state = FakeS23StateClient(use_error=ReceptRequestRejected(
-        429, {"code": "STORAGE_ADMISSION_BLOCKED", "category": "policy", "recovery": "wait"},
+        429, {"code": code, "category": category, "recovery": recovery},
     ))
     handler = EffectBoundMaxBrowserSend(
         state_client=state, executor_identity="max-browser-test", schemas=json.loads(
@@ -394,8 +401,9 @@ def test_s23_reports_storage_block_as_known_pre_effect_policy_rejection():
         "X-Recept-Contract-SHA256": CONTRACT_SHA256,
     }, json=send_request())
     assert response.status_code == 429
-    assert response.json()["code"] == "STORAGE_ADMISSION_BLOCKED"
-    assert response.json()["recovery"] == "wait"
+    assert response.json()["code"] == code
+    assert response.json()["category"] == category
+    assert response.json()["recovery"] == recovery
     assert calls == []
 
 

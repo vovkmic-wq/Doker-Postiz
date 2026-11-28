@@ -39,6 +39,17 @@ _ISSUE_REASONS = {
     "COMPONENT_METRIC_MISSING": "STORAGE_ADMISSION_METRIC_UNAVAILABLE",
     "CRITICAL_SERVICE_NOT_READY": "STORAGE_ADMISSION_SERVICE_UNAVAILABLE",
 }
+_WAIT_REASONS = frozenset({
+    "STORAGE_ADMISSION_SAMPLE_STALE",
+    "STORAGE_ADMISSION_HARD_FLOOR",
+    "STORAGE_ADMISSION_CLASS_BUDGET_EXCEEDED",
+    "STORAGE_ADMISSION_SERVICE_UNAVAILABLE",
+})
+
+
+def storage_admission_recovery(reason_code: str) -> str:
+    """Classify a known admission denial without hiding its underlying reason."""
+    return "wait" if reason_code in _WAIT_REASONS else "operator"
 
 
 def _blocked(code: str) -> dict[str, Any]:

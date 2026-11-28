@@ -220,9 +220,12 @@ Recipe claims and Finance historical batch imports are also wired. S03 evaluates
 `new_send` immediately before a prepared MAX/Telegram `publish_send` effect is
 durably consumed, then appends the exact allowed/warning receipt to the immutable
 C03 consume event before S23 can invoke the transport. A blocked decision leaves
-the effect prepared and returns a known `STORAGE_ADMISSION_BLOCKED`/429 response;
-inspect and reconciliation of already-consumed/unknown effects do not evaluate a
-new-send gate. State-store Compose requires an instance-scoped signed
+the effect prepared and returns a bounded `STORAGE_ADMISSION_*`/429 reason. Only
+transient sample/capacity/service reasons map to `policy/wait`; configuration,
+signature, scope, unsafe/missing metrics and unknown codes map to
+`dependency/operator`. S22/S23 preserve that known pre-effect result without a
+transport call or retry. Inspect and reconciliation of already-consumed/unknown
+effects do not evaluate a new-send gate. State-store Compose requires an instance-scoped signed
 policy/snapshot directory and separate trusted public keys. No production policy
 is approved, so sends remain fail-closed in required mode.
 

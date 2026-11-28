@@ -1,3 +1,13 @@
+## 1.3.176 — 2026-11-28, Europe/Moscow
+
+- D11 S03 теперь сохраняет bounded причину storage admission. Только явно
+  временные stale-sample/hard-floor/class-budget/service ошибки классифицируются
+  как `policy/wait`; config/signature/scope/coverage/accounting и неизвестные причины
+  как `dependency/operator`. S22/S23 передают известный 429 без native callback и
+  retry. Проверки exact 0.15.28: focused 102 passed, 2 skipped; profiles + E8
+  1100 passed, 33 skipped, 1 warning; Ruff/py_compile прошли. PostgreSQL/Docker/VM113
+  не запускались.
+
 ## 1.3.175 — 2026-11-28, Europe/Moscow
 
 - D11 S03: расширены проверки storage gate — MAX и Telegram receipt, обход для

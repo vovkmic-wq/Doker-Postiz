@@ -154,8 +154,11 @@ metadata; query, credentials, cookies и payload не сохранять.
 9. Новый MAX/Telegram `publish_send` проходит серверную `new_send` admission в
    S03 непосредственно перед consume durable attempt. S03 вычисляет admission по
    подписанным scoped inputs сам, сохраняет разрешённую квитанцию в immutable
-   consume event до callback и оставляет эффект prepared при отказе. Для уже
-   consumed/unknown/reconciliation новых admission checks нет.
+   consume event до callback и оставляет эффект prepared при отказе. Ответ 429
+   сохраняет bounded `STORAGE_ADMISSION_*` reason: временные capacity/sample/service
+   причины — `policy/wait`, structural/signature/configuration и неизвестные причины —
+   `dependency/operator`; S22/S23 не запускают transport и сохраняют классификацию.
+   Для уже consumed/unknown/reconciliation новых admission checks нет.
 
 ## Порядок работы и доказательства
 

@@ -206,7 +206,10 @@ secrets. In `state.use_effect`, only a prepared `publish_send` step (`max_send` 
 validation but before the atomic consumed transition. The immutable C03 consume
 event stores the exact bounded admission receipt in its request and hash before
 the external callback can run. A hard block leaves the prepared allowance
-unconsumed and returns an explicit 429 policy response through S23/S22. Replayed,
+unconsumed and returns a bounded `STORAGE_ADMISSION_*` 429 through S23/S22. Only
+transient sample/capacity/service causes use `policy/wait`; malformed configuration,
+signature, scope, coverage/accounting and unknown causes use `dependency/operator`.
+Both paths are known pre-effect rejections without native callback or retry. Replayed,
 consumed, unknown and reconciliation paths do not re-evaluate the gate. This is
 local source/test evidence only; no production storage policy is approved and the
 Docker/PostgreSQL/VM113 acceptance remains open.

@@ -2025,3 +2025,15 @@ venv 0.15.28: **1097 passed, 33 skipped, 1 existing warning**. Пропуски 
 к отсутствующим disposable PostgreSQL/service fixtures и Windows symlink support.
 Это локальная синтетическая регрессия: PostgreSQL, Docker image, VM113 и реальные
 отправки не запускались.
+
+##### D11 S03 reason-specific recovery — 28 ноября 2026
+
+S03 keeps the exact bounded `STORAGE_ADMISSION_*` denial code and returns a known
+429 before consuming the prepared effect. Only the explicit transient allowlist
+(sample stale, hard floor, class budget exceeded, critical service unavailable)
+uses `policy/wait`. Configuration, signature, scope, missing coverage, unsafe or
+invalid metrics, generic and unknown causes use `dependency/operator`; unknown codes
+default to operator. S23/S22 preserve code/category/recovery and never call or retry
+the native transport for these rejections. Focused suite: **102 passed, 2 skipped**;
+full `profiles + deployment/e8`: **1100 passed, 33 skipped, 1 warning** on exact
+0.15.28. No PostgreSQL, image build or VM113 runtime was run.

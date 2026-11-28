@@ -493,16 +493,23 @@ class PostgresStateStore:
 
         env = self.storage_admission_env if self.storage_admission_env is not None else os.environ
         if env.get("EDITORIAL_STORAGE_ADMISSION_MODE") != "required":
-            raise StateStoreError("STORAGE_ADMISSION_CONFIGURATION_REQUIRED", 503)
+            raise StateStoreError("STORAGE_ADMISSION_CONFIGURATION_REQUIRED", 429)
         instance_id = env.get("EDITORIAL_INSTANCE_ID", "")
         profile = env.get("EDITORIAL_PROFILE", "")
         decision = check_storage_admission(
             "new_send", instance_id=instance_id, profile=profile, env=env,
         )
-        if (not valid_durable_admission_receipt(
-                decision, operation="new_send", instance_id=instance_id, profile=profile)
-                or decision.get("allowed") is not True):
-            raise StateStoreError("STORAGE_ADMISSION_BLOCKED", 429)
+        receipt_valid = valid_durable_admission_receipt(
+            decision, operation="new_send", instance_id=instance_id, profile=profile)
+        if not receipt_valid:
+            reason = (decision.get("reason_code") if isinstance(decision, dict)
+                      and decision.get("allowed") is False else None)
+            if not isinstance(reason, str) or not re.fullmatch(
+                    r"STORAGE_ADMISSION_[A-Z0-9_]{1,80}", reason):
+                reason = "STORAGE_ADMISSION_RECEIPT_INVALID"
+            raise StateStoreError(reason, 429)
+        if decision.get("allowed") is not True:
+            raise StateStoreError(decision["reason_code"], 429)
         return decision
 
     def ready(self) -> bool:
@@ -1539,12 +1546,12 @@ def create_app(*, store: PostgresStateStore, credentials: list[dict[str, Any]],
                 category = "validation"
             if exc.status in (501, 503):
                 category = "dependency"
-            if exc.code == "STORAGE_ADMISSION_BLOCKED":
-                category = "policy"
             recovery = "inspect" if exc.status == 503 or exc.code in (
                 "REVISION_CONFLICT", "STALE_CLAIM", "STALE_FENCE", "EFFECT_ALREADY_CONSUMED") else "fix_input"
-            if exc.code == "STORAGE_ADMISSION_BLOCKED":
-                recovery = "wait"
+            if exc.code.startswith("STORAGE_ADMISSION_"):
+                from storage_admission import storage_admission_recovery
+                recovery = storage_admission_recovery(exc.code)
+                category = "policy" if recovery == "wait" else "dependency"
             if exc.code in ("CLAIM_BARRIER_UNAVAILABLE", "PERMIT_KEY_MISMATCH"):
                 recovery = "operator"
             return JSONResponse({"code": exc.code, "category": category,
