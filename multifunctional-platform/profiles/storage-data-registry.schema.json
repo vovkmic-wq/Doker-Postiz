@@ -32,8 +32,18 @@
       "properties": {
         "kind": {"enum": ["table", "sqlite_table", "path_template", "volume_mount"]},
         "reference": {"type": "string", "minLength": 1},
-        "scope": {"enum": ["shared", "per_instance", "fixture_only", "unresolved"]}
-      }
+        "scope": {"enum": ["shared", "per_instance", "fixture_only", "unresolved"]},
+        "source_file": {"type": "string", "minLength": 1},
+        "source_status": {"enum": ["declaration_verified", "pinned_artifact_index_only", "unresolved_placeholder"]}
+      },
+      "dependentRequired": {"source_file": ["source_status"], "source_status": ["source_file"]},
+      "allOf": [{
+        "if": {"properties": {"kind": {"enum": ["table", "sqlite_table", "volume_mount"]}}, "required": ["kind"]},
+        "then": {"required": ["source_file", "source_status"]}
+      }, {
+        "if": {"properties": {"kind": {"const": "path_template"}, "scope": {"not": {"const": "unresolved"}}}, "required": ["kind", "scope"]},
+        "then": {"required": ["source_file", "source_status"]}
+      }]
     },
     "retention": {
       "type": "object", "additionalProperties": false,
@@ -54,6 +64,7 @@
       "properties": {
         "class_id": {"$ref": "#/$defs/id"},
         "owner": {"$ref": "#/$defs/id"},
+        "purpose": {"type": "string", "minLength": 12},
         "profiles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["science_legacy", "news", "recipes", "finance", "trend_media"]}},
         "locations": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/location"}},
         "evidence": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},

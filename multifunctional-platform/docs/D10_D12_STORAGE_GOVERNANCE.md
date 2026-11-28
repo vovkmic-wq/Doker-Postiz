@@ -92,7 +92,12 @@ still need runtime evidence.
 
 Every class keeps exact dedupe keys hot, protects sending/unknown, quarantine and
 disputed states, and has no numeric budget, expiry or archive permission. Unknown
-paths/classes default to preserve. All gaps block production retention policy. Four
-local contract tests validate the five profile entries, control-plane coverage in all profiles, Recept-only S03/S04/C05 mappings,
-evidence paths and fail-closed defaults; they do not replace D12 runtime
-inventory or approve cleanup.
+paths/classes default to preserve. All gaps block production retention policy. Seven local
+contract tests validate profile/storage scope, exact CREATE TABLE declarations per
+source file (including PostgreSQL schema names and SQLite kind), Compose mount pairs,
+and path provenance. Legacy 0.15.28 names are pinned-index-only, not locally
+declaration-verified. These checks do not replace D12 runtime inventory or approve cleanup.
+
+## Path and volume provenance — 28 November 2026
+
+Known mount entries now pair the Compose volume/source key with the exact container target in the same `volumes` section declaration and point to the declaring Compose file; decoy mappings in other sections are ignored. An environment-based host path marked unresolved is checked only for its fixed target, not claimed as a resolved host location. Recept recipe journals are volume mappings, not filesystem paths. NEWS OpenCode volumes carry the explicit instance-ID naming from Compose; the raw NEWS volume remains unresolved because its actual project-scoped name is not proven. Postiz/Temporal/Search volume identity remains unresolved; the E3 search targets are `/usr/share/elasticsearch/data` and `/mnt/search-repository`. Finance `/run/finance` is a separate immutable, read-only staging input, not durable facts storage. Backup, WAL/temp, Docker and host-log placeholders remain gaps, not measured paths.

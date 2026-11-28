@@ -3465,6 +3465,168 @@
         "No numeric production budgets, archive permission or expiry enabled; unknown classes and paths preserve data",
         "No VM113 or Docker runtime validation because D12 soak is active; VM112 and working servers unchanged; no external sends"
       ]
+    },
+    {
+      "id": "D11-source-table-evidence-regression-2026-11-28",
+      "baseline_commit": "85f9578376ba88174d9a89532caa49c268942cc0",
+      "classification": "project_authored_registry_evidence_regression",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "838bcb43e1b00a233d5c0a668312497073c6245649d4ba50c8abe2bb89d16a5b",
+        "multifunctional-platform/CHANGELOG.md": "ed69e204a4b455b98574bc85d2ef61e6413a65a66d9a930ddd17f0ec604df855",
+        "multifunctional-platform/profiles/test_storage_data_registry.py": "d15a526aeef928c8d113d0b1fe2bbd2e02fc5ec791088fdc282c7a7cc1d32b51",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "07286889534246857341dcbfec54d233765e3f13a0568ebaaa180104b65c7281",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "008d493d18c5e87add829327ae0bba3f97f70b4a77d67d2a7173d9bbb8c603d3"
+      },
+      "checks": {
+        "application_version": "0.15.28",
+        "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+        "runner_python": "3.12, isolated wheel target",
+        "profiles_plus_e8": "1027 passed, 29 skipped, 1 existing Starlette/httpx warning",
+        "ruff": "passed",
+        "compileall": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Table-name matching verifies source visibility, not deployed runtime presence or database placement",
+        "No VM113 or Docker runtime test during active D12 soak; VM112 and production unchanged; no sends"
+      ]
+    },
+    {
+      "id": "D11-exact-table-source-map-2026-11-28",
+      "baseline_commit": "85f9578376ba88174d9a89532caa49c268942cc0",
+      "classification": "project_authored_exact_source_map_and_regression",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "5c9c5d85b748eb97f1065f0e7d6ec0b50965d0984ece788284056856114ea662",
+        "multifunctional-platform/CHANGELOG.md": "f885183786391d756b894e05f3e7eff928efacfc821ba67aeb237d4a91401de7",
+        "multifunctional-platform/profiles/storage-data-registry.schema.json": "be0963d54db4972a107881c30a834ef5f606c4f4f5369a11818fbdf8f6e5add8",
+        "multifunctional-platform/profiles/storage-data-registry.synthetic.json": "62c0df82d6ed3e8cc280f44aa293ae916e52dfe1576c470736aa2666d92d361e",
+        "multifunctional-platform/profiles/test_storage_data_registry.py": "405924e170ebe6322e89d56d6e87669bd40e1ef6249d7cfe812ae7dbb6223bba",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "4065395c4a01f2e3663c91fdb6804a3c16ff115bc273be593672b88d748460d1",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "4eebe588b8d9464e4447983ff0c7990c24eaac52d2c60e4d2c253774191baa56"
+      },
+      "checks": {
+        "application_version": "0.15.28",
+        "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+        "runner_python": "3.12; wheel in isolated target",
+        "registry_focused": "5 passed",
+        "profiles_plus_e8": "1027 passed, 29 skipped, 1 existing warning",
+        "ruff": "passed",
+        "compileall": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "PostgreSQL/SQLite declarations are checked in the exact mapped local source file; this does not prove runtime deployment",
+        "Legacy table names use pinned_artifact_index_only status because source archive DDL is not checked in this repository",
+        "Registry remains partial/synthetic; no archive/expiry or production budget enabled",
+        "No VM113/Docker during active D12 soak; VM112/production unchanged; no sends"
+      ]
+    },
+    {
+      "id": "D11-compose-path-volume-provenance-2026-11-28",
+      "baseline_commit": "85f9578376ba88174d9a89532caa49c268942cc0",
+      "classification": "project_authored_source_inventory_mount_map",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "432460427949338c1a5c1309defdf63984ac904bac14d2bf91dcdb6bb37581b8",
+        "multifunctional-platform/CHANGELOG.md": "726dfdd8c04e4e5ec1f8a37830265f26a9c1db2a7a24e5079a1c53c30638124e",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "2066b7123fdb615dcd02777487fa0a9478b381901eb96d02046fa4647fe19a8e",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "feb5776c9ba3e3747501bc14e0b6c72bfaee9cd55b5199c30569b85bc91bea5a",
+        "multifunctional-platform/agent.md": "bfb5d69dfc0f12f19deb93a543946e9c01de1418de588c12e4c6684220ca2da9",
+        "multifunctional-platform/README.md": "3aa3be08f0f20d296d2be7a0c83c258d8cb3521aee3ec33378df7ea00ab78672",
+        "multifunctional-platform/profiles/README.md": "7692e2481ac3b6ddc7a268812372fe825abbddd9d1e14ff75221702597556812",
+        "multifunctional-platform/profiles/storage-data-registry.schema.json": "a9435bfa4d921ed1396fe1b3edc442f85e5bb5fb4750cfddf59a4d939584b537",
+        "multifunctional-platform/profiles/storage-data-registry.synthetic.json": "bdca2cd0d80a165f51d1360295a1a40b736a6613c83ce5b95fce2886f9443306",
+        "multifunctional-platform/profiles/test_storage_data_registry.py": "d3d5fd0dc542d59e6fedfcc25ad3d7d6a31816917c7c50ea6564b299f1cbe953",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "a9bb1cea6977e68f02bc8cff9904b408989a7ea1b9f3dc25ed4a5057cfa578ef",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "961845f9206896ad047fda81cfd8ffb99ca57d6ea35c3f5e2ff06d7983382bbd"
+      },
+      "checks": {
+        "application_version": "0.15.28",
+        "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+        "runner_python": "3.12; wheel in isolated target",
+        "registry_focused": "6 passed",
+        "profiles_plus_e8": "1028 passed, 29 skipped, 1 existing warning",
+        "ruff": "passed",
+        "compileall": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Compose declaration does not establish the actual project-prefixed physical volume identity or runtime consumer set",
+        "Unknown host paths and unproven C05 consumers remain explicit blockers; no auto archive/expiry or production budget",
+        "No VM113 or Docker runtime during active D12 soak; VM112 and working servers unchanged; no external sends"
+      ]
+    },
+    {
+      "id": "D11-compose-source-target-pair-2026-11-28",
+      "baseline_commit": "85f9578376ba88174d9a89532caa49c268942cc0",
+      "classification": "project_authored_compose_mount_pair_regression",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "6ece9c4693f612e5a0e66cde4b033e0aa8e477314560ba2b89a82a38ebf0ab1c",
+        "multifunctional-platform/CHANGELOG.md": "bba228a71cf071ac7cb2784fcf5fb08734e97769a8263e62b37fb7770c716ea8",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "2066b7123fdb615dcd02777487fa0a9478b381901eb96d02046fa4647fe19a8e",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "feb5776c9ba3e3747501bc14e0b6c72bfaee9cd55b5199c30569b85bc91bea5a",
+        "multifunctional-platform/agent.md": "bfb5d69dfc0f12f19deb93a543946e9c01de1418de588c12e4c6684220ca2da9",
+        "multifunctional-platform/README.md": "3aa3be08f0f20d296d2be7a0c83c258d8cb3521aee3ec33378df7ea00ab78672",
+        "multifunctional-platform/profiles/README.md": "7692e2481ac3b6ddc7a268812372fe825abbddd9d1e14ff75221702597556812",
+        "multifunctional-platform/profiles/storage-data-registry.schema.json": "a9435bfa4d921ed1396fe1b3edc442f85e5bb5fb4750cfddf59a4d939584b537",
+        "multifunctional-platform/profiles/storage-data-registry.synthetic.json": "bdca2cd0d80a165f51d1360295a1a40b736a6613c83ce5b95fce2886f9443306",
+        "multifunctional-platform/profiles/test_storage_data_registry.py": "e2b7fa511132aa97bb87c3a528e3c272d7714a3e76c09b5766fe9fe59c6249ae",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "df65c3843b0580fcfc432d52deeb8405387eb845045953d8204f203e2e484bd7",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "4345a408a1af0c395a7df194a0c6bb8c94fd279195679c8d30f43c566c98656c"
+      },
+      "checks": {
+        "application_version": "0.15.28",
+        "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+        "runner_python": "3.12; wheel in isolated target",
+        "registry_focused": "6 passed",
+        "profiles_plus_e8": "1028 passed, 29 skipped, 1 existing warning",
+        "ruff": "passed",
+        "compileall": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Compose pair parsing verifies source declaration, not runtime resolved volume identity",
+        "Host path in unresolved COMFYUI_ROOT is not proved; fixed container target only is checked",
+        "Legacy table/path names are pinned-index-only, not DDL-verified in this checkout",
+        "No VM113/Docker runtime during active D12 soak; VM112 and working servers unchanged; no sends"
+      ]
+    },
+    {
+      "id": "D11-volumes-section-parser-2026-11-28",
+      "baseline_commit": "85f9578376ba88174d9a89532caa49c268942cc0",
+      "classification": "project_authored_compose_section_parser_guard",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "7906877dbca0b4ef37a3aa459ee6aa68cef0d6d8d14200455fe7192580b8961b",
+        "multifunctional-platform/CHANGELOG.md": "5838d57d5b4af2b64c30ede291017b2d3b7aec2a967fa2bd894a751db806674d",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "2066b7123fdb615dcd02777487fa0a9478b381901eb96d02046fa4647fe19a8e",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "feb5776c9ba3e3747501bc14e0b6c72bfaee9cd55b5199c30569b85bc91bea5a",
+        "multifunctional-platform/agent.md": "bfb5d69dfc0f12f19deb93a543946e9c01de1418de588c12e4c6684220ca2da9",
+        "multifunctional-platform/README.md": "3aa3be08f0f20d296d2be7a0c83c258d8cb3521aee3ec33378df7ea00ab78672",
+        "multifunctional-platform/profiles/README.md": "7692e2481ac3b6ddc7a268812372fe825abbddd9d1e14ff75221702597556812",
+        "multifunctional-platform/profiles/storage-data-registry.schema.json": "a9435bfa4d921ed1396fe1b3edc442f85e5bb5fb4750cfddf59a4d939584b537",
+        "multifunctional-platform/profiles/storage-data-registry.synthetic.json": "bdca2cd0d80a165f51d1360295a1a40b736a6613c83ce5b95fce2886f9443306",
+        "multifunctional-platform/profiles/test_storage_data_registry.py": "2f7c3a73a14aff2d8269e87320471ae221b4ed499b6005a12f1e5759d2947b5d",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "c3243a535c565db3b541646ae252dbfc2d548f0992698b6dc9284538f0eb963c",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "0ed5cddf190c321a9c48fa2ffca3560a99bba849451b4f8c58c2d73499f2ee27"
+      },
+      "checks": {
+        "application_version": "0.15.28",
+        "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+        "registry_focused": "7 passed",
+        "profiles_plus_e8": "1029 passed, 29 skipped, 1 existing warning",
+        "ruff": "passed",
+        "compileall": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Mount parser is deliberately scoped to declared volumes sections and is not a full Compose runtime resolver",
+        "Project-prefixed runtime volume identity remains unresolved",
+        "No VM113/Docker runtime during active D12 soak; VM112 and working servers unchanged; no sends"
+      ]
     }
   ]
 }

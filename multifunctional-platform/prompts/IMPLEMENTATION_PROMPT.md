@@ -339,3 +339,9 @@ archive/expiry automation запрещены. Не выводи наличие r
 данных только из DDL/Compose. Сначала read-only runtime mapping по каждому
 экземпляру и shared volume; лишь измерения плюс проверяемое восстановление могут
 обосновать отдельную политику.
+
+Для каждого известного path/volume сохраняй точный источник объявления и пару
+`volume/source key → container target`; имена Compose без явного уникального имени
+не объявляй per-instance/shared на физическом уровне. Разделяй read-only staging
+inputs и durable state. Неизвестные host paths, backup/WAL/temp и Docker root
+оставляй явными gaps, не подставляй выдуманные шаблоны для retention.

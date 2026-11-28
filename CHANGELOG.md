@@ -1,3 +1,51 @@
+## 1.3.162 — 2026-11-28, Europe/Moscow
+
+- Ограничен разбор Compose mount pairs секциями `volumes`; добавлена регрессия,
+  отклоняющая совпадающий source/target-текст из `environment`. Unknown bind source
+  не считается resolved host path.
+- Pinned wheel 0.15.28 SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`;
+  registry **7 passed**; profiles + E8 **1029 passed, 29 skipped, 1 warning**.
+  VM/runtime остаются после D12 soak.
+
+## 1.3.161 — 2026-11-28, Europe/Moscow
+
+- Устранена ложноположительная проверка Compose mounts: тест разбирает short и long
+  volume declarations и сопоставляет source key с target в одной binding-паре.
+  `COMFYUI_ROOT` остаётся unresolved; проверяется только фиксированный `/comfy` target.
+- Pinned wheel 0.15.28 SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`;
+  focused registry **6 passed**; profiles + E8 **1028 passed, 29 skipped, 1 warning**.
+  VM/runtime отложены до окончания D12 soak.
+
+## 1.3.160 — 2026-11-28, Europe/Moscow
+
+- D11 inventory дополнен provenance для путей и volume mounts: точные Compose source
+  key/targets, корректные Elasticsearch paths, уникально именованные NEWS OpenCode
+  volumes; project-scoped physical IDs отмечены unresolved. Finance batch вынесен в
+  read-only staging class, добавлен gap по C05 consumers.
+- Проверенный wheel 0.15.28 SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`;
+  focused registry **6 passed**; profiles + E8 **1028 passed, 29 skipped, 1 warning**.
+  Ruff/compileall/diff check прошли. VM/runtime отложены до окончания D12 soak.
+
+## 1.3.159 — 2026-11-28, Europe/Moscow
+
+- Уточнено evidence каждой PostgreSQL/SQLite таблицы: точный файл и статус.
+  Регрессия разбирает `CREATE TABLE` именно в указанном источнике и проверяет полное
+  schema-qualified имя; legacy 0.15.28 явно помечен как pinned-index-only, без
+  локального утверждения о проверке DDL.
+- Изолированный wheel 0.15.28 SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`;
+  focused registry: **5 passed**. VM113 и Docker runtime остаются после D12 soak;
+  VM112 и рабочие серверы не менялись, отправок нет.
+
+## 1.3.158 — 2026-11-28, Europe/Moscow
+
+- Усилен D11 source inventory: отдельный тест сопоставляет имена заявленных
+  PostgreSQL/SQLite таблиц с файлами-источниками; legacy 0.15.28 проверяется как
+  partial-runtime по pinned reuse manifest. Профильные scope regression tests
+  исключают ошибочное распространение Recept-only хранилищ.
+- Проверенный wheel 0.15.28 SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`;
+  profiles + E8: **1027 passed, 29 skipped, 1 warning**. Runtime/VM113 отложен до
+  конца D12 окна; VM112 и рабочие серверы не менялись, отправок не было.
+
 ## 1.3.157 — 2026-11-28, Europe/Moscow
 
 - Добавлен source-derived D11 inventory пяти профилей, schema и тесты. Уточнены

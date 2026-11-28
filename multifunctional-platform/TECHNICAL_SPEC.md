@@ -1768,3 +1768,11 @@ active, and Docker/model/VM113 acceptance has not been run.
 реально установленные таблицы/роли, базы и кластеры PostgreSQL, фактические
 mount/device, shared consumers, WAL/temp/backup/archive/Docker пути, байты и inode;
 неизвестная область сохраняется и блокирует retention apply.
+
+#### D11 Compose path provenance — 28 ноября 2026
+
+Реестр уточнён по runtime mount declarations: корректные NEWS OpenCode targets и
+instance-ID volume names, точные E3 Elasticsearch targets, recipe volume keys отдельно
+от filesystem paths, read-only finance batch отдельно от фактов БД. Неуникальные
+Compose project volumes и отсутствующие host paths оставлены `unresolved`; added
+explicit C05-consumer/volume-identity gap blocks production policy.

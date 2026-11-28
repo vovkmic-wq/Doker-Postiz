@@ -1,3 +1,46 @@
+## 1.0.540 — 2026-11-28, Europe/Moscow
+
+- Compose mount pair parser ограничен `volumes` sections; добавлен тест на decoy в
+  `environment`. Путь `${COMFYUI_ROOT}` не объявляется разрешённым host path.
+- Wheel 0.15.28 SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`;
+  registry **7 passed**; profiles + E8 **1029 passed, 29 skipped, 1 warning**.
+  Live/Docker/VM113 остаются после D12 окна.
+
+## 1.0.539 — 2026-11-28, Europe/Moscow
+
+- Compose regression теперь проверяет одну source→target volume binding, включая
+  long bind declarations; unresolved `COMFYUI_ROOT` не считается разрешённым host path.
+  Для него проверяется только target `/comfy`.
+- Pinned wheel 0.15.28 SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`;
+  registry **6 passed**; profiles + E8 **1028 passed, 29 skipped, 1 warning**.
+  Runtime/VM остаются после D12 окна.
+
+## 1.0.538 — 2026-11-28, Europe/Moscow
+
+- Уточнены path/volume mappings по Compose: exact source key → target, Search data и
+  repository targets исправлены, recipe volume names больше не классифицируются как
+  filesystem paths. Неуникальные проектные volume identities остаются unresolved;
+  finance import — отдельный read-only staging class; добавлен C05 mapping gap.
+- Pinned wheel 0.15.28 SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`;
+  6 registry tests passed; profiles + E8 **1028 passed, 29 skipped, 1 warning**.
+  VM113/Docker runtime отложен до D12; VM112 и рабочие серверы не менялись.
+
+## 1.0.537 — 2026-11-28, Europe/Moscow
+
+- Для каждой известной PostgreSQL/SQLite таблицы зафиксирован конкретный source file;
+  тест сверяет точное объявление `CREATE TABLE` с полным именем схемы. Таблицы
+  legacy 0.15.28 помечены pinned-index-only и не выдаются за проверенный локальный DDL.
+- Изолированный wheel 0.15.28 SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`;
+  focused registry: **5 passed**. Docker/VM проверка отложена до конца D12 soak.
+
+## 1.0.536 — 2026-11-28, Europe/Moscow
+
+- Добавлена проверка соответствия имён PostgreSQL/SQLite таблиц указанным файлам
+  источников; отдельные регрессии закрепляют recipe-only S03/S04/C05 и legacy scope.
+- Verified wheel 0.15.28 SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`;
+  profiles + E8: **1027 passed, 29 skipped, 1 warning**. VM113/Docker runtime во время
+  активного D12 окна не запускались; VM112 выключена, рабочие серверы не менялись.
+
 ## 1.0.535 — 2026-11-28, Europe/Moscow
 
 - Добавлен source-derived storage registry для пяти профилей. C05 SQLite store и

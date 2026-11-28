@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import re
 
 import jsonschema
 
@@ -10,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 REGISTRY_PATH = Path(__file__).with_name("storage-data-registry.synthetic.json")
 SCHEMA_PATH = Path(__file__).with_name("storage-data-registry.schema.json")
 PROFILES = {"science_legacy", "news", "recipes", "finance", "trend_media"}
+SHORT_MOUNT = re.compile(r"^\s*-\s*(\$\{[^}]+\}|[A-Za-z0-9_.-]+):(/[^:\s]+)(?::(?:ro|rw))?\s*$")
+ENV_NAME = re.compile(r"^\$\{([^:}?]+)")
 
 
 def load_registry():
@@ -18,6 +21,65 @@ def load_registry():
     jsonschema.Draft202012Validator.check_schema(schema)
     jsonschema.validate(registry, schema)
     return registry
+
+
+def compose_mount_pairs(source):
+    """Read short and long mount declarations only inside Compose volumes sections."""
+    lines = source.lower().splitlines()
+    pairs = set()
+    index = 0
+    while index < len(lines):
+        header = re.match(r"^(\s*)volumes:\s*(?:#.*)?$", lines[index])
+        if not header:
+            index += 1
+            continue
+        section_indent = len(header.group(1))
+        index += 1
+        section = []
+        while index < len(lines):
+            line = lines[index]
+            indent = len(line) - len(line.lstrip())
+            if line.strip() and not line.lstrip().startswith("#") and indent <= section_indent:
+                break
+            section.append(line)
+            index += 1
+
+        cursor = 0
+        while cursor < len(section):
+            line = section[cursor]
+            short = SHORT_MOUNT.match(line)
+            if short:
+                raw_source, target = short.groups()
+                env_name = ENV_NAME.match(raw_source)
+                pairs.add((env_name.group(1) if env_name else raw_source, target))
+                cursor += 1
+                continue
+
+            long_start = re.match(r"^(\s*)-\s*type:\s*bind\s*$", line)
+            if long_start:
+                item_indent = len(long_start.group(1))
+                block = []
+                cursor += 1
+                while cursor < len(section):
+                    next_line = section[cursor]
+                    next_indent = len(next_line) - len(next_line.lstrip())
+                    if (next_line.strip() and not next_line.lstrip().startswith("#")
+                            and next_indent <= item_indent and next_line.lstrip().startswith("-")):
+                        break
+                    block.append(next_line)
+                    cursor += 1
+                source_line = next((re.match(r"^\s*source:\s*(.*?)\s*$", row) for row in block
+                                    if re.match(r"^\s*source:\s*", row)), None)
+                target_line = next((re.match(r"^\s*target:\s*(.*?)\s*$", row) for row in block
+                                    if re.match(r"^\s*target:\s*", row)), None)
+                if source_line and target_line:
+                    raw_source = source_line.group(1).strip("\"'")
+                    env_name = ENV_NAME.match(raw_source)
+                    pairs.add((env_name.group(1) if env_name else raw_source,
+                               target_line.group(1).strip("\"'")))
+                continue
+            cursor += 1
+    return pairs
 
 
 def test_registry_is_partial_and_defaults_to_preservation():
@@ -81,6 +143,94 @@ def test_source_derived_table_groups_are_present():
     assert any(loc["reference"] == "/var/lib/s06/manifest.sqlite3" for loc in c05["locations"])
 
 
+def test_declared_table_names_are_visible_in_their_source_evidence():
+    registry = load_registry()
+    create_table = re.compile(
+        r"\bCREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+([\w.\"]+)",
+        flags=re.IGNORECASE,
+    )
+    for data_class in registry["data_classes"]:
+        table_locations = [
+            location for location in data_class["locations"]
+            if location["kind"] in {"table", "sqlite_table"}
+        ]
+        if not table_locations:
+            continue
+        for location in table_locations:
+            source_path = ROOT / location["source_file"]
+            assert source_path.is_file(), location["source_file"]
+            if location["source_status"] == "pinned_artifact_index_only":
+                # Source archive is externally pinned; this checkout has only the manifest.
+                assert data_class["class_id"] == "agent.01528-legacy-state"
+                assert data_class["inventory_state"] == "partial_runtime"
+                assert location["source_file"] == "docs/reuse-manifest.json"
+                continue
+            source = source_path.read_text(encoding="utf-8")
+            declared = {
+                match.group(1).replace('"', "").lower()
+                for match in create_table.finditer(source)
+            }
+            reference = location["reference"].replace('"', "").lower()
+            assert reference in declared, (
+                data_class["class_id"], reference, location["source_file"], sorted(declared)
+            )
+
+
+def test_known_mounts_and_paths_match_exact_compose_evidence():
+    registry = load_registry()
+    for data_class in registry["data_classes"]:
+        for location in data_class["locations"]:
+            kind = location["kind"]
+            status = location.get("source_status")
+            if kind not in {"path_template", "volume_mount"}:
+                continue
+            if status is None:
+                assert data_class["class_id"] == "platform.backup-and-runtime"
+                assert location["scope"] == "unresolved"
+                continue
+
+            source_path = ROOT / location["source_file"]
+            assert source_path.is_file(), location["source_file"]
+            source = source_path.read_text(encoding="utf-8").lower()
+            if status == "pinned_artifact_index_only":
+                assert location["source_file"] == "docs/reuse-manifest.json"
+                assert location["scope"] == "unresolved"
+                continue
+            if kind == "volume_mount":
+                mount = location["reference"].lower()
+                binding = re.match(r"^(\$\{[^}]+\}|[^:]+):(/[^:\s]+)", mount)
+                assert binding, mount
+                raw_source, raw_target = binding.groups()
+                source_match = ENV_NAME.match(raw_source)
+                alias = source_match.group(1) if source_match else raw_source
+                assert (alias, raw_target) in compose_mount_pairs(source), (
+                    mount, location["source_file"], compose_mount_pairs(source)
+                )
+                if status == "unresolved_placeholder":
+                    assert location["scope"] == "unresolved"
+                    assert alias == "comfyui_root" and raw_target == "/comfy"
+            else:
+                reference = location["reference"].lower()
+                if status == "unresolved_placeholder":
+                    assert location["scope"] == "unresolved"
+                    continue
+                if reference.startswith("/var/lib/s06/"):
+                    component = reference.rstrip("*").rstrip("/").rsplit("/", maxsplit=1)[-1]
+                    path_property = {
+                        "manifest.sqlite3": "self.db_path",
+                        "staging": "self.stage",
+                        "objects": "self.objects",
+                    }[component]
+                    assert path_property in source and f'"{component}"' in source
+                else:
+                    declared_path = reference.rstrip("*").rstrip("/")
+                    assert declared_path in source, (reference, location["source_file"])
+
+    staging = next(row for row in registry["data_classes"] if row["class_id"] == "finance.ingest-staging")
+    assert "one-shot staging input" in staging["purpose"].lower()
+    assert staging["profiles"] == ["finance"]
+
+
 def test_registry_schema_rejects_claiming_complete_or_automatic_cleanup():
     registry = load_registry()
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
@@ -90,3 +240,19 @@ def test_registry_schema_rejects_claiming_complete_or_automatic_cleanup():
     validator = jsonschema.Draft202012Validator(schema)
     assert list(validator.iter_errors(bad_complete))
     assert list(validator.iter_errors(bad_expiry))
+
+
+def test_compose_mount_parser_ignores_non_volume_source_target_text():
+    document = """services:
+  worker:
+    environment:
+      - decoy:/not-a-mount
+    volumes:
+      - real_volume:/data
+      - type: bind
+        source: ${INPUT_DIR:?Set input}
+        target: /input
+  networks:
+    internal: true
+"""
+    assert compose_mount_pairs(document) == {("real_volume", "/data"), ("input_dir", "/input")}

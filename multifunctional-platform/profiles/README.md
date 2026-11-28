@@ -810,3 +810,8 @@ docker compose -f compose.news-poll-worker.yaml run --rm news-poll-worker --prev
 всех классах сохраняются ключи дедупликации и защищённые состояния; архив,
 истечение, byte/time budgets не включены. Пробелы блокируют production retention
 policy до read-only замеров каждого экземпляра и shared volume.
+
+Registry records exact Compose source/volume keys and container targets. A Compose
+project prefix alone does not prove physical per-instance or shared-volume identity.
+Finance batch input is tracked separately from durable facts; unresolved volume IDs
+and host paths remain production-policy blockers.

@@ -148,3 +148,8 @@ Qwen/Hy-MT inference сейчас ограничен штатным memory gate.
 Добавлен source-derived реестр хранения пяти профилей с evidence и явными
 runtime-пробелами. Он `synthetic_only` и `partial`: бюджеты, сроки и автоматическое
 архивирование/истечение не назначены. Неизвестные пути и классы сохраняются.
+
+Реестр связывает known volume mappings с конкретными Compose-файлами и target path;
+проектная физическая идентичность для неуникальных Compose volumes остаётся
+неразрешённой. Finance batch path выделен как read-only staging input, а не durable
+state. Postiz/Temporal/Search и прочие host-dependent пути требуют runtime mapping.

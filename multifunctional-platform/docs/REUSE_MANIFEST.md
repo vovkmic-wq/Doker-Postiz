@@ -1352,3 +1352,28 @@ A25 acceptance remain outstanding until the D12 window closes.
 ## D11 source-derived inventory — 28 November 2026
 
 Added a versioned, synthetic-only source inventory for all five profiles with explicit evidence and blocking runtime gaps. The inventory is deliberately partial because Compose/DDL does not prove deployed tables, databases, mounts, ownership or actual capacity. The control plane is represented for each profile; S03/S04 and the SQLite C05 manifest store are scoped to the Recept deployment evidence, while legacy state is scoped to science_legacy. SQLite tables are explicitly distinct from PostgreSQL tables. All classes keep hot dedupe keys and protected states; unknown data is preserved and archive/expiry are disabled. The verified 0.15.28 wheel hash is recorded in the machine addendum. No VM or runtime services were touched.
+
+
+## D11 source-table evidence regression — 28 November 2026
+
+Added a regression requiring declared PostgreSQL and SQLite table names to appear in source evidence. The legacy 0.15.28 table list is explicitly treated as partial runtime coverage and backed by the pinned reuse manifest rather than local editable package code. Exact 0.15.28 wheel full `profiles + E8` suite: 1027 passed, 29 skipped, one existing deprecation warning. No VM/runtime services were touched.
+
+
+## D11 exact source declaration mapping — 28 November 2026
+
+Each PostgreSQL/SQLite table reference now names its own source file and verification status. The regression parses `CREATE TABLE` declarations in that exact file and matches the full PostgreSQL schema-qualified name or unqualified SQLite table. Legacy 0.15.28 entries remain `pinned_artifact_index_only`, because the source archive is not part of the checkout; they are not described as locally DDL-verified. Five focused registry tests pass on the pinned 0.15.28 wheel. No VM/runtime services were touched.
+
+
+## D11 Compose path and volume provenance — 28 November 2026
+
+Volume entries now identify exact Compose source keys and container targets. The E3 Elasticsearch mounts use `/usr/share/elasticsearch/data` and `/mnt/search-repository`; recipe journal keys are represented as volume mounts, not path names. NEWS OpenCode volumes use the explicit instance-ID names; implicit Compose-project volume identities remain unresolved. Finance `/run/finance` is a separate immutable read-only staging input. The C05 registry is limited to verified Recept Compose evidence and an explicit gap blocks policy for other consumers. Exact 0.15.28 wheel profiles+E8: 1028 passed, 29 skipped, one existing warning.
+
+
+## D11 Compose binding pair regression — 28 November 2026
+
+The Compose inventory regression parses both short and long bind declarations and requires the exact source key/environment variable and container target to form one pair in a single declaration. `COMFYUI_ROOT` remains unresolved as a host path; the test checks only the fixed `/comfy` target. Path component records are checked against explicit code path fields or exact Compose targets, while legacy paths remain pinned-index-only. Exact 0.15.28 wheel profiles+E8: 1028 passed, 29 skipped, one existing warning.
+
+
+## D11 volumes-section parser guard — 28 November 2026
+
+The small Compose declaration reader now enters only `volumes:` sections before collecting short or long mount pairs. A regression places decoy source/target text in `environment` and confirms it is ignored. Unresolved host bind roots remain unresolved while fixed container targets are checked. Exact 0.15.28 wheel: 7 focused tests passed; full profiles+E8: 1029 passed, 29 skipped, one existing warning.

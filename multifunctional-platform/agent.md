@@ -180,3 +180,8 @@ mixed-language и слишком короткий элементы. После �
    что production policy запрещена; runtime mounts/DB/table presence проверяй
    отдельно на read-only снимке, не угадывай по декларациям. Неизвестное сохраняй,
    пока нет явной политики, подтверждённого бюджета и restore evidence.
+
+   Для известных paths/mounts сохраняй exact Compose source key и container target
+   с отдельной ссылкой на декларацию. Учитывай Compose project prefix: физический
+   shared/per-instance scope не выводится из одного volume key. Staging input и
+   durable storage — разные классы; неизвестный host path остаётся gap.
