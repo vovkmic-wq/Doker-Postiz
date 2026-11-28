@@ -75,7 +75,11 @@ def preview_news_item(events, profile_record, revision, observation_id, *, expec
     if not source_verified or not terms_verified:
         raise NewsStoreError("NEWS_PREVIEW_RAW_UNAVAILABLE")
     language = source["collector"]["language_hint"]
-    if language == "auto":
+    if profile.get("pipeline", {}).get("translation") == "none":
+        # The pinned RSS collector copies language_hint from the feed itself;
+        # use the actual candidate text to derive a per-item signal instead.
+        language = detect_language(title + " " + body)
+    elif language == "auto":
         language = detect_language(body)
     if profile.get("pipeline", {}).get("translation") == "none":
         from news_ru_language import validate_russian_material

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.metadata
 import json
 import math
@@ -18,7 +19,7 @@ from role_leadership import role_leadership
 
 
 _STATUS_LOCK = threading.Lock()
-_STATUS_PHASES = {"leader_acquired", "cycle_complete", "cycle_error"}
+_STATUS_PHASES = {"leader_acquired", "cycle_complete", "cycle_error", "configuration_blocked"}
 _MODEL_TASKS = {"classify", "draft", "verify", "cluster", "translate"}
 
 
@@ -208,8 +209,8 @@ def _mark_hub_job_attempt(core, *, story_id: str, source_id: str, item) -> dict[
 def prepare_one(core, control, events, *, instance_id: str) -> dict[str, Any]:
     """Select one current source observation and prepare it without delivery effects."""
     from news_preview import preview_news_item
-    from news_prepare_claims import begin_claim, recover_active_claim, transition_claim
-    from news_store import read_event_digest
+    from news_prepare_claims import begin_claim, read_claim, recover_active_claim, transition_claim
+    from news_store import NewsStoreError, read_event_digest
     from registry import get_current_profile, get_source_polling_activation
 
     profile_record = get_current_profile(control, instance_id)
@@ -218,11 +219,12 @@ def prepare_one(core, control, events, *, instance_id: str) -> dict[str, Any]:
     if profile_record["config"].get("instance_id") != instance_id:
         raise ValueError("NEWS_PREPARE_INSTANCE_MISMATCH")
     config = profile_record["config"]
-    if os.environ.get("EDITORIAL_NEWS_TRANSLATION_MODE", "required") == "none":
-        if (config.get("profile") != "news" or config.get("topics", {}).get("languages") != ["ru"]
-                or config.get("pipeline") != {"translation": "none", "independent_review": "required"}):
-            return {"state": "blocked_configuration", "error_code": "NEWS_RU_NO_TRANSLATION_PROFILE_REQUIRED",
-                    "instance_id": instance_id, "profile_revision": profile_record["revision"]}
+    mode_error = _translation_mode_block_reason(
+        config, os.environ.get("EDITORIAL_NEWS_TRANSLATION_MODE", "required")
+    )
+    if mode_error:
+        return {"state": "blocked_configuration", "error_code": mode_error,
+                "instance_id": instance_id, "profile_revision": profile_record["revision"]}
     activation = get_source_polling_activation(control, instance_id)
     if (activation is None or activation.get("state") != "polling"
             or activation.get("profile_revision") != profile_record["revision"]):
@@ -231,7 +233,43 @@ def prepare_one(core, control, events, *, instance_id: str) -> dict[str, Any]:
     digest = read_event_digest(events, profile_record)
     for candidate in digest["events"]:
         observation_id = candidate["observation_id"]
-        item, proof = preview_news_item(events, profile_record, profile_record["revision"], observation_id)
+        existing_claim = read_claim(events, instance_id=instance_id, observation_id=observation_id)
+        if existing_claim is not None:
+            if existing_claim["state"] in {"claimed", "bound", "model_started"}:
+                recover_active_claim(events, instance_id=instance_id, observation_id=observation_id,
+                                     claim_id=existing_claim["claim_id"], state=existing_claim["state"])
+                return {"state": "blocked_unknown", "observation_id": observation_id}
+            continue
+        if candidate.get("source_id") not in activation.get("source_ids", []):
+            continue
+        try:
+            item, proof = preview_news_item(events, profile_record, profile_record["revision"], observation_id)
+        except NewsStoreError as exc:
+            if exc.code not in {
+                "NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED", "NEWS_RU_MATERIAL_TOO_SHORT",
+                "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN", "NEWS_RU_LANGUAGE_TEXT_INVALID",
+                "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED",
+            }:
+                raise
+            gate_receipt = json.dumps({"instance_id": instance_id, "observation_id": observation_id,
+                                       "profile_revision": profile_record["revision"],
+                                       "error_code": exc.code}, sort_keys=True, separators=(",", ":"))
+            gate_claim = begin_claim(
+                events, instance_id=instance_id, observation_id=observation_id,
+                profile_revision=profile_record["revision"],
+                evidence_sha256=hashlib.sha256(gate_receipt.encode()).hexdigest(),
+            )
+            if gate_claim["created"]:
+                transition_claim(events, instance_id=instance_id, observation_id=observation_id,
+                                claim_id=gate_claim["claim_id"], expected_state="claimed",
+                                state="review_required", details={"error_code": exc.code})
+                return {"state": "review_required", "observation_id": observation_id,
+                        "error_code": exc.code}
+            if gate_claim["state"] in {"claimed", "bound", "model_started"}:
+                recover_active_claim(events, instance_id=instance_id, observation_id=observation_id,
+                                     claim_id=gate_claim["claim_id"], state=gate_claim["state"])
+                return {"state": "blocked_unknown", "observation_id": observation_id}
+            continue
         if proof["source_id"] not in activation.get("source_ids", []):
             continue
         _profile_source_binding(core, profile_record, proof["source_id"])
@@ -380,6 +418,18 @@ def _safe_result(value: Any) -> dict[str, Any]:
     return result
 
 
+def _translation_mode_block_reason(profile: dict[str, Any], runtime_mode: str) -> str | None:
+    """Fail closed when RU pass-through config and the worker image disagree."""
+    pipeline = profile.get("pipeline", {})
+    if runtime_mode == "none":
+        if (profile.get("profile") != "news" or profile.get("topics", {}).get("languages") != ["ru"]
+                or pipeline != {"translation": "none", "independent_review": "required"}):
+            return "NEWS_RU_NO_TRANSLATION_PROFILE_REQUIRED"
+    elif pipeline.get("translation") == "none":
+        return "NEWS_RU_NO_TRANSLATION_RUNTIME_REQUIRED"
+    return None
+
+
 def _status_path() -> Path:
     return Path(os.environ.get("EDITORIAL_PREPARE_STATUS_FILE", "/tmp/news-prepare-status.json"))  # noqa: S108
 
@@ -406,7 +456,7 @@ def _write_worker_status(phase: str, *, core=None) -> None:
             consecutive_errors = 0
         elif phase == "cycle_complete":
             consecutive_errors = 0
-        elif phase == "cycle_error":
+        elif phase in {"cycle_error", "configuration_blocked"}:
             consecutive_errors += 1
         if type(backend_pid) is not int or backend_pid <= 0:
             raise RuntimeError("EDITORIAL_PREPARE_STATUS_INVALID")
@@ -441,6 +491,7 @@ def _status_is_fresh(payload: object, *, now: float, max_age: int) -> bool:
 
 def _status_is_healthy(payload: object, *, max_consecutive_errors: int = 3) -> bool:
     return (isinstance(payload, dict)
+            and payload.get("phase") != "configuration_blocked"
             and type(payload.get("consecutive_errors")) is int
             and 0 <= payload["consecutive_errors"] < max_consecutive_errors)
 
@@ -536,6 +587,11 @@ def main(argv: list[str] | None = None) -> int:
                         if len({control.info.dbname, events.info.dbname, core.db.engine.url.database}) != 3:
                             raise RuntimeError("NEWS_PREPARE_DATABASES_NOT_ISOLATED")
                         result = prepare_one(core, control, events, instance_id=instance_id)
+                    if result.get("state") == "blocked_configuration":
+                        _write_worker_status("configuration_blocked")
+                        print(json.dumps({"state": "error", **_safe_result(result)}, sort_keys=True,
+                                         separators=(",", ":")), flush=True)
+                        return 78
                     _write_worker_status("cycle_complete")
                     print(json.dumps({"state": "ok", **_safe_result(result)}, sort_keys=True,
                                      separators=(",", ":")), flush=True)

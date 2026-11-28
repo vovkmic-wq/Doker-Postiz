@@ -13,6 +13,7 @@ from news_prepare_runner import (
     _status_is_fresh,
     _ProgressModelEditor,
     _status_is_healthy,
+    _translation_mode_block_reason,
     prepare_one,
 )
 
@@ -51,6 +52,37 @@ def test_worker_result_preserves_only_bounded_configuration_reason():
     }
 
 
+def test_translation_mode_mismatch_fails_closed():
+    ru_profile = {"profile": "news", "topics": {"languages": ["ru"]},
+                  "pipeline": {"translation": "none", "independent_review": "required"}}
+    assert _translation_mode_block_reason(ru_profile, "required") == \
+        "NEWS_RU_NO_TRANSLATION_RUNTIME_REQUIRED"
+    assert _translation_mode_block_reason(ru_profile, "none") is None
+    assert _translation_mode_block_reason(
+        {**ru_profile, "topics": {"languages": ["ru", "en"]}}, "none"
+    ) == "NEWS_RU_NO_TRANSLATION_PROFILE_REQUIRED"
+
+
+def test_prepare_blocks_runtime_profile_mismatch_before_activation(monkeypatch):
+    import registry
+
+    record = {"config": {"instance_id": "news-ru", "profile": "news",
+                          "topics": {"languages": ["ru"]},
+                          "pipeline": {"translation": "none", "independent_review": "required"}},
+              "revision": 3}
+    monkeypatch.setattr(registry, "get_current_profile", lambda *_: record)
+
+    def activation_must_not_run(*_):
+        raise AssertionError("mode mismatch must block before activation lookup")
+
+    monkeypatch.setattr(registry, "get_source_polling_activation", activation_must_not_run)
+    monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "required")
+    result = prepare_one(object(), object(), object(), instance_id="news-ru")
+    assert result == {"state": "blocked_configuration",
+                      "error_code": "NEWS_RU_NO_TRANSLATION_RUNTIME_REQUIRED",
+                      "instance_id": "news-ru", "profile_revision": 3}
+
+
 def test_worker_health_is_not_ready_without_a_database_leader_receipt(tmp_path, monkeypatch):
     monkeypatch.setenv("EDITORIAL_PREPARE_STATUS_FILE", str(tmp_path / "status.json"))
     assert _healthcheck(tmp_path) is False
@@ -64,6 +96,7 @@ def test_health_status_requires_recent_model_or_cycle_progress():
     assert not _status_is_fresh({**payload, "timestamp": True}, now=1000, max_age=600)
     assert _status_is_healthy({**payload, "consecutive_errors": 2})
     assert not _status_is_healthy({**payload, "phase": "cycle_error", "consecutive_errors": 3})
+    assert not _status_is_healthy({**payload, "phase": "configuration_blocked", "consecutive_errors": 0})
 
 
 def test_worker_status_counts_consecutive_cycle_errors_and_resets_on_success(tmp_path, monkeypatch):
@@ -106,13 +139,15 @@ def test_duplicate_ingestion_is_terminal_without_model_retry(monkeypatch):
     monkeypatch.setattr(registry, "get_source_polling_activation",
                         lambda *_: {"state": "polling", "profile_revision": 7, "source_ids": ["source-a"]})
     monkeypatch.setattr(news_store, "read_event_digest",
-                        lambda *_: {"events": [{"observation_id": "synthetic-observation"}]})
+                        lambda *_: {"events": [{"observation_id": "synthetic-observation",
+                                                 "source_id": "source-a"}]})
     item = object()
     proof = {"source_id": "source-a", "evidence_sha256": "a" * 64}
     monkeypatch.setattr(news_preview, "preview_news_item", lambda *_: (item, proof))
     monkeypatch.setattr("news_prepare_runner._profile_source_binding", lambda *_: {})
     monkeypatch.setattr(news_prepare_claims, "begin_claim",
                         lambda *_args, **_kwargs: {"created": True, "claim_id": "claim"})
+    monkeypatch.setattr(news_prepare_claims, "read_claim", lambda *_args, **_kwargs: None)
     transitions = []
     monkeypatch.setattr(news_prepare_claims, "transition_claim", lambda *a, **k: transitions.append(k))
 
@@ -135,3 +170,60 @@ def test_duplicate_ingestion_is_terminal_without_model_retry(monkeypatch):
     assert core.ingest_calls == 1 and core.edit_calls == 0
     assert [(row["expected_state"], row["state"]) for row in transitions] == [("claimed", "duplicate")]
     assert transitions[0]["details"]["error_code"] == "NEWS_PREPARE_INGEST_DUPLICATE"
+
+
+def test_preview_language_rejection_becomes_durable_and_is_not_retried(monkeypatch):
+    import news_prepare_claims
+    import news_preview
+    import news_store
+    import registry
+
+    observation_id = "synthetic-observation"
+    record = {"config": {"instance_id": "e3-news", "profile": "news",
+                          "topics": {"languages": ["ru"]},
+                          "pipeline": {"translation": "none", "independent_review": "required"}},
+              "revision": 7}
+    monkeypatch.setattr(registry, "get_current_profile", lambda *_: record)
+    monkeypatch.setattr(registry, "get_source_polling_activation",
+                        lambda *_: {"state": "polling", "profile_revision": 7, "source_ids": ["source-a"]})
+    monkeypatch.setattr(news_store, "read_event_digest",
+                        lambda *_: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
+    claims = {}
+    transitions = []
+
+    def read_claim(*_args, **_kwargs):
+        return claims.get(observation_id)
+
+    def begin_claim(*_args, **kwargs):
+        claim = {"created": True, "claim_id": "claim-gate", "state": "claimed",
+                 "profile_revision": kwargs["profile_revision"],
+                 "evidence_sha256": kwargs["evidence_sha256"]}
+        claims[observation_id] = {**claim, "created": False}
+        return claim
+
+    def transition_claim(*_args, **kwargs):
+        claims[observation_id]["state"] = kwargs["state"]
+        transitions.append(kwargs)
+
+    monkeypatch.setattr(news_prepare_claims, "read_claim", read_claim)
+    monkeypatch.setattr(news_prepare_claims, "begin_claim", begin_claim)
+    monkeypatch.setattr(news_prepare_claims, "transition_claim", transition_claim)
+    calls = []
+
+    def rejected_preview(*_args):
+        calls.append("preview")
+        raise news_store.NewsStoreError("NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED")
+
+    monkeypatch.setattr(news_preview, "preview_news_item", rejected_preview)
+    monkeypatch.setattr("news_prepare_runner._profile_source_binding", lambda *_: {})
+    monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
+    core = object()
+    first = prepare_one(core, object(), object(), instance_id="e3-news")
+    second = prepare_one(core, object(), object(), instance_id="e3-news")
+    assert first == {"state": "review_required", "observation_id": observation_id,
+                     "error_code": "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED"}
+    assert second == {"state": "no_candidate", "instance_id": "e3-news", "profile_revision": 7}
+    assert calls == ["preview"]
+    assert transitions[0]["expected_state"] == "claimed"
+    assert transitions[0]["state"] == "review_required"
+    assert transitions[0]["details"]["error_code"] == "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED"

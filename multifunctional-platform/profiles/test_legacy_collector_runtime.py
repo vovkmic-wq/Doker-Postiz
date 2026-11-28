@@ -177,6 +177,37 @@ def test_ru_no_translation_gate_is_persisted_on_collected_observation(monkeypatc
     assert candidate["language_gate_reason"] == "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"
 
 
+def test_ru_no_translation_does_not_trust_static_russian_feed_hint(monkeypatch):
+    item = collectors.Item(
+        external_id="ru-feed-foreign-item",
+        title="Това е важна новина за хората",
+        text="Това е много важна новина, която беше съобщена от институциите. "
+             "Хората очакват повече подробности за събитието.",
+        url="https://news.example.test/foreign-cyrillic",
+        published_at=1795694400.0,
+        language="ru",
+    )
+    seen = {}
+
+    def commit(connection, **kwargs):
+        seen.update(kwargs)
+        return {"committed": True}
+
+    store = importlib.import_module("news_store")
+    monkeypatch.setattr(store, "commit_source_poll_batch", commit)
+    profile = {"instance_id": "news-ru-fixture", "profile": "news",
+               "topics": {"languages": ["ru"]},
+               "pipeline": {"translation": "none", "independent_review": "required"}}
+    commit_legacy_poll_batch(
+        object(), source_id="source-a", items=[item], profile=profile,
+        source_observation={}, raw_receipt={}, next_cursor=None,
+        expected_cursor_revision=0, poll_id="poll-foreign", poll_state={}, expected_poll_revision=0,
+    )
+    candidate = seen["candidates"][0]
+    assert candidate["language"] == "unknown"
+    assert candidate["language_gate_reason"] == "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED"
+
+
 @pytest.mark.parametrize(
     ("changes", "error"),
     [

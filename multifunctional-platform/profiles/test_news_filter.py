@@ -60,6 +60,15 @@ def test_ru_language_rejection_is_retained_as_an_explainable_gate_reason():
     assert "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN" in result["reason_codes"]
 
 
+def test_ru_unconfirmed_cyrillic_rejection_is_retained():
+    result = evaluate_news_candidate(
+        profile_copy(), candidate(language="unknown",
+                                 language_gate_reason="NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED"), now=1000,
+    )
+    assert result["accepted"] is False
+    assert "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED" in result["reason_codes"]
+
+
 def test_recent_source_update_uses_updated_at_for_freshness_without_changing_original_time():
     result = evaluate_news_candidate(
         profile_copy(), candidate(published_at=100, updated_at=9_900), now=10_000,

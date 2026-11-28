@@ -159,7 +159,13 @@ with the paused template `examples/news-ru-no-translation.json`; the worker chec
 the active registry revision is NEWS, RU-only and `translation=none`. The legacy
 `examples/news.json` remains the separate multilingual template. The RU mode still
 requires source-rights evidence and independent review. Its local language gate is
-deterministic and conservative; short/mixed/unknown inputs are rejected before draft.
+deterministic and conservative: it derives a per-item signal from the actual title
+and body instead of trusting a feed's static language hint, rejects foreign Cyrillic
+markers and requires Russian lexical evidence. Ambiguous/short/mixed inputs are
+rejected before draft. This is still a conservative heuristic, not a general-purpose
+language detector; production source selection must retain editorial review.
+If a previously accepted observation fails the current preview gate, a terminal
+claim records its observation, profile revision and reason so later cycles skip it.
 
 `compose.storage-governance.yaml` is a one-shot, networkless, read-only report role
 for synthetic D10–D12 inputs. See

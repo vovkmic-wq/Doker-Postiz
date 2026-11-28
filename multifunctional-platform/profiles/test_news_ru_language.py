@@ -32,3 +32,23 @@ def test_rejects_non_russian_mixed_or_short_content(title, text, hint, reason):
 def test_unknown_parser_signal_is_not_inferred_from_ru_domain_or_text():
     result = validate_russian_material("Заголовок новости сегодня", "Русский текст достаточно длинный для проверки материала.", "unknown")
     assert result == {"accepted": False, "reason_code": "NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED"}
+
+
+@pytest.mark.parametrize(("title", "text"), [
+    ("Това е важна новина за хората", "Това е много важна новина, която беше съобщена от институциите. "
+     "Хората очакват повече подробности за събитието."),
+    ("Това е важна новина за хората", "Това е много важна новина, която беше съобщена от институциите. "
+     "Хората очакват повече подробности за събитието. Это было."),
+    ("Това е важна новина за хората это было что",
+     "Това е много важна новина, която беше съобщена от институциите. "
+     "Хората очакват повече подробности за събитието."),
+    ("Абвгдеёжзийклмнопрстуфхцчшщъыьэюя", ("Абвгдеёжзийклмнопрстуфхцчшщъыьэюя " * 3)),
+    ("Їхня важлива новина для людей", "Їхня важлива новина, що була повідомлена сьогодні для всіх людей."),
+])
+def test_rejects_other_cyrillic_languages_and_gibberish(title, text):
+    assert validate_russian_material(title, text, "ru") == {
+        "accepted": False,
+        "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"
+        if "ї" in title.casefold()
+        else "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED",
+    }

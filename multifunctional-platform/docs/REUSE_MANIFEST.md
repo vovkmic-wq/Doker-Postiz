@@ -23,14 +23,17 @@ retention policy or thresholds are enabled.
 со значениями `required` (прежний путь с MADLAD) и `none` (translator не создаётся,
 а translate task запрещён). Worker допускает второй режим только при текущем
 профиле NEWS с точным `languages=[ru]`, `translation=none` и обязательным
-independent review. `news_ru_language.py` добавляет локальный детерминированный
-фильтр сигнала парсера и фактических title/body; короткие, смешанные и
-неподтверждённые материалы отклоняются. `compose.news-prepare-ru.yaml` исключает
+independent review. Static feed `language_hint` не считается сигналом конкретной
+записи: проверка получает подсказку из фактического title/body, нормализует Unicode,
+отсекает известные нерусские кириллические символы и требует несколько русских
+лексических маркеров. Короткие, смешанные и неоднозначные материалы отклоняются.
+Это консервативный heuristic, а не универсальный распознаватель языка.
+`compose.news-prepare-ru.yaml` исключает
 MADLAD network, не добавляя новый сервис или переводную модель. Новые source/test
 SHA хранятся в machine `implementation_addenda`; baseline source matrix не
 переписывается.
 
-Exact 0.15.28 проверка: 80 NEWS poll/editor/language/worker/deployment unit tests,
+Exact 0.15.28 проверка: 95 NEWS poll/editor/language/worker/deployment unit tests,
 Ruff, `py_compile`, Compose merge parse и RU example JSON Schema прошли. Это не
 доказывает полный worker/PostgreSQL/Postiz сценарий, корректность языка для всех
 текстов, durable quarantine, живые права источника, отсутствие MADLAD на VM,

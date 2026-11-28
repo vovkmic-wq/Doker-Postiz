@@ -63,6 +63,24 @@ def begin_claim(connection, *, instance_id: str, observation_id: str, profile_re
             "profile_revision": profile_revision, "evidence_sha256": evidence_sha256}
 
 
+def read_claim(connection, *, instance_id: str, observation_id: str) -> dict[str, Any] | None:
+    """Read the durable attempt before preview so terminal gate failures stay terminal."""
+    if (not isinstance(instance_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id)
+            or not isinstance(observation_id, str) or not observation_id or len(observation_id) > 128):
+        raise NewsStoreError("NEWS_PREPARE_CLAIM_INVALID")
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT claim_id,state,profile_revision,evidence_sha256 FROM editorial_news.prepare_claims "
+            "WHERE instance_id=%s AND observation_id=%s",
+            (instance_id, observation_id),
+        )
+        row = cursor.fetchone()
+    if row is None:
+        return None
+    return {"claim_id": str(row[0]), "state": row[1], "profile_revision": row[2],
+            "evidence_sha256": row[3]}
+
+
 def transition_claim(connection, *, instance_id: str, observation_id: str, claim_id: str,
                      expected_state: str, state: str, details: dict[str, Any] | None = None) -> None:
     """CAS one allowed claim transition and append its redacted evidence event."""

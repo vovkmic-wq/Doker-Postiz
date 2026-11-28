@@ -1832,11 +1832,11 @@
       },
       "multifunctional-platform/profiles/legacy_collector_adapter.py": {
         "origin": "release_checkout",
-        "sha256": "10ae25371c0cde4ebcac5676ddf03892da19aad91fb2458831dbd8a5b3d3af86"
+        "sha256": "6fe5b2bad88e8607f56ffabc55c5440964bbf8a20f3b1659dca34de6c122bd53"
       },
       "multifunctional-platform/profiles/test_legacy_collector_runtime.py": {
         "origin": "release_checkout",
-        "sha256": "f742aa4411a564aa3004b8de967ff6aba54290a45b39a414bfb49b3ec13a7611"
+        "sha256": "66d299f61331a5ed7a62b707d3b4b79a7322e9940e90a8e48f08b9e19db54570"
       },
       "multifunctional-platform/profiles/news_poll_worker.py": {
         "origin": "release_checkout",
@@ -2052,7 +2052,7 @@
       },
       "multifunctional-platform/profiles/news_filter.py": {
         "origin": "release_checkout",
-        "sha256": "936d5ae06a51f845e046037b8cb7c7ac39f40ebd416d8d463d31d3ca03caac7d"
+        "sha256": "52d74e9094f4ea0a38355c89cf9442525e4bc367e4e5b54e289dec86bf8d1bfb"
       },
       "multifunctional-platform/profiles/test_news_events.py": {
         "origin": "release_checkout",
@@ -2236,7 +2236,7 @@
       },
       "multifunctional-platform/profiles/news_preview.py": {
         "origin": "release_checkout",
-        "sha256": "7beb871b21f406213c45799e86bab23efd30bb292a985641461f2b548308680b"
+        "sha256": "f6c0f253296cfe2579ae199dce20fc8f0eee0d0b839d8f8d6852a0a338e8bc02"
       },
       "multifunctional-platform/profiles/test_news_model_editor.py": {
         "origin": "release_checkout",
@@ -2366,37 +2366,40 @@
       "classification": "project_authored_branch_adaptation",
       "hash_algorithm": "sha256-lf-normalized",
       "files": {
-        "CHANGELOG.md": "0c895e896e52fc5b7292ebbc66d4163b36b9b399b24a61ff98f00d4ee253c86a",
-        "multifunctional-platform/CHANGELOG.md": "8984d1f584385e2554c34d11266f1280c66017be0a645a9ec9aad8b30129267f",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "654fe524711491635e7af78091450a7b3864e349e23e9021ac55b4f5d7cb041d",
-        "multifunctional-platform/agent.md": "90168abb9762216099abecced3135e4ae31303cd0f70996f207f0584a5e4a382",
-        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "161668e5ec5e643c8d468fbf1c754f14e872a4305106d5365eaa06550099b780",
-        "multifunctional-platform/README.md": "4333ca180c45cbd1a6e33c7132db0f8de68f232d65ad6787960f1acd6fd837a0",
-        "multifunctional-platform/profiles/README.md": "5a6e0220f4e4690180b6b259d2b186b7ed6fe6c99189a0dc83aa9759092a8cba",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "ca147ef144664cfd90cee8f0e1635060a08f0bde6429c827eb991af6480db4ea",
+        "CHANGELOG.md": "1d683c164789d71e12bca29099555e88cdd00a57b65d41a3da544ab7498bc753",
+        "multifunctional-platform/CHANGELOG.md": "05ed86caf1a1f254f2288b89dfd5618d6604b918594771d33dd8ced9ba4f4ec7",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "df8aad114acaa08f92f9042574af626c038ed26eaf4b1efddeaa20d30438d6ee",
+        "multifunctional-platform/agent.md": "58fbf12d5ba1d58df1b05c8e560f9544afbead82d7b3c8d34b41448e8d20976e",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "d95dbbd184306fb897a54007cdb85df901252998df05041fe0b59fd3e59506cc",
+        "multifunctional-platform/README.md": "0cac8672d55f99c44a523b2cb32eb11bf7b5e8bfff760a65972bee007c3ada44",
+        "multifunctional-platform/profiles/README.md": "b6f6def74e237e98866a825d6b69ed8d155a40d5950e3e1071ffe9d12edbfb19",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "79cd51ebca50a9ec1f3f517b3ac7ec2f36f6960d6a9ae637be357eed076ea4c2",
         "multifunctional-platform/profiles/Dockerfile.news-prepare": "fe59306ff33ac9f89271ec3524db51fc9cf4a4828b93670ee174dce1e16e692e",
         "multifunctional-platform/profiles/compose.news-prepare-ru.yaml": "0f1cb560d2dc1191199f7057a1ba5e54261d977ec32a3a18bfb2ac194500bf87",
         "multifunctional-platform/profiles/examples/news-ru-no-translation.json": "4f9575a2971336e528d3f2270cf700e7eaf8058d9b9c00002be6368ca9cf7473",
         "multifunctional-platform/profiles/news_model_editor.py": "339598d09937b2eb6175730450d19bb7756030855d645187d4ee02e341a56d74",
-        "multifunctional-platform/profiles/news_prepare_runner.py": "7d5a127676843120f6f0c148f96ea9f004e24aa56dad18de1f4650cc10be215c",
-        "multifunctional-platform/profiles/news_preview.py": "0fb9105ade2200dff092779f6f4da6a768ca2502924fd685d69d0e45cf370eca",
-        "multifunctional-platform/profiles/news_ru_language.py": "f94be7f5e311dabfa38c756d0e303ceb307e33cb047b555b00b499d820502461",
-        "multifunctional-platform/profiles/legacy_collector_adapter.py": "10ae25371c0cde4ebcac5676ddf03892da19aad91fb2458831dbd8a5b3d3af86",
-        "multifunctional-platform/profiles/news_filter.py": "936d5ae06a51f845e046037b8cb7c7ac39f40ebd416d8d463d31d3ca03caac7d",
+        "multifunctional-platform/profiles/news_prepare_runner.py": "dcff66460d8b3dc585c0310bd121d10e9acd9e782a2e033f3b046bb814261e78",
+        "multifunctional-platform/profiles/news_preview.py": "f6c0f253296cfe2579ae199dce20fc8f0eee0d0b839d8f8d6852a0a338e8bc02",
+        "multifunctional-platform/profiles/news_ru_language.py": "5e3408413afb1fc3bc29b5f4e4d097b7013512bd443366c66698627bcf544524",
+        "multifunctional-platform/profiles/legacy_collector_adapter.py": "6fe5b2bad88e8607f56ffabc55c5440964bbf8a20f3b1659dca34de6c122bd53",
+        "multifunctional-platform/profiles/news_filter.py": "52d74e9094f4ea0a38355c89cf9442525e4bc367e4e5b54e289dec86bf8d1bfb",
         "multifunctional-platform/profiles/test_news_model_editor.py": "ee9919fcedd187959428bbab4c280deffaf5708262abe111061ab1faa1a1b73d",
-        "multifunctional-platform/profiles/test_news_ru_language.py": "ef8bc508cbe05bbdf61aca1f298b956d8c56f5a87f75339ed09dc0321ffc2b14",
-        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "f742aa4411a564aa3004b8de967ff6aba54290a45b39a414bfb49b3ec13a7611",
-        "multifunctional-platform/profiles/test_news_filter.py": "f26d91c7bf5588fd0fbbb44d58877f74230547dc01106d76f6fd86fb39fd3baa",
-        "multifunctional-platform/profiles/test_news_prepare_runner.py": "dbe94d32495910a5b53419123cf467cde2086db75f432f8b0334c25dff1cd6d6"
+        "multifunctional-platform/profiles/test_news_ru_language.py": "2dec0551cc7359ff79a0b737b44561921158985b88a91f8d5a7401207c66f8cd",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "66d299f61331a5ed7a62b707d3b4b79a7322e9940e90a8e48f08b9e19db54570",
+        "multifunctional-platform/profiles/test_news_filter.py": "43fa8f0a0cda4ff31c6881a93a1baf17f37594f7e978849f1eda2df808c93c61",
+        "multifunctional-platform/profiles/test_news_prepare_runner.py": "6f1ea99c7eadfbb02f61ae5f1c54504aa61e86f948622fda5786fd3ceb21d5b3",
+        "multifunctional-platform/profiles/news_prepare_claims.py": "a53a31f373a1bce2b18328b6768e0a76cc6ab87d4ff73c0861af6fd18db3668b",
+        "multifunctional-platform/profiles/test_news_prepare_claims.py": "9535228c4faf677948231f85221f4d35fb2cb3cd3c80c43f373ea32a2a616fbd"
       },
       "checks": {
         "python_version": "0.15.28",
-        "news_poll_editor_language_worker_deployment_tests": "81 passed",
+        "news_poll_editor_language_worker_deployment_tests": "95 passed",
         "ru_example_schema": "passed",
         "ruff": "passed",
         "py_compile": "passed",
         "compose_merge_parse": "passed",
-        "git_diff_check": "passed"
+        "git_diff_check": "passed",
+        "ru_worker_compose_merge": "translation none; madlad network absent; no published ports"
       },
       "limits": [
         "No integrated PostgreSQL NEWS RU preparation run",
@@ -2411,14 +2414,14 @@
       "classification": "project_authored_synthetic_read_only_foundation",
       "hash_algorithm": "sha256-lf-normalized",
       "files": {
-        "CHANGELOG.md": "0c895e896e52fc5b7292ebbc66d4163b36b9b399b24a61ff98f00d4ee253c86a",
-        "multifunctional-platform/CHANGELOG.md": "8984d1f584385e2554c34d11266f1280c66017be0a645a9ec9aad8b30129267f",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "654fe524711491635e7af78091450a7b3864e349e23e9021ac55b4f5d7cb041d",
-        "multifunctional-platform/agent.md": "90168abb9762216099abecced3135e4ae31303cd0f70996f207f0584a5e4a382",
-        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "161668e5ec5e643c8d468fbf1c754f14e872a4305106d5365eaa06550099b780",
-        "multifunctional-platform/README.md": "4333ca180c45cbd1a6e33c7132db0f8de68f232d65ad6787960f1acd6fd837a0",
-        "multifunctional-platform/profiles/README.md": "5a6e0220f4e4690180b6b259d2b186b7ed6fe6c99189a0dc83aa9759092a8cba",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "ca147ef144664cfd90cee8f0e1635060a08f0bde6429c827eb991af6480db4ea",
+        "CHANGELOG.md": "1d683c164789d71e12bca29099555e88cdd00a57b65d41a3da544ab7498bc753",
+        "multifunctional-platform/CHANGELOG.md": "05ed86caf1a1f254f2288b89dfd5618d6604b918594771d33dd8ced9ba4f4ec7",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "df8aad114acaa08f92f9042574af626c038ed26eaf4b1efddeaa20d30438d6ee",
+        "multifunctional-platform/agent.md": "58fbf12d5ba1d58df1b05c8e560f9544afbead82d7b3c8d34b41448e8d20976e",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "d95dbbd184306fb897a54007cdb85df901252998df05041fe0b59fd3e59506cc",
+        "multifunctional-platform/README.md": "0cac8672d55f99c44a523b2cb32eb11bf7b5e8bfff760a65972bee007c3ada44",
+        "multifunctional-platform/profiles/README.md": "b6f6def74e237e98866a825d6b69ed8d155a40d5950e3e1071ffe9d12edbfb19",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "79cd51ebca50a9ec1f3f517b3ac7ec2f36f6960d6a9ae637be357eed076ea4c2",
         "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "eb913382b0af65f5fa9163ef44ef1959984f3e81c9be9044224cadb3935066fc",
         "multifunctional-platform/profiles/Dockerfile.storage-governance": "75a5de612601f97ee66136cfa756160b4dbb519768a8b9215a9074db6cb3437a",
         "multifunctional-platform/profiles/compose.storage-governance.yaml": "e6e9479f1da18cc601e83acb353c4e110f0e3948552eb8d71a721f789ff0f047",
@@ -2428,13 +2431,13 @@
         "multifunctional-platform/profiles/storage_governance.py": "7b7f5c2786d40347fef68b275da496eb1a47e4c9e362524cd49e6106331d8a26",
         "multifunctional-platform/profiles/storage_governance_cli.py": "2a9f25da0c8c54e59c51d05fab3568d2ee25b413f20ba54ef4ee00f0f2779955",
         "multifunctional-platform/profiles/test_storage_governance.py": "8a0fde686c97a185e59fd18194cdd8440e41c3fab897d35e7c8ec8a60b4d7ed3",
-        "multifunctional-platform/profiles/news_prepare_runner.py": "7d5a127676843120f6f0c148f96ea9f004e24aa56dad18de1f4650cc10be215c",
-        "multifunctional-platform/profiles/test_news_prepare_runner.py": "dbe94d32495910a5b53419123cf467cde2086db75f432f8b0334c25dff1cd6d6"
+        "multifunctional-platform/profiles/news_prepare_runner.py": "dcff66460d8b3dc585c0310bd121d10e9acd9e782a2e033f3b046bb814261e78",
+        "multifunctional-platform/profiles/test_news_prepare_runner.py": "6f1ea99c7eadfbb02f61ae5f1c54504aa61e86f948622fda5786fd3ceb21d5b3"
       },
       "checks": {
         "python_version": "0.15.28",
         "storage_governance_tests": "23 passed",
-        "news_and_storage_combined_regression": "104 passed",
+        "news_and_storage_combined_regression": "118 passed",
         "ruff": "passed",
         "py_compile": "passed",
         "policy_snapshot_schema": "passed",

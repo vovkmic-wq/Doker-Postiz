@@ -4364,3 +4364,45 @@
   Ruff, `py_compile`, schemas, Compose config and diff checks passed. This does
   not establish integrated PostgreSQL, VM113, source rights, or
   destination read-back acceptance.
+
+## 1.0.503 — 2026-11-28, Europe/Moscow
+
+- NEWS RU language intake now derives its per-item signal from actual content,
+  not the static feed hint; NFKC normalization, foreign-Cyrillic rejection and
+  conservative Russian lexical markers reject ambiguous Cyrillic material.
+  Preview uses the same pinned 0.15.28 detector path, and filter persists the
+  new unconfirmed-language reason. RU profile/runtime mode mismatches fail closed.
+- Exact 0.15.28 NEWS RU + storage regression: 110 passed; Ruff and compile
+  checks passed. The detector remains a conservative heuristic, not general
+  language identification; no integrated DB, VM113 or destination acceptance.
+
+## 1.0.504 — 2026-11-28, Europe/Moscow
+
+- Worker now blocks the RU `translation=none` profile when deployed with the
+  `required` runtime image mode. Per-item intake derives its language signal
+  from actual title/body, rejects known foreign Cyrillic markers and requires
+  conservative Russian lexical signals; the new uncertainty reason persists.
+- Exact 0.15.28 NEWS + storage suite: 110 passed; source-matrix verifier tests:
+  4 passed (114 total). Ruff, `py_compile` and RU Compose merge passed. No VM113,
+  external source-rights, real model inference or destination read-back accepted.
+
+## 1.0.505 — 2026-11-28, Europe/Moscow
+
+- Stale observations rejected by the stricter RU preview gate now get a durable
+  terminal review-required claim keyed by immutable observation ID, profile
+  revision and reason; subsequent cycles inspect the claim before preview and
+  skip it. Runtime/profile translation mismatch stops the worker and fails health.
+- Exact 0.15.28 NEWS tests: 94 passed; storage governance: 23; reuse matrix: 4
+  (121 total). Ruff, `py_compile` and RU Compose merge passed. Russian language
+  gate is still a conservative heuristic; VM113/live acceptance is open.
+
+## 1.0.506 — 2026-11-28, Europe/Moscow
+
+- RU language evidence must appear in both title and body and meet a conservative
+  density threshold; short/mixed/foreign-Cyrillic/ambiguous material is rejected.
+  Old observations that fail preview are fenced by a terminal review-required
+  claim containing the exact observation, revision and reason.
+- Exact 0.15.28 NEWS tests: 95 passed; storage governance: 23; reuse matrix: 4
+  (122 total). Ruff, `py_compile` and RU Compose merge passed; merged worker
+  config has translation=none, no MADLAD network and no published ports. This
+  remains a heuristic gate; no VM113 or live source/destination acceptance.

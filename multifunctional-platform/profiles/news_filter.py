@@ -110,7 +110,8 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
         reasons.append("LANGUAGE_NOT_ALLOWED_OR_UNKNOWN")
     language_reason = candidate.get("language_gate_reason")
     if language_reason in {"NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED", "NEWS_RU_MATERIAL_TOO_SHORT",
-                           "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN", "NEWS_RU_LANGUAGE_TEXT_INVALID"}:
+                           "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN", "NEWS_RU_LANGUAGE_TEXT_INVALID",
+                           "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED"}:
         reasons.append(language_reason)
 
     published_at = candidate.get("published_at")

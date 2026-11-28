@@ -155,8 +155,12 @@ def commit_legacy_poll_batch(
                 or profile.get("pipeline") != {"translation": "none", "independent_review": "required"}):
             raise ValueError("NEWS_RU_NO_TRANSLATION_PROFILE_REQUIRED")
         from news_ru_language import validate_russian_material
+        from max_postiz_agent.collectors import detect_language
 
         for candidate in candidates:
+            # 0.15.28 RSS collectors copy the feed's static language_hint onto
+            # every item. Derive the per-item parser signal from its own text.
+            candidate["language"] = detect_language(candidate["title"] + " " + candidate["text"])
             language_gate = validate_russian_material(
                 candidate["title"], candidate["text"], candidate["language"]
             )

@@ -9426,3 +9426,42 @@
 - Проверки NEWS RU и storage governance на точном 0.15.28 — 104 passed;
   Ruff, `py_compile`, схемы, Compose config и `git diff --check` прошли.
   VM113 acceptance и live pipeline остаются открытыми.
+
+## 1.3.135 — 2026-11-28, Europe/Moscow
+
+- NEWS RU gate derives a per-item parser signal from the actual title/body,
+  rejects non-Russian Cyrillic markers, and requires conservative Russian
+  lexical evidence. Unconfirmed Cyrillic now remains a durable intake reason.
+- NEWS RU and storage governance regression on exact 0.15.28: 110 passed;
+  Ruff, `py_compile`, and source-matrix tests passed. Runtime/VM113 acceptance
+  remains pending the active 72-hour window.
+
+## 1.3.136 — 2026-11-28, Europe/Moscow
+
+- Closed NEWS audit gaps: runtime/profile translation mismatch blocks before
+  preparation; Russian-language gate is per-item, normalizes Unicode and
+  rejects ambiguous or foreign-Cyrillic material with a recorded reason.
+- Exact 0.15.28 NEWS+storage suite: 110 passed; reuse-matrix tests: 4 passed
+  (114 total). Ruff, `py_compile`, and RU Compose merge passed. The language
+  gate remains a conservative heuristic; VM113 acceptance is pending.
+
+## 1.3.137 — 2026-11-28, Europe/Moscow
+
+- Legacy NEWS observations that fail the current RU preview gate now receive a
+  terminal review-required claim bound to observation ID, profile revision and
+  reason; the worker reads existing claims before preview and will not repeat it.
+  Configuration mismatch stops the worker and makes readiness fail.
+- Exact 0.15.28 NEWS tests: 94 passed; storage governance: 23 passed; reuse
+  matrix: 4 passed (121 total). Ruff, `py_compile` and RU Compose merge passed.
+  VM113 runtime acceptance is still pending.
+
+## 1.3.138 — 2026-11-28, Europe/Moscow
+
+- Tightened Russian lexical gating to require signals in both title and body,
+  including a bounded signal density; Bulgarian text with inserted Russian words
+  remains rejected. Added a terminal claim for prior observations rejected at
+  preview so subsequent cycles skip the exact observation.
+- Exact 0.15.28 NEWS tests: 95 passed; storage governance: 23; reuse matrix: 4
+  (122 total). Ruff, `py_compile` and RU Compose merge passed; merged worker
+  config has translation=none, no MADLAD network and no published ports. Language
+  gate is heuristic; VM113 acceptance remains pending.
