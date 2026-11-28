@@ -4306,3 +4306,10 @@
   hashes for one ID, and identical hashes under different IDs.
 - Exact 0.15.28 planner suite: 22 passed; Ruff, `py_compile`, and `git diff
   --check` passed. No external effects or C06 CAS are performed.
+
+## 1.0.500 — 2026-11-28, Europe/Moscow
+
+- Updated the S07 boundary document to match declared item count and duplicate
+  candidate identity checks in the noncommitting cursor planner.
+- Documentation reconciled with 22 passing exact 0.15.28 planner tests and the
+  append-only reuse addendum; no live source, rights, or C06 CAS is asserted.

@@ -9365,3 +9365,10 @@
   одинаковый hash у разных ID; далее C02 candidate identity остаётся однозначной.
 - Exact 0.15.28 planner suite — 22 passed; Ruff, `py_compile`,
   `git diff --check` passed. Внешние эффекты и C06 CAS не выполняются.
+
+## 1.3.132 — 2026-11-28, Europe/Moscow
+
+- Документация S07 описывает дополнительную сверку declared item count и
+  блокировку дублей candidate ID/hash в `planned_not_committed` planner.
+- Сверено с 22 passing planner tests и append-only reuse addendum; live source,
+  право и C06 CAS не заявляются.

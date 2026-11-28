@@ -55,7 +55,8 @@ source permissions, C05 persistence, or S07 delivery acceptance.
 `profiles/recipe_cursor_planner.py` is a separate pure eligibility planner for
 an already-collected page. It blocks stale/unknown claim observations, cursor
 revision mismatch, changed terms, partial or unprocessed items, unresolved
-outcomes, and missing/mismatched receipt references. Stored items retain their
+outcomes, a mismatch between declared page item count and accounted outcomes,
+and missing/mismatched receipt references. Stored items retain their
 candidate identity; duplicates retain the existing recipe and dedup hash; skips
 require an explicit C06 code and evidence-ref list (which may be empty under the
 contract) and remain accounted source items. An eligible result is only

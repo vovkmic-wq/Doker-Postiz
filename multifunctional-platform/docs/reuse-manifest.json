@@ -2303,8 +2303,8 @@
       "classification": "project_authored_branch_additions",
       "hash_algorithm": "sha256-lf-normalized",
       "files": {
-        "CHANGELOG.md": "266464cdb9c7cd6d819803913c462cd9bce7cbb6718906c35b62c41601460305",
-        "multifunctional-platform/CHANGELOG.md": "44edcd2381e995e05952b95ab1153a99a5a298a3acc0244f5d5a0b493951d0b9",
+        "CHANGELOG.md": "c9ea9cfe0371a4fed257813c9c3c07d44b4d7ad77fa9bd1a8b4b95caa6ff2d50",
+        "multifunctional-platform/CHANGELOG.md": "3842615b443eee9adf4d621a7188fa4bc9d244d81b9d60a7c694539938cd2622",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "ffba7e37f7de6e72e9eaf802f5ae4d8a59239f169f473a25e13b34a659aceba0",
         "multifunctional-platform/docs/S07_JSONLD_PARSER.md": "cd0d9eb7d70c5e115070ddd80d7e1ba56405d7b6d2aa6f3af9fdbb88da961d8d",
         "multifunctional-platform/profiles/recipe_jsonld_parser.py": "2af2e78e1a019364ddf484c8d05557e946c22a1b08cc64cc2fe54bc58bba64a0",
