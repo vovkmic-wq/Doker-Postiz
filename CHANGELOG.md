@@ -9343,3 +9343,25 @@
 - Exact 0.15.28 verifier на чистом worktree и закреплённом source bundle:
   303 source files checked, 0 mismatches (264 release checkout, 39 package
   bundle). VM и рабочие серверы не менялись; live acceptance не заявляется.
+
+## 1.3.129 — 2026-11-28, Europe/Moscow
+
+- В S07 eligibility planner добавлена сверка declared item count с числом
+  outcome и explicit unprocessed count; несходимость блокирует cursor plan.
+- Exact 0.15.28 planner suite — 19 passed; Ruff, `py_compile` и
+  `git diff --check` passed. Полнота найденной страницы по-прежнему не
+  аутентифицируется planner-ом; реальный C06 CAS остаётся отдельным шагом.
+
+## 1.3.130 — 2026-11-28, Europe/Moscow
+
+- Добавлена уникальность stored candidate ID и hash в S07 planner. Повторный ID
+  с другим hash и повторный hash под другим ID fail closed до cursor eligibility.
+- Exact 0.15.28 planner suite — 22 passed; Ruff, `py_compile` и
+  `git diff --check` passed. Это локальная проверка планировщика, не live C06.
+
+## 1.3.131 — 2026-11-28, Europe/Moscow
+
+- S07 planner отклоняет дубли candidate ID, конфликтующий hash одного ID и
+  одинаковый hash у разных ID; далее C02 candidate identity остаётся однозначной.
+- Exact 0.15.28 planner suite — 22 passed; Ruff, `py_compile`,
+  `git diff --check` passed. Внешние эффекты и C06 CAS не выполняются.

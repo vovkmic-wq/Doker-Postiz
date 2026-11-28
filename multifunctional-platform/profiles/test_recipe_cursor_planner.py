@@ -33,6 +33,7 @@ def batch() -> dict:
         ],
         "required_receipt_refs": [terms, original, extraction],
         "observed_receipt_refs": [terms, original, extraction],
+        "source_item_count": 3,
         "unprocessed_item_count": 0,
     }
 
@@ -43,6 +44,7 @@ def test_complete_accounted_batch_only_produces_noncommitting_plan() -> None:
         "state": "planned_not_committed",
         "source_id": "source-1",
         "expected_cursor_revision": 4,
+        "source_item_count": 3,
         "next_cursor": "opaque-cursor-next",
         "reasons": [],
         "candidate_ids": ["candidate-a"],
@@ -60,6 +62,7 @@ def test_complete_accounted_batch_only_produces_noncommitting_plan() -> None:
         ("observed_cursor_revision", 3, "CURSOR_REVISION_MISMATCH"),
         ("page_status", "partial", "PAGE_PARTIAL"),
         ("unprocessed_item_count", 1, "ITEMS_UNPROCESSED"),
+        ("source_item_count", 4, "SOURCE_ITEM_COUNT_MISMATCH"),
     ],
 )
 def test_unfenced_or_partial_batch_is_blocked(field: str, value, reason: str) -> None:
@@ -89,6 +92,23 @@ def test_candidate_receipt_must_be_in_declared_batch_evidence() -> None:
     result = plan_recipe_cursor_commit(value_batch)
     assert result["state"] == "blocked"
     assert "CANDIDATE_RECEIPT_NOT_REQUIRED" in result["reasons"]
+
+
+@pytest.mark.parametrize("candidate_id,candidate_hash,code", [
+    ("candidate-a", "d" * 64, "S07_CANDIDATE_ID_DUPLICATE"),
+    ("candidate-a", "f" * 64, "S07_CANDIDATE_IDENTITY_CONFLICT"),
+    ("candidate-b", "d" * 64, "S07_CANDIDATE_HASH_DUPLICATE"),
+])
+def test_duplicate_stored_candidate_identity_blocks_planning(candidate_id: str,
+                                                              candidate_hash: str,
+                                                              code: str) -> None:
+    value_batch = batch()
+    duplicate = {"item_key": "item-d", "outcome": "stored", "candidate_id": candidate_id,
+                 "candidate_hash": candidate_hash, "receipt_refs": [value_batch["items"][0]["receipt_refs"][0]]}
+    value_batch["items"].append(duplicate)
+    value_batch["source_item_count"] = 4
+    with pytest.raises(ValueError, match=code):
+        plan_recipe_cursor_commit(value_batch)
 
 
 def test_skip_requires_a_contract_code_and_records_evidence_refs() -> None:
@@ -129,6 +149,7 @@ def test_replay_is_deterministic() -> None:
     (lambda value: value["items"].append(value["items"][0]), "S07_ITEM_KEY_INVALID"),
     (lambda value: value["items"][0].update(candidate_hash="bad"), "S07_STORED_CANDIDATE_INVALID"),
     (lambda value: value.update(expected_cursor_revision=True), "S07_REVISION_OR_COUNT_INVALID"),
+    (lambda value: value.update(source_item_count=False), "S07_REVISION_OR_COUNT_INVALID"),
 ])
 def test_malformed_batch_fails_closed(mutate, code: str) -> None:
     value_batch = batch()

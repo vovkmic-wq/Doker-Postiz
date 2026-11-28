@@ -4284,3 +4284,25 @@
 - Exact 0.15.28 source-matrix verifier on a clean worktree and pinned source
   bundle: 303 files checked, zero mismatches (264 release checkout, 39 package
   bundle). No VM/live acceptance is asserted.
+
+## 1.0.497 — 2026-11-28, Europe/Moscow
+
+- Added a consistency gate requiring declared page item count to equal accounted
+  outcomes plus explicit unprocessed items; mismatch blocks cursor eligibility.
+- Exact 0.15.28 planner suite: 19 passed; Ruff, `py_compile`, and `git diff
+  --check` passed. This checks the supplied report, not source completeness or
+  durable C06 CAS.
+
+## 1.0.498 — 2026-11-28, Europe/Moscow
+
+- S07 planner now rejects duplicate stored candidate IDs, conflicting hashes for
+  one ID, and duplicate candidate hashes under different IDs.
+- Exact 0.15.28 planner suite: 22 passed; Ruff, `py_compile`, and `git diff
+  --check` passed. This remains a local eligibility check, not live C06 CAS.
+
+## 1.0.499 — 2026-11-28, Europe/Moscow
+
+- S07 cursor planning now rejects repeated stored candidate IDs, conflicting
+  hashes for one ID, and identical hashes under different IDs.
+- Exact 0.15.28 planner suite: 22 passed; Ruff, `py_compile`, and `git diff
+  --check` passed. No external effects or C06 CAS are performed.

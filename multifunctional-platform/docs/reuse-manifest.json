@@ -2303,20 +2303,20 @@
       "classification": "project_authored_branch_additions",
       "hash_algorithm": "sha256-lf-normalized",
       "files": {
-        "CHANGELOG.md": "247d237fc737475e9e1b854d79781f739a863f4a2aacff8c943bc222347b305a",
-        "multifunctional-platform/CHANGELOG.md": "2524f81b3a78e3057dd5af6e3ff5721f4f3fc4dee6197996ee89af9ee20b8e93",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "15c21529191a03818fc6c8fa7f60a18fe56c7ebc85742cc12fa14238d50d9308",
-        "multifunctional-platform/docs/S07_JSONLD_PARSER.md": "28f81555edc920225d2a20dde4faf87731f1080725dedb2d06ec420a05aa56c2",
+        "CHANGELOG.md": "266464cdb9c7cd6d819803913c462cd9bce7cbb6718906c35b62c41601460305",
+        "multifunctional-platform/CHANGELOG.md": "44edcd2381e995e05952b95ab1153a99a5a298a3acc0244f5d5a0b493951d0b9",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "ffba7e37f7de6e72e9eaf802f5ae4d8a59239f169f473a25e13b34a659aceba0",
+        "multifunctional-platform/docs/S07_JSONLD_PARSER.md": "cd0d9eb7d70c5e115070ddd80d7e1ba56405d7b6d2aa6f3af9fdbb88da961d8d",
         "multifunctional-platform/profiles/recipe_jsonld_parser.py": "2af2e78e1a019364ddf484c8d05557e946c22a1b08cc64cc2fe54bc58bba64a0",
         "multifunctional-platform/profiles/test_recipe_jsonld_parser.py": "6c53361e646fd6534f06076c6e6b2dbeb9a9849078aac5b2823cf31d3294106c",
         "multifunctional-platform/profiles/recipe_candidate_preview.py": "cd3f5ff582d76d7169b9721a7e7513b0c04aa3a1785029aeb436ea1fa4ddd574",
         "multifunctional-platform/profiles/test_recipe_candidate_preview.py": "69cab7d7ec11c280fd6b22e40201000d4603002af94fa3dfe82366037399cd40",
-        "multifunctional-platform/profiles/recipe_cursor_planner.py": "0e4535206b5baf55b06f0c0c5bc3c95606635de343a51b7ccc7f2c777d2da1aa",
-        "multifunctional-platform/profiles/test_recipe_cursor_planner.py": "8a855f66c83355db707b39da52af415863e2537a85eb84a5361e22516298e5d7"
+        "multifunctional-platform/profiles/recipe_cursor_planner.py": "e04dfaaa48932e7978422241d014806aca2e3c60971c693b682d230f1c15a984",
+        "multifunctional-platform/profiles/test_recipe_cursor_planner.py": "d612aac6c8cdb26cfb740cce18598b5c3bd17b8fc91cb4d803ce7a6650e1f881"
       },
       "checks": {
         "python_version": "0.15.28",
-        "cursor_planner_tests": "17 passed",
+        "cursor_planner_tests": "22 passed",
         "recipe_parser_preview_tests": "25 passed",
         "ruff": "passed",
         "py_compile": "passed",

@@ -45,14 +45,15 @@ def plan_recipe_cursor_commit(batch: Any) -> dict[str, Any]:
         "source_id", "expected_cursor_revision", "observed_cursor_revision",
         "next_cursor", "page_status", "claim_state", "expected_terms",
         "observed_terms", "items", "required_receipt_refs", "observed_receipt_refs",
-        "unprocessed_item_count",
+        "source_item_count", "unprocessed_item_count",
     }
     if not isinstance(batch, dict) or set(batch) != required:
         raise ValueError("S07_BATCH_SHAPE_INVALID")
     source_id = batch["source_id"]
     if not isinstance(source_id, str) or not _ID.fullmatch(source_id):
         raise ValueError("S07_SOURCE_ID_INVALID")
-    for field in ("expected_cursor_revision", "observed_cursor_revision", "unprocessed_item_count"):
+    for field in ("expected_cursor_revision", "observed_cursor_revision", "source_item_count",
+                  "unprocessed_item_count"):
         value = batch[field]
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
             raise ValueError("S07_REVISION_OR_COUNT_INVALID")
@@ -86,8 +87,12 @@ def plan_recipe_cursor_commit(batch: Any) -> dict[str, Any]:
         reasons.append("PAGE_PARTIAL")
     if batch["unprocessed_item_count"]:
         reasons.append("ITEMS_UNPROCESSED")
+    if batch["source_item_count"] != len(items) + batch["unprocessed_item_count"]:
+        reasons.append("SOURCE_ITEM_COUNT_MISMATCH")
 
     seen: set[str] = set()
+    candidate_ids: dict[str, str] = {}
+    candidate_hashes: set[str] = set()
     item_receipts: set[tuple[str, int, str]] = set()
     for item in items:
         if not isinstance(item, dict) or not {"item_key", "outcome"} <= set(item):
@@ -110,6 +115,15 @@ def plan_recipe_cursor_commit(batch: Any) -> dict[str, Any]:
                     or not isinstance(item.get("candidate_hash"), str)
                     or not _SHA256.fullmatch(item["candidate_hash"])):
                 raise ValueError("S07_STORED_CANDIDATE_INVALID")
+            previous_hash = candidate_ids.get(item["candidate_id"])
+            if previous_hash is not None:
+                code = ("S07_CANDIDATE_IDENTITY_CONFLICT" if previous_hash != item["candidate_hash"]
+                        else "S07_CANDIDATE_ID_DUPLICATE")
+                raise ValueError(code)
+            if item["candidate_hash"] in candidate_hashes:
+                raise ValueError("S07_CANDIDATE_HASH_DUPLICATE")
+            candidate_ids[item["candidate_id"]] = item["candidate_hash"]
+            candidate_hashes.add(item["candidate_hash"])
             refs = _refs(item.get("receipt_refs"), "S07_ITEM_RECEIPTS_INVALID")
             if not refs:
                 reasons.append("CANDIDATE_RECEIPT_MISSING")
@@ -148,6 +162,7 @@ def plan_recipe_cursor_commit(batch: Any) -> dict[str, Any]:
             "state": "blocked",
             "source_id": source_id,
             "expected_cursor_revision": batch["expected_cursor_revision"],
+            "source_item_count": batch["source_item_count"],
             "next_cursor": None,
             "reasons": sorted(set(reasons)),
             "candidate_ids": sorted(item["candidate_id"] for item in items
@@ -161,6 +176,7 @@ def plan_recipe_cursor_commit(batch: Any) -> dict[str, Any]:
         "state": "planned_not_committed",
         "source_id": source_id,
         "expected_cursor_revision": batch["expected_cursor_revision"],
+        "source_item_count": batch["source_item_count"],
         "next_cursor": cursor,
         "reasons": [],
         "candidate_ids": sorted(item["candidate_id"] for item in items if item["outcome"] == "stored"),

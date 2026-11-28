@@ -1079,7 +1079,9 @@ path. These local bounds do not replace the source-specific C06 response budget.
 over caller-supplied batch, cursor/claim, terms and receipt observations. It
 checks page accounting and exact AssetRef coverage, preserves stored candidate
 IDs and duplicate identity, requires a typed skip code/evidence list, and returns
-only `planned_not_committed` or `blocked`.
+only `planned_not_committed` or `blocked`. Declared page item count must equal
+the accounted outcomes plus the explicit unprocessed count. Repeated stored
+candidate IDs or hashes are rejected to keep the proposed C02 identity unique.
 Its receipt/claim inputs are not authenticated; it does not persist C05, execute
 C06 cursor CAS, resolve rights, or make a candidate ready. Synthetic planner
 tests do not constitute source, C05, C06, Docker, or VM acceptance.
