@@ -1349,3 +1349,15 @@ checkout 0.15.18. Выборочный набор E5/E6 и смежных profil
 DSN-переменные базы в процессе теста отсутствовали, поэтому тест не подключался
 к живым БД. Это усиливает локальную регрессионную проверку, но не заменяет
 PostgreSQL/Compose/VM и provider acceptance E5/E6.
+
+#### Profiles + E8 regression after image-version guard — 28 ноября 2026
+
+Проверка `profiles` и `deployment/e8` на той же закреплённой среде завершилась
+`787 passed, 28 skipped, 1 warning`; пропуски вызваны отсутствующими PostgreSQL
+DSN/disposable service fixtures или Windows developer-mode symlink. Первый
+прогон выявил единственный пропуск build-time 0.15.28 guard в
+`deployment/e3/idle-candidate/Dockerfile`; после добавления exact module и
+distribution check до первого `COPY` отдельный `test_image_version_policy.py`
+прошёл (`1 passed`), затем полный набор прошёл. Это source regression, а не
+Docker build/VM acceptance: локальный Docker daemon отсутствовал, а VM113 не
+менялась.

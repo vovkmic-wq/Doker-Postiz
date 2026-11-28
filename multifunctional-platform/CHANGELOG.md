@@ -1,3 +1,13 @@
+## 1.0.471 — 2026-11-28, Europe/Moscow
+
+- Исправлен E3 idle-candidate Dockerfile: добавлена обязательная build-time
+  проверка версии модуля и distribution package `0.15.28` до копирования файлов.
+- Тест версии образов после исправления прошёл; полный profiles+E8 regression
+  в pinned venv 0.15.28: 787 passed, 28 skipped без disposable services/DSN,
+  одно предупреждение Starlette. `git diff --check` прошёл.
+- Ограничения: проверка Dockerfile статическая; Docker build и VM runtime этого
+  образа не запускались.
+
 ## 1.0.470 — 2026-11-28, Europe/Moscow
 
 - Выборочный regression-набор E5/E6 и смежных profile adapters запущен только в
