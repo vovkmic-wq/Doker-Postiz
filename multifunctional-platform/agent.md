@@ -72,7 +72,9 @@ E9 и реальные публикации требуют отдельного 
    не выполняй универсальный SQL DELETE, ручное удаление WAL или автоматический
    VACUUM FULL. C05 purge разрешён только штатным authorizer после read-back/restore.
    E8 synthetic archive-copy proof требует marker-bound disposable store paths,
-   сохраняет источник и не является runtime retention acceptance.
+   сохраняет источник и не является runtime retention acceptance. Учитывай archive
+   ref только с проверенным proof текущей policy/asset; checksum не является
+   подписью и не заменяет C05 purge authorizer.
 
 ## Контент и доставка
 

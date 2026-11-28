@@ -208,7 +208,9 @@ def test_retention_plan_emits_only_idempotent_dry_run_candidates():
 
 def test_missing_policy_and_corrupt_archive_preserve_source():
     missing_class = retention_record(data_class="unregistered")
-    broken_archive = retention_record(resource_id="archive", archive_ref="archive-1")
+    broken_archive = retention_record(resource_id="archive", archive_ref="archive-1",
+                                      archive_readback_verified=True,
+                                      archive_restore_verified=True)
     result = plan_retention([missing_class, broken_archive], policy(), now=NOW)
     assert [item["reason"] for item in result["items"]] == [
         "NO_EXPLICIT_DATA_CLASS_POLICY", "ARCHIVE_READBACK_OR_RESTORE_UNVERIFIED"]

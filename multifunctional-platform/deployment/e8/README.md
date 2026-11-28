@@ -580,3 +580,10 @@ The command-line entrypoint requires `--fixture-root` with an exact
 The source principal has no write scopes; the archive uses a separate writer
 principal. The input and markers remain synthetic caller assertions, so this is
 still an offline fixture guard, not authentication for a maintenance service.
+
+`validate_archive_restore_proof()` binds the proof digest and exact policy revision,
+instance/profile, resource/asset revision/hash/size, archive reference, and declared
+source/archive volume IDs. The digest is not a signature. `plan_retention()` accepts
+proofs by resource ID and still returns `preserve` with
+`PURGE_REQUIRES_C05_AUTHORIZER`; legacy read-back booleans alone do not establish a
+proof. No purge path consumes this E8 evidence.

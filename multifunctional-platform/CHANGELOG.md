@@ -1,3 +1,13 @@
+## 1.0.530 — 2026-11-28, Europe/Moscow
+
+- Dry-run retention принимает C05 archive proof только после сверки с текущими
+  policy revision, instance/profile, resource/asset ID/revision/hash/size, archive
+  reference и разными volume IDs из политики. Самохеш не считается подписью; proof
+  не авторизует purge, а legacy verification booleans не заменяют доказательство.
+- Exact 0.15.28: storage/C05 targeted tests **31 passed**; profiles + E8
+  **1021 passed, 29 skipped**, одно существующее предупреждение. Без Docker/VM,
+  purge и внешних действий; D12 остаётся активным.
+
 ## 1.0.529 — 2026-11-28, Europe/Moscow
 
 - E8 C05 CLI теперь принимает только marker-bound disposable fixture root с точными

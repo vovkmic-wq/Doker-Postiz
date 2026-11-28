@@ -1,3 +1,14 @@
+## 1.3.152 — 2026-11-28, Europe/Moscow
+
+- Добавлена проверка C05 archive proof против текущего retention record/policy:
+  proof hash, instance/profile, policy revision, asset revision/hash/size, archive
+  ref и объявленные разные тома. Dry-run учитывает proof только как evidence и всё
+  равно сохраняет исходник с причиной `PURGE_REQUIRES_C05_AUTHORIZER`; старые bool
+  поля больше не подтверждают read-back/restore.
+- Exact 0.15.28: целевые storage/C05 тесты **31 passed**, полный profiles + E8:
+  **1021 passed, 29 skipped**, один прежний warning. Ruff/compile проверены отдельно.
+  Без Docker, VM, purge и внешних действий; D12 продолжается.
+
 ## 1.3.151 — 2026-11-28, Europe/Moscow
 
 - Закрыт риск случайного открытия произвольного C05 пути: E8 CLI требует

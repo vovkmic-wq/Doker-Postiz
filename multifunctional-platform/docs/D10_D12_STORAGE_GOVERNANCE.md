@@ -62,7 +62,11 @@ copies one exact `archive_candidate` through C05 export/import/seal between two
 different devices, then verifies manifest identity and full byte read-back. Its
 CLI requires marker-bound disposable paths before opening SQLite. It retains the
 hot source and does not call the purge authorizer; it is not a runtime
-maintenance service or a production retention proof. The complete per-table/path
+maintenance service or a production retention proof. The pure proof validator binds
+current policy revision, exact resource/asset, manifest, bytes, and volume IDs; the
+caller-supplied SHA is not a signature. Dry-run can report verified archive evidence,
+but it still preserves the row and requires the existing C05 authorizer to purge.
+The complete per-table/path
 registry for each profile is also unproven. All policy examples remain
 `synthetic_only=true`; no production threshold or retention period has been
 selected. VM113 validation is postponed until the active 72-hour D12 window ends.

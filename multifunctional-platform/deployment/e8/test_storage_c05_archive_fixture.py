@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -11,6 +12,7 @@ import pytest
 
 import storage_c05_archive_fixture as archive_fixture
 from artifact_store import VolumeAssetStore
+from storage_governance import plan_retention, validate_archive_restore_proof
 
 
 SOURCE = {"subject": "source-writer", "read_scopes": ["source", "maintenance"],
@@ -28,6 +30,15 @@ def _policy():
         "restore_max_age_seconds": 604800,
         "volumes": [{
             "volume_id": "hot", "mount_path": "/srv/hot", "sharing_scope": "instance",
+            "consumers": ["c05"], "hard_free_bytes": 100, "soft_free_bytes": 200,
+            "hard_free_inodes": 10, "soft_free_inodes": 20,
+            "wal_peak_bytes": 0, "temporary_peak_bytes": 0, "restore_reserve_bytes": 0,
+            "log_reserve_bytes": 0, "backup_build_reserve_bytes": 0, "measured_peak_bytes": 0,
+            "temporary_peak_inodes": 0, "restore_reserve_inodes": 0,
+            "log_reserve_inodes": 0, "backup_build_reserve_inodes": 0,
+            "measured_peak_inodes": 0,
+        }, {
+            "volume_id": "archive", "mount_path": "/srv/archive", "sharing_scope": "instance",
             "consumers": ["c05"], "hard_free_bytes": 100, "soft_free_bytes": 200,
             "hard_free_inodes": 10, "soft_free_inodes": 20,
             "wal_peak_bytes": 0, "temporary_peak_bytes": 0, "restore_reserve_bytes": 0,
@@ -89,7 +100,7 @@ def _run(source, archive, record, ref):
         source_store=source, archive_store=archive,
         source_principal=SOURCE, archive_principal=ARCHIVE,
         policy=_policy(), retention_record=record, asset_ref=ref,
-        source_volume_id="hot-volume", archive_volume_id="archive-volume",
+        source_volume_id="hot", archive_volume_id="archive",
         operation_id="e8-retention-package-001", now=NOW,
     )
 
@@ -121,6 +132,32 @@ def test_c05_archive_import_and_independent_readback_are_idempotent(tmp_path, mo
     assert archive.head(ARCHIVE, {"asset": ref}) == source_record
     assert archive_fixture._verify_bytes(archive, ARCHIVE, source_record) == ref["sha256"]
     assert source_fixture_count(source) == 1
+
+
+def test_proof_is_bound_to_current_record_and_never_authorizes_purge(tmp_path, monkeypatch):
+    source = VolumeAssetStore(tmp_path / "hot")
+    archive = VolumeAssetStore(tmp_path / "archive")
+    ref, source_record = _put(source, b"proof binding")
+    record = _retention_record(ref, source_record["byte_length"])
+    _separate_devices(monkeypatch, source, archive)
+    proof = _run(source, archive, record, ref)
+    archived = deepcopy(record)
+    archived["archive_ref"] = proof["archive_ref"]
+
+    assert validate_archive_restore_proof(proof, _policy(), archived) == proof
+    plan = plan_retention([archived], _policy(), archive_proofs={ref["asset_id"]: proof}, now=NOW)
+    assert plan["items"][0]["action"] == "preserve"
+    assert plan["items"][0]["reason"] == "PURGE_REQUIRES_C05_AUTHORIZER"
+    assert plan["purge_invoked"] is False
+
+    changed = deepcopy(archived)
+    changed["legal_hold"] = True
+    held_plan = plan_retention([changed], _policy(), archive_proofs={ref["asset_id"]: proof}, now=NOW)
+    assert held_plan["items"][0]["reason"] == "ACTIVE_REFERENCE_OR_HOLD"
+    tampered = deepcopy(proof)
+    tampered["archive_readback_manifest_sha256"] = "f" * 64
+    invalid_plan = plan_retention([archived], _policy(), archive_proofs={ref["asset_id"]: tampered}, now=NOW)
+    assert invalid_plan["items"][0]["reason"] == "ARCHIVE_READBACK_OR_RESTORE_UNVERIFIED"
 
 
 def source_fixture_count(store):

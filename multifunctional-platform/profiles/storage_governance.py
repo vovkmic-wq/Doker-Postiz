@@ -7,6 +7,8 @@ archives data, deletes files, runs SQL, or invokes the C05 purge authorizer.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import hashlib
+import json
 import math
 import re
 from typing import Any
@@ -129,6 +131,77 @@ def validate_storage_policy(policy: Any) -> dict[str, Any]:
         if data_class["auto_expire"] and (data_class["archive_allowed"] or data_class["hot_retention_days"] is None):
             raise ValueError("STORAGE_POLICY_AUTO_EXPIRY_INVALID")
     return policy
+
+
+def validate_archive_restore_proof(proof: Any, policy: Any, record: Any) -> dict[str, Any]:
+    """Validate a C05 synthetic archive proof against its exact current policy and row.
+
+    The digest detects accidental or partial alteration; it is not a signature and
+    does not authorize deletion. C05 purge still requires its separate authorizer.
+    """
+    policy = validate_storage_policy(policy)
+    expected = {
+        "schema", "instance_id", "profile", "policy_id", "policy_revision", "operation_id",
+        "resource_id", "asset", "byte_length", "source_volume_id", "archive_volume_id",
+        "archive_ref", "source_checkpoint_id", "source_manifest_sha256", "source_manifest_count",
+        "archive_checkpoint_id", "archive_manifest_sha256", "archive_seal_state",
+        "archive_readback_checkpoint_id", "archive_readback_manifest_sha256",
+        "archive_readback_count", "source_content_sha256", "archive_content_sha256",
+        "package_state", "source_preserved", "source_purge_invoked", "verified", "proof_sha256",
+    }
+    if not isinstance(proof, dict) or set(proof) != expected or not isinstance(record, dict):
+        raise ValueError("RETENTION_ARCHIVE_PROOF_INVALID")
+    digest = proof.get("proof_sha256")
+    unsigned = dict(proof)
+    unsigned.pop("proof_sha256", None)
+    calculated = hashlib.sha256(json.dumps(
+        unsigned, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    if not isinstance(digest, str) or digest != calculated:
+        raise ValueError("RETENTION_ARCHIVE_PROOF_HASH_INVALID")
+    if (proof["schema"] != "c05-archive-restore-proof-v1"
+            or proof["instance_id"] != record.get("instance_id")
+            or proof["profile"] != policy["profile"]
+            or proof["profile"] != record.get("profile")
+            or proof["policy_id"] != policy["policy_id"]
+            or proof["policy_revision"] != policy["revision"]
+            or proof["resource_id"] != record.get("resource_id")
+            or proof["archive_ref"] != record.get("archive_ref")
+            or proof["archive_checkpoint_id"] != proof["archive_ref"]
+            or proof["source_preserved"] is not True
+            or proof["source_purge_invoked"] is not False
+            or proof["verified"] is not True or proof["package_state"] != "verified"
+            or proof["archive_seal_state"] != "verified"):
+        raise ValueError("RETENTION_ARCHIVE_PROOF_IDENTITY_INVALID")
+    asset = proof["asset"]
+    if (not isinstance(asset, dict) or set(asset) != {"asset_id", "revision", "sha256"}
+            or asset.get("asset_id") != record.get("resource_id")
+            or asset.get("sha256") != record.get("sha256")
+            or type(asset.get("revision")) is not int or asset["revision"] < 1
+            or proof["byte_length"] != record.get("bytes")
+            or type(proof["byte_length"]) is not int or proof["byte_length"] < 0):
+        raise ValueError("RETENTION_ARCHIVE_PROOF_ASSET_INVALID")
+    policy_volumes = {volume["volume_id"] for volume in policy["volumes"]}
+    if (proof["source_volume_id"] not in policy_volumes
+            or proof["archive_volume_id"] not in policy_volumes
+            or proof["source_volume_id"] == proof["archive_volume_id"]):
+        raise ValueError("RETENTION_ARCHIVE_PROOF_VOLUME_INVALID")
+    for key in ("operation_id", "archive_ref", "source_checkpoint_id", "archive_checkpoint_id",
+                "archive_readback_checkpoint_id"):
+        if not isinstance(proof[key], str) or not _ID.fullmatch(proof[key]):
+            raise ValueError("RETENTION_ARCHIVE_PROOF_ID_INVALID")
+    for key in ("source_manifest_sha256", "archive_manifest_sha256",
+                "archive_readback_manifest_sha256", "source_content_sha256",
+                "archive_content_sha256", "proof_sha256"):
+        if not isinstance(proof[key], str) or not _SHA256.fullmatch(proof[key]):
+            raise ValueError("RETENTION_ARCHIVE_PROOF_DIGEST_INVALID")
+    if (proof["source_content_sha256"] != record.get("sha256")
+            or proof["archive_content_sha256"] != record.get("sha256")):
+        raise ValueError("RETENTION_ARCHIVE_PROOF_CONTENT_INVALID")
+    for key in ("source_manifest_count", "archive_readback_count"):
+        if type(proof[key]) is not int or proof[key] < 1:
+            raise ValueError("RETENTION_ARCHIVE_PROOF_COUNT_INVALID")
+    return proof
 
 
 def _volume_growth(history: list[dict[str, Any]], volume_id: str,
@@ -387,11 +460,17 @@ def evaluate_storage(snapshot: Any, policy: Any, *, history: list[dict[str, Any]
             "accounting_note": "Volume free bytes are authoritative; DB, WAL, logical classes and component path sizes are separate, non-additive views."}
 
 
-def plan_retention(records: Any, policy: Any, *, now: datetime | None = None) -> dict[str, Any]:
+def plan_retention(records: Any, policy: Any, *, now: datetime | None = None,
+                   archive_proofs: dict[str, Any] | None = None) -> dict[str, Any]:
     """Produce candidates only. No record is archived, expired, or purged here."""
     policy = validate_storage_policy(policy)
     if not isinstance(records, list) or len(records) > 10_000:
         raise ValueError("RETENTION_RECORDS_INVALID")
+    if archive_proofs is None:
+        archive_proofs = {}
+    if (not isinstance(archive_proofs, dict) or len(archive_proofs) > 10_000
+            or any(not isinstance(key, str) or not _ID.fullmatch(key) for key in archive_proofs)):
+        raise ValueError("RETENTION_ARCHIVE_PROOFS_INVALID")
     now = now or datetime.now(timezone.utc)
     classes = {item["class_id"]: item for item in policy["data_classes"]}
     planned = []
@@ -438,9 +517,14 @@ def plan_retention(records: Any, policy: Any, *, now: datetime | None = None) ->
                   or (record["state"] != "completed" and not record["temporary"])):
                 reason = "NOT_COMPLETED_DATA"
             elif record["archive_ref"] is not None:
-                reason = ("ARCHIVE_READBACK_OR_RESTORE_UNVERIFIED"
-                          if not (record["archive_readback_verified"] and record["archive_restore_verified"])
-                          else "PURGE_REQUIRES_C05_AUTHORIZER")
+                try:
+                    validate_archive_restore_proof(
+                        archive_proofs.get(record["resource_id"]), policy, record,
+                    )
+                except (TypeError, ValueError):
+                    reason = "ARCHIVE_READBACK_OR_RESTORE_UNVERIFIED"
+                else:
+                    reason = "PURGE_REQUIRES_C05_AUTHORIZER"
                 action = "preserve"
             elif data_policy["archive_allowed"] and data_policy["archive_after_days"] is not None \
                     and age_days >= data_policy["archive_after_days"]:

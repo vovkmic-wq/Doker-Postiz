@@ -245,6 +245,9 @@ def build_c05_archive_restore_proof(
             or not isinstance(archive_volume_id, str) or not _ID.fullmatch(archive_volume_id)
             or source_volume_id == archive_volume_id):
         raise ValueError("E8_C05_ARCHIVE_IDENTITY_INVALID")
+    policy_volume_ids = {volume["volume_id"] for volume in policy["volumes"]}
+    if source_volume_id not in policy_volume_ids or archive_volume_id not in policy_volume_ids:
+        raise ValueError("E8_C05_ARCHIVE_VOLUME_NOT_IN_POLICY")
     if _filesystem_device(source_store.root) == _filesystem_device(archive_store.root):
         raise ValueError("E8_C05_ARCHIVE_VOLUME_NOT_SEPARATE")
     if (not isinstance(asset_ref, dict) or set(asset_ref) != {"asset_id", "revision", "sha256"}
@@ -322,6 +325,7 @@ def build_c05_archive_restore_proof(
         "byte_length": record["byte_length"],
         "source_volume_id": source_volume_id,
         "archive_volume_id": archive_volume_id,
+        "archive_ref": archive_checkpoint_id,
         "source_checkpoint_id": source_checkpoint_id,
         "source_manifest_sha256": source_manifest_sha256,
         "source_manifest_count": source_total,

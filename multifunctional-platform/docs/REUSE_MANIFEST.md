@@ -138,9 +138,11 @@ OpenCode, а не inference или оценка точности.
 revision, manifest and a repeated full-content SHA-256 read from the separate archive
 store, and resumes a lost import/seal response by stable operation IDs. The command
 line requires a marked fixture root with instance/role-bound store markers before
-opening SQLite. The source stays available; the fixture never calls the purge
-authorizer. The guarded CLI fixture passed seven focused tests and the full profiles + E8 suite
-passed 1020 tests with 29 PostgreSQL/runtime skips on exact Python 0.15.28. This is not
+opening SQLite. `validate_archive_restore_proof()` binds exact policy and asset
+identity; a digest is not a signature, and dry-run retains the source. The fixture
+never calls the purge authorizer. The guarded CLI and proof consumer passed focused
+eight focused archive tests; the full profiles + E8 suite passed 1021 tests with 29
+PostgreSQL/runtime skips on exact Python 0.15.28. This is not
 coordinated backup/restore, live C05 authorization, retention apply or physical
 reclamation. Per-file hashes and checks are in machine `implementation_addenda`.
 
