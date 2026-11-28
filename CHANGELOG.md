@@ -1,3 +1,7 @@
+## 1.3.197 — 2026-11-29, Europe/Moscow
+
+- Расширен C05 archive fault-injection: сбой после `import_begin`, после принятого chunk и при независимом archive read-back; повтор того же operation ID сохраняет одну revision, целые байты и исходник. E8 fixture: 12 passed; D10 focused suite: 64 passed. Полный exact 0.15.28 `profiles + E8`: 1110 passed, 33 skipped, 1 warning. Только временные synthetic stores, без Docker/VM/C05 production и purge.
+
 ## 1.3.196 — 2026-11-29, Europe/Moscow
 
 - Добавлен offline retention review proposal: caller-supplied запись, storage report и C05 read-back/restore proof связываются в детерминированный пакет с expected row revision; несовпадение instance и закрытый backup/restore gate блокируются. CLI и Compose image read-only; в пакете запрещён apply/source removal, unkeyed C05 hash прямо отмечен как неаутентифицированный. Focused governance/runtime/registry + C05 fixture suite exact 0.15.28: 61 passed; полный `profiles + E8`: 1107 passed, 33 skipped, 1 warning. Ruff и py_compile прошли. Нет purge, DB/Docker runtime или VM изменений.

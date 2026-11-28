@@ -255,6 +255,75 @@ def test_archive_restarts_after_copy_before_seal_without_duplicate_revision(tmp_
     assert source_fixture_count(archive) == 1
 
 
+@pytest.mark.parametrize("failure_stage", ["import_begin", "chunk_write", "archive_readback"])
+def test_archive_restart_after_each_copy_boundary_reuses_one_revision(
+    tmp_path, monkeypatch, failure_stage,
+):
+    source = VolumeAssetStore(tmp_path / "hot")
+    archive = VolumeAssetStore(tmp_path / "archive")
+    data = b"archive boundary retry fixture\n" * 24000
+    ref, source_record = _put(source, data)
+    record = _retention_record(ref, source_record["byte_length"])
+    _separate_devices(monkeypatch, source, archive)
+
+    if failure_stage == "import_begin":
+        real = archive.import_begin
+        calls = 0
+
+        def fail_after_begin(*args, **kwargs):
+            nonlocal calls
+            result = real(*args, **kwargs)
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("synthetic lost import_begin response")
+            return result
+
+        monkeypatch.setattr(archive, "import_begin", fail_after_begin)
+    elif failure_stage == "chunk_write":
+        real = archive.write_chunk
+        calls = 0
+
+        def fail_after_chunk(*args, **kwargs):
+            nonlocal calls
+            result = real(*args, **kwargs)
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("synthetic lost chunk_write response")
+            return result
+
+        monkeypatch.setattr(archive, "write_chunk", fail_after_chunk)
+    else:
+        real = archive_fixture._verify_bytes
+        calls = 0
+
+        def fail_archive_readback(store, *args, **kwargs):
+            nonlocal calls
+            if store is archive:
+                calls += 1
+                if calls == 1:
+                    raise RuntimeError("synthetic archive read-back interruption")
+            return real(store, *args, **kwargs)
+
+        monkeypatch.setattr(archive_fixture, "_verify_bytes", fail_archive_readback)
+
+    with pytest.raises(RuntimeError, match="synthetic"):
+        _run(source, archive, record, ref)
+
+    if failure_stage == "import_begin":
+        monkeypatch.setattr(archive, "import_begin", real)
+    elif failure_stage == "chunk_write":
+        monkeypatch.setattr(archive, "write_chunk", real)
+    else:
+        monkeypatch.setattr(archive_fixture, "_verify_bytes", real)
+
+    proof = _run(source, archive, record, ref)
+    assert proof["verified"] is True
+    assert archive.head(ARCHIVE, {"asset": ref}) == source_record
+    assert archive_fixture._verify_bytes(archive, ARCHIVE, source_record) == ref["sha256"]
+    assert source_fixture_count(archive) == 1
+    assert source_fixture_count(source) == 1
+
+
 def test_new_pin_or_hold_blocks_archive_candidate(tmp_path, monkeypatch):
     source = VolumeAssetStore(tmp_path / "hot")
     archive = VolumeAssetStore(tmp_path / "archive")

@@ -1,3 +1,7 @@
+## 1.0.580 — 2026-11-29, Europe/Moscow
+
+- C05 fault-injection покрывает прерывания после начала import, после durable chunk write и на independent archive read-back. Replay закреплённого operation ID завершает тот же архив без дубля и сохраняет исходный asset; 12 E8 fixture tests, 64 D10 focused и 1110 full `profiles + E8` passed на 0.15.28. Внешний store, Docker runtime и VM не использовались.
+
 ## 1.0.579 — 2026-11-29, Europe/Moscow
 
 - Добавлены schema и одноэлементный `retention-review-proposal-v1`: archive candidate, C05 proof, policy-bound storage report того же instance и expected row revision связаны hashes. У unkeyed C05 proof явно указан статус caller-supplied/unauthenticated. CLI выдаёт только review artifact с `apply_allowed=false`; записи в DB/C05/файлы и будущий apply отсутствуют. Применение требует live reread, lock/CAS и штатный authorizer. Focused набор: 61 passed; полный `profiles + E8` на exact 0.15.28: 1107 passed, 33 skipped, 1 warning. Runtime acceptance не заявляется.
