@@ -1,3 +1,23 @@
+## 1.0.467 — 2026-11-28, Europe/Moscow
+
+- Коррекция статуса E2 из записи 1.0.466: утверждение, что GGUF не переданы и
+  inference не выполнялся, было ошибочным. Подробные receipts в E2 README и
+  `models.lock.json` подтверждают завершённые одиночные синтетические CPU
+  completion Hy-MT, Qwen и Ministral на VM113 с закреплёнными SHA и image ID.
+  Запись 1.0.466 сохранена; актуальный статус исправлен здесь и в документах.
+- Новый capacity snapshot от 28 ноября показывает около 7.44 GB MemAvailable.
+  Это ниже штатного memory gate повторного запуска Qwen и Hy-MT; повторный
+  inference не запускался и gate не обходился. Одиночные короткие completion
+  не подтверждают длинную генерацию или совместную нагрузку.
+- Раздел за 26 ноября в E2 README явно отмечен как исторический срез;
+  значение `inference_approved=false` отделено от одноразовых test receipts.
+- Проверки: точечная сверка с E2 receipts и моделями в `models.lock.json`,
+  read-only статус VM113 capacity observer, `git diff --check`. Ограничения:
+  reboot recovery, Postiz-to-router acceptance и полные E2 критерии открыты.
+  Локальный выборочный тестовый аудит сообщил 39 passed, 1 failed из-за
+  отсутствующего `psycopg`; остальные выбранные модули не собрались из-за
+  отсутствующего `jsonschema`/пакета агента в локальном Python.
+
 ## 1.0.466 — 2026-11-28, Europe/Moscow
 
 - E4: добавлен воспроизводимый `run_a07_postgres.sh` и probe для изолированной
