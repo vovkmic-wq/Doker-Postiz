@@ -1,3 +1,16 @@
+## E1 exact 0.15.28 wheel/source guard — 29 November 2026
+
+The current repository-root `pyproject.toml` and `src/max_postiz_agent/__init__.py`
+remain 0.15.18 and are explicitly excluded from the new platform's application
+build path. E1 installs only the approved 0.15.28 wheel whose local SHA-256 is
+`95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`. Extended
+`test_wheel_pin.py` to enforce a fail-closed allowlist for all E1 Dockerfile
+instructions and the sole `RUN` chain. Exact 0.15.28 environment: 7 tests passed,
+including negative `ADD`, lowercase `copy`, BuildKit bind mount, pip-option,
+install-source and Dockerfile frontend-directive fixtures. Active platform
+Docker/Compose build-input scan found no stale 0.15.x pins. No image or runtime
+was started.
+
 ## A06–A13 acceptance traceability — 29 November 2026
 
 Added `docs/A06_A13_TRACEABILITY.md` to map each acceptance ID to its local

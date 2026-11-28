@@ -162,6 +162,17 @@ SIGKILL и восстановления из A14–A15 остаются для E
 
 В изолированном Windows venv выполнены E1 tests с закреплённым source snapshot
 0.15.28 и repository `conftest`: `1 passed, 1 skipped`. Проверка wheel pin прошла.
+
+### Повторная проверка строгого wheel gate — 29 ноября 2026
+
+В изолированном environment 0.15.28 `test_wheel_pin.py` завершился: **7 passed**.
+Он закрепляет SHA wheel, проверку module/metadata 0.15.28 и fail-closed allowlist
+всех Dockerfile-инструкций и единственной `RUN`-цепочки. Негативные случаи
+проверяют `ADD`, lowercase `copy`, BuildKit bind mount, дополнительные параметры
+pip, подмену wheel на legacy source и Dockerfile frontend directive. Локальный
+wheel совпал с digest
+`95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`. Это
+статическая проверка; образ в этом прогоне не собирался.
 Непрерывный PostgreSQL fixture пропущен, поскольку `TEST_DATABASE_URL` не задан.
 Compose YAML отдельно разобран; Docker Desktop Engine недоступен, поэтому в этом
 локальном прогоне build/runtime не запускались. Приведённые выше результаты VM113

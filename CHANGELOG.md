@@ -1,3 +1,11 @@
+## 1.3.194 — 2026-11-29, Europe/Moscow
+
+- Закрыт выявленный code review обход E1 wheel gate: валидатор теперь разрешает только точную последовательность Dockerfile-инструкций и единственную закреплённую `RUN`-цепочку без parser directives. Семь тестов exact 0.15.28 прошли, включая `ADD`, lowercase `copy`, BuildKit bind mount, параметры pip и подмену источника установки. Wheel SHA совпал с утверждённым pin. Образ не собирался, runtime не запускался.
+
+## 1.3.193 — 2026-11-29, Europe/Moscow
+
+- Усилен E1 version guard: тест отвергает установку корневого legacy `src` и незаявленные `ADD`/lowercase `copy` через Dockerfile. В изолированном окружении 0.15.28 `test_wheel_pin.py` — 4 passed; локальный wheel SHA совпал с pin `95a6f020…d5c446`. Статический scan active Docker/Compose build inputs не нашёл старых 0.15.x pins; Docker image не собирался.
+
 ## 1.3.192 — 2026-11-29, Europe/Moscow
 
 - Добавлена трассировка A06–A13: для каждого критерия перечислены профильные тесты, доступные отдельные runtime-срезы и незакрытые acceptance gates. 32 упомянутых имени Python test modules сверены на существование; `git diff --check` прошёл. Документ не меняет статусы runtime и не является приёмкой этапов.

@@ -2378,6 +2378,33 @@
   },
   "implementation_addenda": [
     {
+      "id": "E1-01528-wheel-only-source-guard-2026-11-29",
+      "baseline_commit": "2b6f0c0",
+      "classification": "exact_01528_application_build_source_guard",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e1/test_wheel_pin.py": "2d43367f431dc6f04d66ce430eff3528a247acca08f406f3f5ccd051571007db",
+        "multifunctional-platform/deployment/e1/README.md": "cc457d8895e76c6abd148e0d1f7e074f9f7f7cafd4737fd7de6fb7dde633ae0a",
+        "multifunctional-platform/agent.md": "4b14e1319b367e1849123184f69d2ced382b1e6e5dc5c16f0979877750c6dcda",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "8366aea54504c391d2fc0d727f0db233986eeab33898098a179ffbbba6d5e664",
+        "multifunctional-platform/README.md": "e7d6dd54f74f95cac9703c5bea4d85aed63b6a0d534964993381bd5ed8d08b66",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "bb17a8e8961581b21058cc429e0642fd18f0aebc04deefab7fce0007a0102294",
+        "CHANGELOG.md": "328d94b4897ccc7f615edda00a978a495a2c1dd614d6bc7018e4faacc3e021f7",
+        "multifunctional-platform/CHANGELOG.md": "5a24a5a2daae1dbcbdc713ffcda9d96d6bf5744a013106d6fec237b0cc5c4981"
+      },
+      "checks": {
+        "wheel": "max_postiz_agent-0.15.28-py3-none-any.whl SHA-256 95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+        "test": "exact 0.15.28 environment; deployment/e1/test_wheel_pin.py: 7 passed",
+        "build_inputs": "active platform Docker/Compose scan found no old 0.15.x pins; only negative assertions name 0.15.18/0.15.22",
+        "result": "legacy root src 0.15.18 explicitly excluded; only the reviewed Dockerfile instruction sequence and pinned wheel install chain are allowed",
+        "runtime": "no Docker image build or runtime started; D12 remains active"
+      },
+      "limits": [
+        "Static allowlist and build-path guard only; does not prove a freshly built image or VM runtime version",
+        "Postiz upstream UI is separately versioned and pinned"
+      ]
+    },
+    {
       "id": "A06-A13-traceability-2026-11-29",
       "baseline_commit": "5aef4c1",
       "classification": "acceptance_evidence_traceability",

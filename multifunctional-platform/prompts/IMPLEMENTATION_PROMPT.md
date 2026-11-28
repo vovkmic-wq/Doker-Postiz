@@ -455,3 +455,19 @@ manifest, проверки schema/workflow изменений и отдельн�
 не запускай `prisma db push` автоматически или на retained/production данных.
 Не запускай новый Temporal `encryptTokensWorkflow` без отдельного плана для
 ENCRYPTION_PROVIDER, проверки восстановления и явного разрешения.
+
+### Уточнение Python source/version gate — 29 ноября 2026, Europe/Moscow
+
+Текущие корневые `pyproject.toml` и `src/max_postiz_agent/__init__.py` этого
+checkout указывают 0.15.18 и не являются исходниками разрешённого runtime.
+Platform E1 обязан устанавливать только проверенный
+`max_postiz_agent-0.15.28-py3-none-any.whl` с SHA-256
+`95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446` поверх
+точного base image. Не используй корневой `src`, `pip install .` или старую
+версию wheel для прикладных контейнеров. В остальных application Dockerfiles
+сохраняй точный E1 base и assert module/metadata 0.15.28. Новый E1 regression
+guard проверяет, что Dockerfile копирует только wheel и не устанавливает
+унаследованный source; проверка фиксирует полную allowlist инструкций и точную
+`RUN`-цепочку, запрещает parser directives, BuildKit mounts, дополнительные
+build inputs и альтернативные pip install пути. Тест должен проходить до любых
+runtime сборок.

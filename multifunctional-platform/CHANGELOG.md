@@ -1,3 +1,11 @@
+## 1.0.577 — 2026-11-29, Europe/Moscow
+
+- E1 wheel gate ограничен fail-closed allowlist Dockerfile и одной точной `RUN`-цепочкой, чтобы блокировать скрытые источники через дополнительные инструкции, BuildKit mounts, parser directives и альтернативный pip install. `test_wheel_pin.py`: 7 passed в exact 0.15.28; runtime image не собирался.
+
+## 1.0.576 — 2026-11-29, Europe/Moscow
+
+- E1 wheel pin regression расширен проверкой, что Dockerfile не копирует/устанавливает legacy корневой source, включая `ADD`/lowercase `copy` обходы. 4 теста прошли в exact 0.15.28 venv, wheel SHA совпал с утверждённым pin; статический поиск active Docker/Compose не нашёл старых 0.15.x build pins. Сборка image/runtime не выполнялась.
+
 ## 1.0.575 — 2026-11-29, Europe/Moscow
 
 - Добавлена матрица трассировки критериев A06–A13 к локальным тестам, отдельным VM113/runtime evidence и оставшимся gates. Все 32 упомянутых Python test modules существуют; `git diff --check` прошёл. Матрица подчёркивает различие synthetic checks и полной production acceptance.

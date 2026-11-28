@@ -8,7 +8,24 @@ pin плюс Ed25519-подписи от ключей, provisioned вне input-
 runtime policy включать только после доверенной проверки происхождения и полного
 D12/restore gate.
 
-Версия документа 1.0.3, 28 ноября 2026, Europe/Moscow.
+Версия документа 1.0.4, 29 ноября 2026, Europe/Moscow.
+
+## Строгая версия приложения — уточнение 29 ноября 2026
+
+Корневые `pyproject.toml` и `src/max_postiz_agent/__init__.py` текущего checkout
+указывают 0.15.18. Это унаследованная исходная редакция, не разрешённый код
+новой платформы; не собирать из неё application image и не использовать её
+runtime. Принятый артефакт платформы — только
+`max_postiz_agent-0.15.28-py3-none-any.whl`, SHA-256
+`95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`.
+E1 Dockerfile устанавливает его из отдельного build context без сети и сверяет
+module и installed metadata. Не подменять wheel корневым `src`, `pip install .`
+или старым образом; зависимые application images должны использовать
+проверенный E1 base и сохранять assert версии 0.15.28. Postiz upstream — отдельная
+компонента со своим точным source/image pin, а не версия Python-пакета.
+Перед сборкой E1 требуй reviewed allowlist всех Dockerfile-инструкций и полной
+`RUN`-цепочки; parser directives, `ADD`, дополнительные источники, BuildKit mounts
+и альтернативные pip install команды отклоняй fail-closed.
 
 ## Назначение
 
