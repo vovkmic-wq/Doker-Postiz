@@ -1,3 +1,16 @@
+## 1.0.482 — 2026-11-28, Europe/Moscow
+
+- Дополнен индекс внутренних API: добавлены HTTP model adapter рецептурных
+  контрактов, State Store contract routes и liveness/readiness Artifact Store.
+  Для путей, которые строятся по OpenAPI и role allowlist, теперь явно указано
+  происхождение маршрутов и границы роли.
+- Проверки: сверены `ROUTES`/динамические `add_api_route` и health decorators в
+  `recipe_model_http.py`, `state_store_service.py`, `artifact_store_service.py`;
+  проверены ссылки/пути документа; `git diff --check`.
+- Ограничения: документационный индекс не является полным OpenAPI runtime
+  описанием и не подтверждает доступность/приёмку сервисов. Код, VM и Docker не
+  менялись; реальные отправки не выполнялись, VM112 оставлена выключенной.
+
 ## 1.0.481 — 2026-11-28, Europe/Moscow
 
 - Повторно проверены E2 llama-router и общий platform role/version gate в

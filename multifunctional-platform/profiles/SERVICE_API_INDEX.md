@@ -14,8 +14,13 @@
 | MAX bridge relay — [`max_bridge_relay.py`](max_bridge_relay.py) | `GET /health/live`; `POST /v1/max-bridge/dispatch` | Передача команды MAX bridge; маршрут может пересекаться с внешним эффектом и требует проверки точного dispatch contract |
 | MAX browser service — [`max_browser_service.py`](max_browser_service.py) | `GET /health/live`; `POST /v1/max-browser/send` | Работа browser transport; перед вызовом обязательна сверка durable attempt, target ownership и unknown-state правил |
 | Media QA — [`media_qa_service.py`](media_qa_service.py) | `GET /health/ready`; `POST /v1/media/qa`; `POST /v1/media/video-qa` | Проверки изображения и видео до дальнейшего использования |
+| Recipe model HTTP — [`recipe_model_http.py`](recipe_model_http.py) | `POST`-маршруты из `contracts/recipes-v1/specs/integration/openapi.json` для операций `model.*`, `opencode.*`, `translation.*`, `review-runtime.*`; `GET /v1/models`; `POST /v1/chat/completions`; `GET /health` | Аутентифицированный HTTP-адаптер синтетического острова моделей; role `S12`–`S15` ограничивает операции. Контрактные пути и схемы берутся из версионированного OpenAPI и `ROLE_HANDOFFS.json` |
+| State store — [`state_store_service.py`](state_store_service.py) | Операции `GET`/`POST`, собранные из `contracts/recipes-v1/specs/integration/openapi.json` и таблицы разрешений сервиса; `GET /health/live`; `GET /health/ready` | Durable state/claims/effects API. Набор путей зависит от выбранной роли, credentials и доступных операций; см. закреплённые OpenAPI/ROLE_HANDOFFS и `S03` contract |
+| Artifact store health — [`artifact_store_service.py`](artifact_store_service.py) | `GET /health/live`; `GET /health/ready` | Liveness и readiness хранилища. Основные операции загрузки/чтения перечислены в строке Artifact store выше |
 
-Пути выше извлечены из route decorators в указанном исходном дереве. Они не
+Маршруты с фиксированными путями извлечены из route decorators; контрактные
+маршруты определяются указанной версией OpenAPI и таблицами разрешённых операций.
+Они не
 подтверждают, что сервис развернут, доступен, прошёл runtime-приёмку или имеет
 одинаковую авторизацию с соседним сервисом. Для подробных схем запросов и ответов
 см. handlers, модели и versioned contracts, используемые конкретным сервисом.
