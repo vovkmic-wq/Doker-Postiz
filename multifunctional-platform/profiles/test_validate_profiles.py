@@ -24,7 +24,12 @@ def test_all_profile_templates_are_unique_and_inert():
     assert {row["profile"] for row in result} == {
         "science", "news", "recipes", "finance", "trend-media"
     }
-    assert len({row["instance_id"] for row in result}) == 5
+    assert len({row["instance_id"] for row in result}) == 6
+
+
+def test_profile_directory_ignores_other_versioned_configuration_documents():
+    result = validate_directory(ROOT / "examples")
+    assert "storage-policy-news-synthetic.json" not in {row["file"] for row in result}
 
 
 def _configured_news(source_url="https://feeds.example.test/news.xml"):
@@ -202,10 +207,10 @@ def test_dry_run_instance_plan_is_namespace_isolated():
     networks = [row["network"] for row in rows]
     volumes = [name for row in rows for name in row["volumes"].values()]
     databases = [row["database"]["name"] for row in rows]
-    assert len(set(projects)) == len(projects) == 5
-    assert len(set(networks)) == len(networks) == 5
-    assert len(set(volumes)) == len(volumes) == 35
-    assert len(set(databases)) == len(databases) == 5
+    assert len(set(projects)) == len(projects) == 6
+    assert len(set(networks)) == len(networks) == 6
+    assert len(set(volumes)) == len(volumes) == 42
+    assert len(set(databases)) == len(databases) == 6
     assert all(row["database"]["volume"] == row["volumes"]["postgres"] for row in rows)
     assert not (set(networks) & set(volumes))
     assert all(not row["target_bindings"] and row["state"] == "paused" for row in rows)
@@ -237,8 +242,8 @@ def test_instance_plan_revision_tracks_config_and_is_deterministic(tmp_path):
     changed_path.write_text(json.dumps(changed, ensure_ascii=False), encoding="utf-8")
     second = build_plan(second_dir)
     assert first["plan_revision"] != second["plan_revision"]
-    first_news = next(row for row in first["instances"] if row["profile"] == "news")
-    second_news = next(row for row in second["instances"] if row["profile"] == "news")
+    first_news = next(row for row in first["instances"] if row["instance_id"] == "news-template")
+    second_news = next(row for row in second["instances"] if row["instance_id"] == "news-template")
     assert first_news["config_revision"] != second_news["config_revision"]
 
 
@@ -315,7 +320,7 @@ def test_compose_set_uses_one_immutable_pin_for_every_service():
     pin = "registry.example:5443/editorial/platform:0.15.28@sha256:" + "b" * 64
     postgres = "docker.io/library/postgres:17@sha256:" + "d" * 64
     rendered = render_compose_set(ROOT / "examples", pin, postgres)
-    assert len(rendered) == 11
+    assert len(rendered) == 13
     assert all(pin in content for content in rendered.values())
     assert all("EDITORIAL_PLATFORM_IMAGE" not in content for content in rendered.values())
     assert all("RENDER_REQUIRED_" not in content for content in rendered.values())
@@ -348,7 +353,7 @@ def test_compose_set_writer_records_hashes_and_refuses_existing_content(tmp_path
     assert record["postgres_image"] == postgres
     plan = json.loads((output / "plan.json").read_text(encoding="utf-8"))
     assert plan == record
-    assert len(record["compose_sha256"]) == 11
+    assert len(record["compose_sha256"]) == 13
     with pytest.raises(ValueError, match="NOT_EMPTY"):
         write_compose_set(ROOT / "examples", pin, postgres, output)
 

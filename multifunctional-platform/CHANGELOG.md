@@ -4526,3 +4526,21 @@
 - Added a feed-level regression for RU content and invalid language selection. The fixture
   does not itself establish source-language gating, model inference, worker preparation,
   MADLAD-off readiness, or two-target read-back; these remain E8 acceptance work.
+
+## 1.0.513 — 2026-11-28, Europe/Moscow
+
+- Исправил обнаружение профилей: валидатор каталога примеров пропускает отдельные
+  versioned policy/config документы с собственным `schema`, не пытаясь разобрать
+  их как профиль. Добавил регрессию для синтетической политики хранения NEWS.
+- Проверки exact 0.15.28: профильная/E8 регрессия после исправления, `git diff --check`.
+  Интеграционные PostgreSQL проверки пропускаются без выделенной тестовой БД;
+  VM113 acceptance ждёт завершения D12. Реальные отправки не выполнялись.
+
+## 1.0.514 — 2026-11-28, Europe/Moscow
+
+- Синхронизировал проверки шести инертных шаблонов (включая отдельный RU NEWS),
+  их Compose-набор и точный выбор `news-template` в проверке ревизии. Обновил
+  current-source overrides для изменённых валидатора и теста.
+- На закреплённом venv и wheel 0.15.28: полный набор profiles + E8 — **959 passed,
+  28 skipped**, одно предупреждение Starlette. Skip требуют выделенных PostgreSQL
+  или fixture-плагинов. Runtime VM113 и inference не запускались; внешних отправок нет.

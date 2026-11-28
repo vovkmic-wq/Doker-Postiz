@@ -162,6 +162,11 @@ def validate_directory(directory: Path) -> list[dict]:
         if path.name == "profile.schema.json":
             continue
         value = json.loads(path.read_text(encoding="utf-8"))
+        # Example directories may also hold versioned policy/configuration
+        # documents. Only profile documents carry schema_version; leave other
+        # document families to their own validators.
+        if isinstance(value, dict) and "schema" in value and "schema_version" not in value:
+            continue
         validate_profile(value)
         if value["sources"]:
             _fail("starter templates must not contain configured sources")

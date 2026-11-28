@@ -9595,3 +9595,14 @@
   точный override hash.
 - Combined exact 0.15.28 tests: 52 passed, 1 PostgreSQL skipped; Ruff и diff check
   прошли. DB-backed collection/live model/Compose acceptance не подтверждены.
+
+## 1.3.145 — 2026-11-28, Europe/Moscow
+
+- Full exact 0.15.28 profile/E8 regression found that `validate_directory` treated
+  the synthetic storage-policy example as a profile and ignored the new RU-only
+  NEWS template in stale fixed counts. The profile scan now distinguishes
+  versioned policy documents; template/Compose assertions and reuse hashes are
+  synchronized.
+- Final local profile + E8 suite: **959 passed, 28 skipped**, one Starlette
+  deprecation warning. Skips require dedicated PostgreSQL/fixture environments.
+  No VM113 runtime, model inference or external sends were run; D12 continues.

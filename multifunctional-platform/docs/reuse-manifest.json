@@ -1796,7 +1796,7 @@
       },
       "multifunctional-platform/profiles/test_validate_profiles.py": {
         "origin": "release_checkout",
-        "sha256": "2100559c58708db04bf232a84300c41804a853dddcea45bfb996ec81f1733089"
+        "sha256": "90a49e68ba71264b07f757bf6d895bd3ff4f2fc8c6f4cf6caaa0728cf2a1fe4c"
       },
       "multifunctional-platform/profiles/test_platform_entry.py": {
         "origin": "release_checkout",
@@ -1868,7 +1868,7 @@
       },
       "multifunctional-platform/profiles/validate_profiles.py": {
         "origin": "release_checkout",
-        "sha256": "c317e0d15b56ccbd5bf5df9b9a05e4eecc2c2536ef58203daca8c0739ae0cdd1"
+        "sha256": "76ac6510ffb10a82734d0498577795173054fc03e02de257420a0f7610c32fc3"
       },
       "multifunctional-platform/profiles/profile.schema.json": {
         "origin": "release_checkout",
