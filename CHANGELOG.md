@@ -1,3 +1,11 @@
+## 1.3.128 — 2026-11-28, Europe/Moscow
+
+- NEWS RU model-timeout regression подтверждает сохранение unknown, отсутствие
+  ingestion/draft и запрет повтора следующего цикла по тому же observation.
+- Exact 0.15.28 NEWS tests: 184 passed, 7 PostgreSQL skipped; вместе с gateway
+  authorization/security regressions 187 passed. Live inference, DB и VM113 остаются
+  непроверенными; D12 окно не прерывалось.
+
 ## 1.3.127 — 2026-11-28, Europe/Moscow
 
 - Regression успешного RU worker пути подтверждает, что обе модельные проверки

@@ -2590,6 +2590,29 @@
         "OpenCode inference intentionally deferred until D12 window ends",
         "No VM113 or live Compose acceptance"
       ]
+    },
+    {
+      "id": "E4-news-model-unknown-no-retry-regression-2026-11-28",
+      "baseline_commit": "fff6ceb98703a7e3695f052555055175e9aa2d61",
+      "classification": "project_authored_failure-path-test",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "957db4b6047fd711552c08956f55a6b1e77da6652187b452ed6387860cf668b2",
+        "multifunctional-platform/CHANGELOG.md": "a2579d97021191da2c069e6d2583142fcbbae02a552d4641b0789f836ee3f07e",
+        "multifunctional-platform/profiles/test_news_prepare_runner.py": "95544ca120932350578aa497a1df4e377f6abcac5d372ad1d702cc77ef197322"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "news_suite": "184 passed, 7 skipped (PostgreSQL DSN not configured)",
+        "gateway_security_tests": "3 passed",
+        "ruff": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Model/storage calls mocked; no live inference or PostgreSQL acceptance",
+        "Active D12 observation window remains untouched",
+        "No VM113 or production changes; no external sends"
+      ]
     }
   ]
 }

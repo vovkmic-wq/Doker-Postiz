@@ -1,3 +1,12 @@
+## 1.0.500 — 2026-11-28, Europe/Moscow
+
+- Зафиксирован отказобезопасный RU worker сценарий model timeout: durable claim
+  переходит в `blocked_unknown`, ingestion/draft не запускаются, следующий цикл не
+  повторяет inference.
+- Exact 0.15.28 NEWS suite: 184 passed, 7 PostgreSQL skipped без DSN; с тремя
+  gateway security tests combined run — 187 passed. Ruff и diff check прошли.
+  Тест использует mock storage/model, не является живой DB/VM приёмкой.
+
 ## 1.0.499 — 2026-11-28, Europe/Moscow
 
 - Добавлен синтетический успешный RU NEWS worker regression: два языковых решения

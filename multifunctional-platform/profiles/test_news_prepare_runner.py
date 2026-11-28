@@ -341,6 +341,80 @@ def test_russian_worker_success_runs_language_claims_before_native_draft_without
                for row in transitions[-1:])
 
 
+def test_russian_worker_model_failure_is_unknown_and_never_retried(monkeypatch):
+    import contextlib
+    import news_preview
+    import news_prepare_claims
+    import news_prepare_runner
+    import news_store
+    import registry
+    from types import SimpleNamespace
+
+    observation_id = "synthetic-russian-model-unknown"
+    record = {"config": {"instance_id": "e3-news", "profile": "news",
+                          "topics": {"languages": ["ru"]},
+                          "pipeline": {"translation": "none", "independent_review": "required"}},
+              "revision": 12}
+    item = SimpleNamespace(language="ru", title="Российская обсерватория объявила о наблюдениях",
+                           text="Российская команда сообщила о начале наблюдений на новой площадке и проверит результаты сегодня.",
+                           external_id="synthetic-ru-unknown", url="https://fixture.invalid/news/unknown")
+    proof = {"source_id": "source-a", "evidence_sha256": "d" * 64}
+    monkeypatch.setattr(registry, "get_current_profile", lambda *_: record)
+    monkeypatch.setattr(registry, "get_source_polling_activation",
+                        lambda *_: {"state": "polling", "profile_revision": 12, "source_ids": ["source-a"]})
+    monkeypatch.setattr(news_store, "read_event_digest",
+                        lambda *_: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
+    monkeypatch.setattr(news_preview, "preview_news_item", lambda *_: (item, proof))
+    monkeypatch.setattr(news_prepare_runner, "_profile_source_binding", lambda *_: {})
+    monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
+    claim = {"claim_id": "claim-unknown", "created": True, "state": "claimed"}
+    transitions = []
+
+    def read_claim(*_args, **_kwargs):
+        return None if claim["created"] else {"claim_id": claim["claim_id"], "state": claim["state"]}
+
+    def begin_claim(*_args, **_kwargs):
+        claim["created"] = False
+        return {"created": True, "claim_id": claim["claim_id"], "state": "claimed"}
+
+    def transition(*_args, **kwargs):
+        claim["state"] = kwargs["state"]
+        transitions.append(kwargs)
+
+    monkeypatch.setattr(news_prepare_claims, "read_claim", read_claim)
+    monkeypatch.setattr(news_prepare_claims, "begin_claim", begin_claim)
+    monkeypatch.setattr(news_prepare_claims, "transition_claim", transition)
+    calls = []
+
+    class Editor:
+        def run(self, task, _context):
+            calls.append(task)
+            raise RuntimeError("synthetic model timeout")
+
+    class FakeDB:
+        session = SimpleNamespace(begin=lambda: contextlib.nullcontext(SimpleNamespace(get=lambda *_a: None)))
+
+    class Core:
+        editor = Editor()
+        db = FakeDB()
+        def ingest(self, *_args):
+            raise AssertionError("unknown model outcome must not ingest")
+        def edit_story(self, *_args):
+            raise AssertionError("unknown model outcome must not draft")
+
+    with pytest.raises(RuntimeError, match="synthetic model timeout"):
+        news_prepare_runner.prepare_one(Core(), object(), object(), instance_id="e3-news")
+    assert claim["state"] == "blocked_unknown"
+    assert calls == ["language"]
+    assert transitions[0]["state"] == "blocked_unknown"
+    assert transitions[0]["details"]["error_code"] == "NEWS_PREPARATION_INTERRUPTED_UNKNOWN"
+
+    result = news_prepare_runner.prepare_one(Core(), object(), object(), instance_id="e3-news")
+    assert result["state"] == "no_candidate"
+    assert calls == ["language"]
+    assert len(transitions) == 1
+
+
 def test_preview_language_rejection_becomes_durable_and_is_not_retried(monkeypatch):
     import news_prepare_claims
     import news_preview
