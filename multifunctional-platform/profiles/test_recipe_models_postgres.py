@@ -60,7 +60,7 @@ def serve_role():
 
 @pytest.mark.parametrize("verdict", ["approved", "rejected"])
 def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_http(
-    tmp_path, verdict, serve_role
+    tmp_path, verdict, serve_role, monkeypatch
 ):
     dsn = [
         os.getenv("RECIPE_MODEL_TEST_" + role + "_DSN" + ("_REJECTED" if verdict == "rejected" else ""))
@@ -172,7 +172,19 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
 
     assets = role_assets("S02")
     m14 = role_assets("S14")
-    jobs = job_api_service.Jobs(dsn[1], access("S04"), b"j" * 32, pkeys)
+    instance_id = "recipes-model-fixture"
+    admission_env = {"EDITORIAL_INSTANCE_ID": instance_id,
+                     "EDITORIAL_STORAGE_ADMISSION_MODE": "synthetic_test",
+                     "E8_SYNTHETIC_TRANSPORT": "1"}
+    monkeypatch.setattr(job_api_service, "check_storage_admission",
+                        lambda operation, *, instance_id, profile, env: {
+                            "allowed": True, "state": "allowed", "reason_code": "STORAGE_ADMISSION_ALLOWED",
+                            "policy_id": "synthetic-recipe-policy", "policy_revision": 1,
+                            "policy_sha256": "a" * 64, "snapshot_sha256": "b" * 64,
+                            "operation": operation, "profile": profile, "instance_id": instance_id,
+                        })
+    jobs = job_api_service.Jobs(dsn[1], access("S04"), b"j" * 32, pkeys,
+                                admission_env=admission_env)
     peers["job-api"] = serve_role(job_api_service.create_app(jobs, creds))
     actual_calls = []
 

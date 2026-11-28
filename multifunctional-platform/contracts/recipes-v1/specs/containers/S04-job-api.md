@@ -60,6 +60,14 @@
 - `/health/live` — процесс; `/health/ready` — DB/schema/ACL и доступность C03 binding/fencing без запуска задания; недоступная привязка запрещает active claims.
 - CPU/RAM, claim latency и lock contention измеряются на целевой VM под смешанной нагрузкой; GPU не нужен.
 - Постоянное состояние — DB volume; tmpfs/cache не влияет на восстановление очереди.
+- Для нового Recipe claim S04 применяет D11 admission после выбора accepted job,
+  но до записи `claim_request`, перехода `accepted → activating` и C03 `bind_claim`.
+  Hard block оставляет job accepted без durable claim. Квитанция сохраняется в
+  `claim_request.admission_receipt`; replay прежнего `(worker, request_id)` не
+  переоценивает capacity. В `warning` новые claims ограничены одним активным job
+  на instance; блокировка и проверка выполняются в одном `READ COMMITTED` txn.
+  Compose задаёт `required`, точный policy hash, read-only signed input mount и
+  публичные verification keys; private keys в контейнер не передаются.
 - Метрики: backlog/age, inflight, expired/unknown/stale, duplicate enqueue; SIGTERM прекращает claims без автоматического возврата внешних операций в retryable.
 
 ## Приёмка

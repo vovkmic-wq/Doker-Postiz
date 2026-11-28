@@ -11,12 +11,28 @@ services:
       S04_CREDENTIALS_FILE: /run/secrets/s04_credentials
       S04_PIN_KEYS_FILE: /run/secrets/s04_pin_keys
       S04_CLAIM_KEY_FILE: /run/secrets/s04_claim_key
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the exact Recipe instance ID}
+      EDITORIAL_STORAGE_ADMISSION_MODE: required
+      EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /etc/editorial/storage-admission
+      EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the approved policy SHA-256}
+      EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the policy signing key ID}
+      EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/secrets/storage_policy_public_key
+      EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID:?Set the observer signing key ID}
+      EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE: /run/secrets/storage_snapshot_public_key
     secrets:
       - s04_database_dsn
       - s04_state_token
       - s04_credentials
       - s04_pin_keys
       - s04_claim_key
+      - storage_policy_public_key
+      - storage_snapshot_public_key
+    volumes:
+      - type: bind
+        source: ${S04_STORAGE_ADMISSION_INPUT_DIR:?Set the read-only signed policy and snapshot directory}
+        target: /etc/editorial/storage-admission
+        read_only: true
+        bind: {create_host_path: false}
     networks: [recept]
     init: true
     restart: on-failure
@@ -48,3 +64,7 @@ secrets:
     file: ${S04_PIN_KEYS_SECRET_FILE:?Set the trusted S06 key set}
   s04_claim_key:
     file: ${S04_CLAIM_KEY_SECRET_FILE:?Set the durable claim HMAC key file}
+  storage_policy_public_key:
+    file: ${EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_SECRET_FILE:?Set the policy verification public key file}
+  storage_snapshot_public_key:
+    file: ${EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_SECRET_FILE:?Set the observer verification public key file}

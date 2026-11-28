@@ -23,9 +23,11 @@ CREATE TABLE IF NOT EXISTS s04.claim_request (
     request_hash text NOT NULL,
     job_id text REFERENCES s04.normalization_job(job_id),
     lease_seconds integer NOT NULL,
+    admission_receipt jsonb,
     PRIMARY KEY(worker,request_id),
     UNIQUE(job_id)
 );
+ALTER TABLE s04.claim_request ADD COLUMN IF NOT EXISTS admission_receipt jsonb;
 CREATE TABLE IF NOT EXISTS s04.job_event (
     job_id text NOT NULL REFERENCES s04.normalization_job(job_id),
     revision bigint NOT NULL,

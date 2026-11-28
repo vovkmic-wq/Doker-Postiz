@@ -1,3 +1,21 @@
+## 1.3.172 — 2026-11-28, Europe/Moscow
+
+- D11 Recipe: подключил storage admission на общей S04 claim-границе для ролей
+  S02/S08/S09/S10/S19/S20. Hard block сохраняет accepted job без claim/bind;
+  durable квитанция записывается в claim_request до активации, replay прежнего
+  request ID сохраняет recovery без повторной оценки capacity. Warning разрешает
+  максимум один активный Recipe claim на экземпляр.
+- Compose job-api требует `required`, точный policy SHA-256, раздельные
+  verification public keys и read-only signed policy/snapshot mount. Добавлена
+  идемпотентная schema migration для `admission_receipt`. Все исходники и package
+  остаются на 0.15.28.
+- Code review P2: убран unset/disabled-mode обход; S04 отклоняет новый claim без
+  валидной receipt, даже если `required` потерян вне Compose.
+- Pinned 0.15.28: фокусные тесты — **7 passed**; полный profiles + E8 набор —
+  **1080 passed, 33 skipped, 1 existing deprecation warning**. PostgreSQL/Docker/VM113 не
+  запускались; runtime policy не утверждена, finance admission и live migration
+  остаются незавершёнными. D12 окно не затронуто, VM112 выключена, отправок нет.
+
 ## 1.3.171 — 2026-11-28, Europe/Moscow
 
 - D11 Trend Media: подключил runtime storage admission к image и video submit.

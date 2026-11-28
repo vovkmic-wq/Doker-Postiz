@@ -19,6 +19,7 @@ from psycopg.types.json import Jsonb
 from recept_http import ReceptClientError, ReceptHTTPClient
 from state_store_service import CONTRACT_SHA256, MAX_BODY_BYTES, canonical, digest, utc_text
 from state_store_service import _load_credentials, _load_pin_keys
+from storage_admission import check_storage_admission, valid_durable_admission_receipt
 
 MODEL_TASKS = {"translate", "review"}
 WORKER_TASK = {"S02": "advance-workflow", "S08": "normalize", "S09": "translate", "S10": "review", "S19": "refill-reserve", "S20": "plan"}
@@ -92,8 +93,10 @@ def job_view(row):
 
 
 class Jobs:
-    def __init__(self, dsn, client, key, pin_keys):
+    def __init__(self, dsn, client, key, pin_keys, *, admission_env=None):
         self.dsn, self.client, self.key, self.pin_keys = dsn, client, key, pin_keys
+        self.admission_env = os.environ if admission_env is None else admission_env
+        self.instance_id = self.admission_env.get("EDITORIAL_INSTANCE_ID")
 
     def db(self):
         return psycopg.connect(self.dsn, row_factory=dict_row)
@@ -198,7 +201,9 @@ class Jobs:
             principal["role"] in WORKER_TASK and body["task_types"] == [WORKER_TASK[principal["role"]]], "JOB_ROLE_FORBIDDEN", 403
         )
         worker = principal["subject"]
+        receipt = None
         with self.db() as db:
+            db.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
             db.execute(
                 "SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
                 (worker + ":" + body["request_id"],),
@@ -211,14 +216,33 @@ class Jobs:
                 need(prior["request_hash"] == digest(body), "INPUT_CONFLICT")
                 job_id = prior["job_id"]
             else:
+                db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
+                           ("storage-admission:recipes:" + str(self.instance_id),))
                 row = db.execute("""SELECT * FROM s04.normalization_job WHERE state='accepted'
                   AND submission->'envelope'->>'task_type'=%s AND available_at<=clock_timestamp()
                   ORDER BY priority DESC,available_at,job_id LIMIT 1 FOR UPDATE SKIP LOCKED""",
                                  (WORKER_TASK[principal["role"]],)).fetchone()
                 job_id = row["job_id"] if row else None
+                if row:
+                    receipt = check_storage_admission("new_preparation", instance_id=self.instance_id,
+                                                      profile="recipes", env=self.admission_env)
+                    if not isinstance(receipt, dict) or not receipt.get("allowed"):
+                        code = (receipt.get("reason_code", "STORAGE_ADMISSION_BLOCKED")
+                                if isinstance(receipt, dict) else "STORAGE_ADMISSION_BLOCKED")
+                        raise JobError(code, 503)
+                    if not valid_durable_admission_receipt(receipt, operation="new_preparation",
+                                                          instance_id=self.instance_id, profile="recipes"):
+                        raise JobError("STORAGE_ADMISSION_RECEIPT_INVALID", 503)
+                    if receipt.get("state") == "warning":
+                        active = db.execute("""SELECT count(*) AS n FROM s04.normalization_job
+                          WHERE state IN ('activating','running','finishing')""").fetchone()["n"]
+                        if active:
+                            raise JobError("STORAGE_ADMISSION_WARNING_CONCURRENCY_LIMIT", 503)
                 db.execute(
-                    "INSERT INTO s04.claim_request VALUES(%s,%s,%s,%s,%s)",
-                    (worker, body["request_id"], digest(body), job_id, body["lease_seconds"]),
+                    "INSERT INTO s04.claim_request(worker,request_id,request_hash,job_id,lease_seconds,admission_receipt) "
+                    "VALUES(%s,%s,%s,%s,%s,%s)",
+                    (worker, body["request_id"], digest(body), job_id, body["lease_seconds"],
+                     Jsonb(receipt) if receipt is not None else None),
                 )
                 if row:
                     row = db.execute(
@@ -276,7 +300,7 @@ class Jobs:
                     (Jsonb(grant), job_id),
                 ).fetchone()
                 self.event(db, row)
-            return {
+            response = {
                 "state": "active",
                 "envelope": env,
                 "grant": grant,
@@ -288,6 +312,11 @@ class Jobs:
                     "expected_revision": row["revision"],
                 },
             }
+            claim = db.execute("SELECT admission_receipt FROM s04.claim_request WHERE job_id=%s",
+                               (job_id,)).fetchone()
+            if claim and claim["admission_receipt"] is not None:
+                response["storage_admission"] = claim["admission_receipt"]
+            return response
 
     def check_result(self, body, row):
         env = row["submission"]["envelope"]

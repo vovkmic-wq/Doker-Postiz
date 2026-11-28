@@ -4070,6 +4070,50 @@
         "Active D12 window remains untouched; no D12 evidence or approved runtime policy is supplied",
         "Other profile admission wiring remains outstanding; VM112 remains off and no external sends were made"
       ]
+    },
+    {
+      "id": "D11-recipe-s04-claim-admission-2026-11-28",
+      "baseline_commit": "9b8bec58e21460c07b80d60193fc250386df322e",
+      "classification": "local_recipe_s04_storage_admission",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "819836500e7940e44d3178fa93779718c15827ef49af04fa275b8d6cae26761c",
+        "multifunctional-platform/CHANGELOG.md": "207f24d2cd92fd80a1a81e87c1edbcce74a893ea7cd475621d2d778b9356ea50",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "f9bfad963e8f7b55029dbf8ef678883d164029e54a3d730a5c59a95fd78184bd",
+        "multifunctional-platform/agent.md": "738f7dcfd7a99cb5937121914880c9e712dcff7faf56c8a76db898ebff112e37",
+        "multifunctional-platform/contracts/recipes-v1/specs/containers/S04-job-api.md": "a4071abacd66745300c6724fecb60e56737d2f6810333346d091c405044bf521",
+        "multifunctional-platform/deployment/e5/README.md": "254b0a18c7020e8a3c565990a1213788417f89d46f0793a03fa5cbfd3baa7f78",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "b671e83c7e753285bc1e3dc3932fefcdc497f94fce5b7ca9fd8e71e71dbc8b89",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "f5777ec3ae105eb1731bca1b9d72069613874f9c3fe28a1374819bcf50d4809f",
+        "multifunctional-platform/profiles/Dockerfile.job-api": "ed3bb332f578c92f6826583f6c8a82116b8243a4455c63f9b689d4743a03043f",
+        "multifunctional-platform/profiles/README.md": "898e0ba9b8defb84e7392582fb0dd2d716b7fb1623d4c3999609fdfbf73f0eb6",
+        "multifunctional-platform/profiles/compose.job-api.yaml": "c33657016c3f89e36caa224788c2470c13988b1db6300c2edb71b7763b3e7a67",
+        "multifunctional-platform/profiles/job_api_schema.sql": "6b68d15ea09af5a4fc13a4a6ca44db5033378cfd996ad9c11af69ded3ef5f443",
+        "multifunctional-platform/profiles/job_api_service.py": "d7187caa7709432491ed924e8dc0b0547ae17e3994711f45af44bdac4ed388a3",
+        "multifunctional-platform/profiles/test_job_api_service.py": "e6651f7acd61a0677d3827861fe4ee8b7e005085a9726d8c85ce8372e5b50711",
+        "multifunctional-platform/profiles/test_recipe_models_postgres.py": "a4e5cbb7a5597393269db191ca3569ff78151652be496a453add82838ce42aa2",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "1a8e03c4106b0ad89b6ffd93f88bc4c4d981ade366bfe1bc7b53376519ab641a"
+      },
+      "checks": {
+        "application_version": "0.15.28",
+        "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+        "focused_command": "pytest multifunctional-platform/profiles/test_job_api_service.py -q",
+        "focused_result": "7 passed",
+        "full_command": "pytest multifunctional-platform/profiles multifunctional-platform/deployment/e8 -q",
+        "full_result": "1080 passed, 33 skipped, 1 existing Starlette/httpx deprecation warning",
+        "ruff": "passed for job_api_service.py, test_job_api_service.py, test_recipe_models_postgres.py",
+        "py_compile": "passed for changed job API service and tests",
+        "compose_contract": "YAML parsed; required mode, pinned policy, separate public keys and read-only input mount asserted",
+        "review": "P2 unset/disabled-mode bypass found and closed; reviewer rechecked, no new blockers in reviewed scope",
+        "git_diff_check": "passed; line ending normalization warnings only"
+      },
+      "limits": [
+        "PostgreSQL integration fixture skipped because disposable recipe_model_*_fixture DSNs were not configured; SQL migration was not executed against a live disposable PostgreSQL instance",
+        "Docker build/runtime and VM113 were not run; active D12 window remained untouched",
+        "No signed production policy was supplied; Compose required mode fails closed until policy inputs and pins are provisioned",
+        "Finance storage admission remains unwired; VM112 remained off, no working servers changed and no sends occurred",
+        "The prior Trend Media addendum remains an immutable historical record; current versions of overlapping paths are hash-pinned in this appended record"
+      ]
     }
   ]
 }

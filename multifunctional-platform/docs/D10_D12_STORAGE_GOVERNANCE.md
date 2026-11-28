@@ -101,9 +101,19 @@ single-generation allowance until reconciliation.
 The shared adapter still returns its legacy unset-mode compatibility result,
 but both Trend Media runners reject it because it is not an admission receipt.
 Tests inject an explicit synthetic receipt; unset mode is not a production option.
-This is local implementation and synthetic unit evidence only: Trend Media
-runtime admission has not been tested against Docker/PostgreSQL, and the other
-profiles still need their own admission integration before relying on D11 gates.
+Recipe job claims now use the same runtime adapter at the S04 C04 boundary. A new
+accepted Recipe job is checked after selection and before claim-request insertion,
+state transition, or C03 bind. Admission receipt is stored on the durable
+`claim_request`; replay of an existing request bypasses a new capacity check and
+uses the stored receipt. A warning permits only one active Recipe claim across
+S02/S08/S09/S10/S19/S20 per instance. Blocked work remains accepted and can be
+claimed later; read/recovery paths remain available. The Recipe job-api Compose
+requires the exact policy pin, trusted public keys, and a read-only input mount.
+S04 rejects the shared adapter's legacy `disabled` decision; an unset or missing
+mode cannot issue a Recipe claim.
+This is local synthetic unit evidence only: Docker/PostgreSQL runtime acceptance,
+including migration of a running S04 database, is still pending. Finance and the
+remaining profile-specific admission points are not wired.
 
 ## Dry-run policy
 
@@ -111,9 +121,11 @@ Missing metrics, policy classes and mounts fail closed. Missing policy classes
 are reported as `unbudgeted_preserve`; no expiry is inferred from absence of a
 policy. Soft thresholds return warning gates; hard thresholds, stale metrics,
 missing mounts, unavailable components and unsafe relation accounting mark the
-new collection/preparation/generation gates blocked in the report. The NEWS runtime
-admission adapter consumes only the collection and preparation gates. Generation
-and non-NEWS profiles are not wired; sender code does not use capacity admission.
+new collection/preparation/generation gates blocked in the report. NEWS consumes
+collection/preparation, Recipe S04 consumes `new_preparation` for durable job
+claims, and Trend Media consumes `new_generation` for image/video submissions.
+Finance profile-specific admission is not wired; sender code does not use capacity
+admission.
 Send remains subject to the existing policy and durable-attempt behavior;
 the report marks it blocked when the durable journal or database is unavailable
 or capacity evidence is unsafe. Stale backup/restore blocks the report's

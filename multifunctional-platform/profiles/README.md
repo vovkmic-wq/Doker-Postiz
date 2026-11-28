@@ -867,3 +867,19 @@ workers; Docker/PostgreSQL runtime acceptance is still pending and no D12 eviden
 or production policy is supplied by these fixtures. The shared adapter's unset-mode
 compatibility result is rejected by both generation runners; tests inject a bounded
 synthetic receipt, and unset mode must not be used in production.
+
+#### D11 runtime storage admission for Recipe claims
+
+The S04 `job-api` Compose deployment runs in `required` mode and mounts the signed
+policy/snapshot inputs read-only with the exact policy hash pin and two trusted
+public verification keys. New Recipe jobs are admitted after queue selection but
+before `claim_request`, `accepted → activating`, and S03 bind. The receipt is stored
+with the durable request and returned unchanged during claim replay. A blocked job
+stays accepted. Under `warning`, S04 serializes claims per instance and allows no
+new claim while any Recipe job is active; the check and durable reservation share
+the database transaction. Existing claims and reads bypass the capacity gate.
+Unit tests cover blocked, warning-cap, unset-mode rejection, and replay behavior.
+PostgreSQL migration, Docker Compose, and VM113 runtime acceptance remain open; no
+runtime policy is approved by synthetic fixtures. S04 rejects an unset/legacy
+`disabled` adapter decision, so running the service outside its required Compose
+configuration cannot create a claim without a valid receipt.

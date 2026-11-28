@@ -1,3 +1,21 @@
+## 1.0.551 — 2026-11-28, Europe/Moscow
+
+- D11 Recipe claims подключены к S04 storage admission до фиксации новой
+  claim-request и C03 bind. Блокировка оставляет работу в accepted; долговечный
+  bounded receipt возвращается при replay, а warning допускает один активный
+  Recipe job на instance.
+- Recipe `job-api` Compose закрепляет `required`, policy pin, signed read-only
+  inputs и отдельные trusted public keys; `claim_request` получает совместимую
+  nullable receipt колонку. Добавлены локальные тесты blocked/warning/replay и
+  синхронизированы требования D11 в prompt, agent, S04 и runbook.
+- Code review выявил и помог закрыть P2: новый S04 claim отклоняется при unset/
+  disabled mode, даже если Compose env отсутствует.
+- Проверено pinned 0.15.28: `test_job_api_service.py` — **7 passed**; полный
+  `profiles + deployment/e8` — **1080 passed, 33 skipped, 1 existing warning**.
+  Runtime PostgreSQL migration, Docker и VM113 не запускались; D12 окно
+  сохранено. Production policy не утверждена, finance admission остаётся открытым.
+  Рабочие серверы не менялись, VM112 выключена, реальных отправок нет.
+
 ## 1.0.550 — 2026-11-28, Europe/Moscow
 
 - D11 Trend Media: production Compose для image и video generation требует runtime

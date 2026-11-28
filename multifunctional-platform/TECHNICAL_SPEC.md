@@ -954,8 +954,9 @@ durable attempt записи; отказ записи означает ноль 
 не снимает ручные паузы.
 
 NEWS admission consumes the existing read-only `storage_governance.evaluate_storage`
-gates only for new collection and new preparation. Trend Media image and video
-generation also check admission for a fresh submit. Compose sets mode `required` and
+gates only for new collection and new preparation. Recipe S04 checks new preparation
+claims before durable claim/bind. Trend Media image and video generation also check
+admission for a fresh submit. Compose sets mode `required` and
 mounts `policy.json` plus `snapshot.json` read-only from an explicit per-instance
 directory. The poll gate runs after due/activation reads but before durable poll lease
 and fetch. The prepare gate runs after existing-claim recovery and a read-only preview,
@@ -981,13 +982,17 @@ A warning admission limits NEWS source-poll concurrency to one
 for the cycle, followed by a fresh per-source gate; poll/prepare results include a
 bounded warning receipt. Every allowed/warning receipt carries SHA-256 of exact raw
 policy and snapshot bytes plus operation/profile/instance. Poll stores it in the
-immutable NEWS poll event state covered by `state_hash`; preparation stores it in the
-initial immutable claim event before model/ingestion. Each Trend Media generator
+immutable NEWS poll event state covered by `state_hash`; NEWS preparation stores it in the
+initial immutable claim event before model/ingestion. Recipe S04 stores it in
+`s04.claim_request.admission_receipt` before `accepted → activating`/C03 bind; replay
+skips a second admission evaluation. A Recipe warning limits new claims to one active
+job per instance under `READ COMMITTED`; `disabled` adapter results are rejected.
+Each Trend Media generator
 checks immediately before `claim_submission`; a denied decision keeps the request
 prepared with no claim/provider call, while an admitted bounded receipt is persisted
 in the immutable submit-claim event. Unknown reconciliation, polling and QA remain
 available for existing work. Raw policy/snapshot data and paths do not enter logs.
-Other non-NEWS worker paths remain unwired.
+Finance's profile-specific worker path remains unwired.
 
 **D12 — наблюдение.** Внешний monitor вне VM редакции показывает per-instance
 и shared-volume байты/inode, прирост/прогноз до порога, очереди/источники, app
@@ -1925,3 +1930,26 @@ Ruff прошёл для изменённых Python-файлов.
 0.15.18 не считается результатом; exact venv повтор подтвердил тесты. Это локальные
 synthetic tests, не Docker/PostgreSQL/VM113 acceptance. D12 окно не затронуто;
 runtime policy не утверждена, остальные профили всё ещё требуют admission wiring.
+
+#### D11 Recipe claim admission — 28 ноября 2026
+
+Для Recipe подключён общий runtime storage adapter на authoritative S04
+`jobs.claim` границе. Только новая работа проверяется после выбора accepted job,
+до INSERT `claim_request`, перехода `accepted → activating` и вызова S03
+`bind_claim`. Hard block откатывает транзакцию без claim, event или внешнего
+вызова; задание остаётся accepted. Runtime Compose задаёт `required`, точный
+policy SHA pin, scope `EDITORIAL_INSTANCE_ID`, read-only policy/snapshot mount и
+две отдельные доверенные public-key secrets. Private signing keys не передаются
+S04.
+
+Bounded admission receipt записывается в `claim_request.admission_receipt` в той
+же транзакции, а повтор прежнего `(worker, request_id)` использует прежнюю запись
+и не запускает новый capacity check. Migration добавляет nullable JSONB поле
+идемпотентно, сохраняя историю. При `warning` instance advisory lock и явный
+`READ COMMITTED` сериализуют reservation; новый claim запрещён, пока существует
+любой активный Recipe job (`activating/running/finishing`). Claims с допуском
+`allowed` сохраняют обычную конкуренцию. Все старые claim/read/recovery пути
+доступны без нового admission. Локальные synthetic unit tests проверяют blocked,
+warning-limit и replay. PostgreSQL migration/integration, Compose runtime и VM113
+не проверялись; D12 окно не затронуто, runtime policy не подписана, финансовый
+профиль ещё не подключён.

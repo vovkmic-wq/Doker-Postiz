@@ -146,8 +146,8 @@ Ed25519 подписи от отдельно provisioned trusted keys. Policy au
 проверяет exact D12/registry/backup/restore artifacts и authorized approval для
 точной policy/revision/scope; hashes сами по себе этого не доказывают. D12 evidence старше семи дней и policy validity дольше
 семи дней блокируются. Тестовые v2 fixtures не являются D12 evidence и запрещены для
-runtime. Не выдавай synthetic thresholds за runtime бюджеты. NEWS collection/preparation
-и Trend Media image/video submission подключены
+runtime. Не выдавай synthetic thresholds за runtime бюджеты. NEWS collection/preparation,
+Recipe job claims и Trend Media image/video submission подключены
 к D11 runtime admission. Для каждого нового тяжёлого входа остальных профилей
 добавляй отдельную admission-точку перед durable claim и внешним/model/provider
 вызовом; сохраняй receipt в immutable событии попытки. Recovery, reconciliation,
@@ -160,14 +160,23 @@ unit tests передают только явные синтетические �
 ограничивает новую генерацию при наличии другого job в `submitting`,
 `submit_unknown`, `submitted` или `running`; неизвестный исход удерживает лимит до
 сверки. `allowed` проходит сериализованный claim без этого concurrency cap.
+Для Recipe проверяй warning в S04 `jobs.claim` после выбора новой accepted job и
+до claim_request/state transition/C03 bind; сериализуй по instance. Warning
+запрещает новый claim при любом активном Recipe job (`activating`, `running`,
+`finishing`). Сохраняй receipt в той же строке `claim_request`; replay исходного
+worker/request ID не выполняет capacity check повторно. Blocked job остаётся
+accepted, а существующие read/recovery/replay пути не блокируй. Отклоняй
+`disabled`/unset-mode decision для нового Recipe claim; Compose `required` не
+заменяет fail-closed поведение самого S04.
 При `allowed_with_warning` NEWS collection ограничивает параллелизм одним source на
 цикл и повторно проверяет gate у каждого due source непосредственно перед lease.
 Возвращай только bounded warning receipt с policy ID/revision, без snapshot/секретов.
 Каждый admission receipt связывай с SHA-256 точных raw bytes policy и snapshot,
 profile/instance/operation и сохраняй долговечно до тяжёлой работы: для poll — в
-immutable NEWS poll outcome state с покрытием `state_hash`, для preparation — в
-initial immutable claim event до model/ingestion; для Trend Media — в submit-claim
-event до ComfyUI. Не копируй содержимое policy/snapshot или пути в логи. Если poll
+immutable NEWS poll outcome state с покрытием `state_hash`, для NEWS preparation — в
+initial immutable claim event до model/ingestion, для Recipe — в durable S04
+`claim_request` до C03 bind, для Trend Media — в submit-claim event до ComfyUI. Не
+копируй содержимое policy/snapshot или пути в логи. Если poll
 outcome commit неизвестен, сохраняй active lease до точной сверки и не запускай
 повторный poll.
 

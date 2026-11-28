@@ -1426,3 +1426,19 @@ VM113 acceptance не выполнялись; D12 окно не затронут
 Unit tests generate ephemeral private keys; no reusable fixture private key is
 stored in the source tree.
 Хеши файлов и точная команда сохранены в machine `implementation_addenda`.
+
+## D11 Recipe S04 claim admission — 28 ноября 2026
+
+S04 Recipe `jobs.claim` использует общий `storage_admission.check_storage_admission`
+до новой durable claim/bind, не меняя replay и recovery существующего request ID.
+Receipt хранится в `s04.claim_request.admission_receipt`; schema migration
+идемпотентна. При warning один активный Recipe claim на экземпляр, enforced
+transactionally under per-instance advisory lock and READ COMMITTED. Compose
+поставляет exact policy pin, read-only signed v2 inputs и две trusted public keys.
+Pinned 0.15.28: focused **7 passed**, full profiles + E8 **1080 passed, 33
+skipped**, one existing warning. Compose YAML parse/structural assertions, Ruff,
+py_compile and `git diff --check` passed. Нет runtime PostgreSQL/Docker/VM113
+evidence, миграция еще не применялась на сервисной БД, D12 окно не затронуто,
+policy не утверждена. Текущие хеши перечислены в новом machine addendum;
+исторический Trend Media addendum сохранен как датированный снимок, поскольку
+хеши нескольких его путей изменились после последующих append-only записей.
