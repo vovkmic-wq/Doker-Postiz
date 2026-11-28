@@ -6,6 +6,8 @@ import importlib
 import importlib.util
 import hashlib
 import json
+from contextlib import contextmanager
+from contextlib import nullcontext
 import sys
 import tomllib
 import uuid
@@ -145,9 +147,20 @@ def test_one_shot_worker_uses_pinned_collector_and_commits_c05_receipt(monkeypat
                    "read_scopes": ["source"]},
     )
     seen = {}
+    fence_held = False
     monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: snapshot())
 
+    @contextmanager
+    def fence():
+        nonlocal fence_held
+        fence_held = True
+        try:
+            yield activation
+        finally:
+            fence_held = False
+
     def commit(connection, **kwargs):
+        assert fence_held is True
         seen.update(kwargs)
         return {"page": {"cursor_revision": 1}, "candidates": [{"persisted": True}],
                 "poll": {"revision": 1}}
@@ -156,7 +169,8 @@ def test_one_shot_worker_uses_pinned_collector_and_commits_c05_receipt(monkeypat
     connection = LockConnection()
     result = poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
-        activation_reader=lambda: activation, connection=connection, http=http,
+        activation_reader=lambda: activation,
+        activation_fence=fence, connection=connection, http=http,
         raw_store=raw, root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
     )
     http.close()
@@ -233,7 +247,8 @@ def test_worker_revalidates_pinned_license_terms_before_collection(
 
     result = poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
-        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        activation_reader=lambda: activation,
+        activation_fence=lambda: nullcontext(activation), connection=LockConnection(), http=http,
         raw_store=raw, root=ROOT, collector=collector, now=lambda: NOW,
     )
     http.close()
@@ -274,7 +289,8 @@ def test_worker_records_bad_item_with_receipted_raw_without_advancing_cursor(mon
     monkeypatch.setattr(worker, "commit_source_poll_outcome", commit)
     result = poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
-        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        activation_reader=lambda: activation,
+        activation_fence=lambda: nullcontext(activation), connection=LockConnection(), http=http,
         raw_store=raw, root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
     )
     http.close()
@@ -311,7 +327,8 @@ def test_worker_reports_sanitized_type_for_unclassified_collector_failure(monkey
 
     result = poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
-        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        activation_reader=lambda: activation,
+        activation_fence=lambda: nullcontext(activation), connection=LockConnection(), http=http,
         raw_store=raw, root=ROOT, collector=broken_collector, now=lambda: NOW,
     )
     http.close()
@@ -386,7 +403,8 @@ def test_worker_commits_every_page_receipt_for_pinned_json_pagination(monkeypatc
     monkeypatch.setattr(worker, "commit_legacy_poll_batch", commit)
     result = poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
-        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        activation_reader=lambda: activation,
+        activation_fence=lambda: nullcontext(activation), connection=LockConnection(), http=http,
         raw_store=raw, root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
     )
     http.close()
@@ -462,7 +480,8 @@ def test_worker_retains_captured_pages_after_later_page_failure_without_cursor_a
     monkeypatch.setattr(worker, "commit_source_poll_outcome", commit)
     result = poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
-        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        activation_reader=lambda: activation,
+        activation_fence=lambda: nullcontext(activation), connection=LockConnection(), http=http,
         raw_store=raw, root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
     )
     http.close()
@@ -482,13 +501,15 @@ def test_worker_requires_current_activation_and_source_lock_before_fetch(monkeyp
         poll_activated_source(
             profile_record=record, activation={**activation, "state": "paused"},
             source_id="feed-one", activation_reader=lambda: activation,
+        activation_fence=lambda: nullcontext(activation),
             connection=LockConnection(), http=http, raw_store=object(), root=ROOT,
             collector=collectors.collect_web, now=lambda: NOW,
         )
     busy = LockConnection(lock=False)
     result = poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
-        activation_reader=lambda: activation, connection=busy, http=http,
+        activation_reader=lambda: activation,
+        activation_fence=lambda: nullcontext(activation), connection=busy, http=http,
         raw_store=object(), root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
     )
     http.close()
@@ -507,7 +528,8 @@ def test_worker_not_due_never_fetches_or_writes(monkeypatch):
     fixture, http = make_http()
     result = poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
-        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        activation_reader=lambda: activation,
+        activation_fence=lambda: nullcontext(activation), connection=LockConnection(), http=http,
         raw_store=object(), root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
     )
     http.close()
@@ -537,7 +559,8 @@ def test_worker_429_uses_retry_after_and_preserves_cursor(monkeypatch):
     monkeypatch.setattr(worker, "commit_source_poll_outcome", commit)
     result = poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
-        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        activation_reader=lambda: activation,
+        activation_fence=lambda: nullcontext(activation), connection=LockConnection(), http=http,
         raw_store=object(), root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
     )
     http.close()
@@ -565,7 +588,8 @@ def test_worker_blocks_redirect_to_private_address_before_second_request(monkeyp
     monkeypatch.setattr(worker, "commit_source_poll_outcome", commit)
     result = poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
-        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        activation_reader=lambda: activation,
+        activation_fence=lambda: nullcontext(activation), connection=LockConnection(), http=http,
         raw_store=object(), root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
     )
     http.close()
@@ -618,7 +642,8 @@ def test_worker_rejects_public_redirect_outside_registered_source_url(
 
     result = poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
-        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        activation_reader=lambda: activation,
+        activation_fence=lambda: nullcontext(activation), connection=LockConnection(), http=http,
         raw_store=raw, root=ROOT, collector=collector, now=lambda: NOW,
     )
     http.close()
@@ -648,7 +673,8 @@ def test_worker_304_commits_not_modified_without_raw_asset(monkeypatch):
     fixture, http = make_http(status=304, body=b"")
     result = poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
-        activation_reader=lambda: activation, connection=LockConnection(), http=http,
+        activation_reader=lambda: activation,
+        activation_fence=lambda: nullcontext(activation), connection=LockConnection(), http=http,
         raw_store=object(), root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
     )
     http.close()
@@ -673,9 +699,42 @@ def test_worker_does_not_commit_304_after_activation_changes(monkeypatch):
     fixture, http = make_http(status=304, body=b"")
     result = poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
-        activation_reader=lambda: next(calls), connection=LockConnection(), http=http,
+        activation_reader=lambda: next(calls),
+        activation_fence=lambda: nullcontext({**activation, "activation_revision": 2, "state": "paused",
+                                             "source_ids": []}),
+        connection=LockConnection(), http=http,
         raw_store=object(), root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
     )
     http.close()
     assert result["status"] == "activation_changed"
     assert fixture.requests and commits == []
+
+
+def test_worker_does_not_commit_fetched_batch_when_pause_wins_before_fence(monkeypatch, tmp_path):
+    import news_poll_worker as worker
+
+    record = profile_record()
+    activation = activation_for(record)
+    paused = {**activation, "activation_revision": 2, "state": "paused", "source_ids": []}
+    fixture, http = make_http()
+    raw = C05RawAssetAdapter(
+        VolumeAssetStore(tmp_path / "c05-fence"),
+        principal={"subject": "news-worker", "write_scopes": ["source"],
+                   "read_scopes": ["source"]},
+    )
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: snapshot())
+    monkeypatch.setattr(worker, "commit_legacy_poll_batch",
+                        lambda *args, **kwargs: pytest.fail("paused batch must not commit"))
+
+    result = poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation,
+        activation_fence=lambda: nullcontext(paused),
+        connection=LockConnection(), http=http, raw_store=raw, root=ROOT,
+        collector=collectors.collect_web, now=lambda: NOW,
+    )
+    http.close()
+
+    assert result["status"] == "activation_changed"
+    assert result["raw_receipts_retained"] == 1
+    assert len(fixture.requests) == 1

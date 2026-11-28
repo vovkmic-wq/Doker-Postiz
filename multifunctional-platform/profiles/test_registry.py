@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from threading import Event, Thread
+import time
 import uuid
 from pathlib import Path
 from contextlib import nullcontext
@@ -14,6 +16,7 @@ from registry import (DDL, SCHEMA_META_DDL, SCHEMA_VERSION, RegistryError, apply
                       migrate_v1_to_v2, migrate_v2_to_v3, SCHEMA_V1_DDL_SHA256,
                       SCHEMA_V2_DDL_SHA256, api_role_name, provision_instance_api_role,
                       INSTANCE_RLS_DDL, set_source_polling_activation,
+                      source_polling_commit_fence,
                       validate_disposable_test_database)
 
 
@@ -459,3 +462,92 @@ def test_pg_poll_activation_is_revision_bound_idempotent_and_append_only(pg_conn
             with pg_connection.transaction():
                 with pg_connection.cursor() as cursor:
                     cursor.execute("DELETE FROM editorial_control.profile_activation_events")
+
+
+def test_pg_pause_waits_for_short_news_commit_fence(pg_connection):
+    import psycopg
+
+    dsn = os.environ["EDITORIAL_CONTROL_TEST_DSN"]
+    app_name = "news-pause-fence-test"
+    config = example()
+    config["instance_id"] = "news-fence-test"
+    config["sources"] = [{
+        "source_id": "source-one", "kind": "rss", "url": "https://example.org/feed.xml",
+        "enabled": False,
+        "collector": {"max_items_per_run": 20, "language_hint": "auto", "full_text": True},
+        "rights": {"status": "verified", "basis": "synthetic test rights",
+                   "evidence_hashes": ["a" * 64], "allowed_uses": ["summary"]},
+    }]
+    created = apply_profile_command(pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
+                                    config=config, expected_revision=None)
+    revision = created["revision"]
+    set_source_polling_activation(
+        pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
+        instance_id=config["instance_id"], expected_profile_revision=revision,
+        expected_activation_revision=0, state="polling", source_ids=["source-one"],
+    )
+
+    fence_held, finish_commit, pause_started, pause_done = (Event() for _ in range(4))
+    outcomes: list[str] = []
+    errors: list[Exception] = []
+
+    def poll_commit():
+        try:
+            with psycopg.connect(dsn) as worker_connection:
+                with source_polling_commit_fence(worker_connection, config["instance_id"]) as current:
+                    assert current["state"] == "polling"
+                    fence_held.set()
+                    if not finish_commit.wait(5):
+                        raise TimeoutError("synthetic commit gate timed out")
+                    outcomes.append("news_commit")
+        except Exception as exc:
+            errors.append(exc)
+
+    def pause():
+        try:
+            if not fence_held.wait(5):
+                raise TimeoutError("synthetic poll fence was not acquired")
+            with psycopg.connect(dsn, application_name=app_name) as pause_connection:
+                pause_started.set()
+                set_source_polling_activation(
+                    pause_connection, command_id=str(uuid.uuid4()), actor="test-owner",
+                    instance_id=config["instance_id"], expected_profile_revision=revision,
+                    expected_activation_revision=1, state="paused", source_ids=[],
+                )
+            outcomes.append("pause_committed")
+        except Exception as exc:
+            errors.append(exc)
+        finally:
+            pause_done.set()
+
+    poll_thread = Thread(target=poll_commit, daemon=True)
+    pause_thread = Thread(target=pause, daemon=True)
+    poll_thread.start()
+    pause_thread.start()
+    try:
+        assert pause_started.wait(5)
+        deadline = time.monotonic() + 5
+        blocked = False
+        while time.monotonic() < deadline:
+            with pg_connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT wait_event_type FROM pg_stat_activity "
+                    "WHERE application_name=%s AND state='active'",
+                    (app_name,),
+                )
+                row = cursor.fetchone()
+            pg_connection.commit()
+            if row and row[0] == "Lock":
+                blocked = True
+                break
+            time.sleep(0.02)
+        assert blocked, "pause did not wait on the in-flight NEWS commit fence"
+        assert not pause_done.is_set()
+    finally:
+        finish_commit.set()
+        poll_thread.join(5)
+        pause_thread.join(5)
+    assert not poll_thread.is_alive() and not pause_thread.is_alive()
+    assert errors == []
+    assert outcomes == ["news_commit", "pause_committed"]
+    assert get_source_polling_activation(pg_connection, config["instance_id"])["state"] == "paused"

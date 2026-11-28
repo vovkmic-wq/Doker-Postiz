@@ -1,3 +1,16 @@
+## 1.0.514 — 2026-11-28, Europe/Moscow
+
+- NEWS polling commits теперь защищены коротким control-plane advisory fence.
+  Worker сравнивает точную activation/profile revision и держит shared lock до
+  конца NEWS success/failure/304 транзакции; pause/profile update сериализуется
+  тем же ключом. HTTP fetch и C05 capture выполняются вне fence.
+- Добавлены проверки отказа записи, если pause выиграла fence, и интеграционная
+  двухсоединительная PostgreSQL регрессия «pause ждёт in-flight commit»; последняя
+  пропущена без выделенного disposable DSN. Exact 0.15.28 suite worker/runner/
+  registry: **33 passed, 6 skipped**; Ruff/compile/diff-check прошли. VM113 не
+  менялась, D12 остаётся активным; runtime acceptance и PostgreSQL fence replay
+  остаются открытыми. Реальных отправок нет.
+
 ## 1.0.513 — 2026-11-28, Europe/Moscow
 
 - NEWS E4 теперь отклоняет любой ответ, включая 304, после redirect с точного
@@ -4595,3 +4608,18 @@
 - На закреплённом venv и wheel 0.15.28: полный набор profiles + E8 — **959 passed,
   28 skipped**, одно предупреждение Starlette. Skip требуют выделенных PostgreSQL
   или fixture-плагинов. Runtime VM113 и inference не запускались; внешних отправок нет.
+
+## 1.0.515 — 2026-11-28, Europe/Moscow
+
+- E4: добавлен короткий shared activation fence для финального NEWS commit всех
+  исходов poll: success, failure и 304. Fetch и запись C05 остаются вне fence;
+  синтетический worker test проверяет остановку batch, если pause уже победила.
+- Независимый code review выявил оставшийся P2: при потере control-сессии во время
+  NEWS commit advisory fence может исчезнуть раньше независимой NEWS-транзакции.
+  Из-за этого текущий механизм сериализует только штатную конкуренцию при живом
+  соединении и не доказывает строгую межбазовую гарантию паузы. Добавлен план
+  durable in-flight leases, `pause_pending` и сверки unknown по `poll_id`; это
+  остаётся незавершённым требованием E4.
+- Проверки на закреплённом venv и wheel 0.15.28: 33 passed, 6 optional PostgreSQL
+  skipped (нет `EDITORIAL_CONTROL_TEST_DSN`); Ruff, py_compile и `git diff --check`
+  прошли. Runtime/VM113 не запускались из-за активного D12 окна; отправок не было.

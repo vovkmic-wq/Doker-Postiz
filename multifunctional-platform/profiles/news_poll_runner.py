@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import importlib.metadata
 import json
 import os
@@ -66,6 +67,14 @@ def run_cycle(
                 _, current = authorization_loader(control, instance_id)
                 return current
 
+        @contextmanager
+        def activation_fence():
+            from registry import source_polling_commit_fence
+
+            with control_connect() as control:
+                with source_polling_commit_fence(control, instance_id) as current:
+                    yield current
+
         http = http_factory()
         try:
             with news_connect() as news:
@@ -74,6 +83,7 @@ def run_cycle(
                     activation=activation,
                     source_id=source_id,
                     activation_reader=current_activation,
+                    activation_fence=activation_fence,
                     connection=news,
                     http=http,
                     raw_store=raw_store,

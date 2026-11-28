@@ -194,6 +194,7 @@ def poll_activated_source(
     http,
     raw_store,
     root: Path,
+    activation_fence: Callable[[], Any] | None = None,
     collector: Callable[..., tuple[list[Any], Any]] | None = None,
     now: Callable[[], float] = time.time,
 ) -> dict[str, Any]:
@@ -204,6 +205,8 @@ def poll_activated_source(
     profile = profile_record["config"]
     source = next(row for row in profile["sources"] if row["source_id"] == source_id)
     policy = source_poll_policy(profile, source)
+    if not callable(activation_fence):
+        raise NewsStoreError("POLL_COMMIT_FENCE_REQUIRED")
     if not _poll_lock(connection, instance_id=profile["instance_id"], source_id=source_id, acquire=True):
         return {"status": "busy", "source_id": source_id}
 
@@ -228,6 +231,7 @@ def poll_activated_source(
 
         feed_response_start = 0
         feed_started = False
+        not_modified = False
         try:
             parse = collector or _default_collector()
             rights = source["rights"]
@@ -257,30 +261,17 @@ def poll_activated_source(
                 # A 304 response has no body or new raw asset; other empty reads
                 # are not accepted as success without the collector's 304 marker.
                 if capture_http.last_status == 304:
-                    current = activation_reader()
-                    if not _same_activation(activation, current):
-                        return {"status": "activation_changed", "source_id": source_id,
-                                "poll_lag_seconds": due["lag_seconds"]}
-                    state = record_poll_outcome(policy, snapshot["poll_state"],
-                                                outcome="not_modified", now=now())
-                    result = commit_source_poll_outcome(
-                        connection, profile=profile, source_id=source_id, poll_id=poll_id,
-                        state=state, expected_revision=snapshot["poll_revision"],
-                        raw_pages=_raw_observation_pages(profile=profile, source=source,
-                            captures=capture_http.captures, cursor=snapshot["cursor"],
-                            now=state["last_attempt_at"], completeness="complete"),
-                    )
-                    return {"status": "not_modified", "source_id": source_id,
-                            "poll_id": poll_id, "revision": result["revision"],
-                            "poll_lag_seconds": due["lag_seconds"]}
-                raise NewsStoreError("POLL_RAW_CAPTURE_MISSING")
-            if source["kind"] == "rss" and capture is not None:
-                for page_capture in capture_http.captures[license_pages:]:
-                    attach_rss_updated_at(items, page_capture)
-            # Let the existing adapter validate every Item before the store can
-            # advance cursor/CAS. An invalid item becomes an auditable raw failure.
-            from legacy_collector_adapter import candidates_from_legacy_items
-            candidates_from_legacy_items(source_id, items)
+                    not_modified = True
+                else:
+                    raise NewsStoreError("POLL_RAW_CAPTURE_MISSING")
+            else:
+                if source["kind"] == "rss" and capture is not None:
+                    for page_capture in capture_http.captures[license_pages:]:
+                        attach_rss_updated_at(items, page_capture)
+                # Let the existing adapter validate every Item before the store can
+                # advance cursor/CAS. An invalid item becomes an auditable raw failure.
+                from legacy_collector_adapter import candidates_from_legacy_items
+                candidates_from_legacy_items(source_id, items)
         except Exception as exc:
             code, retry_after = _safe_error(exc)
             captures = capture_http.captures
@@ -288,50 +279,68 @@ def poll_activated_source(
                     response.get("requested_url") != response.get("final_url")
                     for response in capture_http.responses[feed_response_start:]):
                 code, retry_after = "SOURCE_URL_CHANGED", None
-            current = activation_reader()
-            if not _same_activation(activation, current):
-                return {"status": "activation_changed", "source_id": source_id,
-                        "raw_receipts_retained": len(captures),
-                        "poll_lag_seconds": due["lag_seconds"]}
-            raw_pages = _raw_observation_pages(
-                profile=profile, source=source, captures=captures,
-                cursor=snapshot["cursor"], now=now(), completeness="unknown",
-            )
-            return _commit_failure(
-                connection, profile=profile, source=source, raw_pages=raw_pages,
-                snapshot=snapshot, policy=policy, poll_id=poll_id, now=now(),
-                error_code=code, retry_after=retry_after,
-                poll_lag_seconds=due["lag_seconds"],
-                failure_type=type(exc).__name__ if code == "COLLECTOR_FAILED" else None,
-            )
+            with activation_fence() as current:
+                if not _same_activation(activation, current):
+                    return {"status": "activation_changed", "source_id": source_id,
+                            "raw_receipts_retained": len(captures),
+                            "poll_lag_seconds": due["lag_seconds"]}
+                raw_pages = _raw_observation_pages(
+                    profile=profile, source=source, captures=captures,
+                    cursor=snapshot["cursor"], now=now(), completeness="unknown",
+                )
+                return _commit_failure(
+                    connection, profile=profile, source=source, raw_pages=raw_pages,
+                    snapshot=snapshot, policy=policy, poll_id=poll_id, now=now(),
+                    error_code=code, retry_after=retry_after,
+                    poll_lag_seconds=due["lag_seconds"],
+                    failure_type=type(exc).__name__ if code == "COLLECTOR_FAILED" else None,
+                )
 
-        current = activation_reader()
-        if not _same_activation(activation, current):
-            return {"status": "activation_changed", "source_id": source_id,
-                    "raw_receipts_retained": len(capture_http.captures),
-                    "poll_lag_seconds": due["lag_seconds"]}
+        if not_modified:
+            with activation_fence() as current:
+                if not _same_activation(activation, current):
+                    return {"status": "activation_changed", "source_id": source_id,
+                            "poll_lag_seconds": due["lag_seconds"]}
+                state = record_poll_outcome(policy, snapshot["poll_state"],
+                                            outcome="not_modified", now=now())
+                result = commit_source_poll_outcome(
+                    connection, profile=profile, source_id=source_id, poll_id=poll_id,
+                    state=state, expected_revision=snapshot["poll_revision"],
+                    raw_pages=_raw_observation_pages(profile=profile, source=source,
+                        captures=capture_http.captures, cursor=snapshot["cursor"],
+                        now=state["last_attempt_at"], completeness="complete"),
+                )
+                return {"status": "not_modified", "source_id": source_id,
+                        "poll_id": poll_id, "revision": result["revision"],
+                        "poll_lag_seconds": due["lag_seconds"]}
+
         if capture is None:
             raise NewsStoreError("POLL_RAW_CAPTURE_MISSING")
-        completed_at = now()
-        state = record_poll_outcome(policy, snapshot["poll_state"], outcome="success", now=completed_at)
-        raw_pages = _raw_observation_pages(
-            profile=profile, source=source, captures=capture_http.captures,
-            cursor=snapshot["cursor"], now=completed_at, completeness="complete",
-        )
-        observation = raw_pages[-1]["observation"]
-        receipt = raw_pages[-1]["receipt"]
-        result = commit_legacy_poll_batch(
-            connection, source_id=source_id, items=items, profile=profile,
-            source_observation=observation, raw_receipt=receipt,
-            next_cursor=next_cursor, expected_cursor_revision=snapshot["cursor_revision"],
-            poll_id=poll_id, poll_state=state,
-            expected_poll_revision=snapshot["poll_revision"], raw_pages=raw_pages,
-        )
-        return {"status": "success", "source_id": source_id, "poll_id": poll_id,
-                "items_seen": len(items), "candidates": len(result["candidates"]),
-                "cursor_revision": result["page"]["cursor_revision"],
-                "poll_revision": result["poll"]["revision"],
-                "poll_lag_seconds": due["lag_seconds"]}
+        with activation_fence() as current:
+            if not _same_activation(activation, current):
+                return {"status": "activation_changed", "source_id": source_id,
+                        "raw_receipts_retained": len(capture_http.captures),
+                        "poll_lag_seconds": due["lag_seconds"]}
+            completed_at = now()
+            state = record_poll_outcome(policy, snapshot["poll_state"], outcome="success", now=completed_at)
+            raw_pages = _raw_observation_pages(
+                profile=profile, source=source, captures=capture_http.captures,
+                cursor=snapshot["cursor"], now=completed_at, completeness="complete",
+            )
+            observation = raw_pages[-1]["observation"]
+            receipt = raw_pages[-1]["receipt"]
+            result = commit_legacy_poll_batch(
+                connection, source_id=source_id, items=items, profile=profile,
+                source_observation=observation, raw_receipt=receipt,
+                next_cursor=next_cursor, expected_cursor_revision=snapshot["cursor_revision"],
+                poll_id=poll_id, poll_state=state,
+                expected_poll_revision=snapshot["poll_revision"], raw_pages=raw_pages,
+            )
+            return {"status": "success", "source_id": source_id, "poll_id": poll_id,
+                    "items_seen": len(items), "candidates": len(result["candidates"]),
+                    "cursor_revision": result["page"]["cursor_revision"],
+                    "poll_revision": result["poll"]["revision"],
+                    "poll_lag_seconds": due["lag_seconds"]}
     finally:
         if not _poll_lock(connection, instance_id=profile["instance_id"],
                           source_id=source_id, acquire=False):

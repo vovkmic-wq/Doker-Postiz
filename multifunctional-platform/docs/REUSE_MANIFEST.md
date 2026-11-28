@@ -1111,6 +1111,23 @@ and exact collector checks passed (45 tests total). Ruff, `py_compile`, and
 the machine reuse manifest. PostgreSQL worker acceptance, Docker runtime and VM113 replay remain outstanding;
 the active D12 window was not changed.
 
+### E4 NEWS activation commit fence — 28 November 2026
+
+The exact 0.15.28 poll runner now requires a control-plane commit fence. It takes
+the shared advisory lock coordinated with activation/profile writers, re-reads
+the exact activation, and holds the lock through one NEWS DB success/failure/304
+transaction. Network fetches and C05 capture stay outside the lock. A synthetic
+worker test proves a pause observed at the commit fence blocks the fetched batch.
+This serializes ordinary competition while the control session remains alive;
+since NEWS commits in a separate database, connection loss can release the
+control fence before NEWS commit completes. This is not a strict cross-database
+pause guarantee. Durable in-flight poll leases and `pause_pending` remain required
+to claim that confirmed pause prevents every late write. An optional two-connection
+PostgreSQL test verifies live-session pause serialization, but was skipped because
+`EDITORIAL_CONTROL_TEST_DSN` is unavailable. The exact 0.15.28 worker,
+runner and registry suite passed (33 passed, six skipped); Ruff, `py_compile`,
+and `git diff --check` passed. VM113 remains reserved by D12.
+
 ## E5/S07. Bounded recipe JSON-LD parser — 28 November 2026
 
 Added `profiles/recipe_jsonld_parser.py` as a network-free extraction boundary

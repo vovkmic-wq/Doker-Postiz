@@ -267,7 +267,17 @@ updates only poll state and is ignored if activation changed. This worker does
 not prepare content or publish. Synthetic tests cover success, invalid source
 data, due/lock gates and 304. `news_poll_runner.py` adds a persistent cycle
 process that remains idle for paused instances and re-reads activation between
-source calls. Synthetic worker coverage includes 429 Retry-After, private
+source calls. Before success/failure/304 is committed, the runner holds a short
+shared control-plane advisory fence over the final activation read and NEWS
+transaction; activation pause/profile writers use the matching exclusive key.
+This serializes ordinary competition while the control session stays alive.
+Because NEWS commits in a separate database, loss of the control session can
+release the fence before that transaction finishes. This fence alone is not a
+strict cross-database pause guarantee. Durable in-flight poll leases and a
+`pause_pending` state are still required before claiming that a confirmed pause
+prevents every late poll write. HTTP fetch and C05 writes happen outside the
+fence. Synthetic worker coverage includes activation changing before
+commit, 429 Retry-After, private
 redirect rejection and malformed JSON on page two. If a source pins both
 `rights.license_url` and an exact `rights.license_terms_sha256` (also listed in
 immutable `evidence_hashes`), the worker fetches that URL through the pinned

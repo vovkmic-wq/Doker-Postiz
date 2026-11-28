@@ -1840,11 +1840,11 @@
       },
       "multifunctional-platform/profiles/news_poll_worker.py": {
         "origin": "release_checkout",
-        "sha256": "a3bdf52b037acdc3fb7a3c65aebc0c68eccc27057841006ae0986d424d36ee20"
+        "sha256": "49c06fe2d175241b62a6bd66b94e7821db0d189ce1bca1e1aed4d95c9090b6dc"
       },
       "multifunctional-platform/profiles/test_news_poll_worker.py": {
         "origin": "release_checkout",
-        "sha256": "63cd565682abe945fe8bd72afb8257a05625b96f2a85aedca0030ef57fa1f9b6"
+        "sha256": "556c56ec3fa037c09ab84a96197a66dd9346ff2cf572831ccd52dec85e77c4bc"
       },
       "multifunctional-platform/profiles/news_store.py": {
         "origin": "release_checkout",
@@ -1856,11 +1856,11 @@
       },
       "multifunctional-platform/profiles/news_poll_runner.py": {
         "origin": "release_checkout",
-        "sha256": "363488bd13f64e9045cda55a97d0452444142f2fbed6f2051ba1b80ee9362e60"
+        "sha256": "1b80f6bd3b07eb5762c28c46cc80ea7aba2b485a0af5f53ce28e612bb28e7385"
       },
       "multifunctional-platform/profiles/test_news_poll_runner.py": {
         "origin": "release_checkout",
-        "sha256": "5843c42c5c1a35b6d26f2009f028eec6da891c4e9cb64496ded91ddcf87acc81"
+        "sha256": "1692d4f29bea144b17a820e3d780e2dd72877b2466eaef1c50ca26a5280fc200"
       },
       "multifunctional-platform/profiles/Dockerfile.news-poll-worker": {
         "origin": "release_checkout",
@@ -2305,6 +2305,14 @@
       "multifunctional-platform/profiles/source_observation.py": {
         "origin": "release_checkout",
         "sha256": "3ab9c98d04caf94f32070f6760528e1389f445fd77ad6ff4da99e04e2e2c818a"
+      },
+      "multifunctional-platform/profiles/registry.py": {
+        "origin": "release_checkout",
+        "sha256": "7b0f10081f70fd45f09c8725cecb916a62e1a5ae9b993bf81c7f74d708b6f4f1"
+      },
+      "multifunctional-platform/profiles/test_registry.py": {
+        "origin": "release_checkout",
+        "sha256": "221472514d44ef7a95b2d8e05e4d55fcb9d35897518a54364567b7653802b37d"
       }
     }
   },
@@ -2931,6 +2939,39 @@
       "limits": [
         "PostgreSQL worker integration not run",
         "Docker runtime and VM113 replay not run during active D12",
+        "No external sends"
+      ]
+    },
+    {
+      "id": "E4-news-activation-commit-fence-exact-wheel-2026-11-28",
+      "baseline_commit": "46f98cd0c0511415abd8182c69a43495c076f8bb",
+      "classification": "project_authored_local_verification",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "checks": {
+        "focused_e4_worker_runner_registry_tests": "33 passed, 6 optional PostgreSQL tests skipped",
+        "ruff": "passed",
+        "python_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "files": {
+        "multifunctional-platform/CHANGELOG.md": "ab12cb28419e2ec3df9f6effcb1b149f089494535cf8004288b77371247cabd3",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "491618d0fb30a7c2d31b6d3409c2cee975d70cc0480ce595311f562b5a1bbc95",
+        "multifunctional-platform/agent.md": "13c6e0bf72c45a66df2301f9243ccfc193a6e41f27f7f8c85da1d47666a94b50",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "ce542c074daaed134e0958e0f757d4540cd9659d1ac50a131e475fe09897192c",
+        "multifunctional-platform/profiles/README.md": "00a5fc56ecc5408015a83b3d15f2cbf3cf91974c4e4f9e68d99b58096e568fd7",
+        "multifunctional-platform/profiles/news_poll_worker.py": "49c06fe2d175241b62a6bd66b94e7821db0d189ce1bca1e1aed4d95c9090b6dc",
+        "multifunctional-platform/profiles/news_poll_runner.py": "1b80f6bd3b07eb5762c28c46cc80ea7aba2b485a0af5f53ce28e612bb28e7385",
+        "multifunctional-platform/profiles/registry.py": "7b0f10081f70fd45f09c8725cecb916a62e1a5ae9b993bf81c7f74d708b6f4f1",
+        "multifunctional-platform/profiles/test_news_poll_worker.py": "556c56ec3fa037c09ab84a96197a66dd9346ff2cf572831ccd52dec85e77c4bc",
+        "multifunctional-platform/profiles/test_news_poll_runner.py": "1692d4f29bea144b17a820e3d780e2dd72877b2466eaef1c50ca26a5280fc200",
+        "multifunctional-platform/profiles/test_registry.py": "221472514d44ef7a95b2d8e05e4d55fcb9d35897518a54364567b7653802b37d",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "8d732557279fec1636d844a7b4c95c46453a05e0835bd574febbb637d0e108d3"
+      },
+      "limits": [
+        "Disposable PostgreSQL was unavailable; optional database lock test skipped",
+        "Review found control-session loss can release the fence before independent NEWS commit; durable in-flight leases and pause_pending remain required",
+        "No Docker Compose runtime or VM113 acceptance while D12 remains active",
         "No external sends"
       ]
     }

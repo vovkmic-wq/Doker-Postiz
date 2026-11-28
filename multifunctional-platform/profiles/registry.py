@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from contextlib import contextmanager
 from typing import Any
 import uuid
 
@@ -696,6 +697,38 @@ def get_source_polling_activation(connection, instance_id: str) -> dict[str, Any
             "profile_revision": row[1], "state": row[2], "source_ids": source_ids,
             "plan_sha256": row[4], "actor": row[5],
             "command_id": str(row[6]) if row[6] else None}
+
+
+@contextmanager
+def source_polling_commit_fence(connection, instance_id: str):
+    """Hold the control-plane activation lock until one NEWS commit is complete.
+
+    Activation/profile writers acquire the matching transaction-level exclusive
+    advisory lock. The shared session lock is held only across the final
+    activation read and NEWS commit, never across network fetches.
+    """
+    acquired = False
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_lock_shared(hashtextextended(%s, 0))",
+                (instance_id,),
+            )
+        acquired = True
+        activation = get_source_polling_activation(connection, instance_id)
+        if activation is None:
+            raise RegistryError("ACTIVATION_FENCE_INSTANCE_UNKNOWN")
+        yield activation
+    finally:
+        if acquired:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_advisory_unlock_shared(hashtextextended(%s, 0))",
+                    (instance_id,),
+                )
+                row = cursor.fetchone()
+            if not row or row[0] is not True:
+                raise RegistryError("ACTIVATION_FENCE_RELEASE_FAILED")
 
 
 def bind_target(connection, *, command_id: str, actor: str, platform: str,

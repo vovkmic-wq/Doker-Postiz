@@ -1,6 +1,7 @@
 """Container-cycle tests using synthetic authorization and source dependencies."""
 
 from contextlib import nullcontext
+from contextlib import contextmanager
 from pathlib import Path
 from threading import Barrier, Lock
 
@@ -27,7 +28,7 @@ def test_poll_runner_leaves_paused_instance_idle():
     assert touched == []
 
 
-def test_poll_runner_reads_activation_between_calls_and_closes_http():
+def test_poll_runner_reads_activation_and_passes_commit_fence(monkeypatch):
     activation = {"state": "polling", "source_ids": ["source-one"]}
     touched = []
 
@@ -39,8 +40,17 @@ def test_poll_runner_reads_activation_between_calls_and_closes_http():
         touched.append(("authorization", instance_id))
         return {"config": {}, "revision": "pinned"}, activation
 
+    @contextmanager
+    def fence(_connection, instance_id):
+        touched.append(("fence", instance_id))
+        yield activation
+
+    monkeypatch.setattr("registry.source_polling_commit_fence", fence)
+
     def poll(**kwargs):
         assert kwargs["activation_reader"]() == activation
+        with kwargs["activation_fence"]() as fenced:
+            assert fenced == activation
         touched.append(("poll", kwargs["source_id"]))
         return {"status": "not_due", "source_id": kwargs["source_id"]}
 
@@ -54,6 +64,7 @@ def test_poll_runner_reads_activation_between_calls_and_closes_http():
     assert outcomes == [{"status": "not_due", "source_id": "source-one"}]
     assert touched == [("authorization", "news-channel"),
                        ("authorization", "news-channel"),
+                       ("fence", "news-channel"),
                        ("poll", "source-one"), "http-closed"]
 
 

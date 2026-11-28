@@ -235,16 +235,24 @@ C05 raw receipt и существующей атомарной NEWS transaction.
 фиксирует receipt каждой bounded response page, candidates/events, cursor CAS
 и poll outcome; parse/fetch
 failure сохраняет сырой receipt и failure event без изменения cursor revision;
-304 обновляет только poll state. Activation/profile revision перепроверяется
-до коммита, источники сериализованы PostgreSQL advisory lock. Результат каждого
+304 обновляет только poll state. Источники сериализованы PostgreSQL advisory lock.
+Перед каждым NEWS commit (success/failure/304) worker берёт shared control-plane
+advisory fence, сверяет точную activation/profile revision и удерживает fence до
+окончания транзакции NEWS; pause и profile update берут совпадающий exclusive
+lock. Это сериализует штатную конкуренцию, пока control-сессия жива. Поскольку
+control и NEWS — отдельные базы, потеря control-сессии может снять fence до
+завершения независимой NEWS-транзакции. Это не строгая межбазовая гарантия паузы.
+До обещания «после подтверждённой паузы поздних записей не будет» нужны durable
+in-flight poll leases, состояние `pause_pending` и точная сверка неизвестных
+результатов по `poll_id`. Fetch/C05 capture не выполняются под fence. Результат каждого
 исхода содержит `poll_lag_seconds`, который persistent runner пишет как
 структурированный операторский лог; 429 применяет сохранённый Retry-After и
 bounded backoff; private redirect блокируется до второго запроса, а ошибка
 второй страницы сохраняет обе квитанции и не двигает cursor. Любой успешный
 ответ, включая 304, полученный через redirect с зарегистрированного URL на
 другой URL, завершается `SOURCE_URL_CHANGED` без кандидатов и продвижения cursor;
-если в ответе были байты, они сохраняются как raw evidence. Публичный адрес назначения сам по себе не расширяет
-реестр источников. Тесты используют
+если в ответе были байты, они сохраняются как raw evidence. Публичный адрес
+назначения сам по себе не расширяет реестр источников. Тесты используют
 только синтетические HTTP/C05/DB boundaries. PostgreSQL acceptance пропущен без
 изолированного DSN; runner, Dockerfile и Compose scaffold добавлены, но сборка/
 запуск на VM113 и живой сбор остаются незакрытыми. Для источников с закреплёнными
