@@ -1,3 +1,26 @@
+## E3 Postiz 2.26.0 transfer bundle — 29 November 2026
+
+Added `deployment/e3/package_postiz_candidate.py` to prepare a test-only VM113
+build input. It accepts only the pinned upstream commit, clones the public
+version tag into an isolated temporary checkout, and derives both the adapter
+allowlist and its file bytes from the committed 0.15.28 `HEAD` (including its
+Dockerfile). The receipt binds the archive byte count and
+SHA-256; `READY` binds the receipt hash. Output is confined to ignored
+`data/check-runs/`; existing destinations and symlink/junction/reparse components
+are rejected. A directory reservation prevents ordinary concurrent invocations
+from replacing one another. The output is not runtime eligible and contains no
+private runtime files.
+
+Local evidence: all 4 offline builder unit tests, `py_compile` and Ruff passed; the archive had 1,423 members with
+safe relative paths, its receipt/READY/archive hashes matched, and the pinned
+Postiz `--check` accepted 12 upstream, 2 editorial and 7 adapter source pins.
+An existing destination remained unchanged after refusal, and a junction-backed
+output root was rejected. Independent review found the ordinary publication race
+closed. Residual filesystem boundary: an untrusted process able to replace the
+reserved directory during path-based writes is outside this helper's protection;
+keep the ignored output root private during packaging. No Docker build, native
+PostgreSQL, VM113 runtime/browser acceptance, or external send was performed.
+
 ## E5/S07 addendum. JSON-LD image rights binding — 28 November 2026
 
 A synthetic integration regression now joins the `recipe-jsonld-v2` candidate

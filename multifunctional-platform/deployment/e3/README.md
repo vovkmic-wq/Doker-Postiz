@@ -115,6 +115,39 @@ manual retagging or direct Compose references. Keep the image out of production;
 release eligibility requires a reviewed immutable image manifest and full E3
 reacceptance.
 
+#### Transfer package for the post-soak VM113 check
+
+To avoid hand-picking files after D12 completes, create a receipt-bound package
+from the clean, pinned upstream checkout. The helper clones the exact tag into a
+fresh temporary directory, copies only the adapter files named by the Dockerfile
+and required support list from the current Git `HEAD`, and writes outputs only
+under ignored `data/check-runs/`:
+
+```powershell
+.\.venv\Scripts\python.exe multifunctional-platform/deployment/e3/package_postiz_candidate.py `
+  --source-root data/postiz-v2.26.0-source `
+  --output data/check-runs/postiz-e3-v2.26.0-vm113
+```
+
+Transfer the resulting `.tar.xz`, `bundle-receipt.json`, and `READY` together.
+The receipt pins the archive SHA-256 and byte count; `READY` contains the SHA-256
+of the receipt. Recompute and compare both digests on VM113, then extract to a
+new isolated directory and run the packaged builder's `--check` against its
+source directory. A missing marker, hash mismatch, or existing output directory
+means stop and inspect; do not overwrite or repair the package in place. The
+bundle is only build input: it says `runtime_eligible=false`, contains no private
+runtime files, and neither builds nor starts Docker. Keep `data/check-runs/`
+non-writable by untrusted concurrent processes during packaging; path-based
+filesystem operations cannot protect against an actor able to replace the
+reserved directory while the package is being written.
+
+The helper passed four offline unit tests, `py_compile`/Ruff, archive traversal and digest checks,
+the pinned Postiz builder `--check` (12 upstream, 2 editor source and 7 adapter
+source pins), refusal of a pre-existing destination without changing its
+sentinel, and rejection of a junction-backed output root. These checks did not
+build an image or establish VM113/native PostgreSQL/browser acceptance. Do not
+run the VM build until the D12 window ends.
+
 The E3 Postiz image runs the upstream nginx service on port 5000. The browser
 probe opens its compiled loopback origin on port 14007 inside the fixture
 network namespace. Render the additional loopback listener from the exact

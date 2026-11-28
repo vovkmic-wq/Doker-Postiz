@@ -1,3 +1,7 @@
+## 1.3.189 — 2026-11-29, Europe/Moscow
+
+- Добавлен E3 упаковщик test-only Postiz 2.26.0 для VM113: только точный pinned source commit и adapter allowlist/файлы из committed HEAD, хеш-квитанция и READY marker; reparse пути отвергаются, публикация не заменяет существующий каталог. Четыре offline unit-теста, `py_compile`, Ruff, архивная сверка, builder `--check`, collision и junction probes прошли. Образ не собран; VM113/native PostgreSQL/browser acceptance остаются открытыми. Вывод требует приватного каталога без недоверенных конкурирующих писателей.
+
 ## 1.3.188 — 2026-11-29, Europe/Moscow
 
 - Выполнена изолированная SQL-проверка Postiz 2.26 migration в ephemeral PGlite 0.6.1 (PostgreSQL-WASM 19.0): apply, verifier, повтор, сохранение синтетических строк и отказы для неверной колонки/одноимённого индекса прошли. Отчёт в ignored `data/check-runs/postiz-pglite-validation/report.json`; native PostgreSQL/VM113 runtime остаётся открытым.

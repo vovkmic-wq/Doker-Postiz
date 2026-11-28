@@ -957,7 +957,7 @@
         "multifunctional-platform/profiles/test_state_normalizer_grant.py"
       ],
       "license": "project-authored PostgreSQL/API adapter and tests over the preserved 0.15.28 package and recipes-v1 contracts",
-      "result": "Source dispatcher implements 18/18 C03 operations. S21-side begin_planned_effect builds one exact active-claim effect_plan begin request; S23 EffectExecutor validates the incoming permit against a prepared state.inspect_effect view and grant binding/fence, consumes before one callback, and records outcome. Synthetic S21/S23 pinned-client profile tests pass; full profile suite: 350 passed, 11 PostgreSQL skipped. Helper is not yet wired into S21→S22→S23 runtime; no C04/S03 PostgreSQL acceptance, real send, crash/concurrency acceptance, or current VM113 proof. Contract 1.3.1 additionally authorizes S23 read-only state.inspect_binding as a pre-click C03 active-binding/fence check; bind/revoke remain exclusive to S04. This is not deployed."
+      "result": "Source dispatcher implements 18/18 C03 operations. S21-side begin_planned_effect builds one exact active-claim effect_plan begin request; S23 EffectExecutor validates the incoming permit against a prepared state.inspect_effect view and grant binding/fence, consumes before one callback, and records outcome. Synthetic S21/S23 pinned-client profile tests pass; full profile suite: 350 passed, 11 PostgreSQL skipped. Helper is not yet wired into S21в†’S22в†’S23 runtime; no C04/S03 PostgreSQL acceptance, real send, crash/concurrency acceptance, or current VM113 proof. Contract 1.3.1 additionally authorizes S23 read-only state.inspect_binding as a pre-click C03 active-binding/fence check; bind/revoke remain exclusive to S04. This is not deployed."
     },
     {
       "role": "max-browser-s23-contract-ingress",
@@ -2377,6 +2377,32 @@
     }
   },
   "implementation_addenda": [
+    {
+      "id": "postiz-2.26.0-vm113-transfer-bundle-2026-11-29",
+      "baseline_commit": "45d7c8b",
+      "classification": "e3_postiz_test_only_vm113_source_bundle",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e3/package_postiz_candidate.py": "225f9a126fc495754cb5379203ad09aad3691204facf44e4ad30181d61e71abb",
+        "multifunctional-platform/deployment/e3/test_package_postiz_candidate.py": "12980aa500fd5b476e7a60bd2bbf3ca9043175d8f8f5a33e50b5a671d63ab6be",
+        "multifunctional-platform/deployment/e3/README.md": "8ae66fa1d7c7e74cbb317648169cdb39cc422e92398c16a8796308758088ab50",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "3afd1be4a9f991f830dcd33198cb21fbc1e22ec67d65b7a06543cb532af36e3d",
+        "CHANGELOG.md": "fa7b871e78af4edb431ea190f3319e8b4bed1e92ebe4893c15446909f6c9bf26",
+        "multifunctional-platform/CHANGELOG.md": "fa39331b62027b0971abf991c16dabe6a1c5d8660304aa737a370854f20e01fd"
+      },
+      "checks": {
+        "source": "exact Postiz v2.26.0 commit 132859f32d854830ce44b509da87409c3ec10a77; package source, Dockerfile-derived adapter allowlist and adapter blobs from committed Git HEAD",
+        "local": "4 offline unit tests passed; py_compile, Ruff, 1,423 archive-member traversal check, receipt/READY/archive SHA and byte-count verification, pinned builder --check: 12 upstream, 2 editorial and 7 adapter source pins",
+        "publication": "pre-existing destination refused without changing sentinel; Windows junction-backed output root refused",
+        "result": "test-only transfer bundle; runtime_eligible=false; no image built",
+        "review": "ordinary concurrent publication race closed by exclusive destination reservation; path-based writes still require private output root",
+        "runtime": "not executed; D12 window remains active"
+      },
+      "limits": [
+        "An untrusted actor with permission to replace the reserved output directory during path-based writes remains outside the helper threat model",
+        "No Docker build, native PostgreSQL, VM113 browser/runtime acceptance, or external send"
+      ]
+    },
     {
       "id": "E8-news-ru-mirror-replay-2026-11-28",
       "baseline_commit": "d3428457e494978c14babf3d395666e91dada6a4",
