@@ -1840,7 +1840,15 @@
       },
       "multifunctional-platform/profiles/news_poll_worker.py": {
         "origin": "release_checkout",
-        "sha256": "904dce1b398d50f83317f51e1953ab87a5604389d51d417e272f616ce3f76447"
+        "sha256": "a7ae7b7f4e4fd716ffc1cb018e6604f8f2aab110c3c372331df6ad438ce5adbf"
+      },
+      "multifunctional-platform/profiles/storage_admission.py": {
+        "origin": "release_checkout",
+        "sha256": "007ce6b5db2f39de935a82f079a4af989eb419cbbf112ab55b52326492c999d6"
+      },
+      "multifunctional-platform/profiles/test_storage_admission.py": {
+        "origin": "release_checkout",
+        "sha256": "a4acfccfa9dc9ac0b7c4431810430f8504cdc8eacd031cc9a46d9e5d4d01d98b"
       },
       "multifunctional-platform/profiles/test_news_poll_worker.py": {
         "origin": "release_checkout",
@@ -1848,7 +1856,7 @@
       },
       "multifunctional-platform/profiles/news_store.py": {
         "origin": "release_checkout",
-        "sha256": "5211251ab1e1dc01f82633ff9a449cbc8ef95dd80b1db0a584a51897933afd65"
+        "sha256": "7df5a91a214e20171c2fb851728b88a350fd889745dee3e89a6d49e5d53c47d7"
       },
       "multifunctional-platform/profiles/test_news_store.py": {
         "origin": "release_checkout",
@@ -1856,7 +1864,31 @@
       },
       "multifunctional-platform/profiles/news_poll_runner.py": {
         "origin": "release_checkout",
-        "sha256": "2ddbab39965535c8aa001a086553c612feee1ff94f3bdb8d7ad520396ac76bcd"
+        "sha256": "63b9dd76e8fb757a686ecaba54fdbdae9b47d59a276bd7b86d5864d2f3d4384c"
+      },
+      "multifunctional-platform/profiles/news_poll_snapshot.py": {
+        "origin": "release_checkout",
+        "sha256": "0159d2d06f61a976b7063506d39873533624be8544e8f1cce4cbe3af46434208"
+      },
+      "multifunctional-platform/profiles/news_poll_reconciliation.py": {
+        "origin": "release_checkout",
+        "sha256": "56ee17d20effbe8d5daf462636bffc263d238b141c3316163e84f6545cb241a8"
+      },
+      "multifunctional-platform/profiles/news_prepare_runner.py": {
+        "origin": "release_checkout",
+        "sha256": "44935f05a9dc1643a11c80a5b1d014d1159177054f313058b5a3bb63ba1f05fd"
+      },
+      "multifunctional-platform/profiles/news_prepare_claims.py": {
+        "origin": "release_checkout",
+        "sha256": "7a0810081526f6bc0203fbdad44a443916e2dca609ec30292a35b693e38201ab"
+      },
+      "multifunctional-platform/profiles/test_news_prepare_claims.py": {
+        "origin": "release_checkout",
+        "sha256": "bf481e5ca5e2fe41327cd680ec7fae3b9e3c01254bdfa5daf8b5911e921b87d3"
+      },
+      "multifunctional-platform/profiles/test_news_prepare_runner.py": {
+        "origin": "release_checkout",
+        "sha256": "3723b288e31c5c25ef47a5ed8a50991695e5d4559a7a388e0e56c657bdc60df1"
       },
       "multifunctional-platform/profiles/test_news_poll_runner.py": {
         "origin": "release_checkout",
@@ -1864,7 +1896,15 @@
       },
       "multifunctional-platform/profiles/Dockerfile.news-poll-worker": {
         "origin": "release_checkout",
-        "sha256": "eebcb743197976e5ffb9d3af7abf51af00e3d601e122b76fd2addf63a72a6ea3"
+        "sha256": "a384c37d97e1f2d434dd87264bbb921b6fa3ac1c0ef6913615b77119dbc90a8a"
+      },
+      "multifunctional-platform/profiles/Dockerfile.news-prepare": {
+        "origin": "release_checkout",
+        "sha256": "c29c44e786a6ff175920ba8b729419fa0aa3252847d74e638cd0cabca801fc17"
+      },
+      "multifunctional-platform/profiles/compose.news-prepare.yaml": {
+        "origin": "release_checkout",
+        "sha256": "d009fd950f46f7810765e8e56538a29d7bf5f14ce36075402e6fcb165d06c9c7"
       },
       "multifunctional-platform/profiles/validate_profiles.py": {
         "origin": "release_checkout",
@@ -2316,11 +2356,11 @@
       },
       "multifunctional-platform/profiles/compose.news-poll-worker.yaml": {
         "origin": "release_checkout",
-        "sha256": "3389f02d003af2773ff9769311efeb7e55f075a78a2ee4850415d663bbfbe1f6"
+        "sha256": "cb5f61c53ed4610b7bf6f4fd017a5eaa95a94ed8b142e053c2f35838889690ee"
       },
       "multifunctional-platform/profiles/test_news_poll_container.py": {
         "origin": "release_checkout",
-        "sha256": "05cbd43d5f0e6f234786c86807bc9c342227d9b1a47526e527ea37cf9165008b"
+        "sha256": "028b842f581db08d1cf8877322e8f6e5b33149b62b5f35a6d7242d61a4fd3f70"
       }
     }
   },

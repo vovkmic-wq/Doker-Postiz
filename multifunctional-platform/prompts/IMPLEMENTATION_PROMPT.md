@@ -126,6 +126,33 @@ purge. Это не заменяет runtime backup/restore/retention acceptance.
 Не меняй текущий D12 soak; fault injection и VM113 проверки проводи на отдельной
 синтетической копии после окна.
 
+Для NEWS новых сборов и подготовок используй `storage_admission.check_storage_admission`
+поверх действующих D11 gates. Compose обязан задавать
+`EDITORIAL_STORAGE_ADMISSION_MODE=required` и монтировать `policy.json`/`snapshot.json`
+только read-only. Проверку нового poll выполняй после read-only due/activation checks
+и до durable lease/fetch; проверку новой подготовки — после чтения/recovery имеющегося
+claim и read-only preview, но до нового accepted-candidate claim, model call и ingestion.
+Не блокируй read/digest/preview, reconciliation либо recovery существующей попытки.
+Отрицательный deterministic preview должен один раз записать terminal claim, даже при
+capacity warning, иначе материал будет повторно проверяться каждый цикл.
+
+Unset mode оставлен только для прежних unit harnesses вне обязательного Compose;
+пустой/неизвестный режим или input dir без режима блокирует. `synthetic_test` разрешён
+только при `E8_SYNTHETIC_TRANSPORT=1` и synthetic dry-run policy. `required` не должен
+принимать synthetic policy. Пока evaluator не поддерживает утверждённую non-synthetic
+runtime policy, `required` остаётся fail-closed; не ослабляй evaluator и не выдавай
+synthetic thresholds за runtime бюджеты. Этот срез соединяет только NEWS poll/prepare;
+до включения D11 для генерации и других профилей добавь отдельные admission точки.
+При `allowed_with_warning` NEWS collection ограничивает параллелизм одним source на
+цикл и повторно проверяет gate у каждого due source непосредственно перед lease.
+Возвращай только bounded warning receipt с policy ID/revision, без snapshot/секретов.
+Каждый admission receipt связывай с SHA-256 точных raw bytes policy и snapshot,
+profile/instance/operation и сохраняй долговечно до тяжёлой работы: для poll — в
+immutable NEWS poll outcome state с покрытием `state_hash`, для preparation — в
+initial immutable claim event до model/ingestion. Не копируй содержимое policy/snapshot
+или пути в логи. Если poll outcome commit неизвестен, сохраняй active lease до точной
+сверки и не запускай повторный poll.
+
 ## Этап 0: установи точную базу
 
 1. Проверь Git status и существующие рабочие деревья, не удаляй и не прячь

@@ -1,0 +1,415 @@
+"""Fail-closed D11 admission adapter contracts (no runtime services)."""
+
+from datetime import datetime, timezone
+import json
+import hashlib
+from threading import Event, Lock, Thread
+import time
+
+import pytest
+
+from storage_admission import check_storage_admission
+
+
+NOW = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)
+
+
+def inputs(tmp_path, *, policy=None, snapshot=None):
+    policy = policy or {"schema": "storage-policy-v1", "policy_id": "news-test", "revision": 3,
+                        "profile": "news", "mode": "dry_run", "synthetic_only": True}
+    snapshot = snapshot or {"schema": "storage-snapshot-v1", "instance_id": "news-a", "profile": "news"}
+    (tmp_path / "policy.json").write_text(json.dumps(policy), encoding="utf-8")
+    (tmp_path / "snapshot.json").write_text(json.dumps(snapshot), encoding="utf-8")
+    return {"EDITORIAL_STORAGE_ADMISSION_MODE": "synthetic_test",
+            "EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": str(tmp_path),
+            "E8_SYNTHETIC_TRANSPORT": "1"}
+
+
+def test_unset_mode_preserves_non_compose_harnesses_without_reading_inputs():
+    result = check_storage_admission("new_collection", instance_id="news-a", profile="news", env={})
+    assert result == {"allowed": True, "state": "disabled", "reason_code": "STORAGE_ADMISSION_MODE_UNSET",
+                      "policy_id": None, "policy_revision": None}
+    # Legacy non-Compose call sites may not expose the full scoped identity.
+    # Strict identity checks remain mandatory whenever admission is enabled.
+    assert check_storage_admission("new_preparation", instance_id=None, profile=None, env={}) == result
+
+
+def test_unknown_mode_and_invalid_operation_fail_closed():
+    unknown = check_storage_admission("new_collection", instance_id="news-a", profile="news",
+                                      env={"EDITORIAL_STORAGE_ADMISSION_MODE": "sometimes"})
+    invalid = check_storage_admission("read", instance_id="news-a", profile="news", env={})
+    assert unknown["reason_code"] == "STORAGE_ADMISSION_MODE_INVALID" and not unknown["allowed"]
+    assert invalid["reason_code"] == "STORAGE_ADMISSION_OPERATION_INVALID" and not invalid["allowed"]
+
+
+def test_configured_input_without_mode_fails_closed():
+    result = check_storage_admission("new_collection", instance_id="news-a", profile="news",
+                                     env={"EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": "/missing"})
+    assert result["reason_code"] == "STORAGE_ADMISSION_MODE_REQUIRED" and not result["allowed"]
+
+
+def test_required_mode_rejects_synthetic_policy_and_currently_unsupported_runtime_policy(tmp_path):
+    env = inputs(tmp_path)
+    env["EDITORIAL_STORAGE_ADMISSION_MODE"] = "required"
+    env.pop("E8_SYNTHETIC_TRANSPORT")
+    synthetic = check_storage_admission("new_preparation", instance_id="news-a", profile="news", env=env)
+    runtime_policy = {"schema": "storage-policy-v1", "policy_id": "news-live", "revision": 1,
+                      "profile": "news", "mode": "admission", "synthetic_only": False}
+    inputs(tmp_path, policy=runtime_policy)
+    unsupported = check_storage_admission("new_preparation", instance_id="news-a", profile="news", env=env)
+    assert synthetic["reason_code"] == "STORAGE_ADMISSION_RUNTIME_POLICY_REQUIRED"
+    assert unsupported["reason_code"] == "STORAGE_ADMISSION_RUNTIME_POLICY_UNSUPPORTED"
+    assert not synthetic["allowed"] and not unsupported["allowed"]
+
+
+def test_synthetic_test_requires_explicit_e8_marker_and_exact_scope(tmp_path, monkeypatch):
+    import storage_admission
+
+    env = inputs(tmp_path)
+    monkeypatch_report = {"schema": "storage-report-v1", "instance_id": "news-a", "profile": "news",
+                         "gates": {"new_collection": "allowed", "new_preparation": "allowed",
+                                   "new_generation": "allowed"}}
+    monkeypatch.setattr(storage_admission, "evaluate_storage", lambda *_a, **_kw: monkeypatch_report)
+    no_marker = dict(env)
+    no_marker.pop("E8_SYNTHETIC_TRANSPORT")
+    denied = check_storage_admission("new_collection", instance_id="news-a", profile="news", env=no_marker)
+    allowed = check_storage_admission("new_collection", instance_id="news-a", profile="news", env=env, now=NOW)
+    wrong_scope = check_storage_admission("new_collection", instance_id="news-b", profile="news", env=env)
+    assert denied["reason_code"] == "STORAGE_ADMISSION_SYNTHETIC_MARKER_REQUIRED"
+    assert allowed == {"allowed": True, "state": "allowed", "reason_code": "STORAGE_ADMISSION_ALLOWED",
+                      "policy_id": "news-test", "policy_revision": 3,
+                      "policy_sha256": hashlib.sha256((tmp_path / "policy.json").read_bytes()).hexdigest(),
+                      "snapshot_sha256": hashlib.sha256((tmp_path / "snapshot.json").read_bytes()).hexdigest(),
+                      "operation": "new_collection", "profile": "news", "instance_id": "news-a"}
+    assert wrong_scope["reason_code"] == "STORAGE_ADMISSION_SNAPSHOT_SCOPE_MISMATCH"
+
+
+def test_durable_receipt_is_bound_to_operation_instance_profile_and_input_hashes():
+    from storage_admission import valid_durable_admission_receipt
+
+    receipt = {"allowed": True, "state": "allowed", "reason_code": "STORAGE_ADMISSION_ALLOWED",
+               "policy_id": "policy-4", "policy_revision": 4,
+               "policy_sha256": "d" * 64, "snapshot_sha256": "e" * 64,
+               "operation": "new_collection", "profile": "news", "instance_id": "news-a"}
+    assert valid_durable_admission_receipt(
+        receipt, operation="new_collection", instance_id="news-a", profile="news")
+    assert not valid_durable_admission_receipt(
+        {**receipt, "snapshot_sha256": "invalid"}, operation="new_collection")
+    assert not valid_durable_admission_receipt(
+        receipt, operation="new_preparation", instance_id="news-a", profile="news")
+    assert not valid_durable_admission_receipt(
+        {**receipt, "reason_code": "STORAGE_ADMISSION_WARNING"}, operation="new_collection")
+    assert not valid_durable_admission_receipt(
+        {**receipt, "state": "warning", "reason_code": "STORAGE_ADMISSION_ALLOWED"},
+        operation="new_collection")
+
+
+def test_missing_or_invalid_inputs_are_bounded_fail_closed(tmp_path):
+    env = {"EDITORIAL_STORAGE_ADMISSION_MODE": "synthetic_test",
+           "EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": str(tmp_path), "E8_SYNTHETIC_TRANSPORT": "1"}
+    missing = check_storage_admission("new_generation", instance_id="news-a", profile="news", env=env)
+    assert missing["reason_code"] == "STORAGE_ADMISSION_INPUT_UNAVAILABLE"
+    inputs(tmp_path)
+    (tmp_path / "snapshot.json").write_text("{not json", encoding="utf-8")
+    invalid = check_storage_admission("new_generation", instance_id="news-a", profile="news", env=env)
+    assert invalid["reason_code"] == "STORAGE_ADMISSION_INPUT_UNAVAILABLE"
+
+
+def test_governance_block_and_warning_are_reduced_to_reason_codes(tmp_path, monkeypatch):
+    import storage_admission
+
+    env = inputs(tmp_path)
+    report = {"schema": "storage-report-v1", "instance_id": "news-a", "profile": "news",
+              "gates": {"new_collection": "blocked", "new_preparation": "allowed_with_warning",
+                        "new_generation": "allowed"}}
+    monkeypatch.setattr(storage_admission, "evaluate_storage", lambda *_a, **_kw: report)
+    blocked = check_storage_admission("new_collection", instance_id="news-a", profile="news", env=env)
+    warning = check_storage_admission("new_preparation", instance_id="news-a", profile="news", env=env)
+    assert blocked["reason_code"] == "STORAGE_ADMISSION_GOVERNANCE_BLOCKED" and not blocked["allowed"]
+    assert warning["allowed"] and warning["reason_code"] == "STORAGE_ADMISSION_WARNING"
+
+
+@pytest.mark.parametrize(("issue", "expected"), [
+    ("CAPACITY_SAMPLE_STALE", "STORAGE_ADMISSION_SAMPLE_STALE"),
+    ("REQUIRED_MOUNT_MISSING", "STORAGE_ADMISSION_VOLUME_UNAVAILABLE"),
+    ("HARD_CAPACITY_FLOOR", "STORAGE_ADMISSION_HARD_FLOOR"),
+    ("COMPONENT_METRIC_MISSING", "STORAGE_ADMISSION_METRIC_UNAVAILABLE"),
+])
+def test_governance_issue_details_map_to_bounded_reason_codes(tmp_path, monkeypatch, issue, expected):
+    import storage_admission
+
+    env = inputs(tmp_path)
+    report = {"instance_id": "news-a", "profile": "news",
+              "gates": {"new_collection": "blocked"},
+              "issues": [{"code": issue, "scope": "synthetic-private-path"}]}
+    monkeypatch.setattr(storage_admission, "evaluate_storage", lambda *_a, **_kw: report)
+    result = check_storage_admission("new_collection", instance_id="news-a", profile="news", env=env)
+    assert result["reason_code"] == expected
+    assert result["state"] == "blocked" and not result["allowed"]
+    assert "synthetic-private-path" not in repr(result)
+
+
+def test_policy_profile_mismatch_blocks_before_evaluator(tmp_path, monkeypatch):
+    import storage_admission
+
+    env = inputs(tmp_path, policy={"schema": "storage-policy-v1", "policy_id": "other-profile",
+                                   "revision": 1, "profile": "finance", "mode": "dry_run",
+                                   "synthetic_only": True})
+    monkeypatch.setattr(storage_admission, "evaluate_storage",
+                        lambda *_a, **_k: pytest.fail("scope mismatch must block before evaluation"))
+    result = check_storage_admission("new_preparation", instance_id="news-a", profile="news", env=env)
+    assert result["reason_code"] == "STORAGE_ADMISSION_PROFILE_MISMATCH"
+    assert not result["allowed"]
+
+
+def test_snapshot_identity_mismatch_blocks_before_evaluator(tmp_path, monkeypatch):
+    import storage_admission
+
+    env = inputs(tmp_path, snapshot={"schema": "storage-snapshot-v1", "instance_id": "news-other",
+                                    "profile": "news"})
+    monkeypatch.setattr(storage_admission, "evaluate_storage",
+                        lambda *_a, **_k: pytest.fail("scope mismatch must block before evaluation"))
+    result = check_storage_admission("new_collection", instance_id="news-a", profile="news", env=env)
+    assert result["reason_code"] == "STORAGE_ADMISSION_SNAPSHOT_SCOPE_MISMATCH"
+    assert not result["allowed"]
+
+
+def test_duplicate_json_keys_fail_closed(tmp_path):
+    env = inputs(tmp_path)
+    (tmp_path / "snapshot.json").write_text(
+        '{"schema":"storage-snapshot-v1","schema":"storage-snapshot-v1",'
+        '"instance_id":"news-a","profile":"news"}', encoding="utf-8")
+    result = check_storage_admission("new_collection", instance_id="news-a", profile="news", env=env)
+    assert result["reason_code"] == "STORAGE_ADMISSION_INPUT_UNAVAILABLE"
+    assert not result["allowed"]
+
+
+def test_symlink_input_file_is_rejected(tmp_path):
+    env = inputs(tmp_path)
+    target = tmp_path / "snapshot-target.json"
+    (tmp_path / "snapshot.json").replace(target)
+    try:
+        (tmp_path / "snapshot.json").symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlink creation is unavailable in this environment")
+    result = check_storage_admission("new_collection", instance_id="news-a", profile="news", env=env)
+    assert result["reason_code"] == "STORAGE_ADMISSION_INPUT_UNAVAILABLE"
+    assert not result["allowed"]
+
+
+def test_non_regular_or_oversized_input_is_rejected(tmp_path):
+    env = inputs(tmp_path)
+    oversized = tmp_path / "snapshot.json"
+    with oversized.open("wb") as stream:
+        stream.truncate(2 * 1024 * 1024 + 1)
+    result = check_storage_admission("new_collection", instance_id="news-a", profile="news", env=env)
+    assert result["reason_code"] == "STORAGE_ADMISSION_INPUT_UNAVAILABLE"
+    assert not result["allowed"]
+
+
+def test_directory_symlink_is_rejected(tmp_path):
+    real_dir = tmp_path / "real"
+    real_dir.mkdir()
+    inputs(real_dir)
+    link = tmp_path / "linked"
+    try:
+        link.symlink_to(real_dir, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlink creation is unavailable in this environment")
+    env = {"EDITORIAL_STORAGE_ADMISSION_MODE": "synthetic_test",
+           "EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": str(link), "E8_SYNTHETIC_TRANSPORT": "1"}
+    result = check_storage_admission("new_collection", instance_id="news-a", profile="news", env=env)
+    assert result["reason_code"] == "STORAGE_ADMISSION_INPUT_UNAVAILABLE"
+    assert not result["allowed"]
+
+
+def test_poll_runner_caps_concurrency_at_one_for_warning(monkeypatch):
+    from contextlib import nullcontext
+    from pathlib import Path
+    import storage_admission
+    from news_poll_runner import run_cycle
+
+    activation = {"state": "polling", "source_ids": ["source-one", "source-two"]}
+    record = {"config": {"profile": "news", "freshness": {"poll_concurrency": 2}}}
+    monkeypatch.setattr(storage_admission, "check_storage_admission", lambda *_a, **_kw: {
+        "allowed": True, "state": "warning", "reason_code": "STORAGE_ADMISSION_WARNING",
+        "policy_id": "synthetic-policy", "policy_revision": 4,
+    })
+    lock = Lock()
+    active = 0
+    peak = 0
+    first_started = Event()
+    release_first = Event()
+
+    class HTTP:
+        def close(self):
+            pass
+
+    def poll(**_kwargs):
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+            if active == 1:
+                first_started.set()
+        if not first_started.wait(timeout=2):
+            raise AssertionError("poll worker failed to start")
+        if not release_first.wait(timeout=2):
+            raise AssertionError("test did not release first poll")
+        with lock:
+            active -= 1
+        return {"status": "success"}
+
+    def release_after_observation():
+        assert first_started.wait(timeout=2)
+        time.sleep(0.1)
+        release_first.set()
+
+    releaser = Thread(target=release_after_observation)
+    releaser.start()
+    results = run_cycle(
+        instance_id="news-channel", control_connect=lambda: nullcontext(object()),
+        news_connect=lambda: nullcontext(object()), http_factory=HTTP, raw_store=object(),
+        source_root=Path("."), authorization_loader=lambda *_: (record, activation), poll=poll,
+    )
+    releaser.join(timeout=2)
+    assert not releaser.is_alive()
+    assert len(results) == 2 and peak == 1
+
+
+def test_poll_success_carries_sanitized_warning_receipt(monkeypatch, tmp_path):
+    from contextlib import nullcontext
+    import test_news_poll_worker as fixtures
+    import storage_admission
+    import news_poll_worker as worker
+
+    record = fixtures.profile_record()
+    activation = fixtures.activation_for(record)
+    current = fixtures.snapshot()
+    current["cursor"] = {"etag": '"feed-v1"', "last_modified": None}
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *_a, **_kw: current)
+    persisted = {}
+    def commit(_connection, **kwargs):
+        persisted.update(kwargs["state"])
+        return {"revision": 2}
+    monkeypatch.setattr(worker, "commit_source_poll_outcome", commit)
+    decision = {
+        "allowed": True, "state": "warning", "reason_code": "STORAGE_ADMISSION_WARNING",
+        "policy_id": "synthetic-policy", "policy_revision": 4,
+        "policy_sha256": "d" * 64, "snapshot_sha256": "e" * 64,
+        "operation": "new_collection", "profile": "news", "instance_id": "news-template",
+    }
+    monkeypatch.setattr(storage_admission, "check_storage_admission", lambda *_a, **_kw: decision)
+    _fixture, http = fixtures.make_http(status=304, body=b"")
+    result = worker.poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation, poll_lease_begin=lambda **_kw: {"status": "leased"},
+        activation_fence=lambda: nullcontext(activation), connection=fixtures.LockConnection(),
+        http=http, raw_store=object(), root=fixtures.ROOT, collector=fixtures.collectors.collect_web,
+        now=lambda: fixtures.NOW,
+    )
+    http.close()
+    assert result["status"] == "not_modified"
+    assert result["storage_admission"] == {
+        "state": "warning", "reason_code": "STORAGE_ADMISSION_WARNING",
+        "policy_id": "synthetic-policy", "policy_revision": 4,
+    }
+    assert persisted["storage_admission"] == decision
+    from news_poll_snapshot import _validate_poll_state
+    _validate_poll_state(persisted, instance_id="news-template", profile="news")
+
+    # The explicitly supported legacy mode has no source hashes and therefore
+    # must not add an invalid admission receipt to the durable poll state.
+    decision.clear()
+    decision.update({"allowed": True, "state": "disabled",
+                     "reason_code": "STORAGE_ADMISSION_MODE_UNSET",
+                     "policy_id": None, "policy_revision": None})
+    persisted.clear()
+    _fixture, http = fixtures.make_http(status=304, body=b"")
+    result = worker.poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation, poll_lease_begin=lambda **_kw: {"status": "leased"},
+        activation_fence=lambda: nullcontext(activation), connection=fixtures.LockConnection(),
+        http=http, raw_store=object(), root=fixtures.ROOT, collector=fixtures.collectors.collect_web,
+        now=lambda: fixtures.NOW,
+    )
+    http.close()
+    assert result["status"] == "not_modified"
+    assert "storage_admission" not in persisted
+
+
+def test_prepare_review_result_carries_sanitized_warning_receipt(monkeypatch):
+    from types import SimpleNamespace
+    import news_prepare_claims
+    import news_prepare_runner
+    import news_preview
+    import news_store
+    import registry
+
+    observation_id = "synthetic-warning-review"
+    record = {"config": {"instance_id": "news-channel", "profile": "news",
+                          "topics": {"languages": ["ru"]},
+                          "pipeline": {"translation": "none", "independent_review": "required"}},
+              "revision": 5}
+    item = SimpleNamespace(language="ru", title="Проверка допуска",
+                           text="Синтетический текст новости для проверки предупреждения ёмкости.")
+    monkeypatch.setattr(registry, "get_current_profile", lambda *_: record)
+    monkeypatch.setattr(registry, "get_source_polling_activation", lambda *_: {
+        "state": "polling", "profile_revision": 5, "source_ids": ["source-a"],
+    })
+    monkeypatch.setattr(news_store, "read_event_digest", lambda *_: {
+        "events": [{"observation_id": observation_id, "source_id": "source-a"}],
+    })
+    monkeypatch.setattr(news_preview, "preview_news_item", lambda *_: (item, {
+        "source_id": "source-a", "evidence_sha256": "a" * 64,
+    }))
+    monkeypatch.setattr(news_prepare_runner, "_profile_source_binding", lambda *_: {})
+    decision = {
+        "allowed": True, "state": "warning", "reason_code": "STORAGE_ADMISSION_WARNING",
+        "policy_id": "synthetic-policy", "policy_revision": 4,
+        "policy_sha256": "d" * 64, "snapshot_sha256": "e" * 64,
+        "operation": "new_preparation", "profile": "news", "instance_id": "news-channel",
+    }
+    monkeypatch.setattr(news_prepare_runner, "_check_new_prepare_admission", lambda *_: decision)
+    monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
+    monkeypatch.setattr(news_prepare_claims, "read_claim", lambda *_a, **_kw: None)
+    claim_receipts = []
+    def begin_claim(*_args, **kwargs):
+        claim_receipts.append(kwargs.get("admission_receipt"))
+        return {
+        "created": True, "claim_id": "synthetic-claim",
+        }
+    monkeypatch.setattr(news_prepare_claims, "begin_claim", begin_claim)
+    transitions = []
+    monkeypatch.setattr(news_prepare_claims, "transition_claim",
+                        lambda *_a, **kwargs: transitions.append(kwargs))
+    monkeypatch.setattr(news_prepare_runner, "_language_check_receipt",
+                        lambda result, usage, **_kw: {"language": result["language"],
+                            "confidence": result["confidence"], "reason_code": result["reason_code"],
+                            "model": usage, "context_sha256": "b" * 64, "result_sha256": "c" * 64,
+                            "native_completion": {"synthetic": True}})
+
+    class Editor:
+        def run(self, task, _context):
+            model = "proxmox/qwen35-9b" if task == "language" else "proxmox/qwen25-coder-7b"
+            return {"language": "en", "confidence": 0.4, "reason_code": "LANGUAGE_UNCONFIRMED"}, model
+
+    class Core:
+        editor = Editor()
+
+        def ingest(self, *_args):
+            raise AssertionError("language review failure must not ingest")
+
+        def edit_story(self, *_args):
+            raise AssertionError("language review failure must not draft")
+
+    result = news_prepare_runner.prepare_one(Core(), object(), object(), instance_id="news-channel",
+                                             observation_id=observation_id)
+    assert result["state"] == "review_required"
+    assert result["storage_admission"] == {
+        "state": "warning", "reason_code": "STORAGE_ADMISSION_WARNING",
+        "policy_id": "synthetic-policy", "policy_revision": 4,
+    }
+    assert claim_receipts == [decision]
+    assert "private_detail" not in result["storage_admission"]
+    assert transitions[-1]["state"] == "review_required"

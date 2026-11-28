@@ -16,7 +16,7 @@ def test_worker_image_copies_all_local_runtime_modules_and_pins_01528():
         "news_poll_worker.py", "news_poll_runner.py", "news_poll_reconciliation.py", "news_store.py",
         "profile_activation.py", "registry.py", "rss_update_metadata.py",
         "source_observation.py", "source_polling.py", "validate_profiles.py",
-        "profile.schema.json",
+        "profile.schema.json", "storage_admission.py", "storage_governance.py",
     }
     copied = {line.split()[1].rsplit("/", 1)[-1]
               for line in dockerfile.splitlines()
@@ -52,6 +52,8 @@ def test_worker_compose_preserves_isolated_poll_only_runtime_contract():
     assert worker["environment"]["EDITORIAL_INSTANCE_ID"] == (
         "${EDITORIAL_INSTANCE_ID:?Set one isolated profile instance ID}"
     )
+    assert worker["environment"]["EDITORIAL_STORAGE_ADMISSION_MODE"] == "required"
+    assert worker["environment"]["EDITORIAL_STORAGE_ADMISSION_INPUT_DIR"] == "/run/storage-admission"
     assert worker["environment"]["EDITORIAL_CONTROL_DSN_FILE"] == "/run/secrets/poll_worker_control_dsn"
     assert worker["environment"]["EDITORIAL_NEWS_DSN_FILE"] == "/run/secrets/news_dsn"
     assert worker["environment"]["EDITORIAL_SOURCE_ROOT"] == "/etc/editorial/source-config"
@@ -59,6 +61,7 @@ def test_worker_compose_preserves_isolated_poll_only_runtime_contract():
     assert worker["volumes"] == [
         "news_raw_assets:/var/lib/news-raw",
         "${EDITORIAL_SOURCE_CONFIG:?Set an immutable extraction-config directory}:/etc/editorial/source-config:ro",
+        "${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}:/run/storage-admission:ro",
     ]
     assert worker["networks"] == ["editorial"]
     assert worker["restart"] == "unless-stopped"
@@ -72,3 +75,30 @@ def test_worker_compose_preserves_isolated_poll_only_runtime_contract():
     assert compose["networks"]["editorial"]["external"] is True
     assert compose["volumes"] == {"news_raw_assets": None}
     assert set(compose["secrets"]) == {"poll_worker_control_dsn", "news_dsn"}
+
+
+def test_storage_admission_blocks_new_poll_before_durable_lease_or_fetch(monkeypatch, tmp_path):
+    import test_news_poll_worker as fixtures
+    import news_poll_worker as worker
+
+    record = fixtures.profile_record()
+    activation = fixtures.activation_for(record)
+    fixture, http = fixtures.make_http()
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *_a, **_kw: fixtures.snapshot())
+    monkeypatch.setattr("storage_admission.check_storage_admission", lambda *_a, **_kw: {
+        "allowed": False, "state": "blocked", "reason_code": "STORAGE_ADMISSION_INPUT_UNAVAILABLE",
+        "policy_id": None, "policy_revision": None,
+    })
+    leases = []
+    result = worker.poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation,
+        poll_lease_begin=lambda **kwargs: leases.append(kwargs) or {"status": "leased"},
+        activation_fence=lambda: None, connection=fixtures.LockConnection(), http=http,
+        raw_store=object(), root=fixtures.ROOT, collector=fixtures.collectors.collect_web,
+        now=lambda: fixtures.NOW,
+    )
+    http.close()
+    assert result["status"] == "storage_blocked"
+    assert result["error_code"] == "STORAGE_ADMISSION_INPUT_UNAVAILABLE"
+    assert leases == [] and fixture.requests == []

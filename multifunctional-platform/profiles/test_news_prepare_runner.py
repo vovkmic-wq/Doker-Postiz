@@ -464,6 +464,9 @@ def test_preview_language_rejection_becomes_durable_and_is_not_retried(monkeypat
 
     monkeypatch.setattr(news_preview, "preview_news_item", rejected_preview)
     monkeypatch.setattr("news_prepare_runner._profile_source_binding", lambda *_: {})
+    monkeypatch.setattr("news_prepare_runner._check_new_prepare_admission",
+                        lambda *_: (_ for _ in ()).throw(AssertionError(
+                            "deterministic rejection claim must not be starved by capacity admission")))
     monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
     core = object()
     first = prepare_one(core, object(), object(), instance_id="e3-news")
@@ -475,3 +478,75 @@ def test_preview_language_rejection_becomes_durable_and_is_not_retried(monkeypat
     assert transitions[0]["expected_state"] == "claimed"
     assert transitions[0]["state"] == "review_required"
     assert transitions[0]["details"]["error_code"] == "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED"
+
+
+def test_storage_admission_blocks_valid_new_prepare_before_claim_or_model(monkeypatch):
+    import news_prepare_claims
+    import news_prepare_runner
+    import news_preview
+    import news_store
+    import registry
+    from types import SimpleNamespace
+
+    observation_id = "synthetic-storage-deferred"
+    record = {"config": {"instance_id": "e3-news", "profile": "news",
+                          "topics": {"languages": ["ru"]},
+                          "pipeline": {"translation": "none", "independent_review": "required"}},
+              "revision": 7}
+    monkeypatch.setattr(registry, "get_current_profile", lambda *_: record)
+    monkeypatch.setattr(registry, "get_source_polling_activation",
+                        lambda *_: {"state": "polling", "profile_revision": 7,
+                                    "source_ids": ["source-a"]})
+    monkeypatch.setattr(news_store, "read_event_digest",
+                        lambda *_: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
+    item = SimpleNamespace(language="ru", title="Русская новость",
+                           text="Достаточно длинный синтетический текст на русском языке для проверки.")
+    monkeypatch.setattr(news_preview, "preview_news_item", lambda *_: (item, {
+        "source_id": "source-a", "evidence_sha256": "a" * 64}))
+    monkeypatch.setattr("news_prepare_runner._profile_source_binding", lambda *_: {})
+    monkeypatch.setattr(news_prepare_runner, "_check_new_prepare_admission", lambda *_: {
+        "allowed": False, "state": "blocked", "reason_code": "STORAGE_ADMISSION_INPUT_UNAVAILABLE",
+        "policy_id": None, "policy_revision": None,
+    })
+    monkeypatch.setattr(news_prepare_claims, "read_claim", lambda *_a, **_k: None)
+
+    def forbidden_claim(*_args, **_kwargs):
+        raise AssertionError("new claim must wait for storage admission")
+
+    monkeypatch.setattr(news_prepare_claims, "begin_claim", forbidden_claim)
+    monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
+    result = prepare_one(object(), object(), object(), instance_id="e3-news",
+                         observation_id=observation_id)
+    assert result == {"state": "storage_blocked", "observation_id": observation_id,
+                      "instance_id": "e3-news", "profile_revision": 7,
+                      "error_code": "STORAGE_ADMISSION_INPUT_UNAVAILABLE"}
+
+
+def test_active_prepare_claim_reconciliation_is_not_delayed_by_storage_gate(monkeypatch):
+    import news_prepare_claims
+    import news_store
+    import registry
+
+    observation_id = "synthetic-active-claim"
+    record = {"config": {"instance_id": "e3-news", "profile": "news",
+                          "topics": {"languages": ["ru"]},
+                          "pipeline": {"translation": "none", "independent_review": "required"}},
+              "revision": 7}
+    monkeypatch.setattr(registry, "get_current_profile", lambda *_: record)
+    monkeypatch.setattr(registry, "get_source_polling_activation",
+                        lambda *_: {"state": "polling", "profile_revision": 7,
+                                    "source_ids": ["source-a"]})
+    monkeypatch.setattr(news_store, "read_event_digest",
+                        lambda *_: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
+    monkeypatch.setattr(news_prepare_claims, "read_claim", lambda *_a, **_k: {
+        "claim_id": "claim-active", "state": "model_started"})
+    recovered = []
+    monkeypatch.setattr(news_prepare_claims, "recover_active_claim",
+                        lambda *_a, **kwargs: recovered.append(kwargs))
+    monkeypatch.setattr("news_prepare_runner._check_new_prepare_admission",
+                        lambda *_: (_ for _ in ()).throw(AssertionError(
+                            "active durable claim recovery bypasses new-work admission")))
+    monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
+    result = prepare_one(object(), object(), object(), instance_id="e3-news")
+    assert result == {"state": "blocked_unknown", "observation_id": observation_id}
+    assert len(recovered) == 1 and recovered[0]["claim_id"] == "claim-active"

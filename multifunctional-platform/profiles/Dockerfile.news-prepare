@@ -23,6 +23,8 @@ COPY multifunctional-platform/profiles/registry.py ./
 COPY multifunctional-platform/profiles/recept_http.py ./
 COPY multifunctional-platform/profiles/role_leadership.py ./
 COPY multifunctional-platform/profiles/source_observation.py ./
+COPY multifunctional-platform/profiles/storage_admission.py ./
+COPY multifunctional-platform/profiles/storage_governance.py ./
 COPY multifunctional-platform/profiles/validate_profiles.py ./
 COPY multifunctional-platform/profiles/profile.schema.json ./
 COPY multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json /opt/contracts/recipes-v1/specs/integration/

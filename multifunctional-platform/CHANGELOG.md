@@ -1,3 +1,64 @@
+## 1.0.545 — 2026-11-28, Europe/Moscow
+
+- Added a fail-closed `storage_admission` adapter over the existing D11 evaluator;
+  it reads bounded policy/snapshot JSON from an explicitly configured directory,
+  rejects symlinks/invalid scope and keeps runtime policy unsupported until an
+  evidence-backed non-synthetic policy is approved. E8 synthetic evaluation requires
+  the explicit marker.
+- Wired NEWS collection admission after due/activation reads but before durable poll
+  lease and fetch, and NEWS preparation after read-only preview but before a new
+  accepted-candidate claim/model/ingestion. Existing claim recovery and read-only
+  paths bypass admission; deterministic rejected previews still persist one terminal
+  receipt. Soft collection warnings reduce concurrency to one and emit a bounded
+  policy warning receipt.
+- NEWS poll/prepare Compose now requires `required` and a read-only per-instance
+  admission bind; worker images include the adapter/evaluator. Updated D11 docs,
+  prompt, AGENTS guidance and contract coverage; corrected the storage inventory note
+  to eight focused checks with the source-index limitation.
+- Checks: tests, Ruff, Compose rendering and runtime were **not run** by instruction.
+  Remaining: current evaluator only supports synthetic dry-run policy, so Compose
+  `required` denies new NEWS work until a distinct runtime policy/evaluator revision
+  is approved; D12/VM113 gates remain open. Generation and non-NEWS profiles are not
+  integrated.
+
+## 1.0.546 — 2026-11-28, Europe/Moscow
+
+- D11 NEWS admission: corrected disabled-mode compatibility for legacy harnesses
+  while preserving strict identity checks whenever admission is enabled; updated
+  exact current-source hashes in the reuse manifest for the changed NEWS poll
+  runner, worker, Compose, and Dockerfile.
+- Validation on the pinned 0.15.28 venv: focused NEWS admission set **57 passed,
+  2 skipped**; complete profiles + E8 set **1049 passed, 33 skipped, 1 warning**.
+  Skips require PostgreSQL/service fixtures or Windows symlink support; the warning
+  is the existing Starlette/httpx deprecation.
+- `git diff --check` passed. Docker, Compose runtime, inference, VM113 and D12
+  soak were not run or changed; no external sends. The required runtime storage
+  policy is still unsupported, so new NEWS collection/preparation remains fail-closed
+  in required mode until a production policy/evaluator is implemented and accepted.
+
+## 1.0.547 — 2026-11-28, Europe/Moscow
+
+- D11 audit hardening: allowed/warning receipts now include hashes of the exact raw
+  policy and snapshot bytes. Poll receipts are embedded in the immutable NEWS poll
+  outcome state covered by `state_hash`; preparation receipts are written to the
+  initial immutable claim event before inference/ingestion. Strict receipt validation
+  checks operation, profile, instance, hashes, and matching state/reason code.
+- Preserved the legacy unset-mode harness path by omitting unavailable receipts;
+  enabled modes still reject missing or malformed receipt evidence before work.
+- Focused storage admission, poll state/reconciliation, NEWS store and prepare claim
+  regression: **80 passed, 8 skipped**. Full regression and final lint are pending.
+- No Docker, VM113, D12 soak or external sends were run or changed.
+
+## 1.0.548 — 2026-11-28, Europe/Moscow
+
+- Final local validation after the review fixes: full `profiles` + `deployment/e8`
+  suite on pinned 0.15.28 passed **1052 tests**, with **33 skipped** and **1 existing
+  Starlette/httpx deprecation warning**. Ruff, `py_compile`, NEWS Compose YAML,
+  reuse-manifest JSON, all 16 D11 source/addendum hashes and `git diff --check` passed.
+- Docker daemon is unavailable; Docker/runtime, PostgreSQL acceptance, VM113 and the
+  active D12 soak were not run or changed. No external sends. Production admission
+  still remains fail-closed until a measured runtime policy/evaluator is accepted.
+
 ## 1.0.544 — 2026-11-28, Europe/Moscow
 
 - E3: свежая схема Postiz UI строится только от pin Postiz 2.25.1; compiled artifacts

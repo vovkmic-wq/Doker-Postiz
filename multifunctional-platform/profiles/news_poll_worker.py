@@ -152,9 +152,12 @@ def _registered_urls_only(captures: list[dict[str, Any]]) -> None:
 
 def _commit_failure(connection, *, profile, source, raw_pages, snapshot, policy,
                     poll_id: str, now: float, error_code: str, retry_after: str | None,
-                    poll_lag_seconds: int, failure_type: str | None = None):
+                    poll_lag_seconds: int, failure_type: str | None = None,
+                    admission_receipt: dict[str, Any] | None = None):
     state = _failure_state(policy, snapshot["poll_state"], now=now,
                            error_code=error_code, retry_after=retry_after)
+    if admission_receipt is not None:
+        state["storage_admission"] = admission_receipt
     # A failed parse retains its raw receipt/history but does not increment the
     # source cursor revision. The next poll must re-read the same page.
     result = commit_source_poll_outcome(
@@ -231,16 +234,51 @@ def poll_activated_source(
         if not _same_activation(activation, active):
             return {"status": "activation_changed", "source_id": source_id,
                     "poll_lag_seconds": due["lag_seconds"]}
+        from storage_admission import check_storage_admission
+
+        admission = check_storage_admission(
+            "new_collection", instance_id=profile["instance_id"], profile=profile["profile"],
+        )
+        if not admission["allowed"]:
+            return {"status": "storage_blocked", "source_id": source_id,
+                    "error_code": admission["reason_code"],
+                    "poll_lag_seconds": due["lag_seconds"]}
+        durable_admission = None
+        if admission["state"] in {"allowed", "warning"}:
+            from storage_admission import valid_durable_admission_receipt
+
+            if not valid_durable_admission_receipt(
+                    admission, operation="new_collection", instance_id=profile["instance_id"],
+                    profile=profile["profile"]):
+                return {"status": "storage_blocked", "source_id": source_id,
+                        "error_code": "STORAGE_ADMISSION_RECEIPT_INVALID",
+                        "poll_lag_seconds": due["lag_seconds"]}
+            durable_admission = admission
+        elif admission["state"] != "disabled":
+            return {"status": "storage_blocked", "source_id": source_id,
+                    "error_code": "STORAGE_ADMISSION_DECISION_INVALID",
+                    "poll_lag_seconds": due["lag_seconds"]}
+
+        def with_admission_warning(result: dict[str, Any]) -> dict[str, Any]:
+            if admission["state"] == "warning":
+                result["storage_admission"] = {"state": "warning",
+                                                "reason_code": admission["reason_code"],
+                                                "policy_id": admission["policy_id"],
+                                                "policy_revision": admission["policy_revision"]}
+            return result
+
         lease = poll_lease_begin(
             instance_id=profile["instance_id"], activation=activation,
             source_id=source_id, poll_id=poll_id,
         )
         if lease.get("status") != "leased":
-            return {"status": lease.get("status", "lease_rejected"), "source_id": source_id,
-                    "poll_lag_seconds": due["lag_seconds"]}
+            return with_admission_warning({"status": lease.get("status", "lease_rejected"),
+                                           "source_id": source_id,
+                                           "poll_lag_seconds": due["lag_seconds"]})
 
         def complete(outcome: str, result: dict[str, Any]) -> dict[str, Any]:
-            return {**result, "_lease_outcome": outcome, "_lease_poll_id": poll_id}
+            return {**with_admission_warning(result),
+                    "_lease_outcome": outcome, "_lease_poll_id": poll_id}
 
         feed_response_start = 0
         feed_started = False
@@ -307,6 +345,7 @@ def poll_activated_source(
                     error_code=code, retry_after=retry_after,
                     poll_lag_seconds=due["lag_seconds"],
                     failure_type=type(exc).__name__ if code == "COLLECTOR_FAILED" else None,
+                    admission_receipt=durable_admission,
                 )
                 return complete("failure", result)
 
@@ -317,6 +356,8 @@ def poll_activated_source(
                             "poll_lag_seconds": due["lag_seconds"]})
                 state = record_poll_outcome(policy, snapshot["poll_state"],
                                             outcome="not_modified", now=now())
+                if durable_admission is not None:
+                    state["storage_admission"] = durable_admission
                 result = commit_source_poll_outcome(
                     connection, profile=profile, source_id=source_id, poll_id=poll_id,
                     state=state, expected_revision=snapshot["poll_revision"],
@@ -337,6 +378,8 @@ def poll_activated_source(
                         "poll_lag_seconds": due["lag_seconds"]})
             completed_at = now()
             state = record_poll_outcome(policy, snapshot["poll_state"], outcome="success", now=completed_at)
+            if durable_admission is not None:
+                state["storage_admission"] = durable_admission
             raw_pages = _raw_observation_pages(
                 profile=profile, source=source, captures=capture_http.captures,
                 cursor=snapshot["cursor"], now=completed_at, completeness="complete",

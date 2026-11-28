@@ -9854,3 +9854,25 @@
 - Final local profile + E8 suite: **959 passed, 28 skipped**, one Starlette
   deprecation warning. Skips require dedicated PostgreSQL/fixture environments.
   No VM113 runtime, model inference or external sends were run; D12 continues.
+## 1.3.167 — 2026-11-28, Europe/Moscow
+
+- D11 local NEWS admission validation: compatibility fix for disabled non-Compose
+  harnesses and updated current-source reuse hashes. On the pinned 0.15.28 venv,
+  complete profiles + E8 regression passed: **1049 passed, 33 skipped, 1 warning**;
+  focused admission tests passed: **57 passed, 2 skipped**. `git diff --check` passed.
+- PostgreSQL/service-fixture and Windows symlink cases remain skipped. Docker/Compose
+  runtime, VM113 and active D12 soak were not run or changed; no external sends.
+## 1.3.168 — 2026-11-28, Europe/Moscow
+
+- D11 review fix: exact policy/snapshot byte hashes are now attached to allowed
+  admission receipts and durably recorded in immutable poll outcome/prepare claim
+  evidence. Added receipt scope/state validation and a regression for legacy unset
+  mode; focused set: **80 passed, 8 skipped**. Full suite pending.
+- Docker, VM113, active D12 soak and external sends were not changed.
+## 1.3.169 — 2026-11-28, Europe/Moscow
+
+- Full local profiles + E8 regression after D11 admission receipt hardening passed
+  **1052 tests, 33 skipped, 1 warning** on pinned 0.15.28. Ruff, Python compile,
+  NEWS Compose YAML, reuse-manifest JSON, 16 pinned source/addendum hashes and
+  `git diff --check` passed.
+- Docker daemon unavailable; VM113 and active D12 soak untouched; no external sends.

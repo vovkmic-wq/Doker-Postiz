@@ -59,6 +59,16 @@ def run_cycle(
     max_workers = freshness.get("poll_concurrency", 1)
     if type(max_workers) is not int or not 1 <= max_workers <= 16:
         raise ValueError("NEWS_POLL_CONCURRENCY_INVALID")
+    from storage_admission import check_storage_admission
+
+    # A soft-floor sample limits this cycle to one source at a time. Each source
+    # still performs a fresh gate at the lease/fetch boundary in the worker.
+    admission_hint = check_storage_admission(
+        "new_collection", instance_id=instance_id,
+        profile=profile_record.get("config", {}).get("profile"),
+    )
+    if admission_hint["state"] == "warning":
+        max_workers = 1
     source_ids = activation.get("source_ids", [])
 
     def poll_one(source_id: str) -> dict[str, Any]:

@@ -46,7 +46,8 @@ def _finite_number(value: Any) -> bool:
         return False
 
 
-def _validate_poll_state(value: Any) -> None:
+def _validate_poll_state(value: Any, *, instance_id: str | None = None,
+                         profile: str | None = None) -> None:
     required = {"consecutive_failures", "last_attempt_at", "last_success_at",
                 "next_poll_at", "last_error_code", "last_outcome"}
     if not isinstance(value, dict):
@@ -54,9 +55,16 @@ def _validate_poll_state(value: Any) -> None:
     outcome = value.get("last_outcome")
     if not isinstance(outcome, str) or outcome not in {"success", "not_modified", "failure"}:
         raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
-    allowed = required | ({"backoff_seconds"} if outcome == "failure" else set())
-    if set(value) != allowed:
+    allowed = required | ({"backoff_seconds"} if outcome == "failure" else set()) | {"storage_admission"}
+    if frozenset(value) not in {frozenset(allowed), frozenset(allowed - {"storage_admission"})}:
         raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
+    if "storage_admission" in value:
+        from storage_admission import valid_durable_admission_receipt
+
+        if not valid_durable_admission_receipt(
+                value["storage_admission"], operation="new_collection",
+                instance_id=instance_id, profile=profile):
+            raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
     failures = value.get("consecutive_failures")
     if type(failures) is not int or not 0 <= failures <= 32:
         raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
@@ -121,7 +129,7 @@ def load_source_poll_snapshot(connection, *, profile: dict[str, Any], source_id:
             poll_state = dict(EMPTY_POLL_STATE)
         else:
             poll_state = _bounded_json(poll_state, limit=8192, code="SOURCE_POLL_STATE_INVALID")
-            _validate_poll_state(poll_state)
+            _validate_poll_state(poll_state, instance_id=instance_id, profile=profile["profile"])
         return {
             "instance_id": instance_id,
             "source_id": source_id,

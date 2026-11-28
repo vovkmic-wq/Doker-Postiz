@@ -233,6 +233,7 @@ def prepare_one(core, control, events, *, instance_id: str,
                 "profile_revision": profile_record["revision"]}
     digest = read_event_digest(events, profile_record)
     requested_observation_id = observation_id
+    admission_warning = None
     for candidate in digest["events"]:
         observation_id = candidate["observation_id"]
         if requested_observation_id is not None and observation_id != requested_observation_id:
@@ -255,6 +256,9 @@ def prepare_one(core, control, events, *, instance_id: str,
                 "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED",
             }:
                 raise
+            # This deterministic, no-inference preview rejection must become a
+            # terminal claim once, even during capacity pressure; otherwise the
+            # same unsuitable observation would be re-evaluated every cycle.
             gate_receipt = json.dumps({"instance_id": instance_id, "observation_id": observation_id,
                                        "profile_revision": profile_record["revision"],
                                        "error_code": exc.code}, sort_keys=True, separators=(",", ":"))
@@ -277,9 +281,30 @@ def prepare_one(core, control, events, *, instance_id: str,
         if proof["source_id"] not in activation.get("source_ids", []):
             continue
         _profile_source_binding(core, profile_record, proof["source_id"])
+        admission = _check_new_prepare_admission(instance_id, config)
+        if not admission["allowed"]:
+            return {"state": "storage_blocked", "observation_id": observation_id,
+                    "instance_id": instance_id, "profile_revision": profile_record["revision"],
+                    "error_code": admission["reason_code"]}
+        durable_admission = None
+        if admission["state"] in {"allowed", "warning"}:
+            from storage_admission import valid_durable_admission_receipt
+
+            if not valid_durable_admission_receipt(
+                    admission, operation="new_preparation", instance_id=instance_id, profile="news"):
+                return {"state": "storage_blocked", "observation_id": observation_id,
+                        "instance_id": instance_id, "profile_revision": profile_record["revision"],
+                        "error_code": "STORAGE_ADMISSION_RECEIPT_INVALID"}
+            durable_admission = admission
+        elif admission["state"] != "disabled":
+            return {"state": "storage_blocked", "observation_id": observation_id,
+                    "instance_id": instance_id, "profile_revision": profile_record["revision"],
+                    "error_code": "STORAGE_ADMISSION_DECISION_INVALID"}
+        admission_warning = admission if admission["state"] == "warning" else None
         claim = begin_claim(events, instance_id=instance_id, observation_id=observation_id,
                             profile_revision=profile_record["revision"],
-                            evidence_sha256=proof["evidence_sha256"])
+                            evidence_sha256=proof["evidence_sha256"],
+                            admission_receipt=durable_admission)
         if not claim["created"]:
             if claim["state"] in {"claimed", "bound", "model_started"}:
                 recover_active_claim(events, instance_id=instance_id, observation_id=observation_id,
@@ -308,8 +333,10 @@ def prepare_one(core, control, events, *, instance_id: str,
                                 state="review_required",
                                 details={"error_code": "NEWS_RU_MODEL_LANGUAGE_UNCONFIRMED",
                                          "language_checks": language_checks})
-                return {"state": "review_required", "observation_id": observation_id,
-                        "error_code": "NEWS_RU_MODEL_LANGUAGE_UNCONFIRMED"}
+                return _with_admission_warning(
+                    {"state": "review_required", "observation_id": observation_id,
+                     "error_code": "NEWS_RU_MODEL_LANGUAGE_UNCONFIRMED"}, admission_warning,
+                )
             accepted = core.ingest(proof["source_id"], [item])
             if accepted != 1:
                 transition_claim(events, instance_id=instance_id, observation_id=observation_id,
@@ -338,7 +365,8 @@ def prepare_one(core, control, events, *, instance_id: str,
                 transition_claim(events, instance_id=instance_id, observation_id=observation_id,
                                  claim_id=claim["claim_id"], expected_state="bound", state=target_state,
                                  details={"error_code": "NEWS_PREPARE_EXISTING_HUB_STATE"})
-                return {"state": target_state, "observation_id": observation_id}
+                return _with_admission_warning({"state": target_state, "observation_id": observation_id},
+                                               admission_warning)
             transition_claim(events, instance_id=instance_id, observation_id=observation_id,
                              claim_id=claim["claim_id"], expected_state="bound", state="model_started")
             claim_state = "model_started"
@@ -351,7 +379,8 @@ def prepare_one(core, control, events, *, instance_id: str,
                              details={"draft_id": draft_id, "draft_revision": result["draft_revision"],
                                       "draft_sha256": result["draft_sha256"], "result": result})
             claim_state = terminal
-            return {"state": terminal, "observation_id": observation_id, **result}
+            return _with_admission_warning({"state": terminal, "observation_id": observation_id, **result},
+                                           admission_warning)
         except Exception as exc:
             from news_prepare_claims import transition_claim
             try:
@@ -379,7 +408,27 @@ def prepare_one(core, control, events, *, instance_id: str,
             except Exception:
                 raise RuntimeError("NEWS_PREPARE_RECONCILIATION_FAILED") from None
             raise
-    return {"state": "no_candidate", "instance_id": instance_id, "profile_revision": profile_record["revision"]}
+    return _with_admission_warning(
+        {"state": "no_candidate", "instance_id": instance_id, "profile_revision": profile_record["revision"]},
+        admission_warning,
+    )
+
+
+def _check_new_prepare_admission(instance_id: str, profile: dict[str, Any]) -> dict[str, Any]:
+    from storage_admission import check_storage_admission
+
+    return check_storage_admission(
+        "new_preparation", instance_id=instance_id, profile=profile.get("profile"),
+    )
+
+
+def _with_admission_warning(result: dict[str, Any], decision: dict[str, Any] | None) -> dict[str, Any]:
+    if decision is not None and decision.get("state") == "warning":
+        result["storage_admission"] = {"state": "warning",
+                                       "reason_code": decision["reason_code"],
+                                       "policy_id": decision["policy_id"],
+                                       "policy_revision": decision["policy_revision"]}
+    return result
 
 
 def _verify_prepared_draft(core, draft_id: str, story_id: str, material_id: str) -> dict[str, Any]:

@@ -545,8 +545,16 @@ def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id
         if outcome not in {"success", "not_modified", "failure"}:
             raise ValueError
         allowed_state_keys = required_state_keys | ({"backoff_seconds"} if outcome == "failure" else set())
-        if set(state) != allowed_state_keys:
+        if frozenset(state) not in {frozenset(allowed_state_keys),
+                                    frozenset(allowed_state_keys | {"storage_admission"})}:
             raise ValueError
+        if "storage_admission" in state:
+            from storage_admission import valid_durable_admission_receipt
+
+            if not valid_durable_admission_receipt(
+                    state["storage_admission"], operation="new_collection",
+                    instance_id=profile["instance_id"], profile=profile["profile"]):
+                raise ValueError
         if (not isinstance(outcome_at, (int, float)) or isinstance(outcome_at, bool)
                 or not math.isfinite(outcome_at)
                 or not isinstance(next_poll_at, (int, float)) or isinstance(next_poll_at, bool)

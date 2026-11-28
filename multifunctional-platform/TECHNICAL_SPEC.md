@@ -953,6 +953,27 @@ inode. Мягкий порог предупреждает и ограничив�
 durable attempt записи; отказ записи означает ноль внешних эффектов. Возобновление
 не снимает ручные паузы.
 
+NEWS admission consumes the existing read-only `storage_governance.evaluate_storage`
+gates only for new collection and new preparation. Compose sets mode `required` and
+mounts `policy.json` plus `snapshot.json` read-only from an explicit per-instance
+directory. The poll gate runs after due/activation reads but before durable poll lease
+and fetch. The prepare gate runs after existing-claim recovery and a read-only preview,
+but before a new accepted-candidate claim, model call, or Hub ingestion. Deterministic
+preview-language rejection still creates its one terminal rejection claim; existing
+active claims take their normal unknown-recovery path. Digest/preview/read/reconcile
+paths do not wait for storage admission. Only explicit `synthetic_test` with
+`E8_SYNTHETIC_TRANSPORT=1` may evaluate a synthetic dry-run policy. `required` never
+accepts that policy, and current evaluator policy validation supports no live policy,
+so required admission remains fail-closed pending an evidence-backed policy/evaluator
+revision after D12. A warning admission limits NEWS source-poll concurrency to one
+for the cycle, followed by a fresh per-source gate; poll/prepare results include a
+bounded warning receipt. Every allowed/warning receipt carries SHA-256 of exact raw
+policy and snapshot bytes plus operation/profile/instance. Poll stores it in the
+immutable NEWS poll event state covered by `state_hash`; preparation stores it in the
+initial immutable claim event before model/ingestion. Raw policy/snapshot data and
+paths do not enter logs. Generation and non-NEWS worker paths are not yet wired to
+this adapter.
+
 **D12 — наблюдение.** Внешний monitor вне VM редакции показывает per-instance
 и shared-volume байты/inode, прирост/прогноз до порога, очереди/источники, app
 health, pending/unknown/quarantine, модели, backup/restore age и объяснимый gate.
@@ -1821,3 +1842,40 @@ editorial UI и startup прошли **145 тестов**; `build-production-ima
 сборочная схема, но не собранный локально image и не VM113 browser acceptance. Для
 закрытия нужны build на disposable VM113, проверка image/source pins и полные profile
 create/edit/read-back через штатный Postiz browser BFF; реальных отправок нет.
+
+#### D11 NEWS admission local regression — 28 ноября 2026
+
+На закреплённом Python 3.12 venv с wheel 0.15.28 прошёл полный локальный набор
+`profiles` + `deployment/e8`: **1049 passed, 33 skipped, 1 warning**. Focused набор
+NEWS admission/poll/prepare: **57 passed, 2 skipped**. Пропуски требуют отдельной
+PostgreSQL/service fixture или symlink-возможностей Windows; предупреждение —
+существующий Starlette/httpx deprecation. Текущие hashes NEWS poll worker/runner,
+Compose и Dockerfile отражены в `docs/reuse-manifest.json`. Исправлена совместимость
+выключенного admission с legacy test harness без ослабления обязательной проверки
+identity при включённом режиме. Это только локальная проверка: Docker runtime,
+PostgreSQL, модельный inference, VM113 и D12 soak не запускались. В production
+режиме `required` новые NEWS collection/preparation пока fail-closed, поскольку
+evaluator не принимает утверждённую runtime policy. Открытые A26/A25 gates этим
+результатом не закрыты.
+
+#### D11 admission receipt provenance and compatibility — 28 ноября 2026
+
+После code review admission receipt ограничен точной парой state/reason и несёт
+SHA-256 исходных байтов `policy.json` и `snapshot.json`, а также operation/profile/
+instance. NEWS poll сохраняет его в неизменяемом state события исхода под текущим
+`state_hash`; prepare claim записывает его в первое immutable claim event до
+inference/ingestion. В legacy harness без режима receipt отсутствует; enabled mode
+проверяет его scope и оба hash до тяжёлой работы. Фокусные NEWS storage/poll/prepare
+регрессии: **80 passed, 8 skipped**; полный прогон ещё не повторён после review-fix.
+Runtime и VM113 acceptance не заявляются.
+
+#### D11 receipt hardening full local regression — 28 ноября 2026
+
+После закрытия review findings полный локальный набор `profiles` + `deployment/e8`
+на pinned 0.15.28 прошёл: **1052 passed, 33 skipped, 1 warning**. Ruff,
+`py_compile`, NEWS Compose YAML, reuse-manifest JSON, хэши всех 16 новых/изменённых
+D11 implementation entries и `git diff --check` прошли. Receipt с state `disabled`
+не заносится в poll state; enabled decision до claim/lease проверяет точные hashes и
+консистентную пару state/reason. Windows не разрешила symlink regression tests;
+PostgreSQL skips требуют выделенных DSN. Docker daemon unavailable, поэтому runtime,
+Compose/DB на VM113 и D12 soak не затрагивались. Реальных отправок не было.

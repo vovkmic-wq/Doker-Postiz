@@ -18,7 +18,7 @@ _TRANSITIONS = {
     "completed": set(), "review_required": set(), "duplicate": set(), "blocked_unknown": set(),
 }
 _DETAIL_FIELDS = {"hub_job_id", "material_id", "story_id", "draft_id", "draft_revision",
-                  "draft_sha256", "result", "error_code", "language_checks"}
+                  "draft_sha256", "result", "error_code", "language_checks", "storage_admission"}
 _LANGUAGE_CHECK_FIELDS = {"language", "confidence", "reason_code", "model", "context_sha256",
                           "result_sha256", "native_completion"}
 _LANGUAGE_MODELS = {"proxmox/qwen35-9b", "proxmox/qwen25-coder-7b"}
@@ -73,9 +73,16 @@ def _valid_identity(instance_id: str, observation_id: str, revision: int, eviden
 
 
 def begin_claim(connection, *, instance_id: str, observation_id: str, profile_revision: int,
-                evidence_sha256: str) -> dict[str, Any]:
+                evidence_sha256: str,
+                admission_receipt: dict[str, Any] | None = None) -> dict[str, Any]:
     """Commit a unique attempt before Hub ingestion can call the clustering model."""
     _valid_identity(instance_id, observation_id, profile_revision, evidence_sha256)
+    if admission_receipt is not None:
+        from storage_admission import valid_durable_admission_receipt
+
+        if not valid_durable_admission_receipt(
+                admission_receipt, operation="new_preparation", instance_id=instance_id, profile="news"):
+            raise NewsStoreError("NEWS_PREPARE_ADMISSION_RECEIPT_INVALID")
     claim_id = str(uuid4())
     with connection.transaction(), connection.cursor() as cursor:
         cursor.execute(
@@ -100,7 +107,8 @@ def begin_claim(connection, *, instance_id: str, observation_id: str, profile_re
             "INSERT INTO editorial_news.prepare_claim_events(instance_id,observation_id,claim_id,event_type,payload) "
             "VALUES (%s,%s,%s,'claimed',%s::jsonb)",
             (instance_id, observation_id, claim_id,
-             json.dumps({"profile_revision": profile_revision, "evidence_sha256": evidence_sha256},
+            json.dumps({"profile_revision": profile_revision, "evidence_sha256": evidence_sha256,
+                        **({"storage_admission": admission_receipt} if admission_receipt is not None else {})},
                         sort_keys=True, separators=(",", ":"))),
         )
     return {"created": True, "claim_id": claim_id, "state": "claimed",
@@ -137,6 +145,13 @@ def transition_claim(connection, *, instance_id: str, observation_id: str, claim
         raise NewsStoreError("NEWS_PREPARE_CLAIM_INVALID") from None
     _valid_identity(instance_id, observation_id, 1, "0" * 64)
     values = details or {}
+    if "storage_admission" in values:
+        from storage_admission import valid_durable_admission_receipt
+
+        if not valid_durable_admission_receipt(
+                values["storage_admission"], operation="new_preparation",
+                instance_id=instance_id, profile="news"):
+            raise NewsStoreError("NEWS_PREPARE_TRANSITION_INVALID")
     if "language_checks" in values:
         if state not in {"review_required", "duplicate", "bound", "blocked_unknown"}:
             raise NewsStoreError("NEWS_PREPARE_TRANSITION_INVALID")

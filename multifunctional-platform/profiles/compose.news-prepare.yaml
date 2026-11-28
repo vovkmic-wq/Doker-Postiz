@@ -67,12 +67,15 @@ services:
       EDITORIAL_HUB_DATABASE_URL_FILE: /run/secrets/editorial_database_url
       EDITORIAL_CONTROL_DSN_FILE: /run/secrets/control_dsn
       EDITORIAL_NEWS_DSN_FILE: /run/secrets/news_runtime_dsn
+      EDITORIAL_STORAGE_ADMISSION_MODE: required
+      EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
       EDITORIAL_PREPARE_TICK_SECONDS: ${EDITORIAL_PREPARE_TICK_SECONDS:-15}
       EDITORIAL_PREPARE_PROGRESS_MAX_AGE_SECONDS: "1200"
       EDITORIAL_OPENCODE_STARTUP_TIMEOUT_SECONDS: "180"
     secrets: [editorial_database_url, control_dsn, news_runtime_dsn]
     volumes:
       - ${EDITORIAL_SETTINGS_ROOT:?Set an immutable per-profile settings directory}:/srv/editorial:ro
+      - ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}:/run/storage-admission:ro
       - news_opencode_runtime:/srv/editorial/data/opencode-runtime
       - news_opencode_requests:/srv/editorial/data/opencode-requests
     networks:

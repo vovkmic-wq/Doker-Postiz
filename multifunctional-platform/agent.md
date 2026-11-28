@@ -78,6 +78,15 @@ E9 и реальные публикации требуют отдельного 
    сохраняет источник и не является runtime retention acceptance. Учитывай archive
    ref только с проверенным proof текущей policy/asset; checksum не является
    подписью и не заменяет C05 purge authorizer.
+10. NEWS collection/preparation admission использует только
+    `profiles/storage_admission.py` поверх read-only D11 evaluator. Compose обязан
+    выставлять `EDITORIAL_STORAGE_ADMISSION_MODE=required` и монтировать отдельный
+    per-instance input только read-only. Сейчас runtime policy/evaluator нет, поэтому
+    `required` блокирует новую работу. `synthetic_test` допустим лишь с
+    `E8_SYNTHETIC_TRANSPORT=1` и synthetic dry-run policy; не выдавай его за runtime
+    acceptance. Hard block не создаёт poll lease/новый prepare claim. Warning
+    ограничивает poll concurrency до 1 и сохраняется в bounded receipt. Terminal
+    rejection/recovery, preview и reconciliation остаются доступными.
 
 ## Контент и доставка
 

@@ -51,6 +51,11 @@ versioned policy, floor/growth report и dry-run retention planner; описан
 пределы — в [storage governance](docs/D10_D12_STORAGE_GOVERNANCE.md). Эта стадия не
 собирает live метрики и не удаляет/архивирует данные. Действующее 72-часовое окно
 остаётся без изменений; VM113 acceptance и production retention policy открыты.
+NEWS poll/prepare overlays дополнительно fail-closed требуют read-only per-instance
+policy/snapshot input. Пока нет runtime policy, `required` блокирует новые poll и
+prepare операции; synthetic mode разрешён только изолированным тестам с явным
+synthetic transport marker. Recovery и read-only reconciliation остаются доступны;
+операторские условия описаны в `profiles/README.md` и D10–D12 инструкции.
 Ограничения на отправки сохраняются: проверки используют синтетические данные и
 транспорт; реальные публикации не выполняются. VM112 остаётся выключенной, а
 рабочие серверы не изменяются.

@@ -23,6 +23,8 @@ COPY multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.jso
 COPY multifunctional-platform/profiles/rss_update_metadata.py ./
 COPY multifunctional-platform/profiles/source_observation.py ./
 COPY multifunctional-platform/profiles/source_polling.py ./
+COPY multifunctional-platform/profiles/storage_admission.py ./
+COPY multifunctional-platform/profiles/storage_governance.py ./
 COPY multifunctional-platform/profiles/validate_profiles.py ./
 COPY multifunctional-platform/profiles/profile.schema.json ./
 

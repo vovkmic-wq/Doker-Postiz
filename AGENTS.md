@@ -283,3 +283,15 @@ wheel из отдельного чистого build-контекста и из�
 этапы; не объявляй задачу полностью проверенной. Запуск проверок не разрешает
 публикацию, изменение runtime-политик или развёртывание. Фактическую доставку
 MAX подтверждай отдельно; тесты используют синтетические данные и транспорты.
+
+### Multifunctional Platform D11 storage admission
+
+NEWS Compose poll/prepare workers must set storage admission to `required` and
+mount the per-instance policy/snapshot directory read-only. Never reinterpret a
+synthetic dry-run policy as a runtime budget. Until D12 evidence and an explicit
+non-synthetic evaluator policy exist, required admission remains fail-closed.
+Read-only preview/digest and existing durable-claim reconciliation stay available;
+deterministic terminal preview rejections still need one durable receipt to prevent
+per-cycle retries. Soft-floor warnings limit NEWS collection concurrency and must
+be surfaced as bounded reason receipts. Do not claim generation or other profiles
+are gated until their own call sites are integrated.

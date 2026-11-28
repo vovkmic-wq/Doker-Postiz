@@ -60,7 +60,7 @@ def _event_valid(event: Any, *, instance_id: str, source_id: str,
             or not isinstance(state, dict) or state.get("last_outcome") != outcome):
         return False
     try:
-        _validate_poll_state(state)
+        _validate_poll_state(state, instance_id=instance_id)
         encoded = json.dumps(state, ensure_ascii=False, sort_keys=True,
                              separators=(",", ":"), allow_nan=False).encode("utf-8")
     except (NewsStoreError, TypeError, ValueError, OverflowError):

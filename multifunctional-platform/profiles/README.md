@@ -196,6 +196,19 @@ It has no DB/C05/Docker/sender access and cannot
 collect live metrics, archive, restore or purge. Its policy sample is explicitly
 `synthetic_only`; no real-instance policy is enabled.
 
+NEWS collection and preparation overlays require
+`EDITORIAL_STORAGE_ADMISSION_MODE=required` and a per-instance directory mounted
+read-only at `/run/storage-admission`. The directory must contain bounded
+`policy.json` and `snapshot.json` inputs; do not put credentials or mutable runtime
+state there. At present, `required` intentionally denies new work because the
+evaluator only accepts synthetic dry-run policy. The `synthetic_test` mode is for
+isolated tests only and requires `E8_SYNTHETIC_TRANSPORT=1`; it is not runtime or
+capacity acceptance. A hard block prevents a new poll lease or accepted-candidate
+prepare claim, while recovery, deterministic terminal rejection and read-only
+preview/reconciliation remain available. A warning caps poll concurrency at one
+and is returned as a bounded warning receipt. Generation and non-NEWS roles are
+not wired to this gate.
+
 `compose.news-prepare.yaml` is a per-instance overlay. The NEWS schema migration
 uses a separate one-shot schema-owner DSN and a different NEWS runtime DSN; the
 initializer refuses a shared, owner, elevated or overly privileged runtime role

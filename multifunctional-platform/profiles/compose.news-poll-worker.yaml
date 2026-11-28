@@ -14,12 +14,15 @@ services:
       EDITORIAL_NEWS_DSN_FILE: /run/secrets/news_dsn
       EDITORIAL_SOURCE_ROOT: /etc/editorial/source-config
       EDITORIAL_RAW_ASSET_ROOT: /var/lib/news-raw
+      EDITORIAL_STORAGE_ADMISSION_MODE: required
+      EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
     secrets:
       - poll_worker_control_dsn
       - news_dsn
     volumes:
       - news_raw_assets:/var/lib/news-raw
       - ${EDITORIAL_SOURCE_CONFIG:?Set an immutable extraction-config directory}:/etc/editorial/source-config:ro
+      - ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}:/run/storage-admission:ro
     networks:
       - editorial
     init: true

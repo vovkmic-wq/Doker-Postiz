@@ -37,6 +37,37 @@ backup-build byte and inode reserves.
 The report exposes growth rate and projected hours to the hard floor when there
 are at least two distinct observations.
 
+## NEWS runtime admission preparation
+
+`profiles/storage_admission.py` is a read-only adapter over the existing evaluator.
+The NEWS poll overlay sets `EDITORIAL_STORAGE_ADMISSION_MODE=required` and mounts
+the per-instance input directory read-only; the prepare overlay does the same.
+Collection checks admission after due/activation reads but before durable poll
+lease or fetch. Preparation checks a valid, read-only preview before creating a
+new claim or calling a model/Hub ingestion. Existing active claims are recovered
+before that check; read, preview, digest, terminal claim, and reconciliation paths
+remain available. A deterministic preview-language rejection still records its
+terminal claim so the same unsuitable item is not reconsidered every cycle.
+
+An `allowed_with_warning` collection decision limits `run_cycle` to one concurrent
+source; each due source then rechecks the snapshot immediately before its lease.
+Each evaluated decision hashes the exact raw `policy.json` and `snapshot.json`
+bytes. For an admitted poll, the compact receipt is committed with the immutable
+poll event state and covered by its existing `state_hash`; for preparation it is
+written with the initial immutable claim event before model/ingestion. The returned
+warning remains bounded to the decision code and policy ID/revision; raw policy,
+snapshot contents, and paths are never copied into application logs.
+
+Unset mode remains a compatibility path for existing unit harnesses only; a
+configured input directory without a mode and any unknown mode fail closed.
+`synthetic_test` requires `E8_SYNTHETIC_TRANSPORT=1` and an explicitly synthetic
+dry-run policy. `required` rejects synthetic policies. The current evaluator accepts
+only synthetic dry-run policy, so required runtime admission is intentionally
+blocked until a separately versioned, evidence-backed non-synthetic policy and
+evaluator contract exist. Do not relabel synthetic thresholds as runtime budgets.
+This slice wires NEWS collection and preparation only; generation and other
+profiles still need their own admission integration before relying on D11 gates.
+
 ## Dry-run policy
 
 Missing metrics, policy classes and mounts fail closed. Missing policy classes
@@ -92,11 +123,13 @@ still need runtime evidence.
 
 Every class keeps exact dedupe keys hot, protects sending/unknown, quarantine and
 disputed states, and has no numeric budget, expiry or archive permission. Unknown
-paths/classes default to preserve. All gaps block production retention policy. Seven local
+paths/classes default to preserve. All gaps block production retention policy. Eight focused local
 contract tests validate profile/storage scope, exact CREATE TABLE declarations per
 source file (including PostgreSQL schema names and SQLite kind), Compose mount pairs,
-and path provenance. Legacy 0.15.28 names are pinned-index-only, not locally
-declaration-verified. These checks do not replace D12 runtime inventory or approve cleanup.
+and path provenance. The exact source-declaration index binds indexed strings to
+source hashes; legacy 0.15.28 entries remain `pinned-index-only` where editable DDL
+is absent, so the index does not prove installed schema. These checks do not replace
+D12 runtime inventory or approve cleanup.
 
 ## Path and volume provenance — 28 November 2026
 
