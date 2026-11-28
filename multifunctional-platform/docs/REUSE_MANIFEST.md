@@ -12,10 +12,11 @@ The CLI rejects report/record instance or report/policy mismatches. It lists the
 rechecks required before any future apply, and hard-codes `apply_allowed=false` and
 `source_removal_allowed=false`. The storage-governance Dockerfile includes the
 helper/schema; the role still has no DB/C05/sender access. The four-module exact
-0.15.28 governance/runtime/registry/C05-fixture suite passed 64 tests, with Ruff
-and `py_compile` clean. C05 fixture injects interruption after `import_begin`, an
+0.15.28 governance/runtime/registry/C05-fixture suite passed 72 tests, with Ruff
+and `py_compile` clean. Storage tests inject every temporary/restore/log/backup-build
+byte and inode reserve at its hard boundary. C05 fixture injects interruption after `import_begin`, an
 accepted content chunk, and archive read-back; replay preserves one archive revision
-and the original source. The full `profiles + E8` regression passed 1,110 tests,
+and the original source. The full `profiles + E8` regression passed 1,118 tests,
 with 33 fixture/platform skips and one existing deprecation warning. No production
 archive/purge, database, Docker runtime or VM was used;
 CAS-protected application and production retention acceptance remain open.

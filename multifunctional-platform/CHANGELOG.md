@@ -1,3 +1,7 @@
+## 1.0.581 — 2026-11-29, Europe/Moscow
+
+- Storage governance test matrix расширена отдельным расчётом byte/inode hard floor для temporary, restore, log и backup-build reserves; проверки проходят ровно на пороге и блокируют новое тяжёлое действие. Governance: 37 passed; focused D10: 72 passed; полный `profiles + E8`: 1118 passed, 33 skipped, 1 warning на 0.15.28. Live capacity acceptance остаётся открыта.
+
 ## 1.0.580 — 2026-11-29, Europe/Moscow
 
 - C05 fault-injection покрывает прерывания после начала import, после durable chunk write и на independent archive read-back. Replay закреплённого operation ID завершает тот же архив без дубля и сохраняет исходный asset; 12 E8 fixture tests, 64 D10 focused и 1110 full `profiles + E8` passed на 0.15.28. Внешний store, Docker runtime и VM не использовались.

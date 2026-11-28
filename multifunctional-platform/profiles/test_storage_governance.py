@@ -100,6 +100,46 @@ def test_wal_peak_reserve_contributes_to_the_hard_byte_floor():
     assert result["gates"]["new_collection"] == "blocked"
 
 
+@pytest.mark.parametrize(
+    ("reserve_field", "capacity_field", "floor_field", "reserve_group"),
+    [
+        ("temporary_peak_bytes", "free_bytes", "hard_free_floor_bytes", "bytes"),
+        ("restore_reserve_bytes", "free_bytes", "hard_free_floor_bytes", "bytes"),
+        ("log_reserve_bytes", "free_bytes", "hard_free_floor_bytes", "bytes"),
+        ("backup_build_reserve_bytes", "free_bytes", "hard_free_floor_bytes", "bytes"),
+        ("temporary_peak_inodes", "free_inodes", "hard_free_floor_inodes", "inodes"),
+        ("restore_reserve_inodes", "free_inodes", "hard_free_floor_inodes", "inodes"),
+        ("log_reserve_inodes", "free_inodes", "hard_free_floor_inodes", "inodes"),
+        ("backup_build_reserve_inodes", "free_inodes", "hard_free_floor_inodes", "inodes"),
+    ],
+)
+def test_each_temporary_restore_log_and_backup_reserve_blocks_at_its_floor(
+    reserve_field, capacity_field, floor_field, reserve_group,
+):
+    configured = policy()
+    volume = configured["volumes"][0]
+    reserve_fields = (
+        ("wal_peak_bytes", "temporary_peak_bytes", "restore_reserve_bytes",
+         "log_reserve_bytes", "backup_build_reserve_bytes")
+        if reserve_group == "bytes" else
+        ("temporary_peak_inodes", "restore_reserve_inodes", "log_reserve_inodes",
+         "backup_build_reserve_inodes")
+    )
+    volume[reserve_field] = 2000
+    reserve_prefix = 250 if reserve_group == "bytes" else 250
+    expected_floor = reserve_prefix + sum(volume[field] for field in reserve_fields)
+    sample = snapshot()
+    sample["volumes"][0][capacity_field] = expected_floor
+
+    result = evaluate_storage(sample, configured, now=NOW)
+
+    assert result["volumes"][0][floor_field] == expected_floor
+    assert result["volumes"][0]["threshold"] == "hard"
+    assert all(result["gates"][gate] == "blocked" for gate in (
+        "new_collection", "new_preparation", "new_generation", "new_send",
+    ))
+
+
 def test_soft_floor_warns_but_keeps_bounded_work_allowed():
     sample = snapshot()
     sample["volumes"][0]["free_bytes"] = 900
