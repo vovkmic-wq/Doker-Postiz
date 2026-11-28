@@ -1,3 +1,7 @@
+## 1.3.192 — 2026-11-29, Europe/Moscow
+
+- Добавлена трассировка A06–A13: для каждого критерия перечислены профильные тесты, доступные отдельные runtime-срезы и незакрытые acceptance gates. 32 упомянутых имени Python test modules сверены на существование; `git diff --check` прошёл. Документ не меняет статусы runtime и не является приёмкой этапов.
+
 ## 1.3.191 — 2026-11-29, Europe/Moscow
 
 - В изолированной среде установленного `max-postiz-agent` 0.15.28 полный локальный regression `multifunctional-platform/profiles` + `deployment/e8` завершился: 1102 passed, 33 skipped, 1 Starlette/httpx deprecation warning. Skips требуют disposable PostgreSQL/service fixtures или symlink capability. Лог в ignored `data/check-runs/profiles-e8-full-01528-20261129.txt`; модели, Docker, VM113 и внешние цели не запускались.

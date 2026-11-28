@@ -2378,6 +2378,30 @@
   },
   "implementation_addenda": [
     {
+      "id": "A06-A13-traceability-2026-11-29",
+      "baseline_commit": "5aef4c1",
+      "classification": "acceptance_evidence_traceability",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/docs/A06_A13_TRACEABILITY.md": "b466826589d9ee2374f200e325d93d9b5f389cfcaf8410af48972ac473639995",
+        "multifunctional-platform/README.md": "59d2d11245081e38966a4bdd0f43309c3c77fb4b0678b00c22a8aaf85d147a76",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "324cf98c5df738933d2370cca57060a948df9a0e751bc7739a6825570929e7ae",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "a6c86652cb4bf32fd21ba71086f0e2b868a40301574857491e4141e4e42fea84",
+        "CHANGELOG.md": "a321964e5008f2f896d3d812e33d6040d798fe514e3266194ef685b573f15708",
+        "multifunctional-platform/CHANGELOG.md": "0fa5752e6965e4a2c211f9ad653ec3b58c36c615f57c1be8dea8cdd3b3e59514"
+      },
+      "checks": {
+        "scope": "A06-A13 acceptance requirements mapped to current tests, documented runtime slices, and open full gates",
+        "path_check": "all 32 referenced Python test module names exist",
+        "status": "document only; no live receipt was re-executed or promoted to full acceptance",
+        "runtime": "no models, Docker, VM, or external targets"
+      },
+      "limits": [
+        "Traceability matrix is not an acceptance result",
+        "VM113 receipts retain the scope and limitations stated in their existing runbooks"
+      ]
+    },
+    {
       "id": "profiles-e8-full-local-regression-2026-11-29",
       "baseline_commit": "b0294a8",
       "classification": "e0_e8_local_full_pytest_regression",

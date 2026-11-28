@@ -1,0 +1,37 @@
+# Трассировка приёмки A06–A13
+
+Срез: 29 ноября 2026, Europe/Moscow; branch `codex/multifunctional-platform-e0`,
+HEAD `5aef4c1`. Матрица связывает критерии `TECHNICAL_SPEC.md` с тестами и
+runtime evidence. «Локально пройдено» и отдельный runtime-срез не означают, что
+весь критерий или этап принят.
+
+Для локального среза в этой ветке точное окружение 0.15.28 завершило полный
+`profiles` + `deployment/e8` набор: 1,102 passed, 33 skipped, 1 warning. Пропуски
+требуют disposable PostgreSQL DSN/service fixtures или symlink capability
+Windows. Дополнительно E2 snapshot suite: 80 passed, 3 skipped; E0 instance-root:
+4 passed. Эти проверки локальные и синтетические.
+
+| ID | Уже имеющиеся тесты и evidence | Что ими доказано | Что остаётся до полного gate |
+| --- | --- | --- | --- |
+| **A06** RSS/API/HTML, смена страницы, 429, hostile source | `profiles/test_news_filter.py`, `test_news_poll_runner.py`, `test_news_poll_snapshot.py`, `test_news_poll_reconciliation.py`, `test_news_poll_container.py`; полный local suite. E4 synthetic replay на VM113: 100 sources, 1,000 distinct items, 1,000 outcomes success, detection p95 20.06 s. | Локальные парсер/filter/cursor/reconciliation контракты и отдельная synthetic throughput цепочка. | Replay не заменяет отдельные приёмочные случаи RSS/API/HTML, смену содержимого, ограниченный backoff, malicious redirect/SSRF и видимое отставание на текущем интегрированном Compose stack. Не включать глобальный обход источников. |
+| **A07** cluster новости и update факта | `profiles/test_news_events.py`, `test_news_store.py`, `test_news_poll_worker.py`. На VM113 28 ноября прошла отдельная disposable PostgreSQL A07: 5 observations, 1 cluster, 3 independent publishers, `external_actions=0`. | Транзакционный synthetic срез дедупликации/связи update с кластером и сохранения истории. | Это не полная E4 приёмка, не длительная работа коллектора и не разрешение внешней публикации. Остальные source freshness/TTL/update пути сверить на текущем образе. |
+| **A08** неопределённые права и изменившиеся условия | `profiles/test_recipe_source_rights.py`, `test_recipe_candidate_preview.py`, `test_recipe_jsonld_parser.py`, `test_media_asset_adapter.py`, `test_generated_media_c05_qa.py`; полный local suite. | Synthetic fail-closed проверки для отдельных текстовых/медиа proofs, hashes и preview; unpublished candidates остаются `publishable=false`. | Нет единого runtime-доказательства актуальности условий и прав для NEWS/recipe/finance/media на точных источниках, URL-разделах и каждом использовании. Полные перепечатки/медиа без подтверждённой политики не допускаются. |
+| **A09** пересчёт рецепта, cup/масса, температура | `profiles/test_recipe_portion_scale.py`, `test_recipe_normalizer.py`, `test_recipe_translation_output.py`, `test_recipe_rules_asset.py`; E5 VM113 S08/C07 synthetic normalizer smoke подтвердил четыре порции, удвоение ингредиента и точную conversion map. | Отдельный runtime numeric-normalization срез и локальные детерминированные проверки чисел/единиц. | Полный рецепт S04→S08→S03/S06/PostgreSQL, перевод, независимая проверка, права на текст и медиа, календарь/резерв и их восстановление ещё не приняты вместе. |
+| **A10** finance date/currency/percentage-point | `profiles/test_finance_facts.py`, `test_finance_preview.py`, `test_finance_bulletin.py`, `test_finance_batch.py`, `test_finance_store.py`. В полном regression finance DB test пропущен без отдельного DSN; historical preview всегда `publishable=false`. | Локальные Decimal, freshness/conflict и исторический preview контракты. | Нет подключённого approved live provider, проверенной лицензии/актуальности данных и PostgreSQL acceptance на изолированной копии; нет сквозного finance профиля и synthetic read-back. |
+| **A11** воспроизводимость тренда часа/суток | `profiles/test_trend_scoring.py`, `test_trend_selection.py`, `test_trend_store.py`, `test_trend_score_runner.py`; synthetic unit coverage в полном regression. Feed collection и DB-bound runner требуют отсутствующие DSN и были пропущены. | Детерминированная формула на фиксированных observations, политика отбора, идемпотентность и сохранение истории на локальных фикстурах. | Не подтверждены актуальные разрешённые live observations, регион/coverage в production источниках, PostgreSQL replay и повторный score из сохранённого реального набора. Популярность нельзя выводить из synthetic данных. |
+| **A12** image/video generation и QA | `profiles/test_media_generation_runner.py`, `test_media_generation_worker.py`, `test_media_video_generation.py`, `test_media_video_qa.py`, `test_media_qa_runner.py`, `test_media_asset_adapter.py`. На VM113 выполнен один synthetic Wan CPU video job: MP4 полностью декодирован и прошёл byte QA, OOM 0, cgroup peak 9,663,680,512 B. | Локальные job/QA контракты и отдельный pinned CPU video inference срез на synthetic job. | Не принята полная тренд→разрешённый asset/model→budget/deadline→generation→provenance/C05→independent QA цепочка для image и video. Текущий результат остаётся `review_only`, `rights=unknown`, `publishable=false`; совместная A22 нагрузка отсутствует. |
+| **A13** потеря ответа генератора | `profiles/test_media_generation_runner.py`, `test_media_generation_store.py`, `test_media_generation_worker.py`. VM113 synthetic crash/reconcile r9: worker убит после одного принятого POST; restart сверил exact remote job ID, записал `submitted`, replay не создал второй POST. | Отдельный crash-recovery срез сохраняет durable claim и не повторяет неизвестную генерацию. | Использовался локальный HTTP fixture и placeholder model/workflow pins. Это не подтверждает reconciliation с одобренным production Comfy workflow/весами и реальным результатом A12; весь E7 остаётся открытым. |
+
+## Безопасный порядок следующей приёмки
+
+1. Не запускать VM113 runtime нагрузку, пока D12 72-hour observer активен.
+2. После D12 сначала закрыть общий A22 ресурсный gate и актуальный Docker/runtime
+   baseline; затем выполнять каждую disposable PostgreSQL, Compose, модельную и
+   browser проверку с точными версиями и pinned artifacts.
+3. Для любого внешнего эффекта сохранить отдельную точную авторизацию и read-back;
+   E9 и реальные публикации не входят в эту матрицу.
+
+Runtime receipts лежат в ignored `data/`, не входят в исходный архив. Ссылки на
+конкретные runbooks и границы runtime evidence находятся в `deployment/e4/README.md`,
+`deployment/e5/README.md`, `deployment/e7/VM113_A13_CRASH_RECONCILE.md` и
+`deployment/e7/comfy-cpu/README.md`.

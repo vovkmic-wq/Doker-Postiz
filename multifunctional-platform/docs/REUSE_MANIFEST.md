@@ -1,3 +1,13 @@
+## A06–A13 acceptance traceability — 29 November 2026
+
+Added `docs/A06_A13_TRACEABILITY.md` to map each acceptance ID to its local
+synthetic test modules, separately documented VM113 runtime evidence, and the
+remaining full gate. The matrix distinguishes E4 synthetic throughput and A07
+PostgreSQL slices, E5 numeric normalizer smoke, E7 Wan/A13 fixtures, and profile
+unit tests from complete stage acceptance. All 32 referenced Python test module
+names were checked to exist. This is a documentation audit, not a re-run or upgrade
+of runtime receipts; no model, Docker, VM, or external target was used.
+
 ## Полная локальная регрессия `profiles` + E8 — 29 ноября 2026
 
 На isolated Python environment с установленным `max-postiz-agent` 0.15.28 полный

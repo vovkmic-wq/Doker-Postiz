@@ -1,3 +1,7 @@
+## 1.0.575 — 2026-11-29, Europe/Moscow
+
+- Добавлена матрица трассировки критериев A06–A13 к локальным тестам, отдельным VM113/runtime evidence и оставшимся gates. Все 32 упомянутых Python test modules существуют; `git diff --check` прошёл. Матрица подчёркивает различие synthetic checks и полной production acceptance.
+
 ## 1.0.574 — 2026-11-29, Europe/Moscow
 
 - В exact 0.15.28 isolated venv полный `profiles` + `deployment/e8` suite: 1102 passed, 33 skipped, 1 warning. Skips относятся к отсутствующим disposable PostgreSQL/service fixtures и Windows symlink capability; runtime, модели, Docker, VM113 и реальные отправки не запускались.
