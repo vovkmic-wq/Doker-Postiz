@@ -31,8 +31,16 @@ def identity(profile, hour, source, item):
     return f"soak-{profile}-{hour:02}-{source:02}-{item}"
 
 
-def item_fields(profile, ident, source, item):
+def item_fields(profile, ident, source, item, *, language="en"):
     if profile == "news":
+        if language == "ru":
+            if ident == identity("news", 0, 1, 0):
+                return ("Обсерватория вновь открыла телескоп после ремонта зеркала",
+                        "Обсерватория вновь открыла публичный телескоп после того, как техники заменили "
+                        "повреждённую опору зеркала. Во время испытания перед открытием телескоп удерживал "
+                        "звезду в поле зрения 40 минут. Посетители снова могут пользоваться прибором "
+                        "во время вечерних сеансов. Это вымышленное сообщение для редакционной проверки.")
+            return f"Сообщение об обсерватории {ident}", f"Обсерватория {source} сообщила о синтетическом событии {ident}."
         if ident == identity("news", 0, 1, 0):
             return ("Observatory reopens its public telescope after mirror repairs",
                     "The observatory reopened its public telescope after technicians replaced "
@@ -65,16 +73,18 @@ def item_fields(profile, ident, source, item):
             f"this fixture entry is an input to collection, not a trend score.")
 
 
-def render_feed(profile, source, start, hour):
+def render_feed(profile, source, start, hour, *, language="en"):
     if profile not in PROFILES or not 0 <= source < SOURCES:
         raise ValueError("SOAK_SOURCE_INVALID")
+    if language not in {"en", "ru"} or (language == "ru" and profile != "news"):
+        raise ValueError("SOAK_LANGUAGE_INVALID")
     channel = ET.Element("channel")
     ET.SubElement(channel, "title").text = f"Synthetic {profile} feed {source:02}"
     if 0 <= hour < HOURS:
         date = formatdate(start + hour * 3600, usegmt=True)
         for item in range(PER_SOURCE):
             ident = identity(profile, hour, source, item)
-            title, body = item_fields(profile, ident, source, item)
+            title, body = item_fields(profile, ident, source, item, language=language)
             node = ET.SubElement(channel, "item")
             fields = {"guid": ident, "title": title, "description": body, "pubDate": date,
                       "link": f"{SOURCE_ORIGIN}/materials/{ident}", f"{{{DC}}}creator": "Fixture Reporter"}

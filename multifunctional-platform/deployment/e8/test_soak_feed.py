@@ -18,7 +18,7 @@ def test_hourly_inputs_stable_across_restart_and_unique_across_hours(profile):
         for source in range(100):
             content = render_feed(profile, source, START, hour)
             assert content == render_feed(profile, source, START, hour)
-            items = ET.fromstring(content).findall("channel/item")
+            items = ET.fromstring(content).findall("channel/item")  # noqa: S314 - renderer output is trusted test data
             assert len(items) == 10
             for item in items:
                 guid = item.findtext("guid")
@@ -27,7 +27,7 @@ def test_hourly_inputs_stable_across_restart_and_unique_across_hours(profile):
                 assert item.findtext("link") == f"{SOURCE_ORIGIN}/materials/{guid}"
                 assert parsedate_to_datetime(item.findtext("pubDate")).timestamp() == START + hour * 3600
     for now in (START - 1, START + 72 * 3600):
-        assert not ET.fromstring(render_feed(profile, 0, START, hour_at(START, now))).findall("channel/item")
+        assert not ET.fromstring(render_feed(profile, 0, START, hour_at(START, now))).findall("channel/item")  # noqa: S314 - renderer output is trusted test data
 
 
 def test_unobserved_items_duplicates_and_wrong_source_cannot_pass_target():
@@ -41,6 +41,18 @@ def test_unobserved_items_duplicates_and_wrong_source_cannot_pass_target():
     corrupted = measure([*rows[:-1], ("feed-00", *rows[-1][1:])], "news", START, 0, 60)
     assert corrupted["unexpected_rows"] == corrupted["missing_items"] == 1
     assert not corrupted["meets_ingestion_target"]
+
+
+def test_russian_news_fixture_is_russian_and_other_profiles_cannot_select_it():
+    content = render_feed("news", 1, START, 0, language="ru")
+    assert content.count(b"<item>") == 10
+    assert "Обсерватория".encode() in content
+    assert "повреждённую опору зеркала".encode() in content
+    assert b"\xd0\x9e" in content
+    with pytest.raises(ValueError, match="SOAK_LANGUAGE_INVALID"):
+        render_feed("recipes", 1, START, 0, language="ru")
+    with pytest.raises(ValueError, match="SOAK_LANGUAGE_INVALID"):
+        render_feed("news", 1, START, 0, language="fr")
 
 def test_read_hour_against_disposable_postgres(monkeypatch):
     import os

@@ -1575,3 +1575,12 @@ SHA-256 `7e9b0d965c24165ebc0c66cba4a7100f14f4299cff01b7c011a5c9eeca95860b`.
 Поэтому E3 принял четыре shared-image API роли, но остаётся открытым по
 Postiz/BFF browser readback на этом образе, повторному cross-instance RLS и
 общему recovery/restore.
+
+#### E8 Russian NEWS synthetic feed fixture — 28 ноября 2026
+
+Для изолированной E8-репетиции RSS renderer поддерживает явный режим `language="ru"`
+только для профиля NEWS; английский режим остаётся значением по умолчанию. Проверяется
+детерминированный русский заголовок/текст и отказ неподдерживаемого языка или другого
+профиля. Это лишь генератор синтетического RSS: он не подтверждает сбор разрешённого
+источника, language gate, worker, вызовы моделей, Compose, MADLAD-off readiness или
+read-back MAX/Telegram. Полный acceptance A25 остаётся обязательным.

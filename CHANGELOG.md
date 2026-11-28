@@ -9508,3 +9508,11 @@
   (122 total). Ruff, `py_compile` and RU Compose merge passed; merged worker
   config has translation=none, no MADLAD network and no published ports. Language
   gate is heuristic; VM113 acceptance remains pending.
+
+## 1.3.129 — 2026-11-28, Europe/Moscow
+
+- Расширен E8 RSS fixture явным русскоязычным NEWS сценарием и отказами для
+  неподдерживаемого языка/чужого профиля. Документация уточняет, что это только
+  синтетический feed, а не приемка language gate или публикационного маршрута.
+- Exact 0.15.28 tests: 7 passed, 1 PostgreSQL skipped; Ruff и diff check прошли.
+  D12 72-часовое окно продолжено без изменений; VM113 acceptance отложен до конца.

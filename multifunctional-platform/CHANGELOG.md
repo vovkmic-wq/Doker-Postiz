@@ -1,3 +1,11 @@
+## 1.0.501 — 2026-11-28, Europe/Moscow
+
+- E8 synthetic RSS теперь имеет явный RU NEWS fixture с детерминированным русским
+  заголовком и текстом; прочие профили и неподдерживаемые языки отвергаются.
+- Exact 0.15.28 E8 feed tests: 7 passed, 1 PostgreSQL test skipped без DSN.
+  Это генератор входа, не сквозная приёмка A25; worker/model/Compose и target
+  read-back остаются непроверенными.
+
 ## 1.0.500 — 2026-11-28, Europe/Moscow
 
 - Зафиксирован отказобезопасный RU worker сценарий model timeout: durable claim
@@ -4452,3 +4460,12 @@
   (122 total). Ruff, `py_compile` and RU Compose merge passed; merged worker
   config has translation=none, no MADLAD network and no published ports. This
   remains a heuristic gate; no VM113 or live source/destination acceptance.
+
+## 1.0.501 — 2026-11-28, Europe/Moscow
+
+- E8 synthetic RSS now supports a Russian-only NEWS fixture with deterministic Russian
+  title/body text and rejects unsupported language/profile combinations. English fixtures
+  retain their existing default.
+- Added a feed-level regression for RU content and invalid language selection. The fixture
+  does not itself establish source-language gating, model inference, worker preparation,
+  MADLAD-off readiness, or two-target read-back; these remain E8 acceptance work.
