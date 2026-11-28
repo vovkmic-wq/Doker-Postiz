@@ -12,10 +12,11 @@ model call; it has not been run.
 
 Static verification passed: Python AST/compile, Ruff, Git Bash syntax, merged Compose
 topology and `git diff --check`. In the isolated venv using the approved exact wheel
-SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`, native
-OpenCode, gateway, fixture and reuse-matrix checks passed (18 tests). Docker Desktop
-is unavailable. The runtime probe, gateway inference and VM113 acceptance were not
-performed; D12 remains active.
+SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`, the
+combined NEWS RU core and E8 fixture/gateway/reuse-matrix suite passed (106 tests).
+One Starlette `TestClient` deprecation warning remains. Docker Desktop is unavailable.
+The runtime probe, gateway inference and VM113 acceptance were not performed; D12
+remains active.
 
 ## D10–D12 storage governance addendum — 28 ноября 2026
 

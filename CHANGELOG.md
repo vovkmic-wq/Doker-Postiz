@@ -1,3 +1,12 @@
+## 1.3.143 — 2026-11-28, Europe/Moscow
+
+- В точном venv из утверждённого wheel 0.15.28 прогнан объединённый NEWS RU
+  regression-набор intake/worker/claim/editor/OpenCode/gateway/E8 harness: **106 passed**,
+  одно предупреждение Starlette `TestClient` deprecation. Модель и Docker не запускались.
+- Это подтверждает локальные контракты RU passthrough, блокировки translate, языка,
+  gateway token/alias и синтетической dispatch logic; D12 и VM113 runtime остаются
+  незавершёнными.
+
 ## 1.3.142 — 2026-11-28, Europe/Moscow
 
 - Повторил E8 NEWS RU unit/contract suite в изолированном venv из утверждённого

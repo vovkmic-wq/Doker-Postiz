@@ -1648,6 +1648,7 @@ active D12 window.
 
 На утверждённом exact 0.15.28 wheel `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`
 совпали package version и installed metadata. В изолированном `check-venv-0.15.28`
-прошли 18 native OpenCode, gateway, RU fixture и reuse-matrix unit/contract тестов;
-Ruff и Compose config/topology assertions прошли. Docker daemon недоступен: это не
-подтверждает gateway runtime, inference, реальную Compose-сеть или VM113 E8.
+объединённый NEWS RU core + E8 fixture/gateway/reuse-matrix набор прошёл: 106 tests,
+одно Starlette deprecation warning. Ruff и Compose config/topology assertions прошли.
+Docker daemon недоступен: это не подтверждает gateway runtime, inference, реальную
+Compose-сеть или VM113 E8.

@@ -1,3 +1,10 @@
+## 1.0.511 — 2026-11-28, Europe/Moscow
+
+- Combined exact-wheel NEWS RU core and E8 suite passed: **106 tests**, один warning
+  Starlette deprecation. Included actual-content gate, claim/durable worker paths,
+  editor/OpenCode config, gateway auth/alias and harness contract. No container,
+  model inference or VM113 acceptance was run.
+
 ## 1.0.510 — 2026-11-28, Europe/Moscow
 
 - Повторил локальную NEWS RU gateway/native OpenCode проверку в изолированном
