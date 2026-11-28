@@ -3655,6 +3655,65 @@
         "Source declarations do not prove deployed schema, rows, ownership, or runtime sizes",
         "VM113 and D12 observer not changed; no Docker runtime or external sends"
       ]
+    },
+    {
+      "id": "E8-news-ru-broader-local-regression-2026-11-28",
+      "baseline_commit": "e94e79a708564455350b95940159266bcd0e5569",
+      "classification": "local_pinned_wheel_news_ru_regression",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "cef94e3e8ac80a1cf694617f5c3a0a2edabba72b33c0a85f5643a3f2c536aeec",
+        "multifunctional-platform/CHANGELOG.md": "2bb54e4133eec51ea471fb912d45ce55beea6237543aa9f4791f15fc8d1be5fc",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "c93e100c7ebce3e16ff7115600700f199e14f0c97d69baa8a0df887a08acb426",
+        "multifunctional-platform/deployment/e8/README.md": "c6bc605e3a95850899f288d4f5efd5399391f93c4ba219a161dd3c4ffe9fe7f8",
+        "multifunctional-platform/deployment/e8/test_check_news_russian_language.py": "d2dc8f8451ee3a3582fefdf1b8db9381ca3dc0c293b107975093ceb033d3faa6",
+        "multifunctional-platform/deployment/e8/test_news_russian_gateway_contract.py": "6621f102b5bcae47bc88cbac047c6f8faf16b364b7a0304abebecfeb19ce137c",
+        "multifunctional-platform/deployment/e8/test_verify_news_gateway_fixture.py": "bb3e92c6cb100c9b31c8b46191290a87471db841fa35cb04a1ce6fc2ae7e4a89",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "e76e375553b0e1c9a076f34e55d53e27bc298258b1597e303969291fc897a230",
+        "multifunctional-platform/profiles/Dockerfile.news-prepare": "9421c3ecd1b8a3228221eb8ec526ba0d94b65d651a342facf76d4493810571d4",
+        "multifunctional-platform/profiles/compose.news-poll-worker.yaml": "3389f02d003af2773ff9769311efeb7e55f075a78a2ee4850415d663bbfbe1f6",
+        "multifunctional-platform/profiles/compose.news-prepare-ru.yaml": "0f1cb560d2dc1191199f7057a1ba5e54261d977ec32a3a18bfb2ac194500bf87",
+        "multifunctional-platform/profiles/compose.news-prepare.yaml": "c6d2b2e3baa477f621c5439dc075d2755a8c6fe997aaa3415dee45f5fe57ddcf",
+        "multifunctional-platform/profiles/examples/news-ru-no-translation.json": "4f9575a2971336e528d3f2270cf700e7eaf8058d9b9c00002be6368ca9cf7473",
+        "multifunctional-platform/profiles/news_model_editor.py": "39f446d4734c7065be5f1fd2c17cd53249c357905a25aae2567ae30a46cd82a4",
+        "multifunctional-platform/profiles/news_prepare_claims.py": "3509665e8bb1028951773ea7be6668120b6a58e28a78a596c1da8c30f0830926",
+        "multifunctional-platform/profiles/news_prepare_runner.py": "919b4bb1a16d5f4879a6537620be98534e3eb4196ddc9af7d398e450ae0bd88b",
+        "multifunctional-platform/profiles/news_preview.py": "f6c0f253296cfe2579ae199dce20fc8f0eee0d0b839d8f8d6852a0a338e8bc02",
+        "multifunctional-platform/profiles/news_ru_language.py": "07571a673fca8b6cb5da3b2b378b14f6c16f33d5184f02ea6ddaabff899473a3",
+        "multifunctional-platform/profiles/test_news_events.py": "c57727d82cb4df4cfd11779a1d20f875ac263858415f545f91d76e5b7577eddb",
+        "multifunctional-platform/profiles/test_news_filter.py": "43fa8f0a0cda4ff31c6881a93a1baf17f37594f7e978849f1eda2df808c93c61",
+        "multifunctional-platform/profiles/test_news_model_editor.py": "679d6b4a829e8d39425d8c6c92e5200f7f63aae8bc831318a6e3c169e0b1bed7",
+        "multifunctional-platform/profiles/test_news_opencode_native.py": "e8e9959a4f77b3c71ed73d5924060dd8f5b74a4190302d1d0f3ecc53254f8ced",
+        "multifunctional-platform/profiles/test_news_pipeline.py": "d006b0a40a4485346c1579d02ba2956bd1e942002cf2113b9feecffcea5f6e0e",
+        "multifunctional-platform/profiles/test_news_poll_container.py": "05cbd43d5f0e6f234786c86807bc9c342227d9b1a47526e527ea37cf9165008b",
+        "multifunctional-platform/profiles/test_news_poll_reconciliation.py": "fe28e03d96e1b81884eaa5b982afde34b3394058d588f0d57a4141bc4a397a3b",
+        "multifunctional-platform/profiles/test_news_poll_runner.py": "d2886af4959b99fb91b741fe767663c0d83d65a0a77d145a4c305100843572ac",
+        "multifunctional-platform/profiles/test_news_poll_snapshot.py": "96efab29454d5363a2c4dd9dc7c786ed5c4e1bea4c3b2b70d19d6f2ad4f8594a",
+        "multifunctional-platform/profiles/test_news_poll_worker.py": "541322da5ed3743ae115323992910e92e656b8e00ab9766df3a6aa5b9f72e940",
+        "multifunctional-platform/profiles/test_news_prepare_claims.py": "a7f58535713f47bdbbd4d28e3223be00f28bfbdcce54196b3278800ed38d72a2",
+        "multifunctional-platform/profiles/test_news_prepare_deployment.py": "528e24d7a73485e781aec6768b95095d1f7f7ed07ee0b446cc360768563a1503",
+        "multifunctional-platform/profiles/test_news_prepare_runner.py": "d13f88101739e53d3ad97ad7410e7682dfa1716165a78b1ffd8b0aee572ea55c",
+        "multifunctional-platform/profiles/test_news_prepare_schema.py": "9320475b6fccc50121de0e9b6a4dd49fc03820c009acb129ee3527f8cbcd339c",
+        "multifunctional-platform/profiles/test_news_ru_language.py": "08d734dfc2ac27932bc34e11e578e4a85931f7e988c9a20913ee5b58ac0650c6",
+        "multifunctional-platform/profiles/test_news_store.py": "13d78ea49e5bd85502d35b37060e17028d57d4f048e6c47d88be29c3c6bc01ab",
+        "multifunctional-platform/profiles/test_news_translation_policy.py": "89b575481322c22fe3c0324248169acb362e8f83c2d11c1d5e7bd907d2447f1d",
+        "multifunctional-platform/profiles/test_news_translation_policy_postgres.py": "4b6821c50892b9c5ac97e059565a0b7f889f47b60ce1a60632ae24cc400a86f1"
+      },
+      "checks": {
+        "application_version": "0.15.28",
+        "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+        "runner_python": "3.12 isolated venv",
+        "suite": "18 NEWS profile test modules + 3 NEWS E8 tests",
+        "result": "226 passed, 7 skipped",
+        "skip_reason": "disposable PostgreSQL DSN not configured",
+        "runtime": "no model, Docker, VM113, or synthetic destination started"
+      },
+      "limits": [
+        "Test dependency resolution was not captured in a separate lock file",
+        "No live Qwen/Ministral inference or proof of zero translator requests from a running stack",
+        "No PostgreSQL role/RLS, Compose network, or synthetic MAX/Telegram read-back",
+        "VM113 work remains gated on D12 completion; no external sends"
+      ]
     }
   ]
 }

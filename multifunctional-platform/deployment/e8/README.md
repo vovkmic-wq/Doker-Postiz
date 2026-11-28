@@ -587,3 +587,15 @@ source/archive volume IDs. The digest is not a signature. `plan_retention()` acc
 proofs by resource ID and still returns `preserve` with
 `PURGE_REQUIRES_C05_AUTHORIZER`; legacy read-back booleans alone do not establish a
 proof. No purge path consumes this E8 evidence.
+
+
+#### NEWS RU broader local regression — 28 ноября 2026
+
+A follow-up run covered the 18 NEWS profile test modules and three NEWS E8 tests
+with the pinned 0.15.28 wheel (SHA-256
+`95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`): **226
+passed, 7 skipped**. The skipped cases require a disposable PostgreSQL DSN. This run
+used a local Python 3.12 venv whose test dependencies were resolved from the wheel
+constraints, without a separate dependency lock. It validates local contract and mock
+behavior only; it did not start models, Docker, VM113, or synthetic destinations. The
+post-D12 A25 runtime checks remain required.

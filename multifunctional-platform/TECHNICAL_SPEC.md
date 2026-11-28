@@ -1781,3 +1781,16 @@ instance-ID volume names, точные E3 Elasticsearch targets, recipe volume k
 от filesystem paths, read-only finance batch отдельно от фактов БД. Неуникальные
 Compose project volumes и отсутствующие host paths оставлены `unresolved`; added
 explicit C05-consumer/volume-identity gap blocks production policy.
+
+
+#### E8 broader local NEWS RU regression — 28 ноября 2026
+
+После предыдущей core/E8 проверки выполнен отдельный проход 18 профильно-языковых
+NEWS тестов и 3 NEWS E8 tests: **226 passed, 7 skipped**. Все skips связаны с
+отсутствием disposable PostgreSQL DSN. Runner использовал отдельную Python 3.12 среду
+и установленный wheel `max_postiz_agent-0.15.28` с SHA-256
+`95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`. Зависимости
+тестовой среды устанавливались из актуальных ограничений wheel и не зафиксированы
+отдельным lock-файлом. Результат покрывает локальные контракты/mocks, но не живой
+inference, PostgreSQL роли/RLS, Docker topology, VM113 или synthetic MAX/Telegram
+read-back. Эти gates остаются после завершения D12 soak.

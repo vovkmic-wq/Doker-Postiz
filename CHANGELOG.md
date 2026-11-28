@@ -1,3 +1,10 @@
+## 1.3.164 — 2026-11-28, Europe/Moscow
+
+- NEWS RU: в изолированном окружении установлен и проверен wheel 0.15.28; набор
+  профильно-языковых, prepare/claim, polling, model adapter и E8 NEWS-тестов —
+  **226 passed, 7 skipped** (все требуют disposable PostgreSQL DSN). Live model,
+  Compose/VM113 и synthetic target read-back остаются после D12 soak.
+
 ## 1.3.163 — 2026-11-28, Europe/Moscow
 
 - Зафиксирован source declaration index для 39 таблиц точной версии 0.15.28 с

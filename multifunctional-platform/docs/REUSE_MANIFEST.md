@@ -1377,3 +1377,20 @@ The Compose inventory regression parses both short and long bind declarations an
 ## D11 volumes-section parser guard — 28 November 2026
 
 The small Compose declaration reader now enters only `volumes:` sections before collecting short or long mount pairs. A regression places decoy source/target text in `environment` and confirms it is ignored. Unresolved host bind roots remain unresolved while fixed container targets are checked. Exact 0.15.28 wheel: 7 focused tests passed; full profiles+E8: 1029 passed, 29 skipped, one existing warning.
+
+## NEWS RU local regression — 28 ноября 2026
+
+Pinned wheel 0.15.28 установлен в отдельную локальную среду; профильные языковые
+gates, claims, collector/polling, model adapters и NEWS E8 harness: 226 passed,
+7 skipped из-за отсутствия disposable PostgreSQL DSN. Набор доказывает локальные
+контракты и синтетические mock-поведения, но не реальный inference, Compose,
+PostgreSQL роли/RLS, VM113 или synthetic MAX/Telegram read-back.
+
+
+## NEWS RU broader local regression — 28 ноября 2026
+
+Изолированная Python 3.12 среда установила точный wheel 0.15.28. Совместный запуск
+18 NEWS profile tests и 3 NEWS E8 tests дал **226 passed, 7 skipped**; skips требуют
+disposable PostgreSQL DSN. Зависимости тестового окружения не были зафиксированы
+отдельным lock-файлом. Это mock/local contract validation; inference, Compose,
+PostgreSQL/RLS, VM113 и synthetic destinations/read-back не запускались.

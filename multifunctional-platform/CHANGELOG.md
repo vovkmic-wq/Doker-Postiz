@@ -1,3 +1,11 @@
+## 1.0.542 — 2026-11-28, Europe/Moscow
+
+- Локальный NEWS RU regression run выполнен в изолированном Python 3.12 venv с
+  утверждённым wheel 0.15.28: профильно-языковые, prepare/claim, polling, model
+  adapter и E8 NEWS harness тесты — **226 passed, 7 skipped**. Все skips требуют
+  disposable PostgreSQL DSN. Вызовы моделей, Compose, VM113 и внешние цели не
+  проверялись; реальных отправок нет.
+
 ## 1.0.541 — 2026-11-28, Europe/Moscow
 
 - Добавлен индекс 39 точных DDL/ORM деклараций из pinned source 0.15.28; сверены
