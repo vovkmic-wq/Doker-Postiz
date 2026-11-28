@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.3.121 — 2026-11-28, Europe/Moscow
+
+- NEWS RU pass-through: добавлен явный worker режим без построения MADLAD
+  translator, обязательная привязка к RU-only/translation=none профилю и
+  консервативный gate языка заголовка и текста; добавлены тесты и Compose overlay.
+- ТЗ, prompt, agent.md, README, reuse manifest и профильная документация отражают
+  приоритет NEWS, последовательное принятие остальных профилей и отдельный E9.
+- Exact 0.15.28 NEWS poll/editor/language/worker/deployment tests: 80 passed; RU JSON
+  Schema, Ruff, `py_compile` и Compose merge parse прошли. Не проверены полный
+  worker pipeline, Docker runtime, БД, VM113, внешние источники/права и read-back;
+  D12 окно оставлено нетронутым, отправок и изменений рабочих серверов не было.
+
+## 1.3.121 — 2026-11-28, Europe/Moscow
+
+- NEWS RU pass-through: добавлен явный worker режим без построения MADLAD
+  translator, обязательная привязка к RU-only/translation=none профилю и
+  консервативный gate языка заголовка и текста; добавлены тесты и Compose overlay.
+- ТЗ, prompt, agent.md, README, reuse manifest и профильная документация отражают
+  приоритет NEWS, последовательное принятие остальных профилей и отдельный E9.
+- Exact 0.15.28 NEWS editor/language/worker/deployment tests: 29 passed; RU JSON
+  Schema, Ruff, `py_compile` и Compose merge parse прошли. Не проверены полный
+  worker pipeline, Docker runtime, БД, VM113, внешние источники/права и read-back;
+  D12 окно оставлено нетронутым, отправок и изменений рабочих серверов не было.
+
 ## 1.3.120 — 2026-11-28, Europe/Moscow
 
 - E6 finance DB-role provisioning теперь блокирует оба вида role membership:

@@ -1,0 +1,12 @@
+services:
+  news-prepare:
+    environment:
+      EDITORIAL_NEWS_TRANSLATION_MODE: "none"
+    networks: !override
+      - editorial_db
+      - control_db
+      - news_db
+      - profile_model
+
+networks:
+  madlad_runtime: !reset null

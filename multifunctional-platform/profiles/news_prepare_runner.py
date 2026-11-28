@@ -111,7 +111,8 @@ def build_core(root: Path):
     editor = None
     try:
         require_schema(database)
-        editor = _ProgressModelEditor(NewsModelEditor(settings))
+        translation_mode = os.environ.get("EDITORIAL_NEWS_TRANSLATION_MODE", "required")
+        editor = _ProgressModelEditor(NewsModelEditor(settings, translation_mode=translation_mode))
         no_effects = _NoExternalEffects()
         core = HubService(settings, database, editor=editor, publisher=no_effects,
                           postiz=no_effects, bootstrap_targets=False)
@@ -216,6 +217,12 @@ def prepare_one(core, control, events, *, instance_id: str) -> dict[str, Any]:
         raise ValueError("NEWS_PREPARE_INSTANCE_UNKNOWN")
     if profile_record["config"].get("instance_id") != instance_id:
         raise ValueError("NEWS_PREPARE_INSTANCE_MISMATCH")
+    config = profile_record["config"]
+    if os.environ.get("EDITORIAL_NEWS_TRANSLATION_MODE", "required") == "none":
+        if (config.get("profile") != "news" or config.get("topics", {}).get("languages") != ["ru"]
+                or config.get("pipeline") != {"translation": "none", "independent_review": "required"}):
+            return {"state": "blocked_configuration", "error_code": "NEWS_RU_NO_TRANSLATION_PROFILE_REQUIRED",
+                    "instance_id": instance_id, "profile_revision": profile_record["revision"]}
     activation = get_source_polling_activation(control, instance_id)
     if (activation is None or activation.get("state") != "polling"
             or activation.get("profile_revision") != profile_record["revision"]):

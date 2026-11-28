@@ -1,3 +1,18 @@
+## 1.0.493 — 2026-11-28, Europe/Moscow
+
+- Добавлен отдельный NEWS RU pass-through: профильный режим worker не создаёт
+  MADLAD translator и отклоняет translate task; обработка допускается только для
+  активной ревизии NEWS с languages=[ru], translation=none и independent review.
+- Добавлены консервативная проверка сигнала парсера и кириллической доли заголовка
+  и текста, неактивный RU template и Compose overlay без сети MADLAD; прежний
+  многоязычный NEWS template сохранён.
+- Обновлены ТЗ, acceptance A25, промпт, agent.md, README и reuse manifest:
+  NEWS — первый кандидат, другие редакции выпускаются по одной, E9 отдельно.
+- Exact 0.15.28 NEWS poll/editor/language/worker/deployment tests: 80 passed; RU profile
+  JSON Schema, Ruff, `py_compile` и Compose merge parse прошли. Full source/DB/UI/VM
+  acceptance не выполнена; D12 окно не затронуто, MADLAD absence на VM не проверена,
+  права живых источников и реальные отправки не подтверждены/не выполнялись.
+
 ## 1.0.492 — 2026-11-28, Europe/Moscow
 
 - Added a pure S07 preview adapter that shapes exact parser output as a

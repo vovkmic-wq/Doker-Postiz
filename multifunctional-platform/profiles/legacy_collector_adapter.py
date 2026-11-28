@@ -150,6 +150,21 @@ def commit_legacy_poll_batch(
     neither fetches a source nor changes profile activation or publication state.
     """
     candidates = candidates_from_legacy_items(source_id, items)
+    if profile.get("pipeline", {}).get("translation") == "none":
+        if (profile.get("profile") != "news" or profile.get("topics", {}).get("languages") != ["ru"]
+                or profile.get("pipeline") != {"translation": "none", "independent_review": "required"}):
+            raise ValueError("NEWS_RU_NO_TRANSLATION_PROFILE_REQUIRED")
+        from news_ru_language import validate_russian_material
+
+        for candidate in candidates:
+            language_gate = validate_russian_material(
+                candidate["title"], candidate["text"], candidate["language"]
+            )
+            if language_gate["accepted"]:
+                candidate["language"] = "ru"
+            else:
+                candidate["language"] = "unknown"
+                candidate["language_gate_reason"] = language_gate["reason_code"]
     try:
         from news_store import commit_source_poll_batch
     except ImportError as exc:

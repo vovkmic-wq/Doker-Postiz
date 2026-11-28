@@ -108,6 +108,10 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
     allowed_languages = profile.get("topics", {}).get("languages", [])
     if not isinstance(language, str) or language == "auto" or language not in allowed_languages:
         reasons.append("LANGUAGE_NOT_ALLOWED_OR_UNKNOWN")
+    language_reason = candidate.get("language_gate_reason")
+    if language_reason in {"NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED", "NEWS_RU_MATERIAL_TOO_SHORT",
+                           "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN", "NEWS_RU_LANGUAGE_TEXT_INVALID"}:
+        reasons.append(language_reason)
 
     published_at = candidate.get("published_at")
     current_time = time.time() if now is None else now

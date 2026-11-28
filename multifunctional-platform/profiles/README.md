@@ -151,6 +151,16 @@ recorded PostgreSQL backend still holds the prepare advisory lock; long inferenc
 refreshes progress around each exact editor operation, while a stalled call ages
 out after the bounded grace period.
 
+`compose.news-prepare.yaml` is a per-instance overlay. For the separate Russian
+pass-through variant, combine it with `compose.news-prepare-ru.yaml`; that overlay
+sets `EDITORIAL_NEWS_TRANSLATION_MODE=none` and removes the worker's MADLAD network.
+It requires Docker Compose v2.24.4 or later for `!override`/`!reset`. Pair it only
+with the paused template `examples/news-ru-no-translation.json`; the worker checks
+the active registry revision is NEWS, RU-only and `translation=none`. The legacy
+`examples/news.json` remains the separate multilingual template. The RU mode still
+requires source-rights evidence and independent review. Its local language gate is
+deterministic and conservative; short/mixed/unknown inputs are rejected before draft.
+
 `compose.news-prepare.yaml` is a per-instance overlay. The NEWS schema migration
 uses a separate one-shot schema-owner DSN and a different NEWS runtime DSN; the
 initializer refuses a shared, owner, elevated or overly privileged runtime role

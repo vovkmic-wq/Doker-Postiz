@@ -50,6 +50,16 @@ def test_news_candidate_matches_topic_and_is_fresh_with_explainable_evidence():
     }
 
 
+def test_ru_language_rejection_is_retained_as_an_explainable_gate_reason():
+    result = evaluate_news_candidate(
+        profile_copy(), candidate(language="unknown",
+                                 language_gate_reason="NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"), now=1000,
+    )
+    assert result["accepted"] is False
+    assert "LANGUAGE_NOT_ALLOWED_OR_UNKNOWN" in result["reason_codes"]
+    assert "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN" in result["reason_codes"]
+
+
 def test_recent_source_update_uses_updated_at_for_freshness_without_changing_original_time():
     result = evaluate_news_candidate(
         profile_copy(), candidate(published_at=100, updated_at=9_900), now=10_000,

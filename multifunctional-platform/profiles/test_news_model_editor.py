@@ -18,7 +18,7 @@ def model_clients(tmp_path, monkeypatch):
     requests = []
     options = dict(adapter_mode="live", required_version="2.0.17", local_zero_cost=True,
                    generate_transport="session", max_format_repairs=0, runtime_dir="runtime",
-                   base_url_env="E8_TEST_ENDPOINT", auth_secret_env="E8_TEST_PASSWORD",
+                   base_url_env="E8_TEST_ENDPOINT", auth_secret_env="E8_TEST_PASSWORD",  # noqa: S106 - environment variable name for a synthetic test secret
                    model_id_env="E8_TEST_MODEL", task_timeout_seconds=10)
     monkeypatch.setenv("E8_TEST_ENDPOINT", "http://127.0.0.1:4108")
     monkeypatch.setenv("E8_TEST_PASSWORD", "fixture")
@@ -89,6 +89,79 @@ def test_madlad_missing_artifact_evidence_blocks_without_retry(model_clients):
         editor.run("translate", {"materials": [{"title": "Report", "text": "A report.", "language": "en"}]})
     assert failure.value.code == "TRANSLATION_RESPONSE_INVALID"
     assert [path for _, path, _ in requests] == ["/api/info", "/translate"]
+
+
+def test_russian_passthrough_mode_does_not_construct_or_call_madlad(model_clients, monkeypatch):
+    _editor, requests = model_clients
+    _editor.client.close()
+    calls = []
+    monkeypatch.setattr(module, "configured_translator",
+                        lambda settings: calls.append(settings) or pytest.fail("translator constructed"))
+    settings = SimpleNamespace(root=_editor.writer.root, app={"opencode": _editor.writer.options})
+    editor = module.NewsModelEditor(settings,
+                                    translation_mode="none")
+    try:
+        assert editor.translator is None
+        with pytest.raises(AgentError, match="NEWS_TRANSLATION_DISABLED"):
+            editor.run("translate", {"materials": [{"language": "ru", "title": "Заголовок", "text": "Текст"}]})
+        assert calls == []
+        assert all(path != "/translate" for _, path, _ in requests)
+    finally:
+        editor.client.close()
+
+
+def test_invalid_translation_mode_fails_closed(model_clients):
+    editor, _ = model_clients
+    settings = SimpleNamespace(root=editor.writer.root, app={"opencode": editor.writer.options})
+    with pytest.raises(AgentError, match="NEWS_TRANSLATION_MODE_INVALID"):
+        module.NewsModelEditor(settings,
+                               translation_mode="maybe")
+
+
+def test_ru_classify_draft_and_independent_review_have_no_translation_generation(model_clients, monkeypatch):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+    from max_postiz_agent.db import Generation
+    from news_review_evidence import check_generation_rows
+
+    original_editor, requests = model_clients
+    original_editor.client.close()
+    monkeypatch.setattr(module, "configured_translator",
+                        lambda settings: pytest.fail("translator constructed"))
+    settings = SimpleNamespace(root=original_editor.writer.root,
+                               app={"opencode": original_editor.writer.options}, hash="a" * 64)
+    editor = module.NewsModelEditor(settings, translation_mode="none")
+    material = {"language": "ru", "title": "Российская обсерватория открыла новый объект",
+                "text": "Российские астрономы сообщили об открытии нового объекта после нескольких месяцев наблюдений."}
+    channel = {"id": "main", "quality": {"min_relevance": 0.65}}
+    try:
+        original = {"channel": channel, "materials": [material]}
+        _, classify_usage = editor.run("classify", original)
+        candidate, draft_usage = editor.run("draft", original)
+        review_context = {**original, "draft": candidate}
+        _, review_usage = editor.run("verify", review_context)
+        from news_review_evidence import replay_review
+        assert "translation" not in replay_review(editor.reviewer.root, review_usage,
+                                                   candidate, material, channel)
+        engine = create_engine("sqlite://")
+        try:
+            Generation.__table__.create(engine)
+            with Session(engine) as session:
+                for task, alias, usage in (
+                    ("classify", "proxmox/qwen35-9b", classify_usage),
+                    ("draft", "proxmox/qwen35-9b", draft_usage),
+                    ("verify", "proxmox/qwen25-coder-7b", review_usage),
+                ):
+                    session.add(Generation(task_type=task, model=alias, runtime="2.0.17",
+                                           state="completed", config_id=settings.hash, usage=usage))
+                session.flush()
+                check_generation_rows(session, settings, candidate, material, channel)
+                assert session.query(Generation).filter(Generation.task_type == "translate").count() == 0
+        finally:
+            engine.dispose()
+        assert all(path != "/translate" for _, path, _ in requests)
+    finally:
+        editor.client.close()
 
 @pytest.mark.parametrize("lang,minimum", [("ru", 0.65), ("en", 0.65), ("en", 0.9)])
 def test_replay_binds_generation_rows_and_detects_changed_native_response(model_clients, lang, minimum):

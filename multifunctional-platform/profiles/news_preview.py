@@ -77,6 +77,15 @@ def preview_news_item(events, profile_record, revision, observation_id, *, expec
     language = source["collector"]["language_hint"]
     if language == "auto":
         language = detect_language(body)
+    if profile.get("pipeline", {}).get("translation") == "none":
+        from news_ru_language import validate_russian_material
+
+        if profile.get("profile") != "news" or profile.get("topics", {}).get("languages") != ["ru"]:
+            raise NewsStoreError("NEWS_RU_NO_TRANSLATION_PROFILE_REQUIRED")
+        language_gate = validate_russian_material(title, body, language)
+        if not language_gate["accepted"]:
+            raise NewsStoreError(str(language_gate["reason_code"]))
+        language = "ru"
     candidate = dict(source_id=source_id, title=title, text=body, language=language,
                      published_at=published, updated_at=updated, requested_use="summary")
     gate = evaluate_news_candidate(profile, candidate, now=float(now))

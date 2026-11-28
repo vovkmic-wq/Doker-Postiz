@@ -1830,9 +1830,13 @@
         "origin": "package_bundle",
         "sha256": "08e8ef36ecffa877febd27464463e6a09444f9d0658075423f032c28a7321d38"
       },
+      "multifunctional-platform/profiles/legacy_collector_adapter.py": {
+        "origin": "release_checkout",
+        "sha256": "10ae25371c0cde4ebcac5676ddf03892da19aad91fb2458831dbd8a5b3d3af86"
+      },
       "multifunctional-platform/profiles/test_legacy_collector_runtime.py": {
         "origin": "release_checkout",
-        "sha256": "96a86fc70fcd0cd823a98b09a82897a1bc5af000f3fe25cbbbd14cdd7cb913da"
+        "sha256": "f742aa4411a564aa3004b8de967ff6aba54290a45b39a414bfb49b3ec13a7611"
       },
       "multifunctional-platform/profiles/news_poll_worker.py": {
         "origin": "release_checkout",
@@ -2048,7 +2052,7 @@
       },
       "multifunctional-platform/profiles/news_filter.py": {
         "origin": "release_checkout",
-        "sha256": "21ec231fb4dbacf37ccd343aa5165323493508ed6083c13ec19219f648d181cd"
+        "sha256": "936d5ae06a51f845e046037b8cb7c7ac39f40ebd416d8d463d31d3ca03caac7d"
       },
       "multifunctional-platform/profiles/test_news_events.py": {
         "origin": "release_checkout",
@@ -2056,7 +2060,7 @@
       },
       "multifunctional-platform/profiles/test_news_filter.py": {
         "origin": "release_checkout",
-        "sha256": "6143c8cf7fa15cdccf666e45ee3bd8cd628ec83dd3f74892ab5410a0fb6886d4"
+        "sha256": "f26d91c7bf5588fd0fbbb44d58877f74230547dc01106d76f6fd86fb39fd3baa"
       },
       "multifunctional-platform/contracts/recipes-v1/specs/integration/README.md": {
         "origin": "release_checkout",
@@ -2354,6 +2358,50 @@
         "No live source licence decision",
         "No Docker or VM acceptance",
         "No media publication"
+      ]
+    },
+    {
+      "id": "E4-news-ru-pass-through-2026-11-28",
+      "baseline_commit": "f10103e251ff881fa3dbc68a0197a5b4c5c97da9",
+      "classification": "project_authored_branch_adaptation",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "d5b6bb2bfbea13a1e55bb7cdbd8b1e7702109b76e27e5f52729e78796a88a88b",
+        "multifunctional-platform/CHANGELOG.md": "eac6efd41da53f2d88f52074a0f05b040bce7c3e34e93a18cc0d0f377c800b2c",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "9ba2e9369c71fa00dc67693a103dfb9ddda2af508515326e4279a67c6d35895f",
+        "multifunctional-platform/agent.md": "3d20f8db8ba398b4d893d892fc557381f073e59be2f2e92c01bac16f44a14dce",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "e88e37ace4a407cd9519fc1868b1bfaf9e6fca3b333c921609d7642512919d78",
+        "multifunctional-platform/README.md": "4884e20660b81afcfc4f88a1ff6302e7375fc7b67aa9433822e5276ed16c11f6",
+        "multifunctional-platform/profiles/README.md": "30a2f2b8802827c79d9f167337807f1632b01fde5fa34601a19a891f9fd2d48e",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "2e9397d2eda3db1fa05c8151952eaa5041ffeb440f68ff515e04f1605a7b91f9",
+        "multifunctional-platform/profiles/Dockerfile.news-prepare": "fe59306ff33ac9f89271ec3524db51fc9cf4a4828b93670ee174dce1e16e692e",
+        "multifunctional-platform/profiles/compose.news-prepare-ru.yaml": "0f1cb560d2dc1191199f7057a1ba5e54261d977ec32a3a18bfb2ac194500bf87",
+        "multifunctional-platform/profiles/examples/news-ru-no-translation.json": "4f9575a2971336e528d3f2270cf700e7eaf8058d9b9c00002be6368ca9cf7473",
+        "multifunctional-platform/profiles/news_model_editor.py": "339598d09937b2eb6175730450d19bb7756030855d645187d4ee02e341a56d74",
+        "multifunctional-platform/profiles/news_prepare_runner.py": "f29184bc834e14ebdf4b43c4ac8b736cd7fedc5a6775bd3446da9f0e203aee51",
+        "multifunctional-platform/profiles/news_preview.py": "0fb9105ade2200dff092779f6f4da6a768ca2502924fd685d69d0e45cf370eca",
+        "multifunctional-platform/profiles/news_ru_language.py": "f94be7f5e311dabfa38c756d0e303ceb307e33cb047b555b00b499d820502461",
+        "multifunctional-platform/profiles/legacy_collector_adapter.py": "10ae25371c0cde4ebcac5676ddf03892da19aad91fb2458831dbd8a5b3d3af86",
+        "multifunctional-platform/profiles/news_filter.py": "936d5ae06a51f845e046037b8cb7c7ac39f40ebd416d8d463d31d3ca03caac7d",
+        "multifunctional-platform/profiles/test_news_model_editor.py": "ee9919fcedd187959428bbab4c280deffaf5708262abe111061ab1faa1a1b73d",
+        "multifunctional-platform/profiles/test_news_ru_language.py": "ef8bc508cbe05bbdf61aca1f298b956d8c56f5a87f75339ed09dc0321ffc2b14",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "f742aa4411a564aa3004b8de967ff6aba54290a45b39a414bfb49b3ec13a7611",
+        "multifunctional-platform/profiles/test_news_filter.py": "f26d91c7bf5588fd0fbbb44d58877f74230547dc01106d76f6fd86fb39fd3baa"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "news_poll_editor_language_worker_deployment_tests": "80 passed",
+        "ru_example_schema": "passed",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "compose_merge_parse": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "No integrated PostgreSQL NEWS RU preparation run",
+        "No Docker runtime or VM113 acceptance",
+        "Language heuristic is conservative and not independently accuracy-validated",
+        "No durable quarantine proof, live rights decision, native destination read-back, or external sends"
       ]
     }
   ]

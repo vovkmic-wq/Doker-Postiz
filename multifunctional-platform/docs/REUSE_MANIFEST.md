@@ -1,5 +1,24 @@
 # Этап E0. Исходная база и переиспользование
 
+## NEWS RU pass-through addendum — 28 ноября 2026
+
+Переиспользуется `NewsModelEditor` exact 0.15.28: добавлен явный `translation_mode`
+со значениями `required` (прежний путь с MADLAD) и `none` (translator не создаётся,
+а translate task запрещён). Worker допускает второй режим только при текущем
+профиле NEWS с точным `languages=[ru]`, `translation=none` и обязательным
+independent review. `news_ru_language.py` добавляет локальный детерминированный
+фильтр сигнала парсера и фактических title/body; короткие, смешанные и
+неподтверждённые материалы отклоняются. `compose.news-prepare-ru.yaml` исключает
+MADLAD network, не добавляя новый сервис или переводную модель. Новые source/test
+SHA хранятся в machine `implementation_addenda`; baseline source matrix не
+переписывается.
+
+Exact 0.15.28 проверка: 80 NEWS poll/editor/language/worker/deployment unit tests,
+Ruff, `py_compile`, Compose merge parse и RU example JSON Schema прошли. Это не
+доказывает полный worker/PostgreSQL/Postiz сценарий, корректность языка для всех
+текстов, durable quarantine, живые права источника, отсутствие MADLAD на VM,
+backup/restore, destination read-back или production readiness.
+
 ## Финальная матрица исходников E8 — 27 ноября 2026
 
 `reuse-manifest.json` сохраняет `components[].source` как исторические доказательства
