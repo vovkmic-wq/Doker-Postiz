@@ -6,18 +6,22 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 import json
 import re
+import unicodedata
 from typing import Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
 
 
-PARSER_VERSION = "recipe-jsonld-v1"
+LEGACY_PARSER_VERSION = "recipe-jsonld-v1"
+PARSER_VERSION = "recipe-jsonld-v2"
+_SUPPORTED_PARSER_VERSIONS = {LEGACY_PARSER_VERSION, PARSER_VERSION}
 MAX_HTML_BYTES = 2_000_000
 MAX_JSONLD_SCRIPTS = 32
 MAX_INGREDIENTS = 500
 MAX_STEPS = 500
 MAX_EQUIPMENT = 100
+MAX_MEDIA = 50
 _DURATION = re.compile(
     r"^P(?:(?P<days>\d+)D)?(?:T(?:(?P<hours>\d+)H)?(?:(?P<minutes>\d+)M)?(?:(?P<seconds>\d+(?:\.\d+)?)S)?)?$"
 )
@@ -204,6 +208,51 @@ def _equipment(value: Any) -> list[str]:
     return result
 
 
+def _image_url(value: Any, page_url: str) -> str:
+    """Resolve one Schema.org image reference without fetching it."""
+    if isinstance(value, dict):
+        candidates = []
+        keys = ("url", "contentUrl") if any(key in value for key in ("url", "contentUrl")) else ("@id",)
+        for key in keys:
+            if key not in value:
+                continue
+            candidate = value[key]
+            if isinstance(candidate, dict):
+                candidate = candidate.get("@id")
+            if not isinstance(candidate, str):
+                raise RecipeParseError("RECIPE_MEDIA_INVALID")
+            candidates.append(candidate)
+        if not candidates or (keys == ("@id",) and "@id" not in value):
+            raise RecipeParseError("RECIPE_MEDIA_INVALID")
+        if len(set(candidates)) != 1:
+            raise RecipeParseError("RECIPE_MEDIA_AMBIGUOUS")
+        value = candidates[0]
+    if (not isinstance(value, str) or not value or value != value.strip()
+            or len(value) > 2048 or any(unicodedata.category(char) == "Cc" for char in value)):
+        raise RecipeParseError("RECIPE_MEDIA_INVALID")
+    try:
+        return _canonical(value, page_url)
+    except RecipeParseError:
+        raise RecipeParseError("RECIPE_MEDIA_INVALID") from None
+
+
+def _source_image_urls(value: Any, page_url: str) -> list[str]:
+    """Return stable, bounded image URLs observed in JSON-LD; rights stay unverified."""
+    if value is None:
+        return []
+    values = value if isinstance(value, list) else [value]
+    if len(values) > MAX_MEDIA:
+        raise RecipeParseError("RECIPE_MEDIA_LIMIT_EXCEEDED")
+    result = []
+    seen = set()
+    for item in values:
+        url = _image_url(item, page_url)
+        if url not in seen:
+            seen.add(url)
+            result.append(url)
+    return result
+
+
 def _servings(value: Any) -> str | None:
     if value is None:
         return None
@@ -294,10 +343,10 @@ def _embedded_urls(node: dict[str, Any]) -> list[str]:
 
 
 def parse_recipe_jsonld(html: bytes, canonical_url: str, *, parser_version: str = PARSER_VERSION) -> dict[str, Any]:
-    """Return parsed content only; networking, rights, media and readiness stay external."""
+    """Return parsed content and v2 source-image references; no network or rights claims."""
     if not isinstance(html, bytes):
         raise RecipeParseError("HTML_INVALID")
-    if parser_version != PARSER_VERSION:
+    if parser_version not in _SUPPORTED_PARSER_VERSIONS:
         raise RecipeParseError("PARSER_VERSION_UNSUPPORTED")
     expected_url, nodes = _canonical_page(html, canonical_url)
     eligible = []
@@ -351,9 +400,9 @@ def parse_recipe_jsonld(html: bytes, canonical_url: str, *, parser_version: str 
         content["servings"] = servings
     if duration is not None:
         content["duration_seconds"] = duration
-    return {
+    result = {
         "state": "parsed_unverified",
-        "parser_version": PARSER_VERSION,
+        "parser_version": parser_version,
         "canonical_url": expected_url,
         "source_url": expected_url,
         "author": author,
@@ -362,3 +411,6 @@ def parse_recipe_jsonld(html: bytes, canonical_url: str, *, parser_version: str 
         "rights_assessed": False,
         "media_assessed": False,
     }
+    if parser_version == PARSER_VERSION:
+        result["source_media_urls"] = _source_image_urls(recipe.get("image"), expected_url)
+    return result

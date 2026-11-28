@@ -13,6 +13,7 @@ from recipe_candidate_preview import (
     build_unverified_candidate_preview,
 )
 from recipe_jsonld_parser import parse_recipe_jsonld
+from recipe_source_rights import review_source_rights
 
 
 ROOT = Path(__file__).parents[1]
@@ -43,16 +44,16 @@ def asset_ref(name, content):
     return {"asset_id": name, "revision": 1, "sha256": sha256(content).hexdigest()}
 
 
-def build():
-    parsed = parse_recipe_jsonld(HTML, PAGE)
+def build(original_bytes=HTML):
+    parsed = parse_recipe_jsonld(original_bytes, PAGE)
     extraction = json.dumps(parsed, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
     return build_unverified_candidate_preview(
         parsed,
         source_id="fixture-recipes",
         source_url=PAGE,
         fetched_at="2026-11-28T10:00:00Z",
-        original_ref=asset_ref("raw-original", HTML),
-        original_bytes=HTML,
+        original_ref=asset_ref("raw-original", original_bytes),
+        original_bytes=original_bytes,
         extraction_ref=asset_ref("raw-extraction", extraction),
         extraction_bytes=extraction,
         terms_ref=asset_ref("raw-terms", TERMS),
@@ -77,6 +78,50 @@ def test_preview_candidate_validates_c02_but_stays_blocked():
     assert candidate["media"] == []
     assert candidate["recipe"]["source"]["rights_evidence"] == []
     assert "candidate_ready" not in candidate
+
+
+def test_source_images_remain_unverified_refs_outside_recipe_media_and_rights_gate():
+    html_with_image = HTML.replace(
+        b'"author":', b'"image":["/images/pasta.jpg",{"@type":"ImageObject",'
+        b'"contentUrl":"https://cdn.example.test/pasta.jpg"}],"author":',
+    )
+    result = build(html_with_image)
+    candidate = result["candidate"]
+    VALIDATOR.validate(candidate)
+    assert candidate["recipe"]["media"] == []
+    assert [item["url"] for item in candidate["media"]] == [
+        "https://recipes.example.test/images/pasta.jpg",
+        "https://cdn.example.test/pasta.jpg",
+    ]
+    assert all(item["observed_in_original"] is True for item in candidate["media"])
+    assert all(item["rights"] == {
+        "decision": "unverified", "subject": "photo", "scope": [], "terms": candidate["recipe"]["source"]["terms"],
+        "restrictions": ["RIGHTS_REVIEW_REQUIRED"],
+    } for item in candidate["media"])
+    assert result["media_assessed"] is False and result["candidate_ready"] is False
+
+    class NoRightsStore:
+        def head(self, *_args, **_kwargs):
+            raise AssertionError("unverified source images must not read or validate rights evidence")
+
+        def read_chunk(self, *_args, **_kwargs):
+            raise AssertionError("unverified source images must not read or validate rights evidence")
+
+    profile = json.loads((ROOT / "profiles/examples/recipes.json").read_bytes())
+    profile["sources"] = [{
+        "source_id": "fixture-recipes", "kind": "rss", "enabled": False,
+        "url": "https://recipes.example.test/rss",
+        "rights": {"status": "verified", "basis": "synthetic only", "evidence_hashes": ["0" * 64],
+                   "allowed_uses": ["full_translation", "image"]},
+        "collector": {"max_items_per_run": 10, "language_hint": "en", "full_text": True},
+    }]
+    current_terms = {"text": sha256(TERMS).hexdigest()}
+    current_terms.update({item["media_id"]: sha256(TERMS).hexdigest() for item in candidate["media"]})
+    assessment = review_source_rights(profile, candidate, current_terms, NoRightsStore())
+    assert assessment["publishable"] is False
+    assert assessment["items"]["text"]["decision"] == "use_requires_review"
+    assert all(assessment["items"][item["media_id"]]["decision"] == "use_requires_review"
+               for item in candidate["media"])
 
 
 def test_preview_ids_and_hashes_are_deterministic_and_bound_to_content():

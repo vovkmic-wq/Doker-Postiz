@@ -1247,3 +1247,17 @@ prove catalog grants, RLS behavior, live Docker startup, or VM113 acceptance.
 The 72-hour D12 run remains active, VM112 remains off, and no external sends
 occurred. Hashes for changed source/docs are pinned in the machine manifest's
 `implementation_addenda`.
+
+
+## E5/S07 addendum. Bounded source image references — 28 November 2026
+
+`recipe-jsonld-v2` adds bounded extraction of up to 50 canonical HTTPS image
+references from Schema.org `image` strings or `ImageObject` values. The parser
+performs no network access. `recipe-jsonld-v1` remains available for exact
+historical replay with its original output shape. Candidate preview maps v2 refs
+to deterministic top-level `PrepSourceMedia` entries marked
+`observed_in_original=true` and `rights.decision=unverified`; it leaves
+`Recipe.media` empty. No rights, C05 media receipt, or readiness is inferred.
+Synthetic tests cover accepted forms, deduplication, malformed/ambiguous/control URLs,
+size bounds, preview schema shape, and continued rights review. No live source,
+asset-store, Docker, VM113, or publication acceptance is implied.

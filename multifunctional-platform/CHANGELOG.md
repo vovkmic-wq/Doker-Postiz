@@ -1,3 +1,20 @@
+## 1.0.521 — 2026-11-28, Europe/Moscow
+
+- S07 `recipe-jsonld-v2` extracts at most 50 canonical HTTPS source-image
+  references from Schema.org `image` without fetching them. Historical v1 exact
+  replay preserves its output shape. Candidate preview records these refs only
+  as deterministic, unverified `PrepSourceMedia`; `Recipe.media` remains empty,
+  and rights/C05/readiness gates remain independent.
+- Updated S07 boundary, recipe profile README, technical specification,
+  implementation prompt, reuse manifest and machine provenance.
+- Exact 0.15.28 focused S07 suite: **42 passed**. Full `profiles` + E8:
+  **978 passed, 31 skipped** (dedicated PostgreSQL/service fixtures or Windows
+  symlink capability unavailable), one Starlette/httpx deprecation warning.
+  Ruff, `py_compile` and `git diff --check` passed. No live source/rights
+  decision, C05 persistence, Docker, VM113 acceptance, or external send is claimed.
+- Code review hardening rejects Unicode `Cc` control characters in source image URLs;
+  a U+0085 regression case is included.
+
 ## 1.0.520 — 2026-11-28, Europe/Moscow
 
 - NEWS RU preliminary script gate теперь считает долю кириллических букв среди

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
-from recipe_jsonld_parser import RecipeParseError, parse_recipe_jsonld
+from recipe_jsonld_parser import LEGACY_PARSER_VERSION, MAX_MEDIA, PARSER_VERSION, RecipeParseError, parse_recipe_jsonld
 
 
 PAGE = "https://recipes.example.test/pasta"
@@ -73,6 +73,47 @@ def test_complete_graph_recipe_preserves_ingredient_lexemes_and_is_not_ready():
         _schema_validator("RecipeIngredient").validate(item)
     for step in content["steps"]:
         _schema_validator("RecipeStep").validate(step)
+
+
+def test_v2_extracts_bounded_image_strings_and_image_objects_without_fetching():
+    node = recipe(image=[
+        "/media/pasta.jpg",
+        {"@type": "ImageObject", "contentUrl": "https://cdn.example.test/pasta-large.jpg"},
+        {"@type": "ImageObject", "@id": "https://cdn.example.test/pasta-id.jpg"},
+        "/media/pasta.jpg",
+    ])
+    result = parse(node)
+    assert PARSER_VERSION == "recipe-jsonld-v2"
+    assert result["source_media_urls"] == [
+        "https://recipes.example.test/media/pasta.jpg",
+        "https://cdn.example.test/pasta-large.jpg",
+        "https://cdn.example.test/pasta-id.jpg",
+    ]
+    assert result["media_assessed"] is False
+
+
+def test_v1_replay_keeps_its_original_parser_result_shape():
+    result = parse_recipe_jsonld(html(recipe(image="/media/pasta.jpg")).encode(), PAGE,
+                                 parser_version=LEGACY_PARSER_VERSION)
+    assert result["parser_version"] == LEGACY_PARSER_VERSION
+    assert "source_media_urls" not in result
+
+
+@pytest.mark.parametrize("image", [
+    "javascript:alert(1)",
+    "https://cdn.example.test/image\u0085.jpg",
+    {"@type": "ImageObject", "url": "https://a.example.test/image.jpg",
+     "contentUrl": "https://b.example.test/image.jpg"},
+    {"@type": "ImageObject", "caption": "missing URL"},
+])
+def test_invalid_or_ambiguous_image_references_fail_closed(image):
+    with pytest.raises(RecipeParseError, match="RECIPE_MEDIA_"):
+        parse(recipe(image=image))
+
+
+def test_image_reference_count_is_bounded_to_candidate_contract():
+    with pytest.raises(RecipeParseError, match="RECIPE_MEDIA_LIMIT_EXCEEDED"):
+        parse(recipe(image=[f"https://cdn.example.test/image-{index}.jpg" for index in range(MAX_MEDIA + 1)]))
 
 
 def _schema_validator(name):

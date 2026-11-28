@@ -2326,6 +2326,39 @@
   },
   "implementation_addenda": [
     {
+      "id": "E5-S07-source-media-refs-2026-11-28",
+      "baseline_commit": "1eec74e32251e0fb7bb3320f54a740fb99718ae6",
+      "classification": "project_authored_branch_hardening",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/CHANGELOG.md": "0d298aaad96ad8917ff0a7a7f4de7c7fb9c92a40515d28882c9acc8f832e6630",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "52459875dedf882db358b6c034f6983bb94df045f73a508dcf3f6fe75df45851",
+        "multifunctional-platform/docs/S07_JSONLD_PARSER.md": "83970ebfbed8c090e7bb77b01ea8540054c2c207c1c274b11eb93d3233e7f4e4",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "bee52b31012dd8e6b367380da94e795a21ff9734f7724a061abc40c632bd871f",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "a43c7762f73810c9b5f2d388a50397e1b041a0c5becdb384ea56f0a2fb723568",
+        "multifunctional-platform/profiles/README.md": "adf7afc4ced7cc8c235fd88e1e4a70ae525e1f5ae3ae0b8768b559e10150f3c9",
+        "multifunctional-platform/profiles/recipe_jsonld_parser.py": "5827cc9973c6322af8416f44ab1cdc06b9dbe8dd3e4ffbba894bbda3ea83dcc5",
+        "multifunctional-platform/profiles/recipe_candidate_preview.py": "060c0c200483ea7c1dfb18d2160ae4c9d6ec9ac33c511fe0f1808bf7d6b6c045",
+        "multifunctional-platform/profiles/test_recipe_jsonld_parser.py": "e58b37042e3a6f3a88ac82e80717e418ca428cb7545cc2234ef07fa33cee4d66",
+        "multifunctional-platform/profiles/test_recipe_candidate_preview.py": "35c02db5580468c10286911c38e614b5fad3992d50e5b2008e4fd1d9f56f9f72"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "s07_focused_tests": "42 passed",
+        "profiles_plus_e8": "978 passed, 31 skipped",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Source image URLs are references only; no network fetch",
+        "No live source or per-image rights decision",
+        "No authenticated C05 media persistence/read-back",
+        "No Docker or VM113 acceptance",
+        "No external sends"
+      ]
+    },
+    {
       "id": "E5-S07-2026-11-28",
       "baseline_commit": "1dbe5c7ceb3a7445b6c87c065f398a4bb43d252e",
       "classification": "project_authored_branch_additions",

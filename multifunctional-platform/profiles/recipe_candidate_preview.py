@@ -9,7 +9,13 @@ from typing import Any
 from datetime import datetime
 from urllib.parse import urlsplit
 
-from recipe_jsonld_parser import PARSER_VERSION, RecipeParseError, parse_recipe_jsonld
+from recipe_jsonld_parser import (
+    LEGACY_PARSER_VERSION,
+    MAX_MEDIA,
+    PARSER_VERSION,
+    RecipeParseError,
+    parse_recipe_jsonld,
+)
 
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$")
@@ -120,10 +126,14 @@ def _validate_content(content: dict[str, Any]) -> None:
 def _require_parser_result(value: Any) -> dict[str, Any]:
     fields = {"state", "parser_version", "canonical_url", "source_url", "author", "recipe_content",
               "candidate_ready", "rights_assessed", "media_assessed"}
-    if (not isinstance(value, dict) or set(value) != fields or value.get("state") != "parsed_unverified"
+    version = value.get("parser_version") if isinstance(value, dict) else None
+    if not isinstance(version, str) or version not in {LEGACY_PARSER_VERSION, PARSER_VERSION}:
+        raise ValueError("RECIPE_PREVIEW_PARSER_RESULT_INVALID")
+    version_fields = fields | ({"source_media_urls"} if version == PARSER_VERSION else set())
+    if (set(value) != version_fields or value.get("state") != "parsed_unverified"
             or value.get("candidate_ready") is not False or value.get("rights_assessed") is not False
             or value.get("media_assessed") is not False
-            or value.get("parser_version") != PARSER_VERSION):
+            ):
         raise ValueError("RECIPE_PREVIEW_PARSER_RESULT_INVALID")
     if not isinstance(value.get("recipe_content"), dict):
         raise ValueError("RECIPE_PREVIEW_CONTENT_INVALID")
@@ -132,6 +142,14 @@ def _require_parser_result(value: Any) -> dict[str, Any]:
     _https_url(value.get("source_url"))
     if not isinstance(value.get("author"), str) or not 0 < len(value["author"]) <= 512:
         raise ValueError("RECIPE_PREVIEW_AUTHOR_INVALID")
+    if version == PARSER_VERSION:
+        urls = value["source_media_urls"]
+        if (not isinstance(urls, list) or len(urls) > MAX_MEDIA
+                or any(not isinstance(url, str) for url in urls)
+                or len(urls) != len(set(urls))):
+            raise ValueError("RECIPE_PREVIEW_MEDIA_INVALID")
+        for url in urls:
+            _https_url(url)
     return value
 
 
@@ -179,6 +197,7 @@ def build_unverified_candidate_preview(
     if extraction_value != parsed:
         raise ValueError("RECIPE_PREVIEW_EXTRACTION_MISMATCH")
     content = parsed["recipe_content"]
+    source_media_urls = parsed.get("source_media_urls", [])
 
     identity = {"source_id": source_id, "source_url": source_url, "canonical_url": parsed["canonical_url"]}
     recipe = {
@@ -228,7 +247,26 @@ def build_unverified_candidate_preview(
             "terms": terms,
             "restrictions": ["RIGHTS_REVIEW_REQUIRED"],
         },
-        "media": [],
+        "media": [
+            {
+                "media_id": "recipe-media-" + _digest({
+                    "source_id": source_id,
+                    "canonical_url": parsed["canonical_url"],
+                    "image_url": url,
+                })[:32],
+                "kind": "photo",
+                "url": url,
+                "observed_in_original": True,
+                "rights": {
+                    "decision": "unverified",
+                    "subject": "photo",
+                    "scope": [],
+                    "terms": terms,
+                    "restrictions": ["RIGHTS_REVIEW_REQUIRED"],
+                },
+            }
+            for url in source_media_urls
+        ],
         "extraction": extraction,
         "source_identity_hash": _digest(identity),
         "content_hash": _digest(content),
