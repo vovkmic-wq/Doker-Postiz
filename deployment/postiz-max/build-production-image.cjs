@@ -43,7 +43,9 @@ function structuralCheck(adapter, sourceRoot) {
   const pinned = 'ghcr.io/gitroomhq/postiz-app@sha256:d2b37802e96757729fdea2d3d71287f841c2b619faa1cb4c21dac07df657fde1';
   const dockerfile = fs.readFileSync(path.join(adapter, 'Dockerfile.production'), 'utf8').replace(/\r\n/g, '\n');
   const maxPatch = fs.readFileSync(path.join(adapter, 'patch-image.cjs'), 'utf8');
-  if (upstream.upstream_version !== '2.25.1' || upstream.base_image !== pinned ||
+  if (upstream.upstream_version !== '2.25.1' ||
+      upstream.upstream_commit !== '91c91f633a0175fb3914dba64c932928c514b72a' ||
+      upstream.base_image !== pinned ||
       !dockerfile.includes('\nFROM ' + pinned + '\n') || editorial.typescript_version !== '5.5.4' ||
       Object.keys(editorial.sources).sort().join('|') !== ['apps/backend/src/api/api.module.ts', 'apps/frontend/src/components/layout/top.menu.tsx'].join('|')) {
     throw Error('PRODUCTION_BUILD_PINS_INVALID');
@@ -88,6 +90,10 @@ function structuralCheck(adapter, sourceRoot) {
   }
   if (sourceRoot) {
     const root = path.resolve(sourceRoot);
+    const revision = spawnSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+    if (revision.status !== 0 || revision.stdout.trim() !== upstream.upstream_commit) {
+      throw Error('PRODUCTION_UPSTREAM_REVISION_MISMATCH');
+    }
     for (const [name, expected] of Object.entries(pins)) {
       const actual = sourceHash(fs.readFileSync(path.join(root, name)));
       if (actual !== expected) throw Error('PRODUCTION_UPSTREAM_SOURCE_MISMATCH');

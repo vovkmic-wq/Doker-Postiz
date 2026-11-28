@@ -1,3 +1,15 @@
+## 1.0.563 — 2026-11-29, Europe/Moscow
+
+- E3 source provenance подтверждён для Postiz v2.25.1 commit `91c91f633a0175fb3914dba64c932928c514b72a`; source gate проверяет exact HEAD и 11 hashes, неподходящий checkout fail-closed. Изолированный `--check` и targeted 145 Node tests прошли; image/runtime acceptance не заявляется. Два отдельные тестовых harness из широкого glob требуют готовых `/app` outputs/EDITORIAL_TOOLING и в этом checkout не запускаются. Production security disposition по более поздним upstream fixes остаётся открытым.
+
+## 1.0.562 — 2026-11-29, Europe/Moscow
+
+- E3 Postiz build provenance теперь закрепляет upstream commit и отклоняет чужой source-root до сборки. Official v2.25.1 checkout совпал по 11 SHA pins; `--check --source-root` прошёл, image не собран. Scoped Node suite: 145 passed. Описан release security hold перед production. VM113 runtime не запускался.
+
+## 1.0.562 — 2026-11-29, Europe/Moscow
+
+- E3 Postiz source manifest фиксирует upstream 2.25.1 commit; перед сборкой source-root обязан совпасть по Git HEAD и 11 проверяемым исходникам. Проверен официальный commit и `build-production-image.cjs --check --source-root`; 23 builder-теста прошли. Image/runtime acceptance отсутствует. Зафиксировано, что production ждёт security disposition по текущей upstream-рекомендации обновления.
+
 ## 1.0.561 — 2026-11-28, Europe/Moscow
 
 - Machine reuse manifest фиксирует активный recipes-v1 1.3.2 и сохраняет 1.3.1

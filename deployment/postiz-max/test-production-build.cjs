@@ -37,6 +37,13 @@ test('fresh recipe checks exact pinned source sets and rebuilds all native targe
   const upstream = JSON.parse(fs.readFileSync(path.join(__dirname, 'source-manifest.json')));
   const editorial = JSON.parse(fs.readFileSync(path.join(__dirname, 'editorial-manifest.json')));
   assert.equal(upstream.upstream_version, '2.25.1');
+  assert.equal(upstream.upstream_commit, '91c91f633a0175fb3914dba64c932928c514b72a');
+  const repositoryRoot = path.resolve(__dirname, '..', '..');
+  const repositoryHead = spawnSync('git', ['-C', repositoryRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+  assert.equal(repositoryHead.status, 0);
+  assert.notEqual(repositoryHead.stdout.trim(), upstream.upstream_commit);
+  assert.throws(() => structuralCheck(__dirname, repositoryRoot), /PRODUCTION_UPSTREAM_REVISION_MISMATCH/);
+  assert.equal(upstream.upstream_commit, '91c91f633a0175fb3914dba64c932928c514b72a');
   assert.deepEqual(editorial.sources, {
     'apps/backend/src/api/api.module.ts': '7c05e351318c1b3281d1397456e8be88fc6d443e2678ac3064b9488b3788a3e5',
     'apps/frontend/src/components/layout/top.menu.tsx': '6767be5ddaac467a67f341ff9575e69114b0d8a0fa5cb0f252a7946a7f077599',

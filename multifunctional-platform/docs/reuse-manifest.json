@@ -4436,6 +4436,38 @@
         "No Docker image, PostgreSQL or VM113 runtime acceptance",
         "No production policy approval and no external sends"
       ]
+    },
+    {
+      "id": "postiz-2.25.1-source-commit-gate-2026-11-29",
+      "baseline_commit": "4b4fee4",
+      "classification": "e3_postiz_upstream_source_commit_verification",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "deployment/postiz-max/source-manifest.json": "0bfca0b88773edf8980d963d182d6cb6e1ee1c0a282c5e71ceec68fe2fe30dbc",
+        "deployment/postiz-max/build-production-image.cjs": "5eef529fb8265d6f1651866748fc5275fb545d38035976d55910703c59e387b7",
+        "deployment/postiz-max/test-production-build.cjs": "9db5f9c7f7713a92e8d13f81e1fd03d975631e6296aae98fd899fb02ecb647da",
+        "multifunctional-platform/deployment/e3/README.md": "2fc75003c7d0ce7c924581f0cda9d1a7eac6072fa584621112149627a6a66276",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "7c112ab751d9bce8d62bfa6fa2d8c4f4b22b599b7727129f337b30adc56afbf1",
+        "CHANGELOG.md": "00b4a3d61d82bcc80545fd08c753574ff6e57307e773e4245916123f6da2dfee",
+        "multifunctional-platform/CHANGELOG.md": "ae82694d367c4cedd444116328703e134c16b9581055d8dccdd82c016690c32d",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "533ed063bfa3e2befa2703456d8a6fc9c71be74e2d1de8e467d3f336bc50d4d7"
+      },
+      "checks": {
+        "upstream_tag": "official v2.25.1 resolves to 91c91f633a0175fb3914dba64c932928c514b72a",
+        "source_root": "exact commit HEAD and 11 manifest source hashes verified; upstream_source_checked=true",
+        "build_check": "fresh-pinned-upstream-v1; image_built=false; runtime_verified=false",
+        "builder_tests": "23 passed, 0 failed",
+        "full_profiles_e8": "1102 passed, 33 skipped, 1 warning on 0.15.28 earlier this turn",
+        "git_diff_check": "passed",
+        "scoped_node_tests": "145 passed, 0 failed (production build, editorial UI, startup)",
+        "broad_node_test_discovery": "not accepted: 189 tests passed; two standalone scripts require compiled /app artifacts or EDITORIAL_TOOLING absent from this Windows source checkout"
+      },
+      "limits": [
+        "No Postiz Docker image was built or started",
+        "No VM113 UI/browser runtime acceptance; D12 soak is active",
+        "Postiz 2.25.1 production pin awaits security disposition against later upstream security releases",
+        "No external sends"
+      ]
     }
   ]
 }

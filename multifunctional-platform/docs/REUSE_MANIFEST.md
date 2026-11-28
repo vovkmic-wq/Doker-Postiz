@@ -1500,3 +1500,7 @@ policy gate rejection; ErrorBody и request/response schemas не изменил
 все live client/service pins. `check_package.py` и focused 0.15.28 contract/service
 tests прошли: **66 passed, 1 warning**. Это не Docker/PostgreSQL/VM113 acceptance;
 contract 1.3.2 пока не развёрнут.
+
+### Postiz 2.25.1 source commit pin — 29 ноября 2026
+
+Официальный release tag `v2.25.1` закреплён commit `91c91f633a0175fb3914dba64c932928c514b72a`. Для E3 source-root должен иметь точно такой Git HEAD и пройти 11 закреплённых source hashes. Scoped production/UI/startup tests: **145 passed**; `--check --source-root` подтвердил только источник, не image/runtime. Публичный release v2.25.3 сообщил о двух новых security fixes и рекомендует обновление; версия 2.25.1 остаётся test pin до принятия отдельного security решения.

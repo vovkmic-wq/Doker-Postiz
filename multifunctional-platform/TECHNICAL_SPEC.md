@@ -1880,6 +1880,24 @@ editorial UI и startup прошли **145 тестов**; `build-production-ima
 закрытия нужны build на disposable VM113, проверка image/source pins и полные profile
 create/edit/read-back через штатный Postiz browser BFF; реальных отправок нет.
 
+#### E3 pinned upstream source verification and release security — 29 ноября 2026
+
+Официальный GitHub release [`v2.25.1`](https://github.com/gitroomhq/postiz-app/releases/tag/v2.25.1) разрешился в commit
+`91c91f633a0175fb3914dba64c932928c514b72a`. В ignored локальный каталог
+`data/postiz-2.25.1-source/` получен checkout ровно этого commit; все 11 source
+hashes в `source-manifest.json` совпали. Build gate теперь дополнительно сверяет
+`git rev-parse HEAD` с закреплённым commit до проверки файлов, чтобы source-root
+с другого checkout был отклонён. `build-production-image.cjs --check --source-root`
+вернул `upstream_source_checked=true`, но `image_built=false` и
+`runtime_verified=false`; checkout и образ не запускались как приложение.
+
+Production gate остаётся закрыт: pinned Postiz v2.25.1 ниже последующих релизов,
+включая [`v2.25.3`](https://github.com/gitroomhq/postiz-app/releases/tag/v2.25.3), который в официальных release notes перечисляет два новых
+security fixes и рекомендует обновление. Версию 2.25.1 пока сохраняем как заданную
+приёмочную базу; до production требуется отдельная security disposition и
+перенос/повтор приёмки на одобренную версию. Это не повод обходить закреплённые
+источники или подменять UI старым локальным образом.
+
 #### D11 NEWS admission local regression — 28 ноября 2026
 
 На закреплённом Python 3.12 venv с wheel 0.15.28 прошёл полный локальный набор

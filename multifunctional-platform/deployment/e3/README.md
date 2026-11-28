@@ -56,6 +56,31 @@ data/platform-e0/venv-0.15.28/Scripts/python.exe -m pytest -q `
 
 ## Browser fixture on VM113
 
+### Fresh pinned Postiz UI build
+
+`deployment/postiz-max/Dockerfile.production` starts from the digest-pinned
+Postiz 2.25.1 OCI image and rebuilds the native backend, orchestrator and
+frontend. The source manifest pins upstream commit
+`91c91f633a0175fb3914dba64c932928c514b72a`; `--source-root` requires that exact
+Git `HEAD` and verifies all 11 pinned source files before a build is allowed.
+The current local checkout is kept under ignored `data/postiz-2.25.1-source/`.
+
+```sh
+node deployment/postiz-max/build-production-image.cjs --check \
+  --source-root data/postiz-2.25.1-source
+node deployment/postiz-max/build-production-image.cjs --build \
+  --source-root data/postiz-2.25.1-source \
+  --origin https://postiz.example.invalid \
+  --tag max-postiz-linux:0.15.28-e3-2.25.1
+```
+
+The build command is still **not runtime acceptance**: it requires an available
+local Docker daemon, a fresh unused image tag and approved real origin. No
+Postiz image has been built or started in this checkout. Upstream v2.25.3 later
+announced two additional security fixes and recommends upgrading ([release notes](https://github.com/gitroomhq/postiz-app/releases/tag/v2.25.3)); v2.25.1 remains
+the requested test pin, but production release needs a recorded security decision
+and, if the pin changes, a full UI/read-back rerun on the approved version.
+
 The E3 Postiz image runs the upstream nginx service on port 5000. The browser
 probe opens its compiled loopback origin on port 14007 inside the fixture
 network namespace. Render the additional loopback listener from the exact

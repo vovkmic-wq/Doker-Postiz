@@ -1,3 +1,15 @@
+## 1.3.180 — 2026-11-29, Europe/Moscow
+
+- E3 Postiz build теперь закреплён на официальном upstream commit `91c91f633a0175fb3914dba64c932928c514b72a`: точный checkout и 11 исходных SHA проверены, mismatched HEAD отвергнут, `--check` не строил image. Scoped Postiz production/UI/startup suite: 145 passed. Общий glob `test-*.cjs` не является валидной командой для Windows checkout: два standalone harness требуют отсутствующих compiled `/app` artifacts и `EDITORIAL_TOOLING`; 189 остальных тестов прошли. Официальный v2.25.3 перечисляет дополнительные security fixes; production удерживается до security disposition. Docker/VM113 не затрагивались.
+
+## 1.3.179 — 2026-11-29, Europe/Moscow
+
+- E3 зафиксировал upstream Postiz 2.25.1 на commit `91c91f633a0175fb3914dba64c932928c514b72a`; source-root gate сверяет точный Git HEAD и 11 закреплённых файлов. Проверены официальный checkout, source-hash gate и scoped production/UI/startup suite: 145 passed. Docker image и VM113 runtime не запускались. Release notes v2.25.3 сообщают о двух новых security fixes и рекомендации обновиться; production остаётся на hold до security disposition.
+
+## 1.3.179 — 2026-11-29, Europe/Moscow
+
+- Закреплён точный upstream Postiz 2.25.1 commit `91c91f633a0175fb3914dba64c932928c514b72a`; source-root build gate теперь проверяет `git HEAD` и все 11 hash pins. Официальный checkout сверён локально. Build check подтвердил source, но образ не собран. `node --test test-production-build.cjs`: 23 passed. В документацию внесён production security hold: последующие Postiz release notes сообщают новые security fixes; решение о целевой версии требуется до production. VM113 и Docker не запускались.
+
 ## 1.3.178 — 2026-11-28, Europe/Moscow
 
 - Синхронизирован machine reuse manifest: активный contract pin — 1.3.2,
