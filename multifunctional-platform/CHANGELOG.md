@@ -1,3 +1,16 @@
+## 1.0.553 — 2026-11-28, Europe/Moscow
+
+- E3 browser probe дополнен fail-closed WebSocket guard: блокируются все
+  WebSocket попытки, redacted receipt хранит только схему и host, а попытка
+  делает acceptance неуспешной. Добавлены тесты закрытия соединения и редактирования
+  query/userinfo.
+- Уточнена классификация login timeout: отдельно видны page/form timeout,
+  незафиксированный/отклонённый запрос и timeout ответа. Содержимое credentials
+  не читается для диагностики.
+- Проверено локально на проектной среде 0.15.28: `test_browser_probe.py` —
+  **35 passed**. VM113, Docker и браузер не запускались; причина прежнего live
+  timeout не установлена, E3 UI acceptance остаётся открытым.
+
 ## 1.0.552 — 2026-11-28, Europe/Moscow
 
 - Finance D11: новый historical batch проходит `new_collection` admission перед

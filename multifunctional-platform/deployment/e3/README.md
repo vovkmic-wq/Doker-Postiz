@@ -77,9 +77,15 @@ The acceptance probe signs in through Postiz's `/auth/login` page using the
 browser's same-origin fetch. Its route guard permits exactly one POST to
 `/api/auth/login`, and only when method, origin, JSON body, `.invalid` owner,
 `provider=LOCAL`, and empty `providerToken` match; query strings and fragments are
-rejected for login and profile creation. It never reads or logs cookie values. A
-timeout remains a failed acceptance; the harness does not retry login or infer
-success from a later API request.
+rejected for login and profile creation. A separate Playwright WebSocket route
+blocks every WebSocket before page creation because HTTP route interception does
+not cover WebSocket handshakes. An attempted WebSocket is recorded with only
+scheme and host, then fails acceptance; URL path, query and userinfo are never
+retained. The login timeout result distinguishes page/form timeout, an
+unobserved or rejected login request, and an observed request with no response.
+The probe never reads or logs cookie values. A timeout remains a failed
+acceptance; the harness does not retry login or infer success from a later API
+request.
 
 ## Persistent uploads for the disposable E3 stacks
 

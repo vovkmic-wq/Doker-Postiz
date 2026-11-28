@@ -3,12 +3,56 @@
 import pytest
 
 from browser_probe import (
-    BASE_ORIGIN, LOGIN_PATH, _allowed_login_request, _blocked_background_kind,
-    _exact_loopback_endpoint,
+    BASE_ORIGIN, LOGIN_PATH, _allowed_login_request, _block_websocket,
+    _blocked_background_kind, _exact_loopback_endpoint, _login_timeout_code,
 )
 
 
 SYNTHETIC_PASSWORD = "synthetic-password-123"  # noqa: S105 - inert fixture only
+
+
+class _FakeWebSocketRoute:
+    def __init__(self, url):
+        self.url = url
+        self.closed = None
+
+    def close(self, *, code, reason):
+        self.closed = (code, reason)
+
+
+@pytest.mark.parametrize(
+    ("request_seen", "request_allowed", "expected"),
+    [
+        (False, False, "E3_TEST_OWNER_LOGIN_REQUEST_NOT_OBSERVED"),
+        (True, False, "E3_TEST_OWNER_LOGIN_REQUEST_REJECTED"),
+        (True, True, "E3_TEST_OWNER_LOGIN_RESPONSE_TIMEOUT"),
+    ],
+)
+def test_login_timeout_reports_observed_stage(request_seen, request_allowed, expected):
+    assert _login_timeout_code(
+        request_seen=request_seen, request_allowed=request_allowed,
+    ) == expected
+
+
+def test_websocket_guard_closes_connection_and_keeps_only_redacted_endpoint():
+    route = _FakeWebSocketRoute("wss://telemetry.example/ws/session-secret?token=query-secret")
+    attempts = []
+
+    _block_websocket(route, attempts)
+
+    assert route.closed == (1008, "E3 browser probe blocks WebSocket")
+    assert attempts == [{"scheme": "wss", "host": "telemetry.example"}]
+    assert "secret" not in repr(attempts)
+
+
+def test_websocket_guard_redacts_urls_with_userinfo():
+    route = _FakeWebSocketRoute("wss://user:secret@telemetry.example/ws")
+    attempts = []
+
+    _block_websocket(route, attempts)
+
+    assert attempts == [{"scheme": "<invalid>", "host": "<invalid>"}]
+    assert "secret" not in repr(attempts)
 
 
 def _login_request(body=None, *, method="POST", path=LOGIN_PATH, origin=BASE_ORIGIN,

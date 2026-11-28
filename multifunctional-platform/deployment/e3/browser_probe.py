@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from playwright.sync_api import BrowserContext, Route
+    from playwright.sync_api import BrowserContext, Route, WebSocketRoute
 
 
 BASE_URL = "http://127.0.0.1:14007"
@@ -153,6 +153,31 @@ def _allowed_login_request(method: str, path: str, headers: dict[str, str], body
     )
 
 
+def _login_timeout_code(*, request_seen: bool, request_allowed: bool) -> str:
+    """Distinguish a missing browser request from a blocked request or missing response."""
+    if request_allowed:
+        return "E3_TEST_OWNER_LOGIN_RESPONSE_TIMEOUT"
+    if request_seen:
+        return "E3_TEST_OWNER_LOGIN_REQUEST_REJECTED"
+    return "E3_TEST_OWNER_LOGIN_REQUEST_NOT_OBSERVED"
+
+
+def _block_websocket(route: WebSocketRoute, attempts: list[dict[str, str]]) -> None:
+    """Block every browser WebSocket and retain only redacted endpoint metadata."""
+    try:
+        parsed = urlsplit(route.url)
+        endpoint = {
+            "scheme": parsed.scheme.lower(),
+            "host": parsed.netloc.lower(),
+        }
+        if parsed.username is not None or parsed.password is not None:
+            endpoint = {"scheme": "<invalid>", "host": "<invalid>"}
+    except (AttributeError, ValueError):
+        endpoint = {"scheme": "<invalid>", "host": "<invalid>"}
+    attempts.append(endpoint)
+    route.close(code=1008, reason="E3 browser probe blocks WebSocket")
+
+
 def _blocked_background_kind(method: str, url: str) -> str | None:
     """Recognize only the exact upstream background requests seen on E3 /profiles.
 
@@ -223,9 +248,11 @@ def run() -> dict:
             raise ProbeFailure("E3_CHROMIUM_EXECUTABLE_INVALID")
     external_requests: list[dict[str, str]] = []
     blocked_background_attempts: list[dict[str, str]] = []
+    blocked_websocket_attempts: list[dict[str, str]] = []
     forbidden_mutations: list[str] = []
     forbidden_routes: list[str] = []
     request_paths: list[str] = []
+    login_requests_seen: list[str] = []
     allowed_login_requests: list[str] = []
     allowed_mutations: list[str] = []
     page_errors: list[bool] = []
@@ -236,6 +263,9 @@ def run() -> dict:
         parsed = urlsplit(request.url)
         path = parsed.path
         request_paths.append(path or "/")
+        if request.method.upper() == "POST" and path == LOGIN_PATH:
+            # Keep only a countable marker. Never inspect or retain login bytes here.
+            login_requests_seen.append("observed")
         background_kind = _blocked_background_kind(request.method, request.url)
         if background_kind is not None:
             blocked_background_attempts.append({
@@ -331,6 +361,11 @@ def run() -> dict:
         # BrowserContext cookies are ephemeral. The probe never reads cookie
         # headers, browser storage, or response Set-Cookie values.
         context.route("**/*", guard)
+        # HTTP routing does not cover WebSocket handshakes. No WebSocket is
+        # required by this acceptance; block all of them before creating pages.
+        context.route_web_socket(
+            "**/*", lambda websocket: _block_websocket(websocket, blocked_websocket_attempts),
+        )
         try:
             page = context.new_page()
             page.on("pageerror", lambda _error: page_errors.append(True))
@@ -339,12 +374,18 @@ def run() -> dict:
                 if (not login_page or login_page.status >= 400 or not _same_origin_url(page.url)
                         or urlsplit(page.url).path != "/auth/login"):
                     raise ProbeFailure("E3_TEST_OWNER_LOGIN_PAGE_UNAVAILABLE")
+            except PlaywrightTimeoutError:
+                raise ProbeFailure("E3_TEST_OWNER_LOGIN_PAGE_TIMEOUT") from None
+            try:
                 email_input = page.get_by_label("Email", exact=True)
                 password_input = page.get_by_label("Password", exact=True)
                 email_input.wait_for(state="visible", timeout=15000)
                 password_input.wait_for(state="visible", timeout=15000)
                 sign_in = page.get_by_role("button", name=re.compile(r"^sign in$", re.IGNORECASE))
                 sign_in.wait_for(state="visible", timeout=15000)
+            except PlaywrightTimeoutError:
+                raise ProbeFailure("E3_TEST_OWNER_LOGIN_FORM_TIMEOUT") from None
+            try:
                 with page.expect_response(
                     lambda response: (
                         _exact_loopback_endpoint(response.url, LOGIN_PATH)
@@ -354,10 +395,13 @@ def run() -> dict:
                 ) as login_response:
                     email_input.fill(email)
                     password_input.fill(password)
-                    sign_in.click()
+                    sign_in.click(timeout=15000)
                 login = login_response.value
             except PlaywrightTimeoutError:
-                raise ProbeFailure("E3_TEST_OWNER_LOGIN_TIMEOUT") from None
+                raise ProbeFailure(_login_timeout_code(
+                    request_seen=bool(login_requests_seen),
+                    request_allowed=bool(allowed_login_requests),
+                )) from None
             if login.status != 200:
                 raise ProbeFailure("E3_TEST_OWNER_LOGIN_FAILED")
             if len(allowed_login_requests) != 1:
@@ -406,7 +450,8 @@ def run() -> dict:
 
             # Reject all unexpected external attempts, writes, or protected
             # routes before the one authorized profile-creation mutation.
-            if external_requests or forbidden_mutations or forbidden_routes:
+            if (external_requests or blocked_websocket_attempts
+                    or forbidden_mutations or forbidden_routes):
                 raise ProbeFailure("E3_BROWSER_GUARD_VIOLATION")
 
             page.get_by_role("button", name="Создать на паузе").click()
@@ -483,7 +528,8 @@ def run() -> dict:
             ]
             if alerts:
                 raise ProbeFailure("E3_BROWSER_ALERT_PRESENT")
-            if (external_requests or forbidden_mutations or forbidden_routes
+            if (external_requests or blocked_websocket_attempts
+                    or forbidden_mutations or forbidden_routes
                     or len(allowed_mutations) != 1):
                 raise ProbeFailure("E3_BROWSER_GUARD_VIOLATION")
             if page_errors:
@@ -511,6 +557,8 @@ def run() -> dict:
                 "unexpected_external_request_count": len(external_requests),
                 "blocked_background_attempt_count": len(blocked_background_attempts),
                 "blocked_background_attempts": blocked_background_attempts,
+                "blocked_websocket_attempt_count": len(blocked_websocket_attempts),
+                "blocked_websocket_attempts": blocked_websocket_attempts,
                 "unexpected_external_requests": external_requests,
                 "request_paths": request_paths,
                 "mutating_requests": allowed_mutations,
