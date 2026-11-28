@@ -1,3 +1,24 @@
+## 1.0.478 — 2026-11-28, Europe/Moscow
+
+- Выполнена read-only диагностика Postiz auth timeout для browser probe общего
+  E3 image. UI контейнер работает без restart/OOM; synthetic `.invalid` владелец
+  найден в тестовой БД. PostgreSQL принимает подключения (1 active, 6 idle,
+  0 pending locks), Redis отвечает `PONG`, Temporal работает. Chrome 157 запускает
+  браузер, loopback UI GET `/auth` возвращает 200.
+- В локальных PM2 логах есть старые `P1001` и `ECONNREFUSED`, но файлы записаны
+  во время старта стека до текущего browser probe и не подтверждают его причину.
+  Read-only API reconciliation подтвердил исходный paused `e3-news`, отсутствие
+  `e3-news-platform`; после фиксации timeout новых login/probe не запускали.
+- Redacted диагностическая квитанция хранится только в ignored
+  `data/check-runs/e3-common-image-postiz-auth-diagnostic-vm113-20261128-8647d1b.json`
+  (SHA-256 `b3718b186e94da0aaa5bc1152499bd9526f0166ae17c782a3a36650c9c4167b6`).
+- Проверки: Proxmox VM112/VM113 read-only state, container restart/OOM, Postgres
+  readiness/activity/locks, Redis PING, Temporal process, synthetic owner count,
+  UI GET и API list reconciliation; `git diff --check`.
+- Ограничения: root cause auth timeout не установлен. E3 browser/BFF acceptance
+  на общем image, повторный cross-instance RLS и recovery остаются открытыми.
+  Внешних отправок не было; VM112 выключена.
+
 ## 1.0.477 — 2026-11-28, Europe/Moscow
 
 - Все четыре синтетических API `news`, `recipes`, `finance`, `trend-media` на

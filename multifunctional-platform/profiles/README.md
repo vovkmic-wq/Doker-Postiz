@@ -73,6 +73,15 @@ was created; read-only API reconciliation confirmed no new profile. Thus the
 common-image API roles are accepted, while Postiz/BFF browser readback on this
 image and its full cross-instance RLS replay remain open.
 
+Read-only follow-up found the synthetic `.invalid` owner, healthy Postgres with
+no pending locks, Redis `PONG`, a running Temporal service and Chrome 157. The
+Postiz container had no restart/OOM event. Historical `P1001` and
+`ECONNREFUSED` lines predate the browser probe and are not treated as its cause.
+The auth timeout remains unexplained; no further login/probe was attempted after
+the timeout was confirmed.
+Details are in the ignored
+`data/check-runs/e3-common-image-postiz-auth-diagnostic-vm113-20261128-8647d1b.json`.
+
 `instance_plan.py --render-set` also rendered a digest-pinned Compose set for
 the control plane, five example profiles and five per-role provisioning
 overlays; `docker compose config --quiet` passed on VM113. That render-only

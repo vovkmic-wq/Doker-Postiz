@@ -1448,6 +1448,26 @@ Chrome 157 запустился и локальный UI GET вернул `/auth
 относится к специализированному API image и не считается browser acceptance
 для нового общего image. Внешних отправок не было.
 
+#### E3 Postiz auth timeout diagnostics — 28 ноября 2026
+
+Read-only диагностика после неуспешного browser probe подтвердила, что Postiz
+UI контейнер `e3ui-news-postiz-1` работает, не перезапускался и не был OOM-killed;
+синтетический `.invalid` владелец присутствует в тестовой БД. PostgreSQL
+`pg_isready` принимает подключения, по `pg_stat_activity` видны 1 active и 6
+idle соединений, незапрошенных lock — 0; Redis отвечает `PONG`, Temporal
+работает. Chrome 157 стартует, локальный UI GET `/auth` возвращает 200. Ошибка
+login POST остаётся `TimeoutError`.
+
+В логах Postiz есть старые `P1001`/`ECONNREFUSED`, однако их файлы записаны при
+старте стека (`2026-11-27T23:07Z`), до browser probe; они не доказывают причину
+текущего timeout. Связанных новых Docker stdout строк не найдено. Повторный
+read-only API list подтвердил единственный исходный `e3-news` в paused и
+отсутствие пробной записи `e3-news-platform`. Причина login timeout не
+установлена; повторять вход/probe без новых диагностических доказательств не
+следует. Redacted snapshot: ignored
+`data/check-runs/e3-common-image-postiz-auth-diagnostic-vm113-20261128-8647d1b.json`,
+SHA-256 `b3718b186e94da0aaa5bc1152499bd9526f0166ae17c782a3a36650c9c4167b6`.
+
 Локальная redacted квитанция четырёх API:
 `data/check-runs/e3-common-image-four-profile-api-vm113-20261128-8647d1b.json`,
 SHA-256 `7e9b0d965c24165ebc0c66cba4a7100f14f4299cff01b7c011a5c9eeca95860b`.
