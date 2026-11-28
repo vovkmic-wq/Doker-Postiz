@@ -1,3 +1,16 @@
+## 1.0.474 — 2026-11-28, Europe/Moscow
+
+- Исправлено описание результата первого fixture-прогона в локальном ignored
+  E2 recovery manifest: теперь явно указано `2 passed, 1 failed during fixture
+  setup before recovery body`. JSON повторно разобран; актуальный SHA-256 файла
+  `data/check-runs/e2-docker-recovery-vm113-20261128-a63f-manifest.json` —
+  `77576210b6147290f03a283b84f04c1d3ebbed7bc0b0f71a99b270488ba66c87`.
+  Запись 1.0.473 сохраняется как исторический снимок с прежним hash.
+- Проверки: JSON parse, подтверждение ignored-статуса manifest, сверка локального
+  hash с результатом Documentation Specialist и `git diff --check`.
+- Ограничения: изменён только локальный redacted evidence manifest; VM, runtime,
+  тесты приложения и внешние сервисы не затрагивались.
+
 ## 1.0.473 — 2026-11-28, Europe/Moscow
 
 - E2 DB-bound Docker recovery на VM113 подтверждён на строго закреплённом коде
