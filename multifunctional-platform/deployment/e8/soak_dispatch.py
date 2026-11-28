@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from pathlib import Path
 
-from max_postiz_agent.config import Settings
+from max_postiz_agent.config import Settings, inside
 from max_postiz_agent.db import Database
 from max_postiz_agent.hub import HubService
 
@@ -26,8 +26,25 @@ def require_isolated_routes(net):
         raise ValueError("isolated namespace without a default route required")
 
 
+def require_existing_state_dir(settings):
+    """Prevent the native Database constructor from creating state during inspection."""
+    relative = Path(settings.app["state_dir"])
+    if relative.is_absolute() or ".." in relative.parts:
+        raise ValueError("SOAK_STATE_DIR_INVALID")
+    state = inside(settings.root, settings.app["state_dir"])
+    cursor = settings.root
+    for part in relative.parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise ValueError("SOAK_STATE_DIR_INVALID")
+    if not state.is_dir():
+        raise ValueError("SOAK_EXISTING_STATE_DIR_REQUIRED")
+    return state
+
+
 @contextmanager
-def open_fixture_hub(root, dsn_file, inbox_dir, *, editor_factory=None, profile=None, expected_database=None):
+def open_fixture_hub(root, dsn_file, inbox_dir, *, editor_factory=None, profile=None, expected_database=None,
+                     read_only=False):
     """Open only an existing initialized isolated test Hub and its independent inboxes."""
     # Run only in a prepared disposable namespace. The configured Hub database,
     # settings, and its two synthetic target bindings belong to this profile.
@@ -35,6 +52,8 @@ def open_fixture_hub(root, dsn_file, inbox_dir, *, editor_factory=None, profile=
         raise ValueError("E8_SYNTHETIC_TRANSPORT=1 required")
     require_isolated_routes(Path("/proc/net"))
     settings = Settings.load(root)
+    if read_only:
+        require_existing_state_dir(settings)
     targets = json.loads((settings.root / "config/publishing.json").read_bytes())["targets"]
     if ({t["id"] for t in targets} != {"max", "telegram"} or len(targets) != 2
             or any(t["destination"] != {"max": "-123", "telegram": "-1001234567890"}[t["id"]] for t in targets)):

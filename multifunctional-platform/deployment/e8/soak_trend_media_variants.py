@@ -9,8 +9,8 @@ from pathlib import Path
 
 from max_postiz_agent.config import inside
 from max_postiz_agent.db import Draft, Material
-from max_postiz_agent.hub_models import Dispatch, Target, TargetApproval, Variant
-from sqlalchemy import select
+from max_postiz_agent.hub_models import Dispatch, Target, TargetApproval, Variant, VariantRevision
+from sqlalchemy import select, text
 
 from soak_c05_reader import open_store, read_asset
 from soak_inbox import FixtureMAX, FixtureTelegram, draft_pin, require_editorial_readiness
@@ -50,20 +50,21 @@ def validate_prepared(prepared, proof, args):
     return asset
 
 
-def _stage_bytes(root, media_dir, ref, head, raw):
-    mime = head.get("media_type")
+def _media_descriptor(root, media_dir, ref, mime):
     suffix = MIME_SUFFIX.get(mime)
-    if not suffix or hashlib.sha256(raw).hexdigest() != ref.get("sha256"):
+    digest = ref.get("sha256")
+    if (not suffix or not isinstance(digest, str) or len(digest) != 64
+            or any(char not in "0123456789abcdef" for char in digest)):
         raise ValueError("SOAK_TREND_ASSET_BYTES_INVALID")
     root = Path(root).resolve()
     folder_part = Path(media_dir)
     if folder_part.is_absolute() or ".." in folder_part.parts:
         raise ValueError("SOAK_TREND_ASSET_PATH_INVALID")
-    relative = (folder_part / (ref["sha256"] + suffix)).as_posix()
+    relative = (folder_part / (digest + suffix)).as_posix()
     lexical_folder = root / folder_part
-    lexical_target = lexical_folder / (ref["sha256"] + suffix)
+    lexical_target = lexical_folder / (digest + suffix)
     cursor = root
-    for part in (*folder_part.parts, ref["sha256"] + suffix):
+    for part in (*folder_part.parts, digest + suffix):
         cursor = cursor / part
         if cursor.is_symlink():
             raise ValueError("SOAK_TREND_ASSET_PATH_INVALID")
@@ -71,10 +72,18 @@ def _stage_bytes(root, media_dir, ref, head, raw):
     folder = inside(root, media_dir)
     if target.parent != folder or lexical_target.parent != lexical_folder:
         raise ValueError("SOAK_TREND_ASSET_PATH_INVALID")
-    folder.mkdir(parents=True, exist_ok=True)
     if any((root / Path(*folder_part.parts[:index])).is_symlink()
            for index in range(1, len(folder_part.parts) + 1)):
         raise ValueError("SOAK_TREND_ASSET_PATH_INVALID")
+    return {"path": relative, "sha256": digest, "mime": mime}, target, folder
+
+
+def _stage_bytes(root, media_dir, ref, head, raw):
+    mime = head.get("media_type")
+    if hashlib.sha256(raw).hexdigest() != ref.get("sha256"):
+        raise ValueError("SOAK_TREND_ASSET_BYTES_INVALID")
+    staged, target, folder = _media_descriptor(root, media_dir, ref, mime)
+    folder.mkdir(parents=True, exist_ok=True)
     try:
         fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
     except FileExistsError:
@@ -98,7 +107,128 @@ def _stage_bytes(root, media_dir, ref, head, raw):
             except OSError:
                 pass
             raise
-    return {"path": relative, "sha256": ref["sha256"], "mime": mime}
+    return staged
+
+
+def classify_variant_history(current, history, base_snapshot, applied_snapshot):
+    """Classify one variant from exact native snapshots without permitting writes."""
+    if current is None:
+        return "unchanged" if not history else "conflict"
+    if (not isinstance(history, list) or not history
+            or any(not isinstance(row, dict) for row in history)):
+        return "conflict"
+    ordered = sorted(history, key=lambda row: row.get("revision", -1))
+    if len(ordered) == 1:
+        row = ordered[0]
+        if (row.get("revision") == 1 and row.get("actor") == "editorial_core"
+                and row.get("payload") == base_snapshot and current == base_snapshot):
+            return "unchanged"
+        return "conflict"
+    if len(ordered) == 2:
+        first, second = ordered
+        if (first.get("revision") == 1 and first.get("actor") == "editorial_core"
+                and first.get("payload") == base_snapshot
+                and second.get("revision") == 2
+                and second.get("actor") == "synthetic-trend-media-prepare"
+                and second.get("payload") == applied_snapshot
+                and current == applied_snapshot):
+            return "exactly_applied"
+    return "conflict"
+
+
+def inspect_variant_recovery(hub, prepared, args):
+    """Read-only inspection of the two-target variant mutation boundary.
+
+    This reports exact persisted states only. It never stages files, calls native
+    mutation methods, or authorizes resuming a partially completed operation.
+    """
+    _require_native_fixture(hub)
+    proof = verify(args)
+    ref = validate_prepared(prepared, proof, args)
+    settings = hub.settings
+    with hub.db.session() as session:
+        session.execute(text("SET TRANSACTION READ ONLY"))
+        pin = draft_pin(session, args.draft_id, config_id=settings.hash)
+        require_editorial_readiness(pin)
+        if (pin["draft_revision"] != proof["draft_revision"]
+                or pin["draft_content_sha256"] != proof["draft_content_sha256"]):
+            raise ValueError("SOAK_TREND_DRAFT_CHANGED_AFTER_REVIEW")
+        draft = session.get(Draft, args.draft_id)
+        materials = list(session.scalars(select(Material).where(
+            Material.id.in_(pin["draft"].get("source_ids", [])))))
+        sources = [{"id": item.id, "url": item.url, "source_id": item.source_id} for item in materials]
+        if (not draft or len(sources) != 1
+                or {item["id"] for item in sources} != set(pin["draft"].get("source_ids", []))):
+            raise ValueError("SOAK_TREND_SOURCE_SCOPE_INVALID")
+        targets = list(session.scalars(select(Target).where(
+            Target.profile_id == draft.channel_id, Target.enabled.is_(True))))
+        target_by_id = {target.id: target for target in targets}
+        if set(target_by_id) != {"max", "telegram"}:
+            raise ValueError("SOAK_TREND_TARGET_SCOPE_INVALID")
+        for target in target_by_id.values():
+            expected_destination = {"max": "-123", "telegram": "-1001234567890"}[target.id]
+            if (target.platform != target.id or target.destination != expected_destination
+                    or (target.id == "max" and target.route not in {"max_browser", "max_api"})
+                    or (target.id == "telegram" and target.route != "telegram_api")):
+                raise ValueError("SOAK_TREND_TARGET_SCOPE_INVALID")
+        if (session.scalar(select(Dispatch.id).limit(1))
+                or session.scalar(select(TargetApproval.variant_id).limit(1))):
+            raise ValueError("SOAK_TREND_VARIANT_REQUIRES_RECONCILIATION")
+        variants = list(session.scalars(select(Variant).where(Variant.draft_id == args.draft_id)))
+        if any(item.target_id not in target_by_id for item in variants):
+            raise ValueError("SOAK_TREND_VARIANT_REQUIRES_RECONCILIATION")
+        histories = {}
+        current_snapshots = {}
+        if variants:
+            rows = session.scalars(select(VariantRevision).where(
+                VariantRevision.variant_id.in_([item.id for item in variants]))).all()
+            histories = {item.id: [{"revision": row.revision, "actor": row.actor, "payload": row.payload}
+                                   for row in rows if row.variant_id == item.id]
+                        for item in variants}
+            current_snapshots = {
+                item.target_id: hub.snapshot(item, target_by_id[item.target_id]) for item in variants
+            }
+        existing = {item.target_id: item for item in variants}
+        targets = target_by_id
+        base_by_target = {}
+        for target_id, target in targets.items():
+            base_by_target[target_id] = {
+                "variant_id": existing[target_id].id if target_id in existing else None,
+                "revision": 1, "title": pin["draft"].get("title", ""),
+                "body": pin["draft"]["body"], "metadata": {}, "media": [], "sources": sources,
+                "source_revision": proof["draft_revision"], "config_hash": draft.config_id,
+                "binding_hash": target.binding_hash, "target_id": target.id, "platform": target.platform,
+                "route": target.route, "destination": target.destination,
+            }
+
+    with open_store(args.token_file) as store:
+        head, raw = read_asset(store, ref, 104_857_600)
+    if hashlib.sha256(raw).hexdigest() != ref["sha256"]:
+        raise ValueError("SOAK_TREND_ASSET_BYTES_INVALID")
+    media_dir = settings.app["media_dir"]
+    staged, media_path, _folder = _media_descriptor(settings.root, media_dir, ref, head.get("media_type"))
+    if not media_path.is_file() or hashlib.sha256(media_path.read_bytes()).hexdigest() != ref["sha256"]:
+        raise ValueError("SOAK_TREND_STAGED_MEDIA_MISSING")
+    result = []
+    for target_id in targets:
+        base = base_by_target[target_id]
+        ident = existing[target_id].id if target_id in existing else None
+        if ident is not None:
+            base["variant_id"] = ident
+        applied = {**base, "revision": 2, "media": [staged], "source_revision": proof["draft_revision"],
+                   "config_hash": settings.hash}
+        if ident is None:
+            current, history = None, []
+        else:
+            current = current_snapshots.get(target_id)
+            history = histories.get(ident, [])
+        state = classify_variant_history(current, history, base, applied)
+        result.append({"target": target_id, "variant_id": ident, "state": state})
+    return {"state": "inspection_only", "profile": "trend-media", "instance_id": args.instance,
+            "profile_revision": args.profile_revision, "draft_id": args.draft_id,
+            "draft_revision": proof["draft_revision"], "media_sha256": ref["sha256"],
+            "variants": result, "approvals": 0, "dispatches": 0, "publishable": False,
+            "resume_authorized": False}
 
 
 def _require_native_fixture(hub):
@@ -218,6 +348,8 @@ def main():
     parser.add_argument("--inbox-dir", required=True, type=Path)
     parser.add_argument("--prepared-file", required=True, type=Path,
                         help="Private JSON receipt returned by native prepare_item.")
+    parser.add_argument("--inspect-only", action="store_true",
+                        help="Classify existing native revisions read-only; never resume preparation.")
     args = parser.parse_args()
     try:
         path = args.prepared_file
@@ -230,8 +362,10 @@ def main():
         prepared = json.loads(path.read_bytes())
         from soak_dispatch import open_fixture_hub
 
-        with open_fixture_hub(args.root, args.hub_dsn_file, args.inbox_dir, profile="trend-media") as (hub, _inboxes):
-            receipt = prepare_reviewed_variants(hub, prepared, args)
+        with open_fixture_hub(args.root, args.hub_dsn_file, args.inbox_dir, profile="trend-media",
+                              read_only=args.inspect_only) as (hub, _inboxes):
+            operation = inspect_variant_recovery if args.inspect_only else prepare_reviewed_variants
+            receipt = operation(hub, prepared, args)
         print(json.dumps(receipt, sort_keys=True, allow_nan=False))
         return 0
     except Exception as error:

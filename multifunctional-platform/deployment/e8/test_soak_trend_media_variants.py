@@ -2,10 +2,11 @@
 
 from argparse import Namespace
 import hashlib
+from types import SimpleNamespace
 
 import pytest
 
-from soak_trend_media_variants import _stage_bytes, validate_prepared
+from soak_trend_media_variants import _media_descriptor, _stage_bytes, classify_variant_history, validate_prepared
 
 
 def test_prepare_receipt_must_match_signed_trend_evidence():
@@ -68,3 +69,45 @@ def test_trend_media_prepare_claim_is_single_attempt(tmp_path):
         prepare_item(hub, **values)
     with pytest.raises(ValueError, match="CLAIM_REQUIRES_RECONCILIATION"):
         prepare_item(hub, **values)
+
+
+def test_variant_inspection_classifies_only_exact_native_history():
+    base = {"variant_id": "variant-1", "revision": 1, "title": "title", "body": "body",
+            "metadata": {}, "media": [], "sources": [{"id": "source-1"}],
+            "source_revision": 4, "config_hash": "draft-config", "binding_hash": "target-binding",
+            "target_id": "max", "platform": "max", "route": "max_browser", "destination": "-123"}
+    applied = {**base, "revision": 2, "media": [{"path": "data/media/" + "a" * 64 + ".png",
+                                                    "sha256": "a" * 64, "mime": "image/png"}],
+               "config_hash": "settings-hash"}
+    initial = {"revision": 1, "actor": "editorial_core", "payload": base}
+    revised = {"revision": 2, "actor": "synthetic-trend-media-prepare", "payload": applied}
+
+    assert classify_variant_history(None, [], base, applied) == "unchanged"
+    assert classify_variant_history(base, [initial], base, applied) == "unchanged"
+    assert classify_variant_history(applied, [initial, revised], base, applied) == "exactly_applied"
+    assert classify_variant_history(applied, [initial], base, applied) == "conflict"
+    assert classify_variant_history({**applied, "body": "changed"}, [initial, revised], base, applied) == "conflict"
+    assert classify_variant_history(applied, [initial, {**revised, "actor": "other"}], base, applied) == "conflict"
+    assert classify_variant_history(applied, [initial, revised, revised], base, applied) == "conflict"
+
+
+def test_media_descriptor_requires_hex_sha256_and_only_reads_paths(tmp_path):
+    digest = "a" * 64
+    descriptor, target, folder = _media_descriptor(tmp_path, "data/media", {"sha256": digest}, "image/png")
+    assert descriptor == {"path": f"data/media/{digest}.png", "sha256": digest, "mime": "image/png"}
+    assert not target.exists()
+    assert not folder.exists()
+    with pytest.raises(ValueError, match="ASSET_BYTES_INVALID"):
+        _media_descriptor(tmp_path, "data/media", {"sha256": "../" + "a" * 61}, "image/png")
+
+
+def test_read_only_fixture_open_requires_existing_state_dir(tmp_path):
+    from soak_dispatch import require_existing_state_dir
+
+    settings = SimpleNamespace(root=tmp_path, app={"state_dir": "data/state"})
+    with pytest.raises(ValueError, match="EXISTING_STATE_DIR_REQUIRED"):
+        require_existing_state_dir(settings)
+    assert not (tmp_path / "data").exists()
+    expected = tmp_path / "data" / "state"
+    expected.mkdir(parents=True)
+    assert require_existing_state_dir(settings) == expected.resolve()

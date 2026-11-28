@@ -1768,7 +1768,7 @@
     "final_overrides": {
       "CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "30e26b16d63835c70d1ac2c6f929cdb0e8a9251ba1bab86fa0c64be1a199b3c9"
+        "sha256": "e9bc782183d89ab9c8c672bff34b0aed11fe00e74cc63075635f497c36642fa0"
       },
       "deployment/postiz-max/editorial-manifest.json": {
         "origin": "release_checkout",
@@ -1788,7 +1788,7 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "ba6961c769b670e5bcec62e09c259f0e13bf5dc9e1c669505f34684991c60aac"
+        "sha256": "a5125ce687c9b4cf3e691b15542079c51655601707d0755a7cab5d56afc347d8"
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
@@ -2136,7 +2136,7 @@
       },
       "multifunctional-platform/deployment/e8/README.md": {
         "origin": "release_checkout",
-        "sha256": "3700f800fb6ba8d0dd28097493db00f04a30d4202c4d99df7b5eaab79e9e12e1"
+        "sha256": "3f6c18b45d73e70dd516d761dbc0ecc1dcf3a411aa3b65df5ff7448ec4b99ad8"
       },
       "multifunctional-platform/profiles/test_news_filter.py": {
         "origin": "release_checkout",

@@ -1,3 +1,22 @@
+## 1.0.490 — 2026-11-28, Europe/Moscow
+
+- The E7 read-only variant inspector now requires the existing non-symlink Hub
+  `state_dir` before opening the pinned 0.15.28 `Database`, preventing its
+  constructor from creating a directory during inspection.
+- Exact 0.15.28 focused tests: 7 passed; Ruff, `py_compile`, and `git diff
+  --check` passed. VM113 and live services were not accessed; no sends.
+
+## 1.0.489 — 2026-11-28, Europe/Moscow
+
+- E7 trend-media native variant stage gained a read-only `--inspect-only`
+  recovery view. It checks exact current snapshots and full revision history,
+  classifies each target as unchanged/exactly applied/conflict, and never stages
+  bytes, invokes mutation methods, resumes preparation, approves, dispatches, or
+  publishes. The receipt explicitly disallows publishing and resume.
+- Exact 0.15.28 focused tests: 6 passed; Ruff, `py_compile`, and `git diff
+  --check` passed. VM113 was not accessed; no external sends or working-server
+  changes. E7/E8 live and full-stack acceptance remains open.
+
 ## 1.0.488 — 2026-11-28, Europe/Moscow
 
 - Закрыты P2 security gaps в finance provisioning: сверяются обе стороны

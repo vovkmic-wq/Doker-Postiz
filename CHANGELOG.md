@@ -9259,3 +9259,25 @@
   focused S03/S23/recept-http — 33 passed; Ruff, py_compile, contract check,
   manifest hashes и diff check пройдут после обновления итогового reuse manifest.
   Новая контрактная версия не развернута; отправок не было.
+## 1.3.121 — 2026-11-28, Europe/Moscow
+
+- E7 trend-media получил `--inspect-only` для read-only разбора границы между
+  созданием нативных MAX/Telegram-вариантов и отдельными обновлениями медиа.
+  Режим сверяет полный snapshot и историю ревизий, различает `unchanged`,
+  `exactly_applied` и `conflict`; не создаёт файлы, не вызывает методы записи,
+  не возобновляет подготовку и всегда возвращает `publishable=false` и
+  `resume_authorized=false`.
+- Проверки exact runtime 0.15.28: E7 focused tests — 6 passed; Ruff,
+  `py_compile` и `git diff --check` прошли.
+  Только локальная synthetic/code проверка; VM113 не запускалась, отправок и
+  изменений рабочих серверов нет. Полная приёмка E7–E8 остаётся открытой.
+
+## 1.3.122 — 2026-11-28, Europe/Moscow
+
+- Усилен `--inspect-only`: открытие синтетического Hub теперь проверяет, что
+  `state_dir` уже существует и не является symlink, до конструктора 0.15.28,
+  который иначе мог создать каталог. При отсутствии каталога режим завершается
+  до любых файловых изменений.
+- Exact runtime 0.15.28: E7 focused tests — 7 passed; Ruff, `py_compile` и
+  `git diff --check` прошли. Только локальная synthetic/code проверка; VM113 и
+  рабочие серверы не затронуты, отправок нет.

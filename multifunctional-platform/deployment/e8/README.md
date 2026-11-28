@@ -424,6 +424,20 @@ or a partial variant update requires reconciliation; do not retry automatically.
 No live trend-media acceptance is implied until the scoped rights and
 independently reviewed C05 evidence are present for the exact topic and job.
 
+After an interrupted two-target update, run the same command with
+`--inspect-only` and the original pinned evidence/receipt. It requires the Hub
+`state_dir` to exist already; a missing or symlinked directory is rejected
+before the native Database constructor can create it. This mode declares the
+Hub transaction read-only and classifies each target as `unchanged`,
+`exactly_applied`, or `conflict` only when the current native snapshot and its
+complete revision history match the expected `make_variants` and
+`revise_variant` records. It reads and hashes the staged content-addressed
+asset but does not create directories, stage bytes, call a Hub mutation, resume
+preparation, approve, dispatch, or publish. Its receipt always has
+`publishable=false` and `resume_authorized=false`. A conflict, missing staged
+asset, approval, dispatch, changed evidence, or database error remains a
+reconciliation stop; this inspection does not authorize a retry.
+
 ### Почасовые архивные котировки финансового стенда
 
 При подготовке финансового стенда `seed_news_model_acceptance.py --profile finance --hours 72` закрепляет хеш каждой синтетической партии в `permit.json`. В момент подготовки записывается только первая котировка. Для последующих часов укажите в секции finance плана контроллера роль `fact_writer` с полями `container_id`, `image_id` и `state_dir`. Контейнеру нужны том экземпляра, его `facts.dsn`, `EDITORIAL_INSTANCE_ID` и скрипт `/run/e8/seed_historical_bulletin.py`. Контроллер вызывает запись перед подготовкой материала. Совпавший результат повторной записи сохраняет единственный факт в PostgreSQL. Попытка записать будущий или пропущенный час завершается до изменения хранилища. Подтверждение приёмки часа требует независимой проверки материала и квитанций двух синтетических адресатов.
