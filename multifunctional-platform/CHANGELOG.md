@@ -1,3 +1,13 @@
+## 1.0.541 — 2026-11-28, Europe/Moscow
+
+- Добавлен индекс 39 точных DDL/ORM деклараций из pinned source 0.15.28; сверены
+  строки и SHA исходных файлов. Из legacy table inventory исключён
+  `max_schedule_journal` (API capability, не локальная таблица). Registry schema и
+  regression отличают source index от runtime evidence.
+- Exact wheel 0.15.28 SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`;
+  focused registry 8 passed. Runtime schema/VM acceptance остаётся открытой; VM113 и
+  D12 observer не менялись.
+
 ## 1.0.540 — 2026-11-28, Europe/Moscow
 
 - Compose mount pair parser ограничен `volumes` sections; добавлен тест на decoy в

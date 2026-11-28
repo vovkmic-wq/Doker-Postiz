@@ -490,281 +490,274 @@
           "kind": "table",
           "reference": "approvals",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "audit_events",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "budget_ledger",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "campaigns",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "channels",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "config_versions",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "draft_revisions",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "drafts",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "generation_runs",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "inbox_events",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "jobs",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "material_media",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "materials",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "metrics",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "publication_attempts",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "publication_intents",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "source_cursors",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "stories",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "video_assets",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "video_projects",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "video_scenes",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "hub_recurring_tasks",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "hub_source_archive",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "hub_targets",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "hub_variants",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "hub_approvals",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "hub_remote_drafts",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "hub_variant_revisions",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "hub_dispatches",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "hub_dispatch_attempts",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "hub_bridge_posts",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "hub_reddit_submissions",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "editorial_control",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "editorial_article_ledger",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "publication_slots",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "editorial_preparation_claims",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "mobile_item_holds",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "mobile_plans",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "table",
           "reference": "mobile_operations",
           "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
-        },
-        {
-          "kind": "table",
-          "reference": "max_schedule_journal",
-          "scope": "unresolved",
-          "source_file": "docs/reuse-manifest.json",
-          "source_status": "pinned_artifact_index_only"
+          "source_file": "profiles/legacy-0.15.28-table-index.json",
+          "source_status": "pinned_source_declaration_index"
         },
         {
           "kind": "path_template",

@@ -3627,6 +3627,34 @@
         "Project-prefixed runtime volume identity remains unresolved",
         "No VM113/Docker runtime during active D12 soak; VM112 and working servers unchanged; no sends"
       ]
+    },
+    {
+      "id": "D11-legacy-source-table-index-2026-11-28",
+      "baseline_commit": "aafd5664d854df9bcfe8b62cf1776b643d95516c",
+      "classification": "project_authored_pinned_legacy_table_declaration_index",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "29399f9cae7bd9578673982221dec57722123e262d88b2fc826f0bdb4089d190",
+        "multifunctional-platform/CHANGELOG.md": "2596982b25f74f44e8ae8ec3999aad01883ec4af65d102fe7edbbdc9950bc834",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "8e56e6730eefa4d54ace4a356b13799939b3eb0502725d20174b6c93533c828e",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "70eb96a93c9ff47e48714b3c8afaa55c6d1c66a38c78f3a73eb0762234da1001",
+        "multifunctional-platform/profiles/storage-data-registry.schema.json": "66b11f85d3062398c2d7d62c8bf32998e38e3fb07ddd2292e079b3f48103e8f3",
+        "multifunctional-platform/profiles/storage-data-registry.synthetic.json": "e900852c5b274603b25c02c361649675031c6be52d7fd6ab78b9f848fde15dd0",
+        "multifunctional-platform/profiles/test_storage_data_registry.py": "6d446c882e9541ecb8e49dff7f436667585b24712c531541b01cb5be03e61300",
+        "multifunctional-platform/profiles/legacy-0.15.28-table-index.json": "821e9ab98269b50e5de25ac812cc82a0baa2f046810b27346eccedc851d36d76"
+      },
+      "checks": {
+        "application_version": "0.15.28",
+        "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+        "source_commit": "a9913ae6113a6e6a04e4348e26b3de98b7bb7d0f",
+        "source_table_declarations": "39 source lines and file hashes verified",
+        "excluded_api_capability": "max_schedule_journal",
+        "registry_focused": "8 passed"
+      },
+      "limits": [
+        "Source declarations do not prove deployed schema, rows, ownership, or runtime sizes",
+        "VM113 and D12 observer not changed; no Docker runtime or external sends"
+      ]
     }
   ]
 }

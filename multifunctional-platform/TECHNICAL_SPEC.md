@@ -1767,7 +1767,12 @@ active, and Docker/model/VM113 acceptance has not been run.
 очистку. Перед утверждением бюджетов необходимо на каждом экземпляре сопоставить
 реально установленные таблицы/роли, базы и кластеры PostgreSQL, фактические
 mount/device, shared consumers, WAL/temp/backup/archive/Docker пути, байты и inode;
-неизвестная область сохраняется и блокирует retention apply.
+неизвестная область сохраняется и блокирует retention apply. Для унаследованных
+таблиц science_legacy применяется `profiles/legacy-0.15.28-table-index.json`: он
+содержит точные строки деклараций, hashes файлов, commit исходника и hash
+утверждённого wheel 0.15.28. Это подтверждает источник имён, но не установленную
+схему, фактические строки, владельцев или runtime-размеры. API-возможности не
+учитываются как таблицы; `max_schedule_journal` исключён по этой причине.
 
 #### D11 Compose path provenance — 28 ноября 2026
 

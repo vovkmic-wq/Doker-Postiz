@@ -1361,7 +1361,7 @@ Added a regression requiring declared PostgreSQL and SQLite table names to appea
 
 ## D11 exact source declaration mapping — 28 November 2026
 
-Each PostgreSQL/SQLite table reference now names its own source file and verification status. The regression parses `CREATE TABLE` declarations in that exact file and matches the full PostgreSQL schema-qualified name or unqualified SQLite table. Legacy 0.15.28 entries remain `pinned_artifact_index_only`, because the source archive is not part of the checkout; they are not described as locally DDL-verified. Five focused registry tests pass on the pinned 0.15.28 wheel. No VM/runtime services were touched.
+Each PostgreSQL/SQLite table reference now names its own source file and verification status. The regression parses `CREATE TABLE` declarations in that exact file and matches the full PostgreSQL schema-qualified name or unqualified SQLite table. Legacy 0.15.28 table entries now point to a committed source-declaration index pinned to source commit `a9913ae6113a6e6a04e4348e26b3de98b7bb7d0f` and wheel SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`. The index records 39 exact declaration lines and source-file hashes; the local source snapshot was independently re-read and verified. `max_schedule_journal` was removed from the table inventory because it is an API capability, not a declared DB table. These remain source-declaration evidence only, not proof of deployed schema or runtime rows. Eight focused registry tests pass on the pinned 0.15.28 wheel. No VM/runtime services were touched.
 
 
 ## D11 Compose path and volume provenance — 28 November 2026

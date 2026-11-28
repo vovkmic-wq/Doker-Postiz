@@ -1,6 +1,7 @@
 """Contract checks for the conservative, source-derived storage inventory."""
 
 import json
+import hashlib
 from pathlib import Path
 import re
 
@@ -159,6 +160,21 @@ def test_declared_table_names_are_visible_in_their_source_evidence():
         for location in table_locations:
             source_path = ROOT / location["source_file"]
             assert source_path.is_file(), location["source_file"]
+            if location["source_status"] == "pinned_source_declaration_index":
+                assert data_class["class_id"] == "agent.01528-legacy-state"
+                assert data_class["inventory_state"] == "partial_runtime"
+                assert location["source_file"] == "profiles/legacy-0.15.28-table-index.json"
+                index = json.loads(source_path.read_text(encoding="utf-8"))
+                assert index["package_version"] == "0.15.28"
+                assert index["wheel_sha256"] == (
+                    "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446"
+                )
+                entry = next(
+                    item for item in index["table_entries"]
+                    if item["table"] == location["reference"]
+                )
+                assert entry["declaration_kind"] in {"create_table", "orm_tablename", "sqlalchemy_tablename"}
+                continue
             if location["source_status"] == "pinned_artifact_index_only":
                 # Source archive is externally pinned; this checkout has only the manifest.
                 assert data_class["class_id"] == "agent.01528-legacy-state"
@@ -174,6 +190,28 @@ def test_declared_table_names_are_visible_in_their_source_evidence():
             assert reference in declared, (
                 data_class["class_id"], reference, location["source_file"], sorted(declared)
             )
+
+
+def test_legacy_table_index_is_pinned_and_excludes_non_table_capability():
+    index_path = ROOT / "profiles/legacy-0.15.28-table-index.json"
+    index = json.loads(index_path.read_text(encoding="utf-8"))
+    assert index["schema"] == "legacy-table-source-index-v1"
+    assert index["synthetic_only"] is True
+    assert index["package_version"] == "0.15.28"
+    assert index["source_git_commit"] == "a9913ae6113a6e6a04e4348e26b3de98b7bb7d0f"
+    names = {entry["table"] for entry in index["table_entries"]}
+    assert len(names) == len(index["table_entries"]) == 39
+    excluded = {item["name"]: item["reason"] for item in index["excluded_names"]}
+    assert "max_schedule_journal" not in names
+    assert "not a declared local DB table" in excluded["max_schedule_journal"]
+
+    source_root = ROOT.parent / "data/platform-e0/build-source-20261125"
+    if source_root.is_dir():
+        for entry in index["table_entries"]:
+            source = source_root / entry["source_path"]
+            lines = source.read_text(encoding="utf-8").splitlines()
+            assert hashlib.sha256(source.read_bytes()).hexdigest() == entry["source_file_sha256"]
+            assert lines[entry["line"] - 1].strip() == entry["declaration"]
 
 
 def test_known_mounts_and_paths_match_exact_compose_evidence():

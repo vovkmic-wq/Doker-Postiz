@@ -1,3 +1,12 @@
+## 1.3.163 — 2026-11-28, Europe/Moscow
+
+- Зафиксирован source declaration index для 39 таблиц точной версии 0.15.28 с
+  исходными строками и file hashes; удалена ошибочная классификация
+  `max_schedule_journal` как таблицы. Добавлена проверка соответствия реестра индексу.
+- Все проверки используют утверждённый wheel 0.15.28 SHA-256
+  `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`; focused
+  suite 8 passed. Live/runtime acceptance не заявлена; VM113 не менялась.
+
 ## 1.3.162 — 2026-11-28, Europe/Moscow
 
 - Ограничен разбор Compose mount pairs секциями `volumes`; добавлена регрессия,

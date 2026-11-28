@@ -34,7 +34,7 @@
         "reference": {"type": "string", "minLength": 1},
         "scope": {"enum": ["shared", "per_instance", "fixture_only", "unresolved"]},
         "source_file": {"type": "string", "minLength": 1},
-        "source_status": {"enum": ["declaration_verified", "pinned_artifact_index_only", "unresolved_placeholder"]}
+        "source_status": {"enum": ["declaration_verified", "pinned_source_declaration_index", "pinned_artifact_index_only", "unresolved_placeholder"]}
       },
       "dependentRequired": {"source_file": ["source_status"], "source_status": ["source_file"]},
       "allOf": [{
