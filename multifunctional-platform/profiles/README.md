@@ -161,6 +161,14 @@ the active registry revision is NEWS, RU-only and `translation=none`. The legacy
 requires source-rights evidence and independent review. Its local language gate is
 deterministic and conservative; short/mixed/unknown inputs are rejected before draft.
 
+`compose.storage-governance.yaml` is a one-shot, networkless, read-only report role
+for synthetic D10–D12 inputs. See
+[`docs/D10_D12_STORAGE_GOVERNANCE.md`](../docs/D10_D12_STORAGE_GOVERNANCE.md) for
+the `storage-policy-v1`/`storage-snapshot-v1` contracts, reserved thresholds and
+retention dry-run semantics. It has no DB/C05/Docker/sender access and cannot
+collect live metrics, archive, restore or purge. Its policy sample is explicitly
+`synthetic_only`; no real-instance policy is enabled.
+
 `compose.news-prepare.yaml` is a per-instance overlay. The NEWS schema migration
 uses a separate one-shot schema-owner DSN and a different NEWS runtime DSN; the
 initializer refuses a shared, owner, elevated or overly privileged runtime role

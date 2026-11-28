@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.122 — 2026-11-28, Europe/Moscow
+
+- Начат D10–D12 synthetic-only storage governance: per-volume bytes/inodes,
+  required component views, non-additive PostgreSQL/WAL accounting, floors/growth,
+  backup/restore gates и read-only retention dry run.
+- Добавлены policy/snapshot schemas, synthetic NEWS policy, no-network maintenance
+  Compose role, CLI и runbook; отражены A26 и запрет автоматической очистки,
+  ручного удаления WAL и VACUUM FULL.
+- Exact 0.15.28 synthetic storage tests: 22 passed; Ruff, schema/example, CLI,
+  Compose parse и diff checks пройдены. Live metric collector, coordinated
+  backup/restore, архив, C05 authorizer/cleanup, физическое освобождение и VM113
+  не принимались; окно D12 не менялось, VM112 и рабочие серверы не затрагивались.
+
 ## 1.3.121 — 2026-11-28, Europe/Moscow
 
 - NEWS RU pass-through: добавлен явный worker режим без построения MADLAD

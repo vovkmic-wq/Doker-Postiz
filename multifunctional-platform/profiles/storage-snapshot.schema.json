@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-postiz.local/schemas/storage-snapshot-v1.json",
+  "title": "Read-only per-instance storage observation",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema", "instance_id", "profile", "observed_at", "volumes", "postgres", "components", "data_class_bytes", "critical_services", "backup_restore"],
+  "properties": {
+    "schema": {"const": "storage-snapshot-v1"},
+    "instance_id": {"type": "string", "minLength": 1},
+    "profile": {"enum": ["science_legacy", "news", "recipes", "finance", "trend_media"]},
+    "observed_at": {"type": "string", "format": "date-time"},
+    "volumes": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["volume_id", "mount_path", "mounted", "consumers", "total_bytes", "free_bytes", "total_inodes", "free_inodes"], "properties": {"volume_id": {"type": "string"}, "mount_path": {"type": "string"}, "mounted": {"type": "boolean"}, "consumers": {"type": "array", "items": {"type": "string"}}, "total_bytes": {"type": "integer", "minimum": 0}, "free_bytes": {"type": "integer", "minimum": 0}, "total_inodes": {"type": "integer", "minimum": 0}, "free_inodes": {"type": "integer", "minimum": 0}}}},
+    "postgres": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["cluster_id", "database", "database_bytes", "wal_bytes", "relation_size_method", "relation_scope", "relations"], "properties": {"cluster_id": {"type": "string"}, "database": {"type": "string"}, "database_bytes": {"type": "integer", "minimum": 0}, "wal_bytes": {"type": "integer", "minimum": 0}, "relation_size_method": {"const": "pg_total_relation_size"}, "relation_scope": {"const": "non_toast_user_tables"}, "relations": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["name", "total_bytes"], "properties": {"name": {"type": "string"}, "total_bytes": {"type": "integer", "minimum": 0}}}}}}},
+    "components": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["component_id", "volume_id", "path", "state", "bytes", "inodes"], "properties": {"component_id": {"type": "string"}, "volume_id": {"type": "string"}, "path": {"type": "string"}, "state": {"enum": ["measured", "unavailable", "not_applicable"]}, "bytes": {"type": ["integer", "null"], "minimum": 0}, "inodes": {"type": ["integer", "null"], "minimum": 0}}}},
+    "data_class_bytes": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+    "critical_services": {"type": "object", "additionalProperties": false, "required": ["editorial_db", "job_api", "artifact_store", "durable_attempt_journal"], "properties": {"editorial_db": {"type": "string"}, "job_api": {"type": "string"}, "artifact_store": {"type": "string"}, "durable_attempt_journal": {"type": "string"}}},
+    "backup_restore": {"type": "object", "additionalProperties": false, "required": ["last_verified_backup_at", "last_restore_test_at", "last_restore_test_state"], "properties": {"last_verified_backup_at": {"type": ["string", "null"], "format": "date-time"}, "last_restore_test_at": {"type": ["string", "null"], "format": "date-time"}, "last_restore_test_state": {"type": ["string", "null"]}}}
+  }
+}

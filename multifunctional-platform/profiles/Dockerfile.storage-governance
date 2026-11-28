@@ -1,0 +1,12 @@
+ARG EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28
+FROM ${EDITORIAL_BASE}
+
+RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'"
+
+WORKDIR /opt/storage-governance
+COPY multifunctional-platform/profiles/storage_governance.py ./
+COPY multifunctional-platform/profiles/storage_governance_cli.py ./
+
+ENV PYTHONPATH=/opt/storage-governance PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
+USER 10001:10001
+ENTRYPOINT ["/opt/venv/bin/python", "-m", "storage_governance_cli"]

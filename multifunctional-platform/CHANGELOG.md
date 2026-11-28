@@ -1,3 +1,19 @@
+## 1.0.494 — 2026-11-28, Europe/Moscow
+
+- Добавлен synthetic-only read-only storage evaluator: per-volume bytes/inodes,
+  shared consumers, измеренный reserve/growth, отдельно DB/WAL/component views,
+  soft/hard admission gates, backup/restore-age gate и fail-closed data-class report.
+- Dry-run retention planner сохраняет unknown/holds/дедуп историю и выдаёт только
+  кандидатов; ни SQL, C05 purge, файловых изменений, архивации, восстановления,
+  WAL maintenance или физического освобождения места он не выполняет.
+- Добавлены версии policy/snapshot schemas, NEWS synthetic sample, no-network
+  one-shot Compose/Docker role и D10–D12 runbook. Зафиксированы критерии A26 и
+  правила backup/restore/admission в ТЗ, prompt и agent.md.
+- Exact 0.15.28 synthetic storage tests: 22 passed; Ruff, schema/example, CLI,
+  Compose parse и diff checks пройдены. Live collector/DB/archive/restore,
+  resource-floor measurements, physical reclamation, VM113 and the current D12
+  72-hour window remain open/untouched. No real sends or production writes.
+
 ## 1.0.493 — 2026-11-28, Europe/Moscow
 
 - Добавлен отдельный NEWS RU pass-through: профильный режим worker не создаёт

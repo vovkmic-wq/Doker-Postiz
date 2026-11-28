@@ -1,6 +1,6 @@
 # Промпт реализации многофункциональной редакции
 
-Редакция 1.0.1, 28 ноября 2026, Europe/Moscow.
+Редакция 1.0.2, 28 ноября 2026, Europe/Moscow.
 Это сохранённое задание для последующего запуска. Само создание файла
 не разрешает исполнение этапов и не означает начало миграции production.
 
@@ -52,6 +52,22 @@ pass-through профиль использует `topics.languages=["ru"]` и
 Остальные редакции допускаются по одной после NEWS; их код можно разрабатывать
 параллельно только в изолированных тестах. Production cutover и реальные отправки
 относятся к E9 и требуют отдельного прямого поручения.
+
+## D10–D12: объём данных и восстановление
+
+Инвентаризируй per-instance и shared volumes, bytes/inodes, PostgreSQL relation
+sizes без двойного учёта и cluster WAL отдельно, C05/raw/media, Postiz, Temporal,
+search, backups, Docker и temp. Считай рост и прогноз до hard floor. Retention
+policy versioned и synthetic-only; неизвестным классам, старым использованным
+источникам, claims/approvals/dispatch/receipts/pins, sending/unknown, карантину,
+спорам и holds назначай сохранение. Сначала read-only report и конкретный dry-run.
+Архивируй только после manifest, независимого read-back, restore proof и CAS/
+повторной проверки holds; физическое освобождение измеряй отдельно. Не удаляй WAL
+вручную, не используй VACUUM FULL автоматически, не обслуживай Postiz/Temporal
+универсальным SQL. Hard floor/missing mount/stale critical metric блокирует новые
+тяжёлые входы; отправка требует запаса и надёжно сохранённого durable attempt.
+Не меняй текущий D12 soak; fault injection и VM113 проверки проводи на отдельной
+синтетической копии после окна.
 
 ## Этап 0: установи точную базу
 

@@ -2366,14 +2366,14 @@
       "classification": "project_authored_branch_adaptation",
       "hash_algorithm": "sha256-lf-normalized",
       "files": {
-        "CHANGELOG.md": "d5b6bb2bfbea13a1e55bb7cdbd8b1e7702109b76e27e5f52729e78796a88a88b",
-        "multifunctional-platform/CHANGELOG.md": "eac6efd41da53f2d88f52074a0f05b040bce7c3e34e93a18cc0d0f377c800b2c",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "9ba2e9369c71fa00dc67693a103dfb9ddda2af508515326e4279a67c6d35895f",
-        "multifunctional-platform/agent.md": "3d20f8db8ba398b4d893d892fc557381f073e59be2f2e92c01bac16f44a14dce",
-        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "e88e37ace4a407cd9519fc1868b1bfaf9e6fca3b333c921609d7642512919d78",
-        "multifunctional-platform/README.md": "4884e20660b81afcfc4f88a1ff6302e7375fc7b67aa9433822e5276ed16c11f6",
-        "multifunctional-platform/profiles/README.md": "30a2f2b8802827c79d9f167337807f1632b01fde5fa34601a19a891f9fd2d48e",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "2e9397d2eda3db1fa05c8151952eaa5041ffeb440f68ff515e04f1605a7b91f9",
+        "CHANGELOG.md": "f7c1991e991bd44969d03b4071fc72674d59c4fec23758fd880b7446ae194fb3",
+        "multifunctional-platform/CHANGELOG.md": "b022b9a5ae361f75a5d2db4c1f2aac1630380cf2c71533162fc7ce58e5f2c9a3",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "654fe524711491635e7af78091450a7b3864e349e23e9021ac55b4f5d7cb041d",
+        "multifunctional-platform/agent.md": "90168abb9762216099abecced3135e4ae31303cd0f70996f207f0584a5e4a382",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "161668e5ec5e643c8d468fbf1c754f14e872a4305106d5365eaa06550099b780",
+        "multifunctional-platform/README.md": "4333ca180c45cbd1a6e33c7132db0f8de68f232d65ad6787960f1acd6fd837a0",
+        "multifunctional-platform/profiles/README.md": "5a6e0220f4e4690180b6b259d2b186b7ed6fe6c99189a0dc83aa9759092a8cba",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "66d017ea215109092f51634dfda4e98dee9aaf1c11672213254ebb228c9f2e3e",
         "multifunctional-platform/profiles/Dockerfile.news-prepare": "fe59306ff33ac9f89271ec3524db51fc9cf4a4828b93670ee174dce1e16e692e",
         "multifunctional-platform/profiles/compose.news-prepare-ru.yaml": "0f1cb560d2dc1191199f7057a1ba5e54261d977ec32a3a18bfb2ac194500bf87",
         "multifunctional-platform/profiles/examples/news-ru-no-translation.json": "4f9575a2971336e528d3f2270cf700e7eaf8058d9b9c00002be6368ca9cf7473",
@@ -2402,6 +2402,48 @@
         "No Docker runtime or VM113 acceptance",
         "Language heuristic is conservative and not independently accuracy-validated",
         "No durable quarantine proof, live rights decision, native destination read-back, or external sends"
+      ]
+    },
+    {
+      "id": "D10-D12-storage-governance-2026-11-28",
+      "baseline_commit": "8cf3092b277af08d0036b29da2061a59c5852daa",
+      "classification": "project_authored_synthetic_read_only_foundation",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "f7c1991e991bd44969d03b4071fc72674d59c4fec23758fd880b7446ae194fb3",
+        "multifunctional-platform/CHANGELOG.md": "b022b9a5ae361f75a5d2db4c1f2aac1630380cf2c71533162fc7ce58e5f2c9a3",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "654fe524711491635e7af78091450a7b3864e349e23e9021ac55b4f5d7cb041d",
+        "multifunctional-platform/agent.md": "90168abb9762216099abecced3135e4ae31303cd0f70996f207f0584a5e4a382",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "161668e5ec5e643c8d468fbf1c754f14e872a4305106d5365eaa06550099b780",
+        "multifunctional-platform/README.md": "4333ca180c45cbd1a6e33c7132db0f8de68f232d65ad6787960f1acd6fd837a0",
+        "multifunctional-platform/profiles/README.md": "5a6e0220f4e4690180b6b259d2b186b7ed6fe6c99189a0dc83aa9759092a8cba",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "66d017ea215109092f51634dfda4e98dee9aaf1c11672213254ebb228c9f2e3e",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "eb913382b0af65f5fa9163ef44ef1959984f3e81c9be9044224cadb3935066fc",
+        "multifunctional-platform/profiles/Dockerfile.storage-governance": "75a5de612601f97ee66136cfa756160b4dbb519768a8b9215a9074db6cb3437a",
+        "multifunctional-platform/profiles/compose.storage-governance.yaml": "e6e9479f1da18cc601e83acb353c4e110f0e3948552eb8d71a721f789ff0f047",
+        "multifunctional-platform/profiles/examples/storage-policy-news-synthetic.json": "6903e0eb20f9ad076464dd08d3cb1b8a89d7306b95df4daf6c0533364ab0cf9c",
+        "multifunctional-platform/profiles/storage-policy.schema.json": "cea694cce9b01828562ba6503791a52985a59a38e0a0ced96a2e6102f83efb06",
+        "multifunctional-platform/profiles/storage-snapshot.schema.json": "a8fad6c1013202265d72bc5e1c68449bd0c089ad352883e2c7bc5ab2408a96eb",
+        "multifunctional-platform/profiles/storage_governance.py": "7b7f5c2786d40347fef68b275da496eb1a47e4c9e362524cd49e6106331d8a26",
+        "multifunctional-platform/profiles/storage_governance_cli.py": "2a9f25da0c8c54e59c51d05fab3568d2ee25b413f20ba54ef4ee00f0f2779955",
+        "multifunctional-platform/profiles/test_storage_governance.py": "da4e17d65a2f0a84d28366d9d6d8dbd7a80f5fb4dd448723482c5536e4f9e98d"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "storage_governance_tests": "22 passed",
+        "news_and_storage_combined_regression": "102 passed",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "policy_snapshot_schema": "passed",
+        "compose_config": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Synthetic inputs only; no live metrics collector or DB query",
+        "No coordinated checkpoint, archive, read-back or restore",
+        "No C05 purge authorization or physical reclamation",
+        "No VM113 acceptance; current D12 72-hour window remains untouched",
+        "No real sends or production retention policy"
       ]
     }
   ]

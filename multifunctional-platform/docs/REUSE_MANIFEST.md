@@ -1,5 +1,22 @@
 # Этап E0. Исходная база и переиспользование
 
+## D10–D12 storage governance addendum — 28 ноября 2026
+
+New `storage_governance.py` is a project-authored pure evaluator over caller-supplied
+snapshots and a revisioned synthetic-only policy. It emits per-volume byte/inode
+floors, growth projection, separate PostgreSQL/WAL and component views, backup/
+restore age gates and a dry-run retention plan. `storage_governance_cli.py` exposes
+only the read-only calculation; the maintenance Compose service has no network,
+database/C05/sender credentials, Docker socket or writeable input mount. Existing
+source matrix and 0.15.28 package bundle are not changed. New files and operational
+docs are pinned in the machine `implementation_addenda`.
+
+Exact 0.15.28 validation: 22 synthetic tests, Ruff, `py_compile`, policy/snapshot
+schema validation, Compose config rendering and `git diff --check` passed. This is
+not a live collector, coordinated backup, archive/read-back/restore, C05 purge,
+database migration, physical disk reclamation or VM acceptance. No production
+retention policy or thresholds are enabled.
+
 ## NEWS RU pass-through addendum — 28 ноября 2026
 
 Переиспользуется `NewsModelEditor` exact 0.15.28: добавлен явный `translation_mode`

@@ -36,6 +36,12 @@ timeout до создания профиля; общий-image browser read-back
 одному. Это порядок разработки и приёмки, не production-разрешение: E9 остаётся
 отдельным этапом. RU-профиль не отменяет прав источника, проверок текста и
 согласований.
+
+Локально начат D10–D12 storage governance: read-only evaluator, synthetic-only
+versioned policy, floor/growth report и dry-run retention planner; описание и
+пределы — в [storage governance](docs/D10_D12_STORAGE_GOVERNANCE.md). Эта стадия не
+собирает live метрики и не удаляет/архивирует данные. Действующее 72-часовое окно
+остаётся без изменений; VM113 acceptance и production retention policy открыты.
 Ограничения на отправки сохраняются: проверки используют синтетические данные и
 транспорт; реальные публикации не выполняются. VM112 остаётся выключенной, а
 рабочие серверы не изменяются.

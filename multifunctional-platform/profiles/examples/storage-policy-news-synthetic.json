@@ -1,0 +1,53 @@
+{
+  "schema": "storage-policy-v1",
+  "policy_id": "synthetic-news-storage",
+  "revision": 1,
+  "profile": "news",
+  "mode": "dry_run",
+  "synthetic_only": true,
+  "metric_max_age_seconds": 600,
+  "backup_max_age_seconds": 86400,
+  "restore_max_age_seconds": 604800,
+  "volumes": [
+    {
+      "volume_id": "news-data",
+      "mount_path": "/srv/news",
+      "sharing_scope": "shared",
+      "consumers": ["postgres", "artifact-store"],
+      "hard_free_bytes": 100,
+      "soft_free_bytes": 1200,
+      "hard_free_inodes": 100,
+      "soft_free_inodes": 800,
+      "wal_peak_bytes": 100,
+      "temporary_peak_bytes": 100,
+      "restore_reserve_bytes": 100,
+      "log_reserve_bytes": 10,
+      "backup_build_reserve_bytes": 200,
+      "measured_peak_bytes": 1000,
+      "temporary_peak_inodes": 40,
+      "restore_reserve_inodes": 40,
+      "log_reserve_inodes": 10,
+      "backup_build_reserve_inodes": 100,
+      "measured_peak_inodes": 1000
+    }
+  ],
+  "data_classes": [
+    {
+      "class_id": "raw",
+      "owner": "news",
+      "locations": [
+        {"kind": "table", "reference": "editorial_news.observations"},
+        {"kind": "path", "reference": "/srv/news/raw"}
+      ],
+      "restore_procedure": "restore by stable observation ID and verify SHA-256",
+      "dedupe_keys_hot": true,
+      "protected_states": ["sending", "unknown", "quarantine", "disputed"],
+      "max_hot_bytes": 10000,
+      "hot_retention_days": 30,
+      "archive_allowed": true,
+      "archive_after_days": 60,
+      "archive_retention_days": 365,
+      "auto_expire": false
+    }
+  ]
+}
