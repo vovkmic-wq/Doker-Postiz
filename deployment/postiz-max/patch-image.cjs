@@ -1,8 +1,9 @@
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 const path = require('node:path');
-const root = '/app';
-const manifest = JSON.parse(fs.readFileSync('/adapter/source-manifest.json', 'utf8'));
+const root = path.resolve(process.env.POSTIZ_APP_ROOT || '/app');
+const adapter = path.resolve(process.env.POSTIZ_ADAPTER_ROOT || '/adapter');
+const manifest = JSON.parse(fs.readFileSync(path.join(adapter, 'source-manifest.json'), 'utf8'));
 function edit(name, transform) {
   const file = path.join(root, name), before = fs.readFileSync(file, 'utf8');
   if (crypto.createHash('sha256').update(before).digest('hex') !== manifest.sha256[name]) {
@@ -42,35 +43,20 @@ edit('libraries/nestjs-libraries/src/database/prisma/posts/posts.repository.ts',
 edit('apps/backend/src/public-api/routes/v1/public.integrations.controller.ts', t => once(t,
   '        identifier: integration.providerIdentifier,',
   '        identifier: integration.providerIdentifier,\n        accountId: integration.internalId,\n        refreshNeeded: integration.refreshNeeded,'));
-fs.copyFileSync('/adapter/max-browser.provider.ts', root + '/libraries/nestjs-libraries/src/integrations/social/max-browser.provider.ts');
-fs.copyFileSync('/adapter/max-browser.guard.ts', root + '/apps/backend/src/max-browser.guard.ts');
+fs.copyFileSync(path.join(adapter, 'max-browser.provider.ts'), root + '/libraries/nestjs-libraries/src/integrations/social/max-browser.provider.ts');
+fs.copyFileSync(path.join(adapter, 'max-browser.guard.ts'), root + '/apps/backend/src/max-browser.guard.ts');
 const frontend = root + '/apps/frontend/src/components/new-launch/providers/max-browser';
 fs.mkdirSync(frontend, { recursive: true });
-fs.copyFileSync('/adapter/max-browser.editor.tsx', frontend + '/max-browser.provider.tsx');
-fs.copyFileSync('/adapter/max-browser.png', root + '/apps/frontend/public/icons/platforms/max-browser.png');
-// Reuse the pinned image's own self-hosted fonts: no Google request at build time.
-const staticRoot = root + '/apps/frontend/.next/static';
-const faces = new Set();
-for (const file of fs.readdirSync(staticRoot + '/chunks').filter(f => f.endsWith('.css'))) {
-  const css = fs.readFileSync(staticRoot + '/chunks/' + file, 'utf8');
-  for (const match of css.matchAll(/@font-face\{[^}]*Jakarta[^}]*\}/g)) faces.add(match[0]);
-}
-if (!faces.size) throw new Error('Bundled Jakarta font definitions missing');
-const fontRoot = root + '/apps/frontend/public/bridge-fonts';
-fs.mkdirSync(fontRoot, { recursive: true });
-const styles = [...faces].map(css => css.replace(/\.\.\/media\/([^\)]+)/g, (_, name) => {
-  if (!/^[a-zA-Z0-9_.-]+\.woff2$/.test(name)) throw new Error('Unexpected font asset');
-  fs.copyFileSync(staticRoot + '/media/' + name, fontRoot + '/' + name);
-  return '/bridge-fonts/' + name;
-}));
-fs.writeFileSync(root + '/apps/frontend/src/bridge-fonts.css', styles.join('\n') +
-  '\n.postiz-bridge-font{font-family:"Plus Jakarta Sans","Plus Jakarta Sans Fallback",Arial,sans-serif}\n');
+fs.copyFileSync(path.join(adapter, 'max-browser.editor.tsx'), frontend + '/max-browser.provider.tsx');
+fs.copyFileSync(path.join(adapter, 'max-browser.png'), root + '/apps/frontend/public/icons/platforms/max-browser.png');
+// v2.25.3 ships self-hosted Jakarta fonts. Keep those imports and fail closed
+// if a future source pin reintroduces a build-time Google Fonts dependency.
 for (const name of ['apps/frontend/src/app/(app)/layout.tsx',
                    'apps/frontend/src/app/(provider)/layout.tsx',
                    'apps/frontend/src/app/(extension)/layout.tsx',
                    'apps/frontend/src/components/new-layout/layout.component.tsx']) {
-  edit(name, t => once(t, "import { Plus_Jakarta_Sans } from 'next/font/google';",
-    "import '../../bridge-fonts.css';").replace(/const jakartaSans = Plus_Jakarta_Sans\(\{[\s\S]*?\}\);/,
-    'const jakartaSans = { className: "postiz-bridge-font", style: { fontFamily: "Plus Jakarta Sans, Arial, sans-serif" } };'));
+  const source = fs.readFileSync(path.join(root, name), 'utf8');
+  if (!source.includes('@gitroom/frontend/fonts/plus-jakarta-sans/plus.jakarta.sans.font') ||
+      source.includes('next/font/google')) throw new Error('Unexpected non-local font source: ' + name);
 }
 console.log('MAX browser provider source patch applied against pinned checksums');

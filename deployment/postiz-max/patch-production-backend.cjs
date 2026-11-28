@@ -3,7 +3,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const UPSTREAM_BACKEND_MAIN = 'apps/backend/src/main.ts';
-const UPSTREAM_BACKEND_MAIN_SHA256 = 'b1af24e3193e02c5919219225351d57db67b7a36ade2fcc067e0c04653af923a';
+const UPSTREAM_BACKEND_MAIN_SHA256 = '34b235c5c59d734eaa27ca193a968d0a812e3b2d99c837afd13d4240062db35a';
 const EDITORIAL_BODY_LIMIT = '15mb';
 const ANCHOR = '  app.use(cookieParser());';
 const ADDITION = `  // Only the owner-only editorial admin envelope can contain a bounded image.

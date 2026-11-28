@@ -4529,6 +4529,71 @@
         "D12 soak remains active; runtime acceptance is deferred until it completes",
         "No external sends"
       ]
+    },
+    {
+      "id": "postiz-2.26.0-security-updated-e3-candidate-2026-11-29",
+      "baseline_commit": "3c11341",
+      "classification": "e3_postiz_security_updated_candidate",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "4e32b05c7493e6760b61c4d140afaeddb5ac0ac8bf7ff55994cdad93ab64e481",
+        "deployment/postiz-max/Dockerfile.production": "410793b3a09c577306b78ef6a81275111ac63d4676a1e95c15a15994efaf50f9",
+        "deployment/postiz-max/build-production-image.cjs": "36996e753a7c8fc085df3e03ca8ab75666aacf57535fe93e40b88b12add26854",
+        "deployment/postiz-max/editorial-manifest.json": "f6d2fea64c7124df812960d40b35f5718c3288528090d8fe8d67db3c6efbd829",
+        "deployment/postiz-max/fixtures/production-backend-main.upstream.ts": "34b235c5c59d734eaa27ca193a968d0a812e3b2d99c837afd13d4240062db35a",
+        "deployment/postiz-max/patch-image.cjs": "0b92efd00c339b54f1168001420f8ca61eab8d21a590d6323172659f0d014a40",
+        "deployment/postiz-max/patch-production-backend.cjs": "92449b20640507e1239c2286ba5c197520c9151b5c86bdf762f7040789ff2f11",
+        "deployment/postiz-max/source-manifest.json": "7e75a1a06333a233fcd0b6c1ed02233e29722c569319907f84968532b4079393",
+        "deployment/postiz-max/test-production-build.cjs": "a6a3dcea044a4149c7737ae49b90988fbedaba58afc0f28b5d76ccd1c293c271",
+        "multifunctional-platform/CHANGELOG.md": "a5e57eefa8b6ebf779882160dc5b6053c9d1bb3b713d798f19970597d14b6b2a",
+        "multifunctional-platform/README.md": "69816a0b02b3e0d9ee7bae35741659457c9ad05e20790b2c9b3946f4cb0b676e",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "22afc10e4796d90fac79550f8925329f7e69be1842f784ffd94e9a8a1713404f",
+        "multifunctional-platform/deployment/e3/README.md": "42062b6ae8ef6fc556d9c1219e2642deb5136499f03229dc73f3a6b769dd96cc",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "92fa9f36ec159a70cf5f027c0ba81010c6ce16c689d4117d62358842f3549a55",
+        "multifunctional-platform/profiles/README.md": "9f6fa5e3c998f4c7097e7361f42dbe29f6c79db6059bea4f9f52583e2a6c56c0",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "a2c0f59091ebca57cfe3996ffcca10248e059550060ab6d9fefe6e5c104df38c"
+      },
+      "checks": {
+        "upstream_release": "official Postiz 2.26.0 release and linux/amd64 GHCR digest pinned; source commit 132859f32d854830ce44b509da87409c3ec10a77",
+        "source_check": "--check --source-root data/postiz-v2.26.0-source verified 12 upstream, 2 editorial, 7 adapter, frontend config and backend bootstrap pins; image_built=false; runtime_verified=false; production_eligible=false",
+        "builder_ui_startup_tests": "147 passed, 0 failed",
+        "overlay_fixture": "11 source files transpiled with TypeScript 5.5.4; Dashboard method allowlist and self-hosted fonts retained; profiles UI present",
+        "git_diff_check": "passed",
+        "d12_soak": "observer PID 29244 live; sequence 685 continuous; oom_kills 0; do not interrupt before scheduled completion"
+      },
+      "limits": [
+        "Candidate has not been built into a Docker image or run on VM113",
+        "Postiz 2.26.0 Prisma index and Temporal workflow changes require schema/workflow review and runtime acceptance",
+        "Build-only test gate does not prevent manual retag or direct Compose deployment; production eligibility remains false",
+        "Historical Postiz 2.25.1 VM113 receipts do not transfer to 2.26.0",
+        "No external sends; E9 remains separately authorized"
+      ]
+    },
+    {
+      "id": "postiz-2.26.0-required-source-root-provenance-fix-2026-11-29",
+      "baseline_commit": "3c11341",
+      "classification": "e3_postiz_build_provenance_review_fix",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "deployment/postiz-max/build-production-image.cjs": "1319b24181a99ae681633624efd821a1eb36a89cda68ae4252e7ceb3a3c19692",
+        "deployment/postiz-max/test-production-build.cjs": "4e05c6ceaa3d9f6a1dba4617b25c4388d315cd5b528b9b0baeb3c583df0311a9",
+        "multifunctional-platform/deployment/e3/README.md": "2a31f6d375f75f7a320089c42b0b654254be72d3c29320fa74c39306d1c32af7",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "052b79801424c8fc4b935aecb89fb5d4a0976b9e1ee610136c710f142cacb837",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "65154261c165e1e1218930e6bcd009e814c568d74d745f1b04f45862b4f30944",
+        "CHANGELOG.md": "eef71936f91ce206703d5fc8c94cf1fdef2ea0cb3a62f2a6e3a9f5e2d526e4ef",
+        "multifunctional-platform/CHANGELOG.md": "617c4123486fc1edaa35d0aebc4ba03101e7e305fad566927c8c28b37d705633"
+      },
+      "checks": {
+        "review_finding": "security route/source pins could previously be bypassed by omitting --source-root at build time",
+        "fix": "test-only build now fails with PRODUCTION_BUILD_SOURCE_ROOT_REQUIRED unless source root is supplied; supplied root is checked for exact upstream HEAD and every source pin before Docker probes",
+        "scoped_e3_tests": "148 passed, 0 failed",
+        "docker_vm": "not run; D12 soak preserved"
+      },
+      "limits": [
+        "No Docker image build or VM113 runtime",
+        "This closes source provenance omission only; it does not prevent manual retag/direct Compose",
+        "production_eligible remains false; E9 is separate"
+      ]
     }
   ]
 }

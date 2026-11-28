@@ -1,3 +1,11 @@
+## 1.3.184 — 2026-11-29, Europe/Moscow
+
+- По ревью закрыт обход provenance в E3 builder: test-only сборка теперь требует `--source-root`, проверяющий точный upstream HEAD и route allowlist до Docker. Добавлен regression test; полный scoped E3 набор — 148 passed. Документация и reuse evidence синхронизированы. Image по-прежнему не собран; production eligibility=false.
+
+## 1.3.183 — 2026-11-29, Europe/Moscow
+
+- E3 Postiz source/build candidate обновлён с уязвимого исторического 2.25.1 до current upstream 2.26.0 amd64 (commit `132859f32d854830ce44b509da87409c3ec10a77`, GHCR digest `sha256:2ddef321…`). Закреплены 12 source files и dashboard method allowlist; build/UI/startup suite — 147 passed, `--check --source-root` и изолированное применение API/UI overlay прошли. Image не собран, production eligibility=false, VM113/Docker runtime не запускались.
+
 ## 1.3.182 — 2026-11-29, Europe/Moscow
 
 - E3-документация и implementation prompt уточнены по security hold Postiz 2.25.1 и пределам builder-only gate. NEWS source suite на pinned 0.15.28: 226 passed, 7 PostgreSQL skips; полный E2 source suite: 80 passed, 3 PostgreSQL skips, 1 существующее Starlette warning. Runtime/Docker не запускались; D12 продолжает работать.

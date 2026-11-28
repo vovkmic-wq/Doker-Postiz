@@ -1516,3 +1516,19 @@ Vendor advisories/CVE records classify the pinned Postiz 2.25.1 as affected by C
 `deployment/e2/test_*.py` завершился **80 passed, 3 skipped, 1 existing warning**;
 пропуски требуют `TEST_DATABASE_URL`. Эти source-level прогоны не являются Docker,
 PostgreSQL или VM113 acceptance.
+
+### Postiz 2.26.0 security-updated E3 candidate — 29 ноября 2026
+
+The active source/base pin now targets upstream v2.26.0 amd64, commit
+`132859f32d854830ce44b509da87409c3ec10a77`, GHCR digest
+`sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395`.
+The pinned tree includes the provider-method dashboard allowlist and the two
+additional access-control fixes described in the official release. Source check
+verified HEAD and 12 upstream hashes. The exact image and editorial adapters
+applied to an isolated source fixture; TypeScript 5.5.4 transpiled 11 added UI/API
+files, with the allowlist and local fonts preserved. Builder/UI/startup suite:
+**147 passed**. No image was built, no Docker/VM runtime acceptance was performed,
+and `production_eligible` remains false. Historical 2.25.1 E3 receipts are not
+acceptance of this 2.26.0 candidate. The candidate also has Prisma index changes
+and a new token-encryption Temporal workflow; schema/index operations and workflow
+compatibility require separate review before runtime acceptance.

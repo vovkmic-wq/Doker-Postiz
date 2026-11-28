@@ -1,3 +1,11 @@
+## 1.0.567 — 2026-11-29, Europe/Moscow
+
+- Усилен E3 provenance gate: Postiz 2.26.0 test-only image нельзя собирать без обязательного `--source-root`; точный upstream commit и dashboard allowlist проверяются до Docker. Добавлен отказной тест; scoped E3 suite — 148 passed. Обновлены implementation prompt и E3 runbook; runtime и image не запускались.
+
+## 1.0.566 — 2026-11-29, Europe/Moscow
+
+- После выявления актуального upstream v2.26.0 переведён active Postiz candidate на официальный linux/amd64 digest, закреплены release commit и 12 source pins, включая allowlist `/integrations/function`; адаптированы 2.26 self-hosted fonts и backend main parser patch. Проверено exact source root; 11 UI/API файлов применены и TypeScript 5.5.4 transpiled на isolated source fixture; 147 Node acceptance tests passed. Image не построен, VM113/Docker runtime не менялся. Историческая 2.25.1 acceptance не переносится; prisma indexes/token-encryption workflow требуют отдельного review.
+
 ## 1.0.565 — 2026-11-29, Europe/Moscow
 
 - Синхронизированы README и implementation prompt с E3 security hold Postiz 2.25.1: явно указано, что builder-only ограничения не защищают от ручного retag/direct Compose, production требует security-fixed pin, immutable identity manifest и повторную E3-приёмку. Исправлена неточная формулировка о затронутой версии. На pinned 0.15.28 локально прошли NEWS tests (226 passed, 7 PostgreSQL skips) и полный E2 source suite (80 passed, 3 PostgreSQL skips, 1 existing warning); Docker и VM113 не запускались.

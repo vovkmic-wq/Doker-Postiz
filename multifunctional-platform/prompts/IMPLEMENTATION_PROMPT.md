@@ -425,17 +425,28 @@ archive/expiry automation запрещены. Не выводи наличие r
 inputs и durable state. Неизвестные host paths, backup/WAL/temp и Docker root
 оставляй явными gaps, не подставляй выдуманные шаблоны для retention.
 
-### Актуальное security-дополнение E3 — 29 ноября 2026, Europe/Moscow
+### Историческая security-граница E3 — 29 ноября 2026, Europe/Moscow
 
-Закреплённый Postiz 2.25.1 имеет три подтверждённые critical security findings
-(CVE-2026-115931, CVE-2026-115932, CVE-2026-115933) и допускается только для
-ограниченной синтетической E3-приёмки. Производный image также считается
-уязвимым: не объявляй его production-ready, не продвигай и не запускай как
-production. Текущий builder требует явный `--test-only-vulnerable-upstream`,
-literal loopback origin и tag, оканчивающийся `-test-only`; не обходи эти проверки.
-Они ограничивают только этот builder и не защищают от ручного retag или прямой
-Compose-ссылки. До любого будущего выпуска требуется security-fixed Postiz pin,
-проверка immutable image identity по утверждённому release manifest и полная
-повторная E3-приёмка. Переключение версии не считать автоматически одобренным
-или принятым; VM/production deployment делать только в рамках отдельно
-разрешённого этапа.
+Postiz 2.25.1 имел три подтверждённые critical security findings
+(CVE-2026-115931, CVE-2026-115932, CVE-2026-115933) и остался только в истории
+синтетической E3-приёмки. Не продвигай и не запускай этот образ как production.
+Текущий upstream pin и builder указаны в следующем датированном дополнении;
+старый флаг `--test-only-vulnerable-upstream` больше не является актуальной
+командой. Более позднее дополнение ниже определяет текущий security-кандидат.
+
+### Обновление security-кандидата Postiz — 29 ноября 2026, Europe/Moscow
+
+На дату этой записи upstream v2.26.0 — текущий выпуск Postiz; его официальный
+GHCR amd64 image закреплён digest `sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395`,
+source commit — `132859f32d854830ce44b509da87409c3ec10a77`. Source pins и адаптеры
+уже сверены локально; dashboard method allowlist сохранён, UI/profile overlay
+применился на изолированном source fixture. Это только подготовка кандидата:
+Docker image не собран, VM113 ещё не принимала его. Используй только новый
+`--test-only-upstream-candidate` с loopback origin и `-test-only` tag, затем
+получи полный E3 runtime acceptance. Builder намеренно возвращает
+`production_eligible=false`; production-кандидат требует immutable release
+manifest, проверки schema/workflow изменений и отдельно разрешённого выпуска.
+При более новом upstream пересмотри pins и security evidence перед сборкой.
+Для любой сборки `--source-root` обязателен: без точного Git HEAD и сверки всех
+закреплённых исходников, включая dashboard method allowlist, сборщик должен
+завершаться fail-closed до обращения к Docker.

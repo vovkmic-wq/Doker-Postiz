@@ -58,39 +58,41 @@ data/platform-e0/venv-0.15.28/Scripts/python.exe -m pytest -q `
 
 ### Fresh pinned Postiz UI build
 
-`deployment/postiz-max/Dockerfile.production` starts from the digest-pinned
-Postiz 2.25.1 OCI image and rebuilds the native backend, orchestrator and
-frontend. The source manifest pins upstream commit
-`91c91f633a0175fb3914dba64c932928c514b72a`; `--source-root` requires that exact
-Git `HEAD` and verifies all 11 pinned source files before a build is allowed.
-The current local checkout is kept under ignored `data/postiz-2.25.1-source/`.
+`deployment/postiz-max/Dockerfile.production` now targets the digest-pinned
+Postiz 2.26.0 amd64 image (`sha256:2ddef321…`) and rebuilds the native backend,
+orchestrator and frontend. The source manifest pins upstream commit
+`132859f32d854830ce44b509da87409c3ec10a77`; `--source-root` requires that exact
+Git `HEAD` and verifies 12 upstream source files, including the dashboard method
+allowlist route, before a build is allowed. GitHub marks the release commit as
+verified; this host's local Git keyring could not independently verify it. The
+current local checkout is kept under ignored `data/postiz-v2.26.0-source/`.
 
 ```sh
 node deployment/postiz-max/build-production-image.cjs --check \
-  --source-root data/postiz-2.25.1-source
+  --source-root data/postiz-v2.26.0-source
 node deployment/postiz-max/build-production-image.cjs --build \
-  --test-only-vulnerable-upstream \
-  --source-root data/postiz-2.25.1-source \
+  --test-only-upstream-candidate \
+  --source-root data/postiz-v2.26.0-source \
   --origin http://127.0.0.1:14007 \
-  --tag max-postiz-linux:0.15.28-e3-test-only
+  --tag max-postiz-linux:0.15.28-postiz2.26.0-e3-test-only
 ```
 
-The build command is still **not runtime acceptance**: it requires an available
-local Docker daemon, a fresh unused image tag and approved real origin. No
-Postiz image has been built or started in this checkout. Upstream v2.25.1 is
-known vulnerable to three critical issues: [CVE-2026-115931](https://gadvisory.org/advisories/PSA-2026-JNXM56) (fixed in 2.25.2),
-CVE-2026-115932 and CVE-2026-115933 (fixed in 2.25.3). The official 2.25.3 release
-announces those latter two fixes and recommends upgrading ([release notes](https://github.com/gitroomhq/postiz-app/releases/tag/v2.25.3));
-the vendor-assigned CVE records describe [arbitrary file read via media](https://www.cve.org/CVERecord?id=CVE-2026-115932)
-and [forged signed tokens](https://www.cve.org/CVERecord?id=CVE-2026-115933). The
-builder therefore rejects ordinary builds of the 2.25.1 pin. Its explicit
-test-only escape hatch requires literal loopback origin and a `-test-only` tag;
-production requires a patched pin and a full E3 reacceptance. The build CLI
-enforces this restriction only when that CLI is used; the image has no runtime
-guard against manual retagging or a direct Compose reference. Do not promote or
-deploy the 2.25.1 image. A future deployment path must verify the immutable image
-identity against a security-approved release manifest, not trust a mutable tag
-or caller-supplied label.
+The 2.25.1 VM113 UI acceptance is historical and does not transfer to this new
+candidate. Postiz 2.25.1 had three critical findings; v2.26.0 is the current
+upstream release and includes the preceding fixes plus two additional access
+control fixes for billing routes and cross-organization post saves. The official
+amd64 image digest and source commit are pinned. The v2.26.0 release also changes
+Prisma indexes and adds a workflow; inspect those changes against our no-implicit-
+migration startup before runtime acceptance.
+
+The build command is **not runtime acceptance**: no v2.26.0 image has been built
+or started in this checkout. The CLI only permits an explicit test-candidate
+build with a required exact `--source-root`, literal loopback origin and a
+`-test-only` tag; it still returns
+`production_eligible=false`. This is a builder gate, not a runtime guard against
+manual retagging or direct Compose references. Keep the image out of production;
+release eligibility requires a reviewed immutable image manifest and full E3
+reacceptance.
 
 The E3 Postiz image runs the upstream nginx service on port 5000. The browser
 probe opens its compiled loopback origin on port 14007 inside the fixture

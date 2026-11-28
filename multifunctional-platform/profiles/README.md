@@ -863,7 +863,7 @@ Finance batch input is tracked separately from durable facts; unresolved volume 
 and host paths remain production-policy blockers.
 
 
-#### E3 fresh Postiz UI build check — 28 November 2026
+#### E3 fresh Postiz UI build check (historical 2.25.1) — 28 November 2026
 
 The local fresh-build path pins upstream Postiz 2.25.1 by immutable image digest,
 checks source and adapter manifests, rebuilds native backend/orchestrator/frontend,
@@ -872,6 +872,9 @@ the native frontend build. The local Node build/UI/startup suite passed 145 test
 `build-production-image.cjs --check` returned `image_built=false`,
 `upstream_source_checked=false`, and `runtime_verified=false`; no Docker image or VM
 was started. Full VM113 profile create/edit/read-back in the browser remains open.
+This source pin was superseded for new builds by the security-updated 2.26.0
+candidate documented in `deployment/e3/README.md`; the historical 2.25.1 runtime
+receipt is not its acceptance.
 
 #### D11 runtime storage admission for Trend Media
 

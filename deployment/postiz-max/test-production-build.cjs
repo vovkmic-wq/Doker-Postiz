@@ -5,13 +5,15 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
-const { argumentsFor, structuralCheck, main, sourceHash } = require('./build-production-image.cjs');
+const { argumentsFor, structuralCheck, main, sourceHash, hasDashboardMethodAllowlist } = require('./build-production-image.cjs');
 const frontend = require('./patch-production-frontend.cjs');
 const backend = require('./patch-production-backend.cjs');
 const originSecurity = require('./production-origin.cjs');
 
-const args = ['--build', '--test-only-vulnerable-upstream', '--origin', 'http://127.0.0.1:14007',
-  '--tag', 'max-postiz-linux:0.15.28-e3-test-only'];
+const sourceRoot = path.resolve(__dirname, '..', '..', 'data', 'postiz-v2.26.0-source');
+const tag = 'max-postiz-linux:0.15.28-postiz2.26.0-e3-test-only';
+const args = ['--build', '--test-only-upstream-candidate', '--origin', 'http://127.0.0.1:14007',
+  '--tag', tag, '--source-root', sourceRoot];
 function docker(options = {}) {
   const calls = [];
   const run = (command, parameters) => {
@@ -30,29 +32,32 @@ function docker(options = {}) {
 
 test('fresh recipe checks exact pinned source sets and rebuilds all native targets after both overlays', () => {
   const checked = structuralCheck(__dirname);
-  assert.equal(checked.upstream_source_pin_count, 11); assert.equal(checked.editorial_source_pin_count, 2);
+  assert.equal(checked.upstream_source_pin_count, 12); assert.equal(checked.editorial_source_pin_count, 2);
   assert.equal(checked.editorial_adapter_source_pin_count, 7);
   assert.equal(checked.frontend_config_source_pin_count, 1);
   assert.equal(checked.backend_bootstrap_source_pin_count, 1);
   assert.equal(checked.compiled_artifact_reused, false); assert.equal(checked.full_native_rebuild_required, true);
   const upstream = JSON.parse(fs.readFileSync(path.join(__dirname, 'source-manifest.json')));
   const editorial = JSON.parse(fs.readFileSync(path.join(__dirname, 'editorial-manifest.json')));
-  assert.equal(upstream.upstream_version, '2.25.1');
-  assert.equal(upstream.upstream_commit, '91c91f633a0175fb3914dba64c932928c514b72a');
-  assert.equal(upstream.security_status, 'known-vulnerable-test-only');
+  assert.equal(upstream.upstream_version, '2.26.0');
+  assert.equal(upstream.upstream_commit, '132859f32d854830ce44b509da87409c3ec10a77');
+  assert.equal(upstream.security_status, 'security-updated-test-candidate');
   assert.deepEqual(upstream.security_findings.map(item => item.cve), [
     'CVE-2026-115931', 'CVE-2026-115932', 'CVE-2026-115933',
   ]);
+  assert.ok(upstream.security_findings.every(item => item.status === 'addressed_in_pinned_upstream'));
+  assert.ok(upstream.sha256['apps/backend/src/api/routes/integrations.controller.ts']);
+  assert.ok(upstream.base_image.endsWith('@sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395'));
   assert.equal(checked.production_eligible, false);
   const repositoryRoot = path.resolve(__dirname, '..', '..');
   const repositoryHead = spawnSync('git', ['-C', repositoryRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
   assert.equal(repositoryHead.status, 0);
   assert.notEqual(repositoryHead.stdout.trim(), upstream.upstream_commit);
   assert.throws(() => structuralCheck(__dirname, repositoryRoot), /PRODUCTION_UPSTREAM_REVISION_MISMATCH/);
-  assert.equal(upstream.upstream_commit, '91c91f633a0175fb3914dba64c932928c514b72a');
+  assert.equal(upstream.upstream_commit, '132859f32d854830ce44b509da87409c3ec10a77');
   assert.deepEqual(editorial.sources, {
     'apps/backend/src/api/api.module.ts': '7c05e351318c1b3281d1397456e8be88fc6d443e2678ac3064b9488b3788a3e5',
-    'apps/frontend/src/components/layout/top.menu.tsx': '6767be5ddaac467a67f341ff9575e69114b0d8a0fa5cb0f252a7946a7f077599',
+    'apps/frontend/src/components/layout/top.menu.tsx': '5d38d9a6113145760848e22bf4f796bfba7ff051f3997aad888684b35ff67ba7',
   });
   assert.ok(Object.keys(editorial.sources).every(name => !(name in upstream.sha256)));
   const recipe = fs.readFileSync(path.join(__dirname, 'Dockerfile.production'), 'utf8');
@@ -69,6 +74,15 @@ test('fresh recipe checks exact pinned source sets and rebuilds all native targe
 
 test('upstream source pins are invariant to Windows and Unix line endings', () => {
   assert.equal(sourceHash(Buffer.from('one\ntwo\n')), sourceHash(Buffer.from('one\r\ntwo\r\n')));
+});
+
+test('security-patched upstream must guard provider method dispatch with the dashboard allowlist', () => {
+  const safe = `if (this._integrationManager.isDashboardCallable(integrationProvider, body.name)) {\n` +
+    `  const load = await integrationProvider[body.name](token);\n}`;
+  const unsafe = `if (integrationProvider[body.name]) {\n` +
+    `  const load = await integrationProvider[body.name](token);\n}`;
+  assert.equal(hasDashboardMethodAllowlist(safe), true);
+  assert.equal(hasDashboardMethodAllowlist(unsafe), false);
 });
 
 test('only the exact upstream backend gains a bounded editorial admin parser before full Nest builds', () => {
@@ -200,7 +214,7 @@ test('direct Docker origin validator refuses implicit legacy HTTP and accepts on
   }
 });
 
-test('known-vulnerable runner refuses non-loopback legacy origins before Docker', () => {
+test('test-candidate runner refuses non-loopback legacy origins before Docker', () => {
   const profile = originSecurity.LEGACY_ORIGIN_PROFILE;
   const selected = args.map(value => value === 'http://127.0.0.1:14007' ? originSecurity.LEGACY_PRIVATE_ORIGIN : value);
   assert.throws(() => argumentsFor(selected), /PRODUCTION_BUILD_ORIGIN_INVALID/);
@@ -226,7 +240,7 @@ test('direct Docker validator accepts an explicit empty HTTPS argument and refus
   }
 });
 
-test('known-vulnerable runner rejects HTTPS and contradictory loopback cookie modes before Docker', () => {
+test('test-candidate runner rejects HTTPS and contradictory loopback cookie modes before Docker', () => {
   const secureArgs = args.map(value => value === 'http://127.0.0.1:14007' ? 'https://postiz.example' : value);
   assert.throws(() => main(secureArgs, () => assert.fail('No Docker for HTTPS vulnerable build'), __dirname, {}), /PRODUCTION_BUILD_TEST_ORIGIN_REQUIRED/);
   for (const environment of [{ NOT_SECURED: '' }, { NOT_SECURED: 'false' }, { PRODUCTION_NOT_SECURED: '' }])
@@ -251,20 +265,26 @@ test('check is strictly local and never claims a built image or accesses Docker'
   const result = main(['--check'], () => assert.fail('No Docker in structural check'));
   assert.equal(result.image_built, false); assert.equal(result.build_status, 'NOT_BUILT');
   assert.equal(result.runtime_verified, false); assert.equal(result.upstream_source_checked, false);
-  assert.equal(result.security_status, 'known-vulnerable-test-only');
+  assert.equal(result.security_status, 'security-updated-test-candidate');
   assert.equal(result.production_eligible, false);
 });
 
-test('known-vulnerable upstream cannot be built without explicit test-only flag, loopback origin and test-only tag', () => {
-  assert.throws(() => main(['--build', '--origin', 'http://127.0.0.1:14007', '--tag', args.at(-1)],
+test('upstream candidate cannot be built without explicit test-only flag, loopback origin and test-only tag', () => {
+  assert.throws(() => main(['--build', '--origin', 'http://127.0.0.1:14007', '--tag', tag],
     () => assert.fail('No Docker for missing security override'), __dirname, {}),
-  /PRODUCTION_BUILD_SECURITY_GATE_BLOCKED/);
+  /PRODUCTION_BUILD_TEST_ONLY_REQUIRED/);
   for (const [values, error] of [
-    [['--build', '--test-only-vulnerable-upstream', '--origin', 'https://postiz.example.org', '--tag', args.at(-1)],
+    [['--build', '--test-only-upstream-candidate', '--origin', 'https://postiz.example.org', '--tag', tag, '--source-root', sourceRoot],
       /PRODUCTION_BUILD_TEST_ORIGIN_REQUIRED/],
-    [['--build', '--test-only-vulnerable-upstream', '--origin', 'http://127.0.0.1:14007', '--tag', 'max-postiz-linux:production'],
+    [['--build', '--test-only-upstream-candidate', '--origin', 'http://127.0.0.1:14007', '--tag', 'max-postiz-linux:production', '--source-root', sourceRoot],
       /PRODUCTION_BUILD_TEST_TAG_REQUIRED/],
   ]) assert.throws(() => main(values, () => assert.fail('No Docker for unsafe test build'), __dirname, {}), error);
+});
+
+test('test-only candidate build requires an exact verified source root before Docker', () => {
+  const values = args.filter((value, index) => value !== '--source-root' && index !== args.indexOf('--source-root') + 1);
+  assert.throws(() => main(values, () => assert.fail('No Docker without source provenance'), __dirname, {}),
+    /PRODUCTION_BUILD_SOURCE_ROOT_REQUIRED/);
 });
 
 test('fresh build invokes only local-context probes and one Docker build, no service or volume operations', () => {
@@ -297,7 +317,7 @@ test('remote, missing daemon and unknown absence are fail-closed without buildin
 });
 
 test('bad origins, duplicate flags, historical tags and arbitrary arguments fail before Docker', () => {
-  for (const values of [[], ['--check', '--build'], ['--check', '--test-only-vulnerable-upstream'], ['--check', '--check'], ['--check', '--unknown'],
+  for (const values of [[], ['--check', '--build'], ['--check', '--test-only-upstream-candidate'], ['--check', '--check'], ['--check', '--unknown'],
     ['--build'], ['--check', '--origin', 'http://user:secret@postiz.test'],
     ['--check', '--origin', 'http://postiz.test/path'], ['--check', '--tag', 'max-postiz-linux:0.5.1']]) {
     assert.throws(() => main(values, () => assert.fail('No Docker for bad input')), /PRODUCTION_BUILD_/);

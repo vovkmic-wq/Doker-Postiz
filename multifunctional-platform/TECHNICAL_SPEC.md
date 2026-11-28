@@ -2108,3 +2108,29 @@ pin и полной повторной E3 acceptance. VM113 D12 soak всё ещ
 runtime шаг отложен до его штатного завершения.
 Это контрактное/локальное evidence: нет PostgreSQL, Docker image, VM113 runtime,
 утверждённой production policy или реальных отправок.
+
+### E3 security-updated Postiz candidate — 29 ноября 2026
+
+После security review активный source/build pin переведён на официальный Postiz
+2.26.0 для `linux/amd64`: GHCR digest
+`sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395`,
+source commit `132859f32d854830ce44b509da87409c3ec10a77`. Source manifest закрепляет
+12 upstream файлов, включая `isDashboardCallable` allowlist route; builder
+проверяет наличие guard до динамического вызова метода и остаётся
+`production_eligible=false`. GitHub release помечает commit как verified; локальный
+git keyring не смог независимо проверить подпись (статус `E`).
+
+На отдельной source fixture точные `patch-image` и editorial overlay применились:
+11 UI/API файлов прошли TypeScript 5.5.4 transpilation; Postiz dashboard method
+allowlist и self-hosted fonts сохранены; profiles UI появился. Builder tests:
+**25 passed**; `--check --source-root data/postiz-v2.26.0-source` подтвердил HEAD и
+pins. Docker image не собирался, VM113 не менялась. Release v2.26.0 также меняет
+Prisma indexes и добавляет Temporal workflow; эти изменения требуют runtime и
+schema-migration review до полного E3 acceptance. Старые E3 receipts 2.25.1 остаются
+историческими; новый кандидат пока не принят.
+
+Уточнение 29 ноября 2026: test-only builder также требует `--source-root` для
+каждой сборки; отсутствие аргумента отвергается до Docker. Проверка подтверждает
+точный upstream HEAD и все закреплённые исходники, включая route allowlist.
+Это усиливает provenance сборки, но не превращает builder в runtime deployment
+guard и не снимает ограничение `production_eligible=false`.
