@@ -9372,3 +9372,12 @@
   блокировку дублей candidate ID/hash в `planned_not_committed` planner.
 - Сверено с 22 passing planner tests и append-only reuse addendum; live source,
   право и C06 CAS не заявляются.
+
+## 1.3.133 — 2026-11-28, Europe/Moscow
+
+- Усилен recipe rights evaluator: media proof связывает `observed_in_original`,
+  C05 read-back сверяет все chunk metadata и общий SHA; transport failure даёт
+  `evidence_unavailable`, malformed terms отклоняются до проверки.
+- Exact 0.15.28 rights suite — 9 passed; Ruff, `py_compile`, `git diff --check`
+  passed. Проверка выполнена на synthetic C05 fixture; live rights/source/VM и
+  публикация медиа не приняты.

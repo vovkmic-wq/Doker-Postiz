@@ -1085,3 +1085,14 @@ candidate IDs or hashes are rejected to keep the proposed C02 identity unique.
 Its receipt/claim inputs are not authenticated; it does not persist C05, execute
 C06 cursor CAS, resolve rights, or make a candidate ready. Synthetic planner
 tests do not constitute source, C05, C06, Docker, or VM acceptance.
+
+## E5 rights evidence hardening — 28 November 2026
+
+Media evidence now binds `observed_in_original` to the pinned proof statement;
+an assertion cannot be changed from false to true without invalidating that
+proof. C05 read-back checks exact byte count, total size, offset, per-chunk SHA,
+EOF, Base64 and whole-object SHA. Failed reads remain unavailable and do not
+produce an `evidence_checked` decision. Current-terms input shape is checked
+before item decisions. Exact 0.15.28 tests cover boolean tampering, malformed
+chunk metadata/Base64 and unavailable transport. The current publication route
+still rejects media; this only hardens the preparation-side rights evaluator.

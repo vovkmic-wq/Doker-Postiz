@@ -2303,9 +2303,9 @@
       "classification": "project_authored_branch_additions",
       "hash_algorithm": "sha256-lf-normalized",
       "files": {
-        "CHANGELOG.md": "c9ea9cfe0371a4fed257813c9c3c07d44b4d7ad77fa9bd1a8b4b95caa6ff2d50",
-        "multifunctional-platform/CHANGELOG.md": "3842615b443eee9adf4d621a7188fa4bc9d244d81b9d60a7c694539938cd2622",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "ffba7e37f7de6e72e9eaf802f5ae4d8a59239f169f473a25e13b34a659aceba0",
+        "CHANGELOG.md": "0686773aa55a75eaf56ab6862f5490a7a1ac21e7b84ad790b716415d0c51bc09",
+        "multifunctional-platform/CHANGELOG.md": "5b9ccc52b131495bee3edb295a91bccd3c34ff991e19c28e314849d08bac0b94",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "913d6e92c23b97b3c4725d123d17a8734768f7c2647318f5c81e3b6c03f4a900",
         "multifunctional-platform/docs/S07_JSONLD_PARSER.md": "cd0d9eb7d70c5e115070ddd80d7e1ba56405d7b6d2aa6f3af9fdbb88da961d8d",
         "multifunctional-platform/profiles/recipe_jsonld_parser.py": "2af2e78e1a019364ddf484c8d05557e946c22a1b08cc64cc2fe54bc58bba64a0",
         "multifunctional-platform/profiles/test_recipe_jsonld_parser.py": "6c53361e646fd6534f06076c6e6b2dbeb9a9849078aac5b2823cf31d3294106c",
@@ -2327,6 +2327,33 @@
         "No authenticated C05 receipt or durable C06 cursor CAS",
         "No Docker or VM acceptance",
         "No external sends"
+      ]
+    },
+    {
+      "id": "E5-recipe-rights-2026-11-28",
+      "baseline_commit": "774f58d71c9daf4af2a3e28489d450c74b687e58",
+      "classification": "project_authored_branch_hardening",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "0686773aa55a75eaf56ab6862f5490a7a1ac21e7b84ad790b716415d0c51bc09",
+        "multifunctional-platform/CHANGELOG.md": "5b9ccc52b131495bee3edb295a91bccd3c34ff991e19c28e314849d08bac0b94",
+        "multifunctional-platform/deployment/e5/README.md": "b369750648c5cd4bec5e258f48cd3129520c2ffebf011d7f3322a8083bff897e",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "913d6e92c23b97b3c4725d123d17a8734768f7c2647318f5c81e3b6c03f4a900",
+        "multifunctional-platform/profiles/recipe_source_rights.py": "4679cca35e27424c269de841bbaea6bd17fcc419d7e2715f68270d2c3bdfc219",
+        "multifunctional-platform/profiles/test_recipe_source_rights.py": "5cde07d2c7466cb61d96e9ed3570f845d5197d6c8511ce0b02940a83ad9a7e36"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "rights_tests": "9 passed",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Synthetic C05 HTTP fixture only",
+        "No live source licence decision",
+        "No Docker or VM acceptance",
+        "No media publication"
       ]
     }
   ]

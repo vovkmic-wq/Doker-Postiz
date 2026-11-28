@@ -4313,3 +4313,13 @@
   candidate identity checks in the noncommitting cursor planner.
 - Documentation reconciled with 22 passing exact 0.15.28 planner tests and the
   append-only reuse addendum; no live source, rights, or C06 CAS is asserted.
+
+## 1.0.501 — 2026-11-28, Europe/Moscow
+
+- Hardened the recipe rights evaluator: media proof binds
+  `observed_in_original`; C05 read-back verifies every chunk metadata field and
+  whole-object SHA; read transport failure is `evidence_unavailable`, malformed
+  terms input is rejected before decisions.
+- Exact 0.15.28 rights suite: 9 passed; Ruff, `py_compile`, and `git diff
+  --check` passed on a synthetic C05 fixture. Live rights/source/VM and media
+  publication remain unaccepted.

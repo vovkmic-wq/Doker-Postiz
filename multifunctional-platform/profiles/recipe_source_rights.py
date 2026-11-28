@@ -4,37 +4,72 @@ from __future__ import annotations
 
 import argparse
 import base64
+import binascii
 import hashlib
 import json
 from pathlib import Path
 
 from recipe_task_contract import _validator
 from recept_asset_store import ReceptAssetStore
-from recept_http import ReceptHTTPClient
+from recept_http import ReceptHTTPClient, ReceptReadFailed, ReceptRequestRejected
 from validate_profiles import validate_profile
 
 
-def evidence_statement(original, article_url, item_id, item_url, rights):
+def evidence_statement(original, article_url, item_id, item_url, rights,
+                       observed_in_original: bool | None = None):
     """Canonical bytes binding the exact decision to the article and one source item."""
     data = {"version": 1, "original": original, "article_url": article_url,
             "item_id": item_id, "item_url": item_url,
             "rights": {key: value for key, value in rights.items() if key != "proof"}}
+    if item_id != "text":
+        if not isinstance(observed_in_original, bool):
+            raise ValueError("RECIPE_MEDIA_OBSERVATION_INVALID")
+        data["observed_in_original"] = observed_in_original
     return json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
 
 
 def _archive_matches(store, ref, *, limit=1024 * 1024):
-    head = store.head({}, {"asset": ref})
-    size = head.get("byte_length", 0)
-    if head.get("asset") != ref or head.get("integrity") != "verified" or not 0 < size <= limit:
+    try:
+        head = store.head({}, {"asset": ref})
+    except ReceptReadFailed:
+        return None
+    except (ReceptRequestRejected, ValueError, KeyError, TypeError):
+        return False
+    if not isinstance(head, dict):
+        return False
+    size = head.get("byte_length")
+    if (head.get("asset") != ref or head.get("integrity") != "verified"
+            or isinstance(size, bool) or not isinstance(size, int) or not 0 < size <= limit):
         return False
     digest = hashlib.sha256()
     offset = 0
     while offset < size:
         length = min(262144, size - offset)
-        chunk = store.read_chunk({}, {"asset": ref, "offset": offset, "max_bytes": length})
-        raw = base64.b64decode(chunk["data_base64"], validate=True)
-        if (chunk.get("asset") != ref or chunk.get("offset") != offset
-                or not 0 < len(raw) <= length):
+        try:
+            chunk = store.read_chunk({}, {"asset": ref, "offset": offset, "max_bytes": length})
+        except ReceptReadFailed:
+            return None
+        except (ReceptRequestRejected, ValueError, KeyError, TypeError):
+            return False
+        if not isinstance(chunk, dict):
+            return False
+        try:
+            raw = base64.b64decode(chunk["data_base64"], validate=True)
+        except (KeyError, TypeError, ValueError, binascii.Error):
+            return False
+        expected_eof = offset + length == size
+        chunk_offset, byte_length, total_bytes = (chunk.get(key) for key in
+                                                   ("offset", "byte_length", "total_bytes"))
+        if (chunk.get("asset") != ref
+                or isinstance(chunk_offset, bool) or not isinstance(chunk_offset, int)
+                or chunk_offset != offset
+                or isinstance(byte_length, bool) or not isinstance(byte_length, int)
+                or byte_length != length
+                or isinstance(total_bytes, bool) or not isinstance(total_bytes, int)
+                or total_bytes != size
+                or chunk.get("sha256") != hashlib.sha256(raw).hexdigest()
+                or not isinstance(chunk.get("eof"), bool) or chunk["eof"] is not expected_eof
+                or len(raw) != length):
             return False
         offset += len(raw)
         digest.update(raw)
@@ -46,6 +81,11 @@ def review_source_rights(profile, candidate, current_terms, store):
     validate_profile(profile)
     if profile["profile"] != "recipes" or not _validator("PrepCollectedCandidate").is_valid(candidate):
         raise ValueError("RECIPE_SOURCE_CANDIDATE_INVALID")
+    if (not isinstance(current_terms, dict)
+            or any(not isinstance(key, str) or not isinstance(value, str)
+                   or len(value) != 64 or any(char not in "0123456789abcdef" for char in value)
+                   for key, value in current_terms.items())):
+        raise ValueError("RECIPE_TERMS_OBSERVATION_INVALID")
     source = candidate["recipe"]["source"]
     policy = next((s["rights"] for s in profile["sources"] if s["source_id"] == source["source_id"]), {})
     if source["url"] != candidate["source_url"] or source["original"] != candidate["original"]:
@@ -74,11 +114,18 @@ def review_source_rights(profile, candidate, current_terms, store):
             reason = "terms_unconfirmed"
         else:
             proof = rights["proof"]
-            statement = evidence_statement(candidate["original"], source["url"], item_id, url, rights)
+            statement = evidence_statement(candidate["original"], source["url"], item_id, url, rights,
+                                           observed_in_original=observed)
             if (hashlib.sha256(statement).hexdigest() != proof["sha256"]
-                    or proof["sha256"] not in policy["evidence_hashes"]
-                    or not _archive_matches(store, rights["terms"]) or not _archive_matches(store, proof)):
+                    or proof["sha256"] not in policy["evidence_hashes"]):
                 reason = "evidence_mismatch"
+            else:
+                archive_results = (_archive_matches(store, rights["terms"]),
+                                   _archive_matches(store, proof))
+                if None in archive_results:
+                    reason = "evidence_unavailable"
+                elif not all(archive_results):
+                    reason = "evidence_mismatch"
         result[item_id] = {"subject": subject, "decision": reason}
     return {"items": result, "publishable": False}
 
