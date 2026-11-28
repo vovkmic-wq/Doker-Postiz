@@ -1,3 +1,16 @@
+## 1.3.145 — 2026-11-28, Europe/Moscow
+
+- Added a synthetic S07 integration regression joining JSON-LD image refs to the
+  item-specific rights reviewer and C05-compatible exact-byte checks. URL,
+  observation flag and terms digest are bound; corrupting archived terms/proof
+  bytes while keeping the same asset refs fails
+  closed. Even `evidence_checked` remains preparation-only.
+- Exact 0.15.28 focused suite: 21 passed; full profiles + E8: 981 passed,
+  31 skipped, one Starlette/httpx deprecation warning. Ruff, `py_compile`, and
+  `git diff --check` passed. No authenticated persistent C05 receipt, Docker,
+  VM113, or live acceptance is claimed; D12 was not interrupted and no external
+  sends occurred.
+
 ## 1.3.144 — 2026-11-28, Europe/Moscow
 
 - Synthetic NEWS RU harness now exercises an allowed Russian item together with

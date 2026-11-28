@@ -1,3 +1,18 @@
+## E5/S07 addendum. JSON-LD image rights binding — 28 November 2026
+
+A synthetic integration regression now joins the `recipe-jsonld-v2` candidate
+preview to the existing item-specific rights reviewer and C05-compatible
+exact-byte read path. It archives synthetic terms/proof bytes, binds them to
+the parser-derived image URL and `observed_in_original` statement, and verifies
+that changing URL, current terms digest, proof reference, or observation fails
+closed; separate cases corrupt archived bytes while preserving their refs, and
+the C05-compatible read-back rejects those digest mismatches. A valid result remains `publishable=false` and does not populate
+`Recipe.media`. Exact 0.15.28 focused tests: 21 passed; full profiles + E8:
+981 passed, 31 skipped. Ruff, `py_compile`, and `git diff --check` passed.
+The in-memory C05-compatible fixture is not authenticated persistent receipt
+verification or full S07 transaction acceptance; no Docker, VM113, or external
+sends were involved.
+
 ## E4 NEWS durable poll lease hash reconciliation — 28 ноября 2026
 
 Локальный полный запуск `profiles` + `deployment/e8` на точном окружении 0.15.28

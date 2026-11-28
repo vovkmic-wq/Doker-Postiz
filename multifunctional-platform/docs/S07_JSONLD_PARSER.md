@@ -52,6 +52,18 @@ C05 receipt/source-policy/cursor flags stay false. Local hash equality does not 
 or license, so callers must retain the wrapper gates and perform the full S07
 durable checks before the candidate can enter the workflow.
 
+The `test_jsonld_image_reference_is_bound_to_synthetic_c05_rights_evidence`
+regression joins this preview output to the existing item-specific rights
+reviewer and C05 byte-read interface using synthetic assets. The exact parser
+URL, `observed_in_original` flag, current terms digest, evidence statement, and
+archived proof/terms bytes are bound together; changed URL, digest, proof ref,
+or observation fails closed. Separate negative cases preserve the original
+asset refs while corrupting archived terms or proof bytes, proving that the C05
+read-back digest check rejects the mismatched content. Even the successful `evidence_checked` result is
+preparation-only: `publishable` stays false and `Recipe.media` remains empty.
+This exercises the checker against an in-memory C05-compatible fixture, not
+authenticated persistent C05 receipts or the full collector transaction.
+
 Tests in `profiles/test_recipe_jsonld_parser.py` use synthetic HTML only. They
 cover complete and incomplete JSON-LD, graph duplication/ambiguity, malformed
 or oversized input, canonical URL mismatch, untrusted markup, conservative

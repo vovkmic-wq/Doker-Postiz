@@ -1,3 +1,17 @@
+## 1.0.523 — 2026-11-28, Europe/Moscow
+
+- Добавлена синтетическая сквозная регрессия S07: image ref из JSON-LD проходит
+  item-specific rights reviewer только при совпадении URL, observed-флага,
+  terms digest и точных байтов terms/proof через C05-compatible read interface.
+  Подмена URL/terms digest/proof ref/observed-флага и повреждение terms/proof
+  байтов при сохранённых refs закрываются отказом; даже успешный `evidence_checked`
+  остаётся preparation-only (`publishable=false`, `Recipe.media=[]`).
+- Exact 0.15.28: 21 focused tests passed; полный `profiles` + E8: **981 passed,
+  31 skipped**, один Starlette/httpx deprecation warning. Ruff, `py_compile` и
+  `git diff --check` passed. Синтетический in-memory C05 fixture не подтверждает
+  authenticated persistent C05 receipts, Docker/VM113 или полную S07 транзакцию.
+  D12 не прерывался, VM112 не включалась, внешних отправок не было.
+
 ## 1.0.522 — 2026-11-28, Europe/Moscow
 
 - Расширена NEWS RU synthetic E8-фикстура: отдельный GUID из второго источника

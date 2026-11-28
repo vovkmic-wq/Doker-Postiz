@@ -3145,6 +3145,33 @@
         "Script ratio is a preliminary gate; similar Cyrillic languages still require the two independent model checks",
         "No live inference, Docker/PostgreSQL runtime or VM113 acceptance; D12 remains active and no external sends occurred"
       ]
+    },
+    {
+      "id": "E5-S07-jsonld-image-rights-binding-2026-11-28",
+      "baseline_commit": "910f8aaba4e423f5d7fc8d11d1dc5898fafc539e",
+      "classification": "project_authored_branch_hardening",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "7f808aadd9e004947b642e97f856aca151c67f4a8bda34aa07078bec7b590520",
+        "multifunctional-platform/CHANGELOG.md": "f71769ca36fc9b6bea98cfc74c99cf8b4315bd113608d7011f0ae111c7221b45",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "a5ffa6d86edb2c3088236b3b3047a2099c65985588bae63f39cb5107dc891905",
+        "multifunctional-platform/docs/S07_JSONLD_PARSER.md": "6b4ca6255eabe6787676c8aad64a798f5862d2ed6c2dc987bccc6401079240d0",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "21f62340d56435ae9b1e27b0cdc2817b14ffab9ae856b1ffc62a24613d4a45d7",
+        "multifunctional-platform/profiles/test_recipe_candidate_preview.py": "acbcc4d397f47798a33839a33cdc0f26d850bae08b141154c14e5b8206ea9b1e"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "focused_recipe_preview_and_rights_tests": "21 passed",
+        "profiles_plus_e8": "981 passed, 31 skipped; one Starlette/httpx deprecation warning",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "C05-compatible in-memory fixture only; no authenticated persistent receipt proof",
+        "No full S07 collection transaction, Docker, or VM113 acceptance",
+        "D12 remained active; VM112 stayed off; no external sends"
+      ]
     }
   ]
 }

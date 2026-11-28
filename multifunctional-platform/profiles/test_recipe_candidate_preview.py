@@ -1,5 +1,6 @@
 """Contract checks for an explicitly unverified S07 candidate preview."""
 
+import hashlib
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -13,7 +14,7 @@ from recipe_candidate_preview import (
     build_unverified_candidate_preview,
 )
 from recipe_jsonld_parser import parse_recipe_jsonld
-from recipe_source_rights import review_source_rights
+from recipe_source_rights import evidence_statement, review_source_rights
 
 
 ROOT = Path(__file__).parents[1]
@@ -122,6 +123,93 @@ def test_source_images_remain_unverified_refs_outside_recipe_media_and_rights_ga
     assert assessment["items"]["text"]["decision"] == "use_requires_review"
     assert all(assessment["items"][item["media_id"]]["decision"] == "use_requires_review"
                for item in candidate["media"])
+
+
+def test_jsonld_image_reference_is_bound_to_synthetic_c05_rights_evidence():
+    """The parsed image URL can pass evidence review only with exact archived proof."""
+    import base64
+
+    html = HTML.replace(b'"author":', b'"image":"https://cdn.example.test/pasta.jpg","author":')
+    candidate = build(html)["candidate"]
+    photo = candidate["media"][0]
+    original = candidate["recipe"]["source"]["original"]
+    terms_bytes = b"synthetic image licence terms"
+    terms_ref = asset_ref("synthetic-image-terms", terms_bytes)
+    rights = {
+        "decision": "verified", "subject": "photo", "scope": ["reproduce"],
+        "rights_holder": "Synthetic fixture author", "attribution": "Synthetic fixture author",
+        "terms": terms_ref, "license_url": "https://recipes.example.test/terms",
+        "restrictions": [],
+    }
+    proof_bytes = evidence_statement(
+        original, candidate["source_url"], photo["media_id"], photo["url"], rights,
+        observed_in_original=photo["observed_in_original"],
+    )
+    proof_ref = asset_ref("synthetic-image-proof", proof_bytes)
+    rights["proof"] = proof_ref
+    photo["rights"] = rights
+    profile = json.loads((ROOT / "profiles/examples/recipes.json").read_bytes())
+    profile["sources"] = [{
+        "source_id": "fixture-recipes", "kind": "rss", "enabled": False,
+        "url": "https://recipes.example.test/rss",
+        "rights": {"status": "verified", "basis": "synthetic fixture",
+                   "evidence_hashes": [proof_ref["sha256"]], "allowed_uses": ["image"]},
+        "collector": {"max_items_per_run": 10, "language_hint": "en", "full_text": True},
+    }]
+
+    class SyntheticC05:
+        def __init__(self, objects=None):
+            self.objects = objects or {
+                terms_ref["asset_id"]: terms_bytes,
+                proof_ref["asset_id"]: proof_bytes,
+            }
+
+        def head(self, _principal, request):
+            ref = request["asset"]
+            data = self.objects.get(ref["asset_id"])
+            if data is None or hashlib.sha256(data).hexdigest() != ref["sha256"]:
+                return {"asset": ref, "integrity": "missing", "byte_length": 0}
+            return {"asset": ref, "integrity": "verified", "byte_length": len(data)}
+
+        def read_chunk(self, _principal, request):
+            ref = request["asset"]
+            data = self.objects[ref["asset_id"]]
+            offset, length = request["offset"], request["max_bytes"]
+            raw = data[offset:offset + length]
+            return {"asset": ref, "offset": offset, "byte_length": len(raw),
+                    "total_bytes": len(data), "sha256": hashlib.sha256(raw).hexdigest(),
+                    "data_base64": base64.b64encode(raw).decode("ascii"),
+                    "eof": offset + len(raw) >= len(data)}
+
+    current = {photo["media_id"]: terms_ref["sha256"], "text": sha256(TERMS).hexdigest()}
+    reviewed = review_source_rights(profile, candidate, current, SyntheticC05())
+    assert reviewed["items"][photo["media_id"]] == {"subject": "photo", "decision": "evidence_checked"}
+    assert reviewed["publishable"] is False
+    assert candidate["recipe"]["media"] == []
+
+    # Each binding is exact: the source URL, current licence digest, proof digest,
+    # and the parser's observed-in-original flag all participate in the decision.
+    candidate["media"][0]["url"] = "https://cdn.example.test/other.jpg"
+    assert review_source_rights(profile, candidate, current, SyntheticC05())["items"][photo["media_id"]][
+        "decision"] == "evidence_mismatch"
+    candidate["media"][0]["url"] = "https://cdn.example.test/pasta.jpg"
+    current[photo["media_id"]] = "f" * 64
+    assert review_source_rights(profile, candidate, current, SyntheticC05())["items"][photo["media_id"]][
+        "decision"] == "terms_unconfirmed"
+    current[photo["media_id"]] = terms_ref["sha256"]
+    candidate["media"][0]["rights"]["proof"] = asset_ref("wrong-proof", b"tampered proof")
+    assert review_source_rights(profile, candidate, current, SyntheticC05())["items"][photo["media_id"]][
+        "decision"] == "evidence_mismatch"
+    candidate["media"][0]["rights"]["proof"] = proof_ref
+    corrupt_proof = {terms_ref["asset_id"]: terms_bytes, proof_ref["asset_id"]: b"tampered proof bytes"}
+    assert review_source_rights(profile, candidate, current, SyntheticC05(corrupt_proof))["items"][
+        photo["media_id"]]["decision"] == "evidence_mismatch"
+    corrupt_terms = {terms_ref["asset_id"]: b"tampered terms bytes", proof_ref["asset_id"]: proof_bytes}
+    assert review_source_rights(profile, candidate, current, SyntheticC05(corrupt_terms))["items"][
+        photo["media_id"]]["decision"] == "evidence_mismatch"
+    candidate["media"][0]["observed_in_original"] = False
+    assert review_source_rights(profile, candidate, current, SyntheticC05())["items"][photo["media_id"]][
+        "decision"] == "original_subject_mismatch"
 
 
 def test_preview_ids_and_hashes_are_deterministic_and_bound_to_content():

@@ -646,7 +646,7 @@ terminal `review_required` claim с exact observation/profile revision/reason и
 Предварительный C02 candidate хранит ссылки только в `candidate.media` как
 `PrepSourceMedia` с
 `observed_in_original=true`, но с правами `unverified`. Отдельные проверки
-источника, условий, каждого изображения и C05 read-back обязательны до готовности.
+источника, условий, каждого изображения и C05 read-back обязательны до готовности. S07 synthetic regression joins parser-derived media URL and observed flag to the exact current terms digest, canonical evidence statement, and archived terms/proof bytes; tampering fails closed. This preflight still does not authenticate persistent C05 receipts or make the candidate publishable.
 Исторический `recipe-jsonld-v1` replay сохраняет прежнюю форму результата.
 
 **RECIPE-04.** Сохранить описанные ранее настройки суточного плана, резервов,
