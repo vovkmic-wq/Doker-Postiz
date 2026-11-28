@@ -1,3 +1,12 @@
+## 1.3.153 — 2026-11-28, Europe/Moscow
+
+- Уточнено связывание archive proof с C05 revision: retention record для уже
+  архивированного C05-asset обязан хранить точную revision; mismatch или пропуск
+  revision закрывает подтверждение proof.
+- Exact 0.15.28 storage/C05 targeted tests: **31 passed**; полный profiles + E8:
+  **1021 passed, 29 skipped**, одно прежнее предупреждение. Без Docker/VM, purge и
+  внешних действий; D12 активен.
+
 ## 1.3.152 — 2026-11-28, Europe/Moscow
 
 - Добавлена проверка C05 archive proof против текущего retention record/policy:

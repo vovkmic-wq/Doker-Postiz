@@ -64,7 +64,8 @@ def _retention_record(asset_ref, byte_length):
     return {
         "resource_id": asset_ref["asset_id"], "instance_id": "e8-news-fixture", "profile": "news",
         "data_class": "raw", "state": "completed", "created_at": "2026-01-01T00:00:00Z",
-        "bytes": byte_length, "sha256": asset_ref["sha256"], "ref_count": 0,
+        "bytes": byte_length, "sha256": asset_ref["sha256"],
+        "asset_revision": asset_ref["revision"], "ref_count": 0,
         "dedup_key_hot": True, "used_or_cancelled": False, "temporary": False,
         "expires_at": None, "archive_ref": None, "archive_readback_verified": False,
         "archive_restore_verified": False, "active": False, "pinned": False,
@@ -103,6 +104,13 @@ def _run(source, archive, record, ref):
         source_volume_id="hot", archive_volume_id="archive",
         operation_id="e8-retention-package-001", now=NOW,
     )
+
+
+def _rehash(proof):
+    unsigned = {key: value for key, value in proof.items() if key != "proof_sha256"}
+    encoded = json.dumps(unsigned, ensure_ascii=False, sort_keys=True,
+                         separators=(",", ":"), allow_nan=False).encode("utf-8")
+    proof["proof_sha256"] = hashlib.sha256(encoded).hexdigest()
 
 
 def _separate_devices(monkeypatch, source, archive):
@@ -158,6 +166,12 @@ def test_proof_is_bound_to_current_record_and_never_authorizes_purge(tmp_path, m
     tampered["archive_readback_manifest_sha256"] = "f" * 64
     invalid_plan = plan_retention([archived], _policy(), archive_proofs={ref["asset_id"]: tampered}, now=NOW)
     assert invalid_plan["items"][0]["reason"] == "ARCHIVE_READBACK_OR_RESTORE_UNVERIFIED"
+
+    rehashed = deepcopy(proof)
+    rehashed["asset"]["revision"] += 1
+    _rehash(rehashed)
+    with pytest.raises(ValueError, match="RETENTION_ARCHIVE_PROOF_ASSET_INVALID"):
+        validate_archive_restore_proof(rehashed, _policy(), archived)
 
 
 def source_fixture_count(store):

@@ -178,7 +178,8 @@ def retention_record(**changes):
     record = {
         "resource_id": "raw-1", "instance_id": "news-a", "profile": "news", "data_class": "raw",
         "state": "completed", "created_at": "2026-01-01T00:00:00Z", "bytes": 100,
-        "sha256": "a" * 64, "ref_count": 0, "dedup_key_hot": True, "used_or_cancelled": False,
+        "sha256": "a" * 64, "asset_revision": None, "ref_count": 0,
+        "dedup_key_hot": True, "used_or_cancelled": False,
         "temporary": False, "expires_at": None, "archive_ref": None,
         "archive_readback_verified": False, "archive_restore_verified": False,
         "active": False, "pinned": False, "has_live_links": False, "has_claim": False,
@@ -209,6 +210,7 @@ def test_retention_plan_emits_only_idempotent_dry_run_candidates():
 def test_missing_policy_and_corrupt_archive_preserve_source():
     missing_class = retention_record(data_class="unregistered")
     broken_archive = retention_record(resource_id="archive", archive_ref="archive-1",
+                                      asset_revision=1,
                                       archive_readback_verified=True,
                                       archive_restore_verified=True)
     result = plan_retention([missing_class, broken_archive], policy(), now=NOW)

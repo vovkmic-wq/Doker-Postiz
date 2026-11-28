@@ -178,6 +178,7 @@ def validate_archive_restore_proof(proof: Any, policy: Any, record: Any) -> dict
             or asset.get("asset_id") != record.get("resource_id")
             or asset.get("sha256") != record.get("sha256")
             or type(asset.get("revision")) is not int or asset["revision"] < 1
+            or asset.get("revision") != record.get("asset_revision")
             or proof["byte_length"] != record.get("bytes")
             or type(proof["byte_length"]) is not int or proof["byte_length"] < 0):
         raise ValueError("RETENTION_ARCHIVE_PROOF_ASSET_INVALID")
@@ -477,7 +478,7 @@ def plan_retention(records: Any, policy: Any, *, now: datetime | None = None,
     seen_resources: set[tuple[str, str]] = set()
     for record in records:
         required = {"resource_id", "instance_id", "profile", "data_class", "state", "created_at",
-                    "bytes", "sha256", "ref_count", "dedup_key_hot", "used_or_cancelled",
+                    "bytes", "sha256", "asset_revision", "ref_count", "dedup_key_hot", "used_or_cancelled",
                     "temporary", "expires_at", "archive_ref", "archive_readback_verified",
                     "archive_restore_verified", *_HOLD_FIELDS}
         if not isinstance(record, dict) or set(record) != required:
@@ -488,6 +489,9 @@ def plan_retention(records: Any, policy: Any, *, now: datetime | None = None,
                 raise ValueError("RETENTION_RECORD_FLAGS_INVALID")
         _integer(record["bytes"], "RETENTION_RECORD_SIZE_INVALID")
         _integer(record["ref_count"], "RETENTION_REFERENCE_COUNT_INVALID")
+        if (record["asset_revision"] is not None
+                and (type(record["asset_revision"]) is not int or record["asset_revision"] < 1)):
+            raise ValueError("RETENTION_ASSET_REVISION_INVALID")
         if (not isinstance(record["sha256"], str) or not _SHA256.fullmatch(record["sha256"])
                 or not isinstance(record["resource_id"], str) or not _ID.fullmatch(record["resource_id"])):
             raise ValueError("RETENTION_RECORD_IDENTITY_INVALID")
@@ -502,6 +506,8 @@ def plan_retention(records: Any, policy: Any, *, now: datetime | None = None,
         if record["archive_ref"] is not None and (
                 not isinstance(record["archive_ref"], str) or not _ID.fullmatch(record["archive_ref"])):
             raise ValueError("RETENTION_ARCHIVE_REF_INVALID")
+        if record["archive_ref"] is not None and record["asset_revision"] is None:
+            raise ValueError("RETENTION_ARCHIVE_ASSET_REVISION_REQUIRED")
         data_policy = classes.get(record["data_class"])
         created = _time(record["created_at"], "RETENTION_RECORD_TIME_INVALID")
         age_days = max(0.0, (now.astimezone(timezone.utc) - created).total_seconds() / 86400)

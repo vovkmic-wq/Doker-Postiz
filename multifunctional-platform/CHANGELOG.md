@@ -1,3 +1,11 @@
+## 1.0.531 — 2026-11-28, Europe/Moscow
+
+- Archive proof теперь сверяет точную C05 asset revision с revision в retention record;
+  для существующего archive ref отсутствие revision считается ошибкой схемы.
+- Exact 0.15.28 storage/C05 targeted tests: **31 passed**; profiles + E8: **1021
+  passed, 29 skipped**, одно прежнее предупреждение. Live/Docker/VM, purge и внешние
+  действия не выполнялись.
+
 ## 1.0.530 — 2026-11-28, Europe/Moscow
 
 - Dry-run retention принимает C05 archive proof только после сверки с текущими

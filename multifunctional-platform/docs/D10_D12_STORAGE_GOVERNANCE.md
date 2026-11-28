@@ -64,7 +64,8 @@ CLI requires marker-bound disposable paths before opening SQLite. It retains the
 hot source and does not call the purge authorizer; it is not a runtime
 maintenance service or a production retention proof. The pure proof validator binds
 current policy revision, exact resource/asset, manifest, bytes, and volume IDs; the
-caller-supplied SHA is not a signature. Dry-run can report verified archive evidence,
+exact C05 revision is copied in the retention record. The caller-supplied SHA is
+not a signature. Dry-run can report verified archive evidence,
 but it still preserves the row and requires the existing C05 authorizer to purge.
 The complete per-table/path
 registry for each profile is also unproven. All policy examples remain

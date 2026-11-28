@@ -259,6 +259,7 @@ def build_c05_archive_restore_proof(
     candidate = retention_plan["items"][0]
     if (candidate["action"] != "archive_candidate" or candidate["reason"] != "DRY_RUN_ONLY"
             or retention_record.get("resource_id") != asset_ref["asset_id"]
+            or retention_record.get("asset_revision") != asset_ref["revision"]
             or retention_record.get("sha256") != asset_ref["sha256"]):
         raise ValueError("E8_C05_RETENTION_CANDIDATE_REQUIRED")
 
