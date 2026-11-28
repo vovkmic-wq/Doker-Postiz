@@ -926,6 +926,9 @@ read-back, restore proof и повторной проверки связей/hol
 C05 purge остаётся за существующим authorizer. Неизвестный класс без политики
 сохраняется. Служебные БД обслуживаются поддерживаемыми средствами, WAL руками не
 удаляется и VACUUM FULL не автоматизируется.
+Input rows use `profiles/retention-record.schema.json`; an archive reference binds
+the exact positive C05 asset revision. Legacy read-back booleans never establish
+archive evidence.
 
 Локальный E8 synthetic fixture требует marker-bound disposable root/store paths
 до открытия SQLite и проверяет копирование одного dry-run

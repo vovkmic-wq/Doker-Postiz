@@ -1,3 +1,19 @@
+## 1.3.155 — 2026-11-28, Europe/Moscow
+
+- Retention record contract declares UTC date-time fields; runtime validation rejects
+  invalid timestamps as well as requiring exact C05 asset revisions.
+- Exact 0.15.28: profiles + E8 **1022 passed, 29 skipped**, one existing warning;
+  storage governance targeted suite passed: **24 passed**. No Docker/VM
+  or external actions; D12 active.
+
+## 1.3.154 — 2026-11-28, Europe/Moscow
+
+- Добавлена versioned JSON Schema для retention inventory (`retention-record-v1`):
+  exact `asset_revision` обязателен при `archive_ref`, bool-поля read-back помечены
+  как устаревшие hints. Добавлена проверка схемы и синхронизированы документы.
+- Exact 0.15.28 storage governance tests: **24 passed**; полный profiles + E8 будет
+  повторён. VM/Docker и внешние действия не использовались; D12 активен.
+
 ## 1.3.153 — 2026-11-28, Europe/Moscow
 
 - Уточнено связывание archive proof с C05 revision: retention record для уже

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.max-postiz.invalid/storage/retention-record-v1.json",
+  "title": "Storage retention record v1",
+  "description": "Caller-supplied dry-run inventory record. Verification booleans are legacy hints only; an archive proof is validated separately.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "resource_id", "instance_id", "profile", "data_class", "state", "created_at",
+    "bytes", "sha256", "asset_revision", "ref_count", "dedup_key_hot",
+    "used_or_cancelled", "temporary", "expires_at", "archive_ref",
+    "archive_readback_verified", "archive_restore_verified", "active", "pinned",
+    "has_live_links", "has_claim", "has_approval", "has_dispatch", "has_receipt",
+    "sending_or_unknown", "quarantined", "disputed", "legal_hold"
+  ],
+  "properties": {
+    "resource_id": {"$ref": "#/$defs/id"},
+    "instance_id": {"$ref": "#/$defs/id"},
+    "profile": {"enum": ["science_legacy", "news", "recipes", "finance", "trend_media"]},
+    "data_class": {"$ref": "#/$defs/id"},
+    "state": {"$ref": "#/$defs/id"},
+    "created_at": {"type": "string", "format": "date-time", "pattern": "Z$"},
+    "bytes": {"type": "integer", "minimum": 0},
+    "sha256": {"$ref": "#/$defs/sha256"},
+    "asset_revision": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]},
+    "ref_count": {"type": "integer", "minimum": 0},
+    "dedup_key_hot": {"type": "boolean"},
+    "used_or_cancelled": {"type": "boolean"},
+    "temporary": {"type": "boolean"},
+    "expires_at": {"anyOf": [{"type": "string", "format": "date-time", "pattern": "Z$"}, {"type": "null"}]},
+    "archive_ref": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+    "archive_readback_verified": {"type": "boolean", "deprecated": true, "description": "Legacy hint; not trusted as archive evidence."},
+    "archive_restore_verified": {"type": "boolean", "deprecated": true, "description": "Legacy hint; not trusted as archive evidence."},
+    "active": {"type": "boolean"},
+    "pinned": {"type": "boolean"},
+    "has_live_links": {"type": "boolean"},
+    "has_claim": {"type": "boolean"},
+    "has_approval": {"type": "boolean"},
+    "has_dispatch": {"type": "boolean"},
+    "has_receipt": {"type": "boolean"},
+    "sending_or_unknown": {"type": "boolean"},
+    "quarantined": {"type": "boolean"},
+    "disputed": {"type": "boolean"},
+    "legal_hold": {"type": "boolean"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"archive_ref": {"type": "string"}}, "required": ["archive_ref"]},
+      "then": {"properties": {"asset_revision": {"type": "integer", "minimum": 1}}}
+    }
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$"},
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  }
+}

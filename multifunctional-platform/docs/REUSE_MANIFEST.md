@@ -140,11 +140,17 @@ store, and resumes a lost import/seal response by stable operation IDs. The comm
 line requires a marked fixture root with instance/role-bound store markers before
 opening SQLite. `validate_archive_restore_proof()` binds exact policy and asset
 identity; a digest is not a signature, and dry-run retains the source. The fixture
-never calls the purge authorizer. The guarded CLI and proof consumer passed focused
-eight focused archive tests; the full profiles + E8 suite passed 1021 tests with 29
+never calls the purge authorizer. The guarded CLI and proof consumer passed eight
+focused archive tests; the full profiles + E8 suite passed 1021 tests with 29
 PostgreSQL/runtime skips on exact Python 0.15.28. This is not
 coordinated backup/restore, live C05 authorization, retention apply or physical
 reclamation. Per-file hashes and checks are in machine `implementation_addenda`.
+
+The follow-up `retention-record-v1` schema makes `asset_revision` nullable before
+archiving and mandatory with a positive integer when `archive_ref` is set. Legacy
+verification booleans remain in the compatibility shape as untrusted hints; only
+the separately matched C05 proof changes the dry-run reason, never the preserve
+action.
 
 ## Финальная матрица исходников E8 — 27 ноября 2026
 

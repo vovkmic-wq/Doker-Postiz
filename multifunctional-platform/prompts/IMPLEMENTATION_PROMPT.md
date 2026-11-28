@@ -103,7 +103,10 @@ Advisory fence дополняет durable lease и не охватывает HTT
 Инвентаризируй per-instance и shared volumes, bytes/inodes, PostgreSQL relation
 sizes без двойного учёта и cluster WAL отдельно, C05/raw/media, Postiz, Temporal,
 search, backups, Docker и temp. Считай рост и прогноз до hard floor. Retention
-policy versioned и synthetic-only; неизвестным классам, старым использованным
+policy versioned и synthetic-only; inventory rows валидируй по
+`profiles/retention-record.schema.json`. Для C05 archive ref сохраняй точную
+положительную `asset_revision`; legacy verification booleans не являются proof.
+Неизвестным классам, старым использованным
 источникам, claims/approvals/dispatch/receipts/pins, sending/unknown, карантину,
 спорам и holds назначай сохранение. Сначала read-only report и конкретный dry-run.
 Архивируй только после manifest, независимого read-back, restore proof и CAS/

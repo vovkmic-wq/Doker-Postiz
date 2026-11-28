@@ -13,6 +13,10 @@ The synthetic policy sample is
 The contracts are
 [`storage-policy.schema.json`](../profiles/storage-policy.schema.json) and
 [`storage-snapshot.schema.json`](../profiles/storage-snapshot.schema.json).
+Retention input rows follow
+[`retention-record.schema.json`](../profiles/retention-record.schema.json): an
+existing C05 archive reference requires a positive exact `asset_revision`; legacy
+read-back/restore booleans are descriptive only and do not validate archive proof.
 The optional one-shot Compose service is
 [`compose.storage-governance.yaml`](../profiles/compose.storage-governance.yaml).
 It has no network, database credentials, C05 credentials, sender credentials,

@@ -3364,6 +3364,38 @@
         "Dry-run only; no C05 purge authorizer, coordinated backup/restore, live DB, Docker, VM113 or physical reclamation acceptance",
         "D12 remains active; VM112 and working servers unchanged; no external sends"
       ]
+    },
+    {
+      "id": "D10-retention-record-v1-schema-2026-11-28",
+      "baseline_commit": "8de45230a56d4461a466fa1bbd2e3d92512b2a54",
+      "classification": "project_authored_storage_contract_schema",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "ab5e4bfc890856e056e9236ea064a9395f930634b5e7ef53e079ff30556bfd1d",
+        "multifunctional-platform/CHANGELOG.md": "47e5f2d79e4804b4d4fe481d141c02faa622bfc2d7dbfcc4bbc264fb33e51c4c",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "6108f6dc3288d2c6eecae4a8671be3e7f73891a880257d47d572e62ba924dc70",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "1e2a84df1cdf14dbf9bd4195f4095297d691046908bf49294fb79059d772489a",
+        "multifunctional-platform/agent.md": "035050489462417b0a508fa358c4e9ec917f0b21f449a481c939289f50b8f4e6",
+        "multifunctional-platform/profiles/README.md": "d22bea192d0bc6c617765a9196d1fb6d6b32b8727a1551a09b1370bf36c2692f",
+        "multifunctional-platform/profiles/retention-record.schema.json": "f929d9bded9c453e1f2d77473eecf8689921b97b758d802834122744a82f34b8",
+        "multifunctional-platform/profiles/test_storage_governance.py": "efceea2150aa8d8b15b4053b01717aa1462ac6201cdda1dd60ae3ed8c5e64552",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "0893bcca107917c97f0a6b73d654125b9346543196ca856300a119d2db67d514",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "318558feb39be33dd5b8c0f714df08044c06f16e9cef30ca9b829135c1c8fa54"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "storage_governance": "24 passed",
+        "profiles_plus_e8": "1022 passed, 29 skipped; one existing Starlette/httpx deprecation warning",
+        "reuse_matrix": "4 passed",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Schema describes caller-supplied synthetic retention inventory; no live collector or production policy enabled",
+        "No coordinated backup/restore, C05 purge, Docker, VM113 or physical reclamation acceptance",
+        "D12 remains active; VM112 and working servers unchanged; no external sends"
+      ]
     }
   ]
 }

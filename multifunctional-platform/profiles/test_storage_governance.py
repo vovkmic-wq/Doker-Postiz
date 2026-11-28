@@ -3,6 +3,7 @@
 from copy import deepcopy
 from datetime import datetime, timezone
 import json
+from pathlib import Path
 
 import pytest
 import jsonschema
@@ -205,6 +206,21 @@ def test_retention_plan_emits_only_idempotent_dry_run_candidates():
     assert plan["items"][0]["action"] == "archive_candidate"
     assert plan["items"][0]["state"] == "dry_run_not_applied"
     assert plan["purge_invoked"] is False
+
+
+def test_retention_record_v1_schema_requires_asset_revision_for_archive_reference():
+    schema_path = Path(__file__).with_name("retention-record.schema.json")
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator.check_schema(schema)
+    validator = jsonschema.Draft202012Validator(schema)
+    assert validator.is_valid(retention_record())
+    archived = retention_record(archive_ref="archive-1", asset_revision=3)
+    assert validator.is_valid(archived)
+    archived["asset_revision"] = None
+    assert not validator.is_valid(archived)
+    invalid_time = retention_record(created_at="not-a-timeZ")
+    with pytest.raises(ValueError, match="RETENTION_RECORD_TIME_INVALID"):
+        plan_retention([invalid_time], policy(), now=NOW)
 
 
 def test_missing_policy_and_corrupt_archive_preserve_source():

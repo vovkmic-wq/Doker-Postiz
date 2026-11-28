@@ -68,7 +68,9 @@ E9 и реальные публикации требуют отдельного 
 8. Бизнес-контейнеры не получают Docker socket. Привилегированное восстановление
    изолировано и ограничено закреплёнными контейнерами/планами/квитанциями.
 9. D10–D12 capacity/retention сначала работают как synthetic read-only report и
-   dry-run. Сохраняй данные без политики, все unknown/holds и точные ключи дедупа;
+   dry-run. Проверяй inventory rows по `profiles/retention-record.schema.json` и
+   сохраняй точный C05 `asset_revision`; verification booleans не являются proof.
+   Сохраняй данные без политики, все unknown/holds и точные ключи дедупа;
    не выполняй универсальный SQL DELETE, ручное удаление WAL или автоматический
    VACUUM FULL. C05 purge разрешён только штатным authorizer после read-back/restore.
    E8 synthetic archive-copy proof требует marker-bound disposable store paths,

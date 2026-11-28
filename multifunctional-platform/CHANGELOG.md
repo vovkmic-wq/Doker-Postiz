@@ -1,3 +1,18 @@
+## 1.0.533 — 2026-11-28, Europe/Moscow
+
+- Retention schema documents UTC date-time fields; runtime test confirms malformed
+  timestamps fail closed.
+- Profiles + E8 exact 0.15.28: **1022 passed, 29 skipped**, one existing warning.
+  Storage governance targeted suite: **24 passed**. No VM/Docker/external actions.
+
+## 1.0.532 — 2026-11-28, Europe/Moscow
+
+- Зафиксирован `retention-record-v1` в `profiles/retention-record.schema.json`.
+  Schema требует точную C05 revision у записей с archive ref и маркирует legacy
+  read-back booleans как недоверенные; тест проверяет обычную и архивированную строки.
+- Exact 0.15.28: **24 storage governance tests passed**, Ruff/py_compile passed.
+  Docker/VM/runtime и внешние действия не запускались; D12 остаётся активным.
+
 ## 1.0.531 — 2026-11-28, Europe/Moscow
 
 - Archive proof теперь сверяет точную C05 asset revision с revision в retention record;
