@@ -14,8 +14,9 @@ from source_observation import validate_source_observation
 from validate_profiles import validate_profile
 
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 SCHEMA_V4_DDL_SHA256 = "185870fa08ab6b9a6a8d56cf4513c60eb3ba8c1b44a84e3732dc188253840d4f"
+SCHEMA_V5_DDL_SHA256 = "111479b2f4cbb7b23b373fb404dcc9f5c190cce1ec5a915e179586ea68681a68"
 SCHEMA_META_DDL = """
 CREATE SCHEMA IF NOT EXISTS editorial_news;
 CREATE TABLE IF NOT EXISTS editorial_news.schema_meta (
@@ -137,6 +138,74 @@ BEGIN
 END;
 $$;
 """
+PREPARE_CLAIMS_DDL = """
+CREATE TABLE IF NOT EXISTS editorial_news.prepare_claims (
+    instance_id text NOT NULL,
+    observation_id text NOT NULL,
+    claim_id uuid NOT NULL UNIQUE,
+    profile_revision bigint NOT NULL CHECK (profile_revision >= 1),
+    evidence_sha256 text NOT NULL CHECK (evidence_sha256 ~ '^[a-f0-9]{64}$'),
+    state text NOT NULL CHECK (state IN ('claimed','bound','model_started','completed',
+                                       'review_required','duplicate','blocked_unknown')),
+    hub_job_id text,
+    material_id text,
+    story_id text,
+    draft_id text,
+    draft_revision integer,
+    draft_sha256 text,
+    result jsonb NOT NULL DEFAULT '{}'::jsonb,
+    error_code text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (instance_id, observation_id)
+);
+CREATE TABLE IF NOT EXISTS editorial_news.prepare_claim_events (
+    event_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    instance_id text NOT NULL,
+    observation_id text NOT NULL,
+    claim_id uuid NOT NULL,
+    event_type text NOT NULL CHECK (event_type IN ('claimed','bound','model_started',
+        'completed','review_required','duplicate','blocked_unknown')),
+    payload jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    FOREIGN KEY (instance_id, observation_id)
+      REFERENCES editorial_news.prepare_claims(instance_id, observation_id)
+);
+CREATE INDEX IF NOT EXISTS news_prepare_claim_events_recent
+    ON editorial_news.prepare_claim_events(instance_id, observation_id, event_id DESC);
+CREATE OR REPLACE FUNCTION editorial_news.guard_prepare_claim_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'NEWS_PREPARE_CLAIM_IDENTITY_IMMUTABLE';
+    END IF;
+    IF (OLD.instance_id, OLD.observation_id, OLD.claim_id, OLD.profile_revision,
+        OLD.evidence_sha256, OLD.created_at) IS DISTINCT FROM
+       (NEW.instance_id, NEW.observation_id, NEW.claim_id, NEW.profile_revision,
+        NEW.evidence_sha256, NEW.created_at) THEN
+        RAISE EXCEPTION 'NEWS_PREPARE_CLAIM_IDENTITY_IMMUTABLE';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'news_prepare_claim_identity_immutable'
+                   AND tgrelid = 'editorial_news.prepare_claims'::regclass) THEN
+        CREATE TRIGGER news_prepare_claim_identity_immutable
+        BEFORE UPDATE OR DELETE ON editorial_news.prepare_claims
+        FOR EACH ROW EXECUTE FUNCTION editorial_news.guard_prepare_claim_mutation();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'news_prepare_claim_events_immutable'
+                   AND tgrelid = 'editorial_news.prepare_claim_events'::regclass) THEN
+        CREATE TRIGGER news_prepare_claim_events_immutable
+        BEFORE UPDATE OR DELETE ON editorial_news.prepare_claim_events
+        FOR EACH ROW EXECUTE FUNCTION editorial_news.reject_history_mutation();
+    END IF;
+END;
+$$;
+"""
+DDL += "\n" + PREPARE_CLAIMS_DDL
 
 
 class NewsStoreError(ValueError):
@@ -181,7 +250,6 @@ def initialize(connection) -> None:
 
 def migrate_v4_to_v5(connection) -> None:
     """Explicitly retain the requested-use verdict; old rows remain unknown (NULL)."""
-    digest = ddl_sha256()
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(
@@ -199,7 +267,30 @@ def migrate_v4_to_v5(connection) -> None:
             cursor.execute(
                 "UPDATE editorial_news.schema_meta SET version=%s, ddl_sha256=%s "
                 "WHERE singleton=true AND version=4 AND ddl_sha256=%s RETURNING version",
-                (SCHEMA_VERSION, digest, SCHEMA_V4_DDL_SHA256),
+                (5, SCHEMA_V5_DDL_SHA256, SCHEMA_V4_DDL_SHA256),
+            )
+            if cursor.fetchone() != (5,):
+                raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
+
+
+def migrate_v5_to_v6(connection) -> None:
+    """Add durable per-observation preparation claims without rewriting history."""
+    digest = ddl_sha256()
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended('editorial_news_schema', 0))"
+            )
+            cursor.execute(
+                "SELECT version, ddl_sha256 FROM editorial_news.schema_meta WHERE singleton=true"
+            )
+            if cursor.fetchone() != (5, SCHEMA_V5_DDL_SHA256):
+                raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
+            cursor.execute(PREPARE_CLAIMS_DDL)
+            cursor.execute(
+                "UPDATE editorial_news.schema_meta SET version=%s, ddl_sha256=%s "
+                "WHERE singleton=true AND version=5 AND ddl_sha256=%s RETURNING version",
+                (SCHEMA_VERSION, digest, SCHEMA_V5_DDL_SHA256),
             )
             if cursor.fetchone() != (SCHEMA_VERSION,):
                 raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")

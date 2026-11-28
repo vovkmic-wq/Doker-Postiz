@@ -434,6 +434,37 @@ profile revisions, command IDs, receipts и RBAC scope должны хранит
 
 ## E2. Модельный внутренний сетевой контракт
 
+## E2/E1. Изолированный NEWS prepare и модельный шлюз — 28 ноября 2026
+
+Переиспользованы точные `HubService`, `NewsModelEditor`, NEWS preview/store и
+native OpenCode completion/reviewer journals из источника 0.15.28. Добавленные
+адаптеры — `news_prepare_runner.py`, `news_prepare_claims.py`,
+`news_prepare_schema.py` и `model_gateway_service.py`; Docker entrypoints —
+`Dockerfile.news-prepare`, `Dockerfile.model-gateway` и
+`compose.news-prepare.yaml`. Durable claim коммитится до `HubService.ingest`,
+поскольку штатный cluster model может быть вызван во время ingestion. В той же
+версии применяется отдельный prepare advisory lock. В worker намеренно нет
+controller/dispatch flow; издательские клиенты fail closed.
+
+Gateway аутентифицирует уникальным токеном конкретного экземпляра, берёт
+instance/alias allowlist из серверного файла политики, не доверяет полям
+профиля в HTTP-запросе и не имеет сетевого интерфейса к БД. Worker и OpenCode
+имеют внутренний путь к шлюзу; только gateway подключён к внутренней router
+сети. MADLAD остаётся отдельной закрытой translation network. Одноразовый
+мигратор NEWS использует schema-owner DSN; постоянный worker использует отдельный
+NEWS runtime login. Мигратор проверяет, что runtime-роль не владеет объектами,
+не наследует elevated права и не получает запись в observation history. В ней
+только чтение источников, column-scoped создание/переход claim и append к журналу.
+
+Доказательства этого изменения ограничены Windows локальными тестами exact
+0.15.28 (45 passed, 6 PostgreSQL cases skipped без disposable DSN), статическим
+`docker compose config --quiet` на синтетических путях и `git diff --check`.
+VM113 D12 capacity soak ещё активен. Миграция PostgreSQL, Docker image build и
+runtime, проверка PostgreSQL grants, фактические модельные вызовы, соседний токен, restart recovery и
+полный синтетический prepare на VM113 остаются обязательными следующими
+проверками. Никаких отправок и изменений работающих серверов не было.
+
+
 25 ноября 2026, VM113. MADLAD остаётся штатным шлюзом 0.15.28; Docker получает
 только тонкий адаптер и внутреннюю DNS-сеть. Этот шаг не переносит модельные
 веса в Git и не включает хостовый egress.

@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.3.118 — 2026-11-28, Europe/Moscow
+
+- E2/E1, агент 0.15.28: healthcheck NEWS prepare учитывает число подряд
+  завершившихся ошибкой циклов. Три ошибки подряд переводят worker в not-ready;
+  успешный цикл сбрасывает счётчик. Длительный inference по-прежнему поддерживает
+  свежий content-free progress, а потеря лидерского lock остаётся fail-closed.
+- Проверки: pinned 0.15.28, 46 focused tests passed, 6 PostgreSQL tests skipped
+  без disposable DSN; проверка счётчика ошибок и восстановления после успешного
+  цикла добавлена. VM/runtime не проверялись; D12 soak ещё блокирует VM113.
+
+## 1.3.117 — 2026-11-28, Europe/Moscow
+
+- E2/E1, агент 0.15.28: добавлен отдельный NEWS prepare-only runner поверх
+  существующих `HubService`, `NewsModelEditor` и native generation evidence.
+  Перед ingestion/model вызовом фиксируется уникальный PostgreSQL claim;
+  interrupted/ambiguous попытки остаются `blocked_unknown`. Добавлены явная
+  миграция NEWS schema v4→v5→v6 с отдельной one-shot schema-owner ролью и
+  минимальными правами runtime-логина, изолированный Compose overlay для worker,
+  OpenCode sidecar и per-profile model gateway с уникальным secret token,
+  серверным allowlist двух model aliases, квотами и ограничением payload.
+  Healthcheck проверяет свежий progress вокруг каждого inference и активный
+  PostgreSQL leader lock; версия пакета сама по себе ready не означает.
+  Отправка, approval, controller, Docker socket и опубликованные порты не
+  входят в worker.
+- Проверки на pinned Python/module 0.15.28: 45 тестов прошли, 6 PostgreSQL
+  интеграционных тестов пропущены без отдельной тестовой БД; `git diff --check`
+  и `docker compose config --quiet` прошли на синтетических путях. Это не
+  подтверждает сборку/запуск контейнеров (локальный Docker Engine недоступен),
+  schema migration, полный inference,
+  межпрофильный отказ на VM113 или восстановление после сбоя. Эти проверки
+  отложены до завершения D12 soak на VM113. VM112 не включалась, рабочие
+  серверы не менялись, внешних отправок не было.
+
 ## 1.3.116 — 2026-11-27, Europe/Moscow
 
 - E5/E6, агент 0.15.28. Для PostgreSQL профиля и управляющей БД готовность проверяется по TCP. При первом старте на VM113 соединение db-init было отклонено после ложной готовности временного Unix-сокета. Проверены пустая схема перед повтором, успешная штатная инициализация и 49 тестов Compose и профилей. Браузерная проверка теперь сверяет UID владельца закрытого файла входа.

@@ -50,12 +50,13 @@ def role_leadership(core, role: str):
             connection.commit()
             if type(backend_pid) is not int or backend_pid <= 0:
                 raise AgentError("EDITORIAL_ROLE_LOCK_UNAVAILABLE", 503)
+            core.editorial_leader_backend_pid = backend_pid
         except Exception:
             try:
                 connection.execute(text("SELECT pg_advisory_unlock(hashtextextended(:name, 0))"),
                                    {"name": lock_name})
                 connection.commit()
-            except Exception:
+            except Exception:  # noqa: S110 - connection exit releases the advisory lock
                 pass
             raise AgentError("EDITORIAL_ROLE_LOCK_UNAVAILABLE", 503) from None
 
@@ -87,10 +88,11 @@ def role_leadership(core, role: str):
                 raise AgentError("EDITORIAL_LEADERSHIP_LOST", 409)
 
             core.editorial_leader_check = revoked
+            core.editorial_leader_backend_pid = None
             try:
                 connection.execute(text("SELECT pg_advisory_unlock(hashtextextended(:name, 0))"),
                                    {"name": lock_name})
                 connection.commit()
-            except Exception:
+            except Exception:  # noqa: S110 - connection exit releases the advisory lock
                 # Closing the owning connection releases session advisory locks.
                 pass

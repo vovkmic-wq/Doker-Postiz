@@ -62,12 +62,14 @@ def test_role_lock_fences_live_session_and_revokes_callback_after_exit():
     with role_leadership(core, "news-prepare") as acquired:
         assert acquired is True
         assert callable(core.editorial_leader_check)
+        assert core.editorial_leader_backend_pid == 451
         core.editorial_leader_check()
         assert any("pg_locks" in query for query, _ in connection.calls)
 
     with pytest.raises(AgentError) as failure:
         core.editorial_leader_check()
     assert failure.value.code == "EDITORIAL_LEADERSHIP_LOST"
+    assert core.editorial_leader_backend_pid is None
     assert any("pg_advisory_unlock" in query for query, _ in connection.calls)
 
 

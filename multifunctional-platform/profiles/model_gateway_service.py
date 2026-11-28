@@ -1,0 +1,266 @@
+"""Per-profile authenticated, bounded OpenAI-compatible model gateway."""
+
+from __future__ import annotations
+
+import asyncio
+from collections import deque
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+import importlib.metadata
+import json
+import math
+import os
+from pathlib import Path
+import re
+import secrets
+import time
+from typing import Any
+
+import httpx
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response
+
+
+UPSTREAM = "http://llama-router:8083/v1"
+UPSTREAM_MODELS = "http://llama-router:8083/models"
+_MODEL_ALIASES = {"qwen35-9b", "qwen25-coder-7b"}
+_REQUEST_FIELDS = {
+    "model", "messages", "temperature", "top_p", "max_tokens", "stream", "stop", "seed",
+    "presence_penalty", "frequency_penalty", "response_format", "stream_options", "n", "top_k",
+}
+_PROXY_ENV = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
+
+
+@dataclass(frozen=True)
+class GatewayPolicy:
+    instance_id: str
+    allowed_models: dict[str, int]
+    max_request_bytes: int
+    max_response_bytes: int
+    requests_per_minute: int
+    max_concurrency: int
+
+
+def validate_policy(value: Any) -> GatewayPolicy:
+    """Validate server-side profile scope and model permissions."""
+    if not isinstance(value, dict) or set(value) != {
+            "schema", "instance_id", "operations", "allowed_models", "max_request_bytes",
+            "max_response_bytes", "requests_per_minute", "max_concurrency"}:
+        raise ValueError("MODEL_GATEWAY_POLICY_INVALID")
+    if (value["schema"] != "news-model-gateway-policy-v1"
+            or not isinstance(value["instance_id"], str)
+            or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", value["instance_id"])
+            or value["operations"] != ["GET /v1/models", "POST /v1/chat/completions"]
+            or not isinstance(value["allowed_models"], dict)
+            or set(value["allowed_models"]) != _MODEL_ALIASES):
+        raise ValueError("MODEL_GATEWAY_POLICY_INVALID")
+    limits = value["allowed_models"]
+    if any(type(limits[name]) is not int or not 1 <= limits[name] <= 4096 for name in _MODEL_ALIASES):
+        raise ValueError("MODEL_GATEWAY_POLICY_INVALID")
+    bounds = {
+        "max_request_bytes": (1024, 4 * 1024 * 1024),
+        "max_response_bytes": (1024, 8 * 1024 * 1024),
+        "requests_per_minute": (1, 120),
+        "max_concurrency": (1, 4),
+    }
+    for key, (low, high) in bounds.items():
+        if type(value[key]) is not int or not low <= value[key] <= high:
+            raise ValueError("MODEL_GATEWAY_POLICY_INVALID")
+    return GatewayPolicy(value["instance_id"], dict(limits), value["max_request_bytes"],
+                         value["max_response_bytes"], value["requests_per_minute"],
+                         value["max_concurrency"])
+
+
+def _valid_completion_body(payload: Any, policy: GatewayPolicy) -> bool:
+    if (not isinstance(payload, dict) or set(payload) - _REQUEST_FIELDS
+            or payload.get("model") not in policy.allowed_models
+            or payload.get("tools") is not None or payload.get("tool_choice") is not None
+            or payload.get("functions") is not None or payload.get("function_call") is not None):
+        return False
+    messages = payload.get("messages")
+    if not isinstance(messages, list) or not 1 <= len(messages) <= 128:
+        return False
+    for message in messages:
+        if (not isinstance(message, dict) or set(message) != {"role", "content"}
+                or message["role"] not in {"system", "user", "assistant"}
+                or not isinstance(message["content"], str)):
+            return False
+    maximum = policy.allowed_models[payload["model"]]
+    output = payload.get("max_tokens", maximum)
+    if type(output) is not int or not 1 <= output <= maximum:
+        return False
+    for name, lower, upper in (("temperature", 0, 2), ("top_p", 0, 1),
+                               ("presence_penalty", -2, 2), ("frequency_penalty", -2, 2)):
+        item = payload.get(name)
+        if item is not None and (type(item) not in (int, float) or not math.isfinite(item)
+                                 or not lower <= item <= upper
+                                 or (name == "top_p" and item == 0)):
+            return False
+    if "seed" in payload and (type(payload["seed"]) is not int or not 0 <= payload["seed"] <= 2**31 - 1):
+        return False
+    if "n" in payload and payload["n"] != 1:
+        return False
+    if "top_k" in payload and (type(payload["top_k"]) is not int or not 1 <= payload["top_k"] <= 4096):
+        return False
+    if "response_format" in payload and payload["response_format"] not in (
+            {"type": "text"}, {"type": "json_object"}):
+        return False
+    if "stream_options" in payload and payload["stream_options"] != {"include_usage": True}:
+        return False
+    if "stream" in payload and type(payload["stream"]) is not bool:
+        return False
+    if "stop" in payload and not (isinstance(payload["stop"], str)
+                                   or isinstance(payload["stop"], list)
+                                   and len(payload["stop"]) <= 4
+                                   and all(isinstance(item, str) and len(item) <= 128 for item in payload["stop"])):
+        return False
+    return True
+
+
+class _RateGate:
+    def __init__(self, limit: int, concurrency: int):
+        self.limit = limit
+        self.semaphore = asyncio.Semaphore(concurrency)
+        self._times: deque[float] = deque()
+        self._lock = asyncio.Lock()
+
+    async def acquire_request(self) -> bool:
+        async with self._lock:
+            now = time.monotonic()
+            while self._times and now - self._times[0] >= 60:
+                self._times.popleft()
+            if len(self._times) >= self.limit:
+                return False
+            self._times.append(now)
+            return True
+
+
+def create_app(policy_value: dict, token: str, *, client: httpx.AsyncClient | None = None) -> FastAPI:
+    policy = validate_policy(policy_value)
+    if not isinstance(token, str) or len(token) < 32 or any(char.isspace() for char in token):
+        raise ValueError("MODEL_GATEWAY_TOKEN_INVALID")
+    gate = _RateGate(policy.requests_per_minute, policy.max_concurrency)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        if client is None:
+            app.state.client = httpx.AsyncClient(trust_env=False, timeout=httpx.Timeout(600.0, connect=3.0))
+            app.state.owns_client = True
+        else:
+            app.state.client = client
+            app.state.owns_client = False
+        try:
+            yield
+        finally:
+            if app.state.owns_client:
+                await app.state.client.aclose()
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.state.policy = policy
+    app.state.token = token
+
+    def authorized(request: Request) -> bool:
+        header = request.headers.get("authorization", "")
+        if not header.startswith("Bearer "):
+            return False
+        return secrets.compare_digest(header[7:], token)
+
+    @app.get("/health/live")
+    async def live():
+        return {"state": "live"}
+
+    @app.get("/health/ready")
+    async def ready():
+        try:
+            response = await app.state.client.get(UPSTREAM_MODELS, timeout=3.0)
+            response.raise_for_status()
+            rows = response.json().get("data")
+            aliases = {row.get("id") for row in rows if isinstance(row, dict)} if isinstance(rows, list) else set()
+            if not set(policy.allowed_models) <= aliases:
+                raise ValueError
+        except Exception:
+            return JSONResponse({"state": "not_ready"}, status_code=503)
+        return {"state": "ready"}
+
+    @app.get("/v1/models")
+    async def models(request: Request):
+        if not authorized(request):
+            return JSONResponse({"code": "MODEL_GATEWAY_AUTH_REQUIRED"}, status_code=401)
+        return {"object": "list", "data": [
+            {"id": alias, "object": "model", "created": 0, "owned_by": "editorial-model-gateway"}
+            for alias in sorted(policy.allowed_models)
+        ]}
+
+    @app.post("/v1/chat/completions")
+    async def completions(request: Request):
+        if not authorized(request):
+            return JSONResponse({"code": "MODEL_GATEWAY_AUTH_REQUIRED"}, status_code=401)
+        length = request.headers.get("content-length")
+        if length and (not length.isdigit() or int(length) > policy.max_request_bytes):
+            return JSONResponse({"code": "MODEL_GATEWAY_REQUEST_TOO_LARGE"}, status_code=413)
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > policy.max_request_bytes:
+                return JSONResponse({"code": "MODEL_GATEWAY_REQUEST_TOO_LARGE"}, status_code=413)
+            body.extend(chunk)
+        try:
+            payload = json.loads(body)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return JSONResponse({"code": "MODEL_GATEWAY_INVALID_REQUEST"}, status_code=400)
+        if not _valid_completion_body(payload, policy):
+            return JSONResponse({"code": "MODEL_GATEWAY_REQUEST_REJECTED"}, status_code=422)
+        if not await gate.acquire_request():
+            return JSONResponse({"code": "MODEL_GATEWAY_QUOTA_EXCEEDED"}, status_code=429,
+                                headers={"Retry-After": "60"})
+        async with gate.semaphore:
+            try:
+                async with app.state.client.stream(
+                    "POST", UPSTREAM + "/chat/completions", json=payload,
+                    headers={"accept": "text/event-stream, application/json"},
+                ) as upstream:
+                    chunks = []
+                    total = 0
+                    async for chunk in upstream.aiter_bytes():
+                        total += len(chunk)
+                        if total > policy.max_response_bytes:
+                            return JSONResponse({"code": "MODEL_GATEWAY_RESPONSE_TOO_LARGE"}, status_code=502)
+                        chunks.append(chunk)
+                    content_type = upstream.headers.get("content-type", "application/json")
+                    status_code = upstream.status_code
+                    headers = {key: value for key, value in upstream.headers.items()
+                               if key.lower() in {"retry-after", "x-request-id"}}
+            except httpx.HTTPError:
+                return JSONResponse({"code": "MODEL_GATEWAY_UPSTREAM_UNKNOWN"}, status_code=503)
+        return Response(content=b"".join(chunks), status_code=status_code,
+                        media_type=content_type.split(";", 1)[0], headers=headers)
+
+    return app
+
+
+def _read_private_file(env_name: str) -> bytes:
+    name = os.environ.get(env_name)
+    path = Path(name) if name else None
+    if path is None or path.is_symlink() or not path.is_file():
+        raise ValueError("MODEL_GATEWAY_INPUT_FILE_INVALID")
+    return path.read_bytes()
+
+
+def main() -> int:
+    import max_postiz_agent
+    import uvicorn
+
+    if (max_postiz_agent.__version__ != "0.15.28"
+            or importlib.metadata.version("max-postiz-agent") != "0.15.28"):
+        raise SystemExit(78)
+    policy = json.loads(_read_private_file("MODEL_GATEWAY_POLICY_FILE"))
+    token = _read_private_file("MODEL_GATEWAY_TOKEN_FILE").decode("utf-8").strip()
+    for name in _PROXY_ENV:
+        os.environ.pop(name, None)
+    app = create_app(policy, token)
+    # The only listener is inside a Compose network with no published port.
+    uvicorn.run(app, host="0.0.0.0", port=8083, log_level="warning", access_log=False)  # noqa: S104
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

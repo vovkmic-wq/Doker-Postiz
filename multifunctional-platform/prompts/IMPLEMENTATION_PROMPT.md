@@ -87,6 +87,14 @@ handoff следующему. Если поручена вся реализац�
 - Перенеси модели/LanguageTool/OpenCode/translation gateway и необходимый proxy;
   сохрани aliases и hashes. Старый systemd backend допустим только как явно
   незавершённый переходный режим, не финальный результат.
+- Для NEWS prepare используй exact 0.15.28 `HubService` и `NewsModelEditor`;
+  durable claim ставь до ingestion/cluster inference, отдельный leader-lock и
+  recovery держи fail-closed. Раздели schema-owner и runtime DSN. На каждый профиль
+  выдай отдельный gateway token и server-side allowlist aliases; не принимай
+  профиль клиента как идентификатор полномочий, не соединяй gateway с БД и не
+  публикуй порты. Пер-профиль OpenCode sidecar использует loopback worker namespace,
+  а модельные сети отделены от sender. Health проверяет живой lock и свежий progress,
+  включая долгий inference timeout; один только package version не означает ready.
 - Адаптируй restart/recovery через изолированный Docker lifecycle controller.
   Не монтируй Docker socket в API, Postiz, collectors или publisher.
   Проверь остановку дочерних процессов/поколения receipts; не заменяй её одной

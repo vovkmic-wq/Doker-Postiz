@@ -1,0 +1,40 @@
+"""Static isolation contract for the per-profile NEWS Compose overlay."""
+
+from pathlib import Path
+
+import yaml
+
+
+ROOT = Path(__file__).parent
+
+
+def test_prepare_compose_keeps_gateway_off_database_and_worker_off_sender_routes():
+    document = yaml.safe_load((ROOT / "compose.news-prepare.yaml").read_text(encoding="utf-8"))
+    services = document["services"]
+    worker = services["news-prepare"]
+    gateway = services["model-gateway"]
+    schema = services["news-prepare-schema"]
+    opencode = services["news-prepare-opencode"]
+
+    assert set(gateway["networks"]) == {"profile_model", "model_backend"}
+    assert set(schema["networks"]) == {"news_db"}
+    assert set(schema["secrets"]) >= {"news_migration_dsn", "news_runtime_dsn"}
+    assert "news_migration_dsn" not in worker["secrets"]
+    assert "news_runtime_dsn" in worker["secrets"]
+    assert "model_backend" not in worker["networks"]
+    assert opencode["network_mode"] == "service:news-prepare"
+    assert "model_gateway_token" not in worker["secrets"]
+    assert "model_gateway_token" in opencode["secrets"] and "model_gateway_token" in gateway["secrets"]
+    assert "ports" not in worker and "ports" not in gateway and "ports" not in opencode
+    assert "docker.sock" not in repr(document).lower()
+    assert worker["read_only"] is True and gateway["read_only"] is True
+    assert worker["cap_drop"] == ["ALL"] and gateway["cap_drop"] == ["ALL"]
+    assert "EDITORIAL_INSTANCE_ID" in worker["environment"]
+    assert "profile_id" not in gateway["environment"]
+
+
+def test_news_prepare_images_pin_both_module_and_distribution_to_01528():
+    for filename in ("Dockerfile.news-prepare", "Dockerfile.model-gateway"):
+        text = (ROOT / filename).read_text(encoding="utf-8")
+        assert "p.__version__ == '0.15.28'" in text
+        assert "m.version('max-postiz-agent') == '0.15.28'" in text

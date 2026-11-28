@@ -112,6 +112,23 @@ def test_news_role_receives_explicit_arguments_without_global_module_lookup(monk
     assert received["arguments"] == ["--once"]
 
 
+def test_news_prepare_role_uses_the_shared_entrypoint_without_sender_arguments(monkeypatch):
+    received = {}
+
+    def run():
+        received["argv"] = list(sys.argv)
+        return 0
+
+    def import_module(name):
+        received["module"] = name
+        return SimpleNamespace(main=run)
+
+    monkeypatch.setattr(platform_entry.importlib, "import_module",
+                        import_module)
+    assert platform_entry.main(["news-prepare", "--once"]) == 0
+    assert received == {"module": "news_prepare_runner", "argv": ["platform:news-prepare", "--once"]}
+
+
 def test_unknown_role_is_rejected_before_import(monkeypatch, capsys):
     monkeypatch.setattr(platform_entry.importlib, "import_module",
                         lambda _name: (_ for _ in ()).throw(AssertionError("imported")))
@@ -159,6 +176,7 @@ def test_platform_image_compose_runs_only_the_offline_version_check():
 def test_shared_image_exposes_only_the_documented_role_names():
     assert set(platform_entry.ROLE_MODULES) == {
         "profile-api", "profile-control-init", "profile-control-role-init", "editorial-db-init", "news-poll",
+        "news-prepare",
         "finance-ingest", "recipe-normalizer",
         "media-qa", "media-qa-service", "media-generation", "media-video-generation",
         "max-bridge", "max-browser", "artifact-store", "state-store",

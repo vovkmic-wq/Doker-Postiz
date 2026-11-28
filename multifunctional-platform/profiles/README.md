@@ -136,6 +136,51 @@ profile revision read back through the BFF.
 `compose.profile-api.yaml` is an older standalone fragment retained for history;
 use the shared-image `instance_plan.py` output for new instances.
 
+#### NEWS prepare-only worker and per-profile model gateway (0.15.28)
+
+`news-prepare` is a separate role over the pinned `HubService` and
+`NewsModelEditor`. It reads only observations for its own currently polling
+profile, records a unique PostgreSQL claim before native Hub ingestion can reach
+the clustering model, binds the native Job before inference, and verifies the
+exact draft revision plus the native generation evidence. Interrupted claims
+become `blocked_unknown`; they are not retried. This role calls neither the
+controller nor dispatch/publisher methods, and both publisher and Postiz clients
+are replaced with a fail-closed no-effects adapter. It does not approve or send.
+Its healthcheck requires a fresh cycle/model progress receipt and confirms the
+recorded PostgreSQL backend still holds the prepare advisory lock; long inference
+refreshes progress around each exact editor operation, while a stalled call ages
+out after the bounded grace period.
+
+`compose.news-prepare.yaml` is a per-instance overlay. The NEWS schema migration
+uses a separate one-shot schema-owner DSN and a different NEWS runtime DSN; the
+initializer refuses a shared, owner, elevated or overly privileged runtime role
+and grants only observation reads plus column-scoped claim/journal writes. It
+must match v4/v5 digests or current v6; it does not guess or skip versions. The
+worker can join only dedicated internal networks for its editorial/control/NEWS
+databases, its model gateway, and the pinned MADLAD translation runtime. The
+gateway has no database network: it joins the profile-only model network and the
+internal router backend. The OpenCode sidecar shares the worker network namespace
+and listens only at `127.0.0.1:4108`. There are no published ports, Docker socket,
+sender credentials, or profile-selected authorization inputs. Operators must
+create the external DB, MADLAD, and router networks as internal networks and
+attach only the named database/model services.
+
+Each instance supplies its own gateway policy and random token through ignored
+secret files. The gateway authorizes from that server-side policy, permits only
+`qwen35-9b` and `qwen25-coder-7b`, limits request/response sizes, concurrency and
+requests per minute, and refuses tools or unknown request fields. A profile
+token is not valid at another instance's gateway. MADLAD stays on its existing
+direct translation endpoint; the OpenCode gateway only fronts the two pinned
+OpenCode model aliases.
+
+At this change, the isolated 0.15.28 suite passed 45 tests; six PostgreSQL NEWS
+integration cases were skipped because no disposable test DSN was configured.
+Compose config rendered successfully with synthetic paths. These are local
+checks only: schema migration, container build/runtime, full synthetic inference,
+cross-profile rejection on VM113, and interruption recovery are not yet accepted.
+VM113 remains reserved by the D12 capacity run; VM112 stays off, working servers
+were not modified, and no external requests or sends were made.
+
 `profile_activation.py` is the pure policy used by the PostgreSQL activation
 journal. Polling requires verified rights evidence and at least one allowed
 content use (`summary`, `full_translation` or `full_repost`). The plan grants

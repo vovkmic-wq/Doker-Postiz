@@ -775,6 +775,19 @@ weights/tokenizer/config/worker и raw. Для NVIDIA и AMD отдельные 
 [Docker GPU support](https://docs.docker.com/compose/how-tos/gpu-support/)
 описывает NVIDIA/CUDA-профиль и не подтверждает пригодность имеющейся Radeon.
 
+Для NEWS preparation сохраняется `HubService`/`NewsModelEditor` exact 0.15.28.
+Отдельный prepare process фиксирует durable claim до `ingest` и первого возможного
+cluster inference, имеет собственный advisory leader lock и вызывает только путь
+подготовки. Потеря ответа/claim переводит observation в `blocked_unknown` без
+повтора. Пер-instance OpenCode sidecar и worker делят network namespace;
+`127.0.0.1:4108` не публикуется. Пер-instance model gateway получает отдельный
+Bearer token и серверный alias allowlist; клиентский profile ID не определяет
+права. Gateway связан только с profile model network и внутренним router network,
+не с БД. MADLAD остаётся на отдельной model-only сети. Одноразовая schema-owner
+роль и NEWS runtime роль разделены; runtime grants проверяются по объектам и
+столбцам, а progress health устаревает при зависании дольше установленного
+inference grace.
+
 **D09 — restart/recovery.** Перенести root-owned supervisor в отдельный
 административный контейнер с read-only кодом и receipts. Бизнес-контейнеры
 не получают Docker socket. Управляющая граница допускает только проверенные

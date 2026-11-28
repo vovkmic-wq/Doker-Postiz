@@ -9,9 +9,10 @@ import time
 
 import pytest
 
-from news_store import (DDL, SCHEMA_META_DDL, SCHEMA_V4_DDL_SHA256, SCHEMA_VERSION, NewsStoreError,
+from news_store import (DDL, SCHEMA_META_DDL, SCHEMA_V4_DDL_SHA256, SCHEMA_V5_DDL_SHA256,
+                        SCHEMA_VERSION, NewsStoreError,
                         commit_source_page, commit_source_poll_batch, commit_source_poll_outcome,
-                        ddl_sha256, initialize, migrate_v4_to_v5, record_candidate)
+                        ddl_sha256, initialize, migrate_v4_to_v5, migrate_v5_to_v6, record_candidate)
 from source_observation import build_source_observation, capture_and_commit
 from source_polling import record_poll_outcome
 
@@ -73,7 +74,7 @@ class MigrationCursor:
         if statement.startswith("SELECT version, ddl_sha256"):
             self.result = self.connection.meta
         elif statement.startswith("UPDATE editorial_news.schema_meta"):
-            if self.connection.meta == (4, params[2]):
+            if self.connection.meta == (self.connection.meta[0], params[2]):
                 self.connection.meta = (params[0], params[1])
                 self.result = (params[0],)
             else:
@@ -154,11 +155,15 @@ def test_initializer_is_versioned_idempotent_and_rejects_implicit_upgrade():
 def test_v4_to_v5_migration_is_exact_and_keeps_historical_use_unknown():
     connection = MigrationConnection((4, SCHEMA_V4_DDL_SHA256))
     migrate_v4_to_v5(connection)
-    assert connection.meta == (SCHEMA_VERSION, ddl_sha256())
+    assert connection.meta == (5, SCHEMA_V5_DDL_SHA256)
     assert any("ADD COLUMN gate_requested_use text" in statement
                for statement in connection.statements)
     assert not any("UPDATE editorial_news.observations" in statement
                    for statement in connection.statements)
+    migrate_v5_to_v6(connection)
+    assert connection.meta == (SCHEMA_VERSION, ddl_sha256())
+    assert any("CREATE TABLE IF NOT EXISTS editorial_news.prepare_claims" in statement
+               for statement in connection.statements)
     invalid = MigrationConnection((4, "0" * 64))
     with pytest.raises(NewsStoreError, match="SCHEMA_MIGRATION_REQUIRED"):
         migrate_v4_to_v5(invalid)

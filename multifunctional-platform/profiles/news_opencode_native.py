@@ -8,6 +8,7 @@ import json
 import math
 import os
 from pathlib import Path
+import sys
 import tempfile
 
 
@@ -131,3 +132,35 @@ def configure(runtime: Path, policy: dict, native: dict, token: str) -> Path:
     _atomic_create(path, json.dumps(config, sort_keys=True, separators=(",", ":"),
                                  ensure_ascii=False, allow_nan=False).encode())
     return path
+
+
+def _read_secret(env_name: str) -> str:
+    value = os.environ.get(env_name)
+    path = Path(value) if value else None
+    if path is None or path.is_symlink() or not path.is_file():
+        raise ValueError("NEWS_OPENCODE_SECRET_FILE_INVALID")
+    secret = path.read_text(encoding="utf-8").strip()
+    if not secret or "\n" in secret or "\r" in secret:
+        raise ValueError("NEWS_OPENCODE_SECRET_FILE_INVALID")
+    return secret
+
+
+def main() -> None:
+    """Start pinned OpenCode after writing a policy-checked private config."""
+    policy = json.loads(Path(os.environ["NEWS_MODEL_POLICY_FILE"]).read_bytes())
+    native = json.loads(Path(os.environ["NEWS_MODEL_PROFILE_FILE"]).read_bytes())
+    runtime = Path(os.environ.get("NEWS_OPENCODE_RUNTIME_ROOT", "/runtime"))
+    configure(runtime, policy, native, _read_secret("NEWS_MODEL_GATEWAY_TOKEN_FILE"))
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        os.environ.pop(name, None)
+    python = "/opt/venv/bin/python"
+    os.execv(python, [python, "/opt/opencode/serve_opencode.py", "--root", str(runtime),  # noqa: S606
+                      "--binary", "/usr/local/bin/opencode", "--port", "4108"])
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError):
+        print("NEWS_OPENCODE_STARTUP_REJECTED", file=sys.stderr)
+        raise SystemExit(78) from None

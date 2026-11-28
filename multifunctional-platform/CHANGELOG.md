@@ -1,3 +1,33 @@
+## 1.0.486 — 2026-11-28, Europe/Moscow
+
+- NEWS prepare worker: healthcheck теперь ограничивает серию ошибок цикла;
+  три подряд неуспешных прохода дают not-ready, успешный проход сбрасывает
+  счётчик. Добавлены проверки накопления и сброса без включения содержимого
+  модельных запросов в status receipt.
+- Проверки: pinned 0.15.28, 46 focused tests passed, 6 PostgreSQL tests skipped
+  без disposable DSN; Ruff, Compose config и `git diff --check`.
+- Ограничения: Docker build/runtime и VM113 acceptance остаются отложенными
+  до завершения D12 soak; VM112 выключена, отправок нет.
+
+## 1.0.485 — 2026-11-28, Europe/Moscow
+
+- NEWS 0.15.28: подключён отдельный persistent prepare runner к штатным
+  `HubService`/`NewsModelEditor` и evidence journal. Перед `ingest` сохраняется
+  per-observation claim; duplicate завершается как `duplicate`, а неизвестный
+  исход остаётся невоспроизводимым. Добавлены NEWS schema v6 и hash-guarded
+  миграция v4→v5→v6 с одноразовым schema-owner DSN и проверкой минимальных
+  grants отдельной runtime-роли. Развёртывание включает отдельные Dockerfiles,
+  Compose overlay, loopback OpenCode sidecar и instance-scoped model gateway
+  с Bearer token, allowlist aliases, лимитами payload/concurrency/rate и health.
+- Проверки exact pinned source/runtime 0.15.28: 45 focused тестов passed,
+  6 PostgreSQL cases skipped без disposable DSN; py_compile, Ruff, `git diff
+  --check` и `docker compose config --quiet` на синтетических путях прошли.
+  Docker image build/runtime не выполнены: Docker Desktop engine недоступен.
+- Ограничения: grants/migration, сборка и runtime Compose, реальный синтетический
+  inference, запрет соседнего токена и crash recovery на VM113 ещё не проверены;
+  VM113 зарезервирована под D12 soak. Отправок/изменений рабочих серверов нет,
+  VM112 не включалась.
+
 ## 1.0.484 — 2026-11-28, Europe/Moscow
 
 - Добавлен изолированный PostgreSQL leader-lock adapter роли `news-prepare`.

@@ -1,0 +1,176 @@
+services:
+  news-prepare-schema:
+    image: ${NEWS_PREPARE_IMAGE:?Set the verified NEWS prepare image ID}
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.news-prepare
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}
+    pull_policy: never
+    entrypoint: ["/opt/venv/bin/python", "-m", "news_prepare_schema"]
+    environment:
+      EDITORIAL_NEWS_MIGRATION_DSN_FILE: /run/secrets/news_migration_dsn
+      EDITORIAL_NEWS_RUNTIME_DSN_FILE: /run/secrets/news_runtime_dsn
+    secrets: [news_migration_dsn, news_runtime_dsn]
+    networks: [news_db]
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  model-gateway:
+    image: ${MODEL_GATEWAY_IMAGE:?Set the verified 0.15.28 gateway image ID}
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.model-gateway
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}
+    pull_policy: never
+    environment:
+      MODEL_GATEWAY_POLICY_FILE: /run/secrets/model_gateway_policy
+      MODEL_GATEWAY_TOKEN_FILE: /run/secrets/model_gateway_token
+    secrets: [model_gateway_policy, model_gateway_token]
+    networks:
+      profile_model:
+        aliases: [model-gateway]
+      model_backend: {}
+    expose: ["8083"]
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8083/health/ready', timeout=3).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  news-prepare:
+    image: ${NEWS_PREPARE_IMAGE:?Set the verified NEWS prepare image ID}
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.news-prepare
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}
+    pull_policy: never
+    environment:
+      EDITORIAL_SETTINGS_ROOT: /srv/editorial
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the isolated profile ID}
+      EDITORIAL_HUB_DATABASE_URL_FILE: /run/secrets/editorial_database_url
+      EDITORIAL_CONTROL_DSN_FILE: /run/secrets/control_dsn
+      EDITORIAL_NEWS_DSN_FILE: /run/secrets/news_runtime_dsn
+      EDITORIAL_PREPARE_TICK_SECONDS: ${EDITORIAL_PREPARE_TICK_SECONDS:-15}
+      EDITORIAL_PREPARE_PROGRESS_MAX_AGE_SECONDS: "1200"
+      EDITORIAL_OPENCODE_STARTUP_TIMEOUT_SECONDS: "180"
+    secrets: [editorial_database_url, control_dsn, news_runtime_dsn]
+    volumes:
+      - ${EDITORIAL_SETTINGS_ROOT:?Set an immutable per-profile settings directory}:/srv/editorial:ro
+      - news_opencode_runtime:/srv/editorial/data/opencode-runtime
+      - news_opencode_requests:/srv/editorial/data/opencode-requests
+    networks:
+      - editorial_db
+      - control_db
+      - news_db
+      - profile_model
+      - madlad_runtime
+    depends_on:
+      news-prepare-schema:
+        condition: service_completed_successfully
+      model-gateway:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=32m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -m, news_prepare_runner, --healthcheck]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+
+  news-prepare-opencode:
+    image: ${NEWS_PREPARE_IMAGE:?Set the verified NEWS prepare image ID}
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.news-prepare
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}
+    pull_policy: never
+    entrypoint: ["/opt/venv/bin/python", "-m", "news_opencode_native"]
+    environment:
+      EDITORIAL_SETTINGS_ROOT: /srv/editorial
+      NEWS_OPENCODE_RUNTIME_ROOT: /srv/editorial
+      NEWS_MODEL_POLICY_FILE: /run/secrets/news_model_policy
+      NEWS_MODEL_PROFILE_FILE: /run/secrets/news_model_profile
+      NEWS_MODEL_GATEWAY_TOKEN_FILE: /run/secrets/model_gateway_token
+    secrets: [news_model_policy, news_model_profile, model_gateway_token]
+    volumes:
+      - ${EDITORIAL_SETTINGS_ROOT:?Set an immutable per-profile settings directory}:/srv/editorial:ro
+      - news_opencode_runtime:/srv/editorial/data/opencode-runtime
+      - news_opencode_requests:/srv/editorial/data/opencode-requests
+    network_mode: service:news-prepare
+    depends_on:
+      model-gateway:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=32m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  editorial_db:
+    external: true
+    name: ${NEWS_PREPARE_EDITORIAL_DB_NETWORK:?Dedicated internal network with only this instance database}
+  control_db:
+    external: true
+    name: ${NEWS_PREPARE_CONTROL_DB_NETWORK:?Dedicated internal network with only profile control database}
+  news_db:
+    external: true
+    name: ${NEWS_PREPARE_NEWS_DB_NETWORK:?Dedicated internal network with only this instance NEWS database}
+  madlad_runtime:
+    external: true
+    name: ${MADLAD_RUNTIME_NETWORK:?Internal model-only network exposing pinned MADLAD service}
+  profile_model:
+    internal: true
+  model_backend:
+    external: true
+    name: ${MODEL_BACKEND_NETWORK:?Internal model-only network containing the pinned router}
+
+secrets:
+  editorial_database_url:
+    file: ${EDITORIAL_DATABASE_URL_SECRET_FILE:?Set ignored local profile DB secret file}
+  control_dsn:
+    file: ${EDITORIAL_CONTROL_DSN_SECRET_FILE:?Set ignored local control DB secret file}
+  news_runtime_dsn:
+    file: ${EDITORIAL_NEWS_RUNTIME_DSN_SECRET_FILE:?Set ignored least-privilege NEWS runtime DSN}
+  news_migration_dsn:
+    file: ${EDITORIAL_NEWS_MIGRATION_DSN_SECRET_FILE:?Set ignored one-shot NEWS schema-owner DSN}
+  model_gateway_policy:
+    file: ${MODEL_GATEWAY_POLICY_SECRET_FILE:?Set ignored per-profile gateway policy file}
+  model_gateway_token:
+    file: ${MODEL_GATEWAY_TOKEN_SECRET_FILE:?Set unique ignored per-profile token file}
+  news_model_policy:
+    file: ${NEWS_MODEL_POLICY_SECRET_FILE:?Set ignored per-profile native NEWS model policy}
+  news_model_profile:
+    file: ${NEWS_MODEL_PROFILE_SECRET_FILE:?Set ignored per-profile native NEWS model profile}
+
+volumes:
+  news_opencode_runtime:
+    name: ${EDITORIAL_INSTANCE_ID:?Set the isolated profile ID}_news_opencode_runtime
+  news_opencode_requests:
+    name: ${EDITORIAL_INSTANCE_ID:?Set the isolated profile ID}_news_opencode_requests

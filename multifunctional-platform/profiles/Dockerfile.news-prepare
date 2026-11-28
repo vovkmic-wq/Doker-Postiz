@@ -1,0 +1,31 @@
+ARG EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28
+FROM ${EDITORIAL_BASE}
+
+RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'"
+
+WORKDIR /opt/news-prepare
+COPY multifunctional-platform/profiles/news_events.py ./
+COPY multifunctional-platform/profiles/news_filter.py ./
+COPY multifunctional-platform/profiles/news_model_editor.py ./
+COPY multifunctional-platform/profiles/news_opencode_native.py ./
+COPY multifunctional-platform/profiles/news_pipeline.py ./
+COPY multifunctional-platform/profiles/news_preview.py ./
+COPY multifunctional-platform/profiles/news_prepare_claims.py ./
+COPY multifunctional-platform/profiles/news_prepare_schema.py ./
+COPY multifunctional-platform/profiles/news_prepare_runner.py ./
+COPY multifunctional-platform/profiles/news_review_evidence.py ./
+COPY multifunctional-platform/profiles/news_store.py ./
+COPY multifunctional-platform/profiles/profile_activation.py ./
+COPY multifunctional-platform/profiles/recipe_editorial_plan.py ./
+COPY multifunctional-platform/profiles/recipe_task_contract.py ./
+COPY multifunctional-platform/profiles/registry.py ./
+COPY multifunctional-platform/profiles/recept_http.py ./
+COPY multifunctional-platform/profiles/role_leadership.py ./
+COPY multifunctional-platform/profiles/source_observation.py ./
+COPY multifunctional-platform/profiles/validate_profiles.py ./
+COPY multifunctional-platform/profiles/profile.schema.json ./
+COPY multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json /opt/contracts/recipes-v1/specs/integration/
+
+ENV PYTHONPATH=/opt/news-prepare PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
+USER 10001:10001
+ENTRYPOINT ["/opt/venv/bin/python", "-m", "news_prepare_runner"]
