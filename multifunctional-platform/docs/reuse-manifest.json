@@ -3036,7 +3036,7 @@
       "classification": "project_authored_branch_hardening",
       "hash_algorithm": "sha256-lf-normalized",
       "files": {
-        "multifunctional-platform/CHANGELOG.md": "2140e1d2bb93e83d537558f5faf706e35ead367cc5d6e6e73029c5865822fd70",
+        "multifunctional-platform/CHANGELOG.md": "3dc444f49751e0c07152a4cd5e11c0880f62cfe2a49f88426c6081b36e648b0e",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "b445baa4018cbd5e60e308ba8501f18210648a357c09d6c26384c598cf7f2e63"
       },
       "checks": {

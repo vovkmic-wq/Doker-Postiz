@@ -1,4 +1,4 @@
-## 1.0.518 — 2026-11-28, Europe/Moscow
+## 1.0.519 — 2026-11-28, Europe/Moscow
 
 - Исправлены восемь устаревших SHA-256 в `current_source_matrix.final_overrides` для
   текущих E4 NEWS poll worker/lease исходников и проверок. Исторические
