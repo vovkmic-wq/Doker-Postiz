@@ -1,0 +1,39 @@
+# S07 JSON-LD parser boundary
+
+This module is a subcomponent of [S07 Collector](../contracts/recipes-v1.2.0/specs/containers/S07-collector.md)
+and only prepares content for the [C02 recipe contract](../contracts/recipes-v1.2.0/specs/CONTRACT_CATALOG.md).
+
+`profiles/recipe_jsonld_parser.py` is a pure extraction step for already-fetched
+HTML. `parse_recipe_jsonld(html: bytes, canonical_url: str)` performs no network
+requests and returns `parsed_unverified` content plus the canonical/source URL,
+author, and parser version. Input is capped at 2 MB; JSON-LD is capped at 32
+script blocks; ingredients, steps, and equipment have explicit item limits.
+
+The parser requires one unambiguous complete `Recipe` object with a declared
+`en` or `ru` language, title, cuisine, category, author, ingredients, and
+instructions. Repeated identical graph nodes are collapsed. Distinct recipes,
+conflicting canonical URLs, ambiguous cuisine/category/author/yield, missing
+required content, malformed JSON-LD, and oversized or invalidly encoded HTML
+fail with stable `RecipeParseError.code` values. Ingredient strings are
+preserved as lexical amounts; unit conversion and quantity inference are not
+performed. Servings are extracted only from a decimal or a single explicit
+`serving(s)`/`portion(s)` count.
+
+Type recognition accepts only exact `http(s)://schema.org/<Type>` IRIs, a short
+type under the final resolved Schema.org vocabulary, or a compact type whose
+prefix maps exactly to Schema.org. Contexts are never fetched; a later
+conflicting `@vocab` overrides an earlier value and makes short names fail
+closed. A path that merely ends with `/Recipe` is not recognized.
+
+The result is deliberately not a C02 `Recipe` or `PrepCollectedCandidate`:
+`candidate_ready`, `rights_assessed`, and `media_assessed` are false. S07 must
+still persist the exact original/extraction bytes in C05, resolve source policy
+and current terms, verify text/media rights, assign durable IDs and hashes, and
+commit the C06 cursor only after durable candidate evidence. A parser result
+does not authorize translation, publication, or media reuse.
+
+Tests in `profiles/test_recipe_jsonld_parser.py` use synthetic HTML only. They
+cover complete and incomplete JSON-LD, graph duplication/ambiguity, malformed
+or oversized input, canonical URL mismatch, untrusted markup, and conservative
+amount/yield handling. These checks do not establish a live source adapter,
+source permissions, C05 persistence, or S07 delivery acceptance.

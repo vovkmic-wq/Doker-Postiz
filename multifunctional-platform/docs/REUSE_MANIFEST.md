@@ -1031,3 +1031,17 @@ passed the replay: 100 sources/cursors, 1,000 received/distinct/accepted
 observations, all 1,000 within 120 seconds, p95 20.062 seconds. This accepts
 the synthetic throughput replay; mixed four-profile A22 and full E4 acceptance
 remain open.
+
+## E5/S07. Bounded recipe JSON-LD parser — 28 November 2026
+
+Added `profiles/recipe_jsonld_parser.py` as a network-free extraction boundary
+for HTML already fetched by a future source adapter. It reuses the repository's
+existing BeautifulSoup dependency and keeps the exact C02 ingredient/step shape;
+it does not claim a complete `Recipe` or `PrepCollectedCandidate`. Parsing is
+bounded by byte/script/item/depth limits and accepts only exact Schema.org type
+IRIs or short/compact types whose locally resolved context binds them to
+Schema.org. Rights, terms, C05 original/extraction persistence, source identity,
+cursor CAS, media permissions, and candidate readiness stay outside this
+module. The 15 focused 0.15.28-environment tests exercise synthetic content and
+validate emitted ingredient/step objects against the pinned recipes-v1.2.0 C02
+schemas; they do not constitute live S07 acceptance or permit source collection.

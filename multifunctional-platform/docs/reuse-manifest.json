@@ -1768,7 +1768,7 @@
     "final_overrides": {
       "CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "e9bc782183d89ab9c8c672bff34b0aed11fe00e74cc63075635f497c36642fa0"
+        "sha256": "9d9bcf43beb661aa46bc7f570686a57ba7d16825992a4f16466d70c3f6b94ae1"
       },
       "deployment/postiz-max/editorial-manifest.json": {
         "origin": "release_checkout",
@@ -1788,7 +1788,7 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "a5125ce687c9b4cf3e691b15542079c51655601707d0755a7cab5d56afc347d8"
+        "sha256": "12bf99f1b0d3221869675d58f4d29f3edae8c934bfcd53db8c8faf5d883e5824"
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
@@ -1880,7 +1880,7 @@
       },
       "multifunctional-platform/docs/REUSE_MANIFEST.md": {
         "origin": "release_checkout",
-        "sha256": "5d821120b88d94c66aca6e6318a4a56105554c322e4db220cabc4c2e9c871b68"
+        "sha256": "a5d5f0c9ec93c70b2ab50bb283092c70ad4ef3472e174fd0af47c5a3c9dfdbff"
       },
       "multifunctional-platform/profiles/Dockerfile": {
         "origin": "release_checkout",

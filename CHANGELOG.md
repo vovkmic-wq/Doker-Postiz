@@ -9281,3 +9281,14 @@
 - Exact runtime 0.15.28: E7 focused tests — 7 passed; Ruff, `py_compile` и
   `git diff --check` прошли. Только локальная synthetic/code проверка; VM113 и
   рабочие серверы не затронуты, отправок нет.
+
+## 1.3.123 — 2026-11-28, Europe/Moscow
+
+- E5/S07 добавлен bounded JSON-LD parser уже полученного HTML. Он извлекает
+  структурированное содержание и provenance страницы, но остаётся
+  `parsed_unverified`: без сети, проверки прав, медиа-разрешений, C05 storage,
+  candidate readiness и cursor commit. Schema.org Type IRI/context разрешаются
+  по точному allowlist; неоднозначные и неполные рецепты закрываются ошибкой.
+- Exact 0.15.28: parser tests — 15 passed; payload ingredient/step проверен
+  против C02 schemas; Ruff и `py_compile` прошли. Live source, права, C05, S07
+  worker и VM113 acceptance остаются открытыми; отправок нет.

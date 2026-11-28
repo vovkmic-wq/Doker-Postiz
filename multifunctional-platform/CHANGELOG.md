@@ -1,3 +1,14 @@
+## 1.0.491 — 2026-11-28, Europe/Moscow
+
+- Added a bounded, network-free S07 Recipe JSON-LD content parser for
+  already-fetched HTML. Exact Schema.org Type IRI/context matching rejects
+  ambiguous or incomplete recipes; output remains `parsed_unverified` and does
+  not assert rights, media permission, C05 persistence, candidate readiness, or
+  cursor advancement.
+- Exact 0.15.28 checks: 15 synthetic tests passed, including C02 ingredient and
+  step schema validation; Ruff and `py_compile` passed. Live S07/source
+  acceptance, C05 evidence and source permissions remain open.
+
 ## 1.0.490 — 2026-11-28, Europe/Moscow
 
 - The E7 read-only variant inspector now requires the existing non-symlink Hub
