@@ -1,3 +1,7 @@
+## 1.0.565 — 2026-11-29, Europe/Moscow
+
+- Синхронизированы README и implementation prompt с E3 security hold Postiz 2.25.1: явно указано, что builder-only ограничения не защищают от ручного retag/direct Compose, production требует security-fixed pin, immutable identity manifest и повторную E3-приёмку. Исправлена неточная формулировка о затронутой версии. На pinned 0.15.28 локально прошли NEWS tests (226 passed, 7 PostgreSQL skips) и полный E2 source suite (80 passed, 3 PostgreSQL skips, 1 existing warning); Docker и VM113 не запускались.
+
 ## 1.0.564 — 2026-11-29, Europe/Moscow
 
 - Postiz 2.25.1 сохранён только как E3 test pin после подтверждения трёх critical CVE. Build CLI теперь fail-closed для обычной сборки; разрешённая synthetic-сборка ограничена loopback и `-test-only`, а image labels отражают уязвимый статус. Проверен diff 2.25.1→2.25.3 (162 paths, 7 adapter-pin overlaps) и 24 builder tests. Runtime и VM113 не затрагивались.

@@ -424,3 +424,18 @@ archive/expiry automation запрещены. Не выводи наличие r
 не объявляй per-instance/shared на физическом уровне. Разделяй read-only staging
 inputs и durable state. Неизвестные host paths, backup/WAL/temp и Docker root
 оставляй явными gaps, не подставляй выдуманные шаблоны для retention.
+
+### Актуальное security-дополнение E3 — 29 ноября 2026, Europe/Moscow
+
+Закреплённый Postiz 2.25.1 имеет три подтверждённые critical security findings
+(CVE-2026-115931, CVE-2026-115932, CVE-2026-115933) и допускается только для
+ограниченной синтетической E3-приёмки. Производный image также считается
+уязвимым: не объявляй его production-ready, не продвигай и не запускай как
+production. Текущий builder требует явный `--test-only-vulnerable-upstream`,
+literal loopback origin и tag, оканчивающийся `-test-only`; не обходи эти проверки.
+Они ограничивают только этот builder и не защищают от ручного retag или прямой
+Compose-ссылки. До любого будущего выпуска требуется security-fixed Postiz pin,
+проверка immutable image identity по утверждённому release manifest и полная
+повторная E3-приёмка. Переключение версии не считать автоматически одобренным
+или принятым; VM/production deployment делать только в рамках отдельно
+разрешённого этапа.

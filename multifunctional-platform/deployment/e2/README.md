@@ -716,3 +716,12 @@ Qwen и Ministral с полными GGUF и проверкой закреплё�
 одноразовые synthetic receipts выше, а фиксирует отсутствие общего допуска
 model pins к эксплуатации. Поле является состоянием аудита lock; оно не
 описывает, выполнялись ли ограниченные synthetic completions.
+
+### Локальная регрессия E2 — 29 ноября 2026
+
+На закреплённом `data/platform-e0/venv-0.15.28` и source snapshot
+`data/platform-e0/build-source-20261125` полный набор `deployment/e2/test_*.py`
+завершился: **80 passed, 3 skipped, 1 existing Starlette warning**. Пропуски —
+три PostgreSQL/Docker recovery сценария без disposable `TEST_DATABASE_URL`;
+фикстуры загружены штатно из exact 0.15.28 snapshot. Docker и VM113 не запускались.
+Это source-level regression, не runtime recovery acceptance.

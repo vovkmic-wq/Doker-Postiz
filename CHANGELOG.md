@@ -1,3 +1,7 @@
+## 1.3.182 — 2026-11-29, Europe/Moscow
+
+- E3-документация и implementation prompt уточнены по security hold Postiz 2.25.1 и пределам builder-only gate. NEWS source suite на pinned 0.15.28: 226 passed, 7 PostgreSQL skips; полный E2 source suite: 80 passed, 3 PostgreSQL skips, 1 существующее Starlette warning. Runtime/Docker не запускались; D12 продолжает работать.
+
 ## 1.3.181 — 2026-11-29, Europe/Moscow
 
 - Изучены vendor advisories: Postiz 2.25.1 затронут тремя critical CVE (CVE-2026-115931/115932/115933). Этот pin оставлен только для синтетической E3-приёмки. Обычная сборка теперь блокируется; test-only путь требует явный флаг, loopback origin, суффикс `-test-only` и помечает OCI labels. Сравнение 2.25.1→2.25.3: 162 upstream files, 7 пересекаются с адаптерными pins. Builder tests: 24 passed. Docker/VM113 не запускались.

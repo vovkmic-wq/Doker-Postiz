@@ -2091,5 +2091,20 @@ full `profiles + deployment/e8`: **1100 passed, 33 skipped, 1 warning** on exact
 заморозки импорта; SHA/source digest и artifact pins 1.3.2
 обновлены в S03/S06/S22/S23 clients. `check_package.py --write` и check прошли;
 прикладной pinned 0.15.28 focused suite — **66 passed, 1 existing warning**.
+
+### Локальная регрессия NEWS/E2 и security-граница E3 — 29 ноября 2026
+
+На закреплённом venv/source snapshot 0.15.28 NEWS source-level набор завершился
+**226 passed, 7 skipped**; все skips требуют disposable PostgreSQL DSN.
+Полный E2 source-level набор завершился **80 passed, 3 skipped, 1 existing
+Starlette warning** после штатной загрузки fixture modules из exact 0.15.28
+snapshot. Docker и VM113 для этих локальных прогонов не запускались.
+
+Postiz 2.25.1 остаётся только синтетическим test pin: builder fail-closed без
+явного test-only flag, literal loopback и `-test-only` tag; это не runtime
+deployment guard и не защищает от ручного retag/direct Compose. Production image
+должен быть закреплён immutable release manifest после security-fixed upstream
+pin и полной повторной E3 acceptance. VM113 D12 soak всё ещё активен; следующий
+runtime шаг отложен до его штатного завершения.
 Это контрактное/локальное evidence: нет PostgreSQL, Docker image, VM113 runtime,
 утверждённой production policy или реальных отправок.

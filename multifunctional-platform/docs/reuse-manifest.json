@@ -4501,6 +4501,34 @@
         "No Docker image build, VM113 change, exploit reproduction or external send",
         "Production requires an owner-approved patched Postiz release, adapted source pins, and full E3 reacceptance"
       ]
+    },
+    {
+      "id": "news-e2-regression-and-postiz-security-scope-2026-11-29",
+      "baseline_commit": "586fdb2",
+      "classification": "e2_news_local_regression_and_e3_security_scope",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "061d236d15e1ded65270e5837181febf390038f1373e2985e6f4919bd9758f5e",
+        "multifunctional-platform/CHANGELOG.md": "5670b62c60ae91db5a1aca54dfc770296fbe8a17847001b7ff6df87eae15dffc",
+        "multifunctional-platform/README.md": "a7aa656456f0d2e73f74b13918adf15f40faec753967cc21279f0e7268df6a62",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "22d6b35bcb0b0804c060aaaf1008d5724687653cac2dc0796a71fcbc5d507ab8",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "8107c44f7ff21fc6e8a0cdf3c20c0d05240a2a6242d41befe5004d246fd13370",
+        "multifunctional-platform/deployment/e2/README.md": "9445bfdf06701c6a5d031e77e1c0602ac70a7fae74237c6fb618e3dfff2270a4",
+        "multifunctional-platform/deployment/e3/README.md": "567c60623f7514e20d55fe97fe1d46ade799559c12702efe74545d5c582ad628",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "0072741d351b912e7ce68748cc3e2afea5ed8ad754c022440f51e90afdd157a9"
+      },
+      "checks": {
+        "news_exact_01528": "226 passed, 7 skipped; skips require disposable PostgreSQL DSNs",
+        "e2_exact_01528": "80 passed, 3 skipped, 1 existing Starlette warning; recovery fixture modules loaded from pinned source snapshot",
+        "postiz_2251_security": "test-only builder restriction; manual retag/direct Compose bypass documented; no deployment runtime guard claimed",
+        "git_diff_check": "passed",
+        "vm113_soak": "D12 observer PID 29244 remained live; latest observed sequence 669, continuity continuous, oom_kills 0"
+      },
+      "limits": [
+        "No Docker image, PostgreSQL service or VM113 runtime was started by local test runs",
+        "D12 soak remains active; runtime acceptance is deferred until it completes",
+        "No external sends"
+      ]
     }
   ]
 }

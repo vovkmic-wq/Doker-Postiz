@@ -1507,4 +1507,12 @@ contract 1.3.2 пока не развёрнут.
 
 ### Postiz 2.25.1 test-only security gate — 29 ноября 2026
 
-Vendor advisories/CVE records classify the pinned Postiz 2.25.1 as affected by CVE-2026-115931 (fixed 2.25.2) and CVE-2026-115932/115933 (fixed 2.25.3). The builder reports `production_eligible=false`, refuses normal builds and permits only an explicit test-only override with literal loopback origin, `-test-only` tag and OCI test-only labels. This preserves the pinned E3 UI test while preventing accidental promotion. The 2.25.1→2.25.3 upstream tree changes 162 paths, seven overlapping current custom source pins; a version bump needs source/patch rework plus full E3 reacceptance. Node builder suite: **24 passed**. No Docker/VM runtime or exploitation test was run.
+Vendor advisories/CVE records classify the pinned Postiz 2.25.1 as affected by CVE-2026-115931 (fixed 2.25.2) and CVE-2026-115932/115933 (fixed 2.25.3). The builder reports `production_eligible=false`, refuses normal builds and permits only an explicit test-only override with literal loopback origin, `-test-only` tag and OCI test-only labels. This constrains only that builder; manual retagging and direct Compose references bypass it, so the image must not be promoted or deployed. The 2.25.1→2.25.3 upstream tree changes 162 paths, seven overlapping current custom source pins; a version bump needs source/patch rework plus full E3 reacceptance. Node builder suite: **24 passed**. No Docker/VM runtime or exploitation test was run.
+
+### NEWS/E2 local source regression — 29 ноября 2026
+
+На закреплённой среде/source snapshot 0.15.28 NEWS suite завершился **226 passed,
+7 skipped** (все пропуски требуют отдельные disposable PostgreSQL DSN). Полный
+`deployment/e2/test_*.py` завершился **80 passed, 3 skipped, 1 existing warning**;
+пропуски требуют `TEST_DATABASE_URL`. Эти source-level прогоны не являются Docker,
+PostgreSQL или VM113 acceptance.

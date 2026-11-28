@@ -77,15 +77,20 @@ node deployment/postiz-max/build-production-image.cjs --build \
 
 The build command is still **not runtime acceptance**: it requires an available
 local Docker daemon, a fresh unused image tag and approved real origin. No
-Postiz image has been built or started in this checkout. Upstream v2.25.3 later
-is known vulnerable to three critical issues: [CVE-2026-115931](https://gadvisory.org/advisories/PSA-2026-JNXM56) (fixed in 2.25.2),
+Postiz image has been built or started in this checkout. Upstream v2.25.1 is
+known vulnerable to three critical issues: [CVE-2026-115931](https://gadvisory.org/advisories/PSA-2026-JNXM56) (fixed in 2.25.2),
 CVE-2026-115932 and CVE-2026-115933 (fixed in 2.25.3). The official 2.25.3 release
 announces those latter two fixes and recommends upgrading ([release notes](https://github.com/gitroomhq/postiz-app/releases/tag/v2.25.3));
 the vendor-assigned CVE records describe [arbitrary file read via media](https://www.cve.org/CVERecord?id=CVE-2026-115932)
 and [forged signed tokens](https://www.cve.org/CVERecord?id=CVE-2026-115933). The
 builder therefore rejects ordinary builds of the 2.25.1 pin. Its explicit
 test-only escape hatch requires literal loopback origin and a `-test-only` tag;
-production requires a patched pin and a full E3 reacceptance.
+production requires a patched pin and a full E3 reacceptance. The build CLI
+enforces this restriction only when that CLI is used; the image has no runtime
+guard against manual retagging or a direct Compose reference. Do not promote or
+deploy the 2.25.1 image. A future deployment path must verify the immutable image
+identity against a security-approved release manifest, not trust a mutable tag
+or caller-supplied label.
 
 The E3 Postiz image runs the upstream nginx service on port 5000. The browser
 probe opens its compiled loopback origin on port 14007 inside the fixture
