@@ -1652,3 +1652,15 @@ active D12 window.
 одно Starlette deprecation warning. Ruff и Compose config/topology assertions прошли.
 Docker daemon недоступен: это не подтверждает gateway runtime, inference, реальную
 Compose-сеть или VM113 E8.
+
+#### E8 NEWS RU rejected-language fixture — 28 ноября 2026
+
+The post-soak NEWS RU fixture now carries English, mixed-language and too-short RSS
+items alongside the permitted Russian candidate. The exact 0.15.28 collector-derived
+language gate is checked against each stored observation reason. During the model run,
+the штатный worker must return `no_candidate` for each rejected observation, with no
+Hub material and no extra model invocation; only the RU item proceeds to language
+review, draft replay and two synthetic destination read-backs. Focused exact-wheel
+regressions passed: 67 passed, one optional PostgreSQL test skipped. Python compile and
+Ruff passed. This is local harness validation only; the 72-hour D12 window remains
+active, and Docker/model/VM113 acceptance has not been run.

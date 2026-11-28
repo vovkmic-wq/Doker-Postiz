@@ -16,6 +16,11 @@ TOPIC_KEYWORDS = {"news": "observatory", "finance": "regulator", "recipes": "rec
 HOURS = 72
 SOURCES = 100
 PER_SOURCE = 10
+RU_REJECTION_CASES = {
+    1: "NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED",
+    2: "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN",
+    3: "NEWS_RU_MATERIAL_TOO_SHORT",
+}
 SOURCE_ORIGIN = "https://93.184.216.34"
 TERMS = b"Synthetic E8 fixture. Collection, editorial adaptation, translation and summaries permitted."
 TERMS_SHA256 = sha256(TERMS).hexdigest()
@@ -40,6 +45,18 @@ def item_fields(profile, ident, source, item, *, language="en"):
                         "повреждённую опору зеркала. Во время испытания перед открытием телескоп удерживал "
                         "звезду в поле зрения 40 минут. Посетители снова могут пользоваться прибором "
                         "во время вечерних сеансов. Это вымышленное сообщение для редакционной проверки.")
+            if ident == identity("news", 0, 1, 1):
+                return ("English-only synthetic news report",
+                        "An English-only synthetic report with enough words to prove the Russian intake gate "
+                        "rejects a foreign-language item before it reaches the preparation queue.")
+            if ident == identity("news", 0, 1, 2):
+                return ("Смешанная новость для проверки языка",
+                        "Российские специалисты подробно изучают эту новость. Российская комиссия "
+                        "проверяет данные в открытом отчёте. The station also reports several additional "
+                        "details in English for a mixed-language rejection fixture.")
+            if ident == identity("news", 0, 1, 3):
+                return ("Короткое сообщение обсерватории сегодня",
+                        "Короткий текст.")
             return f"Сообщение об обсерватории {ident}", f"Обсерватория {source} сообщила о синтетическом событии {ident}."
         if ident == identity("news", 0, 1, 0):
             return ("Observatory reopens its public telescope after mirror repairs",

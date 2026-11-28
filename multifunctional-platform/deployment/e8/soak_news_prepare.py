@@ -9,12 +9,13 @@ from pathlib import Path
 from soak_native_prepare import prepare_item, utc_start
 from news_preview import preview_news_item
 from registry import get_current_profile
-from soak_feed import HOURS, PER_SOURCE, SOURCES, SOURCE_ORIGIN, TERMS_SHA256, identity
+from soak_feed import (HOURS, PER_SOURCE, RU_REJECTION_CASES, SOURCES, SOURCE_ORIGIN,
+                       TERMS_SHA256, identity)
 from soak_inbox import FixtureMAX, FixtureTelegram
 
 
 def prepare_news(hub, events, control, *, instance, revision, observation_id, expected_evidence, start, hour, journal,
-                 russian_worker=False):
+                 russian_worker=False, russian_rejections=()):
     """A local fixture call authorizes this exact input only. Never send or approve."""
     if (type(hour) is not int or not 0 <= hour < HOURS or version("max-postiz-agent") != "0.15.28"
             or not isinstance(hub.publisher, FixtureMAX) or not isinstance(hub.routes.injected.get("telegram"), FixtureTelegram)
@@ -79,8 +80,13 @@ def prepare_news(hub, events, control, *, instance, revision, observation_id, ex
                                      ("profile_revision", "profile_revision"), ("observation_id", "observation_id")):
                 if result.get(actual) != verified.get(recorded):
                     raise ValueError("SOAK_NEWS_PREPARATION_REPLAY_MISMATCH")
+            negative_cases = verify_russian_rejections(
+                hub, control, events, instance=instance, revision=revision,
+                rejected_cases=russian_rejections, model_tasks=model_tasks,
+            )
             return {**result, "state": "ready", "worker_state": "completed", "verified": True,
-                    "model_tasks": model_tasks, "translate_calls": 0, "madlad_enabled": False}
+                    "model_tasks": model_tasks, "translate_calls": 0, "madlad_enabled": False,
+                    "russian_negative_cases": negative_cases}
         return {**result, "model_tasks": model_tasks, "translate_calls": 0, "madlad_enabled": False}
     result = prepare_item(hub, item=item, source_id=source_id, profile="news", instance=instance,
                         revision=revision, observation_id=observation_id, expected_evidence=expected_evidence,
@@ -94,6 +100,66 @@ def prepare_news(hub, events, control, *, instance, revision, observation_id, ex
         if any(result.get(key) != value for key, value in verified.items()):
             raise ValueError("SOAK_NEWS_PREPARATION_REPLAY_MISMATCH")
     return result
+
+
+def verify_russian_rejections(hub, control, events, *, instance, revision, rejected_cases, model_tasks):
+    """Prove the mixed synthetic feed never materialized rejected items as drafts."""
+    from sqlalchemy import select
+    from max_postiz_agent.db import Material
+    from news_prepare_claims import read_claim
+    from news_prepare_runner import prepare_one
+    from registry import get_current_profile
+
+    profile_record = get_current_profile(control, instance)
+    if profile_record is None or profile_record.get("revision") != revision:
+        raise ValueError("SOAK_NEWS_RU_PROFILE_REVISION_CHANGED")
+    if (not isinstance(rejected_cases, list) or len(rejected_cases) != len(RU_REJECTION_CASES)
+            or not all(isinstance(row, dict) for row in rejected_cases)
+            or [row.get("item_index") for row in rejected_cases if isinstance(row, dict)]
+            != list(RU_REJECTION_CASES)):
+        raise ValueError("SOAK_NEWS_RU_REJECTION_SET_INVALID")
+    external_ids = [identity("news", 0, 1, index) for index in RU_REJECTION_CASES]
+    with events.cursor() as cursor:
+        cursor.execute(
+            "SELECT observation_id, external_id, gate_accepted, gate_reason_codes "
+            "FROM editorial_news.observations WHERE instance_id=%s AND source_id=%s "
+            "AND external_id=ANY(%s)",
+            (instance, "feed-01", external_ids),
+        )
+        rows = {row[1]: row for row in cursor.fetchall()}
+    if len(rows) != len(RU_REJECTION_CASES):
+        raise ValueError("SOAK_NEWS_RU_REJECTION_OBSERVATION_MISSING")
+    before_model_tasks = len(model_tasks)
+    checked = []
+    for case in rejected_cases:
+        index, expected_reason, observation_id = (
+            case.get("item_index"), case.get("reason_code"), case.get("observation_id")
+        )
+        if index not in RU_REJECTION_CASES or expected_reason != RU_REJECTION_CASES[index]:
+            raise ValueError("SOAK_NEWS_RU_REJECTION_CASE_INVALID")
+        external_id = identity("news", 0, 1, index)
+        stored = rows[external_id]
+        if (stored[0] != observation_id or stored[2] is not False
+                or expected_reason not in stored[3]):
+            raise ValueError("SOAK_NEWS_RU_REJECTION_EVIDENCE_MISMATCH")
+        result = prepare_one(hub, control, events, instance_id=instance,
+                             observation_id=observation_id)
+        if result.get("state") != "no_candidate":
+            raise ValueError("SOAK_NEWS_RU_REJECTION_ENTERED_PREPARE")
+        if read_claim(events, instance_id=instance, observation_id=observation_id) is not None:
+            raise ValueError("SOAK_NEWS_RU_REJECTION_CREATED_CLAIM")
+        checked.append({"item_index": index, "reason_code": expected_reason,
+                        "prepare_state": result["state"]})
+    with hub.db.session() as session:
+        materials = session.scalars(select(Material).where(
+            Material.source_id == "feed-01", Material.external_id.in_(external_ids),
+        )).all()
+    if materials or len(model_tasks) != before_model_tasks:
+        raise ValueError("SOAK_NEWS_RU_REJECTION_CREATED_MATERIAL_OR_MODEL_CALL")
+    for row in checked:
+        row["material_created"] = False
+        row["model_called"] = False
+    return checked
 
 
 def main():
@@ -114,12 +180,22 @@ def main():
         permit = json.loads(args.permit_file.read_bytes())
         fields = {"scope", "instance", "revision", "start", "hours"}
         source, item = permit.get("source_index", 0), permit.get("item_index", 0)
-        if (set(permit) not in (fields, fields | {"source_index", "item_index"})
+        allowed_permit_shapes = {frozenset(fields), frozenset(fields | {"source_index", "item_index"})}
+        if args.russian_worker:
+            allowed_permit_shapes.add(frozenset(fields | {"source_index", "item_index", "russian_rejections"}))
+        if (frozenset(permit) not in allowed_permit_shapes
                 or type(source) is not int or not 0 <= source < SOURCES
                 or type(item) is not int or not 0 <= item < PER_SOURCE
                 or permit["scope"] != "synthetic-news-prepare" or type(permit["hours"]) is not int
                 or permit["start"] != args.start or not 0 <= args.hour < permit["hours"] <= HOURS):
             raise ValueError("SOAK_NEWS_PERMIT_INVALID")
+        russian_rejections = permit.get("russian_rejections", [])
+        if args.russian_worker and (not isinstance(russian_rejections, list)
+                or len(russian_rejections) != len(RU_REJECTION_CASES)
+                or not all(isinstance(row, dict) for row in russian_rejections)
+                or [row.get("item_index") for row in russian_rejections if isinstance(row, dict)]
+                != list(RU_REJECTION_CASES)):
+            raise ValueError("SOAK_NEWS_RU_REJECTION_SET_INVALID")
         instance, revision = permit["instance"], permit["revision"]
         if args.russian_worker and not args.pinned_models:
             raise ValueError("SOAK_NEWS_RUSSIAN_MODELS_REQUIRED")
@@ -144,7 +220,8 @@ def main():
                                   editor_factory=editor_factory) as (hub, _):
                 result = prepare_news(hub, events, control, instance=instance, revision=revision, observation_id=ident,
                                       expected_evidence=proof["evidence_sha256"], start=args.start, hour=args.hour,
-                                      journal=args.journal, russian_worker=args.russian_worker)
+                                      journal=args.journal, russian_worker=args.russian_worker,
+                                      russian_rejections=russian_rejections)
         print(json.dumps(result, sort_keys=True))
         return 0 if result["state"] == "ready" else 2
     except Exception as exc:

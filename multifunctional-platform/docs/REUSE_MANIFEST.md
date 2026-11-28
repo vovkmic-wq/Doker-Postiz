@@ -1158,3 +1158,14 @@ produce an `evidence_checked` decision. Current-terms input shape is checked
 before item decisions. Exact 0.15.28 tests cover boolean tampering, malformed
 chunk metadata/Base64 and unavailable transport. The current publication route
 still rejects media; this only hardens the preparation-side rights evaluator.
+
+## E8 NEWS RU rejected-language fixture — 28 ноября 2026
+
+The exact 0.15.28 synthetic NEWS RU feed now includes a Russian candidate plus
+English, mixed-language and too-short items. The focused suite passed 67 tests with
+one optional PostgreSQL test skipped because no dedicated test server was available.
+The post-soak runner records the negative observations' exact gate reasons, requires
+the ordinary worker to return `no_candidate`, and checks for no Hub materials or extra
+model calls. Python compilation, Ruff, Git Bash syntax and `git diff --check` passed.
+This is local harness evidence only; D12 is active and no Docker, model or VM113 runtime
+acceptance was performed. See the machine `implementation_addenda` for per-file hashes.

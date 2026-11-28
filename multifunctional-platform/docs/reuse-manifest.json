@@ -2866,6 +2866,43 @@
         "No VM113 acceptance during active D12",
         "No external sends"
       ]
+    },
+    {
+      "id": "E8-NEWS-RU-rejected-language-fixture-exact-wheel-2026-11-28",
+      "baseline_commit": "bc52947",
+      "classification": "project_authored_local_verification",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "checks": {
+        "focused_news_ru_e8_tests": "67 passed, 1 optional PostgreSQL test skipped",
+        "python_compile": "passed",
+        "ruff": "passed",
+        "git_bash_syntax": "passed",
+        "git_diff_check": "passed"
+      },
+      "files": {
+        "CHANGELOG.md": "6932defefe0ade3bf8c905243d63612caff6543378ad7d7556cfed63b38cdbbd",
+        "multifunctional-platform/CHANGELOG.md": "fba44ee2a13dd2a7ffb804c895f0875e73b5dbcdf519c87b66991718d9dc0f1c",
+        "multifunctional-platform/README.md": "1c22e2740bac8721a14555ce32e9ce250ee6cc39cb11d7663871dad49602471f",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "866c148ffa219a67c8b438b1a9643a60e2ee441a592458e51963a0157989d521",
+        "multifunctional-platform/agent.md": "054c54de0cac9a04899909b1764e0d787256d4f0ae86f34e0a8cdc7817433dbd",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "10cb556424e1698103c92eec129bf497b6932627191e2623beb6c63c957e1f8e",
+        "multifunctional-platform/deployment/e8/README.md": "c0d32b1b2111e8c46afe7d6a197b16459b98c68094f88d64b958642ac50573a0",
+        "multifunctional-platform/deployment/e8/NEWS_LANGUAGE_ACCEPTANCE.md": "33d5a5062d8be5e817aa61f36cffd3a195f1d29d4e6d2e41216f3dc8ae96e2ba",
+        "multifunctional-platform/deployment/e8/run_news_model_fixture.sh": "ebe30841aba7a31ec106f01cbc4d4904e4c1c571ba5edcf7690b00673c14f4cc",
+        "multifunctional-platform/deployment/e8/seed_news_model_acceptance.py": "4f3038f8eab002c772fbbeff160ce5ee0439a7f211b4a485d6841411a58fee17",
+        "multifunctional-platform/deployment/e8/soak_feed.py": "4a2370f50d99ef6cc2d639106a01896611710cbf8b22328445fadf7e7d7f0fbe",
+        "multifunctional-platform/deployment/e8/soak_news_prepare.py": "19352ae69d6bb1a0bc974386cf6ac1b8e0ac5cb0cc2106ce83e1b42edc41c906",
+        "multifunctional-platform/deployment/e8/test_soak_feed.py": "2cbaf2d4c21448029d9046611fb010e59920fd66c3c8b77adce4643699d0edcf",
+        "multifunctional-platform/profiles/README.md": "feaf9c7ccabfccf7be6c7760b8cfd286d73711b7edd4d919ca78c66f01a3b0dc",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "3f748a209a24aff4491c48192e43138fedb773ee0169b1168d9acd7c618a37a7"
+      },
+      "limits": [
+        "Dedicated disposable PostgreSQL was unavailable for the optional integration test",
+        "No Docker Compose runtime or model inference",
+        "No VM113 acceptance while D12 remained active",
+        "No external sends"
+      ]
     }
   ]
 }

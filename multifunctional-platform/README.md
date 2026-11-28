@@ -40,6 +40,9 @@ script gate и две независимые проверки Qwen35/Ministral; 
 закрепляются в claim, расхождение сохраняется как terminal review. Предварительный
 gate не отличает все близкие кириллические языки; confidence моделей не калиброван.
 Локальная модельная точность и VM113-приёмка остаются непроверенными.
+Post-soak NEWS RU harness включает English, mixed-language и слишком короткие
+синтетические элементы и проверяет их отказ до подготовки без model calls или Hub
+материалов; локальная проверка harness не заменяет ожидающий runtime прогон.
 
 Локально начат D10–D12 storage governance: read-only evaluator, synthetic-only
 versioned policy, floor/growth report и dry-run retention planner; описание и

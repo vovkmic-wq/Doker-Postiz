@@ -1,3 +1,13 @@
+## 1.3.144 — 2026-11-28, Europe/Moscow
+
+- Synthetic NEWS RU harness now exercises an allowed Russian item together with
+  English, mixed-language and too-short RSS. Exact stored rejection reasons are
+  checked; the штатный worker must produce `no_candidate` and no Hub material or
+  additional model calls for the rejected observations.
+- Exact 0.15.28 focused suite: 67 passed, one optional PostgreSQL skip. Ruff and
+  `py_compile` passed. Docker daemon was unavailable; no model, VM113, or external
+  sends were used. D12 remains active.
+
 ## 1.3.143 — 2026-11-28, Europe/Moscow
 
 - В точном venv из утверждённого wheel 0.15.28 прогнан объединённый NEWS RU

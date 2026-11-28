@@ -50,3 +50,9 @@ calling `soak_dispatch.py` with the exact draft revision/content hash. It succee
 only when both synthetic inboxes report `synthetic_readback=true` and one attempt.
 A failed/unknown fixture dispatch remains in the isolated database for reconciliation;
 do not reset or rerun that same draft.
+
+The same synthetic RSS fixture now includes English, mixed-language and too-short
+items. Its database seed checks each exact persisted gate reason. The full runner
+checks `no_candidate` from the ordinary worker, no corresponding Hub material, and no
+additional model calls for those rejected items before it accepts the Russian draft.
+This coverage is local until the post-soak model run completes.

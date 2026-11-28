@@ -1,3 +1,14 @@
+## 1.0.512 — 2026-11-28, Europe/Moscow
+
+- Расширил synthetic NEWS RU RSS: English, mixed-language и слишком короткий материалы
+  идут рядом с разрешённым RU-кандидатом. Seed проверяет сохранённые причины отказа;
+  post-soak harness вызывает штатный worker для точных observation и требует
+  `no_candidate`, отсутствия Hub material и отсутствия дополнительных model calls.
+- На exact wheel 0.15.28 прошли 67 тестов; один optional PostgreSQL test пропущен,
+  так как dedicated test PostgreSQL недоступен. Ruff и Python compile прошли.
+- Runtime acceptance не проводилась: D12 остаётся активным, Docker daemon недоступен,
+  модельный inference и VM113 для этого набора не запускались. Реальных отправок нет.
+
 ## 1.0.511 — 2026-11-28, Europe/Moscow
 
 - Combined exact-wheel NEWS RU core and E8 suite passed: **106 tests**, один warning

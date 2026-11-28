@@ -169,6 +169,9 @@ distinguish all Cyrillic languages, and model confidence is not calibrated; live
 model accuracy and VM113 end-to-end acceptance remain open.
 If a previously accepted observation fails the current preview gate, a terminal
 claim records its observation, profile revision and reason so later cycles skip it.
+The post-soak E8 RU synthetic RSS also carries English, mixed-language and too-short
+items; the full worker fixture verifies their stored rejection reason, `no_candidate`
+result, and absence of Hub material or extra model calls.
 
 `compose.storage-governance.yaml` is a one-shot, networkless, read-only report role
 for synthetic D10–D12 inputs. See

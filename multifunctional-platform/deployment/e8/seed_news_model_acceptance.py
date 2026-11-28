@@ -12,7 +12,7 @@ from max_postiz_agent.config import Settings
 from rehearse_soak_collectors import poll_one
 from registry import get_current_profile
 from check_news_reviewer import review_response_format
-from soak_feed import HOURS
+from soak_feed import HOURS, RU_REJECTION_CASES, identity
 from soak_hub_setup import create_tree, initialize_hub
 
 
@@ -37,10 +37,30 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
     instance = report["instance"]
     with psycopg.connect(pair["control_dsn_file"].read_text().strip()) as control:
         revision = get_current_profile(control, instance)["revision"]
+    rejected_cases = []
+    if news_russian:
+        with psycopg.connect(pair["events_dsn_file"].read_text().strip()) as events:
+            with events.cursor() as cursor:
+                for item_index, reason_code in RU_REJECTION_CASES.items():
+                    cursor.execute(
+                        "SELECT observation_id, gate_accepted, gate_reason_codes "
+                        "FROM editorial_news.observations WHERE instance_id=%s AND source_id=%s "
+                        "AND external_id=%s",
+                        (instance, "feed-01", identity("news", 0, 1, item_index)),
+                    )
+                    rows = cursor.fetchall()
+                    if (len(rows) != 1 or rows[0][1] is not False
+                            or reason_code not in rows[0][2]):
+                        raise ValueError("NEWS_RU_REJECTION_FIXTURE_INVALID")
+                    rejected_cases.append({"item_index": item_index,
+                                           "observation_id": rows[0][0],
+                                           "reason_code": reason_code})
     permit = {"scope": f"synthetic-{profile}-prepare", "instance": instance, "revision": revision,
               "hours": hours, "start": epoch}
     if profile == "news":
         permit.update(source_index=1, item_index=0)
+        if news_russian:
+            permit["russian_rejections"] = rejected_cases
     else:
         from seed_historical_bulletin import planned_batch, stage_batch
         os.environ["EDITORIAL_INSTANCE_ID"] = instance
@@ -89,7 +109,9 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
         with (runtime / "opencode.json").open("x") as stream:
             json.dump(provider, stream)
     assert Settings.load(settings.root).hash == settings.hash
-    return {"start": epoch, "instance":instance, "profile_revision":revision, "observations":report["ingestion"]["detected_items"]}
+    return {"start": epoch, "instance": instance, "profile_revision": revision,
+            "observations": report["ingestion"]["detected_items"],
+            "russian_rejections": rejected_cases}
 
 
 if __name__ == "__main__":

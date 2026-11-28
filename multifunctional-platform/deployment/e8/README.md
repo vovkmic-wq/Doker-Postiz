@@ -537,6 +537,14 @@ The gateway image is built from the verified 0.15.28 editor image with build net
 disabled. These are harness safeguards; the runtime network and token probes still
 require execution after the D12 window and are not VM113 evidence yet.
 
+The RU synthetic RSS includes an English item, a mixed-language item, and a too-short
+item alongside the permitted Russian candidate. The post-soak run checks their exact
+stored language-gate reasons, requires the durable prepare worker to return
+`no_candidate`, and confirms that no Hub material or extra model call was created for
+them. Only the approved Russian item proceeds to two-model language review and draft
+replay. These fixture cases test pre-draft rejection; they do not establish live-source
+coverage or language-classifier accuracy.
+
 Local exact-version validation: using the approved `max_postiz_agent-0.15.28` wheel
 (SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`), the
 combined NEWS RU core and E8 harness suite passed 106 tests; Ruff and Compose static

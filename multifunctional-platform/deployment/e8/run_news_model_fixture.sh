@@ -210,6 +210,11 @@ r=json.load(open(sys.argv[1],encoding="utf-8"))
 assert r.get("state")=="ready" and r.get("worker_state")=="completed" and r.get("verified") is True
 assert r.get("translate_calls")==0 and r.get("madlad_enabled") is False
 assert "translate" not in r.get("model_tasks",[])
+negative=r.get("russian_negative_cases",[])
+assert len(negative)==3
+assert [row.get("item_index") for row in negative]==[1,2,3]
+assert all(row.get("prepare_state")=="no_candidate" for row in negative)
+assert all(row.get("material_created") is False and row.get("model_called") is False for row in negative)
 PY
         draft_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["draft_id"])' "$out/prepare.json")
         draft_revision=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["draft_revision"])' "$out/prepare.json")

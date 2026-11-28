@@ -5,7 +5,8 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from soak_feed import PROFILES, SOURCE_ORIGIN, hour_at, identity, render_feed
+from soak_feed import (PROFILES, RU_REJECTION_CASES, SOURCE_ORIGIN, hour_at,
+                       identity, render_feed)
 from soak_ingestion import measure
 
 START = 1795694400
@@ -53,6 +54,28 @@ def test_russian_news_fixture_is_russian_and_other_profiles_cannot_select_it():
         render_feed("recipes", 1, START, 0, language="ru")
     with pytest.raises(ValueError, match="SOAK_LANGUAGE_INVALID"):
         render_feed("news", 1, START, 0, language="fr")
+
+
+@pytest.mark.parametrize(("item_index", "expected_reason"), [
+    (1, "NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED"),
+    (2, "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"),
+    (3, "NEWS_RU_MATERIAL_TOO_SHORT"),
+])
+def test_russian_news_fixture_includes_rejected_language_cases(monkeypatch, item_index, expected_reason):
+    from pathlib import Path
+
+    profiles = Path(__file__).resolve().parents[2] / "profiles"
+    monkeypatch.syspath_prepend(str(profiles))
+    from max_postiz_agent.collectors import detect_language
+    from news_ru_language import validate_russian_material
+    from soak_feed import item_fields
+
+    token = identity("news", 0, 1, item_index)
+    title, text = item_fields("news", token, 1, item_index, language="ru")
+    signal = detect_language(title + " " + text)
+    result = validate_russian_material(title, text, signal)
+    assert result == {"accepted": False, "reason_code": expected_reason}
+    assert RU_REJECTION_CASES[item_index] == expected_reason
 
 
 def test_e8_news_seed_preserves_multilingual_default_and_has_explicit_russian_mode():
