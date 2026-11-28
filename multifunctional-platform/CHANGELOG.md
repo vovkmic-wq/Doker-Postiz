@@ -4478,3 +4478,12 @@
 - Тесты конфигуратора подтверждают RU контракт, English default и отказ для чужого
   профиля. Это локальная конфигурационная/fixture проверка; PostgreSQL ingestion,
   worker, модели и target read-back остаются не подтверждены.
+
+## 1.0.503 — 2026-11-28, Europe/Moscow
+
+- Regression RSS language-hint test уточнён: теперь проверяет отказ английского
+  фактического материала, помеченного статическим `ru` hint; обновлён точный
+  source-matrix override hash. Содержимое с кириллицей, отличной от русского,
+  остаётся предметом независимой модельной проверки до worker ingestion/draft.
+- Combined exact 0.15.28 profiles/E8 run: 52 passed, 1 PostgreSQL skip; Ruff и
+  diff check пройдены. Live model, DB и VM113 acceptance остаются открытыми.

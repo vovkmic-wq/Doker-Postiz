@@ -9526,3 +9526,13 @@
 - Exact 0.15.28 E8 fixture tests, Ruff and diff check are recorded in the platform
   changelog. Database-backed collection and VM113 acceptance still require the
   post-soak window; no publication or production service was touched.
+
+## 1.3.131 — 2026-11-28, Europe/Moscow
+
+- Уточнён regression static-language-hint: проверка теперь использует английский
+  фактический текст с `language_hint=ru` и требует отказ до подготовки. Короткий
+  болгарский Cyrillic fixture проверял лишь предварительный script gate, который по
+  контракту не заменяет независимые языковые модели; в reuse manifest обновлён его
+  точный override hash.
+- Combined exact 0.15.28 tests: 52 passed, 1 PostgreSQL skipped; Ruff и diff check
+  прошли. DB-backed collection/live model/Compose acceptance не подтверждены.

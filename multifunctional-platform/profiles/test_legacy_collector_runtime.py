@@ -177,12 +177,12 @@ def test_ru_no_translation_gate_is_persisted_on_collected_observation(monkeypatc
     assert candidate["language_gate_reason"] == "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"
 
 
-def test_ru_no_translation_does_not_trust_static_russian_feed_hint(monkeypatch):
+def test_ru_no_translation_rejects_english_text_with_static_russian_feed_hint(monkeypatch):
     item = collectors.Item(
         external_id="ru-feed-foreign-item",
-        title="Това е важна новина за хората",
-        text="Това е много важна новина, която беше съобщена от институциите. "
-             "Хората очакват повече подробности за събитието.",
+        title="A new public observatory has reopened after repairs",
+        text="The observatory reopened after technicians replaced a damaged mirror support. "
+             "Visitors can again use the instrument during evening sessions.",
         url="https://news.example.test/foreign-cyrillic",
         published_at=1795694400.0,
         language="ru",
@@ -205,7 +205,7 @@ def test_ru_no_translation_does_not_trust_static_russian_feed_hint(monkeypatch):
     )
     candidate = seen["candidates"][0]
     assert candidate["language"] == "unknown"
-    assert candidate["language_gate_reason"] == "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED"
+    assert candidate["language_gate_reason"] == "NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED"
 
 
 @pytest.mark.parametrize(

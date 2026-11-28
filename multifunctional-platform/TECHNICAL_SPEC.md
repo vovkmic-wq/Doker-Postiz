@@ -1598,3 +1598,13 @@ read-back MAX/Telegram. Полный acceptance A25 остаётся обяза�
 PostgreSQL ingestion, штатный worker, фактические вызовы Qwen/Ministral, ноль
 MADLAD вызовов в Compose или MAX/Telegram synthetic read-back; эти проверки остаются
 критерием A25 после D12 окна.
+
+#### Russian NEWS collector and worker regression follow-up — 28 ноября 2026
+
+RU-only synthetic collection is wired into the E8 rehearsal behind `--news-russian`.
+The preliminary collector gate uses real text and a script ratio; it cannot distinguish
+all languages written in Cyrillic. Therefore the production preparation worker must
+obtain two independent RU confirmations before ingestion or drafting. The regression
+for static `ru` hints now uses English text and proves that parser metadata cannot
+admit it. Exact 0.15.28 focused suite: 52 passed, one PostgreSQL test skipped; Ruff
+and diff check passed. No live inference or VM113 acceptance.

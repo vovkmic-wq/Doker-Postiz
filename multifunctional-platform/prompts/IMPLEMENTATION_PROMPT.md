@@ -239,3 +239,10 @@ Runtime evidence, cookies, credentials, БД, weights, installers и прива�
 translation профиль; он не меняет English default и другие редакции. Считайте это
 только collector rehearsal, не полной A25 приёмкой: нужны штатный worker, две
 модельные языковые проверки, отсутствие translate/MADLAD и synthetic target read-back.
+
+The RU collector's preliminary gate checks actual text, script mix, length and parser
+signal. It is not a complete language classifier for every Cyrillic language; the
+production worker still requires independent Qwen and Ministral RU confirmations
+before ingestion/drafting. Verify that an English item with a static `ru` source hint
+is rejected at the collector gate, and that model-classified `non_ru`/`uncertain`
+items never reach ingestion or draft.

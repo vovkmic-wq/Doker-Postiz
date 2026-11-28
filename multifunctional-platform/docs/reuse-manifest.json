@@ -1836,7 +1836,7 @@
       },
       "multifunctional-platform/profiles/test_legacy_collector_runtime.py": {
         "origin": "release_checkout",
-        "sha256": "66d299f61331a5ed7a62b707d3b4b79a7322e9940e90a8e48f08b9e19db54570"
+        "sha256": "b12ef7a873e191f0ff69f8535ec34b3e3b481b8e1c9b5079d4acf661abf86b4c"
       },
       "multifunctional-platform/profiles/news_poll_worker.py": {
         "origin": "release_checkout",
@@ -2640,6 +2640,31 @@
         "Synthetic RSS/profile fixture and local config test only",
         "No PostgreSQL collector run, live inference, Compose or VM113 acceptance",
         "D12 72-hour observation window remains active; no external sends or production changes"
+      ]
+    },
+    {
+      "id": "E8-russian-news-worker-language-followup-2026-11-28",
+      "baseline_commit": "8780cad",
+      "classification": "project_authored_language-gate-regression",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "82f37a309db608f1d1566e91cfaaf82ce3b336f5aee9c73e75f2d0d84212dbd5",
+        "multifunctional-platform/CHANGELOG.md": "58944b4b4cf3fe8ebf46661e15ac66021c2d66b1709a7a4cf7d83e8a28052f78",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "799d4528d9c4baba16b70104c7c428255d3a29be80db6f4c02a556fa6c64d48a",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "c2f94902aa54fc9f5e124044aa0b9f54a509bd8e977d81232cb6f5ee3dc0ec8e",
+        "multifunctional-platform/agent.md": "2cbc4191faad22bfc596978f3be00b8cb85c9627166e0bb975c719a8717fbc8a",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "b12ef7a873e191f0ff69f8535ec34b3e3b481b8e1c9b5079d4acf661abf86b4c"
+      },
+      "checks": {
+        "python_version": "0.15.28",
+        "focused_profiles_e8_tests": "52 passed, 1 PostgreSQL skipped",
+        "ruff": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Preliminary script/language gate is not a complete Cyrillic language classifier",
+        "Independent model confirmations still require live VM113 validation after D12 window",
+        "No real sends or production changes"
       ]
     }
   ]

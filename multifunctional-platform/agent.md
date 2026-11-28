@@ -130,3 +130,8 @@ Europe/Moscow, версией, проверками и ограничениям�
 БД и `rehearse_soak_collectors.py --news-russian`. Опция создаёт RU-only/no-translation
 конфигурацию только для NEWS; без флага сохраняются старые English fixtures.
 Не называйте collector rehearsal полной A25 приёмкой.
+
+The RU collector's script check is only preliminary. Do not claim it distinguishes all
+Cyrillic languages; worker-level independent Qwen and Ministral confirmations remain
+mandatory before ingestion/draft. Static source language hints must not override the
+item's actual text.
