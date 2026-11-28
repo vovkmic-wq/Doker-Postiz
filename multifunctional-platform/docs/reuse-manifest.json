@@ -2378,6 +2378,29 @@
   },
   "implementation_addenda": [
     {
+      "id": "profiles-e8-full-local-regression-2026-11-29",
+      "baseline_commit": "b0294a8",
+      "classification": "e0_e8_local_full_pytest_regression",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/README.md": "ccd4f738038c5940df717015f158f8e408d0af0a27ec94d4f7cf36ef5ade6cab",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "b6bb4154e791583a301b82006811ced18de686e6f12848ed4496e6442ea146bc",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "429eed83f07faee58ff231bf03c21c8234a8ba4189b71647ea6cd13054d380a9",
+        "CHANGELOG.md": "f524ce7eee9ca357e63a6b848d2b70b45be1d2ea80b0e3a679b236d2ed25e6e3",
+        "multifunctional-platform/CHANGELOG.md": "9d18df939ee2a84ed050794f0577062aeabbe5ffd5a53052a81218694bff8a0d"
+      },
+      "checks": {
+        "environment": "isolated data/platform-e0/venv-0.15.28; installed package metadata 0.15.28",
+        "tests": "profiles + deployment/e8: 1102 passed, 33 skipped, 1 Starlette TestClient/httpx deprecation warning",
+        "report": "ignored data/check-runs/profiles-e8-full-01528-20261129.txt",
+        "runtime": "no model calls, Docker, VM113, or external destinations"
+      },
+      "limits": [
+        "Skipped tests require disposable PostgreSQL DSNs/service fixtures or Windows symlink capability",
+        "Local code regression does not prove runtime, model inference, Docker, E8 or production acceptance"
+      ]
+    },
+    {
       "id": "news-ru-focused-local-regression-2026-11-29",
       "baseline_commit": "430fd57",
       "classification": "e8_news_russian_local_mock_regression",

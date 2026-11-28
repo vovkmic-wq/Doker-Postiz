@@ -1,3 +1,7 @@
+## 1.3.191 — 2026-11-29, Europe/Moscow
+
+- В изолированной среде установленного `max-postiz-agent` 0.15.28 полный локальный regression `multifunctional-platform/profiles` + `deployment/e8` завершился: 1102 passed, 33 skipped, 1 Starlette/httpx deprecation warning. Skips требуют disposable PostgreSQL/service fixtures или symlink capability. Лог в ignored `data/check-runs/profiles-e8-full-01528-20261129.txt`; модели, Docker, VM113 и внешние цели не запускались.
+
 ## 1.3.190 — 2026-11-29, Europe/Moscow
 
 - На изолированном Python-окружении с установленным `max-postiz-agent` 0.15.28 прошёл focused NEWS RU regression: 119 passed по языковому gate, редактору, prepare runner/claims, pipeline/filter, OpenCode adapter и E8 fixture. Модели, Docker, VM113 и назначения не запускались; A25 runtime acceptance остаётся открытым до завершения D12.

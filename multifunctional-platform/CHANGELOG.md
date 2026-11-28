@@ -1,3 +1,7 @@
+## 1.0.574 — 2026-11-29, Europe/Moscow
+
+- В exact 0.15.28 isolated venv полный `profiles` + `deployment/e8` suite: 1102 passed, 33 skipped, 1 warning. Skips относятся к отсутствующим disposable PostgreSQL/service fixtures и Windows symlink capability; runtime, модели, Docker, VM113 и реальные отправки не запускались.
+
 ## 1.0.573 — 2026-11-29, Europe/Moscow
 
 - В exact 0.15.28 isolated venv пройдено 119 NEWS RU language/prepare/model-editor/OpenCode/fixture tests. Это mock/synthetic regression, не inference или VM acceptance; Docker и внешние назначения не запускались, D12 продолжает удерживать A25 runtime.

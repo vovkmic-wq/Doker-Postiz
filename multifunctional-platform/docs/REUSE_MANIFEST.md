@@ -1,3 +1,13 @@
+## Полная локальная регрессия `profiles` + E8 — 29 ноября 2026
+
+На isolated Python environment с установленным `max-postiz-agent` 0.15.28 полный
+набор `multifunctional-platform/profiles` и `multifunctional-platform/deployment/e8`
+завершился: **1,102 passed, 33 skipped, 1 warning**. Skips требуют disposable
+PostgreSQL DSN/service fixtures или недоступный на Windows symlink capability;
+warning — Starlette `TestClient`/httpx deprecation. Вывод сохранён в ignored
+`data/check-runs/profiles-e8-full-01528-20261129.txt`. Проверка не стартовала
+модели, Docker, VM113 или внешние назначения и не закрывает runtime acceptance.
+
 ## E8 NEWS RU focused preparation regression — 29 November 2026
 
 The isolated environment under `data/platform-e0/venv-0.15.28` reports the

@@ -618,3 +618,13 @@ pipeline/filter, OpenCode adapter and NEWS RU E8 fixture tests passed: **119
 passed**. This is local synthetic/mock coverage; it does not call models, start
 Docker, prove the gateway network, or exercise VM113. A25 runtime acceptance
 after D12 is still required.
+
+#### Full local `profiles` + E8 regression — 29 November 2026
+
+The exact 0.15.28 isolated environment completed the full `profiles` and
+`deployment/e8` suites: **1,102 passed, 33 skipped, 1 warning**. Skips require
+disposable PostgreSQL DSNs/service fixtures or Windows symlink capability; the
+warning is the Starlette `TestClient`/httpx deprecation. The captured output is
+in ignored `data/check-runs/profiles-e8-full-01528-20261129.txt`. This was a local
+mock/synthetic code regression only: no model, Docker, VM113 or external target
+was started. Runtime acceptance remains open.

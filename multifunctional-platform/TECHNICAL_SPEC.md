@@ -1811,6 +1811,16 @@ prepare runner/claims, pipeline/filter, OpenCode adapter и NEWS RU E8 fixtures:
 Она не подтверждает gateway topology, inference, две destination read-back или
 VM113 acceptance; A25 runtime остаётся открытым после D12.
 
+#### Полная локальная регрессия `profiles` + E8 — 29 ноября 2026
+
+В том же isolated environment `max-postiz-agent` 0.15.28 полный набор
+`multifunctional-platform/profiles` + `deployment/e8` завершился: **1,102 passed,
+33 skipped, 1 warning**. Skips связаны с отсутствующими disposable PostgreSQL
+DSN/service fixtures и symlink capability Windows; предупреждение — deprecation
+Starlette `TestClient`/httpx. Журнал находится в ignored
+`data/check-runs/profiles-e8-full-01528-20261129.txt`. Это локальная проверка
+контрактов, не inference, Docker, VM113 runtime или E8/A25 acceptance.
+
 Текущий source-derived inventory
 `profiles/storage-data-registry.synthetic.json` включает все пять профилей, но
 имеет `coverage_status=partial` и `synthetic_only=true`: он перечисляет только
