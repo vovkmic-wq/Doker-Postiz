@@ -5,18 +5,20 @@
 `reuse-manifest.json` сохраняет `components[].source` как исторические доказательства
 на момент соответствующих проверок. Эти значения не переписываются при последующих
 правках. Отдельное поле `current_source_matrix` закрепляет чистый Git checkout
-`6633b94114bf2673e3d3c8d40abcc342892026b9` и архив package source версии 0.15.28.
+`774f58d71c9daf4af2a3e28489d450c74b687e58` и архив package source версии 0.15.28.
 Для неизменившихся файлов итоговый SHA совпадает с единственным историческим
-значением; `final_overrides` содержит только изменения содержимого и пути с
-несколькими историческими SHA. Поэтому финальные adapters явно отделены от
-исторических proof без хранения старых исходников.
+значением; `final_overrides` содержит различия и конфликтующие исторические SHA
+именно относительно этого checkout. Новые проектные additions, которых нет в
+исторической component map, фиксируются отдельно в `implementation_addenda` и не
+подмешиваются в baseline checker.
 
-Полная матрица включает 264 текущих файлов: 227 из чистого release checkout и 37
-из закреплённого source bundle 0.15.28. Пять путей на ignored `build-source`
-остаются ссылками на исторические evidence; 13 не-файловых ключей явно отмечены
-как manifest metadata. Три старых ключа `recipes-v1/` разрешаются через
-`path_aliases` в tracked contract tree. Ни исторические файлы сборки, ни runtime
-отчёты не добавляются в release archive.
+Полная матрица проверяет 303 текущих файлов: 264 из чистого release checkout и 39
+из закреплённого source bundle 0.15.28; для pinned checkout зафиксировано 132
+final overrides. Пять путей на ignored `build-source` остаются ссылками на
+исторические evidence; 13 не-файловых ключей явно отмечены как manifest metadata.
+Три старых ключа `recipes-v1/` разрешаются через `path_aliases` в tracked contract
+tree. Ни исторические файлы сборки, ни runtime отчёты не добавляются в release
+archive.
 
 Проверка выполняется на clean Git worktree закреплённого release commit и локальном
 source bundle из ignored `data/`:
@@ -28,7 +30,7 @@ python multifunctional-platform/deployment/e8/verify_reuse_source_matrix.py `
   --source-bundle <ignored-0.15.28-source-snapshot.zip>
 ```
 
-Проверены 264 source files: 0 расхождений; test suite нового checker — 4 passed.
+Проверены 303 source files: 0 расхождений; test suite нового checker — 4 passed.
 Проверка локальная и read-only, VM и БД не использовались. Commit pin обозначает
 аудированный source release; он не является утверждением о live deployment.
 
@@ -1070,3 +1072,14 @@ The preview also caps original HTML at 2,000,000 bytes and extraction/terms
 artifacts at 8 MiB before hashing or JSON decoding. Oversized values are rejected
 with stable bounded-input errors; synthetic tests exercise each large artifact
 path. These local bounds do not replace the source-specific C06 response budget.
+
+## E5/S07 addendum. Cursor eligibility planner — 28 November 2026
+
+`profiles/recipe_cursor_planner.py` is a project-authored, deterministic planner
+over caller-supplied batch, cursor/claim, terms and receipt observations. It
+checks page accounting and exact AssetRef coverage, preserves stored candidate
+IDs and duplicate identity, requires a typed skip code/evidence list, and returns
+only `planned_not_committed` or `blocked`.
+Its receipt/claim inputs are not authenticated; it does not persist C05, execute
+C06 cursor CAS, resolve rights, or make a candidate ready. Synthetic planner
+tests do not constitute source, C05, C06, Docker, or VM acceptance.

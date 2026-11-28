@@ -51,3 +51,16 @@ cover complete and incomplete JSON-LD, graph duplication/ambiguity, malformed
 or oversized input, canonical URL mismatch, untrusted markup, and conservative
 amount/yield handling. These checks do not establish a live source adapter,
 source permissions, C05 persistence, or S07 delivery acceptance.
+
+`profiles/recipe_cursor_planner.py` is a separate pure eligibility planner for
+an already-collected page. It blocks stale/unknown claim observations, cursor
+revision mismatch, changed terms, partial or unprocessed items, unresolved
+outcomes, and missing/mismatched receipt references. Stored items retain their
+candidate identity; duplicates retain the existing recipe and dedup hash; skips
+require an explicit C06 code and evidence-ref list (which may be empty under the
+contract) and remain accounted source items. An eligible result is only
+`planned_not_committed`: the supplied claim and receipt observations are not
+authenticated here, `c05_receipts_authenticated`, `rights_verified`, and
+`cursor_committed` remain false, and this module performs no C06 CAS or write.
+Synthetic tests exercise the planner only; live C05/C06 and source acceptance
+remain outstanding.

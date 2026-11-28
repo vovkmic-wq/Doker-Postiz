@@ -9316,3 +9316,30 @@
 - Exact 0.15.28: combined parser/preview suite — 25 passed; C02 schemas,
   Ruff, `py_compile`, `git diff --check` passed. Live S07/C05/source rights,
   VM113 acceptance remain open; no external sends.
+
+## 1.3.126 — 2026-11-28, Europe/Moscow
+
+- Добавлен pure S07 batch/cursor eligibility planner: он блокирует устаревшие
+  наблюдения claim/cursor/terms, partial/unprocessed items, неизвестные исходы
+  и неполный набор receipt refs; dedup/skip сохраняют явный учёт.
+- Exact 0.15.28: planner tests — 15 passed; Ruff, `py_compile`,
+  `git diff --check` passed. Результат только `planned_not_committed`;
+  аутентификация C05, права, C06 CAS, live source и VM acceptance не доказаны.
+
+## 1.3.127 — 2026-11-28, Europe/Moscow
+
+- Уточнён S07 planner: пропуск принимается только с явным C06 skip code и
+  списком evidence refs; использованные ссылки должны быть объявлены и
+  наблюдаться. Добавлены проверки несовпадающих типов claim/page status.
+- Exact 0.15.28: planner tests — 17 passed; Ruff, `py_compile`,
+  `git diff --check` passed. Planner только вычисляет eligibility; C05/C06
+  подтверждение и VM acceptance остаются открытыми.
+
+## 1.3.128 — 2026-11-28, Europe/Moscow
+
+- Согласована reuse matrix с закреплённым чистым source checkout `774f58d`:
+  final overrides пересчитаны по историческим component paths, новые S07
+  additions вынесены в `implementation_addenda`.
+- Exact 0.15.28 verifier на чистом worktree и закреплённом source bundle:
+  303 source files checked, 0 mismatches (264 release checkout, 39 package
+  bundle). VM и рабочие серверы не менялись; live acceptance не заявляется.

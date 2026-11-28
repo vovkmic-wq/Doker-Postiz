@@ -4257,3 +4257,30 @@
 - Exact 0.15.28 combined parser/preview suite: 25 passed; C02 schema checks,
   Ruff, `py_compile`, and `git diff --check` passed. Live S07/source/C05 and
   VM113 acceptance remain open; no external sends.
+
+## 1.0.494 — 2026-11-28, Europe/Moscow
+
+- Added a pure S07 cursor eligibility planner. It blocks stale claim/cursor/terms
+  observations, partial pages, unprocessed or unresolved items, and missing or
+  undeclared receipt references; duplicates and skips remain accounted.
+- Exact 0.15.28 planner tests: 15 passed; Ruff, `py_compile`, and `git diff
+  --check` passed. The output is `planned_not_committed`; it does not authenticate
+  C05 receipts or claims, assess rights, perform C06 CAS, or prove live acceptance.
+
+## 1.0.495 — 2026-11-28, Europe/Moscow
+
+- Hardened the S07 planner so each skip carries a typed C06 skip code and an
+  evidence-ref list; supplied evidence must be both declared and observed.
+  Added malformed claim/page-status type regressions.
+- Exact 0.15.28 planner suite: 17 passed; Ruff, `py_compile`, and `git diff
+  --check` passed. Planner remains noncommitting; C05/C06 and VM acceptance
+  remain open.
+
+## 1.0.496 — 2026-11-28, Europe/Moscow
+
+- Reconciled the reuse matrix with clean pinned source checkout `774f58d`.
+  Historical final overrides are recalculated against their exact release or
+  package source; new S07 implementation hashes stay in `implementation_addenda`.
+- Exact 0.15.28 source-matrix verifier on a clean worktree and pinned source
+  bundle: 303 files checked, zero mismatches (264 release checkout, 39 package
+  bundle). No VM/live acceptance is asserted.
