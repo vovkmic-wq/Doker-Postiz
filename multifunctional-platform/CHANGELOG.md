@@ -1,3 +1,17 @@
+## 1.0.481 — 2026-11-28, Europe/Moscow
+
+- Повторно проверены E2 llama-router и общий platform role/version gate в
+  закреплённом venv: импортируемый модуль и metadata равны 0.15.28; точные
+  `test_llama_router_entry.py` и `test_platform_entry.py` завершились `16 passed`.
+  Все обращения к предыдущим версиям в проверенной runtime/build области — только
+  отрицательные assertions, запрещающие их в image/source.
+- Проверки: локальный pinned venv, точечные pytest-модули с отдельным ignored
+  basetemp; статический поиск старых version pins в Dockerfile/Compose/runtime
+  scripts; `git diff --check`.
+- Ограничения: это локальные unit/version-gate проверки, не Docker inference,
+  общий Postiz-to-model acceptance или E2 completion. VM113/VM112 и работающие
+  сервисы не менялись; отправок не было.
+
 ## 1.0.480 — 2026-11-28, Europe/Moscow
 
 - Выполнен read-only разбор Nginx access log `e3ui-news-postiz-1`: 4061 строки,
