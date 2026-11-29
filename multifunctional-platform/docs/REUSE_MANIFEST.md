@@ -1714,3 +1714,8 @@ build, startup and editorial-contract tests. A root-level glob also selected ret
 CAS/provider/schedule image fixtures tied to old local image generations; those
 were excluded from current-candidate evidence. No Docker build or browser runtime
 was established.
+
+
+### D10 recipe journals inventory update — 29 November 2026
+
+Source-derived additions: `recipe_prepare_runner.py` declares worker `claim`, `recipe_worker_heartbeat.py` declares `heartbeat`, and `recipe_prepare_relay.py` declares `sent`; `compose.recipe-roles.yaml` binds role journals to separate volumes. Coverage remains synthetic and partial; no production mount identity or cleanup policy is inferred.

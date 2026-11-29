@@ -993,6 +993,27 @@
       ],
       "locations": [
         {
+          "kind": "sqlite_table",
+          "reference": "claim",
+          "scope": "per_instance",
+          "source_file": "profiles/recipe_prepare_runner.py",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "sqlite_table",
+          "reference": "heartbeat",
+          "scope": "per_instance",
+          "source_file": "profiles/recipe_worker_heartbeat.py",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "sqlite_table",
+          "reference": "sent",
+          "scope": "per_instance",
+          "source_file": "profiles/recipe_prepare_relay.py",
+          "source_status": "declaration_verified"
+        },
+        {
           "kind": "volume_mount",
           "reference": "s02_journal:/var/lib/recipe-role",
           "scope": "unresolved",
@@ -1057,6 +1078,9 @@
         }
       ],
       "evidence": [
+        "profiles/recipe_prepare_runner.py",
+        "profiles/recipe_worker_heartbeat.py",
+        "profiles/recipe_prepare_relay.py",
         "profiles/compose.recipe-roles.yaml",
         "profiles/README.md"
       ],

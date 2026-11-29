@@ -236,3 +236,8 @@ explicit transient sample/capacity/service causes map to `policy/wait`; configur
 signature, scope, coverage/accounting and unknown causes map to `dependency/operator`.
 No approved production policy exists; Docker, PostgreSQL and VM113 acceptance remain
 open, and the current D12 window was not changed.
+
+
+### Recipe role SQLite journals — 29 November 2026
+
+The source-derived registry now includes `claim` and `heartbeat` SQLite tables created by the 0.15.28 S02/S09/S10 runner in `worker.sqlite`, plus S02 relay's `sent` table in `relay.sqlite`. Compose provides separate journal volumes for those role services. Host paths, actual project-prefixed volume identities and deployed contents remain unresolved; this addition does not change the partial/synthetic-only status or permit retention cleanup.

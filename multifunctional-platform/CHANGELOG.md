@@ -1,3 +1,7 @@
+## 1.0.589 — 2026-11-29, Europe/Moscow
+
+- D10 registry now includes source-verified recipe worker `claim`, `heartbeat` and S02 relay `sent` SQLite tables with dedicated journal mounts; added regression assertion and documented unresolved host/project-volume identity. Focused exact 0.15.28 validation: 8 passed; Ruff and `git diff --check` passed. No VM, Docker runtime or live DB touched.
+
 ## 1.0.588 — 2026-11-29, Europe/Moscow
 
 - Добавлен D12 JSONL capacity-window verifier с пересчётом interval metrics, проверкой count/UTC/boot/device continuity, minima/p95/peaks и отчетом с unkeyed input hash/caller-supplied thresholds. Capacity status не проходит без полного RAM/volume-bytes/inode threshold set; отчет явно не принимает full D12. Exact 0.15.28: 14 verifier tests, 25 combined observer/verifier tests и полный `profiles + E8` regression 1,132 passed/33 skipped/1 warning; Ruff passed. Текущий soak не использовался verifier-ом и не менялся.

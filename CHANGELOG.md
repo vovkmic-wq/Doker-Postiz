@@ -1,3 +1,7 @@
+## 1.3.206 — 2026-11-29, Europe/Moscow
+
+- Дополнен source-derived D10 inventory: локальные SQLite claim/heartbeat/relay таблицы recipe workers сопоставлены с Compose journal mounts. Проверены exact 0.15.28: `test_storage_data_registry.py` — 8 passed, Ruff и `git diff --check` прошли; статус остаётся synthetic/partial, runtime volume mapping не подтверждён.
+
 ## 1.3.205 — 2026-11-29, Europe/Moscow
 
 - Добавлен synthetic-tested D12 capacity JSONL analyzer: он проверяет непрерывность telemetry и сравнивает explicit byte/inode/RAM floors, но не аутентифицирует журнал/пороги и не утверждает D12 или полный mixed workload. На exact 0.15.28: 14 verifier tests, 25 combined observer/verifier tests и полный `profiles + E8` regression 1,132 passed/33 skipped/1 warning; Ruff passed. Активный VM113 soak не затронут.

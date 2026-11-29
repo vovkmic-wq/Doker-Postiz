@@ -2255,3 +2255,8 @@ environment только в процессе запуска и исполняе�
 `-p conftest`. Текущий результат: 80 passed, 3 skipped, 1 warning; тест с
 фиктивными переменными подтвердил восстановление вызывающего environment. Это
 локальный regression, не DB/Docker runtime acceptance.
+
+
+#### D10 recipe role journals — 29 ноября 2026
+
+В recipe role inventory отражены локальные SQLite-таблицы `claim` и `heartbeat` в `worker.sqlite` (S02/S09/S10) и `sent` в `relay.sqlite` (S02), выведенные из кода версии 0.15.28 и сопоставленные с отдельными Compose journal volumes. Пути хоста и фактические имена Compose volumes не установлены; это декларация локального кода, а не runtime-инвентаризация или основание очистки.
