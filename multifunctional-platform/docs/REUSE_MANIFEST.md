@@ -1957,3 +1957,8 @@ and CONNECT ACL converge. The 0.15.28 `profiles + deployment/e8` suite passed
 Docker daemon or PostgreSQL service was available. The fixture does not inject an
 actual lost COMMIT acknowledgement and remains unexecuted without its explicit
 disposable PostgreSQL DSN/marker.
+
+The current-source pin was refreshed to clean release commit
+`06a3e69e5e48a7034b4675acd9126830647c32ab`; independent verification again matched
+264 checkout files, 39 package-bundle files and 169 overrides with the exact
+0.15.28 bundle hash. The replay regression is present in the pinned source set.

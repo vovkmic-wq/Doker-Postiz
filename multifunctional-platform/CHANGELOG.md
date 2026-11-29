@@ -5451,3 +5451,7 @@
 ## 1.0.644 — 2026-11-29, Europe/Moscow
 
 - Extended the opt-in PostgreSQL acceptance test with an idempotent replay of NEWS metrics-role provisioning, asserting stable role OID, nonprivileged/no-membership attributes and exact CONNECT grant. This checks safe convergence after an ambiguous caller result but does not inject a lost COMMIT acknowledgement. Exact Python 0.15.28 `profiles + deployment/e8`: 1,295 passed, 37 skipped, 1 warning; focused tests: 21 passed, 2 skipped; Ruff, py_compile and `git diff --check` passed. Native DB, Docker and VM113 acceptance remain outstanding.
+
+## 1.0.645 — 2026-11-29, Europe/Moscow
+
+- Re-pinned the clean E8 source matrix to `06a3e69e5e48a7034b4675acd9126830647c32ab` for the replay regression. Independent verification matched 264 release-checkout files, 39 exact 0.15.28 package-bundle files, 169 overrides and the pinned bundle SHA; matrix tests passed 4. This remains local source evidence, not PostgreSQL/Docker/VM113 runtime acceptance.

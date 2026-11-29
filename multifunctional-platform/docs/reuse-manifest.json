@@ -1746,7 +1746,7 @@
   },
   "current_source_matrix": {
     "matrix_version": 1,
-    "release_git_head": "7b3f0cda811331d0ea1bfb2e60b7eecbae3116f9",
+    "release_git_head": "06a3e69e5e48a7034b4675acd9126830647c32ab",
     "package_version": "0.15.28",
     "source_bundle_path": "data/platform-e0/source-snapshot.zip",
     "source_bundle_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
@@ -2084,7 +2084,7 @@
       },
       "multifunctional-platform/docs/REUSE_MANIFEST.md": {
         "origin": "release_checkout",
-        "sha256": "eb80feb2342068ed5628d53a1a52fb7c9ff7af1be7799d209dbd8f6dac23cc76"
+        "sha256": "346f7de0866209066947bfeb5af960bb1e69233c2f7ade5dcaa48a0d5470385b"
       },
       "deployment/postiz-max/editorial-manifest.json": {
         "origin": "release_checkout",
@@ -2104,11 +2104,11 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "8e0466b67ed21ae439169ea48191b7c0673983135803baa705d42bde4764a4df"
+        "sha256": "8ad58e79616ba6fbbe6d8219deadd4a6b20b6d6b99df08b49a73d063948f57ed"
       },
       "CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "cd005b5f21167e6bb2dfd64eed6d502bcfc42c7bcaf0286b1a5e22aa2219664c"
+        "sha256": "a5e9d1eaa07e11c8f1ab17646d7d4a977afd9e28540e2298edc8b63b088fc9d4"
       },
       "multifunctional-platform/profiles/news_events.py": {
         "origin": "release_checkout",

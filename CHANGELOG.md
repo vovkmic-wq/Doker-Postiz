@@ -10317,3 +10317,7 @@
 ## 1.3.260 — 2026-11-29, Europe/Moscow
 
 - Added a gated native PostgreSQL replay case for the NEWS metrics role initializer: a second run after an ambiguous caller outcome must converge to the same role OID, no-membership/read-only attributes and explicit CONNECT grant. This proves convergence on replay, not injected loss of a COMMIT acknowledgement. Exact 0.15.28 `profiles + deployment/e8`: 1,295 passed, 37 skipped, 1 warning; targeted role tests 21 passed, 2 skipped; Ruff, py_compile and diff check passed. Native PostgreSQL is unavailable locally; no Docker or VM runtime was exercised.
+
+## 1.3.261 — 2026-11-29, Europe/Moscow
+
+- Re-pinned the clean E8 source matrix to `06a3e69e5e48a7034b4675acd9126830647c32ab` after adding the NEWS metrics provisioning replay regression. The verifier matched 264 release files, 39 exact 0.15.28 package-bundle files, and 169 overrides; matrix tests passed 4. Native PostgreSQL, Docker, VM113 and production acceptance remain outstanding.
