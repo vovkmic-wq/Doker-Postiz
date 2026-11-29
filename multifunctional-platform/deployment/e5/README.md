@@ -521,3 +521,15 @@ additional mounts, no published ports, and the non-root/read-only/capability pol
 It rejects privileged/network-mode/capability additions. The exact 0.15.28 E5 suite
 passed **41 tests**; Ruff and `py_compile` passed. Tests use synthetic command
 responses; Docker, API containers and VM113 were not started.
+
+#### S19/S20 normalized Compose model — 29 November 2026
+
+`profiles/test_recipe_planning_compose.py` now validates the real normalized
+S19/S20 model using only `docker compose version` and `docker compose config`.
+The pinned 0.15.28 focused suite passed 4 tests; the full `profiles` + E8 suite
+passed 1,374, with 41 explicit PostgreSQL/service-fixture or Windows-symlink
+skips and one existing Starlette/httpx warning. Compose CLI 5.5.1 produced model
+SHA-256 `89cf1e3efbd6910023a093fdfe9c60f2e5badc20301f5bbd6ba69a73fab4049a` for a
+synthetic instance. Receipt: ignored
+`data/check-runs/e5-compose-model-20261129/receipt.json`. No daemon, image build,
+container, PostgreSQL or VM was used; native runtime acceptance remains open.

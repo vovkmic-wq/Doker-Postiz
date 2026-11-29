@@ -1,3 +1,11 @@
+## 1.3.263 — 2026-11-29, Europe/Moscow
+
+- Добавлен E5 regression нормализованной S19/S20 Compose-модели через реальный
+  Docker Compose CLI без daemon: закреплены 0.15.28, команды, отдельные токены и
+  журналы, сеть, build `network=none`, hardening и отсутствие ports. E5 subset:
+  4 passed; полная suite: 1 374 passed, 41 skipped, 1 warning. CLI 5.5.1 и SHA
+  модели записаны в игнорируемый receipt; containers не запускались.
+
 ## 1.3.262 — 2026-11-29, Europe/Moscow
 
 - После синхронизации NEWS RU acceptance пройдена полная локальная suite

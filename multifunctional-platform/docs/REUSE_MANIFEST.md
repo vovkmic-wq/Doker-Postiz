@@ -2187,3 +2187,13 @@ provenance/language gates. These tests remain local synthetic evidence.
 The subsequent full pinned `profiles` + E8 suite passed 1,373 tests, with 41
 explicit PostgreSQL/service-fixture or Windows-symlink skips and one existing
 Starlette/httpx deprecation warning. JUnit is retained in ignored check-runs.
+
+#### E5 normalized S19/S20 Compose model — 29 November 2026
+
+Added an actual Docker Compose CLI `config --format json` regression for both
+planning roles. The exact 0.15.28 focused module passed four tests; the complete
+`profiles` + E8 suite passed 1,374 tests, 41 skips and one existing warning.
+Compose CLI 5.5.1 model SHA-256:
+`89cf1e3efbd6910023a093fdfe9c60f2e5badc20301f5bbd6ba69a73fab4049a`.
+Receipt is ignored under `data/check-runs/e5-compose-model-20261129/`. No Docker
+daemon or containers were used.

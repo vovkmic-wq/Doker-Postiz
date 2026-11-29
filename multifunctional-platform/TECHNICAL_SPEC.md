@@ -2793,6 +2793,21 @@ This is local synthetic evidence only: PostgreSQL, Docker, Postiz browser and
 VM113 acceptance remain open. The active D12 window and external delivery were
 not changed.
 
+#### E5 S19/S20 normalized Compose model — 29 ноября 2026
+
+Added a regression that resolves the checked-in planning overlay through the
+installed Docker Compose CLI and validates both one-shot roles, the pinned
+0.15.28/base image tags, network-none build, exact command and role token/journal,
+instance network, non-root/read-only/capability settings and absence of published
+ports. The full pinned `profiles` + E8 suite now passes **1,374**, with 41 skips
+and one existing deprecation warning. A separate synthetic read-back used Compose
+CLI 5.5.1; normalized model SHA-256 is
+`89cf1e3efbd6910023a093fdfe9c60f2e5badc20301f5bbd6ba69a73fab4049a`. Redacted
+receipt is in ignored `data/check-runs/e5-compose-model-20261129/receipt.json`.
+Only Compose `version` and `config` ran; no daemon, build, container, database or
+VM was used. Docker-runtime volume identity, backup/restore and VM113 acceptance
+remain open.
+
 The subsequent full exact 0.15.28 `profiles` + `deployment/e8` run passed 1,373
 tests with 41 skips and one existing Starlette/httpx deprecation warning. Skips
 were limited to absent dedicated PostgreSQL fixture DSNs/service plugin and

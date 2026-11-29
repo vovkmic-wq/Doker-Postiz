@@ -709,3 +709,16 @@ non-Russian candidates. Validate native classification receipts against the
 expected model, context/result fingerprints and complete OpenCode response-file
 set. These are local regressions only and cannot replace PostgreSQL, Compose,
 Postiz browser or post-D12 VM113 acceptance.
+
+### E5 normalized S19/S20 Compose regression — 29 November 2026
+
+The checked-in regression resolves `compose.recipe-planning.yaml` with the
+installed Docker Compose CLI and validates both role services from the actual
+`config --format json` model. Use synthetic per-role token files and a unique
+fixture instance; scrub ambient Compose interpolation variables. Assert the exact
+0.15.28 image/base tags, repository build context and Dockerfile, `network: none`,
+role command/request ID, each role's own token and durable journal, internal
+per-instance network, non-root/read-only/capability policy and no published ports.
+Record CLI version and model SHA in a redacted ignored receipt. This command must
+use only `version` and `config` and must not contact a daemon, build or start
+containers. It does not establish VM113 runtime, actual volume identity or restore.

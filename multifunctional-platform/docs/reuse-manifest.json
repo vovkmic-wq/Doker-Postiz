@@ -6034,6 +6034,36 @@
         "Active D12 soak unchanged",
         "No external sends; VM112 remains off"
       ]
+    },
+    {
+      "id": "E5-S19-S20-normalized-compose-model-2026-11-29",
+      "classification": "daemonless_compose_cli_model_acceptance",
+      "baseline_commit": "7e6f8f4",
+      "hash_algorithm": "sha256",
+      "files": {
+        "CHANGELOG.md": "48405d7d3406e1e7cf39d91473fdd1ddb47a77c0fd69dc1ccaece10b601f5438",
+        "multifunctional-platform/CHANGELOG.md": "c97fcad274855feed9fa2713562af09090d93478be23061efc5500585e1db68b",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "26189a41dd4fb2e8e155016d1b2469073a439945cead865d01c9114b1f953e37",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "f81038aedc46141f4207d639552d6f4806e6a0dee44c93fb64a42a1cfab4962a",
+        "multifunctional-platform/deployment/e5/README.md": "6d2a3a3444a957f4b59ed76b6c87bba23f72ddcc3ccd3abef13cd93666ad4f9a",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "1b0652979d545e37839b48511a1232f72bebdb6708204f77e203f0b87c61f6f5",
+        "multifunctional-platform/profiles/test_recipe_planning_compose.py": "a9ee5a9129d7a3c8d0a773e41d4ed028b0d4a939f8aab905b6ee241266f77176"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "focused_suite": "4 passed",
+        "full_profiles_e8_suite": "1374 passed, 41 skipped, 1 warning",
+        "compose_cli_version": "5.5.1",
+        "normalized_model_sha256": "89cf1e3efbd6910023a093fdfe9c60f2e5badc20301f5bbd6ba69a73fab4049a",
+        "receipt": "data/check-runs/e5-compose-model-20261129/receipt.json",
+        "docker_daemon_contacted": false,
+        "junit_report": "data/check-runs/platform-profiles-e8-20261129-r4.xml"
+      },
+      "limits": [
+        "Compose version/config only; no build, image inspect, container, PostgreSQL or VM",
+        "No real sends; VM112 remains off; D12 soak was not changed",
+        "Docker volume identity, runtime recovery and VM113 acceptance remain open"
+      ]
     }
   ]
 }

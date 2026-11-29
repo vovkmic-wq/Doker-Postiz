@@ -1,3 +1,10 @@
+## 1.0.673 — 2026-11-29, Europe/Moscow
+
+- Added a daemonless Compose CLI regression for the resolved S19/S20 model. Four
+  focused tests and the full pinned 0.15.28 `profiles` + E8 suite passed (1,374;
+  41 skips; one existing warning). Compose 5.5.1 model digest is recorded in an
+  ignored receipt; no Docker runtime or VM was used.
+
 ## 1.0.672 — 2026-11-29, Europe/Moscow
 
 - Full exact 0.15.28 `profiles` + E8 regression passed 1,373 tests, 41 explicit
