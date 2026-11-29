@@ -1,3 +1,7 @@
+## 1.0.603 — 2026-11-29, Europe/Moscow
+
+- Normalized PostgreSQL `inet_server_addr()` with `host()` for the exact disposable target identity comparison; the issue was found before DDL during isolated integration setup. Checks: 11 synthetic runner/package tests, Ruff, py_compile and diff-check. Native PostgreSQL rerun awaits a fresh transfer package. VM113/D12, VM112 and working services untouched.
+
 ## 1.0.602 — 2026-11-29, Europe/Moscow
 
 - Fixed the Postiz migration runner's Psycopg 3 cursor usage and SQL hash/read TOCTOU; added an explicit disposable-target identity matched against live address/port/database OID, plus a pinned identity schema in the receipt-bound package. Checks: 11 synthetic tests, Ruff, py_compile, Postiz E3 candidate suites 148/148, diff-check. Native PG rerun is pending a fresh committed package. VM113/D12, VM112 and working servers were untouched; no sends.

@@ -207,7 +207,7 @@ def _read_dsn(path: Path) -> str:
 def _check_schema(connection) -> tuple[str, dict[str, Any], dict[tuple[str, str], bool]]:
     cursor = connection.execute(
         "SELECT current_database(), current_schema(), current_setting('server_version_num')::integer, "
-        "inet_server_addr()::text, inet_server_port(), "
+        "host(inet_server_addr()), inet_server_port(), "
         "(SELECT oid::bigint FROM pg_database WHERE datname=current_database())"
     )
     database, schema, server_version, server_address, server_port, database_oid = cursor.fetchone()

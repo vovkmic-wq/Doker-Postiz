@@ -1,3 +1,7 @@
+## 1.3.220 — 2026-11-29, Europe/Moscow
+
+- Исправлен вывод loopback/host IP из `inet_server_addr()` для exact identity check PostgreSQL (без CIDR suffix, через `host()`), после обнаружения в интеграционном запуске до DDL. Проверки: 11 synthetic runner/package tests, Ruff, py_compile, diff-check; повтор native PostgreSQL ожидает свежего transfer package. D12, VM113/VM112 и рабочие сервисы не затронуты.
+
 ## 1.3.219 — 2026-11-29, Europe/Moscow
 
 - По результатам review исправлен E3 migration runner: Psycopg 3 fetch теперь выполняется через cursor; добавлена привязка disposable target к database name, server address/port и database OID из отдельного operator identity; migration/verifier hash-guard проверяет и исполняет те же открытые bytes. Transfer bundle включает pinned target-identity schema. Проверки: 11 synthetic tests, Ruff, py_compile, E3 Postiz candidate suites 148/148, git diff-check. Native PG повторная проверка ожидается после выпуска свежего пакета; VM113, VM112 и рабочие серверы не менялись, отправок нет.
