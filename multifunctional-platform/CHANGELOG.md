@@ -1,3 +1,7 @@
+## 1.0.643 — 2026-11-29, Europe/Moscow
+
+- Re-pinned the E8 current-source matrix to `51ef7aad1d481a8042aa9b93f7224e740fcee6b8` after the NEWS queue fail-closed follow-up. Independent verification against the clean worktree and exact source bundle passed: 264 checkout files, 39 package files, 169 overrides, package 0.15.28. Added the evidence note to REUSE_MANIFEST; PostgreSQL role/query execution, Docker and VM113 acceptance remain outstanding.
+
 ## 1.0.642 — 2026-11-29, Europe/Moscow
 
 - Hardened NEWS handoff-backlog telemetry: verify both oldest and newest `bound.updated_at` values so any future-dated row fails the whole sample; use the same NEWS sample timestamp for age and `measured_at`; accept a valid empty queue as observed zero. Tests also cover malformed timestamp/count/result shapes. Clarified in the prompt, spec and E8 guide that `model_queue_*` is the durable bound-to-inference handoff backlog, not actual OpenCode/provider queue depth. Exact Python 0.15.28 probe suite: 39 passed, 1 Windows symlink skip; exact `profiles + deployment/e8`: 1,310 passed, 38 skipped, 1 existing warning; Ruff, py_compile and diff check passed. Native PostgreSQL semantics/privileges, Docker and VM113 acceptance remain open.

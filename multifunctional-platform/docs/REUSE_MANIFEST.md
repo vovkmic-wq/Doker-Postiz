@@ -1994,3 +1994,15 @@ is pinned to code commit `99164300fa6f9bef382a44806869913f33dae2d2`; verificatio
 against the clean 0.15.28 source bundle matched 264 checkout files, 39 package
 files and 169 overrides. PostgreSQL privileges, Docker and VM113 acceptance remain
 unverified.
+
+### NEWS D12 queue-sample fail-closed follow-up — 29 November 2026
+
+Commit `51ef7aad1d481a8042aa9b93f7224e740fcee6b8` checks both minimum and
+maximum `bound.updated_at`, records queue age against the same sample timestamp,
+and reports a verified empty handoff queue as zero. It explicitly labels the
+metric as a bound-to-inference handoff backlog proxy rather than OpenCode/provider
+queue depth. Exact Python 0.15.28 regression: 39 probe tests passed, 1 Windows
+symlink skip; `profiles + deployment/e8`: 1,310 passed, 38 skipped, 1 warning.
+The current-source matrix points to the clean commit above and verified 264
+checkout files, 39 package files and 169 overrides. Native PostgreSQL, Docker and
+VM113 acceptance remain open.
