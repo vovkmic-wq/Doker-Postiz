@@ -2617,3 +2617,14 @@ warning occurred. This is local package and synthetic-test evidence only: no
 Docker build, VM transfer, native migration or runtime acceptance occurred. The
 bundle remains `runtime_eligible=false`; VM113 work must wait for the active D12
 window to finish.
+
+
+#### E3 Postiz 2.26.0 candidate tests on receipt branch — 29 November 2026
+
+On branch `codex/multifunctional-platform-e3-receipt`, the pinned Postiz 2.26.0
+source contract suites passed **148/148** under Node.js v26.7.0: production build
+guards, production startup guards, and editorial UI/API contracts. The UI suite
+used TypeScript 5.5.4, React/react-dom 19.2.4 and `@types/react` 19.1.8 via
+`EDITORIAL_TOOLING`. The run made no Docker or database calls. It does not prove
+image construction, migration on a restored database, VM113 browser/runtime, or
+production eligibility.

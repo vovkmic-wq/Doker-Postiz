@@ -370,3 +370,14 @@ adapter hashes. The extracted packaged builder `--check` verified 12 upstream,
 `runtime_eligible=false` and `private_runtime_files_included=false`. It is the
 build input for post-soak VM113 work only; image build, transfer, native migration,
 browser/runtime acceptance and production eligibility remain open.
+
+
+#### Current Postiz 2.26.0 candidate regression — 29 November 2026
+
+The three scoped candidate suites passed **148/148** on the current branch:
+`test-production-build.cjs`, `test-production-startup.cjs`, and
+`test-editorial-contract.cjs`. The UI contract suite used the pinned source
+`typescript@5.5.4`, `react@19.2.4`, `react-dom@19.2.4`, and
+`@types/react@19.1.8` through `EDITORIAL_TOOLING`. This run exercises local source
+contracts only; it does not build or start Docker, run PostgreSQL, or establish
+VM113 browser/runtime acceptance.

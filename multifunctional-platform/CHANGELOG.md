@@ -1,3 +1,11 @@
+## 1.0.650 — 2026-11-29, Europe/Moscow
+
+- Повторно выполнены три scoped Postiz 2.26.0 candidate suites на отдельной
+  ветке: **148 passed, 0 failed, 0 skipped**. UI contract запускался с pinned
+  tooling TypeScript 5.5.4, React/react-dom 19.2.4 и @types/react 19.1.8.
+  Обновлены E3 README, TECHNICAL_SPEC и reuse evidence. Это локальная проверка
+  контрактов; Docker image, PostgreSQL migration и VM113 runtime не выполнялись.
+
 ## 1.0.648 — 2026-11-29, Europe/Moscow
 
 - Подготовлен receipt-bound E3 transfer bundle Postiz 2.26.0 из текущего HEAD

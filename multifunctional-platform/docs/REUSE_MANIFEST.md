@@ -2025,3 +2025,15 @@ Starlette/httpx deprecation warning appeared in NEWS tests. No Docker build,
 container, database service or VM runtime was started. The package declares
 `runtime_eligible=false`; D12 is still active and post-soak VM113 acceptance is
 required.
+
+
+#### E3 current Postiz 2.26.0 candidate suite — 29 November 2026
+
+On branch `codex/multifunctional-platform-e3-receipt`, Node.js v26.7.0 ran the
+three current candidate suites against the pinned Postiz 2.26.0 checkout:
+`test-production-build.cjs`, `test-production-startup.cjs`, and
+`test-editorial-contract.cjs`: **148 passed, 0 failed, 0 skipped**. The UI suite
+used TypeScript 5.5.4 and React/react-dom 19.2.4 with `@types/react` 19.1.8,
+selected through the read-only `EDITORIAL_TOOLING` path. No image, container,
+PostgreSQL service, VM or external destination was started. This is local candidate
+regression evidence only.

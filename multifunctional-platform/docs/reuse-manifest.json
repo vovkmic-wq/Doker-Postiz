@@ -5669,6 +5669,37 @@
         "D12 VM113 soak remains active; post-soak VM113 acceptance is still required",
         "No real external sends were performed"
       ]
+    },
+    {
+      "id": "E3-postiz-2260-candidate-suites-2026-11-29",
+      "classification": "project_authored_local_verification",
+      "baseline_commit": "a35d31a9bc43025f7895c46690f13a411e0faab1",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "files": {
+        "multifunctional-platform/CHANGELOG.md": "84bf51d5b90526007774ce8ed6380bd13ec4f9c4bbc6a5d00113351a9ad92cee",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "daaa4d2a8370f6af56273d90bbba82aff5311eeefaed6edee031b29a7c8e7e31",
+        "multifunctional-platform/deployment/e3/README.md": "486131cf34990e98cf627e31274a394c659f28fb032fed608292cbb07c884f17",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "c1026d06e2379af7554c45b8f3bda6a61593dd6fa5b0ed9a38c3e3c28c020efd",
+        "deployment/postiz-max/build-production-image.cjs": "1319b24181a99ae681633624efd821a1eb36a89cda68ae4252e7ceb3a3c19692",
+        "deployment/postiz-max/test-production-build.cjs": "4e05c6ceaa3d9f6a1dba4617b25c4388d315cd5b528b9b0baeb3c583df0311a9",
+        "deployment/postiz-max/test-production-startup.cjs": "437930f6799a4e052e3eee3abc1872e4f99da0f58350f80978c087af1ccba922",
+        "deployment/postiz-max/test-editorial-contract.cjs": "6051c880bc1874e65c4dc65a4a85d3eb65323761c04a8f8b2b1f47d97d2469e5",
+        "deployment/postiz-max/editorial-manifest.json": "f6d2fea64c7124df812960d40b35f5718c3288528090d8fe8d67db3c6efbd829",
+        "deployment/postiz-max/source-manifest.json": "7e75a1a06333a233fcd0b6c1ed02233e29722c569319907f84968532b4079393"
+      },
+      "checks": {
+        "node_version": "v26.7.0",
+        "postiz_source_commit": "132859f32d854830ce44b509da87409c3ec10a77",
+        "ui_tooling": "typescript 5.5.4; react/react-dom 19.2.4; @types/react 19.1.8",
+        "candidate_suites": "148 passed, 0 failed, 0 skipped",
+        "suite_modules": "test-production-build.cjs; test-production-startup.cjs; test-editorial-contract.cjs"
+      },
+      "limits": [
+        "Local source contract tests only; no Docker build or container startup",
+        "No PostgreSQL service, VM113 or browser runtime was used",
+        "No external sends; production eligibility remains false"
+      ]
     }
   ]
 }
