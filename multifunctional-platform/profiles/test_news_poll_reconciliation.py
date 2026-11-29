@@ -148,6 +148,28 @@ def test_legacy_null_revision_evidence_is_held_unknown(legacy_side):
     assert result["mutation_performed"] is False
 
 
+@pytest.mark.parametrize("side,field,value", [
+    ("lease", "activation_revision", True),
+    ("lease", "activation_revision", 8.0),
+    ("lease", "activation_revision", 0),
+    ("lease", "profile_revision", "not-a-sha256"),
+    ("lease", "profile_revision", 12),
+    ("event", "activation_revision", True),
+    ("event", "activation_revision", 8.0),
+    ("event", "activation_revision", 0),
+    ("event", "profile_revision", "sha256:" + "g" * 64),
+    ("event", "profile_revision", []),
+])
+def test_malformed_lease_or_event_revisions_conflict(side, field, value):
+    control, news = snapshots()
+    row = control["lease"] if side == "lease" else news["events"][0]
+    row[field] = value
+    result = plan_poll_lease_reconciliation(control, news, instance_id=INSTANCE,
+                                            source_id=SOURCE, poll_id=POLL)
+    assert result["status"] == "conflict"
+    assert result["mutation_performed"] is False
+
+
 def test_terminal_mismatch_and_aborted_with_news_outcome_are_conflicts():
     for state, outcome in [("committed", "failure"), ("aborted", "aborted")]:
         control, news = snapshots("success", lease_state=state, lease_outcome=outcome)

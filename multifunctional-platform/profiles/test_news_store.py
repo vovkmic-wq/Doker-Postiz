@@ -638,6 +638,99 @@ def test_postgres_v7_to_v8_migration_preserves_legacy_nulls_and_binds_new_events
         assert cursor.fetchone() == (TEST_ACTIVATION_REVISION, TEST_PROFILE_REVISION)
 
 
+def test_postgres_v7_to_v8_rejects_wrong_metadata_and_rolls_back_mid_migration(pg_connection):
+    psycopg = pytest.importorskip("psycopg")
+    # Recreate a v7 catalog inside this fixture's rollback transaction.
+    with pg_connection.cursor() as cursor:
+        cursor.execute(
+            "ALTER TABLE editorial_news.source_poll_events "
+            "DROP COLUMN activation_revision, DROP COLUMN profile_revision"
+        )
+        cursor.execute(
+            "UPDATE editorial_news.schema_meta SET version=7,ddl_sha256=%s WHERE singleton=true",
+            ("0" * 64,),
+        )
+
+    with pytest.raises(NewsStoreError, match="SCHEMA_MIGRATION_REQUIRED"):
+        migrate_v7_to_v8(pg_connection)
+    with pg_connection.cursor() as cursor:
+        cursor.execute("SELECT version,ddl_sha256 FROM editorial_news.schema_meta WHERE singleton=true")
+        assert cursor.fetchone() == (7, "0" * 64)
+        cursor.execute(
+            "SELECT count(*) FROM information_schema.columns "
+            "WHERE table_schema='editorial_news' AND table_name='source_poll_events' "
+            "AND column_name IN ('activation_revision','profile_revision')"
+        )
+        assert cursor.fetchone()[0] == 0
+
+        cursor.execute(
+            "UPDATE editorial_news.schema_meta SET version=9,ddl_sha256=%s WHERE singleton=true",
+            (SCHEMA_V8_DDL_SHA256,),
+        )
+    with pytest.raises(NewsStoreError, match="SCHEMA_MIGRATION_REQUIRED"):
+        migrate_v7_to_v8(pg_connection)
+    with pg_connection.cursor() as cursor:
+        cursor.execute("SELECT version,ddl_sha256 FROM editorial_news.schema_meta WHERE singleton=true")
+        assert cursor.fetchone() == (9, SCHEMA_V8_DDL_SHA256)
+        cursor.execute(
+            "UPDATE editorial_news.schema_meta SET version=7,ddl_sha256=%s WHERE singleton=true",
+            (SCHEMA_V7_DDL_SHA256,),
+        )
+        # Force failure after ALTER succeeds but while the version receipt is
+        # being written. The migration savepoint must roll back both columns.
+        cursor.execute(
+            "ALTER TABLE editorial_news.schema_meta "
+            "ADD CONSTRAINT test_news_v8_mid_migration_failure CHECK (version <> 8)"
+        )
+
+    with pytest.raises(psycopg.Error):
+        migrate_v7_to_v8(pg_connection)
+    with pg_connection.cursor() as cursor:
+        cursor.execute("SELECT version,ddl_sha256 FROM editorial_news.schema_meta WHERE singleton=true")
+        assert cursor.fetchone() == (7, SCHEMA_V7_DDL_SHA256)
+        cursor.execute(
+            "SELECT count(*) FROM information_schema.columns "
+            "WHERE table_schema='editorial_news' AND table_name='source_poll_events' "
+            "AND column_name IN ('activation_revision','profile_revision')"
+        )
+        assert cursor.fetchone()[0] == 0
+
+
+def test_postgres_poll_event_and_state_rollback_when_state_write_fails_after_event(pg_connection):
+    config = profile("news-poll-commit-failure")
+    policy = {"min_interval_seconds": 60, "backoff_base_seconds": 30,
+              "backoff_max_seconds": 300}
+    state = record_poll_outcome(policy, {}, outcome="success", now=1000)
+    # This target-specific constraint fails at the second durable write, after
+    # the immutable event INSERT has succeeded. The enclosing transaction must
+    # remove both writes and return an ambiguous-commit receipt to the caller.
+    with pg_connection.cursor() as cursor:
+        cursor.execute(
+            "ALTER TABLE editorial_news.source_poll_state "
+            "ADD CONSTRAINT test_news_poll_state_failure CHECK "
+            "(instance_id <> 'news-poll-commit-failure')"
+        )
+    with pytest.raises(NewsStoreError, match="SOURCE_POLL_COMMIT_UNKNOWN"):
+        commit_source_poll_outcome(
+            pg_connection, profile=config, source_id="source-a", poll_id="fault-after-event",
+            state=state, expected_revision=0,
+            activation_revision=TEST_ACTIVATION_REVISION,
+            profile_revision=TEST_PROFILE_REVISION,
+        )
+    with pg_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT count(*) FROM editorial_news.source_poll_events "
+            "WHERE instance_id=%s AND source_id=%s AND poll_id=%s",
+            (config["instance_id"], "source-a", "fault-after-event"),
+        )
+        assert cursor.fetchone()[0] == 0
+        cursor.execute(
+            "SELECT count(*) FROM editorial_news.source_poll_state "
+            "WHERE instance_id=%s AND source_id=%s", (config["instance_id"], "source-a"),
+        )
+        assert cursor.fetchone()[0] == 0
+
+
 def test_postgres_source_page_candidates_cursor_and_poll_are_one_transaction(pg_connection):
     config = profile("news-atomic-poll-batch")
     payload = b"synthetic complete RSS page"

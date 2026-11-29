@@ -1,3 +1,16 @@
+## 1.0.662 — 2026-11-29, Europe/Moscow
+
+- Усилена NEWS v8 regression-приёмка: fault injection после INSERT poll event
+  подтверждает `SOURCE_POLL_COMMIT_UNKNOWN` и атомарный rollback event/state;
+  PostgreSQL tests отклоняют неверные v7 version/digest и подтверждают rollback
+  DDL при сбое metadata update. Добавлены malformed revision cases для lease и
+  event; reuse-manifest source hashes синхронизированы.
+- На отдельном локальном PostgreSQL 17.6 точные NEWS store/reconciliation tests:
+  58 passed, 0 skipped. Финальный широкий набор `profiles + deployment/e8`:
+  1354 passed, 41 skipped, 1 предупреждение Starlette/httpx. Пропуски остаются
+  явными PostgreSQL/service fixtures и Windows symlink gates. Проверки
+  синтетические; VM113/D12 и runtime не менялись.
+
 ## 1.0.661 — 2026-11-29, Europe/Moscow
 
 - Все оставшиеся E6/E8 прямые poll-event фикстуры переведены на реальные

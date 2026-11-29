@@ -1884,7 +1884,7 @@
       },
       "multifunctional-platform/profiles/test_news_store.py": {
         "origin": "release_checkout",
-        "sha256": "f3eb01afd8ebedea5e595005da4b0f10cdd542ec1ed2a054eefc4b08a1b35b12"
+        "sha256": "702bc829c37dc9b04aaa5044f93693531314ca4c02f78b5be6476fd8226695de"
       },
       "multifunctional-platform/profiles/news_poll_runner.py": {
         "origin": "release_checkout",
@@ -2464,7 +2464,7 @@
       },
       "multifunctional-platform/profiles/test_news_poll_reconciliation.py": {
         "origin": "release_checkout",
-        "sha256": "fa0153700b6ddf64f0bbfefa1436adb0a2663989fc79690eae2b8e59397e59c4"
+        "sha256": "9a29f589d735e812e593ba7e8371589d1fdf26c0835f1bab8afa9c669808b00e"
       },
       "multifunctional-platform/profiles/test_news_prepare_schema.py": {
         "origin": "release_checkout",
