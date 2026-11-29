@@ -106,6 +106,35 @@ The new `encryptTokensWorkflow` is exported for an operator-started Temporal run
 do not start it as part of this E3 test, because token encryption needs its own
 explicit environment and data-recovery review.
 
+The receipt-bound package also contains
+`adapter/migrations/2.26.0/run_disposable_migration.py` and its receipt schema.
+After verifying `bundle-receipt.json`/`READY`, extracting into a new isolated
+directory and passing the bundled builder `--check`, run the migration runner
+only against a disposable PostgreSQL database whose name ends in `_test` or
+`_fixture`:
+
+```sh
+python3 "$package_root/adapter/migrations/2.26.0/run_disposable_migration.py" \
+  --receipt-dir "$transfer_dir" \
+  --package-root "$package_root" \
+  --dsn-file /run/secrets/postiz_e3_disposable_dsn \
+  --allow-disposable-target
+```
+
+The runner verifies the transfer receipt and archive SHA, extracted manifest,
+adapter file pins, source commit/image, migration SQL and verifier hashes before
+connecting. It requires PostgreSQL 14+, `public` schema, the target tables and
+base columns, nonconflicting `timezoneName`, and any pre-existing indexes to
+match the exact pinned definition. It uses autocommit so `CREATE INDEX
+CONCURRENTLY` is never wrapped in a transaction, then runs the catalog verifier
+and emits a redacted JSON receipt conforming to
+`disposable-migration-receipt.schema.json`. The database suffix and explicit
+flag are safety gates, not proof the host is disposable; review the clone and
+DSN source before invocation. A partial index failure is not auto-retried:
+inspect PostgreSQL catalog state before another run. The receipt always says
+`production_eligible=false`; native PostgreSQL/backup/restore/browser acceptance
+remains required.
+
 The build command is **not runtime acceptance**: no v2.26.0 image has been built
 or started in this checkout. The CLI only permits an explicit test-candidate
 build with a required exact `--source-root`, literal loopback origin and a

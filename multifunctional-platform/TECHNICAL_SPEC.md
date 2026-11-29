@@ -2323,3 +2323,14 @@ but the runtime role was granted event INSERT only. The role now has SELECT on
 privilege audit explicitly permits only SELECT at table level while preserving
 column-scoped INSERT and denying UPDATE/DELETE. Exact 0.15.28 unit/contract checks
 passed; native PostgreSQL grant and record/replay acceptance remains pending.
+
+#### E3 Postiz 2.26.0 disposable migration runner — 29 ноября 2026
+
+Добавлен receipt-bound runner additive SQL для disposable E3-копии: он сверяет
+transfer marker/hash, extracted bundle manifest, upstream 2.26.0 source/image pin,
+adapter hashes и pins миграции/verifier/receipt schema. До DDL проверяет имя БД
+`_test`/`_fixture`, PostgreSQL 14+, schema `public`, целевые таблицы/колонки,
+конфликт `timezoneName` и точные уже существующие индексы. SQL выполняется через
+autocommit из-за `CREATE INDEX CONCURRENTLY`; затем запускается catalog read-back
+verifier. Результат — redacted receipt с `production_eligible=false`. Локальные
+контракты не заменяют native PostgreSQL, backup/restore или E3 UI/runtime acceptance.

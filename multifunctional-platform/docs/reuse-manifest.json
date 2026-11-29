@@ -5138,6 +5138,40 @@
         "No server or VM changes; no real sends",
         "reuse-manifest.json excluded from its own file hash list"
       ]
+    },
+    {
+      "id": "E3-Postiz-2260-disposable-migration-runner-2026-11-29",
+      "classification": "project_authored_local_verification",
+      "baseline_commit": "6166990",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "files": {
+        "CHANGELOG.md": "086b269b9d711d4d03de749526eb0f8b1017dc13b166c6af88db18ba4f0fe377",
+        "multifunctional-platform/CHANGELOG.md": "c405700a6fcb03f585f53c9e437a683fecda41d9501196fbc30d51e7881e8f0f",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "316aa012f11db174ddaa76b2c830351568427f43082f5857691b541562d5eb0e",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "b3ad9ae1d7314d4b485c92e463e4e90244278ed4b94a3a449cb17d54d447bef4",
+        "multifunctional-platform/deployment/e3/README.md": "d5e370bebe356a5f2b9bcaaf3a65ed128dbbc71dc90fe334ae6a933c031051ee",
+        "multifunctional-platform/deployment/e3/package_postiz_candidate.py": "82f8cbe8781921a0438d2c33b3e3dcd23128b73ea1fc00c57d527bb52e584e4c",
+        "multifunctional-platform/deployment/e3/test_package_postiz_candidate.py": "873f90bc3bf91406401a16e82a977a1c221f865a01e4ce620f86e7273db42e94",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "3a87611be203a8d231d22739c26348a5d0f90fcacb2c37312fc3d659e474eedc",
+        "deployment/postiz-max/migrations/2.26.0/run_disposable_migration.py": "fa9fbf4d79750bb5c9128e63934d1422d0c4a9844c0d6889cf1cfedd669b9684",
+        "deployment/postiz-max/migrations/2.26.0/test_run_disposable_migration.py": "29d7e40e810ef24e88d5b2fc3e79dbceddbb925dd24b3b873d9f7ad0e9f296e1",
+        "deployment/postiz-max/migrations/2.26.0/disposable-migration-receipt.schema.json": "bac34c19c54f451877c39d2f5bb9cc040de613b8c75990374105bdc35379db31"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "migration_runner_tests": "10 passed",
+        "postiz_candidate_suites": "148 passed",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Synthetic bundle and fake PostgreSQL driver only; no native PostgreSQL execution",
+        "No Docker build, browser runtime or VM113 acceptance; D12 window remains undisturbed",
+        "No real sends; VM112 and working servers unchanged",
+        "reuse-manifest.json excluded from its own file hash list"
+      ]
     }
   ]
 }

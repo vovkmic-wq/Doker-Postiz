@@ -1,0 +1,223 @@
+"""Offline safety checks for the receipt-bound Postiz disposable migration runner."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import sys
+
+import pytest
+import jsonschema
+
+
+SCRIPT = Path(__file__).with_name("run_disposable_migration.py")
+SPEC = importlib.util.spec_from_file_location("postiz_e3_test_migration_runner", SCRIPT)
+assert SPEC is not None and SPEC.loader is not None
+MIGRATION = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = MIGRATION
+SPEC.loader.exec_module(MIGRATION)
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def bundle_fixture(tmp_path: Path) -> tuple[Path, Path]:
+    receipt_dir = tmp_path / "transfer"
+    package_root = tmp_path / "extracted" / "postiz-e3-2.26.0"
+    receipt_dir.mkdir(parents=True)
+    adapter = package_root / "adapter"
+    migration_dir = adapter / "migrations" / "2.26.0"
+    migration_dir.mkdir(parents=True)
+    (migration_dir / "001_add_timezone_name.sql").write_bytes(MIGRATION.MIGRATION_PATH.read_bytes())
+    (migration_dir / "verify_timezone_and_indexes.sql").write_bytes(MIGRATION.VERIFIER_PATH.read_bytes())
+    (migration_dir / "disposable-migration-receipt.schema.json").write_bytes(
+        MIGRATION.RECEIPT_SCHEMA_PATH.read_bytes())
+    source_manifest = {
+        "upstream_version": MIGRATION.POSTIZ_VERSION,
+        "upstream_commit": MIGRATION.POSTIZ_COMMIT,
+        "base_image": MIGRATION.POSTIZ_IMAGE,
+    }
+    (adapter / "source-manifest.json").write_text(json.dumps(source_manifest), encoding="utf-8")
+
+    adapter_files = {}
+    for path in adapter.rglob("*"):
+        if path.is_file():
+            adapter_files["adapter/" + path.relative_to(adapter).as_posix()] = _sha(path.read_bytes())
+    manifest = {
+        "schema": "postiz-e3-vm113-build-bundle/v1",
+        "project_head": "1" * 40,
+        "postiz_version": MIGRATION.POSTIZ_VERSION,
+        "postiz_source_commit": MIGRATION.POSTIZ_COMMIT,
+        "postiz_amd64_image": MIGRATION.POSTIZ_IMAGE,
+        "adapter_files": adapter_files,
+        "runtime_eligible": False,
+        "private_runtime_files_included": False,
+    }
+    package_root.mkdir(parents=True, exist_ok=True)
+    (package_root / "bundle-manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    archive = receipt_dir / "candidate.tar.xz"
+    archive.write_bytes(b"synthetic archive bytes for receipt verification")
+    receipt = {
+        **manifest, "archive_file": archive.name, "archive_bytes": archive.stat().st_size,
+        "archive_sha256": _sha(archive.read_bytes()),
+    }
+    receipt_bytes = (json.dumps(receipt, indent=2) + "\n").encode("utf-8")
+    (receipt_dir / "bundle-receipt.json").write_bytes(receipt_bytes)
+    (receipt_dir / "READY").write_text(_sha(receipt_bytes) + "\n", encoding="ascii")
+    return receipt_dir, package_root
+
+
+def test_receipted_bundle_checks_ready_archive_source_and_adapter_pins(tmp_path):
+    receipt_dir, package_root = bundle_fixture(tmp_path)
+    receipt = MIGRATION.verify_receipted_bundle(receipt_dir, package_root)
+    assert receipt["postiz_source_commit"] == MIGRATION.POSTIZ_COMMIT
+    assert receipt["bundle_archive_sha256"] == _sha((receipt_dir / "candidate.tar.xz").read_bytes())
+
+
+def test_receipted_bundle_rejects_bad_ready_and_tampered_adapter(tmp_path):
+    receipt_dir, package_root = bundle_fixture(tmp_path)
+    (receipt_dir / "READY").write_text("0" * 64 + "\n", encoding="ascii")
+    with pytest.raises(ValueError, match="POSTIZ_BUNDLE_READY_INVALID"):
+        MIGRATION.verify_receipted_bundle(receipt_dir, package_root)
+
+    receipt_dir, package_root = bundle_fixture(tmp_path / "second")
+    (package_root / "adapter" / "migrations" / "2.26.0" / "001_add_timezone_name.sql").write_text(
+        "-- modified", encoding="utf-8")
+    with pytest.raises(ValueError, match="POSTIZ_BUNDLE_ADAPTER_DIGEST_MISMATCH"):
+        MIGRATION.verify_receipted_bundle(receipt_dir, package_root)
+
+
+class FakeConnection:
+    def __init__(self, database="postiz_e3_fixture", *, preexisting=False):
+        self.database = database
+        self.result = None
+        self.rows = []
+        self.statements = []
+        self.applied = preexisting
+        self.preexisting = preexisting
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def execute(self, query, params=None):
+        statement = str(query)
+        self.statements.append(statement)
+        if "DO $$" in statement:
+            self.applied = True
+            self.result = None
+            self.rows = []
+        elif "current_database(), current_schema()" in statement:
+            self.result = (self.database, "public", 160000)
+            self.rows = []
+        elif "information_schema.columns" in statement and 'column_name=\'timezoneName\'' in statement:
+            self.result = ("text", "YES", None) if self.applied else None
+            self.rows = []
+        elif "information_schema.columns" in statement:
+            self.result = None
+            self.rows = [(table, column) for table, columns in MIGRATION._REQUIRED_COLUMNS.items()
+                         for column in columns]
+        elif "pg_get_indexdef" in statement and "index_info.relname" in statement:
+            self.result = None
+            definitions = [
+                (table, name, f'CREATE INDEX {name} ON public."{table}" USING btree '
+                 f'({", ".join(chr(34) + column + chr(34) for column in columns)})', columns)
+                for (table, name), columns in MIGRATION._INDEXES.items()
+            ]
+            if "indnkeyatts" in statement:
+                self.rows = ([(table, name, definition, len(columns), len(columns), True, True,
+                               False, True, True, "btree")
+                              for table, name, definition, columns in definitions]
+                             if self.preexisting else [])
+            else:
+                self.rows = [(name, definition, True, True)
+                             for _table, name, definition, _columns in definitions]
+        else:
+            self.result = None
+            self.rows = []
+
+    def fetchone(self):
+        return self.result
+
+    def fetchall(self):
+        return self.rows
+
+
+def test_runner_requires_explicit_disposable_target_and_reads_back_migration(tmp_path):
+    receipt_dir, package_root = bundle_fixture(tmp_path)
+    dsn_file = tmp_path / "runtime-dsn.secret"
+    dsn_file.write_text("postgresql://synthetic:never-print@127.0.0.1/postiz_e3_fixture\n", encoding="utf-8")
+    connection = FakeConnection()
+    connect_calls = []
+
+    def connect_factory(dsn, **kwargs):
+        connect_calls.append((dsn, kwargs))
+        return connection
+
+    with pytest.raises(ValueError, match="POSTIZ_MIGRATION_EXPLICIT_TEST_ACK_REQUIRED"):
+        MIGRATION.run_migration(receipt_dir, package_root, dsn_file,
+                                allow_disposable_target=False, connect_factory=connect_factory)
+    assert connect_calls == []
+
+    result = MIGRATION.run_migration(receipt_dir, package_root, dsn_file,
+                                     allow_disposable_target=True, connect_factory=connect_factory)
+    assert result["state"] == "verified"
+    assert result["database"] == "postiz_e3_fixture"
+    assert result["production_eligible"] is False
+    assert result["preexisting_indexes"] == 0
+    assert len(result["verified_indexes"]) == 5
+    schema = json.loads(Path(__file__).with_name("disposable-migration-receipt.schema.json").read_text(
+        encoding="utf-8"))
+    jsonschema.validate(result, schema)
+    assert len(connect_calls) == 1
+    assert connect_calls[0][1]["autocommit"] is True
+    assert sum(statement.lstrip().startswith("CREATE INDEX CONCURRENTLY")
+               for statement in connection.statements) == 5
+
+
+def test_runner_refuses_database_without_disposable_suffix_before_migration(tmp_path):
+    receipt_dir, package_root = bundle_fixture(tmp_path)
+    dsn_file = tmp_path / "runtime-dsn.secret"
+    dsn_file.write_text("postgresql://synthetic:never-print@127.0.0.1/postgres", encoding="utf-8")
+    connection = FakeConnection(database="production")
+    with pytest.raises(ValueError, match="POSTIZ_MIGRATION_TARGET_NOT_DISPOSABLE"):
+        MIGRATION.run_migration(receipt_dir, package_root, dsn_file,
+                                allow_disposable_target=True,
+                                connect_factory=lambda *_args, **_kwargs: connection)
+    assert not any("ALTER TABLE" in statement for statement in connection.statements)
+
+
+def test_runner_accepts_exact_preexisting_schema_as_idempotent_readback(tmp_path):
+    receipt_dir, package_root = bundle_fixture(tmp_path)
+    dsn_file = tmp_path / "runtime-dsn.secret"
+    dsn_file.write_text("postgresql://synthetic:never-print@127.0.0.1/postiz_e3_fixture", encoding="utf-8")
+    connection = FakeConnection(preexisting=True)
+    result = MIGRATION.run_migration(
+        receipt_dir, package_root, dsn_file, allow_disposable_target=True,
+        connect_factory=lambda *_args, **_kwargs: connection,
+    )
+    assert result["preexisting_indexes"] == 5
+    assert len(result["verified_indexes"]) == 5
+    assert sum("CREATE INDEX CONCURRENTLY IF NOT EXISTS" in statement
+               for statement in connection.statements) == 5
+
+
+def test_schema_preflight_rejects_existing_wrong_index_without_ddl():
+    class WrongIndex(FakeConnection):
+        def execute(self, query, params=None):
+            super().execute(query, params)
+            if "pg_get_indexdef" in str(query) and "indnkeyatts" in str(query):
+                self.rows = [("User", "User_providerId_providerName_idx", "CREATE INDEX wrong",
+                              1, 1, False, False, True, True, True, "hash")]
+
+    connection = WrongIndex()
+    with pytest.raises(ValueError, match="POSTIZ_MIGRATION_EXISTING_INDEX_MISMATCH"):
+        MIGRATION._check_schema(connection)
+    assert not any("ALTER TABLE" in statement or "CREATE INDEX" in statement
+                   for statement in connection.statements)

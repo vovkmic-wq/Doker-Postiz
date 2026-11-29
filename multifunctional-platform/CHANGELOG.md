@@ -1,3 +1,7 @@
+## 1.0.601 — 2026-11-29, Europe/Moscow
+
+- Added a receipt-bound Postiz 2.26.0 additive migration runner for a separate disposable DB. It verifies bundle/adapter pins, rejects production DB names and conflicting columns/indexes, runs `CREATE INDEX CONCURRENTLY` in autocommit, and verifies catalog read-back. The E3 transfer package includes the runner and receipt JSON schema. Checks: 10 synthetic tests, Ruff and py_compile; native PostgreSQL/VM113 remain pending. D12 and servers were untouched.
+
 ## 1.0.600 — 2026-11-29, Europe/Moscow
 
 - Refreshed the A06–A13 traceability tested code baseline to `1c1e2a1` and exact 0.15.28 results (1141/33/1); matrix/reuse tests: 28 passed. Preserved the prior `bf30dac` source cut byte-for-byte in a history file (SHA-256 `c2c5b2ed7290465d0a6293f2bd412566a5b5d74891b233f4cb5044b894f468b8`) and marked E2 evidence as its own historical snapshot. No PostgreSQL/Docker/VM113 runtime acceptance changed.

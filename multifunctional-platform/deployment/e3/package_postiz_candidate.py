@@ -24,6 +24,8 @@ SUPPORT_FILES = (
     "fixtures/production-next.config.upstream.cjs",
     "migrations/2.26.0/001_add_timezone_name.sql",
     "migrations/2.26.0/verify_timezone_and_indexes.sql",
+    "migrations/2.26.0/run_disposable_migration.py",
+    "migrations/2.26.0/disposable-migration-receipt.schema.json",
 )
 
 

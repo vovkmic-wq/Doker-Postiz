@@ -1,3 +1,17 @@
+## E3 receipt-bound disposable Postiz schema runner — 29 November 2026
+
+Added `deployment/postiz-max/migrations/2.26.0/run_disposable_migration.py` and
+its receipt schema to `package_postiz_candidate.py`'s support allowlist. The runner
+verifies transfer receipt/READY/archive digest, extracted bundle manifest, exact
+upstream commit/image and all adapter hashes, then permits only an explicitly
+acknowledged `_test`/`_fixture` database on PostgreSQL 14+ in `public`. It verifies
+base columns and any pre-existing indexes before DDL, uses autocommit for the
+five concurrent index builds, executes the pinned read-only catalog verifier,
+and emits a redacted receipt with `production_eligible=false`. Exact 0.15.28
+synthetic runner/package tests: 10 passed; Ruff and `py_compile` passed. This is
+not native PostgreSQL, isolated backup/restore, VM113, image build or browser
+acceptance. No DB, container, VM or external effect was run.
+
 ## D12 capacity window summary verifier — 29 November 2026
 
 Added `deployment/e8/summarize_capacity_window.py` for a local, read-only JSONL

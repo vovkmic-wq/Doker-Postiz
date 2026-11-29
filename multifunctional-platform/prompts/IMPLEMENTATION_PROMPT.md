@@ -511,3 +511,15 @@ runtime сборок.
 
 One-shot planning services use the exact 0.15.28 recipe-role image, stable request ID, per-role token and durable role volume. Derive their network name only as
 `recipe-${RECIPE_INSTANCE_ID}-recept`; do not accept an arbitrary external network string. Before API startup, run deployment/e5/ensure_recipe_recept_network.py to create/check a labeled internal bridge. Before invoking a planner, run --require-api-peers; it requires the matching RECEPT_NETWORK, exactly one healthy Compose service alias each for state-store/artifact-store/job-api, expected instance labels, and service identity. Any mismatch blocks the job. The network gate is host-side; never mount Docker socket into a business container. This helper's synthetic tests do not prove VM113 network, API health or worker integration.
+
+### E3 Postiz 2.26.0 disposable schema gate — 29 ноября 2026
+
+For the test-only candidate, include the receipt-bound `run_disposable_migration.py`
+and receipt schema in each transfer bundle. Before applying, verify archive/READY,
+bundle manifest and all pins. Apply only to a separately restored disposable
+PostgreSQL database named `_test` or `_fixture`, with the explicit test flag. The
+runner checks base schema and rejects conflicting same-named indexes, executes
+the exact pinned additive SQL in autocommit for `CREATE INDEX CONCURRENTLY`, and
+performs catalog read-back. Preserve failure/partial-index state for inspection;
+never auto-retry. This receipt cannot establish production eligibility or replace
+native PostgreSQL, backup/restore, Postiz image build or browser acceptance.

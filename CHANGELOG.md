@@ -1,3 +1,7 @@
+## 1.3.218 — 2026-11-29, Europe/Moscow
+
+- Добавлен receipt-bound runner additive migration Postiz 2.26.0 для отдельной disposable БД: сверяет bundle/adapter pins, отвергает production DB, конфликтующие колонки/индексы, выполняет `CREATE INDEX CONCURRENTLY` в autocommit и проверяет каталог. Пакет E3 теперь включает runner и JSON-схему квитанции. Проверки после изменений: 10 synthetic tests, Ruff, py_compile; native PostgreSQL/VM113 ещё не запускались. D12 и серверы не трогались.
+
 ## 1.3.217 — 2026-11-29, Europe/Moscow
 
 - Обновлён проверенный code baseline матрицы A06–A13 до `1c1e2a1` и exact 0.15.28 результатов (1141/33/1); matrix/reuse tests: 28 passed. Старый срез `bf30dac` сохранён дословно отдельным файлом (SHA-256 `c2c5b2ed7290465d0a6293f2bd412566a5b5d74891b233f4cb5044b894f468b8`). E2 snapshot помечен историческим. PostgreSQL/Docker/VM113 acceptance не менялись.
