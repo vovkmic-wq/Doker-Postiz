@@ -4931,6 +4931,30 @@
         "archive_sha256": "e1a641cba1d3e5b736c24657a117ba8f40c216ee3c13264e1b56088bd2993c83",
         "receipt_sha256": "5b94f58b72cdf160c2f627e87f5076ae8151e9c6ed2d188da26531360aefd28a"
       }
+    },
+    {
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e3/README.md": "2a359960196a6d3a55a28edf74c18a6d7c1f63784e0380cff61f55e75f549297",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "2d6cba51f9895d3ac8fe9ae6c8a0529329540e4cf6b0ba0095d162ebb73926b3",
+        "CHANGELOG.md": "e329599a3a276db31527f731605253c86dbeffba2ada29c9d05b38eaeab542d1",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "d017571cdb518acee4832849f03ad84049964cd516148369b8e2bd809ebf31d6",
+        "multifunctional-platform/CHANGELOG.md": "203b6237716a0d4c790139757329951e45e6164c1a6d75e125c54326ee3ff8c8"
+      },
+      "baseline_commit": "d83b1d6",
+      "limits": [
+        "No image build or runtime acceptance",
+        "Retired separate image harnesses excluded from current candidate evidence"
+      ],
+      "id": "E3-postiz-v2.26.0-current-candidate-tests-2026-11-29",
+      "checks": {
+        "passed": 148,
+        "failed": 0,
+        "command": "node --test deployment/postiz-max/test-production-build.cjs deployment/postiz-max/test-production-startup.cjs deployment/postiz-max/test-editorial-contract.cjs",
+        "result": "build/startup/editorial contract only; no Docker image, VM, browser runtime or real sends",
+        "tests": 148
+      },
+      "classification": "scoped_local_candidate_contract_tests"
     }
   ]
 }

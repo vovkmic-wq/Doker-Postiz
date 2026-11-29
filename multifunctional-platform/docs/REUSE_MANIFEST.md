@@ -1671,3 +1671,9 @@ contents, 26 adapter hashes, and the packaged builder `--check` passed. Local
 tests: package helper **4 passed**, production builder gate **26 passed**. This
 is only a transfer/build input; no Docker image, VM runtime or production eligibility
 was established.
+
+The current Postiz 2.26.0 candidate suites passed **148/148** across production
+build, startup and editorial-contract tests. A root-level glob also selected retired
+CAS/provider/schedule image fixtures tied to old local image generations; those
+were excluded from current-candidate evidence. No Docker build or browser runtime
+was established.

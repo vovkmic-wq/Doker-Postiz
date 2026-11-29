@@ -161,6 +161,14 @@ The packaging unit suite passed 4/4 and the builder contract suite passed 26/26.
 No Docker command, VM transfer or runtime was run; transfer and build remain after
 the current D12 soak.
 
+The current Postiz 2.26.0 candidate suites passed **148/148**:
+`test-production-build.cjs`, `test-production-startup.cjs`, and
+`test-editorial-contract.cjs`. A broader root-level glob was not accepted as E3
+evidence because it also selected retired CAS/provider/schedule image fixtures
+bound to old local image generations; their build simulations and setup assumptions
+are outside the current bundle. No old image was built or started. The scoped tests
+did not build a Docker image or establish browser/runtime acceptance.
+
 The E3 Postiz image runs the upstream nginx service on port 5000. The browser
 probe opens its compiled loopback origin on port 14007 inside the fixture
 network namespace. Render the additional loopback listener from the exact

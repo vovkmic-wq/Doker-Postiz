@@ -2209,3 +2209,13 @@ commit `132859f32d854830ce44b509da87409c3ec10a77` в ignored
 contract tests: 26 passed. Вывод `image_built=false`, `runtime_verified=false`,
 `production_eligible=false` сохранён. VM113 transfer/build, Docker и browser
 acceptance ждут окончания D12; сервисы и отправки не запускались.
+
+### E3 local Postiz adapter and BFF regression — 29 ноября 2026
+
+Точный локальный прогон кандидата Postiz 2.26.0 прошёл **148/148** в
+`test-production-build.cjs`, `test-production-startup.cjs` и
+`test-editorial-contract.cjs`. Широкий root-level glob был отвергнут как E3 evidence:
+он также выбирает отдельные старые CAS/provider/schedule image fixtures, привязанные
+к предыдущим локальным поколениям. Они не входят в production bundle 2.26.0 и не
+учитываются. Образ не собирался и не запускался; VM113 UI, native PostgreSQL и
+runtime acceptance остаются открытыми.
