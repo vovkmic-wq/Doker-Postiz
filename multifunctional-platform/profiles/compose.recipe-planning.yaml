@@ -48,7 +48,7 @@ services:
 networks:
   recept:
     external: true
-    name: ${RECIPE_RECEPT_NETWORK:?Set isolated per-instance Recept network}
+    name: recipe-${RECIPE_INSTANCE_ID:?Set unique recipe instance ID}-recept
 volumes:
   s19_planning_journal:
     name: ${RECIPE_INSTANCE_ID:?Set unique recipe instance ID}_s19_planning_journal

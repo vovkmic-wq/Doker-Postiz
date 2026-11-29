@@ -1734,6 +1734,11 @@ D10 inventory schema revision is now 2, reflecting the appended source declarati
 ### S19/S20 Compose journal overlay — 29 November 2026
 
 The 0.15.28 recipe-role image now includes
-ecipe_planning_worker.py. The one-shot planning overlay binds independent S19/S20 token files and instance-named journal volumes. Source contract tests passed; native Docker, VM volume identity, backup/restore and runtime acceptance remain open.
+`recipe_planning_worker.py`. The one-shot planning overlay binds independent S19/S20 token files and instance-named journal volumes. Source contract tests passed; native Docker, VM volume identity, backup/restore and runtime acceptance remain open.
 
 Registry revision 3 captures the S19/S20 Compose bindings; historical revision 2 evidence remains unchanged.
+
+
+### E5 planner network isolation and D10 scope correction — 29 November 2026
+
+Network name is derived from the recipe instance ID; the host helper verifies internal bridge and labels, then can verify unique instance-labeled healthy service aliases. S19/S20 claims is source-mapped to per-instance named journal volumes. Local synthetic tests do not prove Docker daemon behavior, API health, runtime persistence or VM113 acceptance.

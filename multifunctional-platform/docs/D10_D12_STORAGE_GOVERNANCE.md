@@ -246,7 +246,7 @@ The source-derived registry now includes `claim` and `heartbeat` SQLite tables c
 ### Recipe model journals and planning worker gap — 29 November 2026
 
 The inventory also records S14 operation (madlad.sqlite), S12 op (gateway.sqlite), and S13/S15
-ative (session.sqlite/provider.sqlite) journals in their declared role volumes. S19/S20 planning worker's claims SQLite journal takes a caller-supplied CLI path and has no Compose volume binding in the source tree; its placement is explicitly a production-blocking inventory gap.
+Native (session.sqlite/provider.sqlite) journals in their declared role volumes. S19/S20 planning worker's claims SQLite journal takes a caller-supplied CLI path and has no Compose volume binding in the source tree; its placement is explicitly a production-blocking inventory gap.
 
 ### Planner claims table declaration — 29 November 2026
 
@@ -259,3 +259,8 @@ D10 inventory schema revision is now 2, reflecting the appended source declarati
 profiles/compose.recipe-planning.yaml now binds S19 and S20 to separate instance-named journal volumes and mounts only each role's token. The source-level binding is verified; the actual VM volume/device identity, backup/restore mapping, usage and inode measurements are unresolved and block production retention.
 
 The registry revision is 3 after adding the source-verified S19/S20 Compose journal mount declarations; historical revision records remain unchanged.
+
+
+### Recipe planner network and journal scope correction — 29 November 2026
+
+The earlier note that S19/S20 claims had unresolved source placement is superseded: Compose now binds the table's SQLite file to separate S19/S20 per-instance named journals, and registry scope is per_instance. The remaining gap is actual host/device mapping, backup/restore coverage and measured usage. The planner network is now deterministic per instance and guarded as an internal bridge with instance/purpose labels; a second host check requires unique healthy API Compose aliases before a job may run. No helper has been run against a server.

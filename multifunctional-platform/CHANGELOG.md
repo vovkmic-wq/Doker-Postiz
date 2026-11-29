@@ -1,3 +1,7 @@
+## 1.0.596 — 2026-11-29, Europe/Moscow
+
+- Hardened S19/S20 network scoping: deterministic per-instance network and a host-side fail-closed guard for internal bridge labels and unique healthy API aliases; corrected planner journal scope to per_instance. Exact 0.15.28 validation: 19 network/compose/registry tests and 72 related API/recipe tests passed; Ruff and Compose config checks passed. No Docker runtime or server deployment.
+
 ## 1.0.595 — 2026-11-29, Europe/Moscow
 
 - Planning runbook and its regression now explicitly use docker compose run --build --rm so the local exact-version image exists under the no-pull policy. Validation follows; no Docker runtime.

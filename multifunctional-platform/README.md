@@ -174,3 +174,6 @@ runtime-пробелами. Он `synthetic_only` и `partial`: бюджеты, 
 проектная физическая идентичность для неуникальных Compose volumes остаётся
 неразрешённой. Finance batch path выделен как read-only staging input, а не durable
 state. Postiz/Temporal/Search и прочие host-dependent пути требуют runtime mapping.
+
+
+Дополнение 29 ноября: S19/S20 получили Compose one-shot overlay, отдельные journal volumes и fail-closed host-side проверку internal per-instance Recept network/API aliases. Локальные synthetic tests прошли; network/API runtime и durable journal restore не подтверждены.

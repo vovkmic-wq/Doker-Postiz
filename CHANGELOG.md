@@ -1,3 +1,7 @@
+## 1.3.213 — 2026-11-29, Europe/Moscow
+
+- Устранён review P2 для S19/S20: сеть детерминирована instance ID, host guard требует labeled internal bridge и проверяет единственные healthy, instance-labeled Compose aliases API; claims scope исправлен на per_instance. Exact 0.15.28: 19 сетевых/Compose/registry-тестов и 72 связанных API/recipe-теста прошли; Ruff и конфигурация пяти Compose-файлов прошли. Docker runtime и VM113 acceptance не выполнялись.
+
 ## 1.3.212 — 2026-11-29, Europe/Moscow
 
 - Runbook и Compose contract test теперь требуют docker compose run --build --rm для локального 0.15.28 planning image при pull_policy: never; проверено exact suite.

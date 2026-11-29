@@ -92,7 +92,14 @@ E9 и реальные публикации требуют отдельного 
    старые 8080/qwen35-4b; loopback между разными контейнерами не является связью.
 8. Бизнес-контейнеры не получают Docker socket. Привилегированное восстановление
    изолировано и ограничено закреплёнными контейнерами/планами/квитанциями.
-9. D10–D12 capacity/retention сначала работают как synthetic read-only report и
+9. S19/S20 planning containers подключаются только к deterministic network
+   `recipe-${RECIPE_INSTANCE_ID}-recept`. До запуска проверь/создай его host-side
+   helper-ом как labeled `bridge` с `Internal=true`; после старта API проверь
+   уникальные Compose aliases и health `state-store`, `artifact-store`, `job-api`.
+   Никогда не принимай caller-supplied external network name как доказательство
+   изоляции, не допускай worker в сеть с внешним egress и не передавай ему Docker
+   socket.
+10. D10–D12 capacity/retention сначала работают как synthetic read-only report и
    dry-run. Проверяй inventory rows по `profiles/retention-record.schema.json` и
    envelope по `profiles/c05-archive-restore-proof.schema.json`; сохраняй точный C05
    `asset_revision`, verification booleans не являются proof.

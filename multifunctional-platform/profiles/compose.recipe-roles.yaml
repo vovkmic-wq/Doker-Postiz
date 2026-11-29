@@ -184,7 +184,7 @@ configs:
 networks:
   recept:
     external: true
-    name: ${RECIPE_RECEPT_NETWORK:?Set isolated recept network}
+    name: recipe-${RECIPE_INSTANCE_ID:?Set unique recipe instance ID}-recept
   language:
     external: true
     name: ${RECIPE_LANGUAGE_NETWORK:?Set isolated language network}

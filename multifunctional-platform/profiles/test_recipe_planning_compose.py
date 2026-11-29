@@ -38,6 +38,11 @@ def test_s19_s20_compose_roles_are_isolated_one_shot_jobs_with_durable_journals(
         assert service["secrets"] == [{"source": token, "target": "token"}]
         assert service["volumes"] == [f"{volume}:/var/lib/recipe-role"]
     assert compose["networks"]["recept"]["external"] is True
+    expected_network = "recipe-${RECIPE_INSTANCE_ID:?Set unique recipe instance ID}-recept"
+    assert compose["networks"]["recept"]["name"] == expected_network
+    role_compose = yaml.safe_load((ROOT / "profiles" / "compose.recipe-roles.yaml").read_text(encoding="utf-8"))
+    assert role_compose["networks"]["recept"]["name"] == expected_network
+    assert "RECIPE_RECEPT_NETWORK" not in COMPOSE.read_text(encoding="utf-8")
     assert set(compose["volumes"]) == {"s19_planning_journal", "s20_planning_journal"}
     assert compose["volumes"]["s19_planning_journal"]["name"].startswith("${RECIPE_INSTANCE_ID")
     assert compose["volumes"]["s20_planning_journal"]["name"].startswith("${RECIPE_INSTANCE_ID")
@@ -53,3 +58,16 @@ def test_recipe_role_image_includes_the_planning_module_in_ignored_build_context
     runbook = (ROOT / "deployment" / "e5" / "README.md").read_text(encoding="utf-8")
     assert "run --build --rm recipe-reserve-worker" in runbook
     assert "или `recipe-planner`" in runbook
+    assert "ensure_recipe_recept_network.py" in runbook
+    assert "--require-api-peers" in runbook
+
+
+def test_api_compose_services_bind_the_exact_instance_label():
+    expected = "${EDITORIAL_INSTANCE_ID:?Set the isolated editorial instance ID}"
+    for filename, service in (
+        ("compose.state-store.yaml", "state-store"),
+        ("compose.artifact-store.yaml", "artifact-store"),
+        ("compose.job-api.yaml", "job-api"),
+    ):
+        config = yaml.safe_load((ROOT / "profiles" / filename).read_text(encoding="utf-8"))
+        assert config["services"][service]["labels"]["io.maxpostiz.instance"] == expected

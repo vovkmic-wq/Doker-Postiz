@@ -501,3 +501,9 @@ guard проверяет, что Dockerfile копирует только wheel 
 `RUN`-цепочку, запрещает parser directives, BuildKit mounts, дополнительные
 build inputs и альтернативные pip install пути. Тест должен проходить до любых
 runtime сборок.
+
+
+### E5 S19/S20 network and journal gates — 29 ноября 2026
+
+One-shot planning services use the exact 0.15.28 recipe-role image, stable request ID, per-role token and durable role volume. Derive their network name only as
+`recipe-${RECIPE_INSTANCE_ID}-recept`; do not accept an arbitrary external network string. Before API startup, run deployment/e5/ensure_recipe_recept_network.py to create/check a labeled internal bridge. Before invoking a planner, run --require-api-peers; it requires the matching RECEPT_NETWORK, exactly one healthy Compose service alias each for state-store/artifact-store/job-api, expected instance labels, and service identity. Any mismatch blocks the job. The network gate is host-side; never mount Docker socket into a business container. This helper's synthetic tests do not prove VM113 network, API health or worker integration.

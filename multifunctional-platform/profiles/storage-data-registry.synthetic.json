@@ -1,6 +1,6 @@
 {
   "schema": "storage-data-registry-v1",
-  "revision": 3,
+  "revision": 4,
   "synthetic_only": true,
   "coverage_status": "partial",
   "profiles": [
@@ -995,7 +995,7 @@
         {
           "kind": "sqlite_table",
           "reference": "claims",
-          "scope": "unresolved",
+          "scope": "per_instance",
           "source_file": "profiles/recipe_planning_worker.py",
           "source_status": "declaration_verified"
         },

@@ -2275,8 +2275,13 @@ D10 inventory schema revision is now 2, reflecting the appended source declarati
 #### D10 S19/S20 Compose journal follow-up — 29 ноября 2026
 
 Добавлен profiles/compose.recipe-planning.yaml: одноразовые S19/S20 job containers используют готовый recipe-role image 0.15.28, раздельные secrets и отдельные named volumes с уникальным RECIPE_INSTANCE_ID; образ включает
-ecipe_planning_worker.py. Compose path declaration теперь известна, но фактическое имя/устройство тома на production instance, backup/restore связь и runtime bytes/inodes не проверены. D10 остаётся блокирующим до runtime инвентаризации.
+`recipe_planning_worker.py`. Compose path declaration теперь известна, но фактическое имя/устройство тома на production instance, backup/restore связь и runtime bytes/inodes не проверены. D10 остаётся блокирующим до runtime инвентаризации.
 
 #### D10 registry revision 3 — 29 ноября 2026
 
 Revision увеличена до 3 вместе с фиксацией S19/S20 Compose locations; предшествующие revision 2 snapshots остаются историческими. Runtime validation не подразумевается.
+
+
+#### E5 S19/S20 network isolation acceptance — 29 ноября 2026
+
+The planning overlay and recipe role stack derive the external network name from the exact instance ID. Host-side `ensure_recipe_recept_network.py` creates only a labeled internal bridge if missing, refuses wrong driver/instance/purpose/isolation, and before planning checks the common RECEPT_NETWORK plus unique healthy, instance-labeled Compose aliases for state-store, artifact-store and job-api. The worker has no Docker socket. Registry claims is source-level per_instance across two named role volumes; actual host/device identity, byte/inode use and backup/restore are still runtime gaps. These are local contracts only until post-soak VM113 acceptance.

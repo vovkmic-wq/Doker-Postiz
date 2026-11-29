@@ -88,7 +88,7 @@ def test_registry_is_partial_and_defaults_to_preservation():
     assert set(registry["profiles"]) == PROFILES
     assert registry["synthetic_only"] is True
     assert registry["coverage_status"] == "partial"
-    assert registry["revision"] == 3
+    assert registry["revision"] == 4
     assert registry["default_policy"] == {
         "unknown_class_action": "preserve",
         "unknown_path_action": "preserve",
@@ -143,6 +143,7 @@ def test_source_derived_table_groups_are_present():
     recipe = classes["recipes.role-evidence"]
     recipe_sqlite = {loc["reference"] for loc in recipe["locations"] if loc["kind"] == "sqlite_table"}
     assert {"claim", "claims", "heartbeat", "sent", "operation", "op", "native"} <= recipe_sqlite
+    assert next(loc for loc in recipe["locations"] if loc["kind"] == "sqlite_table" and loc["reference"] == "claims")["scope"] == "per_instance"
     assert any(
         loc["kind"] == "volume_mount" and loc["reference"] == "s02_journal:/var/lib/recipe-role"
         for loc in recipe["locations"]

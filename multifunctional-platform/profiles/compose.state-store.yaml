@@ -1,6 +1,8 @@
 services:
   state-store:
     image: max-postiz-state-store-e5:0.15.28-s03-v4
+    labels:
+      io.maxpostiz.instance: ${EDITORIAL_INSTANCE_ID:?Set the isolated editorial instance ID}
     build:
       context: ../..
       dockerfile: multifunctional-platform/profiles/Dockerfile.state-store

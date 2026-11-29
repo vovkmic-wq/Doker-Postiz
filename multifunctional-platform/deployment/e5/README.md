@@ -415,9 +415,21 @@ S19 сохраняет новую запись резерва с точной р
 Штатная одноразовая Compose-обвязка находится в
 `profiles/compose.recipe-planning.yaml`. Она переиспользует образ recipe roles
 0.15.28, выделяет отдельные тома S19/S20 и монтирует только секрет соответствующей
-роли. Задайте уникальный `RECIPE_INSTANCE_ID`, точный внутренний
-`RECIPE_RECEPT_NETWORK`, локальный verified `EDITORIAL_BASE`, worker IDs,
-стабильные request IDs и пути к secret-файлам в приватном ignored env-file.
+роли. Задайте уникальный `RECIPE_INSTANCE_ID`, локальный verified
+`EDITORIAL_BASE`, worker IDs, стабильные request IDs и пути к secret-файлам в
+приватном ignored env-file. Единственное допустимое имя сети —
+`recipe-${RECIPE_INSTANCE_ID}-recept`. Установите `RECEPT_NETWORK` в это же
+значение для state-store/job-api/artifact-store; Compose recipe roles вычисляет
+его из instance ID.
+
+До запуска Recept API вызовите
+`python multifunctional-platform/deployment/e5/ensure_recipe_recept_network.py
+"$RECIPE_INSTANCE_ID"`; helper создаёт только labeled internal bridge network и
+отказывается переиспользовать сеть с неверным instance/driver/isolation label.
+После запуска API-сервисов вызовите ту же команду с `--require-api-peers`: она
+проверит network name, уникальные `state-store`/`artifact-store`/`job-api`
+aliases, Compose service identity и healthy status. При любом отказе не запускайте
+planning job.
 Запускайте только нужную задачу через `docker compose --env-file <private-env>
 -p <instance> -f multifunctional-platform/profiles/compose.recipe-planning.yaml
 run --build --rm recipe-reserve-worker` или `recipe-planner`; `--build` создаёт
