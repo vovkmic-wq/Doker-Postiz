@@ -37,6 +37,36 @@ def test_prepare_compose_keeps_gateway_off_database_and_worker_off_sender_routes
     assert "profile_id" not in gateway["environment"]
 
 
+def test_ru_prepare_overlay_forces_passthrough_and_removes_madlad_network():
+    # Compose's !override/!reset tags are meaningful here: ordinary YAML merge
+    # would append madlad_runtime back onto the worker or leave it declared.
+    document = yaml.compose((ROOT / "compose.news-prepare-ru.yaml").read_text(encoding="utf-8"))
+
+    def mapping(node):
+        assert isinstance(node, yaml.MappingNode)
+        return {key.value: value for key, value in node.value}
+
+    def scalar(node):
+        assert isinstance(node, yaml.ScalarNode)
+        return node.value
+
+    root = mapping(document)
+    services = mapping(root["services"])
+    worker = mapping(services["news-prepare"])
+    environment = mapping(worker["environment"])
+    assert scalar(environment["EDITORIAL_NEWS_TRANSLATION_MODE"]) == "none"
+
+    worker_networks = worker["networks"]
+    assert worker_networks.tag == "!override"
+    assert {scalar(network) for network in worker_networks.value} == {
+        "editorial_db", "control_db", "news_db", "profile_model",
+    }
+
+    network_definitions = mapping(root["networks"])
+    madlad_runtime = network_definitions["madlad_runtime"]
+    assert madlad_runtime.tag == "!reset" and scalar(madlad_runtime) == "null"
+
+
 def test_news_prepare_images_pin_both_module_and_distribution_to_01528():
     for filename in ("Dockerfile.news-prepare", "Dockerfile.model-gateway"):
         text = (ROOT / filename).read_text(encoding="utf-8")

@@ -5936,8 +5936,8 @@
       "baseline_commit": "2957963",
       "hash_algorithm": "sha256",
       "files": {
-        "CHANGELOG.md": "d1a9bb0feb34c835ad83e4b39a317e5463e3a4dc18fe2379b1e55870f6ab1836",
-        "multifunctional-platform/CHANGELOG.md": "b0a2eca55a654357ec4643c32d63840ba9fdfeddf2185030ed2e0812cf42d6bb",
+        "CHANGELOG.md": "87f7b47966be14351fa3adfe1a99e6aea78f0daf21d08b06f285e1885e87633d",
+        "multifunctional-platform/CHANGELOG.md": "58f16ea7f30ec0b76d3e956039be5808a33776fcec03193802bae9cd4a048f2c",
         "multifunctional-platform/README.md": "b612e2e1460ef572912351a9d74febdf3fce411ca46d502a5a2221eb822b279e",
         "multifunctional-platform/TECHNICAL_SPEC.md": "0e7bd5410d75df9a1b514463669d01e4168c92a1bb13ecd92b68d7bbe7e8c06d",
         "multifunctional-platform/agent.md": "b3a5835639d4827fe7e1c4ee57c860e836945e1e385666432beecbae68fd5f27",
@@ -5950,7 +5950,7 @@
         "multifunctional-platform/deployment/e2/opencode-runtime/candidate-2.4.2/prepare_context.py": "7d8cd9d1cb8b628f3d5478e35b06f8b6ab42c2350311227901372791ad6f7e22",
         "multifunctional-platform/deployment/e2/opencode-runtime/candidate-2.4.2/runtime.lock.json": "bf579b6c70812abea2a2144d6efb524656d83a16230beac0e979998d1d1edcb6",
         "multifunctional-platform/deployment/e2/test_opencode_candidate_context.py": "0ec3caf9dd8ab354af7693b03dff9cd1706bbd69087f541abc8937df3220e758",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "116996fba0560a97db1b2595ae4bc8153d2481244c5cb4a8f856a44e32104ecd"
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "8ca8de791c5d084bbe9d764f1bfd9f8a847a3bcebbc8ad7f8c140ac32df04661"
       },
       "artifact": {
         "package": "@opencode/cli-linux-x64-baseline@2.4.2",
@@ -5980,6 +5980,30 @@
         "D12 soak remains active; VM113 runtime deferred",
         "Existing OpenCode 2.0.17 pin and historical receipts/contracts remain unchanged",
         "No VM/production changes or external sends; VM112 remains off"
+      ]
+    },
+    {
+      "id": "E8-NEWS-RU-compose-receipt-order-confidence-boundary-2026-11-29",
+      "classification": "synthetic_local_regression_tests",
+      "baseline_commit": "ef1a66d",
+      "hash_algorithm": "sha256",
+      "files": {
+        "CHANGELOG.md": "87f7b47966be14351fa3adfe1a99e6aea78f0daf21d08b06f285e1885e87633d",
+        "multifunctional-platform/CHANGELOG.md": "58f16ea7f30ec0b76d3e956039be5808a33776fcec03193802bae9cd4a048f2c",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "8ca8de791c5d084bbe9d764f1bfd9f8a847a3bcebbc8ad7f8c140ac32df04661",
+        "multifunctional-platform/profiles/test_news_prepare_deployment.py": "4571ffa6fac4d2c23d36ec2398e89ddb948348b1940464144def7d69c61c08db",
+        "multifunctional-platform/profiles/test_news_prepare_runner.py": "6e6c6f9d7a87a2c273f11a6c6a9319e61ad6c8b65a4e8a864a72721feeda289c"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "news_ru_suite": "37 passed",
+        "ruff": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Synthetic/local tests only; PostgreSQL, Docker and VM113 acceptance were not run",
+        "Active D12 soak unchanged",
+        "No external sends; VM112 remains off"
       ]
     }
   ]

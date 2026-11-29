@@ -2126,6 +2126,16 @@ Docker build/runtime and native A/B remain unverified because the local Linux
 Docker daemon is unavailable. Existing 2.0.17 pins and historical contracts
 were not modified; the candidate remains ineligible for production.
 
+#### E8 NEWS RU ordering and Compose regressions — 29 November 2026
+
+Local tests now inspect the actual Compose `!override`/`!reset` tags to ensure
+the RU profile uses pass-through translation and removes the MADLAD network.
+The successful preparation path asserts that the first model's durable
+language receipt exists before the independent reviewer is called. Boundary
+coverage confirms 0.95 passes and 0.949 is held before ingestion. The pinned
+0.15.28 suite passed 37 tests; Ruff and diff checks passed. This is synthetic
+local evidence only and does not accept PostgreSQL, Docker or VM113 runtime.
+
 #### E3 full-schema synthetic migration rehearsal — 29 November 2026
 
 The exact 2.26.0 schema was copied into ignored fixtures and its six forward

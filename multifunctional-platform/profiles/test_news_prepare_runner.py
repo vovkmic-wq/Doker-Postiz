@@ -255,8 +255,9 @@ def test_model_language_disagreement_fences_claim_before_ingestion(monkeypatch, 
     assert "language_checks" not in transitions[0]["details"]
 
 
-def test_russian_worker_success_runs_language_claims_before_native_draft_without_translation(
-        monkeypatch, persisted_language_checks):
+@pytest.mark.parametrize("confidence, expected_state", [(0.95, "ready"), (0.949, "review_required")])
+def test_russian_worker_checks_language_confidence_boundary_before_ingestion(
+        monkeypatch, persisted_language_checks, confidence, expected_state):
     import contextlib
     import news_preview
     import news_prepare_claims
@@ -298,9 +299,9 @@ def test_russian_worker_success_runs_language_claims_before_native_draft_without
                             "native_completion": {"fixture": True}})
     calls = []
     receipts = {
-        "language": ({"language": "ru", "confidence": 0.99, "reason_code": "RU_CONFIRMED"},
+        "language": ({"language": "ru", "confidence": confidence, "reason_code": "RU_CONFIRMED"},
                      "proxmox/qwen35-9b"),
-        "language_review": ({"language": "ru", "confidence": 0.98, "reason_code": "RU_CONFIRMED"},
+        "language_review": ({"language": "ru", "confidence": confidence, "reason_code": "RU_CONFIRMED"},
                              "proxmox/qwen25-coder-7b"),
     }
 
@@ -308,6 +309,12 @@ def test_russian_worker_success_runs_language_claims_before_native_draft_without
         def run(self, task, _context):
             calls.append(task)
             assert task in receipts, "translate and unplanned model tasks are forbidden in RU mode"
+            if task == "language":
+                assert persisted_language_checks == [], "first model must start before any receipt exists"
+            else:
+                assert [row["model"] for row in persisted_language_checks] == [
+                    "proxmox/qwen35-9b",
+                ], "Qwen receipt must be durable before the independent reviewer runs"
             return receipts[task]
 
     class FakeColumn:
@@ -341,7 +348,9 @@ def test_russian_worker_success_runs_language_claims_before_native_draft_without
     class Core:
         editor = Editor()
         db = SimpleNamespace(session=lambda: contextlib.nullcontext(FakeSession()))
+        ingest_calls = 0
         def ingest(self, _source, items):
+            self.ingest_calls += 1
             assert [row["model"] for row in persisted_language_checks] == [
                 "proxmox/qwen35-9b", "proxmox/qwen25-coder-7b",
             ], "both exact native receipts must be durable before Hub ingestion"
@@ -355,15 +364,24 @@ def test_russian_worker_success_runs_language_claims_before_native_draft_without
 
     result = news_prepare_runner.prepare_one(Core(), object(), object(), instance_id="e3-news",
                                             observation_id=observation_id)
-    assert result["state"] == "ready" and result["draft_id"] == "draft-success"
     assert previewed == [observation_id]
-    assert calls == ["language", "language_review", "ingest", "draft"]
-    assert [(row["expected_state"], row["state"]) for row in transitions] == [
-        ("claimed", "bound"), ("bound", "model_started"), ("model_started", "completed")]
     assert len(persisted_language_checks) == 2
-    assert "language_checks" not in transitions[0]["details"]
-    assert all(row["details"].get("result", {}).get("publishable") is False
-               for row in transitions[-1:])
+    if expected_state == "ready":
+        assert result["state"] == "ready" and result["draft_id"] == "draft-success"
+        assert calls == ["language", "language_review", "ingest", "draft"]
+        assert [(row["expected_state"], row["state"]) for row in transitions] == [
+            ("claimed", "bound"), ("bound", "model_started"), ("model_started", "completed")]
+        assert "language_checks" not in transitions[0]["details"]
+        assert all(row["details"].get("result", {}).get("publishable") is False
+                   for row in transitions[-1:])
+    else:
+        assert result == {"state": "review_required", "observation_id": observation_id,
+                          "error_code": "NEWS_RU_MODEL_LANGUAGE_UNCONFIRMED"}
+        assert calls == ["language", "language_review"]
+        assert transitions == [{"instance_id": "e3-news", "observation_id": observation_id,
+                                "claim_id": "claim-success", "expected_state": "claimed",
+                                "state": "review_required",
+                                "details": {"error_code": "NEWS_RU_MODEL_LANGUAGE_UNCONFIRMED"}}]
 
 
 @pytest.mark.parametrize("failure_task", ["language", "language_review"])

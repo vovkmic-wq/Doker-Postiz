@@ -1,3 +1,12 @@
+## 1.0.669 — 2026-11-29, Europe/Moscow
+
+- NEWS RU synthetic coverage now proves the RU Compose override removes the
+  MADLAD network, the first native language receipt is persisted before the
+  independent reviewer starts, and the exact 0.95 confidence boundary is
+  enforced before ingestion. Pinned 0.15.28 NEWS RU suite: 37 passed; Ruff and
+  diff check passed. PostgreSQL, Docker, VM113 runtime and external delivery
+  were not used; active D12 remains untouched.
+
 ## 1.0.668 — 2026-11-29, Europe/Moscow
 
 - Added a separate OpenCode 2.4.2 candidate context for exact agent 0.15.28,

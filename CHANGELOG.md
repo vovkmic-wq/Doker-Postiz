@@ -1,3 +1,12 @@
+## 1.3.259 — 2026-11-29, Europe/Moscow
+
+- Добавлены NEWS RU regressions: Compose overlay закрепляет `translation=none`
+  и удаляет MADLAD network; первый receipt фиксируется до независимого review;
+  confidence ровно 0.95 проходит, 0.949 блокирует ingestion. На pinned
+  0.15.28: 37 passed, Ruff и `git diff --check` passed. Это локальные
+  synthetic tests; Docker/PostgreSQL/VM113 acceptance не выполнялась, D12
+  продолжается, отправок не было.
+
 ## 1.3.258 — 2026-11-29, Europe/Moscow
 
 - Added an isolated OpenCode 2.4.2 Docker candidate pinned to the verified
