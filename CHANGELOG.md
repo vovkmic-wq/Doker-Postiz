@@ -1,3 +1,7 @@
+## 1.3.250 — 2026-11-29, Europe/Moscow
+
+- Re-pinned E8 current-source proof to clean commit `edebd563b55c9e869ab8bdbc298948ab9327f109`. Independent verification covers 303 paths (264 release checkout, 39 exact 0.15.28 package bundle) and 169 overrides; historical evidence values remain unchanged.
+
 ## 1.3.249 — 2026-11-29, Europe/Moscow
 
 - Hardened metrics-role DSN file loading against symlink/race/nonregular/oversized input; on POSIX it also rejects group/world-writable secrets and unexpected owners. Added regressions for existing-role recovery/refusal and malformed secret files. Exact Python 0.15.28 suite: 1,283 passed, 36 skipped, 1 existing warning; role provision tests 10 passed, 1 symlink skip; Ruff and `git diff --check` clean. Native PostgreSQL, Docker and VM checks still pending.

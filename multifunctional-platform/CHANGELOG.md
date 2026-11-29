@@ -1,3 +1,7 @@
+## 1.0.634 — 2026-11-29, Europe/Moscow
+
+- Re-pinned the clean E8 source checkout to commit `edebd563b55c9e869ab8bdbc298948ab9327f109` after hardening NEWS metrics DSN provisioning. The independent verifier passed for all 303 source files (264 release checkout + 39 package bundle), 169 final overrides, and the unchanged exact 0.15.28 bundle SHA. This refresh only updates current-source proofs; historical component evidence remains intact.
+
 ## 1.0.633 — 2026-11-29, Europe/Moscow
 
 - Hardened the NEWS metrics role initializer's DSN reader with bounded no-follow file access, inode consistency, regular-file validation and rejecting group/world write bits on POSIX. Added synthetic coverage for admin privilege denial, resetting existing role privileges, revoking memberships, refusing owned/cross-database role dependencies, invalid/oversized DSNs and symlink rejection. Exact Python 0.15.28 `profiles + deployment/e8`: 1,283 passed, 36 skipped, 1 existing warning; role-provisioner tests 10 passed, 1 Windows symlink skip; Ruff passed. PostgreSQL/Docker/VM acceptance remains outstanding.
