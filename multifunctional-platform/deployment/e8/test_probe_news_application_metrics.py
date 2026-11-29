@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 import stat
@@ -47,8 +47,10 @@ def profile():
 
 
 class Cursor:
-    def __init__(self, *, claim_rows=None, poll_state=None, session_user=None, database_name=None):
+    def __init__(self, *, claim_rows=None, queue_row=None, poll_state=None,
+                 session_user=None, database_name=None):
         self.claim_rows = claim_rows if claim_rows is not None else []
+        self.queue_row = queue_row if queue_row is not None else (1, STAMP - timedelta(minutes=1))
         self.poll_state = poll_state
         self.session_user = session_user
         self.database_name = database_name or (
@@ -76,6 +78,8 @@ class Cursor:
     def fetchone(self):
         if self.query == "SELECT session_user,current_database()":
             return (self.session_user, self.database_name)
+        if self.query and "SELECT count(*), min(updated_at)" in self.query:
+            return self.queue_row
         return self.poll_state
 
 
@@ -109,7 +113,7 @@ def _state(next_poll_at):
 
 
 def collect(monkeypatch, *, claims=None, poll_state=None, active=None,
-            control_identity=None, news_identity=None):
+            queue_row=None, control_identity=None, news_identity=None):
     cfg = profile()
     monkeypatch.setattr(probe, "get_current_profile", lambda _db, _instance: {
         "config": cfg, "revision": PROFILE_REVISION,
@@ -129,7 +133,8 @@ def collect(monkeypatch, *, claims=None, poll_state=None, active=None,
     news_db = Connection([
         Cursor(claim_rows=claims if claims is not None else [
             ("claimed", 2), ("blocked_unknown", 1), ("review_required", 3),
-        ], session_user=news_identity.get("user", news_role),
+        ], queue_row=queue_row if queue_row is not None else (1, STAMP - timedelta(minutes=1)),
+               session_user=news_identity.get("user", news_role),
                database_name=news_identity.get("database", INSTANCE.replace("-", "_") + "_editorial")),
         Cursor(poll_state=(poll_state,) if poll_state is not None else None),
     ], news_role)
@@ -151,9 +156,9 @@ def test_collects_only_supported_claims_and_hmac_poll_lag(monkeypatch):
     assert metrics["source_lag"]["value"] == [{"source_key": expected_token, "lag_seconds": 45}]
     assert metrics["pending_count"]["value"] == 2
     assert metrics["unknown_count"]["value"] == 1
-    assert metrics["quarantine_count"] == {
-        "state": "unavailable", "reason_code": "not_configured",
-    }
+    assert metrics["model_queue_count"]["value"] == 1
+    assert metrics["model_queue_oldest_age_seconds"]["value"] == 60
+    assert metrics["quarantine_count"] == {"state": "unavailable", "reason_code": "not_configured"}
     assert metrics["verified_restore"]["reason_code"] == "receipt_unverified"
     assert SOURCE_ID not in json.dumps(payload)
     assert "source.example.test" not in json.dumps(payload)
@@ -174,6 +179,35 @@ def test_probe_query_set_is_select_and_readonly_transaction_only(monkeypatch):
                 for cursor in connection.statements for query, _params in cursor.queries]
     assert executed
     assert all(query.startswith(("SELECT ", "SET TRANSACTION ")) for query in executed)
+
+
+def test_model_queue_uses_only_durable_bound_claims(monkeypatch):
+    payload, _control_db, news_db = collect(
+        monkeypatch, claims=[("claimed", 5), ("bound", 2), ("model_started", 7),
+                             ("blocked_unknown", 1)],
+        queue_row=(2, STAMP - timedelta(minutes=3)),
+        poll_state=_state(STAMP.timestamp()),
+    )
+    metrics = payload["metrics"]
+    assert metrics["pending_count"]["value"] == 14
+    assert metrics["model_queue_count"]["value"] == 2
+    assert metrics["model_queue_oldest_age_seconds"]["value"] == 180
+    query = next(query for query, _ in news_db.statements[0].queries
+                 if "SELECT count(*), min(updated_at)" in query)
+    assert "state='bound'" in query
+
+
+@pytest.mark.parametrize("queue_row", [
+    (None, None), (True, None), (-1, None), (0, STAMP), (1, None),
+    (1, STAMP + timedelta(minutes=1)),
+])
+def test_invalid_or_future_model_queue_sample_fails_closed(monkeypatch, queue_row):
+    payload, _control_db, _news_db = collect(
+        monkeypatch, queue_row=queue_row, poll_state=_state(STAMP.timestamp()),
+    )
+    assert payload["metrics"]["model_queue_count"]["state"] == "unavailable"
+    assert payload["metrics"]["model_queue_oldest_age_seconds"]["state"] == "unavailable"
+    assert payload["metrics"]["pending_count"]["state"] == "unavailable"
 
 
 def test_hmac_source_token_is_stable_and_instance_keyed():

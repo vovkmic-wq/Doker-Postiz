@@ -1,3 +1,7 @@
+## 1.0.640 — 2026-11-29, Europe/Moscow
+
+- NEWS D12 now reports model queue count and oldest age from the durable `prepare_claims` `bound` state only; `updated_at` is the persisted `claimed → bound` time, while `model_started` remains active inference. Missing, malformed, or future-dated samples fail closed; quarantine and backup/restore remain unavailable without separate authoritative evidence. Updated the prompt, E8 operations guide, and technical spec. Exact Python 0.15.28 probe suite: 31 passed, 1 Windows symlink skip; exact `profiles + deployment/e8`: 1,302 passed, 38 skipped, 1 existing warning; Ruff, py_compile, and diff check passed. Native PostgreSQL role/transaction, Docker, and VM113 acceptance remain open.
+
 ## 1.0.639 — 2026-11-29, Europe/Moscow
 
 - Added a loopback-only, opt-in disposable PostgreSQL acceptance test for the actual NEWS metrics login: identity/database, `READ ONLY` transaction, role attributes, exact table grants, persistent DML/DDL denial, and removal of synthetic roles. It requires explicit `EDITORIAL_NEWS_METRICS_TEST_DISPOSABLE=1` and the exact `news_metrics_fixture_editorial` database; ordinary runs skip it. The test and its safety boundary are documented. Exact Python 0.15.28 `profiles + deployment/e8`: 1,290 passed, 37 skipped, 1 existing warning; Ruff/py_compile passed. Native DB execution remains unverified.

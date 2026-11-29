@@ -108,8 +108,8 @@ def _unavailable(reason: str) -> dict[str, dict[str, Any]]:
         "pending_count": {"state": "unavailable", "reason_code": reason},
         "unknown_count": {"state": "unavailable", "reason_code": reason},
         "quarantine_count": {"state": "unavailable", "reason_code": "not_configured"},
-        "model_queue_count": {"state": "unavailable", "reason_code": "not_configured"},
-        "model_queue_oldest_age_seconds": {"state": "unavailable", "reason_code": "not_configured"},
+        "model_queue_count": {"state": "unavailable", "reason_code": reason},
+        "model_queue_oldest_age_seconds": {"state": "unavailable", "reason_code": reason},
         "verified_backup": {"state": "unavailable", "reason_code": "receipt_unverified"},
         "verified_restore": {"state": "unavailable", "reason_code": "receipt_unverified"},
     }
@@ -216,6 +216,27 @@ def collect_news_metrics(
                 if state not in _CLAIM_STATES or type(count) is not int or count < 0 or state in counts:
                     raise ValueError("NEWS_METRICS_CLAIM_STATE_INVALID")
                 counts[state] = count
+            cursor.execute(
+                "SELECT count(*), min(updated_at) FROM editorial_news.prepare_claims "
+                "WHERE instance_id=%s AND state='bound'",
+                (instance_id,),
+            )
+            queue_row = cursor.fetchone()
+            if (not isinstance(queue_row, tuple) or len(queue_row) != 2
+                    or type(queue_row[0]) is not int or queue_row[0] < 0):
+                raise ValueError("NEWS_METRICS_MODEL_QUEUE_INVALID")
+            model_queue_count, oldest_bound_at = queue_row
+            if model_queue_count == 0:
+                if oldest_bound_at is not None:
+                    raise ValueError("NEWS_METRICS_MODEL_QUEUE_INVALID")
+                model_queue_age = 0.0
+            else:
+                if (not isinstance(oldest_bound_at, datetime) or oldest_bound_at.tzinfo is None
+                        or oldest_bound_at.utcoffset() is None):
+                    raise ValueError("NEWS_METRICS_MODEL_QUEUE_INVALID")
+                model_queue_age = (now - oldest_bound_at.astimezone(timezone.utc)).total_seconds()
+                if model_queue_age < 0:
+                    raise ValueError("NEWS_METRICS_MODEL_QUEUE_CLOCK_SKEW")
             source_lag = _source_rows(
                 news_connection, instance_id=instance_id, profile=profile,
                 activation=activation, now_epoch=now_epoch, token_key=token_key,
@@ -250,6 +271,14 @@ def collect_news_metrics(
         metrics["unknown_count"] = {
             "state": "observed", "measured_at": news_measured_at.isoformat().replace("+00:00", "Z"),
             "value": counts.get("blocked_unknown", 0),
+        }
+        metrics["model_queue_count"] = {
+            "state": "observed", "measured_at": news_measured_at.isoformat().replace("+00:00", "Z"),
+            "value": model_queue_count,
+        }
+        metrics["model_queue_oldest_age_seconds"] = {
+            "state": "observed", "measured_at": news_measured_at.isoformat().replace("+00:00", "Z"),
+            "value": model_queue_age,
         }
     except Exception:
         # Never expose a DSN, source row, SQL text, or driver exception in the probe payload.

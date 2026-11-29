@@ -688,9 +688,14 @@ and `current_database()`.
 
 `pending_count` is limited to active durable preparation claims
 (`claimed`/`bound`/`model_started`); it is not the total eligible backlog.
-`blocked_unknown` is reported separately. An active source missing a durable poll
-row yields `unavailable`. Quarantine, model queue and verified backup/restore remain
-unavailable. Local exact 0.15.28 synthetic regressions are required; actual role
+`blocked_unknown` is reported separately. Model queue count and oldest age use
+only `prepare_claims` in durable `bound` state, which precedes inference; the age
+is measured from `updated_at` written by the `claimed → bound` CAS transition.
+`model_started` is active inference, not queued work. Missing/malformed/future
+queue timestamps make the whole NEWS sample unavailable. An active source missing
+a durable poll row also yields `unavailable`. Quarantine and verified
+backup/restore remain unavailable until their distinct authoritative sources and
+receipts are configured. Local exact 0.15.28 synthetic regressions are required; actual role
 privileges, PostgreSQL RLS scoping, observer secret mounts, Docker and VM113 remain
 unverified. No service, database, VM or external target was touched.
 
