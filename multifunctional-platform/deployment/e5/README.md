@@ -426,14 +426,33 @@ S19 сохраняет новую запись резерва с точной р
 `python multifunctional-platform/deployment/e5/ensure_recipe_recept_network.py
 "$RECIPE_INSTANCE_ID"`; helper создаёт только labeled internal bridge network и
 отказывается переиспользовать сеть с неверным instance/driver/isolation label.
-После запуска API-сервисов вызовите ту же команду с `--require-api-peers`: она
-проверит network name, уникальные `state-store`/`artifact-store`/`job-api`
-aliases, Compose service identity и healthy status. При любом отказе не запускайте
-planning job.
-Запускайте только нужную задачу через `docker compose --env-file <private-env>
--p <instance> -f multifunctional-platform/profiles/compose.recipe-planning.yaml
-run --build --rm recipe-reserve-worker` или `recipe-planner`; `--build` создаёт
-закреплённый local image, если его ещё нет. Для сверки после
+После запуска и health-check API запускайте планировщик только штатной host-side
+обёрткой:
+
+```sh
+python multifunctional-platform/deployment/e5/run_recipe_planning_job.py \
+  --instance-id "$RECIPE_INSTANCE_ID" \
+  --env-file <private-env> recipe-reserve-worker
+```
+
+Для S20 укажите `recipe-planner`. Wrapper сначала проверяет разрешённую Compose
+конфигурацию: точный instance network, role image `0.15.28`, build argument
+`EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28`, отдельную роль/команду и отсутствие
+опубликованных портов. До network preflight wrapper выполняет read-only
+`docker image inspect` и сверяет фактический base image ID с закреплённым
+`sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971`.
+Он также закрепляет read-only rootfs, non-root user `10001:10001`, `cap_drop: ALL`,
+`no-new-privileges`, init и `build.network=none` для обеих ролей.
+Затем вызывает network guard с `--require-api-peers` для проверки сети, точных
+уникальных API aliases, Compose service identity, instance labels и healthy status.
+Только после успешного preflight он выполняет `docker compose run --build --rm
+--no-deps` для одной выбранной службы. `--no-deps` не перезапускает API-сервисы;
+worker не получает Docker socket. На Windows wrapper дополнительно fail-closed
+проверяет ACL env/secret файлов: полный доступ допускается только владельцу,
+SYSTEM и локальным администраторам. Прямой запуск Compose не является
+поддерживаемым путём: он обходит обязательную проверку.
+
+Для сверки после
 неопределённого результата повторно используйте тот же request ID и том; не
 создавайте новый ID и не очищайте журнал до reconciliation. Overlay не включает
 расписание, не публикует порты и не подтверждает native Docker/VM113 acceptance.
@@ -444,6 +463,21 @@ run --build --rm recipe-reserve-worker` или `recipe-planner`; `--build` со�
 провайдеры на loopback и проверяет сохранённые ledger после перезапуска PostgreSQL.
 Сценарий завершает только свои контейнеры. При занятой подсети указать свободную
 /28 в `E5_PLANNING_TEST_SUBNET`.
+
+#### S19/S20 base-image and Windows credential follow-up — 29 November 2026
+
+Compose passes the pinned `EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28` tag;
+the launcher resolves it with read-only `docker image inspect` and compares the
+result to `sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971`
+before network preflight. On Windows, the launcher fails closed unless env and
+secret file ACLs limit access to the owning user, SYSTEM and local Administrators;
+it also checks each parent directory through the volume root, rejecting untrusted
+owners and write/delete-capable ACEs for other principals. Exact 0.15.28 E5 suite:
+62 passed, 1 skipped (POSIX permission-bit test on Windows); Ruff and `py_compile`
+passed. ACL policy and PowerShell output parsing are covered with synthetic SID
+payloads; no Docker daemon, VM113, VM112, working server, or external target was
+used. Actual operator data-directory ACL has not been accepted and must pass this
+launcher gate before use.
 
 Это путь для одного обычного снимка, полученного от предыдущего этапа.
 Автономный выбор источников, праздничные и заказные квоты, реклама, массовое
@@ -477,3 +511,13 @@ loopback gateway предоставляет синтетическую сесс�
 профильному API и C03 проходят по HTTP к новой PostgreSQL. Проверка сверяет
 две площадочные записи и резерв после обновления страницы. Она не выполняет
 полный запуск Postiz или вход через его middleware.
+#### S19/S20 launch preflight hardening follow-up — 29 November 2026
+
+The wrapper now verifies LF-normalized SHA-256 pins for the exact Compose overlay
+and role Dockerfile before using the resolved Compose model. It also enforces the
+repository build context and Dockerfile, `network: none`, exact command and absent
+entrypoint, each instance-named journal mount, each role's own secret source, no
+additional mounts, no published ports, and the non-root/read-only/capability policy.
+It rejects privileged/network-mode/capability additions. The exact 0.15.28 E5 suite
+passed **41 tests**; Ruff and `py_compile` passed. Tests use synthetic command
+responses; Docker, API containers and VM113 were not started.

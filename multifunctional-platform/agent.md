@@ -8,7 +8,7 @@ pin плюс Ed25519-подписи от ключей, provisioned вне input-
 runtime policy включать только после доверенной проверки происхождения и полного
 D12/restore gate.
 
-Версия документа 1.0.5, 29 ноября 2026, Europe/Moscow.
+Версия документа 1.0.6, 29 ноября 2026, Europe/Moscow.
 
 ## Строгая версия приложения — уточнение 29 ноября 2026
 
@@ -265,3 +265,21 @@ mixed-language и слишком короткий элементы. После �
    с отдельной ссылкой на декларацию. Учитывай Compose project prefix: физический
    shared/per-instance scope не выводится из одного volume key. Staging input и
    durable storage — разные классы; неизвестный host path остаётся gap.
+
+## E5 S19/S20 launch boundary — 29 ноября 2026
+
+Планировочные роли запускай на хосте только через
+`deployment/e5/run_recipe_planning_job.py`. Wrapper проверяет resolved Compose
+overlay, instance-derived internal network, role image 0.15.28 и build argument
+`EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28`; до network preflight локальный
+image ID проверяется через read-only `docker image inspect` против закреплённого
+`sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971`.
+На Windows ACL env/secret файлов и всех родительских директорий до корня тома
+отклоняет права записи/удаления неразрешённых principals; владелец файла должен
+иметь Full Control. Также проверяются закреплённые команды S19/S20, read-only rootfs, non-root user,
+`cap_drop: ALL`, `no-new-privileges`, `build.network=none` и отсутствие published
+ports. Затем проверяет network labels и ровно по одному healthy Compose API alias
+`state-store`, `artifact-store`, `job-api`; при любой ошибке job не запускается.
+Обычный прямой `docker compose run` не является поддерживаемым entrypoint. Не
+передавай Docker socket в контейнер и не меняй request ID/журнал при неизвестном
+результате; сверяй ту же попытку по прежнему ID и устойчивому per-role volume.

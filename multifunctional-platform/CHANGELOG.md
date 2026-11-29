@@ -1,3 +1,17 @@
+## 1.0.623 — 2026-11-29, Europe/Moscow
+
+- Закрыт P2 по TOCTOU секретов на Windows: ACL проверяется также по всей цепочке родительских папок до корня тома, включая владельца и generic write/create/delete/ACL rights. Добавлены synthetic PowerShell→parser проверки, parent ACL regressions для обычных и generic write прав, отказ обоих role secrets и полный argv проверки network guard. Exact Python 0.15.28 E5: 62 passed, 1 skipped; Ruff, py_compile, diff check прошли. Текущий локальный `data` имеет Modify ACE для Authenticated Users и поэтому fail-closed отклоняется; права файлов/папок не менялись, Docker/VM113 не запускались.
+
+## 1.0.622 — 2026-11-29, Europe/Moscow
+
+- E5 launcher теперь проверяет Windows ACL env/secret файлов (owner + SYSTEM + Administrators only), а документация согласована с фактическим `EDITORIAL_BASE` tag и read-only сверкой его ID. Исправлен тест исключения/таймаута, теперь он подтверждает остановку после вызова network guard. Exact Python 0.15.28 E5: 52 passed, 1 skipped; Ruff, py_compile и diff check прошли. Синтетические локальные проверки, без Docker/VM113/реальных отправок.
+
+## 1.0.621 — 2026-11-29, Europe/Moscow
+
+- Ужесточён host-side S19/S20 launcher: pinned Compose/Dockerfile hashes, точный build context, отдельный persistent journal и token secret каждой роли, запрет privileged/network_mode/extra mounts, точная команда без entrypoint. Расширены негативные проверки ошибок config, guard и launch. 0.15.28 E5 suite: 41 passed; Ruff/py_compile/diff check пройдены; runtime-приёмка не проводилась.
+## 1.0.620 — 2026-11-29, Europe/Moscow
+
+- E5 S19/S20 получили обязательную host-side запускную обвязку с fail-closed Compose/network/API preflight; прямой Compose запуск больше не документируется как поддерживаемый путь. Сверяются pinned 0.15.28 role image, digest base image, instance network, exact command и уникальные healthy API peers. Exact 0.15.28 E5: 21 passed; Ruff/py_compile прошли. VM113 acceptance остаётся после D12.
 ## 1.0.619 — 2026-11-29, Europe/Moscow
 
 - Добавлены E8 regression cases для runtime missing ratio, отрицательных schema значений/типов, точной threshold boundary и CLI с отсутствующим только ratio floor. Exact 0.15.28: focused 49 passed; `profiles + E8` 1,161 passed, 33 skipped, 1 warning. Это локальные проверки; VM113/Docker/PostgreSQL/D12 acceptance остаются открыты.

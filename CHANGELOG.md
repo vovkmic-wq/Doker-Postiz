@@ -1,3 +1,17 @@
+## 1.3.239 — 2026-11-29, Europe/Moscow
+
+- Закрыл повторный security review E5: Windows ACL read-back теперь проходит от secret/env-файла по всем родительским каталогам до корня тома и отклоняет чужого владельца и широкие write/delete/ACL-права, включая GENERIC_WRITE/ALL. Добавил синтетические PowerShell-output/parser, parent-ACL regressions, проверки отказа для обоих role secrets и полный argv network guard. Exact Python 0.15.28 E5: 62 passed, 1 skipped; Ruff, py_compile и diff check прошли. На локальном `data` найден широкий Modify ACE для Authenticated Users, поэтому реальный launcher здесь должен отказать до устранения ACL; runtime/Docker/VM113 не запускались.
+
+## 1.3.238 — 2026-11-29, Europe/Moscow
+
+- Устранил замечание ревью E5: документация теперь передаёт в `EDITORIAL_BASE` exact tag, а wrapper сверяет разрешившийся ID перед preflight. Добавил fail-closed проверку Windows ACL секретов и тесты пути preflight. Exact Python 0.15.28 E5: 52 passed, 1 skipped; Ruff, py_compile и diff check прошли. Проверка ACL синтетическая; Docker/VM113 не запускались.
+
+## 1.3.237 — 2026-11-29, Europe/Moscow
+
+- По результатам review усилил S19/S20 launch gate: SHA pins Compose/Dockerfile, точные context/dockerfile/network-none build, команды и entrypoint, per-instance volumes, раздельные token secrets, no extra mounts, privileged/network_mode/cap_add отказ. Добавлены тесты config/preflight/launch ошибок и обоих roles. E5 suite exact 0.15.28: 41 passed; Ruff, py_compile, diff check прошли. Только offline synthetic; Docker/VM113 не запускались.
+## 1.3.236 — 2026-11-29, Europe/Moscow
+
+- Добавил host-side `run_recipe_planning_job.py` для S19/S20: перед Compose запуском проверяет exact resolved overlay, image 0.15.28, base image SHA ID, instance network, роль/команду и health/identity всех API peers. Ошибки preflight не запускают job; финальный запуск изолирован `--no-deps`. E5 suite exact 0.15.28: 21 passed; Ruff и py_compile прошли. Проверка синтетическая, Docker/VM113 не запускались.
 ## 1.3.235 — 2026-11-29, Europe/Moscow
 
 - Усилен E8 ratio regression по аудиту тестов: runtime отказ при отсутствии обязательного поля, schema отклоняет 0, >1, boolean и строку, проверены граница точного threshold и CLI `not_assessed` при отсутствии только ratio. Exact 0.15.28: focused 49 passed, полный `profiles + E8` 1,161 passed, 33 skipped, 1 warning. Пропуски требуют изолированных DB/service fixtures или symlink support; VM/Docker/D12 не проверялись.

@@ -2422,3 +2422,46 @@ resource floors без ratio. Exact Python 0.15.28: focused storage/capacity 49 
 полный `profiles + deployment/e8` — 1,161 passed, 33 skipped, 1 warning. DB и
 service skips означают, что этот набор остаётся локальной регрессией, а не Docker,
 PostgreSQL, VM113 или D12 runtime acceptance.
+#### E5 guarded S19/S20 launch wrapper — 29 ноября 2026
+
+Добавлена host-side `run_recipe_planning_job.py` как единственная поддерживаемая
+точка запуска одноразовых S19/S20 задач. До работы Docker она проверяет effective
+Compose config, соответствие instance ID проекту и external network, точный role
+image `0.15.28`, build argument `EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28`
+и сверяет разрешившийся локальный image ID с закреплённым
+`sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971` через
+read-only `docker image inspect`; также проверяются закреплённая роль/command,
+hardening параметры и отсутствие опубликованных портов. На Windows wrapper
+проверяет ACL приватного env/secret файла и допускает доступ только владельцу,
+SYSTEM и локальным администраторам. Затем выполняет штатный network
+preflight, проверяющий internal bridge и единственные healthy service aliases
+`state-store`, `artifact-store`, `job-api`; после успеха разрешён только один
+выбранный `docker compose run --build --rm --no-deps`. Wrapper не сбрасывает journal,
+не создаёт request ID и не повторяет job. Local E5 contract suite exact 0.15.28:
+21 passed; Ruff/py_compile passed. Это не Docker/VM113 acceptance; API peers,
+worker и persistent volumes на гостевой системе ещё требуют read-back после D12.
+#### E5 launcher source and role isolation pins — 29 ноября 2026
+
+После code review S19/S20 wrapper закрепляет SHA-256 normalized Compose overlay и
+role Dockerfile, точные build context и Dockerfile, `network=none`, обе exact role
+commands без entrypoint, per-instance named journal mount и собственный token secret
+каждой роли. Разрешены только read-only/non-root job containers с `cap_drop=ALL` и
+`no-new-privileges`; published/extra mounts, privileged, network_mode и cap additions
+блокируются. Config, network/API preflight и один `--no-deps` job выполняются строго
+последовательно; отказ/timeout не запускает следующий шаг и не создаёт повторную
+попытку. Exact 0.15.28 E5 tests: 41 passed; Ruff/py_compile прошли. Это synthetic
+host-side contract evidence, не Docker/VM113 acceptance.
+
+#### E5 base-image reference and Windows ACL follow-up — 29 ноября 2026
+
+Compose передаёт в `EDITORIAL_BASE` закреплённый tag
+`max-postiz-editorial-e1:0.15.28`; read-only `docker image inspect` разрешает его
+до network preflight и сверяет результат с approved ID
+`sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971`.
+Windows runner fail-closed проверяет ACL env/secret files и всех родительских
+каталогов до корня тома: владельцами могут быть текущий пользователь, SYSTEM или
+Administrators; неразрешённым principal запрещены write/create/delete/ACL rights.
+Владелец самого файла должен иметь Full Control. Exact 0.15.28 E5 suite: 62 passed,
+1 skipped; Ruff, py_compile и diff check passed. Synthetic SID/PowerShell tests do not
+prove ACL state of an actual operator credential; текущая ACL папки проекта требует
+отдельного read-back и может быть отклонена. Docker/VM113 acceptance remains open.

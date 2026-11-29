@@ -1841,3 +1841,37 @@ is absent. The capacity gate remains `not_assessed` in that CLI case. Exact 0.15
 49 focused storage/capacity tests; full `profiles + deployment/e8`: 1,161 passed,
 33 skipped, 1 warning. These are local tests; PostgreSQL/service fixtures and VM113
 D12 runtime evidence remain separate requirements.
+### E5 mandatory host-side planning launch gate — 29 November 2026
+
+Added `run_recipe_planning_job.py` as the only supported S19/S20 Compose launch path.
+It validates the resolved overlay and fixed service contracts, then requires the
+internal per-instance network/API-peer guard to pass before invoking one service with
+`--no-deps`. Contract tests verify the configured instance network, 0.15.28 role image,
+SHA-256 base-image ID, worker role/command, no published ports, guard-before-launch
+ordering, and refusal after unhealthy/missing/duplicate/incorrect API-peer proofs.
+Exact 0.15.28 E5 suite: 21 passed; Ruff and `py_compile` passed. No Docker, VM113,
+VM112, working server, or external target was started.
+### E5 S19/S20 launch review remediation — 29 November 2026
+
+After review, the launcher also pins the line-ending-normalized SHA-256 of the exact
+Compose overlay and role Dockerfile; checks resolved build context, Dockerfile and
+network-none build; enforces exact commands/entrypoints, per-instance journal mounts,
+role-specific secret mapping, and the non-root/read-only/capability contract; and
+rejects privileged mode, `network_mode`, capability additions and extra mounts. New
+failure-path tests cover malformed/nonzero/timed-out Compose config, network preflight
+exception/timeout, job exit/exception/timeout, unknown service and missing env, plus
+both roles. Exact 0.15.28 E5 suite: 41 passed; Ruff, `py_compile`, and diff check
+passed. No Docker or VM runtime was started.
+
+### E5 launcher ACL and base-image review follow-up — 29 November 2026
+
+The Compose-facing `EDITORIAL_BASE` is the exact E1 tag; the launcher resolves and
+checks its pinned image ID before network preflight. Windows ACL evidence now includes
+the env/secret file and every parent directory through the volume root, rejecting
+untrusted ownership and write/delete-capable ACEs for other principals. Synthetic
+PowerShell JSON/parser tests include malformed output, timeout, return code, and a
+writable-parent denial. The network guard command is asserted exactly. Exact 0.15.28
+E5 suite: 62 passed, 1 skipped; Ruff, `py_compile`, and `git diff --check` passed.
+The current local ignored `data` directory has an Authenticated Users Modify ACE,
+so the launcher correctly refuses credentials there. ACLs were not changed; no
+Docker, VM113, VM112, working server, or external destination was used.
