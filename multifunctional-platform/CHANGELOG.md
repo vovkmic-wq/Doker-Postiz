@@ -1,3 +1,7 @@
+## 1.0.624 — 2026-11-29, Europe/Moscow
+
+- D10 registry now validates the exact S19/S20 role, command, named per-instance journal volume, `/var/lib/recipe-role` mount and unique `recipes.role-evidence` source record using the Compose YAML; mutation tests reject swap/shared/host-bind/extra/external mounts, duplicate class/location, and registry reference/scope drift. E5 documentation regression now checks the guarded `--no-deps` wrapper. PyYAML 6.0.3 added to dev dependency lock/extra for source YAML tests; CODE_CHECKS.md reflects the install path. Exact Python 0.15.28 `profiles + E8`: 1,170 passed, 33 skipped, 1 warning. Runtime/Docker/VM113/VM112 unchanged.
+
 ## 1.0.623 — 2026-11-29, Europe/Moscow
 
 - Закрыт P2 по TOCTOU секретов на Windows: ACL проверяется также по всей цепочке родительских папок до корня тома, включая владельца и generic write/create/delete/ACL rights. Добавлены synthetic PowerShell→parser проверки, parent ACL regressions для обычных и generic write прав, отказ обоих role secrets и полный argv проверки network guard. Exact Python 0.15.28 E5: 62 passed, 1 skipped; Ruff, py_compile, diff check прошли. Текущий локальный `data` имеет Modify ACE для Authenticated Users и поэтому fail-closed отклоняется; права файлов/папок не менялись, Docker/VM113 не запускались.

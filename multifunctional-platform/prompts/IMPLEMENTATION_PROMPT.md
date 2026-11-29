@@ -456,7 +456,11 @@ source-derived `storage-data-registry.synthetic.json` по всем пяти п�
 Реестр обязан указывать source evidence и runtime gaps; пока покрытие partial,
 числовые бюджеты/сроки не утверждены, unknown paths/classes сохраняются, а
 archive/expiry automation запрещены. Не выводи наличие runtime таблицы, тома или
-данных только из DDL/Compose. Сначала read-only runtime mapping по каждому
+данных только из DDL/Compose. Для S19/S20 synthetic source contract обязан точно
+сопоставлять Compose service, role, отдельный named journal volume, `/var/lib/recipe-role`
+и registry record; swap, shared/bind/extra mounts и drift должны fail closed. Это
+проверяет декларации и не снимает physical-volume/runtime gap. Сначала read-only
+runtime mapping по каждому
 экземпляру и shared volume; лишь измерения плюс проверяемое восстановление могут
 обосновать отдельную политику.
 

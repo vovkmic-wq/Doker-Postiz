@@ -1,3 +1,7 @@
+## 1.3.240 — 2026-11-29, Europe/Moscow
+
+- D10 source-registry tests now parse the real S19/S20 Compose YAML and enforce the exact service/role/command → per-instance named journal → container path → registry record mapping; fail-closed mutations cover swap/shared/bind/extra/external volume, duplicate class/location and registry drift. Updated the E5 Compose regression to require the guarded wrapper path. Pinned PyYAML 6.0.3 for test/dev installation and corrected CODE_CHECKS.md. Exact 0.15.28 `profiles + deployment/e8`: 1,170 passed, 33 skipped, 1 warning; skipped cases need disposable PostgreSQL/service fixtures or Windows symlink capability. This remains local source/test evidence; VM/Docker/DB/D12 were not used.
+
 ## 1.3.239 — 2026-11-29, Europe/Moscow
 
 - Закрыл повторный security review E5: Windows ACL read-back теперь проходит от secret/env-файла по всем родительским каталогам до корня тома и отклоняет чужого владельца и широкие write/delete/ACL-права, включая GENERIC_WRITE/ALL. Добавил синтетические PowerShell-output/parser, parent-ACL regressions, проверки отказа для обоих role secrets и полный argv network guard. Exact Python 0.15.28 E5: 62 passed, 1 skipped; Ruff, py_compile и diff check прошли. На локальном `data` найден широкий Modify ACE для Authenticated Users, поэтому реальный launcher здесь должен отказать до устранения ACL; runtime/Docker/VM113 не запускались.

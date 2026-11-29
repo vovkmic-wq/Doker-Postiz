@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 
 import jsonschema
+import pytest
+import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,6 +85,51 @@ def compose_mount_pairs(source):
     return pairs
 
 
+def assert_s19_s20_storage_contract(registry, compose):
+    expected_journals = {
+        "recipe-reserve-worker": ("S19", "s19_planning_journal"),
+        "recipe-planner": ("S20", "s20_planning_journal"),
+    }
+    assert set(compose["services"]) == set(expected_journals)
+    assert set(compose["volumes"]) == {"s19_planning_journal", "s20_planning_journal"}
+    instance_prefix = "${RECIPE_INSTANCE_ID:?Set unique recipe instance ID}_"
+    for volume in ("s19_planning_journal", "s20_planning_journal"):
+        assert compose["volumes"][volume] == {"name": f"{instance_prefix}{volume}"}
+
+    expected_registry = set()
+    for service_name, (role, journal) in expected_journals.items():
+        service = compose["services"][service_name]
+        assert service["image"] == "max-postiz-recipe-roles:0.15.28"
+        assert service["command"] == [
+            "recipe_planning_worker", role,
+            "${" + role + "_WORKER_ID:?Set authenticated " + role + " worker identity}",
+            "${" + role + "_REQUEST_ID:?Set stable " + role + " request ID}",
+            "/run/secrets/token", "/var/lib/recipe-role/claims.sqlite",
+        ]
+        assert service["volumes"] == [f"{journal}:/var/lib/recipe-role"]
+        expected_registry.add(f"{journal}:/var/lib/recipe-role")
+
+    recipe_classes = [
+        item for item in registry["data_classes"] if item["class_id"] == "recipes.role-evidence"
+    ]
+    assert len(recipe_classes) == 1
+    recipe_class = recipe_classes[0]
+    declared = [
+        location for location in recipe_class["locations"]
+        if location["kind"] == "volume_mount"
+        and location["source_file"] == "profiles/compose.recipe-planning.yaml"
+    ]
+    references = [location["reference"] for location in declared]
+    assert len(declared) == len(expected_registry)
+    assert len(references) == len(set(references))
+    assert set(references) == expected_registry
+    assert all(
+        location["scope"] == "per_instance"
+        and location["source_status"] == "declaration_verified"
+        for location in declared
+    )
+
+
 def test_registry_is_partial_and_defaults_to_preservation():
     registry = load_registry()
     assert set(registry["profiles"]) == PROFILES
@@ -156,6 +203,10 @@ def test_source_derived_table_groups_are_present():
     }
     assert recipe["inventory_state"] == "partial_runtime"
     assert any(gap["gap_id"] == "recipes.planning-worker-journal-placement" for gap in registry["inventory_gaps"])
+
+    compose_path = ROOT / "profiles/compose.recipe-planning.yaml"
+    compose = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
+    assert_s19_s20_storage_contract(registry, compose)
 
     c05 = classes["platform.c05-assets"]
     sqlite_refs = {loc["reference"] for loc in c05["locations"] if loc["kind"] == "sqlite_table"}
@@ -313,3 +364,55 @@ def test_compose_mount_parser_ignores_non_volume_source_target_text():
     internal: true
 """
     assert compose_mount_pairs(document) == {("real_volume", "/data"), ("input_dir", "/input")}
+
+
+@pytest.mark.parametrize("mutation", [
+    "swap-role-journals", "share-journal", "host-bind", "extra-mount",
+    "external-volume", "registry-reference", "registry-scope",
+    "duplicate-registry-entry", "duplicate-registry-class",
+])
+def test_s19_s20_journal_registry_and_compose_reject_contract_drift(mutation):
+    registry = load_registry()
+    compose = yaml.safe_load(
+        (ROOT / "profiles/compose.recipe-planning.yaml").read_text(encoding="utf-8")
+    )
+    if mutation == "swap-role-journals":
+        compose["services"]["recipe-reserve-worker"]["volumes"] = [
+            "s20_planning_journal:/var/lib/recipe-role"
+        ]
+    elif mutation == "share-journal":
+        compose["services"]["recipe-planner"]["volumes"] = [
+            "s19_planning_journal:/var/lib/recipe-role"
+        ]
+    elif mutation == "host-bind":
+        compose["services"]["recipe-planner"]["volumes"] = [
+            "${HOST_JOURNAL_DIR:?Set host path}:/var/lib/recipe-role"
+        ]
+    elif mutation == "extra-mount":
+        compose["services"]["recipe-planner"]["volumes"].append("extra:/extra")
+    elif mutation == "external-volume":
+        compose["volumes"]["s20_planning_journal"]["external"] = True
+    elif mutation in {"registry-reference", "registry-scope", "duplicate-registry-entry"}:
+        location = next(
+            row for row in registry["data_classes"]
+            if row["class_id"] == "recipes.role-evidence"
+            for row in row["locations"]
+            if row["source_file"] == "profiles/compose.recipe-planning.yaml"
+            and row["reference"].startswith("s20_")
+        )
+        if mutation == "registry-reference":
+            location["reference"] = "s19_planning_journal:/var/lib/recipe-role"
+        elif mutation == "registry-scope":
+            location["scope"] = "shared"
+        else:
+            registry["data_classes"][
+                next(i for i, item in enumerate(registry["data_classes"])
+                     if item["class_id"] == "recipes.role-evidence")
+            ]["locations"].append(dict(location))
+    elif mutation == "duplicate-registry-class":
+        recipe_class = next(
+            item for item in registry["data_classes"] if item["class_id"] == "recipes.role-evidence"
+        )
+        registry["data_classes"].append(dict(recipe_class))
+    with pytest.raises(AssertionError):
+        assert_s19_s20_storage_contract(registry, compose)

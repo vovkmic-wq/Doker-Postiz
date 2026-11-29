@@ -1875,3 +1875,17 @@ E5 suite: 62 passed, 1 skipped; Ruff, `py_compile`, and `git diff --check` passe
 The current local ignored `data` directory has an Authenticated Users Modify ACE,
 so the launcher correctly refuses credentials there. ACLs were not changed; no
 Docker, VM113, VM112, working server, or external destination was used.
+
+### D10 S19/S20 journal source-map contract — 29 November 2026
+
+The storage registry contract test parses the Compose YAML and exact-checks both
+role/command-to-journal mappings, stable instance volume-name templates, claim DB
+path/mount target and registry references/scopes. Synthetic mutation cases reject
+swapped/shared/host-bound/extra/external mounts, duplicate class/location and registry
+drift. PyYAML 6.0.3 is
+included in dev dependencies so this source check is runnable from the development
+install. `CODE_CHECKS.md` identifies both dev and deployment lock roles. Exact 0.15.28
+`profiles + deployment/e8`: 1,170 passed, 33 skipped, 1 warning;
+skips require isolated DB/service fixtures or Windows symlink support. This does not
+establish physical volume identity, byte/inode use, backup/restore, Docker/VM113 or
+D12 runtime acceptance.

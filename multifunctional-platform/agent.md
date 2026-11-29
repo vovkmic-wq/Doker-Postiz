@@ -261,6 +261,10 @@ mixed-language и слишком короткий элементы. После �
    отдельно на read-only снимке, не угадывай по декларациям. Неизвестное сохраняй,
    пока нет явной политики, подтверждённого бюджета и restore evidence.
 
+   Synthetic source tests точно связывают S19/S20 service-role, отдельный named
+   journal volume, mount target и registry record; эти проверки подтверждают только
+   согласованность исходных деклараций, не физическое размещение на runtime.
+
    Для известных paths/mounts сохраняй exact Compose source key и container target
    с отдельной ссылкой на декларацию. Учитывай Compose project prefix: физический
    shared/per-instance scope не выводится из одного volume key. Staging input и

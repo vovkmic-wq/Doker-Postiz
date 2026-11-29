@@ -2321,6 +2321,21 @@ D10 inventory schema revision is now 2, reflecting the appended source declarati
 
 Revision увеличена до 3 вместе с фиксацией S19/S20 Compose locations; предшествующие revision 2 snapshots остаются историческими. Runtime validation не подразумевается.
 
+#### D10 S19/S20 registry-to-Compose source contract — 29 ноября 2026
+
+Synthetic test теперь разбирает настоящий YAML `compose.recipe-planning.yaml` и
+сверяет точную связь `recipe-reserve-worker/S19 → s19_planning_journal` и
+`recipe-planner/S20 → s20_planning_journal`, CLI claim path,
+`/var/lib/recipe-role`, per-instance top-level volume name и обе записи
+`recipes.role-evidence` в synthetic data registry. Перестановка/shared/host-bind/
+extra mount/external volume, duplicate class/location и reference/scope drift
+отклоняются. Existing E5 test
+обновлён под единственную разрешённую host wrapper с `--no-deps`; test-only PyYAML
+закреплён в dev dependencies на 6.0.3. Exact 0.15.28 `profiles + E8`: 1,170 passed,
+33 skipped, 1 Starlette/httpx warning. Это source-level contract evidence, не runtime
+volume identity/path/backup/restore или D12 acceptance; фактические объём и inode
+остаётся измерить на отдельной проверочной копии после окна D12.
+
 
 #### E5 S19/S20 network isolation acceptance — 29 ноября 2026
 

@@ -56,8 +56,11 @@ def test_recipe_role_image_includes_the_planning_module_in_ignored_build_context
     assert "COPY multifunctional-platform/profiles/recipe_planning_worker.py ./" in dockerfile
     assert "!multifunctional-platform/profiles/recipe_planning_worker.py" in dockerignore
     runbook = (ROOT / "deployment" / "e5" / "README.md").read_text(encoding="utf-8")
-    assert "run --build --rm recipe-reserve-worker" in runbook
-    assert "или `recipe-planner`" in runbook
+    assert "run_recipe_planning_job.py" in runbook
+    assert "docker compose run --build --rm" in runbook
+    assert "--no-deps" in runbook
+    assert "--env-file <private-env> recipe-reserve-worker" in runbook
+    assert "Для S20 укажите `recipe-planner`" in runbook
     assert "ensure_recipe_recept_network.py" in runbook
     assert "--require-api-peers" in runbook
 

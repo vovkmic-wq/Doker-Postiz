@@ -5446,6 +5446,40 @@
         "VM113/VM112, working servers and external destinations unchanged",
         "reuse-manifest.json excluded from its own file hash list"
       ]
+    },
+    {
+      "id": "D10-s19-s20-journal-registry-contract-2026-11-29",
+      "classification": "project_authored_local_verification",
+      "baseline_commit": "f30d351",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "files": {
+        "CHANGELOG.md": "b83c2485c479a44f4bf273b80a342986ef8495c6d33057c041f247e9ab51efd2",
+        "multifunctional-platform/CHANGELOG.md": "6696c6b179fad2b9737cf358407656df10d68927c1e8658558924307ffa16d86",
+        "pyproject.toml": "2f2528923e60cb4f73aa649487847a9d42db04a941d9f5c2df04805f0f279ec9",
+        "requirements-dev.lock": "31098a2bf1eb0f3d6014f8930faecad625ccb515f9b16a4cd9130acd70af57c3",
+        "docs/CODE_CHECKS.md": "921d3313edb8d76a06a8a5d4d6154215212c2eaa570b9f34fb49acc12aa3fce0",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "04b9b87332324a05d639b91447e95b818511c93c7dceba2bbc94e0657c5f0e32",
+        "multifunctional-platform/agent.md": "e247d7d44a29f4f2101e608e186838e2aecbb39542245bd125f9d60df2593a4e",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "91014e88cb83d08aa8610775bba568a1153df466d12ad57f492800744bb9a1b0",
+        "multifunctional-platform/profiles/test_storage_data_registry.py": "6b8f812b85c690a9c4c233baf06d23d2594913e6d3743dfa4aa9c0048db377da",
+        "multifunctional-platform/profiles/test_recipe_planning_compose.py": "df4274dbbfa8232544f9f9f18e7e4eb6952cf444f629e4c03deee137b8d7ea98",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "4c954c82071c07a4880b14ad4febeafcf7919f6147806f71d7823c6e6bf2a9d6"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "focused_registry_and_compose_tests": "20 passed",
+        "profiles_plus_e8": "1,170 passed, 33 skipped, 1 warning",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Synthetic/source-level Compose and registry consistency only; no Docker or PostgreSQL instance was used",
+        "Does not prove actual named-volume identity, host path, backup/restore, bytes/inodes or D12 acceptance",
+        "VM113/VM112, working servers and external destinations unchanged",
+        "reuse-manifest.json excluded from its own file hash list"
+      ]
     }
   ]
 }

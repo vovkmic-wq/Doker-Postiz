@@ -116,9 +116,9 @@ SHA отчёта QA29:
 ошибкой с инструкцией, а не установит зависимости сама.
 
 Сначала выполните команды подготовки из README. Полный набор закреплён в четырёх
-файлах: `requirements.lock` (приложение), `requirements-dev.lock` (pytest/Ruff/build),
-`requirements-browser.lock` (Playwright), `requirements-deployment.lock` (PyYAML
-для тестов конфигурации). Установка — из всех четырёх файлов одновременно, затем
+файлах: `requirements.lock` (приложение), `requirements-dev.lock` (pytest/Ruff/build
+и PyYAML для source/Compose tests), `requirements-browser.lock` (Playwright),
+`requirements-deployment.lock` (дополнительные deployment/test инструменты). Установка — из всех четырёх файлов одновременно, затем
 `pip install --no-deps --no-build-isolation -e .`. Setuptools/wheel уже закреплены
 в dev lock. Версии проверяются командой; хэши всех wheel-файлов эти locks не фиксируют.
 Необязательные ONNX/веса из `requirements-images.lock` для тестов не нужны.
