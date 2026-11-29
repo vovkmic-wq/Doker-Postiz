@@ -1,3 +1,7 @@
+## 1.0.613 — 2026-11-29, Europe/Moscow
+
+- Повторно выполнен штатный E2 offline runner: подтверждены точный wheel SHA/версия 0.15.28, 205 package-file bytes и два recovery fixture pins; suite: 80 passed, 3 skipped без `TEST_DATABASE_URL` и выделенного PostgreSQL/Docker fixture, 1 warning. Дополнен E2 README, границы evidence: DB/Docker/VM113/model runtime не подтверждены.
+
 ## 1.0.612 — 2026-11-29, Europe/Moscow
 
 - Full local `profiles` + `deployment/e8` regression completed in the pinned 0.15.28 environment: 1,141 passed, 33 skipped, one Starlette/httpx deprecation warning. Skips require separate PostgreSQL DSNs/service fixtures or Windows symlink capability. E3 migration runner separately: 19 passed, 2 symlink cases skipped. This is offline/mock evidence only; no model, Docker, VM113, external destination, or working server was run.

@@ -460,6 +460,15 @@ PowerShell процессе. Поэтому DB-bound тесты предсказ
 фиктивными DSN/control values подтвердил восстановление исходных environment
 значений после завершения.
 
+#### Повторный запуск всего E2 набора — 29 ноября 2026
+
+После focused regression тот же штатный runner повторил весь каталог E2:
+точные SHA wheel 0.15.28, metadata/installed package version, 205 package files
+и оба recovery fixture совпали с закреплённым source snapshot. Результат:
+**80 passed, 3 skipped, 1 warning**; все пропуски требуют `TEST_DATABASE_URL`
+и отдельного PostgreSQL/Docker fixture. Это offline mock regression, а не
+Docker, PostgreSQL, VM113 или model-inference acceptance.
+
 
 ### VM113 container acceptance 26 ноября 2026
 

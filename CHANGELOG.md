@@ -1,3 +1,7 @@
+## 1.3.229 — 2026-11-29, Europe/Moscow
+
+- Штатный `check-e2-local.ps1` повторно проверил полный E2 каталог с exact 0.15.28: wheel SHA, metadata, 205 package files и два recovery fixture pins подтверждены; pytest: 80 passed, 3 skipped (нет TEST_DATABASE_URL и отдельного DB/Docker fixture), 1 warning. Обновлён E2 README. Это локальный mock regression; PostgreSQL integration, Docker runtime, VM113 и модели не запускались.
+
 ## 1.3.228 — 2026-11-29, Europe/Moscow
 
 - Полный локальный `multifunctional-platform/profiles` + `deployment/e8` regression на Python из закреплённой среды 0.15.28 завершился: 1,141 passed, 33 skipped, 1 Starlette/httpx deprecation warning. Skips требуют выделенных PostgreSQL DSN/service fixtures или symlink-возможностей Windows. E3 runner отдельно: 19 passed, 2 symlink cases skipped. Ни модели, Docker, VM113, внешние назначения или рабочие серверы не запускались.
