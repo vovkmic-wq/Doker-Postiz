@@ -2260,3 +2260,8 @@ environment только в процессе запуска и исполняе�
 #### D10 recipe role journals — 29 ноября 2026
 
 В recipe role inventory отражены локальные SQLite-таблицы `claim` и `heartbeat` в `worker.sqlite` (S02/S09/S10) и `sent` в `relay.sqlite` (S02), выведенные из кода версии 0.15.28 и сопоставленные с отдельными Compose journal volumes. Пути хоста и фактические имена Compose volumes не установлены; это декларация локального кода, а не runtime-инвентаризация или основание очистки.
+
+
+#### D10 recipe model journals and planning gap — 29 ноября 2026
+
+В той же инвентаризации учтены таблицы `operation` S14 (`madlad.sqlite`), `op` S12 (`gateway.sqlite`) и `native` S13/S15 (`session.sqlite`/`provider.sqlite`) по фабрикам `recipe_model_server.py` и закреплённым journal volumes. SQLite `claims` планировщика S19/S20 остаётся отдельным production-blocking пробелом: код принимает произвольный CLI путь, а Compose mount для него не найден.

@@ -1719,3 +1719,8 @@ was established.
 ### D10 recipe journals inventory update — 29 November 2026
 
 Source-derived additions: `recipe_prepare_runner.py` declares worker `claim`, `recipe_worker_heartbeat.py` declares `heartbeat`, and `recipe_prepare_relay.py` declares `sent`; `compose.recipe-roles.yaml` binds role journals to separate volumes. Coverage remains synthetic and partial; no production mount identity or cleanup policy is inferred.
+
+
+### Recipe model journal coverage — 29 November 2026
+
+S12/S13/S14/S15 model-server SQLite journals were matched to the server factory and role volumes in compose.recipe-roles.yaml. S19/S20 planner accepts a caller-selected journal path and no Compose binding was found; this remains an explicit inventory gap, not a resolved production placement.

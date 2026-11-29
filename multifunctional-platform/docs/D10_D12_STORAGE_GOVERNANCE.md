@@ -241,3 +241,9 @@ open, and the current D12 window was not changed.
 ### Recipe role SQLite journals — 29 November 2026
 
 The source-derived registry now includes `claim` and `heartbeat` SQLite tables created by the 0.15.28 S02/S09/S10 runner in `worker.sqlite`, plus S02 relay's `sent` table in `relay.sqlite`. Compose provides separate journal volumes for those role services. Host paths, actual project-prefixed volume identities and deployed contents remain unresolved; this addition does not change the partial/synthetic-only status or permit retention cleanup.
+
+
+### Recipe model journals and planning worker gap — 29 November 2026
+
+The inventory also records S14 operation (madlad.sqlite), S12 op (gateway.sqlite), and S13/S15
+ative (session.sqlite/provider.sqlite) journals in their declared role volumes. S19/S20 planning worker's claims SQLite journal takes a caller-supplied CLI path and has no Compose volume binding in the source tree; its placement is explicitly a production-blocking inventory gap.

@@ -141,12 +141,13 @@ def test_source_derived_table_groups_are_present():
 
     recipe = classes["recipes.role-evidence"]
     recipe_sqlite = {loc["reference"] for loc in recipe["locations"] if loc["kind"] == "sqlite_table"}
-    assert {"claim", "heartbeat", "sent"} <= recipe_sqlite
+    assert {"claim", "heartbeat", "sent", "operation", "op", "native"} <= recipe_sqlite
     assert any(
         loc["kind"] == "volume_mount" and loc["reference"] == "s02_journal:/var/lib/recipe-role"
         for loc in recipe["locations"]
     )
     assert recipe["inventory_state"] == "partial_runtime"
+    assert any(gap["gap_id"] == "recipes.planning-worker-journal-placement" for gap in registry["inventory_gaps"])
 
     c05 = classes["platform.c05-assets"]
     sqlite_refs = {loc["reference"] for loc in c05["locations"] if loc["kind"] == "sqlite_table"}

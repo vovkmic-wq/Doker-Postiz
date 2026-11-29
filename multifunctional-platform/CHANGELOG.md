@@ -1,3 +1,7 @@
+## 1.0.590 — 2026-11-29, Europe/Moscow
+
+- Added source-derived SQLite journals for recipe model roles and an explicit production-blocking gap for the caller-path planning worker journal without a Compose mount. Exact 0.15.28 registry tests: 8 passed; Ruff passed. Whitespace corrected before final diff check; no deployment.
+
 ## 1.0.589 — 2026-11-29, Europe/Moscow
 
 - D10 registry now includes source-verified recipe worker `claim`, `heartbeat` and S02 relay `sent` SQLite tables with dedicated journal mounts; added regression assertion and documented unresolved host/project-volume identity. Focused exact 0.15.28 validation: 8 passed; Ruff and `git diff --check` passed. No VM, Docker runtime or live DB touched.

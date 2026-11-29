@@ -1,3 +1,7 @@
+## 1.3.207 — 2026-11-29, Europe/Moscow
+
+- Уточнён D10 учёт recipe model-server SQLite-журналов S12–S15 и добавлен production-blocking gap для S19/S20 planner journal без Compose mount. Exact 0.15.28 registry tests: 8 passed; Ruff passed. Initial diff check found whitespace, corrected and rechecked below; deployment не выполнялся.
+
 ## 1.3.206 — 2026-11-29, Europe/Moscow
 
 - Дополнен source-derived D10 inventory: локальные SQLite claim/heartbeat/relay таблицы recipe workers сопоставлены с Compose journal mounts. Проверены exact 0.15.28: `test_storage_data_registry.py` — 8 passed, Ruff и `git diff --check` прошли; статус остаётся synthetic/partial, runtime volume mapping не подтверждён.

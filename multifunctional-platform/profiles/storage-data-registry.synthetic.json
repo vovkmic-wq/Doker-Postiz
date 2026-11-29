@@ -994,6 +994,27 @@
       "locations": [
         {
           "kind": "sqlite_table",
+          "reference": "native",
+          "scope": "per_instance",
+          "source_file": "profiles/recipe_review_wire.py",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "sqlite_table",
+          "reference": "op",
+          "scope": "per_instance",
+          "source_file": "profiles/recipe_review_gateway.py",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "sqlite_table",
+          "reference": "operation",
+          "scope": "per_instance",
+          "source_file": "profiles/recipe_madlad_runtime.py",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "sqlite_table",
           "reference": "claim",
           "scope": "per_instance",
           "source_file": "profiles/recipe_prepare_runner.py",
@@ -1078,6 +1099,9 @@
         }
       ],
       "evidence": [
+        "profiles/recipe_review_wire.py",
+        "profiles/recipe_review_gateway.py",
+        "profiles/recipe_madlad_runtime.py",
         "profiles/recipe_prepare_runner.py",
         "profiles/recipe_worker_heartbeat.py",
         "profiles/recipe_prepare_relay.py",
@@ -1632,6 +1656,14 @@
         "science_legacy"
       ],
       "description": "Compose evidence in this registry proves the Recept S06 store only; other profile C05 consumers and actual project-prefixed volume identities require read-only runtime mapping.",
+      "blocks_production_policy": true
+    },
+    {
+      "gap_id": "recipes.planning-worker-journal-placement",
+      "profiles": [
+        "recipes"
+      ],
+      "description": "The S19/S20 planning worker creates a durable SQLite claims journal at a caller-supplied CLI path; no Compose mount or production path mapping for this journal is present in the source inventory.",
       "blocks_production_policy": true
     }
   ]
