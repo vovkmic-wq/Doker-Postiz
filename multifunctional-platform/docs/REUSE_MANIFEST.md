@@ -302,7 +302,7 @@ is integrity metadata, not an authentication signature.
 `reuse-manifest.json` сохраняет `components[].source` как исторические доказательства
 на момент соответствующих проверок. Эти значения не переписываются при последующих
 правках. Отдельное поле `current_source_matrix` закрепляет чистый Git checkout
-`1bf2d05eefe93c5ed643f97fc943e2de36f16eba` и архив package source версии 0.15.28.
+`253070a1c02f7792a2f303665b98d0ac537d0c5e` и архив package source версии 0.15.28.
 Для неизменившихся файлов итоговый SHA совпадает с единственным историческим
 значением; `final_overrides` содержит различия и конфликтующие исторические SHA
 именно относительно этого checkout. Новые проектные additions, которых нет в

@@ -1,3 +1,7 @@
+## 1.0.632 — 2026-11-29, Europe/Moscow
+
+- Added D12 probe checks for server-reported role/database identity mismatches while driver metadata is expected, plus revision/activation fences across separate control and NEWS snapshots. Re-pinned the E8 source matrix to clean commit `253070a1c02f7792a2f303665b98d0ac537d0c5e`; independent verification checked 303 files (264 checkout + 39 package bundle), 169 overrides, package 0.15.28 and the pinned bundle SHA. Exact Python `profiles + deployment/e8`: 1,278 passed, 35 skipped, 1 existing Starlette/httpx warning; probe tests 23 passed, 1 Windows symlink skip. VM/Docker/working servers untouched; native PostgreSQL proof is pending.
+
 ## 1.0.631 — 2026-11-29, Europe/Moscow
 
 - Added probe regressions where `connection.info.user` remains expected but PostgreSQL reports a wrong `session_user` or database, independently for control and NEWS connections. Added profile revision, activation revision, state and source-set changes during the cross-database snapshot; every case must return unavailable metrics. Exact Python 0.15.28 probe suite: 23 passed, 1 Windows symlink skip; Ruff passed. Disposable PostgreSQL proof is still required.
