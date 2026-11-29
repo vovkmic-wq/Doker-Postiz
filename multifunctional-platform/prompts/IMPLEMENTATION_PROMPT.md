@@ -126,6 +126,18 @@ purge. Это не заменяет runtime backup/restore/retention acceptance.
 Не меняй текущий D12 soak; fault injection и VM113 проверки проводи на отдельной
 синтетической копии после окна.
 
+После естественного завершения capacity окна проверь JSONL через
+`deployment/e8/summarize_capacity_window.py`: используй ожидаемые count/period/span,
+закреплённые планом наблюдения. Для resource gate передавай полный набор RAM,
+free bytes и inode floors из актуальной versioned/approved policy; не придумывай
+пороги из одного замера. Без всех трёх обязательных floors статус будет
+`not_assessed`. Summary returns
+`thresholds_authentication=caller_supplied_not_authenticated` and
+`input_authentication=unkeyed_sha256_only`; хеш не является подписью, отдельно
+сверяй thresholds с разрешённой policy. Он всегда оставляет
+`full_d12_acceptance=false`; отдельно коррелируй Proxmox, app watchdog, смешанную
+нагрузку, DB/backup/restore и профильные SLO.
+
 Read-only maintenance CLI может вывести один детерминированный
 `retention-review-proposal-v1` только после того, как caller-supplied row snapshot
 прошёл archive candidate plan и связан с валидным C05 read-back/restore proof.

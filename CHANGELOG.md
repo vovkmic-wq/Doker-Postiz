@@ -1,3 +1,7 @@
+## 1.3.205 — 2026-11-29, Europe/Moscow
+
+- Добавлен synthetic-tested D12 capacity JSONL analyzer: он проверяет непрерывность telemetry и сравнивает explicit byte/inode/RAM floors, но не аутентифицирует журнал/пороги и не утверждает D12 или полный mixed workload. На exact 0.15.28: 14 verifier tests, 25 combined observer/verifier tests и полный `profiles + E8` regression 1,132 passed/33 skipped/1 warning; Ruff passed. Активный VM113 soak не затронут.
+
 ## 1.3.204 — 2026-11-29, Europe/Moscow
 
 - Добавлен воспроизводимый offline runner E2 с fail-closed проверкой SHA wheel, exact 0.15.28 metadata/source bytes и фикстур; suite подтверждён: 80 passed, 3 skipped из-за намеренно удалённых DSN, 1 warning. Контрольные DSN/Docker values восстановлены; Docker runtime, VM113 и рабочие серверы не затрагивались.

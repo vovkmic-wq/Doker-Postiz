@@ -5006,6 +5006,38 @@
         "DB-bound scenarios skipped because disposable TEST_DATABASE_URL is intentionally unset",
         "No Docker daemon, VM113 runtime or external delivery"
       ]
+    },
+    {
+      "id": "D12-capacity-window-summary-verifier-2026-11-29",
+      "classification": "local_post_window_capacity_jsonl_verifier",
+      "baseline_commit": "6a7a1f2",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "45019ad3489b0610920f6b6f624fa6138ccb2d41f9b36ba56afe5e5a53db4f95",
+        "multifunctional-platform/CHANGELOG.md": "a22d9a442d689455b05cc66ed92a658ba724aa4d436ff79e9e12b38c031f7a57",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "959377c4b994262fed9553ef648edb7e50b6e813c650bb3d5fbf2fd852cc9489",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "fb0df6a515c6cc0402112a6cfa9d4611efb6bd50e91a8c613dd3505be3ae03af",
+        "multifunctional-platform/deployment/e8/D12_EXTERNAL_MONITOR_WINDOW.md": "1a9539a6686b93379efe9b40838ec4f4aecac39e12a08e279d2e858df03c2c8e",
+        "multifunctional-platform/deployment/e8/summarize_capacity_window.py": "7291300d48f6ba9f542fc54db5087e1e2ecd2b0526ebf72b8976ffe30c4c5328",
+        "multifunctional-platform/deployment/e8/test_summarize_capacity_window.py": "61d325724349bc28e591e3ca0811d79d838efc10890d1b9eda7d47f45e63a74f",
+        "multifunctional-platform/deployment/e8/test_capacity_observer.py": "c80636af3c34eaaaf31abe54007fefed3d754f577bf4d04f651ac7735eb2fcd5",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "1381eaf9b154c8ec7f2ce7b67cac0dbcd9cfd6aa6b3f45e77f9deec8e82cc2bb"
+      },
+      "checks": {
+        "runtime": "exact max-postiz-agent 0.15.28",
+        "verifier_tests": "14 passed",
+        "combined_capacity_observer_and_verifier": "25 passed",
+        "ruff": "passed",
+        "summary_fields": "resource minima, CPU p95/max, swap/I-O peaks, input sha256 and caller-supplied floors",
+        "gate": "requires all RAM, free-volume-byte and inode floors; missing floors remain not_assessed",
+        "scope": "full_d12_acceptance=false; full_stack_workload_proof=false",
+        "full_profiles_e8": "1132 passed, 33 skipped, 1 warning on exact 0.15.28"
+      },
+      "limits": [
+        "Input SHA-256 is unkeyed and does not authenticate the journal",
+        "Thresholds are caller-supplied and not authenticated by this tool",
+        "No active D12 journal was analyzed by this verifier; no VM113 runtime was run or changed"
+      ]
     }
   ]
 }

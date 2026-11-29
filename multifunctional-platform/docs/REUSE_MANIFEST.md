@@ -1,3 +1,18 @@
+## D12 capacity window summary verifier — 29 November 2026
+
+Added `deployment/e8/summarize_capacity_window.py` for a local, read-only JSONL
+analysis after the active observer naturally completes. The verifier checks the
+expected sequence/count, UTC timestamps, boot/device continuity, recomputes
+observer-derived counters/rates, and reports the input hash with resource minima,
+CPU p95/peak, swap and I/O peaks. Capacity status requires all explicitly supplied
+RAM, free-byte and inode thresholds; absent thresholds remain `not_assessed`.
+The input hash is unkeyed, thresholds are caller-supplied and unauthenticated, and
+the summary always declares that it does not prove full D12 or full-stack workload
+acceptance. Exact 0.15.28 verifier tests: 14 passed; combined capacity observer and
+verifier: 25 passed; full `profiles + E8`: 1,132 passed, 33 skipped, 1 warning;
+Ruff passed. The active observation journal was not used as
+an analyzer input or changed; no VM113 mutation occurred.
+
 ## Reproducible local E2 runner — 29 November 2026
 
 Added `scripts/check-e2-local.ps1` to make the exact 0.15.28 offline test setup

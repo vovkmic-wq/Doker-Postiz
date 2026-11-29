@@ -2232,6 +2232,22 @@ llama verifier собран с pinned `data/platform-e0/build-source-20261125` �
 контекст сбора фикстур; Docker lifecycle, PostgreSQL recovery и VM113 runtime
 этим прогоном не подтверждены.
 
+### D12 capacity JSONL verifier — 29 ноября 2026
+
+Добавлен `deployment/e8/summarize_capacity_window.py`, который проверяет точные
+sample count/sequence, UTC timestamp span, непрерывность одной guest boot/device,
+проверяет сохранённые derived counters повторным расчётом и выдаёт summary с
+unkeyed input SHA-256, caller-supplied threshold values и RAM/disk/inode minima,
+CPU p95/peak, swap и I/O peaks. Хеш не является подписью, пороги не аутентифицируются.
+Resource gate
+может пройти только при полном наборе явно переданных RAM/free-bytes/inode floors;
+пороги не берутся из текущего D12 замера. Summary не принимает D12 и всегда
+сохраняет `full_d12_acceptance=false`/`full_stack_workload_proof=false`. Synthetic
+регрессия на exact 0.15.28: 14 verifier tests passed; capacity observer + verifier:
+25 passed; общий `profiles + E8`: **1,132 passed, 33 skipped, 1 warning**; Ruff
+passed. Live 72h journal, thresholds, PVE/app
+watchdog correlation and mixed-workload acceptance остаются отдельными gates.
+
 Повторяемая локальная команда — `multifunctional-platform/scripts/check-e2-local.ps1`.
 Она проверяет wheel SHA-256 и полное равенство 205 файлов установленного
 0.15.28 package source, pins двух тестовых fixtures, очищает DSN/Docker-control

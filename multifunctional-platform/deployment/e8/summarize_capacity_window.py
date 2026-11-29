@@ -1,0 +1,284 @@
+"""Validate and summarize a capacity-observer JSONL window without accepting D12."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime
+import hashlib
+import json
+import math
+from pathlib import Path
+import sys
+from typing import Any
+
+from capacity_observer import interval
+
+
+MAX_INPUT_BYTES = 32 * 1024 * 1024
+SAMPLE_INTEGER_FIELDS = (
+    "oom_kills", "volume_read_bytes", "volume_written_bytes",
+    "memory_available_bytes", "memory_total_bytes", "volume_available_bytes",
+    "volume_available_inodes", "cpu_total_ticks", "cpu_idle_ticks",
+    "swap_total_bytes", "swap_free_bytes", "swap_in_bytes", "swap_out_bytes",
+)
+RATE_FIELDS = (
+    "swap_in_bytes_per_second", "swap_out_bytes_per_second",
+    "read_bytes_per_second", "written_bytes_per_second", "cpu_busy_percent",
+)
+
+
+def _finite_number(value: Any, *, minimum: float = 0.0) -> bool:
+    return type(value) in (int, float) and math.isfinite(value) and value >= minimum
+
+
+def _percentile(values: list[float], fraction: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    index = max(0, math.ceil(fraction * len(ordered)) - 1)
+    return ordered[index]
+
+
+def _read_rows(path: Path) -> tuple[list[dict[str, Any]], bytes]:
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("CAPACITY_WINDOW_INPUT_INVALID")
+    raw = path.read_bytes()
+    if not raw or len(raw) > MAX_INPUT_BYTES or not raw.endswith(b"\n"):
+        raise ValueError("CAPACITY_WINDOW_INPUT_INVALID")
+    rows = []
+    for line in raw.splitlines():
+        if not line or len(line) > 16 * 1024:
+            raise ValueError("CAPACITY_WINDOW_ROW_INVALID")
+        try:
+            row = json.loads(line)
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise ValueError("CAPACITY_WINDOW_ROW_INVALID") from exc
+        if not isinstance(row, dict):
+            raise ValueError("CAPACITY_WINDOW_ROW_INVALID")
+        rows.append(row)
+    return rows, raw
+
+
+def analyze_capacity_window(
+    rows: list[dict[str, Any]],
+    *,
+    expected_count: int,
+    period_seconds: int,
+    minimum_duration_seconds: int,
+    minimum_memory_available_bytes: int | None = None,
+    minimum_volume_available_bytes: int | None = None,
+    minimum_volume_available_inodes: int | None = None,
+    maximum_cpu_busy_percent: float | None = None,
+    maximum_swap_out_bytes_per_second: int | None = None,
+) -> dict[str, Any]:
+    """Check sample continuity and calculate observed minima/peaks.
+
+    A passing result only accepts this capacity sample window. It never proves
+    application watchdog health, mixed workload coverage, backup/restore, or D12.
+    """
+    if (type(expected_count) is not int or not 2 <= expected_count <= 100_000
+            or type(period_seconds) is not int or period_seconds <= 0
+            or type(minimum_duration_seconds) is not int
+            or minimum_duration_seconds < period_seconds * (expected_count - 1)):
+        raise ValueError("CAPACITY_WINDOW_ARGUMENT_INVALID")
+    thresholds = {
+        "minimum_memory_available_bytes": minimum_memory_available_bytes,
+        "minimum_volume_available_bytes": minimum_volume_available_bytes,
+        "minimum_volume_available_inodes": minimum_volume_available_inodes,
+        "maximum_cpu_busy_percent": maximum_cpu_busy_percent,
+        "maximum_swap_out_bytes_per_second": maximum_swap_out_bytes_per_second,
+    }
+    for name, value in thresholds.items():
+        if value is None:
+            continue
+        if name == "maximum_cpu_busy_percent":
+            valid = _finite_number(value, minimum=0) and value <= 100
+        else:
+            valid = type(value) is int and value >= 0
+        if name.startswith("minimum_") and value <= 0:
+            valid = False
+        if not valid:
+            raise ValueError("CAPACITY_WINDOW_THRESHOLD_INVALID")
+    if len(rows) != expected_count:
+        raise ValueError("CAPACITY_WINDOW_SAMPLE_COUNT_MISMATCH")
+
+    samples: list[dict[str, Any]] = []
+    times: list[datetime] = []
+    cpu: list[float] = []
+    swap_out: list[float] = []
+    read_rates: list[float] = []
+    write_rates: list[float] = []
+    new_oom_kills = 0
+    guest_elapsed = 0.0
+    previous_row = None
+    previous_time = None
+
+    for index, row in enumerate(rows):
+        if row.get("sequence") != index or row.get("state") != "observed":
+            raise ValueError("CAPACITY_WINDOW_SEQUENCE_OR_STATE_INVALID")
+        sample = row.get("sample")
+        if not isinstance(sample, dict):
+            raise ValueError("CAPACITY_WINDOW_SAMPLE_INVALID")
+        if (not isinstance(sample.get("boot_id"), str) or not sample["boot_id"]
+                or not isinstance(sample.get("device"), str) or not sample["device"]
+                or not _finite_number(sample.get("uptime_seconds"))):
+            raise ValueError("CAPACITY_WINDOW_SAMPLE_INVALID")
+        if any(type(sample.get(key)) is not int or sample[key] < 0 for key in SAMPLE_INTEGER_FIELDS):
+            raise ValueError("CAPACITY_WINDOW_SAMPLE_INVALID")
+        if (sample["memory_total_bytes"] <= 0
+                or sample["memory_available_bytes"] > sample["memory_total_bytes"]
+                or sample["cpu_idle_ticks"] > sample["cpu_total_ticks"]
+                or sample["swap_free_bytes"] > sample["swap_total_bytes"]):
+            raise ValueError("CAPACITY_WINDOW_SAMPLE_INVALID")
+        try:
+            observed_at = datetime.fromisoformat(row["observed_at"].replace("Z", "+00:00"))
+        except (KeyError, AttributeError, TypeError, ValueError) as exc:
+            raise ValueError("CAPACITY_WINDOW_TIMESTAMP_INVALID") from exc
+        if observed_at.tzinfo is None or observed_at.utcoffset().total_seconds() != 0:
+            raise ValueError("CAPACITY_WINDOW_TIMESTAMP_INVALID")
+        if previous_time is not None:
+            wall_elapsed = (observed_at - previous_time).total_seconds()
+            if wall_elapsed <= 0 or wall_elapsed > period_seconds * 1.5:
+                raise ValueError("CAPACITY_WINDOW_OBSERVATION_GAP")
+        else:
+            wall_elapsed = None
+
+        if previous_row is None:
+            if "continuity" in row:
+                raise ValueError("CAPACITY_WINDOW_FIRST_SAMPLE_INVALID")
+            if (sample["cpu_total_ticks"] <= 0
+                    or sample["swap_total_bytes"] < sample["swap_free_bytes"]):
+                raise ValueError("CAPACITY_WINDOW_SAMPLE_INVALID")
+        else:
+            if (sample["boot_id"] != previous_row["sample"]["boot_id"]
+                    or sample["device"] != previous_row["sample"]["device"]):
+                raise ValueError("CAPACITY_WINDOW_IDENTITY_CHANGED")
+            recomputed = interval(previous_row, {"state": "observed", "sample": sample},
+                                  period_seconds, observer_elapsed=wall_elapsed)
+            if row.get("continuity") != "continuous" or recomputed.get("continuity") != "continuous":
+                raise ValueError("CAPACITY_WINDOW_DISCONTINUITY")
+            for key in ("elapsed_seconds", *RATE_FIELDS, "oom_kills"):
+                actual = row.get(key)
+                expected = recomputed.get(key)
+                if (not _finite_number(actual) or (key == "oom_kills" and type(actual) is not int)
+                        or expected is None
+                        or not math.isclose(float(actual), float(expected), rel_tol=1e-6, abs_tol=1e-5)):
+                    raise ValueError("CAPACITY_WINDOW_DERIVED_METRIC_MISMATCH")
+            guest_elapsed += float(row["elapsed_seconds"])
+            new_oom_kills += row["oom_kills"]
+            cpu.append(float(row["cpu_busy_percent"]))
+            swap_out.append(float(row["swap_out_bytes_per_second"]))
+            read_rates.append(float(row["read_bytes_per_second"]))
+            write_rates.append(float(row["written_bytes_per_second"]))
+
+        samples.append(sample)
+        times.append(observed_at)
+        previous_row = row
+        previous_time = observed_at
+
+    wall_duration = (times[-1] - times[0]).total_seconds()
+    if guest_elapsed < minimum_duration_seconds or wall_duration < minimum_duration_seconds:
+        raise ValueError("CAPACITY_WINDOW_DURATION_TOO_SHORT")
+
+    minimums = {
+        "minimum_memory_available_bytes": min(row["memory_available_bytes"] for row in samples),
+        "minimum_volume_available_bytes": min(row["volume_available_bytes"] for row in samples),
+        "minimum_volume_available_inodes": min(row["volume_available_inodes"] for row in samples),
+    }
+    limits_assessed = any(value is not None for value in thresholds.values())
+    required_limits = (
+        "minimum_memory_available_bytes", "minimum_volume_available_bytes",
+        "minimum_volume_available_inodes",
+    )
+    thresholds_complete = all(thresholds[key] is not None for key in required_limits)
+    limit_checks: dict[str, bool] = {}
+    for key in ("minimum_memory_available_bytes", "minimum_volume_available_bytes",
+                "minimum_volume_available_inodes"):
+        if thresholds[key] is not None:
+            limit_checks[key] = minimums[key] >= thresholds[key]
+    if thresholds["maximum_cpu_busy_percent"] is not None:
+        limit_checks["maximum_cpu_busy_percent"] = (
+            _percentile(cpu, 0.95) is not None
+            and _percentile(cpu, 0.95) <= thresholds["maximum_cpu_busy_percent"]
+        )
+    if thresholds["maximum_swap_out_bytes_per_second"] is not None:
+        limit_checks["maximum_swap_out_bytes_per_second"] = (
+            max(swap_out, default=0) <= thresholds["maximum_swap_out_bytes_per_second"]
+        )
+    if new_oom_kills:
+        capacity_status = "failed"
+    elif not limits_assessed or not thresholds_complete:
+        capacity_status = "not_assessed"
+    elif all(limit_checks.values()):
+        capacity_status = "passed"
+    else:
+        capacity_status = "failed"
+
+    return {
+        "schema": "capacity-window-summary-v1",
+        "scope": "capacity_samples_only",
+        "window_complete": True,
+        "expected_count": expected_count,
+        "sample_count": len(samples),
+        "expected_period_seconds": period_seconds,
+        "guest_elapsed_seconds": round(guest_elapsed, 3),
+        "wall_elapsed_seconds": round(wall_duration, 3),
+        "start_observed_at": times[0].isoformat(),
+        "end_observed_at": times[-1].isoformat(),
+        "boot_id": samples[0]["boot_id"],
+        "device": samples[0]["device"],
+        "oom_kills_during_window": new_oom_kills,
+        **minimums,
+        "cpu_busy_percent_p95": _percentile(cpu, 0.95),
+        "cpu_busy_percent_max": max(cpu, default=None),
+        "swap_out_bytes_per_second_max": max(swap_out, default=None),
+        "read_bytes_per_second_max": max(read_rates, default=None),
+        "written_bytes_per_second_max": max(write_rates, default=None),
+        "limits_assessed": limits_assessed,
+        "thresholds": thresholds,
+        "thresholds_authentication": "caller_supplied_not_authenticated",
+        "required_thresholds_complete": thresholds_complete,
+        "limit_checks": limit_checks,
+        "capacity_sample_gate_status": capacity_status,
+        "full_d12_acceptance": False,
+        "full_stack_workload_proof": False,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--expected-count", type=int, required=True)
+    parser.add_argument("--period-seconds", type=int, required=True)
+    parser.add_argument("--minimum-duration-seconds", type=int, required=True)
+    parser.add_argument("--minimum-memory-available-bytes", type=int)
+    parser.add_argument("--minimum-volume-available-bytes", type=int)
+    parser.add_argument("--minimum-volume-available-inodes", type=int)
+    parser.add_argument("--maximum-cpu-busy-percent", type=float)
+    parser.add_argument("--maximum-swap-out-bytes-per-second", type=int)
+    args = parser.parse_args(argv)
+    try:
+        rows, raw = _read_rows(args.input)
+        summary = analyze_capacity_window(
+            rows, expected_count=args.expected_count, period_seconds=args.period_seconds,
+            minimum_duration_seconds=args.minimum_duration_seconds,
+            minimum_memory_available_bytes=args.minimum_memory_available_bytes,
+            minimum_volume_available_bytes=args.minimum_volume_available_bytes,
+            minimum_volume_available_inodes=args.minimum_volume_available_inodes,
+            maximum_cpu_busy_percent=args.maximum_cpu_busy_percent,
+            maximum_swap_out_bytes_per_second=args.maximum_swap_out_bytes_per_second,
+        )
+        summary["input_bytes"] = len(raw)
+        summary["input_sha256"] = hashlib.sha256(raw).hexdigest()
+        summary["input_authentication"] = "unkeyed_sha256_only"
+        json.dump(summary, sys.stdout, sort_keys=True, separators=(",", ":"))
+        sys.stdout.write("\n")
+        return 0 if summary["capacity_sample_gate_status"] == "passed" else 1
+    except (OSError, ValueError, TypeError, KeyError, OverflowError) as exc:
+        code = str(exc) if str(exc).startswith("CAPACITY_WINDOW_") else "CAPACITY_WINDOW_INVALID"
+        print(json.dumps({"schema": "capacity-window-summary-v1", "error": code}), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

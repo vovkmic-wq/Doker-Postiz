@@ -117,3 +117,28 @@ read-only запрос подтвердил VM112 `stopped` и VM113 `running`. 
 профилей, четыре одновременных готовых материала, восемь ежечасных synthetic
 readback, синхронный app-watchdog и полный набор D12 метрик. Поэтому этот свежий
 срез уточняет состояние наблюдения, но не закрывает A22/D12.
+
+## Проверяемый разбор capacity JSONL — 29 ноября 2026
+
+После завершения окна локально запусти `summarize_capacity_window.py` на закрытой
+копии журнала. Для текущей конфигурации должны совпасть `--expected-count 2161`,
+`--period-seconds 120` и `--minimum-duration-seconds 259200`. При наличии утверждённых
+resource thresholds добавь все три floors: `--minimum-memory-available-bytes`,
+`--minimum-volume-available-bytes` и `--minimum-volume-available-inodes`; без полного
+набора status остаётся `not_assessed` и exit code ненулевой. Не выводи floors из
+текущего активного окна или synthetic fixture. Скрипт сверяет последовательность,
+UTC timestamps, непрерывность boot/device и пересчитывает derived rates; summary
+содержит input SHA-256, минимумы доступных ресурсов, CPU p95/peak, swap и I/O peaks.
+SHA-256 не является подписью, а переданные thresholds не аутентифицируются.
+
+Даже `capacity_sample_gate_status=passed` доказывает только корректность окна и
+переданных floors. Скрипт всегда оставляет `full_d12_acceptance=false` и
+`full_stack_workload_proof=false`; для D12 отдельно нужны коррелированные
+Proxmox/app-watchdog логи, mixed workload, очереди/источники, backup/restore и
+операционные критерии. Пока PID 29244 собирает текущий журнал, не запускать
+приёмочный разбор и не менять soak.
+
+Offline checks on exact 0.15.28: `test_summarize_capacity_window.py` — 14 passed;
+capacity observer + summary verifier — 25 passed; full `profiles + E8` regression
+— 1,132 passed, 33 skipped, 1 existing Starlette warning. These are local code
+checks and do not analyze the active window or accept D12.

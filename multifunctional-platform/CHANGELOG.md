@@ -1,3 +1,7 @@
+## 1.0.588 — 2026-11-29, Europe/Moscow
+
+- Добавлен D12 JSONL capacity-window verifier с пересчётом interval metrics, проверкой count/UTC/boot/device continuity, minima/p95/peaks и отчетом с unkeyed input hash/caller-supplied thresholds. Capacity status не проходит без полного RAM/volume-bytes/inode threshold set; отчет явно не принимает full D12. Exact 0.15.28: 14 verifier tests, 25 combined observer/verifier tests и полный `profiles + E8` regression 1,132 passed/33 skipped/1 warning; Ruff passed. Текущий soak не использовался verifier-ом и не менялся.
+
 ## 1.0.587 — 2026-11-29, Europe/Moscow
 
 - Добавлен `scripts/check-e2-local.ps1`: закрепляет SHA wheel 0.15.28, metadata/import version, байты 205 package files и hashes recovery fixtures; очищает DSN/Docker-control переменные только на время запуска и выполняет E2 tests с штатным fixture plugin. End-to-end запуск: 80 passed, 3 PostgreSQL-bound skipped, 1 warning; фиктивные environment values восстановлены после процесса. VM113 и Docker daemon не использовались.
