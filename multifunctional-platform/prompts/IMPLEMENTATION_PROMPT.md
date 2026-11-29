@@ -522,7 +522,11 @@ test flag and exact target-identity file created after independent clone/restore
 verification. Match server address/port and database OID before DDL. Hash and
 execute the same open SQL bytes. Preserve failure/partial-index state for
 inspection; never auto-retry. The target identity is an operator attestation,
-not cryptographic restore proof. This receipt cannot establish production
+not cryptographic restore proof. The runner must check the separately supplied
+provisioning receipt SHA-256 against the target identity, but it does not
+authenticate the receipt signer. Its result must state
+`operator_attested_only=true` and
+`disposable_target_cryptographically_verified=false`. This receipt cannot establish production
 eligibility or replace native PostgreSQL, backup/restore, Postiz image build or
 browser acceptance.
 

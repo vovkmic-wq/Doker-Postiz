@@ -1803,8 +1803,11 @@ acceptance remain open; no external sends occurred.
 ### E3 native migration-runner check — 29 November 2026
 
 The E3 runner uses the Psycopg 3 cursor API, hashes and executes the same SQL
-bytes from an open descriptor, and requires an operator target identity matched
-against the live database name, address, port and OID. Local PostgreSQL 17.6
+bytes from an open descriptor, and requires an operator target identity plus a
+separately supplied provisioning receipt whose SHA-256 must match. Identity is
+matched against the live database name, address, port and OID. Local PostgreSQL 17.6
 synthetic acceptance covered one initial additive apply, two idempotent re-runs
-and preservation of a marker row. This is not acceptance on a restored Postiz DB
-or VM113; the receipt remains `production_eligible=false`.
+and preservation of a marker row. The migration receipt states
+`operator_attested_only=true` and
+`disposable_target_cryptographically_verified=false`. This is not acceptance on
+a restored Postiz DB or VM113; the receipt remains `production_eligible=false`.

@@ -153,14 +153,25 @@ class FakeConnection:
 
 
 def target_identity_file(tmp_path: Path, **overrides) -> Path:
+    provisioning_receipt = {
+        "schema": "synthetic-disposable-provisioning-receipt/v1",
+        "state": "synthetic_fixture_created",
+        "database": "postiz_e3_fixture",
+        "server_address": "127.0.0.1",
+        "server_port": 55472,
+        "database_oid": 16384,
+    }
+    receipt_path = tmp_path / "provisioning-receipt.json"
+    receipt_bytes = (json.dumps(provisioning_receipt, sort_keys=True) + "\n").encode("utf-8")
+    receipt_path.write_bytes(receipt_bytes)
     identity = {
         "schema": "postiz-disposable-target-identity/v1",
         "database": "postiz_e3_fixture",
         "server_address": "127.0.0.1",
         "server_port": 55472,
         "database_oid": 16384,
-        "provisioning_receipt_sha256": "a" * 64,
-        "verified_disposable_target": True,
+        "provisioning_receipt_sha256": hashlib.sha256(receipt_bytes).hexdigest(),
+        "operator_attested_disposable_target": True,
     }
     identity.update(overrides)
     path = tmp_path / "disposable-target-identity.json"
@@ -182,18 +193,24 @@ def test_runner_requires_explicit_disposable_target_and_reads_back_migration(tmp
 
     with pytest.raises(ValueError, match="POSTIZ_MIGRATION_EXPLICIT_TEST_ACK_REQUIRED"):
         MIGRATION.run_migration(receipt_dir, package_root, dsn_file,
-                                target_identity_file=identity_file, allow_disposable_target=False,
+                                target_identity_file=identity_file,
+                                provisioning_receipt_file=tmp_path / "provisioning-receipt.json",
+                                allow_disposable_target=False,
                                 connect_factory=connect_factory)
     assert connect_calls == []
 
     result = MIGRATION.run_migration(receipt_dir, package_root, dsn_file,
-                                     target_identity_file=identity_file, allow_disposable_target=True,
+                                     target_identity_file=identity_file,
+                                     provisioning_receipt_file=tmp_path / "provisioning-receipt.json",
+                                     allow_disposable_target=True,
                                      connect_factory=connect_factory)
     assert result["state"] == "verified"
     assert result["database"] == "postiz_e3_fixture"
     assert result["production_eligible"] is False
     assert result["database_oid"] == 16384
-    assert result["provisioning_receipt_sha256"] == "a" * 64
+    assert result["operator_attested_only"] is True
+    assert result["disposable_target_cryptographically_verified"] is False
+    assert result["target_identity_matched"] is True
     assert result["preexisting_indexes"] == 0
     assert len(result["verified_indexes"]) == 5
     schema = json.loads(Path(__file__).with_name("disposable-migration-receipt.schema.json").read_text(
@@ -213,6 +230,7 @@ def test_runner_refuses_database_without_disposable_suffix_before_migration(tmp_
     with pytest.raises(ValueError, match="POSTIZ_MIGRATION_TARGET_NOT_DISPOSABLE"):
         MIGRATION.run_migration(receipt_dir, package_root, dsn_file,
                                 target_identity_file=target_identity_file(tmp_path),
+                                provisioning_receipt_file=tmp_path / "provisioning-receipt.json",
                                 allow_disposable_target=True,
                                 connect_factory=lambda *_args, **_kwargs: connection)
     assert not any("ALTER TABLE" in statement for statement in connection.statements)
@@ -225,7 +243,8 @@ def test_runner_accepts_exact_preexisting_schema_as_idempotent_readback(tmp_path
     identity_file = target_identity_file(tmp_path)
     connection = FakeConnection(preexisting=True)
     result = MIGRATION.run_migration(
-        receipt_dir, package_root, dsn_file, target_identity_file=identity_file, allow_disposable_target=True,
+        receipt_dir, package_root, dsn_file, target_identity_file=identity_file,
+        provisioning_receipt_file=tmp_path / "provisioning-receipt.json", allow_disposable_target=True,
         connect_factory=lambda *_args, **_kwargs: connection,
     )
     assert result["preexisting_indexes"] == 5
@@ -259,6 +278,167 @@ def test_runner_rejects_target_identity_mismatch_before_ddl(tmp_path):
     with pytest.raises(ValueError, match="POSTIZ_MIGRATION_TARGET_IDENTITY_MISMATCH"):
         MIGRATION.run_migration(receipt_dir, package_root, dsn_file,
                                 target_identity_file=identity_file, allow_disposable_target=True,
+                                provisioning_receipt_file=tmp_path / "provisioning-receipt.json",
                                 connect_factory=lambda *_args, **_kwargs: connection)
     assert not any("ALTER TABLE" in statement or "CREATE INDEX" in statement
                    for statement in connection.statements)
+
+
+@pytest.mark.parametrize("identity_changes", [
+    {"server_address": "127.0.0.2"},
+    {"server_port": 55473},
+])
+def test_runner_rejects_target_endpoint_mismatch_before_ddl(tmp_path, identity_changes):
+    receipt_dir, package_root = bundle_fixture(tmp_path)
+    dsn_file = tmp_path / "runtime-dsn.secret"
+    dsn_file.write_text("host=127.0.0.1 port=55472 dbname=postiz_e3_fixture user=synthetic", encoding="utf-8")
+    identity_file = target_identity_file(tmp_path, **identity_changes)
+    connection = FakeConnection()
+    with pytest.raises(ValueError, match="POSTIZ_MIGRATION_TARGET_IDENTITY_MISMATCH"):
+        MIGRATION.run_migration(receipt_dir, package_root, dsn_file,
+                                target_identity_file=identity_file,
+                                provisioning_receipt_file=tmp_path / "provisioning-receipt.json",
+                                allow_disposable_target=True,
+                                connect_factory=lambda *_args, **_kwargs: connection)
+    assert not any("ALTER TABLE" in statement or "CREATE INDEX" in statement
+                   for statement in connection.statements)
+
+
+@pytest.mark.parametrize("damage,reason", [
+    ("malformed_identity", "POSTIZ_MIGRATION_TARGET_IDENTITY_INVALID"),
+    ("receipt_hash_mismatch", "POSTIZ_MIGRATION_TARGET_IDENTITY_INVALID"),
+])
+def test_runner_rejects_malformed_target_attestation_before_connect(tmp_path, damage, reason):
+    receipt_dir, package_root = bundle_fixture(tmp_path)
+    dsn_file = tmp_path / "runtime-dsn.secret"
+    dsn_file.write_text("host=127.0.0.1 port=55472 dbname=postiz_e3_fixture user=synthetic", encoding="utf-8")
+    identity_file = target_identity_file(tmp_path)
+    if damage == "malformed_identity":
+        identity_file.write_text("{not-json", encoding="utf-8")
+    else:
+        receipt_file = tmp_path / "provisioning-receipt.json"
+        receipt_file.write_bytes(receipt_file.read_bytes() + b"changed")
+    connect_calls = []
+    with pytest.raises(ValueError, match=reason):
+        MIGRATION.run_migration(receipt_dir, package_root, dsn_file,
+                                target_identity_file=identity_file,
+                                provisioning_receipt_file=tmp_path / "provisioning-receipt.json",
+                                allow_disposable_target=True,
+                                connect_factory=lambda *_args, **_kwargs: connect_calls.append(True))
+    assert connect_calls == []
+
+
+def test_runner_sanitizes_connection_failure(tmp_path):
+    receipt_dir, package_root = bundle_fixture(tmp_path)
+    dsn_file = tmp_path / "runtime-dsn.secret"
+    dsn_file.write_text("postgresql://do-not-disclose@127.0.0.1:55472/postiz_e3_fixture", encoding="utf-8")
+    identity_file = target_identity_file(tmp_path)
+
+    def failed_connect(*_args, **_kwargs):
+        raise RuntimeError("do-not-disclose connection error")
+
+    with pytest.raises(ValueError, match="POSTIZ_MIGRATION_APPLY_OR_READBACK_FAILED") as exc_info:
+        MIGRATION.run_migration(receipt_dir, package_root, dsn_file,
+                                target_identity_file=identity_file,
+                                provisioning_receipt_file=tmp_path / "provisioning-receipt.json",
+                                allow_disposable_target=True, connect_factory=failed_connect)
+    assert "do-not-disclose" not in str(exc_info.value)
+
+
+def test_runner_fails_closed_when_native_readback_is_wrong(tmp_path):
+    receipt_dir, package_root = bundle_fixture(tmp_path)
+    dsn_file = tmp_path / "runtime-dsn.secret"
+    dsn_file.write_text("postgresql://synthetic@127.0.0.1:55472/postiz_e3_fixture", encoding="utf-8")
+    identity_file = target_identity_file(tmp_path)
+
+    class WrongReadback(FakeConnection):
+        def execute(self, query, params=None):
+            cursor = super().execute(query, params)
+            if self.applied and "column_name='timezoneName'" in str(query):
+                self.result = ("character varying", "NO", None)
+            return cursor
+
+    with pytest.raises(ValueError, match="POSTIZ_MIGRATION_READBACK_FAILED"):
+        MIGRATION.run_migration(receipt_dir, package_root, dsn_file,
+                                target_identity_file=identity_file,
+                                provisioning_receipt_file=tmp_path / "provisioning-receipt.json",
+                                allow_disposable_target=True,
+                                connect_factory=lambda *_args, **_kwargs: WrongReadback())
+
+
+@pytest.mark.parametrize("fault,reason", [
+    ("old_server", "POSTIZ_MIGRATION_TARGET_NOT_DISPOSABLE"),
+    ("missing_column", "POSTIZ_MIGRATION_BASE_SCHEMA_MISMATCH"),
+    ("wrong_timezone", "POSTIZ_MIGRATION_EXISTING_COLUMN_MISMATCH"),
+])
+def test_schema_preflight_rejects_unsafe_database_shapes_before_ddl(fault, reason):
+    class UnsafeSchema(FakeConnection):
+        def execute(self, query, params=None):
+            cursor = super().execute(query, params)
+            statement = str(query)
+            if fault == "old_server" and "current_database(), current_schema()" in statement:
+                self.result = (self.database, "public", 139999, "127.0.0.1", 55472, 16384)
+            elif fault == "missing_column" and "information_schema.columns" in statement and "timezoneName" not in statement:
+                self.rows = self.rows[:-1]
+            elif fault == "wrong_timezone" and "column_name='timezoneName'" in statement:
+                self.result = ("character varying", "NO", None)
+            return cursor
+
+    connection = UnsafeSchema()
+    with pytest.raises(ValueError, match=reason):
+        MIGRATION._check_schema(connection)
+    assert not any("ALTER TABLE" in statement or "CREATE INDEX" in statement
+                   for statement in connection.statements)
+
+
+def test_receipted_bundle_rejects_tampered_archive_and_manifest(tmp_path):
+    receipt_dir, package_root = bundle_fixture(tmp_path)
+    archive = receipt_dir / "candidate.tar.xz"
+    archive.write_bytes(archive.read_bytes() + b"tampered")
+    with pytest.raises(ValueError, match="POSTIZ_BUNDLE_ARCHIVE_DIGEST_MISMATCH"):
+        MIGRATION.verify_receipted_bundle(receipt_dir, package_root)
+
+    receipt_dir, package_root = bundle_fixture(tmp_path / "manifest-case")
+    manifest_path = package_root / "bundle-manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["postiz_source_commit"] = "2" * 40
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="POSTIZ_BUNDLE_MANIFEST_MISMATCH"):
+        MIGRATION.verify_receipted_bundle(receipt_dir, package_root)
+
+
+def test_partial_concurrent_index_failure_is_sanitized_and_not_retried(tmp_path):
+    receipt_dir, package_root = bundle_fixture(tmp_path)
+    dsn_file = tmp_path / "runtime-dsn.secret"
+    dsn_file.write_text("postgresql://never-print@127.0.0.1:55472/postiz_e3_fixture", encoding="utf-8")
+    identity_file = target_identity_file(tmp_path)
+
+    class PartialIndexFailure(FakeConnection):
+        def __init__(self):
+            super().__init__()
+            self.connect_attempts = 0
+            self.index_attempts = 0
+
+        def execute(self, query, params=None):
+            if str(query).lstrip().startswith("CREATE INDEX CONCURRENTLY"):
+                self.index_attempts += 1
+                if self.index_attempts == 3:
+                    self.statements.append(str(query))
+                    raise RuntimeError("private DSN must not escape")
+            return super().execute(query, params)
+
+    connection = PartialIndexFailure()
+
+    def connect_factory(*_args, **_kwargs):
+        connection.connect_attempts += 1
+        return connection
+
+    with pytest.raises(ValueError, match="POSTIZ_MIGRATION_APPLY_OR_READBACK_FAILED") as exc_info:
+        MIGRATION.run_migration(receipt_dir, package_root, dsn_file,
+                                target_identity_file=identity_file,
+                                provisioning_receipt_file=tmp_path / "provisioning-receipt.json",
+                                allow_disposable_target=True,
+                                connect_factory=connect_factory)
+    assert "private DSN" not in str(exc_info.value)
+    assert connection.connect_attempts == 1
+    assert connection.index_attempts == 3

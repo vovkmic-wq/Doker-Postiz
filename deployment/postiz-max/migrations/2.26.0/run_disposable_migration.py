@@ -26,8 +26,8 @@ RECEIPT_SCHEMA_PATH = Path(__file__).with_name("disposable-migration-receipt.sch
 TARGET_IDENTITY_SCHEMA_PATH = Path(__file__).with_name("disposable-target-identity.schema.json")
 MIGRATION_SHA256 = "f2b5d65d2e7f1460978802044db2fecb133923dc05a62de52617892b436a57c8"
 VERIFIER_SHA256 = "4420f35a2f59625994eb6c41dea2c8cd9601509cd9be742aa1379e81a26b35ec"
-RECEIPT_SCHEMA_SHA256 = "12fed2d330c6e8a9a720746185b7583d1e801ae865cf8974f1930435fff70348"
-TARGET_IDENTITY_SCHEMA_SHA256 = "fcf0e37af034ae170c42f67319b9ccc7a38de827a110a3033a0aa206aa4f1f05"
+RECEIPT_SCHEMA_SHA256 = "4fe7056e4582af53342468301cbdb5d9d7e4c22022d174280e0b8712bbdf2322"
+TARGET_IDENTITY_SCHEMA_SHA256 = "4b7e518119d592db4b7ea3a75d69067f79ee86286fd40e6d4a0f4e4bd614bece"
 _RECEIPT_KEYS = {
     "schema", "project_head", "postiz_version", "postiz_source_commit", "postiz_amd64_image",
     "adapter_files", "runtime_eligible", "private_runtime_files_included", "archive_file",
@@ -270,9 +270,12 @@ def _check_schema(connection) -> tuple[str, dict[str, Any], dict[tuple[str, str]
     return database, live_identity, {key: key in existing for key in _INDEXES}
 
 
-def _load_target_identity(path: Path) -> tuple[dict[str, Any], str]:
+def _load_target_identity(path: Path, provisioning_receipt_path: Path) -> tuple[dict[str, Any], str]:
     identity_path = _regular_file(path, "POSTIZ_MIGRATION_TARGET_IDENTITY_INVALID", max_bytes=16 * 1024)
+    receipt_path = _regular_file(provisioning_receipt_path,
+                                 "POSTIZ_MIGRATION_PROVISIONING_RECEIPT_INVALID", max_bytes=1024 * 1024)
     raw = identity_path.read_bytes()
+    provisioning_receipt = receipt_path.read_bytes()
     if hashlib.sha256(TARGET_IDENTITY_SCHEMA_PATH.read_bytes()).hexdigest() != TARGET_IDENTITY_SCHEMA_SHA256:
         raise ValueError("POSTIZ_MIGRATION_TARGET_IDENTITY_SCHEMA_PIN_MISMATCH")
     try:
@@ -280,7 +283,7 @@ def _load_target_identity(path: Path) -> tuple[dict[str, Any], str]:
     except (UnicodeError, json.JSONDecodeError):
         raise ValueError("POSTIZ_MIGRATION_TARGET_IDENTITY_INVALID") from None
     expected_keys = {"schema", "database", "server_address", "server_port", "database_oid",
-                     "provisioning_receipt_sha256", "verified_disposable_target"}
+                     "provisioning_receipt_sha256", "operator_attested_disposable_target"}
     if not isinstance(value, dict) or set(value) != expected_keys:
         raise ValueError("POSTIZ_MIGRATION_TARGET_IDENTITY_INVALID")
     try:
@@ -294,7 +297,8 @@ def _load_target_identity(path: Path) -> tuple[dict[str, Any], str]:
             or type(value["database_oid"]) is not int or value["database_oid"] <= 0
             or not isinstance(value["provisioning_receipt_sha256"], str)
             or not re.fullmatch(r"[a-f0-9]{64}", value["provisioning_receipt_sha256"])
-            or value["verified_disposable_target"] is not True):
+            or value["operator_attested_disposable_target"] is not True
+            or hashlib.sha256(provisioning_receipt).hexdigest() != value["provisioning_receipt_sha256"]):
         raise ValueError("POSTIZ_MIGRATION_TARGET_IDENTITY_INVALID")
     value["server_address"] = address
     return value, hashlib.sha256(raw).hexdigest()
@@ -348,13 +352,15 @@ def _apply_and_verify(connection) -> dict[str, Any]:
 
 
 def run_migration(receipt_dir: Path, package_root: Path, dsn_file: Path,
-                  *, target_identity_file: Path, allow_disposable_target: bool,
+                  *, target_identity_file: Path, provisioning_receipt_file: Path,
+                  allow_disposable_target: bool,
                   connect_factory=None) -> dict[str, Any]:
     if allow_disposable_target is not True:
         raise ValueError("POSTIZ_MIGRATION_EXPLICIT_TEST_ACK_REQUIRED")
     bundle = verify_receipted_bundle(receipt_dir, package_root)
     dsn = _read_dsn(dsn_file)
-    target_identity, target_identity_sha256 = _load_target_identity(target_identity_file)
+    target_identity, target_identity_sha256 = _load_target_identity(target_identity_file,
+                                                                    provisioning_receipt_file)
     try:
         if connect_factory is None:
             import psycopg
@@ -393,7 +399,9 @@ def run_migration(receipt_dir: Path, package_root: Path, dsn_file: Path,
         "preexisting_indexes": sum(indexes_before.values()),
         "verified_indexes": sorted(readback["indexes"]),
         "timezone_name": readback["timezone_name"],
-        "applied_to_disposable_database": True,
+        "target_identity_matched": True,
+        "operator_attested_only": True,
+        "disposable_target_cryptographically_verified": False,
         "production_eligible": False,
     }
 
@@ -404,11 +412,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--package-root", required=True, type=Path)
     parser.add_argument("--dsn-file", required=True, type=Path)
     parser.add_argument("--target-identity-file", required=True, type=Path)
+    parser.add_argument("--provisioning-receipt-file", required=True, type=Path)
     parser.add_argument("--allow-disposable-target", action="store_true")
     args = parser.parse_args(argv)
     try:
         result = run_migration(args.receipt_dir, args.package_root, args.dsn_file,
                                target_identity_file=args.target_identity_file,
+                               provisioning_receipt_file=args.provisioning_receipt_file,
                                allow_disposable_target=args.allow_disposable_target)
         print(json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
         return 0

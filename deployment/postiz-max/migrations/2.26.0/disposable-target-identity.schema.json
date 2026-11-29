@@ -6,7 +6,7 @@
   "additionalProperties": false,
   "required": [
     "schema", "database", "server_address", "server_port", "database_oid",
-    "provisioning_receipt_sha256", "verified_disposable_target"
+    "provisioning_receipt_sha256", "operator_attested_disposable_target"
   ],
   "properties": {
     "schema": {"const": "postiz-disposable-target-identity/v1"},
@@ -15,6 +15,6 @@
     "server_port": {"type": "integer", "minimum": 1, "maximum": 65535},
     "database_oid": {"type": "integer", "minimum": 1},
     "provisioning_receipt_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
-    "verified_disposable_target": {"const": true}
+    "operator_attested_disposable_target": {"const": true}
   }
 }

@@ -2333,8 +2333,11 @@ adapter hashes и pins миграции/verifier/receipt schemas. До DDL пр�
 конфликт `timezoneName`, exact server address/port/database OID из target identity
 и точные уже существующие индексы. Операторский identity связывает target с SHA-256
 отдельного provisioning/restore receipt; это проверяемая привязка цели, но не
-криптографическая проверка восстановления. SQL хешируется и выполняется из тех же
-байтов, прочитанных через открытый файловый дескриптор; autocommit обеспечивает
+криптографическая проверка восстановления. Provisioning receipt передаётся runner
+отдельным файлом и сверяется с SHA-256 в target identity; результат явно содержит
+`operator_attested_only=true` и
+`disposable_target_cryptographically_verified=false`. SQL хешируется и выполняется
+из тех же байтов, прочитанных через открытый файловый дескриптор; autocommit обеспечивает
 допустимость `CREATE INDEX CONCURRENTLY`; затем запускается catalog read-back. Результат — redacted receipt с
 `production_eligible=false`. Локальные контракты не заменяют native PostgreSQL,
 backup/restore или E3 UI/runtime acceptance.

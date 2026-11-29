@@ -119,17 +119,20 @@ python3 "$package_root/adapter/migrations/2.26.0/run_disposable_migration.py" \
   --package-root "$package_root" \
   --dsn-file /run/secrets/postiz_e3_disposable_dsn \
   --target-identity-file /run/secrets/postiz_e3_disposable_target_identity \
+  --provisioning-receipt-file /run/secrets/postiz_e3_disposable_provisioning_receipt \
   --allow-disposable-target
 ```
 
 The target identity file follows
 `disposable-target-identity.schema.json` and records the exact database name,
 server address/port, database OID and SHA-256 link to the separately retained
-provisioning/restore receipt. Create it only after independently checking the
-disposable copy; the runner compares the exact identity with the connected
-server before any DDL. This file is an operator attestation, not cryptographic
-verification of the restore process. A missing or mismatched identity blocks
-the migration.
+provisioning/restore receipt. Pass that receipt separately; the runner checks
+its exact SHA-256 against the identity file, then compares target name, address,
+port and OID with the connected server before any DDL. Both files remain
+operator-supplied: the runner does not authenticate the signer or prove restore
+isolation. Its result explicitly records `operator_attested_only=true` and
+`disposable_target_cryptographically_verified=false`. A missing or mismatched
+receipt or identity blocks the migration.
 
 The runner verifies the transfer receipt and archive SHA, extracted manifest,
 adapter file pins, source commit/image, migration SQL and verifier hashes before

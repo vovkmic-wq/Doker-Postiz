@@ -1,3 +1,7 @@
+## 1.3.223 — 2026-11-29, Europe/Moscow
+
+- Уточнена семантика E3 disposable target: runner теперь требует отдельно переданный provisioning receipt и сравнивает его SHA-256 с target identity; JSON результат явно маркирует только operator attestation (`operator_attested_only=true`, `disposable_target_cryptographically_verified=false`). Добавлены тесты malformed/mismatched receipt, endpoint mismatch, connection/readback errors, старой/неполной схемы, damaged archive и частичного concurrent-index сбоя. Exact 0.15.28: 22 runner/package tests, Postiz E3 suites 148 passed, reuse-matrix 4 passed; Ruff, py_compile и diff-check прошли. Повтор native PG для свежего пакета pending; VM113 и рабочие серверы не тронуты.
+
 ## 1.3.222 — 2026-11-29, Europe/Moscow
 
 - Зафиксирована native PostgreSQL acceptance disposable migration runner: отдельный PostgreSQL 17.6 loopback fixture, начальное применение, затем два повторных idempotent запуска; 5 индексов подтверждены, synthetic строка сохранена. Обновлены E3 README, ТЗ, промпт и reuse docs. Runner tests: 11 passed; Postiz E3 suites: 148 passed; reuse-matrix tests: 4 passed; Ruff, py_compile и diff-check прошли. Это synthetic schema, не восстановленная БД; Docker/VM113 не запускались, D12 не затронут.

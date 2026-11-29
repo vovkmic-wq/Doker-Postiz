@@ -8,8 +8,8 @@
     "schema", "state", "bundle_receipt_sha256", "bundle_archive_sha256", "project_head",
     "postiz_source_commit", "database", "server_address", "server_port", "database_oid",
     "target_identity_sha256", "provisioning_receipt_sha256", "schema_name", "migration_sha256", "verifier_sha256",
-    "preexisting_indexes", "verified_indexes", "timezone_name", "applied_to_disposable_database",
-    "production_eligible"
+    "preexisting_indexes", "verified_indexes", "timezone_name", "target_identity_matched",
+    "operator_attested_only", "disposable_target_cryptographically_verified", "production_eligible"
   ],
   "properties": {
     "schema": {"const": "postiz-disposable-migration-receipt/v1"},
@@ -47,7 +47,9 @@
         "default": {"type": "null"}
       }
     },
-    "applied_to_disposable_database": {"const": true},
+    "target_identity_matched": {"const": true},
+    "operator_attested_only": {"const": true},
+    "disposable_target_cryptographically_verified": {"const": false},
     "production_eligible": {"const": false}
   }
 }
