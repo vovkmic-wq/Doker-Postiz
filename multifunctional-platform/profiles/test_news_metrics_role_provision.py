@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+import news_metrics_role_provision as role_provision
 from news_metrics_role_provision import _read_dsn, provision
 
 
@@ -58,6 +59,12 @@ class Connection:
 
     def cursor(self):
         return self._cursor
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
 
 
 def test_provision_creates_exact_nonprivileged_instance_login():
@@ -149,6 +156,64 @@ def test_dsn_reader_rejects_symlink(tmp_path):
         pytest.skip("symlink creation is unavailable")
     with pytest.raises(ValueError, match="NEWS_METRICS_SECRET_INVALID"):
         _read_dsn(str(link))
+
+
+def _configure_main_env(monkeypatch, tmp_path, *, admin_dsn=None, metrics_dsn=None):
+    admin_file = tmp_path / "admin.dsn"
+    metrics_file = tmp_path / "metrics.dsn"
+    admin_file.write_text(admin_dsn or (
+        "host=postgres dbname=news_fixture_editorial user=news_admin password=" + "a" * 40
+    ), encoding="utf-8")
+    metrics_file.write_text(metrics_dsn or (
+        "host=postgres dbname=news_fixture_editorial "
+        "user=nmetrics_news_fixture password=" + "m" * 40
+    ), encoding="utf-8")
+    monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "news-fixture")
+    monkeypatch.setenv("EDITORIAL_DATABASE_NAME", "news_fixture_editorial")
+    monkeypatch.setenv("EDITORIAL_DATABASE_HOST", "postgres")
+    monkeypatch.setenv("EDITORIAL_DATABASE_ADMIN_USER", "news_admin")
+    monkeypatch.setenv("EDITORIAL_NEWS_METRICS_ADMIN_DSN_FILE", str(admin_file))
+    monkeypatch.setenv("EDITORIAL_NEWS_METRICS_DSN_FILE", str(metrics_file))
+
+
+@pytest.mark.parametrize(("admin_dsn", "metrics_dsn", "reason"), [
+    ("host=other dbname=news_fixture_editorial user=news_admin password=a",
+     "host=postgres dbname=news_fixture_editorial user=nmetrics_news_fixture password=m",
+     "NEWS_METRICS_DATABASE_HOST_MISMATCH"),
+    ("host=postgres dbname=other user=news_admin password=a",
+     "host=postgres dbname=news_fixture_editorial user=nmetrics_news_fixture password=m",
+     "NEWS_METRICS_DATABASE_NAME_MISMATCH"),
+    ("host=postgres dbname=news_fixture_editorial user=wrong password=a",
+     "host=postgres dbname=news_fixture_editorial user=nmetrics_news_fixture password=m",
+     "NEWS_METRICS_DATABASE_USER_MISMATCH"),
+    ("host=postgres dbname=news_fixture_editorial user=news_admin password=a",
+     "host=postgres dbname=news_fixture_editorial user=wrong password=m",
+     "NEWS_METRICS_DATABASE_USER_MISMATCH"),
+    ("host=postgres dbname=news_fixture_editorial user=news_admin password=" + "a" * 40,
+     "host=postgres dbname=news_fixture_editorial user=nmetrics_news_fixture password=" + "a" * 40,
+     "NEWS_METRICS_CREDENTIALS_NOT_DISTINCT"),
+])
+def test_main_rejects_dsn_scope_mismatches_before_connect(
+    monkeypatch, tmp_path, admin_dsn, metrics_dsn, reason,
+):
+    _configure_main_env(monkeypatch, tmp_path, admin_dsn=admin_dsn, metrics_dsn=metrics_dsn)
+    with pytest.raises(ValueError, match=reason):
+        role_provision.main()
+
+
+def test_main_provisions_only_after_exact_dsn_checks(monkeypatch, tmp_path, capsys):
+    import psycopg
+
+    _configure_main_env(monkeypatch, tmp_path)
+    connection = Connection()
+    calls = []
+    monkeypatch.setattr(psycopg, "connect", lambda dsn, **kwargs: (calls.append((dsn, kwargs)), connection)[1])
+    assert role_provision.main() == 0
+    assert calls == [(
+        "host=postgres dbname=news_fixture_editorial user=news_admin password=" + "a" * 40,
+        {"connect_timeout": 5},
+    )]
+    assert capsys.readouterr().out == "NEWS_METRICS_ROLE_READY:nmetrics_news_fixture\n"
 
 
 def test_compose_runs_role_provisioner_before_news_schema_and_keeps_admin_secret_one_shot():

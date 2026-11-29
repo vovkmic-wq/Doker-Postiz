@@ -1,3 +1,7 @@
+## 1.0.637 — 2026-11-29, Europe/Moscow
+
+- Added `news_metrics_role_provision.main()` credential-wiring regressions: exact database/host/user checks, duplicate-secret rejection, and a synthetic successful call that proves only the validated admin DSN reaches the connection factory. Together with existing-role dependency/membership and DSN-file tests, role-provisioner suite is 16 passed, 1 Windows symlink skip. Full exact Python 0.15.28 `profiles + deployment/e8`: 1,290 passed, 36 skipped, 1 existing warning; Ruff passed. No DB/Docker/VM runtime used.
+
 ## 1.0.636 — 2026-11-29, Europe/Moscow
 
 - Re-pinned the clean E8 source matrix to commit `099757b183d72b6883c88b1290f082dbd065ff6e` after documenting the PostgreSQL TEMP privilege boundary. Independent verification is rerun against the clean checkout and exact 0.15.28 package bundle; historical component hashes remain unchanged.

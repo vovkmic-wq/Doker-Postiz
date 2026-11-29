@@ -1,3 +1,7 @@
+## 1.3.253 — 2026-11-29, Europe/Moscow
+
+- Covered `main()`'s credential parsing/validation and verified synthetic connect wiring: mismatched database, host, user or shared password fails before connect; the exact validated admin DSN alone is passed to the mocked connector. Exact Python 0.15.28 full suite: 1,290 passed, 36 skipped, 1 existing warning; role provisioner tests 16 passed, 1 symlink skip; Ruff clean. PostgreSQL/Docker/VM runtime checks remain pending.
+
 ## 1.3.252 — 2026-11-29, Europe/Moscow
 
 - Updated the E8 current-source checkout pin to `099757b183d72b6883c88b1290f082dbd065ff6e` for the NEWS metrics TEMP/read-only contract documentation; historical component evidence is unchanged.
