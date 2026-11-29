@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import re
+import stat
 
 from news_prepare_schema import news_metrics_role_name
 from registry import RegistryError, validate_database_conninfo
@@ -12,9 +13,36 @@ from registry import RegistryError, validate_database_conninfo
 
 def _read_dsn(path_value: str) -> str:
     path = Path(path_value)
-    if path.is_symlink() or not path.is_file():
-        raise ValueError("NEWS_METRICS_SECRET_INVALID")
-    dsn = path.read_text(encoding="utf-8").strip()
+    try:
+        before = path.lstat()
+        if not stat.S_ISREG(before.st_mode) or before.st_size > 8192:
+            raise ValueError("NEWS_METRICS_SECRET_INVALID")
+        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(path, flags)
+        try:
+            opened = os.fstat(descriptor)
+            if (not stat.S_ISREG(opened.st_mode) or opened.st_size > 8192
+                    or (before.st_dev, before.st_ino) != (opened.st_dev, opened.st_ino)):
+                raise ValueError("NEWS_METRICS_SECRET_CHANGED")
+            if os.name == "posix" and (
+                    opened.st_uid not in {0, os.geteuid()} or stat.S_IMODE(opened.st_mode) & 0o022):
+                raise ValueError("NEWS_METRICS_SECRET_PERMISSIONS_INVALID")
+            payload = bytearray()
+            while len(payload) <= 8192:
+                chunk = os.read(descriptor, min(4096, 8193 - len(payload)))
+                if not chunk:
+                    break
+                payload.extend(chunk)
+            if len(payload) > 8192:
+                raise ValueError("NEWS_METRICS_SECRET_INVALID")
+        finally:
+            os.close(descriptor)
+    except OSError:
+        raise ValueError("NEWS_METRICS_SECRET_INVALID") from None
+    try:
+        dsn = bytes(payload).decode("utf-8").strip()
+    except UnicodeDecodeError:
+        raise ValueError("NEWS_METRICS_SECRET_INVALID") from None
     if not dsn or "\n" in dsn or "\r" in dsn:
         raise ValueError("NEWS_METRICS_SECRET_INVALID")
     return dsn

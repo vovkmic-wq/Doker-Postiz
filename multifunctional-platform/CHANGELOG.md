@@ -1,3 +1,7 @@
+## 1.0.633 — 2026-11-29, Europe/Moscow
+
+- Hardened the NEWS metrics role initializer's DSN reader with bounded no-follow file access, inode consistency, regular-file validation and rejecting group/world write bits on POSIX. Added synthetic coverage for admin privilege denial, resetting existing role privileges, revoking memberships, refusing owned/cross-database role dependencies, invalid/oversized DSNs and symlink rejection. Exact Python 0.15.28 `profiles + deployment/e8`: 1,283 passed, 36 skipped, 1 existing warning; role-provisioner tests 10 passed, 1 Windows symlink skip; Ruff passed. PostgreSQL/Docker/VM acceptance remains outstanding.
+
 ## 1.0.632 — 2026-11-29, Europe/Moscow
 
 - Added D12 probe checks for server-reported role/database identity mismatches while driver metadata is expected, plus revision/activation fences across separate control and NEWS snapshots. Re-pinned the E8 source matrix to clean commit `253070a1c02f7792a2f303665b98d0ac537d0c5e`; independent verification checked 303 files (264 checkout + 39 package bundle), 169 overrides, package 0.15.28 and the pinned bundle SHA. Exact Python `profiles + deployment/e8`: 1,278 passed, 35 skipped, 1 existing Starlette/httpx warning; probe tests 23 passed, 1 Windows symlink skip. VM/Docker/working servers untouched; native PostgreSQL proof is pending.

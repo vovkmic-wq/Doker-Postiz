@@ -1,3 +1,7 @@
+## 1.3.249 — 2026-11-29, Europe/Moscow
+
+- Hardened metrics-role DSN file loading against symlink/race/nonregular/oversized input; on POSIX it also rejects group/world-writable secrets and unexpected owners. Added regressions for existing-role recovery/refusal and malformed secret files. Exact Python 0.15.28 suite: 1,283 passed, 36 skipped, 1 existing warning; role provision tests 10 passed, 1 symlink skip; Ruff and `git diff --check` clean. Native PostgreSQL, Docker and VM checks still pending.
+
 ## 1.3.248 — 2026-11-29, Europe/Moscow
 
 - Added regressions for server-side `session_user`/database mismatch despite correct driver info and for profile/activation drift between the two read-only database snapshots. E8 source matrix now pins clean commit `253070a1c02f7792a2f303665b98d0ac537d0c5e`; verifier covers 303 source files, 169 overrides, and exact 0.15.28 bundle. Full Python `profiles + deployment/e8`: 1,278 passed, 35 skipped, 1 existing warning; probe tests 23 passed, 1 symlink skip. No PostgreSQL/Docker/VM runtime verification yet.
