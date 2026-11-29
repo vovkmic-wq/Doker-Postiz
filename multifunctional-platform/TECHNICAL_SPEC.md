@@ -952,8 +952,12 @@ checkpoints. Snapshot не подтверждает актуальное сос�
 и `purge_authorization_required=true`; обязательная повторная проверка перечисляет
 актуальные claims/holds/links, dedupe history, C05 proof и штатный authorizer.
 CLI принимает только один явный `--retention-review` input и выводит proposal рядом
-с read-only report. Это не блокировка/CAS и не исполняемый maintenance job; реальный
-apply до отдельного runtime implementation/acceptance отсутствует.
+с read-only report. Локальная функция `preflight_retention_review_proposal` сверяет
+хэш proposal и перестраивает его по переданным текущим policy/row/revision/proof/report;
+изменение hold или row revision отклоняется. Так как все входы всё ещё caller-supplied,
+это только проверка устаревания пакета, не авторитетный DB reread, lock/CAS или
+исполняемый maintenance job. Реальный apply до отдельного runtime
+implementation/acceptance отсутствует.
 
 Съёмка отдельно показывает по реально смонтированному тому байты/inode/free space,
 по PostgreSQL — размер БД, невложенный `pg_total_relation_size` таблиц/индексов/TOAST

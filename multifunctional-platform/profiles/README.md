@@ -200,8 +200,10 @@ An optional `--retention-review` input emits one deterministic
 artifact only when a caller-supplied archived row snapshot and C05 proof pass the
 dry-run gates and the storage report matches the same instance. Its input revision
 and hashes are advisory, not an authoritative live read. The artifact is never
-executable: it requires a later lock/CAS and C05 authorizer
-recheck, and source bytes remain untouched.
+executable. `preflight_retention_review_proposal` rebuilds it from caller-supplied
+current snapshots and rejects altered/stale inputs, including a changed hold or row
+revision; it does not read the database. Source bytes remain untouched, and any
+future mutation still requires an authoritative lock/CAS reread and C05 authorizer.
 
 NEWS collection and preparation overlays require
 `EDITORIAL_STORAGE_ADMISSION_MODE=required` and a per-instance directory mounted

@@ -131,6 +131,10 @@ Read-only maintenance CLI может вывести один детермини�
 прошёл archive candidate plan и связан с валидным C05 read-back/restore proof.
 Привяжи storage report, expected row revision и policy/record/proof digests; proposal
 не является подтверждением актуальности строки БД или аутентичности self-hash proof.
+Добавь offline preflight, который валидирует digest и пересобирает proposal по явно
+переданным актуальным snapshot/policy/revision/proof/report; изменения hold, policy,
+row revision или proof должны закрывать preflight. Его успех не является live-read,
+lock/CAS или разрешением на purge; это повторяет только проверяемую часть контракта.
 Proposal должен связывать checkpoint/volume identity,
 устанавливать `apply_allowed=false`, `source_removal_allowed=false` и
 `purge_authorization_required=true`, а также перечислять все повторные проверки

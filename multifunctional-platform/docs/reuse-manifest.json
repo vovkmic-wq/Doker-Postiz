@@ -4852,6 +4852,34 @@
         "PGlite WASM is not native PostgreSQL and does not establish target server 16.x compatibility or native concurrent-index failure recovery",
         "No VM113 runtime, image build, retained data, production database or external send"
       ]
+    },
+    {
+      "hash_algorithm": "sha256-lf-normalized",
+      "id": "D10-retention-proposal-offline-preflight-2026-11-29",
+      "checks": {
+        "result": "tampered proposal digest rejected; changed hold and row revision fail closed; apply remains forbidden; no live database, lock/CAS or purge",
+        "test": "deployment/e8/test_storage_c05_archive_fixture.py: 12 passed",
+        "static": "Ruff passed",
+        "runtime": "exact 0.15.28"
+      },
+      "classification": "offline_staleness_preflight_non_authorizing",
+      "baseline_commit": "03950f7",
+      "files": {
+        "multifunctional-platform/agent.md": "ff2aa677f206dd2bf8703a5c1bae87b7884daf7d6d0000e82ad77b736d78511b",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "26eeb3b3aaab4d807e9f64125dafa3d92feb1d4ddb1e9f5225d1b8aacd2aa5e3",
+        "CHANGELOG.md": "90e83c1fe0844147586cd22cae7f400e5fc4630e6388420afae06d7296906b95",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "638a2adc00fdb8ec9af5f9794ac53953e73ad7c0abc647b498f0b8ab6d288c6f",
+        "multifunctional-platform/profiles/README.md": "650a60691f27a5540799e4577e2da55092b34eb8be85f92c271738282251f49b",
+        "multifunctional-platform/CHANGELOG.md": "edc36198ab13ff4f42f82ab4ab7225f52ee9b8b44e7df8aab527f830b00aa17a",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "e46ef68f86805e1de910fdb9c48800a0ac9e73b8e9a70e200240e540ab4c4af7",
+        "multifunctional-platform/deployment/e8/test_storage_c05_archive_fixture.py": "71f8282a4ef3c2577a0f2e19ef4f0170a66b457caee850f5d54d3ca5c12c01b4",
+        "multifunctional-platform/profiles/retention_proposal.py": "b4c98d0c1fe48cdb811eeaebf102e0d22b0b4361b0c6119ca978d09683413ad0",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "41d9a0b76d3e14f5fa52f89167deb832f0726e1702c4da1227ecbc3460d3c7b7"
+      },
+      "limits": [
+        "Caller-supplied snapshots are not authoritative DB reads",
+        "No VM113, Docker runtime, C05 purge, or external sends"
+      ]
     }
   ]
 }

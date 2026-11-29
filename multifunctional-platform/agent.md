@@ -104,9 +104,11 @@ E9 и реальные публикации требуют отдельного 
    ref только с проверенным proof текущей policy/asset; checksum не является
    подписью и не заменяет C05 purge authorizer.
    Review proposal связывает точную policy/row/C05 proof и перечисляет требуемые
-   повторные проверки, но всегда остаётся `apply_allowed=false` и
-   `source_removal_allowed=false`; реальный apply требует отдельного lock/CAS пути
-   и штатного C05 authorizer.
+   повторные проверки. Offline preflight сверяет digest и перестраивает пакет из
+   переданных текущих snapshot; изменившиеся hold/revision должны закрывать его.
+   Он не читает авторитетную БД. Proposal всегда остаётся `apply_allowed=false` и
+   `source_removal_allowed=false`; реальный apply требует отдельного live lock/CAS
+   пути и штатного C05 authorizer.
 10. NEWS collection/preparation, Recipe S04 claims, Finance historical batch ingestion и Trend Media image/video submit admission используют только
     `profiles/storage_admission.py` поверх read-only D11 evaluator. Compose обязан
     выставлять `EDITORIAL_STORAGE_ADMISSION_MODE=required` и монтировать отдельный

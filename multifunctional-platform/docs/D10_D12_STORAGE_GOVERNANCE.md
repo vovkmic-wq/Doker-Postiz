@@ -19,9 +19,13 @@ is independently signed by this CLI, and the C05 proof hash is unkeyed integrity
 metadata rather than authentication.
 The output is always `review_required`, `apply_allowed=false`,
 `source_removal_allowed=false`, and `purge_authorization_required=true`. Before any
-future execution, a separate implementation must reread the current row, recheck
-holds/references/dedupe and invoke the existing C05 authorizer under lock/CAS. The
-proposal path itself has no apply, SQL, filesystem deletion or C05 mutation path.
+future execution, `preflight_retention_review_proposal` can rebuild the artifact from
+caller-supplied current policy, row/revision, C05 proof and storage report; a changed
+pin/hold or row revision makes the preflight fail. This remains an offline stale-input
+check, not an authoritative DB read. A separate implementation must still reread the
+current row, recheck holds/references/dedupe and invoke the existing C05 authorizer
+under lock/CAS immediately before mutation. The proposal/preflight path itself has
+no apply, SQL, filesystem deletion or C05 mutation path.
 
 The synthetic policy sample is
 [`profiles/examples/storage-policy-news-synthetic.json`](../profiles/examples/storage-policy-news-synthetic.json).

@@ -15,7 +15,10 @@ import pytest
 import storage_c05_archive_fixture as archive_fixture
 from artifact_store import VolumeAssetStore
 from storage_governance import evaluate_storage, plan_retention, validate_archive_restore_proof
-from retention_proposal import build_retention_review_proposal
+from retention_proposal import (
+    build_retention_review_proposal,
+    preflight_retention_review_proposal,
+)
 
 
 SOURCE = {"subject": "source-writer", "read_scopes": ["source", "maintenance"],
@@ -386,6 +389,17 @@ def test_retention_review_proposal_is_repeatable_non_executable_and_rechecks_liv
     assert proposal["record_revision"] == 3
     assert proposal["storage_report_sha256"]
     assert proposal["archive_proof_authentication"] == "caller_supplied_unkeyed_digest_only"
+    preflight = preflight_retention_review_proposal(
+        proposal, _policy(), archived_record, proof, storage_report,
+        current_record_revision=3, now=NOW,
+    )
+    assert preflight == {
+        "schema": "retention-review-preflight-v1",
+        "state": "preflight_passed",
+        "proposal_sha256": proposal["proposal_sha256"],
+        "apply_allowed": False,
+        "purge_authorization_required": True,
+    }
     proposal_body = dict(proposal)
     proposal_digest = proposal_body.pop("proposal_sha256")
     assert hashlib.sha256(json.dumps(
@@ -398,6 +412,43 @@ def test_retention_review_proposal_is_repeatable_non_executable_and_rechecks_liv
         build_retention_review_proposal(
             _policy(), held_record, proof, storage_report,
             expected_record_revision=4, now=NOW,
+        )
+    with pytest.raises(ValueError, match="RETENTION_PROPOSAL_ARCHIVE_REVIEW_GATE_FAILED"):
+        preflight_retention_review_proposal(
+            proposal, _policy(), held_record, proof, storage_report,
+            current_record_revision=3, now=NOW,
+        )
+    with pytest.raises(ValueError, match="RETENTION_PROPOSAL_STALE"):
+        preflight_retention_review_proposal(
+            proposal, _policy(), archived_record, proof, storage_report,
+            current_record_revision=4, now=NOW,
+        )
+    newer_policy = _policy()
+    newer_policy["revision"] += 1
+    with pytest.raises(ValueError, match="RETENTION_PROPOSAL_POLICY_SCOPE_MISMATCH"):
+        preflight_retention_review_proposal(
+            proposal, newer_policy, archived_record, proof, storage_report,
+            current_record_revision=3, now=NOW,
+        )
+    changed_report = {**storage_report, "sample_age_seconds": 1}
+    with pytest.raises(ValueError, match="RETENTION_PROPOSAL_STALE"):
+        preflight_retention_review_proposal(
+            proposal, _policy(), archived_record, proof, changed_report,
+            current_record_revision=3, now=NOW,
+        )
+    changed_proof = deepcopy(proof)
+    changed_proof["archive_readback_count"] += 1
+    _rehash(changed_proof)
+    with pytest.raises(ValueError, match="RETENTION_PROPOSAL_STALE"):
+        preflight_retention_review_proposal(
+            proposal, _policy(), archived_record, changed_proof, storage_report,
+            current_record_revision=3, now=NOW,
+        )
+    tampered_proposal = {**proposal, "source_removal_allowed": True}
+    with pytest.raises(ValueError, match="RETENTION_PROPOSAL_HASH_INVALID"):
+        preflight_retention_review_proposal(
+            tampered_proposal, _policy(), archived_record, proof, storage_report,
+            current_record_revision=3, now=NOW,
         )
     with pytest.raises(ValueError, match="RETENTION_PROPOSAL_RECORD_REVISION_INVALID"):
         build_retention_review_proposal(

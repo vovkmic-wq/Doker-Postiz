@@ -134,3 +134,42 @@ def build_retention_review_proposal(
     }
     proposal["proposal_sha256"] = _canonical_sha256(proposal)
     return proposal
+
+
+def preflight_retention_review_proposal(
+    proposal: Any,
+    policy: Any,
+    record: Any,
+    archive_proof: Any,
+    storage_report: Any,
+    *,
+    current_record_revision: int,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Rebuild a review proposal from caller-supplied current snapshots.
+
+    This detects a stale or altered proposal and re-runs the dry-run eligibility
+    checks. It is not a C05 authorization: callers must obtain authoritative
+    snapshots and the purge authorizer must repeat these checks under its lock or
+    CAS immediately before any source removal.
+    """
+    if not isinstance(proposal, dict) or not isinstance(proposal.get("proposal_sha256"), str):
+        raise ValueError("RETENTION_PROPOSAL_INVALID")
+    unsigned = dict(proposal)
+    provided_digest = unsigned.pop("proposal_sha256")
+    if provided_digest != _canonical_sha256(unsigned):
+        raise ValueError("RETENTION_PROPOSAL_HASH_INVALID")
+
+    current = build_retention_review_proposal(
+        policy, record, archive_proof, storage_report,
+        expected_record_revision=current_record_revision, now=now,
+    )
+    if proposal != current:
+        raise ValueError("RETENTION_PROPOSAL_STALE")
+    return {
+        "schema": "retention-review-preflight-v1",
+        "state": "preflight_passed",
+        "proposal_sha256": provided_digest,
+        "apply_allowed": False,
+        "purge_authorization_required": True,
+    }

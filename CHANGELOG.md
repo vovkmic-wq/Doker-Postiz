@@ -1,3 +1,7 @@
+## 1.3.199 — 2026-11-29, Europe/Moscow
+
+- Добавлен offline preflight для retention review: digest предложения проверяется, затем artifact пересобирается по переданным текущим policy/record/revision/C05 proof/storage report. Изменённые hold и row revision отклоняются; apply по-прежнему запрещён, live DB lock/CAS и runtime purge не реализованы. E8 C05 fixture: 12 passed на exact 0.15.28; Ruff passed.
+
 ## 1.3.198 — 2026-11-29, Europe/Moscow
 
 - Добавлены отдельные synthetic fault injections для всех temporary/restore/log/backup-build reserves в bytes и inodes. Каждый случай проверяет расчёт собственного hard floor и блокировку тяжёлых admission операций на точной границе. Governance regression — 37 passed; D10 focused suite — 72 passed; полный exact 0.15.28 `profiles + E8` — 1118 passed, 33 skipped, 1 warning. Только локальные фикстуры, без VM/Docker/production диска.

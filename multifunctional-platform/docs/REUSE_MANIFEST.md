@@ -1648,3 +1648,11 @@ and wrong-index cases passed on ephemeral PGlite 0.6.1 / PostgreSQL-WASM 19.0.
 This is not native PostgreSQL/VM113 evidence; E3 acceptance remains open. The new
 `encryptTokensWorkflow` is operator-started and was neither run nor included in
 the normal E3 startup path.
+
+### Retention proposal offline preflight — 29 ноября 2026
+
+The D10 review helper now verifies the proposal digest and rebuilds it using
+caller-supplied current policy, record/revision, C05 proof, and storage report.
+Changes to a protected hold or record revision fail closed. This is still an
+offline stale-input check: it does not read the database, acquire a lock/CAS, or
+authorize purge. Exact 0.15.28 E8 C05 synthetic fixture: **12 passed**; Ruff passed.

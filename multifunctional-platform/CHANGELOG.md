@@ -1,3 +1,7 @@
+## 1.0.582 — 2026-11-29, Europe/Moscow
+
+- Добавлен offline `preflight_retention_review_proposal`: проверка digest и пересборка review proposal по caller-supplied текущим снимкам; изменённый pin/hold и row revision закрывают путь. Это не live DB read, lock/CAS или разрешение на purge. E8 synthetic C05 fixture: 12 passed, Ruff passed на exact 0.15.28. Production retention остаётся открытым.
+
 ## 1.0.581 — 2026-11-29, Europe/Moscow
 
 - Storage governance test matrix расширена отдельным расчётом byte/inode hard floor для temporary, restore, log и backup-build reserves; проверки проходят ровно на пороге и блокируют новое тяжёлое действие. Governance: 37 passed; focused D10: 72 passed; полный `profiles + E8`: 1118 passed, 33 skipped, 1 warning на 0.15.28. Live capacity acceptance остаётся открыта.
