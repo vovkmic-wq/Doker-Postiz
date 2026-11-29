@@ -1,3 +1,13 @@
+## 1.3.260 — 2026-11-29, Europe/Moscow
+
+- Усилена NEWS RU локальная приёмка: прямые тесты подтверждают привязку
+  language receipt к модели, hash контекста/результата и полной native
+  completion квитанции; preview проверяет и SQL-параметры привязки к экземпляру,
+  observation, source и времени получения, а также синтетические rights, raw
+  provenance, темы и текст. Exact 0.15.28 набор: 48 passed;
+  Ruff и `git diff --check` прошли. Это не PostgreSQL/Docker/VM acceptance;
+  D12 продолжается, отправок не было.
+
 ## 1.3.259 — 2026-11-29, Europe/Moscow
 
 - Добавлены NEWS RU regressions: Compose overlay закрепляет `translation=none`

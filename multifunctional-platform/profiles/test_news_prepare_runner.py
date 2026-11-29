@@ -4,7 +4,7 @@ from importlib.metadata import version
 
 import pytest
 
-from max_postiz_agent.config import AgentError
+from max_postiz_agent.config import AgentError, fingerprint
 from news_prepare_runner import (
     _NoExternalEffects,
     _require_exact_base,
@@ -13,9 +13,75 @@ from news_prepare_runner import (
     _status_is_fresh,
     _ProgressModelEditor,
     _status_is_healthy,
+    _language_check_receipt,
     _translation_mode_block_reason,
     prepare_one,
 )
+
+
+def _valid_language_usage(context, result):
+    files = {name: "a" * 64 for name in {
+        "intent.json", "session.json", "create.json", "create.raw", "response.json",
+        "response.raw", "validated.json",
+    }}
+    completion = {
+        "contract": "opencode-completed-generation-v1",
+        "directory": "data/opencode-requests/123e4567-e89b-12d3-a456-426614174000",
+        "prompt_sha256": "b" * 64,
+        "text_sha256": "c" * 64,
+        "files": files,
+    }
+    return {
+        "model": "proxmox/qwen35-9b",
+        "context_sha256": fingerprint(context),
+        "result_sha256": fingerprint(result),
+        "native_completion": completion,
+    }
+
+
+def test_language_receipt_validates_model_context_result_and_native_completion():
+    context = {"expected_language": "ru", "title": "Научное событие", "text": "Текст"}
+    result = {"language": "ru", "confidence": 0.95, "reason_code": "RU_CONFIRMED"}
+    usage = _valid_language_usage(context, result)
+
+    receipt = _language_check_receipt(
+        result, usage, expected_model="proxmox/qwen35-9b", context=context,
+    )
+
+    assert receipt == {**result, "model": "proxmox/qwen35-9b",
+                       "context_sha256": usage["context_sha256"],
+                       "result_sha256": usage["result_sha256"],
+                       "native_completion": usage["native_completion"]}
+
+
+@pytest.mark.parametrize("corruption, error_code", [
+    ("model", "NEWS_LANGUAGE_EVIDENCE_INVALID"),
+    ("context_sha256", "NEWS_LANGUAGE_EVIDENCE_INVALID"),
+    ("result_sha256", "NEWS_LANGUAGE_EVIDENCE_INVALID"),
+    ("missing_completion", "NEWS_LANGUAGE_EVIDENCE_INVALID"),
+    ("completion_file", "NEWS_LANGUAGE_EVIDENCE_INVALID"),
+    ("reason_code", "NEWS_LANGUAGE_CLASSIFICATION_INVALID"),
+])
+def test_language_receipt_rejects_unbound_or_incomplete_evidence(corruption, error_code):
+    context = {"expected_language": "ru", "title": "Научное событие", "text": "Текст"}
+    result = {"language": "ru", "confidence": 0.99, "reason_code": "RU_CONFIRMED"}
+    usage = _valid_language_usage(context, result)
+    if corruption == "model":
+        usage["model"] = "proxmox/other"
+    elif corruption == "context_sha256":
+        usage["context_sha256"] = "d" * 64
+    elif corruption == "result_sha256":
+        usage["result_sha256"] = "e" * 64
+    elif corruption == "missing_completion":
+        usage.pop("native_completion")
+    elif corruption == "completion_file":
+        usage["native_completion"]["files"].pop("response.raw")
+    elif corruption == "reason_code":
+        result["reason_code"] = "MIXED"
+        usage["result_sha256"] = fingerprint(result)
+
+    with pytest.raises(RuntimeError, match=error_code):
+        _language_check_receipt(result, usage, expected_model="proxmox/qwen35-9b", context=context)
 
 
 @pytest.fixture(autouse=True)

@@ -2136,6 +2136,16 @@ coverage confirms 0.95 passes and 0.949 is held before ingestion. The pinned
 0.15.28 suite passed 37 tests; Ruff and diff checks passed. This is synthetic
 local evidence only and does not accept PostgreSQL, Docker or VM113 runtime.
 
+#### E8 NEWS RU preview and native receipt validation — 29 November 2026
+
+Added database-free cursor fixtures that exercise the real preview function
+through current source rights, raw observation provenance, topic/freshness gates
+and actual text language checks. Valid Russian text passes; short, mixed and
+English content is rejected before preparation. Native classification receipts
+are tested against model identity, context/result fingerprints and required
+OpenCode completion files. The combined exact 0.15.28 NEWS RU test set passed
+48; Ruff and diff checks passed. Runtime and database acceptance remain open.
+
 #### E3 full-schema synthetic migration rehearsal — 29 November 2026
 
 The exact 2.26.0 schema was copied into ignored fixtures and its six forward
@@ -2161,3 +2171,11 @@ Commit `b28c6efd` was packaged as an ignored, receipt-bound VM113 build input.
 Independent read-back verified READY, receipt/archive hashes, safe archive members,
 30 adapter files and packaged source pins 12/2/7. The package is not runtime
 eligible; no Docker image or VM was started.
+
+## E8 NEWS RU preview and native receipt tests — 29 November 2026
+
+Pinned 0.15.28 synthetic tests exercise native language receipt validation and
+the production preview function. The fake cursor checks exact instance,
+observation, source and received-time SQL parameters. Russian, short, mixed and
+non-Russian cases cover the existing profile language gate. 48 tests passed;
+Ruff and diff checks passed. PostgreSQL, Docker and VM113 were not used.

@@ -1,3 +1,13 @@
+## 1.0.670 — 2026-11-29, Europe/Moscow
+
+- NEWS RU now directly tests native language receipt validation (model,
+  context/result hashes, missing/malformed completion evidence) and the actual
+  preview path with synthetic provenance, rights, topic and Russian/mixed/short
+  content. Its fake cursor asserts exact instance/observation/source/time SQL
+  bindings. Exact pinned 0.15.28 suite: 48 passed; Ruff/diff checks passed.
+  PostgreSQL, Docker and VM113 were not used; active D12 and external delivery
+  remain untouched.
+
 ## 1.0.669 — 2026-11-29, Europe/Moscow
 
 - NEWS RU synthetic coverage now proves the RU Compose override removes the

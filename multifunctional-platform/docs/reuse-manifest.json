@@ -6005,6 +6005,31 @@
         "Active D12 soak unchanged",
         "No external sends; VM112 remains off"
       ]
+    },
+    {
+      "id": "E8-NEWS-RU-preview-and-native-language-receipt-validation-2026-11-29",
+      "classification": "synthetic_local_regression_tests",
+      "baseline_commit": "d343402",
+      "hash_algorithm": "sha256",
+      "files": {
+        "CHANGELOG.md": "2e645aefcc984b63ca6f2491ed54b12935a7cb51d133a314e21b834dc4c8208a",
+        "multifunctional-platform/CHANGELOG.md": "d8bcd3d93fb07001b9c45b9a1a8775e110c1b707e21049eff12d8a95c024b5b1",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "01ef5e493ed85df45b8102783cfcfa0cb855cb0dcd495fab7aca38ca6dd4d2f1",
+        "multifunctional-platform/profiles/test_news_prepare_runner.py": "c6774ee913be3f92069190755143395bb4d9054032ef528add2ebf2510feb18a",
+        "multifunctional-platform/profiles/test_news_preview_ru.py": "dbeb1c6984254f7408c1daef0e1c94db35d2a19fdcd3976eff58c3486f47cd9f"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "combined_news_ru_suite": "48 passed",
+        "ruff": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Synthetic database-free preview cursor and model receipt evidence only",
+        "PostgreSQL, Docker and VM113 acceptance were not run",
+        "Active D12 soak unchanged",
+        "No external sends; VM112 remains off"
+      ]
     }
   ]
 }
