@@ -163,9 +163,11 @@ a per-item parser signal and requires a Cyrillic-letter ratio of at least 80% am
 all Unicode letters in both actual title and body rather than trusting a feed's
 static language hint. Before Hub ingestion or draft, independent
 `proxmox/qwen35-9b` and `proxmox/qwen25-coder-7b` calls must both return RU_CONFIRMED
-with confidence >= 0.95. Their native completion receipts and context/result hashes
-are recorded in the claim. Disagreement becomes terminal `review_required`; call or
-evidence failure becomes `blocked_unknown`. The script gate does not reliably
+with confidence >= 0.95. Each native completion receipt and its context/result hashes
+are appended to the claim journal immediately after that response, before the next
+model call or Hub ingestion. Schema v7 adds the `language_check` event and performs
+an exact hash-guarded v6-to-v7 migration. Disagreement becomes terminal
+`review_required`; call or evidence failure becomes `blocked_unknown`. The script gate does not reliably
 distinguish all Cyrillic languages, and model confidence is not calibrated; live
 model accuracy and VM113 end-to-end acceptance remain open.
 If a previously accepted observation fails the current preview gate, a terminal
@@ -244,7 +246,7 @@ is approved, so sends remain fail-closed in required mode.
 uses a separate one-shot schema-owner DSN and a different NEWS runtime DSN; the
 initializer refuses a shared, owner, elevated or overly privileged runtime role
 and grants only observation reads plus column-scoped claim/journal writes. It
-must match v4/v5 digests or current v6; it does not guess or skip versions. The
+must match v4/v5/v6 digests or current v7; it does not guess or skip versions. The
 worker can join only dedicated internal networks for its editorial/control/NEWS
 databases, its model gateway, and the pinned MADLAD translation runtime. The
 gateway has no database network: it joins the profile-only model network and the

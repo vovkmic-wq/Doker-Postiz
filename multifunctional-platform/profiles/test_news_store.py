@@ -10,9 +10,11 @@ import time
 import pytest
 
 from news_store import (DDL, SCHEMA_META_DDL, SCHEMA_V4_DDL_SHA256, SCHEMA_V5_DDL_SHA256,
+                        SCHEMA_V6_DDL_SHA256,
                         SCHEMA_VERSION, NewsStoreError,
                         commit_source_page, commit_source_poll_batch, commit_source_poll_outcome,
-                        ddl_sha256, initialize, migrate_v4_to_v5, migrate_v5_to_v6, record_candidate)
+                        ddl_sha256, initialize, migrate_v4_to_v5, migrate_v5_to_v6, migrate_v6_to_v7,
+                        record_candidate)
 from source_observation import build_source_observation, capture_and_commit
 from source_polling import record_poll_outcome
 
@@ -152,7 +154,7 @@ def test_initializer_is_versioned_idempotent_and_rejects_implicit_upgrade():
     assert SCHEMA_META_DDL in connection.statements
 
 
-def test_v4_to_v5_migration_is_exact_and_keeps_historical_use_unknown():
+def test_v4_to_v7_migrations_are_exact_and_keep_historical_use_unknown():
     connection = MigrationConnection((4, SCHEMA_V4_DDL_SHA256))
     migrate_v4_to_v5(connection)
     assert connection.meta == (5, SCHEMA_V5_DDL_SHA256)
@@ -161,9 +163,13 @@ def test_v4_to_v5_migration_is_exact_and_keeps_historical_use_unknown():
     assert not any("UPDATE editorial_news.observations" in statement
                    for statement in connection.statements)
     migrate_v5_to_v6(connection)
+    assert connection.meta == (6, SCHEMA_V6_DDL_SHA256)
+    migrate_v6_to_v7(connection)
     assert connection.meta == (SCHEMA_VERSION, ddl_sha256())
     assert any("CREATE TABLE IF NOT EXISTS editorial_news.prepare_claims" in statement
                for statement in connection.statements)
+    assert any("DROP CONSTRAINT prepare_claim_events_event_type_check" in statement
+               and "'language_check'" in statement for statement in connection.statements)
     invalid = MigrationConnection((4, "0" * 64))
     with pytest.raises(NewsStoreError, match="SCHEMA_MIGRATION_REQUIRED"):
         migrate_v4_to_v5(invalid)

@@ -454,6 +454,7 @@ def test_prepare_review_result_carries_sanitized_warning_receipt(monkeypatch):
         "created": True, "claim_id": "synthetic-claim",
         }
     monkeypatch.setattr(news_prepare_claims, "begin_claim", begin_claim)
+    monkeypatch.setattr(news_prepare_claims, "record_language_check", lambda *_a, **_kw: "recorded")
     transitions = []
     monkeypatch.setattr(news_prepare_claims, "transition_claim",
                         lambda *_a, **kwargs: transitions.append(kwargs))

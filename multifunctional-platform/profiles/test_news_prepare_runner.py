@@ -18,6 +18,18 @@ from news_prepare_runner import (
 )
 
 
+@pytest.fixture(autouse=True)
+def persisted_language_checks(monkeypatch):
+    import news_prepare_claims
+
+    rows = []
+    monkeypatch.setattr(
+        news_prepare_claims, "record_language_check",
+        lambda *_args, **kwargs: rows.append(kwargs["receipt"]) or "recorded",
+    )
+    return rows
+
+
 def test_prepare_role_is_pinned_to_exact_01528_source():
     _require_exact_base()
     assert version("max-postiz-agent") == "0.15.28"
@@ -182,7 +194,7 @@ def test_duplicate_ingestion_is_terminal_without_model_retry(monkeypatch):
     assert transitions[0]["details"]["error_code"] == "NEWS_PREPARE_INGEST_DUPLICATE"
 
 
-def test_model_language_disagreement_fences_claim_before_ingestion(monkeypatch):
+def test_model_language_disagreement_fences_claim_before_ingestion(monkeypatch, persisted_language_checks):
     import news_preview
     import news_prepare_claims
     import news_store
@@ -237,10 +249,14 @@ def test_model_language_disagreement_fences_claim_before_ingestion(monkeypatch):
                       "error_code": "NEWS_RU_MODEL_LANGUAGE_UNCONFIRMED"}
     assert core.ingest_calls == core.edit_calls == 0
     assert [(row["expected_state"], row["state"]) for row in transitions] == [("claimed", "review_required")]
-    assert len(transitions[0]["details"]["language_checks"]) == 2
+    assert [row["model"] for row in persisted_language_checks] == [
+        "proxmox/qwen35-9b", "proxmox/qwen25-coder-7b",
+    ]
+    assert "language_checks" not in transitions[0]["details"]
 
 
-def test_russian_worker_success_runs_language_claims_before_native_draft_without_translation(monkeypatch):
+def test_russian_worker_success_runs_language_claims_before_native_draft_without_translation(
+        monkeypatch, persisted_language_checks):
     import contextlib
     import news_preview
     import news_prepare_claims
@@ -326,6 +342,9 @@ def test_russian_worker_success_runs_language_claims_before_native_draft_without
         editor = Editor()
         db = SimpleNamespace(session=lambda: contextlib.nullcontext(FakeSession()))
         def ingest(self, _source, items):
+            assert [row["model"] for row in persisted_language_checks] == [
+                "proxmox/qwen35-9b", "proxmox/qwen25-coder-7b",
+            ], "both exact native receipts must be durable before Hub ingestion"
             calls.append("ingest")
             assert items == [item]
             return 1
@@ -341,7 +360,8 @@ def test_russian_worker_success_runs_language_claims_before_native_draft_without
     assert calls == ["language", "language_review", "ingest", "draft"]
     assert [(row["expected_state"], row["state"]) for row in transitions] == [
         ("claimed", "bound"), ("bound", "model_started"), ("model_started", "completed")]
-    assert len(transitions[0]["details"]["language_checks"]) == 2
+    assert len(persisted_language_checks) == 2
+    assert "language_checks" not in transitions[0]["details"]
     assert all(row["details"].get("result", {}).get("publishable") is False
                for row in transitions[-1:])
 
@@ -418,6 +438,99 @@ def test_russian_worker_model_failure_is_unknown_and_never_retried(monkeypatch):
     assert result["state"] == "no_candidate"
     assert calls == ["language"]
     assert len(transitions) == 1
+
+
+def test_hub_ingest_failure_keeps_both_durable_language_receipts_and_never_replays(monkeypatch,
+                                                                                 persisted_language_checks):
+    import contextlib
+    import news_prepare_claims
+    import news_prepare_runner
+    import news_preview
+    import news_store
+    import registry
+    from types import SimpleNamespace
+
+    observation_id = "synthetic-ingest-crash-after-language-checks"
+    record = {"config": {"instance_id": "e3-news", "profile": "news",
+                         "topics": {"languages": ["ru"]},
+                         "pipeline": {"translation": "none", "independent_review": "required"}},
+              "revision": 17}
+    item = SimpleNamespace(language="ru", title="Российская станция подтвердила открытие",
+                           text="Российская научная группа подтвердила новое наблюдение после независимой проверки данных.",
+                           external_id="synthetic-ru-ingest-crash", url="https://fixture.invalid/news/crash")
+    monkeypatch.setattr(registry, "get_current_profile", lambda *_: record)
+    monkeypatch.setattr(registry, "get_source_polling_activation",
+                        lambda *_: {"state": "polling", "profile_revision": 17, "source_ids": ["source-a"]})
+    monkeypatch.setattr(news_store, "read_event_digest",
+                        lambda *_: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
+    monkeypatch.setattr(news_preview, "preview_news_item",
+                        lambda *_: (item, {"source_id": "source-a", "evidence_sha256": "f" * 64}))
+    monkeypatch.setattr(news_prepare_runner, "_profile_source_binding", lambda *_: {})
+    monkeypatch.setattr(news_prepare_runner, "_check_new_prepare_admission",
+                        lambda *_: {"allowed": True, "state": "disabled"})
+    monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
+
+    claim = {"created": True, "claim_id": "00000000-0000-0000-0000-000000000017", "state": "claimed"}
+    monkeypatch.setattr(news_prepare_claims, "read_claim",
+                        lambda *_args, **_kwargs: None if claim["created"] else dict(claim))
+    def begin_claim(*_args, **_kwargs):
+        claim["created"] = False
+        return {**claim, "created": True}
+
+    monkeypatch.setattr(news_prepare_claims, "begin_claim", begin_claim)
+    transitions = []
+
+    def transition(_connection, **kwargs):
+        claim["state"] = kwargs["state"]
+        transitions.append(kwargs)
+
+    monkeypatch.setattr(news_prepare_claims, "transition_claim", transition)
+    monkeypatch.setattr(news_prepare_runner, "_language_check_receipt",
+                        lambda result, usage, **_: {"language": result["language"],
+                            "confidence": result["confidence"], "reason_code": result["reason_code"],
+                            "model": usage, "context_sha256": "a" * 64, "result_sha256": "b" * 64,
+                            "native_completion": {"fixture": True}})
+    models_called = []
+    model_results = {
+        "language": ({"language": "ru", "confidence": 0.99, "reason_code": "RU_CONFIRMED"},
+                     "proxmox/qwen35-9b"),
+        "language_review": ({"language": "ru", "confidence": 0.98, "reason_code": "RU_CONFIRMED"},
+                             "proxmox/qwen25-coder-7b"),
+    }
+
+    class Editor:
+        def run(self, task, _context):
+            models_called.append(task)
+            return model_results[task]
+
+    class Core:
+        editor = Editor()
+        db = SimpleNamespace(session=SimpleNamespace(begin=lambda: contextlib.nullcontext(
+            SimpleNamespace(get=lambda *_args: None))))
+
+        def ingest(self, *_args):
+            assert len(persisted_language_checks) == 2
+            raise RuntimeError("synthetic Hub ingest interruption")
+
+        def edit_story(self, *_args):
+            raise AssertionError("interrupted ingestion cannot create a draft")
+
+    try:
+        prepare_one(Core(), object(), object(), instance_id="e3-news", observation_id=observation_id)
+    except RuntimeError as exc:
+        assert str(exc) == "synthetic Hub ingest interruption"
+    else:
+        pytest.fail(f"expected interrupted Hub ingestion; state={claim['state']}, models={models_called}")
+    assert claim["state"] == "blocked_unknown"
+    assert len(persisted_language_checks) == 2
+    assert models_called == ["language", "language_review"]
+    assert [(row["expected_state"], row["state"]) for row in transitions] == [
+        ("claimed", "blocked_unknown"),
+    ]
+
+    result = prepare_one(Core(), object(), object(), instance_id="e3-news", observation_id=observation_id)
+    assert result["state"] == "no_candidate"
+    assert models_called == ["language", "language_review"]
 
 
 def test_preview_language_rejection_becomes_durable_and_is_not_retried(monkeypatch):

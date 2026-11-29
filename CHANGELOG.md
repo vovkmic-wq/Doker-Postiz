@@ -1,3 +1,7 @@
+## 1.3.215 — 2026-11-29, Europe/Moscow
+
+- Закрыт P2 crash window NEWS RU: отдельные immutable language-check receipts теперь записываются в claim до следующего model call и Hub ingestion; добавлена exact hash-guarded NEWS schema v6→v7 миграция. Exact pinned 0.15.28: NEWS subset 233 passed/7 skipped; полный `profiles + deployment/e8` 1139 passed/33 skipped/1 существующее предупреждение; Ruff, py_compile и diff-check прошли. PostgreSQL runtime, Docker и VM113 не запускались, внешних отправок нет.
+
 ## 1.3.214 — 2026-11-29, Europe/Moscow
 
 - После E5 network hardening полный synthetic набор `multifunctional-platform/profiles` + `deployment/e8` на закреплённой venv/package 0.15.28: 1135 passed, 33 skipped, 1 Starlette/httpx deprecation warning; `git diff --check` прошёл. Пропуски требуют отдельной PostgreSQL/service fixture или symlink support. Docker daemon/PostgreSQL на этой машине недоступны; runtime/VM113 acceptance не заявляется.

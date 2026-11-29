@@ -133,6 +133,53 @@ def read_claim(connection, *, instance_id: str, observation_id: str) -> dict[str
             "evidence_sha256": row[3]}
 
 
+def record_language_check(connection, *, instance_id: str, observation_id: str,
+                          claim_id: str, receipt: dict[str, Any]) -> str:
+    """Append one model receipt before ingestion; exact repeats are read-only idempotent."""
+    _valid_identity(instance_id, observation_id, 1, "0" * 64)
+    try:
+        normalized_claim = str(UUID(claim_id))
+    except (TypeError, ValueError, AttributeError):
+        raise NewsStoreError("NEWS_PREPARE_CLAIM_INVALID") from None
+    _validate_language_checks([receipt], allow_partial=True)
+    payload = {"receipt": receipt}
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT state FROM editorial_news.prepare_claims "
+            "WHERE instance_id=%s AND observation_id=%s AND claim_id=%s FOR UPDATE",
+            (instance_id, observation_id, normalized_claim),
+        )
+        claim = cursor.fetchone()
+        if claim is None or claim[0] != "claimed":
+            raise NewsStoreError("NEWS_PREPARE_CLAIM_CHANGED")
+        cursor.execute(
+            "SELECT payload FROM editorial_news.prepare_claim_events "
+            "WHERE instance_id=%s AND observation_id=%s AND claim_id=%s "
+            "AND event_type='language_check' AND payload->'receipt'->>'model'=%s ORDER BY event_id",
+            (instance_id, observation_id, normalized_claim, receipt["model"]),
+        )
+        existing = cursor.fetchall()
+        if existing:
+            if len(existing) == 1:
+                stored = existing[0][0]
+                if isinstance(stored, str):
+                    try:
+                        stored = json.loads(stored)
+                    except json.JSONDecodeError:
+                        stored = None
+                if stored == payload:
+                    return "already_recorded"
+            raise NewsStoreError("NEWS_PREPARE_LANGUAGE_RECEIPT_CONFLICT")
+        cursor.execute(
+            "INSERT INTO editorial_news.prepare_claim_events "
+            "(instance_id,observation_id,claim_id,event_type,payload) "
+            "VALUES (%s,%s,%s,'language_check',%s::jsonb)",
+            (instance_id, observation_id, normalized_claim,
+             json.dumps(payload, sort_keys=True, separators=(",", ":"))),
+        )
+    return "recorded"
+
+
 def transition_claim(connection, *, instance_id: str, observation_id: str, claim_id: str,
                      expected_state: str, state: str, details: dict[str, Any] | None = None) -> None:
     """CAS one allowed claim transition and append its redacted evidence event."""

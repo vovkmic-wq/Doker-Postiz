@@ -47,7 +47,9 @@ pass-through профиль использует `topics.languages=["ru"]` и
 заголовка/текста, затем потребуй два независимых классификатора: `proxmox/qwen35-9b`
 и `proxmox/qwen25-coder-7b`. Оба должны вернуть строгое JSON-представление
 `language=ru`, `reason_code=RU_CONFIRMED`, confidence не ниже 0.95. Сохрани
-обе native completion квитанции и хеши контекста/результата в claim. Не считай
+каждую native completion квитанцию и хеши контекста/результата в immutable claim
+event сразу после соответствующего ответа и обязательно до следующего model call
+и `HubService.ingest`; schema v7 migration должна быть hash-pinned. Не считай
 заявленную моделью confidence калиброванной точностью. Разногласие и низкую
 уверенность фиксируй как terminal `review_required`, сбой/неполное доказательство —
 как `blocked_unknown`; не запускай ingestion или draft. Статический `language_hint`

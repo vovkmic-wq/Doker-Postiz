@@ -1742,3 +1742,19 @@ Registry revision 3 captures the S19/S20 Compose bindings; historical revision 2
 ### E5 planner network isolation and D10 scope correction — 29 November 2026
 
 Network name is derived from the recipe instance ID; the host helper verifies internal bridge and labels, then can verify unique instance-labeled healthy service aliases. S19/S20 claims is source-mapped to per-instance named journal volumes. Local synthetic tests do not prove Docker daemon behavior, API health, runtime persistence or VM113 acceptance.
+
+### E1 NEWS RU durable native receipts, schema v7 — 29 November 2026
+
+Review found that native language-check receipts could remain only in process
+memory until after Hub ingestion. The 0.15.28 implementation now appends each
+validated model receipt as an immutable `language_check` claim event before the
+next inference call and before ingestion. It reuses the existing claim journal
+and CAS state machine; schema v7 expands the event constraint through an exact
+v6-to-v7 migration. An exact duplicate receipt is read-only/idempotent and a
+conflicting receipt fails closed. If ingestion is interrupted after durable
+receipts, recovery retains the evidence, fences the claim as unknown, and does
+not repeat inference. Local checks on the pinned 0.15.28 environment: focused
+NEWS RU subset 233 passed/7 skipped; full `profiles` plus `deployment/e8`
+regression 1139 passed/33 skipped/one deprecation warning; Ruff and `py_compile`
+passed. PostgreSQL runtime migration, native Docker, VM113 and model-service
+acceptance remain open; no external sends occurred.

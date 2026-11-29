@@ -8,12 +8,14 @@ from pathlib import Path
 from news_store import (
     SCHEMA_V4_DDL_SHA256,
     SCHEMA_V5_DDL_SHA256,
+    SCHEMA_V6_DDL_SHA256,
     SCHEMA_VERSION,
     NewsStoreError,
     ddl_sha256,
     initialize,
     migrate_v4_to_v5,
     migrate_v5_to_v6,
+    migrate_v6_to_v7,
 )
 
 
@@ -170,7 +172,7 @@ def _grant_runtime_access(migration_connection, runtime_dsn: str, *, connect_fac
 
 
 def migrate(connection, runtime_dsn: str, *, connect_factory=None) -> None:
-    """Upgrade exact v4/v5 NEWS schemas or verify current v6, without shortcuts."""
+    """Upgrade exact v4/v5/v6 NEWS schemas or verify current v7, without shortcuts."""
     if connect_factory is None:
         import psycopg
 
@@ -192,6 +194,9 @@ def migrate(connection, runtime_dsn: str, *, connect_factory=None) -> None:
         current = (5, SCHEMA_V5_DDL_SHA256)
     if exists is not None and current == (5, SCHEMA_V5_DDL_SHA256):
         migrate_v5_to_v6(connection)
+        current = (6, SCHEMA_V6_DDL_SHA256)
+    if exists is not None and current == (6, SCHEMA_V6_DDL_SHA256):
+        migrate_v6_to_v7(connection)
         current = (SCHEMA_VERSION, ddl_sha256())
     if exists is not None and current != (SCHEMA_VERSION, ddl_sha256()):
         raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
@@ -207,7 +212,7 @@ def main() -> int:
     runtime_dsn = _dsn_from_file("EDITORIAL_NEWS_RUNTIME_DSN_FILE")
     with psycopg.connect(dsn, connect_timeout=5) as connection:
         migrate(connection, runtime_dsn, connect_factory=psycopg.connect)
-    print('{"state":"schema_ready","version":6}')
+    print('{"state":"schema_ready","version":7}')
     return 0
 
 

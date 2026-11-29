@@ -14,9 +14,10 @@ from source_observation import validate_source_observation
 from validate_profiles import validate_profile
 
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 SCHEMA_V4_DDL_SHA256 = "185870fa08ab6b9a6a8d56cf4513c60eb3ba8c1b44a84e3732dc188253840d4f"
 SCHEMA_V5_DDL_SHA256 = "111479b2f4cbb7b23b373fb404dcc9f5c190cce1ec5a915e179586ea68681a68"
+SCHEMA_V6_DDL_SHA256 = "6ca71145d3d8d04df4ba72eab6c8c57d008718e9c4effb049170a6b60db82924"
 SCHEMA_META_DDL = """
 CREATE SCHEMA IF NOT EXISTS editorial_news;
 CREATE TABLE IF NOT EXISTS editorial_news.schema_meta (
@@ -138,7 +139,7 @@ BEGIN
 END;
 $$;
 """
-PREPARE_CLAIMS_DDL = """
+PREPARE_CLAIMS_DDL_V6 = """
 CREATE TABLE IF NOT EXISTS editorial_news.prepare_claims (
     instance_id text NOT NULL,
     observation_id text NOT NULL,
@@ -205,6 +206,10 @@ BEGIN
 END;
 $$;
 """
+PREPARE_CLAIMS_DDL = PREPARE_CLAIMS_DDL_V6.replace(
+    "'completed','review_required','duplicate','blocked_unknown'))",
+    "'completed','review_required','duplicate','blocked_unknown','language_check'))",
+)
 DDL += "\n" + PREPARE_CLAIMS_DDL
 
 
@@ -274,8 +279,7 @@ def migrate_v4_to_v5(connection) -> None:
 
 
 def migrate_v5_to_v6(connection) -> None:
-    """Add durable per-observation preparation claims without rewriting history."""
-    digest = ddl_sha256()
+    """Add the exact v6 claim schema without rewriting existing NEWS history."""
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(
@@ -286,11 +290,40 @@ def migrate_v5_to_v6(connection) -> None:
             )
             if cursor.fetchone() != (5, SCHEMA_V5_DDL_SHA256):
                 raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
-            cursor.execute(PREPARE_CLAIMS_DDL)
+            cursor.execute(PREPARE_CLAIMS_DDL_V6)
             cursor.execute(
                 "UPDATE editorial_news.schema_meta SET version=%s, ddl_sha256=%s "
                 "WHERE singleton=true AND version=5 AND ddl_sha256=%s RETURNING version",
-                (SCHEMA_VERSION, digest, SCHEMA_V5_DDL_SHA256),
+                (6, SCHEMA_V6_DDL_SHA256, SCHEMA_V5_DDL_SHA256),
+            )
+            if cursor.fetchone() != (6,):
+                raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
+
+
+def migrate_v6_to_v7(connection) -> None:
+    """Allow one append-only language receipt event type without changing claim state."""
+    digest = ddl_sha256()
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended('editorial_news_schema', 0))"
+            )
+            cursor.execute(
+                "SELECT version, ddl_sha256 FROM editorial_news.schema_meta WHERE singleton=true"
+            )
+            if cursor.fetchone() != (6, SCHEMA_V6_DDL_SHA256):
+                raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
+            cursor.execute(
+                "ALTER TABLE editorial_news.prepare_claim_events "
+                "DROP CONSTRAINT prepare_claim_events_event_type_check, "
+                "ADD CONSTRAINT prepare_claim_events_event_type_check CHECK "
+                "(event_type IN ('claimed','bound','model_started','completed','review_required',"
+                "'duplicate','blocked_unknown','language_check'))"
+            )
+            cursor.execute(
+                "UPDATE editorial_news.schema_meta SET version=%s, ddl_sha256=%s "
+                "WHERE singleton=true AND version=6 AND ddl_sha256=%s RETURNING version",
+                (SCHEMA_VERSION, digest, SCHEMA_V6_DDL_SHA256),
             )
             if cursor.fetchone() != (SCHEMA_VERSION,):
                 raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")

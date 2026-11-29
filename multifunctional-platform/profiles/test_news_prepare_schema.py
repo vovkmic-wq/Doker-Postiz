@@ -5,7 +5,7 @@ from contextlib import nullcontext
 import pytest
 
 import news_prepare_schema as schema
-from news_store import SCHEMA_V5_DDL_SHA256, NewsStoreError
+from news_store import SCHEMA_V5_DDL_SHA256, SCHEMA_V6_DDL_SHA256, NewsStoreError
 
 
 class Cursor:
@@ -60,13 +60,26 @@ def test_unknown_schema_digest_is_never_upgraded_implicitly(monkeypatch):
                        "synthetic-runtime-dsn", connect_factory=lambda *_a, **_k: None)
 
 
-def test_expected_v5_revision_uses_only_v5_to_v6_migration(monkeypatch):
+def test_expected_v5_revision_uses_pinned_v5_to_v6_to_v7_chain(monkeypatch):
     calls = []
     monkeypatch.setattr(schema, "ddl_sha256", lambda: "6" * 64)
     monkeypatch.setattr(schema, "migrate_v5_to_v6", lambda _connection: calls.append("v5-to-v6"))
-    monkeypatch.setattr(schema, "initialize", lambda _connection: calls.append("verify-v6"))
+    monkeypatch.setattr(schema, "migrate_v6_to_v7", lambda _connection: calls.append("v6-to-v7"))
+    monkeypatch.setattr(schema, "initialize", lambda _connection: calls.append("verify-v7"))
     monkeypatch.setattr(schema, "_grant_runtime_access",
                         lambda *_args, **_kwargs: calls.append("least-privilege-grants"))
     schema.migrate(Connection("editorial_news.schema_meta", (5, SCHEMA_V5_DDL_SHA256)),
                    "synthetic-runtime-dsn", connect_factory=lambda *_a, **_k: None)
-    assert calls == ["v5-to-v6", "verify-v6", "least-privilege-grants"]
+    assert calls == ["v5-to-v6", "v6-to-v7", "verify-v7", "least-privilege-grants"]
+
+
+def test_expected_v6_revision_uses_only_pinned_v6_to_v7_migration(monkeypatch):
+    calls = []
+    monkeypatch.setattr(schema, "ddl_sha256", lambda: "7" * 64)
+    monkeypatch.setattr(schema, "migrate_v6_to_v7", lambda _connection: calls.append("v6-to-v7"))
+    monkeypatch.setattr(schema, "initialize", lambda _connection: calls.append("verify-v7"))
+    monkeypatch.setattr(schema, "_grant_runtime_access",
+                        lambda *_args, **_kwargs: calls.append("least-privilege-grants"))
+    schema.migrate(Connection("editorial_news.schema_meta", (6, SCHEMA_V6_DDL_SHA256)),
+                   "synthetic-runtime-dsn", connect_factory=lambda *_a, **_k: None)
+    assert calls == ["v6-to-v7", "verify-v7", "least-privilege-grants"]

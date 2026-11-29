@@ -629,8 +629,11 @@ pass-through предварительный gate сверяет parser signal, �
 Hub ingestion и создания черновика два независимых model-вызова —
 `proxmox/qwen35-9b` и
 `proxmox/qwen25-coder-7b` — должны классифицировать оба поля как русский язык с
-confidence не ниже 0.95 и `RU_CONFIRMED`. Оба ответа и native completion receipt
-сохраняются в claim. Разногласие, неопределённый результат или сбой закрывают
+confidence не ниже 0.95 и `RU_CONFIRMED`. Каждый ответ и native completion receipt
+немедленно дописывается отдельным immutable `language_check` событием к claim после
+ответа модели и до следующего вызова или Hub ingestion. Schema v7 добавляет этот
+event type с exact hash-guarded миграцией v6→v7; активные claim при recovery остаются
+`blocked_unknown`, не теряя уже записанные receipts. Разногласие, неопределённый результат или сбой закрывают
 подготовку; отказ переводит claim в terminal `review_required`, инфраструктурная
 неопределённость — в `blocked_unknown`. Самооценка моделей не является
 калиброванной вероятностью, поэтому порог 0.95 — только fail-closed контракт, а не
@@ -2296,3 +2299,16 @@ PostgreSQL/service fixtures или Windows symlink support. Отдельная N
 daemon и PostgreSQL; тесты не принимались за Compose runtime, DB integration,
 inference на VM113, внешний мониторинг или D12 workload acceptance. Активное 72h
 D12 наблюдение продолжено без изменений.
+
+#### E1 NEWS RU receipt durability follow-up — 29 ноября 2026
+
+The NEWS RU prepare worker appends each native language-check receipt to the
+durable claim journal immediately after that model response is validated, before
+the next model call and before `core.ingest`. Schema v7 adds the `language_check`
+event while preserving exact v6 migration verification. Repeating an identical
+receipt is idempotent; a conflicting receipt or a claim outside `claimed` fails
+closed. Recovery after a later ingestion interruption retains receipts and marks
+the unresolved claim without repeating inference. Exact 0.15.28 local regression:
+1139 passed, 33 skipped, one existing deprecation warning. PostgreSQL migration
+runtime, Docker and VM113 acceptance remain pending; this is not evidence of live
+NEWS delivery.

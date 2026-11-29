@@ -2,8 +2,10 @@
 
 import pytest
 import json
+from contextlib import nullcontext
 
-from news_prepare_claims import begin_claim, read_claim, recover_active_claim, transition_claim
+from news_prepare_claims import (begin_claim, read_claim, record_language_check,
+                                 recover_active_claim, transition_claim)
 from news_store import NewsStoreError
 
 
@@ -25,6 +27,88 @@ def test_partial_model_receipt_is_valid_only_as_unknown_fence():
         _validate_language_checks([receipt])
     with pytest.raises(NewsStoreError, match="NEWS_PREPARE_TRANSITION_INVALID"):
         _validate_language_checks([receipt, receipt], allow_partial=True)
+
+
+def _language_receipt(model="proxmox/qwen35-9b", *, result_hash="b"):
+    return {"language": "ru", "confidence": 0.98, "reason_code": "RU_CONFIRMED",
+            "model": model, "context_sha256": "a" * 64,
+            "result_sha256": result_hash * 64,
+            "native_completion": {"contract": "opencode-completed-generation-v1",
+                                  "directory": "data/opencode-requests/00000000-0000-0000-0000-000000000001",
+                                  "prompt_sha256": "c" * 64, "text_sha256": "d" * 64,
+                                  "files": {name: "e" * 64 for name in (
+                                      "intent.json", "session.json", "create.json", "create.raw",
+                                      "response.json", "response.raw", "validated.json")}}
+            }
+
+
+class LanguageReceiptCursor:
+    def __init__(self, connection):
+        self.connection = connection
+        self.result = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def execute(self, query, params=None):
+        self.connection.queries.append((query, params))
+        if query.startswith("SELECT state FROM editorial_news.prepare_claims"):
+            self.result = (self.connection.claim_state,) if self.connection.claim_state else None
+        elif query.startswith("SELECT payload FROM editorial_news.prepare_claim_events"):
+            model = params[-1]
+            self.result = [(payload,) for payload in self.connection.events
+                           if payload.get("receipt", {}).get("model") == model]
+        elif query.startswith("INSERT INTO editorial_news.prepare_claim_events"):
+            self.connection.events.append(json.loads(params[3]))
+
+    def fetchone(self):
+        return self.result
+
+    def fetchall(self):
+        return self.result or []
+
+
+class LanguageReceiptConnection:
+    def __init__(self, claim_state="claimed"):
+        self.claim_state = claim_state
+        self.events = []
+        self.queries = []
+
+    def transaction(self):
+        return nullcontext()
+
+    def cursor(self):
+        return LanguageReceiptCursor(self)
+
+
+def test_language_receipt_is_appended_before_ingestion_and_exact_replay_is_read_only():
+    connection = LanguageReceiptConnection()
+    receipt = _language_receipt()
+    assert record_language_check(connection, instance_id="e3-news", observation_id="obs",
+                                 claim_id="00000000-0000-0000-0000-000000000001",
+                                 receipt=receipt) == "recorded"
+    assert connection.events == [{"receipt": receipt}]
+    assert "language_check" in connection.queries[-1][0]
+    query_count = len(connection.queries)
+    assert record_language_check(connection, instance_id="e3-news", observation_id="obs",
+                                 claim_id="00000000-0000-0000-0000-000000000001",
+                                 receipt=receipt) == "already_recorded"
+    assert len(connection.queries) == query_count + 2
+    with pytest.raises(NewsStoreError, match="NEWS_PREPARE_LANGUAGE_RECEIPT_CONFLICT"):
+        record_language_check(connection, instance_id="e3-news", observation_id="obs",
+                              claim_id="00000000-0000-0000-0000-000000000001",
+                              receipt=_language_receipt(result_hash="f"))
+
+
+def test_language_receipt_cannot_be_written_after_claim_leaves_claimed_state():
+    with pytest.raises(NewsStoreError, match="NEWS_PREPARE_CLAIM_CHANGED"):
+        record_language_check(LanguageReceiptConnection(claim_state="blocked_unknown"),
+                              instance_id="e3-news", observation_id="obs",
+                              claim_id="00000000-0000-0000-0000-000000000001",
+                              receipt=_language_receipt())
 
 
 def test_claim_identity_is_validated_before_database_access():

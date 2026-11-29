@@ -210,7 +210,9 @@ def prepare_one(core, control, events, *, instance_id: str,
                 observation_id: str | None = None) -> dict[str, Any]:
     """Prepare one current observation, optionally binding a fixture to its exact ID."""
     from news_preview import preview_news_item
-    from news_prepare_claims import begin_claim, read_claim, recover_active_claim, transition_claim
+    from news_prepare_claims import (
+        begin_claim, read_claim, recover_active_claim, record_language_check, transition_claim,
+    )
     from news_store import NewsStoreError, read_event_digest
     from registry import get_current_profile, get_source_polling_activation
 
@@ -315,24 +317,34 @@ def prepare_one(core, control, events, *, instance_id: str,
         claim_state = "claimed"
         job_id = None
         language_checks = []
+        recorded_language_models = set()
         try:
             language_context = {"expected_language": "ru", "parser_signal": item.language,
                                "title": item.title, "text": item.text}
             qwen_result, qwen_usage = core.editor.run("language", language_context)
             language_checks.append(_language_check_receipt(
                 qwen_result, qwen_usage, expected_model="proxmox/qwen35-9b", context=language_context))
+            record_language_check(
+                events, instance_id=instance_id, observation_id=observation_id,
+                claim_id=claim["claim_id"], receipt=language_checks[-1],
+            )
+            recorded_language_models.add(language_checks[-1]["model"])
             ministral_result, ministral_usage = core.editor.run("language_review", language_context)
             language_checks.append(_language_check_receipt(
                 ministral_result, ministral_usage, expected_model="proxmox/qwen25-coder-7b",
                 context=language_context))
+            record_language_check(
+                events, instance_id=instance_id, observation_id=observation_id,
+                claim_id=claim["claim_id"], receipt=language_checks[-1],
+            )
+            recorded_language_models.add(language_checks[-1]["model"])
             if (any(row["language"] != "ru" or row["confidence"] < 0.95
                     or row["reason_code"] != "RU_CONFIRMED" for row in language_checks)
                     or len({row["model"] for row in language_checks}) != 2):
                 transition_claim(events, instance_id=instance_id, observation_id=observation_id,
                                 claim_id=claim["claim_id"], expected_state="claimed",
                                 state="review_required",
-                                details={"error_code": "NEWS_RU_MODEL_LANGUAGE_UNCONFIRMED",
-                                         "language_checks": language_checks})
+                                details={"error_code": "NEWS_RU_MODEL_LANGUAGE_UNCONFIRMED"})
                 return _with_admission_warning(
                     {"state": "review_required", "observation_id": observation_id,
                      "error_code": "NEWS_RU_MODEL_LANGUAGE_UNCONFIRMED"}, admission_warning,
@@ -341,8 +353,7 @@ def prepare_one(core, control, events, *, instance_id: str,
             if accepted != 1:
                 transition_claim(events, instance_id=instance_id, observation_id=observation_id,
                                  claim_id=claim["claim_id"], expected_state="claimed", state="duplicate",
-                                 details={"error_code": "NEWS_PREPARE_INGEST_DUPLICATE",
-                                          "language_checks": language_checks})
+                                 details={"error_code": "NEWS_PREPARE_INGEST_DUPLICATE"})
                 continue
             from sqlalchemy import select
             from max_postiz_agent.db import Material
@@ -356,8 +367,7 @@ def prepare_one(core, control, events, *, instance_id: str,
             transition_claim(events, instance_id=instance_id, observation_id=observation_id,
                              claim_id=claim["claim_id"], expected_state="claimed", state="bound",
                              details={"hub_job_id": job_info.get("job_id", "unavailable"),
-                                      "material_id": job_info["material_id"], "story_id": story_id,
-                                      "language_checks": language_checks})
+                                      "material_id": job_info["material_id"], "story_id": story_id})
             claim_state = "bound"
             job_id = job_info.get("job_id")
             if job_info["state"] != "claimed":
@@ -391,8 +401,10 @@ def prepare_one(core, control, events, *, instance_id: str,
                     if job and job.state != "succeeded":
                         job.state = "blocked_unknown"
                 blocked_details = {"error_code": _error_code(exc)}
-                if language_checks:
-                    blocked_details["language_checks"] = language_checks
+                unrecorded_checks = [row for row in language_checks
+                                     if row["model"] not in recorded_language_models]
+                if unrecorded_checks:
+                    blocked_details["language_checks"] = unrecorded_checks
                 if claim_state == "claimed":
                     transition_claim(events, instance_id=instance_id, observation_id=observation_id,
                                      claim_id=claim["claim_id"], expected_state="claimed",

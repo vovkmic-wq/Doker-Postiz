@@ -1868,11 +1868,11 @@
       },
       "multifunctional-platform/profiles/news_store.py": {
         "origin": "release_checkout",
-        "sha256": "7df5a91a214e20171c2fb851728b88a350fd889745dee3e89a6d49e5d53c47d7"
+        "sha256": "9225d9765aba0e0caa2bc8b07f065668d103164d1fa37436a346f7858d1ca66d"
       },
       "multifunctional-platform/profiles/test_news_store.py": {
         "origin": "release_checkout",
-        "sha256": "13d78ea49e5bd85502d35b37060e17028d57d4f048e6c47d88be29c3c6bc01ab"
+        "sha256": "1fd4f356022bf33ba2c635c739a02761a37705ec7a2c05e07f729fddb553a97a"
       },
       "multifunctional-platform/profiles/news_poll_runner.py": {
         "origin": "release_checkout",
@@ -5037,6 +5037,43 @@
         "Input SHA-256 is unkeyed and does not authenticate the journal",
         "Thresholds are caller-supplied and not authenticated by this tool",
         "No active D12 journal was analyzed by this verifier; no VM113 runtime was run or changed"
+      ]
+    },
+    {
+      "id": "E1-NEWS-RU-durable-language-receipts-v7-2026-11-29",
+      "classification": "project_authored_local_verification",
+      "baseline_commit": "5a9712b",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "files": {
+        "CHANGELOG.md": "448a5618e7f276039a388ab4365efd2d39a994ea319ae3e9a815adf11178abd3",
+        "multifunctional-platform/CHANGELOG.md": "f53f637ebe0c1857c85444818d62acdf5408e163e7efccf8ae1334fa6d1bd7cc",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "772db06e77146b88735ebb7a4fd8d629a53d94ae81192dfc8ee353e6b13ddfb7",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "955ded0bf808c4d151c6f9271d5426e93780fa5e7949c8aecb627c1b8cd1272c",
+        "multifunctional-platform/profiles/README.md": "7cb29195defe323e54996aebfa0d4a5e75e27df49b1e62de29c94e6a3cbaf4f2",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "cb391b52dda85e588fe6f81844d5ba42eab0329e3c4b26c17c80d91cb04eb3bc",
+        "multifunctional-platform/profiles/news_prepare_runner.py": "c723a98aef6714f2098e5ce18ceba8892b83c9781ec120d900a9db6421d96010",
+        "multifunctional-platform/profiles/news_prepare_claims.py": "b063c98a3dd421e67496e249f769e89ada02b1502af2fed6c9146a4d561d11cc",
+        "multifunctional-platform/profiles/news_prepare_schema.py": "e25308a61f2f91fcfe4435bf46e4bcaa7f095263370a80249aa8b5d6d50ec72e",
+        "multifunctional-platform/profiles/news_store.py": "9225d9765aba0e0caa2bc8b07f065668d103164d1fa37436a346f7858d1ca66d",
+        "multifunctional-platform/profiles/test_news_prepare_runner.py": "57ce9c9daff135d4f169ee26ebd296d01d78c38684cae68da9fa7a70875aa7cb",
+        "multifunctional-platform/profiles/test_news_prepare_claims.py": "a0c723c6f5a5b5464762d92676f36d723173697de7cd3d0a5ff6db1bb30a7199",
+        "multifunctional-platform/profiles/test_news_prepare_schema.py": "a4985f2b4ffe67b8dbafe028dac1a35e57d4f651ea11cb42f4bac1eaa67b8cbf",
+        "multifunctional-platform/profiles/test_news_store.py": "1fd4f356022bf33ba2c635c739a02761a37705ec7a2c05e07f729fddb553a97a",
+        "multifunctional-platform/profiles/test_storage_admission.py": "863c81da7c76ac8d6768e112030dbf94bf08c9f0d52768cc4a047ca899788445"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "news_ru_subset": "233 passed, 7 skipped",
+        "full_profiles_e8": "1139 passed, 33 skipped, 1 existing deprecation warning",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "schema": "exact hash-pinned v6-to-v7 migration; receipt event idempotency and conflict tests passed"
+      },
+      "limits": [
+        "No PostgreSQL runtime migration, Docker daemon, model inference, or VM113 runtime acceptance",
+        "No real external sends; VM112 and working servers unchanged",
+        "reuse-manifest.json is excluded from its own file hash list"
       ]
     }
   ]

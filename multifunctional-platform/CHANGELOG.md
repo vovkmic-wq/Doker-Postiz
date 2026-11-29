@@ -1,3 +1,7 @@
+## 1.0.598 — 2026-11-29, Europe/Moscow
+
+- P2 hardening for NEWS RU: each native language receipt is committed as an immutable claim event before the next model operation and before Hub ingestion; exact v6→v7 NEWS schema migration admits the new event type. Pinned 0.15.28 tests: NEWS subset 233 passed/7 skipped; full `profiles + deployment/e8` 1139 passed/33 skipped/1 existing warning; Ruff and py_compile passed. PostgreSQL runtime, Docker, VM113 and external delivery were not run.
+
 ## 1.0.597 — 2026-11-29, Europe/Moscow
 
 - Re-ran the complete pinned 0.15.28 synthetic `profiles + deployment/e8` regression after E5 planner network hardening: 1135 passed, 33 skipped, 1 existing Starlette/httpx deprecation warning. PostgreSQL/service fixtures and Windows symlink support account for skips; Docker daemon and PostgreSQL are unavailable locally, so no runtime/VM113 acceptance is claimed.
