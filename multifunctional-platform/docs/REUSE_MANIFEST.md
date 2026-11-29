@@ -1799,3 +1799,12 @@ NEWS RU subset 233 passed/7 skipped; full `profiles` plus `deployment/e8`
 regression 1139 passed/33 skipped/one deprecation warning; Ruff and `py_compile`
 passed. PostgreSQL runtime migration, native Docker, VM113 and model-service
 acceptance remain open; no external sends occurred.
+
+### E3 native migration-runner check — 29 November 2026
+
+The E3 runner uses the Psycopg 3 cursor API, hashes and executes the same SQL
+bytes from an open descriptor, and requires an operator target identity matched
+against the live database name, address, port and OID. Local PostgreSQL 17.6
+synthetic acceptance covered one initial additive apply, two idempotent re-runs
+and preservation of a marker row. This is not acceptance on a restored Postiz DB
+or VM113; the receipt remains `production_eligible=false`.

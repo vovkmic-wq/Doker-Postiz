@@ -1,3 +1,7 @@
+## 1.0.605 — 2026-11-29, Europe/Moscow
+
+- Recorded exact Postiz 2.26.0 receipt-bound bundle pins and local native PostgreSQL 17.6 test: one initial synthetic apply plus two idempotent packaged re-runs; five indexes verified and marker row preserved. Updated E3 README, spec, prompt and reuse docs. Exact 0.15.28 helper tests 11 passed, Postiz suites 148 passed, reuse-matrix tests 4 passed, Ruff/py_compile/diff-check passed. No restored Postiz DB, Docker, VM113 or production acceptance; D12/VM112 unchanged.
+
 ## 1.0.604 — 2026-11-29, Europe/Moscow
 
 - Corrected pre-existing index comparison to match PostgreSQL `quote_ident` output (mixed-case names quoted, lowercase names unquoted). The mismatch was discovered on the second real run against the isolated local PostgreSQL fixture; index definitions and synthetic row remain intact. Re-run awaits a fresh package containing this fix. No VM/server changes or sends.

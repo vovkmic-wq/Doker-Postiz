@@ -525,3 +525,14 @@ inspection; never auto-retry. The target identity is an operator attestation,
 not cryptographic restore proof. This receipt cannot establish production
 eligibility or replace native PostgreSQL, backup/restore, Postiz image build or
 browser acceptance.
+
+#### Local runner evidence — 29 November 2026
+
+The 0.15.28-pinned packaged runner has been exercised against a separately
+initialized local PostgreSQL 17.6 synthetic schema: one initial additive apply
+verified the nullable column and five indexes; the corrected current package
+then completed two re-runs with all five indexes accepted as exact existing
+definitions. A synthetic row remained present. The isolated cluster was stopped.
+This does not prove migration on a restored Postiz database, Docker build, VM113
+runtime, browser acceptance or production eligibility. Continue with a verified
+disposable restore and fresh exact package; do not target working databases.

@@ -305,3 +305,29 @@ It checks each profile through Temporal's workflow list API, checks the index th
 and verifies the two project-scoped Docker mounts. A nonzero exit code or a missing profile
 means the storage and visibility check is incomplete. The report contains only the profile and
 four booleans. An empty, readable workflow list passes the API check.
+
+
+### Local PostgreSQL acceptance of the disposable migration runner — 29 November 2026
+
+A fresh receipt-bound bundle for project HEAD
+`a20e33c99f4886680022a17093865de87d59f559` and pinned Postiz source commit
+`132859f32d854830ce44b509da87409c3ec10a77` is staged under ignored
+`data/check-runs/postiz-e3-v2.26.0-vm113-migration-runner-a20e33c/`. Its archive
+is 25,132,796 bytes with SHA-256
+`e72416962d48ab3893c8f5ca0a405ffbbaad84c1bf2f681b27b9adfd8598420d`; `READY`
+matches receipt SHA-256
+`4df76e0905c229c304caf0c1638a32ece271e4640f732c3c516b1ad4fd16c6e3`. It contains
+29 pinned adapter files and states `runtime_eligible=false` and
+`private_runtime_files_included=false`.
+
+The packaged runner was exercised on a newly initialized local PostgreSQL 17.6
+cluster bound only to `127.0.0.1:55472`, with minimal synthetic Postiz tables and
+one marker row. An earlier first-apply run verified the nullable `timezoneName`
+column and all five valid/ready indexes with zero pre-existing indexes. The fresh
+`a20e33c` package then completed two consecutive exact re-runs, each reporting
+five matching pre-existing indexes and five verified indexes; the synthetic row
+remained present. The disposable cluster was stopped afterward and its ignored
+report/logs were retained. This exercises Psycopg 3 against native PostgreSQL,
+but uses a minimal synthetic schema rather than a restored production copy. No
+Docker image or VM113/browser runtime was started; production eligibility remains
+false.

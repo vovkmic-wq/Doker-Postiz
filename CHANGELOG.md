@@ -1,3 +1,7 @@
+## 1.3.222 — 2026-11-29, Europe/Moscow
+
+- Зафиксирована native PostgreSQL acceptance disposable migration runner: отдельный PostgreSQL 17.6 loopback fixture, начальное применение, затем два повторных idempotent запуска; 5 индексов подтверждены, synthetic строка сохранена. Обновлены E3 README, ТЗ, промпт и reuse docs. Runner tests: 11 passed; Postiz E3 suites: 148 passed; reuse-matrix tests: 4 passed; Ruff, py_compile и diff-check прошли. Это synthetic schema, не восстановленная БД; Docker/VM113 не запускались, D12 не затронут.
+
 ## 1.3.221 — 2026-11-29, Europe/Moscow
 
 - Исправлено сравнение уже существующих индексов: runner теперь формирует имя столбца так, как PostgreSQL `quote_ident`/`pg_get_indexdef` (camelCase quoted, lowercase unquoted). Ошибка найдена во втором настоящем прогоне на отдельном локальном PostgreSQL fixture; исходные индексы корректны и данные сохранены. Проверка повторного запуска — ожидает свежий пакет с исправлением; VM113, VM112 и рабочие серверы не затронуты.

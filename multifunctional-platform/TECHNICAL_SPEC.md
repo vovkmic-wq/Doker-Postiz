@@ -2338,3 +2338,17 @@ adapter hashes и pins миграции/verifier/receipt schemas. До DDL пр�
 допустимость `CREATE INDEX CONCURRENTLY`; затем запускается catalog read-back. Результат — redacted receipt с
 `production_eligible=false`. Локальные контракты не заменяют native PostgreSQL,
 backup/restore или E3 UI/runtime acceptance.
+
+#### E3 native PostgreSQL runner follow-up — 29 ноября 2026
+
+Receipt-bound пакет для проекта HEAD `a20e33c99f4886680022a17093865de87d59f559`
+содержит 29 adapter-файлов; archive SHA-256
+`e72416962d48ab3893c8f5ca0a405ffbbaad84c1bf2f681b27b9adfd8598420d`, READY/receipt
+SHA-256 `4df76e0905c229c304caf0c1638a32ece271e4640f732c3c516b1ad4fd16c6e3`.
+Psycopg 3 runner применил миграцию на отдельном локальном PostgreSQL 17.6 к
+синтетическим минимальным таблицам; read-back подтвердил `timezoneName` и все
+пять valid/ready индексов, marker row сохранился. Затем свежий packaged runner
+дважды повторил миграцию: каждый запуск увидел пять точных существующих индексов
+и завершился `verified`. Это native PostgreSQL evidence для синтетической схемы,
+не проверка восстановленной копии базы Postiz. Изолированный кластер остановлен;
+Docker, VM113, browser acceptance и production eligibility остаются открытыми.
