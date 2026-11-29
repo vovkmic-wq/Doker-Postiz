@@ -1,3 +1,11 @@
+## 1.0.664 — 2026-11-29, Europe/Moscow
+
+- На текущем checkout с установленным пакетом 0.15.28 выполнен полный локальный
+  набор `deployment/e3`: 54 passed, 0 skipped. Это охватывает синтетические
+  bundle, instance-root, stack-isolation и browser-probe контракты; не запускает
+  Docker daemon, VM113 или browser runtime. E3 runtime acceptance остаётся
+  открытой до D12 и последующей проверки на VM113.
+
 ## 1.0.663 — 2026-11-29, Europe/Moscow
 
 - Подготовлен receipt-bound transfer bundle Postiz 2.26.0 для project snapshot
