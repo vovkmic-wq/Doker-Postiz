@@ -1,3 +1,7 @@
+## 1.0.616 — 2026-11-29, Europe/Moscow
+
+- Добавлена отрицательная проверка минимального D12 wall-time; она не даёт принять окно короче requested span. Exact 0.15.28 regression: E8 verifier 16 passed; полный `profiles + E8` — 1,143 passed, 33 skipped, 1 warning. TECHNICAL_SPEC и E8 README отражают новый результат; это локальная регрессия, не D12/runtime acceptance.
+
 ## 1.0.615 — 2026-11-29, Europe/Moscow
 
 - После исправления D12 wall-time verifier повторно пройдены полный `profiles + E8` набор exact 0.15.28 (1,142 passed, 33 skipped, 1 warning), E8 verifier (15 passed), Ruff и py_compile. Обновлены E8 README и TECHNICAL_SPEC. Live journal snapshot остаётся с caller thresholds отсутствующими: `capacity_sample_gate_status=not_assessed`, `full_d12_acceptance=false`; VM113 не изменялась.

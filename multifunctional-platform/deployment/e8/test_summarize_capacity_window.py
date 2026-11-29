@@ -102,6 +102,22 @@ def test_window_duration_uses_utc_wall_time_with_small_guest_uptime_drift():
     assert result["capacity_sample_gate_status"] == "not_assessed"
 
 
+def test_window_shorter_than_minimum_utc_wall_time_is_rejected():
+    rows = samples()
+    base_time = datetime.fromisoformat(rows[0]["observed_at"])
+    for index in (1, 2):
+        rows[index]["observed_at"] = (base_time + timedelta(seconds=59 * index)).isoformat()
+        rows[index].update(interval(
+            rows[index - 1],
+            {"state": "observed", "sample": rows[index]["sample"]},
+            PERIOD,
+            observer_elapsed=59,
+        ))
+
+    with pytest.raises(ValueError, match="CAPACITY_WINDOW_DURATION_TOO_SHORT"):
+        analyze(rows)
+
+
 def test_partial_resource_floors_cannot_pass_capacity_gate():
     result = analyze(samples(), minimum_memory_available_bytes=1,
                      minimum_volume_available_bytes=1)

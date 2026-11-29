@@ -2266,6 +2266,10 @@ D12 журнала на 862 sample прошёл structural/window checks с wall
 103,321.572 s и guest uptime 103,314.035 s. Порог ресурсов не задан, поэтому
 результат `not_assessed`; D12 и mixed-workload acceptance не закрыты.
 
+После добавления отрицательной проверки минимального wall-time полный local
+`profiles + E8` набор exact 0.15.28: **1,143 passed, 33 skipped, 1 warning**;
+модуль capacity verifier — **16 passed**.
+
 Повторяемая локальная команда — `multifunctional-platform/scripts/check-e2-local.ps1`.
 Она проверяет wheel SHA-256 и полное равенство 205 файлов установленного
 0.15.28 package source, pins двух тестовых fixtures, очищает DSN/Docker-control

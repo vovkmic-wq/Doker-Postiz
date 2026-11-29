@@ -647,3 +647,8 @@ rejecting an otherwise complete observation span. Regression: E8 verifier
 current journal prefix (862 samples; 103,321.572 s wall, 103,314.035 s guest)
 passed structural/window checks, but without approved resource floors its gate
 remains `not_assessed`; `full_d12_acceptance=false`. No VM113 workload was added.
+
+A negative companion test verifies that a window below the configured UTC span
+still fails. After it was added, the exact 0.15.28 full `profiles` + `deployment/e8`
+run completed with **1,143 passed, 33 skipped, 1 warning**; the capacity verifier
+module passed **16/16**.

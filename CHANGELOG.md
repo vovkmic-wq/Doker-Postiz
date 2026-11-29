@@ -1,3 +1,7 @@
+## 1.3.232 — 2026-11-29, Europe/Moscow
+
+- Добавлен отрицательный D12 тест: verifier отклоняет UTC окно короче запрошенной длительности. Полный локальный exact 0.15.28 `profiles + E8`: 1,143 passed, 33 skipped, 1 предупреждение; capacity verifier 16 passed. Обновлены E8 README и TECHNICAL_SPEC; VM113 не нагружалась, полное D12 окно ещё не принято.
+
 ## 1.3.231 — 2026-11-29, Europe/Moscow
 
 - Полная повторная регрессия после исправления D12 verifier: `profiles + E8` exact 0.15.28 — 1,142 passed, 33 skipped, 1 warning; E8 verifier — 15 passed; Ruff и py_compile прошли. E8 README и TECHNICAL_SPEC дополнены. Snapshot D12 остаётся только оконной структурной проверкой с `not_assessed` порогами и `full_d12_acceptance=false`; runtime не менялся.
