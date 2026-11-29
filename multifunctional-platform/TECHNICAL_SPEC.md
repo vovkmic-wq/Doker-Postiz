@@ -2269,3 +2269,5 @@ environment только в процессе запуска и исполняе�
 #### D10 planner journal declaration — 29 ноября 2026
 
 Таблица SQLite `claims` S19/S20 теперь перечислена с `scope=unresolved`: имя подтверждено кодом, но физическое размещение остаётся неизвестным. Отдельный production-blocking inventory gap сохраняется до добавления и проверки штатного устойчивого тома.
+
+D10 inventory schema revision is now 2, reflecting the appended source declarations; partial/synthetic-only semantics are unchanged.

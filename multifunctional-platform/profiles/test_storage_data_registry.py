@@ -88,6 +88,7 @@ def test_registry_is_partial_and_defaults_to_preservation():
     assert set(registry["profiles"]) == PROFILES
     assert registry["synthetic_only"] is True
     assert registry["coverage_status"] == "partial"
+    assert registry["revision"] == 2
     assert registry["default_policy"] == {
         "unknown_class_action": "preserve",
         "unknown_path_action": "preserve",

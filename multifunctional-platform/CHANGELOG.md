@@ -1,3 +1,7 @@
+## 1.0.592 — 2026-11-29, Europe/Moscow
+
+- Bumped D10 source-derived registry revision to 2 for the SQLite journal inventory additions; partial and synthetic-only constraints remain. Exact 0.15.28 registry suite: 8 passed; Ruff and `git diff --check` passed.
+
 ## 1.0.591 — 2026-11-29, Europe/Moscow
 
 - Added source-verified planner claims table with unresolved storage placement; the missing production Compose volume remains an explicit blocking gap. Exact 0.15.28 registry suite: 8 passed; Ruff passed.

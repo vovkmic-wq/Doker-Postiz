@@ -1728,3 +1728,5 @@ S12/S13/S14/S15 model-server SQLite journals were matched to the server factory 
 ### S19/S20 planner table — 29 November 2026
 
 The planner's SQLite claims table is source-verified and inventoried with unresolved placement. No Compose journal mount was found, so production retention policy remains blocked for this area.
+
+D10 inventory schema revision is now 2, reflecting the appended source declarations; partial/synthetic-only semantics are unchanged.

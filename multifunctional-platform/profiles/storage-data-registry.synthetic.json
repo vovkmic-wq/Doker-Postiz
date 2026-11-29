@@ -1,6 +1,6 @@
 {
   "schema": "storage-data-registry-v1",
-  "revision": 1,
+  "revision": 2,
   "synthetic_only": true,
   "coverage_status": "partial",
   "profiles": [

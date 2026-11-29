@@ -1,3 +1,7 @@
+## 1.3.209 — 2026-11-29, Europe/Moscow
+
+- Повышена revision source-derived D10 registry до 2 при сохранении partial/synthetic-only ограничений; тест фиксирует актуальную revision. Exact 0.15.28 registry suite: 8 passed; Ruff and `git diff --check` passed.
+
 ## 1.3.208 — 2026-11-29, Europe/Moscow
 
 - В D10 реестр добавлено имя SQLite-таблицы S19/S20 planner claims со scope=unresolved; Compose/data-volume binding остаётся production-blocking gap. Exact 0.15.28 registry suite: 8 passed; Ruff passed.

@@ -251,3 +251,5 @@ ative (session.sqlite/provider.sqlite) journals in their declared role volumes. 
 ### Planner claims table declaration — 29 November 2026
 
 The source-declared SQLite claims table is now listed with scope=unresolved. The schema name is known from 0.15.28 code, while its durable volume mapping is not; the production-blocking placement gap remains.
+
+D10 inventory schema revision is now 2, reflecting the appended source declarations; partial/synthetic-only semantics are unchanged.
