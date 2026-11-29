@@ -130,7 +130,10 @@ purge. Это не заменяет runtime backup/restore/retention acceptance.
 
 После естественного завершения capacity окна проверь JSONL через
 `deployment/e8/summarize_capacity_window.py`: используй ожидаемые count/period/span,
-закреплённые планом наблюдения. Для resource gate передавай полный набор RAM,
+закреплённые планом наблюдения; минимальную длительность окна оценивай по UTC
+wall-time меткам наблюдателя. Guest uptime отдельно проверяется на монотонность,
+непрерывность и пересчитывает скорости, но его небольшой clock drift не должен
+обрезать полный wall-time интервал. Для resource gate передавай полный набор RAM,
 free bytes и inode floors из актуальной versioned/approved policy; не придумывай
 пороги из одного замера. Без всех трёх обязательных floors статус будет
 `not_assessed`. Summary returns

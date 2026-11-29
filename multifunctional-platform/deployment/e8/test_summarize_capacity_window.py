@@ -83,6 +83,25 @@ def test_data_quality_does_not_claim_capacity_without_limits():
     assert result["capacity_sample_gate_status"] == "not_assessed"
 
 
+def test_window_duration_uses_utc_wall_time_with_small_guest_uptime_drift():
+    rows = samples()
+    for index in (1, 2):
+        rows[index]["sample"]["uptime_seconds"] -= 0.1 * index
+        rows[index].update(interval(
+            rows[index - 1],
+            {"state": "observed", "sample": rows[index]["sample"]},
+            PERIOD,
+            observer_elapsed=PERIOD,
+        ))
+
+    result = analyze(rows)
+
+    assert result["wall_elapsed_seconds"] == 120
+    assert result["guest_elapsed_seconds"] == 119.8
+    assert result["window_complete"] is True
+    assert result["capacity_sample_gate_status"] == "not_assessed"
+
+
 def test_partial_resource_floors_cannot_pass_capacity_gate():
     result = analyze(samples(), minimum_memory_available_bytes=1,
                      minimum_volume_available_bytes=1)

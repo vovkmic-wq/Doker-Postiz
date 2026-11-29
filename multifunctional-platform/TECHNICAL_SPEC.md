@@ -2253,6 +2253,19 @@ Resource gate
 passed. Live 72h journal, thresholds, PVE/app
 watchdog correlation and mixed-workload acceptance остаются отдельными gates.
 
+Минимальная длительность относится к UTC wall-time span наблюдателя. Guest uptime
+остаётся обязательным монотонным источником для проверки интервалов и расчёта
+скоростей, но небольшой clock-rate drift гостя не сокращает непрерывное wall-time
+окно. В регрессии E8 это закреплено отдельным тестом.
+
+#### E8 verifier clock-drift follow-up — 29 ноября 2026
+
+Проверка добавленного regression прошла на exact 0.15.28; весь `profiles + E8`
+набор после изменения: **1,142 passed, 33 skipped, 1 warning**. Copy текущего
+D12 журнала на 862 sample прошёл structural/window checks с wall-time
+103,321.572 s и guest uptime 103,314.035 s. Порог ресурсов не задан, поэтому
+результат `not_assessed`; D12 и mixed-workload acceptance не закрыты.
+
 Повторяемая локальная команда — `multifunctional-platform/scripts/check-e2-local.ps1`.
 Она проверяет wheel SHA-256 и полное равенство 205 файлов установленного
 0.15.28 package source, pins двух тестовых fixtures, очищает DSN/Docker-control

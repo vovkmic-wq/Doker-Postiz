@@ -305,6 +305,13 @@ QGA capacity observer и его короткий интервал описаны
 через такой разрыв не вычисляется. Reboot, counter_reset и observation_gap
 также видны в stdout наблюдателя.
 
+`summarize_capacity_window.py` проверяет минимальную длительность по UTC wall-time
+меткам внешнего observer. Guest uptime отдельно остаётся монотонным и непрерывным;
+он используется для проверки интервалов и расчёта скоростей. Незначительное
+расхождение guest clock rate и host wall time не должно отвергать полный интервал.
+Это сводка capacity sample window: она не выставляет политику ресурсов без
+переданных порогов и не закрывает D12.
+
 ### Входная нагрузка смешанного прогона
 
 `run_soak_feed.sh IMAGE_ID OFFLINE_ANCHOR_ID UTC_START` запускает в госте TLS-источник с агентом 0.15.28. Используйте отдельное сетевое пространство тестового экземпляра с `network=none` и адресом `93.184.216.34/32` на loopback, как в E4. Подключите к потребителю только публичный сертификат из вывода команды. Всем четырём потребителям задайте одинаковый UTC_START. Для проверки прогрева и паузы до первого часа выбирайте старт в будущем.
@@ -628,3 +635,15 @@ warning is the Starlette `TestClient`/httpx deprecation. The captured output is
 in ignored `data/check-runs/profiles-e8-full-01528-20261129.txt`. This was a local
 mock/synthetic code regression only: no model, Docker, VM113 or external target
 was started. Runtime acceptance remains open.
+
+#### D12 wall-time verifier regression — 29 November 2026
+
+The local 72-hour journal validator now measures minimum window duration from
+observer UTC wall-time. Guest uptime remains monotonic, must stay continuous and
+continues to drive derived rates. This prevents small guest clock-rate drift from
+rejecting an otherwise complete observation span. Regression: E8 verifier
+**15 passed**; the full exact 0.15.28 `profiles` + `deployment/e8` suite passed
+**1,142**, with 33 fixture/platform skips and one deprecation warning. A copied
+current journal prefix (862 samples; 103,321.572 s wall, 103,314.035 s guest)
+passed structural/window checks, but without approved resource floors its gate
+remains `not_assessed`; `full_d12_acceptance=false`. No VM113 workload was added.

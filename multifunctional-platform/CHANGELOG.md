@@ -1,3 +1,11 @@
+## 1.0.615 — 2026-11-29, Europe/Moscow
+
+- После исправления D12 wall-time verifier повторно пройдены полный `profiles + E8` набор exact 0.15.28 (1,142 passed, 33 skipped, 1 warning), E8 verifier (15 passed), Ruff и py_compile. Обновлены E8 README и TECHNICAL_SPEC. Live journal snapshot остаётся с caller thresholds отсутствующими: `capacity_sample_gate_status=not_assessed`, `full_d12_acceptance=false`; VM113 не изменялась.
+
+## 1.0.614 — 2026-11-29, Europe/Moscow
+
+- Исправлен D12 summary verifier: требование минимальной длительности применяется к UTC wall-time окну, guest uptime по-прежнему сверяется по каждой непрерывной паре и используется в производных скоростях. Добавлен drift regression. Точный Python 0.15.28 E8 verifier: 15 passed; текущий D12 log snapshot дал window_complete=true (862 samples, wall 103,321.572 s, guest 103,314.035 s), но без утверждённых floors `capacity_sample_gate_status=not_assessed`, `full_d12_acceptance=false`. Обновлены IMPLEMENTATION_PROMPT, TECHNICAL_SPEC и E8 README; live observer не трогался.
+
 ## 1.0.613 — 2026-11-29, Europe/Moscow
 
 - Повторно выполнен штатный E2 offline runner: подтверждены точный wheel SHA/версия 0.15.28, 205 package-file bytes и два recovery fixture pins; suite: 80 passed, 3 skipped без `TEST_DATABASE_URL` и выделенного PostgreSQL/Docker fixture, 1 warning. Дополнен E2 README, границы evidence: DB/Docker/VM113/model runtime не подтверждены.

@@ -1,3 +1,11 @@
+## 1.3.231 — 2026-11-29, Europe/Moscow
+
+- Полная повторная регрессия после исправления D12 verifier: `profiles + E8` exact 0.15.28 — 1,142 passed, 33 skipped, 1 warning; E8 verifier — 15 passed; Ruff и py_compile прошли. E8 README и TECHNICAL_SPEC дополнены. Snapshot D12 остаётся только оконной структурной проверкой с `not_assessed` порогами и `full_d12_acceptance=false`; runtime не менялся.
+
+## 1.3.230 — 2026-11-29, Europe/Moscow
+
+- Исправлен D12 capacity-window verifier: длительность полного окна теперь сравнивается с UTC wall time, а guest uptime остаётся отдельной проверкой непрерывности/основой расчёта скоростей. Добавлена регрессия небольшого clock drift. В exact 0.15.28: E8 verifier 15 passed; сводка snapshot текущего D12 журнала прошла structural/window checks (862 samples, 103,321.572 s wall, 103,314.035 s guest), но resource gate `not_assessed`, `full_d12_acceptance=false`. Ruff/py_compile проверяются; VM113 observer не менялся.
+
 ## 1.3.229 — 2026-11-29, Europe/Moscow
 
 - Штатный `check-e2-local.ps1` повторно проверил полный E2 каталог с exact 0.15.28: wheel SHA, metadata, 205 package files и два recovery fixture pins подтверждены; pytest: 80 passed, 3 skipped (нет TEST_DATABASE_URL и отдельного DB/Docker fixture), 1 warning. Обновлён E2 README. Это локальный mock regression; PostgreSQL integration, Docker runtime, VM113 и модели не запускались.

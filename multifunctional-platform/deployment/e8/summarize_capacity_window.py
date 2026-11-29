@@ -177,7 +177,10 @@ def analyze_capacity_window(
         previous_time = observed_at
 
     wall_duration = (times[-1] - times[0]).total_seconds()
-    if guest_elapsed < minimum_duration_seconds or wall_duration < minimum_duration_seconds:
+    # The observation window is elapsed UTC wall time. Guest uptime is a separate
+    # monotonic counter used to validate intervals and calculate rates; small clock
+    # drift between the guest and observer must not make a complete window fail.
+    if wall_duration < minimum_duration_seconds:
         raise ValueError("CAPACITY_WINDOW_DURATION_TOO_SHORT")
 
     minimums = {
