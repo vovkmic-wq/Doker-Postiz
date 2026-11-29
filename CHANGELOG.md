@@ -10321,3 +10321,7 @@
 ## 1.3.261 — 2026-11-29, Europe/Moscow
 
 - Re-pinned the clean E8 source matrix to `06a3e69e5e48a7034b4675acd9126830647c32ab` after adding the NEWS metrics provisioning replay regression. The verifier matched 264 release files, 39 exact 0.15.28 package-bundle files, and 169 overrides; matrix tests passed 4. Native PostgreSQL, Docker, VM113 and production acceptance remain outstanding.
+
+## 1.3.262 — 2026-11-29, Europe/Moscow
+
+- Hardened control-plane metrics-role provisioning with a test-only `require_new` guard and random role marker. Added disposable PostgreSQL scenarios for refusing an existing role without changing its password verifier, attributes, comment or CONNECT ACL; conflicting cross-instance role mappings now prove fail-closed RLS/provisioning behavior. Cleanup deletes mappings and roles only after marker/OID identity checks in one transaction. Exact 0.15.28 `profiles + deployment/e8`: 1,295 passed, 38 skipped, 1 warning; registry tests 12 passed, 10 skipped; Ruff, py_compile and diff check passed. PostgreSQL cases skipped without the explicit disposable superuser DSN; Docker/VM113 runtime acceptance remains outstanding.

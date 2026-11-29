@@ -1962,3 +1962,17 @@ The current-source pin was refreshed to clean release commit
 `06a3e69e5e48a7034b4675acd9126830647c32ab`; independent verification again matched
 264 checkout files, 39 package-bundle files and 169 overrides with the exact
 0.15.28 bundle hash. The replay regression is present in the pinned source set.
+
+### Control metrics mapping collision and test-role cleanup — 29 November 2026
+
+The control metrics provisioner now supports an explicit create-only mode that
+rejects an existing deterministic role before mutation. Disposable PostgreSQL
+acceptance adds a random marker to generated fixture roles and requires marker/OID
+identity before deleting registry mappings, grants or roles. A cross-instance API
+mapping collision must make `current_instance_id()` return NULL, hide all profile
+rows under RLS, and make role provisioning refuse without changing the role. A
+separate case verifies that create-only refusal preserves the existing role's OID,
+password verifier, attributes, comment and CONNECT ACL. Exact 0.15.28
+`profiles + deployment/e8`: 1,295 passed, 38 skipped, 1 warning; registry tests:
+12 passed, 10 skipped. PostgreSQL-backed cases skipped without the explicit
+disposable superuser DSN; Docker/VM113 acceptance remains outstanding.

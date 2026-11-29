@@ -231,6 +231,11 @@ def test_api_database_roles_are_deterministic_and_instance_scoped():
 def test_metrics_role_password_requires_entropy():
     with pytest.raises(RegistryError, match="METRICS_ROLE_PASSWORD_INVALID"):
         provision_instance_metrics_role(None, instance_id="news-template", password="short")  # noqa: S106
+    with pytest.raises(RegistryError, match="METRICS_ROLE_CREATION_MARKER_INVALID"):
+        provision_instance_metrics_role(
+            None, instance_id="news-template", password="m" * 40,
+            require_new=True, creation_marker="not-a-test-marker",
+        )
     assert "UNION ALL" in POLL_LEASE_DDL
     assert '"create_source_poll_lease(uuid,text,uuid,text,bigint,text)"' not in (
         __import__("inspect").getsource(provision_instance_api_role)
@@ -277,6 +282,113 @@ def pg_connection():
             with connection.cursor() as cursor:
                 cursor.execute("DROP SCHEMA IF EXISTS editorial_control CASCADE")
         connection.close()
+
+
+def _drop_exact_metrics_test_role(connection, psycopg, role_name: str, marker: str,
+                                  expected_oid: int | None,
+                                  cleanup_mappings: tuple[tuple[str, str], ...] = ()) -> bool:
+    """Drop only this fixture's role after matching its random marker and OID."""
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT oid,shobj_description(oid,'pg_authid') FROM pg_roles WHERE rolname=%s",
+            (role_name,),
+        )
+        row = cursor.fetchone()
+        if row is None:
+            return False
+        role_oid, comment = row
+        if comment != marker or (expected_oid is not None and role_oid != expected_oid):
+            raise RuntimeError("METRICS_ROLE_TEST_IDENTITY_CHANGED")
+        for table_name, instance_id in cleanup_mappings:
+            if table_name not in {"api_role_instances", "metrics_role_instances"}:
+                raise RuntimeError("METRICS_ROLE_TEST_MAPPING_TABLE_INVALID")
+            cursor.execute(psycopg.sql.SQL(
+                "DELETE FROM editorial_control.{} WHERE role_name=%s AND instance_id=%s"
+            ).format(psycopg.sql.Identifier(table_name)), (role_name, instance_id))
+        cursor.execute(psycopg.sql.SQL("DROP OWNED BY {}").format(
+            psycopg.sql.Identifier(role_name)))
+        cursor.execute(
+            "SELECT oid,shobj_description(oid,'pg_authid') FROM pg_roles WHERE rolname=%s",
+            (role_name,),
+        )
+        if cursor.fetchone() != (role_oid, marker):
+            raise RuntimeError("METRICS_ROLE_TEST_IDENTITY_CHANGED")
+        cursor.execute(psycopg.sql.SQL("DROP ROLE {}").format(
+            psycopg.sql.Identifier(role_name)))
+    return True
+
+
+def _metrics_catalog_snapshot(cursor, role_name: str):
+    cursor.execute(
+        "SELECT r.oid,r.rolpassword,r.rolsuper,r.rolcreatedb,r.rolcreaterole,"
+        "r.rolreplication,r.rolbypassrls,r.rolinherit,r.rolcanlogin,"
+        "shobj_description(r.oid,'pg_authid'),"
+        "COALESCE((SELECT array_agg(a.privilege_type::text ORDER BY a.privilege_type) "
+        "FROM pg_database d CROSS JOIN LATERAL "
+        "aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) a "
+        "WHERE d.datname=current_database() AND a.grantee=r.oid),ARRAY[]::text[]) "
+        "FROM pg_authid r WHERE r.rolname=%s",
+        (role_name,),
+    )
+    return cursor.fetchone()
+
+
+def _require_metrics_catalog_superuser(connection) -> None:
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.execute("SELECT rolsuper FROM pg_roles WHERE rolname=current_user")
+        if cursor.fetchone() != (True,):
+            pytest.skip("NEWS/control metrics catalog acceptance requires a disposable superuser DSN")
+
+
+def test_pg_metrics_role_require_new_refuses_existing_role(pg_connection):
+    import psycopg
+    from psycopg import sql
+
+    _require_metrics_catalog_superuser(pg_connection)
+    instance_id = "news-existing-" + uuid.uuid4().hex[:16]
+    role_name = metrics_role_name(instance_id)
+    marker = "metrics-role-test:" + uuid.uuid4().hex
+    password = "p" * 40
+    role_oid = None
+    role_creation_attempted = False
+    try:
+        with pg_connection.transaction(), pg_connection.cursor() as cursor:
+            cursor.execute("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=%s)", (role_name,))
+            if cursor.fetchone() != (False,):
+                pytest.fail("randomized pre-existing-role test name collided; refusing mutation")
+            role_creation_attempted = True
+            cursor.execute(sql.SQL(
+                "CREATE ROLE {} LOGIN PASSWORD {} NOINHERIT NOSUPERUSER NOCREATEDB "
+                "NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+            ).format(sql.Identifier(role_name), sql.Literal(password)))
+            cursor.execute(sql.SQL("COMMENT ON ROLE {} IS {}").format(
+                sql.Identifier(role_name), sql.Literal(marker)))
+            cursor.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
+                sql.Identifier(pg_connection.info.dbname), sql.Identifier(role_name)))
+            before = _metrics_catalog_snapshot(cursor, role_name)
+            assert before is not None
+            role_oid = before[0]
+
+        with pytest.raises(RegistryError) as rejected:
+            provision_instance_metrics_role(
+                pg_connection, instance_id=instance_id, password="x" * 40,
+                require_new=True, creation_marker=marker,
+            )
+        assert rejected.value.code == "METRICS_ROLE_ALREADY_EXISTS"
+        with pg_connection.transaction(), pg_connection.cursor() as cursor:
+            assert _metrics_catalog_snapshot(cursor, role_name) == before
+            cursor.execute(
+                "SELECT EXISTS (SELECT 1 FROM editorial_control.metrics_role_instances "
+                "WHERE role_name=%s)", (role_name,),
+            )
+            assert cursor.fetchone() == (False,)
+    finally:
+        pg_connection.commit()
+        if role_creation_attempted:
+            _drop_exact_metrics_test_role(
+                pg_connection, psycopg, role_name, marker, role_oid,
+                cleanup_mappings=(("metrics_role_instances", instance_id),),
+            )
 
 
 def test_pg_cas_idempotency_and_history(pg_connection):
@@ -458,8 +570,8 @@ def test_pg_poll_worker_role_is_read_and_lease_scoped(pg_connection):
 
 def test_pg_metrics_role_is_select_only_and_instance_scoped(pg_connection):
     import psycopg
-    from psycopg import sql
 
+    _require_metrics_catalog_superuser(pg_connection)
     suffix = uuid.uuid4().hex[:12]
     own = example("news.json")
     own["instance_id"] = "news-metrics-" + suffix
@@ -475,13 +587,68 @@ def test_pg_metrics_role_is_select_only_and_instance_scoped(pg_connection):
     )
     role_name = metrics_role_name(own["instance_id"])
     password = "m" * 40
-    provision_instance_metrics_role(
-        pg_connection, instance_id=own["instance_id"], password=password,
-    )
+    role_marker = "metrics-role-test:" + uuid.uuid4().hex
+    role_oid = None
+    role_creation_attempted = False
     admin = pg_connection.info
     dsn = (f"host={admin.host} port={admin.port} dbname={admin.dbname} "
            f"user={role_name} password={password}")
+    with pg_connection.transaction(), pg_connection.cursor() as cursor:
+        cursor.execute("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=%s)", (role_name,))
+        if cursor.fetchone() != (False,):
+            pytest.fail("randomized metrics test role unexpectedly pre-exists; refusing mutation")
     try:
+        role_creation_attempted = True
+        provision_instance_metrics_role(
+            pg_connection, instance_id=own["instance_id"], password=password,
+            require_new=True, creation_marker=role_marker,
+        )
+        with pg_connection.transaction(), pg_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT oid,shobj_description(oid,'pg_authid') FROM pg_roles WHERE rolname=%s",
+                (role_name,),
+            )
+            role_oid, marker = cursor.fetchone()
+            if marker != role_marker:
+                raise RuntimeError("METRICS_ROLE_TEST_IDENTITY_CHANGED")
+        # Simulate an inconsistent catalogue: the metrics login is also mapped
+        # to another instance in the API mapping table. RLS must return no scope,
+        # and provisioning must reject the collision before changing the role.
+        with pg_connection.transaction():
+            with pg_connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT oid,rolpassword FROM pg_authid WHERE rolname=%s", (role_name,),
+                )
+                role_identity_before_conflict = cursor.fetchone()
+                cursor.execute(
+                    "INSERT INTO editorial_control.api_role_instances(role_name,instance_id) "
+                    "VALUES (%s,%s)", (role_name, sibling["instance_id"]),
+                )
+        try:
+            with pytest.raises(RegistryError) as collision:
+                provision_instance_metrics_role(
+                    pg_connection, instance_id=own["instance_id"], password="x" * 40,
+                )
+            assert collision.value.code == "METRICS_ROLE_MAPPING_CONFLICT"
+            with psycopg.connect(dsn, autocommit=True) as scoped:
+                with scoped.cursor() as cursor:
+                    cursor.execute("SELECT editorial_control.current_instance_id()")
+                    assert cursor.fetchone() == (None,)
+                assert get_current_profile(scoped, own["instance_id"]) is None
+                assert get_current_profile(scoped, sibling["instance_id"]) is None
+        finally:
+            with pg_connection.transaction():
+                with pg_connection.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT oid,rolpassword FROM pg_authid WHERE rolname=%s", (role_name,),
+                    )
+                    role_identity_after_conflict = cursor.fetchone()
+                    cursor.execute(
+                        "DELETE FROM editorial_control.api_role_instances WHERE role_name=%s",
+                        (role_name,),
+                    )
+            assert role_identity_after_conflict == role_identity_before_conflict
+
         with pg_connection.cursor() as cursor:
             cursor.execute(
                 "SELECT rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls,rolinherit "
@@ -517,11 +684,17 @@ def test_pg_metrics_role_is_select_only_and_instance_scoped(pg_connection):
             assert get_current_profile(scoped, sibling["instance_id"]) is None
             assert get_source_polling_activation(scoped, own["instance_id"])["state"] == "paused"
     finally:
-        with pg_connection.cursor() as cursor:
-            cursor.execute("DELETE FROM editorial_control.metrics_role_instances WHERE role_name=%s",
-                           (role_name,))
-            cursor.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role_name)))
-            cursor.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role_name)))
+        # End any implicit read transaction before the explicit cleanup commit;
+        # otherwise a nested transaction context can roll back DROP ROLE on close.
+        pg_connection.commit()
+        if role_creation_attempted:
+            _drop_exact_metrics_test_role(
+                pg_connection, psycopg, role_name, role_marker, role_oid,
+                cleanup_mappings=(
+                    ("api_role_instances", sibling["instance_id"]),
+                    ("metrics_role_instances", own["instance_id"]),
+                ),
+            )
 
 
 def test_pg_v2_to_v3_migration_preserves_rows_and_enables_forced_rls(pg_connection):

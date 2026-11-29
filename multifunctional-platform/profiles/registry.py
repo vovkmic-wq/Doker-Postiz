@@ -861,13 +861,20 @@ def metrics_role_name(instance_id: str) -> str:
     return "metrics_" + instance_id.replace("-", "_")
 
 
-def provision_instance_metrics_role(connection, *, instance_id: str, password: str) -> str:
+def provision_instance_metrics_role(
+    connection, *, instance_id: str, password: str, require_new: bool = False,
+    creation_marker: str | None = None,
+) -> str:
     """Provision an isolated control-plane SELECT-only login for one metrics reader."""
     from psycopg import sql
 
     role_name = metrics_role_name(instance_id)
     if not isinstance(password, str) or len(password) < 32 or "\n" in password or "\r" in password:
         raise RegistryError("METRICS_ROLE_PASSWORD_INVALID")
+    if creation_marker is not None and (
+        not require_new or not re.fullmatch(r"metrics-role-test:[0-9a-f]{32}", creation_marker)
+    ):
+        raise RegistryError("METRICS_ROLE_CREATION_MARKER_INVALID")
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(
@@ -889,6 +896,8 @@ def provision_instance_metrics_role(connection, *, instance_id: str, password: s
                 "FROM pg_roles WHERE rolname=%s", (role_name,),
             )
             existing = cursor.fetchone()
+            if existing is not None and require_new:
+                raise RegistryError("METRICS_ROLE_ALREADY_EXISTS")
             if existing:
                 cursor.execute(
                     "SELECT EXISTS (SELECT 1 FROM pg_shdepend "
@@ -912,6 +921,9 @@ def provision_instance_metrics_role(connection, *, instance_id: str, password: s
                 "{} {} LOGIN PASSWORD {} NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
                 "NOREPLICATION NOBYPASSRLS"
             ).format(sql.SQL(statement), sql.Identifier(role_name), sql.Literal(password)))
+            if creation_marker is not None:
+                cursor.execute(sql.SQL("COMMENT ON ROLE {} IS {}").format(
+                    sql.Identifier(role_name), sql.Literal(creation_marker)))
             cursor.execute(
                 "SELECT granted.rolname,member.rolname FROM pg_auth_members m "
                 "JOIN pg_roles granted ON granted.oid=m.roleid "
