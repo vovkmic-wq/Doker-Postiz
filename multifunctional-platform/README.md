@@ -4,6 +4,15 @@
 1.0.2 от 26 ноября сохранены; конкретный прогресс и ограничения фиксируются
 новыми записями в [CHANGELOG.md](CHANGELOG.md).
 
+Последний локальный E3 build input пересобран для project HEAD `b87ccb7` из
+закреплённого Postiz 2.26.0. Архив и receipt лежат в игнорируемом
+`data/check-runs/postiz-e3-v2.26.0-vm113-b87ccb7/`; SHA архива
+`cbff6e629a6085dc3713887073dcb4f0a82b6b73ab38fa9304ccc3e2b38db5a8`, receipt
+SHA, связанный READY, `a8a1855f5d0c5172d362f346854e95020fb9e0bf0130940e2029b22b92cb78ad`.
+Проверены 29 adapter hashes и packaged builder pins (12 upstream, 2 editor,
+7 adapter). Это переносимый build input: `runtime_eligible=false`; образ не собран,
+D12 продолжается, VM113/browser acceptance остаётся открытой.
+
 Реализация E0–E8 продолжается в отдельной ветке. E0 содержит проверенную матрицу
 повторного использования исходников 0.15.28. Корневые `pyproject.toml` и `src`
 этого checkout остаются 0.15.18 и не являются build input платформы: E1 ставит

@@ -1,3 +1,13 @@
+## 1.0.659 — 2026-11-29, Europe/Moscow
+
+- Receipt-bound Postiz 2.26.0 build input пересобран для HEAD `b87ccb7` в
+  игнорируемом `data/check-runs`. Независимая проверка подтвердила archive SHA/
+  размер, READY→receipt digest, 29 adapter hashes и packaged builder pins
+  (12 upstream, 2 editor, 7 adapter); unit suite упаковщика: 4 passed, py_compile,
+  Ruff и diff check прошли. `image_built=false`,
+  `runtime_verified=false`, `runtime_eligible=false`; Docker/VM113 не запускались,
+  D12 продолжается.
+
 ## 1.0.658 — 2026-11-29, Europe/Moscow
 
 - После обновления D10 registry/source parity выполнен широкий локальный набор

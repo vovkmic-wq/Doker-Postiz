@@ -2700,3 +2700,15 @@ read-back verified the receipt, archive, manifest and all 29 adapter hashes; the
 packaged `--check` verified 12 upstream, 2 editor and 7 adapter pins. No Docker
 build or VM operation was performed. Image/runtime flags remain false, D12 is
 active, and E3 runtime/browser acceptance remains open.
+
+#### E3 current Postiz 2.26.0 transfer input — 29 ноября 2026
+
+Receipt-bound package пересобран для project HEAD `b87ccb74231dbd9edaab2a17bcc1632ac65373d7`
+на базе pinned Postiz commit `132859f32d854830ce44b509da87409c3ec10a77` и image
+digest `sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395`.
+Archive размером 25 133 212 байт имеет SHA-256
+`cbff6e629a6085dc3713887073dcb4f0a82b6b73ab38fa9304ccc3e2b38db5a8`; READY связывает
+receipt SHA `a8a1855f5d0c5172d362f346854e95020fb9e0bf0130940e2029b22b92cb78ad`.
+Независимо сверены archive/READY/receipt и 29 adapter hashes; bundled `--check`
+подтвердил 12 upstream, 2 editor, 7 adapter pins. Docker image не собран, VM113
+не затрагивалась, runtime/browser acceptance открыта; `runtime_eligible=false`.

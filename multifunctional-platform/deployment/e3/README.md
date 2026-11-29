@@ -213,6 +213,20 @@ bound to old local image generations; their build simulations and setup assumpti
 are outside the current bundle. No old image was built or started. The scoped tests
 did not build a Docker image or establish browser/runtime acceptance.
 
+#### Current receipt-bound package — 29 November 2026
+
+The latest package was rebuilt from project HEAD `b87ccb74231dbd9edaab2a17bcc1632ac65373d7`
+under ignored `data/check-runs/postiz-e3-v2.26.0-vm113-b87ccb7/`. Its archive is
+`postiz-e3-2.26.0-132859f32d85.tar.xz`, 25,133,212 bytes, SHA-256
+`cbff6e629a6085dc3713887073dcb4f0a82b6b73ab38fa9304ccc3e2b38db5a8`; READY binds
+receipt SHA-256 `a8a1855f5d0c5172d362f346854e95020fb9e0bf0130940e2029b22b92cb78ad`.
+Independent read-back verified archive size/hash, receipt/READY binding and all
+29 adapter files. Safe extraction to a fresh ignored directory followed by the
+bundled builder `--check` confirmed 12 upstream, 2 editor and 7 adapter pins. The
+check reports `image_built=false`, `runtime_verified=false` and
+`production_eligible=false`. No Docker build or VM transfer occurred; the package
+is not runtime acceptance and must be transferred only after the D12 window.
+
 The E3 Postiz image runs the upstream nginx service on port 5000. The browser
 probe opens its compiled loopback origin on port 14007 inside the fixture
 network namespace. Render the additional loopback listener from the exact

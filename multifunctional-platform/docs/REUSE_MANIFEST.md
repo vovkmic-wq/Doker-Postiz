@@ -1,3 +1,19 @@
+## E3 current Postiz 2.26.0 build input — 29 November 2026
+
+Rebuilt the receipt-bound package from project HEAD
+`b87ccb74231dbd9edaab2a17bcc1632ac65373d7` using pinned Postiz 2.26.0 upstream
+commit `132859f32d854830ce44b509da87409c3ec10a77` and image digest
+`sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395`.
+The ignored archive `data/check-runs/postiz-e3-v2.26.0-vm113-b87ccb7/`
+`postiz-e3-2.26.0-132859f32d85.tar.xz` is 25,133,212 bytes with SHA-256
+`cbff6e629a6085dc3713887073dcb4f0a82b6b73ab38fa9304ccc3e2b38db5a8`;
+READY binds receipt SHA-256
+`a8a1855f5d0c5172d362f346854e95020fb9e0bf0130940e2029b22b92cb78ad`. Independent
+verification checked 29 adapter hashes and the extracted builder checked 12
+upstream, 2 editor and 7 adapter pins. It remains a test-only build input with
+`runtime_eligible=false`; no image, VM runtime or browser acceptance was performed.
+The D12 soak remains active.
+
 ## E3 receipt-bound disposable Postiz schema runner — 29 November 2026
 
 Added `deployment/postiz-max/migrations/2.26.0/run_disposable_migration.py` and
