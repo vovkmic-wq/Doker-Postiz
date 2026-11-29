@@ -129,7 +129,7 @@ class FakeConnection:
             self.result = None
             definitions = [
                 (table, name, f'CREATE INDEX {name} ON public."{table}" USING btree '
-                 f'({", ".join(chr(34) + column + chr(34) for column in columns)})', columns)
+                 f'({", ".join(MIGRATION._quote_pg_identifier(column) for column in columns)})', columns)
                 for (table, name), columns in MIGRATION._INDEXES.items()
             ]
             if "indnkeyatts" in statement:

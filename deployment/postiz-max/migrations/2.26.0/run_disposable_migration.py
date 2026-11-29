@@ -87,6 +87,13 @@ def _read_pinned_sql(path: Path, expected_sha256: str) -> str:
         raise ValueError("POSTIZ_MIGRATION_SQL_FILE_INVALID") from None
 
 
+def _quote_pg_identifier(identifier: str) -> str:
+    """Match PostgreSQL quote_ident output for the pinned column names."""
+    if re.fullmatch(r"[a-z_][a-z0-9_$]*", identifier):
+        return identifier
+    return '"' + identifier.replace('"', '""') + '"'
+
+
 def _regular_file(path: Path, code: str, *, max_bytes: int = 32 * 1024 * 1024) -> Path:
     try:
         info = path.lstat()
@@ -251,7 +258,8 @@ def _check_schema(connection) -> tuple[str, dict[str, Any], dict[tuple[str, str]
     existing: dict[tuple[str, str], bool] = {}
     for table_name, index_name, definition, key_count, total_count, valid, ready, unique, no_predicate, no_expr, method in cursor.fetchall():
         columns_for_index = _INDEXES.get((table_name, index_name))
-        expected_clause = ("USING btree (" + ", ".join(f'"{column}"' for column in columns_for_index) + ")")
+        expected_clause = ("USING btree (" + ", ".join(_quote_pg_identifier(column)
+                                                         for column in columns_for_index) + ")")
         okay = (columns_for_index is not None and key_count == len(columns_for_index)
                 and total_count == key_count and valid and ready and not unique
                 and no_predicate and no_expr and method == "btree"

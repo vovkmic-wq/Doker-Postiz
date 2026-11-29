@@ -1,3 +1,7 @@
+## 1.0.604 — 2026-11-29, Europe/Moscow
+
+- Corrected pre-existing index comparison to match PostgreSQL `quote_ident` output (mixed-case names quoted, lowercase names unquoted). The mismatch was discovered on the second real run against the isolated local PostgreSQL fixture; index definitions and synthetic row remain intact. Re-run awaits a fresh package containing this fix. No VM/server changes or sends.
+
 ## 1.0.603 — 2026-11-29, Europe/Moscow
 
 - Normalized PostgreSQL `inet_server_addr()` with `host()` for the exact disposable target identity comparison; the issue was found before DDL during isolated integration setup. Checks: 11 synthetic runner/package tests, Ruff, py_compile and diff-check. Native PostgreSQL rerun awaits a fresh transfer package. VM113/D12, VM112 and working services untouched.

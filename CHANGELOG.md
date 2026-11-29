@@ -1,3 +1,7 @@
+## 1.3.221 — 2026-11-29, Europe/Moscow
+
+- Исправлено сравнение уже существующих индексов: runner теперь формирует имя столбца так, как PostgreSQL `quote_ident`/`pg_get_indexdef` (camelCase quoted, lowercase unquoted). Ошибка найдена во втором настоящем прогоне на отдельном локальном PostgreSQL fixture; исходные индексы корректны и данные сохранены. Проверка повторного запуска — ожидает свежий пакет с исправлением; VM113, VM112 и рабочие серверы не затронуты.
+
 ## 1.3.220 — 2026-11-29, Europe/Moscow
 
 - Исправлен вывод loopback/host IP из `inet_server_addr()` для exact identity check PostgreSQL (без CIDR suffix, через `host()`), после обнаружения в интеграционном запуске до DDL. Проверки: 11 synthetic runner/package tests, Ruff, py_compile, diff-check; повтор native PostgreSQL ожидает свежего transfer package. D12, VM113/VM112 и рабочие сервисы не затронуты.
