@@ -1,3 +1,11 @@
+## D12 future timestamp rejection — 29 November 2026
+
+The storage evaluator rejects future capacity, verified-backup and restore-test
+timestamps instead of clamping negative age to zero. Synthetic v1 and signed
+runtime-v2 regression tests cover this rule. This is local source evidence only;
+the active D12 soak, VM113, Docker, PostgreSQL runtime and external destinations
+were not touched.
+
 ## E1 NEWS poll event revision binding, schema v8 — 29 November 2026
 
 NEWS `source_poll_events` now records the exact `activation_revision` and

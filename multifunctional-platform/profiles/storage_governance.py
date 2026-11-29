@@ -245,7 +245,12 @@ def evaluate_storage(snapshot: Any, policy: Any, *, history: list[dict[str, Any]
         raise ValueError("STORAGE_SNAPSHOT_IDENTITY_INVALID")
     observed = _time(snapshot["observed_at"], "STORAGE_SAMPLE_TIME_INVALID")
     now = now or datetime.now(timezone.utc)
-    age = max(0.0, (now.astimezone(timezone.utc) - observed).total_seconds())
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("STORAGE_EVALUATION_TIME_INVALID")
+    now_utc = now.astimezone(timezone.utc)
+    if observed > now_utc:
+        raise ValueError("STORAGE_SAMPLE_TIME_INVALID")
+    age = (now_utc - observed).total_seconds()
     issues: list[dict[str, str]] = []
     if age > policy["metric_max_age_seconds"]:
         issues.append({"code": "CAPACITY_SAMPLE_STALE", "scope": "snapshot"})
@@ -381,12 +386,16 @@ def evaluate_storage(snapshot: Any, policy: Any, *, history: list[dict[str, Any]
     backup_ready = False
     restore_ready = False
     if backup["last_verified_backup_at"] is not None:
-        backup_age = max(0.0, (now.astimezone(timezone.utc)
-                               - _time(backup["last_verified_backup_at"], "STORAGE_BACKUP_TIME_INVALID")).total_seconds())
+        backup_at = _time(backup["last_verified_backup_at"], "STORAGE_BACKUP_TIME_INVALID")
+        if backup_at > now_utc:
+            raise ValueError("STORAGE_BACKUP_TIME_INVALID")
+        backup_age = (now_utc - backup_at).total_seconds()
         backup_ready = backup_age <= policy["backup_max_age_seconds"]
     if backup["last_restore_test_at"] is not None:
-        restore_age = max(0.0, (now.astimezone(timezone.utc)
-                                - _time(backup["last_restore_test_at"], "STORAGE_RESTORE_TIME_INVALID")).total_seconds())
+        restore_at = _time(backup["last_restore_test_at"], "STORAGE_RESTORE_TIME_INVALID")
+        if restore_at > now_utc:
+            raise ValueError("STORAGE_RESTORE_TIME_INVALID")
+        restore_age = (now_utc - restore_at).total_seconds()
         restore_ready = (backup["last_restore_test_state"] == "passed"
                          and restore_age <= policy["restore_max_age_seconds"])
     retention_allowed = backup_ready and restore_ready and age <= policy["metric_max_age_seconds"]

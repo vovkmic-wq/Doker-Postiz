@@ -1,3 +1,16 @@
+## 1.0.665 — 2026-11-29, Europe/Moscow
+
+- D12 storage governance отвергает будущие timestamps capacity sample,
+  проверенного backup и restore test вместо признания их свежими. Все даты
+  сравниваются с одним UTC временем; неверный вход закрывает расчёт retention gate.
+- Добавлены регрессии для synthetic v1 evaluator и подписанного runtime-v2 пути;
+  не-timezone-aware `now` также отклоняется. Точный storage/D12 набор на Python
+  0.15.28: 171 passed, 2 skipped (Windows не разрешил создать symlink); Ruff и
+  `git diff --check` прошли. Единый `scripts/check.py` остановился на известном
+  version-metadata gate: checkout декларирует 0.15.18 при установленном 0.15.28;
+  0.15.18 не устанавливался. Активный soak, VM113, Docker runtime и отправки не
+  затрагивались.
+
 ## 1.0.664 — 2026-11-29, Europe/Moscow
 
 - На текущем checkout с установленным пакетом 0.15.28 выполнен полный локальный

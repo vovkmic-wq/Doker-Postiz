@@ -82,6 +82,28 @@ def test_clear_report_counts_each_view_without_adding_component_bytes():
     assert "non-additive" in result["accounting_note"]
 
 
+@pytest.mark.parametrize(("field", "error"), [
+    ("observed_at", "STORAGE_SAMPLE_TIME_INVALID"),
+    ("last_verified_backup_at", "STORAGE_BACKUP_TIME_INVALID"),
+    ("last_restore_test_at", "STORAGE_RESTORE_TIME_INVALID"),
+])
+def test_future_capacity_backup_and_restore_timestamps_fail_closed(field, error):
+    sample = snapshot()
+    future = "2026-11-28T12:00:01Z"
+    if field == "observed_at":
+        sample[field] = future
+    else:
+        sample["backup_restore"][field] = future
+
+    with pytest.raises(ValueError, match=error):
+        evaluate_storage(sample, policy(), now=NOW)
+
+
+def test_evaluation_time_must_be_timezone_aware():
+    with pytest.raises(ValueError, match="STORAGE_EVALUATION_TIME_INVALID"):
+        evaluate_storage(snapshot(), policy(), now=datetime(2026, 11, 28, 12))
+
+
 @pytest.mark.parametrize(("field", "value"), [("free_bytes", 760), ("free_inodes", 440)])
 def test_hard_floor_stops_collection_preparation_generation_and_new_send(field, value):
     sample = snapshot()

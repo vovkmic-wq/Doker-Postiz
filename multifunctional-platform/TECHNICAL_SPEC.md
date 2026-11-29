@@ -936,6 +936,10 @@ Input rows use `profiles/retention-record.schema.json`; the evidence envelope us
 exact positive C05 asset revision. Legacy read-back booleans never establish archive
 evidence.
 
+Времена последнего проверенного backup и restore test сравниваются с одним
+текущим UTC timestamp. Будущая дата или будущая capacity sample — ошибка входа,
+не свежая квитанция; evaluator отклоняет снимок и не открывает retention gate.
+
 Локальный E8 synthetic fixture требует marker-bound disposable root/store paths
 до открытия SQLite и проверяет копирование одного dry-run
 `archive_candidate` через существующие C05 export/import/seal: исходный checkpoint,

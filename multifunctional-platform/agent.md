@@ -116,7 +116,8 @@ E9 и реальные публикации требуют отдельного 
    Он не читает авторитетную БД. Proposal всегда остаётся `apply_allowed=false` и
    `source_removal_allowed=false`; реальный apply требует отдельного live lock/CAS
    пути и штатного C05 authorizer. Численные возраста capacity/backup/restore должны
-   укладываться в policy; готовый boolean не заменяет timestamp проверки.
+   укладываться в policy; timestamp из будущего отклоняется, отрицательный возраст
+   не прижимается к нулю; готовый boolean не заменяет timestamp проверки.
 10. NEWS collection/preparation, Recipe S04 claims, Finance historical batch ingestion и Trend Media image/video submit admission используют только
     `profiles/storage_admission.py` поверх read-only D11 evaluator. Compose обязан
     выставлять `EDITORIAL_STORAGE_ADMISSION_MODE=required` и монтировать отдельный

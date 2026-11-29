@@ -146,6 +146,19 @@ def test_runtime_snapshot_scope_and_time_are_bound(field, value, reason):
         evaluate_runtime_storage(candidate, runtime_policy(), now=NOW)
 
 
+@pytest.mark.parametrize(("field", "error"), [
+    ("last_verified_backup_at", "STORAGE_BACKUP_TIME_INVALID"),
+    ("last_restore_test_at", "STORAGE_RESTORE_TIME_INVALID"),
+])
+def test_signed_runtime_snapshot_rejects_future_backup_and_restore_times(field, error):
+    candidate = runtime_snapshot()
+    candidate["metrics"]["backup_restore"][field] = "2026-11-28T12:00:01Z"
+    signed(candidate, key_id=SNAPSHOT_KEY_ID, private_key=SNAPSHOT_PRIVATE_KEY)
+
+    with pytest.raises(ValueError, match=error):
+        evaluate_runtime_storage(candidate, runtime_policy(), now=NOW)
+
+
 def test_collector_and_component_coverage_must_match_approved_evidence():
     sample = runtime_snapshot()
     sample["collector"]["image_digest"] = "sha256:" + "9" * 64

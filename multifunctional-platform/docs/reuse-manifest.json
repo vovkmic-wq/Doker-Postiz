@@ -5832,6 +5832,34 @@
         "No Docker image/container, VM113, browser/runtime, external destination or real sends were used",
         "D12 soak remains active; VM113 acceptance remains pending"
       ]
+    },
+    {
+      "id": "D12-future-time-fail-closed-2026-11-29",
+      "classification": "project_authored_local_verification",
+      "baseline_commit": "5007a8eede8f029ddfcef5241516290fdd184cfa",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/CHANGELOG.md": "911616b3c09d3a69f3074a11d53bfa559a33805dceebb47eaeada8f071f8e54e",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "c54b8a302919761f68e32cfab5f2fe2397466c20767d8093a83aca568d058a7a",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "399ea0b56a0ae7f62e864c1ab48218023c4dd8885581a758078296716d8951b0",
+        "multifunctional-platform/agent.md": "31d43abaa23407a6a2d2c93fc460bde2b5ace644ad4a76be415b84c5a970b55d",
+        "multifunctional-platform/profiles/storage_governance.py": "e040045becd0a99650ba9c7e48e38d6b94d4e0b24cdf8681af0c0dfeb6b70082",
+        "multifunctional-platform/profiles/test_storage_governance.py": "3bb5a17331cd5bc78da3bfcc479af64f3c355d7f37f3db2471b20ba4524e1845",
+        "multifunctional-platform/profiles/test_storage_governance_runtime.py": "bb960826efe2ce1f4acba80a45d8da170ddca16eaa7ac8a46beddc110b70e621",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "6e31546ca5cda27155b301f2a9bb4e66d6b4e78bff9a2033b44995de44a334c2"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "storage_d12_suite": "171 passed, 2 skipped (Windows symlink creation unavailable)",
+        "ruff": "passed",
+        "git_diff_check": "passed",
+        "unified_check": "failed at environment preflight: checkout package metadata 0.15.18 differs from installed 0.15.28; no 0.15.18 install"
+      },
+      "limits": [
+        "Only synthetic evaluator tests were run; no PostgreSQL or Docker runtime was used",
+        "Active D12 soak and VM113 were not changed or loaded",
+        "No external sends; VM112 remains off"
+      ]
     }
   ]
 }
