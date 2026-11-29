@@ -1,3 +1,10 @@
+## 1.0.679 — 2026-11-29, Europe/Moscow
+
+- Усилен NEWS RU preview test для русского источника с ложным статическим
+  `language_hint="ru"` и английским текстом; prompt и TECHNICAL_SPEC закрепляют
+  проверку фактического title/body. Focused exact 0.15.28 тест: 5 passed; NEWS RU
+  subset: 82 passed, Ruff/diff check passed. VM и runtime не менялись.
+
 ## 1.0.678 — 2026-11-29, Europe/Moscow
 
 - Уточнён текущий E3 regression evidence: точный scoped набор завершился 146/146

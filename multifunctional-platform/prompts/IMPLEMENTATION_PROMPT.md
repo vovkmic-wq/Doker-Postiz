@@ -705,7 +705,9 @@ candidate and instance/source/received-time for both poll and raw-observation
 queries. Keep the production preview function and its provenance, rights,
 freshness, topic and actual-text language checks in the test path; do not mock
 those gates away. Exercise valid Russian, too-short, mixed-language and
-non-Russian candidates. Validate native classification receipts against the
+non-Russian candidates, including English text whose feed-level static
+`language_hint` falsely says `ru`; expected rejection must be derived from the
+actual title/body parser signal. Validate native classification receipts against the
 expected model, context/result fingerprints and complete OpenCode response-file
 set. These are local regressions only and cannot replace PostgreSQL, Compose,
 Postiz browser or post-D12 VM113 acceptance.

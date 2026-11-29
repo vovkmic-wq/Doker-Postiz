@@ -2188,6 +2188,17 @@ The subsequent full pinned `profiles` + E8 suite passed 1,373 tests, with 41
 explicit PostgreSQL/service-fixture or Windows-symlink skips and one existing
 Starlette/httpx deprecation warning. JUnit is retained in ignored check-runs.
 
+### E8 NEWS RU false static language hint regression — 29 November 2026
+
+Added a direct production-preview case where an English title/body comes from a
+feed configured with the misleading static `language_hint="ru"`. The preview
+must derive the per-item parser signal from actual text and reject before
+preparation. The focused preview file passed 5 tests and the combined pinned
+0.15.28 NEWS RU subset passed 82; Ruff and `git diff --check` passed. This is
+synthetic/local evidence only: PostgreSQL, Docker, model runtime, Postiz and VM113
+acceptance remain open. Source SHA-256 values for the exact delta are appended in
+`reuse-manifest.json`.
+
 #### E5 normalized S19/S20 Compose model — 29 November 2026
 
 Added an actual Docker Compose CLI `config --format json` regression for both

@@ -66,7 +66,7 @@ class FakeEvents:
         return self._cursor
 
 
-def _preview_fixture(title, body):
+def _preview_fixture(title, body, *, language_hint="auto"):
     raw_digest = hashlib.sha256(b"synthetic captured source page").hexdigest()
     rights = {"status": "verified", "basis": "synthetic source terms",
               "evidence_hashes": [EVIDENCE]}
@@ -79,7 +79,7 @@ def _preview_fixture(title, body):
     source = {
         "source_id": SOURCE_ID,
         "url": SOURCE_URL,
-        "collector": {"language_hint": "auto"},
+        "collector": {"language_hint": language_hint},
         "rights": {**rights, "allowed_uses": ["summary"]},
     }
     profile = {
@@ -114,15 +114,17 @@ def test_preview_accepts_russian_material_and_returns_source_provenance():
     assert evidence["evidence_sha256"]
 
 
-@pytest.mark.parametrize(("title", "body", "reason"), [
-    ("Наука сегодня", "Короткий текст.", "NEWS_RU_MATERIAL_TOO_SHORT"),
+@pytest.mark.parametrize(("title", "body", "language_hint", "reason"), [
+    ("Наука сегодня", "Короткий текст.", "auto", "NEWS_RU_MATERIAL_TOO_SHORT"),
     ("Наука: новое наблюдение", BODY_RU + " English words mixed into this story." * 2,
-     "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"),
+     "auto", "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"),
     ("Science: new observation", "Scientists shared an important scientific discovery today.",
-     "NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED"),
+     "auto", "NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED"),
+    ("Science: new observation", "Scientists shared an important scientific discovery today.",
+     "ru", "NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED"),
 ])
-def test_preview_rejects_short_mixed_or_non_russian_text_before_preparation(title, body, reason):
-    events, record, _raw_digest = _preview_fixture(title, body)
+def test_preview_rejects_short_mixed_or_non_russian_text_before_preparation(title, body, language_hint, reason):
+    events, record, _raw_digest = _preview_fixture(title, body, language_hint=language_hint)
 
     with pytest.raises(NewsStoreError, match=reason):
         preview_news_item(events, record, 7, "synthetic-observation")

@@ -2669,6 +2669,17 @@ was not reproduced on this checkout and remains historical pending reconciliatio
 do not use it as the current count. No Docker, database, VM or network service was
 used, and no runtime acceptance is implied.
 
+#### NEWS RU actual-text gate spoof regression — 29 ноября 2026
+
+The database-free preview regression now includes an English title/body served
+from a source whose static `language_hint` says `ru`. For `translation=none`, the
+preview must derive its parser signal from the actual item and reject it with
+`NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED` before preparation. This protects against
+RSS feeds that label every item with one feed-level language. The test uses the
+production preview function and a synthetic cursor; it does not establish model,
+PostgreSQL, Docker, Postiz or VM113 acceptance. On exact 0.15.28, the focused
+preview file passed 5 tests and the combined NEWS RU subset passed 82.
+
 #### E2 canonical local runner repaired for worktree isolation — 29 November 2026
 
 The local E2 runner now uses the checkout-specific `.venv` rather than a shared

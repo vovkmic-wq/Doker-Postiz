@@ -1,3 +1,11 @@
+## 1.3.269 — 2026-11-29, Europe/Moscow
+
+- Добавлен NEWS RU preview regression: английские title/body при ложном feed-level
+  `language_hint="ru"` должны отклоняться по фактическому тексту. Обновлены prompt
+  и TECHNICAL_SPEC; focused test прошёл 5/5, NEWS RU suite — 82/82 на exact 0.15.28,
+  Ruff и `git diff --check` прошли.
+  PostgreSQL/Docker/VM runtime не затрагивались.
+
 ## 1.3.268 — 2026-11-29, Europe/Moscow
 
 - Повторён полный scoped E3 Node набор на текущем checkout: production build 26,

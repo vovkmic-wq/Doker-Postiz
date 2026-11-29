@@ -6036,6 +6036,32 @@
       ]
     },
     {
+      "id": "E8-NEWS-RU-false-static-language-hint-regression-2026-11-29",
+      "classification": "synthetic_local_regression_test",
+      "baseline_commit": "20b0569",
+      "hash_algorithm": "sha256",
+      "files": {
+        "CHANGELOG.md": "bda71e98c11ca5d9705f24d795b21c0116f44f9d2d3d1ae5fe8d73a3eb53ebe6",
+        "multifunctional-platform/CHANGELOG.md": "ce521cc0c2274d08822bb2d096b08e698b7a4d005cd0b42c4c8032504484c33e",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "a33002003689203279c513aa366f852a4decc2c967155195ba2aa5018bf4bb53",
+        "multifunctional-platform/profiles/test_news_preview_ru.py": "f939ef1aa54e0d7df9b0ac186f08769534f587248e7b34e3e9252937e5155ae3",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "c1ca49b0df24f90376989e49f0138e49f6964c542b6f2bd5524fd814bb8e21ec",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "79c3e6a12b2121ce416932d1e0a8c07dfb43670dcaf1a76dade104e3c9dee800"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "focused_preview_suite": "5 passed",
+        "combined_news_ru_suite": "82 passed",
+        "ruff": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Synthetic database-free preview cursor only; no PostgreSQL, Docker or VM113 acceptance",
+        "Active D12 soak unchanged",
+        "No external sends; VM112 remains off"
+      ]
+    },
+    {
       "id": "E5-S19-S20-normalized-compose-model-2026-11-29",
       "classification": "daemonless_compose_cli_model_acceptance",
       "baseline_commit": "7e6f8f4",
