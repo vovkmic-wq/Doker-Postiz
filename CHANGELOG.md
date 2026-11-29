@@ -1,3 +1,7 @@
+## 1.3.228 — 2026-11-29, Europe/Moscow
+
+- Полный локальный `multifunctional-platform/profiles` + `deployment/e8` regression на Python из закреплённой среды 0.15.28 завершился: 1,141 passed, 33 skipped, 1 Starlette/httpx deprecation warning. Skips требуют выделенных PostgreSQL DSN/service fixtures или symlink-возможностей Windows. E3 runner отдельно: 19 passed, 2 symlink cases skipped. Ни модели, Docker, VM113, внешние назначения или рабочие серверы не запускались.
+
 ## 1.3.227 — 2026-11-29, Europe/Moscow
 
 - Расширены E3 проверки целостности путей: тесты отклонения symlink target identity до подключения и nested adapter symlink escape. В exact 0.15.28: migration runner 19 passed, 2 skipped (Windows не разрешил создать symlink), Ruff и py_compile прошли. Symlink ветви ожидают выполнения на Linux; VM113/Docker/БД/рабочие серверы не трогались, отправок нет.

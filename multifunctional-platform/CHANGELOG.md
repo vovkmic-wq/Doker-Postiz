@@ -1,3 +1,7 @@
+## 1.0.612 — 2026-11-29, Europe/Moscow
+
+- Full local `profiles` + `deployment/e8` regression completed in the pinned 0.15.28 environment: 1,141 passed, 33 skipped, one Starlette/httpx deprecation warning. Skips require separate PostgreSQL DSNs/service fixtures or Windows symlink capability. E3 migration runner separately: 19 passed, 2 symlink cases skipped. This is offline/mock evidence only; no model, Docker, VM113, external destination, or working server was run.
+
 ## 1.0.611 — 2026-11-29, Europe/Moscow
 
 - Добавлены E3 отказные тесты для symlink target identity до подключения и symlink-перехода nested adapter за пределы receipt-bound bundle. Exact 0.15.28: migration runner 19 passed, 2 skipped из-за запрета symlink в Windows-среде; Ruff/py_compile прошли. Symlink ветви остаются непроверенными локально до Linux запуска; runtime acceptance не заявляется.
