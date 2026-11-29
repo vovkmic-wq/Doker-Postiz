@@ -1059,6 +1059,9 @@ NEWS collector `deployment/e8/probe_news_application_metrics.py` использ�
 TEMP grants можно только после оценки остальных ролей отдельной БД. Runtime проверяет `session_user` и
 `current_database()`. На control DB v4→v5 выполняется только явной миграцией;
 обычный initializer не обновляет схему автоматически.
+Native grant/transaction regression `profiles/test_news_metrics_postgres.py` запускается
+только с explicit disposable marker, loopback admin DSN file и фиксированной БД
+`news_metrics_fixture_editorial`; её обычный skip не считается PostgreSQL acceptance.
 
 Collector публикует due-lag расписания источника и агрегаты claims:
 `pending_count` включает только `claimed`/`bound`/`model_started`, а не весь

@@ -344,6 +344,12 @@ issues only `SELECT` and `SET TRANSACTION ... READ ONLY`; it creates no temporar
 objects. Changing `TEMP` grants must be evaluated against the application roles of the
 dedicated database first.
 
+Native grant/transaction acceptance is in `test_news_metrics_postgres.py`. It is
+skipped by default and requires `EDITORIAL_NEWS_METRICS_TEST_DISPOSABLE=1` plus an
+admin DSN file for the exact loopback database `news_metrics_fixture_editorial`.
+The test provisions and removes only its fixed synthetic roles and migrates that
+dedicated fixture database; never point it at a working or shared database.
+
 `legacy_collector_adapter.py` maps the paused profile's RSS, HTML or JSON API
 definition to the input field names consumed by the exact 0.15.28
 `collect_web` implementation (`rss`, `html`, `json_api`). JSON API mappings

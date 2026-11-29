@@ -1,3 +1,7 @@
+## 1.0.639 — 2026-11-29, Europe/Moscow
+
+- Added a loopback-only, opt-in disposable PostgreSQL acceptance test for the actual NEWS metrics login: identity/database, `READ ONLY` transaction, role attributes, exact table grants, persistent DML/DDL denial, and removal of synthetic roles. It requires explicit `EDITORIAL_NEWS_METRICS_TEST_DISPOSABLE=1` and the exact `news_metrics_fixture_editorial` database; ordinary runs skip it. The test and its safety boundary are documented. Exact Python 0.15.28 `profiles + deployment/e8`: 1,290 passed, 37 skipped, 1 existing warning; Ruff/py_compile passed. Native DB execution remains unverified.
+
 ## 1.0.638 — 2026-11-29, Europe/Moscow
 
 - Re-pinned the clean E8 source matrix to `744c6491f206a7e9a6d8bfba0fa03f01572b988f` after adding metrics-role main/DSN wiring tests. The independent matrix verifier is run against that clean checkout and the fixed 0.15.28 source bundle; historical component source evidence remains unchanged.

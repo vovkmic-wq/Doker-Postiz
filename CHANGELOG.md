@@ -1,3 +1,7 @@
+## 1.3.255 — 2026-11-29, Europe/Moscow
+
+- Added an explicit opt-in native PostgreSQL test for real NEWS metrics role privileges, read-only transaction mode, and denied persistent mutations. It only targets loopback `news_metrics_fixture_editorial` with a DSN file and exact disposable marker; default suite skip is not acceptance evidence. Updated spec, operator README and E8 docs with the boundary. Exact Python 0.15.28 full suite: 1,290 passed, 37 skipped, 1 existing warning; Ruff and py_compile passed. The gated PostgreSQL case did not run.
+
 ## 1.3.254 — 2026-11-29, Europe/Moscow
 
 - Refreshed the E8 current-source pin to `744c6491f206a7e9a6d8bfba0fa03f01572b988f` for the new metrics-role configuration checks; historical component hashes were preserved.

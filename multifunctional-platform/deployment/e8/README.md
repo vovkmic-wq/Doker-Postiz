@@ -690,6 +690,9 @@ able to create temporary tables even though persistent DML/DDL is denied. The pr
 itself executes only `SELECT` and read-only transaction setup and never creates temp
 objects. Do not expose these credentials to arbitrary query execution; any decision
 to revoke `TEMP` must account for all application roles in that dedicated database.
+The real-PostgreSQL check is `profiles/test_news_metrics_postgres.py`; it is opt-in,
+loopback-only and requires the explicit disposable marker and exact fixture database.
+Its skip in ordinary suites is not PostgreSQL acceptance evidence.
 
 Exact Python 0.15.28 local regression: 41 passed; Ruff and `py_compile` passed.
 No Docker daemon, VM, live database, or external publication was used.
