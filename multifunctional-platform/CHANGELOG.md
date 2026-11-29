@@ -5443,3 +5443,7 @@
 ## 1.0.642 — 2026-11-29, Europe/Moscow
 
 - NEWS metrics role provisioning now requires a PostgreSQL superuser because PostgreSQL 16 gives a CREATEROLE-only creator an immutable ADMIN membership in the created role. Expanded the gated native acceptance case to assert CREATEROLE denial without mutation, no metrics-role membership, and rejection of an existing fixed role without changing its OID, password hash, attributes, marker or explicit CONNECT ACL; cleanup is restricted by marker and OID. External `news_db` network isolation and removal/rotation of the temporary superuser secret are explicit deployment gates. Exact Python 0.15.28 `profiles + deployment/e8`: 1,295 passed, 37 skipped, 1 warning; focused tests: 21 passed, 2 skipped; Ruff, py_compile and diff check passed. Native PostgreSQL was skipped without the explicit disposable fixture. Earlier `scripts/check.py` evidence used 0.15.18 and is not 0.15.28 evidence; no Docker/VM113 runtime acceptance.
+
+## 1.0.643 — 2026-11-29, Europe/Moscow
+
+- Re-pinned the clean E8 source matrix to commit `7b3f0cda811331d0ea1bfb2e60b7eecbae3116f9` for the NEWS metrics superuser and disposable-role hardening. Independent verification matched 264 release-checkout files, 39 exact 0.15.28 package-bundle files, and 169 overrides; source bundle SHA remains `7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab`. Matrix tests: 4 passed. This is source correspondence only; isolated PostgreSQL, Docker, VM113 and production acceptance remain outstanding.

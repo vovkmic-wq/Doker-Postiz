@@ -1939,3 +1939,13 @@ unexecuted until the isolated fixture is available. Marker-only fixture teardown
 does not establish production recovery from a lost provisioning COMMIT response.
 The external `news_db` network and one-shot superuser secret lifecycle also require
 deployment evidence. Docker and VM113 acceptance are still outstanding.
+
+### NEWS metrics role hardening source pin — 29 November 2026
+
+The clean E8 source matrix now pins release commit
+`7b3f0cda811331d0ea1bfb2e60b7eecbae3116f9` with the exact source bundle SHA
+`7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab`. Independent
+verification matched 264 release-checkout files, 39 package-bundle files and 169
+overrides; the matrix regression suite passed 4 tests. This verifies source
+correspondence only, not native PostgreSQL role grants, external Docker-network
+isolation, secret removal/rotation, Docker runtime, or VM113 acceptance.

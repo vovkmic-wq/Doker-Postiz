@@ -10309,3 +10309,7 @@
 ## 1.3.258 — 2026-11-29, Europe/Moscow
 
 - Corrected verification scope: the earlier root `python scripts/check.py` result used package 0.15.18 and is not evidence for the required 0.15.28 platform. The exact 0.15.28 `profiles + deployment/e8` suite completed with 1,295 passed, 37 skipped, 1 warning; focused NEWS metrics provisioning tests completed with 21 passed and 2 skipped. Ruff, py_compile and `git diff --check` passed. The gated native PostgreSQL case skipped because no explicit disposable DB was configured; Docker/VM113 and production acceptance remain outstanding.
+
+## 1.3.259 — 2026-11-29, Europe/Moscow
+
+- Re-pinned the clean E8 current-source matrix to `7b3f0cda811331d0ea1bfb2e60b7eecbae3116f9`, preserving historical component hashes and the exact 0.15.28 bundle. The independent verifier matched 264 release-checkout files, 39 package-bundle files and 169 overrides; its regression suite passed 4 tests. Source correspondence only; PostgreSQL, Docker, VM113 and production acceptance remain outstanding.
