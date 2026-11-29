@@ -1,3 +1,10 @@
+## 1.0.678 — 2026-11-29, Europe/Moscow
+
+- Уточнён текущий E3 regression evidence: точный scoped набор завершился 146/146
+  (build 26, startup 11, UI/API 109). Ранее записанные 148 не воспроизвелись на
+  текущем checkout и остаются историческим значением до сверки. VM/runtime не
+  запускались.
+
 ## 1.0.677 — 2026-11-29, Europe/Moscow
 
 - README больше не фиксирует изменяющиеся project HEAD/archive hashes как текущие.

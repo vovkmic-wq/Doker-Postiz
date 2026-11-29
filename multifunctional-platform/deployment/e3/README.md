@@ -396,6 +396,16 @@ The three scoped candidate suites passed **148/148** on the current branch:
 contracts only; it does not build or start Docker, run PostgreSQL, or establish
 VM113 browser/runtime acceptance.
 
+#### Current-checkout E3 candidate regression read-back — 29 November 2026
+
+A fresh exact-file rerun on tracked project commit `43ae787` with the documented
+tooling versions and `@types/node@18.16.9` produced **146/146** tests: production
+build 26, startup 11, UI/API contract 109. The earlier 148 count is retained above
+as historical evidence but was not reproduced on this checkout; use the explicit
+per-file result here for current local status until that difference is reconciled.
+No Docker, database, VM or network service was used. This remains source-contract
+evidence and does not change the open E3 runtime gates.
+
 #### Post-E2-runner Postiz VM113 bundle — 29 November 2026
 
 After commit `27d0da3249faed6eb60e97c93bfb65be9e4b1b26`, a fresh tracked-source

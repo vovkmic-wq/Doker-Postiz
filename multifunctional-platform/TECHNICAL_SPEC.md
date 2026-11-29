@@ -2660,6 +2660,15 @@ used TypeScript 5.5.4, React/react-dom 19.2.4 and `@types/react` 19.1.8 via
 image construction, migration on a restored database, VM113 browser/runtime, or
 production eligibility.
 
+#### E3 exact-file candidate count reconciliation — 29 ноября 2026
+
+On tracked HEAD `43ae787`, a fresh rerun of the same three scoped Node suites with
+the documented ignored tooling pins produced 26 production-build, 11 startup and
+109 editorial-contract passes: **146 passed, 0 failed**. The earlier recorded 148
+was not reproduced on this checkout and remains historical pending reconciliation;
+do not use it as the current count. No Docker, database, VM or network service was
+used, and no runtime acceptance is implied.
+
 #### E2 canonical local runner repaired for worktree isolation — 29 November 2026
 
 The local E2 runner now uses the checkout-specific `.venv` rather than a shared
