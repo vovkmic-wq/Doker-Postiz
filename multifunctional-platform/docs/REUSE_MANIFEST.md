@@ -2126,6 +2126,16 @@ Docker build/runtime and native A/B remain unverified because the local Linux
 Docker daemon is unavailable. Existing 2.0.17 pins and historical contracts
 were not modified; the candidate remains ineligible for production.
 
+#### E2 candidate context read-back and exact 0.15.28 runner — 29 November 2026
+
+The ignored context was assembled from the approved E0 source snapshot and the
+locked npm baseline; source, wrapper, Dockerfile, `.dockerignore` and archive
+hashes independently matched. The exact-wheel E2 runner passed **86**, with 3
+disposable PostgreSQL/Docker fixture skips and 1 existing Starlette/httpx warning.
+Docker daemon/runtime and VM113 gates remain open; the accepted 2.0.17 pin is
+unchanged. Machine-readable hashes for this evidence delta are in
+`docs/reuse-manifest.json`.
+
 #### E8 NEWS RU ordering and Compose regressions — 29 November 2026
 
 Local tests now inspect the actual Compose `!override`/`!reset` tags to ensure

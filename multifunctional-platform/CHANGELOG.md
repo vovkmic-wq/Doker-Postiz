@@ -1,3 +1,10 @@
+## 1.0.682 — 2026-11-29, Europe/Moscow
+
+- Подготовлен ignored E2 OpenCode 2.4.2 context; SHA-512 npm archive и hashes
+  source/wrapper/Dockerfile/.dockerignore проверены по lock. Exact 0.15.28 E2
+  runner: 86 passed, 3 PostgreSQL/Docker-fixture skips и 1 existing warning.
+  Docker build, VM113 runtime и A/B не выполнялись; 2.0.17 pin не менялся.
+
 ## 1.0.681 — 2026-11-29, Europe/Moscow
 
 - E7 fake-Hub regression покрывает полный `prepare_reviewed_variants()` orchestration:

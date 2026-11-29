@@ -6150,6 +6150,43 @@
         "Active D12 soak unchanged",
         "No external sends; VM112 remains off"
       ]
+    },
+    {
+      "id": "E2-opencode-candidate-context-local-readback-2026-11-29",
+      "classification": "verified_local_candidate_context_and_exact_wheel_regression",
+      "baseline_commit": "3f3ed67",
+      "hash_algorithm": "sha256",
+      "files": {
+        "CHANGELOG.md": "0d80946a01bddb0254187bf114a50802b9c847599ab75de7765eea089dd364ed",
+        "multifunctional-platform/CHANGELOG.md": "99524958d02a0b0506c52127e219d71605cfc390d02f397f37c433075b8da93f",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "b1bffba589e3244c80128b3b12b0882455dc2b500e64998f60f8e26bbdddb629",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "ddae7a85a123ec0e215c525843a22911d1140a17ddd07d2be6feec6c6abdc990",
+        "multifunctional-platform/deployment/e2/README.md": "f50109b5244337dc033f3bc8f6424bf841f1c2d485b9865094b2bfcebd197326",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "401e2828f39bf61f2ff843e414cf7922536e5e513d27f71c427492b57d740051"
+      },
+      "artifact": {
+        "context_path": "data/platform-e2/opencode-2.4.2-candidate/context",
+        "package": "@opencode/cli-linux-x64-baseline@2.4.2",
+        "archive_sha512": "32bbd467c52d83f90aa6c20846eecdad2870db408b6e26f0e3cda5a6b307c09b532cb25fa11aababd9f5d9e5782c57bb893b43df91a403fab8a67e3fcc8a56cf",
+        "source_snapshot_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
+        "dockerfile_sha256": "4952acb20851286cc4e9257628ff75cf2f3aebb8fc18ef94b2503bff48717088",
+        "dockerignore_sha256": "e4300c3efebfcd69bc22ff2e389b1b4fe00cede9e1b6ca21fb6e198c09de67dd",
+        "wrapper_sha256": "af550fcc74983b3e349d8dabc9c7c6ef5517fe2a42a8b04cfe16d7a2899e64d1"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "candidate_context_suite": "6 passed",
+        "canonical_e2_runner": "86 passed, 3 PostgreSQL/Docker-fixture skips, 1 existing warning",
+        "context_readback": "all source, archive, wrapper, Dockerfile and dockerignore pins matched",
+        "docker_image_built": false,
+        "runtime_accepted": false,
+        "accepted_opencode_pin": "2.0.17"
+      },
+      "limits": [
+        "Docker Linux daemon unavailable; build, API/A-B and runtime acceptance remain open",
+        "D12 soak remains active; VM113 runtime deferred",
+        "No VM/production changes or external sends; VM112 remains off"
+      ]
     }
   ]
 }

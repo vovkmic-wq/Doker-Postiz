@@ -791,6 +791,18 @@ existing warning**.
 The skipped cases require a disposable PostgreSQL/Docker fixture. No Docker,
 PostgreSQL service, VM113 or external destination was used.
 
+### E2 candidate context read-back and suite update — 29 November 2026
+
+The isolated OpenCode 2.4.2 context was assembled from the approved
+`data/platform-e0/source-snapshot.zip` and the npm Linux x64 baseline artifact.
+The source snapshot SHA-256, wrapper, Dockerfile, `.dockerignore` and archive
+SHA-512 match `candidate-2.4.2/runtime.lock.json`. The E2 runner was repeated on
+the exact 0.15.28 wheel after adding the candidate-context suite: **86 passed,
+3 skipped, 1 existing Starlette/httpx warning**. The skips require a disposable
+PostgreSQL/Docker fixture; local Docker Linux daemon is unavailable. The ignored
+context was not built or started; 2.0.17 remains the accepted runtime and
+VM113/runtime A/B is pending after D12.
+
 ### OpenCode 2.4.2 candidate provenance — 29 November 2026
 
 An isolated candidate context now exists under

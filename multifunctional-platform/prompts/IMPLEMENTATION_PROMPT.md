@@ -697,6 +697,14 @@ tool denial, no egress/redirect, profile-token isolation and lost-response
 after D12. No real sends, VM112 stays off, and the 2.0.17 pin remains unchanged
 until every applicable gate passes and a new explicit upgrade decision is made.
 
+E2 local update, 29 November 2026: the candidate context was assembled and
+read-back verified against the exact approved 0.15.28 source snapshot and locked
+artifact hashes. The canonical exact-wheel E2 suite now reports 86 passed, 3
+PostgreSQL/Docker-fixture skips and one existing warning. This is local evidence
+only. The Docker Linux daemon is unavailable; do not claim candidate image or
+runtime acceptance. Continue the isolated Docker/A-B and VM113 checks after D12;
+keep 2.0.17 accepted until those gates pass.
+
 ### NEWS RU database-free preview regression — 29 November 2026
 
 When unit-testing the NEWS preview path with a fake cursor, assert the exact SQL

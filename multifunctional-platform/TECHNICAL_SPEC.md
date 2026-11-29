@@ -2801,6 +2801,17 @@ lost-response unknown, NEWS RU without MADLAD and recipe compatibility checks
 on a disposable VM113 after D12. Passing candidate gates alone does not authorize
 changing the current runtime pin.
 
+#### E2 OpenCode candidate context read-back and exact runner update — 29 ноября 2026
+
+The ignored 2.4.2 context was assembled from the approved E0 source snapshot and
+the verified Linux x64 npm baseline. Independent read-back matched the locked
+source SHA-256, wrapper, Dockerfile, `.dockerignore` and archive SHA-512. The
+canonical E2 runner then verified the exact 0.15.28 wheel and 205 package files;
+the suite passed **86 tests, 3 skipped, 1 existing Starlette/httpx warning**.
+Skips require a disposable PostgreSQL/Docker fixture. Docker Linux daemon is
+unavailable, so no image, API/A/B or runtime was tested; VM113 remains deferred
+until D12 completes and the accepted 2.0.17 pin is unchanged.
+
 #### E8 NEWS RU preview and native receipt regression — 29 ноября 2026
 
 Pinned 0.15.28 local regressions now exercise `_language_check_receipt` with

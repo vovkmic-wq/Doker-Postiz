@@ -1,3 +1,11 @@
+## 1.3.272 — 2026-11-29, Europe/Moscow
+
+- E2 candidate 2.4.2 build context собран из source snapshot и npm archive;
+  source/wrapper/Dockerfile/.dockerignore и tarball SHA совпали с lock.
+  Канонический exact 0.15.28 E2 runner: 86 passed, 3 skipped, 1 существующее
+  предупреждение. Docker daemon отсутствует, поэтому image/runtime A/B и VM113
+  не запускались; 2.0.17 остается принятым pin.
+
 ## 1.3.271 — 2026-11-29, Europe/Moscow
 
 - Добавлен полный синтетический вызов E7 `prepare_reviewed_variants`: две точные
