@@ -2285,3 +2285,14 @@ Revision увеличена до 3 вместе с фиксацией S19/S20 Co
 #### E5 S19/S20 network isolation acceptance — 29 ноября 2026
 
 The planning overlay and recipe role stack derive the external network name from the exact instance ID. Host-side `ensure_recipe_recept_network.py` creates only a labeled internal bridge if missing, refuses wrong driver/instance/purpose/isolation, and before planning checks the common RECEPT_NETWORK plus unique healthy, instance-labeled Compose aliases for state-store, artifact-store and job-api. The worker has no Docker socket. Registry claims is source-level per_instance across two named role volumes; actual host/device identity, byte/inode use and backup/restore are still runtime gaps. These are local contracts only until post-soak VM113 acceptance.
+
+#### Pinned full regression after planner network hardening — 29 ноября 2026
+
+Закреплённый `data/platform-e0/venv-0.15.28` подтвердил metadata и module version
+`0.15.28`. Полный synthetic набор `profiles` + `deployment/e8`: **1135 passed,
+33 skipped, 1 Starlette/httpx deprecation warning**. Пропуски требуют выделенных
+PostgreSQL/service fixtures или Windows symlink support. Отдельная NEWS RU subset
+дала 229 passed и 7 DB-fixture skips. Это локальные проверки: на машине нет Docker
+daemon и PostgreSQL; тесты не принимались за Compose runtime, DB integration,
+inference на VM113, внешний мониторинг или D12 workload acceptance. Активное 72h
+D12 наблюдение продолжено без изменений.

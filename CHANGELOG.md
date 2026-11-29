@@ -1,3 +1,7 @@
+## 1.3.214 — 2026-11-29, Europe/Moscow
+
+- После E5 network hardening полный synthetic набор `multifunctional-platform/profiles` + `deployment/e8` на закреплённой venv/package 0.15.28: 1135 passed, 33 skipped, 1 Starlette/httpx deprecation warning; `git diff --check` прошёл. Пропуски требуют отдельной PostgreSQL/service fixture или symlink support. Docker daemon/PostgreSQL на этой машине недоступны; runtime/VM113 acceptance не заявляется.
+
 ## 1.3.213 — 2026-11-29, Europe/Moscow
 
 - Устранён review P2 для S19/S20: сеть детерминирована instance ID, host guard требует labeled internal bridge и проверяет единственные healthy, instance-labeled Compose aliases API; claims scope исправлен на per_instance. Exact 0.15.28: 19 сетевых/Compose/registry-тестов и 72 связанных API/recipe-теста прошли; Ruff и конфигурация пяти Compose-файлов прошли. Docker runtime и VM113 acceptance не выполнялись.

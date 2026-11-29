@@ -1,3 +1,7 @@
+## 1.0.597 — 2026-11-29, Europe/Moscow
+
+- Re-ran the complete pinned 0.15.28 synthetic `profiles + deployment/e8` regression after E5 planner network hardening: 1135 passed, 33 skipped, 1 existing Starlette/httpx deprecation warning. PostgreSQL/service fixtures and Windows symlink support account for skips; Docker daemon and PostgreSQL are unavailable locally, so no runtime/VM113 acceptance is claimed.
+
 ## 1.0.596 — 2026-11-29, Europe/Moscow
 
 - Hardened S19/S20 network scoping: deterministic per-instance network and a host-side fail-closed guard for internal bridge labels and unique healthy API aliases; corrected planner journal scope to per_instance. Exact 0.15.28 validation: 19 network/compose/registry tests and 72 related API/recipe tests passed; Ruff and Compose config checks passed. No Docker runtime or server deployment.
