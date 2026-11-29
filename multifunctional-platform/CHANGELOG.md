@@ -1,3 +1,11 @@
+## 1.0.658 — 2026-11-29, Europe/Moscow
+
+- После обновления D10 registry/source parity выполнен широкий локальный набор
+  `profiles + deployment/e8` в окружении 0.15.28: 1329 passed, 38 skipped,
+  1 существующее предупреждение Starlette/httpx, 0 failed. Причины skips включают
+  отсутствующие disposable PostgreSQL/Docker fixtures и Windows symlink; это не
+  подтверждает VM113/runtime acceptance.
+
 ## 1.0.657 — 2026-11-29, Europe/Moscow
 
 - В D10-реестр добавлена обнаруженная source-level таблица
