@@ -2048,3 +2048,19 @@ package metadata/import version 0.15.28, 205 package-file bytes and two pinned
 recovery fixtures. Current isolated run: **80 passed, 3 skipped, 1 warning**. The
 skips require disposable PostgreSQL/Docker fixtures; no container, PostgreSQL
 service, VM113, model inference or external destination was used.
+
+#### E2 Windows PowerShell verifier regression — 29 November 2026
+
+The exact 0.15.28 wheel check now executes from a temporary Python file using
+safe-path mode (`-P`): this avoids Windows PowerShell stripping quotes from
+multiline `python -c` and prevents import shadowing from shared temp. An isolated
+harness clears ambient Python path variables, proves the decoy `zipfile.py`
+imports without safe-path and the standard-library `zipfile` loads with `-P` from
+the exact runner temp root, exercises pytest exit 23 and verifier exit 1, and
+checks sanitized and initially absent environment variables, pinned
+snapshot `PYTHONPATH`, full caller environment/location restoration and temp-script
+cleanup on both failure paths.
+The harness passed; canonical E2 tests passed **80**, with three
+PostgreSQL/Docker-fixture skips and one existing warning. No container, database
+service, VM or external destination was used. Machine-recorded file hashes are
+appended in `reuse-manifest.json`.

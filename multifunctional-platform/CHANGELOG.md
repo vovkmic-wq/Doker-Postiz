@@ -1,3 +1,19 @@
+## 1.0.652 — 2026-11-29, Europe/Moscow
+
+- Исправлена передача многострочного Python verifier через Windows PowerShell:
+  он исполняется из временного `.py` в safe-path режиме `-P`, исключающем
+  подмену импорта из общей temp-папки, и удаляется в `finally`. Изолированный
+  fault-path harness в чистом Python path доказал импорт decoy `zipfile.py` без
+  `-P` и загрузку стандартного модуля с `-P` в точной temp-папке runner;
+  проверены возврат pytest-кода 23, отказ
+  verifier с кодом 1, очистка классов DSN/DATABASE_URL/Docker/recovery,
+  сохранение изначально отсутствующих переменных и полное восстановление среды,
+  `PYTHONPATH`, каталога и временного файла после обоих сбоев. Harness прошёл;
+  exact 0.15.28 E2
+  suite: 80 passed, 3 skipped (требуют disposable PostgreSQL/Docker), 1
+  существующее предупреждение. Локальная проверка; Docker recovery и VM113
+  runtime остаются открыты.
+
 ## 1.0.651 — 2026-11-29, Europe/Moscow
 
 - Исправлен E2 local runner: он использует `.venv` текущего checkout и
@@ -5552,6 +5568,16 @@
 ## 1.0.647 — 2026-11-29, Europe/Moscow
 
 - Re-pinned the clean E8 source matrix to `0e6a3ac04dc7d9e68b9d7dc35df56f990e4009d6` for control metrics role collision and cleanup hardening. Independent verification matched 264 release-checkout files, 39 exact 0.15.28 bundle files and 169 overrides; matrix regression tests passed 4. This is source correspondence only, not native PostgreSQL/Docker/VM113 acceptance.
+
+## 1.0.650 — 2026-11-29, Europe/Moscow
+
+- Исправлена передача многострочного Python verifier через Windows PowerShell:
+  теперь он исполняется из временного `.py` и удаляется в `finally`. Добавлен
+  изолированный fault-path harness: код pytest 23 передаётся вызывающему коду,
+  переменные DSN/Docker убраны из процесса теста, исходные окружение и каталог
+  восстановлены. Harness прошёл; exact 0.15.28 E2 suite: 80 passed, 3 skipped
+  (требуют disposable PostgreSQL/Docker), 1 существующее предупреждение. Локальная
+  проверка; Docker recovery и VM113 runtime остаются открыты.
 
 ## 1.0.649 — 2026-11-29, Europe/Moscow
 

@@ -767,3 +767,25 @@ then clears DSN/Docker-control variables only for the test process and restores 
 caller environment. The current-worktree run completed **80 passed, 3 skipped,
 1 Starlette/httpx warning**. All skips require a disposable PostgreSQL/Docker
 fixture; native recovery, VM113 runtime and inference remain unverified.
+
+### Windows PowerShell verifier argument regression — 29 November 2026
+
+The exact-wheel verifier now runs from a temporary UTF-8 Python file with Python
+safe-path mode (`-P`) instead of passing multiline source through `python -c`;
+Windows PowerShell had stripped quotes from that native-command argument, and
+putting the script under shared temp without `-P` could allow import shadowing.
+The file is removed in `finally`.
+`test-check-e2-local.ps1` creates an isolated temporary checkout with the pinned
+0.15.28 wheel and a pytest failure stub. With ambient `PYTHONPATH`, `PYTHONHOME`
+and `PYTHONSAFEPATH` cleared for the import probe, a negative control confirms
+that the decoy `zipfile.py` loads without `-P`; with `-P`, the imported module is
+confirmed to be the standard-library `zipfile`. The runner's temp root is checked
+to match the decoy directory. The harness checks
+pytest exit 23, all DSN/database/Docker/recovery environment classes, initially
+absent variables, pinned `PYTHONPATH`, and caller environment/location restore. A
+second run corrupts only the disposable source fixture and verifies verifier exit
+1 also restores every tracked variable and removes its temporary script. Both
+runner regressions and the canonical E2 suite passed: **80 passed, 3 skipped, 1
+existing warning**.
+The skipped cases require a disposable PostgreSQL/Docker fixture. No Docker,
+PostgreSQL service, VM113 or external destination was used.

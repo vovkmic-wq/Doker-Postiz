@@ -55,18 +55,20 @@ $names = @([Environment]::GetEnvironmentVariables('Process').Keys)
 foreach ($name in $names) {
     if ($name -match '(^|_)DSN$|DATABASE_URL$|^E2_DOCKER_|^E2_RECOVERY_') {
         $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
-        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+        Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
     }
 }
 $hadPythonPath = Test-Path Env:PYTHONPATH
 $previousPythonPath = $env:PYTHONPATH
 $env:PYTHONPATH = "$source\src;$source\tests"
+$verifyScript = Join-Path ([IO.Path]::GetTempPath()) ('verify-e2-wheel-' + [guid]::NewGuid().ToString('N') + '.py')
 $locationPushed = $false
 $result = 0
 try {
+    $verifySource | Set-Content -LiteralPath $verifyScript -Encoding UTF8
     Push-Location $repository
     $locationPushed = $true
-    & $python -c $verifySource $source $wheel
+    & $python -P $verifyScript $source $wheel
     $result = $LASTEXITCODE
     if ($result -eq 0) {
         & $python -m pytest -q -p no:cacheprovider -p conftest (Join-Path $repository 'multifunctional-platform\deployment\e2')
@@ -75,6 +77,7 @@ try {
 }
 finally {
     if ($locationPushed) { Pop-Location }
+    Remove-Item -LiteralPath $verifyScript -Force -ErrorAction SilentlyContinue
     if ($hadPythonPath) { $env:PYTHONPATH = $previousPythonPath }
     else { Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue }
     foreach ($name in $previous.Keys) {

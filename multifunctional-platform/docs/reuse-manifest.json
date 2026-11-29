@@ -5728,6 +5728,31 @@
         "No Docker daemon/container, PostgreSQL service, VM113 or model inference was used",
         "No external sends; this does not close E2 runtime acceptance"
       ]
+    },
+    {
+      "id": "E2-windows-safe-path-failure-regression-2026-11-29",
+      "classification": "project_authored_local_verification",
+      "baseline_commit": "59e583b18d3004d7b83a5a97b385853a154a23d7",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "files": {
+        "multifunctional-platform/CHANGELOG.md": "548627a8d2ec8263b3fe4f2f6ccc18a638e80e2ddcdf456fda316d3fe3f1135c",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "59f22842f671b48c3b056a5d8ea5a120412346b7b86d72fb8fabd17e19f1a27c",
+        "multifunctional-platform/deployment/e2/README.md": "c28f391c6b6f7ef2b5cf496e3d3d7ca440f91edb5062807226733aa267a64e4c",
+        "multifunctional-platform/scripts/check-e2-local.ps1": "db809f7ebe376234ffce761ba6a859abebd67a4aace11a6aa707ec24bf72683b",
+        "multifunctional-platform/scripts/test-check-e2-local.ps1": "7ca17f50baeaefc123d29b51fe6a0cc30b976c065233b1e7a8aec5f8c84de05d",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "3aabf8d7128d167b389c28eb57ea05c3b4c6500d9cbc5c147bceaf968aebc232"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "runner_harness": "cleared ambient PYTHONPATH/PYTHONHOME/PYTHONSAFEPATH; decoy imported without -P, stdlib zipfile confirmed with -P from exact runner temp root; pytest exit 23 and verifier exit 1 propagated; all env classes/absent keys plus environment, cwd, PYTHONPATH and verifier-temp cleanup verified on both failure paths",
+        "e2_suite": "80 passed, 3 skipped, 1 Starlette/httpx warning"
+      },
+      "limits": [
+        "Three PostgreSQL/Docker recovery scenarios skipped without disposable fixtures",
+        "No Docker daemon/container, PostgreSQL service, VM113 or model inference was used",
+        "No external sends; E2 runtime acceptance remains open"
+      ]
     }
   ]
 }

@@ -2640,3 +2640,22 @@ byte-for-byte and both pinned recovery fixtures. Its full E2 suite completed
 cases require an isolated disposable PostgreSQL/Docker recovery fixture. This is
 local test evidence; Docker recovery, VM113 inference/runtime and external delivery
 remain open.
+
+#### E2 Windows PowerShell argument and failure-path regression — 29 November 2026
+
+The exact-wheel verifier is written to a temporary UTF-8 `.py` file and invoked
+with Python safe-path mode (`-P`). This avoids Windows PowerShell native-command
+parsing that removed quotes from the prior multiline `python -c` argument and
+prevents imports from being shadowed by files in shared temp. The verifier file is
+removed in the runner's `finally` block. An isolated harness installs only the
+pinned 0.15.28 wheel into a temporary venv, plants a decoy `zipfile.py`, stubs
+pytest to exit 23, and corrupts only its disposable source fixture for a second
+exit-1 verifier path. It confirms the runner uses that same temp root, clears
+ambient Python path variables for the import probe, demonstrates the decoy is
+imported without `-P` and that the standard-library module loads with `-P`, then checks all
+sanitized variable classes, absent variables, exit propagation, pinned
+`PYTHONPATH`, caller environment/location/temp-file restoration on both failure
+paths. Harness passed; the
+canonical E2 suite passed **80 tests, with 3 PostgreSQL/Docker-fixture skips and
+1 existing warning**. This remains local Windows evidence; disposable service
+recovery and VM113 runtime acceptance are still open.
