@@ -5322,6 +5322,70 @@
         "No Docker image, VM113, VM112, working-server changes or real sends; D12 observer remains running",
         "reuse-manifest.json excluded from its own file hash list"
       ]
+    },
+    {
+      "id": "E8-storage-policy-guest-uptime-ratio-evidence-2026-11-29",
+      "class": "project_authored_local_verification",
+      "baseline_commit": "e6b8889",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "files": {
+        "CHANGELOG.md": "f5433fc193ca12c28f73dce508b2afa92d0cdf18222e74603c97e199862a7cfc",
+        "multifunctional-platform/CHANGELOG.md": "dbc2fe7e3e775efc25f1849966d8ecfca20b639bea1aaf5cb1aaef3e8d02106b",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "e51aec298e659b3f450f6aab41b8ce0d021c39a9da923bff10ed062d6fad482a",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "a48d1251b4e9e6d268b937a2fd18602bfdc74f41084af792f132520480107b65",
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "78e60ddaa34b13c3b84823228986c1432316191a248e7e0444388cc5057e4db5",
+        "multifunctional-platform/deployment/e8/README.md": "4efdbbf8037ac894edfaf136f58baea42786d6b3c61ffff8b99600dd6035ea5b",
+        "multifunctional-platform/deployment/e8/summarize_capacity_window.py": "5d52ab7aa035c949819d927df955e74717b0e648d6855699abdb4ded3b2786f5",
+        "multifunctional-platform/deployment/e8/test_summarize_capacity_window.py": "a16f9834ee077b8a3e3fc4e943a4ce2959bcf0d64a0e28f1dec1cc498d5321ee",
+        "multifunctional-platform/profiles/storage-policy-v2.schema.json": "26a685d88d25cafaf5bbdb5975e8976097472d09ed78085469bf55d645e8a71e",
+        "multifunctional-platform/profiles/storage_governance_runtime.py": "0f04c40fa23055e9ec255c98a3ca817a3c9fec9cac7c9040f5cb84a5f40b8606",
+        "multifunctional-platform/profiles/test_storage_governance_runtime.py": "9f456c6f4e43408b7c2989c8db89c17eaebfac063a7b76a349ac4d69479f607b",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "e75c9a4009d9f60a6a03a407716a87f2bafd45015e3f891cb846ffe2b0b5fa68"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "focused_storage_and_capacity_tests": "42 passed",
+        "profiles_plus_e8": "1154 passed, 33 skipped, 1 warning",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Local synthetic/unit evidence only; no approved production ratio threshold is supplied",
+        "Active D12 journal was not read or analyzed during this turn; the 72-hour runtime acceptance remains pending",
+        "No PostgreSQL or Docker runtime, VM113/VM112 changes, working-server changes or external sends",
+        "reuse-manifest.json excluded from its own file hash list"
+      ]
+    },
+    {
+      "id": "E8-ratio-schema-runtime-cli-regressions-2026-11-29",
+      "classification": "project_authored_local_verification",
+      "baseline_commit": "e6b8889",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "files": {
+        "CHANGELOG.md": "d2a3bc89b3674b432d117f34eafee536b5813c4e07f56d4e52a69a121b0865f6",
+        "multifunctional-platform/CHANGELOG.md": "9864d48f84a9bc27b3e3fd7d29264f0bff7ad372e3d96b04775487ef05e81313",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "42d3c835d8a8f90ca0505a0106bc763867a3778618872b4970a58c10d5f5dfb1",
+        "multifunctional-platform/deployment/e8/README.md": "71af0c61a386d60fb429a9dbf8e19cced97ac8b5e207cd891cff2a2b7bd766bd",
+        "multifunctional-platform/deployment/e8/test_summarize_capacity_window.py": "5296f41f4da9106738cb4e6f782bd5aed72470b0f5d1fc92aad2a160905d59e3",
+        "multifunctional-platform/profiles/test_storage_governance_runtime.py": "ae522602e1075bfce37fd599d4d88d8ea68e62fceb6358b062ab7832e30377ad",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "4fb2d7d1efa20fb0229edf22b406303d4faca1e4fbe256b4c51dd3e3d7e0c241"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "focused_storage_and_capacity_tests": "49 passed",
+        "profiles_plus_e8": "1161 passed, 33 skipped, 1 warning",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Local synthetic/unit checks only; no PostgreSQL service fixture, Docker, VM113 or D12 runtime acceptance",
+        "Skipped integration cases require isolated DSNs/services or Windows symlink capability",
+        "reuse-manifest.json excluded from its own file hash list"
+      ]
     }
   ]
 }

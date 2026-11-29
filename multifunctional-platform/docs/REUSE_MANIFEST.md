@@ -1820,3 +1820,24 @@ address, port and OID to the live server. Two PostgreSQL 17.6 synthetic re-runs
 verified all five indexes and preserved the marker row. Output explicitly marks
 operator attestation only and no cryptographic disposable-target verification.
 This is not a restored Postiz database or VM113 acceptance.
+### E8 signed storage-policy guest uptime ratio — 29 November 2026
+
+The capacity verifier requires an explicit `minimum_guest_elapsed_fraction` before
+it can report a capacity pass. The same field is now required by the
+`storage-policy-v2` JSON Schema and runtime validator, with invalid numeric types,
+non-finite values, and values outside `(0, 1]` rejected. The schema test confirms
+omission fails closed. Exact 0.15.28 checks: 42 focused storage/capacity tests and
+the complete `profiles + deployment/e8` suite (1,154 passed, 33 skipped, 1 warning);
+Ruff, `py_compile`, and `git diff --check` passed. This is local evidence only.
+The CLI does not authenticate caller thresholds; no approved production threshold,
+completed D12 window, database/Docker/VM113 acceptance, or production policy is
+claimed.
+### E8 ratio negative and CLI regressions — 29 November 2026
+
+The follow-up adds runtime rejection of a missing signed-policy ratio, JSON Schema
+negative cases for zero, above-one, boolean and string values, the exact threshold
+boundary, and a CLI check where all resource floors are supplied but the ratio floor
+is absent. The capacity gate remains `not_assessed` in that CLI case. Exact 0.15.28:
+49 focused storage/capacity tests; full `profiles + deployment/e8`: 1,161 passed,
+33 skipped, 1 warning. These are local tests; PostgreSQL/service fixtures and VM113
+D12 runtime evidence remain separate requirements.

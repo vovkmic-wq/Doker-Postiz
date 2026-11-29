@@ -68,6 +68,7 @@ def analyze_capacity_window(
     minimum_memory_available_bytes: int | None = None,
     minimum_volume_available_bytes: int | None = None,
     minimum_volume_available_inodes: int | None = None,
+    minimum_guest_elapsed_fraction: float | None = None,
     maximum_cpu_busy_percent: float | None = None,
     maximum_swap_out_bytes_per_second: int | None = None,
 ) -> dict[str, Any]:
@@ -85,13 +86,16 @@ def analyze_capacity_window(
         "minimum_memory_available_bytes": minimum_memory_available_bytes,
         "minimum_volume_available_bytes": minimum_volume_available_bytes,
         "minimum_volume_available_inodes": minimum_volume_available_inodes,
+        "minimum_guest_elapsed_fraction": minimum_guest_elapsed_fraction,
         "maximum_cpu_busy_percent": maximum_cpu_busy_percent,
         "maximum_swap_out_bytes_per_second": maximum_swap_out_bytes_per_second,
     }
     for name, value in thresholds.items():
         if value is None:
             continue
-        if name == "maximum_cpu_busy_percent":
+        if name == "minimum_guest_elapsed_fraction":
+            valid = _finite_number(value, minimum=0) and value <= 1
+        elif name == "maximum_cpu_busy_percent":
             valid = _finite_number(value, minimum=0) and value <= 100
         else:
             valid = type(value) is int and value >= 0
@@ -188,10 +192,11 @@ def analyze_capacity_window(
         "minimum_volume_available_bytes": min(row["volume_available_bytes"] for row in samples),
         "minimum_volume_available_inodes": min(row["volume_available_inodes"] for row in samples),
     }
+    guest_elapsed_fraction = guest_elapsed / wall_duration
     limits_assessed = any(value is not None for value in thresholds.values())
     required_limits = (
         "minimum_memory_available_bytes", "minimum_volume_available_bytes",
-        "minimum_volume_available_inodes",
+        "minimum_volume_available_inodes", "minimum_guest_elapsed_fraction",
     )
     thresholds_complete = all(thresholds[key] is not None for key in required_limits)
     limit_checks: dict[str, bool] = {}
@@ -199,6 +204,10 @@ def analyze_capacity_window(
                 "minimum_volume_available_inodes"):
         if thresholds[key] is not None:
             limit_checks[key] = minimums[key] >= thresholds[key]
+    if thresholds["minimum_guest_elapsed_fraction"] is not None:
+        limit_checks["minimum_guest_elapsed_fraction"] = (
+            guest_elapsed_fraction >= thresholds["minimum_guest_elapsed_fraction"]
+        )
     if thresholds["maximum_cpu_busy_percent"] is not None:
         limit_checks["maximum_cpu_busy_percent"] = (
             _percentile(cpu, 0.95) is not None
@@ -226,6 +235,7 @@ def analyze_capacity_window(
         "expected_period_seconds": period_seconds,
         "guest_elapsed_seconds": round(guest_elapsed, 3),
         "wall_elapsed_seconds": round(wall_duration, 3),
+        "guest_elapsed_fraction": round(guest_elapsed_fraction, 9),
         "start_observed_at": times[0].isoformat(),
         "end_observed_at": times[-1].isoformat(),
         "boot_id": samples[0]["boot_id"],
@@ -257,6 +267,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--minimum-memory-available-bytes", type=int)
     parser.add_argument("--minimum-volume-available-bytes", type=int)
     parser.add_argument("--minimum-volume-available-inodes", type=int)
+    parser.add_argument("--minimum-guest-elapsed-fraction", type=float)
     parser.add_argument("--maximum-cpu-busy-percent", type=float)
     parser.add_argument("--maximum-swap-out-bytes-per-second", type=int)
     args = parser.parse_args(argv)
@@ -268,6 +279,7 @@ def main(argv: list[str] | None = None) -> int:
             minimum_memory_available_bytes=args.minimum_memory_available_bytes,
             minimum_volume_available_bytes=args.minimum_volume_available_bytes,
             minimum_volume_available_inodes=args.minimum_volume_available_inodes,
+            minimum_guest_elapsed_fraction=args.minimum_guest_elapsed_fraction,
             maximum_cpu_busy_percent=args.maximum_cpu_busy_percent,
             maximum_swap_out_bytes_per_second=args.maximum_swap_out_bytes_per_second,
         )

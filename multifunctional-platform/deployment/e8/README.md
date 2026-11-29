@@ -308,9 +308,12 @@ QGA capacity observer и его короткий интервал описаны
 `summarize_capacity_window.py` проверяет минимальную длительность по UTC wall-time
 меткам внешнего observer. Guest uptime отдельно остаётся монотонным и непрерывным;
 он используется для проверки интервалов и расчёта скоростей. Незначительное
-расхождение guest clock rate и host wall time не должно отвергать полный интервал.
-Это сводка capacity sample window: она не выставляет политику ресурсов без
-переданных порогов и не закрывает D12.
+расхождение guest clock rate и host wall time не должно отвергать полный интервал,
+но крупное отставание не может пройти capacity gate: для него обязателен
+`minimum_guest_elapsed_fraction` из актуальной утверждённой policy, чтобы
+отвергнуть полный wall-time span с приостановленным guest clock. Без этого
+порога gate остаётся `not_assessed`. Это сводка capacity sample window, она не
+закрывает D12.
 
 ### Входная нагрузка смешанного прогона
 
@@ -645,10 +648,38 @@ rejecting an otherwise complete observation span. Regression: E8 verifier
 **15 passed**; the full exact 0.15.28 `profiles` + `deployment/e8` suite passed
 **1,142**, with 33 fixture/platform skips and one deprecation warning. A copied
 current journal prefix (862 samples; 103,321.572 s wall, 103,314.035 s guest)
-passed structural/window checks, but without approved resource floors its gate
-remains `not_assessed`; `full_d12_acceptance=false`. No VM113 workload was added.
+passed structural/window checks, but without approved resource floors and guest
+uptime ratio its gate remains `not_assessed`; `full_d12_acceptance=false`. No
+VM113 workload was added.
 
 A negative companion test verifies that a window below the configured UTC span
 still fails. After it was added, the exact 0.15.28 full `profiles` + `deployment/e8`
 run completed with **1,143 passed, 33 skipped, 1 warning**; the capacity verifier
 module passed **16/16**.
+
+A code review identified that a complete wall-time span alone could hide a paused
+guest clock. The verifier now requires caller-supplied
+`minimum_guest_elapsed_fraction` for capacity pass; operators must verify it
+against the approved policy because the CLI does not authenticate the threshold.
+Omission leaves the gate `not_assessed`. Synthetic regression covers a half-speed guest failing the gate
+and the absence of an accepted threshold. After this change, E8 verifier passed
+**20 tests** and the full exact 0.15.28 `profiles` + E8 suite passed **1,147**,
+with 33 skips and one warning. A fresh journal snapshot had ratio `0.999927065`
+but, with no approved policy thresholds supplied, remains `not_assessed` and
+`full_d12_acceptance=false`.
+#### E8 schema/runtime ratio evidence follow-up — 29 November 2026
+
+The signed `storage-policy-v2` measurement evidence schema and runtime validator
+now require `minimum_guest_elapsed_fraction` and reject missing, non-finite,
+out-of-range, boolean, and nonnumeric values. The schema regression also proves
+that a policy missing this field is invalid. Exact Python 0.15.28: focused storage
+governance + capacity verifier **42 passed**; full `profiles` + E8 **1,154 passed,
+33 skipped, 1 warning**; Ruff, `py_compile`, and `git diff --check` passed. This
+remains local synthetic evidence; it does not supply an approved threshold or
+complete the D12 window, PostgreSQL/Docker/VM113 acceptance, or production policy.
+The follow-up regression also checks a missing guest ratio through the runtime policy
+validator, schema rejection of zero/above-one/boolean/string values, exact equality
+at the configured capacity floor, and the CLI case where all resource floors are
+present but the ratio floor is omitted. Focused suite: **49 passed**; full
+`profiles + E8`: **1,161 passed, 33 skipped, 1 warning**. The skips still require
+isolated PostgreSQL/service fixtures or Windows symlink capability.

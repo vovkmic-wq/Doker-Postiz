@@ -994,7 +994,8 @@ accepts that policy. Runtime admission uses separate `storage-policy-v2` and
 `storage-snapshot-v2` contracts; exact policy bytes must match the deployment
 `EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256` pin. V2 binds instance/profile/revision,
 a 72-hour measurement envelope, complete registry/metrics coverage, observer image
-and config identity, volume peaks, backup/restore receipt hashes and approval record.
+and config identity, volume peaks, minimum guest-uptime-to-wall-time fraction,
+backup/restore receipt hashes and approval record.
 The exact policy and snapshot payloads require Ed25519 signatures verified against
 separately provisioned policy-authority and observer public keys. The policy
 authority must validate the exact referenced D12/registry/backup/restore artifacts
@@ -2245,8 +2246,11 @@ sample count/sequence, UTC timestamp span, непрерывность одной
 unkeyed input SHA-256, caller-supplied threshold values и RAM/disk/inode minima,
 CPU p95/peak, swap и I/O peaks. Хеш не является подписью, пороги не аутентифицируются.
 Resource gate
-может пройти только при полном наборе явно переданных RAM/free-bytes/inode floors;
-пороги не берутся из текущего D12 замера. Summary не принимает D12 и всегда
+может пройти только при полном наборе явно переданных RAM/free-bytes/inode floors
+и minimum guest-uptime-to-wall-time ratio из утверждённой policy; сравнение
+суммарного monotonic uptime с UTC span предотвращает положительный результат при
+приостановленном guest clock. Пороги не берутся из текущего D12 замера. Summary
+не принимает D12 и всегда
 сохраняет `full_d12_acceptance=false`/`full_stack_workload_proof=false`. Synthetic
 регрессия на exact 0.15.28: 14 verifier tests passed; capacity observer + verifier:
 25 passed; общий `profiles + E8`: **1,132 passed, 33 skipped, 1 warning**; Ruff
@@ -2269,6 +2273,20 @@ D12 журнала на 862 sample прошёл structural/window checks с wall
 После добавления отрицательной проверки минимального wall-time полный local
 `profiles + E8` набор exact 0.15.28: **1,143 passed, 33 skipped, 1 warning**;
 модуль capacity verifier — **16 passed**.
+
+#### E8 guest uptime correlation gate — 29 ноября 2026
+
+Capacity pass дополнительно требует caller-supplied
+`minimum_guest_elapsed_fraction`; оператор должен сверить значение с подписанной
+актуальной policy. CLI не аутентифицирует threshold. Без него результат остаётся
+`not_assessed`; это
+блокирует ложный pass, когда UTC окно набрано при остановленном guest clock.
+Синтетические tests проверяют низкий ratio как fail и отсутствие ratio как
+not_assessed; небольшой ratio drift проходит только относительно caller-supplied
+test threshold, который не является production policy. Повторный exact 0.15.28
+прогон: capacity verifier **20 passed**, полный `profiles + E8`: **1,147 passed,
+33 skipped, 1 warning**. Snapshot журнала на 868 sample имел ratio `0.999927065`;
+без policy thresholds gate `not_assessed`, `full_d12_acceptance=false`.
 
 Повторяемая локальная команда — `multifunctional-platform/scripts/check-e2-local.ps1`.
 Она проверяет wheel SHA-256 и полное равенство 205 файлов установленного
@@ -2384,3 +2402,23 @@ PostgreSQL 17.6 два packaged re-run подтвердили пять точн�
 строку. Квитанция явно фиксирует operator attestation, отсутствие криптографического
 подтверждения disposable-среды и `production_eligible=false`. Это не verified
 restore receipt, Postiz runtime или VM113 acceptance.
+#### E8 storage policy schema ratio requirement — 29 ноября 2026
+
+`storage-policy-v2.measurement_evidence` требует `minimum_guest_elapsed_fraction`
+и в JSON Schema, и в runtime validator. Отсутствующее значение не проходит схему;
+не конечные числа, boolean, строка, значение `<= 0` или `> 1` отклоняются при runtime
+admission. Это связывает условие capacity summary с подписанным evidence envelope,
+но не аутентифицирует threshold, переданный CLI: он должен быть сверен с этой
+утверждённой policy. Exact Python 0.15.28: focused storage governance + E8 verifier
+42 passed; полный `profiles + deployment/e8` — 1,154 passed, 33 skipped, 1 warning;
+Ruff, `py_compile`, `git diff --check` прошли. Результат локальный; D12 runtime,
+production thresholds, PostgreSQL/Docker/VM113 и полный acceptance остаются открыты.
+#### E8 ratio validation regression follow-up — 29 ноября 2026
+
+Дополнительно проверены: отсутствие `minimum_guest_elapsed_fraction` именно в
+runtime validator, JSON Schema для нуля, значения выше 1, boolean и строки,
+равенство фактического guest/wall ratio настроенному минимуму и CLI с полными
+resource floors без ratio. Exact Python 0.15.28: focused storage/capacity 49 passed;
+полный `profiles + deployment/e8` — 1,161 passed, 33 skipped, 1 warning. DB и
+service skips означают, что этот набор остаётся локальной регрессией, а не Docker,
+PostgreSQL, VM113 или D12 runtime acceptance.

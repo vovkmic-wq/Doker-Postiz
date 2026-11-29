@@ -97,6 +97,16 @@ per-volume measured peak evidence, backup/restore receipt hashes and an explicit
 approval record. D12 evidence may be at most seven days old; a policy is valid for
 no more than seven days. V1 remains unchanged and synthetic-only.
 
+The measured envelope also records `minimum_guest_elapsed_fraction`, the observed
+guest monotonic uptime divided by UTC wall duration. The E8 capacity summary requires
+an explicit minimum ratio before it can report a capacity pass; a missing threshold
+means `not_assessed`, and an observed ratio below it fails. The CLI accepts this
+threshold from its caller and does not authenticate it. A production decision must
+compare it with the current signed runtime policy and verify observer-signed evidence;
+a synthetic regression threshold is not a production budget. This correlation
+prevents a long host wall-time window from masking a stalled guest clock while
+retaining monotonic guest time for rate calculations.
+
 The v2 test fixtures are synthetic contract fixtures, not D12 observation, trusted
 approval, backup/restore proof, or runtime policy. A SHA-256 pin detects content
 drift; Ed25519 signatures authenticate the exact payload to deployment-provisioned

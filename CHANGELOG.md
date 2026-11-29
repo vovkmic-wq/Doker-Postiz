@@ -1,3 +1,13 @@
+## 1.3.235 — 2026-11-29, Europe/Moscow
+
+- Усилен E8 ratio regression по аудиту тестов: runtime отказ при отсутствии обязательного поля, schema отклоняет 0, >1, boolean и строку, проверены граница точного threshold и CLI `not_assessed` при отсутствии только ratio. Exact 0.15.28: focused 49 passed, полный `profiles + E8` 1,161 passed, 33 skipped, 1 warning. Пропуски требуют изолированных DB/service fixtures или symlink support; VM/Docker/D12 не проверялись.
+## 1.3.234 — 2026-11-29, Europe/Moscow
+
+- Связал D12 guest-uptime ratio gate со signed `storage-policy-v2`: значение обязательно в JSON Schema и runtime validator, отсутствие/невалидный тип или диапазон fail-closed. Добавил schema regression и уточнения governance docs, prompt, E8 README и TECHNICAL_SPEC. Exact 0.15.28: focused storage/capacity 42 passed, полный `profiles + E8` 1,154 passed, 33 skipped, 1 warning; Ruff, py_compile и diff check прошли. Production threshold не утверждён; D12 и runtime acceptance открыты.
+## 1.3.233 — 2026-11-29, Europe/Moscow
+
+- Закрыт найденный code review P2 в D12 capacity verifier: capacity gate теперь требует caller-supplied `minimum_guest_elapsed_fraction`, чтобы полный wall span не проходил при остановленном guest clock; без обязательного ratio остаётся `not_assessed`. Порог должен сверяться с подписанной policy отдельно, CLI его не аутентифицирует. Тесты exact 0.15.28: E8 verifier 20 passed; `profiles + E8` 1,147 passed, 33 skipped, 1 warning; Ruff/py_compile прошли. Snapshot D12 на 868 sample показал ratio 0.999927065, но без approved thresholds остаётся not_assessed, full D12 false. Обновлены prompt, spec, E8 README; VM113/VM112/серверы не менялись.
+
 ## 1.3.232 — 2026-11-29, Europe/Moscow
 
 - Добавлен отрицательный D12 тест: verifier отклоняет UTC окно короче запрошенной длительности. Полный локальный exact 0.15.28 `profiles + E8`: 1,143 passed, 33 skipped, 1 предупреждение; capacity verifier 16 passed. Обновлены E8 README и TECHNICAL_SPEC; VM113 не нагружалась, полное D12 окно ещё не принято.

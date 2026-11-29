@@ -8,6 +8,7 @@ This module performs no collection, retention apply, or purge.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import math
 import re
 from typing import Any
 
@@ -31,6 +32,7 @@ _EVIDENCE_FIELDS = {
     "observer_image_digest", "observer_config_sha256", "window_started_at", "window_ended_at",
     "sample_count", "sample_interval_seconds", "volume_ids", "volume_peaks", "registry_sha256",
     "registry_coverage", "backup_receipt_sha256", "restore_receipt_sha256", "throughput_per_hour",
+    "minimum_guest_elapsed_fraction",
 }
 _APPROVAL_FIELDS = {"decision_id", "approval_ref", "approval_record_sha256", "approved_by", "approved_at"}
 _SNAPSHOT_FIELDS = {
@@ -162,6 +164,10 @@ def validate_runtime_policy(policy: Any, *, now: datetime | None = None) -> dict
             or (evidence["sample_count"] - 1) * evidence["sample_interval_seconds"] < window_seconds
             or type(evidence["throughput_per_hour"]) is not int or evidence["throughput_per_hour"] < 1):
         raise ValueError("STORAGE_RUNTIME_POLICY_WINDOW_INVALID")
+    guest_fraction = evidence["minimum_guest_elapsed_fraction"]
+    if (type(guest_fraction) not in (int, float) or not math.isfinite(guest_fraction)
+            or not 0 < guest_fraction <= 1):
+        raise ValueError("STORAGE_RUNTIME_POLICY_EVIDENCE_GUEST_RATIO_INVALID")
     volume_ids = [volume["volume_id"] for volume in policy["volumes"]]
     evidence_volume_ids = evidence["volume_ids"]
     if (not isinstance(evidence_volume_ids, list)

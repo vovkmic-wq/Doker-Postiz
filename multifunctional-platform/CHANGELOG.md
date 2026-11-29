@@ -1,3 +1,13 @@
+## 1.0.619 — 2026-11-29, Europe/Moscow
+
+- Добавлены E8 regression cases для runtime missing ratio, отрицательных schema значений/типов, точной threshold boundary и CLI с отсутствующим только ratio floor. Exact 0.15.28: focused 49 passed; `profiles + E8` 1,161 passed, 33 skipped, 1 warning. Это локальные проверки; VM113/Docker/PostgreSQL/D12 acceptance остаются открыты.
+## 1.0.618 — 2026-11-29, Europe/Moscow
+
+- Guest uptime fraction теперь входит в обязательное signed measurement evidence `storage-policy-v2`; схема и runtime validator отклоняют отсутствие или неверный тип/диапазон. Добавлена регрессия схемы и синхронизированы prompt, storage governance, E8 README, TECHNICAL_SPEC и reuse manifest. Python 0.15.28: focused 42 passed; `profiles + E8` 1,154 passed, 33 skipped, 1 warning; Ruff, py_compile, git diff check прошли. Локальная проверка не утверждает production thresholds и не закрывает D12/runtime acceptance.
+## 1.0.617 — 2026-11-29, Europe/Moscow
+
+- D12 capacity pass теперь требует отдельный caller-supplied минимум guest uptime / UTC wall-time ratio, предотвращающий ложный pass при приостановленном guest clock. Без ratio результат fail-closed `not_assessed`; CLI не аутентифицирует пороги, их необходимо независимо сверить с подписанной approved policy. exact 0.15.28: verifier 20 passed, полный `profiles + E8` — 1,147 passed, 33 skipped, 1 warning; Ruff и py_compile прошли. Snapshot текущего журнала: ratio 0.999927065, но без утверждённых порогов D12 не принят. Обновлены IMPLEMENTATION_PROMPT, TECHNICAL_SPEC и E8 README.
+
 ## 1.0.616 — 2026-11-29, Europe/Moscow
 
 - Добавлена отрицательная проверка минимального D12 wall-time; она не даёт принять окно короче requested span. Exact 0.15.28 regression: E8 verifier 16 passed; полный `profiles + E8` — 1,143 passed, 33 skipped, 1 warning. TECHNICAL_SPEC и E8 README отражают новый результат; это локальная регрессия, не D12/runtime acceptance.

@@ -60,7 +60,7 @@ def runtime_policy():
                                "measured_peak_inodes": 1000}],
             "registry_sha256": "e" * 64, "registry_coverage": "complete",
             "backup_receipt_sha256": "f" * 64, "restore_receipt_sha256": "1" * 64,
-            "throughput_per_hour": 1,
+            "throughput_per_hour": 1, "minimum_guest_elapsed_fraction": 0.99,
         },
         "approval": {"decision_id": "fixture-decision", "approval_ref": "fixture-ref",
                      "approval_record_sha256": "2" * 64, "approved_by": "fixture-reviewer",
@@ -100,6 +100,8 @@ def test_synthetic_fixture_runtime_contract_evaluates_and_binds_identity():
 
 
 @pytest.mark.parametrize(("mutate", "reason"), [
+    (lambda p: p["measurement_evidence"].pop("minimum_guest_elapsed_fraction"),
+     "STORAGE_RUNTIME_POLICY_EVIDENCE_SHAPE_INVALID"),
     (lambda p: p["measurement_evidence"].update(window_ended_at="2026-11-28T11:59:59Z"),
      "STORAGE_RUNTIME_POLICY_WINDOW_INVALID"),
     (lambda p: p["measurement_evidence"].update(registry_coverage="partial"),
@@ -119,6 +121,15 @@ def test_incomplete_or_invalid_runtime_evidence_fails_closed(mutate, reason):
     candidate = deepcopy(runtime_policy())
     mutate(candidate)
     with pytest.raises(ValueError, match=reason):
+        validate_runtime_policy(candidate, now=NOW)
+
+
+@pytest.mark.parametrize("ratio", [0, 1.01, float("nan"), True, "0.99"])
+def test_runtime_policy_rejects_invalid_guest_uptime_ratio(ratio):
+    candidate = runtime_policy()
+    candidate["measurement_evidence"]["minimum_guest_elapsed_fraction"] = ratio
+
+    with pytest.raises(ValueError, match="STORAGE_RUNTIME_POLICY_EVIDENCE_GUEST_RATIO_INVALID"):
         validate_runtime_policy(candidate, now=NOW)
 
 
@@ -178,3 +189,15 @@ def test_v2_schemas_are_valid_and_accept_only_test_fixture_contract_shape():
     invalid = deepcopy(runtime_policy())
     invalid["measurement_evidence"].pop("restore_receipt_sha256")
     assert not jsonschema.Draft202012Validator(policy_schema).is_valid(invalid)
+    invalid = deepcopy(runtime_policy())
+    invalid["measurement_evidence"].pop("minimum_guest_elapsed_fraction")
+    assert not jsonschema.Draft202012Validator(policy_schema).is_valid(invalid)
+
+
+@pytest.mark.parametrize("ratio", [0, 1.01, True, "0.99"])
+def test_v2_schema_rejects_invalid_guest_uptime_fraction(ratio):
+    profiles = Path(__file__).parent
+    policy_schema = json.loads((profiles / "storage-policy-v2.schema.json").read_text(encoding="utf-8"))
+    candidate = deepcopy(runtime_policy())
+    candidate["measurement_evidence"]["minimum_guest_elapsed_fraction"] = ratio
+    assert not jsonschema.Draft202012Validator(policy_schema).is_valid(candidate)

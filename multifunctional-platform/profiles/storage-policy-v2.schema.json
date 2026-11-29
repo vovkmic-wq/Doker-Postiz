@@ -112,7 +112,8 @@
         "registry_coverage",
         "backup_receipt_sha256",
         "restore_receipt_sha256",
-        "throughput_per_hour"
+        "throughput_per_hour",
+        "minimum_guest_elapsed_fraction"
       ],
       "properties": {
         "window_id": {
@@ -189,6 +190,11 @@
         "throughput_per_hour": {
           "type": "integer",
           "minimum": 1
+        },
+        "minimum_guest_elapsed_fraction": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
         }
       }
     },

@@ -60,6 +60,7 @@ def test_complete_continuous_capacity_window_with_thresholds_passes():
         samples(), minimum_memory_available_bytes=5_800,
         minimum_volume_available_bytes=8_600,
         minimum_volume_available_inodes=760,
+        minimum_guest_elapsed_fraction=0.99,
         maximum_cpu_busy_percent=51,
         maximum_swap_out_bytes_per_second=1,
     )
@@ -67,6 +68,7 @@ def test_complete_continuous_capacity_window_with_thresholds_passes():
     assert result["window_complete"] is True
     assert result["sample_count"] == 3
     assert result["guest_elapsed_seconds"] == 120
+    assert result["guest_elapsed_fraction"] == 1
     assert result["minimum_memory_available_bytes"] == 5_800
     assert result["minimum_volume_available_bytes"] == 8_600
     assert result["minimum_volume_available_inodes"] == 760
@@ -74,6 +76,19 @@ def test_complete_continuous_capacity_window_with_thresholds_passes():
     assert result["capacity_sample_gate_status"] == "passed"
     assert result["full_d12_acceptance"] is False
     assert result["full_stack_workload_proof"] is False
+
+
+def test_guest_uptime_ratio_equal_to_configured_floor_passes():
+    result = analyze(
+        samples(), minimum_memory_available_bytes=1,
+        minimum_volume_available_bytes=1,
+        minimum_volume_available_inodes=1,
+        minimum_guest_elapsed_fraction=1.0,
+    )
+
+    assert result["guest_elapsed_fraction"] == 1.0
+    assert result["limit_checks"]["minimum_guest_elapsed_fraction"] is True
+    assert result["capacity_sample_gate_status"] == "passed"
 
 
 def test_data_quality_does_not_claim_capacity_without_limits():
@@ -94,12 +109,41 @@ def test_window_duration_uses_utc_wall_time_with_small_guest_uptime_drift():
             observer_elapsed=PERIOD,
         ))
 
-    result = analyze(rows)
+    result = analyze(rows, minimum_memory_available_bytes=1,
+                     minimum_volume_available_bytes=1,
+                     minimum_volume_available_inodes=1,
+                     minimum_guest_elapsed_fraction=0.99)
 
     assert result["wall_elapsed_seconds"] == 120
     assert result["guest_elapsed_seconds"] == 119.8
     assert result["window_complete"] is True
-    assert result["capacity_sample_gate_status"] == "not_assessed"
+    assert result["guest_elapsed_fraction"] == 0.998333333
+    assert result["capacity_sample_gate_status"] == "passed"
+
+
+def test_low_guest_uptime_ratio_fails_capacity_gate():
+    rows = samples()
+    for index in (1, 2):
+        rows[index]["sample"]["uptime_seconds"] -= 30 * index
+        rows[index].update(interval(
+            rows[index - 1],
+            {"state": "observed", "sample": rows[index]["sample"]},
+            PERIOD,
+            observer_elapsed=PERIOD,
+        ))
+
+    result = analyze(
+        rows,
+        minimum_memory_available_bytes=1,
+        minimum_volume_available_bytes=1,
+        minimum_volume_available_inodes=1,
+        minimum_guest_elapsed_fraction=0.99,
+    )
+
+    assert result["wall_elapsed_seconds"] == 120
+    assert result["guest_elapsed_fraction"] == 0.5
+    assert result["limit_checks"]["minimum_guest_elapsed_fraction"] is False
+    assert result["capacity_sample_gate_status"] == "failed"
 
 
 def test_window_shorter_than_minimum_utc_wall_time_is_rejected():
@@ -126,6 +170,17 @@ def test_partial_resource_floors_cannot_pass_capacity_gate():
     assert result["capacity_sample_gate_status"] == "not_assessed"
 
 
+def test_complete_resource_floors_without_guest_ratio_remain_unassessed():
+    result = analyze(
+        samples(), minimum_memory_available_bytes=1,
+        minimum_volume_available_bytes=1,
+        minimum_volume_available_inodes=1,
+    )
+
+    assert result["required_thresholds_complete"] is False
+    assert result["capacity_sample_gate_status"] == "not_assessed"
+
+
 def test_observed_oom_fails_capacity_even_when_other_limits_pass():
     result = analyze(samples(oom_increment=1), minimum_memory_available_bytes=1)
     assert result["oom_kills_during_window"] == 1
@@ -146,10 +201,19 @@ def test_incomplete_or_inconsistent_window_is_rejected(change):
         analyze(rows)
 
 
+def test_stopped_guest_uptime_is_rejected_as_discontinuous():
+    rows = samples()
+    rows[1]["sample"]["uptime_seconds"] = rows[0]["sample"]["uptime_seconds"]
+
+    with pytest.raises(ValueError, match="CAPACITY_WINDOW_DISCONTINUITY"):
+        analyze(rows)
+
+
 def test_limits_fail_closed_at_the_observed_minimum():
     result = analyze(samples(), minimum_memory_available_bytes=5_801,
                      minimum_volume_available_bytes=1,
-                     minimum_volume_available_inodes=1)
+                     minimum_volume_available_inodes=1,
+                     minimum_guest_elapsed_fraction=0.99)
     assert result["limit_checks"]["minimum_memory_available_bytes"] is False
     assert result["capacity_sample_gate_status"] == "failed"
 
@@ -157,6 +221,12 @@ def test_limits_fail_closed_at_the_observed_minimum():
 def test_zero_capacity_floor_is_not_an_assessment():
     with pytest.raises(ValueError, match="CAPACITY_WINDOW_THRESHOLD_INVALID"):
         analyze(samples(), minimum_memory_available_bytes=0)
+
+
+@pytest.mark.parametrize("ratio", [0, 1.01, float("nan")])
+def test_guest_elapsed_fraction_threshold_must_be_valid(ratio):
+    with pytest.raises(ValueError, match="CAPACITY_WINDOW_THRESHOLD_INVALID"):
+        analyze(samples(), minimum_guest_elapsed_fraction=ratio)
 
 
 def test_window_duration_cannot_be_configured_below_nominal_span():
@@ -184,11 +254,27 @@ def test_cli_passes_only_after_all_resource_floors_are_supplied(tmp_path, capsys
         "--input", str(path), "--expected-count", "3", "--period-seconds", "60",
         "--minimum-duration-seconds", "120", "--minimum-memory-available-bytes", "5800",
         "--minimum-volume-available-bytes", "8600", "--minimum-volume-available-inodes", "760",
+        "--minimum-guest-elapsed-fraction", "0.99",
     ])
     output = json.loads(capsys.readouterr().out)
 
     assert result == 0
     assert output["capacity_sample_gate_status"] == "passed"
     assert output["thresholds"]["minimum_volume_available_inodes"] == 760
+
+
+def test_cli_stays_unassessed_when_only_guest_ratio_floor_is_missing(tmp_path, capsys):
+    path = tmp_path / "capacity.jsonl"
+    path.write_text("".join(json.dumps(row) + "\n" for row in samples()), encoding="utf-8")
+    result = main([
+        "--input", str(path), "--expected-count", "3", "--period-seconds", "60",
+        "--minimum-duration-seconds", "120", "--minimum-memory-available-bytes", "5800",
+        "--minimum-volume-available-bytes", "8600", "--minimum-volume-available-inodes", "760",
+    ])
+    output = json.loads(capsys.readouterr().out)
+
+    assert result == 1
+    assert output["required_thresholds_complete"] is False
+    assert output["capacity_sample_gate_status"] == "not_assessed"
     assert output["thresholds_authentication"] == "caller_supplied_not_authenticated"
     assert output["input_authentication"] == "unkeyed_sha256_only"

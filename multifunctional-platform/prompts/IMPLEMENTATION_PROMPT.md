@@ -133,9 +133,13 @@ purge. Это не заменяет runtime backup/restore/retention acceptance.
 закреплённые планом наблюдения; минимальную длительность окна оценивай по UTC
 wall-time меткам наблюдателя. Guest uptime отдельно проверяется на монотонность,
 непрерывность и пересчитывает скорости, но его небольшой clock drift не должен
-обрезать полный wall-time интервал. Для resource gate передавай полный набор RAM,
-free bytes и inode floors из актуальной versioned/approved policy; не придумывай
-пороги из одного замера. Без всех трёх обязательных floors статус будет
+обрезать полный wall-time интервал. Для capacity gate передавай RAM, free bytes,
+inode floors и минимальную долю guest uptime от UTC wall-time из актуальной
+versioned/approved policy; это позволяет обнаружить паузу VM при полном wall-time.
+`minimum_guest_elapsed_fraction` обязательна в measurement evidence схемы и runtime
+validator `storage-policy-v2`, а не только в CLI summary.
+Не придумывай пороги из одного замера. Без любого
+обязательного floor или uptime-ratio статус будет
 `not_assessed`. Summary returns
 `thresholds_authentication=caller_supplied_not_authenticated` and
 `input_authentication=unkeyed_sha256_only`; хеш не является подписью, отдельно
