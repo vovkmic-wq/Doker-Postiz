@@ -347,6 +347,41 @@ def test_runner_rejects_malformed_target_attestation_before_connect(tmp_path, da
     assert connect_calls == []
 
 
+def test_runner_rejects_symlinked_target_identity_before_connect(tmp_path):
+    receipt_dir, package_root = bundle_fixture(tmp_path)
+    dsn_file = tmp_path / "runtime-dsn.secret"
+    dsn_file.write_text("host=127.0.0.1 port=55472 dbname=postiz_e3_fixture", encoding="utf-8")
+    identity = target_identity_file(tmp_path)
+    linked_identity = tmp_path / "linked-identity.json"
+    try:
+        linked_identity.symlink_to(identity)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"symlink creation unavailable: {type(exc).__name__}")
+    connect_calls = []
+    with pytest.raises(ValueError, match="POSTIZ_MIGRATION_TARGET_IDENTITY_INVALID"):
+        MIGRATION.run_migration(
+            receipt_dir, package_root, dsn_file,
+            target_identity_file=linked_identity,
+            provisioning_receipt_file=tmp_path / "provisioning-receipt.json",
+            allow_disposable_target=True,
+            connect_factory=lambda *_args, **_kwargs: connect_calls.append(True),
+        )
+    assert connect_calls == []
+
+
+def test_receipted_bundle_rejects_nested_symlink_escape(tmp_path):
+    receipt_dir, package_root = bundle_fixture(tmp_path)
+    adapter = package_root / "adapter"
+    external_adapter = tmp_path / "external-adapter"
+    adapter.rename(external_adapter)
+    try:
+        adapter.symlink_to(external_adapter, target_is_directory=True)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"directory symlink creation unavailable: {type(exc).__name__}")
+    with pytest.raises(ValueError, match="POSTIZ_BUNDLE_ADAPTER_FILE_INVALID"):
+        MIGRATION.verify_receipted_bundle(receipt_dir, package_root)
+
+
 def test_runner_sanitizes_connection_failure(tmp_path):
     receipt_dir, package_root = bundle_fixture(tmp_path)
     dsn_file = tmp_path / "runtime-dsn.secret"

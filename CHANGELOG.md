@@ -1,3 +1,7 @@
+## 1.3.227 — 2026-11-29, Europe/Moscow
+
+- Расширены E3 проверки целостности путей: тесты отклонения symlink target identity до подключения и nested adapter symlink escape. В exact 0.15.28: migration runner 19 passed, 2 skipped (Windows не разрешил создать symlink), Ruff и py_compile прошли. Symlink ветви ожидают выполнения на Linux; VM113/Docker/БД/рабочие серверы не трогались, отправок нет.
+
 ## 1.3.226 — 2026-11-29, Europe/Moscow
 
 - Локально перепроверены NEWS RU language/gateway/prepare suites (42 passed) и source polling/claims/pipeline suites (99 passed) в exact 0.15.28. Также E3 migration runner suite — 19 passed; code review свежего E3 теста не выявил P1/P2. Это offline regression evidence, не VM113/Compose/runtime acceptance; D12, VM112 и рабочие серверы не менялись, отправок нет.

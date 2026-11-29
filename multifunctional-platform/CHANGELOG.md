@@ -1,3 +1,7 @@
+## 1.0.611 — 2026-11-29, Europe/Moscow
+
+- Добавлены E3 отказные тесты для symlink target identity до подключения и symlink-перехода nested adapter за пределы receipt-bound bundle. Exact 0.15.28: migration runner 19 passed, 2 skipped из-за запрета symlink в Windows-среде; Ruff/py_compile прошли. Symlink ветви остаются непроверенными локально до Linux запуска; runtime acceptance не заявляется.
+
 ## 1.0.610 — 2026-11-29, Europe/Moscow
 
 - Повторно пройдены offline NEWS RU языковой шлюз/подготовка (42 теста) и опрос источников/claims/pipeline (99 тестов) закреплённым 0.15.28; E3 migration runner suite — 19 passed. Ревьюер не нашёл P1/P2 в новой проверке database-name mismatch. Эти тесты не подтверждают VM113/Docker/сквозную production acceptance; D12 и рабочие системы не затронуты.
