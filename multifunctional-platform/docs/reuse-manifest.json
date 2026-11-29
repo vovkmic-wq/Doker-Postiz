@@ -1746,7 +1746,7 @@
   },
   "current_source_matrix": {
     "matrix_version": 1,
-    "release_git_head": "0e6a3ac04dc7d9e68b9d7dc35df56f990e4009d6",
+    "release_git_head": "99164300fa6f9bef382a44806869913f33dae2d2",
     "package_version": "0.15.28",
     "source_bundle_path": "data/platform-e0/source-snapshot.zip",
     "source_bundle_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
@@ -2036,7 +2036,7 @@
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
-        "sha256": "6a8029a5d8a85eff3f3dfcb8e315b25918a53e0a62e7d624535289ebd8662a7f"
+        "sha256": "124f14e8a58bd0dc4e222512ab4284daa3d88e8860782537d1383c15fb24de27"
       },
       "multifunctional-platform/profiles/trend_selection.py": {
         "origin": "release_checkout",
@@ -2084,7 +2084,7 @@
       },
       "multifunctional-platform/docs/REUSE_MANIFEST.md": {
         "origin": "release_checkout",
-        "sha256": "3ac23285755032749353dbeebc4abd68e980b07c80fe28aeffc4420064d02a71"
+        "sha256": "6eeba2bdcf803675b45a9b4945a2f7a7d830f511cd819f805dd8b9b07cd5eb94"
       },
       "deployment/postiz-max/editorial-manifest.json": {
         "origin": "release_checkout",
@@ -2104,11 +2104,11 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "969e62b710200be3183245204fda969d682601293d3124358d19c3589963ad54"
+        "sha256": "ba64a074a40989aed8ed0929f16d0443ba87de6224eeefa2a3f28a7121d4ce4a"
       },
       "CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "10e3a906ca70f755ca47d58b0d3f99d368e9b5e7116f5fbed51b017f05abd6e5"
+        "sha256": "5a0c5ec602d3b1a524b48b073263d7ef1b0a3940e26c7cda2378b707a2b9b5c5"
       },
       "multifunctional-platform/profiles/news_events.py": {
         "origin": "release_checkout",
@@ -2268,7 +2268,7 @@
       },
       "multifunctional-platform/deployment/e8/README.md": {
         "origin": "release_checkout",
-        "sha256": "382f820b180ec30bc7433f269e1294f0146febbab478b77cb6266b97f1f137e1"
+        "sha256": "696ac4c92bfff92a4d136b8e0764387e93fe269a61efec50d709cc885421b1ef"
       },
       "multifunctional-platform/profiles/media_generation_runner.py": {
         "origin": "release_checkout",

@@ -1,3 +1,7 @@
+## 1.0.641 — 2026-11-29, Europe/Moscow
+
+- Re-pinned the current-source matrix to `99164300fa6f9bef382a44806869913f33dae2d2` after the D12 NEWS model-queue update. The verifier passed against a clean managed worktree and the fixed source bundle: 264 checkout files, 39 package files, 169 overrides, package 0.15.28. Updated the source matrix, current hashes and reuse-manifest narrative; immutable historical evidence remains unchanged.
+
 ## 1.0.640 — 2026-11-29, Europe/Moscow
 
 - NEWS D12 now reports model queue count and oldest age from the durable `prepare_claims` `bound` state only; `updated_at` is the persisted `claimed → bound` time, while `model_started` remains active inference. Missing, malformed, or future-dated samples fail closed; quarantine and backup/restore remain unavailable without separate authoritative evidence. Updated the prompt, E8 operations guide, and technical spec. Exact Python 0.15.28 probe suite: 31 passed, 1 Windows symlink skip; exact `profiles + deployment/e8`: 1,302 passed, 38 skipped, 1 existing warning; Ruff, py_compile, and diff check passed. Native PostgreSQL role/transaction, Docker, and VM113 acceptance remain open.

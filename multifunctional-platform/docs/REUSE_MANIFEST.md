@@ -1981,3 +1981,16 @@ The current-source matrix is pinned to clean release commit
 `0e6a3ac04dc7d9e68b9d7dc35df56f990e4009d6`. Independent verification matched
 264 release-checkout files, 39 package-bundle files and 169 overrides against the
 exact 0.15.28 source bundle; the matrix regression suite passed 4 tests.
+
+### NEWS D12 model-queue metric — 29 November 2026
+
+NEWS application telemetry now measures model queue count and oldest age from
+durable `prepare_claims` rows in `bound` state. The persisted `updated_at` from
+the `claimed → bound` transition is the queue start; `model_started` is active
+inference and is excluded. Missing, malformed or future-dated queue data fails
+closed. Quarantine and backup/restore stay unavailable until authoritative
+sources and independently verified evidence are configured. The source matrix
+is pinned to code commit `99164300fa6f9bef382a44806869913f33dae2d2`; verification
+against the clean 0.15.28 source bundle matched 264 checkout files, 39 package
+files and 169 overrides. PostgreSQL privileges, Docker and VM113 acceptance remain
+unverified.

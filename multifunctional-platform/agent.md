@@ -335,6 +335,11 @@ PUBLIC, поэтому DSN нельзя использовать для прои
 workers. Probe ограничен SELECT и READ ONLY транзакциями и не создаёт temp objects;
 не отзывать TEMP в отдельной БД без оценки нужд остальных приложений.
 `pending_count` — только active durable claims; две БД дают раздельные read-only
-снимки, не один атомарный snapshot. Неподтверждённые backup/restore, model queue
-и quarantine оставляй unavailable. До применения проверь privileges на disposable
+снимки, не один атомарный snapshot. NEWS `model_queue_count` и oldest age считай
+только по durable `prepare_claims.state='bound'`; `updated_at` задаётся CAS
+переходом `claimed → bound`, а `model_started` означает активный inference, не
+очередь. Отсутствующая, повреждённая или будущая timestamp выборка делает весь
+NEWS sample unavailable. Quarantine оставляй unavailable без отдельного
+авторитетного источника; backup/restore — без независимо проверенных receipts.
+До применения проверь privileges на disposable
 PostgreSQL; локальные тесты не подтверждают VM/Docker/runtime.
