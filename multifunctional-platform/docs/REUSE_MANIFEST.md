@@ -2183,3 +2183,7 @@ Ruff and diff checks passed. PostgreSQL, Docker and VM113 were not used.
 The active technical specification and implementation prompt explicitly require
 fake-cursor tests to assert exact SQL bind parameters and preserve the production
 provenance/language gates. These tests remain local synthetic evidence.
+
+The subsequent full pinned `profiles` + E8 suite passed 1,373 tests, with 41
+explicit PostgreSQL/service-fixture or Windows-symlink skips and one existing
+Starlette/httpx deprecation warning. JUnit is retained in ignored check-runs.

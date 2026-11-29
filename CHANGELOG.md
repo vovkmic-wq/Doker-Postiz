@@ -1,3 +1,10 @@
+## 1.3.262 — 2026-11-29, Europe/Moscow
+
+- После синхронизации NEWS RU acceptance пройдена полная локальная suite
+  `profiles + deployment/e8` на 0.15.28: 1 373 passed, 41 skipped, 1 предупреждение.
+  Skips: отсутствующие отдельные PostgreSQL/service fixture зависимости и
+  Windows symlink capability; runtime VM113 всё ещё не принят.
+
 ## 1.3.261 — 2026-11-29, Europe/Moscow
 
 - Синхронизированы ТЗ и исполняемый промпт с E8 NEWS RU evidence: fake preview

@@ -2792,3 +2792,10 @@ and non-Russian fixtures are rejected before preparation. Combined NEWS RU suite
 This is local synthetic evidence only: PostgreSQL, Docker, Postiz browser and
 VM113 acceptance remain open. The active D12 window and external delivery were
 not changed.
+
+The subsequent full exact 0.15.28 `profiles` + `deployment/e8` run passed 1,373
+tests with 41 skips and one existing Starlette/httpx deprecation warning. Skips
+were limited to absent dedicated PostgreSQL fixture DSNs/service plugin and
+Windows symlink capability checks; they do not establish those database or
+filesystem scenarios. Machine-readable JUnit is retained outside the repository
+at `D:/Codex/android-panel-m1/data/check-runs/platform-profiles-e8-20261129.xml`.

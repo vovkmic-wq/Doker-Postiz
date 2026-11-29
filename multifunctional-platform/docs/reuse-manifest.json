@@ -6012,19 +6012,21 @@
       "baseline_commit": "d343402",
       "hash_algorithm": "sha256",
       "files": {
-        "CHANGELOG.md": "662cdebba6d1f69eb4a9dbaa327b7873f83d27b18b70eea9e2a5f5aaf7b7733d",
-        "multifunctional-platform/CHANGELOG.md": "1d4b185245fb7206bb3a02025f01460300039b836652601f72b93f849c62a374",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "89b3e28b82f96546066f4a596b5007994e54ca0486bf59ae888a60351fc11adc",
+        "CHANGELOG.md": "89758797bb4a4718a04d41d3161117a7077a539f4b82cb6d671dc35e32101e53",
+        "multifunctional-platform/CHANGELOG.md": "5055fb289532842792768a4ccda9e28f8de143286d602312273daa5ba9308cba",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "3451027d18884af87fb288939463daa491b714fd9ff615ad9013788140fd7125",
         "multifunctional-platform/profiles/test_news_prepare_runner.py": "c6774ee913be3f92069190755143395bb4d9054032ef528add2ebf2510feb18a",
         "multifunctional-platform/profiles/test_news_preview_ru.py": "dbeb1c6984254f7408c1daef0e1c94db35d2a19fdcd3976eff58c3486f47cd9f",
-        "multifunctional-platform/TECHNICAL_SPEC.md": "cb3ab29038f032de1ee011dfce3e79aa67a5685427d116be1027ee1a317fd28a",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "244e591c50307271e0878c5dbf50f88fb46e6bd417851484c3843386899b3b6c",
         "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "0082f12bf1473ee595874d3e0e8fb04fed10bf3d062fa4afc5aede1f676456b2"
       },
       "checks": {
         "runtime_version": "0.15.28",
         "combined_news_ru_suite": "48 passed",
         "ruff": "passed",
-        "git_diff_check": "passed"
+        "git_diff_check": "passed",
+        "full_profiles_e8_suite": "1373 passed, 41 skipped, 1 existing warning",
+        "full_suite_runtime_version": "0.15.28"
       },
       "limits": [
         "Synthetic database-free preview cursor and model receipt evidence only",

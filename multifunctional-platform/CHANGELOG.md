@@ -1,3 +1,10 @@
+## 1.0.672 — 2026-11-29, Europe/Moscow
+
+- Full exact 0.15.28 `profiles` + E8 regression passed 1,373 tests, 41 explicit
+  PostgreSQL/service-fixture or Windows symlink skips, one existing deprecation
+  warning. JUnit is retained under ignored `data/check-runs`; runtime acceptance
+  remains open.
+
 ## 1.0.671 — 2026-11-29, Europe/Moscow
 
 - Synced NEWS RU preview and native-receipt regressions into the active spec and
