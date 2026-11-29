@@ -1,5 +1,6 @@
 # Техническое задание: многофункциональная редакционная платформа в Docker
 
+
 Версия документа **1.0.6**, 28 ноября 2026, Europe/Moscow.
 Статус: спецификация реализации. Основание: поручение владельца, уточнение о
 максимальном переиспользовании кода, [живой аудит](PROJECT_AUDIT.md),
@@ -2765,3 +2766,15 @@ builder pins (12 upstream, 2 editor, 7 adapter); builder reports
 `startup_source_checked=true`, `image_built=false` and
 `production_eligible=false`. This is transfer input only, not image build, VM113,
 database or browser acceptance.
+
+#### E2 OpenCode 2.4.2 candidate provenance — 29 ноября 2026
+
+The 2.0.17 runtime remains the accepted pin. A separate 2.4.2 candidate pins
+the verified Linux x64 baseline digest and 0.15.28 source wrapper. npm signatures
+and Sigstore SLSA provenance passed offline `gh attestation verify` for the exact
+repository, workflow, source ref/commit and GitHub-hosted runner. No image build
+or runtime A/B has been accepted. Preserve legacy receipts and 2.0.17 wire
+contracts; require native-client, tool-deny, egress/redirect, per-profile token,
+lost-response unknown, NEWS RU without MADLAD and recipe compatibility checks
+on a disposable VM113 after D12. Passing candidate gates alone does not authorize
+changing the current runtime pin.

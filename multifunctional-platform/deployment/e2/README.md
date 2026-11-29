@@ -725,6 +725,7 @@ SHA-256 квитанции
 
 ### CPU runtime b12649: версия и ограничения inference
 
+
 На VM113 в изолированном контейнере проверены `llama-server --version`
 (`build 12649`, commit `1f8baae28`) и зависимости `ldd`; отсутствующие
 библиотеки не обнаружены. Образ runtime имеет immutable ID
@@ -789,3 +790,18 @@ runner regressions and the canonical E2 suite passed: **80 passed, 3 skipped, 1
 existing warning**.
 The skipped cases require a disposable PostgreSQL/Docker fixture. No Docker,
 PostgreSQL service, VM113 or external destination was used.
+
+### OpenCode 2.4.2 candidate provenance — 29 November 2026
+
+An isolated candidate context now exists under
+`opencode-runtime/candidate-2.4.2/`. npm registry signatures for the CLI and
+Linux x64 baseline were verified; the baseline tarball's SHA-512 matched the
+SLSA subject, and `gh attestation verify` accepted the Sigstore bundle with the
+exact repository, signer workflow, source ref/commit and hosted-runner policy.
+The candidate pins the 0.15.28 source snapshot and keeps the accepted 2.0.17
+image and every existing runtime pin untouched. Its image was not built: the
+Windows Docker Linux daemon is unavailable. `runtime_accepted=false` and
+`production_eligible=false`; `/api/info`, native generation, tool denial, no
+egress/redirect, per-profile token isolation, lost-response `unknown`, NEWS RU
+and recipe compatibility remain unverified. Run those only in an isolated
+post-D12 VM113 window with synthetic providers and no sends.

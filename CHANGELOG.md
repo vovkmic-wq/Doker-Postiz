@@ -1,3 +1,13 @@
+## 1.3.258 — 2026-11-29, Europe/Moscow
+
+- Added an isolated OpenCode 2.4.2 Docker candidate pinned to the verified
+  Linux x64 baseline, exact E1 image ID, Dockerfile/wrapper hashes and 0.15.28 source
+  snapshot. npm signatures and Sigstore SLSA provenance passed offline
+  `gh attestation verify`; candidate image was not built because Docker
+  Desktop's Linux daemon is unavailable. Existing 2.0.17 remains unchanged.
+  Base/tag, Dockerfile, `.dockerignore` and wrapper pins are closed with six
+  isolated context regressions; no VM or send was used.
+
 ## 1.3.257 — 2026-11-29, Europe/Moscow
 
 - Rebuilt and independently read back the receipt-bound E3 Postiz 2.26.0 package

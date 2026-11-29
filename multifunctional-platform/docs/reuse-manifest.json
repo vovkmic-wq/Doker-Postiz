@@ -5929,6 +5929,58 @@
         "D12 soak remains active; VM113 acceptance is pending",
         "No real sends; VM112 remains off"
       ]
+    },
+    {
+      "id": "E2-OpenCode-2.4.2-provenance-pinned-candidate-2026-11-29",
+      "classification": "verified_provenance_candidate_context_not_runtime_acceptance",
+      "baseline_commit": "2957963",
+      "hash_algorithm": "sha256",
+      "files": {
+        "CHANGELOG.md": "d1a9bb0feb34c835ad83e4b39a317e5463e3a4dc18fe2379b1e55870f6ab1836",
+        "multifunctional-platform/CHANGELOG.md": "b0a2eca55a654357ec4643c32d63840ba9fdfeddf2185030ed2e0812cf42d6bb",
+        "multifunctional-platform/README.md": "b612e2e1460ef572912351a9d74febdf3fce411ca46d502a5a2221eb822b279e",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "0e7bd5410d75df9a1b514463669d01e4168c92a1bb13ecd92b68d7bbe7e8c06d",
+        "multifunctional-platform/agent.md": "b3a5835639d4827fe7e1c4ee57c860e836945e1e385666432beecbae68fd5f27",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "6db50e4cb7805452af46422357d8ed81b81a847bcd3209e6ae635c8f74733e77",
+        "multifunctional-platform/deployment/e2/README.md": "df6133fe810adabd440cb32ed2a801dcf2f7aab67ba470d33aa3aad3d14e70e5",
+        "multifunctional-platform/deployment/e2/opencode-runtime/candidate-2.4.2/Dockerfile": "4952acb20851286cc4e9257628ff75cf2f3aebb8fc18ef94b2503bff48717088",
+        "multifunctional-platform/deployment/e2/opencode-runtime/candidate-2.4.2/Dockerfile.dockerignore": "e4300c3efebfcd69bc22ff2e389b1b4fe00cede9e1b6ca21fb6e198c09de67dd",
+        "multifunctional-platform/deployment/e2/opencode-runtime/candidate-2.4.2/README.md": "3f451e37b93b956b4a067ed88d1a1a5ee686a422e7681826fa0149d5c7f4179b",
+        "multifunctional-platform/deployment/e2/opencode-runtime/candidate-2.4.2/build_candidate.ps1": "eca2149723248338b146ce8ef44c74d2404addef59522230ff69a2ba6f57f92f",
+        "multifunctional-platform/deployment/e2/opencode-runtime/candidate-2.4.2/prepare_context.py": "7d8cd9d1cb8b628f3d5478e35b06f8b6ab42c2350311227901372791ad6f7e22",
+        "multifunctional-platform/deployment/e2/opencode-runtime/candidate-2.4.2/runtime.lock.json": "bf579b6c70812abea2a2144d6efb524656d83a16230beac0e979998d1d1edcb6",
+        "multifunctional-platform/deployment/e2/test_opencode_candidate_context.py": "0ec3caf9dd8ab354af7693b03dff9cd1706bbd69087f541abc8937df3220e758",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "116996fba0560a97db1b2595ae4bc8153d2481244c5cb4a8f856a44e32104ecd"
+      },
+      "artifact": {
+        "package": "@opencode/cli-linux-x64-baseline@2.4.2",
+        "npm_signature": "verified",
+        "tarball_sha512": "32bbd467c52d83f90aa6c20846eecdad2870db408b6e26f0e3cda5a6b307c09b532cb25fa11aababd9f5d9e5782c57bb893b43df91a403fab8a67e3fcc8a56cf",
+        "binary_sha256": "523b1502d1d556998b0904235cef65eb1d8cf8362b4e2faa7ae7a170c9a44cd4",
+        "attestation_bundle_sha256": "5ffb368d6092436eca5a486915cf97385aeda1ff763c4180acede9935be739a4",
+        "attestation_verification": "passed with gh attestation verify --bundle, repo/workflow/source ref/source digest/sha512/hosted runner pinned",
+        "context_readback": "passed: 0.15.28 source snapshot, wrapper hash, archive SHA-512 and binary SHA-256"
+      },
+      "checks": {
+        "context_assembled": true,
+        "docker_build": false,
+        "native_api_and_generation_ab": false,
+        "tool_egress_redirect_and_profile_token_gates": false,
+        "lost_response_unknown_gate": false,
+        "news_ru_without_madlad": false,
+        "recipe_compatibility": false,
+        "runtime_accepted": false,
+        "production_eligible": false,
+        "base_image_preflight": "PowerShell helper verifies exact E1 ID, locked local tag, fixed candidate tag, Dockerfile and .dockerignore before network=none build, then compares output layer prefix; Docker unavailable",
+        "candidate_context_readback": "passed for r6: exact source snapshot, archive SHA-512, wrapper, Dockerfile, .dockerignore, binary, base image/tag and fixed candidate image tag",
+        "candidate_context_suite": "6 passed; Ruff, PowerShell parse and git diff --check passed"
+      },
+      "limits": [
+        "Docker Linux daemon unavailable; image build and layer-prefix read-back deferred",
+        "D12 soak remains active; VM113 runtime deferred",
+        "Existing OpenCode 2.0.17 pin and historical receipts/contracts remain unchanged",
+        "No VM/production changes or external sends; VM112 remains off"
+      ]
     }
   ]
 }

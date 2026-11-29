@@ -682,3 +682,17 @@ scripts. Startup must not invoke `pnpm pm2`, root schema aliases, Prisma `db pus
 or migration commands. Treat direct-process memory savings as unverified until
 measured on the disposable VM after D12; run only a test candidate before any
 production eligibility decision.
+
+### OpenCode 2.4.2 experimental candidate
+
+Keep OpenCode 2.0.17 as the accepted runtime pin. A separate candidate directory
+pins `@opencode/cli-linux-x64-baseline@2.4.2`, its verified SHA-512 and the exact
+0.15.28 source wrapper. Its npm signatures and GitHub-hosted SLSA provenance have
+been verified, but the candidate is not accepted until an isolated Docker build
+and runtime A/B complete. Do not perform a global version-string replacement or
+rewrite legacy receipts/contracts. A/B must use the exact 0.15.28 native adapter
+and synthetic/fake provider, and verify authenticated `/api/info`, generation,
+tool denial, no egress/redirect, profile-token isolation and lost-response
+`unknown`. Then test NEWS RU without MADLAD and recipe compatibility on VM113
+after D12. No real sends, VM112 stays off, and the 2.0.17 pin remains unchanged
+until every applicable gate passes and a new explicit upgrade decision is made.

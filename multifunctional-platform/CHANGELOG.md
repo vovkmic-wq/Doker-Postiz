@@ -1,3 +1,14 @@
+## 1.0.668 — 2026-11-29, Europe/Moscow
+
+- Added a separate OpenCode 2.4.2 candidate context for exact agent 0.15.28,
+  pinned to the E1 image ID, Dockerfile/wrapper SHA-256, archive SHA-512 and binary
+  SHA-256. Verified npm signatures and SLSA GitHub Actions provenance (workflow,
+  ref, source commit, run and hosted runner). Base/tag, Dockerfile, `.dockerignore`
+  and wrapper pin issues were fixed; six isolated context tests pass. Candidate is explicitly
+  non-accepted/non-production; active 2.0.17 remains pinned. Docker image build
+  and A/B/runtime checks remain pending because this host has no Linux daemon.
+  No VM or external sends were used.
+
 ## 1.0.667 — 2026-11-29, Europe/Moscow
 
 - Для E3 direct-start изменения собран новый receipt-bound Postiz 2.26.0 пакет

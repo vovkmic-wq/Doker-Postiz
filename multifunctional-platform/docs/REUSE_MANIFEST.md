@@ -2113,6 +2113,19 @@ build input with `runtime_eligible=false`; no Docker, database service, VM or
 external destination was used. Runtime/browser acceptance remains pending after
 D12.
 
+#### E2 OpenCode 2.4.2 isolated candidate — 29 November 2026
+
+The exact 0.15.28 source snapshot wrapper and npm Linux x64 baseline are packaged
+as a separate candidate. E1 base ID/tag, Dockerfile and `.dockerignore` hashes
+are pinned in the lock and checked before build. Registry signatures were verified; the baseline
+tarball SHA-512 and extracted binary SHA-256 match the lock. Offline
+`gh attestation verify` accepted the Sigstore SLSA bundle for the exact
+`anomalyco/opencode` release workflow, `refs/heads/dev`, source commit and
+GitHub-hosted runner. The context was assembled and independently read back.
+Docker build/runtime and native A/B remain unverified because the local Linux
+Docker daemon is unavailable. Existing 2.0.17 pins and historical contracts
+were not modified; the candidate remains ineligible for production.
+
 #### E3 full-schema synthetic migration rehearsal — 29 November 2026
 
 The exact 2.26.0 schema was copied into ignored fixtures and its six forward

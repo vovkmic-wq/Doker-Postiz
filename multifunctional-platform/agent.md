@@ -365,3 +365,14 @@ to the exact upstream package scripts and direct PM2-managed entrypoints. The
 startup check is read-only and must reject changed script/config hashes. Never
 apply Postiz schema changes during normal container startup. Local source checks
 do not prove memory savings, Docker boot, browser acceptance or VM113 runtime.
+
+## OpenCode 2.4.2 candidate boundary — 29 ноября 2026
+
+The candidate under `deployment/e2/opencode-runtime/candidate-2.4.2/` is pinned
+and provenance-verified against exact agent 0.15.28, but it is not runtime
+accepted. Keep the 2.0.17 image, native wire contract, old receipts and recipe
+contracts unchanged. Do not execute candidate code outside its isolated Docker
+candidate. Before considering an upgrade, pass the documented synthetic A/B,
+NEWS RU without MADLAD, and recipe compatibility gates on the disposable runtime
+after D12. Docker image build, native-client compatibility and all runtime gates
+remain open; real sends are forbidden and VM112 remains off.

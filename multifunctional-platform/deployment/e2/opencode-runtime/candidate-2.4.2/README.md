@@ -1,0 +1,44 @@
+# Isolated OpenCode 2.4.2 candidate
+
+This is a non-production candidate for the exact `max-postiz-agent` 0.15.28
+base. The accepted OpenCode 2.0.17 image and every existing runtime pin remain
+unchanged. The candidate is not runtime-accepted or production-eligible.
+
+The baseline archive SHA-512 is bound to the verified npm SLSA subject. Its
+Sigstore/GitHub provenance was checked offline with `gh attestation verify`
+against `anomalyco/opencode/.github/workflows/release.yml`, source ref
+`refs/heads/dev`, commit `55b3550c77dcfbd4e5d63dad932d7e0c3f3b714a`, and a
+GitHub-hosted runner. The exact attestation bundle hash and artifact pins are in
+`runtime.lock.json`. The binary has not been run on this Windows host.
+
+Create the build context from the already approved 0.15.28 source snapshot and
+the verified archive, then transfer it to an isolated Linux Docker host:
+
+```powershell
+python prepare_context.py `
+  --source "$SOURCE_01528_ZIP" `
+  --package "$BASELINE_TGZ" `
+  --output "$CANDIDATE_CONTEXT"
+```
+
+```powershell
+powershell -File ./build_candidate.ps1 `
+  -ContextPath "$CANDIDATE_CONTEXT"
+```
+
+The helper verifies E1 image ID `sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971`,
+creates or verifies the locked local tag `max-postiz-e1-01528:locked`, builds
+with no network, verifies the locked Dockerfile and `.dockerignore` hashes, and
+confirms the candidate's root filesystem starts with the verified E1 layer
+sequence. A conflicting locked tag or existing candidate tag fails closed.
+BuildKit resolves the named local tag; the bare image ID is not used as a
+Dockerfile `FROM` reference.
+
+The build checks the 0.15.28 module and distribution, the archive SHA-512, the
+extracted binary SHA-256, and the binary's reported 2.4.2 version. Do not move
+this tag into the normal Compose overlay. Runtime A/B acceptance still needs
+authenticated `/api/info`, the exact 0.15.28 native adapter, synthetic
+generation against a closed fake provider, denied tools, no egress or redirects,
+per-profile token isolation, and lost-response `unknown` handling. Recipe
+compatibility and the model-backed NEWS RU pass are separate gates after the
+active D12 window; neither can be inferred from building this image.
