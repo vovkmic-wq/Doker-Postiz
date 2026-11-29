@@ -2814,3 +2814,19 @@ were limited to absent dedicated PostgreSQL fixture DSNs/service plugin and
 Windows symlink capability checks; they do not establish those database or
 filesystem scenarios. Machine-readable JUnit is retained outside the repository
 at `D:/Codex/android-panel-m1/data/check-runs/platform-profiles-e8-20261129.xml`.
+
+#### E5 normalized Compose fixture UTF-8 correction — 29 ноября 2026
+
+The existing live-CLI contract test is
+`deployment/e5/test_run_recipe_planning_job.py::test_actual_compose_normalized_model_satisfies_both_planning_role_contracts`.
+The earlier profile-suite duplicate has been removed. On Windows, decode both
+Compose CLI outputs explicitly as UTF-8: the secret paths contain a Cyrillic user
+directory, and locale-default decoding silently changed the path so the real
+synthetic files were not found. The regression now checks that both normalized
+secret paths are existing files under the disposable root before validating the
+full wrapper contract. E5 suite: **63 passed, 1 Windows-only skip**. Full exact
+0.15.28 `profiles` + `deployment/e8`: **1,373 passed, 41 skipped, 1 existing
+warning**. Compose 5.5.1 redacted normalized-model SHA-256:
+`fe39519a80b2bc84487f0668e72444c3deb51efcae7c4dabb9eb15e2f09fb304`; receipt is
+ignored at `data/check-runs/e5-compose-model-20261129/receipt.json`. Docker
+daemon/runtime and VM113 were not used.

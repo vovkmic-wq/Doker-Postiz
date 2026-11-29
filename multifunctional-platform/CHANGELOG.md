@@ -1,3 +1,11 @@
+## 1.0.674 — 2026-11-29, Europe/Moscow
+
+- Reused the existing E5 real-Compose model test in the host launcher suite and
+  removed a duplicate profile test. Explicit UTF-8 decoding fixes Windows paths
+  containing Cyrillic characters. E5 passed 63 tests with one Windows-only skip;
+  full `profiles` + E8 passed 1,373 with 41 skips and one existing warning.
+  Docker runtime and VM acceptance remain open.
+
 ## 1.0.673 — 2026-11-29, Europe/Moscow
 
 - Added a daemonless Compose CLI regression for the resolved S19/S20 model. Four

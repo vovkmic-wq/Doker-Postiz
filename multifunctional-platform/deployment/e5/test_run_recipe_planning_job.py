@@ -483,24 +483,33 @@ def test_actual_compose_normalized_model_satisfies_both_planning_role_contracts(
             "RECIPE_INSTANCE_ID": INSTANCE,
             "S19_WORKER_ID": "fixture-s19-worker",
             "S19_REQUEST_ID": "fixture-s19-request-001",
-            "S19_TOKEN_FILE": str(root / "data" / "s19.token"),
+            "S19_TOKEN_FILE": (root / "data" / "s19.token").as_posix(),
             "S20_WORKER_ID": "fixture-s20-worker",
             "S20_REQUEST_ID": "fixture-s20-request-001",
-            "S20_TOKEN_FILE": str(root / "data" / "s20.token"),
+            "S20_TOKEN_FILE": (root / "data" / "s20.token").as_posix(),
         }
         env_file.write_text("".join(f"{key}={value}\n" for key, value in values.items()),
                             encoding="utf-8")
+        assert (root / "data" / "s19.token").is_file()
+        assert (root / "data" / "s20.token").is_file()
         compose_file = root / "multifunctional-platform" / "profiles" / "compose.recipe-planning.yaml"
         version = subprocess.run(
             ["docker", "compose", "version", "--short"], cwd=root,
-            capture_output=True, text=True, check=True, timeout=10,
+            capture_output=True, text=True, encoding="utf-8", check=True, timeout=10,
         ).stdout.strip()
         resolved = subprocess.run(
             ["docker", "compose", "--env-file", str(env_file), "--project-name", INSTANCE,
              "-f", str(compose_file), "config", "--format", "json"],
-            cwd=root, capture_output=True, text=True, check=True, timeout=30,
+            cwd=root, capture_output=True, text=True, encoding="utf-8", check=True, timeout=30,
         )
         config = json.loads(resolved.stdout)
+        for secret in config["secrets"].values():
+            secret_path = Path(secret["file"]).resolve()
+            expected_path = (root / "data" / Path(secret["file"]).name).resolve()
+            assert secret_path == expected_path
+            assert secret_path.is_file()
+            assert secret_path.is_relative_to(root.resolve())
+
         def redact_paths(value):
             if isinstance(value, str):
                 root_text = str(root.resolve())

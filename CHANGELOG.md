@@ -1,3 +1,12 @@
+## 1.3.264 — 2026-11-29, Europe/Moscow
+
+- Удалён дублирующий Compose-model test из `profiles`: штатная проверка уже
+  находилась в E5 host-wrapper suite. В ней исправлено UTF-8 декодирование
+  результата Docker Compose на Windows; секретные fixture пути теперь проверяются
+  на существование внутри изолированного корня. E5 suite: 63 passed, 1 Windows
+  skip; `profiles + E8`: 1 373 passed, 41 skipped, 1 warning. Контейнеры не
+  запускались.
+
 ## 1.3.263 — 2026-11-29, Europe/Moscow
 
 - Добавлен E5 regression нормализованной S19/S20 Compose-модели через реальный

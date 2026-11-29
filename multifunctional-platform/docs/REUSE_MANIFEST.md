@@ -2197,3 +2197,14 @@ Compose CLI 5.5.1 model SHA-256:
 `89cf1e3efbd6910023a093fdfe9c60f2e5badc20301f5bbd6ba69a73fab4049a`.
 Receipt is ignored under `data/check-runs/e5-compose-model-20261129/`. No Docker
 daemon or containers were used.
+
+#### E5 normalized Compose Windows UTF-8 correction — 29 November 2026
+
+The real normalized-model regression is the existing host-wrapper test in
+`deployment/e5/test_run_recipe_planning_job.py`; a duplicate profile-level test
+was removed. Explicit UTF-8 decoding preserves Cyrillic temporary-root paths and
+the test confirms both secret source files exist inside that root. Exact 0.15.28
+E5 suite: 63 passed, 1 Windows POSIX-mode skip. Full `profiles` + E8: 1,373
+passed, 41 skips and one existing warning. Docker Compose 5.5.1 redacted model
+SHA-256 `fe39519a80b2bc84487f0668e72444c3deb51efcae7c4dabb9eb15e2f09fb304`;
+receipt is in ignored check-runs. No daemon or containers were used.

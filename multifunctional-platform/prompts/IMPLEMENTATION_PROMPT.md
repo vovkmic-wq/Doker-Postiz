@@ -712,9 +712,9 @@ Postiz browser or post-D12 VM113 acceptance.
 
 ### E5 normalized S19/S20 Compose regression — 29 November 2026
 
-The checked-in regression resolves `compose.recipe-planning.yaml` with the
-installed Docker Compose CLI and validates both role services from the actual
-`config --format json` model. Use synthetic per-role token files and a unique
+`deployment/e5/test_run_recipe_planning_job.py` resolves
+`compose.recipe-planning.yaml` with the installed Docker Compose CLI and validates
+both role services from the actual `config --format json` model. Use synthetic per-role token files and a unique
 fixture instance; scrub ambient Compose interpolation variables. Assert the exact
 0.15.28 image/base tags, repository build context and Dockerfile, `network: none`,
 role command/request ID, each role's own token and durable journal, internal

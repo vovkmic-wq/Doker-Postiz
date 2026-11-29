@@ -6064,6 +6064,37 @@
         "No real sends; VM112 remains off; D12 soak was not changed",
         "Docker volume identity, runtime recovery and VM113 acceptance remain open"
       ]
+    },
+    {
+      "id": "E5-normalized-compose-windows-utf8-followup-2026-11-29",
+      "classification": "daemonless_compose_cli_regression_correction",
+      "baseline_commit": "0d4c376",
+      "hash_algorithm": "sha256",
+      "files": {
+        "CHANGELOG.md": "f7d9016441dc989b470e8a815ffa066844841327d996ad0d6fa23a2decbdef79",
+        "multifunctional-platform/CHANGELOG.md": "5e475025719085249b1969078cbbcb65f99fbd7551ce52d2cad99ae621a5e33f",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "ee0630e35991ba4ebe41fe6eb4e622fdcd9fb63621f3f45412e46143d75f6b00",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "26cb236e34290ffaa3848c6dd7d9443808bcdd1c541f65db37108ae868c08ea3",
+        "multifunctional-platform/deployment/e5/README.md": "c8d4ffbdeb353535824e284f3db9b2818d38d5920342b1b06809723cc0dd3436",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "9d7fa4582b0709a2d2524203501f6e39206530dbbdd92088a4cffccfc10af6b9",
+        "multifunctional-platform/profiles/test_recipe_planning_compose.py": "88aaacf926b008b56998205854d585ea3ba4d5eda4a47b7cd60f80596b45cd6a",
+        "multifunctional-platform/deployment/e5/test_run_recipe_planning_job.py": "23877a0b2848b3621532f058229b2d3aa862f02e04ddac14a37b16b54fddeed3"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "e5_suite": "63 passed, 1 Windows-only POSIX-mode skip",
+        "profiles_e8_suite": "1373 passed, 41 skipped, 1 existing warning",
+        "compose_cli_version": "5.5.1",
+        "normalized_model_sha256_redacted": "fe39519a80b2bc84487f0668e72444c3deb51efcae7c4dabb9eb15e2f09fb304",
+        "e5_junit": "data/check-runs/deployment-e5-20261129-r3.xml",
+        "profiles_e8_junit": "data/check-runs/platform-profiles-e8-20261129-r5.xml",
+        "compose_daemon_contacted": false
+      },
+      "limits": [
+        "Compose version/config only; no build, container, PostgreSQL or VM",
+        "No real sends; VM112 remains off; active D12 observer was unchanged",
+        "Docker runtime, volume identity, backup/restore and VM113 acceptance remain open"
+      ]
     }
   ]
 }
