@@ -1,3 +1,7 @@
+## 1.3.226 — 2026-11-29, Europe/Moscow
+
+- Локально перепроверены NEWS RU language/gateway/prepare suites (42 passed) и source polling/claims/pipeline suites (99 passed) в exact 0.15.28. Также E3 migration runner suite — 19 passed; code review свежего E3 теста не выявил P1/P2. Это offline regression evidence, не VM113/Compose/runtime acceptance; D12, VM112 и рабочие серверы не менялись, отправок нет.
+
 ## 1.3.225 — 2026-11-29, Europe/Moscow
 
 - Добавлена регрессия E3: migration runner должен отклонять несовпадение имени БД в DSN и live identity до DDL. Проверки на закреплённом Python 0.15.28: 19 тестов runner прошли, Ruff, py_compile и diff-check прошли. Только локальный синтетический тест; PostgreSQL, Docker, VM113, VM112 и рабочие серверы не менялись, отправок нет.

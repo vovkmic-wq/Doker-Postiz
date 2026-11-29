@@ -1,3 +1,7 @@
+## 1.0.610 — 2026-11-29, Europe/Moscow
+
+- Повторно пройдены offline NEWS RU языковой шлюз/подготовка (42 теста) и опрос источников/claims/pipeline (99 тестов) закреплённым 0.15.28; E3 migration runner suite — 19 passed. Ревьюер не нашёл P1/P2 в новой проверке database-name mismatch. Эти тесты не подтверждают VM113/Docker/сквозную production acceptance; D12 и рабочие системы не затронуты.
+
 ## 1.0.609 — 2026-11-29, Europe/Moscow
 
 - Added a regression case proving the Postiz disposable migration runner rejects a DSN/live database-name mismatch before any DDL, complementing endpoint and OID mismatch coverage. Exact 0.15.28 checks: runner tests 19 passed, Ruff, py_compile and diff-check passed. This is local synthetic test code only, with no database, Docker, VM113, VM112, production server, or send activity.
