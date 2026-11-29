@@ -445,10 +445,20 @@ integration теста этим локальным запуском не под�
 `test_hourly_reserve_controller.py` и `test_oom_quarantine.py` побайтно совпадают
 с extracted 0.15.28 snapshot. При запуске с этим snapshot в `PYTHONPATH` и
 явным `-p conftest` сфокусированный набор supervisor/recovery/API-proxy/llama
-прошёл: **33 passed, 3 skipped**. Все skips — PostgreSQL/Docker integration
+прошёл: **33 passed, 3 skipped, 1 warning**. Все skips — PostgreSQL/Docker integration
 tests, так как `TEST_DATABASE_URL` не задан. Это закрывает ошибку сбора фикстур
 в локальном запуске, но не проверяет DB-bound тесты, Docker daemon или VM113;
 никакие контейнеры и внешние отправки не запускались.
+
+Повторить этот безопасный локальный срез можно командой
+`multifunctional-platform/scripts/check-e2-local.ps1`. Runner закрепляет wheel
+SHA-256, версию/metadata 0.15.28, байты всех package files относительно wheel и
+hashes recovery fixtures. Перед pytest он удаляет из дочернего запуска DSN и
+Docker-control environment variables, затем восстанавливает их в текущем
+PowerShell процессе. Поэтому DB-bound тесты предсказуемо пропускаются, а команда
+не подключается к пользовательской БД или Docker daemon. Отдельный запуск с
+фиктивными DSN/control values подтвердил восстановление исходных environment
+значений после завершения.
 
 
 ### VM113 container acceptance 26 ноября 2026

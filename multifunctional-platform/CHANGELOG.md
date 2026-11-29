@@ -1,3 +1,7 @@
+## 1.0.587 — 2026-11-29, Europe/Moscow
+
+- Добавлен `scripts/check-e2-local.ps1`: закрепляет SHA wheel 0.15.28, metadata/import version, байты 205 package files и hashes recovery fixtures; очищает DSN/Docker-control переменные только на время запуска и выполняет E2 tests с штатным fixture plugin. End-to-end запуск: 80 passed, 3 PostgreSQL-bound skipped, 1 warning; фиктивные environment values восстановлены после процесса. VM113 и Docker daemon не использовались.
+
 ## 1.0.586 — 2026-11-29, Europe/Moscow
 
 - E2 focused recovery/supervisor/API-proxy/llama verifier suite собран с pinned source snapshot и `conftest` 0.15.28: 33 passed, 3 PostgreSQL-bound tests skipped без `TEST_DATABASE_URL`. Фикстуры побайтно совпали с extracted 0.15.28 snapshot. Это local-only; Docker runtime, DB-bound recovery и VM113 не проверялись.

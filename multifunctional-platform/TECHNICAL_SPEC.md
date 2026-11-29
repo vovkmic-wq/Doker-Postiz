@@ -2231,3 +2231,11 @@ llama verifier собран с pinned `data/platform-e0/build-source-20261125` �
 сценарии без `TEST_DATABASE_URL`. Это локальная проверка и исправляет только
 контекст сбора фикстур; Docker lifecycle, PostgreSQL recovery и VM113 runtime
 этим прогоном не подтверждены.
+
+Повторяемая локальная команда — `multifunctional-platform/scripts/check-e2-local.ps1`.
+Она проверяет wheel SHA-256 и полное равенство 205 файлов установленного
+0.15.28 package source, pins двух тестовых fixtures, очищает DSN/Docker-control
+environment только в процессе запуска и исполняет `deployment/e2` с явным
+`-p conftest`. Текущий результат: 80 passed, 3 skipped, 1 warning; тест с
+фиктивными переменными подтвердил восстановление вызывающего environment. Это
+локальный regression, не DB/Docker runtime acceptance.

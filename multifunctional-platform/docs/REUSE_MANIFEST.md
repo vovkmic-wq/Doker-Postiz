@@ -1,3 +1,15 @@
+## Reproducible local E2 runner — 29 November 2026
+
+Added `scripts/check-e2-local.ps1` to make the exact 0.15.28 offline test setup
+repeatable. It verifies the pinned wheel SHA-256, import and distribution versions,
+byte equality of all 205 package files against the wheel, and two pinned recovery
+fixture hashes before running `deployment/e2` with the source snapshot `conftest`.
+It clears DSN and Docker-control environment variables only for the run and
+restores the caller's environment, verified with local sentinel values.
+End-to-end result: 80 passed, 3 skipped for
+the intentionally absent PostgreSQL DSN, 1 existing warning. This does not test
+the DB-bound recovery scenarios, Docker daemon or VM113 runtime.
+
 ## E2 exact 0.15.28 recovery fixture collection — 29 November 2026
 
 Restored local collection of the focused Docker recovery, supervisor, API proxy

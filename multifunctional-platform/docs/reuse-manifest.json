@@ -4979,6 +4979,33 @@
         "No disposable TEST_DATABASE_URL was available; DB-bound Docker/PostgreSQL recovery tests skipped",
         "No Docker daemon, VM113 runtime, external sends or working server changes"
       ]
+    },
+    {
+      "id": "E2-local-runner-exact-wheel-2026-11-29",
+      "classification": "reproducible_offline_e2_regression_runner",
+      "baseline_commit": "2843e54",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "21b74551af453c2611e867f369ffc3730b4b1969ae3a2351cf705556a1824d47",
+        "multifunctional-platform/CHANGELOG.md": "5e3b3bbe462d4a2954e891f0383943bb42b83143c8ad8806bfe1ead4ce7dac26",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "791b4f1dbb88cf33e696e4b85d2eac68b3eb1d107279a8ff889472f220a87ef7",
+        "multifunctional-platform/deployment/e2/README.md": "ca8de01a87ffd66144f69c41b8f1a39ec2cad22ccd576e9c52ca16b844930e1d",
+        "multifunctional-platform/scripts/check-e2-local.ps1": "5cb0db35cba52fc6ef309e50c9c7d276575e4466e673dfca7cfb97e73326ddad",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "7fd38cb556f8b8d665d27ca07bce19d9271f0bc9d05983c292b1970ab1313864"
+      },
+      "checks": {
+        "wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+        "runtime_version": "0.15.28",
+        "wheel_source_files": "205 package files byte-identical to pinned source snapshot",
+        "fixture_sha256": "38ef94400a242dab3fcdf4ad97478a100dede874cb8d3f6a9ff38ad92331091a; 80f8a0a4352fd4c6da5242ed4fd269a2d030aa0696991ac1a8c35192a93b4a52",
+        "runner": "multifunctional-platform/scripts/check-e2-local.ps1",
+        "result": "80 passed, 3 skipped, 1 warning",
+        "environment_restore": "fake caller DSN and Docker-control sentinels restored after run"
+      },
+      "limits": [
+        "DB-bound scenarios skipped because disposable TEST_DATABASE_URL is intentionally unset",
+        "No Docker daemon, VM113 runtime or external delivery"
+      ]
     }
   ]
 }

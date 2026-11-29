@@ -1,3 +1,7 @@
+## 1.3.204 — 2026-11-29, Europe/Moscow
+
+- Добавлен воспроизводимый offline runner E2 с fail-closed проверкой SHA wheel, exact 0.15.28 metadata/source bytes и фикстур; suite подтверждён: 80 passed, 3 skipped из-за намеренно удалённых DSN, 1 warning. Контрольные DSN/Docker values восстановлены; Docker runtime, VM113 и рабочие серверы не затрагивались.
+
 ## 1.3.203 — 2026-11-29, Europe/Moscow
 
 - Зафиксирован локальный E2 recovery набор на exact 0.15.28 source snapshot с корректной загрузкой fixture plugin: 33 passed, 3 PostgreSQL-bound сценария skipped без `TEST_DATABASE_URL`. Docker daemon и VM113 не использовались; DB-bound recovery не подтверждён.
