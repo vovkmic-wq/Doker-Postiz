@@ -425,6 +425,13 @@ bytes under the isolated Hub `media_dir`, calls native `make_variants`,
 targets, and verifies both stored revisions against the original draft and
 asset hash.
 
+The local contract suite also invokes the complete `prepare_reviewed_variants`
+orchestration with a synthetic Hub session and fake C05 reader. It checks exactly
+two revisioned `review_pending` variants, exact read-back hashes, and zero approval,
+dispatch or transport; read-back mismatch and failure on the second update remain
+reconciliation stops and are not retried. These fakes verify orchestration shape,
+not real C05 rights, PostgreSQL transactions or delivery.
+
 The command requires `E8_SYNTHETIC_TRANSPORT=1`, the no-default-route fixture
 namespace, the exact same `--root` and `--settings-root`, separate disposable
 PostgreSQL DSNs, and a private `--prepared-file`. It writes only review-pending

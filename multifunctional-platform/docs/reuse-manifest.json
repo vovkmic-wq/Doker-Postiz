@@ -6123,6 +6123,33 @@
         "No real sends; VM112 remains off; active D12 observer was unchanged",
         "Docker runtime, volume identity, backup/restore and VM113 acceptance remain open"
       ]
+    },
+    {
+      "id": "E7-trend-media-full-prepare-orchestration-regression-2026-11-29",
+      "classification": "synthetic_local_orchestration_regression",
+      "baseline_commit": "8a810a1",
+      "hash_algorithm": "sha256",
+      "files": {
+        "CHANGELOG.md": "9361e94a0701ca4d5e99a754a763acf146ab2cd4a6e93184221badfbe595abea",
+        "multifunctional-platform/CHANGELOG.md": "5d264f2211bd7d8b177cf73c1a03d8a625b159d1945d5dce73295aaac107a560",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "4ae05cbeaf4d051128fbd0e70c9799c8442e4531cd2eb631b8715e2f1184d512",
+        "multifunctional-platform/deployment/e8/README.md": "ab4a78b7ad1e74b4558677a9a1b6e2d47db4eca0299d0114efa10276f124039b",
+        "multifunctional-platform/deployment/e8/test_soak_trend_media_variants.py": "c67d1031e2a7ffa48e7f7e641bf5a67230341632798461af6bdcbe381caddd1d",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "97d484a37b0f2c93327921abec135fecd5ff87c35581a132396553ca600e99d7",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "8b3772f5609dd4b181d094715b852d404a6f1bfe66b3b5676ff0b034128eaee5"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "focused_test_file": "10 passed",
+        "full_profiles_e8_suite": "1377 passed, 41 skipped, 1 existing warning",
+        "ruff": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Synthetic fake Hub session and C05 reader only; no real PostgreSQL, Docker or VM113 acceptance",
+        "Active D12 soak unchanged",
+        "No external sends; VM112 remains off"
+      ]
     }
   ]
 }

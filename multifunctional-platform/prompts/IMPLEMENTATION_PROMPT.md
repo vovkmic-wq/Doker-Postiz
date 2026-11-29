@@ -724,3 +724,13 @@ per-instance network, non-root/read-only/capability policy and no published port
 Record CLI version and model SHA in a redacted ignored receipt. This command must
 use only `version` and `config` and must not contact a daemon, build or start
 containers. It does not establish VM113 runtime, actual volume identity or restore.
+
+### E7 trend-media prepare orchestration regression — 29 November 2026
+
+Before runtime acceptance, exercise the full `prepare_reviewed_variants()` path
+with a synthetic Hub session and fake C05 reader. Assert exactly two scoped native
+variants, exact revision/source/media hashes after read-back, `review_pending`, and
+zero approval/dispatch/transport. Inject read-back mismatch and second-target
+partial-update failures; preserve the partial state as a reconciliation stop and
+prove there is no automatic retry. This local fake suite does not replace A12/A13,
+real C05 rights, image/video backend or VM113 acceptance.

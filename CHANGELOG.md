@@ -1,3 +1,11 @@
+## 1.3.271 — 2026-11-29, Europe/Moscow
+
+- Добавлен полный синтетический вызов E7 `prepare_reviewed_variants`: две точные
+  review_pending ревизии, read-back, ноль approval/dispatch/transport; negative
+  read-back и частичное обновление блокируются без retry. Файл теста 10 passed,
+  полный exact 0.15.28 `profiles + E8`: 1,377 passed, 41 skipped, 1 existing warning.
+  Ruff прошёл; реальный C05/PostgreSQL/Docker/VM113 не использовались.
+
 ## 1.3.270 — 2026-11-29, Europe/Moscow
 
 - Полный `profiles + deployment/e8` regression на pinned wheel 0.15.28: 1,374

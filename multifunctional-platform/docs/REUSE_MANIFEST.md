@@ -2211,6 +2211,18 @@ Compose CLI 5.5.1 model SHA-256:
 Receipt is ignored under `data/check-runs/e5-compose-model-20261129/`. No Docker
 daemon or containers were used.
 
+### E7 full trend-media prepare orchestration regression — 29 November 2026
+
+The synthetic test now invokes the complete native prepare-only orchestration
+with a fake Hub session/C05 reader. The success case verifies exactly two scoped
+review-pending variants and exact read-back with zero approval/dispatch/transport.
+Injected read-back mismatch and second-target partial update both fail closed
+without an automatic retry. Exact 0.15.28: the focused file passed 10 tests and
+the full `profiles` + E8 suite passed 1,377 with 41 explicit fixture/symlink skips
+and one existing warning; Ruff and `git diff --check` passed. This does not establish
+real C05 rights, PostgreSQL, Docker, model/backend, or VM113 acceptance. Exact file
+hashes for this delta are in `reuse-manifest.json`.
+
 #### E5 normalized Compose Windows UTF-8 correction — 29 November 2026
 
 The real normalized-model regression is the existing host-wrapper test in

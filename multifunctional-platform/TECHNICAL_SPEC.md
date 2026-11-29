@@ -2866,3 +2866,16 @@ members and 30 adapter hashes. The extracted builder `--check` verified 12 upstr
 `production_eligible=false`. The bundle was not transferred or executed. Refresh it
 from the final tracked source immediately before post-D12 VM113 execution; this
 package is provenance evidence, not Docker or runtime acceptance.
+
+#### E7 trend-media prepare orchestration regression — 29 ноября 2026
+
+Added a database-free fake-Hub test that calls the complete
+`prepare_reviewed_variants()` path. It verifies exactly two MAX/Telegram variants
+at the next revision with the pinned draft/source/media hashes, complete read-back,
+zero approvals/dispatches/transports and `publishable=false`. Negative cases inject
+a read-back binding mismatch and failure on the second target update; the operation
+fails closed, does not retry, and preserves visible partial state for reconciliation.
+The test file passes 10 tests; full pinned `profiles` + E8 passes 1,377 with 41
+explicit fixture/symlink skips and one existing warning. This is synthetic evidence;
+real C05, rights, PostgreSQL, Docker, image/video backend and VM113 acceptance remain
+open.

@@ -1,3 +1,11 @@
+## 1.0.681 — 2026-11-29, Europe/Moscow
+
+- E7 fake-Hub regression покрывает полный `prepare_reviewed_variants()` orchestration:
+  две review_pending цели, точный read-back, без approval/dispatch/transport; mismatch
+  и частичный update не повторяются. Exact 0.15.28 файл: 10 passed; полный `profiles
+  + E8`: 1,377 passed, 41 skipped, 1 existing warning; Ruff прошёл. Реальный C05,
+  PostgreSQL, Docker и VM113 не запускались.
+
 ## 1.0.680 — 2026-11-29, Europe/Moscow
 
 - Полный exact 0.15.28 `profiles + deployment/e8`: 1,374 passed, 41 skipped,
