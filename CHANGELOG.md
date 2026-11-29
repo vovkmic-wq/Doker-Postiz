@@ -1,3 +1,7 @@
+## 1.3.246 — 2026-11-29, Europe/Moscow
+
+- Refreshed E8 source-matrix pin to clean commit `1bf2d05eefe93c5ed643f97fc943e2de36f16eba` for D12 metrics-role sources and kept historical component hashes intact. The independent verifier checked 303 sources (264 checkout + 39 package bundle), 169 final overrides, and exact package 0.15.28/source-bundle SHA. Full Python 0.15.28 `profiles + deployment/e8`: 1,270 passed, 35 skipped, 1 existing warning; focused D12 set 95 passed, 10 skipped; Ruff and diff check passed. PostgreSQL integration and Docker/VM runtime acceptance are still pending.
+
 ## 1.3.245 — 2026-11-29, Europe/Moscow
 
 - Updated generated control-plane Compose test coverage for the per-instance metrics DSN and extended SELECT-only role audit to inherited schema/database `CREATE` privileges. Exact Python 0.15.28 targeted tests: 95 passed, 10 skipped; role Compose tests 6 passed; Ruff clean. The full-suite source hash gate awaits a new pinned checkout revision; no PostgreSQL/Docker/VM runtime checks were run.

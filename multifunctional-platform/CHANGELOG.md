@@ -1,3 +1,7 @@
+## 1.0.630 — 2026-11-29, Europe/Moscow
+
+- Re-pinned the clean E8 source matrix to commit `1bf2d05eefe93c5ed643f97fc943e2de36f16eba` after adding the NEWS/control-plane D12 metrics roles; historical component hashes remain unchanged. Independent matrix verification checked 303 files (264 release checkout + 39 package bundle), with 169 final overrides, exact source bundle SHA, and package 0.15.28. Exact Python 0.15.28 `profiles + deployment/e8`: 1,270 passed, 35 skipped, 1 existing Starlette/httpx warning; targeted D12 subset 95 passed, 10 skipped; Ruff and `git diff --check` passed. PostgreSQL DSN integration and Docker/VM acceptance remain outstanding.
+
 ## 1.0.629 — 2026-11-29, Europe/Moscow
 
 - Updated the generated control-plane role-provision Compose regression to require the new per-instance metrics DSN, and closed review coverage for effective schema/database `CREATE` privileges on both metrics roles. Exact Python 0.15.28 targeted set: 95 passed, 10 skipped; role-Compose tests 6 passed; Ruff passed. Full suite requires refreshing the pinned source matrix to this branch revision before it can pass its exact-source assertion. PostgreSQL, Docker and VM acceptance remain unverified.

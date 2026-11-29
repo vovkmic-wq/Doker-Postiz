@@ -297,12 +297,12 @@ action. `c05-archive-restore-proof-v1` is separately described by a strict schem
 that fixes the verified seal and preserved-source/no-purge fields; its envelope hash
 is integrity metadata, not an authentication signature.
 
-## Финальная матрица исходников E8 — 27 ноября 2026
+## Финальная матрица исходников E8 — 29 ноября 2026
 
 `reuse-manifest.json` сохраняет `components[].source` как исторические доказательства
 на момент соответствующих проверок. Эти значения не переписываются при последующих
 правках. Отдельное поле `current_source_matrix` закрепляет чистый Git checkout
-`774f58d71c9daf4af2a3e28489d450c74b687e58` и архив package source версии 0.15.28.
+`1bf2d05eefe93c5ed643f97fc943e2de36f16eba` и архив package source версии 0.15.28.
 Для неизменившихся файлов итоговый SHA совпадает с единственным историческим
 значением; `final_overrides` содержит различия и конфликтующие исторические SHA
 именно относительно этого checkout. Новые проектные additions, которых нет в
@@ -310,7 +310,7 @@ is integrity metadata, not an authentication signature.
 подмешиваются в baseline checker.
 
 Полная матрица проверяет 303 текущих файлов: 264 из чистого release checkout и 39
-из закреплённого source bundle 0.15.28; для pinned checkout зафиксировано 132
+из закреплённого source bundle 0.15.28; для pinned checkout зафиксировано 169
 final overrides. Пять путей на ignored `build-source` остаются ссылками на
 исторические evidence; 13 не-файловых ключей явно отмечены как manifest metadata.
 Три старых ключа `recipes-v1/` разрешаются через `path_aliases` в tracked contract
