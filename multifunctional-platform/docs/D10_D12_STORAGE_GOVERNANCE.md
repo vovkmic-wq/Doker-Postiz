@@ -253,3 +253,9 @@ ative (session.sqlite/provider.sqlite) journals in their declared role volumes. 
 The source-declared SQLite claims table is now listed with scope=unresolved. The schema name is known from 0.15.28 code, while its durable volume mapping is not; the production-blocking placement gap remains.
 
 D10 inventory schema revision is now 2, reflecting the appended source declarations; partial/synthetic-only semantics are unchanged.
+
+#### Compose binding follow-up — 29 November 2026
+
+profiles/compose.recipe-planning.yaml now binds S19 and S20 to separate instance-named journal volumes and mounts only each role's token. The source-level binding is verified; the actual VM volume/device identity, backup/restore mapping, usage and inode measurements are unresolved and block production retention.
+
+The registry revision is 3 after adding the source-verified S19/S20 Compose journal mount declarations; historical revision records remain unchanged.

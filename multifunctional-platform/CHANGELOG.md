@@ -1,3 +1,11 @@
+## 1.0.594 — 2026-11-29, Europe/Moscow
+
+- D10 registry revision advanced to 3 for the S19/S20 source-level Compose journal binding. Exact local contract tests, Ruff and Compose config validation are included; no native Docker runtime or VM113 acceptance.
+
+## 1.0.593 — 2026-11-29, Europe/Moscow
+
+- Added one-shot S19/S20 recipe planning Compose overlay with the exact 0.15.28 role image, separate token secrets and per-instance journal volumes; Dockerfile now includes the CLI module. Exact local contract suite: 10 passed. No Docker daemon or VM113 runtime.
+
 ## 1.0.592 — 2026-11-29, Europe/Moscow
 
 - Bumped D10 source-derived registry revision to 2 for the SQLite journal inventory additions; partial and synthetic-only constraints remain. Exact 0.15.28 registry suite: 8 passed; Ruff and `git diff --check` passed.

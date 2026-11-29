@@ -88,7 +88,7 @@ def test_registry_is_partial_and_defaults_to_preservation():
     assert set(registry["profiles"]) == PROFILES
     assert registry["synthetic_only"] is True
     assert registry["coverage_status"] == "partial"
-    assert registry["revision"] == 2
+    assert registry["revision"] == 3
     assert registry["default_policy"] == {
         "unknown_class_action": "preserve",
         "unknown_path_action": "preserve",
@@ -147,6 +147,12 @@ def test_source_derived_table_groups_are_present():
         loc["kind"] == "volume_mount" and loc["reference"] == "s02_journal:/var/lib/recipe-role"
         for loc in recipe["locations"]
     )
+    assert {
+        "s19_planning_journal:/var/lib/recipe-role",
+        "s20_planning_journal:/var/lib/recipe-role",
+    } <= {
+        loc["reference"] for loc in recipe["locations"] if loc["kind"] == "volume_mount"
+    }
     assert recipe["inventory_state"] == "partial_runtime"
     assert any(gap["gap_id"] == "recipes.planning-worker-journal-placement" for gap in registry["inventory_gaps"])
 

@@ -1,6 +1,6 @@
 {
   "schema": "storage-data-registry-v1",
-  "revision": 2,
+  "revision": 3,
   "synthetic_only": true,
   "coverage_status": "partial",
   "profiles": [
@@ -1103,6 +1103,20 @@
           "scope": "unresolved",
           "source_file": "profiles/compose.recipe-roles.yaml",
           "source_status": "declaration_verified"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "s19_planning_journal:/var/lib/recipe-role",
+          "scope": "per_instance",
+          "source_file": "profiles/compose.recipe-planning.yaml",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "s20_planning_journal:/var/lib/recipe-role",
+          "scope": "per_instance",
+          "source_file": "profiles/compose.recipe-planning.yaml",
+          "source_status": "declaration_verified"
         }
       ],
       "evidence": [
@@ -1114,7 +1128,8 @@
         "profiles/recipe_worker_heartbeat.py",
         "profiles/recipe_prepare_relay.py",
         "profiles/compose.recipe-roles.yaml",
-        "profiles/README.md"
+        "profiles/README.md",
+        "profiles/compose.recipe-planning.yaml"
       ],
       "protected_states": [
         "active",
@@ -1671,7 +1686,7 @@
       "profiles": [
         "recipes"
       ],
-      "description": "The S19/S20 planning worker creates a durable SQLite claims journal at a caller-supplied CLI path; no Compose mount or production path mapping for this journal is present in the source inventory.",
+      "description": "Compose now declares separate per-instance S19/S20 named journal volumes, but production instance names, host/device placement, actual inode/byte use and backup/restore mapping remain unverified.",
       "blocks_production_policy": true
     }
   ]

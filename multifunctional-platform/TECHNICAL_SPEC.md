@@ -2271,3 +2271,12 @@ environment только в процессе запуска и исполняе�
 Таблица SQLite `claims` S19/S20 теперь перечислена с `scope=unresolved`: имя подтверждено кодом, но физическое размещение остаётся неизвестным. Отдельный production-blocking inventory gap сохраняется до добавления и проверки штатного устойчивого тома.
 
 D10 inventory schema revision is now 2, reflecting the appended source declarations; partial/synthetic-only semantics are unchanged.
+
+#### D10 S19/S20 Compose journal follow-up — 29 ноября 2026
+
+Добавлен profiles/compose.recipe-planning.yaml: одноразовые S19/S20 job containers используют готовый recipe-role image 0.15.28, раздельные secrets и отдельные named volumes с уникальным RECIPE_INSTANCE_ID; образ включает
+ecipe_planning_worker.py. Compose path declaration теперь известна, но фактическое имя/устройство тома на production instance, backup/restore связь и runtime bytes/inodes не проверены. D10 остаётся блокирующим до runtime инвентаризации.
+
+#### D10 registry revision 3 — 29 ноября 2026
+
+Revision увеличена до 3 вместе с фиксацией S19/S20 Compose locations; предшествующие revision 2 snapshots остаются историческими. Runtime validation не подразумевается.

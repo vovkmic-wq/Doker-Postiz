@@ -1,3 +1,11 @@
+## 1.3.211 — 2026-11-29, Europe/Moscow
+
+- Registry revision повышена до 3 вместе с новыми Compose journal declarations S19/S20; contract suite exact 0.15.28, Ruff и compose config подтверждены в этом наборе изменений.
+
+## 1.3.210 — 2026-11-29, Europe/Moscow
+
+- Добавлен Compose overlay S19/S20 на recipe-role 0.15.28: команда one-shot, per-instance SQLite journal volumes, отдельные role tokens, read-only FS/no ports; Dockerfile теперь копирует planning worker. Contract suite exact 0.15.28: 10 passed; native Docker/VM113 acceptance остаётся открытой.
+
 ## 1.3.209 — 2026-11-29, Europe/Moscow
 
 - Повышена revision source-derived D10 registry до 2 при сохранении partial/synthetic-only ограничений; тест фиксирует актуальную revision. Exact 0.15.28 registry suite: 8 passed; Ruff and `git diff --check` passed.

@@ -412,6 +412,19 @@ S19 сохраняет новую запись резерва с точной р
 экземплярной БД. Обе операции создают только внутреннее продолжение
 `advance-workflow`. Реальные адресаты и задания публикации в проверке отсутствуют.
 
+Штатная одноразовая Compose-обвязка находится в
+`profiles/compose.recipe-planning.yaml`. Она переиспользует образ recipe roles
+0.15.28, выделяет отдельные тома S19/S20 и монтирует только секрет соответствующей
+роли. Задайте уникальный `RECIPE_INSTANCE_ID`, точный внутренний
+`RECIPE_RECEPT_NETWORK`, локальный verified `EDITORIAL_BASE`, worker IDs,
+стабильные request IDs и пути к secret-файлам в приватном ignored env-file.
+Запускайте только нужную задачу через `docker compose --env-file <private-env>
+-p <instance> -f multifunctional-platform/profiles/compose.recipe-planning.yaml
+run --rm recipe-reserve-worker` или `recipe-planner`. Для сверки после
+неопределённого результата повторно используйте тот же request ID и том; не
+создавайте новый ID и не очищайте журнал до reconciliation. Overlay не включает
+расписание, не публикует порты и не подтверждает native Docker/VM113 acceptance.
+
 Для воспроизведения на VM113 запустить `bash deployment/e5/run_vm113_planning_vertical.sh`
 из каталога подпроекта. Сценарий собирает образы из закреплённой базы 0.15.28,
 создаёт внутреннюю сеть и отдельный PostgreSQL, в двух новых БД запускает HTTP

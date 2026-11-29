@@ -17,6 +17,7 @@
 !multifunctional-platform/profiles/recipe_normalizer_runner.py
 !multifunctional-platform/profiles/recipe_normalizer_worker.py
 !multifunctional-platform/profiles/recipe_planning.py
+!multifunctional-platform/profiles/recipe_planning_worker.py
 !multifunctional-platform/profiles/recipe_portion_scale.py
 !multifunctional-platform/profiles/recipe_prepare_relay.py
 !multifunctional-platform/profiles/recipe_prepare_runner.py

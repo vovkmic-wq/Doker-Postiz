@@ -23,6 +23,7 @@ COPY multifunctional-platform/profiles/recipe_normalizer.py ./
 COPY multifunctional-platform/profiles/recipe_normalizer_runner.py ./
 COPY multifunctional-platform/profiles/recipe_normalizer_worker.py ./
 COPY multifunctional-platform/profiles/recipe_planning.py ./
+COPY multifunctional-platform/profiles/recipe_planning_worker.py ./
 COPY multifunctional-platform/profiles/recipe_portion_scale.py ./
 COPY multifunctional-platform/profiles/recipe_prepare_relay.py ./
 COPY multifunctional-platform/profiles/recipe_prepare_runner.py ./

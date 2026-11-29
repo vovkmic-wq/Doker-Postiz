@@ -1730,3 +1730,10 @@ S12/S13/S14/S15 model-server SQLite journals were matched to the server factory 
 The planner's SQLite claims table is source-verified and inventoried with unresolved placement. No Compose journal mount was found, so production retention policy remains blocked for this area.
 
 D10 inventory schema revision is now 2, reflecting the appended source declarations; partial/synthetic-only semantics are unchanged.
+
+### S19/S20 Compose journal overlay — 29 November 2026
+
+The 0.15.28 recipe-role image now includes
+ecipe_planning_worker.py. The one-shot planning overlay binds independent S19/S20 token files and instance-named journal volumes. Source contract tests passed; native Docker, VM volume identity, backup/restore and runtime acceptance remain open.
+
+Registry revision 3 captures the S19/S20 Compose bindings; historical revision 2 evidence remains unchanged.
