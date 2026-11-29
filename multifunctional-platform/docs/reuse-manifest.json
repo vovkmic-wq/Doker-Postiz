@@ -6187,6 +6187,41 @@
         "D12 soak remains active; VM113 runtime deferred",
         "No VM/production changes or external sends; VM112 remains off"
       ]
+    },
+    {
+      "id": "E2-opencode-artifact-bytes-elf-readback-2026-11-29",
+      "classification": "read_only_binary_integrity_and_architecture_check",
+      "baseline_commit": "75254dc",
+      "hash_algorithm": "sha256",
+      "files": {
+        "CHANGELOG.md": "e5b6e8e3c65705d4cbd8a9bf2fe2334ab055efcba538f506d5f3bcd49a419ff5",
+        "multifunctional-platform/CHANGELOG.md": "225ea200750281beb1b3f9a9f4e0f041a1458f05536f0443a9f2cd0cf10c29d9",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "9d6b799aeec961f42977d3ca677658d1353c97b9ed197b153ecb0435b11a8819",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "e6b72401bdd6fa394962db5b017725214570fe090203e22cee238e0bff247fc2",
+        "multifunctional-platform/deployment/e2/README.md": "16300017c59059c276f28a2201f41a6eb0a2d510ad6d5b8c401b81044a60021a",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "b1618e18c6e055768d7da5be8acbba4f9feb781f949987b0c8b7a716922084ef"
+      },
+      "artifact": {
+        "package": "@opencode/cli-linux-x64-baseline@2.4.2",
+        "member": "package/bin/opencode",
+        "size_bytes": 275282096,
+        "sha256": "523b1502d1d556998b0904235cef65eb1d8cf8362b4e2faa7ae7a170c9a44cd4",
+        "elf_class": 64,
+        "endianness": "little",
+        "machine": "x86_64"
+      },
+      "checks": {
+        "tarball_sha512": "matched runtime.lock.json",
+        "binary_sha256": "matched runtime.lock.json",
+        "binary_executed": false,
+        "docker_image_built": false,
+        "runtime_accepted": false
+      },
+      "limits": [
+        "Artifact inspection only; no process/API/A-B compatibility claim",
+        "Docker Linux daemon unavailable and D12 soak remains active",
+        "No VM/production changes or external sends; VM112 remains off"
+      ]
     }
   ]
 }

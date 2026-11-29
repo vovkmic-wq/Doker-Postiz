@@ -1,3 +1,9 @@
+## 1.3.273 — 2026-11-29, Europe/Moscow
+
+- Для E2 OpenCode 2.4.2 проверен payload `package/bin/opencode` без запуска:
+  ELF x86_64, SHA-256 совпал с runtime lock. Сверка выполнена по байтам
+  закреплённого npm tarball; image build/runtime по-прежнему не приняты.
+
 ## 1.3.272 — 2026-11-29, Europe/Moscow
 
 - E2 candidate 2.4.2 build context собран из source snapshot и npm archive;

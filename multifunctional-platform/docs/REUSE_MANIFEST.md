@@ -2136,6 +2136,14 @@ Docker daemon/runtime and VM113 gates remain open; the accepted 2.0.17 pin is
 unchanged. Machine-readable hashes for this evidence delta are in
 `docs/reuse-manifest.json`.
 
+#### E2 OpenCode artifact byte and ELF architecture read-back — 29 November 2026
+
+The locked `package/bin/opencode` member was streamed from the verified npm
+tarball without execution. Its 275,282,096 bytes match the locked binary SHA-256
+and identify as ELF64 little-endian x86_64. This does not establish process
+startup or runtime compatibility; the artifact evidence and documentation hashes
+are recorded in `docs/reuse-manifest.json`.
+
 #### E8 NEWS RU ordering and Compose regressions — 29 November 2026
 
 Local tests now inspect the actual Compose `!override`/`!reset` tags to ensure

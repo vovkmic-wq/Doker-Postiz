@@ -2812,6 +2812,14 @@ Skips require a disposable PostgreSQL/Docker fixture. Docker Linux daemon is
 unavailable, so no image, API/A/B or runtime was tested; VM113 remains deferred
 until D12 completes and the accepted 2.0.17 pin is unchanged.
 
+#### E2 OpenCode artifact byte and architecture read-back — 29 ноября 2026
+
+Read-only inspection of the locked npm tar member `package/bin/opencode` found
+an ELF64 little-endian x86_64 executable, size 275,282,096 bytes; streaming
+SHA-256 matched the candidate lock. The binary was not executed. This strengthens
+artifact integrity/architecture evidence only and does not prove Docker build,
+startup, native API compatibility, or runtime acceptance.
+
 #### E8 NEWS RU preview and native receipt regression — 29 ноября 2026
 
 Pinned 0.15.28 local regressions now exercise `_language_check_receipt` with

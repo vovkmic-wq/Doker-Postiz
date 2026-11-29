@@ -705,6 +705,12 @@ only. The Docker Linux daemon is unavailable; do not claim candidate image or
 runtime acceptance. Continue the isolated Docker/A-B and VM113 checks after D12;
 keep 2.0.17 accepted until those gates pass.
 
+E2 artifact check, 29 November 2026: stream the pinned npm member
+`package/bin/opencode` and compare its SHA-256 to the lock. The current read-only
+result is ELF64 little-endian x86_64 with matching SHA-256; the binary was not
+executed. Treat this as artifact verification, not startup, API, A/B, Docker or
+runtime acceptance.
+
 ### NEWS RU database-free preview regression — 29 November 2026
 
 When unit-testing the NEWS preview path with a fake cursor, assert the exact SQL

@@ -1,3 +1,9 @@
+## 1.0.683 — 2026-11-29, Europe/Moscow
+
+- Payload OpenCode 2.4.2 из закреплённого npm tarball read-only проверен как
+  64-bit little-endian ELF x86_64; SHA-256 совпал с lock. Бинарник не запускался;
+  Docker/runtime A/B и VM113 остаются незавершёнными.
+
 ## 1.0.682 — 2026-11-29, Europe/Moscow
 
 - Подготовлен ignored E2 OpenCode 2.4.2 context; SHA-512 npm archive и hashes

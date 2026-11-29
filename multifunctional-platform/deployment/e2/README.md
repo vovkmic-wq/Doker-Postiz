@@ -803,6 +803,12 @@ PostgreSQL/Docker fixture; local Docker Linux daemon is unavailable. The ignored
 context was not built or started; 2.0.17 remains the accepted runtime and
 VM113/runtime A/B is pending after D12.
 
+The candidate's `package/bin/opencode` member was separately streamed from the
+pinned npm tarball without extraction or execution. Its SHA-256 equals the lock,
+and its ELF header identifies 64-bit little-endian x86_64. This validates artifact
+bytes/architecture only; it does not establish that the process starts or that
+its API is compatible.
+
 ### OpenCode 2.4.2 candidate provenance — 29 November 2026
 
 An isolated candidate context now exists under
