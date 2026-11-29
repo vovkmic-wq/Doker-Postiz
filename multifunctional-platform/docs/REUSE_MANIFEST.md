@@ -2037,3 +2037,14 @@ used TypeScript 5.5.4 and React/react-dom 19.2.4 with `@types/react` 19.1.8,
 selected through the read-only `EDITORIAL_TOOLING` path. No image, container,
 PostgreSQL service, VM or external destination was started. This is local candidate
 regression evidence only.
+
+#### E2 worktree-local exact-wheel regression — 29 November 2026
+
+Repaired `scripts/check-e2-local.ps1` to use the checkout-owned `.venv` and load
+the 0.15.28 source snapshot from `src` with its fixture plugin from `tests`. The
+runner verified wheel SHA-256
+`95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`, installed
+package metadata/import version 0.15.28, 205 package-file bytes and two pinned
+recovery fixtures. Current isolated run: **80 passed, 3 skipped, 1 warning**. The
+skips require disposable PostgreSQL/Docker fixtures; no container, PostgreSQL
+service, VM113, model inference or external destination was used.

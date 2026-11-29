@@ -2628,3 +2628,15 @@ used TypeScript 5.5.4, React/react-dom 19.2.4 and `@types/react` 19.1.8 via
 `EDITORIAL_TOOLING`. The run made no Docker or database calls. It does not prove
 image construction, migration on a restored database, VM113 browser/runtime, or
 production eligibility.
+
+#### E2 canonical local runner repaired for worktree isolation — 29 November 2026
+
+The local E2 runner now uses the checkout-specific `.venv` rather than a shared
+`data/` environment and loads `max_postiz_agent` from the pinned snapshot's `src`
+while loading pytest fixtures from its `tests` directory. The runner verified the
+approved wheel SHA, 0.15.28 metadata/import versions, all 205 wheel package files
+byte-for-byte and both pinned recovery fixtures. Its full E2 suite completed
+**80 passed, 3 skipped, 1 existing Starlette/httpx warning**. The three skipped
+cases require an isolated disposable PostgreSQL/Docker recovery fixture. This is
+local test evidence; Docker recovery, VM113 inference/runtime and external delivery
+remain open.

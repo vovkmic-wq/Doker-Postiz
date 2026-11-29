@@ -5700,6 +5700,34 @@
         "No PostgreSQL service, VM113 or browser runtime was used",
         "No external sends; production eligibility remains false"
       ]
+    },
+    {
+      "id": "E2-current-worktree-check-runner-2026-11-29",
+      "classification": "project_authored_local_verification",
+      "baseline_commit": "4d2cde023a973c3b942a675d13a05f718f2b14e2",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "files": {
+        "multifunctional-platform/CHANGELOG.md": "68a464fb48effb98c22d20e6283d501ccfc3936a125233872c7f10ace3c35824",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "030224c2f9f2830a5f91083d6746c28c3be6e31d790fb6426fda3a37043d0cf1",
+        "multifunctional-platform/deployment/e2/README.md": "764c5bdedc6e0a6e093dad241aae0870e235cf3779907f587113eedd173d9707",
+        "multifunctional-platform/scripts/check-e2-local.ps1": "02e46cb4b819652ceb8a05a0c4d361fbba93959c2970543da2ef50e13b1fab15",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "ea54a2a8deaea0258b37db54bfe7834460c4e1ab0c444f953faea6b4775caf07",
+        "multifunctional-platform/deployment/e2/test_docker_quarantine.py": "9d972af4fb78107e52642f2e915cea943c6396225cca9a549f7aa76ebd29c8ad",
+        "multifunctional-platform/deployment/e2/test_docker_recovery_daemon_full.py": "836984a36538ede199d97a9b89e57f10bfb8e8711b512e2f3b7b15e3eb71ff0b"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "wheel_package_file_bytes": "205 verified",
+        "recovery_fixture_pins": "2 verified",
+        "e2_suite": "80 passed, 3 skipped, 1 Starlette/httpx warning",
+        "runner_pytest_source": "pinned snapshot src and tests"
+      },
+      "limits": [
+        "Three PostgreSQL/Docker recovery scenarios skipped without disposable fixtures",
+        "No Docker daemon/container, PostgreSQL service, VM113 or model inference was used",
+        "No external sends; this does not close E2 runtime acceptance"
+      ]
     }
   ]
 }

@@ -1,3 +1,11 @@
+## 1.0.651 — 2026-11-29, Europe/Moscow
+
+- Исправлен E2 local runner: он использует `.venv` текущего checkout и
+  закреплённые `src`/`tests` каталоги 0.15.28 snapshot. Штатная команда сверила
+  wheel SHA, 205 package files и два recovery fixture pins; E2 suite: 80 passed,
+  3 PostgreSQL/Docker fixture skips, 1 warning. Обновлены E2 README, техническое
+  задание и reuse manifest. VM113 и Docker runtime не запускались.
+
 ## 1.0.650 — 2026-11-29, Europe/Moscow
 
 - Повторно выполнены три scoped Postiz 2.26.0 candidate suites на отдельной

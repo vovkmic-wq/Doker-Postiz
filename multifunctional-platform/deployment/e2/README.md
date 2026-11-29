@@ -756,3 +756,14 @@ model pins к эксплуатации. Поле является состоян
 три PostgreSQL/Docker recovery сценария без disposable `TEST_DATABASE_URL`;
 фикстуры загружены штатно из exact 0.15.28 snapshot. Docker и VM113 не запускались.
 Это source-level regression, не runtime recovery acceptance.
+
+### E2 runner current-worktree follow-up — 29 November 2026
+
+`multifunctional-platform/scripts/check-e2-local.ps1` now uses this checkout's
+`.venv` and adds the pinned source snapshot's `src` plus `tests` directories to
+`PYTHONPATH`. The runner verifies the approved 0.15.28 wheel SHA, installed
+metadata/import version, all 205 package file bytes and two recovery-fixture pins,
+then clears DSN/Docker-control variables only for the test process and restores the
+caller environment. The current-worktree run completed **80 passed, 3 skipped,
+1 Starlette/httpx warning**. All skips require a disposable PostgreSQL/Docker
+fixture; native recovery, VM113 runtime and inference remain unverified.

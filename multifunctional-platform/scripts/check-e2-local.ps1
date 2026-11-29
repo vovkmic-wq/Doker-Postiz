@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 
 $repository = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $source = Join-Path $repository 'data\platform-e0\build-source-20261125'
-$python = Join-Path $repository 'data\platform-e0\venv-0.15.28\Scripts\python.exe'
+$python = Join-Path $repository '.venv\Scripts\python.exe'
 $wheel = Join-Path $repository 'data\platform-e0\max_postiz_agent-0.15.28-py3-none-any.whl'
 $expectedWheelSha256 = '95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446'
 
@@ -60,7 +60,7 @@ foreach ($name in $names) {
 }
 $hadPythonPath = Test-Path Env:PYTHONPATH
 $previousPythonPath = $env:PYTHONPATH
-$env:PYTHONPATH = "$source;$source\tests"
+$env:PYTHONPATH = "$source\src;$source\tests"
 $locationPushed = $false
 $result = 0
 try {
