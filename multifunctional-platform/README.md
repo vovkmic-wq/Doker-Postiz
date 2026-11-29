@@ -4,16 +4,13 @@
 1.0.2 от 26 ноября сохранены; конкретный прогресс и ограничения фиксируются
 новыми записями в [CHANGELOG.md](CHANGELOG.md).
 
-Последний локальный E3 build input собран от tracked project commit `c1e6246` из
-закреплённого Postiz 2.26.0. Игнорируемый пакет находится в
-`data/check-runs/postiz-e3-v2.26.0-vm113-direct-c1e6246/`; архив 25,133,356 байт,
-SHA-256 `aa60380c61232eb1b9c67f591f068fc6ad22ea0330d9a4033f76d62aa0317757`, READY
-SHA `e468981aee5891fe9f4ece11480a6c0fd598ec79d6d5bea251ad88d50c713ede`.
-Независимое чтение подтвердило receipt/READY/archive, безопасные 1,427 archive
-members и 30 adapter hashes; packaged builder `--check` подтвердил 12 upstream,
-2 editor и 7 adapter pins. `image_built=false`, `runtime_verified=false`,
-`runtime_eligible=false`: образ не собран, VM113 runtime не запускался. Перед
-post-D12 передачей пакет следует обновить от окончательного tracked HEAD.
+E3 build input хранится только в ignored `data/check-runs/`. Перед передачей на
+VM113 создавай новый receipt-bound пакет из текущего чистого tracked HEAD по
+инструкции [E3 runbook](deployment/e3/README.md); проверяй `project_head`, archive
+SHA/size, READY digest и adapter hashes из самого receipt, не выбирай пакет по
+имени или более ранней записи CHANGELOG. Старые квитанции в runbook и TECHNICAL_SPEC
+являются историей. Пакет — только build input: до отдельной Docker/runtime приёмки
+он не означает `image_built`, `runtime_verified` или `runtime_eligible`.
 
 Реализация E0–E8 продолжается в отдельной ветке. E0 содержит проверенную матрицу
 повторного использования исходников 0.15.28. Корневые `pyproject.toml` и `src`

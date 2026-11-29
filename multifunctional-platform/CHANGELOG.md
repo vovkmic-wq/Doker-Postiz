@@ -1,3 +1,10 @@
+## 1.0.677 — 2026-11-29, Europe/Moscow
+
+- README больше не фиксирует изменяющиеся project HEAD/archive hashes как текущие.
+  Перед E3 передачей runbook требует новый пакет из чистого tracked HEAD и выбор
+  только по receipt/READY/source hashes; старые receipts явно остаются историей.
+  `git diff --check` прошёл; VM и runtime не менялись.
+
 ## 1.0.676 — 2026-11-29, Europe/Moscow
 
 - Записан новый ignored E3 пакет Postiz 2.26.0 от `c1e6246`: archive SHA-256
