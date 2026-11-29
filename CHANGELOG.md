@@ -1,3 +1,7 @@
+## 1.3.252 — 2026-11-29, Europe/Moscow
+
+- Updated the E8 current-source checkout pin to `099757b183d72b6883c88b1290f082dbd065ff6e` for the NEWS metrics TEMP/read-only contract documentation; historical component evidence is unchanged.
+
 ## 1.3.251 — 2026-11-29, Europe/Moscow
 
 - Documented PostgreSQL's default `TEMP` allowance through `PUBLIC`: the metrics login protects persistent data but is not an arbitrary-SQL sandbox. The NEWS probe is constrained by regression to `SELECT` and read-only transaction setup; revoking TEMP requires assessing the dedicated database's other roles. Exact Python 0.15.28 full suite: 1,284 passed, 36 skipped, 1 existing warning; focused probe: 24 passed, 1 Windows symlink skip; Ruff and diff check passed. No PostgreSQL/Docker/VM runtime proof yet.

@@ -1746,7 +1746,7 @@
   },
   "current_source_matrix": {
     "matrix_version": 1,
-    "release_git_head": "edebd563b55c9e869ab8bdbc298948ab9327f109",
+    "release_git_head": "099757b183d72b6883c88b1290f082dbd065ff6e",
     "package_version": "0.15.28",
     "source_bundle_path": "data/platform-e0/source-snapshot.zip",
     "source_bundle_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
@@ -2036,7 +2036,7 @@
       },
       "multifunctional-platform/TECHNICAL_SPEC.md": {
         "origin": "release_checkout",
-        "sha256": "93d33bd4fe2c911ddf21abdbfad728a1fb1984b22bc71bff7b677a017d8bff22"
+        "sha256": "fe20d76719bbc1c73461f75b33ec40458e1ff42c4eb406c2fc2724df91c72117"
       },
       "multifunctional-platform/profiles/trend_selection.py": {
         "origin": "release_checkout",
@@ -2056,7 +2056,7 @@
       },
       "multifunctional-platform/profiles/README.md": {
         "origin": "release_checkout",
-        "sha256": "709429b833b937a07a172f7845b11ae1e93e7d269ee653b275577a4210a64cf6"
+        "sha256": "1a9b360a28274b8a752a7a23dbaf7973d4abd118e1ebe9478ae86dd0da099d07"
       },
       "multifunctional-platform/profiles/test_finance_batch.py": {
         "origin": "release_checkout",
@@ -2084,7 +2084,7 @@
       },
       "multifunctional-platform/docs/REUSE_MANIFEST.md": {
         "origin": "release_checkout",
-        "sha256": "035d5c7a4da33252ad7851a04501c293e93db1e90dba55caae3609f45ec15550"
+        "sha256": "04e444ca408c5256e88b643f90dbdff45b2edf57f22162b35e74d0fed8ce0c7a"
       },
       "deployment/postiz-max/editorial-manifest.json": {
         "origin": "release_checkout",
@@ -2104,11 +2104,11 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "2e765b0f9ef0f3a08abc2c1c29490cd8e900b13bdf148115872ed87ebe533514"
+        "sha256": "27e529997c8e37eb9e751a43068dfe57317bb4eebee85287e8d222802cee7f2b"
       },
       "CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "2d8c24028601e0e8b01411057b0bc2a8c52ccace41dc4024586f5cf0e6dfcca6"
+        "sha256": "426ec18bca9fd26d7d7a27941bbb944040bf4d6690cdf48f21936c7d6602604b"
       },
       "multifunctional-platform/profiles/news_events.py": {
         "origin": "release_checkout",
@@ -2268,7 +2268,7 @@
       },
       "multifunctional-platform/deployment/e8/README.md": {
         "origin": "release_checkout",
-        "sha256": "953d0155e1a3dd42996dd49a5817285784b4fc6a7f4873783f5fc568d78b2a1f"
+        "sha256": "00b8d871bc5e953c1c66cf8ded1a9c25ec739f008d5956b775dcafade3e99217"
       },
       "multifunctional-platform/profiles/media_generation_runner.py": {
         "origin": "release_checkout",

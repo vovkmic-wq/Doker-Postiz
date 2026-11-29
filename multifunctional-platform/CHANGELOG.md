@@ -1,3 +1,7 @@
+## 1.0.636 — 2026-11-29, Europe/Moscow
+
+- Re-pinned the clean E8 source matrix to commit `099757b183d72b6883c88b1290f082dbd065ff6e` after documenting the PostgreSQL TEMP privilege boundary. Independent verification is rerun against the clean checkout and exact 0.15.28 package bundle; historical component hashes remain unchanged.
+
 ## 1.0.635 — 2026-11-29, Europe/Moscow
 
 - Clarified the NEWS metrics credential contract: read-only applies to persistent application data; PostgreSQL normally grants `TEMP` through `PUBLIC`, so the DSN is not an arbitrary-SQL sandbox. The pinned probe is regression-tested to issue only `SELECT` and `SET TRANSACTION ... READ ONLY`; TEMP ACL changes require assessing all roles in that isolated DB. Exact Python 0.15.28 `profiles + deployment/e8`: 1,284 passed, 36 skipped, 1 existing warning; probe suite 24 passed, 1 Windows symlink skip; Ruff and diff check passed. Disposable PostgreSQL privilege/transaction acceptance remains outstanding.
