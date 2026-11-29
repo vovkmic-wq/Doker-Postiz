@@ -1,3 +1,11 @@
+## 1.0.655 — 2026-11-29, Europe/Moscow
+
+- Схема синтетического реестра D10 теперь требует сохранять все защищённые состояния:
+  active, sending, unknown, quarantine, disputed, claim, approval, dispatch, receipt,
+  pinned, used и cancelled. Добавлен параметризованный негативный тест для удаления
+  каждого состояния. Проверки — локальные на точном окружении 0.15.28; статус
+  inventory остаётся partial/synthetic-only, runtime и разрешение очистки не заявляются.
+
 ## 1.0.654 — 2026-11-29, Europe/Moscow
 
 - На изолированном loopback PostgreSQL 17.6 выполнен синтетический dump/restore

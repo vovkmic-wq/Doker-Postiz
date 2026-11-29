@@ -270,6 +270,15 @@ profiles/compose.recipe-planning.yaml now binds S19 and S20 to separate instance
 
 The registry revision is 3 after adding the source-verified S19/S20 Compose journal mount declarations; historical revision records remain unchanged.
 
+### Protected-state contract closure — 29 November 2026
+
+The synthetic registry schema now requires every D10 retention-protected state:
+active, sending, unknown, quarantine, disputed, claim, approval, dispatch, receipt,
+pinned, used and cancelled. A focused negative test removes each state in turn and
+requires schema rejection. This closes a contract-validation gap only; it does not
+establish complete runtime inventory, permit cleanup or change the partial and
+synthetic-only status.
+
 
 ### Recipe planner network and journal scope correction — 29 November 2026
 

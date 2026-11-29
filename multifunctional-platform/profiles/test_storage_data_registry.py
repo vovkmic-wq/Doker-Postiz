@@ -158,7 +158,10 @@ def test_registry_is_partial_and_defaults_to_preservation():
 def test_all_profiles_have_common_dedupe_and_protected_state_inventory():
     registry = load_registry()
     profile_coverage = {profile: set() for profile in PROFILES}
-    required_states = {"sending", "unknown", "quarantine", "disputed"}
+    required_states = {
+        "active", "sending", "unknown", "quarantine", "disputed",
+        "claim", "approval", "dispatch", "receipt", "pinned", "used", "cancelled",
+    }
     for data_class in registry["data_classes"]:
         assert data_class["dedupe_keys_hot"] is True
         assert required_states <= set(data_class["protected_states"])
@@ -178,6 +181,21 @@ def test_all_profiles_have_common_dedupe_and_protected_state_inventory():
     assert profile_coverage["science_legacy"] >= {"agent.01528-legacy-state"}
     for profile in PROFILES - {"recipes"}:
         assert "platform.c05-assets" not in profile_coverage[profile]
+
+
+@pytest.mark.parametrize(
+    "missing_state",
+    ["active", "sending", "unknown", "quarantine", "disputed", "claim", "approval",
+     "dispatch", "receipt", "pinned", "used", "cancelled"],
+)
+def test_schema_rejects_registry_missing_any_required_protected_state(missing_state):
+    registry = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    registry["data_classes"][0]["protected_states"].remove(missing_state)
+
+    errors = list(jsonschema.Draft202012Validator(schema).iter_errors(registry))
+
+    assert errors
 
 
 def test_source_derived_table_groups_are_present():

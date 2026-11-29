@@ -69,7 +69,7 @@
         "profiles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["science_legacy", "news", "recipes", "finance", "trend_media"]}},
         "locations": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/location"}},
         "evidence": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-        "protected_states": {"type": "array", "uniqueItems": true, "allOf": [{"contains": {"const": "sending"}}, {"contains": {"const": "unknown"}}, {"contains": {"const": "quarantine"}}, {"contains": {"const": "disputed"}}], "items": {"$ref": "#/$defs/id"}},
+        "protected_states": {"type": "array", "uniqueItems": true, "allOf": [{"contains": {"const": "active"}}, {"contains": {"const": "sending"}}, {"contains": {"const": "unknown"}}, {"contains": {"const": "quarantine"}}, {"contains": {"const": "disputed"}}, {"contains": {"const": "claim"}}, {"contains": {"const": "approval"}}, {"contains": {"const": "dispatch"}}, {"contains": {"const": "receipt"}}, {"contains": {"const": "pinned"}}, {"contains": {"const": "used"}}, {"contains": {"const": "cancelled"}}], "items": {"$ref": "#/$defs/id"}},
         "dedupe_keys_hot": {"const": true},
         "restore_procedure": {"type": "string", "minLength": 12},
         "inventory_state": {"enum": ["known_in_code", "partial_runtime"]},
