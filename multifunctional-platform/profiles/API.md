@@ -119,12 +119,13 @@ pause command с тем же `command_id` и ожидаемыми ревизия
 `news_poll_reconciliation.reconcile_poll_lease` — внутренний one-shot helper, не
 HTTP endpoint. Он читает одну запись control lease и события NEWS по точным
 `instance_id/source_id/poll_id`. При активном lease и единственном допустимом
-NEWS outcome с совпавшим state hash он вызывает существующую scoped функцию
+NEWS outcome с совпавшим state hash и activation/profile revisions он вызывает существующую scoped функцию
 закрытия lease на отдельном новом idle control-соединении, затем читает обратно
 зафиксированные terminal state/outcome. Отсутствующий/неполный snapshot остаётся `hold_unknown`; terminal
 mismatch или повреждённое событие — `conflict`; потерянный ответ закрытия —
 `finish_unknown`. Helper не делает fetch, не освобождает lease по времени и не
-выводит `aborted` из отсутствия NEWS event. `reconciled` означает, что terminal
+выводит `aborted` из отсутствия NEWS event. Schema v8 сохраняет обе lease revisions
+в новых событиях; исторические v7 rows с NULL остаются `hold_unknown`. `reconciled` означает, что terminal
 row подтверждён read-back; поскольку scoped finisher идемпотентен, поле
 `mutation_performed` остаётся `null` и не утверждает, что именно этот вызов
 изменил строку. Повторный poll требует отдельного

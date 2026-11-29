@@ -52,10 +52,17 @@ def _event_valid(event: Any, *, instance_id: str, source_id: str,
         return False
     outcome = event.get("outcome")
     revision = event.get("state_revision")
+    activation_revision = event.get("activation_revision")
+    profile_revision = event.get("profile_revision")
     state_hash = event.get("state_hash")
     state = event.get("state")
     if (not isinstance(outcome, str) or outcome not in _OUTCOMES
             or type(revision) is not int or revision < 1
+            or (activation_revision is not None
+                and (type(activation_revision) is not int or activation_revision < 1))
+            or (profile_revision is not None
+                and (not isinstance(profile_revision, str)
+                     or not _PROFILE_REVISION.fullmatch(profile_revision)))
             or not isinstance(state_hash, str) or not _SHA256.fullmatch(state_hash)
             or not isinstance(state, dict) or state.get("last_outcome") != outcome):
         return False
@@ -103,8 +110,11 @@ def plan_poll_lease_reconciliation(
     if not isinstance(lease, dict):
         return _result("hold_unknown", "lease_snapshot_invalid", **base)
     if (lease.get("instance_id") != instance_id or lease.get("source_id") != source_id
-            or lease.get("poll_id") != poll_id
-            or type(lease.get("activation_revision")) is not int
+            or lease.get("poll_id") != poll_id):
+        return _result("conflict", "lease_identity_mismatch", **base)
+    if lease.get("activation_revision") is None or lease.get("profile_revision") is None:
+        return _result("hold_unknown", "lease_revisions_missing", **base)
+    if (type(lease.get("activation_revision")) is not int
             or lease["activation_revision"] < 1
             or not isinstance(lease.get("profile_revision"), str)
             or not _PROFILE_REVISION.fullmatch(lease["profile_revision"])):
@@ -128,6 +138,12 @@ def plan_poll_lease_reconciliation(
     event = events[0]
     if not _event_valid(event, instance_id=instance_id, source_id=source_id, poll_id=poll_id):
         return _result("conflict", "news_outcome_invalid_or_mismatched", **base)
+    if (event.get("activation_revision") is None
+            or event.get("profile_revision") is None):
+        return _result("hold_unknown", "news_event_revisions_missing", outcome=event["outcome"], **base)
+    if (event["activation_revision"] != lease["activation_revision"]
+            or event["profile_revision"] != lease["profile_revision"]):
+        return _result("conflict", "news_event_lease_revision_mismatch", outcome=event["outcome"], **base)
 
     outcome = event["outcome"]
     if lease_state == "active":
@@ -178,7 +194,8 @@ def reconcile_poll_lease(
                               "profile_revision", "state", "outcome"), row, strict=True))
         with news_connection.cursor() as cursor:
             cursor.execute(
-                "SELECT instance_id,source_id,poll_id,state_revision,outcome,state_hash,state "
+                "SELECT instance_id,source_id,poll_id,state_revision,activation_revision,"
+                "profile_revision,outcome,state_hash,state "
                 "FROM editorial_news.source_poll_events "
                 "WHERE instance_id=%s AND source_id=%s AND poll_id=%s LIMIT 2",
                 (instance_id, source_id, poll_id),
@@ -190,7 +207,8 @@ def reconcile_poll_lease(
         if rows:
             row = rows[0]
             events.append(dict(zip(("instance_id", "source_id", "poll_id", "state_revision",
-                                    "outcome", "state_hash", "state"), row, strict=True)))
+                                    "activation_revision", "profile_revision", "outcome",
+                                    "state_hash", "state"), row, strict=True)))
     except Exception:
         return _result("hold_unknown", "snapshot_read_failed", **base)
 

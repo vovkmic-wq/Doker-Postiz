@@ -152,7 +152,8 @@ def _registered_urls_only(captures: list[dict[str, Any]]) -> None:
 
 def _commit_failure(connection, *, profile, source, raw_pages, snapshot, policy,
                     poll_id: str, now: float, error_code: str, retry_after: str | None,
-                    poll_lag_seconds: int, failure_type: str | None = None,
+                    poll_lag_seconds: int, activation_revision: int, profile_revision: str,
+                    failure_type: str | None = None,
                     admission_receipt: dict[str, Any] | None = None):
     state = _failure_state(policy, snapshot["poll_state"], now=now,
                            error_code=error_code, retry_after=retry_after)
@@ -163,6 +164,7 @@ def _commit_failure(connection, *, profile, source, raw_pages, snapshot, policy,
     result = commit_source_poll_outcome(
         connection, profile=profile, source_id=source["source_id"], poll_id=poll_id,
         state=state, expected_revision=snapshot["poll_revision"],
+        activation_revision=activation_revision, profile_revision=profile_revision,
         raw_pages=raw_pages,
     )
     outcome = {"status": "failed", "source_id": source["source_id"],
@@ -204,6 +206,12 @@ def poll_activated_source(
 ) -> dict[str, Any]:
     """Fetch, parse and durably record one source poll, with no publish side effects."""
     plan = _plan_for_activation(profile_record, activation)
+    activation_revision = activation.get("activation_revision")
+    profile_revision = activation.get("profile_revision")
+    if (type(activation_revision) is not int or activation_revision < 1
+            or not isinstance(profile_revision, str)
+            or not re.fullmatch(r"sha256:[a-f0-9]{64}", profile_revision)):
+        raise NewsStoreError("POLL_ACTIVATION_INVALID")
     if source_id not in {source["source_id"] for source in plan["sources"]}:
         raise NewsStoreError("POLL_SOURCE_NOT_ACTIVATED")
     profile = profile_record["config"]
@@ -345,6 +353,8 @@ def poll_activated_source(
                     error_code=code, retry_after=retry_after,
                     poll_lag_seconds=due["lag_seconds"],
                     failure_type=type(exc).__name__ if code == "COLLECTOR_FAILED" else None,
+                    activation_revision=activation_revision,
+                    profile_revision=profile_revision,
                     admission_receipt=durable_admission,
                 )
                 return complete("failure", result)
@@ -361,6 +371,8 @@ def poll_activated_source(
                 result = commit_source_poll_outcome(
                     connection, profile=profile, source_id=source_id, poll_id=poll_id,
                     state=state, expected_revision=snapshot["poll_revision"],
+                    activation_revision=activation_revision,
+                    profile_revision=profile_revision,
                     raw_pages=_raw_observation_pages(profile=profile, source=source,
                         captures=capture_http.captures, cursor=snapshot["cursor"],
                         now=state["last_attempt_at"], completeness="complete"),
@@ -392,6 +404,8 @@ def poll_activated_source(
                 next_cursor=next_cursor, expected_cursor_revision=snapshot["cursor_revision"],
                 poll_id=poll_id, poll_state=state,
                 expected_poll_revision=snapshot["poll_revision"], raw_pages=raw_pages,
+                activation_revision=activation_revision,
+                profile_revision=profile_revision,
             )
             return complete("success", {"status": "success", "source_id": source_id, "poll_id": poll_id,
                     "items_seen": len(items), "candidates": len(result["candidates"]),

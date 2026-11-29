@@ -1860,7 +1860,7 @@
       },
       "multifunctional-platform/profiles/legacy_collector_adapter.py": {
         "origin": "release_checkout",
-        "sha256": "6fe5b2bad88e8607f56ffabc55c5440964bbf8a20f3b1659dca34de6c122bd53"
+        "sha256": "13a39331d386c0879440163bed463f0f912fd4239005f200f6a11d9f1a8b72ad"
       },
       "multifunctional-platform/profiles/source_observation.py": {
         "origin": "release_checkout",
@@ -1868,23 +1868,23 @@
       },
       "multifunctional-platform/profiles/test_legacy_collector_runtime.py": {
         "origin": "release_checkout",
-        "sha256": "b12ef7a873e191f0ff69f8535ec34b3e3b481b8e1c9b5079d4acf661abf86b4c"
+        "sha256": "223ec26cb06be7bd3eac88ce90eb9e6b14f6a8038d86350a8a01a0d4aded6ee1"
       },
       "multifunctional-platform/profiles/news_poll_worker.py": {
         "origin": "release_checkout",
-        "sha256": "a7ae7b7f4e4fd716ffc1cb018e6604f8f2aab110c3c372331df6ad438ce5adbf"
+        "sha256": "56496fe4300f617c7fca2d55851d9bbb103aa1d6fb39f45aa55058d2aa3ab1bd"
       },
       "multifunctional-platform/profiles/test_news_poll_worker.py": {
         "origin": "release_checkout",
-        "sha256": "541322da5ed3743ae115323992910e92e656b8e00ab9766df3a6aa5b9f72e940"
+        "sha256": "b90434e53e7df6a1227af04e0413efa1bb2306b8c507d2cf4928297ab8c61acb"
       },
       "multifunctional-platform/profiles/news_store.py": {
         "origin": "release_checkout",
-        "sha256": "9225d9765aba0e0caa2bc8b07f065668d103164d1fa37436a346f7858d1ca66d"
+        "sha256": "1429375a96842c5cbf63aa9aa527241a7a490bf5bd2e4d43386e91ce331d8b07"
       },
       "multifunctional-platform/profiles/test_news_store.py": {
         "origin": "release_checkout",
-        "sha256": "1fd4f356022bf33ba2c635c739a02761a37705ec7a2c05e07f729fddb553a97a"
+        "sha256": "f3eb01afd8ebedea5e595005da4b0f10cdd542ec1ed2a054eefc4b08a1b35b12"
       },
       "multifunctional-platform/profiles/news_poll_runner.py": {
         "origin": "release_checkout",
@@ -2453,6 +2453,22 @@
       "multifunctional-platform/profiles/artifact_raw_adapter.py": {
         "origin": "release_checkout",
         "sha256": "c20a1b44c2cd4cd28bcd829b822e69c677e091ee9cd37f3631f415d097974aff"
+      },
+      "multifunctional-platform/profiles/news_poll_reconciliation.py": {
+        "origin": "release_checkout",
+        "sha256": "0740ff6f05349e9e00bc7df18b58714fd311dae65191dd73d8e977f748c723cc"
+      },
+      "multifunctional-platform/profiles/news_prepare_schema.py": {
+        "origin": "release_checkout",
+        "sha256": "bb572e9bbe4ace3edafca0495ad1a5365da84fc3652218a8dd7a84f338ccc24e"
+      },
+      "multifunctional-platform/profiles/test_news_poll_reconciliation.py": {
+        "origin": "release_checkout",
+        "sha256": "fa0153700b6ddf64f0bbfefa1436adb0a2663989fc79690eae2b8e59397e59c4"
+      },
+      "multifunctional-platform/profiles/test_news_prepare_schema.py": {
+        "origin": "release_checkout",
+        "sha256": "3ac3c374bece26264879493ea20b5ff06395b0e62e46e094dca5e17b0da0af9a"
       }
     }
   },

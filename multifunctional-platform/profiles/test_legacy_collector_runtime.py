@@ -101,6 +101,8 @@ def test_legacy_poll_adapter_commits_only_after_validating_complete_batch(monkey
         "poll_id": "poll-5",
         "poll_state": {"state": "success"},
         "expected_poll_revision": 2,
+        "activation_revision": 4,
+        "profile_revision": "sha256:" + "c" * 64,
     }
 
     result = commit_legacy_poll_batch(connection, source_id="source-a", items=[item], **context)
@@ -143,6 +145,8 @@ def test_legacy_poll_adapter_rejects_invalid_batch_before_store(monkeypatch):
             poll_id="poll-1",
             poll_state={},
             expected_poll_revision=0,
+            activation_revision=1,
+            profile_revision="sha256:" + "c" * 64,
         )
     assert called is False
 
@@ -171,6 +175,7 @@ def test_ru_no_translation_gate_is_persisted_on_collected_observation(monkeypatc
         object(), source_id="source-a", items=[item], profile=profile,
         source_observation={}, raw_receipt={}, next_cursor=None,
         expected_cursor_revision=0, poll_id="poll-ru", poll_state={}, expected_poll_revision=0,
+        activation_revision=1, profile_revision="sha256:" + "c" * 64,
     )
     candidate = seen["candidates"][0]
     assert candidate["language"] == "unknown"
@@ -202,6 +207,7 @@ def test_ru_no_translation_rejects_english_text_with_static_russian_feed_hint(mo
         object(), source_id="source-a", items=[item], profile=profile,
         source_observation={}, raw_receipt={}, next_cursor=None,
         expected_cursor_revision=0, poll_id="poll-foreign", poll_state={}, expected_poll_revision=0,
+        activation_revision=1, profile_revision="sha256:" + "c" * 64,
     )
     candidate = seen["candidates"][0]
     assert candidate["language"] == "unknown"

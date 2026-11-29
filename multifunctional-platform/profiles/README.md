@@ -515,6 +515,16 @@ rollback-only PostgreSQL acceptance tests require an isolated
 `EDITORIAL_NEWS_TEST_DSN` and are skipped locally without it. Schema versions
 below 5 require an explicit migration; initialization refuses implicit upgrades.
 
+NEWS schema v8 adds nullable `activation_revision` and `profile_revision` columns
+to immutable `source_poll_events`; new commits require both values from the exact
+durable control lease, including success, not-modified and failure outcomes.
+`migrate_v7_to_v8()` is hash guarded and does not backfill old rows. Repeated exact
+v8 migration verifies both nullable columns; an unknown schema digest is refused.
+Reconciliation compares event revisions with the lease before closing it. Legacy
+events with missing revisions remain `hold_unknown`; no revision is inferred from
+the current profile. Native PostgreSQL upgrade and worker acceptance remain open
+pending the post-D12 VM113 window.
+
 The pure `source_polling.py` planner applies per-source minimum intervals,
 capped exponential backoff, numeric/HTTP-date Retry-After and visible due lag;
 profile configuration can override interval, base and maximum within bounds.

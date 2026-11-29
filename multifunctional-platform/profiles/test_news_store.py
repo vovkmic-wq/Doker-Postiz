@@ -11,15 +11,20 @@ import pytest
 
 from news_store import (DDL, SCHEMA_META_DDL, SCHEMA_V4_DDL_SHA256, SCHEMA_V5_DDL_SHA256,
                         SCHEMA_V6_DDL_SHA256,
+                        SCHEMA_V7_DDL_SHA256,
                         SCHEMA_VERSION, NewsStoreError,
                         commit_source_page, commit_source_poll_batch, commit_source_poll_outcome,
                         ddl_sha256, initialize, migrate_v4_to_v5, migrate_v5_to_v6, migrate_v6_to_v7,
+                        migrate_v7_to_v8,
                         record_candidate)
 from source_observation import build_source_observation, capture_and_commit
 from source_polling import record_poll_outcome
 
 
 ROOT = Path(__file__).parent
+TEST_ACTIVATION_REVISION = 17
+TEST_PROFILE_REVISION = "sha256:" + "c" * 64
+SCHEMA_V8_DDL_SHA256 = "14a6b0976bb6dc47d0e69226a431acdf3fa9c9db4c2a38e33dca8b073cbddb0e"
 
 
 class InitCursor:
@@ -98,6 +103,26 @@ class MigrationConnection:
         return MigrationCursor(self)
 
 
+class V8MigrationCursor(MigrationCursor):
+    def __init__(self, connection):
+        super().__init__(connection)
+        self.result_rows = []
+
+    def execute(self, statement, params=None):
+        super().execute(statement, params)
+        if statement.startswith("SELECT column_name, data_type, is_nullable"):
+            self.result_rows = [("activation_revision", "bigint", "YES"),
+                                ("profile_revision", "text", "YES")]
+
+    def fetchall(self):
+        return self.result_rows
+
+
+class V8MigrationConnection(MigrationConnection):
+    def cursor(self):
+        return V8MigrationCursor(self)
+
+
 class FailureReceiptCursor:
     def __init__(self, connection):
         self.connection = connection
@@ -111,6 +136,8 @@ class FailureReceiptCursor:
 
     def execute(self, statement, params=None):
         self.connection.statements.append(statement)
+        if statement.startswith("INSERT INTO editorial_news.source_poll_events"):
+            self.connection.event_params = params
         if statement.startswith("SELECT revision FROM editorial_news.source_poll_state"):
             self.result = (0,)
         elif statement.startswith("INSERT INTO editorial_news.source_poll_events"):
@@ -125,6 +152,7 @@ class FailureReceiptCursor:
 class FailureReceiptConnection:
     def __init__(self):
         self.statements = []
+        self.event_params = None
 
     def transaction(self):
         return nullcontext()
@@ -165,15 +193,46 @@ def test_v4_to_v7_migrations_are_exact_and_keep_historical_use_unknown():
     migrate_v5_to_v6(connection)
     assert connection.meta == (6, SCHEMA_V6_DDL_SHA256)
     migrate_v6_to_v7(connection)
-    assert connection.meta == (SCHEMA_VERSION, ddl_sha256())
+    assert connection.meta == (7, SCHEMA_V7_DDL_SHA256)
     assert any("CREATE TABLE IF NOT EXISTS editorial_news.prepare_claims" in statement
                for statement in connection.statements)
     assert any("DROP CONSTRAINT prepare_claim_events_event_type_check" in statement
                and "'language_check'" in statement for statement in connection.statements)
+    migrate_v7_to_v8(connection)
+    assert connection.meta == (SCHEMA_VERSION, SCHEMA_V8_DDL_SHA256)
     invalid = MigrationConnection((4, "0" * 64))
     with pytest.raises(NewsStoreError, match="SCHEMA_MIGRATION_REQUIRED"):
         migrate_v4_to_v5(invalid)
     assert not any("ALTER TABLE" in statement for statement in invalid.statements)
+
+
+def test_v7_to_v8_migration_is_exact_repeat_safe_and_rejects_unknown_schema():
+    assert ddl_sha256() == SCHEMA_V8_DDL_SHA256
+    connection = V8MigrationConnection((7, SCHEMA_V7_DDL_SHA256))
+    migrate_v7_to_v8(connection)
+    assert connection.meta == (8, SCHEMA_V8_DDL_SHA256)
+    alters = [statement for statement in connection.statements
+              if statement.startswith("ALTER TABLE editorial_news.source_poll_events")]
+    assert alters == [
+        "ALTER TABLE editorial_news.source_poll_events "
+        "ADD COLUMN activation_revision bigint "
+        "CHECK (activation_revision IS NULL OR activation_revision >= 1), "
+        "ADD COLUMN profile_revision text "
+        "CHECK (profile_revision IS NULL OR profile_revision ~ '^sha256:[a-f0-9]{64}$')"
+    ]
+    assert "activation_revision" in DDL and "profile_revision" in DDL
+
+    # A retry after an acknowledged migration verifies the live columns and
+    # does not apply the ALTER a second time.
+    migrate_v7_to_v8(connection)
+    assert connection.meta == (8, SCHEMA_V8_DDL_SHA256)
+    assert len([s for s in connection.statements if s.startswith("ALTER TABLE")]) == 1
+
+    for unknown in ((6, SCHEMA_V6_DDL_SHA256), (8, "0" * 64), (9, "f" * 64)):
+        rejected = V8MigrationConnection(unknown)
+        with pytest.raises(NewsStoreError, match="SCHEMA_MIGRATION_REQUIRED"):
+            migrate_v7_to_v8(rejected)
+        assert not any(s.startswith("ALTER TABLE") for s in rejected.statements)
 
 
 def test_parse_failure_receipt_and_poll_event_commit_without_cursor_change():
@@ -202,6 +261,8 @@ def test_parse_failure_receipt_and_poll_event_commit_without_cursor_change():
     result = commit_source_poll_outcome(
         connection, profile=config, source_id="source-a", poll_id="poll-failure-1",
         state=state, expected_revision=0,
+        activation_revision=TEST_ACTIVATION_REVISION,
+        profile_revision=TEST_PROFILE_REVISION,
         raw_pages=[
             {"observation": observation,
              "receipt": {"asset_id": "raw-failure-1", "sha256": digest,
@@ -215,6 +276,53 @@ def test_parse_failure_receipt_and_poll_event_commit_without_cursor_change():
     assert sum(statement.startswith("INSERT INTO editorial_news.source_observations")
                for statement in connection.statements) == 2
     assert not any("source_cursors" in statement for statement in connection.statements)
+
+
+@pytest.mark.parametrize("outcome", ["success", "not_modified", "failure"])
+def test_poll_outcome_event_persists_required_activation_and_profile_revisions(outcome):
+    slug = outcome.replace("_", "-")
+    config = profile(f"news-poll-revisions-{slug}")
+    policy = {"min_interval_seconds": 300, "backoff_base_seconds": 30,
+              "backoff_max_seconds": 3600}
+    state = record_poll_outcome(
+        policy, {}, outcome=outcome, now=1795694400,
+        error_code="SOURCE_HTTP_503" if outcome == "failure" else None,
+    )
+    connection = FailureReceiptConnection()
+    result = commit_source_poll_outcome(
+        connection, profile=config, source_id="source-a", poll_id=f"poll-{slug}",
+        state=state, expected_revision=0,
+        activation_revision=TEST_ACTIVATION_REVISION,
+        profile_revision=TEST_PROFILE_REVISION,
+    )
+    insert = next(s for s in connection.statements
+                  if s.startswith("INSERT INTO editorial_news.source_poll_events"))
+    assert "activation_revision, " in insert and "profile_revision, " in insert
+    # VALUES order: instance, source, poll, state revision, activation revision,
+    # profile revision, outcome, outcome time, next poll, error, hash, state.
+    assert connection.event_params[4:7] == (
+        TEST_ACTIVATION_REVISION, TEST_PROFILE_REVISION, outcome)
+    assert result["revision"] == 1
+
+
+@pytest.mark.parametrize("activation_revision,profile_revision", [
+    (0, TEST_PROFILE_REVISION), (True, TEST_PROFILE_REVISION),
+    (1, "sha256:" + "Z" * 64), (1, None),
+])
+def test_poll_outcome_rejects_invalid_revision_bindings_before_database_write(
+        activation_revision, profile_revision):
+    config = profile("news-poll-invalid-revisions")
+    state = record_poll_outcome(
+        {"min_interval_seconds": 300, "backoff_base_seconds": 30,
+         "backoff_max_seconds": 3600}, {}, outcome="success", now=1795694400)
+    connection = FailureReceiptConnection()
+    with pytest.raises(NewsStoreError, match="SOURCE_POLL_STATE_INVALID"):
+        commit_source_poll_outcome(
+            connection, profile=config, source_id="source-a", poll_id="poll-invalid-revision",
+            state=state, expected_revision=0,
+            activation_revision=activation_revision, profile_revision=profile_revision,
+        )
+    assert connection.statements == []
 
 
 def profile(instance_id):
@@ -443,6 +551,8 @@ def test_postgres_source_poll_state_is_durable_append_only_and_revision_guarded(
     stored = commit_source_poll_outcome(
         pg_connection, profile=config, source_id="source-a", poll_id="poll-1",
         state=state, expected_revision=0,
+        activation_revision=TEST_ACTIVATION_REVISION,
+        profile_revision=TEST_PROFILE_REVISION,
     )
     assert stored["revision"] == 1
     with pg_connection.cursor() as cursor:
@@ -451,13 +561,15 @@ def test_postgres_source_poll_state_is_durable_append_only_and_revision_guarded(
             "WHERE instance_id=%s AND source_id=%s", (config["instance_id"], "source-a"))
         assert cursor.fetchone() == (state, 1)
         cursor.execute(
-            "SELECT count(*) FROM editorial_news.source_poll_events "
+            "SELECT activation_revision,profile_revision FROM editorial_news.source_poll_events "
             "WHERE instance_id=%s AND source_id=%s", (config["instance_id"], "source-a"))
-        assert cursor.fetchone()[0] == 1
+        assert cursor.fetchone() == (TEST_ACTIVATION_REVISION, TEST_PROFILE_REVISION)
     with pytest.raises(NewsStoreError, match="SOURCE_POLL_REVISION_CONFLICT"):
         commit_source_poll_outcome(
             pg_connection, profile=config, source_id="source-a", poll_id="poll-2",
             state=state, expected_revision=0,
+            activation_revision=TEST_ACTIVATION_REVISION,
+            profile_revision=TEST_PROFILE_REVISION,
         )
     psycopg = pytest.importorskip("psycopg")
     with pytest.raises(psycopg.Error, match="NEWS_HISTORY_IMMUTABLE"):
@@ -468,6 +580,62 @@ def test_postgres_source_poll_state_is_durable_append_only_and_revision_guarded(
                     "WHERE instance_id=%s AND source_id=%s AND poll_id=%s",
                     (config["instance_id"], "source-a", "poll-1"),
                 )
+
+
+def test_postgres_v7_to_v8_migration_preserves_legacy_nulls_and_binds_new_events(pg_connection):
+    config = profile("news-v7-migration")
+    policy = {"min_interval_seconds": 60, "backoff_base_seconds": 30,
+              "backoff_max_seconds": 300}
+    legacy_state = record_poll_outcome(policy, {}, outcome="success", now=1000)
+    state_json = json.dumps(legacy_state, ensure_ascii=False, sort_keys=True,
+                            separators=(",", ":"))
+    state_hash = hashlib.sha256(state_json.encode("utf-8")).hexdigest()
+    with pg_connection.cursor() as cursor:
+        cursor.execute(
+            "ALTER TABLE editorial_news.source_poll_events "
+            "DROP COLUMN activation_revision, DROP COLUMN profile_revision"
+        )
+        cursor.execute(
+            "INSERT INTO editorial_news.source_poll_events "
+            "(instance_id,source_id,poll_id,state_revision,outcome,outcome_at,next_poll_at,"
+            "error_code,state_hash,state) VALUES (%s,%s,%s,1,'success',%s,%s,NULL,%s,%s::jsonb)",
+            (config["instance_id"], "source-a", "legacy-v7-poll", legacy_state["last_attempt_at"],
+             legacy_state["next_poll_at"], state_hash, state_json),
+        )
+        cursor.execute(
+            "INSERT INTO editorial_news.source_poll_state(instance_id,source_id,state,revision) "
+            "VALUES (%s,%s,%s::jsonb,1)",
+            (config["instance_id"], "source-a", state_json),
+        )
+        cursor.execute(
+            "UPDATE editorial_news.schema_meta SET version=7,ddl_sha256=%s WHERE singleton=true",
+            (SCHEMA_V7_DDL_SHA256,),
+        )
+
+    migrate_v7_to_v8(pg_connection)
+    migrate_v7_to_v8(pg_connection)
+    with pg_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT activation_revision,profile_revision FROM editorial_news.source_poll_events "
+            "WHERE instance_id=%s AND poll_id='legacy-v7-poll'",
+            (config["instance_id"],),
+        )
+        assert cursor.fetchone() == (None, None)
+
+    next_state = record_poll_outcome(policy, legacy_state, outcome="not_modified", now=1010)
+    commit_source_poll_outcome(
+        pg_connection, profile=config, source_id="source-a", poll_id="v8-poll",
+        state=next_state, expected_revision=1,
+        activation_revision=TEST_ACTIVATION_REVISION,
+        profile_revision=TEST_PROFILE_REVISION,
+    )
+    with pg_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT activation_revision,profile_revision FROM editorial_news.source_poll_events "
+            "WHERE instance_id=%s AND poll_id='v8-poll'",
+            (config["instance_id"],),
+        )
+        assert cursor.fetchone() == (TEST_ACTIVATION_REVISION, TEST_PROFILE_REVISION)
 
 
 def test_postgres_source_page_candidates_cursor_and_poll_are_one_transaction(pg_connection):
@@ -494,6 +662,8 @@ def test_postgres_source_page_candidates_cursor_and_poll_are_one_transaction(pg_
         "poll_id": "poll-batch-1",
         "poll_state": state,
         "expected_poll_revision": 0,
+        "activation_revision": TEST_ACTIVATION_REVISION,
+        "profile_revision": TEST_PROFILE_REVISION,
     }
     with pytest.raises(NewsStoreError, match="NEWS_CANDIDATE_INVALID"):
         commit_source_poll_batch(pg_connection, **kwargs, candidates=[{"source_id": "source-a"}])
@@ -512,3 +682,9 @@ def test_postgres_source_page_candidates_cursor_and_poll_are_one_transaction(pg_
     assert result["page"]["cursor_revision"] == 1
     assert result["poll"]["revision"] == 1
     assert result["candidates"][0]["persisted"] is True
+    with pg_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT activation_revision,profile_revision FROM editorial_news.source_poll_events "
+            "WHERE instance_id=%s AND source_id=%s AND poll_id=%s",
+            (config["instance_id"], "source-a", "poll-batch-1"))
+        assert cursor.fetchone() == (TEST_ACTIVATION_REVISION, TEST_PROFILE_REVISION)

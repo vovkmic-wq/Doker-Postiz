@@ -1,3 +1,36 @@
+## 1.0.661 — 2026-11-29, Europe/Moscow
+
+- Все оставшиеся E6/E8 прямые poll-event фикстуры переведены на реальные
+  профильно-ограниченные poll-worker роли: сначала durable lease из точной
+  активации, затем событие с совпадающими ревизиями, затем закрытие lease.
+  E6 перед изменением профиля явно ставит активацию на паузу. Изменения не
+  затрагивают рабочие серверы.
+- Проверки на 0.15.28: полный `profiles + deployment/e8` — 1344 passed,
+  39 skipped, 1 предупреждение Starlette/httpx; изолированная PostgreSQL
+  проверка E6 failure и E8 synthetic finance success подтвердила точные
+  activation/profile revisions и закрытие lease. E8 перед завершением lease
+  делает top-level commit и точный read-back poll outcome. После этой правки
+  целевой E8/NEWS набор — 61 passed, 9 skipped; Ruff, py_compile и
+  `git diff --check` прошли. Полный E8 четырёх-БД soak остаётся gated.
+  Обязательный корневой `scripts/check.py` остановился на environment gate:
+  метаданные checkout заявляют 0.15.18, тогда как разрешённая среда — 0.15.28;
+  старый пакет не устанавливался. D12 на VM113 продолжается.
+
+## 1.0.660 — 2026-11-29, Europe/Moscow
+
+- NEWS poll events теперь сохраняют nullable `activation_revision` и
+  `profile_revision`; добавлена hash-pinned additive migration v7→v8, передача
+  ревизий через success/304/failure и сверка события с точной control lease.
+  Старые события без доказательств остаются `hold_unknown`, без backfill.
+- Обновлены миграционные, worker и reconciliation тесты, API/эксплуатационные
+  документы, ТЗ, промпт и hashes текущего source matrix. Целевой локальный набор
+  на 0.15.28 с отдельным disposable PostgreSQL 17.6: 90 passed, 0 skipped,
+  включая повтор миграции v7→v8 и сохранение старых NULL-доказательств; широкий
+  набор `profiles + deployment/e8` без опциональных БД/сервисов:
+  1344 passed, 39 skipped, 1 предупреждение Starlette/httpx. PostgreSQL,
+  symlink и service-fixture skips перечислены pytest и не подтверждают runtime.
+  Runtime acceptance не заявлена. D12 на VM113 продолжается, VM113 не изменялась.
+
 ## 1.0.659 — 2026-11-29, Europe/Moscow
 
 - Receipt-bound Postiz 2.26.0 build input пересобран для HEAD `b87ccb7` в

@@ -14,10 +14,11 @@ from source_observation import validate_source_observation
 from validate_profiles import validate_profile
 
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 SCHEMA_V4_DDL_SHA256 = "185870fa08ab6b9a6a8d56cf4513c60eb3ba8c1b44a84e3732dc188253840d4f"
 SCHEMA_V5_DDL_SHA256 = "111479b2f4cbb7b23b373fb404dcc9f5c190cce1ec5a915e179586ea68681a68"
 SCHEMA_V6_DDL_SHA256 = "6ca71145d3d8d04df4ba72eab6c8c57d008718e9c4effb049170a6b60db82924"
+SCHEMA_V7_DDL_SHA256 = "2e617a1bf8e5933bdcf9170e62d105d665cd2b5ab217da66b2fb3669d16deaf8"
 SCHEMA_META_DDL = """
 CREATE SCHEMA IF NOT EXISTS editorial_news;
 CREATE TABLE IF NOT EXISTS editorial_news.schema_meta (
@@ -98,6 +99,8 @@ CREATE TABLE IF NOT EXISTS editorial_news.source_poll_events (
     source_id text NOT NULL,
     poll_id text NOT NULL,
     state_revision bigint NOT NULL CHECK (state_revision >= 1),
+    activation_revision bigint CHECK (activation_revision IS NULL OR activation_revision >= 1),
+    profile_revision text CHECK (profile_revision IS NULL OR profile_revision ~ '^sha256:[a-f0-9]{64}$'),
     outcome text NOT NULL CHECK (outcome IN ('success', 'not_modified', 'failure')),
     outcome_at double precision NOT NULL,
     next_poll_at double precision NOT NULL,
@@ -302,7 +305,6 @@ def migrate_v5_to_v6(connection) -> None:
 
 def migrate_v6_to_v7(connection) -> None:
     """Allow one append-only language receipt event type without changing claim state."""
-    digest = ddl_sha256()
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(
@@ -323,9 +325,53 @@ def migrate_v6_to_v7(connection) -> None:
             cursor.execute(
                 "UPDATE editorial_news.schema_meta SET version=%s, ddl_sha256=%s "
                 "WHERE singleton=true AND version=6 AND ddl_sha256=%s RETURNING version",
-                (SCHEMA_VERSION, digest, SCHEMA_V6_DDL_SHA256),
+                (7, SCHEMA_V7_DDL_SHA256, SCHEMA_V6_DDL_SHA256),
             )
-            if cursor.fetchone() != (SCHEMA_VERSION,):
+            if cursor.fetchone() != (7,):
+                raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
+
+
+def migrate_v7_to_v8(connection) -> None:
+    """Bind poll outcomes to their activation/profile revisions without backfill."""
+    digest = ddl_sha256()
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended('editorial_news_schema', 0))"
+            )
+            cursor.execute(
+                "SELECT version, ddl_sha256 FROM editorial_news.schema_meta WHERE singleton=true"
+            )
+            existing = cursor.fetchone()
+            if existing == (8, digest):
+                cursor.execute(
+                    "SELECT column_name, data_type, is_nullable "
+                    "FROM information_schema.columns "
+                    "WHERE table_schema='editorial_news' AND table_name='source_poll_events' "
+                    "AND column_name IN ('activation_revision','profile_revision') "
+                    "ORDER BY column_name"
+                )
+                if cursor.fetchall() != [
+                    ("activation_revision", "bigint", "YES"),
+                    ("profile_revision", "text", "YES"),
+                ]:
+                    raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
+                return
+            if existing != (7, SCHEMA_V7_DDL_SHA256):
+                raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
+            cursor.execute(
+                "ALTER TABLE editorial_news.source_poll_events "
+                "ADD COLUMN activation_revision bigint "
+                "CHECK (activation_revision IS NULL OR activation_revision >= 1), "
+                "ADD COLUMN profile_revision text "
+                "CHECK (profile_revision IS NULL OR profile_revision ~ '^sha256:[a-f0-9]{64}$')"
+            )
+            cursor.execute(
+                "UPDATE editorial_news.schema_meta SET version=%s, ddl_sha256=%s "
+                "WHERE singleton=true AND version=7 AND ddl_sha256=%s RETURNING version",
+                (8, digest, SCHEMA_V7_DDL_SHA256),
+            )
+            if cursor.fetchone() != (8,):
                 raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
 
 
@@ -553,6 +599,8 @@ def commit_source_page(
 def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id: str,
                                poll_id: str, state: dict[str, Any],
                                expected_revision: int,
+                               activation_revision: int,
+                               profile_revision: str,
                                raw_pages: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Persist poll outcome and attach any captured raw pages atomically.
 
@@ -567,7 +615,10 @@ def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id
         if (not isinstance(poll_id, str)
                 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", poll_id)):
             raise ValueError
-        if type(expected_revision) is not int or expected_revision < 0:
+        if (type(expected_revision) is not int or expected_revision < 0
+                or type(activation_revision) is not int or activation_revision < 1
+                or not isinstance(profile_revision, str)
+                or not re.fullmatch(r"sha256:[a-f0-9]{64}", profile_revision)):
             raise ValueError
         outcome = state["last_outcome"]
         outcome_at = state["last_attempt_at"]
@@ -676,13 +727,15 @@ def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id
                 new_revision = expected_revision + 1
                 cursor.execute(
                     "INSERT INTO editorial_news.source_poll_events "
-                    "(instance_id, source_id, poll_id, state_revision, outcome, outcome_at, "
+                    "(instance_id, source_id, poll_id, state_revision, activation_revision, "
+                    "profile_revision, outcome, outcome_at, "
                     "next_poll_at, error_code, state_hash, state) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb) "
                     "ON CONFLICT DO NOTHING "
                     "RETURNING poll_id",
-                    (instance_id, source_id, poll_id, new_revision, outcome, outcome_at,
-                     next_poll_at, state.get("last_error_code"), state_hash, state_json),
+                    (instance_id, source_id, poll_id, new_revision, activation_revision,
+                     profile_revision, outcome, outcome_at, next_poll_at,
+                     state.get("last_error_code"), state_hash, state_json),
                 )
                 if cursor.fetchone() is None:
                     raise NewsStoreError("SOURCE_POLL_ID_CONFLICT")
@@ -716,6 +769,8 @@ def commit_source_poll_batch(
     poll_id: str,
     poll_state: dict[str, Any],
     expected_poll_revision: int,
+    activation_revision: int,
+    profile_revision: str,
     candidates: list[dict[str, Any]],
     raw_pages: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
@@ -755,6 +810,8 @@ def commit_source_poll_batch(
                 poll_id=poll_id,
                 state=poll_state,
                 expected_revision=expected_poll_revision,
+                activation_revision=activation_revision,
+                profile_revision=profile_revision,
                 raw_pages=raw_pages,
             )
         return {"page": page, "candidates": recorded, "poll": poll}

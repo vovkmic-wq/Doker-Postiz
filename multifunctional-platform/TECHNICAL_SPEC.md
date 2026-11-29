@@ -2712,3 +2712,15 @@ receipt SHA `a8a1855f5d0c5172d362f346854e95020fb9e0bf0130940e2029b22b92cb78ad`.
 Независимо сверены archive/READY/receipt и 29 adapter hashes; bundled `--check`
 подтвердил 12 upstream, 2 editor, 7 adapter pins. Docker image не собран, VM113
 не затрагивалась, runtime/browser acceptance открыта; `runtime_eligible=false`.
+
+#### E1 NEWS poll lease revision evidence — 29 ноября 2026
+
+NEWS schema v8 adds nullable `activation_revision` and `profile_revision` to the
+immutable `source_poll_events` journal. New success, not-modified and failure
+outcomes must persist the exact values from the control-plane lease in the same
+transaction as the poll event. The explicit hash-guarded v7→v8 migration leaves
+historical rows NULL without inference; reconciliation holds missing revision
+evidence unknown, conflicts on a revision mismatch, and proposes lease finish only
+for exact matches. This source-level change is covered by local synthetic
+regressions. Disposable PostgreSQL upgrade/privilege checks, VM113 worker/read-back
+acceptance and Docker runtime remain open; the D12 observation window is unchanged.

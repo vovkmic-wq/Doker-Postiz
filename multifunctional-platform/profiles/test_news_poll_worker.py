@@ -186,6 +186,8 @@ def test_one_shot_worker_uses_pinned_collector_and_commits_c05_receipt(monkeypat
     assert result["poll_lag_seconds"] == 0
     assert fixture.requests and all(request.method == "GET" for request in fixture.requests)
     assert seen["source_observation"]["parser_version"] == "max-postiz-agent-0.15.28.collect_web-v1"
+    assert seen["activation_revision"] == activation["activation_revision"]
+    assert seen["profile_revision"] == activation["profile_revision"] == record["revision"]
     assert seen["items"][0].updated_at == 1795692600
     assert len(seen["raw_pages"]) == 1
     assert seen["raw_receipt"]["sha256"] == seen["source_observation"]["raw_hash"].removeprefix("sha256:")
@@ -312,6 +314,8 @@ def test_worker_records_bad_item_with_receipted_raw_without_advancing_cursor(mon
     assert (seen["raw_pages"][0]["receipt"]["sha256"]
             == seen["raw_pages"][0]["observation"]["raw_hash"].removeprefix("sha256:"))
     assert seen["state"]["last_outcome"] == "failure"
+    assert seen["activation_revision"] == activation["activation_revision"]
+    assert seen["profile_revision"] == activation["profile_revision"] == record["revision"]
 
 
 def test_worker_reports_sanitized_type_for_unclassified_collector_failure(monkeypatch, tmp_path):
@@ -419,6 +423,8 @@ def test_worker_commits_every_page_receipt_for_pinned_json_pagination(monkeypatc
     assert len(seen["raw_pages"]) == 2
     assert len({page["receipt"]["sha256"] for page in seen["raw_pages"]}) == 2
     assert seen["source_observation"] == seen["raw_pages"][-1]["observation"]
+    assert seen["activation_revision"] == activation["activation_revision"]
+    assert seen["profile_revision"] == activation["profile_revision"] == record["revision"]
 
 
 @pytest.mark.parametrize(("second_status", "second_body", "expected_error", "expected_pages"), [
@@ -574,6 +580,8 @@ def test_worker_429_uses_retry_after_and_preserves_cursor(monkeypatch):
     assert result["next_poll_at"] == NOW + 120
     assert result["cursor_revision"] == 0
     assert seen["raw_pages"] == []
+    assert seen["activation_revision"] == activation["activation_revision"]
+    assert seen["profile_revision"] == activation["profile_revision"] == record["revision"]
     assert fixture.requests and fixture.requests[0].method == "GET"
 
 
@@ -686,6 +694,8 @@ def test_worker_304_commits_not_modified_without_raw_asset(monkeypatch):
     http.close()
     assert result["status"] == "not_modified"
     assert committed["state"]["last_outcome"] == "not_modified"
+    assert committed["activation_revision"] == activation["activation_revision"]
+    assert committed["profile_revision"] == activation["profile_revision"] == record["revision"]
     assert fixture.requests[0].headers.get("If-None-Match") == '"feed-v1"'
 
 

@@ -36,6 +36,7 @@ def snapshots(outcome="success", *, lease_state="active", lease_outcome=None):
     event = {
         "instance_id": INSTANCE, "source_id": SOURCE, "poll_id": POLL,
         "state_revision": 3, "outcome": outcome,
+        "activation_revision": 8, "profile_revision": PROFILE_REVISION,
         "state_hash": hashlib.sha256(encoded).hexdigest(), "state": state,
     }
     lease = {
@@ -112,6 +113,38 @@ def test_mismatched_or_ambiguous_news_event_never_closes_lease(mutation):
     result = plan_poll_lease_reconciliation(control, news, instance_id=INSTANCE,
                                             source_id=SOURCE, poll_id=POLL)
     assert result["status"] == "conflict"
+    assert result["mutation_performed"] is False
+
+
+@pytest.mark.parametrize("field,value", [
+    ("activation_revision", 9),
+    ("profile_revision", "sha256:" + "b" * 64),
+])
+def test_news_event_revision_mismatch_conflicts_with_exact_lease(field, value):
+    control, news = snapshots()
+    news["events"][0][field] = value
+    result = plan_poll_lease_reconciliation(control, news, instance_id=INSTANCE,
+                                            source_id=SOURCE, poll_id=POLL)
+    assert result["status"] == "conflict"
+    assert result["reason"] == "news_event_lease_revision_mismatch"
+    assert result["mutation_performed"] is False
+
+
+@pytest.mark.parametrize("legacy_side", ["lease_activation", "lease_profile",
+                                         "event_activation", "event_profile"])
+def test_legacy_null_revision_evidence_is_held_unknown(legacy_side):
+    control, news = snapshots()
+    if legacy_side == "lease_activation":
+        control["lease"]["activation_revision"] = None
+    elif legacy_side == "lease_profile":
+        control["lease"]["profile_revision"] = None
+    elif legacy_side == "event_activation":
+        news["events"][0]["activation_revision"] = None
+    else:
+        news["events"][0]["profile_revision"] = None
+    result = plan_poll_lease_reconciliation(control, news, instance_id=INSTANCE,
+                                            source_id=SOURCE, poll_id=POLL)
+    assert result["status"] == "hold_unknown"
     assert result["mutation_performed"] is False
 
 
@@ -199,7 +232,8 @@ def db_rows(outcome="success", *, lease_state="active", lease_outcome=None):
     ))
     event = news["events"][0]
     event_row = tuple(event[key] for key in (
-        "instance_id", "source_id", "poll_id", "state_revision", "outcome", "state_hash", "state",
+        "instance_id", "source_id", "poll_id", "state_revision", "activation_revision",
+        "profile_revision", "outcome", "state_hash", "state",
     ))
     return [lease_row], [event_row]
 
@@ -227,6 +261,8 @@ def test_reconcile_reads_exact_rows_then_calls_existing_scoped_finisher_once():
     assert finisher.closed is True
     assert control.sql.params == (INSTANCE, POLL)
     assert news.sql.params == (INSTANCE, SOURCE, POLL)
+    assert "activation_revision,profile_revision" in control.sql.query
+    assert "state_revision,activation_revision,profile_revision,outcome" in news.sql.query
 
 
 def test_reconcile_missing_news_event_keeps_lease_active():

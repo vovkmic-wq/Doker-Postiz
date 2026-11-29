@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 
 import httpx
 import psycopg
+from psycopg.conninfo import make_conninfo
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict
 import uvicorn
@@ -25,18 +26,57 @@ from provision_finance_reader import provision, role_for
 from profiles_api import PLATFORM_CONTRACT_DIGEST
 from profiles_api_entry import create_app
 from recipe_schedule_http_smoke import browse_profile
-from registry import initialize
+from registry import (begin_source_poll_lease, finish_source_poll_lease,
+                      apply_profile_command, initialize, poll_worker_role_name,
+                      provision_instance_poll_worker_role, set_source_polling_activation)
 
 
-def withdraw_event(admin, profile):
+def activate_fixture_source(admin, profile, *, profile_revision, actor):
+    """Persist and return the exact synthetic polling activation for this profile."""
     with psycopg.connect(admin) as db:
-        when = time.time()
+        result = set_source_polling_activation(
+            db, command_id=str(uuid.uuid4()), actor=actor,
+            instance_id=profile["instance_id"],
+            expected_profile_revision=profile_revision,
+            expected_activation_revision=0, state="polling",
+            source_ids=[source["source_id"] for source in profile["sources"]],
+        )
+        from registry import get_source_polling_activation
+
+        activation = get_source_polling_activation(db, profile["instance_id"])
+        if (activation is None or activation["activation_revision"] != result["activation_revision"]
+                or activation["profile_revision"] != profile_revision):
+            raise ValueError("E56_SYNTHETIC_ACTIVATION_MISMATCH")
+        return activation
+
+
+def withdraw_event(admin, profile, activation):
+    role_name = poll_worker_role_name(profile["instance_id"])
+    poll_password = secrets.token_urlsafe(48)
+    with psycopg.connect(admin) as db:
+        provision_instance_poll_worker_role(
+            db, instance_id=profile["instance_id"], password=poll_password,
+        )
+    poll_dsn = make_conninfo(admin, user=role_name, password=poll_password)
+    poll_id = str(uuid.uuid4())
+    with psycopg.connect(poll_dsn) as poll_control:
+        lease = begin_source_poll_lease(
+            poll_control, instance_id=profile["instance_id"], activation=activation,
+            source_id="archive", poll_id=poll_id,
+        )
+        if lease["status"] != "leased":
+            raise ValueError("E56_SYNTHETIC_POLL_LEASE_NOT_GRANTED")
+    # The poll-role transaction above commits the lease before the outcome write.
+    when = time.time()
+    with psycopg.connect(admin) as db:
         commit_source_poll_outcome(
             db,
             profile=profile,
             source_id="archive",
-            poll_id="license-change",
+            poll_id=poll_id,
             expected_revision=0,
+            activation_revision=activation["activation_revision"],
+            profile_revision=activation["profile_revision"],
             state={
                 "consecutive_failures": 1,
                 "last_attempt_at": when,
@@ -47,6 +87,9 @@ def withdraw_event(admin, profile):
                 "backoff_seconds": 60,
             },
         )
+    with psycopg.connect(poll_dsn) as poll_control:
+        finish_source_poll_lease(poll_control, instance_id=profile["instance_id"],
+                                 poll_id=poll_id, outcome="failure")
 
 
 def observe_new_fixture_event(admin, profile):
@@ -107,6 +150,17 @@ def main(seed_dir=None):
     with psycopg.connect(admin) as db:
         initialize(db)
         initialize_events(db)
+        if seed_dir is not None:
+            command = apply_profile_command(
+                db, config=profile, expected_revision=None,
+                actor="e56-synthetic-fixture", command_id=str(uuid.uuid4()),
+            )
+            db.commit()
+            activation = activate_fixture_source(
+                admin, profile, profile_revision=command["revision"],
+                actor="e56-synthetic-fixture",
+            )
+            (seed_dir / "activation.json").write_text(json.dumps(activation))
         for scope in (instance, "foreign-finance"):
             item = record_candidate(
                 db,
@@ -248,6 +302,9 @@ def main(seed_dir=None):
                     return result.json()["revision"]
 
                 revision = save(None)
+                activation = activate_fixture_source(
+                    admin, profile, profile_revision=revision, actor="e6-http-smoke",
+                )
                 assert client.get(route.replace(instance, "foreign-finance")).status_code == 404
                 assert client.get(route, headers={"X-Editorial-Owner": "other"}).status_code == 403
                 response = client.get(route)
@@ -272,13 +329,20 @@ def main(seed_dir=None):
                         assert area.locator("pre").inner_text() == original["body"]
 
                 browse_profile("/browser", "finance", verify)
-                withdraw_event(admin, profile)
+                withdraw_event(admin, profile, activation)
                 withdrawn = client.get(route)
                 withdrawn.raise_for_status()
                 assert (
                     withdrawn.json()["events"] == []
                     and withdrawn.json()["facts"]["conflict_count"] == 1
                 )
+                with psycopg.connect(admin) as control:
+                    set_source_polling_activation(
+                        control, command_id=str(uuid.uuid4()), actor="e6-http-smoke",
+                        instance_id=instance, expected_profile_revision=revision,
+                        expected_activation_revision=activation["activation_revision"],
+                        state="paused", source_ids=[],
+                    )
                 profile["sources"][0]["rights"]["evidence_hashes"] = ["c" * 64]
                 revision = save(revision)
                 denied = client.get(route).json()
@@ -309,7 +373,8 @@ if __name__ == "__main__":
         if config["instance_id"] != "e56-finance" or conninfo_to_dict(admin).get("dbname") != "e56_finance_test":
             raise ValueError("E56_TEST_DATABASE_REQUIRED")
         if args.withdraw_e56:
-            withdraw_event(admin, config)
+            activation = json.loads((args.withdraw_e56 / "activation.json").read_bytes())
+            withdraw_event(admin, config, activation)
         else:
             observe_new_fixture_event(admin, config)
     else:

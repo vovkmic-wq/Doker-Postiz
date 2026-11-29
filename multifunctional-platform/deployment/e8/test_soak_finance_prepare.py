@@ -3,12 +3,14 @@
 import base64
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import secrets
 from types import SimpleNamespace
 from uuid import uuid4
 import json
 import os
 
 import psycopg
+from psycopg.conninfo import make_conninfo
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.engine import make_url
@@ -54,13 +56,18 @@ def test_finance_source_preview_requires_explicit_finance_scope():
         preview_news_item(Events(), record, "r1", "observation")
 
 
-def _record_polled_finance_event(events, profile, instance, epoch, raw_root):
+def _record_polled_finance_event(control, control_dsn, events, profile_record,
+                                 instance, epoch, raw_root):
     """Persist one synthetic source item, exact raw pages, and successful poll together."""
     from artifact_raw_adapter import C05RawAssetAdapter
     from artifact_store import VolumeAssetStore
+    from registry import (begin_source_poll_lease, finish_source_poll_lease,
+                          get_source_polling_activation, poll_worker_role_name,
+                          provision_instance_poll_worker_role)
     from source_observation import build_source_observation
     import hashlib
 
+    profile = profile_record["config"]
     external = identity("finance", 0, 0, 0)
     title, body = item_fields("finance", external, 0, 0)
     source = profile["sources"][0]
@@ -86,6 +93,20 @@ def _record_polled_finance_event(events, profile, instance, epoch, raw_root):
             completeness="complete", published_at=fetched,
         )
         pages.append({"observation":observation, "receipt":receipt})
+    activation = get_source_polling_activation(control, instance)
+    assert activation is not None and activation["profile_revision"] == profile_record["revision"]
+    poll_id = str(uuid4())
+    password = secrets.token_urlsafe(48)
+    role_name = poll_worker_role_name(instance)
+    provision_instance_poll_worker_role(control, instance_id=instance, password=password)
+    control.commit()
+    poll_dsn = make_conninfo(control_dsn, user=role_name, password=password)
+    with psycopg.connect(poll_dsn) as poll_control:
+        lease = begin_source_poll_lease(
+            poll_control, instance_id=instance, activation=activation,
+            source_id=source["source_id"], poll_id=poll_id,
+        )
+        assert lease["status"] == "leased"
     with events.transaction():
         result = record_candidate(events, profile=profile, candidate=candidate)
         assert result["persisted"] and result["decision"] == "new_event"
@@ -93,8 +114,24 @@ def _record_polled_finance_event(events, profile, instance, epoch, raw_root):
                  "last_success_at":float(epoch), "next_poll_at":float(epoch + 60),
                  "last_error_code":None, "last_outcome":"success"}
         commit_source_poll_outcome(events, profile=profile, source_id=source["source_id"],
-                                   poll_id="finance-fixture-poll-0", state=state,
-                                   expected_revision=0, raw_pages=pages)
+                                   poll_id=poll_id, state=state, expected_revision=0,
+                                   activation_revision=activation["activation_revision"],
+                                   profile_revision=activation["profile_revision"], raw_pages=pages)
+    # register() may have opened an outer transaction on this shared connection;
+    # confirm the event is durable before marking its control lease complete.
+    events.commit()
+    stored = events.execute(
+        "SELECT activation_revision,profile_revision,outcome FROM "
+        "editorial_news.source_poll_events WHERE instance_id=%s AND source_id=%s AND poll_id=%s",
+        (instance, source["source_id"], poll_id),
+    ).fetchone()
+    if stored != (activation["activation_revision"], activation["profile_revision"], "success"):
+        raise ValueError("SOAK_FINANCE_POLL_OUTCOME_READBACK_MISMATCH")
+    events.commit()
+    with psycopg.connect(poll_dsn) as poll_control:
+        finish_source_poll_lease(
+            poll_control, instance_id=instance, poll_id=poll_id, outcome="success",
+        )
     return result
 
 
@@ -141,9 +178,9 @@ def test_archival_batch_is_claimed_once_and_real_review_is_preserved(tmp_path, m
             item = {"source_id":"feed-00","external_id":external_id,"url":SOURCE_ORIGIN+"/materials/"+external_id,
                     "title":title, "text":text,
                     "language":"en","published_at":epoch}
-            _record_polled_finance_event(events,record["config"],instance,epoch,tmp_path)
-            control.commit()
-            events.commit()
+            _record_polled_finance_event(
+                control, uris["control"], events, record, instance, epoch, tmp_path,
+            )
             observed = events.execute(
                 "SELECT observation_id FROM editorial_news.observations WHERE instance_id=%s AND external_id=%s",
                 (instance, external_id),
@@ -155,7 +192,7 @@ def test_archival_batch_is_claimed_once_and_real_review_is_preserved(tmp_path, m
             original = source_proof["source_message"]
             assert "body" not in original and original["body_sha256"]
             assert "Исходное сообщение:" not in body
-            assert original["provenance"]["poll_id"] == "finance-fixture-poll-0"
+            assert original["provenance"]["poll_id"]
             assert original["provenance"]["current_rights"]["status"] == "verified"
             assert original["provenance"]["current_rights"]["allowed_uses"] == ["summary"]
             assert original["provenance"]["body_sha256"]

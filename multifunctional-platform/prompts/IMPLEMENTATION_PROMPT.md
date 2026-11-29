@@ -84,9 +84,12 @@ hash — `conflict`; потерянный ответ закрытия — `finis
 top-level commit boundary и точный read-back terminal state/outcome прежде чем
 возвращать `reconciled`; не приписывай изменение строки этому вызову, если
 идемпотентный finisher не различает новую запись и совпавшее terminal состояние
-(`mutation_performed=null`). Схема NEWS event пока не содержит activation/profile
-revisions; фиксируй это ограничение,
-не заявляя независимое cross-DB совпадение ревизий. Ручной/PostgreSQL acceptance
+(`mutation_performed=null`). NEWS schema v8 сохраняет в каждом новом immutable
+poll event точные `activation_revision` и `profile_revision` из lease для success,
+not_modified и failure. Reconciliation сверяет обе ревизии между NEWS event и
+control lease до закрытия. Исторические v7 events мигрируют с `NULL` без backfill;
+такие записи остаются `hold_unknown` и требуют отдельной сверки. Не заявляй
+совпадение для старых событий без доказательств. Ручной/PostgreSQL acceptance
 и развёрнутый операторский запуск остаются отдельными проверками.
 CLI запускай только на disposable instance после окончания D12, не в активном
 soak или на рабочем сервере. Проверяй structured status/exit code без fetch;
@@ -661,3 +664,11 @@ normally grants `TEMP` through `PUBLIC`. The pinned probe may execute only `SELE
 and `SET TRANSACTION ... READ ONLY`, creates no temp objects, and its credentials
 must not be passed to other workers. Do not revoke database `TEMP` until the needs of
 all roles in that isolated database have been assessed.
+
+### NEWS poll lease revision evidence — 29 ноября 2026
+
+Schema v8 must bind every new immutable poll outcome to the exact control lease
+activation/profile revisions. Migration v7→v8 is hash guarded and additive; do not
+backfill historical events. Reconciliation accepts only exact revision matches,
+holds legacy NULL evidence as unknown and rejects mismatches. Source-level tests do
+not replace PostgreSQL migration/worker acceptance on VM113 after the active D12 window.

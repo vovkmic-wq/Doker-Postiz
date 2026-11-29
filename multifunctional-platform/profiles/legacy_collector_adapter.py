@@ -140,6 +140,8 @@ def commit_legacy_poll_batch(
     poll_id: str,
     poll_state: dict[str, Any],
     expected_poll_revision: int,
+    activation_revision: int,
+    profile_revision: str,
     raw_pages: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Adapt a complete legacy result and atomically persist it through NEWS storage.
@@ -183,6 +185,8 @@ def commit_legacy_poll_batch(
         poll_id=poll_id,
         poll_state=poll_state,
         expected_poll_revision=expected_poll_revision,
+        activation_revision=activation_revision,
+        profile_revision=profile_revision,
         candidates=candidates,
         raw_pages=raw_pages,
     )

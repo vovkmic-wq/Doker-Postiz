@@ -1,3 +1,14 @@
+## E1 NEWS poll event revision binding, schema v8 — 29 November 2026
+
+NEWS `source_poll_events` now records the exact `activation_revision` and
+`profile_revision` from the durable control lease for each new poll outcome.
+Migration v7→v8 uses the pinned v7 DDL digest, adds nullable columns without
+backfill, and verifies the exact v8 schema digest. Worker success/304/failure and
+legacy batch commits forward the same revisions; reconciliation compares them to
+the control lease before closing it. Historical events with missing revisions
+remain `hold_unknown`. Local synthetic coverage does not establish native
+PostgreSQL or VM113 runtime acceptance; those checks remain after D12.
+
 ## E3 current Postiz 2.26.0 build input — 29 November 2026
 
 Rebuilt the receipt-bound package from project HEAD
