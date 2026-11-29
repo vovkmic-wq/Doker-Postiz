@@ -559,6 +559,22 @@ This does not prove migration on a restored Postiz database, Docker build, VM113
 runtime, browser acceptance or production eligibility. Continue with a verified
 disposable restore and fresh exact package; do not target working databases.
 
+#### Full-schema local synthetic restore rehearsal — 29 November 2026
+
+Supplemental local evidence used only the exact 2.26.0 Prisma schema with the six
+forward-addition declarations removed in an ignored baseline copy. Prisma 6.5.0
+created 88 synthetic tables on a separate PostgreSQL 17.6 loopback cluster; a
+synthetic user row was dumped, restored into a new disposable database, then the
+receipt-bound migration was applied and repeated. Read-back preserved the row,
+confirmed nullable TEXT `User.timezoneName` and all five exact valid/ready indexes;
+both receipts passed their pinned schema, with 0 and then 5 pre-existing indexes.
+Wrong OID, wrong READY digest and a pre-existing wrong index definition were
+rejected without changing the protected fixture; the wrong index remains available
+for inspection. This is a source-derived synthetic backup/restore rehearsal, not
+an independently verified production backup or release authorization. The local
+cluster was stopped. Docker, VM113 and external delivery remain untested; continue
+to require independent restore evidence before any target is accepted.
+
 Current receipt semantics were retested on the exact packaged runner at project
 HEAD `fbeb6430a51b857a5827e797c20e6504a186089f`: two local synthetic PostgreSQL
 17.6 re-runs accepted all five exact indexes and preserved the marker row. Both

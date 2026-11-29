@@ -381,3 +381,39 @@ The three scoped candidate suites passed **148/148** on the current branch:
 `@types/react@19.1.8` through `EDITORIAL_TOOLING`. This run exercises local source
 contracts only; it does not build or start Docker, run PostgreSQL, or establish
 VM113 browser/runtime acceptance.
+
+#### Post-E2-runner Postiz VM113 bundle — 29 November 2026
+
+After commit `27d0da3249faed6eb60e97c93bfb65be9e4b1b26`, a fresh tracked-source
+bundle was staged under ignored
+`data/check-runs/postiz-e3-v2.26.0-vm113-27d0da3/`. It pins Postiz source
+`132859f32d854830ce44b509da87409c3ec10a77` and amd64 image digest
+`sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395`.
+The archive is 25,134,360 bytes with SHA-256
+`23ba567ba8d2dc56abaa15cdad0117296e90aec89e9d0e3c6760a73c14aacf9a`; READY
+binds receipt SHA-256
+`e1b96e0cc31eaed2a29d2767bc05c3d3ce80e70f23373f6c4252faa820724883`.
+Independent archive/receipt read-back verified the manifest and all 29 adapter
+hashes. The packaged builder `--check` verified 12 upstream, 2 editor and 7
+adapter pins. `image_built=false`, `runtime_verified=false`,
+`runtime_eligible=false`; this refreshes post-soak build input only. No Docker
+image/container, VM, database service or external destination was used. D12
+remains active, so VM113 transfer/build/runtime acceptance is pending.
+
+#### Full-schema synthetic migration rehearsal — 29 November 2026
+
+The 0.15.28 packaged 2.26.0 migration runner was additionally exercised against a
+full Postiz Prisma-schema fixture on local PostgreSQL 17.6. Only the six pinned
+forward changes were removed from a copy of the exact 2.26.0 schema to form the
+synthetic baseline; Prisma 6.5.0 created 88 tables. A synthetic marker row was
+dumped and restored to a new empty disposable database before applying the
+receipt-bound migration. First apply and idempotent repeat passed, preserving the
+row and validating nullable TEXT plus all five exact indexes. The receipts passed
+their schema. Wrong OID, bundle READY digest and index-shape negative controls
+were rejected; the bad index was preserved for inspection. The DSN parser's
+rejection of Prisma's `?schema=public` occurred before DB connection and caused no
+change; the corrected libpq DSN passed. Evidence is retained in ignored
+`data/check-runs/e3-postiz2260-fullschema-27d0da3/fullschema-acceptance.json`.
+This synthetic source-derived dump/restore is not production backup proof. The
+isolated local cluster is stopped; Docker image, VM113 runtime/browser and
+production eligibility remain open.

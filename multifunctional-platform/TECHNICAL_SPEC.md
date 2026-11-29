@@ -2506,6 +2506,32 @@ PostgreSQL 17.6 два packaged re-run подтвердили пять точн�
 строку. Квитанция явно фиксирует operator attestation, отсутствие криптографического
 подтверждения disposable-среды и `production_eligible=false`. Это не verified
 restore receipt, Postiz runtime или VM113 acceptance.
+
+#### E3 full-schema synthetic dump/restore migration rehearsal — 29 November 2026
+
+Using the receipt-bound 2.26.0 bundle for project HEAD
+`27d0da3249faed6eb60e97c93bfb65be9e4b1b26`, the exact pinned Prisma 2.26.0
+schema was copied into ignored test data and only its six forward-addition
+declarations (nullable `User.timezoneName` and five indexes) were removed to form
+a synthetic baseline. Prisma 6.5.0 created 88 tables on an isolated PostgreSQL
+17.6 loopback cluster. A synthetic marker row was dumped (220,280 bytes,
+SHA-256 `19dc21bd3fe087c39e15945ed90e4f8b2e60ebb59ea61623eff43e80337a8e1f`) and
+restored into a new empty disposable database. The exact packaged migration runner
+applied and then repeated its additive migration: first receipt saw zero pins,
+repeat saw all five exact pins. Both receipts passed the pinned receipt schema;
+read-back found 88 tables, the preserved row, nullable TEXT and five valid/ready
+indexes.
+
+Negative controls rejected an OID mismatch, a corrupted READY digest and a
+pre-existing wrong index definition; read-back confirmed protected state was
+unchanged and left the malformed index intact for inspection. A setup DSN carrying
+Prisma's `?schema=public` was rejected by Psycopg before connection; read-back
+proved no DDL occurred, and the runner passed after switching to a libpq-compatible
+DSN. The local cluster was stopped and six pre-existing project Postgres processes
+remained. This is a source-derived synthetic dump/restore rehearsal only: its
+operator-attested identity is not cryptographic proof of a production backup or
+independent restore. Docker build, VM113, browser acceptance and production
+eligibility remain open.
 #### E8 storage policy schema ratio requirement — 29 ноября 2026
 
 `storage-policy-v2.measurement_evidence` требует `minimum_guest_elapsed_fraction`
@@ -2659,3 +2685,18 @@ paths. Harness passed; the
 canonical E2 suite passed **80 tests, with 3 PostgreSQL/Docker-fixture skips and
 1 existing warning**. This remains local Windows evidence; disposable service
 recovery and VM113 runtime acceptance are still open.
+
+#### E3 Postiz package refreshed after E2 runner fix — 29 November 2026
+
+A new receipt-bound bundle was built from project commit
+`27d0da3249faed6eb60e97c93bfb65be9e4b1b26`, using pinned Postiz 2.26.0 source
+`132859f32d854830ce44b509da87409c3ec10a77` and image digest
+`sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395`.
+The archive SHA-256 is
+`23ba567ba8d2dc56abaa15cdad0117296e90aec89e9d0e3c6760a73c14aacf9a` (25,134,360
+bytes); READY binds receipt SHA-256
+`e1b96e0cc31eaed2a29d2767bc05c3d3ce80e70f23373f6c4252faa820724883`. Independent
+read-back verified the receipt, archive, manifest and all 29 adapter hashes; the
+packaged `--check` verified 12 upstream, 2 editor and 7 adapter pins. No Docker
+build or VM operation was performed. Image/runtime flags remain false, D12 is
+active, and E3 runtime/browser acceptance remains open.

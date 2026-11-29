@@ -1,3 +1,22 @@
+## 1.0.654 — 2026-11-29, Europe/Moscow
+
+- На изолированном loopback PostgreSQL 17.6 выполнен синтетический dump/restore
+  полной схемы Postiz 2.26.0: 88 таблиц и marker row восстановлены в новую БД,
+  receipt-bound runner применил миграцию и подтвердил идемпотентный повтор
+  (0 → 5 точных индексов). Проверены receipts, nullable TEXT и все valid/ready
+  индексы; wrong OID/READY/index-shape отклонены, неверный индекс сохранён для
+  анализа. Локальный кластер остановлен; рабочие серверы не менялись. Это не
+  production backup proof и не VM113/Docker/browser acceptance.
+
+## 1.0.653 — 2026-11-29, Europe/Moscow
+
+- Обновлён receipt-bound пакет Postiz 2.26.0 до HEAD `27d0da3` для будущей
+  post-soak проверки VM113. Независимая сверка подтвердила archive/READY/receipt/
+  manifest и 29 adapter hashes, bundled `--check` подтвердил 12 upstream + 2
+  editor + 7 adapter pins. Артефакт остаётся `runtime_eligible=false`; Docker не
+  запускался, D12 ещё работает, transfer и E3 browser/runtime acceptance не
+  выполнены.
+
 ## 1.0.652 — 2026-11-29, Europe/Moscow
 
 - Исправлена передача многострочного Python verifier через Windows PowerShell:

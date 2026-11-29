@@ -343,3 +343,17 @@ NEWS sample unavailable. Quarantine оставляй unavailable без отде
 авторитетного источника; backup/restore — без независимо проверенных receipts.
 До применения проверь privileges на disposable
 PostgreSQL; локальные тесты не подтверждают VM/Docker/runtime.
+
+## E3 Postiz 2.26.0 schema migration evidence — 29 ноября 2026
+
+Для локальной репетиции используй только pinned Postiz 2.26.0 и Python package
+0.15.28. Синтетический полный Prisma baseline допускается строить из точного
+2.26.0 schema, удаляя только шесть объявлений pinned forward migration, затем
+обязательно dump/restore в новую disposable PostgreSQL DB перед migration runner. Не подключай retained
+данные или рабочую БД; не делай автоматический `db push` по ним. Сверяй receipt,
+READY, image/source pins и все adapter hashes, target OID, exact indexes и
+marker/read-back. При несовпадении target, READY или index остановись и сохрани
+каталог для расследования; не повторяй миграцию вслепую. Synthetic dump/restore
+и operator-attested receipt не подтверждают production backup, live VM113,
+browser acceptance или release eligibility. D12 должен завершиться до действий
+на VM113.

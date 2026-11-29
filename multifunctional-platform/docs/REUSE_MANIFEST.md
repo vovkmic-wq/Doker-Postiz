@@ -2064,3 +2064,30 @@ The harness passed; canonical E2 tests passed **80**, with three
 PostgreSQL/Docker-fixture skips and one existing warning. No container, database
 service, VM or external destination was used. Machine-recorded file hashes are
 appended in `reuse-manifest.json`.
+
+#### E3 refreshed Postiz 2.26.0 transfer bundle — 29 November 2026
+
+Rebuilt the receipt-bound tracked-source bundle after project commit
+`27d0da3249faed6eb60e97c93bfb65be9e4b1b26`, from exact upstream commit
+`132859f32d854830ce44b509da87409c3ec10a77`. Archive SHA-256:
+`23ba567ba8d2dc56abaa15cdad0117296e90aec89e9d0e3c6760a73c14aacf9a`; READY binds
+receipt SHA-256 `e1b96e0cc31eaed2a29d2767bc05c3d3ce80e70f23373f6c4252faa820724883`.
+Independent validation matched the manifest and all 29 adapter hashes. Packaged
+builder `--check`: 12 upstream, 2 editor, 7 adapter pins. The bundle is ignored
+build input with `runtime_eligible=false`; no Docker, database service, VM or
+external destination was used. Runtime/browser acceptance remains pending after
+D12.
+
+#### E3 full-schema synthetic migration rehearsal — 29 November 2026
+
+The exact 2.26.0 schema was copied into ignored fixtures and its six forward
+additions removed for a synthetic baseline. Prisma 6.5.0 created 88 tables on an
+isolated PostgreSQL 17.6 cluster; a synthetic marker row was dumped and restored
+into a new empty disposable database. Exact receipt-bound migration first applied
+with zero existing target indexes, then repeated with all five exact indexes
+accepted. Both receipts validated; read-back preserved the row and confirmed the
+nullable column and five valid/ready definitions. Wrong OID, READY digest and
+pre-existing index shape were rejected without altering protected state. The
+cluster was stopped. This does not authenticate a production backup or establish
+VM113/browser/runtime acceptance. Detailed redacted evidence is in ignored
+`data/check-runs/e3-postiz2260-fullschema-27d0da3/fullschema-acceptance.json`.
