@@ -1028,6 +1028,22 @@ health, pending/unknown/quarantine, модели, backup/restore age и объя
 полные статьи и приватные ключи не попадают в telemetry. Текущая 72-часовая
 квитанция остаётся открытой, пока не завершится назначенное окно.
 
+Локальный `deployment/e8/application_metrics_observer.py` — только bounded,
+sanitized envelope adapter: он сверяет scope probe с CLI instance/profile,
+ограничивает stdout 256 KiB, фиксирует явный window ID и блокирует конкурирующего
+писателя на том же instance/profile/window. Для этого доверенные launcher-ы
+обязаны использовать один защищённый `--lock-dir`; адаптер не удостоверяет
+caller-selected каталог. JSON Schema связывает state/coverage с состояниями
+отдельных метрик и профильной применимостью. Адаптер не собирает метрики, не
+аутентифицирует probe, не запрещает команде менять файлы/сеть и не проверяет
+backup/restore; запускай только pinned read-only collector в least-privilege
+изолированной среде. `source_key` schema проверяет только форму: доверенный
+collector создаёт стабильные per-instance токены через секретный HMAC, а не
+обычный hash предсказуемого URL. Receipt SHA сам по себе не является доказательством. D12 runtime acceptance требует
+доверенных per-profile collectors, чтения authoritative источников, проверки
+backup и isolated-restore evidence и внешнего монитора вне VM. Локальная фиксация
+метрик не заменяет ни один из этих критериев.
+
 ## 10. Производительность и ресурсные критерии
 
 Следующие числа — цели первого стенда, не заявление о возможностях текущего железа:

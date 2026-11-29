@@ -629,6 +629,40 @@ passed**. This is local synthetic/mock coverage; it does not call models, start
 Docker, prove the gateway network, or exercise VM113. A25 runtime acceptance
 after D12 is still required.
 
+### D12 read-only application-metrics envelope adapter
+
+`application_metrics_observer.py` accepts exactly one probe command for one
+`instance_id`, `profile` and explicit `window_id`; the probe must echo the instance
+and profile in its JSON envelope. Identity mismatch, stale samples and invalid
+metric shape fail closed. Stdout is consumed with a 256 KiB hard cap, stderr is
+discarded, and only schema-approved aggregate values are written to an exclusive
+JSONL stream. Pass the same protected `--lock-dir` from the trusted launcher for
+all runs that could overlap; lock scope is independent of the JSONL output path.
+The adapter cannot prove that a caller-selected lock directory is shared or trusted.
+Completed windows retain a durable completion marker, preventing replay to a second
+output path. Interrupted windows retain their in-progress marker and require
+operator review; do not remove either marker automatically or resume the same
+window under a new filename. Use a new window ID for each new measurement window.
+
+The pinned output schema couples `state` and `coverage` to metric states and
+encodes the current profile applicability matrix. `complete` cannot hide an
+unavailable metric; `partial` must contain one; failed probes contain no observed
+values. A `not_applicable` result is only accepted for a metric explicitly optional
+for that profile. The adapter is a sanitizer/recorder, not a collector or trust
+root: it does not query PostgreSQL, inspect mounts, authenticate a probe, enforce
+read-only filesystem/network access for the supplied process, or verify
+backup/restore. The launcher must execute only a pinned reviewed collector with
+least-privilege credentials in an isolated read-only runtime. `source_key` shape
+validation does not prove anonymity; collectors must derive stable tokens with a
+per-instance secret HMAC, never a plain hash of a predictable URL/name. A receipt
+SHA is an identifier, not proof. A future
+profile collector must read its authoritative source and independently validate
+backup/restore evidence before reporting those metrics. This local slice and its
+synthetic tests do not provide deployed D12 telemetry or close D12/A22.
+
+Exact Python 0.15.28 local regression: 41 passed; Ruff and `py_compile` passed.
+No Docker daemon, VM, live database, or external publication was used.
+
 #### Full local `profiles` + E8 regression — 29 November 2026
 
 The exact 0.15.28 isolated environment completed the full `profiles` and

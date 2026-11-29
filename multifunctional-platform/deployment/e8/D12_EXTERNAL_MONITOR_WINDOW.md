@@ -142,3 +142,32 @@ Offline checks on exact 0.15.28: `test_summarize_capacity_window.py` — 14 pass
 capacity observer + summary verifier — 25 passed; full `profiles + E8` regression
 — 1,132 passed, 33 skipped, 1 existing Starlette warning. These are local code
 checks and do not analyze the active window or accept D12.
+
+## Profile application metrics adapter (local contract only)
+
+`application_metrics_observer.py` is a bounded sanitizer for a read-only probe,
+not the external monitor or a source of authoritative evidence. Probe JSON must
+include the exact `instance_id` and `profile` passed on the CLI, an aware UTC
+`snapshot_at`, and the complete fixed metric set. The CLI additionally requires a
+unique `--window-id`; the process creates an exclusive lock scoped to instance,
+profile and window under required `--lock-dir`, so a second output path cannot
+create a competing writer only when every trusted launcher uses the same protected
+lock directory. The observer cannot authenticate that path or prevent an operator
+from choosing a different one. Completed windows retain a durable marker, and
+interrupted windows retain their in-progress marker for reconciliation. Neither is
+automatically removed; every new measurement uses a new window ID.
+
+Probe stdout is capped at 256 KiB while being read and the child is killed on
+overflow; stderr and rejected payloads are never persisted. The pinned schema
+rejects complete coverage with unavailable metrics, partial coverage without any
+unavailable metric, and failed states containing observed values. It also enforces
+the profile's required metrics. This adapter does not authenticate its caller,
+collect application data, enforce read-only filesystem/network access for the
+supplied command, or verify backup/restore receipts. Its process gets a reduced
+environment and timeout/overflow terminates its process group where supported, but
+deployment must still run only a pinned, reviewed collector in an isolated
+least-privilege runtime. `source_key` syntax does not prove anonymization; trusted
+collectors must generate stable per-instance keyed HMAC tokens, not plain hashes of
+predictable identifiers. Receipt hashes alone are not evidence. Deployment still requires trusted per-profile collectors that
+query authoritative sources and independently validate backup and isolated-restore
+receipts, plus an external monitor outside the VM. Local tests do not accept D12.

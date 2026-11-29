@@ -302,3 +302,16 @@ request ID и теми же параметрами, ограниченно; по
 Никаких image build, daemon calls, `run` или `up` в этом тесте нет. Версия Compose
 обязательно указывается в evidence; такой тест не подтверждает runtime volume или
 доступность API.
+Для D12 `deployment/e8/application_metrics_observer.py` является лишь
+ограниченным sanitizer/envelope recorder: probe обязан вернуть точные
+`instance_id/profile`; window ID и scope lock обязательны, stdout ограничен.
+Держи durable marker как для завершённого, так и для прерванного окна; ID окна
+уникален и не переиспользуется.
+Schema связывает полноту и applicability с metric states. Не считай этот адаптер
+сборщиком или trust root: он не читает authoritative DB/mounts, не удостоверяет
+probe, не ограничивает его файловые/сетевые права и не проверяет backup/restore.
+Общий защищённый `--lock-dir` должен задаваться доверенным launcher-ом; reduced
+env не является sandbox. Source key должен формироваться trusted collector-ом как
+стабильный per-instance HMAC, а не plain hash. Digest квитанции не является proof. Runtime
+D12 требует доверенные collectors, отдельно проверенные backup/restore receipts
+и внешний монитор вне VM; локальный тест D12 не закрывает.

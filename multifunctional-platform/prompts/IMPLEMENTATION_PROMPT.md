@@ -581,3 +581,20 @@ base image tag/context/Dockerfile, and no published ports. Record the Compose CL
 version and a redacted normalized-model digest; do not persist secret values or
 ephemeral paths. This supplements dictionary-based unit tests and does not satisfy
 Docker runtime, volume identity, backup/restore, or VM113 acceptance.
+
+### D12 application-metrics adapter boundary — 29 ноября 2026
+
+Use `deployment/e8/application_metrics_observer.py` only as a bounded, sanitized
+envelope recorder. Probe output must bind to the exact CLI instance/profile; use a
+unique window ID and required `--lock-dir`; trusted launchers must use one shared,
+protected lock directory for the same scope. Keep a durable completion marker after
+success and preserve the in-progress marker after interruption; never reuse a window
+ID or remove markers without reconciliation. Validate
+the pinned state/coverage and profile applicability schema. The adapter does not
+query databases or mounts, authenticate probes, enforce filesystem/network read-only
+execution, or verify backup/restore receipts; a receipt digest is not proof. Run
+only a pinned, reviewed collector with least privilege in an isolated runtime.
+Its reduced child environment is not a sandbox. Source-key syntax does not prove
+anonymization; use stable per-instance keyed HMACs, not plain hashes. D12 acceptance still requires trusted per-profile collectors, independently
+verified backup/restore evidence and an external monitor outside the VM. Passing
+local tests is not runtime acceptance.
