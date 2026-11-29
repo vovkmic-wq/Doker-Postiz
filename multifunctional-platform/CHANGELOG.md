@@ -1,3 +1,11 @@
+## 1.0.676 — 2026-11-29, Europe/Moscow
+
+- Записан новый ignored E3 пакет Postiz 2.26.0 от `c1e6246`: archive SHA-256
+  `aa60380c61232eb1b9c67f591f068fc6ad22ea0330d9a4033f76d62aa0317757`, 30
+  adapter hashes, 1,427 safe archive members; READY, receipt и extracted builder
+  `--check` сверены (12 upstream, 2 editor, 7 adapter pins). Image/runtime/VM113
+  acceptance не выполнялись; перед post-D12 запуском нужен refresh от final HEAD.
+
 ## 1.0.675 — 2026-11-29, Europe/Moscow
 
 - Синхронизирован обзор E3 с текущей целью Postiz 2.26.0. Исторические UI/RLS

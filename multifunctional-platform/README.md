@@ -4,15 +4,16 @@
 1.0.2 от 26 ноября сохранены; конкретный прогресс и ограничения фиксируются
 новыми записями в [CHANGELOG.md](CHANGELOG.md).
 
-Последний локальный E3 build input собран для project commit `b28c6efd` из
+Последний локальный E3 build input собран от tracked project commit `c1e6246` из
 закреплённого Postiz 2.26.0. Игнорируемый пакет находится в
-`data/check-runs/postiz-e3-v2.26.0-vm113-direct-b28c6ef/`; архив 25,135,224 байта,
-SHA-256 `8bbefe13b0a0be3c820399d54e6f17294f9a50cab8393457339816b116a5c30e`, READY
-SHA `83565f3ccaabc81bae5a8bd2ce2a272b8355c3f3f84638d9316f6420b1095b99`.
-Независимо прочитаны receipt/READY/archive, все 30 adapter hashes и packaged
-builder pins (12 upstream, 2 editor, 7 adapter); прямые startup commands совпали
-с закреплёнными package scripts. `image_built=false`, `runtime_verified=false`,
-`runtime_eligible=false`: Docker image и VM113 runtime ещё не запускались; D12 идёт.
+`data/check-runs/postiz-e3-v2.26.0-vm113-direct-c1e6246/`; архив 25,133,356 байт,
+SHA-256 `aa60380c61232eb1b9c67f591f068fc6ad22ea0330d9a4033f76d62aa0317757`, READY
+SHA `e468981aee5891fe9f4ece11480a6c0fd598ec79d6d5bea251ad88d50c713ede`.
+Независимое чтение подтвердило receipt/READY/archive, безопасные 1,427 archive
+members и 30 adapter hashes; packaged builder `--check` подтвердил 12 upstream,
+2 editor и 7 adapter pins. `image_built=false`, `runtime_verified=false`,
+`runtime_eligible=false`: образ не собран, VM113 runtime не запускался. Перед
+post-D12 передачей пакет следует обновить от окончательного tracked HEAD.
 
 Реализация E0–E8 продолжается в отдельной ветке. E0 содержит проверенную матрицу
 повторного использования исходников 0.15.28. Корневые `pyproject.toml` и `src`

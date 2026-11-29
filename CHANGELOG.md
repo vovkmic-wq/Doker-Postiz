@@ -1,3 +1,13 @@
+## 1.3.266 — 2026-11-29, Europe/Moscow
+
+- Подготовлен и независимо прочитан receipt-bound E3 input Postiz 2.26.0 от
+  tracked HEAD `c1e6246`: архив 25,133,356 байт, SHA-256
+  `aa60380c61232eb1b9c67f591f068fc6ad22ea0330d9a4033f76d62aa0317757`, READY
+  SHA `e468981aee5891fe9f4ece11480a6c0fd598ec79d6d5bea251ad88d50c713ede`;
+  проверены 1,427 безопасных членов архива и 30 adapter hashes. Extracted builder
+  `--check` прошёл 12 upstream, 2 editor и 7 adapter pins. Docker/VM не запускались;
+  пакет требует обновления от окончательного HEAD перед post-D12 execution.
+
 ## 1.3.265 — 2026-11-29, Europe/Moscow
 
 - Исправлен обзор статуса E3: 2.25.1 и связанные VM/UI проверки помечены как

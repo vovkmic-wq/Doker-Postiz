@@ -2830,3 +2830,17 @@ warning**. Compose 5.5.1 redacted normalized-model SHA-256:
 `fe39519a80b2bc84487f0668e72444c3deb51efcae7c4dabb9eb15e2f09fb304`; receipt is
 ignored at `data/check-runs/e5-compose-model-20261129/receipt.json`. Docker
 daemon/runtime and VM113 were not used.
+
+#### E3 refreshed Postiz 2.26.0 direct-start package — 29 ноября 2026
+
+Receipt-bound build input was refreshed from tracked project commit
+`c1e62468ca7e29b5b66b29329c610b015501d120` using the pinned Postiz source and
+amd64 image digest. The ignored archive is 25,133,356 bytes, SHA-256
+`aa60380c61232eb1b9c67f591f068fc6ad22ea0330d9a4033f76d62aa0317757`; READY binds
+receipt SHA-256 `e468981aee5891fe9f4ece11480a6c0fd598ec79d6d5bea251ad88d50c713ede`.
+Independent read-back checked receipt/READY/archive, safe extraction of 1,427
+members and 30 adapter hashes. The extracted builder `--check` verified 12 upstream,
+2 editor and 7 adapter pins and returned `image_built=false`, `runtime_verified=false`,
+`production_eligible=false`. The bundle was not transferred or executed. Refresh it
+from the final tracked source immediately before post-D12 VM113 execution; this
+package is provenance evidence, not Docker or runtime acceptance.

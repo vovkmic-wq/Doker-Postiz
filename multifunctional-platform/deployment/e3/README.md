@@ -475,3 +475,17 @@ Independent read-back verified receipt, manifest, safe member paths, all 30
 adapter hashes and the packaged builder (`12` upstream, `2` editor, `7` adapter;
 `startup_source_checked=true`). Image/runtime/VM acceptance remain false and
 pending after D12.
+
+#### Refreshed direct-start package — 29 November 2026
+
+A new ignored transfer package was generated from tracked project commit
+`c1e62468ca7e29b5b66b29329c610b015501d120`, with the same pinned Postiz 2.26.0
+source commit and amd64 image digest. The archive is 25,133,356 bytes with SHA-256
+`aa60380c61232eb1b9c67f591f068fc6ad22ea0330d9a4033f76d62aa0317757`; READY binds
+receipt SHA-256 `e468981aee5891fe9f4ece11480a6c0fd598ec79d6d5bea251ad88d50c713ede`.
+Independent read-back verified receipt/archive/READY, 1,427 safe archive members
+and all 30 adapter hashes. The extracted builder `--check` verified 12 upstream,
+2 editor and 7 adapter pins, while returning `image_built=false`,
+`runtime_verified=false`, and `production_eligible=false`. This is local build input
+only; it was not transferred or executed. Refresh from the final tracked source
+again before post-D12 VM113 execution.
