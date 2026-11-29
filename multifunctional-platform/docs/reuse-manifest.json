@@ -5108,6 +5108,36 @@
         "No Docker, VM113, VM112 or real sends; working servers unchanged",
         "reuse-manifest.json is excluded from its own hash list"
       ]
+    },
+    {
+      "id": "A06-A13-traceability-current-cut-1c1e2a1-2026-11-29",
+      "classification": "documentation_snapshot_refresh_local_evidence",
+      "baseline_commit": "1c1e2a1",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "files": {
+        "CHANGELOG.md": "427b84db75c2fe4bd0c37d724aabe0338ece2115b07aed81a091610beebe5b19",
+        "multifunctional-platform/CHANGELOG.md": "cf5f049e49d37bc0ca48f9159aec9c6d1c6d4ebf9a0bae80859b2359ab82d6c4",
+        "multifunctional-platform/docs/A06_A13_TRACEABILITY.md": "b6d4f9962f9875084aaf98d00f5bd52b0f7a5687673839b822c5ea5334730c0a",
+        "multifunctional-platform/docs/history/A06_A13_TRACEABILITY-bf30dac.md": "c2c5b2ed7290465d0a6293f2bd412566a5b5d74891b233f4cb5044b894f468b8",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "5a42624a755bf0c0f4142d14a1a66c9f3918ea2b4fef4a9ad25bf10913d2db4d"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "full_profiles_e8": "1141 passed, 33 skipped, 1 existing deprecation warning",
+        "focused_news_ru": "24 passed",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed",
+        "historical_copy": "exact Git blob preserved from prior HEAD before refreshing the rolling matrix",
+        "matrix_reuse_tests": "28 passed",
+        "historical_copy_sha256": "c2c5b2ed7290465d0a6293f2bd412566a5b5d74891b233f4cb5044b894f468b8"
+      },
+      "limits": [
+        "No PostgreSQL, Docker or VM113 acceptance; matrix entries remain scoped to their individual historical evidence",
+        "No server or VM changes; no real sends",
+        "reuse-manifest.json excluded from its own file hash list"
+      ]
     }
   ]
 }

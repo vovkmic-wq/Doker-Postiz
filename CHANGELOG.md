@@ -1,3 +1,7 @@
+## 1.3.217 — 2026-11-29, Europe/Moscow
+
+- Обновлён проверенный code baseline матрицы A06–A13 до `1c1e2a1` и exact 0.15.28 результатов (1141/33/1); matrix/reuse tests: 28 passed. Старый срез `bf30dac` сохранён дословно отдельным файлом (SHA-256 `c2c5b2ed7290465d0a6293f2bd412566a5b5d74891b233f4cb5044b894f468b8`). E2 snapshot помечен историческим. PostgreSQL/Docker/VM113 acceptance не менялись.
+
 ## 1.3.216 — 2026-11-29, Europe/Moscow
 
 - Исправлен P1 NEWS RU: schema initializer выдаёт runtime-роли SELECT на immutable claim events в изолированной БД экземпляра, а privilege audit разрешает только этот SELECT вместе с прежним INSERT без UPDATE/DELETE. Добавлена проверка отказа второй модели после сохранения первой квитанции: claim становится blocked_unknown и не повторяет inference. Exact 0.15.28: focused 24 passed; полный synthetic `profiles + deployment/e8` 1141 passed, 33 skipped, 1 существующее предупреждение; Ruff, py_compile и diff-check прошли. PostgreSQL runtime не проверен. VM113/VM112, рабочие серверы и отправки не затронуты.

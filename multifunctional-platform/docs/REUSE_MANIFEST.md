@@ -1743,6 +1743,18 @@ Registry revision 3 captures the S19/S20 Compose bindings; historical revision 2
 
 Network name is derived from the recipe instance ID; the host helper verifies internal bridge and labels, then can verify unique instance-labeled healthy service aliases. S19/S20 claims is source-mapped to per-instance named journal volumes. Local synthetic tests do not prove Docker daemon behavior, API health, runtime persistence or VM113 acceptance.
 
+### A06–A13 traceability current source cut — 29 November 2026
+
+Updated the matrix header to tested code baseline `1c1e2a1` and the exact pinned
+0.15.28 local regression recorded for that source snapshot: 1141 passed, 33 skipped,
+one existing deprecation warning. The prior `bf30dac` E1-wheel-guard document is
+preserved byte-for-byte at
+`docs/history/A06_A13_TRACEABILITY-bf30dac.md` (SHA-256
+`c2c5b2ed7290465d0a6293f2bd412566a5b5d74891b233f4cb5044b894f468b8`); matrix/reuse
+tests: 28 passed. The E2 80/3 result remains tied to its named pinned source
+snapshot. The matrix distinguishes local checks from PostgreSQL, Docker and VM113
+runtime acceptance; no runtime state was changed.
+
 ### E1 NEWS RU runtime receipt ACL correction — 29 November 2026
 
 Review found an ACL mismatch: `record_language_check` reads the immutable event

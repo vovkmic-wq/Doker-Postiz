@@ -1,16 +1,26 @@
 # Трассировка приёмки A06–A13
 
-Срез: 29 ноября 2026, Europe/Moscow; branch `codex/multifunctional-platform-e0`,
-актуальный HEAD `bf30dac` (изменение E1 wheel guard). Матрица связывает критерии
-`TECHNICAL_SPEC.md` с тестами и runtime evidence. «Локально пройдено» и отдельный
-runtime-срез не означают, что весь критерий или этап принят.
+Текущий проверенный code baseline: 29 ноября 2026, Europe/Moscow; branch
+`codex/multifunctional-platform-e0`, HEAD `1c1e2a1`. Этот baseline содержит
+кодовую часть, на которой получены приведённые ниже результаты; последующие
+изменения в этой матрице и reuse manifest документационные. Матрица связывает критерии
+`TECHNICAL_SPEC.md` с локальными тестами и отдельными runtime receipts.
+«Локально пройдено» и отдельный runtime-срез не означают, что весь критерий или
+этап принят.
 
-Для локального среза в этой ветке точное окружение 0.15.28 завершило полный
-`profiles` + `deployment/e8` набор на текущем HEAD: 1,102 passed, 33 skipped,
-1 warning. E1 wheel guard отдельно: 7 passed. Пропуски
-требуют disposable PostgreSQL DSN/service fixtures или symlink capability
-Windows. Дополнительно E2 snapshot suite: 80 passed, 3 skipped; E0 instance-root:
-4 passed. Эти проверки локальные и синтетические.
+На текущем source-срезе exact pinned 0.15.28 полный synthetic набор
+`profiles` + `deployment/e8` завершился: **1141 passed, 33 skipped, 1 existing
+Starlette/httpx deprecation warning**; Ruff, `py_compile` и `git diff --check`
+прошли. NEWS RU focused набор дал 24 passed. Skips требуют disposable PostgreSQL
+DSN/service fixtures или Windows symlink capability. Эта проверка локальная;
+native PostgreSQL ACL/migration, Docker/runtime и VM113 acceptance она не доказывает.
+
+Предыдущий source-срез `bf30dac` (E1 wheel guard) и его показатели 1,102 passed,
+33 skipped, E1 guard 7 passed сохранены отдельной
+[исторической копией](history/A06_A13_TRACEABILITY-bf30dac.md). E2 suite
+80 passed/3 skipped относится к закреплённому snapshot `build-source-20261125`,
+а не к этому текущему HEAD. Все строки ниже сохраняют точную область исторических
+runtime receipts и ограничения соответствующих приёмок.
 
 | ID | Уже имеющиеся тесты и evidence | Что ими доказано | Что остаётся до полного gate |
 | --- | --- | --- | --- |

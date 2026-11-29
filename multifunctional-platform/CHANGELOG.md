@@ -1,3 +1,7 @@
+## 1.0.600 — 2026-11-29, Europe/Moscow
+
+- Refreshed the A06–A13 traceability tested code baseline to `1c1e2a1` and exact 0.15.28 results (1141/33/1); matrix/reuse tests: 28 passed. Preserved the prior `bf30dac` source cut byte-for-byte in a history file (SHA-256 `c2c5b2ed7290465d0a6293f2bd412566a5b5d74891b233f4cb5044b894f468b8`) and marked E2 evidence as its own historical snapshot. No PostgreSQL/Docker/VM113 runtime acceptance changed.
+
 ## 1.0.599 — 2026-11-29, Europe/Moscow
 
 - Fixed the NEWS RU runtime ACL P1: the runtime role receives SELECT on immutable per-instance claim events for receipt idempotency; the privilege audit allows only SELECT plus existing column-scoped INSERT, and denies event UPDATE/DELETE. Added a synthetic failure-after-first-receipt test proving the second model failure is fenced and inference is not replayed. Exact 0.15.28: focused 24 passed; full synthetic `profiles + deployment/e8` 1141 passed, 33 skipped, 1 existing warning; Ruff, py_compile and diff-check passed. PostgreSQL runtime remains unverified. No VM/server changes or sends.
