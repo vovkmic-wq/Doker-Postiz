@@ -1,3 +1,12 @@
+## 1.0.675 — 2026-11-29, Europe/Moscow
+
+- Синхронизирован обзор E3 с текущей целью Postiz 2.26.0. Исторические UI/RLS
+  результаты Postiz 2.25.1 явно помечены как test-only и не смешиваются с прежним
+  login timeout; текущий receipt-bound пакет от `b28c6efd` не выдаётся за
+  собранный image или VM113 acceptance и требует обновления от финального HEAD.
+  Проверены ссылки на TECHNICAL_SPEC и E3 acceptance, `git diff --check` прошёл;
+  runtime и серверы не менялись.
+
 ## 1.0.674 — 2026-11-29, Europe/Moscow
 
 - Reused the existing E5 real-Compose model test in the host launcher suite and

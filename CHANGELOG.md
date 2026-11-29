@@ -1,3 +1,10 @@
+## 1.3.265 — 2026-11-29, Europe/Moscow
+
+- Исправлен обзор статуса E3: 2.25.1 и связанные VM/UI проверки помечены как
+  исторические test-only; текущий Postiz 2.26.0 package от `b28c6efd` отделён от
+  неподтверждённых image build и VM113 acceptance. Указано пересобрать receipt
+  от финального HEAD после D12. `git diff --check` прошёл; runtime не запускался.
+
 ## 1.3.264 — 2026-11-29, Europe/Moscow
 
 - Удалён дублирующий Compose-model test из `profiles`: штатная проверка уже

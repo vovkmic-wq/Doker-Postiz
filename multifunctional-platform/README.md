@@ -19,26 +19,20 @@ builder pins (12 upstream, 2 editor, 7 adapter); прямые startup commands �
 этого checkout остаются 0.15.18 и не являются build input платформы: E1 ставит
 только закреплённый wheel 0.15.28 по SHA. По E1 и E2 есть отдельные проверки
 на VM113, но E2 и полная готовность платформы не закрыты. В E3 реализованы
-registry/API/contracts и owner-страница Postiz; официальный Postiz 2.25.1 собран
-для UI на агентском snapshot 0.15.28. Синтетическая VM113 acceptance прошла
-сначала для `news`, затем для четырёх профилей: PostgreSQL/RLS, собственные
-записи и browser read-back после reload подтверждены для 4/4 на специализированном
-API-образе. Это историческая квитанция, не приёмка общего образа. На общем образе
-четыре API healthy и читают собственные записи, но прежний browser/BFF login POST
-завершился timeout до создания профиля; причина не установлена. Browser harness теперь
-открывает штатную страницу входа Postiz и вводит только синтетические `.invalid`
-credentials с fail-closed guard. Новый путь ещё не запускался на общем image; browser
-read-back и cross-instance RLS остаются открытыми. Квитанции и границы проверки приведены в
-[E3 acceptance](deployment/e3/VM113_ACCEPTANCE.md) и
-[postboot checkpoint](deployment/e3/E3_POSTBOOT_RESTORE_20261127.md). 28 ноября
-для read-only проверки снова запущены Postiz UI и Temporal только профиля `news`.
-Нативный browser readback до и после reload подтвердил точное совпадение UI/API;
-`paused/manual`, sources/targets/bindings — 0, polling — paused, page errors и
-внешние действия — 0. Этот прогон не менял профиль. Остальные три UI-контейнера
-остались остановленными. Этот read-only browser readback не закрывает E3.
-Исторические E3 UI проверки выполнялись на Postiz 2.25.1 и не закрывают E3 для
-нового безопасного кандидата. Локальный builder теперь закреплён на Postiz 2.26.0
-amd64, но его image не собран и VM113 acceptance ещё не пройдена. E4–E7 имеют
+registry/API/contracts и owner-страница Postiz. Исторические синтетические
+VM113-проверки UI/API и RLS выполнялись на Postiz 2.25.1 и специализированных
+образах; 2.25.1 теперь классифицирован как test-only из-за CVE и не является
+кандидатом на дальнейшее продвижение. Ранее наблюдавшийся timeout browser/BFF
+login POST относится к прежней попытке и сам по себе не подтверждает поведение
+текущего кандидата 2.26.0. Текущий E3 кандидат — pinned Postiz 2.26.0 с прямым
+PM2-managed запуском исходных backend/orchestrator/frontend entrypoints; его
+receipt-bound пакет собран от `b28c6efd`, но image не собран и на VM113 не
+проверялся. Пакет необходимо пересобрать от финального tracked HEAD перед
+post-D12 запуском. Поэтому image boot, disposable DB migration, browser
+read-back и cross-instance RLS для 2.26.0 остаются открытыми. Подробности и
+исторические границы приведены в [E3 acceptance](deployment/e3/VM113_ACCEPTANCE.md),
+[postboot checkpoint](deployment/e3/E3_POSTBOOT_RESTORE_20261127.md) и записях
+E3 в [техническом задании](TECHNICAL_SPEC.md). E4–E7 имеют
 реализованные модули, локальные и синтетические
 проверки, а также отдельные ограниченные runtime-приёмки на VM113. Они не заменяют
 полную межпрофильную и сквозную приёмку: требуемые DB/runtime проверки остаются
@@ -129,13 +123,15 @@ production cutover.
   (83,95 GiB) на Docker volume `/srv/editorial-containers` и 9 479 069 696 байт
   (8,83 GiB) на отдельном `/srv/max-postiz-e1`. Эти значения относятся только
   к моменту среза.
-- Закреплённый Postiz 2.25.1 (`sha256:d2b37802…`) доставлен в локальный Docker
-  VM113 и сверён по SHA архива до импорта. Готовый E3 UI-образ
-  `max-postiz-linux:0.15.28-e3-28f80a792983` уже присутствует и не пересобирался.
-  Security review 29 ноября классифицировал Postiz 2.25.1 и этот производный UI
-  image как test-only: версия уязвима к CVE-2026-115931, CVE-2026-115932 и
-  CVE-2026-115933. Это исторический образ, он не имеет production approval и не
-  должен продвигаться или переназначаться на production tag. Builder теперь
+- Исторический Postiz 2.25.1 (`sha256:d2b37802…`) доставлялся в локальный Docker
+  VM113 и сверялся по SHA архива до импорта. Образ
+  `max-postiz-linux:0.15.28-e3-28f80a792983` относится только к прежней
+  синтетической приёмке. Security review 29 ноября классифицировал upstream 2.25.1
+  и этот производный UI image как test-only из-за CVE-2026-115931,
+  CVE-2026-115932 и CVE-2026-115933. Они не имеют production approval и не должны
+  продвигаться или переназначаться на production tag. Текущий целевой кандидат —
+  Postiz 2.26.0; его receipt-bound пакет ещё не собран от HEAD `e6270dd`, image и
+  runtime acceptance отсутствуют. Builder для старого 2.25.1 теперь
   требует explicit test-only override, loopback origin и tag `-test-only`.
   Сейчас `news` Postiz и Temporal работают; три остальных Postiz UI остановлены.
   Внутренние HTTP-проверки Postiz вернули 200. Текущий news read-only browser
