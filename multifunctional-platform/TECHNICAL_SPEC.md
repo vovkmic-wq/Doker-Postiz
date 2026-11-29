@@ -2724,3 +2724,17 @@ evidence unknown, conflicts on a revision mismatch, and proposes lease finish on
 for exact matches. This source-level change is covered by local synthetic
 regressions. Disposable PostgreSQL upgrade/privilege checks, VM113 worker/read-back
 acceptance and Docker runtime remain open; the D12 observation window is unchanged.
+
+#### E3 receipt-bound Postiz 2.26.0 input after NEWS revision work — 29 Nov 2026
+
+Snapshot from project commit `e69f97871bd549182592830cf40851fb56893ec9` is
+retained under ignored `data/check-runs/postiz-e3-v2.26.0-vm113-e69f978/`.
+Archive SHA-256 is
+`76b210b11f0b7faba8a97876e8b0c485e8820e2b3a0165cf46f561fa87358416`
+(25,133,764 bytes); READY binds receipt SHA-256
+`07b3f653542bd7e818b5cbdbca176afa1a72c4ba705bcb220c7d09cbb59c81c9`.
+Independent read-back verified 29 adapter hashes, safe archive members,
+embedded manifest and packaged builder pins (12 upstream, 2 editor, 7 adapter).
+`image_built=false`, `runtime_verified=false`, `runtime_eligible=false`;
+no VM transfer, Docker build or database runtime occurred. Refresh this receipt
+from the final tracked source state before post-D12 execution.

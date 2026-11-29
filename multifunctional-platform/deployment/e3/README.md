@@ -431,3 +431,21 @@ change; the corrected libpq DSN passed. Evidence is retained in ignored
 This synthetic source-derived dump/restore is not production backup proof. The
 isolated local cluster is stopped; Docker image, VM113 runtime/browser and
 production eligibility remain open.
+
+#### NEWS lease revision E3 bundle snapshot — 29 November 2026
+
+After project commit `e69f97871bd549182592830cf40851fb56893ec9`, a fresh
+receipt-bound package is staged under ignored
+`data/check-runs/postiz-e3-v2.26.0-vm113-e69f978/`. It pins Postiz source
+`132859f32d854830ce44b509da87409c3ec10a77` and amd64 image digest
+`sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395`.
+The archive is 25,133,764 bytes with SHA-256
+`76b210b11f0b7faba8a97876e8b0c485e8820e2b3a0165cf46f561fa87358416`; READY
+binds receipt SHA-256
+`07b3f653542bd7e818b5cbdbca176afa1a72c4ba705bcb220c7d09cbb59c81c9`.
+Independent read-back checked archive/receipt/READY, safe members, embedded
+manifest and all 29 adapter hashes. Extracted packaged builder `--check`
+verified 12 upstream, 2 editor and 7 adapter pins. `image_built=false`,
+`runtime_verified=false`, and `runtime_eligible=false`. This package was not
+transferred to VM113; no Docker image/container, DB service or destination was
+started.

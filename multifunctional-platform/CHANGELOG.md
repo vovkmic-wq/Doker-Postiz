@@ -1,3 +1,14 @@
+## 1.0.663 — 2026-11-29, Europe/Moscow
+
+- Подготовлен receipt-bound transfer bundle Postiz 2.26.0 для project snapshot
+  `e69f978`. Archive 25,133,764 bytes, SHA-256
+  `76b210b11f0b7faba8a97876e8b0c485e8820e2b3a0165cf46f561fa87358416`; READY
+  SHA `07b3f653542bd7e818b5cbdbca176afa1a72c4ba705bcb220c7d09cbb59c81c9`.
+  Independent read-back проверил safe members, receipt/READY/manifest, 29 adapter
+  hashes и builder pins 12/2/7. `--check` завершился успешно; image не собран,
+  VM не затрагивалась, runtime eligibility остаётся false. README и ТЗ отражают
+  snapshot; bundle хранится в ignored `data/check-runs`.
+
 ## 1.0.662 — 2026-11-29, Europe/Moscow
 
 - Усилена NEWS v8 regression-приёмка: fault injection после INSERT poll event
