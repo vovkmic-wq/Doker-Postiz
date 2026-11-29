@@ -1,3 +1,7 @@
+## 1.3.212 — 2026-11-29, Europe/Moscow
+
+- Runbook и Compose contract test теперь требуют docker compose run --build --rm для локального 0.15.28 planning image при pull_policy: never; проверено exact suite.
+
 ## 1.3.211 — 2026-11-29, Europe/Moscow
 
 - Registry revision повышена до 3 вместе с новыми Compose journal declarations S19/S20; contract suite exact 0.15.28, Ruff и compose config подтверждены в этом наборе изменений.

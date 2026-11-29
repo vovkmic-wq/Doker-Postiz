@@ -50,3 +50,6 @@ def test_recipe_role_image_includes_the_planning_module_in_ignored_build_context
     dockerignore = (ROOT / "profiles" / "Dockerfile.recipe-roles.dockerignore").read_text(encoding="utf-8")
     assert "COPY multifunctional-platform/profiles/recipe_planning_worker.py ./" in dockerfile
     assert "!multifunctional-platform/profiles/recipe_planning_worker.py" in dockerignore
+    runbook = (ROOT / "deployment" / "e5" / "README.md").read_text(encoding="utf-8")
+    assert "run --build --rm recipe-reserve-worker" in runbook
+    assert "или `recipe-planner`" in runbook

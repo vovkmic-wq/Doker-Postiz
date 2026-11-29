@@ -1,3 +1,7 @@
+## 1.0.595 — 2026-11-29, Europe/Moscow
+
+- Planning runbook and its regression now explicitly use docker compose run --build --rm so the local exact-version image exists under the no-pull policy. Validation follows; no Docker runtime.
+
 ## 1.0.594 — 2026-11-29, Europe/Moscow
 
 - D10 registry revision advanced to 3 for the S19/S20 source-level Compose journal binding. Exact local contract tests, Ruff and Compose config validation are included; no native Docker runtime or VM113 acceptance.

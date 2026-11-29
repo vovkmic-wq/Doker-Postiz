@@ -420,7 +420,8 @@ S19 сохраняет новую запись резерва с точной р
 стабильные request IDs и пути к secret-файлам в приватном ignored env-file.
 Запускайте только нужную задачу через `docker compose --env-file <private-env>
 -p <instance> -f multifunctional-platform/profiles/compose.recipe-planning.yaml
-run --rm recipe-reserve-worker` или `recipe-planner`. Для сверки после
+run --build --rm recipe-reserve-worker` или `recipe-planner`; `--build` создаёт
+закреплённый local image, если его ещё нет. Для сверки после
 неопределённого результата повторно используйте тот же request ID и том; не
 создавайте новый ID и не очищайте журнал до reconciliation. Overlay не включает
 расписание, не публикует порты и не подтверждает native Docker/VM113 acceptance.
