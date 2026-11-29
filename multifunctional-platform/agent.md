@@ -297,3 +297,8 @@ request ID и теми же параметрами, ограниченно; по
 ошибкой без побочных эффектов. При неизвестном результате сверять ту же durable
 попытку; не создавать новый claim ID. Unit/synthetic тесты не заменяют проверку
 сервера, Docker volume и restore на VM113 после D12 окна.
+Дополнительная E5 проверка запускает только `docker compose config --format json`
+для synthetic instance и сверяет реальную normalized model с S19/S20 launch gate.
+Никаких image build, daemon calls, `run` или `up` в этом тесте нет. Версия Compose
+обязательно указывается в evidence; такой тест не подтверждает runtime volume или
+доступность API.

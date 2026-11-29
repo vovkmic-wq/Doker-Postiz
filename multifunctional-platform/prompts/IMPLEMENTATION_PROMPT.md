@@ -570,3 +570,14 @@ never report successful completion or create a new request ID while activation i
 unresolved. Verify crash replay after lost claim, partial asset pin, state write,
 and completion responses, plus repeated unknown-command reconciliation. Local
 synthetic tests do not satisfy Docker/VM113 durable-volume or restore acceptance.
+### E5 normalized Compose model regression — 29 ноября 2026
+
+Keep the daemonless contract test against the installed Docker Compose CLI's real
+`config --format json` output for both S19 and S20. Exercise only `version` and
+`config`, never `up`, `run`, build, image inspection, or daemon operations in this
+test. Verify the exact normalized `x-planner` extension, instance-scoped secret
+names and file paths, role-specific commands/tokens/journals, internal network,
+base image tag/context/Dockerfile, and no published ports. Record the Compose CLI
+version and a redacted normalized-model digest; do not persist secret values or
+ephemeral paths. This supplements dictionary-based unit tests and does not satisfy
+Docker runtime, volume identity, backup/restore, or VM113 acceptance.

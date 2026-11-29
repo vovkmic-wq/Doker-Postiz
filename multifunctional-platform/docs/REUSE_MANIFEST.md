@@ -1897,3 +1897,14 @@ worker: pinned active-claim and payload validation, cross-binding до durable p
 0.15.28: 33 worker tests и полный `profiles + E8` (1,203 passed, 33 skipped)
 прошли; Ruff/py_compile passed. Указаны synthetic/local ограничения; Docker,
 PostgreSQL, VM113 и durable-volume restore не проверялись.
+## E5 normalized Compose launch model — 29 ноября 2026
+
+Для S19/S20 запускается только `docker compose version --short` и
+`docker compose config --format json` на disposable synthetic tree. Реальная
+модель Compose v5.5.1 сверяется с валидатором для обеих ролей. Проверка обнаружила
+и закрыла allowlist-различия `x-planner` и normalized instance-scoped secret names.
+E5 launcher/Compose suite exact Python 0.15.28: 57 passed, 1 Windows ACL skip;
+Ruff passed. Redacted normalized-model SHA-256:
+`fdd2eb01f7fde308fcdde6242922a47ebf385c034ed47de2aa20ca64358385cb`. No Docker
+daemon/build/run/up, VM113 or runtime-volume acceptance.
+Source/test hashes and evidence boundary are recorded in the machine manifest.

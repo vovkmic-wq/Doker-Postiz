@@ -1,3 +1,7 @@
+## 1.3.242 — 2026-11-29, Europe/Moscow
+
+- Добавил проверку нормализованной модели реального `docker compose config --format json` для обеих S19/S20 ролей без обращения к Docker daemon. На Compose v5.5.1 тест выявил два несоответствия валидатора реальному выводу: разрешённый YAML anchor экспортируется как `x-planner`, а секрет получает instance-scoped `name`; добавил точную проверку extension и имени секрета. Redacted model SHA-256: `fdd2eb01f7fde308fcdde6242922a47ebf385c034ed47de2aa20ca64358385cb`. Exact 0.15.28: E5 launcher + Compose source suites 57 passed, 1 skipped; Ruff passed. Только чтение Compose config и disposable synthetic files; image/daemon/jobs/VM не запускались.
+
 ## 1.3.241 — 2026-11-29, Europe/Moscow
 
 - Закрыл review findings планировщика S19/S20: перед durable asset pins сверяются schema `CoreActiveClaim`, schema task payload, envelope hash и точные связи envelope/grant/proof (job, operation, input hash, recipe resource, queue epoch, worker). Ответ `activating` повторяется с тем же `request_id`; после 120 ответов без завершения handshake worker завершается fail-closed. Добавлены replay-сценарии потерянного ответа на pin, keyed server-side claim idempotency, неизвестная команда при повторе и негативные cross-binding проверки. Python 0.15.28: worker suite 33 passed; `profiles + E8` 1,203 passed, 33 skipped, 1 существующее предупреждение; Ruff и py_compile прошли. Только synthetic/local; Docker/VM113 не запускались, D12 окно сохранено.

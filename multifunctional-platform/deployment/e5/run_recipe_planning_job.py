@@ -202,9 +202,30 @@ def validate_compose_config(
     if service_name not in ROLE_BY_SERVICE:
         raise ValueError("RECIPE_PLANNING_SERVICE_INVALID")
     if (not isinstance(config, dict)
-            or set(config) - {"name", "services", "networks", "volumes", "secrets"}
+            or set(config) - {"name", "services", "networks", "volumes", "secrets", "x-planner"}
             or config.get("name") != instance_id):
         raise ValueError("RECIPE_COMPOSE_CONFIG_INVALID")
+    planner_extension = config.get("x-planner")
+    expected_extension = {
+        "image": ROLE_IMAGE,
+        "pull_policy": "never",
+        "build": {
+            "context": "../..",
+            "dockerfile": "multifunctional-platform/profiles/Dockerfile.recipe-roles",
+            "network": "none",
+            "args": {"EDITORIAL_BASE": BASE_IMAGE_TAG},
+        },
+        "init": True,
+        "restart": "no",
+        "user": "10001:10001",
+        "read_only": True,
+        "cap_drop": ["ALL"],
+        "security_opt": ["no-new-privileges:true"],
+        "tmpfs": EXPECTED_TMPFS,
+        "networks": ["recept"],
+    }
+    if planner_extension is not None and planner_extension != expected_extension:
+        raise ValueError("RECIPE_COMPOSE_EXTENSION_INVALID")
     services = config.get("services")
     if not isinstance(services, dict) or set(services) != set(ROLE_BY_SERVICE):
         raise ValueError("RECIPE_COMPOSE_SERVICE_SET_INVALID")
@@ -239,8 +260,11 @@ def validate_compose_config(
     if not isinstance(secrets, dict) or set(secrets) != {"s19_token", "s20_token"}:
         raise ValueError("RECIPE_PLANNING_SECRET_SET_INVALID")
     secret_files = []
-    for secret in secrets.values():
-        if not isinstance(secret, dict) or set(secret) != {"file"}:
+    for secret_id, secret in secrets.items():
+        if (not isinstance(secret, dict) or set(secret) - {"file", "name"}
+                or not isinstance(secret.get("file"), str)
+                or secret.get("name", f"{instance_id}_{secret_id}")
+                != f"{instance_id}_{secret_id}"):
             raise ValueError("RECIPE_PLANNING_SECRET_SOURCE_INVALID")
         secret_files.append(str(_private_local_file(
             secret.get("file"), root, reason="RECIPE_PLANNING_SECRET_SOURCE_INVALID",

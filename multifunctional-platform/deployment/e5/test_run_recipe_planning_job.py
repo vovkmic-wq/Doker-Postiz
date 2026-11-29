@@ -1,9 +1,12 @@
 """Contract tests for the mandatory S19/S20 network-before-launch wrapper."""
 
+import hashlib
 import json
 import os
 import shutil
 import subprocess
+import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -463,3 +466,88 @@ def test_cli_rejects_missing_env_and_unknown_service_before_compose(tmp_path, mo
         launch.main(["--instance-id", INSTANCE, "--env-file", str(tmp_path / "missing.env"),
                      "unknown-role"])
     assert calls == []
+
+
+@pytest.mark.skipif(not shutil.which("docker"), reason="Docker CLI is unavailable")
+def test_actual_compose_normalized_model_satisfies_both_planning_role_contracts(
+    monkeypatch,
+):
+    """Exercise only `compose config`; this does not contact the daemon or run a job."""
+    data_root = REPO_ROOT / "data"
+    data_root.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="e5-compose-config-", dir=data_root) as temp_root:
+        root = _prepare_root(Path(temp_root))
+        env_file = root / "data" / "private.env"
+        values = {
+            "EDITORIAL_BASE": BASE_IMAGE,
+            "RECIPE_INSTANCE_ID": INSTANCE,
+            "S19_WORKER_ID": "fixture-s19-worker",
+            "S19_REQUEST_ID": "fixture-s19-request-001",
+            "S19_TOKEN_FILE": str(root / "data" / "s19.token"),
+            "S20_WORKER_ID": "fixture-s20-worker",
+            "S20_REQUEST_ID": "fixture-s20-request-001",
+            "S20_TOKEN_FILE": str(root / "data" / "s20.token"),
+        }
+        env_file.write_text("".join(f"{key}={value}\n" for key, value in values.items()),
+                            encoding="utf-8")
+        compose_file = root / "multifunctional-platform" / "profiles" / "compose.recipe-planning.yaml"
+        version = subprocess.run(
+            ["docker", "compose", "version", "--short"], cwd=root,
+            capture_output=True, text=True, check=True, timeout=10,
+        ).stdout.strip()
+        resolved = subprocess.run(
+            ["docker", "compose", "--env-file", str(env_file), "--project-name", INSTANCE,
+             "-f", str(compose_file), "config", "--format", "json"],
+            cwd=root, capture_output=True, text=True, check=True, timeout=30,
+        )
+        config = json.loads(resolved.stdout)
+        def redact_paths(value):
+            if isinstance(value, str):
+                root_text = str(root.resolve())
+                return value.replace(root_text, "<PROJECT_ROOT>").replace(
+                    root_text.replace("\\", "/"), "<PROJECT_ROOT>",
+                )
+            if isinstance(value, list):
+                return [redact_paths(item) for item in value]
+            if isinstance(value, dict):
+                return {key: redact_paths(item) for key, item in value.items()}
+            return value
+
+        redacted_config = redact_paths(config)
+        normalized_digest = hashlib.sha256(
+            json.dumps(redacted_config, sort_keys=True, separators=(",", ":"),
+                       ensure_ascii=False).encode()
+        ).hexdigest()
+        print(f"COMPOSE_MODEL version={version} sha256={normalized_digest}")
+
+        expected_network = f"recipe-{INSTANCE}-recept"
+        assert launch.validate_compose_config(
+            config, INSTANCE, "recipe-reserve-worker", project_root=root,
+        ) == expected_network
+        assert launch.validate_compose_config(
+            config, INSTANCE, "recipe-planner", project_root=root,
+        ) == expected_network
+        assert config["services"]["recipe-reserve-worker"]["command"] == [
+            "recipe_planning_worker", "S19", "fixture-s19-worker", "fixture-s19-request-001",
+            "/run/secrets/token", "/var/lib/recipe-role/claims.sqlite",
+        ]
+        assert config["services"]["recipe-planner"]["command"] == [
+            "recipe_planning_worker", "S20", "fixture-s20-worker", "fixture-s20-request-001",
+            "/run/secrets/token", "/var/lib/recipe-role/claims.sqlite",
+        ]
+        assert config["services"]["recipe-reserve-worker"]["secrets"] == [
+            {"source": "s19_token", "target": "token"}
+        ]
+        assert config["services"]["recipe-planner"]["secrets"] == [
+            {"source": "s20_token", "target": "token"}
+        ]
+        assert config["services"]["recipe-reserve-worker"]["volumes"] == [{
+            "type": "volume", "source": "s19_planning_journal",
+            "target": "/var/lib/recipe-role", "volume": {},
+        }]
+        assert config["services"]["recipe-planner"]["volumes"] == [{
+            "type": "volume", "source": "s20_planning_journal",
+            "target": "/var/lib/recipe-role", "volume": {},
+        }]
+        assert all(not service.get("ports") for service in config["services"].values())
+        assert normalized_digest and version

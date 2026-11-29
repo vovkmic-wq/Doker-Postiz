@@ -179,3 +179,5 @@ state. Postiz/Temporal/Search и прочие host-dependent пути требу
 Дополнение 29 ноября: S19/S20 получили Compose one-shot overlay, отдельные journal volumes и fail-closed host-side проверку internal per-instance Recept network/API aliases. Локальные synthetic tests прошли; network/API runtime и durable journal restore не подтверждены.
 
 Дополнение 29 ноября: S19/S20 planning worker проверяет pinned claim schema и все связи envelope/grant/proof до asset pins, а состояние `activating` повторяет с тем же request ID. Synthetic worker regressions прошли (33 focused; общий `profiles + E8` — 1,203 passed, 33 skipped); VM113/Docker/volume restore ещё не приняты.
+
+Дополнение 29 ноября: E5 launch gate дополнительно принят по реальной normalized модели Docker Compose v5.5.1 без daemon, build или job. Результат ограничен проверкой `compose config`; runtime acceptance по-прежнему открыта.

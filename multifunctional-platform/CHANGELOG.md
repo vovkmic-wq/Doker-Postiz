@@ -1,3 +1,7 @@
+## 1.0.626 — 2026-11-29, Europe/Moscow
+
+- E5 launcher теперь принимает только точный Compose `x-planner` anchor и проверяет, что normalized secret names остаются привязаны к instance/role. Добавлен реальный daemonless `docker compose config --format json` regression для S19/S20; он обнаружил расхождения нормализованного YAML, устранённые строгими allowlist-проверками. Exact Python 0.15.28: 57 passed, 1 Windows ACL skip; Ruff passed. Compose v5.5.1 redacted normalized-model SHA-256 `fdd2eb01f7fde308fcdde6242922a47ebf385c034ed47de2aa20ca64358385cb`; команды ограничены `version`/`config`, Docker daemon, jobs, VM113/VM112, рабочие серверы не задействованы.
+
 ## 1.0.625 — 2026-11-29, Europe/Moscow
 
 - Исправлены два P2 S19/S20 worker: активный claim теперь валидируется по закреплённой schema и hash, до asset pins подтверждаются task/resource/job/operation/input/epoch/worker bindings; `activating` повторно запрашивается тем же request ID и ограниченно завершается ошибкой без побочных эффектов. Добавлены synthetic crash/replay и negative binding regressions. Exact Python 0.15.28: focused 33 passed; `profiles + E8` 1,203 passed, 33 skipped, 1 existing warning; Ruff/py_compile passed. Docker/VM113 не использовались, рабочие серверы и VM112 не менялись.

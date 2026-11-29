@@ -5513,6 +5513,38 @@
         "No external sends",
         "reuse-manifest.json excluded from its own file hash list"
       ]
+    },
+    {
+      "id": "E5-actual-compose-normalized-model-2026-11-29",
+      "classification": "project_authored_local_verification",
+      "baseline_commit": "82fb44b",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "files": {
+        "CHANGELOG.md": "ab5e27a3821c9997ea29a2858912ff8507fc1e16870f3d181d33acc7daca9edd",
+        "multifunctional-platform/CHANGELOG.md": "75a4115bd9bdef6025465d72208198c44b29309c5f32b930b15300f86baf7060",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "fa42a80ec88e7809f4bca9f56c27331eafa87c641709bb12369aa8116c979d69",
+        "multifunctional-platform/agent.md": "a94efe6d21a91c9ae7a089a1943d8504a96f8fee3d0a6fe95dc3ce7e28d235bd",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "4e36653f39cb62bca4729b58015c23f0d6c025ff9891808a47e01e42e7f09b84",
+        "multifunctional-platform/README.md": "26a3b241d301bba1c597291220dc4e1f377abc4b21e348ed08682256f7dfdc6e",
+        "multifunctional-platform/deployment/e5/run_recipe_planning_job.py": "70c0cc17f6f6fc3059a094d29eff86af29cae0f75f1de1ae3c9f4b6264d85f6a",
+        "multifunctional-platform/deployment/e5/test_run_recipe_planning_job.py": "0597e66b4fd314de03272339fb3e6f194b94d2c333b4c858b75a8a17aaff6d74",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "c70b002e9afaa83caabec01b4469c040317b5b95a1e469978d0514ebefcbfcf5"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "docker_compose_cli": "v5.5.1",
+        "redacted_normalized_compose_sha256": "fdd2eb01f7fde308fcdde6242922a47ebf385c034ed47de2aa20ca64358385cb",
+        "e5_launcher_and_compose_tests": "57 passed, 1 skipped (Windows POSIX-mode case)",
+        "ruff": "passed",
+        "code_review": "passed; no actionable findings (static review)",
+        "git_diff_check": "pending"
+      },
+      "limits": [
+        "Only Docker Compose version/config commands were used; Docker daemon, builds, containers and jobs were not used",
+        "No runtime volumes, PostgreSQL, VM113, VM112, working servers or external sends were involved",
+        "reuse-manifest.json excluded from its own file hash list"
+      ]
     }
   ]
 }

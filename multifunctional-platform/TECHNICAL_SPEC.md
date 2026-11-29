@@ -2495,3 +2495,16 @@ fake моделирует idempotency по `(role, worker, request_id)`. Exact P
 0.15.28: 33 focused worker tests passed; весь `profiles + E8`: 1,203 passed,
 33 skipped, 1 existing warning; Ruff/py_compile прошли. Это локальные тесты,
 не Docker/PostgreSQL/VM113 acceptance. На VM113 повторить после D12 окна.
+#### E5 проверка нормализованной модели Compose — 29 ноября 2026
+
+Помимо synthetic dictionary tests валидатор прогоняется по фактическому выводу
+`docker compose config --format json` и передаёт его для проверки обеих S19/S20
+ролей. Compose v5.5.1 обнаружил верхнеуровневый `x-planner` YAML anchor и
+instance-scoped `name` у file secrets; валидатор принимает только точный anchor
+из закреплённого overlay и точное имя секрета `<instance>_<role-token>`, сохраняя
+fail-closed отказ для прочих полей. Проверка не использует daemon, build, run или
+публикацию. Exact Python 0.15.28 E5 launcher + Compose tests: 57 passed,
+1 Windows private-mode skip; Ruff passed. Для redacted normalized model записан
+SHA-256 `fdd2eb01f7fde308fcdde6242922a47ebf385c034ed47de2aa20ca64358385cb`.
+Это доказывает синтаксическую модель Compose данной версии, но не
+images/runtime volumes/VM acceptance.
