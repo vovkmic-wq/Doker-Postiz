@@ -191,11 +191,16 @@ def test_all_profiles_have_common_dedupe_and_protected_state_inventory():
 def test_schema_rejects_registry_missing_any_required_protected_state(missing_state):
     registry = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    validator = jsonschema.Draft202012Validator(schema)
+    assert validator.is_valid(registry)
     registry["data_classes"][0]["protected_states"].remove(missing_state)
 
-    errors = list(jsonschema.Draft202012Validator(schema).iter_errors(registry))
+    errors = list(validator.iter_errors(registry))
 
-    assert errors
+    assert any(
+        list(error.absolute_path)[-1:] == ["protected_states"]
+        for error in errors
+    )
 
 
 def test_source_derived_table_groups_are_present():
