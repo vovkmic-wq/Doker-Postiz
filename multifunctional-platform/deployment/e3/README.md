@@ -352,3 +352,21 @@ marker row remained. Both receipts state `operator_attested_only=true`,
 `disposable_target_cryptographically_verified=false` and
 `production_eligible=false`. The receipt signer is not authenticated by this
 runner. No Docker/VM113 runtime acceptance was performed.
+
+#### Current-worktree Postiz 2.26.0 bundle — 29 November 2026
+
+The current D12 verification worktree staged a fresh bundle from project HEAD
+`cf203f301f311f0756d0955ef15a69edd4b33b8e` at
+`data/check-runs/postiz-e3-v2.26.0-vm113-cf203f3/`. It uses the pinned Postiz
+source commit `132859f32d854830ce44b509da87409c3ec10a77` and amd64 image digest
+`sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395`.
+The archive is 25,134,408 bytes with SHA-256
+`92afcafb8e87954be75d55de6398adcd7bbda06f9168982cb464cb1d47d7ae47`; READY
+binds receipt SHA-256
+`ac97f95c88204bdb062a565f7e44cfafef4024813ed572634702d5326433ee63`.
+Independent read-back verified the receipt, marker, archive, manifest and all 29
+adapter hashes. The extracted packaged builder `--check` verified 12 upstream,
+2 editor and 7 adapter pins. The bundle explicitly has
+`runtime_eligible=false` and `private_runtime_files_included=false`. It is the
+build input for post-soak VM113 work only; image build, transfer, native migration,
+browser/runtime acceptance and production eligibility remain open.

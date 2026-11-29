@@ -2006,3 +2006,22 @@ symlink skip; `profiles + deployment/e8`: 1,310 passed, 38 skipped, 1 warning.
 The current-source matrix points to the clean commit above and verified 264
 checkout files, 39 package files and 169 overrides. Native PostgreSQL, Docker and
 VM113 acceptance remain open.
+
+#### Current-worktree E3 Postiz 2.26.0 bundle — 29 November 2026
+
+Staged a fresh, receipt-bound build package from current project HEAD
+`cf203f301f311f0756d0955ef15a69edd4b33b8e`, using Postiz v2.26.0 source commit
+`132859f32d854830ce44b509da87409c3ec10a77` and pinned amd64 image digest
+`sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395`.
+The ignored archive is 25,134,408 bytes, SHA-256
+`92afcafb8e87954be75d55de6398adcd7bbda06f9168982cb464cb1d47d7ae47`; READY
+matches receipt SHA-256
+`ac97f95c88204bdb062a565f7e44cfafef4024813ed572634702d5326433ee63`. Read-back
+verified every adapter hash (29/29), then the extracted builder `--check` accepted
+12 upstream, 2 editor and 7 adapter pins. Exact 0.15.28 local regressions in this
+worktree: NEWS RU/gateway 112 passed; storage/retention/capacity 150 passed, 2
+Windows symlink skips; E3 packaging and instance-root tests 8 passed. One existing
+Starlette/httpx deprecation warning appeared in NEWS tests. No Docker build,
+container, database service or VM runtime was started. The package declares
+`runtime_eligible=false`; D12 is still active and post-soak VM113 acceptance is
+required.

@@ -1,3 +1,14 @@
+## 1.0.648 — 2026-11-29, Europe/Moscow
+
+- Подготовлен receipt-bound E3 transfer bundle Postiz 2.26.0 из текущего HEAD
+  `cf203f3` на отдельной ветке `codex/multifunctional-platform-e3-receipt`.
+  SHA-256 архива `92afcafb8e87954be75d55de6398adcd7bbda06f9168982cb464cb1d47d7ae47`,
+  READY/receipt SHA-256 `ac97f95c88204bdb062a565f7e44cfafef4024813ed572634702d5326433ee63`.
+  Проверены все 29 adapter-файлов и builder pins (12 upstream, 2 editor,
+  7 adapter). Exact 0.15.28 regressions: NEWS RU/gateway 112 passed; storage,
+  retention и capacity 150 passed, 2 Windows symlink skips; E3 package/root tests
+  8 passed. Docker image и VM113 runtime не запускались; D12 soak продолжается.
+
 ## 1.0.647 — 2026-11-29, Europe/Moscow
 
 - Hardened D10 mount inventory against case-sensitive Compose source/target drift;
