@@ -5282,6 +5282,46 @@
         "No Docker image, VM113, VM112, working-server changes or real sends; D12 continues",
         "reuse-manifest.json excluded from its own file hash list"
       ]
+    },
+    {
+      "id": "E3-fbeb643-operator-attested-native-pg-rerun-2026-11-29",
+      "classification": "project_authored_local_runtime_verification",
+      "baseline_commit": "fbeb643",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "files": {
+        "CHANGELOG.md": "26ab11b434cd4550d62f618054485829db106bbe798228bf6081a1474fd7ccde",
+        "multifunctional-platform/CHANGELOG.md": "fbbdd7a7528f4379755bf9536edab6fac09b973b0306b7a1a8c7652dd4bb673d",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "fb96258f821a33724bcf0ae7f877ba085802d6597597cc9027cc9cc1490b922c",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "02222f68aec4e163f893de98ed3fabee5f4f2129073968c2c538cafdc1d6e52c",
+        "multifunctional-platform/deployment/e3/README.md": "90ef7229e0ddbb07830297951d58d2881b7d34cf534bef5437bb2c6ec48873fc",
+        "multifunctional-platform/deployment/e3/package_postiz_candidate.py": "4fc661858158309b01d1f3d7641fa44d41d44d3cddb9c5e4e399d6470a78e5a2",
+        "multifunctional-platform/deployment/e3/test_package_postiz_candidate.py": "d735815feb79841e901dae2cb6645b95bd341ec9b8020679b7759b2cc09efa49",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "38df7bf3c7caa2963f105f1425916624e6ba3ba6cdbae390222c3d06092d1bc2",
+        "deployment/postiz-max/migrations/2.26.0/run_disposable_migration.py": "336da65ef5f3c89a4582cae3a33f4ac39d732ae94b811ea59c12d768f38ff671",
+        "deployment/postiz-max/migrations/2.26.0/test_run_disposable_migration.py": "15c0065f3e92176e829d66621083b93b12eb2b8b606a94ad91a46051ea5733d3",
+        "deployment/postiz-max/migrations/2.26.0/disposable-migration-receipt.schema.json": "4fe7056e4582af53342468301cbdb5d9d7e4c22022d174280e0b8712bbdf2322",
+        "deployment/postiz-max/migrations/2.26.0/disposable-target-identity.schema.json": "4b7e518119d592db4b7ea3a75d69067f79ee86286fd40e6d4a0f4e4bd614bece"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "runner_and_package_tests": "22 passed",
+        "postiz_candidate_suites": "148 passed",
+        "reuse_matrix_tests": "4 passed",
+        "native_postgresql": "17.6 synthetic fixture; two packaged idempotent runs; five indexes and nullable timezone column verified; marker row preserved",
+        "receipt_flags": "operator_attested_only=true; disposable_target_cryptographically_verified=false; production_eligible=false",
+        "transfer_archive_sha256": "01e8dd2ca0459c580da33f4ee7f31452c2de4ae354ba5badfab345ff7fe3d5a4",
+        "transfer_ready_receipt_sha256": "1494bbf825c4f23dc79de34d808c41647e211eacb2b15ac08ae55854a6b467da",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Native database was a local minimal synthetic schema, not a restored Postiz production copy",
+        "Provisioning receipt SHA is matched, but its signer and restore isolation are not authenticated by this runner",
+        "No Docker image, VM113, VM112, working-server changes or real sends; D12 observer remains running",
+        "reuse-manifest.json excluded from its own file hash list"
+      ]
     }
   ]
 }

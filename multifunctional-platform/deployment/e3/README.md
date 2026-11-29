@@ -334,3 +334,21 @@ report/logs were retained. This exercises Psycopg 3 against native PostgreSQL,
 but uses a minimal synthetic schema rather than a restored production copy. No
 Docker image or VM113/browser runtime was started; production eligibility remains
 false.
+
+
+#### Current operator-attested receipt contract — 29 November 2026
+
+The latest committed bundle is project HEAD
+`fbeb6430a51b857a5827e797c20e6504a186089f`, staged at
+`data/check-runs/postiz-e3-v2.26.0-vm113-migration-runner-fbeb643/`. Archive
+SHA-256 is `01e8dd2ca0459c580da33f4ee7f31452c2de4ae354ba5badfab345ff7fe3d5a4`;
+READY/receipt SHA-256 is
+`1494bbf825c4f23dc79de34d808c41647e211eacb2b15ac08ae55854a6b467da`.
+The packaged runner requires both target identity and provisioning-receipt files,
+checks that receipt bytes match the identity SHA, and matches database name,
+address, port and OID against the live connection. Against the retained synthetic
+PostgreSQL 17.6 fixture, two packaged re-runs passed with five exact indexes; the
+marker row remained. Both receipts state `operator_attested_only=true`,
+`disposable_target_cryptographically_verified=false` and
+`production_eligible=false`. The receipt signer is not authenticated by this
+runner. No Docker/VM113 runtime acceptance was performed.

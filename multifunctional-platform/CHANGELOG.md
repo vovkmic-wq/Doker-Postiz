@@ -1,3 +1,7 @@
+## 1.0.607 — 2026-11-29, Europe/Moscow
+
+- Re-tested the fresh receipt-bound `fbeb643` Postiz 2.26.0 bundle against isolated local PostgreSQL 17.6 synthetic data: two packaged re-runs verified all five indexes and preserved the marker row. Receipts explicitly remain operator-attested only, not cryptographically verified, and `production_eligible=false`. Exact 0.15.28: 22 runner/package tests, E3 suites 148, reuse-matrix 4, Ruff/py_compile/diff-check passed. No restored Postiz DB, Docker, VM113, VM112, working-server changes or sends.
+
 ## 1.0.606 — 2026-11-29, Europe/Moscow
 
 - E3 migration receipts now distinguish operator attestation from cryptographic verification: runner requires a separately supplied provisioning receipt and checks its SHA-256 against target identity; output states `operator_attested_only=true` and `disposable_target_cryptographically_verified=false`. Added negative/fault-injection cases for identity/hash/endpoint, unsafe schema, connection/readback, archive tampering and interrupted concurrent index. Exact 0.15.28: 22 runner/package tests, Postiz suites 148 passed, reuse-matrix 4 passed; Ruff, py_compile and diff-check passed. Fresh packaged native-PG retest pending; no VM113/VM112/server changes or sends.

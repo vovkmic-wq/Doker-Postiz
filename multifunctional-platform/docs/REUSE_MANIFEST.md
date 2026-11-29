@@ -1811,3 +1811,12 @@ and preservation of a marker row. The migration receipt states
 `operator_attested_only=true` and
 `disposable_target_cryptographically_verified=false`. This is not acceptance on
 a restored Postiz DB or VM113; the receipt remains `production_eligible=false`.
+
+### E3 current target-identity receipt — 29 November 2026
+
+Packaged runner at project HEAD `fbeb643` requires the provisioning-receipt file
+and compares its SHA-256 with the operator identity, then matches database name,
+address, port and OID to the live server. Two PostgreSQL 17.6 synthetic re-runs
+verified all five indexes and preserved the marker row. Output explicitly marks
+operator attestation only and no cryptographic disposable-target verification.
+This is not a restored Postiz database or VM113 acceptance.

@@ -2355,3 +2355,15 @@ Psycopg 3 runner применил миграцию на отдельном ло�
 и завершился `verified`. Это native PostgreSQL evidence для синтетической схемы,
 не проверка восстановленной копии базы Postiz. Изолированный кластер остановлен;
 Docker, VM113, browser acceptance и production eligibility остаются открытыми.
+
+#### E3 current receipt semantics — 29 ноября 2026
+
+Bundle project HEAD `fbeb6430a51b857a5827e797c20e6504a186089f`, archive SHA-256
+`01e8dd2ca0459c580da33f4ee7f31452c2de4ae354ba5badfab345ff7fe3d5a4` и READY/receipt
+SHA-256 `1494bbf825c4f23dc79de34d808c41647e211eacb2b15ac08ae55854a6b467da`.
+Runner требует provisioning receipt вместе с operator target identity, сверяет
+SHA-256 фактического файла и live database/address/port/OID. На синтетическом
+PostgreSQL 17.6 два packaged re-run подтвердили пять точных индексов и сохранённую
+строку. Квитанция явно фиксирует operator attestation, отсутствие криптографического
+подтверждения disposable-среды и `production_eligible=false`. Это не verified
+restore receipt, Postiz runtime или VM113 acceptance.

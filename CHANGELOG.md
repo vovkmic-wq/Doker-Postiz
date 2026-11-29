@@ -1,3 +1,7 @@
+## 1.3.224 — 2026-11-29, Europe/Moscow
+
+- Свежий receipt-bound пакет `fbeb643` native PG-проверен на изолированном PostgreSQL 17.6 synthetic fixture: два packaged rerun прошли, 5 точных индексов и timezone column прочитаны обратно, marker row сохранён. Квитанции несут `operator_attested_only=true`, `disposable_target_cryptographically_verified=false`, `production_eligible=false`; runner SHA-сверил отдельно переданный provisioning receipt с target identity. Проверки: 22 runner/package tests, E3 suites 148, reuse-matrix 4, Ruff, py_compile, diff-check. Это не restored DB/VM113 acceptance; рабочие серверы и D12 не затронуты.
+
 ## 1.3.223 — 2026-11-29, Europe/Moscow
 
 - Уточнена семантика E3 disposable target: runner теперь требует отдельно переданный provisioning receipt и сравнивает его SHA-256 с target identity; JSON результат явно маркирует только operator attestation (`operator_attested_only=true`, `disposable_target_cryptographically_verified=false`). Добавлены тесты malformed/mismatched receipt, endpoint mismatch, connection/readback errors, старой/неполной схемы, damaged archive и частичного concurrent-index сбоя. Exact 0.15.28: 22 runner/package tests, Postiz E3 suites 148 passed, reuse-matrix 4 passed; Ruff, py_compile и diff-check прошли. Повтор native PG для свежего пакета pending; VM113 и рабочие серверы не тронуты.

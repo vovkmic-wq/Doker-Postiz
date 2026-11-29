@@ -540,3 +540,11 @@ definitions. A synthetic row remained present. The isolated cluster was stopped.
 This does not prove migration on a restored Postiz database, Docker build, VM113
 runtime, browser acceptance or production eligibility. Continue with a verified
 disposable restore and fresh exact package; do not target working databases.
+
+Current receipt semantics were retested on the exact packaged runner at project
+HEAD `fbeb6430a51b857a5827e797c20e6504a186089f`: two local synthetic PostgreSQL
+17.6 re-runs accepted all five exact indexes and preserved the marker row. Both
+receipts state that disposability is operator-attested only, not cryptographically
+verified, and that production eligibility is false. The provisioning-receipt
+file SHA is matched to target identity; its signer is not authenticated by this
+runner. Do not treat this as backup/restore or VM113 acceptance.
