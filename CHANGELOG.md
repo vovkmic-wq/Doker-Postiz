@@ -1,3 +1,7 @@
+## 1.3.247 — 2026-11-29, Europe/Moscow
+
+- Added negative tests for server-reported identity/database mismatches despite expected driver metadata, on both D12 database connections. Added cross-database revision fence regressions for profile, activation revision/state/source set changes. Exact Python 0.15.28 probe suite: 23 passed, 1 symlink skip; Ruff passed. These synthetic tests do not replace a disposable PostgreSQL integration run.
+
 ## 1.3.246 — 2026-11-29, Europe/Moscow
 
 - Refreshed E8 source-matrix pin to clean commit `1bf2d05eefe93c5ed643f97fc943e2de36f16eba` for D12 metrics-role sources and kept historical component hashes intact. The independent verifier checked 303 sources (264 checkout + 39 package bundle), 169 final overrides, and exact package 0.15.28/source-bundle SHA. Full Python 0.15.28 `profiles + deployment/e8`: 1,270 passed, 35 skipped, 1 existing warning; focused D12 set 95 passed, 10 skipped; Ruff and diff check passed. PostgreSQL integration and Docker/VM runtime acceptance are still pending.

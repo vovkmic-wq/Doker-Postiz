@@ -47,11 +47,11 @@ def profile():
 
 
 class Cursor:
-    def __init__(self, *, claim_rows=None, poll_state=None, session_user=None):
+    def __init__(self, *, claim_rows=None, poll_state=None, session_user=None, database_name=None):
         self.claim_rows = claim_rows if claim_rows is not None else []
         self.poll_state = poll_state
         self.session_user = session_user
-        self.database_name = (
+        self.database_name = database_name or (
             session_user.removeprefix("nmetrics_") + "_editorial"
             if isinstance(session_user, str) and session_user.startswith("nmetrics_")
             else "editorial_control"
@@ -108,7 +108,8 @@ def _state(next_poll_at):
             "last_error_code": None, "last_outcome": "success"}
 
 
-def collect(monkeypatch, *, claims=None, poll_state=None, active=None):
+def collect(monkeypatch, *, claims=None, poll_state=None, active=None,
+            control_identity=None, news_identity=None):
     cfg = profile()
     monkeypatch.setattr(probe, "get_current_profile", lambda _db, _instance: {
         "config": cfg, "revision": PROFILE_REVISION,
@@ -117,12 +118,19 @@ def collect(monkeypatch, *, claims=None, poll_state=None, active=None):
                         lambda _db, _instance: active or activation())
     control_role = probe.metrics_role_name(INSTANCE)
     news_role = probe.news_metrics_role_name(INSTANCE)
-    control_db = Connection([Cursor(session_user=control_role), Cursor(session_user=control_role)],
+    control_identity = control_identity or {}
+    news_identity = news_identity or {}
+    control_db = Connection([
+        Cursor(session_user=control_identity.get("user", control_role),
+               database_name=control_identity.get("database", "editorial_control")),
+        Cursor(session_user=control_role, database_name="editorial_control"),
+    ],
                            control_role)
     news_db = Connection([
         Cursor(claim_rows=claims if claims is not None else [
             ("claimed", 2), ("blocked_unknown", 1), ("review_required", 3),
-        ], session_user=news_role),
+        ], session_user=news_identity.get("user", news_role),
+               database_name=news_identity.get("database", INSTANCE.replace("-", "_") + "_editorial")),
         Cursor(poll_state=(poll_state,) if poll_state is not None else None),
     ], news_role)
     payload = probe.collect_news_metrics(
@@ -302,6 +310,57 @@ def test_control_database_login_must_be_distinct_from_poll_worker(monkeypatch):
         news_connection=Connection([
             Cursor(session_user=probe.news_metrics_role_name(INSTANCE)), Cursor(),
         ], probe.news_metrics_role_name(INSTANCE)),
+        token_key=TOKEN_KEY, now=STAMP,
+    )
+    assert all(metric["state"] != "observed" for metric in payload["metrics"].values())
+
+
+@pytest.mark.parametrize(("database", "identity"), [
+    ("control", {"user": "poll_news_metrics_fixture", "database": "editorial_control"}),
+    ("control", {"user": "metrics_news_metrics_fixture", "database": "foreign_control"}),
+    ("news", {"user": "nmetrics_news_other_fixture", "database": "news_metrics_fixture_editorial"}),
+    ("news", {"user": "nmetrics_news_metrics_fixture", "database": "foreign_editorial"}),
+])
+def test_server_session_identity_is_checked_not_driver_connection_metadata(
+    monkeypatch, database, identity,
+):
+    args = {f"{database}_identity": identity}
+    payload, control_db, news_db = collect(monkeypatch, **args)
+    assert control_db.info.user == probe.metrics_role_name(INSTANCE)
+    assert news_db.info.user == probe.news_metrics_role_name(INSTANCE)
+    assert all(metric["state"] != "observed" for metric in payload["metrics"].values())
+
+
+@pytest.mark.parametrize("changed", ["profile", "activation_revision", "state", "source_ids"])
+def test_control_revision_fence_rejects_changes_during_news_snapshot(monkeypatch, changed):
+    cfg = profile()
+    original = {"config": cfg, "revision": PROFILE_REVISION}
+    revised = {"config": cfg, "revision": PROFILE_REVISION}
+    first_activation = activation()
+    final_activation = activation()
+    if changed == "profile":
+        revised["revision"] = "sha256:" + "c" * 64
+    elif changed == "activation_revision":
+        final_activation["activation_revision"] += 1
+    elif changed == "state":
+        final_activation.update(state="paused", source_ids=[])
+    else:
+        final_activation.update(source_ids=[])
+    profile_calls = iter((original, revised))
+    activation_calls = iter((first_activation, final_activation))
+    monkeypatch.setattr(probe, "get_current_profile", lambda *_: next(profile_calls))
+    monkeypatch.setattr(probe, "get_source_polling_activation", lambda *_: next(activation_calls))
+    control_role = probe.metrics_role_name(INSTANCE)
+    news_role = probe.news_metrics_role_name(INSTANCE)
+    payload = probe.collect_news_metrics(
+        instance_id=INSTANCE,
+        control_connection=Connection([
+            Cursor(session_user=control_role), Cursor(session_user=control_role),
+        ], control_role),
+        news_connection=Connection([
+            Cursor(claim_rows=[("claimed", 1)], session_user=news_role),
+            Cursor(poll_state=(_state(STAMP.timestamp()),), session_user=news_role),
+        ], news_role),
         token_key=TOKEN_KEY, now=STAMP,
     )
     assert all(metric["state"] != "observed" for metric in payload["metrics"].values())
