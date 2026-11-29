@@ -2132,3 +2132,9 @@ The 2.26.0 adapter maps each pinned package `start` command to direct PM2-manage
 entrypoints and hashes the startup/config bytes. Source checks passed against the
 exact pinned upstream checkout. Local candidate suite: 146 passed; no Docker or
 VM runtime was used, so resource and boot behavior are still open.
+## E3 Postiz 2.26.0 direct-start receipt — 29 November 2026
+
+Commit `b28c6efd` was packaged as an ignored, receipt-bound VM113 build input.
+Independent read-back verified READY, receipt/archive hashes, safe archive members,
+30 adapter files and packaged source pins 12/2/7. The package is not runtime
+eligible; no Docker image or VM was started.

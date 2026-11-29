@@ -5898,6 +5898,37 @@
         "No native sh parser or WSL distribution was available on the Windows host; shell source assertions only",
         "Memory savings, process boot/readiness, native DB migration and browser acceptance remain open"
       ]
+    },
+    {
+      "id": "E3-Postiz-2.26.0-direct-start-bundle-2026-11-29",
+      "classification": "project_authored_local_verification",
+      "baseline_commit": "b28c6efd5e8d5138db01e0e1779441cceb5bb88f",
+      "hash_algorithm": "sha256-lf-normalized",
+      "postiz_source_commit": "132859f32d854830ce44b509da87409c3ec10a77",
+      "postiz_image_digest": "sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395",
+      "archive_sha256": "8bbefe13b0a0be3c820399d54e6f17294f9a50cab8393457339816b116a5c30e",
+      "archive_bytes": 25135224,
+      "ready_receipt_sha256": "83565f3ccaabc81bae5a8bd2ce2a272b8355c3f3f84638d9316f6420b1095b99",
+      "files": {
+        "CHANGELOG.md": "3cb0d455dc6b33da97f2ed042b755ef8824263801bfd994356a41eca2ca7d323",
+        "multifunctional-platform/CHANGELOG.md": "ca9edfd8539fbf136811a33c29a7f105dcdc972e23d44338a255999b69c9fe8c",
+        "multifunctional-platform/README.md": "029b31015ec5f9842248ffc7a3e46c343490773d352823d47a6ac8e646e2b6f1",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "1a0f0dbcfcf0237e11d20cfe14d9392a2b68473d5d4b2557b254231edd574431",
+        "multifunctional-platform/deployment/e3/README.md": "2ad1ba70f7116303aaab1a2e9d1592d8ac5d0fcd473a01a29de008c8c8ee4281",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "2420fb11c900f77a1f64095ff2d067af052cdbc5eb46f442f3fe421e0937ca48"
+      },
+      "checks": {
+        "archive_readback": "receipt, READY, manifest, safe members, 30 adapter hashes verified",
+        "packaged_builder": "12 upstream, 2 editor, 7 adapter pins; startup_source_checked=true",
+        "image_built": false,
+        "runtime_verified": false,
+        "production_eligible": false
+      },
+      "limits": [
+        "No Docker build/container, database service, VM or browser runtime was used",
+        "D12 soak remains active; VM113 acceptance is pending",
+        "No real sends; VM112 remains off"
+      ]
     }
   ]
 }

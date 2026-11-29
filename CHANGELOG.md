@@ -1,3 +1,9 @@
+## 1.3.257 — 2026-11-29, Europe/Moscow
+
+- Rebuilt and independently read back the receipt-bound E3 Postiz 2.26.0 package
+  for commit `b28c6efd`: all 30 adapter hashes, safe archive members, READY and
+  packaged source pins verified. Docker/image/VM runtime were not started.
+
 ## 1.3.256 — 2026-11-29, Europe/Moscow
 
 - E3 Postiz 2.26.0 startup now runs its exact pinned backend, orchestrator and

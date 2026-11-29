@@ -461,3 +461,17 @@ database service or VM was started. This does not establish memory savings, boot
 health, browser acceptance or VM113 runtime; those remain post-D12 checks.
 The Windows host has no native shell parser available; shell syntax is covered only
 by source assertions until the isolated Linux VM run.
+#### Direct-start Postiz 2.26.0 receipt — 29 November 2026
+
+Packaged project commit `b28c6efd5e8d5138db01e0e1779441cceb5bb88f` with pinned
+upstream commit `132859f32d854830ce44b509da87409c3ec10a77` and amd64 image digest
+`sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395`.
+The ignored archive at
+`data/check-runs/postiz-e3-v2.26.0-vm113-direct-b28c6ef/` is 25,135,224 bytes,
+SHA-256 `8bbefe13b0a0be3c820399d54e6f17294f9a50cab8393457339816b116a5c30e`;
+READY binds receipt SHA-256
+`83565f3ccaabc81bae5a8bd2ce2a272b8355c3f3f84638d9316f6420b1095b99`.
+Independent read-back verified receipt, manifest, safe member paths, all 30
+adapter hashes and the packaged builder (`12` upstream, `2` editor, `7` adapter;
+`startup_source_checked=true`). Image/runtime/VM acceptance remain false and
+pending after D12.

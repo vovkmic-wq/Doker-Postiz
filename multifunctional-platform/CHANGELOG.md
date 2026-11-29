@@ -1,3 +1,12 @@
+## 1.0.667 — 2026-11-29, Europe/Moscow
+
+- Для E3 direct-start изменения собран новый receipt-bound Postiz 2.26.0 пакет
+  с commit `b28c6efd`. Архив 25,135,224 bytes, SHA-256
+  `8bbefe13b0a0be3c820399d54e6f17294f9a50cab8393457339816b116a5c30e`; READY
+  SHA `83565f3ccaabc81bae5a8bd2ce2a272b8355c3f3f84638d9316f6420b1095b99`.
+  Read-back проверил все 30 adapter hashes и builder (12/2/7); образ, VM и
+  runtime не запускались, `production_eligible=false`.
+
 ## 1.0.666 — 2026-11-29, Europe/Moscow
 
 - E3 Postiz 2.26.0 uses direct pinned PM2 entrypoints for backend, orchestrator

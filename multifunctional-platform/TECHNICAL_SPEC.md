@@ -2753,3 +2753,15 @@ from applying Prisma migrations or schema pushes. The shell handles TERM/INT wit
 a bounded child shutdown and nginx quit. Local source suites pass; memory savings,
 container boot, health/readiness, native DB/browser acceptance and VM113 behavior
 remain unverified until the post-D12 disposable runtime check.
+#### E3 direct-start Postiz 2.26.0 receipt — 29 ноября 2026
+
+The direct-entrypoint candidate was packaged from tracked commit `b28c6efd` with
+the exact Postiz 2.26.0 source commit and amd64 image pin. Archive SHA-256 is
+`8bbefe13b0a0be3c820399d54e6f17294f9a50cab8393457339816b116a5c30e`, 25,135,224
+bytes; READY binds receipt SHA-256
+`83565f3ccaabc81bae5a8bd2ce2a272b8355c3f3f84638d9316f6420b1095b99`. Independent
+read-back verified safe member paths, all 30 adapter hashes, manifest and packaged
+builder pins (12 upstream, 2 editor, 7 adapter); builder reports
+`startup_source_checked=true`, `image_built=false` and
+`production_eligible=false`. This is transfer input only, not image build, VM113,
+database or browser acceptance.

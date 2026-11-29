@@ -4,16 +4,15 @@
 1.0.2 от 26 ноября сохранены; конкретный прогресс и ограничения фиксируются
 новыми записями в [CHANGELOG.md](CHANGELOG.md).
 
-Последний локальный E3 build input пересобран для project HEAD `b87ccb7` из
-закреплённого Postiz 2.26.0. Архив и receipt лежат в игнорируемом
-`data/check-runs/postiz-e3-v2.26.0-vm113-b87ccb7/`; SHA архива
-`cbff6e629a6085dc3713887073dcb4f0a82b6b73ab38fa9304ccc3e2b38db5a8`, receipt
-SHA, связанный READY, `a8a1855f5d0c5172d362f346854e95020fb9e0bf0130940e2029b22b92cb78ad`.
-Проверены 29 adapter hashes и packaged builder pins (12 upstream, 2 editor,
-7 adapter). Это переносимый build input: `runtime_eligible=false`; образ не собран,
-D12 продолжается, VM113/browser acceptance остаётся открытой.
-Этот receipt создан до текущего изменения прямого Postiz startup и устарел для
-передачи; пакет требуется пересобрать с актуального tracked commit перед VM113.
+Последний локальный E3 build input собран для project commit `b28c6efd` из
+закреплённого Postiz 2.26.0. Игнорируемый пакет находится в
+`data/check-runs/postiz-e3-v2.26.0-vm113-direct-b28c6ef/`; архив 25,135,224 байта,
+SHA-256 `8bbefe13b0a0be3c820399d54e6f17294f9a50cab8393457339816b116a5c30e`, READY
+SHA `83565f3ccaabc81bae5a8bd2ce2a272b8355c3f3f84638d9316f6420b1095b99`.
+Независимо прочитаны receipt/READY/archive, все 30 adapter hashes и packaged
+builder pins (12 upstream, 2 editor, 7 adapter); прямые startup commands совпали
+с закреплёнными package scripts. `image_built=false`, `runtime_verified=false`,
+`runtime_eligible=false`: Docker image и VM113 runtime ещё не запускались; D12 идёт.
 
 Реализация E0–E8 продолжается в отдельной ветке. E0 содержит проверенную матрицу
 повторного использования исходников 0.15.28. Корневые `pyproject.toml` и `src`
