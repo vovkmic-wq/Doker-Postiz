@@ -2678,7 +2678,9 @@ preview must derive its parser signal from the actual item and reject it with
 RSS feeds that label every item with one feed-level language. The test uses the
 production preview function and a synthetic cursor; it does not establish model,
 PostgreSQL, Docker, Postiz or VM113 acceptance. On exact 0.15.28, the focused
-preview file passed 5 tests and the combined NEWS RU subset passed 82.
+preview file passed 5 tests, the combined NEWS RU subset passed 82, and the full
+`profiles` + E8 suite passed 1,374 with 41 explicit fixture/symlink skips and one
+existing Starlette/httpx deprecation warning.
 
 #### E2 canonical local runner repaired for worktree isolation — 29 November 2026
 

@@ -1,3 +1,10 @@
+## 1.0.680 — 2026-11-29, Europe/Moscow
+
+- Полный exact 0.15.28 `profiles + deployment/e8`: 1,374 passed, 41 skipped,
+  1 существующее Starlette/httpx deprecation warning; причины skips — отдельные
+  PostgreSQL/service fixture и Windows symlink. Обновлены E8 acceptance evidence
+  и reuse manifest; VM/Docker runtime не затрагивались.
+
 ## 1.0.679 — 2026-11-29, Europe/Moscow
 
 - Усилен NEWS RU preview test для русского источника с ложным статическим

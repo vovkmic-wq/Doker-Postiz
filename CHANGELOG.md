@@ -1,3 +1,10 @@
+## 1.3.270 — 2026-11-29, Europe/Moscow
+
+- Полный `profiles + deployment/e8` regression на pinned wheel 0.15.28: 1,374
+  passed, 41 skipped, 1 existing Starlette/httpx warning. Skips — отсутствующие
+  отдельные PostgreSQL DSN/service fixtures и Windows symlink support. Добавлен
+  результат в E8 evidence; Docker/runtime/VM113 не запускались.
+
 ## 1.3.269 — 2026-11-29, Europe/Moscow
 
 - Добавлен NEWS RU preview regression: английские title/body при ложном feed-level

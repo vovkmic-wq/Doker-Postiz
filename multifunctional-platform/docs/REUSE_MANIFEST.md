@@ -2197,7 +2197,9 @@ preparation. The focused preview file passed 5 tests and the combined pinned
 0.15.28 NEWS RU subset passed 82; Ruff and `git diff --check` passed. This is
 synthetic/local evidence only: PostgreSQL, Docker, model runtime, Postiz and VM113
 acceptance remain open. Source SHA-256 values for the exact delta are appended in
-`reuse-manifest.json`.
+`reuse-manifest.json`. The full pinned `profiles` + E8 suite passed 1,374 with 41
+explicit PostgreSQL/service-fixture and Windows symlink skips and one existing
+Starlette/httpx deprecation warning.
 
 #### E5 normalized S19/S20 Compose model — 29 November 2026
 
