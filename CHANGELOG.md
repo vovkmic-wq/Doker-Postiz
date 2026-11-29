@@ -1,3 +1,7 @@
+## 1.3.225 — 2026-11-29, Europe/Moscow
+
+- Добавлена регрессия E3: migration runner должен отклонять несовпадение имени БД в DSN и live identity до DDL. Проверки на закреплённом Python 0.15.28: 19 тестов runner прошли, Ruff, py_compile и diff-check прошли. Только локальный синтетический тест; PostgreSQL, Docker, VM113, VM112 и рабочие серверы не менялись, отправок нет.
+
 ## 1.3.224 — 2026-11-29, Europe/Moscow
 
 - Свежий receipt-bound пакет `fbeb643` native PG-проверен на изолированном PostgreSQL 17.6 synthetic fixture: два packaged rerun прошли, 5 точных индексов и timezone column прочитаны обратно, marker row сохранён. Квитанции несут `operator_attested_only=true`, `disposable_target_cryptographically_verified=false`, `production_eligible=false`; runner SHA-сверил отдельно переданный provisioning receipt с target identity. Проверки: 22 runner/package tests, E3 suites 148, reuse-matrix 4, Ruff, py_compile, diff-check. Это не restored DB/VM113 acceptance; рабочие серверы и D12 не затронуты.

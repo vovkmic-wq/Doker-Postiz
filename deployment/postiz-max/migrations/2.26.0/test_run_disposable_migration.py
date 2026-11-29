@@ -284,6 +284,25 @@ def test_runner_rejects_target_identity_mismatch_before_ddl(tmp_path):
                    for statement in connection.statements)
 
 
+def test_runner_rejects_dsn_database_name_mismatch_before_ddl(tmp_path):
+    receipt_dir, package_root = bundle_fixture(tmp_path)
+    dsn_file = tmp_path / "runtime-dsn.secret"
+    dsn_file.write_text(
+        "host=127.0.0.1 port=55472 dbname=other_test user=synthetic", encoding="utf-8")
+    identity_file = target_identity_file(tmp_path)
+    connection = FakeConnection(database="other_test")
+    with pytest.raises(ValueError, match="POSTIZ_MIGRATION_TARGET_IDENTITY_MISMATCH"):
+        MIGRATION.run_migration(
+            receipt_dir, package_root, dsn_file,
+            target_identity_file=identity_file,
+            provisioning_receipt_file=tmp_path / "provisioning-receipt.json",
+            allow_disposable_target=True,
+            connect_factory=lambda *_args, **_kwargs: connection,
+        )
+    assert not any("ALTER TABLE" in statement or "CREATE INDEX" in statement
+                   for statement in connection.statements)
+
+
 @pytest.mark.parametrize("identity_changes", [
     {"server_address": "127.0.0.2"},
     {"server_port": 55473},

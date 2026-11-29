@@ -1,3 +1,7 @@
+## 1.0.609 — 2026-11-29, Europe/Moscow
+
+- Added a regression case proving the Postiz disposable migration runner rejects a DSN/live database-name mismatch before any DDL, complementing endpoint and OID mismatch coverage. Exact 0.15.28 checks: runner tests 19 passed, Ruff, py_compile and diff-check passed. This is local synthetic test code only, with no database, Docker, VM113, VM112, production server, or send activity.
+
 ## 1.0.607 — 2026-11-29, Europe/Moscow
 
 - Re-tested the fresh receipt-bound `fbeb643` Postiz 2.26.0 bundle against isolated local PostgreSQL 17.6 synthetic data: two packaged re-runs verified all five indexes and preserved the marker row. Receipts explicitly remain operator-attested only, not cryptographically verified, and `production_eligible=false`. Exact 0.15.28: 22 runner/package tests, E3 suites 148, reuse-matrix 4, Ruff/py_compile/diff-check passed. No restored Postiz DB, Docker, VM113, VM112, working-server changes or sends.
