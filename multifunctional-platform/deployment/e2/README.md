@@ -438,6 +438,18 @@ integration теста этим локальным запуском не под�
 запускался, VM113/рабочие серверы не менялись, VM112 не включалась; реальных
 отправок нет.
 
+#### Повторный локальный сбор E2 recovery tests — 29 ноября 2026
+
+Проверено, что штатные recovery fixtures доступны из pinned source snapshot
+`data/platform-e0/build-source-20261125`: `pyproject.toml`, version module,
+`test_hourly_reserve_controller.py` и `test_oom_quarantine.py` побайтно совпадают
+с extracted 0.15.28 snapshot. При запуске с этим snapshot в `PYTHONPATH` и
+явным `-p conftest` сфокусированный набор supervisor/recovery/API-proxy/llama
+прошёл: **33 passed, 3 skipped**. Все skips — PostgreSQL/Docker integration
+tests, так как `TEST_DATABASE_URL` не задан. Это закрывает ошибку сбора фикстур
+в локальном запуске, но не проверяет DB-bound тесты, Docker daemon или VM113;
+никакие контейнеры и внешние отправки не запускались.
+
 
 ### VM113 container acceptance 26 ноября 2026
 

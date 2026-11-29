@@ -1,3 +1,7 @@
+## 1.3.203 — 2026-11-29, Europe/Moscow
+
+- Зафиксирован локальный E2 recovery набор на exact 0.15.28 source snapshot с корректной загрузкой fixture plugin: 33 passed, 3 PostgreSQL-bound сценария skipped без `TEST_DATABASE_URL`. Docker daemon и VM113 не использовались; DB-bound recovery не подтверждён.
+
 ## 1.3.202 — 2026-11-29, Europe/Moscow
 
 - Уточнён объём E3 acceptance: точные Postiz 2.26.0 production-build/startup/editorial suites прошли 148/148. Предыдущий широкий root glob не считается E3 доказательством: он захватил старые mocked CAS/provider/schedule image harnesses и два setup failure. Никакой старый agent runtime или Docker image не строился/не запускался; Docker build и VM113 acceptance открыты.

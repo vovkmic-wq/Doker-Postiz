@@ -2219,3 +2219,15 @@ acceptance ждут окончания D12; сервисы и отправки �
 к предыдущим локальным поколениям. Они не входят в production bundle 2.26.0 и не
 учитываются. Образ не собирался и не запускался; VM113 UI, native PostgreSQL и
 runtime acceptance остаются открытыми.
+
+### E2 exact 0.15.28 local recovery fixture collection — 29 ноября 2026
+
+Локальный focused suite `test_docker_quarantine.py`,
+`test_docker_recovery_daemon_full.py`, portable recovery boot/daemon/API proxy и
+llama verifier собран с pinned `data/platform-e0/build-source-20261125` в
+`PYTHONPATH` и штатным plugin `-p conftest`. Wheel/source runtime подтвердил
+версию 0.15.28; два тестовых fixture-модуля побайтно совпадают с extracted
+0.15.28 snapshot. Результат: **33 passed, 3 skipped**, все skips — DB-bound
+сценарии без `TEST_DATABASE_URL`. Это локальная проверка и исправляет только
+контекст сбора фикстур; Docker lifecycle, PostgreSQL recovery и VM113 runtime
+этим прогоном не подтверждены.

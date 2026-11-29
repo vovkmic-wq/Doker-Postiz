@@ -4955,6 +4955,30 @@
         "tests": 148
       },
       "classification": "scoped_local_candidate_contract_tests"
+    },
+    {
+      "id": "E2-exact-01528-local-recovery-fixture-collection-2026-11-29",
+      "classification": "focused_local_e2_recovery_test_collection",
+      "baseline_commit": "15b0fb8",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "5d8dc1d5296ebe3c521b6f21086a9a72961fbe7f8e5e7606a148aa29e08e3884",
+        "multifunctional-platform/CHANGELOG.md": "c142bb448987e549e1e569f18c151d01a9b8f49df1a9f04fd64bd8b56f6c61ef",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "40c842780c33dc66215a7323088494d1f6fc29d81a06f5c6936a0ad90ecd9657",
+        "multifunctional-platform/deployment/e2/README.md": "fdc33057c22074cacf03a62eea69d8e2a037b5bdfe6a4edfea933211c01930fe",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "044f7a03b743f816736493304bd8ae77450bbde344b940d31514ef719a97e6df"
+      },
+      "checks": {
+        "runtime": "exact max-postiz-agent 0.15.28 from pinned source snapshot",
+        "fixture_sources": "test_hourly_reserve_controller.py and test_oom_quarantine.py byte-identical to extracted 0.15.28 snapshot",
+        "command": "pytest -q -p conftest test_docker_quarantine.py test_docker_recovery_daemon_full.py test_docker_recovery_daemon.py test_docker_recovery_boot.py test_docker_api_proxy.py test_llama_runtime_verifier.py",
+        "result": "33 passed, 3 skipped; skips require TEST_DATABASE_URL",
+        "docker": "not started"
+      },
+      "limits": [
+        "No disposable TEST_DATABASE_URL was available; DB-bound Docker/PostgreSQL recovery tests skipped",
+        "No Docker daemon, VM113 runtime, external sends or working server changes"
+      ]
     }
   ]
 }

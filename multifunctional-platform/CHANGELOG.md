@@ -1,3 +1,7 @@
+## 1.0.586 — 2026-11-29, Europe/Moscow
+
+- E2 focused recovery/supervisor/API-proxy/llama verifier suite собран с pinned source snapshot и `conftest` 0.15.28: 33 passed, 3 PostgreSQL-bound tests skipped без `TEST_DATABASE_URL`. Фикстуры побайтно совпали с extracted 0.15.28 snapshot. Это local-only; Docker runtime, DB-bound recovery и VM113 не проверялись.
+
 ## 1.0.585 — 2026-11-29, Europe/Moscow
 
 - Исправлена область E3 local regression evidence: действующие Postiz 2.26.0 production-build/startup/editorial suite — 148 passed. Более широкий root-level набор включал retired mocked CAS/provider/schedule image harnesses и два setup error, поэтому 192 не принимается как E3 current-candidate итог. Старый runtime/image не запускался; Docker build и VM113 acceptance не пройдены.

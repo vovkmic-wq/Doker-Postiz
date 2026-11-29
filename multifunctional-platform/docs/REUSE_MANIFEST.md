@@ -1,3 +1,13 @@
+## E2 exact 0.15.28 recovery fixture collection — 29 November 2026
+
+Restored local collection of the focused Docker recovery, supervisor, API proxy
+and llama verifier suites by loading `tests/conftest.py` from the pinned
+0.15.28 source snapshot. The wheel reports 0.15.28; `test_hourly_reserve_controller.py`
+and `test_oom_quarantine.py` match the extracted 0.15.28 snapshot byte-for-byte.
+Result: 33 passed, 3 skipped because no disposable `TEST_DATABASE_URL` is set.
+This does not establish the skipped PostgreSQL recovery scenarios, Docker
+runtime, VM113 acceptance or external delivery.
+
 ## D10–D12 non-executable retention review proposal — 29 November 2026
 
 Added `profiles/retention_proposal.py` and
