@@ -2742,3 +2742,14 @@ embedded manifest and packaged builder pins (12 upstream, 2 editor, 7 adapter).
 `image_built=false`, `runtime_verified=false`, `runtime_eligible=false`;
 no VM transfer, Docker build or database runtime occurred. Refresh this receipt
 from the final tracked source state before post-D12 execution.
+### E3 Postiz 2.26.0 direct startup contract — 29 ноября 2026
+
+The pinned UI candidate starts nginx and runs the exact backend, orchestrator and
+Next.js production entrypoints directly under `pm2-runtime`, avoiding package-
+manager wrapper processes while retaining application restart supervision. A
+read-only build guard verifies the shell/config hashes and checks each entrypoint
+against `start` in the exact pinned 2.26.0 `package.json`. Startup remains forbidden
+from applying Prisma migrations or schema pushes. The shell handles TERM/INT with
+a bounded child shutdown and nginx quit. Local source suites pass; memory savings,
+container boot, health/readiness, native DB/browser acceptance and VM113 behavior
+remain unverified until the post-D12 disposable runtime check.

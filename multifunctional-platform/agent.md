@@ -358,3 +358,10 @@ marker/read-back. При несовпадении target, READY или index о�
 и operator-attested receipt не подтверждают production backup, live VM113,
 browser acceptance или release eligibility. D12 должен завершиться до действий
 на VM113.
+## E3 direct Postiz process startup
+
+For the pinned 2.26.0 candidate, keep backend/orchestrator/frontend commands bound
+to the exact upstream package scripts and direct PM2-managed entrypoints. The
+startup check is read-only and must reject changed script/config hashes. Never
+apply Postiz schema changes during normal container startup. Local source checks
+do not prove memory savings, Docker boot, browser acceptance or VM113 runtime.

@@ -1,3 +1,13 @@
+## 1.0.666 — 2026-11-29, Europe/Moscow
+
+- E3 Postiz 2.26.0 uses direct pinned PM2 entrypoints for backend, orchestrator
+  and frontend rather than three pnpm wrappers. The source checker binds commands
+  to the exact pinned package scripts and verifies the startup/config hashes.
+  Local candidate suites: 146 passed; builder `--check` passed with 12 upstream,
+  2 editor and 7 adapter pins. No Docker image/runtime or VM113 was used. This
+  Windows host has no native `sh`; the WSL launcher has no installed distribution,
+  so shell syntax is checked by source contracts pending VM runtime acceptance.
+
 ## 1.0.665 — 2026-11-29, Europe/Moscow
 
 - D12 storage governance отвергает будущие timestamps capacity sample,

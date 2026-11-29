@@ -2126,3 +2126,9 @@ pre-existing index shape were rejected without altering protected state. The
 cluster was stopped. This does not authenticate a production backup or establish
 VM113/browser/runtime acceptance. Detailed redacted evidence is in ignored
 `data/check-runs/e3-postiz2260-fullschema-27d0da3/fullschema-acceptance.json`.
+## E3 Postiz direct-start candidate — 29 November 2026
+
+The 2.26.0 adapter maps each pinned package `start` command to direct PM2-managed
+entrypoints and hashes the startup/config bytes. Source checks passed against the
+exact pinned upstream checkout. Local candidate suite: 146 passed; no Docker or
+VM runtime was used, so resource and boot behavior are still open.

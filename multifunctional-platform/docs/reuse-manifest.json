@@ -5860,6 +5860,44 @@
         "Active D12 soak and VM113 were not changed or loaded",
         "No external sends; VM112 remains off"
       ]
+    },
+    {
+      "id": "E3-Postiz-2.26.0-direct-process-start-2026-11-29",
+      "classification": "project_authored_local_verification",
+      "baseline_commit": "cb0fb4429bfd0a7349b6e78d38d1a7be35974330",
+      "hash_algorithm": "sha256-lf-normalized",
+      "upstream_commit": "132859f32d854830ce44b509da87409c3ec10a77",
+      "files": {
+        "CHANGELOG.md": "1ec1285707a9cd29e2be0c91e3421d640b54e4cd82832c769d55020c4d6e15b2",
+        "deployment/postiz-max/Dockerfile.production": "ab77e4766e5f489967412b15cd975b052e0daf7ca9e50237c096aed9bb3b65d7",
+        "deployment/postiz-max/build-production-image.cjs": "59a4e1ba3086c6decb57fd4b4af8c33f04bb02f08de8fa947acdb1ec6a36cab2",
+        "deployment/postiz-max/production-processes.cjs": "37759579e180950dd5a45e7ec736b4e5517fc21d8cfd4cb0ee4047d1717e1141",
+        "deployment/postiz-max/production-startup.cjs": "7ecc84887f7f472e4f5833e7d7c2673421b7e8333a4e39fce0e6e606cb187d03",
+        "deployment/postiz-max/start-production.sh": "496023b744c5aab1de0b623008a9db42f726687a77ad08975d762df31492c227",
+        "deployment/postiz-max/test-production-build.cjs": "6af93f8bd77d6e5bcf3c48b5c3393eabccd9092acefb5940378c34a5fe27c3c2",
+        "deployment/postiz-max/test-production-startup.cjs": "be8e251df32e917b41ce3b96eb4cc41b085ad6e4b056a08d047fc4f7f8ab66e7",
+        "multifunctional-platform/CHANGELOG.md": "3fb5fbad0ef40c3d8cab682aa04b266526d9b2dea2e22a2feb30a843b9f5d289",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "ab092611203230c32628302eee1d78bbc4dd6643e143a5c1e55fb6052092921d",
+        "multifunctional-platform/agent.md": "e4f901815e14ea1b5bae731c369b6201f6ad779841bcef406a6ddc5404cf2d00",
+        "multifunctional-platform/deployment/e3/README.md": "cbfa0db1de3e84a6331970ade4e7373255e0c492aa8c5eb5a4287ab6aa3ddfd1",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "97272814a3439cb84504cecf3eb59d55a70e75078190b7f9b2f6f5057e03ca6f",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "e41ff5edae3f06c3fc2956f5f5f299b6777b270dd811feb37290046db23fcc93",
+        "multifunctional-platform/README.md": "91627a321dbda13b8a2792a9c99a04a9e357638f65d5bfa0a8a3827b17be5750"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "postiz_source": "2.26.0 exact source commit; backend/orchestrator/frontend start scripts verified",
+        "candidate_suite": "146 passed, 0 failed, 0 skipped",
+        "builder_check": "passed; 12 upstream, 2 editor, 7 adapter pins; startup_source_checked=true",
+        "review": "passed after PM2 PATH and bounded nginx fixes",
+        "node_syntax": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "No Docker build/container or VM113 runtime was used; image_built=false and runtime_verified=false",
+        "No native sh parser or WSL distribution was available on the Windows host; shell source assertions only",
+        "Memory savings, process boot/readiness, native DB migration and browser acceptance remain open"
+      ]
     }
   ]
 }

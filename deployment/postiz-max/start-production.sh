@@ -3,44 +3,51 @@
 set -eu
 cd /app
 
+manager_pid=
+
+stop_process() {
+  pid=$1
+  kill -TERM "$pid" 2>/dev/null || return 0
+  for _ in $(seq 1 50); do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      wait "$pid" 2>/dev/null || :
+      return 0
+    fi
+    sleep 0.1
+  done
+  kill -KILL "$pid" 2>/dev/null || :
+  return 1
+}
+
 cleanup() {
+  status=$?
   trap - EXIT INT TERM
-  # Fixed commands affect only this container's PM2 and nginx instances. Node
-  # bounds both cleanup clients even if their local control socket is stuck.
+  if [ -n "$manager_pid" ]; then
+    stop_process "$manager_pid" || :
+  fi
   node -e '
     const { spawn } = require("node:child_process");
-    const commands = [["pm2", ["kill"]], ["nginx", ["-s", "quit"]]];
-    let pending = commands.length;
-    const deadline = setTimeout(() => process.exit(1), 6000);
-    for (const [command, args] of commands) {
-      let child;
-      try { child = spawn(command, args, { stdio: "ignore" }); }
-      catch { if (--pending === 0) { clearTimeout(deadline); process.exit(1); } continue; }
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        if (--pending === 0) { clearTimeout(deadline); process.exit(0); }
-      };
-      const timer = setTimeout(() => { child.kill("SIGKILL"); finish(); }, 5000);
-      child.once("error", finish);
-      child.once("close", finish);
-    }
+    let child;
+    try { child = spawn("nginx", ["-s", "quit"], { stdio: "ignore" }); }
+    catch { process.exit(0); }
+    const deadline = setTimeout(() => { child.kill("SIGKILL"); process.exit(1); }, 5000);
+    child.once("error", () => { clearTimeout(deadline); process.exit(0); });
+    child.once("close", () => { clearTimeout(deadline); process.exit(0); });
   ' || :
+  exit "$status"
 }
-trap cleanup EXIT
-trap 'cleanup; exit 130' INT
-trap 'cleanup; exit 143' TERM
 
-# Waiting on an explicitly owned background child lets the shell handle TERM
-# while a startup client waits; the container owns all descendants at exit.
-run() {
-  "$@" &
-  wait "$!"
-}
-run nginx
-run pnpm --filter ./apps/backend run pm2
-run pnpm --filter ./apps/orchestrator run pm2
-run pnpm --filter ./apps/frontend run pm2
-run pm2 logs
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+nginx
+pm2-runtime /adapter/production-processes.cjs &
+manager_pid=$!
+if wait "$manager_pid"; then
+  manager_status=0
+else
+  manager_status=$?
+fi
+manager_pid=
+exit "$manager_status"

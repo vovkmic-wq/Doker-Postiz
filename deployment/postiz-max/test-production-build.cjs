@@ -31,11 +31,12 @@ function docker(options = {}) {
 }
 
 test('fresh recipe checks exact pinned source sets and rebuilds all native targets after both overlays', () => {
-  const checked = structuralCheck(__dirname);
+  const checked = structuralCheck(__dirname, sourceRoot);
   assert.equal(checked.upstream_source_pin_count, 12); assert.equal(checked.editorial_source_pin_count, 2);
   assert.equal(checked.editorial_adapter_source_pin_count, 7);
   assert.equal(checked.frontend_config_source_pin_count, 1);
   assert.equal(checked.backend_bootstrap_source_pin_count, 1);
+  assert.equal(checked.startup_source_checked, true);
   assert.equal(checked.compiled_artifact_reused, false); assert.equal(checked.full_native_rebuild_required, true);
   const upstream = JSON.parse(fs.readFileSync(path.join(__dirname, 'source-manifest.json')));
   const editorial = JSON.parse(fs.readFileSync(path.join(__dirname, 'editorial-manifest.json')));
@@ -61,9 +62,14 @@ test('fresh recipe checks exact pinned source sets and rebuilds all native targe
   });
   assert.ok(Object.keys(editorial.sources).every(name => !(name in upstream.sha256)));
   const recipe = fs.readFileSync(path.join(__dirname, 'Dockerfile.production'), 'utf8');
+  const startupScript = fs.readFileSync(path.join(__dirname, 'start-production.sh'), 'utf8');
   assert.ok(recipe.includes("planPatch('/app','/adapter',{...m,compiled:{}})"));
   assert.ok(recipe.includes('max-browser.provider.ts max-browser.guard.ts'));
   assert.ok(recipe.includes('profiles.page.tsx') && recipe.includes('profiles-panel.tsx'));
+  assert.ok(recipe.includes('production-processes.cjs /adapter/'));
+  assert.ok(recipe.includes('command -v pm2-runtime'));
+  assert.ok(startupScript.includes('pm2-runtime /adapter/production-processes.cjs'));
+  assert.ok(!recipe.includes('pnpm --filter ./apps/backend run pm2'));
   assert.ok(!recipe.includes('FROM max-postiz-')); assert.ok(!recipe.includes('COPY . '));
   assert.ok(!/^RUN .*prisma (?:db push|migrate)/m.test(recipe));
   assert.ok(recipe.indexOf('pnpm --filter ./apps/orchestrator build') < recipe.indexOf('node /adapter/patch-production-frontend.cjs'));

@@ -673,3 +673,12 @@ activation/profile revisions. Migration v7→v8 is hash guarded and additive; do
 backfill historical events. Reconciliation accepts only exact revision matches,
 holds legacy NULL evidence as unknown and rejects mismatches. Source-level tests do
 not replace PostgreSQL migration/worker acceptance on VM113 after the active D12 window.
+### E3 Postiz 2.26.0 direct-start candidate
+
+Use the exact upstream `start` commands for backend, orchestrator and frontend,
+mapped to direct PM2-managed Node entrypoints. Keep nginx and PM2 supervision;
+pin and source-check the process configuration against the exact upstream package
+scripts. Startup must not invoke `pnpm pm2`, root schema aliases, Prisma `db push`
+or migration commands. Treat direct-process memory savings as unverified until
+measured on the disposable VM after D12; run only a test candidate before any
+production eligibility decision.

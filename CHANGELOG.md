@@ -1,3 +1,13 @@
+## 1.3.256 — 2026-11-29, Europe/Moscow
+
+- E3 Postiz 2.26.0 startup now runs its exact pinned backend, orchestrator and
+  frontend entrypoints directly under PM2 runtime. Added bounded signal shutdown,
+  config/startup byte pins and source verification against the official 2.26.0
+  package scripts. Candidate suites: 146 passed; builder `--check` passed.
+  Docker/image/runtime were not run; this Windows host has no `sh` and its WSL
+  launcher has no installed distribution, so shell syntax was checked only by
+  source tests. Runtime startup remains to be checked on the disposable VM.
+
 ## 1.3.255 — 2026-11-29, Europe/Moscow
 
 - Added an explicit opt-in native PostgreSQL test for real NEWS metrics role privileges, read-only transaction mode, and denied persistent mutations. It only targets loopback `news_metrics_fixture_editorial` with a DSN file and exact disposable marker; default suite skip is not acceptance evidence. Updated spec, operator README and E8 docs with the boundary. Exact Python 0.15.28 full suite: 1,290 passed, 37 skipped, 1 existing warning; Ruff and py_compile passed. The gated PostgreSQL case did not run.

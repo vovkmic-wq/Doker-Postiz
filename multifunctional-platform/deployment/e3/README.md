@@ -449,3 +449,15 @@ verified 12 upstream, 2 editor and 7 adapter pins. `image_built=false`,
 `runtime_verified=false`, and `runtime_eligible=false`. This package was not
 transferred to VM113; no Docker image/container, DB service or destination was
 started.
+#### Postiz 2.26.0 direct-start candidate — 29 November 2026
+
+The local production adapter now pins one PM2 config that runs the exact upstream
+backend, orchestrator and frontend entrypoints directly, preserving `.env` load,
+restart supervision and nginx. The source guard checks all three package `start`
+scripts from the pinned 2.26.0 checkout and rejects changed process config or shell
+bytes. Signal shutdown is bounded. Candidate tests: 146 passed; packaged builder
+`--check` verified 12 upstream, 2 editor and 7 adapter pins. No image/container,
+database service or VM was started. This does not establish memory savings, boot,
+health, browser acceptance or VM113 runtime; those remain post-D12 checks.
+The Windows host has no native shell parser available; shell syntax is covered only
+by source assertions until the isolated Linux VM run.

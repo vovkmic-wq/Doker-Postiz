@@ -12,6 +12,8 @@ SHA, связанный READY, `a8a1855f5d0c5172d362f346854e95020fb9e0bf0130940e
 Проверены 29 adapter hashes и packaged builder pins (12 upstream, 2 editor,
 7 adapter). Это переносимый build input: `runtime_eligible=false`; образ не собран,
 D12 продолжается, VM113/browser acceptance остаётся открытой.
+Этот receipt создан до текущего изменения прямого Postiz startup и устарел для
+передачи; пакет требуется пересобрать с актуального tracked commit перед VM113.
 
 Реализация E0–E8 продолжается в отдельной ветке. E0 содержит проверенную матрицу
 повторного использования исходников 0.15.28. Корневые `pyproject.toml` и `src`

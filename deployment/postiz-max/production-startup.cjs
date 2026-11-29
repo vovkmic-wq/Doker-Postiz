@@ -3,22 +3,21 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const STARTUP_CONTRACT = 'postiz-no-implicit-schema-v1';
+const STARTUP_CONTRACT = 'postiz-direct-entrypoints-no-implicit-schema-v1';
 const SAFE_ENTRYPOINT = Object.freeze([]);
 const SAFE_CMD = Object.freeze(['/bin/sh', '/adapter/start-production.sh']);
-const SCRIPT_SHA256 = '9272bf9f32b883f02269248962bf656966819015fd3f36f57f0a5774a445af41';
+const SCRIPT_SHA256 = '496023b744c5aab1de0b623008a9db42f726687a77ad08975d762df31492c227';
+const PROCESS_CONFIG = 'production-processes.cjs';
+const PROCESS_CONFIG_SHA256 = '37759579e180950dd5a45e7ec736b4e5517fc21d8cfd4cb0ee4047d1717e1141';
 const APP_SCRIPTS = Object.freeze({
   backend: Object.freeze({
     start: 'dotenv -e ../../.env -- node --experimental-require-module ./dist/apps/backend/src/main.js',
-    pm2: 'pm2 start pnpm --name backend -- start',
   }),
   orchestrator: Object.freeze({
     start: 'dotenv -e ../../.env -- node --experimental-require-module ./dist/apps/orchestrator/src/main.js',
-    pm2: 'pm2 start pnpm --name orchestrator -- start',
   }),
   frontend: Object.freeze({
     start: 'dotenv -e ../../.env -- next start -p 4200',
-    pm2: 'pm2 start pnpm --name frontend -- start',
   }),
 });
 
@@ -47,14 +46,18 @@ function validateStartup(root, script = path.join(__dirname, 'start-production.s
     const raw = regularFile(scriptRoot, 'start-production.sh');
     requireValue(crypto.createHash('sha256').update(raw).digest('hex') === SCRIPT_SHA256,
       'PRODUCTION_STARTUP_SCRIPT_MISMATCH');
+    const processConfig = regularFile(scriptRoot, PROCESS_CONFIG);
+    requireValue(crypto.createHash('sha256').update(processConfig).digest('hex') === PROCESS_CONFIG_SHA256,
+      'PRODUCTION_STARTUP_PROCESS_CONFIG_MISMATCH');
     for (const [application, expected] of Object.entries(APP_SCRIPTS)) {
       const value = JSON.parse(regularFile(root, `apps/${application}/package.json`).toString('utf8'));
       requireValue(value && typeof value.scripts === 'object' && value.scripts !== null && !Array.isArray(value.scripts)
-        && value.scripts.start === expected.start && value.scripts.pm2 === expected.pm2,
+        && value.scripts.start === expected.start,
       'PRODUCTION_STARTUP_APP_SCRIPTS_MISMATCH');
     }
     return { startup_contract: STARTUP_CONTRACT, entrypoint: [...SAFE_ENTRYPOINT], command: [...SAFE_CMD],
-      startup_script_sha256: SCRIPT_SHA256, application_count: Object.keys(APP_SCRIPTS).length,
+      startup_script_sha256: SCRIPT_SHA256, process_config_sha256: PROCESS_CONFIG_SHA256,
+      application_count: Object.keys(APP_SCRIPTS).length,
       implicit_schema_changes: false, applications_started: false };
   } catch (error) {
     if (/^PRODUCTION_STARTUP_[A-Z_]+$/.test(error.message || '')) throw error;
@@ -67,7 +70,8 @@ function main(args) {
   return validateStartup(args[1]);
 }
 
-module.exports = { STARTUP_CONTRACT, SAFE_ENTRYPOINT, SAFE_CMD, SCRIPT_SHA256, APP_SCRIPTS, validateStartup, main };
+module.exports = { STARTUP_CONTRACT, SAFE_ENTRYPOINT, SAFE_CMD, SCRIPT_SHA256, PROCESS_CONFIG,
+  PROCESS_CONFIG_SHA256, APP_SCRIPTS, validateStartup, main };
 if (require.main === module) {
   try { console.log(JSON.stringify(main(process.argv.slice(2)))); }
   catch (error) { console.error(error.message); process.exitCode = 1; }

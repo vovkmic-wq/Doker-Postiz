@@ -5,6 +5,7 @@ const { spawnSync } = require('node:child_process');
 const { UPSTREAM_NEXT_CONFIG, UPSTREAM_NEXT_CONFIG_SHA256 } = require('./patch-production-frontend.cjs');
 const { UPSTREAM_BACKEND_MAIN, UPSTREAM_BACKEND_MAIN_SHA256 } = require('./patch-production-backend.cjs');
 const { DEFAULT_ORIGIN_PROFILE, securityForOrigin } = require('./production-origin.cjs');
+const startup = require('./production-startup.cjs');
 const { TextDecoder } = require('node:util');
 
 function sourceHash(bytes) {
@@ -79,6 +80,7 @@ function structuralCheck(adapter, sourceRoot) {
     'pnpm --filter ./apps/frontend exec next build --webpack',
     'node /adapter/production-origin.cjs "$PUBLIC_ORIGIN" "$PRODUCTION_NOT_SECURED" "$PRODUCTION_ORIGIN_PROFILE"',
     'ENV NOT_SECURED=$PRODUCTION_NOT_SECURED',
+    'COPY production-startup.cjs start-production.sh production-processes.cjs /adapter/',
     'node /adapter/production-startup.cjs --check /app',
     'ENTRYPOINT []', 'CMD ["/bin/sh", "/adapter/start-production.sh"]'];
   let previous = -1;
@@ -112,11 +114,13 @@ function structuralCheck(adapter, sourceRoot) {
         throw Error('PRODUCTION_DASHBOARD_METHOD_ALLOWLIST_MISSING');
       }
     }
+    startup.validateStartup(fs.realpathSync(root));
   }
   return { recipe: 'fresh-pinned-upstream-v1', upstream_source_pin_count: Object.keys(upstream.sha256).length,
     editorial_source_pin_count: Object.keys(editorial.sources).length,
     editorial_adapter_source_pin_count: Object.keys(editorial.adapter_sources).length,
     upstream_source_checked: Boolean(sourceRoot),
+    startup_source_checked: Boolean(sourceRoot),
     frontend_config_source_pin_count: 1,
     backend_bootstrap_source_pin_count: 1,
     compiled_artifact_reused: false, full_native_rebuild_required: true, image_built: false,
