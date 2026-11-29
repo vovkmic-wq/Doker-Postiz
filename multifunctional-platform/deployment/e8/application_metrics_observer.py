@@ -23,7 +23,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 
 SCHEMA_PATH = Path(__file__).with_name("application_metrics.schema.json")
-SCHEMA_SHA256 = "67342b7888f0c6cb59a860ba0b5d27586f754bc8fc64ab54b6ad5e21977d44df"
+SCHEMA_SHA256 = "73c6b027fb1a455fa3f65c83ff205bb5a5bad8e672ca5fea0446653fee6a865c"
 METRIC_NAMES = (
     "source_lag", "reserve_ready_count", "reserve_oldest_age_seconds",
     "pending_count", "unknown_count", "quarantine_count", "model_queue_count",
@@ -50,9 +50,10 @@ PROBE_ENV_ALLOWLIST = ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "LANG", "L
 
 @lru_cache(maxsize=1)
 def _schema_validator() -> Draft202012Validator:
-    """Load the schema only when its exact source digest matches this adapter."""
+    """Load the schema only when its LF-canonical source digest matches this adapter."""
     raw = SCHEMA_PATH.read_bytes()
-    if hashlib.sha256(raw).hexdigest() != SCHEMA_SHA256:
+    canonical = raw.replace(b"\r\n", b"\n")
+    if hashlib.sha256(canonical).hexdigest() != SCHEMA_SHA256:
         raise ValueError("APPLICATION_METRICS_SCHEMA_PIN_MISMATCH")
     document = json.loads(raw)
     Draft202012Validator.check_schema(document)

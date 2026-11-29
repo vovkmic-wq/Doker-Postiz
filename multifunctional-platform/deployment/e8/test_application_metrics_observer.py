@@ -65,6 +65,16 @@ def test_complete_snapshot_is_valid_and_contains_only_approved_metrics():
     assert observer._schema_validator().is_valid(row)
 
 
+def test_schema_pin_is_independent_of_checkout_line_endings(monkeypatch):
+    raw = observer.SCHEMA_PATH.read_bytes()
+    crlf = raw.replace(b"\n", b"\r\n")
+    assert observer._schema_validator()
+    observer._schema_validator.cache_clear()
+    monkeypatch.setattr(observer, "SCHEMA_PATH", SimpleNamespace(read_bytes=lambda: crlf))
+    assert observer._schema_validator()
+    observer._schema_validator.cache_clear()
+
+
 @pytest.mark.parametrize("metric_name", observer.METRIC_NAMES)
 def test_missing_metric_is_unavailable_not_silently_zero(metric_name):
     raw = probe()

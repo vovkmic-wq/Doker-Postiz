@@ -5525,3 +5525,14 @@
 ## 1.0.647 — 2026-11-29, Europe/Moscow
 
 - Re-pinned the clean E8 source matrix to `0e6a3ac04dc7d9e68b9d7dc35df56f990e4009d6` for control metrics role collision and cleanup hardening. Independent verification matched 264 release-checkout files, 39 exact 0.15.28 bundle files and 169 overrides; matrix regression tests passed 4. This is source correspondence only, not native PostgreSQL/Docker/VM113 acceptance.
+
+## 1.0.649 — 2026-11-29, Europe/Moscow
+
+- Исправлена проверка закреплённой схемы D12: SHA-256 вычисляется по каноническим
+  LF-байтам, одинаковый JSON проходит на Windows с CRLF и в Linux-контейнере с LF.
+  Добавлена регрессия обоих форматов. Точный Python 0.15.28: D12 observer 42 passed;
+  D10 registry и E8 source-matrix вместе 24 passed; полный набор `profiles +
+  deployment/e8` — 1,314 passed, 38 skipped, 1 warning. Пропуски требуют отдельных
+  PostgreSQL DSN, поддержки Windows symlink или pinned fixture plugin. Тесты
+  использовали только локальный игнорируемый source snapshot 0.15.28. Docker,
+  PostgreSQL, VM113 и реальные отправки не использовались.
