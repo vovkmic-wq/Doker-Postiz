@@ -34,8 +34,8 @@ class Cursor:
     def fetchone(self):
         if self.query == "SELECT current_database(),current_user":
             return ("news_fixture_editorial", "news_admin")
-        if self.query.startswith("SELECT rolsuper,rolcreaterole"):
-            return self.admin_flags
+        if self.query == "SELECT rolsuper FROM pg_roles WHERE rolname=%s":
+            return (self.admin_flags[0],)
         if self.query.startswith("SELECT rolsuper,rolcreatedb"):
             return self.existing
         if self.query.startswith("SELECT EXISTS"):
@@ -97,12 +97,23 @@ def test_provision_rejects_database_mismatch_before_role_mutation():
     assert connection._cursor.statements == [("SELECT current_database(),current_user", None)]
 
 
-def test_provision_rejects_admin_without_create_role():
+def test_provision_requires_superuser():
     connection = Connection()
     connection._cursor.admin_flags = (False, False)
-    with pytest.raises(ValueError, match="NEWS_METRICS_PROVISIONER_PRIVILEGE_REQUIRED"):
+    with pytest.raises(ValueError, match="NEWS_METRICS_SUPERUSER_REQUIRED"):
         provision(connection, instance_id="news-fixture", password="m" * 40)
     assert len(connection._cursor.statements) == 2
+
+
+def test_provision_rejects_createrole_without_superuser():
+    connection = Connection()
+    connection._cursor.admin_flags = (False, True)
+    with pytest.raises(ValueError, match="NEWS_METRICS_SUPERUSER_REQUIRED"):
+        provision(connection, instance_id="news-fixture", password="m" * 40)
+    assert connection._cursor.statements == [
+        ("SELECT current_database(),current_user", None),
+        ("SELECT rolsuper FROM pg_roles WHERE rolname=%s", ("news_admin",)),
+    ]
 
 
 def test_provision_resets_existing_role_and_revokes_membership():
@@ -114,6 +125,37 @@ def test_provision_resets_existing_role_and_revokes_membership():
     rendered = "\n".join(str(query) for query, _ in connection._cursor.statements)
     assert "ALTER ROLE" in rendered and "NOINHERIT" in rendered
     assert "REVOKE" in rendered and "DROP OWNED BY" in rendered
+
+
+def test_provision_require_new_refuses_existing_role_without_mutation():
+    connection = Connection()
+    connection._cursor.existing = (False, False, False, False, False)
+    with pytest.raises(ValueError, match="NEWS_METRICS_ROLE_ALREADY_EXISTS"):
+        provision(connection, instance_id="news-fixture", password="m" * 40, require_new=True)
+    rendered = "\n".join(str(query) for query, _ in connection._cursor.statements)
+    assert "ALTER ROLE" not in rendered
+    assert "DROP OWNED BY" not in rendered
+    assert "REVOKE" not in rendered
+
+
+def test_provision_creation_marker_is_only_allowed_for_new_role():
+    with pytest.raises(ValueError, match="NEWS_METRICS_CREATION_MARKER_INVALID"):
+        provision(
+            Connection(), instance_id="news-fixture", password="m" * 40,
+            creation_marker="news-metrics-test:" + "a" * 32,
+        )
+
+
+def test_provision_writes_creation_marker_for_a_new_test_role():
+    connection = Connection()
+    marker = "news-metrics-test:" + "b" * 32
+    provision(
+        connection, instance_id="news-fixture", password="m" * 40,
+        require_new=True, creation_marker=marker,
+    )
+    rendered = "\n".join(str(query) for query, _ in connection._cursor.statements)
+    assert "COMMENT ON ROLE" in rendered
+    assert marker in rendered
 
 
 @pytest.mark.parametrize(("owned", "cross_database", "reason"), [
@@ -159,7 +201,7 @@ def test_dsn_reader_rejects_symlink(tmp_path):
 
 
 def _configure_main_env(monkeypatch, tmp_path, *, admin_dsn=None, metrics_dsn=None):
-    admin_file = tmp_path / "admin.dsn"
+    admin_file = tmp_path / "superuser.dsn"
     metrics_file = tmp_path / "metrics.dsn"
     admin_file.write_text(admin_dsn or (
         "host=postgres dbname=news_fixture_editorial user=news_admin password=" + "a" * 40
@@ -171,8 +213,8 @@ def _configure_main_env(monkeypatch, tmp_path, *, admin_dsn=None, metrics_dsn=No
     monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "news-fixture")
     monkeypatch.setenv("EDITORIAL_DATABASE_NAME", "news_fixture_editorial")
     monkeypatch.setenv("EDITORIAL_DATABASE_HOST", "postgres")
-    monkeypatch.setenv("EDITORIAL_DATABASE_ADMIN_USER", "news_admin")
-    monkeypatch.setenv("EDITORIAL_NEWS_METRICS_ADMIN_DSN_FILE", str(admin_file))
+    monkeypatch.setenv("EDITORIAL_NEWS_METRICS_SUPERUSER_USER", "news_admin")
+    monkeypatch.setenv("EDITORIAL_NEWS_METRICS_SUPERUSER_DSN_FILE", str(admin_file))
     monkeypatch.setenv("EDITORIAL_NEWS_METRICS_DSN_FILE", str(metrics_file))
 
 
@@ -224,7 +266,10 @@ def test_compose_runs_role_provisioner_before_news_schema_and_keeps_admin_secret
     assert role_init["entrypoint"] == [
         "/opt/venv/bin/python", "-m", "news_metrics_role_provision",
     ]
-    assert role_init["secrets"] == ["news_metrics_admin_dsn", "news_metrics_dsn"]
+    assert role_init["secrets"] == ["news_metrics_superuser_dsn", "news_metrics_dsn"]
+    assert role_init["environment"]["EDITORIAL_NEWS_METRICS_SUPERUSER_DSN_FILE"] == (
+        "/run/secrets/news_metrics_superuser_dsn"
+    )
     assert role_init["restart"] == "no" and role_init["read_only"] is True
     assert "ports" not in role_init and "docker.sock" not in str(role_init)
     assert schema["depends_on"]["news-metrics-role-init"]["condition"] == (

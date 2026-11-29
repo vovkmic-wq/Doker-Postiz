@@ -328,11 +328,20 @@ docker compose -f compose.control-plane.yaml run --rm profile-control-init --mig
 
 The normal initializer refuses v4 rather than migrating implicitly. Run the
 instance-scoped role-provision overlay after migration. The NEWS compose overlay
-first runs a one-shot `news-metrics-role-init` with a separate administrator DSN
-to create `nmetrics_{instance}` as a NOINHERIT, nonprivileged login. The schema
+first runs a one-shot `news-metrics-role-init` with a separate superuser DSN for
+that isolated PostgreSQL cluster to create `nmetrics_{instance}` as a NOINHERIT,
+nonprivileged login. PostgreSQL 16 automatically grants a non-superuser
+`CREATEROLE` creator an immutable ADMIN membership in the new role, which violates
+the metrics no-membership contract. The one-shot secret therefore requires
+superuser and is never mounted into runtime workers. The schema
 step grants only reads to `prepare_claims` and `source_poll_state`, and fails
 closed on memberships, object ownership, cross-database ACL dependencies,
-column-level reads from other relations or other table privileges. Actual
+column-level reads from other relations or other table privileges. Provisioning
+is prohibited until the external `news_db` network is verified as internal,
+contains only the intended instance database service, and reaches a dedicated
+per-instance PostgreSQL cluster; Compose cannot prove this because the network is
+externally managed. Remove or rotate the one-shot superuser secret after
+provisioning and retain redacted evidence of that lifecycle. Actual
 PostgreSQL privilege/RLS checks remain pending disposable DB acceptance; these
 manifests do not represent a completed live setup.
 
@@ -345,8 +354,10 @@ objects. Changing `TEMP` grants must be evaluated against the application roles 
 dedicated database first.
 
 Native grant/transaction acceptance is in `test_news_metrics_postgres.py`. It is
-skipped by default and requires `EDITORIAL_NEWS_METRICS_TEST_DISPOSABLE=1` plus an
-admin DSN file for the exact loopback database `news_metrics_fixture_editorial`.
+skipped by default and requires `EDITORIAL_NEWS_METRICS_TEST_DISPOSABLE=1` plus a
+superuser DSN file named by `EDITORIAL_NEWS_METRICS_TEST_SUPERUSER_DSN_FILE` for the
+exact loopback database `news_metrics_fixture_editorial`; the expected role name is
+set by `EDITORIAL_NEWS_METRICS_TEST_SUPERUSER_USER`.
 The test provisions and removes only its fixed synthetic roles and migrates that
 dedicated fixture database; never point it at a working or shared database.
 

@@ -13,10 +13,10 @@ services:
       EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the isolated profile ID}
       EDITORIAL_DATABASE_NAME: ${EDITORIAL_DATABASE_NAME:?Set the exact per-instance database name}
       EDITORIAL_DATABASE_HOST: postgres
-      EDITORIAL_DATABASE_ADMIN_USER: ${EDITORIAL_DATABASE_ADMIN_USER:-editorial}
-      EDITORIAL_NEWS_METRICS_ADMIN_DSN_FILE: /run/secrets/news_metrics_admin_dsn
+      EDITORIAL_NEWS_METRICS_SUPERUSER_USER: ${EDITORIAL_NEWS_METRICS_SUPERUSER_USER:?Set the isolated PostgreSQL superuser for one-shot metrics-role setup}
+      EDITORIAL_NEWS_METRICS_SUPERUSER_DSN_FILE: /run/secrets/news_metrics_superuser_dsn
       EDITORIAL_NEWS_METRICS_DSN_FILE: /run/secrets/news_metrics_dsn
-    secrets: [news_metrics_admin_dsn, news_metrics_dsn]
+    secrets: [news_metrics_superuser_dsn, news_metrics_dsn]
     networks: [news_db]
     restart: "no"
     read_only: true
@@ -204,8 +204,8 @@ secrets:
     file: ${EDITORIAL_NEWS_RUNTIME_DSN_SECRET_FILE:?Set ignored least-privilege NEWS runtime DSN}
   news_metrics_dsn:
     file: ${EDITORIAL_NEWS_METRICS_DSN_SECRET_FILE:?Set ignored per-instance SELECT-only NEWS metrics DSN}
-  news_metrics_admin_dsn:
-    file: ${EDITORIAL_NEWS_METRICS_ADMIN_DSN_SECRET_FILE:?Set the private one-shot NEWS DB role-provision DSN}
+  news_metrics_superuser_dsn:
+    file: ${EDITORIAL_NEWS_METRICS_SUPERUSER_DSN_SECRET_FILE:?Set the private one-shot isolated-cluster superuser DSN for NEWS metrics role provisioning}
   news_migration_dsn:
     file: ${EDITORIAL_NEWS_MIGRATION_DSN_SECRET_FILE:?Set ignored one-shot NEWS schema-owner DSN}
   model_gateway_policy:

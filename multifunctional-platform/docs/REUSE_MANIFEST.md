@@ -1922,3 +1922,20 @@ Docker and VM113 runtime acceptance remain outstanding. The unified local
 `python scripts/check.py` run on Windows completed with 8,327 passed, 145
 platform/configuration skips, and zero failures or errors; its report is retained
 under the ignored `data/check-runs/20261129T075715Z-a6b92896/` directory.
+
+### Verification correction and NEWS metrics superuser boundary — 29 November 2026
+
+Correction to the preceding evidence: the checkout used by the root
+`python scripts/check.py` run had package version 0.15.18. Its 8,327-test result
+must not be treated as verification for the required 0.15.28 source. The exact
+0.15.28 virtual environment's `profiles + deployment/e8` suite completed with
+1,295 passed, 37 skipped, and one warning; focused NEWS metrics provisioning
+tests completed with 21 passed and 2 skipped. Ruff, `py_compile`, and
+`git diff --check` passed. The explicit disposable PostgreSQL acceptance remained
+skipped because no fixture DSN/marker was configured. A native gated test now
+covers CREATEROLE-only denial, no memberships, and refusal to mutate a pre-existing
+fixed role including its explicit CONNECT ACL; those native assertions remain
+unexecuted until the isolated fixture is available. Marker-only fixture teardown
+does not establish production recovery from a lost provisioning COMMIT response.
+The external `news_db` network and one-shot superuser secret lifecycle also require
+deployment evidence. Docker and VM113 acceptance are still outstanding.

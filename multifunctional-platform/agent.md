@@ -321,6 +321,15 @@ NEWS metrics probe использует только отдельные `metrics
 обновлять только отдельной явной миграцией; обычный initializer не должен
 мигрировать неявно. Проверяй `session_user/current_database()`, RLS scope,
 NOINHERIT/без членства и владения, отсутствие DML/TRUNCATE/lease EXECUTE.
+`news-metrics-role-init` получает отдельный одноразовый superuser DSN только для
+изолированного профильного PostgreSQL cluster. В PostgreSQL 16 `CREATEROLE` без
+superuser автоматически получает неотзываемое ADMIN membership в созданной роли,
+поэтому такой provisioner запрещён. Никогда не монтируй superuser secret в runtime.
+`news_db` — external Docker network: до one-shot provisioning докажи `Internal=true`,
+точный список участников и выделенный PostgreSQL cluster только этого экземпляра;
+Compose external declaration этого не доказывает. При неизвестном составе откажись
+от role-init. После успешного provisioning удали/ротируй секрет и сохрани redacted
+evidence его удаления/ротации.
 Read-only contract относится к постоянным данным: PostgreSQL обычно даёт TEMP через
 PUBLIC, поэтому DSN нельзя использовать для произвольного SQL или передавать другим
 workers. Probe ограничен SELECT и READ ONLY транзакциями и не создаёт temp objects;

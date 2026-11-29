@@ -1060,8 +1060,20 @@ TEMP grants можно только после оценки остальных �
 `current_database()`. На control DB v4→v5 выполняется только явной миграцией;
 обычный initializer не обновляет схему автоматически.
 Native grant/transaction regression `profiles/test_news_metrics_postgres.py` запускается
-только с explicit disposable marker, loopback admin DSN file и фиксированной БД
+только с explicit disposable marker, loopback superuser DSN file и фиксированной БД
 `news_metrics_fixture_editorial`; её обычный skip не считается PostgreSQL acceptance.
+Для provisioning `nmetrics_{instance}` требуется отдельный одноразовый superuser
+DSN из изолированного профильного PostgreSQL cluster. В PostgreSQL 16 пользователь
+`CREATEROLE` автоматически получает неотзываемое им членство ADMIN в созданной
+роли; это несовместимо с требованием отсутствия memberships. Superuser secret
+используется только ролью `news-metrics-role-init`, никогда runtime workers.
+`news_db` задана как external network, поэтому Compose сам не доказывает её
+изоляцию: до запуска нужно проверить Docker network `Internal=true`, точный
+список участников и привязку только к выделенному PostgreSQL cluster этого
+экземпляра. При невозможности доказать границу запуск role-init запрещён.
+Секрет должен быть краткоживущим и удаляться после успешного provisioning;
+проверенное удаление/ротация входят в deployment acceptance.
+Поведение описано в [PostgreSQL 16 Role Attributes](https://www.postgresql.org/docs/16/role-attributes.html).
 
 Collector публикует due-lag расписания источника и агрегаты claims:
 `pending_count` включает только `claimed`/`bound`/`model_started`, а не весь
@@ -1073,8 +1085,14 @@ Disposable PostgreSQL проверка реальных привилегий, ob
 secrets, VM113 acceptance и внешний сбор остаются обязательными перед закрытием
 D12/A22. В `compose.news-prepare.yaml` добавлена одноразовая роль
 `news-metrics-role-init`: она создаёт не привилегированный NOINHERIT login из
-отдельного DSN, а последующий schema step выдаёт точные SELECT grants. Запуск этой
-роли и фактическая проверка PostgreSQL пока не подтверждены.
+отдельного superuser DSN изолированного профильного PostgreSQL cluster, а
+последующий schema step выдаёт точные SELECT grants. `CREATEROLE` без superuser
+отклоняется из-за автоматического неизменяемого ADMIN membership в PostgreSQL 16.
+Superuser secret монтируется только в одноразовую init-role. Запуск этой роли и
+фактическая проверка PostgreSQL пока не подтверждены. Поскольку `news_db` —
+external network, перед role-init оператор отдельно доказывает её внутренний
+режим, состав участников и единственный выделенный DB-кластер; Compose declaration
+не является доказательством этой границы.
 
 ## 10. Производительность и ресурсные критерии
 

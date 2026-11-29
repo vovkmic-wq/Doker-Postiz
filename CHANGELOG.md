@@ -10302,3 +10302,10 @@
 ## 1.3.256 — 2026-11-29, Europe/Moscow
 
 - Refreshed the E8 current-source pin to clean commit `65438c22b6aa2550ab957fd3cf0fa90ff142539e` for the NEWS metrics acceptance test. Independent matrix verification matched 264 release-checkout files, 39 exact 0.15.28 package-bundle files and 169 overrides. `python scripts/check.py` passed: 8,327 passed, 145 skipped, 0 failed/errors; skips include Linux-only tests, unavailable Windows symlink privileges, and unconfigured PostgreSQL test URLs. No PostgreSQL, Docker, VM113 or external integration was run for this repin.
+## 1.3.257 — 2026-11-29, Europe/Moscow
+
+- Fixed NEWS metrics disposable-PostgreSQL role cleanup: pre-existing fixed roles are rejected without mutation, and teardown is limited to roles created successfully by the current test. Focused exact 0.15.28 tests: 17 passed, 2 skipped for Windows symlink capability and missing explicit PostgreSQL fixture marker. Ruff and py_compile passed; full canonical check is pending. No PostgreSQL, Docker, VM113 or external effect was run.
+
+## 1.3.258 — 2026-11-29, Europe/Moscow
+
+- Corrected verification scope: the earlier root `python scripts/check.py` result used package 0.15.18 and is not evidence for the required 0.15.28 platform. The exact 0.15.28 `profiles + deployment/e8` suite completed with 1,295 passed, 37 skipped, 1 warning; focused NEWS metrics provisioning tests completed with 21 passed and 2 skipped. Ruff, py_compile and `git diff --check` passed. The gated native PostgreSQL case skipped because no explicit disposable DB was configured; Docker/VM113 and production acceptance remain outstanding.

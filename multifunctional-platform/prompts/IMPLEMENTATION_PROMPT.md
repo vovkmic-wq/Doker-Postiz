@@ -613,6 +613,17 @@ atomic snapshot. State explicitly that `pending_count` is active preparation cla
 only, not all eligible backlog; unavailable/unsupported quarantine, model queue,
 backup and restore metrics remain unavailable. Validate roles against a disposable
 PostgreSQL before runtime use; synthetic SQL fakes and source checks are not enough.
+Create `nmetrics_{instance}` only through the one-shot role initializer using a
+dedicated superuser secret for that isolated profile PostgreSQL cluster. PostgreSQL
+16 automatically grants a non-superuser `CREATEROLE` creator an immutable ADMIN
+membership in a newly created role, which violates the required no-membership
+contract; reject `CREATEROLE`-only provisioners. Do not mount the superuser secret
+into runtime services.
+The NEWS DB network is external to Compose; before provisioning, independently
+verify that the actual Docker network is `Internal=true`, has only the intended
+instance NEWS DB member, and reaches a dedicated per-instance PostgreSQL cluster.
+If membership or cluster isolation is unknown, refuse role-init. Remove or rotate
+the one-shot superuser secret after provisioning and retain redacted evidence.
 Treat these roles as persistent-data read-only, not arbitrary-SQL sandboxes: PostgreSQL
 normally grants `TEMP` through `PUBLIC`. The pinned probe may execute only `SELECT`
 and `SET TRANSACTION ... READ ONLY`, creates no temp objects, and its credentials

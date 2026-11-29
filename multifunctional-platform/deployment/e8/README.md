@@ -669,8 +669,18 @@ transactions; the combined envelope is therefore not an atomic cross-database
 snapshot. The control login is the new `metrics_{instance}` role in registry schema
 v5 and is distinct from the poll worker. NEWS uses a separate
 `nmetrics_{instance}` login in the per-instance `{instance}_editorial` database.
-The one-shot `news-metrics-role-init` creates that login from its dedicated secret;
-it has no runtime loop or publication access. `news_prepare_schema` grants only
+The one-shot `news-metrics-role-init` creates that login from its dedicated
+superuser secret for the isolated profile PostgreSQL cluster. PostgreSQL 16 gives
+a non-superuser `CREATEROLE` creator an immutable ADMIN membership in the new role,
+which violates the no-membership gate. The init container has no runtime loop or
+publication access and the superuser secret is never mounted into runtime workers.
+Because `news_db` is externally managed, this Compose file cannot prove its
+isolation. Before role-init, verify the actual network has `Internal=true`, only
+the intended per-instance NEWS database member, and routes to a dedicated
+per-instance PostgreSQL cluster. Refuse provisioning if any part is unknown.
+Use the superuser secret only for this one-shot operation, remove or rotate it
+immediately afterward, and retain redacted lifecycle evidence.
+`news_prepare_schema` grants only
 `SELECT` to `prepare_claims` and `source_poll_state`, and rejects memberships,
 object ownership, cross-database ACL dependencies, column-level reads from other
 relations, and any other table privilege. The probe confirms both `session_user`

@@ -48,28 +48,40 @@ def _read_dsn(path_value: str) -> str:
     return dsn
 
 
-def provision(connection, *, instance_id: str, password: str) -> str:
+def provision(
+    connection, *, instance_id: str, password: str, require_new: bool = False,
+    creation_marker: str | None = None,
+) -> str:
     """Create or reset only the exact nonprivileged metrics login for this DB."""
     from psycopg import sql
 
     role_name = news_metrics_role_name(instance_id)
     if not isinstance(password, str) or len(password) < 32 or "\n" in password or "\r" in password:
         raise ValueError("NEWS_METRICS_PASSWORD_INVALID")
+    if creation_marker is not None and (
+        not require_new or not re.fullmatch(r"news-metrics-test:[0-9a-f]{32}", creation_marker)
+    ):
+        raise ValueError("NEWS_METRICS_CREATION_MARKER_INVALID")
     expected_database = instance_id.replace("-", "_") + "_editorial"
     with connection.transaction(), connection.cursor() as cursor:
         cursor.execute("SELECT current_database(),current_user")
         database_name, admin_name = cursor.fetchone()
         if database_name != expected_database:
             raise ValueError("NEWS_METRICS_DATABASE_SCOPE_INVALID")
-        cursor.execute("SELECT rolsuper,rolcreaterole FROM pg_roles WHERE rolname=%s", (admin_name,))
+        cursor.execute("SELECT rolsuper FROM pg_roles WHERE rolname=%s", (admin_name,))
         admin_flags = cursor.fetchone()
-        if admin_flags not in {(True, False), (False, True), (True, True)}:
-            raise ValueError("NEWS_METRICS_PROVISIONER_PRIVILEGE_REQUIRED")
+        # PostgreSQL 16 gives a non-superuser CREATEROLE creator an automatic,
+        # immutable ADMIN membership in each created role. Only a superuser can
+        # meet the metrics role's no-membership contract.
+        if admin_flags != (True,):
+            raise ValueError("NEWS_METRICS_SUPERUSER_REQUIRED")
         cursor.execute(
             "SELECT rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls "
             "FROM pg_roles WHERE rolname=%s", (role_name,),
         )
         existing = cursor.fetchone()
+        if existing is not None and require_new:
+            raise ValueError("NEWS_METRICS_ROLE_ALREADY_EXISTS")
         if existing is not None:
             cursor.execute(
                 "SELECT EXISTS (SELECT 1 FROM pg_shdepend WHERE refclassid='pg_authid'::regclass "
@@ -104,6 +116,9 @@ def provision(connection, *, instance_id: str, password: str) -> str:
             "{} {} LOGIN PASSWORD {} NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
             "NOREPLICATION NOBYPASSRLS"
         ).format(sql.SQL(statement), sql.Identifier(role_name), sql.Literal(password)))
+        if creation_marker is not None:
+            cursor.execute(sql.SQL("COMMENT ON ROLE {} IS {}").format(
+                sql.Identifier(role_name), sql.Literal(creation_marker)))
         cursor.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role_name)))
         cursor.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
             sql.Identifier(database_name), sql.Identifier(role_name)))
@@ -120,13 +135,13 @@ def main() -> int:
     if os.environ.get("EDITORIAL_DATABASE_NAME") != database_name:
         raise ValueError("NEWS_METRICS_DATABASE_SCOPE_INVALID")
     database_host = os.environ["EDITORIAL_DATABASE_HOST"]
-    admin_dsn = _read_dsn(os.environ["EDITORIAL_NEWS_METRICS_ADMIN_DSN_FILE"])
+    admin_dsn = _read_dsn(os.environ["EDITORIAL_NEWS_METRICS_SUPERUSER_DSN_FILE"])
     metrics_dsn = _read_dsn(os.environ["EDITORIAL_NEWS_METRICS_DSN_FILE"])
     role_name = news_metrics_role_name(instance_id)
     try:
         admin = validate_database_conninfo(
             admin_dsn, expected_db=database_name, expected_host=database_host,
-            expected_user=os.environ["EDITORIAL_DATABASE_ADMIN_USER"],
+            expected_user=os.environ["EDITORIAL_NEWS_METRICS_SUPERUSER_USER"],
         )
         metrics = validate_database_conninfo(
             metrics_dsn, expected_db=database_name, expected_host=database_host,
