@@ -1976,3 +1976,8 @@ password verifier, attributes, comment and CONNECT ACL. Exact 0.15.28
 `profiles + deployment/e8`: 1,295 passed, 38 skipped, 1 warning; registry tests:
 12 passed, 10 skipped. PostgreSQL-backed cases skipped without the explicit
 disposable superuser DSN; Docker/VM113 acceptance remains outstanding.
+
+The current-source matrix is pinned to clean release commit
+`0e6a3ac04dc7d9e68b9d7dc35df56f990e4009d6`. Independent verification matched
+264 release-checkout files, 39 package-bundle files and 169 overrides against the
+exact 0.15.28 source bundle; the matrix regression suite passed 4 tests.

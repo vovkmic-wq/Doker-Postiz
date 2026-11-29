@@ -5459,3 +5459,7 @@
 ## 1.0.646 — 2026-11-29, Europe/Moscow
 
 - Added an opt-in fail-closed provisioning mode for creating a fresh control metrics role and a random test-only marker for safe disposable cleanup. Expanded gated PostgreSQL acceptance to cover collision refusal with unchanged OID/password/attributes/comment/CONNECT ACL and cross-table instance mapping conflicts with no RLS scope. The exact 0.15.28 suite passed 1,295 tests with 38 skips and 1 warning; native PostgreSQL remains skipped without the explicit disposable superuser DSN. Docker and VM113 acceptance remain outstanding.
+
+## 1.0.647 — 2026-11-29, Europe/Moscow
+
+- Re-pinned the clean E8 source matrix to `0e6a3ac04dc7d9e68b9d7dc35df56f990e4009d6` for control metrics role collision and cleanup hardening. Independent verification matched 264 release-checkout files, 39 exact 0.15.28 bundle files and 169 overrides; matrix regression tests passed 4. This is source correspondence only, not native PostgreSQL/Docker/VM113 acceptance.

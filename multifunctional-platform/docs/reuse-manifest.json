@@ -1746,7 +1746,7 @@
   },
   "current_source_matrix": {
     "matrix_version": 1,
-    "release_git_head": "06a3e69e5e48a7034b4675acd9126830647c32ab",
+    "release_git_head": "0e6a3ac04dc7d9e68b9d7dc35df56f990e4009d6",
     "package_version": "0.15.28",
     "source_bundle_path": "data/platform-e0/source-snapshot.zip",
     "source_bundle_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
@@ -1784,7 +1784,7 @@
       },
       "multifunctional-platform/profiles/registry.py": {
         "origin": "release_checkout",
-        "sha256": "c9568b701c354cab981a2a08b62fe932f4e87ea5bdb8359376d3450df9bef9d2"
+        "sha256": "269b40ad323641b62f927acb5f8b6f8d30b54d285675c20e0dbde0ebcf7c718d"
       },
       "multifunctional-platform/profiles/profiles_api.py": {
         "origin": "release_checkout",
@@ -1796,7 +1796,7 @@
       },
       "multifunctional-platform/profiles/test_registry.py": {
         "origin": "release_checkout",
-        "sha256": "c75935e97b107cc2e5dfc89d0a8291e839066b6e6eaf18d6f0cc4c46f9984e5f"
+        "sha256": "cf3dc5dd9dd1e056fca19c531f565455d5951d472ab43d68a93990e7fae7bf31"
       },
       "src/max_postiz_agent/server_state.py": {
         "origin": "package_bundle",
@@ -2084,7 +2084,7 @@
       },
       "multifunctional-platform/docs/REUSE_MANIFEST.md": {
         "origin": "release_checkout",
-        "sha256": "346f7de0866209066947bfeb5af960bb1e69233c2f7ade5dcaa48a0d5470385b"
+        "sha256": "3ac23285755032749353dbeebc4abd68e980b07c80fe28aeffc4420064d02a71"
       },
       "deployment/postiz-max/editorial-manifest.json": {
         "origin": "release_checkout",
@@ -2104,11 +2104,11 @@
       },
       "multifunctional-platform/CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "8ad58e79616ba6fbbe6d8219deadd4a6b20b6d6b99df08b49a73d063948f57ed"
+        "sha256": "969e62b710200be3183245204fda969d682601293d3124358d19c3589963ad54"
       },
       "CHANGELOG.md": {
         "origin": "release_checkout",
-        "sha256": "a5e9d1eaa07e11c8f1ab17646d7d4a977afd9e28540e2298edc8b63b088fc9d4"
+        "sha256": "10e3a906ca70f755ca47d58b0d3f99d368e9b5e7116f5fbed51b017f05abd6e5"
       },
       "multifunctional-platform/profiles/news_events.py": {
         "origin": "release_checkout",
