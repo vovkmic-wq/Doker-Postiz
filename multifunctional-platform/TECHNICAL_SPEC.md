@@ -2480,3 +2480,18 @@ Administrators; неразрешённым principal запрещены write/cr
 1 skipped; Ruff, py_compile и diff check passed. Synthetic SID/PowerShell tests do not
 prove ACL state of an actual operator credential; текущая ACL папки проекта требует
 отдельного read-back и может быть отклонена. Docker/VM113 acceptance remains open.
+#### E5 S19/S20 claim binding and crash replay — 29 ноября 2026
+
+Перед любым `assets.pin` planning worker сверяет полный `CoreActiveClaim` и
+task payload с закреплёнными schemas, повторно вычисляет канонический task
+`input_hash`, затем связывает task type, recipe resource, job, operation,
+input hash, worker identity и queue epoch между envelope/grant/proof. Любая
+ошибка останавливает задачу до закрепления активов или записи состояния.
+Ответ `activating` не даёт права продолжить: worker повторяет `jobs.claim` с
+тем же `request_id` и параметрами, максимум 120 раз; незавершённый handshake
+завершается ошибкой без pins/write/complete. Synthetic regressions проверяют
+потерю ответа после частичного pin и повтор после unknown command; серверный
+fake моделирует idempotency по `(role, worker, request_id)`. Exact Python
+0.15.28: 33 focused worker tests passed; весь `profiles + E8`: 1,203 passed,
+33 skipped, 1 existing warning; Ruff/py_compile прошли. Это локальные тесты,
+не Docker/PostgreSQL/VM113 acceptance. На VM113 повторить после D12 окна.

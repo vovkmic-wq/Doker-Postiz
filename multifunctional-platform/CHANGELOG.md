@@ -1,3 +1,7 @@
+## 1.0.625 — 2026-11-29, Europe/Moscow
+
+- Исправлены два P2 S19/S20 worker: активный claim теперь валидируется по закреплённой schema и hash, до asset pins подтверждаются task/resource/job/operation/input/epoch/worker bindings; `activating` повторно запрашивается тем же request ID и ограниченно завершается ошибкой без побочных эффектов. Добавлены synthetic crash/replay и negative binding regressions. Exact Python 0.15.28: focused 33 passed; `profiles + E8` 1,203 passed, 33 skipped, 1 existing warning; Ruff/py_compile passed. Docker/VM113 не использовались, рабочие серверы и VM112 не менялись.
+
 ## 1.0.624 — 2026-11-29, Europe/Moscow
 
 - D10 registry now validates the exact S19/S20 role, command, named per-instance journal volume, `/var/lib/recipe-role` mount and unique `recipes.role-evidence` source record using the Compose YAML; mutation tests reject swap/shared/host-bind/extra/external mounts, duplicate class/location, and registry reference/scope drift. E5 documentation regression now checks the guarded `--no-deps` wrapper. PyYAML 6.0.3 added to dev dependency lock/extra for source YAML tests; CODE_CHECKS.md reflects the install path. Exact Python 0.15.28 `profiles + E8`: 1,170 passed, 33 skipped, 1 warning. Runtime/Docker/VM113/VM112 unchanged.

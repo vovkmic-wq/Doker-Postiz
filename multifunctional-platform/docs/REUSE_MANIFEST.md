@@ -1889,3 +1889,11 @@ install. `CODE_CHECKS.md` identifies both dev and deployment lock roles. Exact 0
 skips require isolated DB/service fixtures or Windows symlink support. This does not
 establish physical volume identity, byte/inode use, backup/restore, Docker/VM113 or
 D12 runtime acceptance.
+## E5 S19/S20 planning claim replay — 29 ноября 2026
+
+Последний implementation addendum закрепляет source/test SHA-256 для planning
+worker: pinned active-claim and payload validation, cross-binding до durable pins,
+повтор `activating` с тем же request ID и bounded fail-closed завершение. Python
+0.15.28: 33 worker tests и полный `profiles + E8` (1,203 passed, 33 skipped)
+прошли; Ruff/py_compile passed. Указаны synthetic/local ограничения; Docker,
+PostgreSQL, VM113 и durable-volume restore не проверялись.

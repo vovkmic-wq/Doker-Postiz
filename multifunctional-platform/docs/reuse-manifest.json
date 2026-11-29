@@ -5480,6 +5480,39 @@
         "VM113/VM112, working servers and external destinations unchanged",
         "reuse-manifest.json excluded from its own file hash list"
       ]
+    },
+    {
+      "id": "E5-s19-s20-active-claim-replay-2026-11-29",
+      "classification": "project_authored_local_verification",
+      "baseline_commit": "bea1bbf",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "files": {
+        "CHANGELOG.md": "00bc82602d376045d00960465cc8a4eba7727c5e668b7eacd0eac3b1f8032188",
+        "multifunctional-platform/CHANGELOG.md": "ab121b12f4e5a9bf975d54b2648c5b42095edf61e18a3e10806700514a8ffa5b",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "1d94d60dc906c5e3f3b4e99a449e714ba54a4abdb87a2cf335a537942a7ef018",
+        "multifunctional-platform/agent.md": "4fddbfe6b24b0dda6ed02b819ea20cfd6b88c2f28e135f8d87b545e7655a877d",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "6286dade6b95d973dc97bf911fc548dcafc4788acf0d2dbbe7695c24f3be7f3b",
+        "multifunctional-platform/README.md": "6bf8a168e6880e8ebf0540e391b30083a7538728968745b9a617c5fb1153a50d",
+        "multifunctional-platform/profiles/recipe_planning_worker.py": "b060a21317bc86ab1bd8a7ce32423b1a81cc728a5e4574d1918aed18df98ffdc",
+        "multifunctional-platform/profiles/test_recipe_planning_worker.py": "3d0344956c925b926abd3d489d6b0a1b9bade34592cad1683091d0cb76ff83ed",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "62882754c11ab74c8f63cb282fa16098bae3e23ad8554cc726cef7451a25db59"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "focused_worker_tests": "33 passed",
+        "profiles_plus_e8": "1,203 passed, 33 skipped, 1 existing warning",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "pending",
+        "code_review": "passed; no actionable findings (static review)"
+      },
+      "limits": [
+        "Synthetic/local claim and replay evidence only; no Docker, PostgreSQL runtime, VM113 or persistent-volume restore acceptance",
+        "VM113 deferred until the active D12 window ends; VM112 remains off and working servers were not changed",
+        "No external sends",
+        "reuse-manifest.json excluded from its own file hash list"
+      ]
     }
   ]
 }

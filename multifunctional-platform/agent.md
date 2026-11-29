@@ -287,3 +287,13 @@ ports. Затем проверяет network labels и ровно по одно�
 Обычный прямой `docker compose run` не является поддерживаемым entrypoint. Не
 передавай Docker socket в контейнер и не меняй request ID/журнал при неизвестном
 результате; сверяй ту же попытку по прежнему ID и устойчивому per-role volume.
+## E5 S19/S20 claim validation and replay — 29 ноября 2026
+
+До `assets.pin` planning worker обязан проверить pinned `CoreActiveClaim`, schema
+payload и канонический task hash, а также exact bindings task type, recipe resource,
+job, operation, input hash, worker ID и queue epoch в envelope/grant/proof.
+`activating` означает незавершённый handshake: повторять claim только с тем же
+request ID и теми же параметрами, ограниченно; по исчерпании попыток завершиться
+ошибкой без побочных эффектов. При неизвестном результате сверять ту же durable
+попытку; не создавать новый claim ID. Unit/synthetic тесты не заменяют проверку
+сервера, Docker volume и restore на VM113 после D12 окна.

@@ -1,3 +1,7 @@
+## 1.3.241 — 2026-11-29, Europe/Moscow
+
+- Закрыл review findings планировщика S19/S20: перед durable asset pins сверяются schema `CoreActiveClaim`, schema task payload, envelope hash и точные связи envelope/grant/proof (job, operation, input hash, recipe resource, queue epoch, worker). Ответ `activating` повторяется с тем же `request_id`; после 120 ответов без завершения handshake worker завершается fail-closed. Добавлены replay-сценарии потерянного ответа на pin, keyed server-side claim idempotency, неизвестная команда при повторе и негативные cross-binding проверки. Python 0.15.28: worker suite 33 passed; `profiles + E8` 1,203 passed, 33 skipped, 1 существующее предупреждение; Ruff и py_compile прошли. Только synthetic/local; Docker/VM113 не запускались, D12 окно сохранено.
+
 ## 1.3.240 — 2026-11-29, Europe/Moscow
 
 - D10 source-registry tests now parse the real S19/S20 Compose YAML and enforce the exact service/role/command → per-instance named journal → container path → registry record mapping; fail-closed mutations cover swap/shared/bind/extra/external volume, duplicate class/location and registry drift. Updated the E5 Compose regression to require the guarded wrapper path. Pinned PyYAML 6.0.3 for test/dev installation and corrected CODE_CHECKS.md. Exact 0.15.28 `profiles + deployment/e8`: 1,170 passed, 33 skipped, 1 warning; skipped cases need disposable PostgreSQL/service fixtures or Windows symlink capability. This remains local source/test evidence; VM/Docker/DB/D12 were not used.

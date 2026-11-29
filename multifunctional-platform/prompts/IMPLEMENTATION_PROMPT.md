@@ -558,3 +558,15 @@ receipts state that disposability is operator-attested only, not cryptographical
 verified, and that production eligibility is false. The provisioning-receipt
 file SHA is matched to target identity; its signer is not authenticated by this
 runner. Do not treat this as backup/restore or VM113 acceptance.
+### E5 S19/S20 active claim and replay verification — 29 ноября 2026
+
+Before planning workers pin any assets, validate the pinned `CoreActiveClaim` and
+role-specific task payload schemas, recompute the canonical task input hash, and
+cross-bind task type, recipe resource, job ID, operation ID, input hash, worker
+identity, and queue epoch across envelope, grant, and proof. Fail closed before
+pins or writes on any mismatch. `activating` is an incomplete handshake: repeat
+`jobs.claim` with the exact same request ID and parameters, with a bounded wait;
+never report successful completion or create a new request ID while activation is
+unresolved. Verify crash replay after lost claim, partial asset pin, state write,
+and completion responses, plus repeated unknown-command reconciliation. Local
+synthetic tests do not satisfy Docker/VM113 durable-volume or restore acceptance.

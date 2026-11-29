@@ -1,7 +1,10 @@
 """Claim and commit one scoped recipe reserve/calendar task through the Recept APIs."""
 
 import argparse
+import hashlib
+import json
 import sqlite3
+import time
 from contextlib import closing
 from pathlib import Path
 
@@ -14,6 +17,7 @@ from recipe_planning import (
     tagged,
 )
 from recept_http import ReceptHTTPClient
+from recipe_task_contract import _validator
 from state_store_service import _command_hash
 
 ROLES = {"S19": ("reserve-worker", "refill-reserve"), "S20": ("planner", "plan")}
@@ -43,14 +47,63 @@ def run_one(client, role, worker_id, request_id, journal_path):
             return {"state": "final", "job": job}
         if job["state"] != "running":
             return {"state": job["state"], "job": job}
-    claim = client.post(
-        "jobs.claim", {"request_id": request_id, "task_types": [task_type], "lease_seconds": 120}
-    )
-    if claim["state"] != "active":
-        return claim
+    claim_body = {"request_id": request_id, "task_types": [task_type], "lease_seconds": 120}
+    deadline = time.monotonic() + claim_body["lease_seconds"]
+    for _ in range(120):
+        claim = client.post("jobs.claim", claim_body)
+        if claim.get("state") != "activating":
+            break
+        poll_ms = claim.get("poll_after_ms", 1000)
+        if not isinstance(poll_ms, int) or isinstance(poll_ms, bool) or poll_ms < 0:
+            raise ValueError("PLANNING_CLAIM_POLL_INVALID")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ValueError("PLANNING_CLAIM_ACTIVATING")
+        time.sleep(min(poll_ms / 1000, 5, remaining))
+    else:
+        raise ValueError("PLANNING_CLAIM_ACTIVATING")
+    if claim.get("state") != "active":
+        if claim.get("state") in {"empty", "final"}:
+            return claim
+        raise ValueError("PLANNING_CLAIM_RESPONSE_INVALID")
+    if not _validator("CoreActiveClaim").is_valid(claim):
+        raise ValueError("PLANNING_ACTIVE_CLAIM_INVALID")
     env = claim["envelope"]
+    proof = claim["proof"]
     grant = claim["grant"]
-    if env["task_type"] != task_type or grant["worker_id"] != worker_id:
+    if not _validator("TaskEnvelope").is_valid(env):
+        raise ValueError("PLANNING_CLAIM_ENVELOPE_INVALID")
+    payload_schema = "PrepReserveInput" if role == "S19" else "PrepPlanInput"
+    canonical_identity = {
+        key: env[key]
+        for key in (
+            "contract_version", "task_type", "policy_version", "recipe_id",
+            "workflow_id", "payload", "effect_plan",
+        )
+        if key in env
+    }
+    input_digest = hashlib.sha256(
+        json.dumps(canonical_identity, ensure_ascii=False, sort_keys=True,
+                   separators=(",", ":"), allow_nan=False).encode("utf-8")
+    ).hexdigest()
+    recipe_id = env.get("recipe_id")
+    snapshot_key = "ready" if role == "S19" else "ready_recipes"
+    snapshots = env.get("payload", {}).get(snapshot_key, [])
+    if (
+        env["task_type"] != task_type
+        or not isinstance(recipe_id, str)
+        or not snapshots
+        or snapshots[0].get("recipe_revision", {}).get("recipe_id") != recipe_id
+        or not _validator(payload_schema).is_valid(env["payload"])
+        or input_digest != env["input_hash"]
+        or grant["worker_id"] != worker_id
+        or grant["resource"] != {"kind": "recipe", "id": recipe_id}
+        or grant["job_id"] != env["job_id"]
+        or proof["job_id"] != env["job_id"]
+        or grant["operation_id"] != env["operation_id"]
+        or grant["input_hash"] != env["input_hash"]
+        or proof["queue_epoch"] != grant["queue_epoch"]
+    ):
         raise ValueError("PLANNING_CLAIM_MISMATCH")
     command = planning_command_id(env)
     saved = (env["job_id"], tagged("result-plan-", command))
@@ -120,7 +173,7 @@ def run_one(client, role, worker_id, request_id, journal_path):
     }
     return client.post(
         "jobs.complete",
-        {"proof": claim["proof"], "result_id": tagged("result-plan-", command), "outcome": outcome},
+        {"proof": proof, "result_id": tagged("result-plan-", command), "outcome": outcome},
     )
 
 
