@@ -896,7 +896,9 @@ Bearer token и серверный alias allowlist; клиентский profile
 права. Gateway связан только с profile model network и внутренним router network,
 не с БД. MADLAD остаётся на отдельной model-only сети. Одноразовая schema-owner
 роль и NEWS runtime роль разделены; runtime grants проверяются по объектам и
-столбцам, а progress health устаревает при зависании дольше установленного
+столбцам. Для идемпотентной записи language-check receipt runtime имеет SELECT
+на immutable claim/event tables только в выделенной БД этого экземпляра; журнал
+остаётся без UPDATE/DELETE. Progress health устаревает при зависании дольше установленного
 inference grace.
 
 **D09 — restart/recovery.** Перенести root-owned supervisor в отдельный
@@ -2312,3 +2314,12 @@ the unresolved claim without repeating inference. Exact 0.15.28 local regression
 1139 passed, 33 skipped, one existing deprecation warning. PostgreSQL migration
 runtime, Docker and VM113 acceptance remain pending; this is not evidence of live
 NEWS delivery.
+
+#### E1 NEWS RU claim journal read grant correction — 29 ноября 2026
+
+Independent review found that receipt idempotency reads the immutable event row,
+but the runtime role was granted event INSERT only. The role now has SELECT on
+`prepare_claim_events` in the same isolated per-instance NEWS database, and the
+privilege audit explicitly permits only SELECT at table level while preserving
+column-scoped INSERT and denying UPDATE/DELETE. Exact 0.15.28 unit/contract checks
+passed; native PostgreSQL grant and record/replay acceptance remains pending.

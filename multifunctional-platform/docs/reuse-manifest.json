@@ -1888,19 +1888,19 @@
       },
       "multifunctional-platform/profiles/news_prepare_runner.py": {
         "origin": "release_checkout",
-        "sha256": "44935f05a9dc1643a11c80a5b1d014d1159177054f313058b5a3bb63ba1f05fd"
+        "sha256": "c723a98aef6714f2098e5ce18ceba8892b83c9781ec120d900a9db6421d96010"
       },
       "multifunctional-platform/profiles/news_prepare_claims.py": {
         "origin": "release_checkout",
-        "sha256": "7a0810081526f6bc0203fbdad44a443916e2dca609ec30292a35b693e38201ab"
+        "sha256": "b063c98a3dd421e67496e249f769e89ada02b1502af2fed6c9146a4d561d11cc"
       },
       "multifunctional-platform/profiles/test_news_prepare_claims.py": {
         "origin": "release_checkout",
-        "sha256": "bf481e5ca5e2fe41327cd680ec7fae3b9e3c01254bdfa5daf8b5911e921b87d3"
+        "sha256": "a0c723c6f5a5b5464762d92676f36d723173697de7cd3d0a5ff6db1bb30a7199"
       },
       "multifunctional-platform/profiles/test_news_prepare_runner.py": {
         "origin": "release_checkout",
-        "sha256": "3723b288e31c5c25ef47a5ed8a50991695e5d4559a7a388e0e56c657bdc60df1"
+        "sha256": "8d78cad5b41c34d965744873f314ce4e7415d4a5a5994ac6a2790e341b1a2a93"
       },
       "multifunctional-platform/profiles/test_news_poll_runner.py": {
         "origin": "release_checkout",
@@ -5074,6 +5074,39 @@
         "No PostgreSQL runtime migration, Docker daemon, model inference, or VM113 runtime acceptance",
         "No real external sends; VM112 and working servers unchanged",
         "reuse-manifest.json is excluded from its own file hash list"
+      ]
+    },
+    {
+      "id": "E1-NEWS-RU-runtime-event-select-acl-2026-11-29",
+      "classification": "project_authored_local_verification",
+      "baseline_commit": "d30b684",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "files": {
+        "CHANGELOG.md": "9c2c6d8fd408ef7ddbfb0ca3515e12f2a8ad2df58a8fb4965f31ed9388cdcf37",
+        "multifunctional-platform/CHANGELOG.md": "6af9a16a768d5bec751cb57f2282bf2277dc207d8e06fdde06f82bb74060dd76",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "35dccb0d9e2188a280c672e5db186c4bfc09dde40b88c52427ca00f43e82f27d",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "1ed59a40255df6bd6a44774a1dfd6103e4d3a613421fe1730659521adfb12f5e",
+        "multifunctional-platform/profiles/README.md": "b9ad68505d87578d3133d4379680dc2cc3fc227c493981e8a646dc11f20bb713",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "b153f5a167e7b214b4c833d5c1aa2edfbdb6d4ef12e7ddcbf395b432c6e76c2f",
+        "multifunctional-platform/profiles/news_prepare_schema.py": "789b628514f773202bef4b3c213ae441f9962578457c76f44e8be95f2bf93df3",
+        "multifunctional-platform/profiles/test_news_prepare_schema.py": "9f292a138623a21175f0cb1b08fddbafde767a8e7b9cac375c8dcff68223c397",
+        "multifunctional-platform/profiles/test_news_prepare_runner.py": "8d78cad5b41c34d965744873f314ce4e7415d4a5a5994ac6a2790e341b1a2a93"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "focused_tests": "24 passed",
+        "full_profiles_e8": "1141 passed, 33 skipped, 1 existing deprecation warning",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed",
+        "source_review": "review confirmed grant and privilege audit share allowlist; no other source-level finding"
+      },
+      "limits": [
+        "PostgreSQL grants and receipt replay were not run under the actual runtime role",
+        "PostgreSQL integration fixtures skipped because disposable DSNs are not configured",
+        "No Docker, VM113, VM112 or real sends; working servers unchanged",
+        "reuse-manifest.json is excluded from its own hash list"
       ]
     }
   ]

@@ -227,7 +227,9 @@ keys; preview и schema initializer не получают этих прав. Sch
 Каждый admission receipt связывай с SHA-256 точных raw bytes policy и snapshot,
 profile/instance/operation и сохраняй долговечно до тяжёлой работы: для poll — в
 immutable NEWS poll outcome state с покрытием `state_hash`, для NEWS preparation — в
-initial immutable claim event до model/ingestion, для Recipe — в durable S04
+initial immutable claim event до model/ingestion; NEWS runtime grants могут читать
+неизменяемый claim journal только в изолированной БД экземпляра для идемпотентной
+проверки receipt, без UPDATE/DELETE event. Для Recipe — в durable S04
 `claim_request` до C03 bind, для Trend Media — в submit-claim event до ComfyUI. Не
 копируй содержимое policy/snapshot или пути в логи. Если poll
 outcome commit неизвестен, сохраняй active lease до точной сверки и не запускай

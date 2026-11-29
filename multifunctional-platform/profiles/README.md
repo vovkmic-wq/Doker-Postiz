@@ -245,7 +245,9 @@ is approved, so sends remain fail-closed in required mode.
 `compose.news-prepare.yaml` is a per-instance overlay. The NEWS schema migration
 uses a separate one-shot schema-owner DSN and a different NEWS runtime DSN; the
 initializer refuses a shared, owner, elevated or overly privileged runtime role
-and grants only observation reads plus column-scoped claim/journal writes. It
+and grants observation reads plus read access to the immutable claim journal in
+that per-instance database, with column-scoped claim/journal writes and no update
+or delete permission on journal events. It
 must match v4/v5/v6 digests or current v7; it does not guess or skip versions. The
 worker can join only dedicated internal networks for its editorial/control/NEWS
 databases, its model gateway, and the pinned MADLAD translation runtime. The

@@ -1,3 +1,7 @@
+## 1.0.599 — 2026-11-29, Europe/Moscow
+
+- Fixed the NEWS RU runtime ACL P1: the runtime role receives SELECT on immutable per-instance claim events for receipt idempotency; the privilege audit allows only SELECT plus existing column-scoped INSERT, and denies event UPDATE/DELETE. Added a synthetic failure-after-first-receipt test proving the second model failure is fenced and inference is not replayed. Exact 0.15.28: focused 24 passed; full synthetic `profiles + deployment/e8` 1141 passed, 33 skipped, 1 existing warning; Ruff, py_compile and diff-check passed. PostgreSQL runtime remains unverified. No VM/server changes or sends.
+
 ## 1.0.598 — 2026-11-29, Europe/Moscow
 
 - P2 hardening for NEWS RU: each native language receipt is committed as an immutable claim event before the next model operation and before Hub ingestion; exact v6→v7 NEWS schema migration admits the new event type. Pinned 0.15.28 tests: NEWS subset 233 passed/7 skipped; full `profiles + deployment/e8` 1139 passed/33 skipped/1 existing warning; Ruff and py_compile passed. PostgreSQL runtime, Docker, VM113 and external delivery were not run.

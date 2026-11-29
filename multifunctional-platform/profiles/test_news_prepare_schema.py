@@ -52,6 +52,13 @@ def test_fresh_schema_still_installs_runtime_role_permissions(monkeypatch):
     assert calls == ["initialize", "least-privilege-grants"]
 
 
+def test_runtime_role_can_read_only_its_per_instance_claim_journal():
+    assert schema._RUNTIME_TABLE_PRIVILEGES == {
+        "prepare_claims": frozenset({"SELECT"}),
+        "prepare_claim_events": frozenset({"SELECT"}),
+    }
+
+
 def test_unknown_schema_digest_is_never_upgraded_implicitly(monkeypatch):
     monkeypatch.setattr(schema, "ddl_sha256", lambda: "6" * 64)
     monkeypatch.setattr(schema, "initialize", lambda _connection: None)

@@ -1,3 +1,7 @@
+## 1.3.216 — 2026-11-29, Europe/Moscow
+
+- Исправлен P1 NEWS RU: schema initializer выдаёт runtime-роли SELECT на immutable claim events в изолированной БД экземпляра, а privilege audit разрешает только этот SELECT вместе с прежним INSERT без UPDATE/DELETE. Добавлена проверка отказа второй модели после сохранения первой квитанции: claim становится blocked_unknown и не повторяет inference. Exact 0.15.28: focused 24 passed; полный synthetic `profiles + deployment/e8` 1141 passed, 33 skipped, 1 существующее предупреждение; Ruff, py_compile и diff-check прошли. PostgreSQL runtime не проверен. VM113/VM112, рабочие серверы и отправки не затронуты.
+
 ## 1.3.215 — 2026-11-29, Europe/Moscow
 
 - Закрыт P2 crash window NEWS RU: отдельные immutable language-check receipts теперь записываются в claim до следующего model call и Hub ingestion; добавлена exact hash-guarded NEWS schema v6→v7 миграция. Exact pinned 0.15.28: NEWS subset 233 passed/7 skipped; полный `profiles + deployment/e8` 1139 passed/33 skipped/1 существующее предупреждение; Ruff, py_compile и diff-check прошли. PostgreSQL runtime, Docker и VM113 не запускались, внешних отправок нет.

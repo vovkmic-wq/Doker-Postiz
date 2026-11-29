@@ -1743,6 +1743,21 @@ Registry revision 3 captures the S19/S20 Compose bindings; historical revision 2
 
 Network name is derived from the recipe instance ID; the host helper verifies internal bridge and labels, then can verify unique instance-labeled healthy service aliases. S19/S20 claims is source-mapped to per-instance named journal volumes. Local synthetic tests do not prove Docker daemon behavior, API health, runtime persistence or VM113 acceptance.
 
+### E1 NEWS RU runtime receipt ACL correction — 29 November 2026
+
+Review found an ACL mismatch: `record_language_check` reads the immutable event
+table to distinguish an exact replay from a conflicting receipt, but the runtime
+role had INSERT without SELECT. The one-shot schema owner now derives its SELECT
+grant and post-grant privilege audit from the same explicit table-privilege map:
+`prepare_claims` and `prepare_claim_events` allow SELECT, while journal event
+UPDATE/DELETE remain denied and INSERT remains column-scoped. This is limited to
+the isolated NEWS database for the instance. A synthetic runner fault after the
+first saved receipt confirms the second model timeout leaves that evidence intact,
+fences `blocked_unknown`, and is not replayed. Exact 0.15.28 checks: focused 24
+passed; full `profiles + deployment/e8` regression 1141 passed/33 skipped/one
+existing warning; Ruff, `py_compile` and `git diff --check` passed. PostgreSQL
+server ACL, Docker and VM113 acceptance remain unverified.
+
 ### E1 NEWS RU durable native receipts, schema v7 — 29 November 2026
 
 Review found that native language-check receipts could remain only in process

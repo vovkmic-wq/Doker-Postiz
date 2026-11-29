@@ -18,6 +18,11 @@ from news_store import (
     migrate_v6_to_v7,
 )
 
+_RUNTIME_TABLE_PRIVILEGES = {
+    "prepare_claims": frozenset({"SELECT"}),
+    "prepare_claim_events": frozenset({"SELECT"}),
+}
+
 
 def _dsn_from_file(env_name: str) -> str:
     value = os.environ.get(env_name)
@@ -78,9 +83,10 @@ def _grant_runtime_access(migration_connection, runtime_dsn: str, *, connect_fac
             "editorial_news.source_cursors, editorial_news.source_observations, "
             "editorial_news.source_poll_state, editorial_news.source_poll_events TO {}"
         ).format(role))
-        cursor.execute(sql.SQL(
-            "GRANT SELECT ON editorial_news.prepare_claims TO {}"
-        ).format(role))
+        for table_name, allowed_privileges in _RUNTIME_TABLE_PRIVILEGES.items():
+            if "SELECT" in allowed_privileges:
+                cursor.execute(sql.SQL("GRANT SELECT ON editorial_news.{} TO {}").format(
+                    sql.Identifier(table_name), role))
         cursor.execute(sql.SQL(
             "GRANT INSERT (instance_id,observation_id,claim_id,profile_revision,evidence_sha256,state) "
             "ON editorial_news.prepare_claims TO {}"
@@ -138,9 +144,7 @@ def _grant_runtime_access(migration_connection, runtime_dsn: str, *, connect_fac
                                (runtime_user, f"editorial_news.{sequence_name}", privilege))
                 if cursor.fetchone() != (privilege in expected,):
                     raise NewsStoreError("NEWS_SCHEMA_RUNTIME_ROLE_PRIVILEGE_INVALID")
-        for table_name, allowed_privileges in (
-                ("prepare_claims", {"SELECT"}),
-                ("prepare_claim_events", set())):
+        for table_name, allowed_privileges in _RUNTIME_TABLE_PRIVILEGES.items():
             for privilege in privilege_names:
                 cursor.execute("SELECT has_table_privilege(%s,%s,%s)",
                                (runtime_user, f"editorial_news.{table_name}", privilege))

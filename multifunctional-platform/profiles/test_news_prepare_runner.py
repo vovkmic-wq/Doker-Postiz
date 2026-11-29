@@ -366,7 +366,9 @@ def test_russian_worker_success_runs_language_claims_before_native_draft_without
                for row in transitions[-1:])
 
 
-def test_russian_worker_model_failure_is_unknown_and_never_retried(monkeypatch):
+@pytest.mark.parametrize("failure_task", ["language", "language_review"])
+def test_russian_worker_model_failure_is_unknown_and_never_retried(
+        monkeypatch, persisted_language_checks, failure_task):
     import contextlib
     import news_preview
     import news_prepare_claims
@@ -409,12 +411,26 @@ def test_russian_worker_model_failure_is_unknown_and_never_retried(monkeypatch):
     monkeypatch.setattr(news_prepare_claims, "read_claim", read_claim)
     monkeypatch.setattr(news_prepare_claims, "begin_claim", begin_claim)
     monkeypatch.setattr(news_prepare_claims, "transition_claim", transition)
+    monkeypatch.setattr(news_prepare_runner, "_language_check_receipt",
+                        lambda result, usage, **_: {"language": result["language"],
+                            "confidence": result["confidence"], "reason_code": result["reason_code"],
+                            "model": usage, "context_sha256": "a" * 64, "result_sha256": "b" * 64,
+                            "native_completion": {"fixture": True}})
+    model_results = {
+        "language": ("proxmox/qwen35-9b", {"language": "ru", "confidence": 0.99,
+                                              "reason_code": "RU_CONFIRMED"}),
+        "language_review": ("proxmox/qwen25-coder-7b", {"language": "ru", "confidence": 0.98,
+                                                           "reason_code": "RU_CONFIRMED"}),
+    }
     calls = []
 
     class Editor:
         def run(self, task, _context):
             calls.append(task)
-            raise RuntimeError("synthetic model timeout")
+            if task == failure_task:
+                raise RuntimeError("synthetic model timeout")
+            model, result = model_results[task]
+            return result, model
 
     class FakeDB:
         session = SimpleNamespace(begin=lambda: contextlib.nullcontext(SimpleNamespace(get=lambda *_a: None)))
@@ -430,13 +446,16 @@ def test_russian_worker_model_failure_is_unknown_and_never_retried(monkeypatch):
     with pytest.raises(RuntimeError, match="synthetic model timeout"):
         news_prepare_runner.prepare_one(Core(), object(), object(), instance_id="e3-news")
     assert claim["state"] == "blocked_unknown"
-    assert calls == ["language"]
+    expected_calls = ["language"] if failure_task == "language" else ["language", "language_review"]
+    assert calls == expected_calls
+    assert [row["model"] for row in persisted_language_checks] == (
+        [] if failure_task == "language" else ["proxmox/qwen35-9b"])
     assert transitions[0]["state"] == "blocked_unknown"
     assert transitions[0]["details"]["error_code"] == "NEWS_PREPARATION_INTERRUPTED_UNKNOWN"
 
     result = news_prepare_runner.prepare_one(Core(), object(), object(), instance_id="e3-news")
     assert result["state"] == "no_candidate"
-    assert calls == ["language"]
+    assert calls == expected_calls
     assert len(transitions) == 1
 
 
