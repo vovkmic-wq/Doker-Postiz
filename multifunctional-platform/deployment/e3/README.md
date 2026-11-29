@@ -148,6 +148,19 @@ sentinel, and rejection of a junction-backed output root. These checks did not
 build an image or establish VM113/native PostgreSQL/browser acceptance. Do not
 run the VM build until the D12 window ends.
 
+The actual candidate bundle was staged under ignored
+`data/check-runs/postiz-e3-v2.26.0-vm113/` from project HEAD `5acc572` and the
+verified v2.26.0 source commit. Archive SHA-256 is
+`e1a641cba1d3e5b736c24657a117ba8f40c216ee3c13264e1b56088bd2993c83` (25,127,504
+bytes); `READY` binds receipt SHA-256
+`5b94f58b72cdf160c2f627e87f5076ae8151e9c6ed2d188da26531360aefd28a`. All 26
+adapter file hashes were checked against archive contents. The extracted bundled
+builder reported 12 upstream, 2 editor and 7 adapter source pins verified, with
+`image_built=false`, `runtime_verified=false`, and `production_eligible=false`.
+The packaging unit suite passed 4/4 and the builder contract suite passed 26/26.
+No Docker command, VM transfer or runtime was run; transfer and build remain after
+the current D12 soak.
+
 The E3 Postiz image runs the upstream nginx service on port 5000. The browser
 probe opens its compiled loopback origin on port 14007 inside the fixture
 network namespace. Render the additional loopback listener from the exact

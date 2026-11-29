@@ -1658,3 +1658,16 @@ offline stale-input check: it does not read the database, acquire a lock/CAS, or
 authorize purge. Exact 0.15.28 E8 C05 synthetic fixture: **12 passed**; Ruff passed.
 Proposal creation also validates numeric capacity, backup and restore ages against
 the versioned policy rather than trusting only a caller-supplied ready flag.
+
+### Postiz 2.26.0 E3 transfer bundle — 29 ноября 2026
+
+Receipt-bound bundle staged under ignored `data/check-runs/` from project HEAD
+`5acc572` and Postiz source commit `132859f32d854830ce44b509da87409c3ec10a77`.
+The 25,127,504-byte archive SHA-256 is
+`e1a641cba1d3e5b736c24657a117ba8f40c216ee3c13264e1b56088bd2993c83`; `READY`
+binds receipt SHA-256
+`5b94f58b72cdf160c2f627e87f5076ae8151e9c6ed2d188da26531360aefd28a`. Archive
+contents, 26 adapter hashes, and the packaged builder `--check` passed. Local
+tests: package helper **4 passed**, production builder gate **26 passed**. This
+is only a transfer/build input; no Docker image, VM runtime or production eligibility
+was established.

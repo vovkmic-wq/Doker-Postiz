@@ -1,3 +1,7 @@
+## 1.3.201 — 2026-11-29, Europe/Moscow
+
+- Собран ignored E3 transfer bundle Postiz 2.26.0 из project HEAD 5acc572; archive SHA-256 e1a641cba1d3e5b736c24657a117ba8f40c216ee3c13264e1b56088bd2993c83, receipt SHA-256 5b94f58b72cdf160c2f627e87f5076ae8151e9c6ed2d188da26531360aefd28a. Все 26 adapter hashes и bundled builder source pins подтверждены. Package tests 4/4, build-gate tests 26/26. Image/runtime не строились, VM113 transfer отложен до конца D12.
+
 ## 1.3.200 — 2026-11-29, Europe/Moscow
 
 - Retention review fail-closed проверяет численные возраста capacity metrics, verified backup и restore test против policy; пропуск/устаревание блокирует proposal, даже если supplied gate=true. Exact 0.15.28: E8 C05 fixture + storage governance — 49 passed; Ruff и py_compile passed. Live DB/CAS, purge и runtime acceptance остаются открыты.

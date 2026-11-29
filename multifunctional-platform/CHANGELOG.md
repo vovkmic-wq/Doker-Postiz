@@ -1,3 +1,7 @@
+## 1.0.584 — 2026-11-29, Europe/Moscow
+
+- Зафиксирована локальная подготовка receipt-bound Postiz 2.26.0 bundle из HEAD 5acc572: 25,127,504 байта, архивный SHA-256 e1a641cba1d3e5b736c24657a117ba8f40c216ee3c13264e1b56088bd2993c83 и receipt SHA-256 5b94f58b72cdf160c2f627e87f5076ae8151e9c6ed2d188da26531360aefd28a. Содержимое и 26 pins сверены; package tests 4 passed, builder tests 26 passed, bundled --check подтвердил source pins. Docker, VM113 и runtime не запускались; D12 продолжается.
+
 ## 1.0.583 — 2026-11-29, Europe/Moscow
 
 - Добавлена проверка возрастов capacity sample, verified backup и restore test при построении retention proposal. Отсутствующее, некорректное или просроченное значение закрывает путь, независимо от caller-supplied gate boolean. Exact 0.15.28: C05 fixture + storage governance — 49 passed; Ruff и py_compile passed. Это локальная проверка, без live DB/CAS и purge.

@@ -4908,6 +4908,29 @@
         "multifunctional-platform/profiles/retention_proposal.py": "9cf6ac383f0fe233d3bba09ea53bddaa2ceafb0e59130d4678c99e191c58fade"
       },
       "baseline_commit": "cbb9ea1"
+    },
+    {
+      "baseline_commit": "5acc572",
+      "files": {
+        "multifunctional-platform/CHANGELOG.md": "b4aada3ac296ed323c6b2141004426ecf83144ddfd1b1e51aa8c7b905d02593b",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "fb548f9d39f970d8e6dcb5abcc97c8bf9f3d9a5536291b5f3ad7f29c3ec5852a",
+        "multifunctional-platform/deployment/e3/README.md": "d57d09be948a337aa332da740bd06c1d4f40654bed488197f5a464fb12bfbb81",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "c2cedc474469c5e694c84caf24df2933828eafb2daf39166209339e64f2a3b00",
+        "CHANGELOG.md": "6e91c4e2b8b2f2fcb8360eda8329cb3085e45e3de1bc287e1734a77fe55f7854"
+      },
+      "id": "E3-postiz-2.26.0-vm113-bundle-staged-2026-11-29",
+      "classification": "receipt_bound_test_only_vm113_build_input",
+      "hash_algorithm": "sha256-lf-normalized",
+      "checks": {
+        "package_tests": "4 passed",
+        "builder_contract_tests": "26 passed",
+        "bundled_check": "12 upstream + 2 editor + 7 adapter source pins verified",
+        "result": "image_built=false; runtime_verified=false; production_eligible=false",
+        "archive_bytes": 25127504,
+        "adapter_hash_count": 26,
+        "archive_sha256": "e1a641cba1d3e5b736c24657a117ba8f40c216ee3c13264e1b56088bd2993c83",
+        "receipt_sha256": "5b94f58b72cdf160c2f627e87f5076ae8151e9c6ed2d188da26531360aefd28a"
+      }
     }
   ]
 }

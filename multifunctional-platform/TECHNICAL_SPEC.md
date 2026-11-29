@@ -2195,3 +2195,17 @@ additive migration для существующей БД и проверки на
 Verify script проверяет canonical B-tree key clause, отсутствие `INCLUDE`,
 состояние valid/ready и nullable text column. Ошибка concurrent build требует осмотра
 каталога до повтора, так как `IF NOT EXISTS` само по себе не удаляет invalid index.
+
+### E3 Postiz v2.26.0 receipt-bound package — 29 ноября 2026
+
+Подготовлен transfer bundle из точного проекта HEAD `5acc572` и Postiz source
+commit `132859f32d854830ce44b509da87409c3ec10a77` в ignored
+`data/check-runs/postiz-e3-v2.26.0-vm113/`. Архив 25,127,504 байта имеет SHA-256
+`e1a641cba1d3e5b736c24657a117ba8f40c216ee3c13264e1b56088bd2993c83`; `READY`
+фиксирует SHA receipt `5b94f58b72cdf160c2f627e87f5076ae8151e9c6ed2d188da26531360aefd28a`.
+Проверены receipt, архив, безопасная структура tar и все 26 adapter hashes. Пакет
+распакован в отдельную ignored папку; bundled `--check` подтвердил 12 upstream,
+2 editor и 7 adapter source pins. Package tests: 4 passed; Postiz production-build
+contract tests: 26 passed. Вывод `image_built=false`, `runtime_verified=false`,
+`production_eligible=false` сохранён. VM113 transfer/build, Docker и browser
+acceptance ждут окончания D12; сервисы и отправки не запускались.
