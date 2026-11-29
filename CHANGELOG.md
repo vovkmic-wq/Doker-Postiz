@@ -1,3 +1,7 @@
+## 1.3.254 — 2026-11-29, Europe/Moscow
+
+- Refreshed the E8 current-source pin to `744c6491f206a7e9a6d8bfba0fa03f01572b988f` for the new metrics-role configuration checks; historical component hashes were preserved.
+
 ## 1.3.253 — 2026-11-29, Europe/Moscow
 
 - Covered `main()`'s credential parsing/validation and verified synthetic connect wiring: mismatched database, host, user or shared password fails before connect; the exact validated admin DSN alone is passed to the mocked connector. Exact Python 0.15.28 full suite: 1,290 passed, 36 skipped, 1 existing warning; role provisioner tests 16 passed, 1 symlink skip; Ruff clean. PostgreSQL/Docker/VM runtime checks remain pending.

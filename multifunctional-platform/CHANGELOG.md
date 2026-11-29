@@ -1,3 +1,7 @@
+## 1.0.638 — 2026-11-29, Europe/Moscow
+
+- Re-pinned the clean E8 source matrix to `744c6491f206a7e9a6d8bfba0fa03f01572b988f` after adding metrics-role main/DSN wiring tests. The independent matrix verifier is run against that clean checkout and the fixed 0.15.28 source bundle; historical component source evidence remains unchanged.
+
 ## 1.0.637 — 2026-11-29, Europe/Moscow
 
 - Added `news_metrics_role_provision.main()` credential-wiring regressions: exact database/host/user checks, duplicate-secret rejection, and a synthetic successful call that proves only the validated admin DSN reaches the connection factory. Together with existing-role dependency/membership and DSN-file tests, role-provisioner suite is 16 passed, 1 Windows symlink skip. Full exact Python 0.15.28 `profiles + deployment/e8`: 1,290 passed, 36 skipped, 1 existing warning; Ruff passed. No DB/Docker/VM runtime used.
