@@ -1,3 +1,7 @@
+## 1.3.208 — 2026-11-29, Europe/Moscow
+
+- В D10 реестр добавлено имя SQLite-таблицы S19/S20 planner claims со scope=unresolved; Compose/data-volume binding остаётся production-blocking gap. Exact 0.15.28 registry suite: 8 passed; Ruff passed.
+
 ## 1.3.207 — 2026-11-29, Europe/Moscow
 
 - Уточнён D10 учёт recipe model-server SQLite-журналов S12–S15 и добавлен production-blocking gap для S19/S20 planner journal без Compose mount. Exact 0.15.28 registry tests: 8 passed; Ruff passed. Initial diff check found whitespace, corrected and rechecked below; deployment не выполнялся.

@@ -1,3 +1,7 @@
+## 1.0.591 — 2026-11-29, Europe/Moscow
+
+- Added source-verified planner claims table with unresolved storage placement; the missing production Compose volume remains an explicit blocking gap. Exact 0.15.28 registry suite: 8 passed; Ruff passed.
+
 ## 1.0.590 — 2026-11-29, Europe/Moscow
 
 - Added source-derived SQLite journals for recipe model roles and an explicit production-blocking gap for the caller-path planning worker journal without a Compose mount. Exact 0.15.28 registry tests: 8 passed; Ruff passed. Whitespace corrected before final diff check; no deployment.

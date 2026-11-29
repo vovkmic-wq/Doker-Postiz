@@ -2265,3 +2265,7 @@ environment только в процессе запуска и исполняе�
 #### D10 recipe model journals and planning gap — 29 ноября 2026
 
 В той же инвентаризации учтены таблицы `operation` S14 (`madlad.sqlite`), `op` S12 (`gateway.sqlite`) и `native` S13/S15 (`session.sqlite`/`provider.sqlite`) по фабрикам `recipe_model_server.py` и закреплённым journal volumes. SQLite `claims` планировщика S19/S20 остаётся отдельным production-blocking пробелом: код принимает произвольный CLI путь, а Compose mount для него не найден.
+
+#### D10 planner journal declaration — 29 ноября 2026
+
+Таблица SQLite `claims` S19/S20 теперь перечислена с `scope=unresolved`: имя подтверждено кодом, но физическое размещение остаётся неизвестным. Отдельный production-blocking inventory gap сохраняется до добавления и проверки штатного устойчивого тома.

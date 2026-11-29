@@ -247,3 +247,7 @@ The source-derived registry now includes `claim` and `heartbeat` SQLite tables c
 
 The inventory also records S14 operation (madlad.sqlite), S12 op (gateway.sqlite), and S13/S15
 ative (session.sqlite/provider.sqlite) journals in their declared role volumes. S19/S20 planning worker's claims SQLite journal takes a caller-supplied CLI path and has no Compose volume binding in the source tree; its placement is explicitly a production-blocking inventory gap.
+
+### Planner claims table declaration — 29 November 2026
+
+The source-declared SQLite claims table is now listed with scope=unresolved. The schema name is known from 0.15.28 code, while its durable volume mapping is not; the production-blocking placement gap remains.

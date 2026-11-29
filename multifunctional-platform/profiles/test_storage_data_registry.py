@@ -141,7 +141,7 @@ def test_source_derived_table_groups_are_present():
 
     recipe = classes["recipes.role-evidence"]
     recipe_sqlite = {loc["reference"] for loc in recipe["locations"] if loc["kind"] == "sqlite_table"}
-    assert {"claim", "heartbeat", "sent", "operation", "op", "native"} <= recipe_sqlite
+    assert {"claim", "claims", "heartbeat", "sent", "operation", "op", "native"} <= recipe_sqlite
     assert any(
         loc["kind"] == "volume_mount" and loc["reference"] == "s02_journal:/var/lib/recipe-role"
         for loc in recipe["locations"]

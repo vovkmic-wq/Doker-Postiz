@@ -1724,3 +1724,7 @@ Source-derived additions: `recipe_prepare_runner.py` declares worker `claim`, `r
 ### Recipe model journal coverage — 29 November 2026
 
 S12/S13/S14/S15 model-server SQLite journals were matched to the server factory and role volumes in compose.recipe-roles.yaml. S19/S20 planner accepts a caller-selected journal path and no Compose binding was found; this remains an explicit inventory gap, not a resolved production placement.
+
+### S19/S20 planner table — 29 November 2026
+
+The planner's SQLite claims table is source-verified and inventoried with unresolved placement. No Compose journal mount was found, so production retention policy remains blocked for this area.

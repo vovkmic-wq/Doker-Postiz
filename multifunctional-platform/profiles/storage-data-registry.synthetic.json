@@ -994,6 +994,13 @@
       "locations": [
         {
           "kind": "sqlite_table",
+          "reference": "claims",
+          "scope": "unresolved",
+          "source_file": "profiles/recipe_planning_worker.py",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "sqlite_table",
           "reference": "native",
           "scope": "per_instance",
           "source_file": "profiles/recipe_review_wire.py",
@@ -1099,6 +1106,7 @@
         }
       ],
       "evidence": [
+        "profiles/recipe_planning_worker.py",
         "profiles/recipe_review_wire.py",
         "profiles/recipe_review_gateway.py",
         "profiles/recipe_madlad_runtime.py",
