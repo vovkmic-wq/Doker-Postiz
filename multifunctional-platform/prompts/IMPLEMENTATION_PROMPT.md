@@ -610,10 +610,14 @@ functions, and only the authoritative tables read by the probe. NEWS schema setu
 must fail closed if the metrics login has unapproved privileges. Keep the normal
 initializer non-upgrading. Do not describe two separate DB transactions as one
 atomic snapshot. State explicitly that `pending_count` is active preparation claims
-only, not all eligible backlog. `model_queue_count` and its oldest age may be
-observed only from durable `prepare_claims` rows in `bound` state; use `updated_at`
-as the bound-transition timestamp, and do not count `model_started` as queued.
-Malformed, missing or future-dated queue samples fail closed. Quarantine remains
+only, not all eligible backlog. The `model_queue_*` fields are a durable
+bound-to-inference handoff backlog proxy, not actual OpenCode/provider queue depth.
+Measure only `prepare_claims` rows in `bound` state; use `updated_at` as the
+bound-transition timestamp, and exclude `model_started` because it is active
+inference. Use one sample timestamp for queue age and `measured_at`. Check the
+maximum as well as the oldest timestamp so any future-dated row fails closed;
+malformed, missing or inconsistent empty-queue samples also fail closed.
+Quarantine remains
 unavailable until a distinct authoritative quarantine source is defined; backup
 and restore remain unavailable until independent verified receipts exist. Validate roles against a disposable
 PostgreSQL before runtime use; synthetic SQL fakes and source checks are not enough.

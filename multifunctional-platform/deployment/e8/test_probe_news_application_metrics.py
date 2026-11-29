@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 import json
 import os
 import stat
@@ -50,7 +50,9 @@ class Cursor:
     def __init__(self, *, claim_rows=None, queue_row=None, poll_state=None,
                  session_user=None, database_name=None):
         self.claim_rows = claim_rows if claim_rows is not None else []
-        self.queue_row = queue_row if queue_row is not None else (1, STAMP - timedelta(minutes=1))
+        self.queue_row = queue_row if queue_row is not None else (
+            1, STAMP - timedelta(minutes=1), STAMP - timedelta(minutes=1),
+        )
         self.poll_state = poll_state
         self.session_user = session_user
         self.database_name = database_name or (
@@ -78,7 +80,7 @@ class Cursor:
     def fetchone(self):
         if self.query == "SELECT session_user,current_database()":
             return (self.session_user, self.database_name)
-        if self.query and "SELECT count(*), min(updated_at)" in self.query:
+        if self.query and "SELECT count(*), min(updated_at), max(updated_at)" in self.query:
             return self.queue_row
         return self.poll_state
 
@@ -133,7 +135,9 @@ def collect(monkeypatch, *, claims=None, poll_state=None, active=None,
     news_db = Connection([
         Cursor(claim_rows=claims if claims is not None else [
             ("claimed", 2), ("blocked_unknown", 1), ("review_required", 3),
-        ], queue_row=queue_row if queue_row is not None else (1, STAMP - timedelta(minutes=1)),
+        ], queue_row=queue_row if queue_row is not None else (
+            1, STAMP - timedelta(minutes=1), STAMP - timedelta(minutes=1),
+        ),
                session_user=news_identity.get("user", news_role),
                database_name=news_identity.get("database", INSTANCE.replace("-", "_") + "_editorial")),
         Cursor(poll_state=(poll_state,) if poll_state is not None else None),
@@ -185,7 +189,7 @@ def test_model_queue_uses_only_durable_bound_claims(monkeypatch):
     payload, _control_db, news_db = collect(
         monkeypatch, claims=[("claimed", 5), ("bound", 2), ("model_started", 7),
                              ("blocked_unknown", 1)],
-        queue_row=(2, STAMP - timedelta(minutes=3)),
+        queue_row=(2, STAMP - timedelta(minutes=3), STAMP - timedelta(minutes=2)),
         poll_state=_state(STAMP.timestamp()),
     )
     metrics = payload["metrics"]
@@ -193,13 +197,31 @@ def test_model_queue_uses_only_durable_bound_claims(monkeypatch):
     assert metrics["model_queue_count"]["value"] == 2
     assert metrics["model_queue_oldest_age_seconds"]["value"] == 180
     query = next(query for query, _ in news_db.statements[0].queries
-                 if "SELECT count(*), min(updated_at)" in query)
+                 if "SELECT count(*), min(updated_at), max(updated_at)" in query)
     assert "state='bound'" in query
 
 
+def test_empty_model_queue_is_observed_as_zero(monkeypatch):
+    payload, _control_db, _news_db = collect(
+        monkeypatch, queue_row=(0, None, None), poll_state=_state(STAMP.timestamp()),
+    )
+    assert payload["metrics"]["model_queue_count"]["value"] == 0
+    assert payload["metrics"]["model_queue_oldest_age_seconds"]["value"] == 0.0
+
+
+class _NoOffset(tzinfo):
+    def utcoffset(self, _dt):
+        return None
+
+
 @pytest.mark.parametrize("queue_row", [
-    (None, None), (True, None), (-1, None), (0, STAMP), (1, None),
-    (1, STAMP + timedelta(minutes=1)),
+    (None, None, None), (True, None, None), (-1, None, None), (1.0, None, None),
+    ("1", None, None), [1, STAMP, STAMP], (1,), (0, STAMP, None), (1, None, STAMP),
+    (1, datetime(2026, 11, 29, 11, 59), datetime(2026, 11, 29, 11, 59)),
+    (1, "2026-11-29T11:59:00Z", "2026-11-29T11:59:00Z"),
+    (1, datetime(2026, 11, 29, 11, 59, tzinfo=_NoOffset()),
+     datetime(2026, 11, 29, 11, 59, tzinfo=_NoOffset())),
+    (2, STAMP - timedelta(minutes=1), STAMP + timedelta(minutes=1)),
 ])
 def test_invalid_or_future_model_queue_sample_fails_closed(monkeypatch, queue_row):
     payload, _control_db, _news_db = collect(

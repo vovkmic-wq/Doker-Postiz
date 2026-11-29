@@ -177,7 +177,6 @@ def collect_news_metrics(
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("NEWS_METRICS_TIME_INVALID")
     now = now.astimezone(timezone.utc)
-    now_epoch = now.timestamp()
     metrics = _unavailable("source_unavailable")
 
     try:
@@ -205,6 +204,8 @@ def collect_news_metrics(
                 cursor, expected_user=news_metrics_role_name(instance_id),
                 expected_database=instance_id.replace("-", "_") + "_editorial",
             )
+            news_measured_at = now if injected_clock else datetime.now(timezone.utc)
+            news_now_epoch = news_measured_at.timestamp()
             cursor.execute(
                 "SELECT state, count(*) FROM editorial_news.prepare_claims "
                 "WHERE instance_id=%s GROUP BY state",
@@ -217,32 +218,37 @@ def collect_news_metrics(
                     raise ValueError("NEWS_METRICS_CLAIM_STATE_INVALID")
                 counts[state] = count
             cursor.execute(
-                "SELECT count(*), min(updated_at) FROM editorial_news.prepare_claims "
+                "SELECT count(*), min(updated_at), max(updated_at) FROM editorial_news.prepare_claims "
                 "WHERE instance_id=%s AND state='bound'",
                 (instance_id,),
             )
             queue_row = cursor.fetchone()
-            if (not isinstance(queue_row, tuple) or len(queue_row) != 2
+            if (not isinstance(queue_row, tuple) or len(queue_row) != 3
                     or type(queue_row[0]) is not int or queue_row[0] < 0):
                 raise ValueError("NEWS_METRICS_MODEL_QUEUE_INVALID")
-            model_queue_count, oldest_bound_at = queue_row
+            model_queue_count, oldest_bound_at, newest_bound_at = queue_row
             if model_queue_count == 0:
-                if oldest_bound_at is not None:
+                if oldest_bound_at is not None or newest_bound_at is not None:
                     raise ValueError("NEWS_METRICS_MODEL_QUEUE_INVALID")
                 model_queue_age = 0.0
             else:
-                if (not isinstance(oldest_bound_at, datetime) or oldest_bound_at.tzinfo is None
-                        or oldest_bound_at.utcoffset() is None):
+                bound_times = (oldest_bound_at, newest_bound_at)
+                if any(not isinstance(value, datetime) or value.tzinfo is None
+                       or value.utcoffset() is None for value in bound_times):
                     raise ValueError("NEWS_METRICS_MODEL_QUEUE_INVALID")
-                model_queue_age = (now - oldest_bound_at.astimezone(timezone.utc)).total_seconds()
-                if model_queue_age < 0:
+                oldest_bound_at, newest_bound_at = (
+                    value.astimezone(timezone.utc) for value in bound_times
+                )
+                if newest_bound_at > news_measured_at:
                     raise ValueError("NEWS_METRICS_MODEL_QUEUE_CLOCK_SKEW")
+                model_queue_age = (news_measured_at - oldest_bound_at).total_seconds()
+                if model_queue_age < 0:
+                    raise ValueError("NEWS_METRICS_MODEL_QUEUE_INVALID")
             source_lag = _source_rows(
                 news_connection, instance_id=instance_id, profile=profile,
-                activation=activation, now_epoch=now_epoch, token_key=token_key,
+                activation=activation, now_epoch=news_now_epoch, token_key=token_key,
             )
 
-        news_measured_at = now if injected_clock else datetime.now(timezone.utc)
         with control_connection.transaction(), control_connection.cursor() as cursor:
             cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             _require_session_scope(

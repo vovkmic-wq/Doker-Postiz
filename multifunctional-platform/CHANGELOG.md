@@ -1,3 +1,7 @@
+## 1.0.642 — 2026-11-29, Europe/Moscow
+
+- Hardened NEWS handoff-backlog telemetry: verify both oldest and newest `bound.updated_at` values so any future-dated row fails the whole sample; use the same NEWS sample timestamp for age and `measured_at`; accept a valid empty queue as observed zero. Tests also cover malformed timestamp/count/result shapes. Clarified in the prompt, spec and E8 guide that `model_queue_*` is the durable bound-to-inference handoff backlog, not actual OpenCode/provider queue depth. Exact Python 0.15.28 probe suite: 39 passed, 1 Windows symlink skip; exact `profiles + deployment/e8`: 1,310 passed, 38 skipped, 1 existing warning; Ruff, py_compile and diff check passed. Native PostgreSQL semantics/privileges, Docker and VM113 acceptance remain open.
+
 ## 1.0.641 — 2026-11-29, Europe/Moscow
 
 - Re-pinned the current-source matrix to `99164300fa6f9bef382a44806869913f33dae2d2` after the D12 NEWS model-queue update. The verifier passed against a clean managed worktree and the fixed source bundle: 264 checkout files, 39 package files, 169 overrides, package 0.15.28. Updated the source matrix, current hashes and reuse-manifest narrative; immutable historical evidence remains unchanged.
