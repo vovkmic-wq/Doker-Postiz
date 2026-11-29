@@ -14,6 +14,24 @@ ROOT = Path(__file__).resolve().parents[1]
 REGISTRY_PATH = Path(__file__).with_name("storage-data-registry.synthetic.json")
 SCHEMA_PATH = Path(__file__).with_name("storage-data-registry.schema.json")
 PROFILES = {"science_legacy", "news", "recipes", "finance", "trend_media"}
+DECLARATION_VERIFIED_TABLE_SOURCES = {
+    "profiles/artifact_store.py",
+    "profiles/finance_store.py",
+    "profiles/job_api_schema.sql",
+    "profiles/media_generation_store.py",
+    "profiles/news_store.py",
+    "profiles/news_translation_policy.py",
+    "profiles/recipe_madlad_runtime.py",
+    "profiles/recipe_planning_worker.py",
+    "profiles/recipe_prepare_relay.py",
+    "profiles/recipe_prepare_runner.py",
+    "profiles/recipe_review_gateway.py",
+    "profiles/recipe_review_wire.py",
+    "profiles/recipe_worker_heartbeat.py",
+    "profiles/registry.py",
+    "profiles/state_store_schema.sql",
+    "profiles/trend_store.py",
+}
 SHORT_MOUNT = re.compile(r"^\s*-\s*((?:\$\{[^}]+\}[^:\s]*|[A-Za-z0-9_./-]+)):(/[^:\s]+)(?::(ro|rw))?\s*$", re.IGNORECASE)
 ENV_NAME = re.compile(r"^\$\{([^:}?]+)")
 
@@ -144,7 +162,7 @@ def test_registry_is_partial_and_defaults_to_preservation():
     assert set(registry["profiles"]) == PROFILES
     assert registry["synthetic_only"] is True
     assert registry["coverage_status"] == "partial"
-    assert registry["revision"] == 7
+    assert registry["revision"] == 8
     assert registry["default_policy"] == {
         "unknown_class_action": "preserve",
         "unknown_path_action": "preserve",
@@ -292,6 +310,75 @@ def test_declared_table_names_are_visible_in_their_source_evidence():
             assert reference in declared, (
                 data_class["class_id"], reference, location["source_file"], sorted(declared)
             )
+
+
+CREATE_TABLE = re.compile(
+    r"\bCREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+([\w.\"]+)",
+    flags=re.IGNORECASE,
+)
+
+
+def assert_table_source_inventory_matches(registry):
+    indexed_by_source = {}
+    for data_class in registry["data_classes"]:
+        for location in data_class["locations"]:
+            if (
+                location["kind"] in {"table", "sqlite_table"}
+                and location["source_status"] == "declaration_verified"
+            ):
+                indexed_by_source.setdefault(location["source_file"], set()).add(
+                    location["reference"].replace('"', "").lower()
+                )
+
+    assert set(indexed_by_source) == DECLARATION_VERIFIED_TABLE_SOURCES
+    for source_file in sorted(DECLARATION_VERIFIED_TABLE_SOURCES):
+        indexed_tables = indexed_by_source[source_file]
+        source = (ROOT / source_file).read_text(encoding="utf-8")
+        declared_tables = {
+            match.group(1).replace('"', "").lower()
+            for match in CREATE_TABLE.finditer(source)
+        }
+        assert declared_tables == indexed_tables, (
+            source_file,
+            "missing_from_registry", sorted(declared_tables - indexed_tables),
+            "not_declared", sorted(indexed_tables - declared_tables),
+        )
+
+
+def test_registry_covers_every_table_in_the_independently_pinned_source_set():
+    assert_table_source_inventory_matches(load_registry())
+
+
+@pytest.mark.parametrize("omission", ["source", "sqlite_table"])
+def test_table_inventory_check_detects_missing_source_or_sqlite_declaration(omission):
+    registry = load_registry()
+    if omission == "source":
+        registry["data_classes"] = [
+            data_class for data_class in registry["data_classes"]
+            if not any(
+                location.get("source_file") == "profiles/registry.py"
+                and location.get("kind") in {"table", "sqlite_table"}
+                for location in data_class["locations"]
+            )
+        ]
+    else:
+        registry["data_classes"] = [
+            {
+                **data_class,
+                "locations": [
+                    location for location in data_class["locations"]
+                    if not (
+                        location.get("source_file") == "profiles/artifact_store.py"
+                        and location.get("kind") == "sqlite_table"
+                        and location.get("reference") == "assets"
+                    )
+                ],
+            }
+            for data_class in registry["data_classes"]
+        ]
+
+    with pytest.raises(AssertionError):
+        assert_table_source_inventory_matches(registry)
 
 
 def test_legacy_table_index_is_pinned_and_excludes_non_table_capability():

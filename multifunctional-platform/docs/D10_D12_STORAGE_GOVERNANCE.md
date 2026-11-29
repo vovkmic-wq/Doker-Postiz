@@ -279,6 +279,16 @@ requires schema rejection. This closes a contract-validation gap only; it does n
 establish complete runtime inventory, permit cleanup or change the partial and
 synthetic-only status.
 
+### Declaration-source reverse coverage — 29 November 2026
+
+A reverse source audit found `editorial_control.metrics_role_instances` declared
+in `profiles/registry.py` but absent from the registry. The table is now recorded
+with unresolved runtime scope, and registry revision is 8. A regression test compares
+all `CREATE TABLE` declarations across an independently pinned set of 16 source files
+(PostgreSQL and SQLite) with the indexed locations, and mutations verify that dropping
+a whole file or one C05 SQLite table is caught. This strengthens source coverage only;
+it does not resolve runtime placement or production inventory gaps.
+
 
 ### Recipe planner network and journal scope correction — 29 November 2026
 
