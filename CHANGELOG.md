@@ -1,3 +1,7 @@
+## 1.3.200 — 2026-11-29, Europe/Moscow
+
+- Retention review fail-closed проверяет численные возраста capacity metrics, verified backup и restore test против policy; пропуск/устаревание блокирует proposal, даже если supplied gate=true. Exact 0.15.28: E8 C05 fixture + storage governance — 49 passed; Ruff и py_compile passed. Live DB/CAS, purge и runtime acceptance остаются открыты.
+
 ## 1.3.199 — 2026-11-29, Europe/Moscow
 
 - Добавлен offline preflight для retention review: digest предложения проверяется, затем artifact пересобирается по переданным текущим policy/record/revision/C05 proof/storage report. Изменённые hold и row revision отклоняются; apply по-прежнему запрещён, live DB lock/CAS и runtime purge не реализованы. E8 C05 fixture: 12 passed на exact 0.15.28; Ruff passed.

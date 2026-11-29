@@ -26,6 +26,9 @@ check, not an authoritative DB read. A separate implementation must still reread
 current row, recheck holds/references/dedupe and invoke the existing C05 authorizer
 under lock/CAS immediately before mutation. The proposal/preflight path itself has
 no apply, SQL, filesystem deletion or C05 mutation path.
+Proposal construction also checks the numeric age of the capacity sample, verified
+backup and restore test against the pinned policy limits; a caller-supplied ready
+boolean cannot override a stale or missing age value.
 
 The synthetic policy sample is
 [`profiles/examples/storage-policy-news-synthetic.json`](../profiles/examples/storage-policy-news-synthetic.json).

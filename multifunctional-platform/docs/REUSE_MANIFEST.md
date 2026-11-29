@@ -1656,3 +1656,5 @@ caller-supplied current policy, record/revision, C05 proof, and storage report.
 Changes to a protected hold or record revision fail closed. This is still an
 offline stale-input check: it does not read the database, acquire a lock/CAS, or
 authorize purge. Exact 0.15.28 E8 C05 synthetic fixture: **12 passed**; Ruff passed.
+Proposal creation also validates numeric capacity, backup and restore ages against
+the versioned policy rather than trusting only a caller-supplied ready flag.

@@ -4880,6 +4880,34 @@
         "Caller-supplied snapshots are not authoritative DB reads",
         "No VM113, Docker runtime, C05 purge, or external sends"
       ]
+    },
+    {
+      "id": "D10-retention-report-age-guards-2026-11-29",
+      "checks": {
+        "result": "sample, verified backup and restore numeric ages validated against pinned policy; missing/stale values rejected despite ready boolean",
+        "runtime": "exact 0.15.28",
+        "test": "deployment/e8/test_storage_c05_archive_fixture.py + profiles/test_storage_governance.py: 49 passed",
+        "static": "Ruff and py_compile passed"
+      },
+      "classification": "fail_closed_numeric_retention_metric_age_validation",
+      "hash_algorithm": "sha256-lf-normalized",
+      "limits": [
+        "All observations remain caller-supplied and are not authenticated",
+        "No live database, lock/CAS, purge, VM113 runtime or external sends"
+      ],
+      "files": {
+        "multifunctional-platform/docs/D10_D12_STORAGE_GOVERNANCE.md": "5f6a6ea225575a740b76507f3cff3567c5d0522b857bc004424c3e5e7a91f204",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "6a2cfc35329b043b73a7083df3c17bae98ed7007e58533844565f2587411d4c1",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "64a019be22db595296c9f610d4425edb6057a7881d3ecfe63f5842073e210425",
+        "CHANGELOG.md": "b870cdeada39a5c2e5721fcef2e2ec8278454b65d13733aa778903ddcc1b076c",
+        "multifunctional-platform/deployment/e8/test_storage_c05_archive_fixture.py": "199f48ca2b88cbd55e871696a87bf9de391ee569f125dcae93e5a5bcbb898936",
+        "multifunctional-platform/CHANGELOG.md": "3ce633f45d5eaa79612748401e0192c5d15c6b744acd9b93c2a4dbb6d04eef9c",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "7747a28e4581043a2eef43f4414be2498abee6b01bd9ca7dde46208e2d2b0d77",
+        "multifunctional-platform/agent.md": "03ef5c191c5a5a497d4f4c0647812d84ca473ecb1bd41b62f5bbb31e3cd324e3",
+        "multifunctional-platform/profiles/README.md": "afbac289dee9e5cc9e64c1d18a8d3ecad5afd1f764bd9d3200e7cc95ff5798c1",
+        "multifunctional-platform/profiles/retention_proposal.py": "9cf6ac383f0fe233d3bba09ea53bddaa2ceafb0e59130d4678c99e191c58fade"
+      },
+      "baseline_commit": "cbb9ea1"
     }
   ]
 }

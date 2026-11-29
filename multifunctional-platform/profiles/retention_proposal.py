@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import datetime
 import hashlib
 import json
+import math
 from typing import Any
 
 from storage_governance import plan_retention, validate_archive_restore_proof, validate_storage_policy
@@ -58,7 +59,7 @@ def build_retention_review_proposal(
         raise ValueError("RETENTION_PROPOSAL_RECORD_REVISION_INVALID")
     if (not isinstance(storage_report, dict)
             or not {"schema", "instance_id", "profile", "observed_at", "sample_age_seconds",
-                    "retention_apply_allowed", "gates"}.issubset(storage_report)):
+                    "backup_restore_age_seconds", "retention_apply_allowed", "gates"}.issubset(storage_report)):
         raise ValueError("RETENTION_PROPOSAL_STORAGE_REPORT_INVALID")
     if (storage_report.get("schema") != "storage-report-v1"
             or storage_report.get("instance_id") != record.get("instance_id")
@@ -68,6 +69,19 @@ def build_retention_review_proposal(
             or storage_report.get("policy_revision") != policy["revision"]
             or storage_report.get("policy_sha256") != _canonical_sha256(policy)):
         raise ValueError("RETENTION_PROPOSAL_POLICY_SCOPE_MISMATCH")
+    report_age = storage_report.get("sample_age_seconds")
+    backup_ages = storage_report.get("backup_restore_age_seconds")
+    if (isinstance(report_age, bool) or not isinstance(report_age, (int, float))
+            or not math.isfinite(report_age) or not 0 <= report_age <= policy["metric_max_age_seconds"]
+            or not isinstance(backup_ages, dict)
+            or set(backup_ages) != {"verified_backup", "restore_test"}):
+        raise ValueError("RETENTION_PROPOSAL_STORAGE_REPORT_STALE")
+    for field, max_age in (("verified_backup", policy["backup_max_age_seconds"]),
+                           ("restore_test", policy["restore_max_age_seconds"])):
+        age = backup_ages[field]
+        if (isinstance(age, bool) or not isinstance(age, (int, float))
+                or not math.isfinite(age) or not 0 <= age <= max_age):
+            raise ValueError("RETENTION_PROPOSAL_STORAGE_REPORT_STALE")
     gates = storage_report.get("gates")
     if (storage_report.get("retention_apply_allowed") is not True
             or not isinstance(gates, dict) or gates.get("retention_apply") == "blocked"):

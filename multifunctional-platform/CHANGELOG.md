@@ -1,3 +1,7 @@
+## 1.0.583 — 2026-11-29, Europe/Moscow
+
+- Добавлена проверка возрастов capacity sample, verified backup и restore test при построении retention proposal. Отсутствующее, некорректное или просроченное значение закрывает путь, независимо от caller-supplied gate boolean. Exact 0.15.28: C05 fixture + storage governance — 49 passed; Ruff и py_compile passed. Это локальная проверка, без live DB/CAS и purge.
+
 ## 1.0.582 — 2026-11-29, Europe/Moscow
 
 - Добавлен offline `preflight_retention_review_proposal`: проверка digest и пересборка review proposal по caller-supplied текущим снимкам; изменённый pin/hold и row revision закрывают путь. Это не live DB read, lock/CAS или разрешение на purge. E8 synthetic C05 fixture: 12 passed, Ruff passed на exact 0.15.28. Production retention остаётся открытым.

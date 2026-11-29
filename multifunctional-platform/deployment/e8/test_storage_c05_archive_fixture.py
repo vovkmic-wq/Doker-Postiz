@@ -436,6 +436,23 @@ def test_retention_review_proposal_is_repeatable_non_executable_and_rechecks_liv
             proposal, _policy(), archived_record, proof, changed_report,
             current_record_revision=3, now=NOW,
         )
+    for stale_report in (
+        {**storage_report, "sample_age_seconds": 601},
+        {**storage_report, "backup_restore_age_seconds": {
+            **storage_report["backup_restore_age_seconds"], "verified_backup": 86401,
+        }},
+        {**storage_report, "backup_restore_age_seconds": {
+            **storage_report["backup_restore_age_seconds"], "restore_test": 604801,
+        }},
+        {**storage_report, "backup_restore_age_seconds": {
+            **storage_report["backup_restore_age_seconds"], "restore_test": None,
+        }},
+    ):
+        with pytest.raises(ValueError, match="RETENTION_PROPOSAL_STORAGE_REPORT_STALE"):
+            build_retention_review_proposal(
+                _policy(), archived_record, proof, stale_report,
+                expected_record_revision=3, now=NOW,
+            )
     changed_proof = deepcopy(proof)
     changed_proof["archive_readback_count"] += 1
     _rehash(changed_proof)

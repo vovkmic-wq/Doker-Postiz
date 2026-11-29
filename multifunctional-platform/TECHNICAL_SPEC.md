@@ -957,7 +957,9 @@ CLI принимает только один явный `--retention-review` inp
 изменение hold или row revision отклоняется. Так как все входы всё ещё caller-supplied,
 это только проверка устаревания пакета, не авторитетный DB reread, lock/CAS или
 исполняемый maintenance job. Реальный apply до отдельного runtime
-implementation/acceptance отсутствует.
+implementation/acceptance отсутствует. Сама сборка proposal сверяет численные возрасты
+capacity/backup/restore с policy и отвергает пропуск либо превышение, даже если
+caller-supplied report помечен как ready.
 
 Съёмка отдельно показывает по реально смонтированному тому байты/inode/free space,
 по PostgreSQL — размер БД, невложенный `pg_total_relation_size` таблиц/индексов/TOAST

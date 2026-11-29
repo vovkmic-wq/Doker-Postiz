@@ -204,6 +204,8 @@ executable. `preflight_retention_review_proposal` rebuilds it from caller-suppli
 current snapshots and rejects altered/stale inputs, including a changed hold or row
 revision; it does not read the database. Source bytes remain untouched, and any
 future mutation still requires an authoritative lock/CAS reread and C05 authorizer.
+Proposal creation also rejects missing, malformed or over-age capacity, backup and
+restore observations even if a supplied report claims its retention gate is open.
 
 NEWS collection and preparation overlays require
 `EDITORIAL_STORAGE_ADMISSION_MODE=required` and a per-instance directory mounted
