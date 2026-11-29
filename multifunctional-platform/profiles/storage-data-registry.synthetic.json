@@ -1,6 +1,6 @@
 {
   "schema": "storage-data-registry-v1",
-  "revision": 4,
+  "revision": 7,
   "synthetic_only": true,
   "coverage_status": "partial",
   "profiles": [
@@ -1486,6 +1486,252 @@
         "decision": "preserve_until_explicit_policy"
       },
       "purpose": "Upstream Postiz/Temporal/Search volume declarations; project-prefixed physical volume identity and per-profile consumers remain unresolved."
+    },
+    {
+      "class_id": "platform.model-artifacts",
+      "owner": "platform.model_runtime",
+      "profiles": [
+        "finance",
+        "news",
+        "recipes",
+        "science_legacy",
+        "trend_media"
+      ],
+      "locations": [
+        {
+          "kind": "volume_mount",
+          "reference": "${QWEN_ASSETS:?}/model.gguf:/artifacts/model.gguf:ro",
+          "scope": "unresolved",
+          "access_mode": "read_only",
+          "source_file": "deployment/e2/compose.llama.yaml",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "${MINISTRAL_ASSETS:?}/model.gguf:/artifacts/model.gguf:ro",
+          "scope": "unresolved",
+          "access_mode": "read_only",
+          "source_file": "deployment/e2/compose.llama.yaml",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "${HY_ASSETS:?}/model.gguf:/artifacts/model.gguf:ro",
+          "scope": "unresolved",
+          "access_mode": "read_only",
+          "source_file": "deployment/e2/compose.llama.yaml",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "${QWEN_ASSETS:?}/model.gguf:/models/qwen35-9b.gguf:ro",
+          "scope": "unresolved",
+          "access_mode": "read_only",
+          "source_file": "deployment/e2/compose.llama-router.yaml",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "${MINISTRAL_ASSETS:?}/model.gguf:/models/qwen25-coder-7b.gguf:ro",
+          "scope": "unresolved",
+          "access_mode": "read_only",
+          "source_file": "deployment/e2/compose.llama-router.yaml",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "${MADLAD_ASSET_DIR:?Set the pinned model artifact directory}:/artifacts:ro",
+          "scope": "unresolved",
+          "access_mode": "read_only",
+          "source_file": "deployment/e2/compose.models.yaml",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "${MADLAD_CONFIG:?Set the MADLAD config file}:/config/madlad.json:ro",
+          "scope": "unresolved",
+          "access_mode": "read_only",
+          "source_file": "deployment/e2/compose.models.yaml",
+          "source_status": "declaration_verified"
+        }
+      ],
+      "evidence": [
+        "deployment/e2/compose.llama-router.yaml",
+        "deployment/e2/compose.llama.yaml",
+        "deployment/e2/compose.models.yaml"
+      ],
+      "protected_states": [
+        "active",
+        "sending",
+        "unknown",
+        "quarantine",
+        "disputed",
+        "claim",
+        "approval",
+        "dispatch",
+        "receipt",
+        "pinned",
+        "used",
+        "cancelled"
+      ],
+      "dedupe_keys_hot": true,
+      "restore_procedure": "Restore model weights/configuration from their verified source and check each file against the exact E2/0.15.28 pins before isolated paused inference; do not infer host path identity from container targets.",
+      "inventory_state": "partial_runtime",
+      "retention": {
+        "max_hot_bytes": null,
+        "hot_retention_days": null,
+        "archive_allowed": false,
+        "archive_after_days": null,
+        "archive_retention_days": null,
+        "auto_expire": false,
+        "decision": "preserve_until_explicit_policy"
+      },
+      "purpose": "Pinned E2 weights and model configuration mounted read-only for platform model services. The five profile tags indicate platform availability, not proof that each profile mounts or consumes each file."
+    },
+    {
+      "class_id": "platform.model-runtime-state",
+      "owner": "platform.model_runtime",
+      "profiles": [
+        "finance",
+        "news",
+        "recipes",
+        "science_legacy",
+        "trend_media"
+      ],
+      "locations": [
+        {
+          "kind": "volume_mount",
+          "reference": "${MADLAD_STATE_DIR:?Set the private persistent state directory}:/data/runtime",
+          "scope": "unresolved",
+          "access_mode": "read_write",
+          "source_file": "deployment/e2/compose.models.yaml",
+          "source_status": "declaration_verified"
+        }
+      ],
+      "evidence": [
+        "deployment/e2/compose.models.yaml"
+      ],
+      "protected_states": [
+        "active",
+        "sending",
+        "unknown",
+        "quarantine",
+        "disputed",
+        "claim",
+        "approval",
+        "dispatch",
+        "receipt",
+        "pinned",
+        "used",
+        "cancelled"
+      ],
+      "dedupe_keys_hot": true,
+      "restore_procedure": "Restore this directory only with its coordinated instance backup into an isolated paused runtime, verify the backup receipt and runtime compatibility, and preserve the original state until read-only reconciliation.",
+      "inventory_state": "partial_runtime",
+      "retention": {
+        "max_hot_bytes": null,
+        "hot_retention_days": null,
+        "archive_allowed": false,
+        "archive_after_days": null,
+        "archive_retention_days": null,
+        "auto_expire": false,
+        "decision": "preserve_until_explicit_policy"
+      },
+      "purpose": "Writable private MADLAD runtime state. This is operational state, not a pinned model file or editorial deduplication key; host placement and contents remain unresolved."
+    },
+    {
+      "class_id": "trend_media.model-fixture-artifacts",
+      "owner": "platform.model_runtime",
+      "profiles": [
+        "trend_media"
+      ],
+      "locations": [
+        {
+          "kind": "volume_mount",
+          "reference": "${COMFYUI_ROOT:?Set the shared read-only model root}/models:/opt/comfy/models:ro",
+          "scope": "fixture_only",
+          "access_mode": "read_only",
+          "source_file": "deployment/e7/comfy-cpu/compose.comfy-cpu.yaml",
+          "source_status": "declaration_verified"
+        }
+      ],
+      "evidence": [
+        "deployment/e7/comfy-cpu/compose.comfy-cpu.yaml"
+      ],
+      "protected_states": [
+        "active",
+        "sending",
+        "unknown",
+        "quarantine",
+        "disputed",
+        "claim",
+        "approval",
+        "dispatch",
+        "receipt",
+        "pinned",
+        "used",
+        "cancelled"
+      ],
+      "dedupe_keys_hot": true,
+      "restore_procedure": "Restore the pinned E7 test model inputs to an isolated fixture and verify their recorded hashes before running the synthetic acceptance; never treat fixture output as a production asset.",
+      "inventory_state": "partial_runtime",
+      "retention": {
+        "max_hot_bytes": null,
+        "hot_retention_days": null,
+        "archive_allowed": false,
+        "archive_after_days": null,
+        "archive_retention_days": null,
+        "auto_expire": false,
+        "decision": "preserve_until_explicit_policy"
+      },
+      "purpose": "Optional single isolated E7 Comfy CPU image-test model root. This fixture input is not evidence of a production Trend Media model store or a shared platform consumer."
+    },
+    {
+      "class_id": "trend_media.fixture-output",
+      "owner": "platform.test_fixture",
+      "profiles": [
+        "trend_media"
+      ],
+      "locations": [
+        {
+          "kind": "volume_mount",
+          "reference": "comfy_test_outputs:/outputs",
+          "scope": "fixture_only",
+          "access_mode": "read_write",
+          "source_file": "deployment/e7/comfy-cpu/compose.comfy-cpu.yaml",
+          "source_status": "declaration_verified"
+        }
+      ],
+      "evidence": [
+        "deployment/e7/comfy-cpu/compose.comfy-cpu.yaml"
+      ],
+      "protected_states": [
+        "active",
+        "sending",
+        "unknown",
+        "quarantine",
+        "disputed",
+        "claim",
+        "approval",
+        "dispatch",
+        "receipt",
+        "pinned",
+        "used",
+        "cancelled"
+      ],
+      "dedupe_keys_hot": true,
+      "restore_procedure": "Retain the isolated E7 fixture output until its synthetic QA receipt is read back and the fixture lifecycle is explicitly resolved; no automated deletion is authorized.",
+      "inventory_state": "partial_runtime",
+      "retention": {
+        "max_hot_bytes": null,
+        "hot_retention_days": null,
+        "archive_allowed": false,
+        "archive_after_days": null,
+        "archive_retention_days": null,
+        "auto_expire": false,
+        "decision": "preserve_until_explicit_policy"
+      },
+      "purpose": "Writable named output volume for the optional isolated E7 Comfy CPU test. This is fixture output, not a production media store, and has no implicit cleanup policy."
     },
     {
       "class_id": "platform.backup-and-runtime",

@@ -33,6 +33,7 @@
         "kind": {"enum": ["table", "sqlite_table", "path_template", "volume_mount"]},
         "reference": {"type": "string", "minLength": 1},
         "scope": {"enum": ["shared", "per_instance", "fixture_only", "unresolved"]},
+        "access_mode": {"enum": ["read_only", "read_write"]},
         "source_file": {"type": "string", "minLength": 1},
         "source_status": {"enum": ["declaration_verified", "pinned_source_declaration_index", "pinned_artifact_index_only", "unresolved_placeholder"]}
       },
@@ -66,7 +67,7 @@
         "owner": {"$ref": "#/$defs/id"},
         "purpose": {"type": "string", "minLength": 12},
         "profiles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["science_legacy", "news", "recipes", "finance", "trend_media"]}},
-        "locations": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/location"}},
+        "locations": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/location"}},
         "evidence": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
         "protected_states": {"type": "array", "uniqueItems": true, "allOf": [{"contains": {"const": "sending"}}, {"contains": {"const": "unknown"}}, {"contains": {"const": "quarantine"}}, {"contains": {"const": "disputed"}}], "items": {"$ref": "#/$defs/id"}},
         "dedupe_keys_hot": {"const": true},

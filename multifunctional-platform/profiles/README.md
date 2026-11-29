@@ -920,6 +920,14 @@ project prefix alone does not prove physical per-instance or shared-volume ident
 Finance batch input is tracked separately from durable facts; unresolved volume IDs
 and host paths remain production-policy blockers.
 
+The storage registry separates read-only E2 weights/configuration, writable MADLAD
+runtime state, and the optional E7 Comfy model root and output volume. Both E7
+entries are `fixture_only` for one isolated image test, not a production Trend Media
+store or proof of shared consumers. The writable output has no implicit cleanup
+policy. Compose bindings do not prove host paths, device separation, runtime file
+hashes, bytes or inode use. Model mount entries record and test exact read-only/
+read-write mode and case-sensitive paths; duplicate locations are rejected by schema.
+
 
 #### E3 fresh Postiz UI build check (historical 2.25.1) — 28 November 2026
 

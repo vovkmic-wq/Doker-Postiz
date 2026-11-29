@@ -1942,6 +1942,19 @@ mount/device, shared consumers, WAL/temp/backup/archive/Docker пути, бай�
 схему, фактические строки, владельцев или runtime-размеры. API-возможности не
 учитываются как таблицы; `max_schedule_journal` исключён по этой причине.
 
+Реестр разделяет read-only weights/configuration E2 (`platform.model-artifacts`),
+writable MADLAD runtime state (`platform.model-runtime-state`), optional Comfy CPU
+model root (`trend_media.model-fixture-artifacts`) и writable named output
+(`trend_media.fixture-output`). Оба E7 volume имеют `scope=fixture_only`: это один
+изолированный image test, не production Trend Media store и не доказательство общих
+потребителей. Output не имеет неявной политики очистки. E2 profile tags означают
+доступность платформенной модели, а не подтверждённый mount в каждом профиле.
+Compose source/target/access declarations не устанавливают фактический host path,
+файловую систему/устройство, наличие файла, runtime SHA, объём или inode; проверки
+сохраняют регистр имён переменных и Linux путей. Перед
+production storage policy эти значения надо получить read-only с каждого
+экземпляра; тестовые output volumes не считать production model storage.
+
 #### D11 Compose path provenance — 28 ноября 2026
 
 Реестр уточнён по runtime mount declarations: корректные NEWS OpenCode targets и

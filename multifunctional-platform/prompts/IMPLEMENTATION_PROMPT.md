@@ -453,6 +453,14 @@ Do not treat source-level Compose checks or gateway unit tests as live E8 accept
 
 Для D11 веди также `profiles/storage-data-registry.schema.json` и версионированный
 source-derived `storage-data-registry.synthetic.json` по всем пяти профилям.
+В реестре раздельно учитывай read-only E2 weights/config, writable MADLAD runtime
+state и optional E7 Comfy model root как `fixture_only`; не смешивай fixture с
+production профилем; E7 writable output также учти отдельно как `fixture_only` и
+не включай для него неявную очистку. E2 profile tags обозначают platform availability,
+а не фактическое потребление каждым профилем. Для mounts сверяй обратное покрытие
+Compose → registry, case-sensitive source/target, read-only/read-write режим и
+уникальность записей. Пока нет host-level read-only замеров,
+не заявляй host/device identity, bytes/inodes или retention/budgets.
 Реестр обязан указывать source evidence и runtime gaps; пока покрытие partial,
 числовые бюджеты/сроки не утверждены, unknown paths/classes сохраняются, а
 archive/expiry automation запрещены. Не выводи наличие runtime таблицы, тома или

@@ -1,3 +1,49 @@
+## 1.0.647 — 2026-11-29, Europe/Moscow
+
+- Hardened D10 mount inventory against case-sensitive Compose source/target drift;
+  the parser now preserves environment-variable and Linux path case. Added separate
+  `trend_media.fixture-output` inventory for the writable `comfy_test_outputs` volume,
+  explicitly fixture-only with no implicit cleanup. E7 input/output are separate
+  fixture classes. Exact 0.15.28 verification: registry suite 20 passed; full
+  `profiles + deployment/e8` 1,313 passed, 38 skipped, 1 existing warning; Ruff and
+  diff check passed. VM/runtime storage placement and retention policy remain
+  unresolved.
+
+## 1.0.646 — 2026-11-29, Europe/Moscow
+
+- Corrected the D10 model storage inventory after review: E2 weights/configuration,
+  writable MADLAD runtime state and the optional E7 Comfy model-test root are separate
+  classes; the Comfy root is `fixture_only` for `trend_media`, not a production store.
+  E2 profile tags now explicitly mean platform availability. Registry rows record
+  mount access mode; schema rejects duplicate locations, and tests compare all bind/
+  volume declarations in the four E2/E7 Compose files in both directions, including
+  modes and duplicate detection. Exact 0.15.28 verification: focused registry suite
+  20 passed; full `profiles + deployment/e8` 1,313 passed, 38 skipped, 1 existing
+  warning; Ruff and diff check passed. Runtime placement/size and production retention
+  remain unresolved.
+
+## 1.0.645 — 2026-11-29, Europe/Moscow
+
+- Prepared the pinned Postiz 2.26.0 VM113 transfer bundle locally from source commit
+  `132859f32d854830ce44b509da87409c3ec10a77`. Independent read-back verified the
+  `READY`/receipt binding, archive size and SHA-256, manifest, and all 29 adapter-file
+  hashes (`40543043c20350cc233c521527721cd4ffbd043be0076a74dead8e53e15112da`). The
+  bundle states `runtime_eligible=false`; it was not transferred, built into a Docker
+  image, or run on VM113. Focused package/migration tests: 23 passed, 2 Windows
+  symlink skips; local source check passed. Browser, Docker, native PostgreSQL and
+  VM113 acceptance remain open.
+
+## 1.0.644 — 2026-11-29, Europe/Moscow
+
+- Extended the synthetic D10 storage registry with source-verified E2 model weight,
+  configuration and runtime-state mounts plus the E7 ComfyUI model root. These remain
+  unresolved for physical host/device placement and runtime byte/inode usage; no budget
+  or cleanup policy was introduced. Improved Compose mount parsing for environment
+  paths with subpaths. Exact 0.15.28 checks: storage registry 19 passed; full
+  `profiles + deployment/e8` 1,312 passed, 38 skipped, 1 existing warning; Ruff and
+  `git diff --check` passed.
+  Runtime PostgreSQL, Docker and VM113 acceptance remain open.
+
 ## 1.0.643 — 2026-11-29, Europe/Moscow
 
 - Re-pinned the E8 current-source matrix to `51ef7aad1d481a8042aa9b93f7224e740fcee6b8` after the NEWS queue fail-closed follow-up. Independent verification against the clean worktree and exact source bundle passed: 264 checkout files, 39 package files, 169 overrides, package 0.15.28. Added the evidence note to REUSE_MANIFEST; PostgreSQL role/query execution, Docker and VM113 acceptance remain outstanding.

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REGISTRY_PATH = Path(__file__).with_name("storage-data-registry.synthetic.json")
 SCHEMA_PATH = Path(__file__).with_name("storage-data-registry.schema.json")
 PROFILES = {"science_legacy", "news", "recipes", "finance", "trend_media"}
-SHORT_MOUNT = re.compile(r"^\s*-\s*(\$\{[^}]+\}|[A-Za-z0-9_.-]+):(/[^:\s]+)(?::(?:ro|rw))?\s*$")
+SHORT_MOUNT = re.compile(r"^\s*-\s*((?:\$\{[^}]+\}[^:\s]*|[A-Za-z0-9_./-]+)):(/[^:\s]+)(?::(ro|rw))?\s*$", re.IGNORECASE)
 ENV_NAME = re.compile(r"^\$\{([^:}?]+)")
 
 
@@ -26,13 +26,13 @@ def load_registry():
     return registry
 
 
-def compose_mount_pairs(source):
-    """Read short and long mount declarations only inside Compose volumes sections."""
-    lines = source.lower().splitlines()
-    pairs = set()
+def compose_mount_records(source):
+    """Read source, target and read-only status inside Compose volume sections."""
+    lines = source.splitlines()
+    records = []
     index = 0
     while index < len(lines):
-        header = re.match(r"^(\s*)volumes:\s*(?:#.*)?$", lines[index])
+        header = re.match(r"^(\s*)volumes:\s*(?:#.*)?$", lines[index], re.IGNORECASE)
         if not header:
             index += 1
             continue
@@ -52,13 +52,14 @@ def compose_mount_pairs(source):
             line = section[cursor]
             short = SHORT_MOUNT.match(line)
             if short:
-                raw_source, target = short.groups()
+                raw_source, target, mode = short.groups()
                 env_name = ENV_NAME.match(raw_source)
-                pairs.add((env_name.group(1) if env_name else raw_source, target))
+                records.append((env_name.group(1) if env_name else raw_source,
+                                target, mode is not None and mode.lower() == "ro"))
                 cursor += 1
                 continue
 
-            long_start = re.match(r"^(\s*)-\s*type:\s*bind\s*$", line)
+            long_start = re.match(r"^(\s*)-\s*type:\s*bind\s*$", line, re.IGNORECASE)
             if long_start:
                 item_indent = len(long_start.group(1))
                 block = []
@@ -71,18 +72,26 @@ def compose_mount_pairs(source):
                         break
                     block.append(next_line)
                     cursor += 1
-                source_line = next((re.match(r"^\s*source:\s*(.*?)\s*$", row) for row in block
-                                    if re.match(r"^\s*source:\s*", row)), None)
-                target_line = next((re.match(r"^\s*target:\s*(.*?)\s*$", row) for row in block
-                                    if re.match(r"^\s*target:\s*", row)), None)
+                source_line = next((re.match(r"^\s*source:\s*(.*?)\s*$", row, re.IGNORECASE) for row in block
+                                    if re.match(r"^\s*source:\s*", row, re.IGNORECASE)), None)
+                target_line = next((re.match(r"^\s*target:\s*(.*?)\s*$", row, re.IGNORECASE) for row in block
+                                    if re.match(r"^\s*target:\s*", row, re.IGNORECASE)), None)
                 if source_line and target_line:
                     raw_source = source_line.group(1).strip("\"'")
                     env_name = ENV_NAME.match(raw_source)
-                    pairs.add((env_name.group(1) if env_name else raw_source,
-                               target_line.group(1).strip("\"'")))
+                    read_only_line = next((re.match(r"^\s*read_only:\s*(true|false)\s*$", row, re.IGNORECASE)
+                                           for row in block if re.match(r"^\s*read_only:\s*", row, re.IGNORECASE)), None)
+                    records.append((env_name.group(1) if env_name else raw_source,
+                                    target_line.group(1).strip("\"'"),
+                                    bool(read_only_line and read_only_line.group(1).lower() == "true")))
                 continue
             cursor += 1
-    return pairs
+    return records
+
+
+def compose_mount_pairs(source):
+    """Backward-compatible source/target view for inventory checks."""
+    return {(source, target) for source, target, _read_only in compose_mount_records(source)}
 
 
 def assert_s19_s20_storage_contract(registry, compose):
@@ -135,7 +144,7 @@ def test_registry_is_partial_and_defaults_to_preservation():
     assert set(registry["profiles"]) == PROFILES
     assert registry["synthetic_only"] is True
     assert registry["coverage_status"] == "partial"
-    assert registry["revision"] == 4
+    assert registry["revision"] == 7
     assert registry["default_policy"] == {
         "unknown_class_action": "preserve",
         "unknown_path_action": "preserve",
@@ -299,24 +308,25 @@ def test_known_mounts_and_paths_match_exact_compose_evidence():
 
             source_path = ROOT / location["source_file"]
             assert source_path.is_file(), location["source_file"]
-            source = source_path.read_text(encoding="utf-8").lower()
+            source_text = source_path.read_text(encoding="utf-8")
+            source = source_text.lower()
             if status == "pinned_artifact_index_only":
                 assert location["source_file"] == "docs/reuse-manifest.json"
                 assert location["scope"] == "unresolved"
                 continue
             if kind == "volume_mount":
-                mount = location["reference"].lower()
-                binding = re.match(r"^(\$\{[^}]+\}|[^:]+):(/[^:\s]+)", mount)
+                mount = location["reference"]
+                binding = re.match(r"^((?:\$\{[^}]+\}[^:]*|[^:]+)):(/[^:\s]+)", mount)
                 assert binding, mount
                 raw_source, raw_target = binding.groups()
                 source_match = ENV_NAME.match(raw_source)
                 alias = source_match.group(1) if source_match else raw_source
-                assert (alias, raw_target) in compose_mount_pairs(source), (
-                    mount, location["source_file"], compose_mount_pairs(source)
+                assert (alias, raw_target) in compose_mount_pairs(source_text), (
+                    mount, location["source_file"], compose_mount_pairs(source_text)
                 )
                 if status == "unresolved_placeholder":
                     assert location["scope"] == "unresolved"
-                    assert alias == "comfyui_root" and raw_target == "/comfy"
+                    assert alias == "COMFYUI_ROOT" and raw_target == "/comfy"
             else:
                 reference = location["reference"].lower()
                 if status == "unresolved_placeholder":
@@ -345,9 +355,14 @@ def test_registry_schema_rejects_claiming_complete_or_automatic_cleanup():
     bad_complete = dict(registry, coverage_status="complete")
     bad_expiry = json.loads(json.dumps(registry))
     bad_expiry["data_classes"][0]["retention"]["auto_expire"] = True
+    bad_duplicate_location = json.loads(json.dumps(registry))
+    artifact_class = next(row for row in bad_duplicate_location["data_classes"]
+                          if row["class_id"] == "platform.model-artifacts")
+    artifact_class["locations"].append(dict(artifact_class["locations"][0]))
     validator = jsonschema.Draft202012Validator(schema)
     assert list(validator.iter_errors(bad_complete))
     assert list(validator.iter_errors(bad_expiry))
+    assert list(validator.iter_errors(bad_duplicate_location))
 
 
 def test_compose_mount_parser_ignores_non_volume_source_target_text():
@@ -363,7 +378,134 @@ def test_compose_mount_parser_ignores_non_volume_source_target_text():
   networks:
     internal: true
 """
-    assert compose_mount_pairs(document) == {("real_volume", "/data"), ("input_dir", "/input")}
+    assert compose_mount_pairs(document) == {("real_volume", "/data"), ("INPUT_DIR", "/input")}
+
+
+def test_compose_mount_parser_tracks_model_artifact_subpaths():
+    document = """services:
+  model:
+    volumes:
+      - ${MODEL_ASSETS:?Set model assets}/model.gguf:/artifacts/model.gguf:ro
+"""
+    assert compose_mount_pairs(document) == {("MODEL_ASSETS", "/artifacts/model.gguf")}
+    case_mutation = document.replace("MODEL_ASSETS", "Model_assets").replace(
+        "/artifacts/model.gguf", "/artifacts/MODEL.gguf"
+    )
+    assert compose_mount_pairs(case_mutation) == {("Model_assets", "/artifacts/MODEL.gguf")}
+    assert compose_mount_pairs(case_mutation) != compose_mount_pairs(document)
+
+
+def test_compose_mount_records_preserve_read_only_modes_and_duplicates():
+    document = """services:
+  worker:
+    volumes:
+      - ${MODEL_ASSETS:?Set model assets}/model.gguf:/artifacts/model.gguf:ro
+      - ${STATE_DIR:?Set state}:/data/runtime:rw
+      - outputs:/outputs
+      - type: bind
+        source: ${CONFIG:?Set config}
+        target: /config/model.json
+        read_only: true
+"""
+    records = compose_mount_records(document)
+    assert records == [
+        ("MODEL_ASSETS", "/artifacts/model.gguf", True),
+        ("STATE_DIR", "/data/runtime", False),
+        ("outputs", "/outputs", False),
+        ("CONFIG", "/config/model.json", True),
+    ]
+    duplicate = document.replace(
+        "      - outputs:/outputs\n", "      - outputs:/outputs\n      - outputs:/outputs\n"
+    )
+    assert compose_mount_records(duplicate).count(("outputs", "/outputs", False)) == 2
+
+
+def test_pinned_model_artifact_mounts_are_in_storage_inventory():
+    registry = load_registry()
+    expected_by_file = {
+        "deployment/e2/compose.llama.yaml": {
+            ("QWEN_ASSETS", "/artifacts/model.gguf", True),
+            ("MINISTRAL_ASSETS", "/artifacts/model.gguf", True),
+            ("HY_ASSETS", "/artifacts/model.gguf", True),
+        },
+        "deployment/e2/compose.llama-router.yaml": {
+            ("./llama_router_entry.py", "/opt/e2/llama_router_entry.py", True),
+            ("./models.lock.json", "/opt/e2/models.lock.json", True),
+            ("QWEN_ASSETS", "/models/qwen35-9b.gguf", True),
+            ("MINISTRAL_ASSETS", "/models/qwen25-coder-7b.gguf", True),
+        },
+        "deployment/e2/compose.models.yaml": {
+            ("MADLAD_ASSET_DIR", "/artifacts", True),
+            ("MADLAD_CONFIG", "/config/madlad.json", True),
+            ("MADLAD_STATE_DIR", "/data/runtime", False),
+        },
+        "deployment/e7/comfy-cpu/compose.comfy-cpu.yaml": {
+            ("COMFYUI_ROOT", "/opt/comfy/models", True),
+            ("comfy_test_outputs", "/outputs", False),
+        },
+    }
+    declared_by_file = {}
+    for source_file, expected in expected_by_file.items():
+        source = (ROOT / source_file).read_text(encoding="utf-8")
+        declarations = compose_mount_records(source)
+        assert len(declarations) == len(set(declarations)), (source_file, declarations)
+        assert set(declarations) == expected, (source_file, declarations)
+        declared_by_file[source_file] = expected
+
+    class_files = {
+        "platform.model-artifacts": {
+            "deployment/e2/compose.llama.yaml",
+            "deployment/e2/compose.llama-router.yaml",
+            "deployment/e2/compose.models.yaml",
+        },
+        "platform.model-runtime-state": {"deployment/e2/compose.models.yaml"},
+        "trend_media.model-fixture-artifacts": {
+            "deployment/e7/comfy-cpu/compose.comfy-cpu.yaml",
+        },
+        "trend_media.fixture-output": {
+            "deployment/e7/comfy-cpu/compose.comfy-cpu.yaml",
+        },
+    }
+    registered = []
+    for class_id, source_files in class_files.items():
+        item = next(row for row in registry["data_classes"] if row["class_id"] == class_id)
+        assert all(row["source_file"] in source_files for row in item["locations"])
+        if class_id == "platform.model-artifacts":
+            assert item["profiles"] == sorted(PROFILES)
+            assert all(row["scope"] == "unresolved" for row in item["locations"])
+            assert all(row["access_mode"] == "read_only" for row in item["locations"])
+        elif class_id == "platform.model-runtime-state":
+            assert item["profiles"] == sorted(PROFILES)
+            assert all(row["scope"] == "unresolved" for row in item["locations"])
+            assert all(row["access_mode"] == "read_write" for row in item["locations"])
+        else:
+            assert item["profiles"] == ["trend_media"]
+            assert all(row["scope"] == "fixture_only" for row in item["locations"])
+            expected_access = "read_write" if class_id == "trend_media.fixture-output" else "read_only"
+            assert all(row["access_mode"] == expected_access for row in item["locations"])
+
+        for location in item["locations"]:
+            binding = re.match(r"^((?:\$\{[^}]+\}[^:]*|[^:]+)):(/[^:\s]+)",
+                               location["reference"])
+            assert binding
+            raw_source, target = binding.groups()
+            env = ENV_NAME.match(raw_source)
+            source_alias = env.group(1) if env else raw_source
+            registered.append((location["source_file"], source_alias, target,
+                               location["access_mode"] == "read_only"))
+
+    excluded_non_model_mounts = {
+        ("deployment/e2/compose.llama-router.yaml", "./llama_router_entry.py"),
+        ("deployment/e2/compose.llama-router.yaml", "./models.lock.json"),
+    }
+    expected_registered = [
+        (source_file, alias, target, read_only)
+        for source_file, declarations in declared_by_file.items()
+        for alias, target, read_only in declarations
+        if (source_file, alias) not in excluded_non_model_mounts
+    ]
+    assert len(registered) == len(set(registered))
+    assert sorted(registered) == sorted(expected_registered)
 
 
 @pytest.mark.parametrize("mutation", [
