@@ -1949,3 +1949,11 @@ verification matched 264 release-checkout files, 39 package-bundle files and 169
 overrides; the matrix regression suite passed 4 tests. This verifies source
 correspondence only, not native PostgreSQL role grants, external Docker-network
 isolation, secret removal/rotation, Docker runtime, or VM113 acceptance.
+
+The gated NEWS metrics PostgreSQL fixture now replays the role initializer after
+creation and checks that the exact OID, least-privilege flags, no-membership rule,
+and CONNECT ACL converge. The 0.15.28 `profiles + deployment/e8` suite passed
+1,295 tests (37 skipped, one warning); role tests passed 21 (2 skipped). No local
+Docker daemon or PostgreSQL service was available. The fixture does not inject an
+actual lost COMMIT acknowledgement and remains unexecuted without its explicit
+disposable PostgreSQL DSN/marker.

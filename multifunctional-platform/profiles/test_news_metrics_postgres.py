@@ -236,6 +236,28 @@ def test_news_metrics_login_is_persistent_data_read_only_on_disposable_postgres(
                 )
                 assert metrics_oid is not None
                 created_roles[metrics_role] = (metrics_marker, metrics_oid)
+
+        # A caller may not know whether the prior connection reported COMMIT
+        # success. Re-running the normal idempotent initializer must converge
+        # the fixed role back to the same least-privilege contract.
+        with psycopg.connect(admin_dsn, connect_timeout=5) as replay:
+            assert provision(
+                replay, instance_id=INSTANCE_ID, password=metrics_password,
+            ) == metrics_role
+        with psycopg.connect(admin_dsn, connect_timeout=5) as admin:
+            with admin.cursor() as cursor:
+                replay_state = _role_snapshot(cursor, metrics_role)
+                assert replay_state[0] == metrics_oid
+                assert replay_state[1] is not None
+                assert replay_state[2:9] == (False, False, False, False, False, False, True)
+                assert replay_state[-2:] == (metrics_marker, ["CONNECT"])
+                cursor.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_auth_members "
+                    "WHERE roleid=%s::regrole OR member=%s::regrole)",
+                    (metrics_role, metrics_role),
+                )
+                assert cursor.fetchone() == (False,)
+
         with psycopg.connect(admin_dsn, connect_timeout=5) as migration:
             migrate(migration, runtime_dsn, metrics_dsn, instance_id=INSTANCE_ID,
                     connect_factory=psycopg.connect)

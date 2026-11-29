@@ -10313,3 +10313,7 @@
 ## 1.3.259 — 2026-11-29, Europe/Moscow
 
 - Re-pinned the clean E8 current-source matrix to `7b3f0cda811331d0ea1bfb2e60b7eecbae3116f9`, preserving historical component hashes and the exact 0.15.28 bundle. The independent verifier matched 264 release-checkout files, 39 package-bundle files and 169 overrides; its regression suite passed 4 tests. Source correspondence only; PostgreSQL, Docker, VM113 and production acceptance remain outstanding.
+
+## 1.3.260 — 2026-11-29, Europe/Moscow
+
+- Added a gated native PostgreSQL replay case for the NEWS metrics role initializer: a second run after an ambiguous caller outcome must converge to the same role OID, no-membership/read-only attributes and explicit CONNECT grant. This proves convergence on replay, not injected loss of a COMMIT acknowledgement. Exact 0.15.28 `profiles + deployment/e8`: 1,295 passed, 37 skipped, 1 warning; targeted role tests 21 passed, 2 skipped; Ruff, py_compile and diff check passed. Native PostgreSQL is unavailable locally; no Docker or VM runtime was exercised.
