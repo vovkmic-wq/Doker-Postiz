@@ -1044,6 +1044,30 @@ collector создаёт стабильные per-instance токены чере
 backup и isolated-restore evidence и внешнего монитора вне VM. Локальная фиксация
 метрик не заменяет ни один из этих критериев.
 
+NEWS collector `deployment/e8/probe_news_application_metrics.py` использует
+два отдельных `REPEATABLE READ READ ONLY` соединения. Control DB требует роль
+`metrics_{instance}` из registry schema v5; эта роль связана с instance через
+закрытую RLS identity table и имеет только SELECT к профилю/activation/lease
+состоянию. NEWS DB требует `nmetrics_{instance}` в отдельной БД
+`{instance}_editorial`; `news_prepare_schema` закрепляет только SELECT на
+`prepare_claims` и `source_poll_state` и отказывает при наследовании ролей,
+владении объектами или иных привилегиях. Runtime проверяет `session_user` и
+`current_database()`. На control DB v4→v5 выполняется только явной миграцией;
+обычный initializer не обновляет схему автоматически.
+
+Collector публикует due-lag расписания источника и агрегаты claims:
+`pending_count` включает только `claimed`/`bound`/`model_started`, а не весь
+необработанный eligible backlog; `blocked_unknown` учитывается отдельно.
+Отсутствующий poll row для активного источника даёт `unavailable`, не нулевую
+задержку. Quarantine, model queue и backup/restore остаются `unavailable`. Две
+БД читаются раздельно: envelope не является атомарным cross-database snapshot.
+Disposable PostgreSQL проверка реальных привилегий, observer launcher/mount
+secrets, VM113 acceptance и внешний сбор остаются обязательными перед закрытием
+D12/A22. В `compose.news-prepare.yaml` добавлена одноразовая роль
+`news-metrics-role-init`: она создаёт не привилегированный NOINHERIT login из
+отдельного DSN, а последующий schema step выдаёт точные SELECT grants. Запуск этой
+роли и фактическая проверка PostgreSQL пока не подтверждены.
+
 ## 10. Производительность и ресурсные критерии
 
 Следующие числа — цели первого стенда, не заявление о возможностях текущего железа:

@@ -315,3 +315,13 @@ env не является sandbox. Source key должен формироват�
 стабильный per-instance HMAC, а не plain hash. Digest квитанции не является proof. Runtime
 D12 требует доверенные collectors, отдельно проверенные backup/restore receipts
 и внешний монитор вне VM; локальный тест D12 не закрывает.
+
+NEWS metrics probe использует только отдельные `metrics_{instance}` control-role
+и `nmetrics_{instance}` NEWS-role в точно проверенных БД. Control registry v4→v5
+обновлять только отдельной явной миграцией; обычный initializer не должен
+мигрировать неявно. Проверяй `session_user/current_database()`, RLS scope,
+NOINHERIT/без членства и владения, отсутствие DML/TRUNCATE/lease EXECUTE.
+`pending_count` — только active durable claims; две БД дают раздельные read-only
+снимки, не один атомарный snapshot. Неподтверждённые backup/restore, model queue
+и quarantine оставляй unavailable. До применения проверь privileges на disposable
+PostgreSQL; локальные тесты не подтверждают VM/Docker/runtime.

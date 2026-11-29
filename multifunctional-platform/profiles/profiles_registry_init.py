@@ -7,7 +7,7 @@ import argparse
 from pathlib import Path
 
 from registry import (RegistryError, initialize, migrate_v1_to_v2, migrate_v2_to_v3,
-                      migrate_v3_to_v4,
+                      migrate_v3_to_v4, migrate_v4_to_v5,
                       validate_database_conninfo)
 
 
@@ -19,8 +19,11 @@ def main() -> int:
                         help="explicitly add the verified v3 instance RLS boundary")
     parser.add_argument("--migrate-v3-to-v4", action="store_true",
                         help="explicitly add durable source-poll leases to the verified v3 registry")
+    parser.add_argument("--migrate-v4-to-v5", action="store_true",
+                        help="explicitly add the isolated SELECT-only metrics identity mapping")
     args = parser.parse_args()
-    migrations = [args.migrate_v1_to_v2, args.migrate_v2_to_v3, args.migrate_v3_to_v4]
+    migrations = [args.migrate_v1_to_v2, args.migrate_v2_to_v3,
+                  args.migrate_v3_to_v4, args.migrate_v4_to_v5]
     if sum(migrations) > 1:
         parser.error("select one explicit migration at a time")
     import psycopg
@@ -48,9 +51,12 @@ def main() -> int:
         elif args.migrate_v3_to_v4:
             migrate_v3_to_v4(connection)
             schema_version = 4
+        elif args.migrate_v4_to_v5:
+            migrate_v4_to_v5(connection)
+            schema_version = 5
         else:
             initialize(connection)
-            schema_version = 4
+            schema_version = 5
     print(f"PROFILE_CONTROL_SCHEMA_READY:v{schema_version}")
     return 0
 

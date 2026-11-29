@@ -327,7 +327,7 @@ REVOKE ALL ON FUNCTION editorial_control.finish_source_poll_lease(uuid,text,uuid
 REVOKE ALL ON FUNCTION editorial_control.request_source_poll_pause(uuid,uuid,text,text,bigint,text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION editorial_control.complete_source_poll_pause(uuid,uuid,text,bigint) FROM PUBLIC;
 """
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 SCHEMA_V1_DDL_SHA256 = "aab68fee9018c137d77ca1c7eaf6bd32938673308d420074b1a78ae86d637fd2"
 SCHEMA_V2_DDL_SHA256 = "fa9514cec9c0f97d1282516c3cda803b503193ac97240c0bd5cebc1a8d583d8b"
 SCHEMA_V3_DDL_SHA256 = "8413962609051ba9344e3d57f0b99a4cc19e8c8726c75b61777dca608486779f"
@@ -465,6 +465,35 @@ CREATE TRIGGER immutable_history BEFORE UPDATE OR DELETE ON editorial_control.so
     FOR EACH ROW EXECUTE FUNCTION editorial_control.reject_immutable_registry_mutation();
 """
 
+# Keep the v4 schema digest stable: this additive migration introduces a
+# control-plane identity for D12 readers without granting poll lease functions.
+POLL_METRICS_ROLE_DDL = """
+CREATE TABLE IF NOT EXISTS editorial_control.metrics_role_instances (
+    role_name name PRIMARY KEY,
+    instance_id text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+REVOKE ALL ON editorial_control.metrics_role_instances FROM PUBLIC;
+CREATE OR REPLACE FUNCTION editorial_control.current_instance_id()
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, editorial_control AS $$
+    WITH mappings(instance_id) AS (
+        SELECT instance_id FROM editorial_control.api_role_instances
+          WHERE role_name=session_user::name
+        UNION ALL
+        SELECT instance_id FROM editorial_control.poll_role_instances
+          WHERE role_name=session_user::name
+        UNION ALL
+        SELECT instance_id FROM editorial_control.metrics_role_instances
+          WHERE role_name=session_user::name
+    )
+    SELECT CASE WHEN count(DISTINCT instance_id)=1 THEN min(instance_id)::text ELSE NULL END
+      FROM mappings
+$$;
+REVOKE ALL ON FUNCTION editorial_control.current_instance_id() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION editorial_control.current_instance_id() TO PUBLIC;
+"""
+
 
 class RegistryError(ValueError):
     """A rejected registry command with a stable machine-readable code."""
@@ -521,7 +550,8 @@ def initialize(connection) -> None:
     """Initialize or verify the pinned control schema; never upgrade implicitly."""
     ddl_digest = hashlib.sha256(
         (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
-         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL).encode("utf-8")
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
+         + POLL_METRICS_ROLE_DDL).encode("utf-8")
     ).hexdigest()
     with connection.transaction():
         with connection.cursor() as cursor:
@@ -539,6 +569,7 @@ def initialize(connection) -> None:
             cursor.execute(INSTANCE_RLS_DDL)
             cursor.execute(POLL_LEASE_DDL)
             cursor.execute(POLL_LEASE_RLS_DDL)
+            cursor.execute(POLL_METRICS_ROLE_DDL)
             if existing is None:
                 cursor.execute("INSERT INTO editorial_control.schema_meta(singleton, version, ddl_sha256) "
                                "VALUES (true, %s, %s)", (SCHEMA_VERSION, ddl_digest))
@@ -667,6 +698,43 @@ def migrate_v3_to_v4(connection) -> None:
                 raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
 
 
+def migrate_v4_to_v5(connection) -> None:
+    """Add an instance-bound, SELECT-only control role for metrics probes."""
+    previous_digest = hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL).encode("utf-8")
+    ).hexdigest()
+    current_digest = hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
+         + POLL_METRICS_ROLE_DDL).encode("utf-8")
+    ).hexdigest()
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(SCHEMA_META_DDL)
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('editorial_control_schema', 0))")
+            cursor.execute(
+                "SELECT version, ddl_sha256 FROM editorial_control.schema_meta "
+                "WHERE singleton=true FOR UPDATE"
+            )
+            existing = cursor.fetchone()
+            if existing == (5, current_digest):
+                return
+            if existing != (4, previous_digest):
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+            cursor.execute("SELECT to_regclass('editorial_control.poll_role_instances')")
+            if cursor.fetchone()[0] is None:
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+            cursor.execute(POLL_METRICS_ROLE_DDL)
+            cursor.execute(
+                "UPDATE editorial_control.schema_meta SET version=5, ddl_sha256=%s "
+                "WHERE singleton=true AND version=4 AND ddl_sha256=%s",
+                (current_digest, previous_digest),
+            )
+            if cursor.rowcount != 1:
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+
+
 def api_role_name(instance_id: str) -> str:
     """Return the deterministic least-privilege DB login for one profile instance."""
     if not isinstance(instance_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id):
@@ -784,6 +852,107 @@ def poll_worker_role_name(instance_id: str) -> str:
     if not isinstance(instance_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id):
         raise RegistryError("INSTANCE_ID_INVALID")
     return "poll_" + instance_id.replace("-", "_")
+
+
+def metrics_role_name(instance_id: str) -> str:
+    """Return the deterministic SELECT-only control metrics login for an instance."""
+    if not isinstance(instance_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id):
+        raise RegistryError("INSTANCE_ID_INVALID")
+    return "metrics_" + instance_id.replace("-", "_")
+
+
+def provision_instance_metrics_role(connection, *, instance_id: str, password: str) -> str:
+    """Provision an isolated control-plane SELECT-only login for one metrics reader."""
+    from psycopg import sql
+
+    role_name = metrics_role_name(instance_id)
+    if not isinstance(password, str) or len(password) < 32 or "\n" in password or "\r" in password:
+        raise RegistryError("METRICS_ROLE_PASSWORD_INVALID")
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT instance_id FROM editorial_control.api_role_instances WHERE role_name=%s "
+                "UNION ALL SELECT instance_id FROM editorial_control.poll_role_instances WHERE role_name=%s",
+                (role_name, role_name),
+            )
+            if cursor.fetchone() is not None:
+                raise RegistryError("METRICS_ROLE_MAPPING_CONFLICT")
+            cursor.execute(
+                "SELECT instance_id FROM editorial_control.metrics_role_instances WHERE role_name=%s",
+                (role_name,),
+            )
+            mapped = cursor.fetchone()
+            if mapped is not None and mapped[0] != instance_id:
+                raise RegistryError("METRICS_ROLE_MAPPING_CONFLICT")
+            cursor.execute(
+                "SELECT rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls "
+                "FROM pg_roles WHERE rolname=%s", (role_name,),
+            )
+            existing = cursor.fetchone()
+            if existing:
+                cursor.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_shdepend "
+                    "WHERE refclassid='pg_authid'::regclass "
+                    "AND refobjid=(SELECT oid FROM pg_roles WHERE rolname=%s) AND deptype='o')",
+                    (role_name,),
+                )
+                if cursor.fetchone()[0]:
+                    raise RegistryError("METRICS_ROLE_OWNS_DATABASE_OBJECT")
+                cursor.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_shdepend "
+                    "WHERE refclassid='pg_authid'::regclass "
+                    "AND refobjid=(SELECT oid FROM pg_roles WHERE rolname=%s) "
+                    "AND dbid<>0 AND dbid<>(SELECT oid FROM pg_database "
+                    "WHERE datname=current_database()))", (role_name,),
+                )
+                if cursor.fetchone()[0]:
+                    raise RegistryError("METRICS_ROLE_CROSS_DATABASE_PRIVILEGES")
+            statement = "ALTER ROLE" if existing else "CREATE ROLE"
+            cursor.execute(sql.SQL(
+                "{} {} LOGIN PASSWORD {} NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
+                "NOREPLICATION NOBYPASSRLS"
+            ).format(sql.SQL(statement), sql.Identifier(role_name), sql.Literal(password)))
+            cursor.execute(
+                "SELECT granted.rolname,member.rolname FROM pg_auth_members m "
+                "JOIN pg_roles granted ON granted.oid=m.roleid "
+                "JOIN pg_roles member ON member.oid=m.member "
+                "WHERE member.rolname=%s OR granted.rolname=%s", (role_name, role_name),
+            )
+            for granted, member in cursor.fetchall():
+                if member == role_name:
+                    cursor.execute(sql.SQL("REVOKE {} FROM {}").format(
+                        sql.Identifier(granted), sql.Identifier(role_name)))
+                else:
+                    cursor.execute(sql.SQL("REVOKE {} FROM {}").format(
+                        sql.Identifier(role_name), sql.Identifier(member)))
+            cursor.execute("SELECT current_database()")
+            database_name = cursor.fetchone()[0]
+            cursor.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role_name)))
+            cursor.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
+                sql.Identifier(database_name), sql.Identifier(role_name)))
+            cursor.execute(
+                "INSERT INTO editorial_control.metrics_role_instances(role_name,instance_id) "
+                "VALUES (%s,%s) ON CONFLICT(role_name) DO UPDATE "
+                "SET instance_id=EXCLUDED.instance_id WHERE "
+                "editorial_control.metrics_role_instances.instance_id=EXCLUDED.instance_id",
+                (role_name, instance_id),
+            )
+            if cursor.rowcount != 1:
+                raise RegistryError("METRICS_ROLE_MAPPING_CONFLICT")
+            cursor.execute(sql.SQL("GRANT USAGE ON SCHEMA editorial_control TO {}").format(
+                sql.Identifier(role_name)))
+            for table in ("instances", "profile_revisions", "profile_activation_state",
+                          "source_poll_leases", "source_poll_pause_requests"):
+                cursor.execute(sql.SQL("GRANT SELECT ON editorial_control.{} TO {}").format(
+                    sql.Identifier(table), sql.Identifier(role_name)))
+            cursor.execute(
+                "SELECT has_schema_privilege(%s,'editorial_control','CREATE'), "
+                "has_database_privilege(%s,current_database(),'CREATE')",
+                (role_name, role_name),
+            )
+            if cursor.fetchone() != (False, False):
+                raise RegistryError("METRICS_ROLE_CREATE_PRIVILEGE_INVALID")
+    return role_name
 
 
 def provision_instance_poll_worker_role(connection, *, instance_id: str, password: str) -> str:

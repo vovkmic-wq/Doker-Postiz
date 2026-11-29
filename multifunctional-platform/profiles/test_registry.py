@@ -15,10 +15,12 @@ from registry import (DDL, SCHEMA_META_DDL, SCHEMA_VERSION, RegistryError, apply
                       canonical_config, get_current_profile, get_source_polling_activation, initialize,
                       migrate_v1_to_v2, migrate_v2_to_v3, SCHEMA_V1_DDL_SHA256,
                       SCHEMA_V2_DDL_SHA256, api_role_name, poll_worker_role_name,
+                      metrics_role_name, provision_instance_metrics_role,
                       provision_instance_api_role, provision_instance_poll_worker_role,
                       INSTANCE_RLS_DDL, POLL_LEASE_DDL, POLL_LEASE_RLS_DDL,
+                      POLL_METRICS_ROLE_DDL,
                       SCHEMA_V3_DDL_SHA256, begin_source_poll_lease, finish_source_poll_lease,
-                      migrate_v3_to_v4, set_source_polling_activation,
+                      migrate_v3_to_v4, migrate_v4_to_v5, set_source_polling_activation,
                       source_polling_commit_fence,
                       validate_disposable_test_database)
 
@@ -85,7 +87,8 @@ class SchemaMetaCursor:
         elif statement.startswith("INSERT INTO editorial_control.schema_meta"):
             self.connection.meta = (params[0], params[1])
         elif statement.startswith("UPDATE editorial_control.schema_meta"):
-            target_version = 2 if "SET version=2" in statement else 3 if "SET version=3" in statement else 4
+            target_version = (2 if "SET version=2" in statement else 3 if "SET version=3" in statement
+                              else 4 if "SET version=4" in statement else 5)
             self.connection.meta = (target_version, params[0])
             self.rowcount = 1
 
@@ -114,7 +117,8 @@ def test_schema_initializer_is_idempotent_and_refuses_implicit_upgrade():
     initialize(connection)
     expected_digest = hashlib.sha256(
         (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
-         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL).encode("utf-8")
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
+         + POLL_METRICS_ROLE_DDL).encode("utf-8")
     ).hexdigest()
     assert connection.meta == (SCHEMA_VERSION, expected_digest)
     inserts = sum(statement.startswith("INSERT INTO editorial_control.schema_meta")
@@ -124,6 +128,7 @@ def test_schema_initializer_is_idempotent_and_refuses_implicit_upgrade():
                for statement in connection.statements) == inserts == 1
     assert sum(statement == DDL for statement in connection.statements) == 2
     assert sum(statement == INSTANCE_RLS_DDL for statement in connection.statements) == 2
+    assert sum(statement == POLL_METRICS_ROLE_DDL for statement in connection.statements) == 2
 
     incompatible = SchemaMetaConnection((SCHEMA_VERSION, "old-digest"))
     with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_REQUIRED"):
@@ -151,6 +156,28 @@ def test_registry_v3_to_v4_migration_adds_durable_poll_leases_and_pending_pause(
     with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_SOURCE_MISMATCH"):
         migrate_v3_to_v4(incompatible)
     assert POLL_LEASE_DDL not in incompatible.statements
+
+
+def test_registry_v4_to_v5_migration_adds_metrics_identity_mapping():
+    previous = hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL).encode("utf-8")
+    ).hexdigest()
+    connection = SchemaMetaConnection((4, previous), existing_tables=True)
+    migrate_v4_to_v5(connection)
+    migrate_v4_to_v5(connection)
+    current = hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
+         + POLL_METRICS_ROLE_DDL).encode("utf-8")
+    ).hexdigest()
+    assert connection.meta == (5, current)
+    assert connection.statements.count(POLL_METRICS_ROLE_DDL) == 1
+
+    incompatible = SchemaMetaConnection((4, "f" * 64), existing_tables=True)
+    with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_SOURCE_MISMATCH"):
+        migrate_v4_to_v5(incompatible)
+    assert POLL_METRICS_ROLE_DDL not in incompatible.statements
 
 
 def test_registry_v1_to_v2_migration_requires_pinned_source_and_updates_digest():
@@ -183,11 +210,14 @@ def test_registry_v2_to_v3_migration_requires_pinned_source_and_enables_rls():
 def test_api_database_roles_are_deterministic_and_instance_scoped():
     assert api_role_name("news-template") == "api_news_template"
     assert poll_worker_role_name("news-template") == "poll_news_template"
+    assert metrics_role_name("news-template") == "metrics_news_template"
     for invalid in ("News-template", "ab", "contains_underscore", "bad/name"):
         with pytest.raises(RegistryError, match="INSTANCE_ID_INVALID"):
             api_role_name(invalid)
         with pytest.raises(RegistryError, match="INSTANCE_ID_INVALID"):
             poll_worker_role_name(invalid)
+        with pytest.raises(RegistryError, match="INSTANCE_ID_INVALID"):
+            metrics_role_name(invalid)
     with pytest.raises(RegistryError, match="API_ROLE_PASSWORD_INVALID"):
         provision_instance_api_role(
             None, instance_id="news-template", password="short",  # noqa: S106 - synthetic invalid test input
@@ -196,6 +226,11 @@ def test_api_database_roles_are_deterministic_and_instance_scoped():
     assert "FORCE ROW LEVEL SECURITY" in INSTANCE_RLS_DDL
     assert "BYPASSRLS" not in INSTANCE_RLS_DDL
     assert "poll_role_instances" in POLL_LEASE_DDL
+
+
+def test_metrics_role_password_requires_entropy():
+    with pytest.raises(RegistryError, match="METRICS_ROLE_PASSWORD_INVALID"):
+        provision_instance_metrics_role(None, instance_id="news-template", password="short")  # noqa: S106
     assert "UNION ALL" in POLL_LEASE_DDL
     assert '"create_source_poll_lease(uuid,text,uuid,text,bigint,text)"' not in (
         __import__("inspect").getsource(provision_instance_api_role)
@@ -417,6 +452,74 @@ def test_pg_poll_worker_role_is_read_and_lease_scoped(pg_connection):
     finally:
         with pg_connection.cursor() as cursor:
             cursor.execute("DELETE FROM editorial_control.poll_role_instances WHERE role_name=%s", (role_name,))
+            cursor.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role_name)))
+            cursor.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role_name)))
+
+
+def test_pg_metrics_role_is_select_only_and_instance_scoped(pg_connection):
+    import psycopg
+    from psycopg import sql
+
+    suffix = uuid.uuid4().hex[:12]
+    own = example("news.json")
+    own["instance_id"] = "news-metrics-" + suffix
+    sibling = json.loads(json.dumps(own, ensure_ascii=False))
+    sibling["instance_id"] = "recipe-metrics-" + suffix
+    own_revision = apply_profile_command(
+        pg_connection, command_id=str(uuid.uuid4()), actor="fixture", config=own,
+        expected_revision=None,
+    )["revision"]
+    apply_profile_command(
+        pg_connection, command_id=str(uuid.uuid4()), actor="fixture", config=sibling,
+        expected_revision=None,
+    )
+    role_name = metrics_role_name(own["instance_id"])
+    password = "m" * 40
+    provision_instance_metrics_role(
+        pg_connection, instance_id=own["instance_id"], password=password,
+    )
+    admin = pg_connection.info
+    dsn = (f"host={admin.host} port={admin.port} dbname={admin.dbname} "
+           f"user={role_name} password={password}")
+    try:
+        with pg_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls,rolinherit "
+                "FROM pg_roles WHERE rolname=%s", (role_name,),
+            )
+            assert cursor.fetchone() == (False, False, False, False, False, False)
+            cursor.execute(
+                "SELECT has_table_privilege(%s,'editorial_control.instances','SELECT'), "
+                "has_table_privilege(%s,'editorial_control.instances','INSERT'), "
+                "has_table_privilege(%s,'editorial_control.profile_activation_state','UPDATE'), "
+                "has_schema_privilege(%s,'editorial_control','CREATE'), "
+                "has_database_privilege(%s,current_database(),'CREATE'), "
+                "has_function_privilege(%s,'editorial_control.create_source_poll_lease("
+                "uuid,text,uuid,text,bigint,text)','EXECUTE'), "
+                "has_function_privilege(%s,'editorial_control.finish_source_poll_lease("
+                "uuid,text,uuid,text)','EXECUTE')",
+                (role_name, role_name, role_name, role_name, role_name, role_name, role_name),
+            )
+            assert cursor.fetchone() == (True, False, False, False, False, False, False)
+            cursor.execute("SELECT count(*) FROM pg_auth_members WHERE member=%s::regrole "
+                           "OR roleid=%s::regrole", (role_name, role_name))
+            assert cursor.fetchone() == (0,)
+        with psycopg.connect(dsn, autocommit=True) as scoped:
+            with scoped.cursor() as cursor:
+                cursor.execute("SELECT session_user")
+                assert cursor.fetchone() == (role_name,)
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    cursor.execute(
+                        "INSERT INTO editorial_control.instances(instance_id,profile_id,current_revision) "
+                        "VALUES (%s,'news','sha256:' || repeat('a',64))", (own["instance_id"],),
+                    )
+            assert get_current_profile(scoped, own["instance_id"])["revision"] == own_revision
+            assert get_current_profile(scoped, sibling["instance_id"]) is None
+            assert get_source_polling_activation(scoped, own["instance_id"])["state"] == "paused"
+    finally:
+        with pg_connection.cursor() as cursor:
+            cursor.execute("DELETE FROM editorial_control.metrics_role_instances WHERE role_name=%s",
+                           (role_name,))
             cursor.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role_name)))
             cursor.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role_name)))
 

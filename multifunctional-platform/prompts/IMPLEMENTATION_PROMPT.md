@@ -598,3 +598,18 @@ Its reduced child environment is not a sandbox. Source-key syntax does not prove
 anonymization; use stable per-instance keyed HMACs, not plain hashes. D12 acceptance still requires trusted per-profile collectors, independently
 verified backup/restore evidence and an external monitor outside the VM. Passing
 local tests is not runtime acceptance.
+
+#### NEWS D12 metrics collector — 29 ноября 2026
+
+Continue the NEWS collector only with dedicated SELECT-only principals: control
+registry `metrics_{instance}` (schema v5, explicit v4→v5 migration, closed RLS
+mapping) and NEWS `nmetrics_{instance}` in its exact isolated
+`{instance}_editorial` database. Require actual `session_user/current_database()`
+read-back, no membership/ownership/elevated attributes, no DML/TRUNCATE/lease
+functions, and only the authoritative tables read by the probe. NEWS schema setup
+must fail closed if the metrics login has unapproved privileges. Keep the normal
+initializer non-upgrading. Do not describe two separate DB transactions as one
+atomic snapshot. State explicitly that `pending_count` is active preparation claims
+only, not all eligible backlog; unavailable/unsupported quarantine, model queue,
+backup and restore metrics remain unavailable. Validate roles against a disposable
+PostgreSQL before runtime use; synthetic SQL fakes and source checks are not enough.

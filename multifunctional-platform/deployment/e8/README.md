@@ -660,6 +660,30 @@ profile collector must read its authoritative source and independently validate
 backup/restore evidence before reporting those metrics. This local slice and its
 synthetic tests do not provide deployed D12 telemetry or close D12/A22.
 
+#### NEWS collector implementation — 29 November 2026
+
+`probe_news_application_metrics.py` reads the current profile and activation from
+the control DB, then aggregate `prepare_claims` and per-source `source_poll_state`
+from the instance NEWS DB. Both reads use separate `REPEATABLE READ READ ONLY`
+transactions; the combined envelope is therefore not an atomic cross-database
+snapshot. The control login is the new `metrics_{instance}` role in registry schema
+v5 and is distinct from the poll worker. NEWS uses a separate
+`nmetrics_{instance}` login in the per-instance `{instance}_editorial` database.
+The one-shot `news-metrics-role-init` creates that login from its dedicated secret;
+it has no runtime loop or publication access. `news_prepare_schema` grants only
+`SELECT` to `prepare_claims` and `source_poll_state`, and rejects memberships,
+object ownership, cross-database ACL dependencies, column-level reads from other
+relations, and any other table privilege. The probe confirms both `session_user`
+and `current_database()`.
+
+`pending_count` is limited to active durable preparation claims
+(`claimed`/`bound`/`model_started`); it is not the total eligible backlog.
+`blocked_unknown` is reported separately. An active source missing a durable poll
+row yields `unavailable`. Quarantine, model queue and verified backup/restore remain
+unavailable. Local exact 0.15.28 synthetic regressions are required; actual role
+privileges, PostgreSQL RLS scoping, observer secret mounts, Docker and VM113 remain
+unverified. No service, database, VM or external target was touched.
+
 Exact Python 0.15.28 local regression: 41 passed; Ruff and `py_compile` passed.
 No Docker daemon, VM, live database, or external publication was used.
 

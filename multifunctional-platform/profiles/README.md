@@ -294,13 +294,14 @@ and the exact pending pause command/revisions for reconciliation and safe replay
 the original command ID; a new pause command ID is rejected. Local migration tests use a fake DB cursor;
 PostgreSQL migration/API acceptance still requires the isolated test DSN.
 
-The role-provision overlay reads three private files: the central administrator
+The role-provision overlay reads four private files: the central administrator
 DSN (migration/provision only), `{instance}/profile_control_dsn` (profile API),
-and `{instance}/poll_worker_control_dsn` (NEWS poll worker). The worker Compose
-binds the latter as `poll_worker_control_dsn`; it separately receives its own
-NEWS runtime DSN. Do not reuse the API/admin credential for the worker or mount
-the administrator DSN in either runtime container. Provisioning runs only after
-the explicit schema migration and before starting the matching 0.15.28 services.
+`{instance}/poll_worker_control_dsn` (NEWS poll worker), and
+`{instance}/metrics_control_dsn` (external D12 reader). The metrics role is a
+separate SELECT-only RLS identity and receives no poll lease functions. Do not
+reuse API/admin/poll credentials for metrics or mount the administrator DSN in a
+runtime container. Provisioning runs only after explicit schema migration and
+before starting matching 0.15.28 services.
 
 For a dedicated v3 control registry, apply the explicit migration before starting
 the v4 API and NEWS poll worker:
@@ -317,6 +318,23 @@ pauses. Back up and verify
 the control database through the normal D12 procedure before applying it; never
 run this migration against a shared registry during the synthetic acceptance
 window.
+
+Registry schema v5 adds an isolated metrics-role mapping. For a verified v4
+registry, take and verify the control DB backup, then explicitly apply:
+
+```sh
+docker compose -f compose.control-plane.yaml run --rm profile-control-init --migrate-v4-to-v5
+```
+
+The normal initializer refuses v4 rather than migrating implicitly. Run the
+instance-scoped role-provision overlay after migration. The NEWS compose overlay
+first runs a one-shot `news-metrics-role-init` with a separate administrator DSN
+to create `nmetrics_{instance}` as a NOINHERIT, nonprivileged login. The schema
+step grants only reads to `prepare_claims` and `source_poll_state`, and fails
+closed on memberships, object ownership, cross-database ACL dependencies,
+column-level reads from other relations or other table privileges. Actual
+PostgreSQL privilege/RLS checks remain pending disposable DB acceptance; these
+manifests do not represent a completed live setup.
 
 `legacy_collector_adapter.py` maps the paused profile's RSS, HTML or JSON API
 definition to the input field names consumed by the exact 0.15.28

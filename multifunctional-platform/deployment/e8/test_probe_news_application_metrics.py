@@ -1,0 +1,315 @@
+"""Synthetic regression for the read-only NEWS metrics probe."""
+
+from __future__ import annotations
+
+from contextlib import nullcontext
+from datetime import datetime, timezone
+import json
+import os
+import stat
+from types import SimpleNamespace
+
+import pytest
+
+import probe_news_application_metrics as probe
+
+
+INSTANCE = "news-metrics-fixture"
+STAMP = datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
+TOKEN_KEY = b"k" * 32
+SOURCE_ID = "fixture-source"
+PROFILE_REVISION = "sha256:" + "a" * 64
+
+
+def profile():
+    value = {
+        "schema_version": 1, "instance_id": INSTANCE, "profile": "news",
+        "timezone": "Europe/Moscow", "state": "paused", "approval": {"mode": "manual"},
+        "topics": {"include": ["fixture"], "exclude": [], "languages": ["ru"]},
+        "sources": [{
+            "source_id": SOURCE_ID, "kind": "rss", "url": "https://source.example.test/feed",
+            "enabled": False,
+            "collector": {"max_items_per_run": 10, "language_hint": "ru", "full_text": False},
+            "rights": {"status": "verified", "basis": "fixture",
+                       "evidence_hashes": ["b" * 64], "allowed_uses": ["summary"]},
+        }],
+        "pipeline": {"translation": "none", "independent_review": "required"},
+        "freshness": {"poll_interval_seconds": 300, "max_publish_age_seconds": 7200},
+        "publication": {"min_delivery_interval_seconds": 3600, "missed_slot_policy": "skip",
+                        "route_mode": "independent", "targets": []},
+        "media": {"mode": "none", "image_generation_enabled": False,
+                  "video_generation_enabled": False},
+        "budgets": {"max_parallel_preparations": 1, "max_repair_attempts": 2},
+        "profile_options": {"event_clustering": True, "update_existing_event": True,
+                            "max_source_lag_seconds": 900},
+    }
+    return value
+
+
+class Cursor:
+    def __init__(self, *, claim_rows=None, poll_state=None, session_user=None):
+        self.claim_rows = claim_rows if claim_rows is not None else []
+        self.poll_state = poll_state
+        self.session_user = session_user
+        self.database_name = (
+            session_user.removeprefix("nmetrics_") + "_editorial"
+            if isinstance(session_user, str) and session_user.startswith("nmetrics_")
+            else "editorial_control"
+        )
+        self.query = None
+        self.params = None
+        self.queries = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def execute(self, query, params=None):
+        self.query, self.params = query, params
+        self.queries.append((query, params))
+
+    def fetchall(self):
+        return self.claim_rows
+
+    def fetchone(self):
+        if self.query == "SELECT session_user,current_database()":
+            return (self.session_user, self.database_name)
+        return self.poll_state
+
+
+class Connection:
+    def __init__(self, cursors, user):
+        self._cursors = list(cursors)
+        self.statements = []
+        self.info = SimpleNamespace(user=user)
+
+    def transaction(self):
+        return nullcontext()
+
+    def cursor(self):
+        cursor = self._cursors.pop(0)
+        self.statements.append(cursor)
+        return cursor
+
+
+def activation(*, state="polling", source_ids=None):
+    return {
+        "instance_id": INSTANCE, "profile_revision": PROFILE_REVISION,
+        "activation_revision": 3, "state": state,
+        "source_ids": [SOURCE_ID] if source_ids is None else source_ids,
+    }
+
+
+def _state(next_poll_at):
+    return {"consecutive_failures": 0, "last_attempt_at": next_poll_at - 300,
+            "last_success_at": next_poll_at - 300, "next_poll_at": next_poll_at,
+            "last_error_code": None, "last_outcome": "success"}
+
+
+def collect(monkeypatch, *, claims=None, poll_state=None, active=None):
+    cfg = profile()
+    monkeypatch.setattr(probe, "get_current_profile", lambda _db, _instance: {
+        "config": cfg, "revision": PROFILE_REVISION,
+    })
+    monkeypatch.setattr(probe, "get_source_polling_activation",
+                        lambda _db, _instance: active or activation())
+    control_role = probe.metrics_role_name(INSTANCE)
+    news_role = probe.news_metrics_role_name(INSTANCE)
+    control_db = Connection([Cursor(session_user=control_role), Cursor(session_user=control_role)],
+                           control_role)
+    news_db = Connection([
+        Cursor(claim_rows=claims if claims is not None else [
+            ("claimed", 2), ("blocked_unknown", 1), ("review_required", 3),
+        ], session_user=news_role),
+        Cursor(poll_state=(poll_state,) if poll_state is not None else None),
+    ], news_role)
+    payload = probe.collect_news_metrics(
+        instance_id=INSTANCE, control_connection=control_db, news_connection=news_db,
+        token_key=TOKEN_KEY, now=STAMP,
+    )
+    return payload, control_db, news_db
+
+
+def test_collects_only_supported_claims_and_hmac_poll_lag(monkeypatch):
+    payload, control_db, news_db = collect(
+        monkeypatch, poll_state=_state(STAMP.timestamp() - 45),
+    )
+    metrics = payload["metrics"]
+    expected_token = probe._source_token(TOKEN_KEY, INSTANCE, SOURCE_ID)
+    assert payload["schema"] == "editorial-application-probe-v2"
+    assert payload["instance_id"] == INSTANCE and payload["profile"] == "news"
+    assert metrics["source_lag"]["value"] == [{"source_key": expected_token, "lag_seconds": 45}]
+    assert metrics["pending_count"]["value"] == 2
+    assert metrics["unknown_count"]["value"] == 1
+    assert metrics["quarantine_count"] == {
+        "state": "unavailable", "reason_code": "not_configured",
+    }
+    assert metrics["verified_restore"]["reason_code"] == "receipt_unverified"
+    assert SOURCE_ID not in json.dumps(payload)
+    assert "source.example.test" not in json.dumps(payload)
+    assert control_db.statements[0].queries[0][0] == (
+        "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
+    )
+    assert news_db.statements[0].queries[0][0] == (
+        "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
+    )
+    assert news_db.statements[1].params == (INSTANCE, SOURCE_ID)
+
+
+def test_hmac_source_token_is_stable_and_instance_keyed():
+    token = probe._source_token(TOKEN_KEY, INSTANCE, SOURCE_ID)
+    assert token == probe._source_token(TOKEN_KEY, INSTANCE, SOURCE_ID)
+    assert token != probe._source_token(b"z" * 32, INSTANCE, SOURCE_ID)
+    assert token != probe._source_token(TOKEN_KEY, "news-other-fixture", SOURCE_ID)
+    assert len(token) == 20 and token.startswith("src-")
+
+
+@pytest.mark.parametrize("state", ["not-pinned", "quarantined", "sending"])
+def test_unknown_claim_state_fails_closed_without_partial_counts(monkeypatch, state):
+    payload, _, _ = collect(monkeypatch, claims=[(state, 9)], poll_state=_state(STAMP.timestamp()))
+    assert payload["metrics"]["pending_count"]["state"] == "unavailable"
+    assert payload["metrics"]["unknown_count"]["state"] == "unavailable"
+    assert payload["metrics"]["source_lag"]["state"] == "unavailable"
+
+
+def test_event_type_is_not_accepted_as_a_claim_state(monkeypatch):
+    payload, _, _ = collect(monkeypatch, claims=[("language_check", 1)],
+                            poll_state=_state(STAMP.timestamp()))
+    assert payload["metrics"]["pending_count"]["state"] == "unavailable"
+    assert payload["metrics"]["unknown_count"]["state"] == "unavailable"
+
+
+def test_no_polling_activation_does_not_invent_zero_lag(monkeypatch):
+    payload, _, _ = collect(monkeypatch, active=activation(state="paused", source_ids=[]))
+    assert payload["metrics"]["source_lag"] == {
+        "state": "unavailable", "reason_code": "source_unavailable",
+    }
+    assert payload["metrics"]["pending_count"]["value"] == 2
+
+
+def test_active_source_without_durable_poll_state_has_unknown_lag(monkeypatch):
+    payload, _, _ = collect(monkeypatch, poll_state=None)
+    assert payload["metrics"]["source_lag"] == {
+        "state": "unavailable", "reason_code": "source_unavailable",
+    }
+    assert payload["metrics"]["pending_count"]["state"] == "observed"
+
+
+def test_foreign_activation_source_fails_closed(monkeypatch):
+    payload, _, _ = collect(monkeypatch, active=activation(source_ids=["foreign-source"]))
+    assert all(metric["state"] != "observed" for metric in payload["metrics"].values())
+
+
+def test_non_news_profile_fails_closed(monkeypatch):
+    cfg = profile()
+    cfg["profile"] = "recipes"
+    monkeypatch.setattr(probe, "get_current_profile", lambda *_: {
+        "config": cfg, "revision": PROFILE_REVISION,
+    })
+    monkeypatch.setattr(probe, "get_source_polling_activation", lambda *_: activation())
+    payload = probe.collect_news_metrics(
+        instance_id=INSTANCE,
+        control_connection=Connection([Cursor(session_user=probe.metrics_role_name(INSTANCE)),
+                                       Cursor(session_user=probe.metrics_role_name(INSTANCE))],
+                                      probe.metrics_role_name(INSTANCE)),
+        news_connection=Connection([Cursor(session_user=probe.news_metrics_role_name(INSTANCE)),
+                                   Cursor()], probe.news_metrics_role_name(INSTANCE)),
+        token_key=TOKEN_KEY, now=STAMP,
+    )
+    assert all(metric["state"] != "observed" for metric in payload["metrics"].values())
+
+
+def test_bad_database_input_never_leaks_driver_details(monkeypatch):
+    cfg = profile()
+    monkeypatch.setattr(probe, "get_current_profile", lambda *_: {
+        "config": cfg, "revision": PROFILE_REVISION,
+    })
+    monkeypatch.setattr(probe, "get_source_polling_activation", lambda *_: activation())
+
+    class BrokenCursor(Cursor):
+        def execute(self, query, params=None):
+            if query.startswith("SET TRANSACTION"):
+                return
+            raise RuntimeError("dsn=private://url secret source.example.test article text")
+
+    payload = probe.collect_news_metrics(
+        instance_id=INSTANCE,
+        control_connection=Connection([Cursor(session_user=probe.metrics_role_name(INSTANCE)),
+                                       Cursor(session_user=probe.metrics_role_name(INSTANCE))],
+                                      probe.metrics_role_name(INSTANCE)),
+        news_connection=Connection([BrokenCursor(session_user=probe.news_metrics_role_name(INSTANCE)),
+                                   Cursor()], probe.news_metrics_role_name(INSTANCE)),
+        token_key=TOKEN_KEY, now=STAMP,
+    )
+    serialized = json.dumps(payload)
+    assert "private://" not in serialized and "article text" not in serialized
+    assert all(metric["state"] != "observed" for metric in payload["metrics"].values())
+
+
+def test_secret_file_reader_rejects_symlink(tmp_path):
+    target = tmp_path / "target"
+    target.write_bytes(b"private")
+    link = tmp_path / "linked-secret"
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("symlink creation is unavailable")
+    with pytest.raises(ValueError, match="NEWS_METRICS_SECRET_INVALID"):
+        probe._read_regular_file(link, maximum=128)
+
+
+def test_secret_file_private_mode_is_required():
+    metadata = SimpleNamespace(st_mode=stat.S_IFREG | 0o644, st_size=10, st_uid=0)
+    if os.name == "posix":
+        with pytest.raises(ValueError, match="NEWS_METRICS_SECRET_PERMISSIONS_INVALID"):
+            probe._validate_secret_metadata(metadata, maximum=128)
+    else:
+        with pytest.raises(ValueError, match="NEWS_METRICS_SECRET_ACL_UNSUPPORTED"):
+            probe._validate_secret_metadata(metadata, maximum=128)
+
+
+def test_news_database_login_must_bind_to_requested_instance(monkeypatch):
+    cfg = profile()
+    monkeypatch.setattr(probe, "get_current_profile", lambda *_: {
+        "config": cfg, "revision": PROFILE_REVISION,
+    })
+    monkeypatch.setattr(probe, "get_source_polling_activation", lambda *_: activation())
+    payload = probe.collect_news_metrics(
+        instance_id=INSTANCE,
+        control_connection=Connection([Cursor(session_user=probe.metrics_role_name(INSTANCE)),
+                                       Cursor(session_user=probe.metrics_role_name(INSTANCE))],
+                                      probe.metrics_role_name(INSTANCE)),
+        news_connection=Connection([Cursor(session_user=probe.news_metrics_role_name("news-other-fixture"))],
+                                   probe.news_metrics_role_name("news-other-fixture")),
+        token_key=TOKEN_KEY, now=STAMP,
+    )
+    assert all(metric["state"] != "observed" for metric in payload["metrics"].values())
+
+
+def test_control_database_login_must_be_distinct_from_poll_worker(monkeypatch):
+    cfg = profile()
+    monkeypatch.setattr(probe, "get_current_profile", lambda *_: {
+        "config": cfg, "revision": PROFILE_REVISION,
+    })
+    monkeypatch.setattr(probe, "get_source_polling_activation", lambda *_: activation())
+    wrong_role = "poll_" + INSTANCE.replace("-", "_")
+    payload = probe.collect_news_metrics(
+        instance_id=INSTANCE,
+        control_connection=Connection([Cursor(session_user=wrong_role), Cursor(session_user=wrong_role)],
+                                      wrong_role),
+        news_connection=Connection([
+            Cursor(session_user=probe.news_metrics_role_name(INSTANCE)), Cursor(),
+        ], probe.news_metrics_role_name(INSTANCE)),
+        token_key=TOKEN_KEY, now=STAMP,
+    )
+    assert all(metric["state"] != "observed" for metric in payload["metrics"].values())
+
+
+def test_instance_control_metrics_role_is_distinct_and_deterministic():
+    assert probe.metrics_role_name(INSTANCE) == "metrics_news_metrics_fixture"
+    assert probe.metrics_role_name(INSTANCE) != "poll_" + INSTANCE.replace("-", "_")
+    assert probe.news_metrics_role_name(INSTANCE) != probe.metrics_role_name(INSTANCE)
+    with pytest.raises(ValueError, match="INSTANCE_ID_INVALID"):
+        probe.metrics_role_name("Invalid/Scope")

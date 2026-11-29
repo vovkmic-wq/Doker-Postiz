@@ -446,9 +446,11 @@ def test_role_provision_compose_is_separate_scoped_and_opt_in():
     assert service["depends_on"]["profile-control-init"]["condition"] == "service_completed_successfully"
     assert set(service["secrets"]) == {
         "profile_control_admin_dsn", "profile_control_api_dsn", "profile_control_poll_worker_dsn",
+        "profile_control_metrics_dsn",
     }
     assert "news-template/profile_control_dsn" in compose["secrets"]["profile_control_api_dsn"]["file"]
     assert "news-template/poll_worker_control_dsn" in compose["secrets"]["profile_control_poll_worker_dsn"]["file"]
+    assert "news-template/metrics_control_dsn" in compose["secrets"]["profile_control_metrics_dsn"]["file"]
 
 
 def test_owner_credentials_are_loaded_from_files_without_disclosing_values(tmp_path):

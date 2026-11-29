@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import sys
 
-from registry import api_role_name, poll_worker_role_name
+from registry import api_role_name, metrics_role_name, poll_worker_role_name
 from validate_profiles import validate_directory
 
 
@@ -287,6 +287,7 @@ def render_role_provision_compose(instance_id: str, platform_image: str) -> str:
     validate_platform_image(platform_image)
     api_role_name(instance_id)  # validates the explicit instance identifier
     poll_worker_role_name(instance_id)
+    metrics_role_name(instance_id)
     return f'''services:
   profile-control-role-init:
     logging: &bounded_logs
@@ -302,12 +303,14 @@ def render_role_provision_compose(instance_id: str, platform_image: str) -> str:
       PROFILE_CONTROL_ADMIN_DATABASE_URL_FILE: /run/secrets/profile_control_admin_dsn
       PROFILE_CONTROL_API_DATABASE_URL_FILE: /run/secrets/profile_control_api_dsn
       PROFILE_CONTROL_POLL_WORKER_DATABASE_URL_FILE: /run/secrets/profile_control_poll_worker_dsn
+      PROFILE_CONTROL_METRICS_DATABASE_URL_FILE: /run/secrets/profile_control_metrics_dsn
       PROFILE_CONTROL_DATABASE_NAME: editorial_control
       PROFILE_CONTROL_DATABASE_HOST: profile-control-postgres
     secrets:
       - profile_control_admin_dsn
       - profile_control_api_dsn
       - profile_control_poll_worker_dsn
+      - profile_control_metrics_dsn
     networks:
       - control
     depends_on:
@@ -326,6 +329,8 @@ secrets:
     file: ${{EDITORIAL_INSTANCE_SECRET_ROOT:?Set a private per-instance secret root}}/{instance_id}/profile_control_dsn
   profile_control_poll_worker_dsn:
     file: ${{EDITORIAL_INSTANCE_SECRET_ROOT:?Set a private per-instance secret root}}/{instance_id}/poll_worker_control_dsn
+  profile_control_metrics_dsn:
+    file: ${{EDITORIAL_INSTANCE_SECRET_ROOT:?Set a private per-instance secret root}}/{instance_id}/metrics_control_dsn
 '''
 
 

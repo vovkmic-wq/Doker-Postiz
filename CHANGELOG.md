@@ -1,3 +1,7 @@
+## 1.3.244 — 2026-11-29, Europe/Moscow
+
+- NEWS and control-plane D12 metrics-role validation now fails closed on effective schema/database `CREATE` privileges, including inherited grants; synthetic tests cover both NEWS ACL paths and the PostgreSQL acceptance asserts control-plane privileges. Exact Python 0.15.28 targeted set: 95 passed, 10 skipped; Ruff passed. Full local suite still needs reuse-manifest reconciliation; PostgreSQL integration checks are skipped without a disposable DSN. No Docker, VM, or working server was changed.
+
 ## 1.3.243 — 2026-11-29, Europe/Moscow
 
 - Добавил D12 application-metrics adapter v2: scope probe сверяется с instance/profile, stdout жёстко ограничен 256 KiB, env дочерней команды очищен до allowlist, timeout/overflow завершают process group где это поддерживается, а lock привязан к instance/profile/window через единый `--lock-dir`; completion marker сохраняется и блокирует replay. Закреплённая JSON Schema связывает state/coverage с metric states и профильной применимостью; добавлены privacy, freshness, scope, timeout/overflow, process-tree, lock/replay и contradiction regressions. Exact Python 0.15.28: E8 D12 focused 41 passed; полный `profiles + deployment/e8`: 1,244 passed, 33 skipped, 1 предупреждение; Ruff, py_compile и diff check прошли. Только локальные синтетические проверки; доверенный read-only runtime/collector ещё не реализован, VM113, Docker и рабочие серверы не трогались.

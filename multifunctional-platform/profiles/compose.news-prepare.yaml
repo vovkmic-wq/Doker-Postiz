@@ -1,4 +1,30 @@
 services:
+  news-metrics-role-init:
+    image: ${NEWS_PREPARE_IMAGE:?Set the verified NEWS prepare image ID}
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.news-prepare
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}
+    pull_policy: never
+    entrypoint: ["/opt/venv/bin/python", "-m", "news_metrics_role_provision"]
+    environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the isolated profile ID}
+      EDITORIAL_DATABASE_NAME: ${EDITORIAL_DATABASE_NAME:?Set the exact per-instance database name}
+      EDITORIAL_DATABASE_HOST: postgres
+      EDITORIAL_DATABASE_ADMIN_USER: ${EDITORIAL_DATABASE_ADMIN_USER:-editorial}
+      EDITORIAL_NEWS_METRICS_ADMIN_DSN_FILE: /run/secrets/news_metrics_admin_dsn
+      EDITORIAL_NEWS_METRICS_DSN_FILE: /run/secrets/news_metrics_dsn
+    secrets: [news_metrics_admin_dsn, news_metrics_dsn]
+    networks: [news_db]
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
   news-prepare-schema:
     image: ${NEWS_PREPARE_IMAGE:?Set the verified NEWS prepare image ID}
     build:
@@ -12,8 +38,13 @@ services:
     environment:
       EDITORIAL_NEWS_MIGRATION_DSN_FILE: /run/secrets/news_migration_dsn
       EDITORIAL_NEWS_RUNTIME_DSN_FILE: /run/secrets/news_runtime_dsn
-    secrets: [news_migration_dsn, news_runtime_dsn]
+      EDITORIAL_NEWS_METRICS_DSN_FILE: /run/secrets/news_metrics_dsn
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the isolated profile ID}
+    secrets: [news_migration_dsn, news_runtime_dsn, news_metrics_dsn]
     networks: [news_db]
+    depends_on:
+      news-metrics-role-init:
+        condition: service_completed_successfully
     restart: "no"
     read_only: true
     tmpfs:
@@ -171,6 +202,10 @@ secrets:
     file: ${EDITORIAL_CONTROL_DSN_SECRET_FILE:?Set ignored local control DB secret file}
   news_runtime_dsn:
     file: ${EDITORIAL_NEWS_RUNTIME_DSN_SECRET_FILE:?Set ignored least-privilege NEWS runtime DSN}
+  news_metrics_dsn:
+    file: ${EDITORIAL_NEWS_METRICS_DSN_SECRET_FILE:?Set ignored per-instance SELECT-only NEWS metrics DSN}
+  news_metrics_admin_dsn:
+    file: ${EDITORIAL_NEWS_METRICS_ADMIN_DSN_SECRET_FILE:?Set the private one-shot NEWS DB role-provision DSN}
   news_migration_dsn:
     file: ${EDITORIAL_NEWS_MIGRATION_DSN_SECRET_FILE:?Set ignored one-shot NEWS schema-owner DSN}
   model_gateway_policy:
