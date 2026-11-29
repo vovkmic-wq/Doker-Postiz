@@ -1,3 +1,7 @@
+## 1.3.219 — 2026-11-29, Europe/Moscow
+
+- По результатам review исправлен E3 migration runner: Psycopg 3 fetch теперь выполняется через cursor; добавлена привязка disposable target к database name, server address/port и database OID из отдельного operator identity; migration/verifier hash-guard проверяет и исполняет те же открытые bytes. Transfer bundle включает pinned target-identity schema. Проверки: 11 synthetic tests, Ruff, py_compile, E3 Postiz candidate suites 148/148, git diff-check. Native PG повторная проверка ожидается после выпуска свежего пакета; VM113, VM112 и рабочие серверы не менялись, отправок нет.
+
 ## 1.3.218 — 2026-11-29, Europe/Moscow
 
 - Добавлен receipt-bound runner additive migration Postiz 2.26.0 для отдельной disposable БД: сверяет bundle/adapter pins, отвергает production DB, конфликтующие колонки/индексы, выполняет `CREATE INDEX CONCURRENTLY` в autocommit и проверяет каталог. Пакет E3 теперь включает runner и JSON-схему квитанции. Проверки после изменений: 10 synthetic tests, Ruff, py_compile; native PostgreSQL/VM113 ещё не запускались. D12 и серверы не трогались.

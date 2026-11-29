@@ -60,6 +60,7 @@ def test_adapter_allowlist_comes_from_committed_dockerfile(monkeypatch):
     assert "dirty-adapter.ts" not in names
     assert "migrations/2.26.0/run_disposable_migration.py" in names
     assert "migrations/2.26.0/disposable-migration-receipt.schema.json" in names
+    assert "migrations/2.26.0/disposable-target-identity.schema.json" in names
 
 
 def test_reparse_component_in_output_root_is_refused(monkeypatch, tmp_path):

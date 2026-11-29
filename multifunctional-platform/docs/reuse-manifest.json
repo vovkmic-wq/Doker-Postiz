@@ -5172,6 +5172,41 @@
         "No real sends; VM112 and working servers unchanged",
         "reuse-manifest.json excluded from its own file hash list"
       ]
+    },
+    {
+      "id": "E3-Postiz-2260-runner-psycopg-target-identity-2026-11-29",
+      "classification": "project_authored_local_verification",
+      "baseline_commit": "0f8c8b2",
+      "hash_algorithm": "sha256-lf-normalized",
+      "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+      "files": {
+        "CHANGELOG.md": "f09900edecab4e327681a1fdb073965fadfb7adc7e0b74c945d64e3accd8e0c9",
+        "multifunctional-platform/CHANGELOG.md": "3ba72257a70cb332a63e1fe0b0281218b3ed1ae0613419b81b6167f0d2aabea4",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "f1041f24210c44d2752a7743f253578ad621ff1b26d43c40bae04ea631a40cb5",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "c0e4a9dc6adb28854e502a3e58d41afbdb7d3181848351e91eaeaa9410a47369",
+        "multifunctional-platform/deployment/e3/README.md": "24ee1b94c142b98e97e40c0ab49e9b4bf2d94d96be69116abc7bf2d1dd98f0a7",
+        "multifunctional-platform/deployment/e3/package_postiz_candidate.py": "4fc661858158309b01d1f3d7641fa44d41d44d3cddb9c5e4e399d6470a78e5a2",
+        "multifunctional-platform/deployment/e3/test_package_postiz_candidate.py": "d735815feb79841e901dae2cb6645b95bd341ec9b8020679b7759b2cc09efa49",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "3a87611be203a8d231d22739c26348a5d0f90fcacb2c37312fc3d659e474eedc",
+        "deployment/postiz-max/migrations/2.26.0/run_disposable_migration.py": "7a2342704072328553fc390f2441da3b8aa5af32874e92b27c0102722ac16525",
+        "deployment/postiz-max/migrations/2.26.0/test_run_disposable_migration.py": "ceeeb7e531395ca291ffa2a2aa0f48394dfa9f2dbf49f4ac76a694f12e4612e0",
+        "deployment/postiz-max/migrations/2.26.0/disposable-migration-receipt.schema.json": "12fed2d330c6e8a9a720746185b7583d1e801ae865cf8974f1930435fff70348",
+        "deployment/postiz-max/migrations/2.26.0/disposable-target-identity.schema.json": "fcf0e37af034ae170c42f67319b9ccc7a38de827a110a3033a0aa206aa4f1f05"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "runner_and_package_tests": "11 passed",
+        "postiz_candidate_suites": "148 passed",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed"
+      },
+      "limits": [
+        "Runner code now uses Psycopg 3 cursor API and exact target identity, but native PostgreSQL apply/repeat is pending a fresh committed transfer bundle",
+        "Target identity is an operator attestation; provisioning/restore provenance still requires independent review",
+        "No Docker, VM113, VM112 or real sends; D12 continues undisturbed",
+        "reuse-manifest.json excluded from its own file hash list"
+      ]
     }
   ]
 }

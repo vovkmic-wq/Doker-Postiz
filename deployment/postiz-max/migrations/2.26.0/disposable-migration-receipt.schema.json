@@ -6,7 +6,8 @@
   "additionalProperties": false,
   "required": [
     "schema", "state", "bundle_receipt_sha256", "bundle_archive_sha256", "project_head",
-    "postiz_source_commit", "database", "schema_name", "migration_sha256", "verifier_sha256",
+    "postiz_source_commit", "database", "server_address", "server_port", "database_oid",
+    "target_identity_sha256", "provisioning_receipt_sha256", "schema_name", "migration_sha256", "verifier_sha256",
     "preexisting_indexes", "verified_indexes", "timezone_name", "applied_to_disposable_database",
     "production_eligible"
   ],
@@ -18,6 +19,11 @@
     "project_head": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
     "postiz_source_commit": {"const": "132859f32d854830ce44b509da87409c3ec10a77"},
     "database": {"type": "string", "pattern": "^[A-Za-z0-9_-]+_(test|fixture)$"},
+    "server_address": {"type": "string", "format": "ipvanyaddress"},
+    "server_port": {"type": "integer", "minimum": 1, "maximum": 65535},
+    "database_oid": {"type": "integer", "minimum": 1},
+    "target_identity_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "provisioning_receipt_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
     "schema_name": {"const": "public"},
     "migration_sha256": {"const": "f2b5d65d2e7f1460978802044db2fecb133923dc05a62de52617892b436a57c8"},
     "verifier_sha256": {"const": "4420f35a2f59625994eb6c41dea2c8cd9601509cd9be742aa1379e81a26b35ec"},

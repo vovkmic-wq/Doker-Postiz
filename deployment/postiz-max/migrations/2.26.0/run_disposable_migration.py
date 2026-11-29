@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -22,9 +23,11 @@ POSTIZ_IMAGE = (
 MIGRATION_PATH = Path(__file__).with_name("001_add_timezone_name.sql")
 VERIFIER_PATH = Path(__file__).with_name("verify_timezone_and_indexes.sql")
 RECEIPT_SCHEMA_PATH = Path(__file__).with_name("disposable-migration-receipt.schema.json")
+TARGET_IDENTITY_SCHEMA_PATH = Path(__file__).with_name("disposable-target-identity.schema.json")
 MIGRATION_SHA256 = "f2b5d65d2e7f1460978802044db2fecb133923dc05a62de52617892b436a57c8"
 VERIFIER_SHA256 = "4420f35a2f59625994eb6c41dea2c8cd9601509cd9be742aa1379e81a26b35ec"
-RECEIPT_SCHEMA_SHA256 = "bac34c19c54f451877c39d2f5bb9cc040de613b8c75990374105bdc35379db31"
+RECEIPT_SCHEMA_SHA256 = "12fed2d330c6e8a9a720746185b7583d1e801ae865cf8974f1930435fff70348"
+TARGET_IDENTITY_SCHEMA_SHA256 = "fcf0e37af034ae170c42f67319b9ccc7a38de827a110a3033a0aa206aa4f1f05"
 _RECEIPT_KEYS = {
     "schema", "project_head", "postiz_version", "postiz_source_commit", "postiz_amd64_image",
     "adapter_files", "runtime_eligible", "private_runtime_files_included", "archive_file",
@@ -58,6 +61,30 @@ def _digest(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             value.update(chunk)
     return value.hexdigest()
+
+
+def _read_pinned_sql(path: Path, expected_sha256: str) -> str:
+    """Hash and decode the exact file-descriptor bytes that will be executed."""
+    _regular_file(path, "POSTIZ_MIGRATION_SQL_FILE_INVALID", max_bytes=1024 * 1024)
+    before = path.lstat()
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags)
+        with os.fdopen(fd, "rb") as stream:
+            opened = os.fstat(stream.fileno())
+            if (not stat.S_ISREG(opened.st_mode)
+                    or (before.st_ino and opened.st_ino != before.st_ino)
+                    or (before.st_dev and opened.st_dev != before.st_dev)):
+                raise ValueError("POSTIZ_MIGRATION_SQL_FILE_INVALID")
+            raw = stream.read(1024 * 1024 + 1)
+    except OSError:
+        raise ValueError("POSTIZ_MIGRATION_SQL_FILE_INVALID") from None
+    if len(raw) > 1024 * 1024 or hashlib.sha256(raw).hexdigest() != expected_sha256:
+        raise ValueError("POSTIZ_MIGRATION_SQL_PIN_MISMATCH")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeError:
+        raise ValueError("POSTIZ_MIGRATION_SQL_FILE_INVALID") from None
 
 
 def _regular_file(path: Path, code: str, *, max_bytes: int = 32 * 1024 * 1024) -> Path:
@@ -132,6 +159,7 @@ def verify_receipted_bundle(receipt_dir: Path, package_root: Path) -> dict[str, 
         "adapter/migrations/2.26.0/001_add_timezone_name.sql": MIGRATION_SHA256,
         "adapter/migrations/2.26.0/verify_timezone_and_indexes.sql": VERIFIER_SHA256,
         "adapter/migrations/2.26.0/disposable-migration-receipt.schema.json": RECEIPT_SCHEMA_SHA256,
+        "adapter/migrations/2.26.0/disposable-target-identity.schema.json": TARGET_IDENTITY_SCHEMA_SHA256,
         "adapter/source-manifest.json": None,
     }
     for relative, expected in required.items():
@@ -176,34 +204,40 @@ def _read_dsn(path: Path) -> str:
     return dsn
 
 
-def _check_schema(connection) -> tuple[str, dict[tuple[str, str], bool]]:
-    connection.execute("SELECT current_database(), current_schema(), current_setting('server_version_num')::integer")
-    database, schema, server_version = connection.fetchone()
+def _check_schema(connection) -> tuple[str, dict[str, Any], dict[tuple[str, str], bool]]:
+    cursor = connection.execute(
+        "SELECT current_database(), current_schema(), current_setting('server_version_num')::integer, "
+        "inet_server_addr()::text, inet_server_port(), "
+        "(SELECT oid::bigint FROM pg_database WHERE datname=current_database())"
+    )
+    database, schema, server_version, server_address, server_port, database_oid = cursor.fetchone()
     if (not isinstance(database, str) or not database.lower().endswith(("_test", "_fixture"))
             or schema != "public" or type(server_version) is not int or server_version < 140000):
         raise ValueError("POSTIZ_MIGRATION_TARGET_NOT_DISPOSABLE")
+    live_identity = {"server_address": server_address, "server_port": server_port,
+                     "database_oid": database_oid}
 
-    connection.execute(
+    cursor = connection.execute(
         "SELECT table_name, column_name FROM information_schema.columns "
         "WHERE table_schema='public' AND table_name=ANY(%s)",
         (list(_REQUIRED_COLUMNS),),
     )
     columns: dict[str, set[str]] = {}
-    for table_name, column_name in connection.fetchall():
+    for table_name, column_name in cursor.fetchall():
         columns.setdefault(table_name, set()).add(column_name)
     if any(not required.issubset(columns.get(table, set()))
            for table, required in _REQUIRED_COLUMNS.items()):
         raise ValueError("POSTIZ_MIGRATION_BASE_SCHEMA_MISMATCH")
 
-    connection.execute(
+    cursor = connection.execute(
         "SELECT data_type, is_nullable, column_default FROM information_schema.columns "
         "WHERE table_schema='public' AND table_name='User' AND column_name='timezoneName'"
     )
-    timezone_row = connection.fetchone()
+    timezone_row = cursor.fetchone()
     if timezone_row is not None and timezone_row != ("text", "YES", None):
         raise ValueError("POSTIZ_MIGRATION_EXISTING_COLUMN_MISMATCH")
 
-    connection.execute(
+    cursor = connection.execute(
         "SELECT table_info.relname, index_info.relname, pg_get_indexdef(index_info.oid), "
         "index_data.indnkeyatts, index_data.indnatts, index_data.indisvalid, index_data.indisready, "
         "index_data.indisunique, index_data.indpred IS NULL, index_data.indexprs IS NULL, access_method.amname "
@@ -215,7 +249,7 @@ def _check_schema(connection) -> tuple[str, dict[tuple[str, str], bool]]:
         ([name for _, name in _INDEXES],),
     )
     existing: dict[tuple[str, str], bool] = {}
-    for table_name, index_name, definition, key_count, total_count, valid, ready, unique, no_predicate, no_expr, method in connection.fetchall():
+    for table_name, index_name, definition, key_count, total_count, valid, ready, unique, no_predicate, no_expr, method in cursor.fetchall():
         columns_for_index = _INDEXES.get((table_name, index_name))
         expected_clause = ("USING btree (" + ", ".join(f'"{column}"' for column in columns_for_index) + ")")
         okay = (columns_for_index is not None and key_count == len(columns_for_index)
@@ -225,25 +259,67 @@ def _check_schema(connection) -> tuple[str, dict[tuple[str, str], bool]]:
         existing[(table_name, index_name)] = bool(okay)
         if not okay:
             raise ValueError("POSTIZ_MIGRATION_EXISTING_INDEX_MISMATCH")
-    return database, {key: key in existing for key in _INDEXES}
+    return database, live_identity, {key: key in existing for key in _INDEXES}
+
+
+def _load_target_identity(path: Path) -> tuple[dict[str, Any], str]:
+    identity_path = _regular_file(path, "POSTIZ_MIGRATION_TARGET_IDENTITY_INVALID", max_bytes=16 * 1024)
+    raw = identity_path.read_bytes()
+    if hashlib.sha256(TARGET_IDENTITY_SCHEMA_PATH.read_bytes()).hexdigest() != TARGET_IDENTITY_SCHEMA_SHA256:
+        raise ValueError("POSTIZ_MIGRATION_TARGET_IDENTITY_SCHEMA_PIN_MISMATCH")
+    try:
+        value = json.loads(raw.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError):
+        raise ValueError("POSTIZ_MIGRATION_TARGET_IDENTITY_INVALID") from None
+    expected_keys = {"schema", "database", "server_address", "server_port", "database_oid",
+                     "provisioning_receipt_sha256", "verified_disposable_target"}
+    if not isinstance(value, dict) or set(value) != expected_keys:
+        raise ValueError("POSTIZ_MIGRATION_TARGET_IDENTITY_INVALID")
+    try:
+        address = str(ipaddress.ip_address(value["server_address"]))
+    except (ValueError, TypeError):
+        raise ValueError("POSTIZ_MIGRATION_TARGET_IDENTITY_INVALID") from None
+    if (value["schema"] != "postiz-disposable-target-identity/v1"
+            or not isinstance(value["database"], str)
+            or not value["database"].lower().endswith(("_test", "_fixture"))
+            or type(value["server_port"]) is not int or not 1 <= value["server_port"] <= 65535
+            or type(value["database_oid"]) is not int or value["database_oid"] <= 0
+            or not isinstance(value["provisioning_receipt_sha256"], str)
+            or not re.fullmatch(r"[a-f0-9]{64}", value["provisioning_receipt_sha256"])
+            or value["verified_disposable_target"] is not True):
+        raise ValueError("POSTIZ_MIGRATION_TARGET_IDENTITY_INVALID")
+    value["server_address"] = address
+    return value, hashlib.sha256(raw).hexdigest()
+
+
+def _verify_target_identity(database: str, live: dict[str, Any], identity: dict[str, Any]) -> None:
+    try:
+        live_address = str(ipaddress.ip_address(live["server_address"]))
+    except (ValueError, TypeError):
+        raise ValueError("POSTIZ_MIGRATION_TARGET_IDENTITY_MISMATCH") from None
+    if (identity["database"] != database or identity["server_address"] != live_address
+            or identity["server_port"] != live["server_port"]
+            or identity["database_oid"] != live["database_oid"]):
+        raise ValueError("POSTIZ_MIGRATION_TARGET_IDENTITY_MISMATCH")
 
 
 def _apply_and_verify(connection) -> dict[str, Any]:
-    if _digest(MIGRATION_PATH) != MIGRATION_SHA256 or _digest(VERIFIER_PATH) != VERIFIER_SHA256:
-        raise ValueError("POSTIZ_MIGRATION_SQL_PIN_MISMATCH")
-    if _digest(RECEIPT_SCHEMA_PATH) != RECEIPT_SCHEMA_SHA256:
+    migration = _read_pinned_sql(MIGRATION_PATH, MIGRATION_SHA256)
+    verifier = _read_pinned_sql(VERIFIER_PATH, VERIFIER_SHA256)
+    receipt_schema = _regular_file(RECEIPT_SCHEMA_PATH, "POSTIZ_MIGRATION_RECEIPT_SCHEMA_PIN_MISMATCH",
+                                   max_bytes=1024 * 1024).read_bytes()
+    if hashlib.sha256(receipt_schema).hexdigest() != RECEIPT_SCHEMA_SHA256:
         raise ValueError("POSTIZ_MIGRATION_RECEIPT_SCHEMA_PIN_MISMATCH")
-    migration = MIGRATION_PATH.read_text(encoding="utf-8")
     for statement in migration.split(";"):
         if statement.strip():
             connection.execute(statement)
-    connection.execute(VERIFIER_PATH.read_text(encoding="utf-8"))
-    connection.execute(
+    connection.execute(verifier)
+    cursor = connection.execute(
         "SELECT data_type, is_nullable, column_default FROM information_schema.columns "
         "WHERE table_schema='public' AND table_name='User' AND column_name='timezoneName'"
     )
-    timezone_row = connection.fetchone()
-    connection.execute(
+    timezone_row = cursor.fetchone()
+    cursor = connection.execute(
         "SELECT index_info.relname, pg_get_indexdef(index_info.oid), index_data.indisvalid, "
         "index_data.indisready FROM pg_class table_info "
         "JOIN pg_namespace table_namespace ON table_namespace.oid=table_info.relnamespace "
@@ -253,7 +329,7 @@ def _apply_and_verify(connection) -> dict[str, Any]:
         ([name for _, name in _INDEXES],),
     )
     indexes = {name: {"definition": definition, "valid": valid, "ready": ready}
-               for name, definition, valid, ready in connection.fetchall()}
+               for name, definition, valid, ready in cursor.fetchall()}
     if timezone_row != ("text", "YES", None) or set(indexes) != {name for _, name in _INDEXES}:
         raise ValueError("POSTIZ_MIGRATION_READBACK_FAILED")
     if any(value["valid"] is not True or value["ready"] is not True for value in indexes.values()):
@@ -264,11 +340,13 @@ def _apply_and_verify(connection) -> dict[str, Any]:
 
 
 def run_migration(receipt_dir: Path, package_root: Path, dsn_file: Path,
-                  *, allow_disposable_target: bool, connect_factory=None) -> dict[str, Any]:
+                  *, target_identity_file: Path, allow_disposable_target: bool,
+                  connect_factory=None) -> dict[str, Any]:
     if allow_disposable_target is not True:
         raise ValueError("POSTIZ_MIGRATION_EXPLICIT_TEST_ACK_REQUIRED")
     bundle = verify_receipted_bundle(receipt_dir, package_root)
     dsn = _read_dsn(dsn_file)
+    target_identity, target_identity_sha256 = _load_target_identity(target_identity_file)
     try:
         if connect_factory is None:
             import psycopg
@@ -281,9 +359,10 @@ def run_migration(receipt_dir: Path, package_root: Path, dsn_file: Path,
         if not isinstance(database, str) or not database.lower().endswith(("_test", "_fixture")):
             raise ValueError("POSTIZ_MIGRATION_TARGET_NOT_DISPOSABLE")
         with connect_factory(dsn, connect_timeout=5, autocommit=True) as connection:
-            actual_database, indexes_before = _check_schema(connection)
+            actual_database, live_identity, indexes_before = _check_schema(connection)
             if actual_database != database:
                 raise ValueError("POSTIZ_MIGRATION_TARGET_IDENTITY_MISMATCH")
+            _verify_target_identity(actual_database, live_identity, target_identity)
             readback = _apply_and_verify(connection)
     except ValueError:
         raise
@@ -295,6 +374,11 @@ def run_migration(receipt_dir: Path, package_root: Path, dsn_file: Path,
         "state": "verified",
         **bundle,
         "database": actual_database,
+        "server_address": live_identity["server_address"],
+        "server_port": live_identity["server_port"],
+        "database_oid": live_identity["database_oid"],
+        "target_identity_sha256": target_identity_sha256,
+        "provisioning_receipt_sha256": target_identity["provisioning_receipt_sha256"],
         "schema_name": "public",
         "migration_sha256": MIGRATION_SHA256,
         "verifier_sha256": VERIFIER_SHA256,
@@ -311,10 +395,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--receipt-dir", required=True, type=Path)
     parser.add_argument("--package-root", required=True, type=Path)
     parser.add_argument("--dsn-file", required=True, type=Path)
+    parser.add_argument("--target-identity-file", required=True, type=Path)
     parser.add_argument("--allow-disposable-target", action="store_true")
     args = parser.parse_args(argv)
     try:
         result = run_migration(args.receipt_dir, args.package_root, args.dsn_file,
+                               target_identity_file=args.target_identity_file,
                                allow_disposable_target=args.allow_disposable_target)
         print(json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
         return 0

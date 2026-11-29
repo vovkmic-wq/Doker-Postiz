@@ -515,11 +515,13 @@ One-shot planning services use the exact 0.15.28 recipe-role image, stable reque
 ### E3 Postiz 2.26.0 disposable schema gate — 29 ноября 2026
 
 For the test-only candidate, include the receipt-bound `run_disposable_migration.py`
-and receipt schema in each transfer bundle. Before applying, verify archive/READY,
-bundle manifest and all pins. Apply only to a separately restored disposable
-PostgreSQL database named `_test` or `_fixture`, with the explicit test flag. The
-runner checks base schema and rejects conflicting same-named indexes, executes
-the exact pinned additive SQL in autocommit for `CREATE INDEX CONCURRENTLY`, and
-performs catalog read-back. Preserve failure/partial-index state for inspection;
-never auto-retry. This receipt cannot establish production eligibility or replace
-native PostgreSQL, backup/restore, Postiz image build or browser acceptance.
+and both receipt schemas in each transfer bundle. Before applying, verify
+archive/READY, bundle manifest and all pins. Apply only to a separately restored
+disposable PostgreSQL database named `_test` or `_fixture`, with the explicit
+test flag and exact target-identity file created after independent clone/restore
+verification. Match server address/port and database OID before DDL. Hash and
+execute the same open SQL bytes. Preserve failure/partial-index state for
+inspection; never auto-retry. The target identity is an operator attestation,
+not cryptographic restore proof. This receipt cannot establish production
+eligibility or replace native PostgreSQL, backup/restore, Postiz image build or
+browser acceptance.

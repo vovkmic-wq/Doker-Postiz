@@ -118,19 +118,31 @@ python3 "$package_root/adapter/migrations/2.26.0/run_disposable_migration.py" \
   --receipt-dir "$transfer_dir" \
   --package-root "$package_root" \
   --dsn-file /run/secrets/postiz_e3_disposable_dsn \
+  --target-identity-file /run/secrets/postiz_e3_disposable_target_identity \
   --allow-disposable-target
 ```
+
+The target identity file follows
+`disposable-target-identity.schema.json` and records the exact database name,
+server address/port, database OID and SHA-256 link to the separately retained
+provisioning/restore receipt. Create it only after independently checking the
+disposable copy; the runner compares the exact identity with the connected
+server before any DDL. This file is an operator attestation, not cryptographic
+verification of the restore process. A missing or mismatched identity blocks
+the migration.
 
 The runner verifies the transfer receipt and archive SHA, extracted manifest,
 adapter file pins, source commit/image, migration SQL and verifier hashes before
 connecting. It requires PostgreSQL 14+, `public` schema, the target tables and
 base columns, nonconflicting `timezoneName`, and any pre-existing indexes to
-match the exact pinned definition. It uses autocommit so `CREATE INDEX
+match the exact pinned definition. SQL is hashed and executed from the same open
+file bytes to avoid a path replacement between verification and execution. It
+uses autocommit so `CREATE INDEX
 CONCURRENTLY` is never wrapped in a transaction, then runs the catalog verifier
 and emits a redacted JSON receipt conforming to
 `disposable-migration-receipt.schema.json`. The database suffix and explicit
-flag are safety gates, not proof the host is disposable; review the clone and
-DSN source before invocation. A partial index failure is not auto-retried:
+flag are additional safety gates, not proof the host is disposable; review the
+clone, restore receipt and DSN source before invocation. A partial index failure is not auto-retried:
 inspect PostgreSQL catalog state before another run. The receipt always says
 `production_eligible=false`; native PostgreSQL/backup/restore/browser acceptance
 remains required.

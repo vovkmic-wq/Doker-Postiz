@@ -26,6 +26,7 @@ SUPPORT_FILES = (
     "migrations/2.26.0/verify_timezone_and_indexes.sql",
     "migrations/2.26.0/run_disposable_migration.py",
     "migrations/2.26.0/disposable-migration-receipt.schema.json",
+    "migrations/2.26.0/disposable-target-identity.schema.json",
 )
 
 

@@ -2328,9 +2328,13 @@ passed; native PostgreSQL grant and record/replay acceptance remains pending.
 
 Добавлен receipt-bound runner additive SQL для disposable E3-копии: он сверяет
 transfer marker/hash, extracted bundle manifest, upstream 2.26.0 source/image pin,
-adapter hashes и pins миграции/verifier/receipt schema. До DDL проверяет имя БД
+adapter hashes и pins миграции/verifier/receipt schemas. До DDL проверяет имя БД
 `_test`/`_fixture`, PostgreSQL 14+, schema `public`, целевые таблицы/колонки,
-конфликт `timezoneName` и точные уже существующие индексы. SQL выполняется через
-autocommit из-за `CREATE INDEX CONCURRENTLY`; затем запускается catalog read-back
-verifier. Результат — redacted receipt с `production_eligible=false`. Локальные
-контракты не заменяют native PostgreSQL, backup/restore или E3 UI/runtime acceptance.
+конфликт `timezoneName`, exact server address/port/database OID из target identity
+и точные уже существующие индексы. Операторский identity связывает target с SHA-256
+отдельного provisioning/restore receipt; это проверяемая привязка цели, но не
+криптографическая проверка восстановления. SQL хешируется и выполняется из тех же
+байтов, прочитанных через открытый файловый дескриптор; autocommit обеспечивает
+допустимость `CREATE INDEX CONCURRENTLY`; затем запускается catalog read-back. Результат — redacted receipt с
+`production_eligible=false`. Локальные контракты не заменяют native PostgreSQL,
+backup/restore или E3 UI/runtime acceptance.

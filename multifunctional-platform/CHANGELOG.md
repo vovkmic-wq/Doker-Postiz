@@ -1,3 +1,7 @@
+## 1.0.602 — 2026-11-29, Europe/Moscow
+
+- Fixed the Postiz migration runner's Psycopg 3 cursor usage and SQL hash/read TOCTOU; added an explicit disposable-target identity matched against live address/port/database OID, plus a pinned identity schema in the receipt-bound package. Checks: 11 synthetic tests, Ruff, py_compile, Postiz E3 candidate suites 148/148, diff-check. Native PG rerun is pending a fresh committed package. VM113/D12, VM112 and working servers were untouched; no sends.
+
 ## 1.0.601 — 2026-11-29, Europe/Moscow
 
 - Added a receipt-bound Postiz 2.26.0 additive migration runner for a separate disposable DB. It verifies bundle/adapter pins, rejects production DB names and conflicting columns/indexes, runs `CREATE INDEX CONCURRENTLY` in autocommit, and verifies catalog read-back. The E3 transfer package includes the runner and receipt JSON schema. Checks: 10 synthetic tests, Ruff and py_compile; native PostgreSQL/VM113 remain pending. D12 and servers were untouched.

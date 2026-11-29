@@ -35,6 +35,8 @@ def bundle_fixture(tmp_path: Path) -> tuple[Path, Path]:
     (migration_dir / "verify_timezone_and_indexes.sql").write_bytes(MIGRATION.VERIFIER_PATH.read_bytes())
     (migration_dir / "disposable-migration-receipt.schema.json").write_bytes(
         MIGRATION.RECEIPT_SCHEMA_PATH.read_bytes())
+    (migration_dir / "disposable-target-identity.schema.json").write_bytes(
+        MIGRATION.TARGET_IDENTITY_SCHEMA_PATH.read_bytes())
     source_manifest = {
         "upstream_version": MIGRATION.POSTIZ_VERSION,
         "upstream_commit": MIGRATION.POSTIZ_COMMIT,
@@ -114,7 +116,7 @@ class FakeConnection:
             self.result = None
             self.rows = []
         elif "current_database(), current_schema()" in statement:
-            self.result = (self.database, "public", 160000)
+            self.result = (self.database, "public", 160000, "127.0.0.1", 55472, 16384)
             self.rows = []
         elif "information_schema.columns" in statement and 'column_name=\'timezoneName\'' in statement:
             self.result = ("text", "YES", None) if self.applied else None
@@ -141,6 +143,7 @@ class FakeConnection:
         else:
             self.result = None
             self.rows = []
+        return self
 
     def fetchone(self):
         return self.result
@@ -149,10 +152,27 @@ class FakeConnection:
         return self.rows
 
 
+def target_identity_file(tmp_path: Path, **overrides) -> Path:
+    identity = {
+        "schema": "postiz-disposable-target-identity/v1",
+        "database": "postiz_e3_fixture",
+        "server_address": "127.0.0.1",
+        "server_port": 55472,
+        "database_oid": 16384,
+        "provisioning_receipt_sha256": "a" * 64,
+        "verified_disposable_target": True,
+    }
+    identity.update(overrides)
+    path = tmp_path / "disposable-target-identity.json"
+    path.write_text(json.dumps(identity), encoding="utf-8")
+    return path
+
+
 def test_runner_requires_explicit_disposable_target_and_reads_back_migration(tmp_path):
     receipt_dir, package_root = bundle_fixture(tmp_path)
     dsn_file = tmp_path / "runtime-dsn.secret"
-    dsn_file.write_text("postgresql://synthetic:never-print@127.0.0.1/postiz_e3_fixture\n", encoding="utf-8")
+    dsn_file.write_text("postgresql://synthetic:never-print@127.0.0.1:55472/postiz_e3_fixture\n", encoding="utf-8")
+    identity_file = target_identity_file(tmp_path)
     connection = FakeConnection()
     connect_calls = []
 
@@ -162,14 +182,18 @@ def test_runner_requires_explicit_disposable_target_and_reads_back_migration(tmp
 
     with pytest.raises(ValueError, match="POSTIZ_MIGRATION_EXPLICIT_TEST_ACK_REQUIRED"):
         MIGRATION.run_migration(receipt_dir, package_root, dsn_file,
-                                allow_disposable_target=False, connect_factory=connect_factory)
+                                target_identity_file=identity_file, allow_disposable_target=False,
+                                connect_factory=connect_factory)
     assert connect_calls == []
 
     result = MIGRATION.run_migration(receipt_dir, package_root, dsn_file,
-                                     allow_disposable_target=True, connect_factory=connect_factory)
+                                     target_identity_file=identity_file, allow_disposable_target=True,
+                                     connect_factory=connect_factory)
     assert result["state"] == "verified"
     assert result["database"] == "postiz_e3_fixture"
     assert result["production_eligible"] is False
+    assert result["database_oid"] == 16384
+    assert result["provisioning_receipt_sha256"] == "a" * 64
     assert result["preexisting_indexes"] == 0
     assert len(result["verified_indexes"]) == 5
     schema = json.loads(Path(__file__).with_name("disposable-migration-receipt.schema.json").read_text(
@@ -184,10 +208,11 @@ def test_runner_requires_explicit_disposable_target_and_reads_back_migration(tmp
 def test_runner_refuses_database_without_disposable_suffix_before_migration(tmp_path):
     receipt_dir, package_root = bundle_fixture(tmp_path)
     dsn_file = tmp_path / "runtime-dsn.secret"
-    dsn_file.write_text("postgresql://synthetic:never-print@127.0.0.1/postgres", encoding="utf-8")
+    dsn_file.write_text("postgresql://synthetic:never-print@127.0.0.1:55472/postgres", encoding="utf-8")
     connection = FakeConnection(database="production")
     with pytest.raises(ValueError, match="POSTIZ_MIGRATION_TARGET_NOT_DISPOSABLE"):
         MIGRATION.run_migration(receipt_dir, package_root, dsn_file,
+                                target_identity_file=target_identity_file(tmp_path),
                                 allow_disposable_target=True,
                                 connect_factory=lambda *_args, **_kwargs: connection)
     assert not any("ALTER TABLE" in statement for statement in connection.statements)
@@ -196,10 +221,11 @@ def test_runner_refuses_database_without_disposable_suffix_before_migration(tmp_
 def test_runner_accepts_exact_preexisting_schema_as_idempotent_readback(tmp_path):
     receipt_dir, package_root = bundle_fixture(tmp_path)
     dsn_file = tmp_path / "runtime-dsn.secret"
-    dsn_file.write_text("postgresql://synthetic:never-print@127.0.0.1/postiz_e3_fixture", encoding="utf-8")
+    dsn_file.write_text("postgresql://synthetic:never-print@127.0.0.1:55472/postiz_e3_fixture", encoding="utf-8")
+    identity_file = target_identity_file(tmp_path)
     connection = FakeConnection(preexisting=True)
     result = MIGRATION.run_migration(
-        receipt_dir, package_root, dsn_file, allow_disposable_target=True,
+        receipt_dir, package_root, dsn_file, target_identity_file=identity_file, allow_disposable_target=True,
         connect_factory=lambda *_args, **_kwargs: connection,
     )
     assert result["preexisting_indexes"] == 5
@@ -211,13 +237,28 @@ def test_runner_accepts_exact_preexisting_schema_as_idempotent_readback(tmp_path
 def test_schema_preflight_rejects_existing_wrong_index_without_ddl():
     class WrongIndex(FakeConnection):
         def execute(self, query, params=None):
-            super().execute(query, params)
+            result = super().execute(query, params)
             if "pg_get_indexdef" in str(query) and "indnkeyatts" in str(query):
                 self.rows = [("User", "User_providerId_providerName_idx", "CREATE INDEX wrong",
                               1, 1, False, False, True, True, True, "hash")]
+            return result
 
     connection = WrongIndex()
     with pytest.raises(ValueError, match="POSTIZ_MIGRATION_EXISTING_INDEX_MISMATCH"):
         MIGRATION._check_schema(connection)
+    assert not any("ALTER TABLE" in statement or "CREATE INDEX" in statement
+                   for statement in connection.statements)
+
+
+def test_runner_rejects_target_identity_mismatch_before_ddl(tmp_path):
+    receipt_dir, package_root = bundle_fixture(tmp_path)
+    dsn_file = tmp_path / "runtime-dsn.secret"
+    dsn_file.write_text("host=127.0.0.1 port=55472 dbname=postiz_e3_fixture user=synthetic", encoding="utf-8")
+    identity_file = target_identity_file(tmp_path, database_oid=16385)
+    connection = FakeConnection()
+    with pytest.raises(ValueError, match="POSTIZ_MIGRATION_TARGET_IDENTITY_MISMATCH"):
+        MIGRATION.run_migration(receipt_dir, package_root, dsn_file,
+                                target_identity_file=identity_file, allow_disposable_target=True,
+                                connect_factory=lambda *_args, **_kwargs: connection)
     assert not any("ALTER TABLE" in statement or "CREATE INDEX" in statement
                    for statement in connection.statements)
