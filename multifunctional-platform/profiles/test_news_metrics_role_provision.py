@@ -95,4 +95,3 @@ def test_compose_runs_role_provisioner_before_news_schema_and_keeps_admin_secret
     dockerfile = (root / "Dockerfile.news-prepare").read_text(encoding="utf-8")
     assert "news_metrics_role_provision.py" in dockerfile
     assert "USER 10001:10001" in dockerfile
-

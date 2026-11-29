@@ -1,3 +1,7 @@
+## 1.0.629 — 2026-11-29, Europe/Moscow
+
+- Updated the generated control-plane role-provision Compose regression to require the new per-instance metrics DSN, and closed review coverage for effective schema/database `CREATE` privileges on both metrics roles. Exact Python 0.15.28 targeted set: 95 passed, 10 skipped; role-Compose tests 6 passed; Ruff passed. Full suite requires refreshing the pinned source matrix to this branch revision before it can pass its exact-source assertion. PostgreSQL, Docker and VM acceptance remain unverified.
+
 ## 1.0.628 — 2026-11-29, Europe/Moscow
 
 - NEWS and control-plane D12 metrics-role audits now reject effective `CREATE` on their scoped schema or database, including privileges inherited from `PUBLIC`; NEWS synthetic regressions cover schema and database grants, and the PostgreSQL role acceptance asserts both are false. Exact Python 0.15.28: focused NEWS/control/E8 subset 95 passed, 10 skipped; NEWS schema subset 9 passed; Ruff passed. Full `profiles + deployment/e8` remains incomplete due to a stale source hash in the legacy collector fixture (`test_validate_profiles.py` changed in the worktree); PostgreSQL DSN-dependent checks and VM113/Docker acceptance remain outstanding. No database, Docker, VM, or live system was used.

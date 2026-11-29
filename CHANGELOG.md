@@ -1,3 +1,7 @@
+## 1.3.245 — 2026-11-29, Europe/Moscow
+
+- Updated generated control-plane Compose test coverage for the per-instance metrics DSN and extended SELECT-only role audit to inherited schema/database `CREATE` privileges. Exact Python 0.15.28 targeted tests: 95 passed, 10 skipped; role Compose tests 6 passed; Ruff clean. The full-suite source hash gate awaits a new pinned checkout revision; no PostgreSQL/Docker/VM runtime checks were run.
+
 ## 1.3.244 — 2026-11-29, Europe/Moscow
 
 - NEWS and control-plane D12 metrics-role validation now fails closed on effective schema/database `CREATE` privileges, including inherited grants; synthetic tests cover both NEWS ACL paths and the PostgreSQL acceptance asserts control-plane privileges. Exact Python 0.15.28 targeted set: 95 passed, 10 skipped; Ruff passed. Full local suite still needs reuse-manifest reconciliation; PostgreSQL integration checks are skipped without a disposable DSN. No Docker, VM, or working server was changed.
