@@ -1,3 +1,7 @@
+## 1.3.251 — 2026-11-29, Europe/Moscow
+
+- Documented PostgreSQL's default `TEMP` allowance through `PUBLIC`: the metrics login protects persistent data but is not an arbitrary-SQL sandbox. The NEWS probe is constrained by regression to `SELECT` and read-only transaction setup; revoking TEMP requires assessing the dedicated database's other roles. Exact Python 0.15.28 full suite: 1,284 passed, 36 skipped, 1 existing warning; focused probe: 24 passed, 1 Windows symlink skip; Ruff and diff check passed. No PostgreSQL/Docker/VM runtime proof yet.
+
 ## 1.3.250 — 2026-11-29, Europe/Moscow
 
 - Re-pinned E8 current-source proof to clean commit `edebd563b55c9e869ab8bdbc298948ab9327f109`. Independent verification covers 303 paths (264 release checkout, 39 exact 0.15.28 package bundle) and 169 overrides; historical evidence values remain unchanged.

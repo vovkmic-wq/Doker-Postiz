@@ -1051,7 +1051,12 @@ NEWS collector `deployment/e8/probe_news_application_metrics.py` использ�
 состоянию. NEWS DB требует `nmetrics_{instance}` в отдельной БД
 `{instance}_editorial`; `news_prepare_schema` закрепляет только SELECT на
 `prepare_claims` и `source_poll_state` и отказывает при наследовании ролей,
-владении объектами или иных привилегиях. Runtime проверяет `session_user` и
+владении объектами, непредусмотренных grants и эффективном CREATE. “Read-only”
+означает отсутствие записи в постоянные прикладные данные: PostgreSQL обычно
+предоставляет TEMP роли PUBLIC, поэтому эти credentials не являются sandbox для
+произвольного SQL. Сам probe выполняет только SELECT и настройку READ ONLY
+транзакций и не создаёт temp objects; не передавай DSN другим workers. Изменять
+TEMP grants можно только после оценки остальных ролей отдельной БД. Runtime проверяет `session_user` и
 `current_database()`. На control DB v4→v5 выполняется только явной миграцией;
 обычный initializer не обновляет схему автоматически.
 

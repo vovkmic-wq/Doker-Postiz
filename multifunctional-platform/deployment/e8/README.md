@@ -684,6 +684,13 @@ unavailable. Local exact 0.15.28 synthetic regressions are required; actual role
 privileges, PostgreSQL RLS scoping, observer secret mounts, Docker and VM113 remain
 unverified. No service, database, VM or external target was touched.
 
+The NEWS logins are persistent-data read-only for the reviewed probe. PostgreSQL
+normally grants `TEMP` on databases to `PUBLIC`; the credentials may therefore be
+able to create temporary tables even though persistent DML/DDL is denied. The probe
+itself executes only `SELECT` and read-only transaction setup and never creates temp
+objects. Do not expose these credentials to arbitrary query execution; any decision
+to revoke `TEMP` must account for all application roles in that dedicated database.
+
 Exact Python 0.15.28 local regression: 41 passed; Ruff and `py_compile` passed.
 No Docker daemon, VM, live database, or external publication was used.
 

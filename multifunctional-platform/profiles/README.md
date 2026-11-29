@@ -336,6 +336,14 @@ column-level reads from other relations or other table privileges. Actual
 PostgreSQL privilege/RLS checks remain pending disposable DB acceptance; these
 manifests do not represent a completed live setup.
 
+“Read-only” here means no persistent application-data writes by the probe. PostgreSQL
+normally grants database `TEMP` to `PUBLIC`, so a login may still create temporary
+tables unless that database ACL is explicitly changed. Do not treat these credentials
+as a general arbitrary-SQL sandbox or expose them to other workers. The pinned probe
+issues only `SELECT` and `SET TRANSACTION ... READ ONLY`; it creates no temporary
+objects. Changing `TEMP` grants must be evaluated against the application roles of the
+dedicated database first.
+
 `legacy_collector_adapter.py` maps the paused profile's RSS, HTML or JSON API
 definition to the input field names consumed by the exact 0.15.28
 `collect_web` implementation (`rss`, `html`, `json_api`). JSON API mappings

@@ -613,3 +613,8 @@ atomic snapshot. State explicitly that `pending_count` is active preparation cla
 only, not all eligible backlog; unavailable/unsupported quarantine, model queue,
 backup and restore metrics remain unavailable. Validate roles against a disposable
 PostgreSQL before runtime use; synthetic SQL fakes and source checks are not enough.
+Treat these roles as persistent-data read-only, not arbitrary-SQL sandboxes: PostgreSQL
+normally grants `TEMP` through `PUBLIC`. The pinned probe may execute only `SELECT`
+and `SET TRANSACTION ... READ ONLY`, creates no temp objects, and its credentials
+must not be passed to other workers. Do not revoke database `TEMP` until the needs of
+all roles in that isolated database have been assessed.

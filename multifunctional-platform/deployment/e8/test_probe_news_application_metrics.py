@@ -166,6 +166,16 @@ def test_collects_only_supported_claims_and_hmac_poll_lag(monkeypatch):
     assert news_db.statements[1].params == (INSTANCE, SOURCE_ID)
 
 
+def test_probe_query_set_is_select_and_readonly_transaction_only(monkeypatch):
+    _payload, control_db, news_db = collect(
+        monkeypatch, poll_state=_state(STAMP.timestamp() - 10),
+    )
+    executed = [query for connection in (control_db, news_db)
+                for cursor in connection.statements for query, _params in cursor.queries]
+    assert executed
+    assert all(query.startswith(("SELECT ", "SET TRANSACTION ")) for query in executed)
+
+
 def test_hmac_source_token_is_stable_and_instance_keyed():
     token = probe._source_token(TOKEN_KEY, INSTANCE, SOURCE_ID)
     assert token == probe._source_token(TOKEN_KEY, INSTANCE, SOURCE_ID)

@@ -1,3 +1,7 @@
+## 1.0.635 — 2026-11-29, Europe/Moscow
+
+- Clarified the NEWS metrics credential contract: read-only applies to persistent application data; PostgreSQL normally grants `TEMP` through `PUBLIC`, so the DSN is not an arbitrary-SQL sandbox. The pinned probe is regression-tested to issue only `SELECT` and `SET TRANSACTION ... READ ONLY`; TEMP ACL changes require assessing all roles in that isolated DB. Exact Python 0.15.28 `profiles + deployment/e8`: 1,284 passed, 36 skipped, 1 existing warning; probe suite 24 passed, 1 Windows symlink skip; Ruff and diff check passed. Disposable PostgreSQL privilege/transaction acceptance remains outstanding.
+
 ## 1.0.634 — 2026-11-29, Europe/Moscow
 
 - Re-pinned the clean E8 source checkout to commit `edebd563b55c9e869ab8bdbc298948ab9327f109` after hardening NEWS metrics DSN provisioning. The independent verifier passed for all 303 source files (264 release checkout + 39 package bundle), 169 final overrides, and the unchanged exact 0.15.28 bundle SHA. This refresh only updates current-source proofs; historical component evidence remains intact.

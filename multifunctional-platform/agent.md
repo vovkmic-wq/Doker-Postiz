@@ -321,6 +321,10 @@ NEWS metrics probe использует только отдельные `metrics
 обновлять только отдельной явной миграцией; обычный initializer не должен
 мигрировать неявно. Проверяй `session_user/current_database()`, RLS scope,
 NOINHERIT/без членства и владения, отсутствие DML/TRUNCATE/lease EXECUTE.
+Read-only contract относится к постоянным данным: PostgreSQL обычно даёт TEMP через
+PUBLIC, поэтому DSN нельзя использовать для произвольного SQL или передавать другим
+workers. Probe ограничен SELECT и READ ONLY транзакциями и не создаёт temp objects;
+не отзывать TEMP в отдельной БД без оценки нужд остальных приложений.
 `pending_count` — только active durable claims; две БД дают раздельные read-only
 снимки, не один атомарный snapshot. Неподтверждённые backup/restore, model queue
 и quarantine оставляй unavailable. До применения проверь privileges на disposable
