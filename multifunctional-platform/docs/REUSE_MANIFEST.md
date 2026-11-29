@@ -2179,3 +2179,7 @@ the production preview function. The fake cursor checks exact instance,
 observation, source and received-time SQL parameters. Russian, short, mixed and
 non-Russian cases cover the existing profile language gate. 48 tests passed;
 Ruff and diff checks passed. PostgreSQL, Docker and VM113 were not used.
+
+The active technical specification and implementation prompt explicitly require
+fake-cursor tests to assert exact SQL bind parameters and preserve the production
+provenance/language gates. These tests remain local synthetic evidence.

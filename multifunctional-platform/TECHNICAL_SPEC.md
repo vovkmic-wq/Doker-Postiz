@@ -2778,3 +2778,17 @@ contracts; require native-client, tool-deny, egress/redirect, per-profile token,
 lost-response unknown, NEWS RU without MADLAD and recipe compatibility checks
 on a disposable VM113 after D12. Passing candidate gates alone does not authorize
 changing the current runtime pin.
+
+#### E8 NEWS RU preview and native receipt regression — 29 ноября 2026
+
+Pinned 0.15.28 local regressions now exercise `_language_check_receipt` with
+valid and malformed model/context/result/native-completion evidence, and call the
+production `preview_news_item` against a database-free synthetic cursor. The
+cursor asserts the exact instance, observation, source and received-time bind
+parameters for all three SQL reads; preview retains its actual provenance, rights,
+freshness, topic and Russian-text gates. Russian content passes while short, mixed
+and non-Russian fixtures are rejected before preparation. Combined NEWS RU suite:
+48 passed; Ruff, reuse-manifest SHA read-back and `git diff --check` passed.
+This is local synthetic evidence only: PostgreSQL, Docker, Postiz browser and
+VM113 acceptance remain open. The active D12 window and external delivery were
+not changed.

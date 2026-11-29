@@ -696,3 +696,16 @@ tool denial, no egress/redirect, profile-token isolation and lost-response
 `unknown`. Then test NEWS RU without MADLAD and recipe compatibility on VM113
 after D12. No real sends, VM112 stays off, and the 2.0.17 pin remains unchanged
 until every applicable gate passes and a new explicit upgrade decision is made.
+
+### NEWS RU database-free preview regression — 29 November 2026
+
+When unit-testing the NEWS preview path with a fake cursor, assert the exact SQL
+bind parameters as well as returned rows: instance/observation for the source
+candidate and instance/source/received-time for both poll and raw-observation
+queries. Keep the production preview function and its provenance, rights,
+freshness, topic and actual-text language checks in the test path; do not mock
+those gates away. Exercise valid Russian, too-short, mixed-language and
+non-Russian candidates. Validate native classification receipts against the
+expected model, context/result fingerprints and complete OpenCode response-file
+set. These are local regressions only and cannot replace PostgreSQL, Compose,
+Postiz browser or post-D12 VM113 acceptance.

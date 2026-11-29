@@ -1,3 +1,10 @@
+## 1.0.671 — 2026-11-29, Europe/Moscow
+
+- Synced NEWS RU preview and native-receipt regressions into the active spec and
+  implementation prompt. Fake-cursor bindings and unmocked gates are explicit.
+  The exact 0.15.28 local suite has 48 passes; PostgreSQL, Docker, browser and
+  VM113 acceptance remain open.
+
 ## 1.0.670 — 2026-11-29, Europe/Moscow
 
 - NEWS RU now directly tests native language receipt validation (model,

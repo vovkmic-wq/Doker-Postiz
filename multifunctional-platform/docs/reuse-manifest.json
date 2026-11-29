@@ -6012,11 +6012,13 @@
       "baseline_commit": "d343402",
       "hash_algorithm": "sha256",
       "files": {
-        "CHANGELOG.md": "2e645aefcc984b63ca6f2491ed54b12935a7cb51d133a314e21b834dc4c8208a",
-        "multifunctional-platform/CHANGELOG.md": "d8bcd3d93fb07001b9c45b9a1a8775e110c1b707e21049eff12d8a95c024b5b1",
-        "multifunctional-platform/docs/REUSE_MANIFEST.md": "01ef5e493ed85df45b8102783cfcfa0cb855cb0dcd495fab7aca38ca6dd4d2f1",
+        "CHANGELOG.md": "662cdebba6d1f69eb4a9dbaa327b7873f83d27b18b70eea9e2a5f5aaf7b7733d",
+        "multifunctional-platform/CHANGELOG.md": "1d4b185245fb7206bb3a02025f01460300039b836652601f72b93f849c62a374",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "89b3e28b82f96546066f4a596b5007994e54ca0486bf59ae888a60351fc11adc",
         "multifunctional-platform/profiles/test_news_prepare_runner.py": "c6774ee913be3f92069190755143395bb4d9054032ef528add2ebf2510feb18a",
-        "multifunctional-platform/profiles/test_news_preview_ru.py": "dbeb1c6984254f7408c1daef0e1c94db35d2a19fdcd3976eff58c3486f47cd9f"
+        "multifunctional-platform/profiles/test_news_preview_ru.py": "dbeb1c6984254f7408c1daef0e1c94db35d2a19fdcd3976eff58c3486f47cd9f",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "cb3ab29038f032de1ee011dfce3e79aa67a5685427d116be1027ee1a317fd28a",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "0082f12bf1473ee595874d3e0e8fb04fed10bf3d062fa4afc5aede1f676456b2"
       },
       "checks": {
         "runtime_version": "0.15.28",
