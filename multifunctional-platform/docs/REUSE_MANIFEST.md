@@ -1908,3 +1908,17 @@ Ruff passed. Redacted normalized-model SHA-256:
 `fdd2eb01f7fde308fcdde6242922a47ebf385c034ed47de2aa20ca64358385cb`. No Docker
 daemon/build/run/up, VM113 or runtime-volume acceptance.
 Source/test hashes and evidence boundary are recorded in the machine manifest.
+
+## NEWS metrics acceptance and current source pin — 29 November 2026
+
+The loopback-only NEWS metrics PostgreSQL acceptance test is explicitly opt-in;
+it was not run against PostgreSQL in this checkpoint. The current-source matrix
+is pinned to clean platform commit `65438c22b6aa2550ab957fd3cf0fa90ff142539e`
+and was independently verified against the exact 0.15.28 source bundle
+(`7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab`). The
+verifier matched 264 release-checkout files, 39 package-bundle files and 169
+overrides. This establishes source correspondence only; PostgreSQL privilege,
+Docker and VM113 runtime acceptance remain outstanding. The unified local
+`python scripts/check.py` run on Windows completed with 8,327 passed, 145
+platform/configuration skips, and zero failures or errors; its report is retained
+under the ignored `data/check-runs/20261129T075715Z-a6b92896/` directory.

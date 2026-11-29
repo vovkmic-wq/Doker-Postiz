@@ -5432,3 +5432,7 @@
   поэтому Compose/PostgreSQL runtime не проверялись. VM113 не менялась, D12 остаётся
   активным; реальных отправок не было. Точная operator reconciliation неизвестного
   lease и PostgreSQL acceptance остаются открытыми.
+
+## 1.0.640 — 2026-11-29, Europe/Moscow
+
+- Re-pinned the E8 current-source matrix to clean commit `65438c22b6aa2550ab957fd3cf0fa90ff142539e` after adding the gated NEWS metrics PostgreSQL acceptance test. Independent verification matched 264 release-checkout files, 39 exact 0.15.28 package-bundle files, and 169 overrides; source bundle SHA stayed `7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab`. The unified `python scripts/check.py` run passed: 8,327 passed, 145 skipped, 0 failed/errors; platform skips include Linux-only checks and Windows symlink restrictions, and PostgreSQL URL-dependent checks were skipped. Native PostgreSQL execution remains unverified; this pin is not runtime acceptance.

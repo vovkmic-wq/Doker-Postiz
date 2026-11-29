@@ -10298,3 +10298,7 @@
   NEWS Compose YAML, reuse-manifest JSON, 16 pinned source/addendum hashes and
   `git diff --check` passed.
 - Docker daemon unavailable; VM113 and active D12 soak untouched; no external sends.
+
+## 1.3.256 — 2026-11-29, Europe/Moscow
+
+- Refreshed the E8 current-source pin to clean commit `65438c22b6aa2550ab957fd3cf0fa90ff142539e` for the NEWS metrics acceptance test. Independent matrix verification matched 264 release-checkout files, 39 exact 0.15.28 package-bundle files and 169 overrides. `python scripts/check.py` passed: 8,327 passed, 145 skipped, 0 failed/errors; skips include Linux-only tests, unavailable Windows symlink privileges, and unconfigured PostgreSQL test URLs. No PostgreSQL, Docker, VM113 or external integration was run for this repin.
