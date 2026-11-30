@@ -1,3 +1,12 @@
+## 1.0.692 — 2026-11-30, Europe/Moscow
+
+- Добавлен E8-only Compose overlay для штатного NEWS prepare worker: admission
+  разрешён только в `synthetic_test`, выставлен маркер E8, сеть ограничена
+  профилем и его БД; MADLAD, публикационные сети и опубликованные порты не
+  добавляются. Контракт overlay и seeder: 9 focused tests passed; это пока
+  статическая/local проверка — overlay ещё не подключён к runtime runner.
+  Docker/VM113 не менялись, D12 soak активен.
+
 ## 1.0.691 — 2026-11-30, Europe/Moscow
 
 - Исправлен E8 seeder: файл `hub.dsn`, ранее используемый проверками, теперь

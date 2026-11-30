@@ -1,0 +1,12 @@
+services:
+  news-prepare:
+    environment:
+      EDITORIAL_STORAGE_ADMISSION_MODE: synthetic_test
+      EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
+      E8_SYNTHETIC_TRANSPORT: "1"
+      EDITORIAL_PREPARE_TICK_SECONDS: "5"
+    networks: !override
+      - editorial_db
+      - control_db
+      - news_db
+      - profile_model

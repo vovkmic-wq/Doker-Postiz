@@ -67,6 +67,34 @@ def test_ru_prepare_overlay_forces_passthrough_and_removes_madlad_network():
     assert madlad_runtime.tag == "!reset" and scalar(madlad_runtime) == "null"
 
 
+def test_e8_ru_fixture_overlay_enables_only_synthetic_worker_admission():
+    fixture_path = ROOT.parent / "deployment" / "e8" / "compose.news-prepare-fixture.yaml"
+    document = yaml.compose(fixture_path.read_text(encoding="utf-8"))
+
+    def mapping(node):
+        assert isinstance(node, yaml.MappingNode)
+        return {key.value: value for key, value in node.value}
+
+    def scalar(node):
+        assert isinstance(node, yaml.ScalarNode)
+        return node.value
+
+    root = mapping(document)
+    services = mapping(root["services"])
+    worker = mapping(services["news-prepare"])
+    environment = mapping(worker["environment"])
+    assert scalar(environment["EDITORIAL_STORAGE_ADMISSION_MODE"]) == "synthetic_test"
+    assert scalar(environment["EDITORIAL_STORAGE_ADMISSION_INPUT_DIR"]) == "/run/storage-admission"
+    assert scalar(environment["E8_SYNTHETIC_TRANSPORT"]) == "1"
+    networks = worker["networks"]
+    assert networks.tag == "!override"
+    assert {scalar(value) for value in networks.value} == {
+        "editorial_db", "control_db", "news_db", "profile_model",
+    }
+    assert "sender" not in repr(document).lower()
+    assert "ports" not in repr(document).lower()
+
+
 def test_news_prepare_images_pin_both_module_and_distribution_to_01528():
     for filename in ("Dockerfile.news-prepare", "Dockerfile.model-gateway"):
         text = (ROOT / filename).read_text(encoding="utf-8")
