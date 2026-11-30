@@ -24,13 +24,20 @@ test "$(findmnt -n -o UUID -T "$bundle")" = 53669360-37ee-4259-a109-287c190cb355
 code=$(realpath "$(dirname "$0")/../..")
 dbimage=sha256:cadebe7c08430c896edac883fa92f8de2c36e330805e770fbee8a7eae13f144f
 editor=sha256:dcf3154b865cebabada2be65f02307f6b71cc6eec79593cca22d1c338ef78cc1
+if [[ "$phase" == setup ]]; then
+    project="e8-${profile}-$(openssl rand -hex 12)"
+elif [[ "$phase" == run ]]; then
+    project=$(cat "$out/project")
+else
+    exit 2
+fi
+[[ "$project" =~ ^e8-${profile}-[a-f0-9]{24}$ ]]
 export QWEN_ASSETS=/srv/max-postiz-e1/e2-b12649-weights/qwen35-9b MINISTRAL_ASSETS=/srv/max-postiz-e1/e2-b12649-weights/ministral3-8b-abliterated-k2200
 if [[ "$variant" == default ]]; then
     export MADLAD_ASSET_DIR=/srv/max-postiz-e1/integration/models/artifacts MADLAD_CONFIG=/srv/max-postiz-e1/integration/models/madlad.json
     export MADLAD_STATE_DIR="$out/madlad-state" EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28
 fi
 : "${LLAMA_INTERNAL_SUBNET:?private test subnet required}"
-project=e8-${profile}-$(basename "$bundle" | sha256sum | cut -c1-12)
 network=${project}_ai_internal
 profile_network=${project}_profile_model
 db_network=${project}_db_internal
@@ -51,8 +58,75 @@ else
     compose_args=(-f "$models/compose.models.yaml" -f "$models/compose.llama-router.yaml" -f "$models/compose.madlad-router.yaml")
 fi
 dc() { docker compose -p "$project" "${compose_args[@]}" "$@"; }
+client=
+db=
+setup_created_out=0
+capture_db_result() {
+    [[ -n "$db" ]] || return 0
+    docker exec "$db" psql -XAt -U postgres -d "$hub_database" -c "SELECT task_type,model,state FROM generation_runs ORDER BY created_at" >"$out/generations.txt" || return 1
+    docker exec "$db" psql -XAt -U postgres -d "$hub_database" -c "SELECT (SELECT count(*) FROM materials),(SELECT count(*) FROM drafts),(SELECT count(*) FROM hub_dispatches)" >"$out/counts.txt"
+}
+capture_container_metrics() {
+    local container_id pid group
+    for container_id in $(docker ps -aq --filter "label=com.docker.compose.project=$project"); do
+        pid=$(docker inspect -f '{{.State.Pid}}' "$container_id" 2>/dev/null) || continue
+        [[ "$pid" =~ ^[1-9][0-9]*$ ]] || continue
+        group=$(awk -F: '$1=="0"{print $3}' "/proc/$pid/cgroup" 2>/dev/null)
+        [[ "$group" == *"$container_id"* ]] || continue
+        cat "/sys/fs/cgroup$group/memory.peak" >"$out/$container_id.peak" 2>/dev/null || true
+        cat "/sys/fs/cgroup$group/memory.events" >"$out/$container_id.events" 2>/dev/null || true
+    done
+}
+cleanup() {
+    local result=0 container_id network_id containers
+    set +e
+    [[ -n "$db" ]] || { [[ -s "$out/db.id" ]] && db=$(cat "$out/db.id"); }
+    [[ -n "$db" ]] || db=$(docker ps -aq --filter "label=com.max-postiz.e8.owner=$project" | head -n 1)
+    capture_db_result || true
+    capture_container_metrics
+    dc logs --no-color >"$out/models.private.log" 2>&1 || true
+    containers=$(docker ps -aq --filter "label=com.docker.compose.project=$project")
+    for container_id in $containers; do
+        docker rm -f "$container_id" >/dev/null 2>&1 || result=1
+    done
+    [[ -z "$client" ]] || docker rm -f "$client" >/dev/null 2>&1 || result=1
+    if [[ -n "$db" ]]; then docker rm -f "$db" >/dev/null 2>&1 || result=1; fi
+    for network_id in $(docker network ls -q --filter "label=com.docker.compose.project=$project"); do
+        docker network rm "$network_id" >/dev/null 2>&1 || result=1
+    done
+    if [[ "$variant" == news-russian ]]; then
+        for network_id in "$news_network" "$control_network" "$editorial_network" "$db_network"; do
+            if docker network inspect -f '{{ index .Labels "com.max-postiz.e8" }}' "$network_id" 2>/dev/null | grep -Fxq "$project"; then
+                docker network rm "$network_id" >/dev/null 2>&1 || result=1
+            fi
+        done
+    fi
+    return "$result"
+}
+on_exit() {
+    local status=$? cleanup_status=0
+    trap - EXIT
+    cleanup || cleanup_status=$?
+    if [[ "$status" -ne 0 ]]; then exit "$status"; fi
+    exit "$cleanup_status"
+}
+on_setup_exit() {
+    local status=$?
+    trap - EXIT
+    if [[ "$status" -eq 0 ]]; then exit 0; fi
+    if [[ "$setup_created_out" -eq 1 ]]; then
+        cleanup || echo "E8_SETUP_CLEANUP_INCOMPLETE project=$project" >&2
+    fi
+    exit "$status"
+}
 if [[ "$phase" == setup ]]; then
-    mkdir "$out" "$out/pg" "$out/state"
+    trap on_setup_exit EXIT
+fi
+if [[ "$phase" == setup ]]; then
+    mkdir "$out"
+    setup_created_out=1
+    printf '%s\n' "$project" >"$out/project"
+    mkdir "$out/pg" "$out/state"
     if [[ "$variant" == default ]]; then
         mkdir "$MADLAD_STATE_DIR"
         chown 10001:10001 "$out/state" "$MADLAD_STATE_DIR"
@@ -83,7 +157,7 @@ POLICY
     printf 'POSTGRES_PASSWORD=%s\nPOSTGRES_HOST_AUTH_METHOD=scram-sha-256\nPOSTGRES_INITDB_ARGS=--auth-host=scram-sha-256\n' "$admin_password" >"$out/postgres.env"
     db_primary_network="$network"
     if [[ "$variant" == news-russian ]]; then db_primary_network="$db_network"; fi
-    db=$(docker run -d --pull never --network "$db_primary_network" --network-alias "$project-db" --name "$project-db" --restart=no --memory 256m --env-file "$out/postgres.env" --mount "type=bind,src=$out/pg,dst=/var/lib/postgresql/data" "$dbimage")
+    db=$(docker run -d --pull never --network "$db_primary_network" --network-alias "$project-db" --name "$project-db" --label "com.max-postiz.e8.owner=$project" --restart=no --memory 256m --env-file "$out/postgres.env" --mount "type=bind,src=$out/pg,dst=/var/lib/postgresql/data" "$dbimage")
     echo "$db" >"$out/db.id"
     for i in $(seq 1 45); do
         if docker exec "$db" sh -ec 'test "$(cat /proc/1/comm)" = postgres && pg_isready -q -U postgres'; then break; fi
@@ -112,7 +186,8 @@ elif [[ "$phase" == run ]]; then
     db=$(cat "$out/db.id")
     db_network_mode="$network"
     if [[ "$variant" == news-russian ]]; then db_network_mode="$db_network"; fi
-    test "$(docker inspect -f '{{.Id}} {{.Image}} {{.HostConfig.NetworkMode}}' "$db")" = "$db $dbimage $db_network_mode"
+    test "$(docker inspect -f '{{.Id}} {{.Image}} {{.HostConfig.NetworkMode}} {{.Name}} {{index .Config.Labels "com.max-postiz.e8.owner"}}' "$db")" = "$db $dbimage $db_network_mode /$project-db $project"
+    trap on_exit EXIT
     if [[ "$variant" == news-russian ]]; then
         instance=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["instance"])' "$out/seed.json")
         news_database=${instance//-/_}_editorial
@@ -139,8 +214,6 @@ elif [[ "$phase" == run ]]; then
         export NEWS_MODEL_POLICY_SECRET_FILE="$out/state/news-model-policy.json"
         export NEWS_MODEL_PROFILE_SECRET_FILE="$out/state/news-model-profile.json"
         export EDITORIAL_PREPARE_TICK_SECONDS=300
-        dc config --quiet >"$out/compose-config.log" 2>&1
-        dc build --pull=false model-gateway news-prepare >"$out/compose-build.log" 2>&1
     fi
 else
     exit 2
@@ -229,38 +302,10 @@ test "$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)" -ge 8703181
 set -C
 date -u >"$out/model-run.intent"
 set +C
-client=
-capture_db_result() {
-    docker exec "$db" psql -XAt -U postgres -d "$hub_database" -c "SELECT task_type,model,state FROM generation_runs ORDER BY created_at" >"$out/generations.txt" || return 1
-    docker exec "$db" psql -XAt -U postgres -d "$hub_database" -c "SELECT (SELECT count(*) FROM materials),(SELECT count(*) FROM drafts),(SELECT count(*) FROM hub_dispatches)" >"$out/counts.txt"
-}
-cleanup() {
-    local result=$?
-    set +e
-    capture_db_result || result=1
-    for id in "$client" $(dc ps -q); do
-        [ -n "$id" ] || continue
-        pid=$(docker inspect -f '{{.State.Pid}}' "$id")
-        if [ "$pid" -gt 0 ]; then
-            group=$(awk -F: '$1=="0"{print $3}' "/proc/$pid/cgroup")
-            if [[ "$group" == *"$id"* ]]; then
-                cat "/sys/fs/cgroup$group/memory.peak" >"$out/$id.peak"
-                cat "/sys/fs/cgroup$group/memory.events" >"$out/$id.events"
-            fi
-        fi
-    done
-    [ -z "$client" ] || docker rm -f "$client" >/dev/null
-    dc logs --no-color >"$out/models.private.log"
-    dc down || result=1
-    docker stop "$db" >/dev/null && docker rm "$db" >/dev/null
-    if [[ "$variant" == news-russian ]]; then
-        for dbnet in "$news_network" "$control_network" "$editorial_network" "$db_network"; do
-            docker network rm "$dbnet" >/dev/null 2>&1 || result=1
-        done
-    fi
-    return "$result"
-}
-trap 'cleanup || exit $?' EXIT
+if [[ "$variant" == news-russian ]]; then
+    dc config --quiet >"$out/compose-config.log" 2>&1
+    dc build --pull=false model-gateway news-prepare >"$out/compose-build.log" 2>&1
+fi
 if [[ "$variant" == news-russian ]]; then dc up -d --no-build; else dc start; fi
 if [[ "$variant" == news-russian ]]; then
     for i in $(seq 1 120); do
@@ -370,6 +415,7 @@ r=json.load(open(sys.argv[1],encoding="utf-8"))
 assert r.get("state")=="ready" and r.get("worker_state")=="completed" and r.get("verified") is True
 assert r.get("translate_calls")==0 and r.get("madlad_enabled") is False
 assert "translate" not in r.get("model_tasks",[])
+assert set(r.get("language_tasks",[]))=={"language","language_review"}
 negative=r.get("russian_negative_cases",[])
 assert len(negative)==3
 assert [row.get("item_index") for row in negative]==[1,2,3]

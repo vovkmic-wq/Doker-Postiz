@@ -1887,9 +1887,22 @@ and diff check passed. No live inference or VM113 acceptance.
 подтверждает оба read-back. В receipt ожидаются `translate_calls=0` и
 `madlad_enabled=false`. Это сквозной критерий, но runtime-сценарий ещё не запускался.
 
+Observer также читает обе durable `language_check` квитанции и независимо проверяет
+native OpenCode journal каждого ответа по точной модели, контексту, результату и
+SHA-256; транзакции observer для control/NEWS устанавливаются `READ ONLY`.
+У E8 fixture случайный идентификатор Compose-проекта на каждый setup. Cleanup setup
+работает только если именно этот вызов создал fixture-каталог; cleanup run включается
+после проверки точного ID, image digest, имени, owner label и network mode БД.
+
 Этот вариант пока не запускался на PostgreSQL, моделях, Docker или VM113. Его
 runtime-проверка отложена до окончания активного D12 окна; локальные тесты не
 заменяют A25 и не разрешают реальные отправки.
+
+Ограничение E8 fixture: Hub, control и NEWS — отдельные логические БД одного
+PostgreSQL контейнера; fixture Hub/control DSN использует `postgres`. Поэтому этот
+стенд не подтверждает least-privilege DB isolation и запрет записи worker в Hub
+approval state. Отдельные scoped Hub/control runtime-роли и проверка их фактических
+привилегий остаются общим релизным gate.
 
 E8 model fixture Russian variant was extended to use the native synthetic delivery
 path after a ready draft is independently verified. It runs `soak_dispatch.py` with

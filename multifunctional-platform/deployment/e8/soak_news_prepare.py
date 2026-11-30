@@ -108,7 +108,105 @@ def prepare_news(hub, events, control, *, instance, revision, observation_id, ex
     return result
 
 
-def read_worker_result(hub, events, control, *, instance, revision, observation_id, start, hour,
+def verify_language_receipts(root, events, *, instance, observation_id, claim_id, item):
+    """Replay both durable RU classifications against their native OpenCode traces."""
+    from news_prepare_claims import _validate_language_checks
+    from news_model_editor import _language_prompt
+    from max_postiz_agent.adapters import _session_json, extract_object
+    from max_postiz_agent.completed_review import _Files
+    from max_postiz_agent.config import fingerprint, inside
+    from hashlib import sha256
+    import re
+
+    with events.cursor() as cursor:
+        cursor.execute(
+            "SELECT payload FROM editorial_news.prepare_claim_events "
+            "WHERE instance_id=%s AND observation_id=%s AND claim_id=%s "
+            "AND event_type='language_check' ORDER BY event_id",
+            (instance, observation_id, claim_id),
+        )
+        rows = cursor.fetchall()
+    receipts = []
+    for (payload,) in rows:
+        if isinstance(payload, str):
+            payload = json.loads(payload)
+        if not isinstance(payload, dict) or set(payload) != {"receipt"}:
+            raise ValueError("SOAK_NEWS_LANGUAGE_RECEIPT_INVALID")
+        receipts.append(payload["receipt"])
+    try:
+        _validate_language_checks(receipts)
+    except Exception:
+        raise ValueError("SOAK_NEWS_LANGUAGE_RECEIPT_INVALID") from None
+
+    context_expected = {"expected_language": "ru", "parser_signal": item.language,
+                        "title": item.title, "text": item.text}
+    task_by_model = {
+        "proxmox/qwen35-9b": ("language", "qwen35-9b"),
+        "proxmox/qwen25-coder-7b": ("language_review", "qwen25-coder-7b"),
+    }
+    tasks = []
+    for receipt in receipts:
+        task, model_id = task_by_model[receipt["model"]]
+        try:
+            completion = receipt["native_completion"]
+            directory = completion["directory"]
+            if (completion["contract"] != "opencode-completed-generation-v1"
+                    or not re.fullmatch(r"data/opencode-requests/[a-f0-9-]{36}", directory)):
+                raise ValueError
+            request_dir = inside(root, directory)
+            names = {"intent.json", "session.json", "create.json", "create.raw",
+                     "response.json", "response.raw", "validated.json"}
+            if request_dir != root / directory or not request_dir.is_dir() or request_dir.is_symlink() \
+                    or {path.name for path in request_dir.iterdir()} != names:
+                raise ValueError
+            files = _Files(root)
+            raw = {name: files.read(directory + "/" + name) for name in names}
+            if any(sha256(raw[name]).hexdigest() != completion["files"][name] for name in names):
+                raise ValueError
+            objects = {name: _session_json(raw[name]) for name in names if name.endswith(".json")}
+            intent, session, created, response, validated = (
+                objects[name] for name in ("intent.json", "session.json", "create.json",
+                                            "response.json", "validated.json"))
+            prompt = _language_prompt(context_expected)
+            model = {"providerID": "proxmox", "id": model_id}
+            session_id = session.get("session_id")
+            if (intent.get("contract") != "opencode-request-v1" or intent.get("id") != directory.rsplit("/", 1)[1]
+                    or intent.get("transport") != "session" or intent.get("model") != model
+                    or intent.get("prompt") != prompt or completion["prompt_sha256"] != sha256(prompt.encode()).hexdigest()
+                    or any(objects[name].get("prompt_sha256") != completion["prompt_sha256"]
+                           for name in ("intent.json", "session.json", "create.json",
+                                        "response.json", "validated.json"))
+                    or session_id != _session_json(raw["create.raw"]).get("data", {}).get("id")
+                    or response.get("session_id") != session_id or validated.get("session_id") != session_id
+                    or created.get("status_code", 0) not in range(200, 300)
+                    or response.get("status_code") != 200
+                    or created.get("body_sha256") != sha256(raw["create.raw"]).hexdigest()
+                    or created.get("body_bytes") != len(raw["create.raw"])
+                    or response.get("body_sha256") != sha256(raw["response.raw"]).hexdigest()
+                    or response.get("body_bytes") != len(raw["response.raw"])):
+                raise ValueError
+            response_value = _session_json(raw["response.raw"])
+            text_value = response_value.get("data", response_value).get("text")
+            if (not isinstance(text_value, str) or completion["text_sha256"] != sha256(text_value.encode()).hexdigest()
+                    or validated.get("text_sha256") != completion["text_sha256"]
+                    or validated.get("text_bytes") != len(text_value.encode())):
+                raise ValueError
+            result = extract_object(text_value)
+            files.verify()
+            context = context_expected
+        except Exception:
+            raise ValueError("SOAK_NEWS_LANGUAGE_TRACE_INVALID") from None
+        expected_result = {key: receipt[key] for key in ("language", "confidence", "reason_code")}
+        if (context != context_expected or result != expected_result or result["language"] != "ru"
+                or result["reason_code"] != "RU_CONFIRMED" or result["confidence"] < 0.95
+                or receipt["context_sha256"] != fingerprint(context_expected)
+                or receipt["result_sha256"] != fingerprint(result)):
+            raise ValueError("SOAK_NEWS_LANGUAGE_DECISION_INVALID")
+        tasks.append(task)
+    return tasks
+
+
+def read_worker_result(hub, events, control, *, instance, revision, observation_id, start, hour, item,
                        russian_rejections, russian_duplicates):
     """Read and independently verify the durable result produced by Compose worker."""
     from sqlalchemy import select, text
@@ -126,6 +224,10 @@ def read_worker_result(hub, events, control, *, instance, revision, observation_
     claim = read_claim(events, instance_id=instance, observation_id=observation_id)
     if claim is None or claim.get("state") != "completed" or claim.get("profile_revision") != revision:
         raise ValueError("SOAK_NEWS_COMPOSE_WORKER_CLAIM_NOT_COMPLETED")
+    language_tasks = verify_language_receipts(
+        hub.settings.root, events, instance=instance, observation_id=observation_id,
+        claim_id=claim["claim_id"], item=item,
+    )
     with events.cursor() as cursor:
         cursor.execute(
             "SELECT evidence_sha256,draft_id,draft_revision,draft_sha256,result "
@@ -210,7 +312,8 @@ def read_worker_result(hub, events, control, *, instance, revision, observation_
         raise ValueError("SOAK_NEWS_RU_DUPLICATE_READBACK_INVALID")
     return {"state": "ready", "worker_state": "completed", "verified": True,
             "draft_id": draft_id, "draft_revision": draft_revision, "draft_sha256": draft_sha256,
-            "model_tasks": generation_tasks, "translate_calls": 0, "madlad_enabled": False,
+            "model_tasks": generation_tasks, "language_tasks": language_tasks,
+            "translate_calls": 0, "madlad_enabled": False,
             "russian_negative_cases": negative_cases,
             "russian_duplicate_cases": [{"observation_id": duplicate["observation_id"],
                                          "event_id": mirror[4], "additional_model_calls": 0,
@@ -405,6 +508,9 @@ def main():
             os.environ["EDITORIAL_NEWS_TRANSLATION_MODE"] = "none"
         with psycopg.connect(args.events_dsn_file.read_text().strip()) as events, psycopg.connect(
                 args.control_dsn_file.read_text().strip()) as control:
+            if args.worker_readback:
+                events.execute("SET TRANSACTION READ ONLY")
+                control.execute("SET TRANSACTION READ ONLY")
             with events.cursor() as cursor:
                 cursor.execute("SELECT observation_id FROM editorial_news.observations WHERE instance_id=%s "
                                "AND source_id=%s AND external_id=%s AND published_at=%s AND gate_accepted "
@@ -415,7 +521,7 @@ def main():
             if len(rows) != 1:
                 raise ValueError("SOAK_NEWS_EXACT_INPUT_REQUIRED")
             ident, = rows[0]
-            _, proof = preview_news_item(events, get_current_profile(control, instance), revision, ident)
+            item, proof = preview_news_item(events, get_current_profile(control, instance), revision, ident)
             from news_model_editor import NewsModelEditor
             editor_factory = ((lambda settings: NewsModelEditor(settings, translation_mode="none"))
                               if args.russian_worker else (NewsModelEditor if args.pinned_models else None))
@@ -425,7 +531,7 @@ def main():
                 if args.worker_readback:
                     result = read_worker_result(
                         hub, events, control, instance=instance, revision=revision,
-                        observation_id=ident, start=args.start, hour=args.hour,
+                        observation_id=ident, start=args.start, hour=args.hour, item=item,
                         russian_rejections=russian_rejections, russian_duplicates=russian_duplicates,
                     )
                 else:

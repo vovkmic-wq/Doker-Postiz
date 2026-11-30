@@ -536,9 +536,13 @@ overlay; MADLAD is removed. The RU RSS fixture contains exactly one eligible pri
 its older mirror, and three language-gate rejections, so the persistent worker can
 claim only the authorized observation. The observer waits for the worker's durable
 completed claim, independently rereads its exact draft/revision, and never calls
-`prepare_one`. The worker tick is bounded at 300 seconds and the isolated container is
-paused after read-back before synthetic dispatch. Do not run this variant during the
-current D12 observation window. It has not yet been executed on PostgreSQL/models/VM113.
+`prepare_one`. It also reads both durable `language_check` receipts and validates each
+against its exact 0.15.28 OpenCode request/response files, model, context, result and
+SHA-256 values. Observer transactions against the control and NEWS databases are
+read-only. The worker tick is bounded at 300 seconds and the isolated container is
+paused after read-back and inference-free mirror/primary replay before synthetic
+dispatch. Do not run this variant during the current D12 observation window. It has
+not yet been executed on PostgreSQL/models/VM113.
 After the independently verified draft, the same runner performs the synthetic target
 dispatch/read-back described below.
 
@@ -558,6 +562,17 @@ MADLAD is absent. The E8 overlay uses private per-run bind directories for writa
 OpenCode state so the pinned UID 10001 can persist exact request evidence. Images are
 built from the verified 0.15.28 editor image with build networking disabled. These are
 harness safeguards; runtime network/token probes still require execution after D12.
+Each setup gets a random E8 project ID stored in its fixture. Failed setup cleanup is
+armed only after that invocation created the fixture directory; successful setup keeps
+its resources for the following run. Run cleanup is armed only after the recorded DB
+container ID, digest, name, owner label and network mode match the fixture; it runs
+before Compose config/build and removes only resources under that unique project ID.
+
+The disposable runner currently provisions the synthetic Hub/control/NEWS databases
+inside one PostgreSQL container and writes privileged `postgres` DSNs for Hub and
+control access. This validates the worker code path and network fences, but it does
+not prove least-privilege database isolation or prevent a compromised worker from
+writing Hub approval state. Treat scoped Hub/control runtime roles as a release gate.
 
 The RU synthetic RSS includes an English item, a mixed-language item, and a too-short
 item alongside the permitted Russian candidate. The post-soak run checks their exact

@@ -1,3 +1,60 @@
+## 1.0.702 — 2026-11-30, Europe/Moscow
+
+- Повторный полный `python scripts/check.py` после ownership-hardening прошёл:
+  environment, locks, wheel, Ruff, format, JavaScript, browser, diff; pytest
+  8 463 passed, 0 failed, 216 skipped. Пропуски: Linux/POSIX-only API,
+  Windows symlink privilege и отсутствующий `TEST_DATABASE_URL`. Отчёт:
+  `data/check-runs/20261130T043130Z-6cf075cf/report.json`. PostgreSQL acceptance,
+  Docker/VM113 runtime и live delivery не проверялись; текущий D12 soak остаётся
+  активным. Wheel/package: строго 0.15.28.
+
+## 1.0.701 — 2026-11-30, Europe/Moscow
+
+- Устранён риск удаления чужого/предыдущего fixture при cleanup: новый random
+  Compose project ID создаётся отдельно на setup; run читает его из fixture,
+  а trap удаления активируется лишь после проверки точного DB ID, image digest,
+  container name, owner label и network mode. Ошибка setup чистит ресурсы только
+  если invocation создал каталог fixture; успешный setup сохраняет его для run.
+  ТЗ, prompt и E8 README синхронизированы. Bash -n, Ruff, py_compile, diff check и
+  E8 focused suite: 45 passed, 1 skipped (нет dedicated PostgreSQL). Полный gate
+  1.0.700 прошёл до этой lifecycle-доработки и не покрывает её; повторный full gate
+  выполняется отдельно. VM113/Docker runtime не запускались; D12 активен.
+
+## 1.0.700 — 2026-11-30, Europe/Moscow
+
+- Полный локальный `python scripts/check.py` для E8 изменений прошёл: wheel,
+  lint, format, JavaScript, браузер, diff; pytest — 8 463 passed, 0 failed,
+  216 skipped. Пропуски относятся к отсутствию `TEST_DATABASE_URL`, Linux/POSIX
+  API и Windows symlink privilege. Отчёт:
+  `data/check-runs/20261130T031322Z-c7faae46/report.json`. Live delivery не
+  проверялась; Docker/VM113 runtime и PostgreSQL acceptance не подтверждены.
+  К версии агента применён только код 0.15.28.
+
+## 1.0.699 — 2026-11-30, Europe/Moscow
+
+- E8 runner очищает принадлежащие текущему fixture сети/контейнеры при ошибке
+  setup, но сохраняет их после успешного setup для отдельной run-фазы; cleanup
+  run охватывает preflight до Compose config/build и сохраняет метрики контейнеров.
+  Read-only verifier привязывает receipts к instance/observation/claim и проверяет
+  OpenCode status/body/prompt metadata; расширены негативные тесты. Локально:
+  45 passed, 1 skipped (нет отдельного PostgreSQL), Ruff, py_compile, Bash -n и
+  `git diff --check` passed. Полная `scripts/check.py` ещё не запущена; Docker и
+  VM113 runtime отложены до завершения D12 окна. Привилегии Hub/control fixture
+  остаются отдельным release blocker.
+
+## 1.0.698 — 2026-11-30, Europe/Moscow
+
+- E8 observer сверяет обе сохранённые RU language-check квитанции с нативными
+  OpenCode request/response файлами 0.15.28, точными model/context/result hashes и
+  решением RU; read-only входы control/NEWS ставят транзакции в READ ONLY. Cleanup
+  trap установлен до Compose config/build, добавлены regressions на порядок
+  cleanup/readback и missing/duplicate/несовпадающие model traces. Focused suite:
+  24 passed, 1 skipped (нет disposable PostgreSQL), py_compile, Bash syntax и diff
+  check passed. Ранее прошедший full gate относится к предыдущему commit и не
+  включает эту правку. E8 fixture использует postgres credentials для Hub/control,
+  поэтому не доказывает least-privilege DB isolation; scoped runtime roles остаются
+  release blocker. Docker/VM113 не запускались; D12 окно активно.
+
 ## 1.0.697 — 2026-11-30, Europe/Moscow
 
 - Исправлен порядок NEWS RU acceptance runner: сначала ожидается completed claim

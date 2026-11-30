@@ -430,11 +430,22 @@ profile, and let the production Compose `news-prepare` worker execute the exact
 authorized observation on 0.15.28. The observer must only read the worker's durable
 completed claim and independently verify the exact draft; it must not call
 `prepare_one`. Require zero `translate` generation runs and no MADLAD service. In the
-same worker container, replay the mirror and completed primary through the штатный
+read-only observer, require both durable `language_check` receipts and independently
+verify their exact 0.15.28 native OpenCode traces, model aliases, context/result hashes
+and Russian decisions. In the same worker container, replay the mirror and completed primary through the штатный
 worker function and require `no_candidate`, zero inference, and unchanged claims and
 Hub counts. Pause the worker before native synthetic MAX/Telegram dispatch/read-back.
+Give each disposable setup a unique Compose project ID. A setup failure may remove only
+resources owned by that invocation; a run failure cleanup may be armed only after the
+recorded database container ID, image digest, name, owner label and network mode match.
 Wait until the active 72-hour D12 window ends before running this scenario. Unit/seed
 checks do not count as runtime acceptance.
+
+The current E8 synthetic runner uses one PostgreSQL server with separate logical
+databases and privileged `postgres` credentials for Hub/control fixture access. It
+does not prove least-privilege DB isolation or the production rule that the prepare
+worker cannot mutate Hub approval state. Keep scoped Hub/control runtime roles and
+permission verification as release blockers; do not infer them from this harness.
 
 The Russian fixture must contain a permitted Russian candidate plus English, mixed-
 language and too-short cases. On the full worker path, verify each rejected item's
