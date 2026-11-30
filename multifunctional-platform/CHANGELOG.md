@@ -1,3 +1,11 @@
+## 1.0.713 — 2026-11-30, Europe/Moscow
+
+- Локальная E1 suite в exact 0.15.28 окружении: wheel/Dockerfile pin 7 passed;
+  PostgreSQL continuous fixture пропущен, поскольку отдельный `TEST_DATABASE_URL`
+  не настроен. Ruff прошёл. Это подтверждает статический wheel gate, но не
+  контейнерную сборку, PostgreSQL runtime или VM113. Docker Desktop недоступен;
+  текущий D12 процесс не затрагивался.
+
 ## 1.0.712 — 2026-11-30, Europe/Moscow
 
 - Уточнён E3 status wording: исторический bundle от `1ad1c75` теперь описан как
