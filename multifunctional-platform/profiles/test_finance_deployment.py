@@ -25,12 +25,23 @@ def test_finance_compose_separates_schema_writer_and_reader_secrets():
     assert writer["environment"]["EDITORIAL_FINANCE_WRITE_DSN_FILE"].endswith(
         "/finance_write_dsn"
     )
+    assert writer["environment"]["EDITORIAL_FINANCE_SOURCE_POLICY_SHA256"]
+    assert reader["environment"]["EDITORIAL_FINANCE_SOURCE_POLICY_SHA256"]
+    assert writer["environment"]["EDITORIAL_FINANCE_SOURCE_POLICY_FILE"] == (
+        "/etc/editorial/finance-source-policy/source-policy.json"
+    )
     assert writer["environment"]["EDITORIAL_STORAGE_ADMISSION_MODE"] == "required"
     assert writer["environment"]["EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256"]
     assert {"storage_policy_public_key", "storage_snapshot_public_key"} <= set(writer["secrets"])
     assert any(isinstance(volume, dict) and volume.get("read_only") is True
                and volume.get("target") == "/etc/editorial/storage-admission"
                for volume in writer["volumes"])
+    for service in (writer, reader):
+        assert any(isinstance(volume, dict) and volume.get("read_only") is True
+                   and volume.get("target") == "/etc/editorial/finance-source-policy"
+                   and volume.get("bind", {}).get("create_host_path") is False
+                   for volume in service["volumes"])
+    assert "EDITORIAL_FINANCE_SOURCE_POLICY_SHA256" not in schema["environment"]
     assert "EDITORIAL_STORAGE_ADMISSION_MODE" not in reader["environment"]
     assert reader["environment"]["EDITORIAL_FINANCE_READ_DSN_FILE"].endswith(
         "/finance_read_dsn"
@@ -50,3 +61,19 @@ def test_finance_runtime_and_schema_commands_are_pinned_to_01528():
     assert "p.__version__ == '0.15.28'" in text
     assert "m.version('max-postiz-agent') == '0.15.28'" in text
     assert "ENTRYPOINT [\"/opt/venv/bin/python\", \"-m\", \"finance_ingest_runner\"]" in text
+    platform_text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "finance_source_policy.py" in platform_text
+
+
+def test_finance_digest_overlay_pins_read_only_source_policy():
+    path = ROOT.parent / "deployment" / "e6" / "compose.finance-digest.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    service = document["services"]["profile-api"]
+    assert service["environment"]["EDITORIAL_FINANCE_SOURCE_POLICY_SHA256"]
+    assert service["environment"]["EDITORIAL_FINANCE_SOURCE_POLICY_FILE"].endswith(
+        "/source-policy.json"
+    )
+    assert any(isinstance(volume, dict) and volume.get("read_only") is True
+               and volume.get("target") == "/etc/editorial/finance-source-policy"
+               and volume.get("bind", {}).get("create_host_path") is False
+               for volume in service["volumes"])

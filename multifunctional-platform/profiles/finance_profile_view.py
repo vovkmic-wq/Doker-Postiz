@@ -56,6 +56,17 @@ def configured_finance_reader(env):
         if config["instance_id"] != instance_id or config["profile"] != "finance":
             raise FinanceViewUnavailable()
         try:
+            batch = None
+            if batch_path:
+                source_policy_path = env.get("EDITORIAL_FINANCE_SOURCE_POLICY_FILE")
+                source_policy_sha256 = env.get("EDITORIAL_FINANCE_SOURCE_POLICY_SHA256")
+                if not source_policy_path or not source_policy_sha256:
+                    raise ValueError("FINANCE_SOURCE_POLICY_REQUIRED")
+                batch = load_staged_batch(
+                    Path(batch_path), instance_id,
+                    source_policy_path=source_policy_path,
+                    source_policy_sha256=source_policy_sha256,
+                )
             with readonly_connection(events_dsn, "editorial_news.observations") as db:
                 event_digest = read_event_digest(db, record)
             events = [
@@ -72,8 +83,7 @@ def configured_finance_reader(env):
             ]
             facts = None
             state = "no_batch"
-            if batch_path:
-                batch = load_staged_batch(Path(batch_path), instance_id)
+            if batch is not None:
                 with readonly_connection(facts_dsn, "editorial_finance.facts") as db:
                     preview = build_persisted_preview(db, batch, now=datetime.now(timezone.utc))
                 sources = {source["source_id"]: source["rights"] for source in config["sources"]}

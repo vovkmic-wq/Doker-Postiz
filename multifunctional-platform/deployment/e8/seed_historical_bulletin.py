@@ -16,7 +16,27 @@ from artifact_raw_adapter import C05RawAssetAdapter
 from artifact_store import VolumeAssetStore
 from finance_batch import batch_digest
 from finance_ingest_runner import run
+from finance_source_policy import canonical_policy_bytes, policy_sha256
+from unittest.mock import patch
 from soak_feed import HOURS, SOURCE_ORIGIN, TERMS_SHA256
+
+
+def planned_source_policy(instance):
+    """Return a source allowlist used only by the synthetic disposable fixture."""
+    return {
+        "schema_version": "finance-source-policy-v1",
+        "policy_id": "e8-synthetic-finance-policy",
+        "revision": 1,
+        "instance_id": instance,
+        "state": "enabled",
+        "sources": [{
+            "source_id": "feed-00", "publisher": "Synthetic archive",
+            "url_template": SOURCE_ORIGIN + "/finance/archive/{period}",
+            "rights_evidence_sha256": TERMS_SHA256,
+            "metrics": ["official_reference_rate"], "instruments": ["SYNTH-A"],
+            "currencies": ["SYN"], "availabilities": ["historical"],
+        }],
+    }
 
 
 def planned_batch(instance, start, hour):
@@ -37,8 +57,12 @@ def planned_batch(instance, start, hour):
                "rights_evidence_sha256": TERMS_SHA256}
     fact = {**quote, "fact_id": f"historical-{hour:02}", "availability": "historical",
             "observed_at": observed.isoformat(), "received_at": observed.isoformat(), "source": archive}
-    batch = {"version": "finance-fact-batch-v1", "instance_id": instance, "checked_at": checked.isoformat(),
-             "ttl_seconds": 3600, "facts": [fact]}
+    source_policy = planned_source_policy(instance)
+    batch = {"version": "finance-fact-batch-v2", "instance_id": instance,
+             "checked_at": checked.isoformat(), "ttl_seconds": 3600, "facts": [fact],
+             "source_policy": {"policy_id": source_policy["policy_id"],
+                               "revision": source_policy["revision"],
+                               "policy_sha256": policy_sha256(source_policy)}}
     batch["batch_sha256"] = batch_digest(batch)
     return original, batch
 
@@ -61,7 +85,7 @@ def persist_exact(path, value):
             os.link(temp, path)
         except FileExistsError:
             if path.read_bytes() != payload:
-                raise ValueError("SOAK_FINANCE_STAGED_CONTENT_MISMATCH")
+                raise ValueError("SOAK_FINANCE_STAGED_CONTENT_MISMATCH") from None
     finally:
         temp.unlink(missing_ok=True)
 
@@ -85,7 +109,15 @@ def stage_batch(state, instance, epoch, hour=0):
     path = directory / f"{hour:02}.json"
     persist_exact(directory / ("source-" + raw["sha256"] + ".json"), raw)
     persist_exact(path, batch)
-    receipt = run(path, dsn=dsn)
+    source_policy = planned_source_policy(instance)
+    policy_bytes = canonical_policy_bytes(source_policy)
+    policy_path = state / "finance-source-policy.json"
+    persist_exact(policy_path, source_policy)
+    with patch.dict(os.environ, {
+        "EDITORIAL_FINANCE_SOURCE_POLICY_FILE": str(policy_path),
+        "EDITORIAL_FINANCE_SOURCE_POLICY_SHA256": hashlib.sha256(policy_bytes).hexdigest(),
+    }):
+        receipt = run(path, dsn=dsn)
     if receipt["counts"] not in ({"inserted": 1, "conflict": 0, "duplicate": 0},
                                   {"inserted": 0, "conflict": 0, "duplicate": 1}):
         raise ValueError("SOAK_FINANCE_FIXTURE_FACT_MISSING")

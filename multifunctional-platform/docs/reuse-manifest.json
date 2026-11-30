@@ -6412,6 +6412,55 @@
         "No Docker or VM113 runtime was exercised",
         "D12 soak process remained active; VM112 and production were untouched; no external sends"
       ]
+    },
+    {
+      "id": "E6-finance-source-policy-pinned-batch-v2-2026-11-30",
+      "classification": "synthetic_local_fail_closed_contract",
+      "baseline_commit": "140eb8b82593d9ec296a75dc99ac169bcf037e1b",
+      "hash_algorithm": "sha256-lf-normalized",
+      "source": {
+        "package_version": "0.15.28",
+        "source_bundle_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab"
+      },
+      "files": {
+        "CHANGELOG.md": "df3c6eef6967cbaebe63a491de12818223a5931cbe7784b5a5a172fdce091a64",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "015a379d3e35bc1de0fc21c373ca139135f33403d9b9680c41eb2722d0ffc259",
+        "multifunctional-platform/agent.md": "e9105e56e9ecba10921c3f7bcb91136023cc59cc5c80a73efbdbfc71748c87b3",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "8e8589e9dd68346893798bf62f2602f529d6ea6f39b821a43a79a4b1a0886fcc",
+        "multifunctional-platform/deployment/e6/compose.finance-digest.yaml": "92698461067c3e23b245c62b2f5a987b90d380d0a48e38c0d24b9b6959cff002",
+        "multifunctional-platform/deployment/e6/finance_digest_http_smoke.py": "2b7f77f8adcbf1057c5fcf747b1b0b3ca629985b6a194b694f269e2a4eeb7f6f",
+        "multifunctional-platform/deployment/e8/seed_historical_bulletin.py": "f4993f5125275edaeb6426521c7340412630757bb41d2b8bba714f6b1a32697d",
+        "multifunctional-platform/profiles/Dockerfile": "12dc6dcdb72a548c051639bae48beef95e0edc2f53c1f16260aa7c579f8e5056",
+        "multifunctional-platform/profiles/Dockerfile.finance-ingest": "1f0317ca13257f5d10b690bd244e4eeba33458572f7856414ad7fa54d083fc28",
+        "multifunctional-platform/profiles/FINANCE.md": "8d04f71a6c568236b4faad326487ae615ccc18afbddfaa4d64a335f7675a94b4",
+        "multifunctional-platform/profiles/README.md": "14bcebb55fae6364c620652eba8195bbfc10b0b5a9b3daea788e339ebf789ebb",
+        "multifunctional-platform/profiles/compose.finance-ingest.yaml": "2e40655299278c291576497d3887a111ed920c400adc0f0da5ffe07749a4c2f1",
+        "multifunctional-platform/profiles/finance_batch.py": "1020ec5ebd5ce2fc20a1b53e29801c0080ec7e23fd1ebd5c2387232946df2d38",
+        "multifunctional-platform/profiles/finance_source_policy.py": "04aec0ea153f41bf4f8a41142d6aaeed1eb76cc484a3df19d5f5358fcba3d2c4",
+        "multifunctional-platform/profiles/finance-source-policy.schema.json": "3c9fb1394b0301987e8f148d090922fbd41622a8a3ba1f9413188256e854540e",
+        "multifunctional-platform/profiles/examples/finance-source-policy.disabled.json": "a91fe6346b2f15f2c4de74676cb1a0d059a8d10e70de911f014470ef9561a6c8",
+        "multifunctional-platform/profiles/finance_ingest_runner.py": "9ce41ab44115fe63c204b32ba95a3492b739d64baf3adffeed4f5426c908b5ec",
+        "multifunctional-platform/profiles/finance_preview.py": "f577ef2b14ec59a4210d350c0537b8a360d6a74661a13966cc8c172ed317edd2",
+        "multifunctional-platform/profiles/finance_profile_view.py": "88b715105a7906297159741c67061028e0a9399fe3ee1b84b004ca8b0dc14c01",
+        "multifunctional-platform/profiles/test_finance_batch.py": "d8c0225fa941298804445d66b53528b50b65730e03d4fb356367c1114f9832d0",
+        "multifunctional-platform/profiles/test_finance_source_policy.py": "641adf2409b1cac9d768c8725cefb085a06d02eac5c9354846caff54c8d7296c",
+        "multifunctional-platform/profiles/test_finance_deployment.py": "338b9cc2a4cee88138773379958781489c68309951baeae900d8c418582975b2",
+        "multifunctional-platform/profiles/test_finance_preview.py": "0596eda85b971b7391c4579ba007e7787a55239481481825667007fdedbb4580",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "2f5f8325ee9ea5c480642d15fb78d9f9b9d71d38031bd235428577e2dd3f8fb1"
+      },
+      "checks": {
+        "finance_profiles_e8_targeted": "107 passed, 3 skipped, 1 existing Starlette warning",
+        "ruff": "passed",
+        "py_compile": "passed",
+        "git_diff_check": "passed",
+        "code_reviewer": "no remaining findings after read-only follow-up"
+      },
+      "limits": [
+        "PostgreSQL integration and three disposable E8 cases remain skipped because separate DSNs/databases are unavailable",
+        "No approved provider or terms are enabled; the tracked policy template is empty and disabled",
+        "No Docker build, VM113/runtime, live market-data, working server, VM112, or external destination was used",
+        "D12 capacity soak remained active and was not changed"
+      ]
     }
   ]
 }

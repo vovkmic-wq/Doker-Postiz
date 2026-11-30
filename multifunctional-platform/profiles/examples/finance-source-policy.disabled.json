@@ -1,0 +1,8 @@
+{
+  "schema_version": "finance-source-policy-v1",
+  "policy_id": "finance-template-sources",
+  "revision": 1,
+  "instance_id": "finance-template",
+  "state": "disabled",
+  "sources": []
+}

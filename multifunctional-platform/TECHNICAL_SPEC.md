@@ -387,6 +387,17 @@ provenance/evidence hash, помечает stale/delayed/close и блокиру
 `EDITORIAL_FINANCE_TEST_DSN`. Разрешённые поставщики/условия, poller, фактические
 финансовые данные и публикационный pipeline не реализованы.
 
+E6 source-policy increment — 30 ноября 2026: добавлен `finance-source-policy-v1`
+с instance binding, revision, canonical SHA-256, exact HTTPS URL или period-bound
+path template, rights evidence hash и allowlist метрик/инструментов/валют/
+availability. `finance-fact-batch-v2` коммитит ID/revision/SHA этой политики в
+batch digest. Importer и runtime finance profile view проверяют совпадение pinned
+policy с batch и фактической provenance до любого обращения
+к БД; отсутствующая, изменённая или disabled policy блокирует вход. Для новой
+политики создан пустой disabled пример. Это fail-closed контракт и синтетическая
+проверка, а не утверждение источника, лицензии, рыночной котировки или provider API;
+поставщик/права, polling, live данные и публикационный pipeline остаются открыты.
+
 E6 staged import increment 26.11.2026: added `finance_batch.py`, a one-shot
 `finance_ingest_runner.py`, and an isolated Compose role based on the exact
 0.15.28 application image. Before database access, the importer enforces a
@@ -1215,7 +1226,7 @@ revision, command ID и replay-safe receipts. Публичный интерфе�
 | E3 | Profile/config registry, универсальные контракты, UI, четыре изолированных копии | Один образ, разные данные/каналы, нет cross-instance effects |
 | E4 | News MVP и TTL/event clustering | Источники, дедупликация, обновления и устаревание проходят сценарии |
 | E5 | Recipe MVP с прежними предметными контрактами | Количества/единицы/шаги/права и мультимедиа проходят проверки |
-| E6 | Finance MVP | Времена, Decimal, валюты, provenance, delayed/conflict gates проходят проверки |
+| E6 | Finance MVP | Времена, Decimal, валюты, provenance, source-policy pin и scope, delayed/conflict gates проходят; provider и права отдельно подтверждены |
 | E7 | Trend media: licensed images → generated images → generated video | Реальные jobs/QA/дедлайны на выбранном backend; видео отдельно принято |
 | E8 | Полная репетиция миграции, 72h soak, release/archive/runbooks | Критерии приёмки выполнены, ограничения названы |
 | E9 | Отдельно разрешённый production cutover и контроль | Проверенные доставки, один владелец каналов, сохранённый rollback |

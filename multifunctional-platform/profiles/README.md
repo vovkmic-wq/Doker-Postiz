@@ -753,12 +753,23 @@ generation and media QA are still open.
 ### E6 historical batch preview
 
 `finance_preview.build_finance_historical_preview` accepts a digest-validated
-`finance-fact-batch-v1` for one exact instance and reuses the finance Decimal
+`finance-fact-batch-v2` for one exact instance and reuses the finance Decimal
 renderer. It permits only `availability=historical`, binds exact batch/policy
 and source rights/content evidence into a review receipt, and always returns
 `publishable=false`. It creates no DB row, provider request, approval, Postiz
 mutation or transport action. This is an offline preview slice, not E6 runtime
 acceptance; live source/licensing and PostgreSQL store acceptance remain pending.
+
+The v2 batch commits its per-instance source-policy ID/revision/SHA into its own
+canonical digest. Both importer and preview load the exact pinned
+`finance-source-policy-v1` (`finance-source-policy.schema.json`) from a separate read-only directory, verify its
+canonical SHA and match each fact's exact URL (or period-bound path template),
+publisher, rights-evidence hash, metric, instrument, currency and availability
+before database access.
+The checked-in `examples/finance-source-policy.disabled.json` is intentionally
+empty; until a provider and its terms are separately approved, it rejects all
+facts. Legacy v1 batches remain parseable for offline compatibility but cannot
+enter the runtime importer or preview because they do not bind a source policy.
 
 The finance deployment keeps schema migration, import and preview identities
 separate. Create the per-instance internal DB network first and attach only that
@@ -796,8 +807,11 @@ for user functions; both finance functions revoke that default. The binding-func
 `bound_instance_id()` signature.
 
 Only the `finance-ingest` service gets D11 runtime admission secrets and a
-read-only signed policy/snapshot directory. Each new batch verifies its canonical
-digest and instance, checks for an exact committed replay, then evaluates
+read-only signed policy/snapshot directory. Both importer and preview receive a
+separate read-only finance source-policy mount and exact
+`EDITORIAL_FINANCE_SOURCE_POLICY_SHA256` deployment pin. Each new batch verifies
+its canonical digest, instance and source-policy binding, checks for an exact
+committed replay, then evaluates
 `new_collection` before any fact write. The bounded receipt, batch digest, fact
 count and result counts commit atomically with the facts in schema-v4
 `editorial_finance.ingest_batches`. A repeat returns the saved outcome without

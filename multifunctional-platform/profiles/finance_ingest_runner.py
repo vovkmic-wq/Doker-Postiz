@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
+import hashlib
 import json
 import os
 import sys
@@ -12,6 +13,11 @@ from pathlib import Path
 
 from finance_batch import FinanceBatchError, validate_batch
 from finance_preview import FinancePreviewError, build_persisted_preview
+from finance_source_policy import (
+    FinanceSourcePolicyError,
+    validate_facts_against_policy,
+    validate_source_policy,
+)
 from finance_store import (
     FinanceStoreError,
     assert_instance_access,
@@ -25,6 +31,7 @@ from storage_admission import check_storage_admission, valid_durable_admission_r
 
 
 MAX_BATCH_BYTES = 16 * 1024 * 1024
+MAX_SOURCE_POLICY_BYTES = 256 * 1024
 
 
 @contextmanager
@@ -48,6 +55,31 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return value
 
 
+def _load_source_policy(instance_id: str, *, path_value: str | None = None,
+                        expected_sha256: str | None = None) -> dict[str, object]:
+    """Read and pin the instance allowlist before opening the finance database."""
+    path_value = path_value or os.environ.get("EDITORIAL_FINANCE_SOURCE_POLICY_FILE")
+    expected_sha256 = (expected_sha256 if expected_sha256 is not None
+                       else os.environ.get("EDITORIAL_FINANCE_SOURCE_POLICY_SHA256", ""))
+    if not path_value:
+        raise FinanceBatchError("FINANCE_SOURCE_POLICY_REQUIRED")
+    path = Path(path_value)
+    if path.is_symlink() or not path.is_file():
+        raise FinanceBatchError("FINANCE_SOURCE_POLICY_INVALID")
+    try:
+        with path.open("rb") as stream:
+            payload = stream.read(MAX_SOURCE_POLICY_BYTES + 1)
+        if not payload or len(payload) > MAX_SOURCE_POLICY_BYTES:
+            raise FinanceSourcePolicyError("FINANCE_SOURCE_POLICY_SIZE_INVALID")
+        raw = json.loads(payload.decode("utf-8"), object_pairs_hook=_unique_object)
+        return validate_source_policy(raw, instance_id=instance_id,
+                                      expected_sha256=expected_sha256)
+    except FinanceSourcePolicyError as exc:
+        raise FinanceBatchError(exc.code) from None
+    except (OSError, UnicodeError, ValueError, TypeError):
+        raise FinanceBatchError("FINANCE_SOURCE_POLICY_INVALID") from None
+
+
 def _read_dsn(env_name: str) -> str:
     path = os.environ.get(env_name)
     if not path:
@@ -63,8 +95,11 @@ def _read_dsn(env_name: str) -> str:
     return value
 
 
-def load_staged_batch(batch_path: Path, expected_instance: str | None) -> dict:
-    """Validate the exact owner-staged bytes before selecting a database."""
+def _load_staged_batch_with_policy(
+    batch_path: Path, expected_instance: str | None,
+    *, source_policy_path: str | None = None, source_policy_sha256: str | None = None,
+) -> tuple[dict, dict[str, object]]:
+    """Validate staged facts and their pinned source allowlist before DB access."""
     try:
         with batch_path.open("rb") as stream:
             payload = stream.read(MAX_BATCH_BYTES + 1)
@@ -80,11 +115,39 @@ def load_staged_batch(batch_path: Path, expected_instance: str | None) -> dict:
         raise FinanceBatchError("FINANCE_INSTANCE_REQUIRED")
     if batch["instance_id"] != expected_instance:
         raise FinanceBatchError("FINANCE_INSTANCE_MISMATCH")
+    batch_policy = batch.get("source_policy")
+    if batch_policy is None:
+        raise FinanceBatchError("FINANCE_BATCH_SOURCE_POLICY_REQUIRED")
+    policy = _load_source_policy(expected_instance, path_value=source_policy_path,
+                                 expected_sha256=source_policy_sha256)
+    expected_policy = {key: policy[key] for key in
+                       ("policy_id", "revision", "policy_sha256")}
+    if batch_policy != expected_policy:
+        raise FinanceBatchError("FINANCE_BATCH_SOURCE_POLICY_MISMATCH")
+    try:
+        validate_facts_against_policy(batch["facts"], policy)
+    except FinanceSourcePolicyError as exc:
+        raise FinanceBatchError(exc.code) from None
+    return batch, policy
+
+
+def load_staged_batch(batch_path: Path, expected_instance: str | None, *,
+                      source_policy_path: str | None = None,
+                      source_policy_sha256: str | None = None) -> dict:
+    """Validate the exact owner-staged bytes and source policy before DB access."""
+    batch, _policy = _load_staged_batch_with_policy(
+        batch_path, expected_instance, source_policy_path=source_policy_path,
+        source_policy_sha256=source_policy_sha256,
+    )
     return batch
 
 
 def run(batch_path: Path, *, dsn: str | None = None, review: bool = False) -> dict[str, object]:
-    batch = load_staged_batch(batch_path, os.environ.get("EDITORIAL_INSTANCE_ID"))
+    batch, source_policy = _load_staged_batch_with_policy(
+        batch_path, os.environ.get("EDITORIAL_INSTANCE_ID")
+    )
+    source_policy_receipt = {key: source_policy[key] for key in
+                             ("policy_id", "revision", "policy_sha256")}
     if dsn is None:
         dsn = _read_dsn("EDITORIAL_FINANCE_READ_DSN_FILE" if review
                         else "EDITORIAL_FINANCE_WRITE_DSN_FILE")
@@ -93,7 +156,15 @@ def run(batch_path: Path, *, dsn: str | None = None, review: bool = False) -> di
     with psycopg.connect(dsn) as connection:
         if review:
             assert_instance_access(connection, instance_id=batch["instance_id"], mode="read")
-            return build_persisted_preview(connection, batch, now=datetime.now(timezone.utc))
+            result = build_persisted_preview(connection, batch, now=datetime.now(timezone.utc))
+            result["source_policy"] = source_policy_receipt
+            result["evidence"]["source_policy"] = source_policy_receipt
+            result["evidence_sha256"] = hashlib.sha256(
+                json.dumps(result["evidence"], ensure_ascii=False, sort_keys=True,
+                           separators=(",", ":"), allow_nan=False).encode("utf-8")
+            ).hexdigest()
+            result["preview_id"] = "sha256:" + result["evidence_sha256"]
+            return result
         # Serialize by profile before checking for an exact committed replay. The
         # receipt and all facts are then recorded in this same transaction.
         with _ingest_transaction(connection):
@@ -115,7 +186,8 @@ def run(batch_path: Path, *, dsn: str | None = None, review: bool = False) -> di
                     profile="finance")):
                     raise FinanceStoreError("FINANCE_INGEST_ADMISSION_RECORD_INVALID")
                 return {"state": "ingested", "fact_count": fact_count, "counts": prior_counts,
-                        "replayed": True, "storage_admission": receipt}
+                        "replayed": True, "storage_admission": receipt,
+                        "source_policy": source_policy_receipt}
             decision = check_storage_admission(
                 "new_collection", instance_id=batch["instance_id"], profile="finance"
             )
@@ -147,7 +219,8 @@ def run(batch_path: Path, *, dsn: str | None = None, review: bool = False) -> di
                 admission_receipt=decision, fact_count=len(batch["facts"]), result_counts=counts,
             )
         return {"state": "ingested", "fact_count": len(batch["facts"]), "counts": counts,
-                "replayed": False, "storage_admission": decision}
+                "replayed": False, "storage_admission": decision,
+                "source_policy": source_policy_receipt}
 
 
 def main() -> int:

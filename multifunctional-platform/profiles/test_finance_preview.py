@@ -57,11 +57,13 @@ def fact(fact_id="fact-a", instrument="SYNTH-A", value="12.50", **changes):
 
 def batch(facts=None):
     result = {
-        "version": "finance-fact-batch-v1",
+        "version": "finance-fact-batch-v2",
         "instance_id": "finance-test",
         "checked_at": "2026-11-27T11:00:00Z",
         "ttl_seconds": 3600,
         "facts": [fact()] if facts is None else facts,
+        "source_policy": {"policy_id": "historical-fixture-policy", "revision": 1,
+                          "policy_sha256": "c" * 64},
     }
     result["batch_sha256"] = batch_digest(result)
     return result
@@ -87,6 +89,7 @@ def test_preview_is_deterministic_review_only_and_binds_exact_provenance():
     assert first["review_required"] is True
     assert first["publishable"] is False
     assert first["evidence"]["batch_sha256"] == staged["batch_sha256"]
+    assert first["evidence"]["source_policy"] == staged["source_policy"]
     assert first["evidence"]["fact_ids"] == ["fact-a"]
     assert first["evidence"]["policy_sha256"] == hashlib.sha256(
         json.dumps(policy(), ensure_ascii=False, sort_keys=True,

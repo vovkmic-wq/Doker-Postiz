@@ -20,6 +20,7 @@ from psycopg.conninfo import conninfo_to_dict
 import uvicorn
 from finance_batch import batch_digest
 from finance_ingest_runner import run
+from finance_source_policy import canonical_policy_bytes, policy_sha256
 from finance_profile_view import configured_finance_reader
 from news_store import commit_source_poll_outcome, initialize as initialize_events, read_event_digest, record_candidate
 from provision_finance_reader import provision, role_for
@@ -193,6 +194,29 @@ def main(seed_dir=None):
             "rights_status": "verified",
             "rights_evidence_sha256": proof,
         }
+        source_policy = {
+            "schema_version": "finance-source-policy-v1",
+            "policy_id": "e6-synthetic-finance-policy",
+            "revision": 1,
+            "instance_id": instance,
+            "state": "enabled",
+            "sources": [{
+                "source_id": source["source_id"], "publisher": source["publisher"],
+                "url_template": source["url"], "rights_evidence_sha256": proof,
+                "metrics": ["official_reference_rate"], "instruments": ["SYNTH-A"],
+                "currencies": ["SYN"], "availabilities": ["historical"],
+            }],
+        }
+        source_policy_path = folder / "finance-source-policy.json"
+        source_policy_path.write_bytes(canonical_policy_bytes(source_policy))
+        source_policy_receipt = {
+            "policy_id": source_policy["policy_id"], "revision": source_policy["revision"],
+            "policy_sha256": policy_sha256(source_policy),
+        }
+        os.environ.update(
+            EDITORIAL_FINANCE_SOURCE_POLICY_FILE=str(source_policy_path),
+            EDITORIAL_FINANCE_SOURCE_POLICY_SHA256=source_policy_receipt["policy_sha256"],
+        )
         fact = {
             "fact_id": "historical-a",
             "metric": "official_reference_rate",
@@ -211,11 +235,12 @@ def main(seed_dir=None):
 
         def stage(facts):
             batch = {
-                "version": "finance-fact-batch-v1",
+                "version": "finance-fact-batch-v2",
                 "instance_id": instance,
                 "checked_at": now.isoformat(),
                 "ttl_seconds": 3600,
                 "facts": facts,
+                "source_policy": source_policy_receipt,
             }
             batch["batch_sha256"] = batch_digest(batch)
             batch_path.write_text(json.dumps(batch))
@@ -257,6 +282,8 @@ def main(seed_dir=None):
             "FINANCE_VIEW_EVENTS_DSN_FILE": str(secret),
             "FINANCE_VIEW_FACTS_DSN_FILE": str(secret),
             "FINANCE_VIEW_BATCH_FILE": str(batch_path),
+            "EDITORIAL_FINANCE_SOURCE_POLICY_FILE": str(source_policy_path),
+            "EDITORIAL_FINANCE_SOURCE_POLICY_SHA256": source_policy_receipt["policy_sha256"],
         }
         app = create_app(
             object(),

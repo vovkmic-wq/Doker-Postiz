@@ -1,3 +1,18 @@
+## E6 finance source policy v1 and batch v2 — 30 ноября 2026
+
+Implemented a per-instance finance source policy contract with exact canonical
+SHA-256 pinning, policy ID/revision binding in `finance-fact-batch-v2`, exact
+HTTPS endpoint or period-bound path templates, rights evidence hash, and
+metric/instrument/currency/availability allowlists. Import, preview and the
+profile reader fail closed before opening either database when the policy is
+missing, changed, disabled, or mismatched. Compose mounts the policy read-only;
+the tracked template has an empty disabled registry. E6/E8 synthetic fixtures
+were migrated to batch v2. Targeted regression: 107 passed, 3 skipped because
+isolated PostgreSQL DSNs/disposable E8 databases are unavailable, one existing
+Starlette warning; Ruff, py_compile and diff-check pass. This does not approve a
+provider or rights terms and is not PostgreSQL, Docker, VM113 or live Finance
+acceptance. D12 remains active; no server/runtime was changed.
+
 ## D12 future timestamp rejection — 29 November 2026
 
 The storage evaluator rejects future capacity, verified-backup and restore-test

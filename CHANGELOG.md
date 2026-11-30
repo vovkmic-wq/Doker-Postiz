@@ -1,3 +1,18 @@
+## 1.3.283 — 2026-11-30, Europe/Moscow
+
+- Добавлены `finance-source-policy-v1` и `finance-fact-batch-v2`: per-instance
+  source allowlist с pinned hash, правами и факт-полями; пустая политика закрыта.
+  Importer и profile reader сверяют policy до любого DB подключения; Compose
+  передаёт закреплённый файл только через read-only mount.
+- Обновлены E6/E8 синтетические fixtures, JSON Schema и профильные инструкции.
+- Проверки: E6 batch/policy/preview/store/deployment + E8 finance prepare/C05
+  reader — 107 passed, 3 skipped (изолированные PostgreSQL DSN/disposable stack
+  не заданы), 1 существующее предупреждение Starlette; Ruff, py_compile и
+  `git diff --check` прошли. Reviewer/test-audit подтверждают устранение двух
+  обнаруженных краёв.
+- Ограничения: источники, права и provider API не активированы; live Finance и
+  PostgreSQL/VM113 acceptance остаются открытыми. D12 прогон не менялся.
+
 ## 1.3.282 — 2026-11-30, Europe/Moscow
 
 - Восстановлена граница E0 source matrix: действующий baseline уточнён до

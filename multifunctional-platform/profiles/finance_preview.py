@@ -85,6 +85,7 @@ def build_finance_historical_preview(
         "version": "finance-historical-preview-v1",
         "instance_id": batch["instance_id"],
         "batch_sha256": batch["batch_sha256"],
+        "source_policy": batch.get("source_policy"),
         "batch_checked_at": batch["checked_at"].astimezone(timezone.utc).isoformat(),
         "batch_ttl_seconds": batch["ttl_seconds"],
         "checked_at": checked_now.isoformat(),

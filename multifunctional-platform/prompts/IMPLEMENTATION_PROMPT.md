@@ -329,7 +329,12 @@ handoff следующему. Если поручена вся реализац�
   не снимать `unverified` до отдельной проверки условий/прав и C05 read-back;
   поддерживать точный replay исторического `recipe-jsonld-v1`.
 - Finance: provenance каждого числа, Decimal, instrument/currency/period/time,
-  delayed/stale/conflict gates. Никакой торговли и выдумывания котировок.
+  delayed/stale/conflict gates. Batch v2 обязан связать точные source-policy ID,
+  revision и canonical SHA; per-instance allowlist проверяется до открытия БД и
+  ограничивает точный HTTPS URL или шаблон пути по периоду, права, метрики,
+  инструменты, валюты и availability.
+  Пустой/disabled registry остаётся закрытым, пока источник и условия использования
+  отдельно не проверены и не одобрены. Никакой торговли и выдумывания котировок.
 - Trend media: измеримые observations/score/window/region, затем сбор изображений,
   реальная генерация изображения и видео, job reconciliation, бюджеты и QA.
   Используй существующие ComfyUI/FFmpeg/media adapters. Непроверенный backend

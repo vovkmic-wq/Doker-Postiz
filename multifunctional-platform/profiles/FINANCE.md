@@ -60,6 +60,18 @@ observation time, receive time, availability и provenance. В provenance нуж
 
 ## Гейты
 
+- The contract is documented in `finance-source-policy.schema.json`. The runtime
+  importer and finance profile preview use `finance_source_policy.py` to validate
+  the exact per-instance `finance-source-policy-v1` against its deployment SHA-256 pin.
+  `finance-fact-batch-v2` includes the policy ID, revision and digest in its own
+  batch hash; the runner requires an exact match before opening PostgreSQL.
+  The policy allowlists an exact HTTPS URL (or a period-bound path template),
+  publisher/source ID, rights-evidence hash, metric, instrument, currency and
+  availability. Unknown sources or changed
+  rights/policy evidence fail closed. The tracked template is disabled and empty;
+  never enable a source until provider terms and the rights evidence have been
+  independently reviewed. A digest proves byte identity, not legal permission.
+
 - Freshness вычисляется от market time к переданному timezone-aware `now` и TTL.
   Только свежий `live` допускает `supports_current_claim=true`.
 - `delayed` никогда не называется текущей котировкой и помечается
