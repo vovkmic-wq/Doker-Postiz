@@ -53,7 +53,7 @@ def test_loopback_fake_provider_can_drop_response_after_recording_one_request():
     assert state.completions == [{"model": MODULE.MODEL_ID, "has_tools": False, "stream": True}]
 
 
-def test_unknown_receipt_requires_durable_create_and_unresolved_failure(tmp_path):
+def _write_unknown_journal(tmp_path):
     prompt_hash = hashlib.sha256(MODULE.PROMPT.encode("utf-8")).hexdigest()
     journal = tmp_path / "data/opencode-requests/request-1"
     journal.mkdir(parents=True)
@@ -78,6 +78,11 @@ def test_unknown_receipt_requires_durable_create_and_unresolved_failure(tmp_path
     }
     failure_raw = json.dumps(failure).encode()
     (journal / "failure.json").write_bytes(failure_raw)
+    return journal, failure_raw
+
+
+def test_unknown_receipt_requires_durable_create_and_unresolved_failure(tmp_path):
+    journal, failure_raw = _write_unknown_journal(tmp_path)
 
     digest = MODULE._verify_unknown_journal(tmp_path)
 
@@ -88,29 +93,106 @@ def test_unknown_receipt_requires_durable_create_and_unresolved_failure(tmp_path
 
 
 def test_unknown_receipt_rejects_empty_or_unbound_creation_evidence(tmp_path):
-    prompt_hash = hashlib.sha256(MODULE.PROMPT.encode("utf-8")).hexdigest()
-    journal = tmp_path / "data/opencode-requests/request-1"
-    journal.mkdir(parents=True)
-    session_id = "sesSynthetic123"
-    create_raw = json.dumps({"data": {"id": session_id}}).encode()
-    (journal / "intent.json").write_text(json.dumps({
-        "contract": "opencode-request-v1", "id": "request-1", "transport": "session",
-        "model": MODULE.MODEL_ID, "prompt": MODULE.PROMPT, "prompt_sha256": prompt_hash,
-    }), encoding="utf-8")
-    (journal / "session.json").write_text(json.dumps({
-        "session_id": session_id, "prompt_sha256": prompt_hash,
-    }), encoding="utf-8")
-    (journal / "create.raw").write_bytes(create_raw)
-    (journal / "create.json").write_text(json.dumps({
-        "status_code": 200, "body_sha256": hashlib.sha256(create_raw).hexdigest(),
-        "body_bytes": len(create_raw), "prompt_sha256": prompt_hash, "session_id": None,
-    }), encoding="utf-8")
-    (journal / "failure.json").write_text(json.dumps({
-        "outcome": "unresolved", "stage": "generate", "session_id": session_id,
-        "prompt_sha256": prompt_hash, "error": "OPENCODE_GENERATION_FAILED",
-    }), encoding="utf-8")
+    journal, _failure_raw = _write_unknown_journal(tmp_path)
     (journal / "create.raw").write_bytes(b"{}")
     with pytest.raises(ValueError, match="CANDIDATE_SMOKE_UNKNOWN_CREATE_INVALID"):
+        MODULE._verify_unknown_journal(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("filename", "field", "value", "error"),
+    [
+        ("intent.json", "model", "other/model", "CANDIDATE_SMOKE_UNKNOWN_INTENT_INVALID"),
+        ("intent.json", "prompt", "different prompt", "CANDIDATE_SMOKE_UNKNOWN_INTENT_INVALID"),
+        ("intent.json", "id", "request-other", "CANDIDATE_SMOKE_UNKNOWN_INTENT_INVALID"),
+        ("intent.json", "transport", "other", "CANDIDATE_SMOKE_UNKNOWN_INTENT_INVALID"),
+        ("intent.json", "prompt_sha256", "0" * 64, "CANDIDATE_SMOKE_UNKNOWN_INTENT_INVALID"),
+        ("session.json", "session_id", "bad/id", "CANDIDATE_SMOKE_UNKNOWN_SESSION_INVALID"),
+        ("session.json", "prompt_sha256", "0" * 64, "CANDIDATE_SMOKE_UNKNOWN_SESSION_INVALID"),
+        ("create.json", "status_code", 302, "CANDIDATE_SMOKE_UNKNOWN_CREATE_INVALID"),
+        ("create.json", "body_sha256", "0" * 64, "CANDIDATE_SMOKE_UNKNOWN_CREATE_INVALID"),
+        ("create.json", "body_bytes", 1, "CANDIDATE_SMOKE_UNKNOWN_CREATE_INVALID"),
+        ("failure.json", "outcome", "completed", "CANDIDATE_SMOKE_UNKNOWN_FAILURE_INVALID"),
+        ("failure.json", "stage", "create", "CANDIDATE_SMOKE_UNKNOWN_FAILURE_INVALID"),
+        ("failure.json", "session_id", "sesOther", "CANDIDATE_SMOKE_UNKNOWN_FAILURE_INVALID"),
+        ("failure.json", "prompt_sha256", "0" * 64, "CANDIDATE_SMOKE_UNKNOWN_FAILURE_INVALID"),
+        ("failure.json", "error", "OTHER_ERROR", "CANDIDATE_SMOKE_UNKNOWN_FAILURE_INVALID"),
+    ],
+)
+def test_unknown_receipt_rejects_broken_journal_bindings(tmp_path, filename, field, value, error):
+    journal, _failure_raw = _write_unknown_journal(tmp_path)
+    path = journal / filename
+    payload = json.loads(path.read_bytes())
+    payload[field] = value
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=error):
+        MODULE._verify_unknown_journal(tmp_path)
+
+
+@pytest.mark.parametrize("mutation", ["missing", "extra", "multiple"])
+def test_unknown_receipt_rejects_incomplete_or_ambiguous_journal_set(tmp_path, mutation):
+    journal, _failure_raw = _write_unknown_journal(tmp_path)
+    if mutation == "missing":
+        (journal / "session.json").unlink()
+    elif mutation == "extra":
+        (journal / "unexpected.json").write_text("{}", encoding="utf-8")
+    else:
+        (journal.parent / "request-2").mkdir()
+
+    with pytest.raises(ValueError):
+        MODULE._verify_unknown_journal(tmp_path)
+
+
+def test_unknown_receipt_rejects_duplicate_json_keys(tmp_path):
+    journal, _failure_raw = _write_unknown_journal(tmp_path)
+    intent = json.loads((journal / "intent.json").read_bytes())
+    raw = json.dumps(intent).replace('"model":', '"model":"other/model","model":', 1).encode()
+    (journal / "intent.json").write_bytes(raw)
+
+    with pytest.raises(ValueError, match="CANDIDATE_SMOKE_DUPLICATE_JSON_KEY"):
+        MODULE._verify_unknown_journal(tmp_path)
+
+
+def test_unknown_receipt_rejects_create_body_that_names_another_session(tmp_path):
+    journal, _failure_raw = _write_unknown_journal(tmp_path)
+    create_raw = json.dumps({"data": {"id": "sesOtherSession"}}).encode()
+    (journal / "create.raw").write_bytes(create_raw)
+    (journal / "create.json").write_text(json.dumps({
+        "status_code": 200,
+        "body_sha256": hashlib.sha256(create_raw).hexdigest(),
+        "body_bytes": len(create_raw),
+        "prompt_sha256": hashlib.sha256(MODULE.PROMPT.encode("utf-8")).hexdigest(),
+        "session_id": None,
+    }), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="CANDIDATE_SMOKE_UNKNOWN_CREATE_SESSION_MISMATCH"):
+        MODULE._verify_unknown_journal(tmp_path)
+
+
+def test_unknown_receipt_rejects_malformed_and_oversized_files(tmp_path):
+    journal, _failure_raw = _write_unknown_journal(tmp_path)
+    (journal / "intent.json").write_bytes(b"not-json")
+    with pytest.raises(ValueError):
+        MODULE._verify_unknown_journal(tmp_path)
+
+    journal, _failure_raw = _write_unknown_journal(tmp_path / "oversized")
+    (journal / "intent.json").write_bytes(b"x" * (2 * 1024 * 1024 + 1))
+    with pytest.raises(ValueError, match="CANDIDATE_SMOKE_UNKNOWN_JOURNAL_FILE_INVALID"):
+        MODULE._verify_unknown_journal(tmp_path / "oversized")
+
+
+def test_unknown_receipt_rejects_symlink_evidence(tmp_path):
+    journal, _failure_raw = _write_unknown_journal(tmp_path)
+    external = tmp_path / "outside.json"
+    external.write_bytes((journal / "intent.json").read_bytes())
+    (journal / "intent.json").unlink()
+    try:
+        (journal / "intent.json").symlink_to(external)
+    except OSError:
+        pytest.skip("filesystem does not permit creating symlinks")
+
+    with pytest.raises(ValueError, match="CANDIDATE_SMOKE_UNKNOWN_JOURNAL_FILE_INVALID"):
         MODULE._verify_unknown_journal(tmp_path)
 
 

@@ -13,7 +13,7 @@ if (-not (Test-Path -LiteralPath $receiptParent -PathType Container)) { throw "C
 if (Test-Path -LiteralPath $receiptFullPath) { throw "CANDIDATE_RECEIPT_ALREADY_EXISTS" }
 $lockPath = Join-Path $context "runtime.lock.json"
 $lockHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $lockPath).Hash.ToLowerInvariant()
-if ($lockHash -ne "81f7ec68bfa243bc615682a1b808a225e042ebfaece031826068ac69051142f3") {
+if ($lockHash -ne "5b8a109a6607d2ef06864386154aa5daa7d2dfe867985b4433439a5a20e892a9") {
     throw "CANDIDATE_RUNTIME_LOCK_HASH_MISMATCH"
 }
 $lock = Get-Content -Raw -LiteralPath $lockPath | ConvertFrom-Json

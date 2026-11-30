@@ -1,3 +1,8 @@
+## 1.0.720 — 2026-11-30, Europe/Moscow
+
+- Усилен E2 `unknown`-журнал: JSON отвергает повторяющиеся ключи; проверки требуют единственный полный журнал с точными intent/model/prompt/hash/session/create/failure bindings, без лишних или response-файлов. Добавлены negative cases на неверный transport, digest, статус create, чужую session, неверный failure, malformed/oversized/symlink evidence и несколько журналов.
+- Контекстный runtime lock пересчитан для точного smoke probe; build helper и smoke runner снова связаны точными SHA. Проверки: 67 passed, 3 skipped из-за Windows symlink; Ruff, `py_compile`, `git diff --check` и read-back context-r13 passed. Docker, VM113 и сетевые службы не затронуты, D12 оставлен работать.
+
 ## 1.0.719 — 2026-11-30, Europe/Moscow
 
 - Связал OpenCode 2.4.2 candidate build с обязательной локальной build receipt и отдельно передаваемым SHA-256 из stdout builder: receipt фиксирует image ID/tag, E1 base ID, lock/Docker inputs, npm/binary pins и layer-prefix. Новый `verify_build_receipt.py` проверяет ограниченный размер, внешний digest, схему и точное соответствие lock. Квитанция не подписана и не удостоверяет автора сборки.

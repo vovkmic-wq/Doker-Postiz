@@ -3013,3 +3013,8 @@ The local regression suite passes 35 tests with one Windows symlink-capability s
 #### E2 smoke isolation and final acceptance ordering — 30 November 2026
 
 A standalone receipt verifier checks a bounded, exact-schema candidate build receipt against an independently supplied SHA-256, runtime lock, image ID/tag and base image. The receipt is unsigned and must not be described as authenticated provenance. Candidate and probe use separate writable mounts; only a loopback access file is copied into the probe mount, preventing candidate writes to journal evidence. Container cleanup reconciles unique run/role labels, exact names, image identity and state. Acceptance is generated only after successful removal and state comparison. Unresolved cleanup leaves no acceptance manifest. Reject comma characters in mount source paths. Local regression: 46 passed, two symlink-capability skips. Actual tool denial, redirects, profile-token separation and Docker cleanup interruption remain runtime gates.
+
+
+#### E2 strict unknown-journal parsing and negative regression — 30 November 2026
+
+The smoke probe uses duplicate-key-rejecting JSON parsing for the exact bounded unknown journal. Negative tests cover invalid intent/session/create/failure bindings, malformed and oversized files, response evidence, incomplete/extra/multiple journals and symlink evidence. The smoke probe digest is updated in the exact runtime lock and build-helper pin. Focused suite: 67 passed, 3 Windows symlink-capability skips. This remains local harness evidence; the real candidate runtime and cleanup scenario still require post-D12 VM113 acceptance.

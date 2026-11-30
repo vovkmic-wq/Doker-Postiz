@@ -416,3 +416,8 @@ Use unique run labels for candidate containers. On any interrupted Docker comman
 ### OpenCode candidate smoke mount and final receipt — 30 November 2026
 
 Keep probe journal on its own writable mount; candidate gets only its runtime mount and the probe receives a copy of the loopback access file. Compare container state and complete cleanup before creating acceptance. Any unresolved container means no acceptance manifest. The build-receipt digest is passed separately from builder output; the receipt is unsigned. Reject commas in Docker mount source paths. Actual tool denial, redirects, per-profile token isolation and Docker interruption remain runtime acceptance gates.
+
+
+### Candidate unknown journal validation — 30 November 2026
+
+Reject duplicate JSON object keys and require one complete, bounded journal bound to the exact synthetic prompt, model, create response, session and unresolved generate failure. Reject malformed/oversized/symlinked files, missing or extra records, multiple journals and any response record. Keep the probe SHA pinned in runtime lock. Local regressions are not a substitute for VM113 candidate runtime proof.

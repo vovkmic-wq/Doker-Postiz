@@ -167,6 +167,19 @@ def _verify_journal(root, evidence):
             raise ValueError("CANDIDATE_SMOKE_COMPLETION_RECEIPT_MISMATCH")
 
 
+def _unique_json_object(pairs):
+    value = {}
+    for key, item in pairs:
+        if key in value:
+            raise ValueError("CANDIDATE_SMOKE_DUPLICATE_JSON_KEY")
+        value[key] = item
+    return value
+
+
+def _strict_json(raw):
+    return json.loads(raw, object_pairs_hook=_unique_json_object)
+
+
 def _verify_unknown_journal(root):
     parent = Path(root) / "data/opencode-requests"
     directories = [path for path in parent.iterdir() if path.is_dir() and not path.is_symlink()]
@@ -193,7 +206,7 @@ def _verify_unknown_journal(root):
         return raw
 
     intent_raw = read_bounded("intent.json")
-    intent = json.loads(intent_raw)
+    intent = _strict_json(intent_raw)
     if (
         intent.get("contract") != "opencode-request-v1"
         or intent.get("transport") != "session"
@@ -204,7 +217,7 @@ def _verify_unknown_journal(root):
     ):
         raise ValueError("CANDIDATE_SMOKE_UNKNOWN_INTENT_INVALID")
     session_raw = read_bounded("session.json")
-    session = json.loads(session_raw)
+    session = _strict_json(session_raw)
     session_id = session.get("session_id")
     if (
         not isinstance(session_id, str)
@@ -213,7 +226,7 @@ def _verify_unknown_journal(root):
     ):
         raise ValueError("CANDIDATE_SMOKE_UNKNOWN_SESSION_INVALID")
     create_raw = read_bounded("create.raw")
-    created = json.loads(read_bounded("create.json"))
+    created = _strict_json(read_bounded("create.json"))
     if (
         type(created.get("status_code")) is not int
         or created.get("status_code", 0) < 200
@@ -224,12 +237,12 @@ def _verify_unknown_journal(root):
         or created.get("prompt_sha256") != intent["prompt_sha256"]
     ):
         raise ValueError("CANDIDATE_SMOKE_UNKNOWN_CREATE_INVALID")
-    created_body = json.loads(create_raw)
+    created_body = _strict_json(create_raw)
     created_data = created_body.get("data") if isinstance(created_body, dict) else None
     if not isinstance(created_data, dict) or created_data.get("id") != session_id:
         raise ValueError("CANDIDATE_SMOKE_UNKNOWN_CREATE_SESSION_MISMATCH")
     failure_raw = read_bounded("failure.json")
-    failure = json.loads(failure_raw)
+    failure = _strict_json(failure_raw)
     if (
         failure.get("outcome") != "unresolved"
         or failure.get("stage") != "generate"

@@ -876,3 +876,8 @@ The focused local suite reports **35 passed, 1 Windows symlink-capability skip**
 The smoke runner now has a standalone, bounded build-receipt verifier. The operator supplies the SHA-256 printed separately by the builder; the receipt remains unsigned and does not authenticate its producer. Candidate and probe have separate writable runtime mounts. Only the candidate's loopback access file is copied into the probe mount, so candidate cannot write the probe journal. Run/role labels and exact generated names bind cleanup. The acceptance manifest is created only after cleanup and state comparison succeed; unresolved cleanup leaves no acceptance file. Paths with commas are rejected before Docker mount parsing.
 
 Focused E2 tests now pass 46 cases with two Windows symlink-capability skips. Tool-denial attempt, redirect handling, profile-token isolation and real Docker interruption/cleanup still require runtime acceptance.
+
+
+### E2 unknown-journal negative coverage — 30 November 2026
+
+The 0.15.28 probe now rejects duplicate JSON keys in each journal object. Focused negatives cover request/model/prompt and session mismatch, create status/body hash/size/session-ID mismatch, failure status/session/prompt mismatch, duplicate keys, malformed or oversized files, response evidence, missing/extra/multiple journal directories, and symlink evidence. The runner and runtime lock pin the exact updated probe SHA. Tests: **67 passed, 3 Windows symlink-capability skips**. No candidate runtime, Docker, VM113 or external endpoint was run.

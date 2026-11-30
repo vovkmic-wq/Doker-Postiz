@@ -816,3 +816,6 @@ Label candidate/client containers with a unique run ID and role. Cleanup must re
 
 
 E2 smoke refinement, 30 November 2026: validate the build receipt with a standalone bounded verifier and a separately retained SHA-256 from builder output; state clearly that the receipt is unsigned. Keep candidate and probe writable mounts separate and copy only the loopback access file. Generate acceptance only after cleanup and state comparison. An unresolved container must leave no acceptance manifest. Reject commas in Docker mount source paths. Keep actual tool-denial, redirect, token-isolation and Docker interruption tests as runtime gates.
+
+
+E2 journal regression update, 30 November 2026: parse all candidate `unknown` journal JSON with duplicate-key rejection and reject malformed, oversized, symlinked, incomplete, extra or multiple journals. Validate each intent/model/prompt/create/session/failure hash and binding, reject any response evidence, and retain exact probe SHA in runtime lock. Local tests do not replace candidate runtime acceptance on VM113.

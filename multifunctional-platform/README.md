@@ -214,3 +214,6 @@ PostgreSQL gated tests пропущены без отдельного disposable
 
 
 Дополнение 30 ноября: журнал probe теперь расположен на отдельном writable mount; candidate получает только собственный runtime. В acceptance попадает результат лишь после сравнения состояния и успешного удаления обоих контейнеров. Неоднозначная очистка оставляет unresolved, но не acceptance-файл. Build receipt проверяет отдельный verifier по SHA, сообщённому сборщиком; receipt не подписана. Локально 46 passed, 2 Windows symlink skips; Docker и VM113 не запускались.
+
+
+Дополнение 30 ноября: regression E2 дополнена строгим JSON-разбором без повторяющихся ключей и отказами для malformed/oversized/symlinked journal, неверных create/session/failure bindings, response-файлов и неоднозначных наборов журналов. 67 passed, 3 Windows symlink skips; VM113 и Docker не запускались.
