@@ -2293,3 +2293,14 @@ passed 4/4 and scoped Postiz suites passed 146/146. The receipt still reports
 active D12 soak prevents transfer/build on VM113 until its terminal receipt is
 verified. No Docker, VM, database, production endpoint or external destination
 was used. Per-file documentation/changelog hashes are in the final JSON addendum.
+#### Current checkout local E2 and profile/E8 regression — 30 November 2026
+
+At project HEAD `b347e4de376960cb427e4fb0404f9ec003d0c68f`, the exact 0.15.28 E2
+runner verified the approved wheel and 205 source files, then passed **97 tests**;
+four were skipped (three require disposable PostgreSQL/Docker fixtures, one
+requires symlink support). The full `profiles + deployment/e8` regression passed
+**1,377 tests**, with 41 skips for absent dedicated PostgreSQL/service fixtures
+or Windows symlink capability, plus one existing Starlette/httpx deprecation
+warning. Both runs are local synthetic checks. Neither proves native PostgreSQL,
+Docker runtime, model inference through the application, VM113 acceptance or
+external delivery. D12 remains active and was not disturbed.

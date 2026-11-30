@@ -1,3 +1,11 @@
+## 1.3.279 — 2026-11-30, Europe/Moscow
+
+- Повторно проверены локальные E2 и profile/E8 регрессии на текущем checkout
+  `b347e4de376960cb427e4fb0404f9ec003d0c68f` с закреплённым wheel 0.15.28:
+  E2 — 97 passed, 4 skipped; `profiles + deployment/e8` — 1,377 passed, 41 skipped.
+  Пропуски требуют отдельных PostgreSQL fixtures либо Linux/Windows symlink
+  возможностей. Это не Docker/VM113 acceptance; D12 soak оставлен работать.
+
 ## 1.3.278 — 2026-11-30, Europe/Moscow
 
 - E3 receipt-bound Postiz 2.26.0 build input refreshed from tracked HEAD

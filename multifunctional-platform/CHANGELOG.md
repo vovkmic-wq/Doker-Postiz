@@ -1,3 +1,12 @@
+## 1.0.689 — 2026-11-30, Europe/Moscow
+
+- На текущем checkout `b347e4d` повторно пройдены локальные exact-version
+  регрессии: E2 — **97 passed, 4 skipped**; `profiles + deployment/e8` —
+  **1,377 passed, 41 skipped**, одна существующая Starlette/httpx warning.
+  Skips связаны с отсутствующими отдельными PostgreSQL fixtures и ограничениями
+  Windows по symlink. VM113/Docker runtime этим не подтверждены; D12 soak и
+  состояние рабочих служб не менялись.
+
 ## 1.0.688 — 2026-11-30, Europe/Moscow
 
 - Обновлён E3 receipt-пакет Postiz 2.26.0 с tracked HEAD `1ad1c75`.
