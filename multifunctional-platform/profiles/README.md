@@ -986,3 +986,21 @@ PostgreSQL migration, Docker Compose, and VM113 runtime acceptance remain open; 
 runtime policy is approved by synthetic fixtures. S04 rejects an unset/legacy
 `disabled` adapter decision, so running the service outside its required Compose
 configuration cannot create a claim without a valid receipt.
+
+#### NEWS D12 metrics observer end-to-end fixture
+
+`test_news_metrics_observer_e2e.py` is an opt-in loopback PostgreSQL integration
+that provisions the control `metrics_{instance}` role and NEWS `nmetrics_{instance}`
+role, runs the real read-only NEWS probe, and passes its output through
+`application_metrics_observer.observe`. It is skipped by default. Run only on a
+dedicated disposable POSIX PostgreSQL cluster after the active D12 window, with
+the two exact database markers, loopback superuser DSN files, and explicit
+`EDITORIAL_D12_NEWS_METRICS_E2E_DISPOSABLE` opt-in documented in
+[`deployment/e8/README.md`](../deployment/e8/README.md). The test writes one
+synthetic poll-state row and removes it by exact instance/source key; it drops
+only random-marker/OID-matched roles and its marked synthetic NEWS database.
+Immutable synthetic profile and activation audit entries stay in the disposable
+control DB. It verifies that statement/password-bearing SQL cannot be logged by
+the configured PostgreSQL statement/error/parameter settings and refuses any
+shared/session/local preload libraries before role provisioning. Neither skip nor
+local success is VM113 or production acceptance.

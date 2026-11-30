@@ -743,6 +743,59 @@ The real-PostgreSQL check is `profiles/test_news_metrics_postgres.py`; it is opt
 loopback-only and requires the explicit disposable marker and exact fixture database.
 Its skip in ordinary suites is not PostgreSQL acceptance evidence.
 
+The end-to-end control-role → NEWS-role → probe → observer integration is
+`profiles/test_news_metrics_observer_e2e.py`. It remains skip-by-default and
+requires a separately provisioned loopback-only disposable cluster. The test
+requires two private administrator DSN files, exact `editorial_control` and
+`news_metrics_fixture_editorial` bootstrap identities, superuser logins, and the
+same explicit database comment marker on both databases:
+`d12-news-metrics-e2e-disposable-v1`. The opt-in is the exact value
+`I_UNDERSTAND_DISPOSABLE_LOOPBACK_POSTGRES` in
+`EDITORIAL_D12_NEWS_METRICS_E2E_DISPOSABLE`. The test creates a random NEWS
+database, runs both metrics-role provisioners, records one unique synthetic poll
+state, invokes the real probe through `application_metrics_observer.observe`,
+checks the sanitized observation, removes the exact poll-state row, drops only
+the database whose marker/OID still match, and drops only roles whose random
+creation marker/OID still match. It never fetches the configured `.invalid`
+source. Registry profile/activation history is immutable and intentionally left
+in the disposable control database; use a fresh disposable control database for
+each run series. The generated NEWS database and its synthetic row are removed.
+
+After the active D12 window, run from the repository root in a POSIX environment
+with the exact 0.15.28 venv and freshly created local databases. The administrator
+DSN files must be mode 0600, contain only direct `host=127.0.0.1 port=5432`
+connection settings, and must not be printed or copied into logs. Before creating
+temporary roles, the test disables and verifies PostgreSQL statement, duration,
+error-statement and parameter logging on the exact superuser sessions. It also
+requires empty `shared_preload_libraries`, `session_preload_libraries` and
+`local_preload_libraries`; thus pgAudit, auto_explain and other preloads are
+refused, rather than assumed safe:
+
+```sh
+export EDITORIAL_D12_NEWS_METRICS_E2E_DISPOSABLE=I_UNDERSTAND_DISPOSABLE_LOOPBACK_POSTGRES
+export EDITORIAL_D12_METRICS_E2E_CONTROL_DSN_FILE=/secure/test/control-admin.dsn
+export EDITORIAL_D12_METRICS_E2E_NEWS_DSN_FILE=/secure/test/news-admin.dsn
+export EDITORIAL_D12_METRICS_E2E_CONTROL_SUPERUSER=editorial
+export EDITORIAL_D12_METRICS_E2E_NEWS_SUPERUSER=editorial
+./.venv/bin/python -c 'import max_postiz_agent; assert max_postiz_agent.__version__ == "0.15.28"'
+./.venv/bin/python -m pytest -q multifunctional-platform/profiles/test_news_metrics_observer_e2e.py
+```
+
+Before setting the opt-in, confirm both databases belong to the disposable local
+cluster and set their comments from an administrative session:
+
+```sql
+COMMENT ON DATABASE editorial_control IS 'd12-news-metrics-e2e-disposable-v1';
+COMMENT ON DATABASE news_metrics_fixture_editorial IS 'd12-news-metrics-e2e-disposable-v1';
+```
+
+The test refuses unknown hosts, ports, database names, database comments,
+non-superuser accounts, preexisting random identities, or non-POSIX private-file
+semantics before setup. It is an isolated local integration test; a default skip
+or a passing local run does not establish Docker, VM113, deployed telemetry, the
+72-hour D12 window, backup/restore, or production readiness. Do not run it against
+any shared or working database.
+
 Exact Python 0.15.28 local regression: 41 passed; Ruff and `py_compile` passed.
 No Docker daemon, VM, live database, or external publication was used.
 

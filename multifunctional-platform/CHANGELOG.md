@@ -1,3 +1,42 @@
+## 1.0.707 — 2026-11-30, Europe/Moscow
+
+- Полный `python scripts/check.py` на текущем дереве прошёл все этапы до pytest,
+  но завершился с 8 461 passed, 216 skipped и двумя падениями в старых Windows
+  installer tests: потоки PowerShell stderr один раз не декодировались как UTF-8,
+  поэтому `subprocess.run` вернул `stderr=None`. Оба теста повторно запущены
+  отдельно и прошли (2 passed); причина неповторившегося сбоя полного запуска
+  пока не установлена. Новый NEWS D12 E2E тест штатно пропущен без opt-in.
+  Полный gate требует повторного запуска после завершения текущего D12 окна.
+  VM113, Docker, PostgreSQL и рабочие сервисы не запускались/не менялись.
+
+## 1.0.706 — 2026-11-30, Europe/Moscow
+
+- Укреплена одноразовая NEWS D12 E2E fixture: попытка `CREATE DATABASE`
+  фиксируется до запроса, чтобы потерянный ответ разрешался только через
+  marker/OID read-back; очистка secret-файлов, синтетической строки, БД и ролей
+  выполняется независимыми fail-closed шагами и собирает только безопасные коды.
+  Перед password-bearing role DDL fixture отключает и проверяет PostgreSQL
+  statement/error/parameter logging и отказывается при любом preload module
+  (включая pgAudit и auto_explain).
+  Ошибки подключения cleanup сведены к безопасному `Exception`-коду, чтобы одна
+  недоступная БД не прерывала остальные marker/OID cleanup попытки. Дополнительно
+  обработана короткая запись защищённого файла. Python 0.15.28:
+  `py_compile`, focused Ruff и `git diff --check` прошли; pytest штатно пропустил
+  один opt-in тест без маркера. PostgreSQL/Docker/VM и живые сервисы не запускались.
+
+## 1.0.705 — 2026-11-30, Europe/Moscow
+
+- Добавлен отдельный skip-by-default D12 NEWS metrics E2E тест: opt-in маркер,
+  два приватных DSN-файла, только loopback PostgreSQL с точными именами и
+  комментариями fixture-баз, два штатных provisioner, реальный read-only probe
+  и `application_metrics_observer.observe`. Используется синтетическая source
+  poll state запись и marker/OID-bound очистка ролей и временной NEWS БД;
+  неизменяемые control audit записи остаются в disposable DB. Документированы
+  обязательные preconditions и будущая команда запуска.
+- Проверки в точной среде 0.15.28: `py_compile` passed, focused Ruff passed,
+  focused pytest: 1 skipped по умолчанию без opt-in. PostgreSQL, Docker, VM113,
+  рабочие базы и внешние цели не запускались; live acceptance не подтверждена.
+
 ## 1.0.704 — 2026-11-30, Europe/Moscow
 
 - Полный `python scripts/check.py` после source-bundle hardening прошёл: package
