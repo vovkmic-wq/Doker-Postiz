@@ -2980,3 +2980,12 @@ A fresh GitHub API attestation download timed out; the prior recorded signature
 verification remains the provenance evidence. No Docker build, runtime or VM113
 check ran. The accepted 2.0.17 pin is unchanged; A/B and remaining runtime gates
 stay open.
+
+#### E3 current-branch source regression — 30 ноября 2026
+
+The three scoped Postiz 2.26.0 production-build, startup and editorial UI/API
+Node suites passed **146/146** on Node.js v26.7.0 after the latest branch commit.
+This is source-contract evidence only. No Docker daemon, database, network
+service or VM was used; refresh the receipt-bound package from the final tracked
+source before transfer. Image build, health, browser read-back and VM113 runtime
+acceptance remain open.

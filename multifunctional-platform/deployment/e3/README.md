@@ -519,3 +519,12 @@ and all 30 adapter hashes. The extracted builder `--check` verified 12 upstream,
 `runtime_verified=false`, and `production_eligible=false`. This is local build input
 only; it was not transferred or executed. Refresh from the final tracked source
 again before post-D12 VM113 execution.
+
+#### Current-branch Postiz 2.26.0 source regression — 30 November 2026
+
+On the current tracked branch after the E2 candidate hardening commit, the three
+scoped Node suites passed **146/146** on Node.js v26.7.0: production build,
+startup and editorial UI/API contracts. No Docker daemon, database, VM or network
+service was used. The Postiz build input should still be refreshed from the final
+tracked source before VM113 transfer; image build, health, browser read-back and
+runtime acceptance remain open.

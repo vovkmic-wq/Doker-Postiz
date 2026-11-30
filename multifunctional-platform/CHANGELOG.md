@@ -1,3 +1,7 @@
+## 1.0.717 — 2026-11-30, Europe/Moscow
+
+- Повторены три scoped E3 Node suites Postiz 2.26.0 на текущей ветке и Node 26.7.0: 146 passed, 0 failed. Это проверки source contracts; Docker, БД, VM и сетевые службы не запускались. Image build, browser/read-back и VM113 runtime acceptance остаются открыты.
+
 ## 1.0.716 — 2026-11-30, Europe/Moscow
 
 - Укреплён изолированный preflight OpenCode 2.4.2: builder сверяет npm name/version/OS/CPU и проверяет, что SRI `npm_integrity` кодирует тот же SHA-512, что закреплён для tarball. Build helper теперь явно отказывает для lock без `candidate_only=true` и `runtime_accepted=false`. Принятый pin 2.0.17 и версия приложения 0.15.28 не менялись.
