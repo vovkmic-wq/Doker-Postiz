@@ -39,9 +39,11 @@ def _write_fixture_hub_dsn(settings, state):
         uri = make_url(value or "")
     except Exception:
         raise ValueError("SOAK_HUB_DATABASE_URL_INVALID") from None
-    if (uri.get_backend_name() != "postgresql" or not uri.database
-            or not uri.database.endswith(("_fixture", "_test"))
-            or not uri.host or uri.host in {"localhost", "127.0.0.1", "::1"}):
+    loopback = uri.host in {"localhost", "127.0.0.1", "::1"}
+    if (os.environ.get("E8_SYNTHETIC_TRANSPORT") != "1"
+            or uri.get_backend_name() != "postgresql" or not uri.database
+            or not uri.database.endswith(("_fixture", "_test")) or not uri.host
+            or (loopback and os.environ.get("E8_DATABASE_LOOPBACK_FIXTURE") != "1")):
         raise ValueError("SOAK_HUB_DATABASE_NOT_DISPOSABLE_OR_NOT_CONTAINER_REACHABLE")
     path = state / "hub.dsn"
     with path.open("x", encoding="utf-8") as stream:

@@ -29,6 +29,7 @@ def test_hub_dsn_is_created_only_for_container_reachable_disposable_database(tmp
     class Settings:
         app = {"database_url_env": "DATABASE_URL"}
 
+    monkeypatch.setenv("E8_SYNTHETIC_TRANSPORT", "1")
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://fixture:secret@project-db/e8_news_hub_fixture")
     path = _write_fixture_hub_dsn(Settings(), tmp_path)
 
@@ -45,7 +46,19 @@ def test_hub_dsn_rejects_production_or_unreachable_database(tmp_path, monkeypatc
     class Settings:
         app = {"database_url_env": "DATABASE_URL"}
 
+    monkeypatch.setenv("E8_SYNTHETIC_TRANSPORT", "1")
     monkeypatch.setenv("DATABASE_URL", database_url)
     with pytest.raises(ValueError, match="SOAK_HUB_DATABASE_NOT_DISPOSABLE_OR_NOT_CONTAINER_REACHABLE"):
         _write_fixture_hub_dsn(Settings(), tmp_path)
     assert not (tmp_path / "hub.dsn").exists()
+
+
+def test_hub_dsn_allows_loopback_only_with_explicit_synthetic_namespace_marker(tmp_path, monkeypatch):
+    class Settings:
+        app = {"database_url_env": "DATABASE_URL"}
+
+    monkeypatch.setenv("E8_SYNTHETIC_TRANSPORT", "1")
+    monkeypatch.setenv("E8_DATABASE_LOOPBACK_FIXTURE", "1")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://fixture:secret@127.0.0.1/e8_news_hub_fixture")
+    path = _write_fixture_hub_dsn(Settings(), tmp_path)
+    assert path.is_file()

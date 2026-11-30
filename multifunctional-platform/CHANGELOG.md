@@ -1,3 +1,12 @@
+## 1.0.694 — 2026-11-30, Europe/Moscow
+
+- Сохранил совместимость default E8 seeder с network-namespace Postgres:
+  loopback DSN допускается только с `E8_SYNTHETIC_TRANSPORT=1` и отдельным
+  `E8_DATABASE_LOOPBACK_FIXTURE=1`. Compose-worker путь по-прежнему требует
+  контейнерный DB hostname; production/non-disposable DSN блокируются. Exact
+  0.15.28 focused seeder/storage/Compose-contract tests: 11 passed; py_compile
+  и diff check passed. Runtime acceptance не запускалась.
+
 ## 1.0.693 — 2026-11-30, Europe/Moscow
 
 - Добавлен генератор полного `storage-policy-v1`/`storage-snapshot-v1` набора

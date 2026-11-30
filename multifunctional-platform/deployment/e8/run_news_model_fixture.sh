@@ -104,6 +104,7 @@ if [[ "$variant" == news-russian ]]; then client_network_args=(--network "$db_ne
 opts=(--pull never "${client_network_args[@]}" --read-only --cap-drop ALL --security-opt no-new-privileges --user 10001:10001 --memory 768m --memory-swap 768m --tmpfs /tmp:rw,mode=1777,size=256m --env-file "$out/fixture.env"
     -e PYTHONPATH=/code/profiles:/code/deployment/e8 -e E8_SYNTHETIC_TRANSPORT=1
     --mount "type=bind,src=$out/state,dst=/case" --mount "type=bind,src=$code,dst=/code,readonly" --mount "type=bind,src=$bundle/source,dst=/source,readonly")
+if [[ "$variant" == default ]]; then opts+=(-e E8_DATABASE_LOOPBACK_FIXTURE=1); fi
 if [[ "$phase" == setup ]]; then
     seed_args=()
     seed_gateway_args=()
