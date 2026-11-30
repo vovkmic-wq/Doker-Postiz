@@ -1,3 +1,12 @@
+## 1.0.693 — 2026-11-30, Europe/Moscow
+
+- Добавлен генератор полного `storage-policy-v1`/`storage-snapshot-v1` набора
+  для synthetic NEWS worker, с отдельным instance scope, актуальными synthetic
+  измерениями и запретом перезаписи. Admission adapter подтвердил допуск только
+  своему instance и отказ соседнему. Общие E8/worker focused tests: 10 passed.
+  Это локальная контрактная проверка; интеграция генератора с Compose runner и
+  Docker/VM113 acceptance ещё не выполнены.
+
 ## 1.0.692 — 2026-11-30, Europe/Moscow
 
 - Добавлен E8-only Compose overlay для штатного NEWS prepare worker: admission
