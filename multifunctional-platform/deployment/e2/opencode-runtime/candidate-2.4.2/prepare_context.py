@@ -17,6 +17,12 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 LOCK = json.loads((HERE / "runtime.lock.json").read_bytes())
+SMOKE_ASSETS = {
+    "candidate-opencode.json": "smoke_config_sha256",
+    "probe_candidate.py": "smoke_probe_sha256",
+    "run_candidate_smoke.sh": "smoke_runner_sha256",
+    "verify_build_receipt.py": "smoke_receipt_verifier_sha256",
+}
 
 
 def _sha256(path: Path) -> str:
@@ -109,6 +115,12 @@ def assemble(source: Path, package: Path, output: Path) -> None:
     dockerignore = (HERE / "Dockerfile.dockerignore").read_bytes()
     if hashlib.sha256(dockerignore).hexdigest() != LOCK["dockerignore_sha256"]:
         raise ValueError("OPENCODE_CANDIDATE_DOCKERIGNORE_MISMATCH")
+    smoke_assets = {}
+    for name, lock_key in SMOKE_ASSETS.items():
+        asset = (HERE / name).read_bytes()
+        if hashlib.sha256(asset).hexdigest() != LOCK[lock_key]:
+            raise ValueError("OPENCODE_CANDIDATE_SMOKE_ASSET_MISMATCH")
+        smoke_assets[name] = asset
     if os.path.lexists(output):
         raise FileExistsError("OPENCODE_CANDIDATE_OUTPUT_EXISTS")
     publish_lock = output.with_name(f".{output.name}.publish.lock")
@@ -127,9 +139,14 @@ def assemble(source: Path, package: Path, output: Path) -> None:
         (staging / "Dockerfile").write_bytes(dockerfile)
         (staging / ".dockerignore").write_bytes(dockerignore)
         shutil.copyfile(HERE / "runtime.lock.json", staging / "runtime.lock.json")
+        for name, asset in smoke_assets.items():
+            (staging / name).write_bytes(asset)
         if _sha512(staging / "baseline.tgz") != LOCK["npm_sha512"]:
             raise ValueError("OPENCODE_CANDIDATE_COPY_MISMATCH")
         _verify_binary_member(staging / "baseline.tgz")
+        for name, lock_key in SMOKE_ASSETS.items():
+            if _sha256(staging / name) != LOCK[lock_key]:
+                raise ValueError("OPENCODE_CANDIDATE_SMOKE_COPY_MISMATCH")
         if os.path.lexists(output):
             raise FileExistsError("OPENCODE_CANDIDATE_OUTPUT_EXISTS")
         _rename_directory_no_replace(staging, output)

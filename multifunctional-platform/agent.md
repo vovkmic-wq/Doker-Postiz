@@ -404,3 +404,15 @@ SRI-to-SHA-512 consistency, while the build helper must see
 of the GitHub attestation may fail transiently; do not treat a timeout as a
 signature result or promote the candidate. Retain the 2.0.17 pin until the
 isolated provenance, image and runtime gates are available and accepted.
+
+
+## OpenCode candidate build and cleanup receipt — 30 November 2026
+
+The experimental 2.4.2 candidate is not accepted. Require its exclusive build receipt and verify the exact receipt hash, candidate image ID/tag, E1 base ID, locked input digests, layer-prefix proof, and candidate-only flags before smoke. Confirm the pinned local tag resolves to that exact image. Record the build receipt hash in the smoke manifest.
+
+Use unique run labels for candidate containers. On any interrupted Docker command, reconcile by the generated exact names and verify labels and image before cleanup. If existence or ownership cannot be established, preserve an unresolved cleanup receipt and fail the run. Never report smoke success with unresolved containers. `unknown` requires bounded and hash-linked intent/create/session/failure evidence for the exact synthetic prompt and model; file presence alone is insufficient. These checks do not authorize changing the accepted 2.0.17 runtime.
+
+
+### OpenCode candidate smoke mount and final receipt — 30 November 2026
+
+Keep probe journal on its own writable mount; candidate gets only its runtime mount and the probe receives a copy of the loopback access file. Compare container state and complete cleanup before creating acceptance. Any unresolved container means no acceptance manifest. The build-receipt digest is passed separately from builder output; the receipt is unsigned. Reject commas in Docker mount source paths. Actual tool denial, redirects, per-profile token isolation and Docker interruption remain runtime acceptance gates.

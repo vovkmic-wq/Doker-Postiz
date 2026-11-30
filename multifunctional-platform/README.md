@@ -208,3 +208,9 @@ GitHub attestation завершился TLS timeout; сохранённый ре
 Windows check прошёл: 8,463 passed, 216 skipped, 0 failures/errors, 1 warning.
 PostgreSQL gated tests пропущены без отдельного disposable URL; Docker daemon
 недоступен, поэтому VM113 и runtime acceptance ещё не выполнены.
+
+
+Дополнение 30 ноября: OpenCode candidate smoke теперь требует build receipt, связывающий точный образ с закреплёнными build inputs и проверенным E1 layer prefix; receipt SHA входит в acceptance manifest. Потеря ответа Docker проходит reconciliation по уникальным run labels и именам, неоднозначная очистка фиксируется как unresolved и не даёт успешного статуса. `unknown` проверяет содержимое и взаимную связь ограниченных по размеру intent/create/session/failure записей. Локально: 35 passed, 1 Windows symlink skip; Docker и VM113 не запускались.
+
+
+Дополнение 30 ноября: журнал probe теперь расположен на отдельном writable mount; candidate получает только собственный runtime. В acceptance попадает результат лишь после сравнения состояния и успешного удаления обоих контейнеров. Неоднозначная очистка оставляет unresolved, но не acceptance-файл. Build receipt проверяет отдельный verifier по SHA, сообщённому сборщиком; receipt не подписана. Локально 46 passed, 2 Windows symlink skips; Docker и VM113 не запускались.

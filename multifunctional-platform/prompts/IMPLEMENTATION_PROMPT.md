@@ -806,3 +806,13 @@ a fake Docker command to assert the no-network build args and fail-closed
 behavior for an existing image tag, Docker build failure and base-layer mismatch.
 The suite passes 27 tests with one Windows symlink skip. This is not an image
 build; do not infer API or runtime compatibility from the fake CLI.
+
+
+### E2 candidate build and smoke receipt hardening — 30 November 2026
+
+Keep OpenCode 2.4.2 candidate-only and preserve accepted 2.0.17. The networkless build helper must write a fresh exclusive build receipt only after exact image/layer-prefix verification; bind it to candidate image ID and tag, locked E1 base, runtime/Docker input hashes, npm and binary pins, and explicit runtime-unaccepted flags. Before smoke execution verify the receipt and that the locked candidate tag resolves to the supplied image ID. Include its SHA-256 in the acceptance record.
+
+Label candidate/client containers with a unique run ID and role. Cleanup must reconcile generated names after lost Docker CLI responses, validate image and labels before removal, and record unresolved state with a failing exit if ownership cannot be proven. For lost model responses, accept `unknown` only from bounded, hash-linked intent/create/session/failure evidence for the exact prompt, model and session; empty files or disconnected placeholders fail. These are local harness gates only. They do not accept the candidate runtime or change the 2.0.17 pin.
+
+
+E2 smoke refinement, 30 November 2026: validate the build receipt with a standalone bounded verifier and a separately retained SHA-256 from builder output; state clearly that the receipt is unsigned. Keep candidate and probe writable mounts separate and copy only the loopback access file. Generate acceptance only after cleanup and state comparison. An unresolved container must leave no acceptance manifest. Reject commas in Docker mount source paths. Keep actual tool-denial, redirect, token-isolation and Docker interruption tests as runtime gates.

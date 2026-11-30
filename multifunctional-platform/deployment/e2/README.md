@@ -861,3 +861,18 @@ refusal, failed build propagation and root-layer prefix rejection without a
 daemon. The suite now passes **27 tests** with one Windows symlink skip. This
 only validates the helper's decisions; it does not build the image or accept
 runtime behavior.
+
+### OpenCode candidate build receipt and smoke hardening — 30 November 2026
+
+The 2.4.2 candidate build helper now requires a new, exclusive local receipt path. On success it writes a receipt bound to the candidate image ID and locked tag, exact E1 base image, runtime lock/Dockerfile hashes, npm and binary pins, verified base layer prefix, and explicit candidate-only/runtime-unaccepted flags. The smoke runner requires this receipt, verifies its hash and fields, and confirms the candidate tag resolves to the same image ID before execution. Its acceptance manifest retains the build-receipt SHA-256.
+
+Containers carry a unique run label. Cleanup reconciles exact generated names and validates run label and image before removal. If Docker may have created a container but the CLI did not return its ID, the runner records an unresolved cleanup receipt and exits unsuccessfully. The lost-generation-response check now validates bounded journal files, exact intent/model/prompt, create-body hash and session binding, session/prompt binding, and unresolved generate failure; empty placeholders do not pass.
+
+The focused local suite reports **35 passed, 1 Windows symlink-capability skip**. No Docker daemon, candidate image, VM113 or network service was used. This closes local harness regressions only; runtime A/B remains pending the D12 window.
+
+
+### E2 smoke isolation and finalization — 30 November 2026
+
+The smoke runner now has a standalone, bounded build-receipt verifier. The operator supplies the SHA-256 printed separately by the builder; the receipt remains unsigned and does not authenticate its producer. Candidate and probe have separate writable runtime mounts. Only the candidate's loopback access file is copied into the probe mount, so candidate cannot write the probe journal. Run/role labels and exact generated names bind cleanup. The acceptance manifest is created only after cleanup and state comparison succeed; unresolved cleanup leaves no acceptance file. Paths with commas are rejected before Docker mount parsing.
+
+Focused E2 tests now pass 46 cases with two Windows symlink-capability skips. Tool-denial attempt, redirect handling, profile-token isolation and real Docker interruption/cleanup still require runtime acceptance.

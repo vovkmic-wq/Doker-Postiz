@@ -51,3 +51,16 @@ active D12 window; neither can be inferred from building this image.
 The PowerShell build helper has a fake-Docker regression that checks its
 networkless build arguments, existing-tag refusal, nonzero build propagation
 and image-layer-prefix validation without contacting a Docker daemon.
+
+
+## Build receipt and synthetic smoke
+
+Choose a new receipt path inside ignored local evidence storage and create its parent first. The builder refuses an existing destination:
+
+```powershell
+powershell -File ./build_candidate.ps1 `
+  -ContextPath "$CANDIDATE_CONTEXT" `
+  -ReceiptPath "$BUILD_RECEIPT"
+```
+
+Save `receipt_sha256` from the builder's JSON output separately, then transfer both that value and the receipt with the candidate image to the isolated VM113 workspace. `run_candidate_smoke.sh` requires the independently supplied digest and checks it against the receipt before checking the binding to the exact candidate tag/image, locked runtime inputs, base image, and verified layer prefix. Its output manifest records the receipt digest. The receipt is an unsigned local build record; retaining the separately reported digest makes the handoff auditable but does not provide a cryptographic builder identity. A unique label/name reconciliation handles interrupted `docker run`; unresolved ownership produces a failure receipt and nonzero exit. The lost-response scenario requires connected, bounded 0.15.28 journal evidence. These are candidate smoke checks only and do not change the accepted 2.0.17 pin.

@@ -55,6 +55,14 @@ def _fixture_inputs(tmp_path, monkeypatch):
     here.mkdir()
     for name in ("Dockerfile", "Dockerfile.dockerignore", "runtime.lock.json"):
         (here / name).write_text("fixture\n", encoding="utf-8")
+    smoke_assets = {
+        "candidate-opencode.json": b'{"model":"proxmox/qwen35-9b"}',
+        "probe_candidate.py": b"# fixture probe\n",
+        "run_candidate_smoke.sh": b"#!/bin/sh\nexit 0\n",
+        "verify_build_receipt.py": b"# fixture receipt verifier\n",
+    }
+    for name, raw in smoke_assets.items():
+        (here / name).write_bytes(raw)
 
     npm_sha512 = hashlib.sha512(package.read_bytes()).hexdigest()
     lock = {
@@ -66,6 +74,10 @@ def _fixture_inputs(tmp_path, monkeypatch):
         "binary_sha256": hashlib.sha256(binary).hexdigest(),
         "dockerfile_sha256": hashlib.sha256((here / "Dockerfile").read_bytes()).hexdigest(),
         "dockerignore_sha256": hashlib.sha256((here / "Dockerfile.dockerignore").read_bytes()).hexdigest(),
+        "smoke_config_sha256": hashlib.sha256(smoke_assets["candidate-opencode.json"]).hexdigest(),
+        "smoke_probe_sha256": hashlib.sha256(smoke_assets["probe_candidate.py"]).hexdigest(),
+        "smoke_runner_sha256": hashlib.sha256(smoke_assets["run_candidate_smoke.sh"]).hexdigest(),
+        "smoke_receipt_verifier_sha256": hashlib.sha256(smoke_assets["verify_build_receipt.py"]).hexdigest(),
         "agent_version": "0.15.28",
         "opencode_version": "2.4.2",
         "candidate_only": True,
@@ -124,11 +136,15 @@ def test_candidate_context_copies_exact_wrapper_and_archive(tmp_path, monkeypatc
 
     assert (output / "baseline.tgz").read_bytes() == package.read_bytes()
     assert (output / "serve_opencode.py").read_bytes() == wrapper
+    for name in MODULE.SMOKE_ASSETS:
+        assert (output / name).read_bytes() == (MODULE.HERE / name).read_bytes()
     with tarfile.open(output / "baseline.tgz", "r:gz") as archive:
         extracted = archive.extractfile("package/bin/opencode").read()
     assert extracted == binary
     assert {path.name for path in output.iterdir()} == {
         ".dockerignore", "Dockerfile", "baseline.tgz", "runtime.lock.json", "serve_opencode.py",
+        "candidate-opencode.json", "probe_candidate.py", "run_candidate_smoke.sh",
+        "verify_build_receipt.py",
     }
 
 
@@ -314,6 +330,8 @@ def test_candidate_context_publishes_only_complete_staging_directory(tmp_path, m
         assert not output.exists()
         assert {path.name for path in Path(staging).iterdir()} == {
             ".dockerignore", "Dockerfile", "baseline.tgz", "runtime.lock.json", "serve_opencode.py",
+            "candidate-opencode.json", "probe_candidate.py", "run_candidate_smoke.sh",
+            "verify_build_receipt.py",
         }
         observed.append(True)
         rename(staging, destination)
@@ -353,13 +371,28 @@ def test_build_helper_rejects_jointly_changed_lock_and_dockerfile_before_docker(
 
     completed = subprocess.run(
         [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-         str(ROOT / "build_candidate.ps1"), "-ContextPath", str(context)],
+         str(ROOT / "build_candidate.ps1"), "-ContextPath", str(context),
+         "-ReceiptPath", str(tmp_path / "preflight-receipt.json")],
         capture_output=True, text=True, check=False, timeout=30,
     )
     combined = completed.stdout + completed.stderr
     assert completed.returncode != 0
     assert "CANDIDATE_RUNTIME_LOCK_HASH_MISMATCH" in combined
     assert "DOCKER_IMAGE_INSPECT_FAILED" not in combined
+
+
+def test_build_helper_refuses_missing_receipt_parent_before_docker(tmp_path):
+    powershell = shutil.which("pwsh") or shutil.which("powershell")
+    if powershell is None:
+        pytest.skip("PowerShell is required for the receipt-path preflight regression")
+    completed = subprocess.run(
+        [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+         str(ROOT / "build_candidate.ps1"), "-ContextPath", str(ROOT),
+         "-ReceiptPath", str(tmp_path / "absent" / "receipt.json")],
+        capture_output=True, text=True, check=False, timeout=30,
+    )
+    assert completed.returncode != 0
+    assert "CANDIDATE_RECEIPT_PARENT_MISSING" in completed.stdout + completed.stderr
 
 
 def _run_build_helper_with_fake_docker(tmp_path, scenario="success"):
@@ -404,6 +437,9 @@ function docker {
         return
     }
     if ($command -eq "image inspect $candidateTag") {
+        if ($env:FAKE_DOCKER_SCENARIO -eq "receipt-race") {
+            Set-Content -LiteralPath $env:CANDIDATE_RECEIPT -Value "created concurrently"
+        }
         $global:LASTEXITCODE = 0
         return $candidate
     }
@@ -423,12 +459,14 @@ function docker {
     }
     throw "UNEXPECTED_FAKE_DOCKER_COMMAND"
 }
-& $env:CANDIDATE_BUILD_HELPER -ContextPath $env:CANDIDATE_CONTEXT
+& $env:CANDIDATE_BUILD_HELPER -ContextPath $env:CANDIDATE_CONTEXT -ReceiptPath $env:CANDIDATE_RECEIPT
 ''',
         encoding="utf-8",
     )
     if scenario == "existing-candidate":
         marker.write_text("candidate-built", encoding="ascii")
+    if scenario == "receipt-existing":
+        (tmp_path / "build-receipt.json").write_text("preserve-me", encoding="ascii")
     env = {
         name: os.environ[name]
         for name in ("PATH", "SystemRoot", "WINDIR", "TEMP", "TMP")
@@ -437,6 +475,7 @@ function docker {
     env.update({
         "CANDIDATE_BUILD_HELPER": str(ROOT / "build_candidate.ps1"),
         "CANDIDATE_CONTEXT": str(context),
+        "CANDIDATE_RECEIPT": str(tmp_path / "build-receipt.json"),
         "FAKE_DOCKER_LOG": str(log),
         "FAKE_DOCKER_MARKER": str(marker),
         "FAKE_DOCKER_SCENARIO": scenario,
@@ -465,6 +504,13 @@ def test_build_helper_runs_networkless_path_and_checks_candidate_layers(tmp_path
     assert result["base_layers_verified"] == 2
     assert result["runtime_accepted"] is False
     assert result["production_eligible"] is False
+    receipt = json.loads((tmp_path / "build-receipt.json").read_bytes())
+    assert receipt["contract"] == "opencode-candidate-build-v1"
+    assert receipt["candidate_image_id"] == result["candidate_image_id"]
+    assert receipt["candidate_tag"] == result["candidate_tag"]
+    assert receipt["layer_prefix_verified"] is True
+    assert receipt["runtime_accepted"] is False
+    assert receipt["production_eligible"] is False
     build_call = next(call for call in calls if call.startswith("build "))
     assert "--network=none" in build_call
     assert "--build-arg EDITORIAL_BASE=max-postiz-e1-01528:locked" in build_call
@@ -477,6 +523,24 @@ def test_build_helper_refuses_existing_candidate_tag_before_build(tmp_path):
     assert completed.returncode != 0
     assert "CANDIDATE_IMAGE_TAG_ALREADY_EXISTS" in completed.stdout + completed.stderr
     assert not any(call.startswith("build ") for call in calls)
+    assert not (tmp_path / "build-receipt.json").exists()
+
+
+def test_build_helper_preserves_preexisting_receipt_without_running_docker(tmp_path):
+    completed, calls = _run_build_helper_with_fake_docker(tmp_path, "receipt-existing")
+
+    assert completed.returncode != 0
+    assert "CANDIDATE_RECEIPT_ALREADY_EXISTS" in completed.stdout + completed.stderr
+    assert calls == []
+    assert (tmp_path / "build-receipt.json").read_text(encoding="ascii") == "preserve-me"
+
+
+def test_build_helper_cleans_temporary_receipt_when_destination_appears_during_build(tmp_path):
+    completed, _calls = _run_build_helper_with_fake_docker(tmp_path, "receipt-race")
+
+    assert completed.returncode != 0
+    assert (tmp_path / "build-receipt.json").read_text(encoding="utf-8").strip() == "created concurrently"
+    assert list(tmp_path.glob("build-receipt.json.tmp-*")) == []
 
 
 def test_build_helper_rejects_candidate_layer_prefix_mismatch(tmp_path):
@@ -485,6 +549,7 @@ def test_build_helper_rejects_candidate_layer_prefix_mismatch(tmp_path):
     assert completed.returncode != 0
     assert "CANDIDATE_BASE_LAYER_MISMATCH" in completed.stdout + completed.stderr
     assert any(call.startswith("build --network=none ") for call in calls)
+    assert not (tmp_path / "build-receipt.json").exists()
 
 
 def test_build_helper_preserves_docker_build_failure(tmp_path):
@@ -494,6 +559,7 @@ def test_build_helper_preserves_docker_build_failure(tmp_path):
     assert "CANDIDATE_IMAGE_BUILD_FAILED" in completed.stdout + completed.stderr
     assert any(call.startswith("build --network=none ") for call in calls)
     assert sum(call.startswith("image inspect max-postiz-opencode-candidate:") for call in calls) == 1
+    assert not (tmp_path / "build-receipt.json").exists()
 
 
 def test_candidate_context_rejects_changed_dockerfile(tmp_path, monkeypatch):
@@ -516,6 +582,16 @@ def test_candidate_context_rejects_changed_dockerignore(tmp_path, monkeypatch):
     assert not output.exists()
 
 
+def test_candidate_context_rejects_changed_smoke_probe_before_output_creation(tmp_path, monkeypatch):
+    source, package, _wrapper, _binary = _fixture_inputs(tmp_path, monkeypatch)
+    (MODULE.HERE / "probe_candidate.py").write_text("changed fixture\n", encoding="utf-8")
+    output = tmp_path / "context"
+
+    with pytest.raises(ValueError, match="OPENCODE_CANDIDATE_SMOKE_ASSET_MISMATCH"):
+        MODULE.assemble(source, package, output)
+    assert not output.exists()
+
+
 def test_candidate_lock_is_provenance_pinned_and_not_runtime_accepted():
     lock = json.loads((ROOT / "runtime.lock.json").read_bytes())
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
@@ -529,6 +605,10 @@ def test_candidate_lock_is_provenance_pinned_and_not_runtime_accepted():
     assert lock["base_image_tag"] == "max-postiz-e1-01528:locked"
     assert lock["npm_package"] == "@opencode/cli-linux-x64-baseline"
     assert lock["npm_integrity"] == "sha512-MrvUZ8Utg/kKpsIIRu7NrShw20CLbibw482lprMHwJtTLLJfoRqrq9n12eV4LFe7iTtD35GkA/q4pn4/zIpWzw=="
+    assert lock["smoke_config_sha256"] == hashlib.sha256((ROOT / "candidate-opencode.json").read_bytes()).hexdigest()
+    assert lock["smoke_probe_sha256"] == hashlib.sha256((ROOT / "probe_candidate.py").read_bytes()).hexdigest()
+    assert lock["smoke_runner_sha256"] == hashlib.sha256((ROOT / "run_candidate_smoke.sh").read_bytes()).hexdigest()
+    assert lock["smoke_receipt_verifier_sha256"] == hashlib.sha256((ROOT / "verify_build_receipt.py").read_bytes()).hexdigest()
     assert lock["dockerfile_sha256"] == hashlib.sha256((ROOT / "Dockerfile").read_bytes()).hexdigest()
     assert lock["dockerignore_sha256"] == hashlib.sha256((ROOT / "Dockerfile.dockerignore").read_bytes()).hexdigest()
     assert lock["npm_sha512"] == (
@@ -552,7 +632,7 @@ def test_candidate_lock_is_provenance_pinned_and_not_runtime_accepted():
     assert "max-postiz-e1-01528:locked" in dockerfile
     assert "sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971" in build_helper
     assert "Assert-LayerPrefix" in build_helper
-    assert "bf579b6c70812abea2a2144d6efb524656d83a16230beac0e979998d1d1edcb6" in build_helper
+    assert "81f7ec68bfa243bc615682a1b808a225e042ebfaece031826068ac69051142f3" in build_helper
     assert "$lock.candidate_only -ne $true" in build_helper
     assert "$lock.runtime_accepted -ne $false" in build_helper
     assert "CANDIDATE_RUNTIME_LOCK_HASH_MISMATCH" in build_helper

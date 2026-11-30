@@ -2999,3 +2999,17 @@ This is source-contract evidence only. No Docker daemon, database, network
 service or VM was used; refresh the receipt-bound package from the final tracked
 source before transfer. Image build, health, browser read-back and VM113 runtime
 acceptance remain open.
+
+
+#### E2 OpenCode candidate build receipt and smoke evidence — 30 November 2026
+
+The experimental 2.4.2 candidate remains isolated and not runtime-accepted. Its build helper requires a fresh receipt destination and emits a durable receipt only after a networkless build and exact E1 layer-prefix verification. The receipt binds image ID/tag, base image ID, runtime-lock/Dockerfile/dockerignore hashes, npm and binary digests, 0.15.28 agent version, and candidate-only/unaccepted flags. The smoke harness verifies the receipt and requires the locked tag to resolve to the same candidate image ID; acceptance output includes the receipt digest.
+
+Candidate containers are labeled with a unique run ID and role. On exit the cleanup handler reconciles exact generated names, checks image and run label, records observed state, and removes only matching containers. An uncertain `docker run` result that cannot be reconciled leaves an unresolved cleanup record and nonzero exit; it cannot print a success marker. Lost-response `unknown` evidence is accepted only when bounded intent, successful create raw/metadata, created session ID, session binding, and unresolved generate failure all match exact prompt/model/session hashes, with no response evidence.
+
+The local regression suite passes 35 tests with one Windows symlink-capability skip. No Docker image, runtime, VM, network endpoint, or external send was exercised; the accepted OpenCode 2.0.17 pin remains unchanged.
+
+
+#### E2 smoke isolation and final acceptance ordering — 30 November 2026
+
+A standalone receipt verifier checks a bounded, exact-schema candidate build receipt against an independently supplied SHA-256, runtime lock, image ID/tag and base image. The receipt is unsigned and must not be described as authenticated provenance. Candidate and probe use separate writable mounts; only a loopback access file is copied into the probe mount, preventing candidate writes to journal evidence. Container cleanup reconciles unique run/role labels, exact names, image identity and state. Acceptance is generated only after successful removal and state comparison. Unresolved cleanup leaves no acceptance manifest. Reject comma characters in mount source paths. Local regression: 46 passed, two symlink-capability skips. Actual tool denial, redirects, profile-token separation and Docker cleanup interruption remain runtime gates.

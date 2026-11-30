@@ -1,3 +1,9 @@
+## 1.0.719 — 2026-11-30, Europe/Moscow
+
+- Связал OpenCode 2.4.2 candidate build с обязательной локальной build receipt и отдельно передаваемым SHA-256 из stdout builder: receipt фиксирует image ID/tag, E1 base ID, lock/Docker inputs, npm/binary pins и layer-prefix. Новый `verify_build_receipt.py` проверяет ограниченный размер, внешний digest, схему и точное соответствие lock. Квитанция не подписана и не удостоверяет автора сборки.
+- Изолировал журнал клиента от записи candidate-контейнера, связываю acceptance с итогом cleanup и не оставляю success-shaped manifest при unresolved; Docker mount paths с запятыми отклоняются. Unknown теперь требует bounded/hash-linked intent/create/session/failure. Контейнеры reconciled по run/role labels, имени и image ID.
+- E2 focused tests: 46 passed, 2 skipped (Windows symlink capability). Docker image, candidate runtime, VM113 и внешние endpoints не запускались; D12 продолжает работать, accepted OpenCode 2.0.17 и agent 0.15.28 не менялись. Tool-denial attempt, redirect, per-profile isolation и реальный Docker cleanup остаются runtime gates.
+
 ## 1.0.718 — 2026-11-30, Europe/Moscow
 
 - Усилен офлайн тест OpenCode candidate build helper: fake Docker CLI проверил успешные аргументы `--network=none`, отказ при уже существующем candidate tag, передачу ошибки Docker build и отказ при несовпадении префикса слоёв. Тестовый PowerShell subprocess получает только системные переменные среды; учётные данные ему не передаются. Тесты выполнялись без daemon и не создавали образ.
