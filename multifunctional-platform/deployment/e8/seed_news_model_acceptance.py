@@ -7,6 +7,7 @@ import time
 from uuid import uuid4
 
 import psycopg
+from sqlalchemy.engine import make_url
 
 from max_postiz_agent.config import Settings
 from rehearse_soak_collectors import poll_one
@@ -28,6 +29,29 @@ def _write_json_secret(directory, filename, payload):
     return path
 
 
+def _write_fixture_hub_dsn(settings, state):
+    """Persist the already-scoped disposable Hub URL for fixture read-back."""
+    env_name = settings.app.get("database_url_env")
+    if not isinstance(env_name, str) or not env_name.isidentifier():
+        raise ValueError("SOAK_HUB_DATABASE_ENV_INVALID")
+    value = os.environ.get(env_name)
+    try:
+        uri = make_url(value or "")
+    except Exception:
+        raise ValueError("SOAK_HUB_DATABASE_URL_INVALID") from None
+    if (uri.get_backend_name() != "postgresql" or not uri.database
+            or not uri.database.endswith(("_fixture", "_test"))
+            or not uri.host or uri.host in {"localhost", "127.0.0.1", "::1"}):
+        raise ValueError("SOAK_HUB_DATABASE_NOT_DISPOSABLE_OR_NOT_CONTAINER_REACHABLE")
+    path = state / "hub.dsn"
+    with path.open("x", encoding="utf-8") as stream:
+        stream.write(uri.set(drivername="postgresql").render_as_string(hide_password=False))
+        stream.flush()
+        os.fsync(stream.fileno())
+    path.chmod(0o600)
+    return path
+
+
 def seed(source, state, settings_root, profile="news", hours=1, news_russian=False,
          gateway_token_file=None):
     if profile not in {"news", "finance"}:
@@ -39,7 +63,7 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
                            pinned_news_models=profile == "news" and not news_russian,
                            pinned_news_russian=news_russian,
                            pinned_finance_models=profile == "finance")
-    hub_dsn = state / "hub.dsn"
+    hub_dsn = _write_fixture_hub_dsn(settings, state)
     initialize_hub(settings, hub_dsn, state / "inboxes")
     epoch = int(time.time())
     pair = {role + "_dsn_file": state / (role + ".dsn") for role in ("control", "events")}

@@ -1,3 +1,12 @@
+## 1.0.691 — 2026-11-30, Europe/Moscow
+
+- Исправлен E8 seeder: файл `hub.dsn`, ранее используемый проверками, теперь
+  создаётся только из контейнерно-доступного `DATABASE_URL` disposable-БД с
+  суффиксом `_fixture`/`_test`; production URL и loopback отвергаются. Добавлены
+  проверки сериализации/прав secret-файлов и запрета перезаписи. Exact 0.15.28:
+  4 focused tests passed; `py_compile` и `git diff --check` passed. VM/Docker
+  acceptance по-прежнему не выполнялась; D12 soak активен.
+
 ## 1.0.690 — 2026-11-30, Europe/Moscow
 
 - E8 NEWS RU synthetic seeder now writes the native model policy and profile as
