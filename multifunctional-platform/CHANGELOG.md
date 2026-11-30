@@ -1,3 +1,22 @@
+## 1.0.704 — 2026-11-30, Europe/Moscow
+
+- Полный `python scripts/check.py` после source-bundle hardening прошёл: package
+  0.15.28, locked dependencies, wheel, Ruff, форматирование, обе JavaScript-части,
+  browser и diff; pytest 8 463 passed, 0 failed, 216 skipped. Пропуски — Linux/POSIX
+  API, отсутствие symlink privilege на Windows и не заданный `TEST_DATABASE_URL`.
+  Отчёт: `data/check-runs/20261130T062631Z-80585559/report.json`. Live delivery,
+  PostgreSQL acceptance и VM113 runtime не выполнялись; D12 окно остаётся активным.
+
+## 1.0.703 — 2026-11-30, Europe/Moscow
+
+- E8 source bundle читает archive, sidecar и pinned ZIP только как regular-файлы
+  с ограничением размера до накопления байтов; проверка TAR использует те же
+  байты, для которых вычислен SHA. Запрещены duplicate JSON keys, добавлены
+  регрессии для symlink/non-regular, oversized inputs и независимого expected
+  digest; сборщик больше не перечитывает pinned ZIP. E8 bundle + E3 root tests:
+  37 passed, 3 skipped (Windows symlink privilege), Ruff, py_compile и diff check
+  passed. Полный gate запускается после этого hardening; VM113/runtime не менялись.
+
 ## 1.0.702 — 2026-11-30, Europe/Moscow
 
 - Повторный полный `python scripts/check.py` после ownership-hardening прошёл:

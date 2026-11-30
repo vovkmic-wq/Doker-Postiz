@@ -386,6 +386,9 @@ Live отправки выполняй только для отдельно ра
 в pyproject.toml и __init__.py; версия документации независима.
 Runtime evidence, cookies, credentials, БД, weights, installers и приватные
 отчёты остаются в игнорируемых каталогах и не входят в source archive.
+При проверке source bundle сохраняй независимый SHA-256 как trust anchor;
+bounded-read regular archive/sidecar inputs without following symlinks, parse
+the same bytes that were hashed, and reject duplicate JSON keys in all manifests.
 
 ## Production и завершение
 

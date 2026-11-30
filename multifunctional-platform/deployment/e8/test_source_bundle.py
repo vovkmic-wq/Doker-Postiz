@@ -211,6 +211,131 @@ def test_non_object_sidecar_json_returns_stable_error(tmp_path, monkeypatch):
                       expected_sha256=receipt["archive_sha256"])
 
 
+def test_oversized_archive_is_rejected_before_reading_file_bytes(tmp_path, monkeypatch):
+    repo, source, commit = make_fixture(tmp_path, monkeypatch)
+    archive = tmp_path / "bundle.tar.xz"
+    receipt = build_bundle(repo, archive, source_archive=source)
+    monkeypatch.setattr(source_bundle, "MAX_ARCHIVE_BYTES", 32)
+
+    def forbidden_read(*_args, **_kwargs):
+        raise AssertionError("oversized archive bytes must not be read")
+
+    monkeypatch.setattr(source_bundle.os, "read", forbidden_read)
+    with pytest.raises(BundleError, match="BUNDLE_ARCHIVE_TOO_LARGE"):
+        verify_bundle(archive, Path(str(archive) + ".manifest.json"), expected_commit=commit,
+                      expected_sha256=receipt["archive_sha256"])
+
+
+def test_oversized_sidecar_is_rejected_from_file_size_before_read(tmp_path, monkeypatch):
+    repo, source, commit = make_fixture(tmp_path, monkeypatch)
+    archive = tmp_path / "bundle.tar.xz"
+    receipt = build_bundle(repo, archive, source_archive=source)
+    monkeypatch.setattr(source_bundle, "MAX_SIDECAR_BYTES", 16)
+    with pytest.raises(BundleError, match="BUNDLE_SIDECAR_TOO_LARGE"):
+        verify_bundle(archive, Path(str(archive) + ".manifest.json"), expected_commit=commit,
+                      expected_sha256=receipt["archive_sha256"])
+
+
+@pytest.mark.parametrize("input_name", ["archive", "sidecar"])
+def test_verifier_rejects_symlink_inputs(tmp_path, monkeypatch, input_name):
+    repo, source, commit = make_fixture(tmp_path, monkeypatch)
+    archive = tmp_path / "bundle.tar.xz"
+    receipt = build_bundle(repo, archive, source_archive=source)
+    sidecar = Path(str(archive) + ".manifest.json")
+    target = archive if input_name == "archive" else sidecar
+    link = tmp_path / f"{input_name}.link"
+    try:
+        link.symlink_to(target)
+    except OSError as error:
+        pytest.skip(f"symlink privilege unavailable: {error}")
+    archive_arg = link if input_name == "archive" else archive
+    sidecar_arg = link if input_name == "sidecar" else sidecar
+    with pytest.raises(BundleError, match="BUNDLE_INPUT_NOT_REGULAR"):
+        verify_bundle(archive_arg, sidecar_arg, expected_commit=commit,
+                      expected_sha256=receipt["archive_sha256"])
+
+
+@pytest.mark.parametrize("input_name", ["archive", "sidecar"])
+def test_verifier_rejects_non_regular_inputs(tmp_path, monkeypatch, input_name):
+    repo, source, commit = make_fixture(tmp_path, monkeypatch)
+    archive = tmp_path / "bundle.tar.xz"
+    receipt = build_bundle(repo, archive, source_archive=source)
+    directory = tmp_path / f"{input_name}-directory"
+    directory.mkdir()
+    archive_arg = directory if input_name == "archive" else archive
+    sidecar_arg = directory if input_name == "sidecar" else Path(str(archive) + ".manifest.json")
+    with pytest.raises(BundleError, match="BUNDLE_INPUT_NOT_REGULAR"):
+        verify_bundle(archive_arg, sidecar_arg, expected_commit=commit,
+                      expected_sha256=receipt["archive_sha256"])
+
+
+def test_duplicate_sidecar_json_keys_are_rejected(tmp_path, monkeypatch):
+    repo, source, commit = make_fixture(tmp_path, monkeypatch)
+    archive = tmp_path / "bundle.tar.xz"
+    receipt = build_bundle(repo, archive, source_archive=source)
+    sidecar = Path(str(archive) + ".manifest.json")
+    sidecar.write_text('{"format":"wrong","format":"multifunctional-platform-source-bundle-receipt-v1"}',
+                       encoding="utf-8")
+    with pytest.raises(BundleError, match="BUNDLE_RECEIPT_INVALID"):
+        verify_bundle(archive, sidecar, expected_commit=commit,
+                      expected_sha256=receipt["archive_sha256"])
+
+
+def test_duplicate_internal_manifest_json_keys_are_rejected(tmp_path, monkeypatch):
+    repo, source, commit = make_fixture(tmp_path, monkeypatch)
+    archive = tmp_path / "bundle.tar.xz"
+    build_bundle(repo, archive, source_archive=source)
+    files = {}
+    with tarfile.open(archive, "r:xz") as packed:
+        for member in packed.getmembers():
+            if member.isfile():
+                stream = packed.extractfile(member)
+                assert stream is not None
+                files[member.name] = stream.read()
+    manifest = files[source_bundle.INTERNAL_MANIFEST]
+    files[source_bundle.INTERNAL_MANIFEST] = b'{"format":"conflicting",' + manifest[1:]
+    rebuilt = tmp_path / "duplicate-key.tar.xz"
+    source_bundle._write_tar(rebuilt, files, epoch=0)
+    sidecar = read_sidecar(archive)
+    with tarfile.open(rebuilt, "r:xz") as packed:
+        sidecar.update({"archive_name": rebuilt.name, "archive_size": rebuilt.stat().st_size,
+                        "archive_sha256": hashlib.sha256(rebuilt.read_bytes()).hexdigest(),
+                        "member_count": len(packed.getmembers()),
+                        "internal_manifest_sha256": hashlib.sha256(
+                            files[source_bundle.INTERNAL_MANIFEST]).hexdigest()})
+    sidecar_path = Path(str(rebuilt) + ".manifest.json")
+    sidecar_path.write_text(json.dumps(sidecar), encoding="utf-8")
+    with pytest.raises(BundleError, match="BUNDLE_INTERNAL_MANIFEST_INVALID"):
+        verify_bundle(rebuilt, sidecar_path, expected_commit=commit,
+                      expected_sha256=sidecar["archive_sha256"])
+
+
+def test_independent_digest_rejects_self_consistent_rebuilt_bundle(tmp_path, monkeypatch):
+    repo, source, commit = make_fixture(tmp_path, monkeypatch)
+    archive = tmp_path / "bundle.tar.xz"
+    original = build_bundle(repo, archive, source_archive=source)
+    sidecar = Path(str(archive) + ".manifest.json")
+    new_digest = rewrite_consistent_archive(
+        archive, sidecar,
+        replace={"multifunctional-platform/profiles/fixture.py": b"different valid fixture"},
+    )
+    assert new_digest != original["archive_sha256"]
+    with pytest.raises(BundleError, match="BUNDLE_EXPECTED_HASH_MISMATCH"):
+        verify_bundle(archive, sidecar, expected_commit=commit,
+                      expected_sha256=original["archive_sha256"])
+
+
+def test_pinned_source_reader_rejects_symlink(tmp_path, monkeypatch):
+    _repo, source, _commit = make_fixture(tmp_path, monkeypatch)
+    link = tmp_path / "pinned-source.link"
+    try:
+        link.symlink_to(source)
+    except OSError as error:
+        pytest.skip(f"symlink privilege unavailable: {error}")
+    with pytest.raises(BundleError, match="BUNDLE_INPUT_NOT_REGULAR"):
+        source_bundle._zip_source(link)
+
+
 def test_truncated_archive_with_updated_outer_receipt_fails_xz_integrity(tmp_path, monkeypatch):
     repo, source, commit = make_fixture(tmp_path, monkeypatch)
     archive = tmp_path / "bundle.tar.xz"

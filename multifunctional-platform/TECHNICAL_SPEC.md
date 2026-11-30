@@ -1498,6 +1498,12 @@ connection/RLS, and runtime Compose remain untested on VM113. The rebuilt bundle
 still resides only in ignored local staging because the browser rejected local
 file URLs; no workaround was used.
 
+E8 source-bundle verification requires a separately obtained archive SHA-256,
+bounded reads of regular non-symlink archive/sidecar/pinned ZIP inputs, and parsing
+from the exact archive bytes whose digest was checked. Duplicate JSON object keys
+in the sidecar or internal manifest are rejected; the generated sidecar is not a
+signature or an independent provenance attestation.
+
 #### E4 progress: update review proposal — 27 ноября 2026
 
 Для NEWS-02/03 добавлен чистый планировщик `news-update-review-v1`: при exact

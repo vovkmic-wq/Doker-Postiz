@@ -26,6 +26,10 @@ snapshot. The output directory is ignored by Git. The receipt includes the
 commit, package version, archive size/SHA, file count and an exact per-file
 manifest. No wheel, credentials, cookies, installers, Docker volumes, model
 weights or runtime reports are included.
+Archive, sidecar and pinned ZIP inputs must be regular files and are read with
+size bounds before allocation. Verification parses the exact bytes it hashed and
+rejects duplicate JSON object keys; the independently obtained archive SHA remains
+the trust anchor rather than the unsigned sidecar.
 
 Verify on the receiving host using the commit and archive SHA obtained
 independently from the builder output. Do not take the expected SHA from the

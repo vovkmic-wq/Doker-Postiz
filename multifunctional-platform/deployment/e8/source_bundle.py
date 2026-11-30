@@ -82,6 +82,60 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _read_regular_bounded(path: Path, limit: int, *, too_large_code: str) -> bytes:
+    """Read a stable regular file without following links or allocating past its bound."""
+    try:
+        before = path.lstat()
+        if not stat.S_ISREG(before.st_mode):
+            raise BundleError("BUNDLE_INPUT_NOT_REGULAR")
+        if before.st_size > limit:
+            raise BundleError(too_large_code)
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(path, flags)
+        try:
+            opened = os.fstat(descriptor)
+            if (not stat.S_ISREG(opened.st_mode)
+                    or (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino)):
+                raise BundleError("BUNDLE_INPUT_CHANGED")
+            if opened.st_size > limit:
+                raise BundleError(too_large_code)
+            chunks: list[bytes] = []
+            total = 0
+            while total <= limit:
+                chunk = os.read(descriptor, min(1024 * 1024, limit + 1 - total))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+            after = os.fstat(descriptor)
+            if total > limit:
+                raise BundleError(too_large_code)
+            if ((after.st_dev, after.st_ino) != (opened.st_dev, opened.st_ino)
+                    or after.st_size != opened.st_size or total != after.st_size):
+                raise BundleError("BUNDLE_INPUT_CHANGED")
+            return b"".join(chunks)
+        finally:
+            os.close(descriptor)
+    except BundleError:
+        raise
+    except OSError:
+        raise BundleError("BUNDLE_INPUT_UNREADABLE") from None
+
+
+def _json_without_duplicate_keys(data: bytes) -> Any:
+    """Parse UTF-8 JSON while refusing duplicate keys at every object depth."""
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate JSON key")
+            result[key] = value
+        return result
+
+    return json.loads(data.decode("utf-8"), object_pairs_hook=unique_object,
+                      parse_constant=lambda _value: (_ for _ in ()).throw(ValueError("invalid constant")))
+
+
 def _safe_path(name: str) -> PurePosixPath:
     """Проверить POSIX-путь и отказать для выхода наружу и приватных файлов."""
     path = PurePosixPath(name)
@@ -177,15 +231,24 @@ def _git_files(repo: Path, commit: str) -> dict[str, bytes]:
 def _zip_source(path: Path) -> tuple[dict[str, bytes], str]:
     """Проверить закреплённый ZIP, его пути, размер и обе версии пакета 0.15.28."""
     try:
-        archive_bytes = path.read_bytes()
-    except OSError:
-        raise BundleError("BUNDLE_PINNED_SOURCE_MISSING") from None
+        archive_bytes = _read_regular_bounded(
+            path, MAX_ARCHIVE_BYTES, too_large_code="BUNDLE_PINNED_SOURCE_TOO_LARGE")
+    except BundleError as error:
+        if str(error) == "BUNDLE_INPUT_UNREADABLE":
+            raise BundleError("BUNDLE_PINNED_SOURCE_MISSING") from None
+        raise
+    return _zip_source_bytes(archive_bytes)
+
+
+def _zip_source_bytes(archive_bytes: bytes) -> tuple[dict[str, bytes], str]:
+    """Parse one already-bounded pinned ZIP byte string and return its contents/digest."""
+    if len(archive_bytes) > MAX_ARCHIVE_BYTES:
+        raise BundleError("BUNDLE_PINNED_SOURCE_TOO_LARGE")
     digest = _sha(archive_bytes)
     if digest != PINNED_SOURCE_SHA256:
         raise BundleError("BUNDLE_PINNED_SOURCE_HASH_MISMATCH")
-    if len(archive_bytes) > MAX_ARCHIVE_BYTES:
-        raise BundleError("BUNDLE_PINNED_SOURCE_TOO_LARGE")
     result: dict[str, bytes] = {}
+    seen: set[str] = set()
     try:
         with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
             members = archive.infolist()
@@ -196,20 +259,27 @@ def _zip_source(path: Path) -> tuple[dict[str, bytes], str]:
                 if relative.endswith("/"):
                     relative = relative[:-1]
                 _safe_path(relative)
+                if relative in seen:
+                    raise BundleError("BUNDLE_DUPLICATE_PATH")
+                seen.add(relative)
                 mode = (member.external_attr >> 16) & 0xFFFF
                 file_type = stat.S_IFMT(mode)
                 if member.is_dir():
-                    if file_type not in {0, stat.S_IFDIR}:
+                    if file_type not in (0, stat.S_IFDIR):
                         raise BundleError("BUNDLE_UNSUPPORTED_ARCHIVE_MEMBER")
                     continue
-                if file_type not in {0, stat.S_IFREG}:
-                    raise BundleError("BUNDLE_UNSUPPORTED_ARCHIVE_MEMBER")
+                if file_type not in (0, stat.S_IFREG):
+                    raise BundleError("BUNDLE_UNSUPPORTED_ZIP_MEMBER")
+                if member.file_size > MAX_TOTAL_BYTES:
+                    raise BundleError("BUNDLE_MEMBER_SIZE_INVALID")
+                content = archive.read(member)
+                if len(content) != member.file_size:
+                    raise BundleError("BUNDLE_MEMBER_SIZE_INVALID")
+                _scan_bytes(content)
                 if relative in result:
                     raise BundleError("BUNDLE_DUPLICATE_PATH")
-                content = archive.read(member)
-                _scan_bytes(content)
                 result[relative] = content
-    except (OSError, zipfile.BadZipFile, RuntimeError):
+    except (OSError, EOFError, zipfile.BadZipFile, RuntimeError):
         raise BundleError("BUNDLE_PINNED_SOURCE_INVALID") from None
     if not result:
         raise BundleError("BUNDLE_PINNED_SOURCE_EMPTY")
@@ -308,7 +378,14 @@ def build_bundle(repo: Path, output: Path, *, source_archive: Path | None = None
     repo = repo.resolve()
     commit = _git(repo, "rev-parse", "HEAD").decode("ascii").strip()
     source_path = (repo / PINNED_SOURCE_RELATIVE) if source_archive is None else source_archive
-    pinned, pinned_sha = _zip_source(source_path)
+    try:
+        archive_input = _read_regular_bounded(
+            source_path, MAX_ARCHIVE_BYTES, too_large_code="BUNDLE_PINNED_SOURCE_TOO_LARGE")
+    except BundleError as error:
+        if str(error) == "BUNDLE_INPUT_UNREADABLE":
+            raise BundleError("BUNDLE_PINNED_SOURCE_MISSING") from None
+        raise
+    pinned, pinned_sha = _zip_source_bytes(archive_input)
     overlay = _git_files(repo, commit)
     files = dict(pinned)
     nested = {NESTED_SOURCE_PREFIX + name: content for name, content in pinned.items()}
@@ -318,9 +395,6 @@ def build_bundle(repo: Path, output: Path, *, source_archive: Path | None = None
         raise BundleError("BUNDLE_PATH_COLLISION")
     if not POSTIZ_OVERLAY.issubset(overlay):
         raise BundleError("BUNDLE_POSTIZ_OVERLAY_MISSING")
-    archive_input = source_path.read_bytes()
-    if _sha(archive_input) != pinned_sha:
-        raise BundleError("BUNDLE_PINNED_SOURCE_HASH_MISMATCH")
     combined[PINNED_SOURCE_RELATIVE.as_posix()] = archive_input
     combined.update(overlay)
     if len(combined) > MAX_FILES or sum(map(len, combined.values())) > MAX_TOTAL_BYTES:
@@ -423,19 +497,20 @@ def verify_bundle(archive_path: Path, sidecar_path: Path, *, expected_commit: st
     Если задан `extract_to`, он должен отсутствовать; извлекаются только
     проверенные обычные файлы. Возвращает digest и число проверенных файлов.
     """
+    archive_bytes = _read_regular_bounded(
+        archive_path, MAX_ARCHIVE_BYTES, too_large_code="BUNDLE_ARCHIVE_TOO_LARGE")
+    sidecar_bytes = _read_regular_bounded(
+        sidecar_path, MAX_SIDECAR_BYTES, too_large_code="BUNDLE_SIDECAR_TOO_LARGE")
     try:
-        archive_bytes = archive_path.read_bytes()
-        if sidecar_path.stat().st_size > MAX_SIDECAR_BYTES:
-            raise BundleError("BUNDLE_SIDECAR_TOO_LARGE")
-        sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        raise BundleError("BUNDLE_INPUT_UNREADABLE") from None
+        sidecar = _json_without_duplicate_keys(sidecar_bytes)
+    except (UnicodeError, json.JSONDecodeError, ValueError):
+        raise BundleError("BUNDLE_RECEIPT_INVALID") from None
     if not isinstance(sidecar, dict):
         raise BundleError("BUNDLE_RECEIPT_INVALID")
     if (not isinstance(expected_sha256, str) or not _HEX_SHA256.fullmatch(expected_sha256)
             or _sha(archive_bytes) != expected_sha256):
         raise BundleError("BUNDLE_EXPECTED_HASH_MISMATCH")
-    if len(archive_bytes) > MAX_ARCHIVE_BYTES or _sha(archive_bytes) != sidecar.get("archive_sha256"):
+    if _sha(archive_bytes) != sidecar.get("archive_sha256"):
         raise BundleError("BUNDLE_ARCHIVE_HASH_MISMATCH")
     if (set(sidecar) != {"format", "archive_name", "archive_size", "archive_sha256",
                          "member_count", "platform_commit", "package_version",
@@ -458,7 +533,7 @@ def verify_bundle(archive_path: Path, sidecar_path: Path, *, expected_commit: st
     seen: set[str] = set()
     dirs: set[str] = set()
     try:
-        with tarfile.open(archive_path, "r:xz") as archive:
+        with tarfile.open(fileobj=io.BytesIO(archive_bytes), mode="r:xz") as archive:
             members = archive.getmembers()
             if len(members) != sidecar.get("member_count") or len(members) > MAX_FILES * 2:
                 raise BundleError("BUNDLE_MEMBER_COUNT_MISMATCH")
@@ -487,8 +562,8 @@ def verify_bundle(archive_path: Path, sidecar_path: Path, *, expected_commit: st
     if internal_bytes is None or _sha(internal_bytes) != sidecar.get("internal_manifest_sha256"):
         raise BundleError("BUNDLE_INTERNAL_MANIFEST_INVALID")
     try:
-        internal = json.loads(internal_bytes)
-    except (UnicodeError, json.JSONDecodeError):
+        internal = _json_without_duplicate_keys(internal_bytes)
+    except (UnicodeError, json.JSONDecodeError, ValueError):
         raise BundleError("BUNDLE_INTERNAL_MANIFEST_INVALID") from None
     if not isinstance(internal, dict):
         raise BundleError("BUNDLE_INTERNAL_MANIFEST_INVALID")
