@@ -16,6 +16,18 @@ from soak_feed import HOURS, RU_MIRROR_CASE, RU_REJECTION_CASES, identity
 from soak_hub_setup import create_tree, initialize_hub
 
 
+def _write_json_secret(directory, filename, payload):
+    """Create one private, non-overwritable JSON input for Compose secrets."""
+    path = directory / filename
+    with path.open("x", encoding="utf-8") as stream:
+        json.dump(payload, stream, sort_keys=True, ensure_ascii=False,
+                  separators=(",", ":"), allow_nan=False)
+        stream.flush()
+        os.fsync(stream.fileno())
+    path.chmod(0o600)
+    return path
+
+
 def seed(source, state, settings_root, profile="news", hours=1, news_russian=False,
          gateway_token_file=None):
     if profile not in {"news", "finance"}:
@@ -123,6 +135,11 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
             "reviewer_model": "proxmox/qwen25-coder-7b",
             "max_output_tokens": 4096,
         }
+        # The production Compose sidecar consumes these as file-backed secrets.
+        # Keep the fixture token separate: it must never be serialized beside
+        # the non-secret policy/profile documents or into a tracked artifact.
+        _write_json_secret(state, "news-model-policy.json", policy)
+        _write_json_secret(state, "news-model-profile.json", native)
         token = gateway_token_file.read_text(encoding="utf-8").strip()
         configure(settings.root, policy, native, token)
     else:

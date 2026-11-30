@@ -1,3 +1,12 @@
+## 1.0.690 — 2026-11-30, Europe/Moscow
+
+- E8 NEWS RU synthetic seeder now writes the native model policy and profile as
+  separate exclusive, mode-0600 JSON files for the штатный Compose sidecar; the
+  gateway token remains a separate secret and is not serialized into either
+  file. Exact-package code is still 0.15.28. Focused regression: 1 passed;
+  `py_compile` and `git diff --check` passed. This is local fixture preparation
+  only: Docker/VM113 runtime validation remains pending D12 soak completion.
+
 ## 1.0.689 — 2026-11-30, Europe/Moscow
 
 - На текущем checkout `b347e4d` повторно пройдены локальные exact-version
