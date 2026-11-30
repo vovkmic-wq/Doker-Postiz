@@ -1,3 +1,12 @@
+## 1.0.715 — 2026-11-30, Europe/Moscow
+
+- Offline check актуального handoff `recipes-v1.3.1` завершился успешно на
+  exact Python 0.15.28: проверены 42 роли, 282 схемы, 68 HTTP операций, 12
+  native bindings, 15 task types, 16 schema vectors, 4 hash vectors и 15
+  verified route edges. Файлы не перегенерировались (`--write` не использован).
+  Это подтверждает статические recipe contracts, но не контейнерную или VM113
+  интеграцию; D12 продолжается.
+
 ## 1.0.714 — 2026-11-30, Europe/Moscow
 
 - E0 reuse-source matrix и E8 volume-checkpoint локальные тесты на package 0.15.28:
