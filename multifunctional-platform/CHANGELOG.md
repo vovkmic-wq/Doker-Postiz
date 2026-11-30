@@ -1,3 +1,13 @@
+## 1.0.709 — 2026-11-30, Europe/Moscow
+
+- Расширенная локальная регрессия `profiles + deployment/e2` на package 0.15.28
+  завершилась: 1 222 passed, 39 skipped, 1 существующее предупреждение. Для
+  standalone выбора E2 pytest загружался с общими `tests/conftest.py` и импортами
+  из `tests`; три PostgreSQL recovery fixtures ожидаемо пропущены без отдельной
+  `TEST_DATABASE_URL`. Остальные пропуски относятся к явно не заданным
+  PostgreSQL/service fixtures и Windows symlink privilege. Docker и VM113 не
+  запускались; полный gate повторить после D12.
+
 ## 1.0.708 — 2026-11-30, Europe/Moscow
 
 - Зафиксирован helper тестов subprocess: дочерний PowerShell может выдавать
