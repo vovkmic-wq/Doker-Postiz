@@ -397,3 +397,10 @@ candidate. Before considering an upgrade, pass the documented synthetic A/B,
 NEWS RU without MADLAD, and recipe compatibility gates on the disposable runtime
 after D12. Docker image build, native-client compatibility and all runtime gates
 remain open; real sends are forbidden and VM112 remains off.
+
+The candidate context preflight also validates npm package metadata and
+SRI-to-SHA-512 consistency, while the build helper must see
+`candidate_only=true` and `runtime_accepted=false`. Re-download/reverification
+of the GitHub attestation may fail transiently; do not treat a timeout as a
+signature result or promote the candidate. Retain the 2.0.17 pin until the
+isolated provenance, image and runtime gates are available and accepted.

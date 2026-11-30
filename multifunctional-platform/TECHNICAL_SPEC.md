@@ -2966,3 +2966,17 @@ The test file passes 10 tests; full pinned `profiles` + E8 passes 1,377 with 41
 explicit fixture/symlink skips and one existing warning. This is synthetic evidence;
 real C05, rights, PostgreSQL, Docker, image/video backend and VM113 acceptance remain
 open.
+
+#### E2 OpenCode candidate preflight hardening — 30 ноября 2026
+
+The 2.4.2 context builder now validates the tarball's `package/package.json`
+name, version, OS and CPU against the candidate lock, and verifies that the npm
+SRI string is exactly the base64 encoding of the locked tarball SHA-512. The
+build helper explicitly requires `candidate_only=true` and
+`runtime_accepted=false`. The exact local archive, source snapshot and extracted
+ELF were checked with the new gate. Its focused suite passes **23 tests** with
+one Windows symlink skip; Ruff lint, syntax checks and `git diff --check` pass.
+A fresh GitHub API attestation download timed out; the prior recorded signature
+verification remains the provenance evidence. No Docker build, runtime or VM113
+check ran. The accepted 2.0.17 pin is unchanged; A/B and remaining runtime gates
+stay open.

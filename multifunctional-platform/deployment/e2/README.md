@@ -842,3 +842,15 @@ Windows Docker Linux daemon is unavailable. `runtime_accepted=false` and
 egress/redirect, per-profile token isolation, lost-response `unknown`, NEWS RU
 and recipe compatibility remain unverified. Run those only in an isolated
 post-D12 VM113 window with synthetic providers and no sends.
+
+### OpenCode 2.4.2 offline preflight hardening — 30 November 2026
+
+The isolated candidate builder now checks the exact npm package name, version,
+OS and CPU from `package/package.json`, and proves the npm `integrity` string
+encodes the same locked tarball SHA-512. Its PowerShell preflight explicitly
+requires `candidate_only=true` and `runtime_accepted=false` in addition to the
+locked 0.15.28 agent, 2.4.2 runtime and base image. The candidate-context suite
+passes 23 tests; one Windows symlink case is skipped because the filesystem
+does not permit symlink creation. Ruff lint passes. Docker build and runtime
+were not run. A new GitHub attestation download attempt timed out at the API;
+the prior recorded verification remains the provenance evidence.

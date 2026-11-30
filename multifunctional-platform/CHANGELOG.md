@@ -1,3 +1,8 @@
+## 1.0.716 — 2026-11-30, Europe/Moscow
+
+- Укреплён изолированный preflight OpenCode 2.4.2: builder сверяет npm name/version/OS/CPU и проверяет, что SRI `npm_integrity` кодирует тот же SHA-512, что закреплён для tarball. Build helper теперь явно отказывает для lock без `candidate_only=true` и `runtime_accepted=false`. Принятый pin 2.0.17 и версия приложения 0.15.28 не менялись.
+- E2 candidate suite: 23 passed, 1 skipped из-за ограничения Windows symlink; Ruff lint и `git diff --check` прошли. Docker build, runtime A/B и VM113 не проверялись. Повторная загрузка GitHub attestation завершилась TLS timeout; предыдущая запись проверки сохранена. D12 продолжает работать.
+
 ## 1.0.715 — 2026-11-30, Europe/Moscow
 
 - Offline check актуального handoff `recipes-v1.3.1` завершился успешно на

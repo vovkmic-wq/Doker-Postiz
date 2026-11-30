@@ -34,9 +34,14 @@ sequence. A conflicting locked tag or existing candidate tag fails closed.
 BuildKit resolves the named local tag; the bare image ID is not used as a
 Dockerfile `FROM` reference.
 
-The build checks the 0.15.28 module and distribution, the archive SHA-512, the
-extracted binary SHA-256, and the binary's reported 2.4.2 version. Do not move
-this tag into the normal Compose overlay. Runtime A/B acceptance still needs
+The context builder checks that `package/package.json` names the locked Linux
+x64 package at version 2.4.2 and that npm's `sha512-...` integrity value encodes
+the same SHA-512 pinned for the archive. The build helper also rejects a lock
+that does not explicitly say `candidate_only=true` and
+`runtime_accepted=false`. The image build checks the 0.15.28 module and
+distribution, the archive SHA-512, the extracted binary SHA-256, and the
+binary's reported 2.4.2 version. Do not move this tag into the normal Compose
+overlay. Runtime A/B acceptance still needs
 authenticated `/api/info`, the exact 0.15.28 native adapter, synthetic
 generation against a closed fake provider, denied tools, no egress or redirects,
 per-profile token isolation, and lost-response `unknown` handling. Recipe

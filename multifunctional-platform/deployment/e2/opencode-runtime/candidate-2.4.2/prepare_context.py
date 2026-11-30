@@ -1,6 +1,7 @@
 """Assemble a pinned, offline OpenCode 2.4.2 candidate context; never run it."""
 
 import argparse
+import base64
 import ctypes
 import errno
 import hashlib
@@ -31,6 +32,13 @@ def _sha512(path: Path) -> str:
 def _verify_binary_member(package: Path) -> None:
     try:
         with tarfile.open(package, "r:gz") as archive:
+            metadata = [item for item in archive.getmembers() if item.name == "package/package.json"]
+            if len(metadata) != 1 or not metadata[0].isfile():
+                raise ValueError("OPENCODE_CANDIDATE_PACKAGE_METADATA_INVALID")
+            with archive.extractfile(metadata[0]) as stream:
+                package_metadata = json.load(stream)
+            if not isinstance(package_metadata, dict):
+                raise ValueError("OPENCODE_CANDIDATE_PACKAGE_METADATA_INVALID")
             members = [item for item in archive.getmembers() if item.name == "package/bin/opencode"]
             if len(members) != 1 or not members[0].isfile():
                 raise ValueError("OPENCODE_CANDIDATE_BINARY_MEMBER_INVALID")
@@ -42,6 +50,19 @@ def _verify_binary_member(package: Path) -> None:
                     digest.update(chunk)
     except (EOFError, KeyError, OSError, tarfile.TarError) as exc:
         raise ValueError("OPENCODE_CANDIDATE_BINARY_ARCHIVE_INVALID") from exc
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError) as exc:
+        raise ValueError("OPENCODE_CANDIDATE_PACKAGE_METADATA_INVALID") from exc
+
+    expected_integrity = "sha512-" + base64.b64encode(bytes.fromhex(LOCK["npm_sha512"])).decode("ascii")
+    if LOCK.get("npm_integrity") != expected_integrity:
+        raise ValueError("OPENCODE_CANDIDATE_NPM_INTEGRITY_PIN_MISMATCH")
+    if (
+        package_metadata.get("name") != LOCK.get("npm_package")
+        or package_metadata.get("version") != LOCK.get("opencode_version")
+        or package_metadata.get("os") != ["linux"]
+        or package_metadata.get("cpu") != ["x64"]
+    ):
+        raise ValueError("OPENCODE_CANDIDATE_PACKAGE_METADATA_MISMATCH")
 
     if digest.hexdigest() != LOCK["binary_sha256"]:
         raise ValueError("OPENCODE_CANDIDATE_BINARY_MISMATCH")

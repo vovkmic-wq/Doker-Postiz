@@ -788,3 +788,15 @@ zero approval/dispatch/transport. Inject read-back mismatch and second-target
 partial-update failures; preserve the partial state as a reconciliation stop and
 prove there is no automatic retry. This local fake suite does not replace A12/A13,
 real C05 rights, image/video backend or VM113 acceptance.
+
+### E2 OpenCode 2.4.2 offline preflight update — 30 ноября 2026
+
+Before candidate image build, the context builder must verify the npm archive
+metadata names the pinned package/version/Linux x64 target and that npm integrity
+is derived from the exact locked SHA-512. The build helper must reject locks that
+do not explicitly mark the image candidate-only and runtime-unaccepted. These
+checks do not verify the Sigstore bundle: require the separately recorded
+`gh attestation verify` result bound to the same npm digest, and treat retrieval
+timeouts as unresolved. The focused suite passes 23 tests with one Windows
+symlink skip. No Docker or VM113 runtime gate has passed; preserve the accepted
+2.0.17 pin and wait for D12 before A/B.

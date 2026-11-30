@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import base64
 from pathlib import Path
 import shutil
 import subprocess
@@ -32,10 +33,20 @@ def _fixture_inputs(tmp_path, monkeypatch):
     header[4:7] = b"\x02\x01\x01"
     header[18:20] = (62).to_bytes(2, "little")
     binary = bytes(header) + b"synthetic candidate binary bytes"
+    package_metadata = {
+        "name": "@opencode/cli-linux-x64-baseline",
+        "version": "2.4.2",
+        "os": ["linux"],
+        "cpu": ["x64"],
+    }
     buffer = io.BytesIO()
-    info = tarfile.TarInfo("package/bin/opencode")
-    info.size = len(binary)
     with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        metadata_bytes = json.dumps(package_metadata).encode()
+        info = tarfile.TarInfo("package/package.json")
+        info.size = len(metadata_bytes)
+        archive.addfile(info, io.BytesIO(metadata_bytes))
+        info = tarfile.TarInfo("package/bin/opencode")
+        info.size = len(binary)
         archive.addfile(info, io.BytesIO(binary))
     package.write_bytes(buffer.getvalue())
 
@@ -44,15 +55,19 @@ def _fixture_inputs(tmp_path, monkeypatch):
     for name in ("Dockerfile", "Dockerfile.dockerignore", "runtime.lock.json"):
         (here / name).write_text("fixture\n", encoding="utf-8")
 
+    npm_sha512 = hashlib.sha512(package.read_bytes()).hexdigest()
     lock = {
         "source_snapshot_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
-        "npm_sha512": hashlib.sha512(package.read_bytes()).hexdigest(),
+        "npm_sha512": npm_sha512,
+        "npm_integrity": "sha512-" + base64.b64encode(bytes.fromhex(npm_sha512)).decode("ascii"),
+        "npm_package": package_metadata["name"],
         "wrapper_sha256": hashlib.sha256(wrapper).hexdigest(),
         "binary_sha256": hashlib.sha256(binary).hexdigest(),
         "dockerfile_sha256": hashlib.sha256((here / "Dockerfile").read_bytes()).hexdigest(),
         "dockerignore_sha256": hashlib.sha256((here / "Dockerfile.dockerignore").read_bytes()).hexdigest(),
         "agent_version": "0.15.28",
         "opencode_version": "2.4.2",
+        "candidate_only": True,
         "image_tag": "max-postiz-opencode-candidate:2.4.2-agent-0.15.28",
         "runtime_accepted": False,
         "production_eligible": False,
@@ -65,11 +80,39 @@ def _fixture_inputs(tmp_path, monkeypatch):
 def _rewrite_package(package, binaries):
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        metadata = json.dumps({
+            "name": "@opencode/cli-linux-x64-baseline",
+            "version": "2.4.2",
+            "os": ["linux"],
+            "cpu": ["x64"],
+        }).encode()
+        info = tarfile.TarInfo("package/package.json")
+        info.size = len(metadata)
+        archive.addfile(info, io.BytesIO(metadata))
         for binary in binaries:
             info = tarfile.TarInfo("package/bin/opencode")
             info.size = len(binary)
             archive.addfile(info, io.BytesIO(binary))
     package.write_bytes(buffer.getvalue())
+
+
+def _rewrite_package_members(package, metadata, binary):
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        metadata_bytes = json.dumps(metadata).encode()
+        info = tarfile.TarInfo("package/package.json")
+        info.size = len(metadata_bytes)
+        archive.addfile(info, io.BytesIO(metadata_bytes))
+        info = tarfile.TarInfo("package/bin/opencode")
+        info.size = len(binary)
+        archive.addfile(info, io.BytesIO(binary))
+    package.write_bytes(buffer.getvalue())
+
+
+def _sync_npm_pins(package):
+    digest = hashlib.sha512(package.read_bytes()).digest()
+    MODULE.LOCK["npm_sha512"] = digest.hex()
+    MODULE.LOCK["npm_integrity"] = "sha512-" + base64.b64encode(digest).decode("ascii")
 
 
 def test_candidate_context_copies_exact_wrapper_and_archive(tmp_path, monkeypatch):
@@ -115,13 +158,62 @@ def test_candidate_context_rejects_binary_hash_mismatch_before_output_creation(t
     assert not output.exists()
 
 
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("name", "@opencode/cli-linux-x64", "OPENCODE_CANDIDATE_PACKAGE_METADATA_MISMATCH"),
+        ("version", "2.4.1", "OPENCODE_CANDIDATE_PACKAGE_METADATA_MISMATCH"),
+        ("os", ["darwin"], "OPENCODE_CANDIDATE_PACKAGE_METADATA_MISMATCH"),
+        ("cpu", ["arm64"], "OPENCODE_CANDIDATE_PACKAGE_METADATA_MISMATCH"),
+    ],
+)
+def test_candidate_context_rejects_unpinned_npm_package_metadata(
+        tmp_path, monkeypatch, field, value, message):
+    source, package, _wrapper, binary = _fixture_inputs(tmp_path, monkeypatch)
+    metadata = {
+        "name": "@opencode/cli-linux-x64-baseline",
+        "version": "2.4.2",
+        "os": ["linux"],
+        "cpu": ["x64"],
+    }
+    metadata[field] = value
+    _rewrite_package_members(package, metadata, binary)
+    _sync_npm_pins(package)
+    output = tmp_path / "context"
+
+    with pytest.raises(ValueError, match=message):
+        MODULE.assemble(source, package, output)
+    assert not output.exists()
+
+
+def test_candidate_context_rejects_integrity_that_does_not_bind_tarball_sha512(tmp_path, monkeypatch):
+    source, package, _wrapper, _binary = _fixture_inputs(tmp_path, monkeypatch)
+    MODULE.LOCK["npm_integrity"] = "sha512-" + base64.b64encode(bytes(64)).decode("ascii")
+    output = tmp_path / "context"
+
+    with pytest.raises(ValueError, match="OPENCODE_CANDIDATE_NPM_INTEGRITY_PIN_MISMATCH"):
+        MODULE.assemble(source, package, output)
+    assert not output.exists()
+
+
+def test_candidate_context_rejects_non_object_package_metadata(tmp_path, monkeypatch):
+    source, package, _wrapper, binary = _fixture_inputs(tmp_path, monkeypatch)
+    _rewrite_package_members(package, [], binary)
+    _sync_npm_pins(package)
+    output = tmp_path / "context"
+
+    with pytest.raises(ValueError, match="OPENCODE_CANDIDATE_PACKAGE_METADATA_INVALID"):
+        MODULE.assemble(source, package, output)
+    assert not output.exists()
+
+
 def test_candidate_context_rejects_non_x86_64_binary_before_output_creation(tmp_path, monkeypatch):
     source, package, _wrapper, binary = _fixture_inputs(tmp_path, monkeypatch)
     changed = bytearray(binary)
     changed[18:20] = (3).to_bytes(2, "little")
     changed = bytes(changed)
     _rewrite_package(package, [changed])
-    MODULE.LOCK["npm_sha512"] = hashlib.sha512(package.read_bytes()).hexdigest()
+    _sync_npm_pins(package)
     MODULE.LOCK["binary_sha256"] = hashlib.sha256(changed).hexdigest()
     output = tmp_path / "context"
 
@@ -300,18 +392,34 @@ def test_candidate_lock_is_provenance_pinned_and_not_runtime_accepted():
     assert lock["image_tag"] == "max-postiz-opencode-candidate:2.4.2-agent-0.15.28"
     assert lock["base_image_id"] == "sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971"
     assert lock["base_image_tag"] == "max-postiz-e1-01528:locked"
+    assert lock["npm_package"] == "@opencode/cli-linux-x64-baseline"
+    assert lock["npm_integrity"] == "sha512-MrvUZ8Utg/kKpsIIRu7NrShw20CLbibw482lprMHwJtTLLJfoRqrq9n12eV4LFe7iTtD35GkA/q4pn4/zIpWzw=="
     assert lock["dockerfile_sha256"] == hashlib.sha256((ROOT / "Dockerfile").read_bytes()).hexdigest()
     assert lock["dockerignore_sha256"] == hashlib.sha256((ROOT / "Dockerfile.dockerignore").read_bytes()).hexdigest()
     assert lock["npm_sha512"] == (
         "32bbd467c52d83f90aa6c20846eecdad2870db408b6e26f0e3cda5a6b307c09b"
         "532cb25fa11aababd9f5d9e5782c57bb893b43df91a403fab8a67e3fcc8a56cf"
     )
-    assert lock["provenance"]["source_commit"] == "55b3550c77dcfbd4e5d63dad932d7e0c3f3b714a"
+    assert lock["provenance"] == {
+        "predicate_type": "https://slsa.dev/provenance/v1",
+        "repository": "anomalyco/opencode",
+        "workflow": ".github/workflows/release.yml",
+        "workflow_ref": "refs/heads/dev",
+        "source_commit": "55b3550c77dcfbd4e5d63dad932d7e0c3f3b714a",
+        "run_id": "45724605698",
+        "runner": "github-hosted",
+        "attestation_bundle_sha256": "5ffb368d6092436eca5a486915cf97385aeda1ff763c4180acede9935be739a4",
+        "verification": (
+            "gh attestation verify --bundle; exact source, signer workflow, ref, digest, and runner policy passed"
+        ),
+    }
     assert "FROM ${EDITORIAL_BASE}" in dockerfile
     assert "max-postiz-e1-01528:locked" in dockerfile
     assert "sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971" in build_helper
     assert "Assert-LayerPrefix" in build_helper
     assert "bf579b6c70812abea2a2144d6efb524656d83a16230beac0e979998d1d1edcb6" in build_helper
+    assert "$lock.candidate_only -ne $true" in build_helper
+    assert "$lock.runtime_accepted -ne $false" in build_helper
     assert "CANDIDATE_RUNTIME_LOCK_HASH_MISMATCH" in build_helper
     assert lock["wrapper_sha256"] in dockerfile
     assert lock["runtime_accepted"] is False

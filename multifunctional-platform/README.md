@@ -191,6 +191,12 @@ state. Postiz/Temporal/Search и прочие host-dependent пути требу
 
 Дополнение 29 ноября: подготовлен отдельный provenance-verified Docker build context OpenCode 2.4.2 для точного base 0.15.28. Текущий принятый runtime 2.0.17 и старые контракты не изменены. На Windows нет Docker Linux daemon; candidate image, native A/B, NEWS RU без MADLAD и recipe compatibility не проверены и не допускаются к эксплуатации.
 
+Дополнение 30 ноября: candidate preflight теперь сверяет npm package metadata
+и SRI с точным SHA-512 и отвергает lock без явных candidate-only/runtime-unaccepted
+флагов. Точечные тесты: 23 passed, 1 Windows symlink skip. Повторный запрос
+GitHub attestation завершился TLS timeout; сохранённый результат предыдущей
+проверки остаётся основанием provenance. Образ и runtime не запускались.
+
 Дополнение 30 ноября: рабочие исходники и тесты выровнены с утверждённым baseline
 0.15.28 (source snapshot SHA-256
 `7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab`). Canonical

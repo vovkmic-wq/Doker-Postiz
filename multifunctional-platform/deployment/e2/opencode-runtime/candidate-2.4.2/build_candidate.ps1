@@ -12,6 +12,7 @@ if ($lockHash -ne "bf579b6c70812abea2a2144d6efb524656d83a16230beac0e979998d1d1ed
 }
 $lock = Get-Content -Raw -LiteralPath $lockPath | ConvertFrom-Json
 if ($lock.agent_version -ne "0.15.28" -or $lock.opencode_version -ne "2.4.2" -or
+    $lock.candidate_only -ne $true -or $lock.runtime_accepted -ne $false -or
     $lock.production_eligible -ne $false -or
     $lock.image_tag -ne "max-postiz-opencode-candidate:2.4.2-agent-0.15.28") {
     throw "CANDIDATE_LOCK_INVALID"
