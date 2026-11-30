@@ -34,11 +34,19 @@ project=e8-${profile}-$(basename "$bundle" | sha256sum | cut -c1-12)
 network=${project}_ai_internal
 profile_network=${project}_profile_model
 db_network=${project}_db_internal
+editorial_network=${project}_editorial_db
+control_network=${project}_control_db
+news_network=${project}_news_db
 if [[ "$variant" == news-russian ]]; then
-    compose_args=(-f "$models/compose.llama-router.yaml" -f "$code/deployment/e8/compose.news-russian-gateway.yaml")
-    export E8_NEWS_MODEL_GATEWAY_IMAGE=max-postiz-news-model-gateway-e8:0.15.28
-    export E8_EDITORIAL_BASE="$editor" E8_NEWS_PROFILE_MODEL_NETWORK="$profile_network"
-    export E8_NEWS_GATEWAY_POLICY_FILE="$out/state/gateway-policy.json" E8_NEWS_GATEWAY_TOKEN_FILE="$out/state/gateway-token"
+    compose_args=(-f "$models/compose.llama-router.yaml"
+        -f "$code/profiles/compose.news-prepare.yaml"
+        -f "$code/profiles/compose.news-prepare-ru.yaml"
+        -f "$code/deployment/e8/compose.news-prepare-fixture.yaml")
+    export EDITORIAL_BASE="$editor" NEWS_PREPARE_IMAGE=max-postiz-news-prepare-e8:0.15.28
+    export MODEL_GATEWAY_IMAGE=max-postiz-news-model-gateway-e8:0.15.28
+    export MODEL_BACKEND_NETWORK="$network" MADLAD_RUNTIME_NETWORK="$network"
+    export NEWS_PREPARE_EDITORIAL_DB_NETWORK="$editorial_network"
+    export NEWS_PREPARE_CONTROL_DB_NETWORK="$control_network" NEWS_PREPARE_NEWS_DB_NETWORK="$news_network"
 else
     compose_args=(-f "$models/compose.models.yaml" -f "$models/compose.llama-router.yaml" -f "$models/compose.madlad-router.yaml")
 fi
@@ -53,6 +61,9 @@ if [[ "$phase" == setup ]]; then
     fi
     if [[ "$variant" == news-russian ]]; then
         docker network create --internal --label "com.max-postiz.e8=$project" "$db_network" >"$out/db-network.id"
+        docker network create --internal --label "com.max-postiz.e8=$project" "$editorial_network" >"$out/editorial-network.id"
+        docker network create --internal --label "com.max-postiz.e8=$project" "$control_network" >"$out/control-network.id"
+        docker network create --internal --label "com.max-postiz.e8=$project" "$news_network" >"$out/news-network.id"
         token=$(openssl rand -hex 32)
         printf '%s' "$token" >"$out/state/gateway-token"
         token=$(openssl rand -hex 32)
@@ -63,10 +74,11 @@ if [[ "$phase" == setup ]]; then
 POLICY
         chown 10001:10001 "$out/state/gateway-token" "$out/state/neighbor-token" "$out/state/gateway-policy.json"
         chmod 400 "$out/state/gateway-token" "$out/state/neighbor-token" "$out/state/gateway-policy.json"
-        dc build --pull=false news-model-gateway >"$out/gateway-build.log" 2>&1
     fi
-    dc create --pull never --no-build >"$out/create.log" 2>&1
-    test "$(docker network inspect -f '{{.Internal}}' "$network")" = true
+    if [[ "$variant" != news-russian ]]; then
+        dc create --pull never --no-build >"$out/create.log" 2>&1
+        test "$(docker network inspect -f '{{.Internal}}' "$network")" = true
+    fi
     admin_password=$(openssl rand -hex 32)
     printf 'POSTGRES_PASSWORD=%s\nPOSTGRES_HOST_AUTH_METHOD=scram-sha-256\nPOSTGRES_INITDB_ARGS=--auth-host=scram-sha-256\n' "$admin_password" >"$out/postgres.env"
     db_primary_network="$network"
@@ -78,6 +90,11 @@ POLICY
         sleep 1
     done
     test "$(docker exec "$db" psql -XAt -v ON_ERROR_STOP=1 -U postgres -c         "SELECT bool_and(error IS NULL AND auth_method='scram-sha-256') FROM pg_hba_file_rules WHERE type LIKE 'host%' OR error IS NOT NULL")" = t
+    if [[ "$variant" == news-russian ]]; then
+        for dbnet in "$editorial_network" "$control_network" "$news_network"; do
+            docker network connect --alias "$project-db" "$dbnet" "$db"
+        done
+    fi
     for role in "${roles[@]}"; do
         name=e8_${profile}_${role}_fixture
         docker exec "$db" createdb -U postgres "$name"
@@ -96,6 +113,35 @@ elif [[ "$phase" == run ]]; then
     db_network_mode="$network"
     if [[ "$variant" == news-russian ]]; then db_network_mode="$db_network"; fi
     test "$(docker inspect -f '{{.Id}} {{.Image}} {{.HostConfig.NetworkMode}}' "$db")" = "$db $dbimage $db_network_mode"
+    if [[ "$variant" == news-russian ]]; then
+        instance=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["instance"])' "$out/seed.json")
+        news_database=${instance//-/_}_editorial
+        export EDITORIAL_INSTANCE_ID="$instance" EDITORIAL_DATABASE_NAME="$news_database"
+        export EDITORIAL_DATABASE_HOST="$project-db" EDITORIAL_NEWS_METRICS_SUPERUSER_USER=postgres
+        export E8_FIXTURE_DATABASE_HOST="$project-db"
+        export EDITORIAL_SETTINGS_ROOT="$out/state/settings"
+        export EDITORIAL_STORAGE_ADMISSION_HOST_DIR="$out/state/storage-admission"
+        export E8_NEWS_OPENCODE_RUNTIME_HOST_DIR="$out/state/settings/data/opencode-runtime"
+        export E8_NEWS_OPENCODE_REQUESTS_HOST_DIR="$out/state/settings/data/opencode-requests"
+        export EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_HOST_FILE="$out/state/storage-policy.pub"
+        export EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_HOST_FILE="$out/state/storage-snapshot.pub"
+        export EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256=$(printf '0%.0s' {1..64})
+        export EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID=e8-synthetic-unused
+        export EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID=e8-synthetic-unused
+        export EDITORIAL_DATABASE_URL_SECRET_FILE="$out/state/hub.dsn"
+        export EDITORIAL_CONTROL_DSN_SECRET_FILE="$out/state/control.dsn"
+        export EDITORIAL_NEWS_RUNTIME_DSN_SECRET_FILE="$out/state/news-runtime.dsn"
+        export EDITORIAL_NEWS_MIGRATION_DSN_SECRET_FILE="$out/state/news-migration.dsn"
+        export EDITORIAL_NEWS_METRICS_DSN_SECRET_FILE="$out/state/news-metrics.dsn"
+        export EDITORIAL_NEWS_METRICS_SUPERUSER_DSN_SECRET_FILE="$out/state/news-metrics-superuser.dsn"
+        export MODEL_GATEWAY_POLICY_SECRET_FILE="$out/state/gateway-policy.json"
+        export MODEL_GATEWAY_TOKEN_SECRET_FILE="$out/state/gateway-token"
+        export NEWS_MODEL_POLICY_SECRET_FILE="$out/state/news-model-policy.json"
+        export NEWS_MODEL_PROFILE_SECRET_FILE="$out/state/news-model-profile.json"
+        export EDITORIAL_PREPARE_TICK_SECONDS=300
+        dc config --quiet >"$out/compose-config.log" 2>&1
+        dc build --pull=false model-gateway news-prepare >"$out/compose-build.log" 2>&1
+    fi
 else
     exit 2
 fi
@@ -111,6 +157,55 @@ if [[ "$phase" == setup ]]; then
     if [[ "$variant" == news-russian ]]; then seed_args+=(--news-russian); fi
     if [[ "$variant" == news-russian ]]; then seed_gateway_args+=(--gateway-token-file /case/gateway-token); fi
     docker run --rm "${opts[@]}" --entrypoint /opt/venv/bin/python "$editor" /code/deployment/e8/seed_news_model_acceptance.py --source /source --state /case --settings-root /case/settings --profile "$profile" "${seed_args[@]}" "${seed_gateway_args[@]}" >"$out/seed.json" 2>"$out/seed-error.private"
+    if [[ "$variant" == news-russian ]]; then
+        instance=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["instance"])' "$out/seed.json")
+        [[ "$instance" =~ ^e8-news-[a-f0-9]{8}$ ]]
+        news_database=${instance//-/_}_editorial
+        runtime_role="nrt_${instance//-/_}"
+        metrics_role="nmetrics_${instance//-/_}"
+        admin_password=$(sed -n 's/^POSTGRES_PASSWORD=//p' "$out/postgres.env")
+        runtime_password=$(openssl rand -hex 32)
+        metrics_password=$(openssl rand -hex 32)
+        docker exec "$db" createdb -U postgres --template=e8_news_events_fixture "$news_database"
+        docker exec -i "$db" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<SQL
+CREATE ROLE "$runtime_role" LOGIN PASSWORD '$runtime_password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+SQL
+        printf 'postgresql://postgres:%s@%s/%s\n' "$admin_password" "$project-db" "$news_database" >"$out/state/news-migration.dsn"
+        printf 'postgresql://%s:%s@%s/%s\n' "$runtime_role" "$runtime_password" "$project-db" "$news_database" >"$out/state/news-runtime.dsn"
+        printf 'postgresql://postgres:%s@%s/%s\n' "$admin_password" "$project-db" "$news_database" >"$out/state/news-metrics-superuser.dsn"
+        printf 'postgresql://%s:%s@%s/%s\n' "$metrics_role" "$metrics_password" "$project-db" "$news_database" >"$out/state/news-metrics.dsn"
+        printf 'not-used-in-synthetic-mode\n' >"$out/state/storage-policy.pub"
+        printf 'not-used-in-synthetic-mode\n' >"$out/state/storage-snapshot.pub"
+        mkdir "$out/state/storage-admission"
+        chmod 700 "$out/state/storage-admission"
+        python3 "$code/deployment/e8/seed_news_storage_admission.py" \
+            --directory "$out/state/storage-admission" --instance-id "$instance" >"$out/storage-seed.json"
+        chown 10001:10001 "$out/state/storage-admission" "$out/state/storage-admission"/*.json
+        chmod 400 "$out/state/storage-admission"/*.json
+        mkdir -p "$out/state/settings/data/opencode-requests"
+        chown 10001:10001 "$out/state/settings/data/opencode-runtime" \
+            "$out/state/settings/data/opencode-runtime/opencode.json" \
+            "$out/state/settings/data/opencode-requests"
+        python3 - "$out/state/gateway-policy.json" "$instance" <<'PY'
+import json,os,sys,tempfile
+path,instance=sys.argv[1:]
+value=json.load(open(path,encoding="utf-8"))
+assert set(value)=={"allowed_models","instance_id","max_concurrency","max_request_bytes",
+                    "max_response_bytes","operations","requests_per_minute","schema"}
+value["instance_id"]=instance
+fd,tmp=tempfile.mkstemp(dir=os.path.dirname(path))
+try:
+    with os.fdopen(fd,"w",encoding="utf-8") as stream:
+        json.dump(value,stream,sort_keys=True,separators=(",",":")); stream.flush(); os.fsync(stream.fileno())
+    os.chmod(tmp,0o400); os.replace(tmp,path)
+finally:
+    if os.path.exists(tmp): os.unlink(tmp)
+PY
+        printf 'postgresql://postgres:%s@%s/%s\n' "$admin_password" "$project-db" "$news_database" >"$out/state/events.dsn"
+        chown 10001:10001 "$out/state"/*.dsn "$out/state"/*.pub "$out/state/gateway-policy.json"
+        chmod 400 "$out/state"/*.dsn "$out/state"/*.pub "$out/state/gateway-policy.json"
+        unset admin_password runtime_password metrics_password
+    fi
     if [[ "$profile" == news && "$variant" == default ]]; then
         instance=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["instance"])' "$out/seed.json")
         docker run --rm "${opts[@]}" --entrypoint /opt/venv/bin/python "$editor" /code/deployment/e8/seed_news_translation_review.py --state /case --control-dsn-file /case/control.dsn --c05-root "/case/$instance" >"$out/translation-rights-seed.json" 2>"$out/translation-rights-seed-error.private"
@@ -155,17 +250,21 @@ cleanup() {
         fi
     done
     [ -z "$client" ] || docker rm -f "$client" >/dev/null
-    docker stop "$db" >/dev/null && docker rm "$db" >/dev/null
     dc logs --no-color >"$out/models.private.log"
     dc down || result=1
-    if [[ "$variant" == news-russian ]]; then docker network rm "$db_network" >/dev/null 2>&1 || result=1; fi
+    docker stop "$db" >/dev/null && docker rm "$db" >/dev/null
+    if [[ "$variant" == news-russian ]]; then
+        for dbnet in "$news_network" "$control_network" "$editorial_network" "$db_network"; do
+            docker network rm "$dbnet" >/dev/null 2>&1 || result=1
+        done
+    fi
     return "$result"
 }
 trap 'cleanup || exit $?' EXIT
-dc start
+if [[ "$variant" == news-russian ]]; then dc up -d --no-build; else dc start; fi
 if [[ "$variant" == news-russian ]]; then
     for i in $(seq 1 120); do
-        gateway_id=$(dc ps -q news-model-gateway)
+        gateway_id=$(dc ps -q model-gateway)
         if [[ "$(docker inspect -f '{{.State.Health.Status}}' "$(dc ps -q llama-router)")" == healthy \
                 && "$(docker inspect -f '{{.State.Health.Status}}' "$gateway_id")" == healthy ]]; then break; fi
         sleep 2
@@ -178,32 +277,89 @@ else
     done
     test "$i" -lt 120
 fi
-client=$(docker run -d --init "${opts[@]}" --entrypoint /opt/venv/bin/python "$editor" /opt/opencode/serve_opencode.py --root /case/settings --binary /usr/local/bin/opencode --port 4108)
+if [[ "$variant" == news-russian ]]; then
+    client=$(docker run -d --init "${opts[@]}" --entrypoint /opt/venv/bin/python "$editor" -c 'import time; time.sleep(86400)')
+else
+    client=$(docker run -d --init "${opts[@]}" --entrypoint /opt/venv/bin/python "$editor" /opt/opencode/serve_opencode.py --root /case/settings --binary /usr/local/bin/opencode --port 4108)
+fi
 if [[ "$variant" == news-russian ]]; then
     docker network connect "$profile_network" "$client"
-    python3 - "$client" "$db_network" "$profile_network" "$network" "$(dc ps -q news-model-gateway)" <<'PY'
+    python3 - "$client" "$db_network" "$profile_network" "$network" \
+        "$(dc ps -q model-gateway)" "$(dc ps -q news-prepare)" "$editorial_network" "$control_network" "$news_network" <<'PY'
 import json,subprocess,sys
-client,db,profile,backend,gateway=sys.argv[1:]
+client,db,profile,backend,gateway,worker,editorial,control,news=sys.argv[1:]
 def networks(container):
     value=json.loads(subprocess.check_output(["docker","inspect","-f","{{json .NetworkSettings.Networks}}",container],text=True))
     return set(value)
 assert networks(client)=={db,profile}
 assert networks(gateway)=={profile,backend}
+assert networks(worker)=={editorial,control,news,profile}
 PY
     docker exec "$client" /opt/venv/bin/python /code/deployment/e8/verify_news_gateway_fixture.py \
         --token-file /case/gateway-token --neighbor-token-file /case/neighbor-token \
         >"$out/gateway-check.json" 2>"$out/gateway-check-error.private"
 fi
-for i in $(seq 1 75); do
-    if docker exec "$client" test -s /case/settings/data/opencode-runtime/access.json; then break; fi
-    sleep 1
-done
-test "$i" -lt 75
+if [[ "$variant" == news-russian ]]; then
+    worker=$(dc ps -q news-prepare)
+    for i in $(seq 1 180); do
+        if docker exec "$worker" /opt/venv/bin/python -c 'import json,httpx; p="/srv/editorial/data/opencode-runtime/access.json"; d=json.load(open(p)); r=httpx.get(d["base_url"]+"/api/info",auth=("opencode",d["password"]),trust_env=False,timeout=2); assert r.is_success and r.json().get("version")=="2.0.17"' >/dev/null 2>&1; then break; fi
+        sleep 1
+    done
+    test "$i" -lt 180
+else
+    for i in $(seq 1 75); do
+        if docker exec "$client" test -s /case/settings/data/opencode-runtime/access.json; then break; fi
+        sleep 1
+    done
+    test "$i" -lt 75
+fi
 epoch=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["start"])' "$out/seed.json")
 permit_file=/case/permit.json
 if [[ "$profile" == news && "$variant" == default ]]; then permit_file=/case/translation-permit.json; fi
 rc=0
-docker exec "$client" /opt/venv/bin/python "/code/deployment/e8/soak_${profile}_prepare.py" "${prepare_args[@]}" --pinned-models --root /case/settings --dsn-file /case/hub.dsn --inbox-dir /case/inboxes --control-dsn-file /case/control.dsn --events-dsn-file /case/events.dsn --permit-file "$permit_file" --journal /case/journal --start "$epoch" --hour 0 >"$out/prepare.json" 2>"$out/prepare-error.private" || rc=$?
+if [[ "$variant" == news-russian ]]; then
+    for i in $(seq 1 120); do
+        rc=0
+        docker exec "$client" /opt/venv/bin/python /code/deployment/e8/soak_news_prepare.py \
+            --russian-worker --worker-readback --pinned-models --root /case/settings \
+            --dsn-file /case/hub.dsn --inbox-dir /case/inboxes --control-dsn-file /case/control.dsn \
+            --events-dsn-file /case/events.dsn --permit-file "$permit_file" --journal /case/journal \
+            --start "$epoch" --hour 0 >"$out/prepare.json" 2>"$out/prepare-error.private" || rc=$?
+        if [[ "$rc" -eq 0 ]]; then break; fi
+        code=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("code",""))' "$out/prepare.json")
+        if [[ "$code" != SOAK_NEWS_COMPOSE_WORKER_CLAIM_NOT_COMPLETED ]]; then exit "$rc"; fi
+        sleep 2
+    done
+    test "$i" -lt 120
+    if [[ "$variant" == news-russian ]]; then
+        # Only replay after the Compose worker durably completed primary preparation.
+        worker=$(dc ps -q news-prepare)
+        docker pause "$worker" >"$out/worker-paused.id"
+        instance=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["instance"])' "$out/seed.json")
+        primary_observation=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["russian_duplicates"][0]["primary_observation_id"])' "$out/seed.json")
+        mirror_observation=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["russian_duplicates"][0]["observation_id"])' "$out/seed.json")
+        docker unpause "$worker" >/dev/null
+        docker cp "$code/deployment/e8/soak_news_worker_replay.py" "$worker:/tmp/e8-news-worker-replay.py"
+        docker exec "$worker" /opt/venv/bin/python /tmp/e8-news-worker-replay.py \
+            --instance "$instance" --primary-observation-id "$primary_observation" \
+            --mirror-observation-id "$mirror_observation" >"$out/worker-replay.json" \
+            2>"$out/worker-replay-error.private"
+        docker pause "$worker" >"$out/worker-paused-after-replay.id"
+        python3 - "$out/worker-replay.json" <<'PY'
+import json,sys
+r=json.load(open(sys.argv[1],encoding="utf-8"))
+assert r.get("primary_state")=="no_candidate" and r.get("mirror_state")=="no_candidate"
+assert r.get("model_calls")==0 and r.get("hub_counts_before")==r.get("hub_counts_after")
+assert r.get("claim_count_before")==r.get("claim_count_after")
+PY
+    fi
+else
+    docker exec "$client" /opt/venv/bin/python "/code/deployment/e8/soak_${profile}_prepare.py" \
+        "${prepare_args[@]}" --pinned-models --root /case/settings --dsn-file /case/hub.dsn \
+        --inbox-dir /case/inboxes --control-dsn-file /case/control.dsn --events-dsn-file /case/events.dsn \
+        --permit-file "$permit_file" --journal /case/journal --start "$epoch" --hour 0 \
+        >"$out/prepare.json" 2>"$out/prepare-error.private" || rc=$?
+fi
 if [[ "$profile" == news ]]; then
     if [[ "$variant" == news-russian ]]; then
         if [[ "$rc" -ne 0 ]]; then exit "$rc"; fi

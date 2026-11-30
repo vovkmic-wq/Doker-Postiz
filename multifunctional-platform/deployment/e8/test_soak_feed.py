@@ -56,6 +56,22 @@ def test_russian_news_fixture_is_russian_and_other_profiles_cannot_select_it():
         render_feed("news", 1, START, 0, language="fr")
 
 
+def test_russian_worker_fixture_has_one_candidate_and_all_three_negative_inputs():
+    primary = ET.fromstring(render_feed("news", 0, START, 0, language="ru",
+                                       russian_worker_fixture=True))  # noqa: S314 - trusted renderer
+    secondary = ET.fromstring(render_feed("news", 1, START, 0, language="ru",
+                                          russian_worker_fixture=True))  # noqa: S314 - trusted renderer
+    primary_ids = [item.findtext("guid") for item in primary.findall("channel/item")]
+    secondary_ids = [item.findtext("guid") for item in secondary.findall("channel/item")]
+
+    assert primary_ids == [identity("news", 0, 0, 0)]
+    assert secondary_ids == [identity("news", 0, 1, index) for index in (0, *RU_REJECTION_CASES)]
+    with pytest.raises(ValueError, match="SOAK_RUSSIAN_WORKER_FEED_SCOPE_INVALID"):
+        render_feed("news", 0, START, 0, language="en", russian_worker_fixture=True)
+    with pytest.raises(ValueError, match="SOAK_RUSSIAN_WORKER_FEED_SCOPE_INVALID"):
+        render_feed("news", 2, START, 0, language="ru", russian_worker_fixture=True)
+
+
 def test_russian_news_mirror_is_older_same_canonical_story_and_deduplicates(monkeypatch):
     from pathlib import Path
 

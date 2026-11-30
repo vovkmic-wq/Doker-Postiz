@@ -1,3 +1,38 @@
+## 1.0.697 — 2026-11-30, Europe/Moscow
+
+- Исправлен порядок NEWS RU acceptance runner: сначала ожидается completed claim
+  и независимый read-back реального Compose worker, затем выполняется replay
+  primary/mirror; до синтетической dispatch worker остаётся на паузе. Добавлена
+  регрессия порядка. Полный `scripts/check.py` на предшествующем варианте прошёл:
+  8 463 passed, 216 skipped, 0 failed; после последней shell-правки focused
+  suite: 20 passed, 1 skipped, Bash syntax и diff check passed. PostgreSQL skip
+  вызван отсутствием TEST_DATABASE_URL; Docker runtime и VM113 ещё не проверены.
+  D12 окно остаётся активным.
+
+## 1.0.696 — 2026-11-30, Europe/Moscow
+
+- E8 RU проверяет mirror и completed-primary replay внутри фактического
+  Compose worker-контейнера: оба вызова должны вернуть `no_candidate` без
+  inference и изменений claims/Hub counts. Observer ограничен read-only
+  проверкой durable результата, а NEWS runner использует ровно один принятый
+  источник, зеркало и три language-gate отказа. Синхронизированы E8 README,
+  ТЗ и implementation prompt. Локально: 30 focused tests passed, 1 skipped
+  (нет выделенного тестового PostgreSQL), py_compile, Bash syntax и diff check
+  passed; Compose merge проверен contract test без Docker daemon. PostgreSQL/
+  model/Docker runtime и VM113 acceptance не подтверждены; D12 soak активен.
+
+## 1.0.695 — 2026-11-30, Europe/Moscow
+
+- E8 RU harness теперь собран поверх production Compose `news-prepare`,
+  `news-prepare-opencode` и per-profile `model-gateway`; добавлены scoped
+  synthetic DB networks, separate runtime/metrics DSNs, storage inputs и private
+  bind directories. Подготовка в RU варианте не вызывается observer-контейнером:
+  он только читает completed claim, проверяет exact draft, отсутствие translate,
+  отклонённые материалы и duplicate mirror, после чего запускает synthetic
+  read-back диспетчеризации. Проверка Compose merge без daemon, Bash syntax,
+  py_compile, diff check и 14 focused tests прошли. Реальный Docker/VM113 runtime
+  ещё не подтверждён; D12 soak активен, VM113 и рабочие службы не менялись.
+
 ## 1.0.694 — 2026-11-30, Europe/Moscow
 
 - Сохранил совместимость default E8 seeder с network-namespace Postgres:

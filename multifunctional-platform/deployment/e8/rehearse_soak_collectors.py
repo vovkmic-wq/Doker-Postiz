@@ -12,7 +12,8 @@ from uuid import uuid4
 from soak_feed import PROFILES, SOURCE_ORIGIN, SOURCES, TERMS, render_feed
 
 
-def poll_one(profile, pair, epoch, sources, run, raw_root, news_russian=False):
+def poll_one(profile, pair, epoch, sources, run, raw_root, news_russian=False,
+             russian_worker_fixture=False):
     import httpx
     import psycopg
     from max_postiz_agent.network import SafeHTTP
@@ -41,7 +42,8 @@ def poll_one(profile, pair, epoch, sources, run, raw_root, news_russian=False):
             payload = TERMS
         else:
             payload = render_feed(profile, routes[str(request.url)], epoch, 0,
-                                  language="ru" if news_russian else "en")
+                                  language="ru" if news_russian else "en",
+                                  russian_worker_fixture=russian_worker_fixture)
         return httpx.Response(200, content=payload, request=request,
                               headers={"ETag": '"' + sha256(payload).hexdigest() + '"'})
 

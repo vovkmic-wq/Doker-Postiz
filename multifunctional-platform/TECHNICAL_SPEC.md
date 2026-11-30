@@ -1876,15 +1876,16 @@ and diff check passed. No live inference or VM113 acceptance.
 
 `run_news_model_fixture.sh` принимает вариант `news-russian` только для NEWS.
 Он строит изолированную конфигурацию Qwen/Ministral без MADLAD service/router,
-создаёт RU-only/no-translation профиль и проводит синтетический материал через
-штатный `news_prepare_runner.prepare_one` 0.15.28 с точным observation ID. Обёртка
-редактора блокирует `translate` до downstream-вызова. Worker сохраняет durable
-claims и нативные draft/job записи; после этого `soak_verify_news.verify_news`
-независимо перечитывает точные source, rights, draft и revision. Успешный receipt
-содержит `translate_calls=0`, `madlad_enabled=false` и подтверждённую ревизию.
-Код E8 runner после independent draft replay вызывает штатный dispatch в disposable
-synthetic inbox и сверяет оба read-back; реальные адресаты не используются. Этот
-сквозной runtime-сценарий ещё не запускался.
+создаёт RU-only/no-translation профиль и запускает production Compose worker
+`news-prepare` 0.15.28 с закреплённым observation ID. Observer не вызывает
+`prepare_one`: он только читает durable completed claim и независимо сверяет
+точные source, rights, draft и revision через `soak_verify_news.verify_news`.
+Отдельный replay helper запускает штатный worker-код внутри этого контейнера для
+зеркала и уже завершённого primary; оба результата должны быть `no_candidate`,
+без новых claims, inference или изменения записей. Затем worker ставится на паузу,
+а штатный dispatch использует disposable synthetic MAX/Telegram inboxes и
+подтверждает оба read-back. В receipt ожидаются `translate_calls=0` и
+`madlad_enabled=false`. Это сквозной критерий, но runtime-сценарий ещё не запускался.
 
 Этот вариант пока не запускался на PostgreSQL, моделях, Docker или VM113. Его
 runtime-проверка отложена до окончания активного D12 окна; локальные тесты не

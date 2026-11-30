@@ -69,8 +69,9 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
     initialize_hub(settings, hub_dsn, state / "inboxes")
     epoch = int(time.time())
     pair = {role + "_dsn_file": state / (role + ".dsn") for role in ("control", "events")}
-    report = poll_one(profile, pair, epoch, 2, uuid4().hex[:8], state, news_russian=news_russian)
-    expected_unique = 19 if news_russian else 20
+    report = poll_one(profile, pair, epoch, 2, uuid4().hex[:8], state,
+                      news_russian=news_russian, russian_worker_fixture=news_russian)
+    expected_unique = 4 if news_russian else 20
     if (report["successful_polls"] != 2 or report["ingestion"]["detected_items"] != expected_unique
             or (news_russian and (report["ingestion"]["duplicate_rows"] != 1
                                   or report["ingestion"]["unexpected_rows"] != 0))):

@@ -93,7 +93,7 @@ def item_fields(profile, ident, source, item, *, language="en"):
             f"this fixture entry is an input to collection, not a trend score.")
 
 
-def render_feed(profile, source, start, hour, *, language="en"):
+def render_feed(profile, source, start, hour, *, language="en", russian_worker_fixture=False):
     if profile not in PROFILES or not 0 <= source < SOURCES:
         raise ValueError("SOAK_SOURCE_INVALID")
     if language not in {"en", "ru"} or (language == "ru" and profile != "news"):
@@ -101,7 +101,12 @@ def render_feed(profile, source, start, hour, *, language="en"):
     channel = ET.Element("channel")
     ET.SubElement(channel, "title").text = f"Synthetic {profile} feed {source:02}"
     if 0 <= hour < HOURS:
-        for item in range(PER_SOURCE):
+        if russian_worker_fixture and (profile != "news" or language != "ru" or source not in {0, 1}):
+            raise ValueError("SOAK_RUSSIAN_WORKER_FEED_SCOPE_INVALID")
+        items = range(PER_SOURCE)
+        if russian_worker_fixture:
+            items = (0,) if source == 0 else (0, *RU_REJECTION_CASES.keys())
+        for item in items:
             ident = identity(profile, hour, source, item)
             title, body = item_fields(profile, ident, source, item, language=language)
             published = start + hour * 3600

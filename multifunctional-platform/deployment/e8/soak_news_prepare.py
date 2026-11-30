@@ -108,6 +108,115 @@ def prepare_news(hub, events, control, *, instance, revision, observation_id, ex
     return result
 
 
+def read_worker_result(hub, events, control, *, instance, revision, observation_id, start, hour,
+                       russian_rejections, russian_duplicates):
+    """Read and independently verify the durable result produced by Compose worker."""
+    from sqlalchemy import select, text
+    from max_postiz_agent.db import Material
+    from news_prepare_claims import read_claim
+    from registry import get_current_profile
+    from soak_verify_news import verify_news
+
+    profile_record = get_current_profile(control, instance)
+    if (profile_record is None or profile_record.get("revision") != revision
+            or profile_record["config"].get("topics", {}).get("languages") != ["ru"]
+            or profile_record["config"].get("pipeline") !=
+            {"translation": "none", "independent_review": "required"}):
+        raise ValueError("SOAK_NEWS_RU_PROFILE_REVISION_CHANGED")
+    claim = read_claim(events, instance_id=instance, observation_id=observation_id)
+    if claim is None or claim.get("state") != "completed" or claim.get("profile_revision") != revision:
+        raise ValueError("SOAK_NEWS_COMPOSE_WORKER_CLAIM_NOT_COMPLETED")
+    with events.cursor() as cursor:
+        cursor.execute(
+            "SELECT evidence_sha256,draft_id,draft_revision,draft_sha256,result "
+            "FROM editorial_news.prepare_claims WHERE instance_id=%s AND observation_id=%s",
+            (instance, observation_id),
+        )
+        stored = cursor.fetchone()
+    if stored is None or not isinstance(stored[4], dict) or stored[4].get("state") != "ready":
+        raise ValueError("SOAK_NEWS_COMPOSE_WORKER_RESULT_MISSING")
+    evidence_sha256, draft_id, draft_revision, draft_sha256, result = stored
+    if (not draft_id or type(draft_revision) is not int or not draft_sha256
+            or any(result.get(key) != value for key, value in (
+                ("draft_id", draft_id), ("draft_revision", draft_revision),
+                ("draft_sha256", draft_sha256)))):
+        raise ValueError("SOAK_NEWS_COMPOSE_WORKER_RESULT_MISMATCH")
+    with hub.db.session() as session:
+        session.execute(text("SET TRANSACTION READ ONLY"))
+        verified = verify_news(control, events, session, hub.settings, instance=instance,
+                               profile_revision=revision, observation_id=observation_id,
+                               draft_id=draft_id, epoch=start, hour=hour)
+        generation_tasks = [row[0] for row in session.execute(
+            text("SELECT task_type FROM generation_runs ORDER BY created_at"),
+        ).all()]
+        mirror_external_ids = [identity("news", 0, 1, int(row["item_index"]))
+                               for row in russian_duplicates]
+        rejected_external_ids = [identity("news", 0, 1, index) for index in RU_REJECTION_CASES]
+        forbidden_ids = mirror_external_ids + rejected_external_ids
+        forbidden_materials = session.scalars(select(Material).where(
+            Material.source_id == "feed-01", Material.external_id.in_(forbidden_ids),
+        )).all()
+    if (verified.get("draft_content_sha256") != draft_sha256
+            or verified.get("evidence_sha256") != evidence_sha256
+            or not generation_tasks or "translate" in generation_tasks or forbidden_materials):
+        raise ValueError("SOAK_NEWS_COMPOSE_WORKER_READBACK_INVALID")
+    if len(russian_rejections) != len(RU_REJECTION_CASES) or len(russian_duplicates) != 1:
+        raise ValueError("SOAK_NEWS_RU_NEGATIVE_SET_INVALID")
+    negative_cases = []
+    for row in russian_rejections:
+        index = row.get("item_index")
+        if index not in RU_REJECTION_CASES or row.get("reason_code") != RU_REJECTION_CASES[index]:
+            raise ValueError("SOAK_NEWS_RU_REJECTION_CASE_INVALID")
+        external_id = identity("news", 0, 1, index)
+        with events.cursor() as cursor:
+            cursor.execute(
+                "SELECT observation_id,gate_accepted,gate_reason_codes FROM editorial_news.observations "
+                "WHERE instance_id=%s AND source_id='feed-01' AND external_id=%s",
+                (instance, external_id),
+            )
+            observed = cursor.fetchone()
+            cursor.execute("SELECT 1 FROM editorial_news.prepare_claims "
+                           "WHERE instance_id=%s AND observation_id=%s", (instance, row["observation_id"]))
+            claimed = cursor.fetchone()
+        if (observed is None or observed[0] != row["observation_id"] or observed[1] is not False
+                or row["reason_code"] not in observed[2] or claimed is not None):
+            raise ValueError("SOAK_NEWS_RU_REJECTION_READBACK_INVALID")
+        negative_cases.append({"item_index": index, "reason_code": row["reason_code"],
+                               "prepare_state": "no_candidate", "material_created": False,
+                               "model_called": False})
+    duplicate = russian_duplicates[0]
+    with events.cursor() as cursor:
+        if (duplicate.get("source_index") != RU_MIRROR_CASE["source_index"]
+                or duplicate.get("item_index") != RU_MIRROR_CASE["item_index"]
+                or duplicate.get("primary_observation_id") != observation_id
+                or duplicate.get("reason_code") != RU_MIRROR_CASE["reason_code"]):
+            raise ValueError("SOAK_NEWS_RU_MIRROR_SET_INVALID")
+        cursor.execute(
+            "SELECT observation_id,source_id,canonical_url,text_hash,event_id,decision,gate_accepted "
+            "FROM editorial_news.observations WHERE instance_id=%s AND observation_id=ANY(%s)",
+            (instance, [observation_id, duplicate["observation_id"]]),
+        )
+        mirror_rows = {row[0]: row for row in cursor.fetchall()}
+        cursor.execute("SELECT 1 FROM editorial_news.prepare_claims "
+                       "WHERE instance_id=%s AND observation_id=%s", (instance, duplicate["observation_id"]))
+        duplicate_claim = cursor.fetchone()
+    primary, mirror = mirror_rows.get(duplicate["primary_observation_id"]), mirror_rows.get(duplicate["observation_id"])
+    if (len(mirror_rows) != 2 or primary is None or mirror is None
+            or primary[1] != "feed-00" or mirror[1] != "feed-01"
+            or primary[2] != mirror[2] or primary[3] != mirror[3]
+            or not primary[4] or primary[4] != mirror[4]
+            or primary[5] != "new_event" or mirror[5] != "duplicate"
+            or primary[6] is not True or mirror[6] is not True or duplicate_claim is not None):
+        raise ValueError("SOAK_NEWS_RU_DUPLICATE_READBACK_INVALID")
+    return {"state": "ready", "worker_state": "completed", "verified": True,
+            "draft_id": draft_id, "draft_revision": draft_revision, "draft_sha256": draft_sha256,
+            "model_tasks": generation_tasks, "translate_calls": 0, "madlad_enabled": False,
+            "russian_negative_cases": negative_cases,
+            "russian_duplicate_cases": [{"observation_id": duplicate["observation_id"],
+                                         "event_id": mirror[4], "additional_model_calls": 0,
+                                         "additional_materials": 0, "additional_drafts": 0}]}
+
+
 def verify_russian_rejections(hub, control, events, *, instance, revision, rejected_cases, model_tasks):
     """Prove the mixed synthetic feed never materialized rejected items as drafts."""
     from sqlalchemy import select
@@ -260,6 +369,8 @@ def main():
                         help="Run Qwen/MADLAD/Ministral on the configured private test model services")
     parser.add_argument("--russian-worker", action="store_true",
                         help="Run the durable 0.15.28 RU-only prepare worker with translation disabled")
+    parser.add_argument("--worker-readback", action="store_true",
+                        help="Verify an already completed Compose worker claim without running prepare logic")
     args = parser.parse_args()
     try:
         permit = json.loads(args.permit_file.read_bytes())
@@ -288,6 +399,8 @@ def main():
         instance, revision = permit["instance"], permit["revision"]
         if args.russian_worker and not args.pinned_models:
             raise ValueError("SOAK_NEWS_RUSSIAN_MODELS_REQUIRED")
+        if args.worker_readback and not args.russian_worker:
+            raise ValueError("SOAK_NEWS_COMPOSE_READBACK_NEEDS_RUSSIAN_WORKER")
         if args.russian_worker:
             os.environ["EDITORIAL_NEWS_TRANSLATION_MODE"] = "none"
         with psycopg.connect(args.events_dsn_file.read_text().strip()) as events, psycopg.connect(
@@ -295,7 +408,8 @@ def main():
             with events.cursor() as cursor:
                 cursor.execute("SELECT observation_id FROM editorial_news.observations WHERE instance_id=%s "
                                "AND source_id=%s AND external_id=%s AND published_at=%s AND gate_accepted "
-                               "AND decision='new_event'", (instance, f"feed-{source:02}", identity("news", args.hour, source, item),
+                               "AND decision='new_event'", (instance, f"feed-{source:02}",
+                                                            identity("news", args.hour, source, item),
                                                             args.start + args.hour * 3600))
                 rows = cursor.fetchall()
             if len(rows) != 1:
@@ -306,12 +420,22 @@ def main():
             editor_factory = ((lambda settings: NewsModelEditor(settings, translation_mode="none"))
                               if args.russian_worker else (NewsModelEditor if args.pinned_models else None))
             with open_fixture_hub(args.root, args.dsn_file, args.inbox_dir, profile="news",
-                                  editor_factory=editor_factory) as (hub, _):
-                result = prepare_news(hub, events, control, instance=instance, revision=revision, observation_id=ident,
-                                      expected_evidence=proof["evidence_sha256"], start=args.start, hour=args.hour,
-                                      journal=args.journal, russian_worker=args.russian_worker,
-                                      russian_rejections=russian_rejections,
-                                      russian_duplicates=russian_duplicates)
+                                  editor_factory=None if args.worker_readback else editor_factory,
+                                  read_only=args.worker_readback) as (hub, _):
+                if args.worker_readback:
+                    result = read_worker_result(
+                        hub, events, control, instance=instance, revision=revision,
+                        observation_id=ident, start=args.start, hour=args.hour,
+                        russian_rejections=russian_rejections, russian_duplicates=russian_duplicates,
+                    )
+                else:
+                    result = prepare_news(hub, events, control, instance=instance, revision=revision,
+                                          observation_id=ident,
+                                          expected_evidence=proof["evidence_sha256"], start=args.start,
+                                          hour=args.hour, journal=args.journal,
+                                          russian_worker=args.russian_worker,
+                                          russian_rejections=russian_rejections,
+                                          russian_duplicates=russian_duplicates)
         print(json.dumps(result, sort_keys=True))
         return 0 if result["state"] == "ready" else 2
     except Exception as exc:

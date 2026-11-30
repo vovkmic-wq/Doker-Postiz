@@ -530,13 +530,17 @@ JUnit XML `75648784d6c1ca5670f9b0afa87721022d050eaab778163fb466da42935ce9f7`.
 
 The pinned model runner has a dedicated Russian no-translation variant:
 `run_news_model_fixture.sh setup BUNDLE MODELS news news-russian`, followed after
-setup by the same command with `run`. It omits both MADLAD Compose files, seeds only
-an RU-only/no-translation NEWS profile, collects Russian synthetic RSS, and invokes
-the normal durable `news_prepare_runner` with the permit's exact observation ID. A
-task recorder blocks `translate` before a model call; independent draft read-back is
-required. Do not run this variant during the current D12 observation window. It has
-not yet been executed on PostgreSQL/models/VM113. After the independently verified
-draft, the same runner performs the synthetic target dispatch/read-back described below.
+setup by the same command with `run`. It composes the production NEWS worker,
+OpenCode sidecar, and per-profile model gateway with an E8-only synthetic storage
+overlay; MADLAD is removed. The RU RSS fixture contains exactly one eligible primary,
+its older mirror, and three language-gate rejections, so the persistent worker can
+claim only the authorized observation. The observer waits for the worker's durable
+completed claim, independently rereads its exact draft/revision, and never calls
+`prepare_one`. The worker tick is bounded at 300 seconds and the isolated container is
+paused after read-back before synthetic dispatch. Do not run this variant during the
+current D12 observation window. It has not yet been executed on PostgreSQL/models/VM113.
+After the independently verified draft, the same runner performs the synthetic target
+dispatch/read-back described below.
 
 For the `news-russian` variant, the runner proceeds from the verified draft to the
 native `soak_dispatch.py` path using its exact revision and hash, then verifies a single
@@ -544,15 +548,16 @@ read-back in each isolated MAX/Telegram inbox. A failed or unknown result stays 
 disposable fixture for reconciliation; do not retry the same draft. This does not
 contact real destinations.
 
-The `news-russian` variant routes OpenCode only to a per-run `news-model-gateway`
-using `news_opencode_native.configure`, a unique synthetic token, and a policy
-allowing only `qwen35-9b` plus `qwen25-coder-7b`. The worker/OpenCode network namespace
-joins only the disposable database network and the internal `profile_model` network;
-the gateway alone also joins the private model-router network. The worker and database
-have no route to `llama-router`, no gateway port is published, and MADLAD is absent.
-The gateway image is built from the verified 0.15.28 editor image with build networking
-disabled. These are harness safeguards; the runtime network and token probes still
-require execution after the D12 window and are not VM113 evidence yet.
+The `news-russian` variant routes OpenCode only to the production per-profile
+`model-gateway` using `news_opencode_native.configure`, a unique synthetic token, and
+a policy allowing only `qwen35-9b` plus `qwen25-coder-7b`. The worker/OpenCode network
+namespace joins three dedicated internal DB networks plus the internal `profile_model`
+network; the gateway alone also joins the private model-router backend network. The
+database and worker have no route to `llama-router`, no gateway port is published, and
+MADLAD is absent. The E8 overlay uses private per-run bind directories for writable
+OpenCode state so the pinned UID 10001 can persist exact request evidence. Images are
+built from the verified 0.15.28 editor image with build networking disabled. These are
+harness safeguards; runtime network/token probes still require execution after D12.
 
 The RU synthetic RSS includes an English item, a mixed-language item, and a too-short
 item alongside the permitted Russian candidate. The post-soak run checks their exact

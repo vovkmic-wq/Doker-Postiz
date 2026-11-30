@@ -1,53 +1,114 @@
-"""Check RU E8 gateway wiring without starting a model or container."""
+"""Check E8's Russian fixture uses the production worker/gateway topology."""
 
-from __future__ import annotations
-
+from pathlib import Path
 import json
 import os
-from pathlib import Path
 import subprocess
 
 import pytest
+import yaml
 
 
 ROOT = Path(__file__).resolve().parents[3]
 E8 = ROOT / "multifunctional-platform" / "deployment" / "e8"
-ROUTER_COMPOSE = ROOT / "multifunctional-platform" / "deployment" / "e2" / "compose.llama-router.yaml"
+PROFILES = ROOT / "multifunctional-platform" / "profiles"
 
 
-def test_russian_fixture_gateway_and_worker_network_contract():
+def _compose_tags(path):
+    document = yaml.compose(path.read_text(encoding="utf-8"))
+    assert isinstance(document, yaml.MappingNode)
+    return {key.value: value for key, value in document.value}
+
+
+def test_russian_fixture_reuses_production_gateway_and_prepare_worker():
+    production = yaml.safe_load((PROFILES / "compose.news-prepare.yaml").read_text(encoding="utf-8"))
+    services = production["services"]
+    gateway = services["model-gateway"]
+    worker = services["news-prepare"]
+    sidecar = services["news-prepare-opencode"]
+    assert set(gateway["networks"]) == {"profile_model", "model_backend"}
+    assert "ports" not in gateway and "ports" not in worker and "ports" not in sidecar
+    assert sidecar["network_mode"] == "service:news-prepare"
+    assert "news-prepare-schema" in worker["depends_on"]
+    assert "model-gateway" in worker["depends_on"]
+
+    ru = _compose_tags(PROFILES / "compose.news-prepare-ru.yaml")
+    fixture = _compose_tags(E8 / "compose.news-prepare-fixture.yaml")
+    assert {key.value for key, _ in ru["services"].value} == {"news-prepare"}
+    assert {key.value for key, _ in fixture["services"].value} == {
+        "news-metrics-role-init", "news-prepare", "news-prepare-opencode",
+    }
+
+    runner = (E8 / "run_news_model_fixture.sh").read_text(encoding="utf-8")
+    assert '"$code/profiles/compose.news-prepare.yaml"' in runner
+    assert '"$code/profiles/compose.news-prepare-ru.yaml"' in runner
+    assert '"$code/deployment/e8/compose.news-prepare-fixture.yaml"' in runner
+    assert "--worker-readback" in runner
+    assert 'dc ps -q news-prepare' in runner and 'dc ps -q model-gateway' in runner
+    assert 'docker exec "$client" /opt/venv/bin/python "/code/deployment/e8/soak_${profile}_prepare.py"' in runner
+    assert 'EDITORIAL_STORAGE_ADMISSION_MODE: synthetic_test' in (E8 / "compose.news-prepare-fixture.yaml").read_text()
+
+
+def test_russian_compose_files_merge_with_profile_network_fences():
     env = os.environ.copy()
     env.update({
-        "LLAMA_INTERNAL_SUBNET": "172.31.50.0/24",
-        "QWEN_ASSETS": "C:/e8-contract/qwen",
-        "MINISTRAL_ASSETS": "C:/e8-contract/ministral",
-        "E8_NEWS_MODEL_GATEWAY_IMAGE": "max-postiz-news-model-gateway-e8:0.15.28",
-        "E8_EDITORIAL_BASE": "sha256:" + "a" * 64,
-        "E8_NEWS_PROFILE_MODEL_NETWORK": "e8-news-contract-profile-model",
-        "E8_NEWS_GATEWAY_POLICY_FILE": "C:/e8-contract/policy.json",
-        "E8_NEWS_GATEWAY_TOKEN_FILE": "C:/e8-contract/token",
+        "COMPOSE_DISABLE_ENV_FILE": "1",
+        "LLAMA_INTERNAL_SUBNET": "172.31.51.0/24",
+        "QWEN_ASSETS": "C:/e8-compose/qwen",
+        "MINISTRAL_ASSETS": "C:/e8-compose/ministral",
+        "EDITORIAL_BASE": "sha256:" + "a" * 64,
+        "NEWS_PREPARE_IMAGE": "max-postiz-news-prepare-e8:0.15.28",
+        "MODEL_GATEWAY_IMAGE": "max-postiz-news-model-gateway-e8:0.15.28",
+        "MODEL_BACKEND_NETWORK": "e8-contract_ai_internal",
+        "MADLAD_RUNTIME_NETWORK": "e8-contract_ai_internal",
+        "NEWS_PREPARE_EDITORIAL_DB_NETWORK": "e8-contract_editorial_db",
+        "NEWS_PREPARE_CONTROL_DB_NETWORK": "e8-contract_control_db",
+        "NEWS_PREPARE_NEWS_DB_NETWORK": "e8-contract_news_db",
+        "E8_FIXTURE_DATABASE_HOST": "project-db",
+        "EDITORIAL_INSTANCE_ID": "e8-news-a1b2c3d4",
+        "EDITORIAL_DATABASE_NAME": "e8_news_a1b2c3d4_editorial",
+        "EDITORIAL_NEWS_METRICS_SUPERUSER_USER": "postgres",
+        "EDITORIAL_PREPARE_TICK_SECONDS": "300",
+        "EDITORIAL_SETTINGS_ROOT": "C:/e8-compose/settings",
+        "EDITORIAL_STORAGE_ADMISSION_HOST_DIR": "C:/e8-compose/storage",
+        "E8_NEWS_OPENCODE_RUNTIME_HOST_DIR": "C:/e8-compose/opencode-runtime",
+        "E8_NEWS_OPENCODE_REQUESTS_HOST_DIR": "C:/e8-compose/opencode-requests",
+        "EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_HOST_FILE": "C:/e8-compose/policy.pub",
+        "EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_HOST_FILE": "C:/e8-compose/snapshot.pub",
+        "EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256": "0" * 64,
+        "EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID": "unused-synthetic-policy",
+        "EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID": "unused-synthetic-snapshot",
+        "EDITORIAL_DATABASE_URL_SECRET_FILE": "C:/e8-compose/hub.dsn",
+        "EDITORIAL_CONTROL_DSN_SECRET_FILE": "C:/e8-compose/control.dsn",
+        "EDITORIAL_NEWS_RUNTIME_DSN_SECRET_FILE": "C:/e8-compose/runtime.dsn",
+        "EDITORIAL_NEWS_MIGRATION_DSN_SECRET_FILE": "C:/e8-compose/migration.dsn",
+        "EDITORIAL_NEWS_METRICS_DSN_SECRET_FILE": "C:/e8-compose/metrics.dsn",
+        "EDITORIAL_NEWS_METRICS_SUPERUSER_DSN_SECRET_FILE": "C:/e8-compose/superuser.dsn",
+        "MODEL_GATEWAY_POLICY_SECRET_FILE": "C:/e8-compose/gateway.json",
+        "MODEL_GATEWAY_TOKEN_SECRET_FILE": "C:/e8-compose/token",
+        "NEWS_MODEL_POLICY_SECRET_FILE": "C:/e8-compose/model-policy.json",
+        "NEWS_MODEL_PROFILE_SECRET_FILE": "C:/e8-compose/model-profile.json",
     })
-    command = [
-        "docker", "compose", "-p", "e8-news-contract", "-f", str(ROUTER_COMPOSE), "-f",
-        str(E8 / "compose.news-russian-gateway.yaml"), "config", "--format", "json",
-    ]
+    command = ["docker", "compose", "-p", "e8-contract",
+               "-f", str(ROOT / "multifunctional-platform" / "deployment" / "e2" / "compose.llama-router.yaml"),
+               "-f", str(PROFILES / "compose.news-prepare.yaml"),
+               "-f", str(PROFILES / "compose.news-prepare-ru.yaml"),
+               "-f", str(E8 / "compose.news-prepare-fixture.yaml"), "config", "--format", "json"]
     try:
         result = subprocess.run(command, check=True, capture_output=True, text=True, env=env)
     except FileNotFoundError:
         pytest.skip("Docker Compose CLI is unavailable")
     config = json.loads(result.stdout)
-    gateway = config["services"]["news-model-gateway"]
-    assert set(gateway["networks"]) == {"ai_internal", "profile_model"}
-    assert "ports" not in gateway
-    assert gateway["build"]["args"]["EDITORIAL_BASE"] == env["E8_EDITORIAL_BASE"]
-    assert gateway["build"]["network"] == "none"
-    assert config["networks"]["ai_internal"]["internal"] is True
-    assert config["networks"]["profile_model"]["internal"] is True
-
-    runner = (E8 / "run_news_model_fixture.sh").read_text(encoding="utf-8")
-    assert 'client_network_args=(--network "$db_network")' in runner
-    assert 'printf \'%s\' "$token" >"$out/state/neighbor-token"' in runner
-    assert 'docker network connect "$profile_network" "$client"' in runner
-    assert "--neighbor-token-file /case/neighbor-token" in runner
-    assert "assert networks(client)=={db,profile}" in runner
-    assert "assert networks(gateway)=={profile,backend}" in runner
+    worker = config["services"]["news-prepare"]
+    gateway = config["services"]["model-gateway"]
+    assert set(worker["networks"]) == {"editorial_db", "control_db", "news_db", "profile_model"}
+    assert set(gateway["networks"]) == {"profile_model", "model_backend"}
+    assert worker["environment"]["EDITORIAL_STORAGE_ADMISSION_MODE"] == "synthetic_test"
+    assert worker["environment"]["E8_SYNTHETIC_TRANSPORT"] == "1"
+    assert worker["environment"]["EDITORIAL_PREPARE_TICK_SECONDS"] == "300"
+    assert "ports" not in worker and "ports" not in gateway
+    assert config["services"]["news-prepare-opencode"]["network_mode"] == "service:news-prepare"
+    assert "madlad_runtime" not in worker["networks"]
+    assert "docker.sock" not in repr(config).lower()
+    assert any(row["target"] == "/srv/editorial/data/opencode-runtime"
+               and row["source"].endswith("opencode-runtime") for row in worker["volumes"])

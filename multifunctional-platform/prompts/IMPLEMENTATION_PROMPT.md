@@ -426,11 +426,15 @@ items never reach ingestion or draft.
 
 Post-soak NEWS RU full fixture: `run_news_model_fixture.sh setup BUNDLE MODELS news
 news-russian`, then `run`. It must omit MADLAD services, use the RU-only/no-translation
-profile, call the exact 0.15.28 durable prepare worker for the authorized observation,
-block translate before any model call, independently reread the draft, then run the
-synthetic MAX/Telegram dispatch/read-back as a separate gated action. Wait until the
-active 72-hour D12 window ends before running this scenario. Unit/seed checks do not
-count as runtime acceptance.
+profile, and let the production Compose `news-prepare` worker execute the exact
+authorized observation on 0.15.28. The observer must only read the worker's durable
+completed claim and independently verify the exact draft; it must not call
+`prepare_one`. Require zero `translate` generation runs and no MADLAD service. In the
+same worker container, replay the mirror and completed primary through the штатный
+worker function and require `no_candidate`, zero inference, and unchanged claims and
+Hub counts. Pause the worker before native synthetic MAX/Telegram dispatch/read-back.
+Wait until the active 72-hour D12 window ends before running this scenario. Unit/seed
+checks do not count as runtime acceptance.
 
 The Russian fixture must contain a permitted Russian candidate plus English, mixed-
 language and too-short cases. On the full worker path, verify each rejected item's
