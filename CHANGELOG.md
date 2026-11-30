@@ -1,3 +1,25 @@
+## 1.3.281 — 2026-11-30, Europe/Moscow
+
+- Полный canonical `python scripts/check.py` после исправления E8 candidate cleanup
+  завершился успешно: 8,463 passed, 216 skipped, 0 failed/errors. Wheel,
+  зависимости, lint, форматирование, JS, browser и diff stages прошли. Пропуски:
+  Linux/POSIX и Windows symlink limitations, а также PostgreSQL-тесты без
+  `TEST_DATABASE_URL`. Отчёт: `data/check-runs/20261130T075057Z-a32e4565/`.
+  Это полный локальный gate на Windows; Docker/VM113/PostgreSQL runtime и D12
+  acceptance не выполнялись.
+
+## 1.3.280 — 2026-11-30, Europe/Moscow
+
+- Ужесточена изоляция cleanup у E8 Temporal visibility candidate: каждому запуску
+  назначается отдельная owner-метка; удаление возможно только после повторной
+  проверки имени, образа и точной метки. Ambiguous create acknowledgement
+  обнаруживается инвентаризацией ресурсов, ошибки удаления Docker, env-секрета
+  или workdir блокируют статус verified. Регрессии: 13 тестов E8 candidate
+  проходят; отдельно проверены чужой owner при совпадении имени, потерянное
+  подтверждение создания и продолжение очистки после ошибки тома. Полный
+  `scripts/check.py` для этой правки ещё не выполнен; VM113 не затрагивалась,
+  активный D12 soak не прерывался.
+
 ## 1.3.279 — 2026-11-30, Europe/Moscow
 
 - Повторно проверены локальные E2 и profile/E8 регрессии на текущем checkout

@@ -110,13 +110,100 @@ class Docker:
     def __init__(self, runner=subprocess.run) -> None:
         self.runner = runner
 
+    def _invoke(self, args: Sequence[str], *, timeout: int):
+        try:
+            return self.runner(
+                ["docker", *args], capture_output=True, text=True, timeout=timeout, check=False
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            raise CandidateFailure("DOCKER_COMMAND_FAILED") from None
+
     def run(self, args: Sequence[str], *, timeout: int = 120, check: bool = True) -> str:
-        result = self.runner(
-            ["docker", *args], capture_output=True, text=True, timeout=timeout, check=False
-        )
+        result = self._invoke(args, timeout=timeout)
         if check and result.returncode:
             raise CandidateFailure("DOCKER_COMMAND_FAILED")
         return result.stdout.strip()
+
+    def cleanup(self, args: Sequence[str], *, timeout: int = 30) -> bool:
+        """Return command success without suppressing timeout or nonzero status."""
+        try:
+            return self._invoke(args, timeout=timeout).returncode == 0
+        except CandidateFailure:
+            return False
+
+
+def _cleanup_owned_resources(docker: Docker, plan: dict[str, object]) -> list[str]:
+    """Remove only resources carrying this run's label, continuing after failures."""
+    owner_label = "org.maxpostiz.e8-temporal-candidate-run"
+    owner_value = str(plan["owner_value"])
+    failures: list[str] = []
+
+    def query(args: Sequence[str], code: str) -> str | None:
+        try:
+            return docker.run(args, timeout=30)
+        except Exception:
+            failures.append(code)
+            return None
+
+    def remove(args: Sequence[str], code: str) -> None:
+        try:
+            if not docker.cleanup(args, timeout=30):
+                failures.append(code)
+        except Exception:
+            failures.append(code)
+
+    containers = plan["containers"]
+    images = plan["images"]
+    owned_names = {name: key for key, name in containers.items()}
+    container_ids = query(["ps", "--all", "--quiet", "--filter", f"label={owner_label}={owner_value}"],
+                          "CANDIDATE_CONTAINER_INVENTORY_FAILED")
+    if container_ids is not None:
+        for container_id in container_ids.split():
+            raw = query(["inspect", "--format",
+                         f'{{{{.Name}}}}|{{{{.Config.Image}}}}|{{{{index .Config.Labels "{owner_label}"}}}}',
+                         container_id], "CANDIDATE_CONTAINER_IDENTITY_FAILED")
+            if raw is None:
+                continue
+            parts = raw.split("|")
+            name = parts[0].lstrip("/") if len(parts) == 3 else ""
+            key = owned_names.get(name)
+            if (key is None or parts[1] != images[key] or parts[2] != owner_value):
+                failures.append("CANDIDATE_CONTAINER_OWNERSHIP_MISMATCH")
+                continue
+            remove(["rm", "--force", "--volumes", container_id], "CANDIDATE_CONTAINER_REMOVE_FAILED")
+
+    volumes = plan["volumes"]
+    volume_names = query(["volume", "ls", "--quiet", "--filter", f"label={owner_label}={owner_value}"],
+                         "CANDIDATE_VOLUME_INVENTORY_FAILED")
+    if volume_names is not None:
+        for volume in volume_names.split():
+            raw = query(["volume", "inspect", "--format",
+                         f'{{{{.Name}}}}|{{{{index .Labels "{owner_label}"}}}}', volume],
+                        "CANDIDATE_VOLUME_IDENTITY_FAILED")
+            if raw is None:
+                continue
+            parts = raw.split("|")
+            if len(parts) != 2 or parts[0] not in volumes.values() or parts[1] != owner_value:
+                failures.append("CANDIDATE_VOLUME_OWNERSHIP_MISMATCH")
+                continue
+            remove(["volume", "rm", volume], "CANDIDATE_VOLUME_REMOVE_FAILED")
+
+    network = str(plan["network"])
+    network_ids = query(["network", "ls", "--quiet", "--filter", f"label={owner_label}={owner_value}"],
+                        "CANDIDATE_NETWORK_INVENTORY_FAILED")
+    if network_ids is not None:
+        for network_id in network_ids.split():
+            raw = query(["network", "inspect", "--format",
+                         f'{{{{.Name}}}}|{{{{index .Labels "{owner_label}"}}}}', network_id],
+                        "CANDIDATE_NETWORK_IDENTITY_FAILED")
+            if raw is None:
+                continue
+            parts = raw.split("|")
+            if parts != [network, owner_value]:
+                failures.append("CANDIDATE_NETWORK_OWNERSHIP_MISMATCH")
+                continue
+            remove(["network", "rm", network_id], "CANDIDATE_NETWORK_REMOVE_FAILED")
+    return failures
 
 
 def _psql(docker: Docker, postgres: str, sql: str) -> str:
@@ -225,6 +312,9 @@ def run_candidate(profile: str, *, root: Path = ROOT, docker: Docker | None = No
     dump, dump_sha = validate_dump(profile, DUMP_ROOT / f"{profile}-temporal.dump", expected_dump_sha256)
     run_id = run_id or secrets.token_hex(4)
     plan = build_plan(profile, run_id, dump_sha)
+    # The fixed run_id determines readable Docker names. A fresh owner value
+    # prevents a failed/ambiguous create from claiming an earlier same-name run.
+    plan["owner_value"] = f"{plan['project']}-{secrets.token_hex(16)}"
     d = docker or Docker()
     for image in plan["images"].values():
         d.run(["image", "inspect", image], timeout=30)
@@ -233,28 +323,10 @@ def run_candidate(profile: str, *, root: Path = ROOT, docker: Docker | None = No
     os.chmod(work, 0o700)
     secret = secrets.token_hex(32)
     env_path = work / "candidate.env"
-    env_path.write_text(
-        "POSTGRES_USER=postiz\n"
-        f"POSTGRES_PASSWORD={secret}\n"
-        "POSTGRES_DB=temporal\n"
-        "POSTGRES_PWD=" + secret + "\n"
-        "DB=postgres12\n"
-        "DB_PORT=5432\n"
-        "POSTGRES_SEEDS=postiz-db\n"
-        "ENABLE_ES=true\n"
-        "ES_SEEDS=elasticsearch\n"
-        "ES_VERSION=v7\n"
-        "SKIP_DB_CREATE=true\n"
-        "SKIP_SCHEMA_SETUP=false\n",
-        encoding="ascii",
-    )
-    os.chmod(env_path, 0o600)
     network = str(plan["network"])
     names = plan["containers"]
     volumes = plan["volumes"]
-    created_network = False
-    created_volumes: list[str] = []
-    started: list[str] = []
+    owner_label = "org.maxpostiz.e8-temporal-candidate-run"
     result: dict[str, object] = {
         "schema": "e8-temporal-visibility-candidate/v1",
         "state": "failed",
@@ -263,11 +335,35 @@ def run_candidate(profile: str, *, root: Path = ROOT, docker: Docker | None = No
         "stage": "preflight",
     }
     try:
-        d.run(["network", "create", "--internal", "--label", "org.maxpostiz.e8-temporal-candidate=true", network])
-        created_network = True
+        env_path.write_text(
+            "POSTGRES_USER=postiz\n"
+            f"POSTGRES_PASSWORD={secret}\n"
+            "POSTGRES_DB=temporal\n"
+            "POSTGRES_PWD=" + secret + "\n"
+            "DB=postgres12\n"
+            "DB_PORT=5432\n"
+            "POSTGRES_SEEDS=postiz-db\n"
+            "ENABLE_ES=true\n"
+            "ES_SEEDS=elasticsearch\n"
+            "ES_VERSION=v7\n"
+            "SKIP_DB_CREATE=true\n"
+            "SKIP_SCHEMA_SETUP=false\n",
+            encoding="ascii",
+        )
+        os.chmod(env_path, 0o600)
+        d.run(["network", "create", "--internal", "--label", "org.maxpostiz.e8-temporal-candidate=true",
+               "--label", f"{owner_label}={plan['owner_value']}", network])
+        network_identity = d.run(["network", "inspect", "--format",
+                                  f'{{{{.Name}}}}|{{{{index .Labels "{owner_label}"}}}}', network])
+        if network_identity != f"{network}|{plan['owner_value']}":
+            raise CandidateFailure("CANDIDATE_NETWORK_OWNERSHIP_MISMATCH")
         for volume in volumes.values():
-            d.run(["volume", "create", "--label", "org.maxpostiz.e8-temporal-candidate=true", volume])
-            created_volumes.append(volume)
+            d.run(["volume", "create", "--label", "org.maxpostiz.e8-temporal-candidate=true",
+                   "--label", f"{owner_label}={plan['owner_value']}", volume])
+            volume_identity = d.run(["volume", "inspect", "--format",
+                                     f'{{{{.Name}}}}|{{{{index .Labels "{owner_label}"}}}}', volume])
+            if volume_identity != f"{volume}|{plan['owner_value']}":
+                raise CandidateFailure("CANDIDATE_VOLUME_OWNERSHIP_MISMATCH")
 
         d.run([
             "run", "--detach", "--pull=never", "--name", names["postgres"], "--network", network,
@@ -275,9 +371,9 @@ def run_candidate(profile: str, *, root: Path = ROOT, docker: Docker | None = No
             "--env-file", str(env_path),
             "--mount", f"type=volume,src={volumes['postgres']},dst=/var/lib/postgresql/data",
             "--mount", f"type=bind,src={dump},dst=/var/lib/postgresql/temporal.dump,readonly",
-            "--label", "org.maxpostiz.e8-temporal-candidate=true", POSTGRES_IMAGE,
+            "--label", "org.maxpostiz.e8-temporal-candidate=true",
+            "--label", f"{owner_label}={plan['owner_value']}", POSTGRES_IMAGE,
         ])
-        started.append(names["postgres"])
         _wait(d, ["exec", names["postgres"], "sh", "-lc", "pg_isready -U postiz -d temporal >/dev/null 2>&1 && echo __OK__"], attempts=60, delay=2, code="POSTGRES_NOT_READY")
 
         archive_list = d.run(["exec", names["postgres"], "pg_restore", "--list", "/var/lib/postgresql/temporal.dump"], timeout=30)
@@ -295,17 +391,17 @@ def run_candidate(profile: str, *, root: Path = ROOT, docker: Docker | None = No
             "-e", "discovery.type=single-node", "-e", "xpack.security.enabled=false",
             "-e", "ES_JAVA_OPTS=-Xms128m -Xmx256m",
             "--mount", f"type=volume,src={volumes['elasticsearch']},dst=/usr/share/elasticsearch/data",
-            "--label", "org.maxpostiz.e8-temporal-candidate=true", ELASTICSEARCH_IMAGE,
+            "--label", "org.maxpostiz.e8-temporal-candidate=true",
+            "--label", f"{owner_label}={plan['owner_value']}", ELASTICSEARCH_IMAGE,
         ])
-        started.append(names["elasticsearch"])
         _wait(d, ["exec", names["elasticsearch"], "sh", "-lc", "curl --fail --silent --max-time 2 http://127.0.0.1:9200/ >/dev/null && echo __OK__"], attempts=90, delay=2, code="ELASTICSEARCH_NOT_READY")
 
         d.run([
             "run", "--detach", "--pull=never", "--name", names["temporal"], "--network", network,
             "--network-alias", "temporal", "--memory=768m", "--cpus=0.75", "--env-file", str(env_path),
-            "--label", "org.maxpostiz.e8-temporal-candidate=true", TEMPORAL_IMAGE, "autosetup",
+            "--label", "org.maxpostiz.e8-temporal-candidate=true",
+            "--label", f"{owner_label}={plan['owner_value']}", TEMPORAL_IMAGE, "autosetup",
         ])
-        started.append(names["temporal"])
         _wait(d, ["exec", names["temporal"], "sh", "-lc",
                   "temporal operator namespace describe --address temporal:7233 --namespace default >/dev/null 2>&1 && echo __OK__"],
               attempts=120, delay=3, code="TEMPORAL_DEFAULT_NAMESPACE_NOT_READY")
@@ -341,17 +437,17 @@ def run_candidate(profile: str, *, root: Path = ROOT, docker: Docker | None = No
         result["failure_code"] = str(exc)
         raise
     finally:
-        for name in reversed(started):
-            d.run(["rm", "--force", "--volumes", name], timeout=30, check=False)
-        for volume in reversed(created_volumes):
-            d.run(["volume", "rm", volume], timeout=30, check=False)
-        if created_network:
-            d.run(["network", "rm", network], timeout=30, check=False)
+        cleanup_failures = _cleanup_owned_resources(d, plan)
         try:
             env_path.unlink(missing_ok=True)
+        except OSError:
+            cleanup_failures.append("CANDIDATE_SECRET_FILE_CLEANUP_FAILED")
+        try:
             work.rmdir()
         except OSError:
-            pass
+            cleanup_failures.append("CANDIDATE_WORKDIR_CLEANUP_FAILED")
+        if cleanup_failures:
+            raise CandidateFailure("CANDIDATE_CLEANUP_INCOMPLETE")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
