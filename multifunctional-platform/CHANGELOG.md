@@ -1,3 +1,12 @@
+## 1.0.708 — 2026-11-30, Europe/Moscow
+
+- Зафиксирован helper тестов subprocess: дочерний PowerShell может выдавать
+  системные байты вне UTF-8; явные `encoding="utf-8", errors="replace"`
+  сохраняют stderr как строку, не теряя ASCII-маркеры installer-регрессий.
+  Добавлен тест с невалидным stderr байтом. Точная среда 0.15.28: targeted
+  installer suite — 5 passed; Ruff, `py_compile` и `git diff --check` прошли.
+  Полный gate отложен до конца D12 окна. VM113 и рабочие службы не затрагивались.
+
 ## 1.0.707 — 2026-11-30, Europe/Moscow
 
 - Полный `python scripts/check.py` на текущем дереве прошёл все этапы до pytest,

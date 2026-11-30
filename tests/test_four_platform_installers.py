@@ -28,7 +28,15 @@ def run(command):
     # No inherited service credentials or package-manager configuration.
     names = {"SYSTEMROOT", "WINDIR", "PATH", "PATHEXT", "TEMP", "TMP", "COMSPEC"}
     environment = {key: value for key, value in os.environ.items() if key.upper() in names}
-    return subprocess.run(command, capture_output=True, text=True, timeout=30, env=environment)
+    return subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=30, env=environment)
+
+
+def test_subprocess_helper_preserves_output_with_non_utf8_stderr():
+    result = run([sys.executable, "-c", "import os; os.write(2, bytes((0x8C,)))"])
+
+    assert result.returncode == 0
+    assert result.stderr == "\ufffd"
 
 
 @pytest.mark.skipif(not POWERSHELL, reason="PowerShell is unavailable")
