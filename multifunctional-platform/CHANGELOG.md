@@ -1,3 +1,12 @@
+## 1.0.710 — 2026-11-30, Europe/Moscow
+
+- Локальная synthetic/regression область E3–E8 завершилась на точном package
+  0.15.28: 409 passed, 9 skipped, 1 существующее предупреждение. Области
+  `tests`, `profiles` и `deployment/e8` добавлены в `PYTHONPATH` для штатных
+  shared imports/fixtures. Пропуски: Windows symlink/ACL ограничения и
+  отсутствующие отдельные disposable PostgreSQL базы. VM113, Docker и внешние
+  цели не запускались; runtime acceptance не подтверждена.
+
 ## 1.0.709 — 2026-11-30, Europe/Moscow
 
 - Расширенная локальная регрессия `profiles + deployment/e2` на package 0.15.28
