@@ -1,3 +1,16 @@
+## 1.3.282 — 2026-11-30, Europe/Moscow
+
+- Восстановлена граница E0 source matrix: действующий baseline уточнён до
+  `51ef7aad`; прежний `744c649` оставлен только в исторической записи. Final
+  overrides сверены с чистым
+  baseline `51ef7aad`; post-baseline реализации остаются в implementation
+  addenda. Добавлена документация об исправлении.
+- Проверки: verifier матрицы подтвердил 264 checkout + 39 package объектов,
+  baseline `51ef7aa`, source bundle SHA `7a0c665d…`; source-matrix tests —
+  4 passed; Ruff, py_compile и `git diff --check` прошли.
+- Ограничения: проверка не является runtime-приёмкой VM113; D12 окно остаётся
+  независимым активным прогоном.
+
 ## 1.3.281 — 2026-11-30, Europe/Moscow
 
 - Полный canonical `python scripts/check.py` после исправления E8 candidate cleanup

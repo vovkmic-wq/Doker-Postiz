@@ -348,6 +348,14 @@ is integrity metadata, not an authentication signature.
 из закреплённого source bundle 0.15.28; для pinned checkout зафиксировано 169
 final overrides. Пять путей на ignored `build-source` остаются ссылками на
 исторические evidence; 13 не-файловых ключей явно отмечены как manifest metadata.
+
+### Уточнение baseline — 30 ноября 2026
+
+Абзац выше фиксирует состояние документа на 29 ноября. После повторной проверки
+чистого источника исправленный `current_source_matrix.release_git_head` —
+`51ef7aad1d481a8042aa9b93f7224e740fcee6b8`; прежнее значение `744c649…`
+сохранено только как исторический снимок, а не как действующий pin. Актуальная
+проверка и корректировка final overrides описаны ниже.
 Три старых ключа `recipes-v1/` разрешаются через `path_aliases` в tracked contract
 tree. Ни исторические файлы сборки, ни runtime отчёты не добавляются в release
 archive.
@@ -816,6 +824,22 @@ runtime, проверка PostgreSQL grants, фактические модель
 полный синтетический prepare на VM113 остаются обязательными следующими
 проверками. Никаких отправок и изменений работающих серверов не было.
 
+
+### Исправление границы source matrix — 30 ноября 2026
+
+`current_source_matrix.release_git_head` остаётся неизменным базовым коммитом
+`51ef7aad1d481a8042aa9b93f7224e740fcee6b8`. Его `final_overrides` должны
+описывать только этот чистый checkout, поэтому шесть хешей NEWS/collector
+возвращены к значениям из базового коммита, а четыре post-baseline файла
+убраны из overrides: они относятся к `implementation_addenda`. Это исправляет
+ошибочное смешение текущей реализации с историческим доказательством; коды
+после baseline, включая NEWS schema и reconciliation, не считаются частью
+исторической матрицы. Хеши `news_store.py` (`5211251a…`) и теста
+(`13d78ea4…`), указанные в записи от 28 ноября ниже, являются отпечатками
+реализационного шага в addenda, а не значениями `current_source_matrix`.
+Для baseline matrix действуют `9225d976…` и `1fd4f356…` соответственно.
+Повторная проверка выполняется против чистого checkout ровно на `51ef7aa` и
+закреплённого source bundle 0.15.28.
 
 ### Traceability correction — 28 ноября 2026
 
