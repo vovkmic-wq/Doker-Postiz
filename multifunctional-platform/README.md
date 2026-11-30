@@ -25,12 +25,12 @@ VM113-проверки UI/API и RLS выполнялись на Postiz 2.25.1 �
 login POST относится к прежней попытке и сам по себе не подтверждает поведение
 текущего кандидата 2.26.0. Текущий E3 кандидат — pinned Postiz 2.26.0 с прямым
 PM2-managed запуском исходных backend/orchestrator/frontend entrypoints; его
-последний известный receipt-bound пакет собран от `1ad1c75`, тогда как текущий
-tracked HEAD новее (`144c86e`). Пакет устарел и должен быть пересобран от
-финального tracked HEAD после D12 перед передачей. Read-only исходный builder
-`--check` на закреплённом Postiz checkout проходит, но image не собран и на
-VM113 не проверялся. Поэтому image boot, disposable DB migration, browser
-read-back и cross-instance RLS для 2.26.0 остаются открытыми. Подробности и
+последний известный receipt-bound пакет собран от `1ad1c75`; после этого в
+ветку вошли новые tracked изменения, поэтому пакет устарел и должен быть
+пересобран от финального tracked HEAD после D12 перед передачей. Read-only
+исходный builder `--check` на закреплённом Postiz checkout проходит, но image
+не собран и на VM113 не проверялся. Поэтому image boot, disposable DB migration,
+browser read-back и cross-instance RLS для 2.26.0 остаются открытыми. Подробности и
 исторические границы приведены в [E3 acceptance](deployment/e3/VM113_ACCEPTANCE.md),
 [postboot checkpoint](deployment/e3/E3_POSTBOOT_RESTORE_20261127.md) и записях
 E3 в [техническом задании](TECHNICAL_SPEC.md). E4–E7 имеют
