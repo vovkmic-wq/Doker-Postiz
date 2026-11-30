@@ -2277,3 +2277,19 @@ E5 suite: 63 passed, 1 Windows POSIX-mode skip. Full `profiles` + E8: 1,373
 passed, 41 skips and one existing warning. Docker Compose 5.5.1 redacted model
 SHA-256 `fe39519a80b2bc84487f0668e72444c3deb51efcae7c4dabb9eb15e2f09fb304`;
 receipt is in ignored check-runs. No daemon or containers were used.
+
+#### E3 Postiz 2.26.0 bundle refreshed from `1ad1c75` — 30 November 2026
+
+The receipt-bound package at
+`data/check-runs/postiz-e3-v2.26.0-vm113-1ad1c75/` was generated from tracked
+HEAD `1ad1c75cf784fb1ca51ecdf788d073ded452ea09` and pinned upstream commit
+`132859f32d854830ce44b509da87409c3ec10a77`. Archive size/hash:
+25,134,128 bytes / `b44d4926ad1dde25433f2aa7f613315f079c18af27ad842b7811ae6ca5a3ab2c`;
+READY receipt hash `81d35f37265c10eeda02ef2d3beca63614796d1f09468ea246f0f895e1674f02`.
+Read-back verified 1,427 safe members and all 30 adapter hashes; the extracted
+builder verified 12 upstream, 2 editor and 7 adapter source pins. Packaging tests
+passed 4/4 and scoped Postiz suites passed 146/146. The receipt still reports
+`image_built=false`, `runtime_verified=false`, `runtime_eligible=false`. The
+active D12 soak prevents transfer/build on VM113 until its terminal receipt is
+verified. No Docker, VM, database, production endpoint or external destination
+was used. Per-file documentation/changelog hashes are in the final JSON addendum.

@@ -1,3 +1,13 @@
+## 1.0.688 — 2026-11-30, Europe/Moscow
+
+- Обновлён E3 receipt-пакет Postiz 2.26.0 с tracked HEAD `1ad1c75`.
+  Независимо проверены архив (25,134,128 байт), SHA-256
+  `b44d4926ad1dde25433f2aa7f613315f079c18af27ad842b7811ae6ca5a3ab2c`, READY,
+  1,427 безопасных членов архива и 30 adapter pins; packaged builder подтвердил
+  12 upstream, 2 editor и 7 adapter pins. Packager: 4/4; scoped Postiz suites:
+  146/146. Это только build input: Docker и VM113 не запускались, D12 soak ещё
+  активен. Рабочие серверы и внешние адресаты не менялись.
+
 ## 1.0.687 — 2026-11-30, Europe/Moscow
 
 - Итоговый canonical check на подтверждённом коде 0.15.28 прошёл: **8,463 passed,

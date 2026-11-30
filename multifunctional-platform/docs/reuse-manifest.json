@@ -6371,6 +6371,42 @@
         "No Docker Linux daemon, Docker image build, VM113 runtime, PostgreSQL runtime, or live delivery checked",
         "D12 soak was not disturbed; VM112 remained off; no production changes or external sends"
       ]
+    },
+    {
+      "id": "E3-postiz-2.26.0-receipt-bundle-head-1ad1c75-2026-11-30",
+      "classification": "synthetic_test_only_postiz_build_input_refresh",
+      "baseline_commit": "1ad1c75cf784fb1ca51ecdf788d073ded452ea09",
+      "hash_algorithm": "sha256",
+      "files": {
+        "CHANGELOG.md": "56a1bf3abfdb18d36a5fbba95b22f0b85dc1fe09157287d43762a8bbac5fffad",
+        "multifunctional-platform/CHANGELOG.md": "9f665e9b4b9a058d532e648c50043c04769f24d2549836da8dca6628565f79e5",
+        "multifunctional-platform/deployment/e3/README.md": "120c8dd01632bad05899acea359b8b0c106057e57c0958773bacd1bf934817bd",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "c2a618418a959f80c87fa1ea95ceebaedc749f5b4f1a73aea186b624123a9323"
+      },
+      "bundle": {
+        "path": "data/check-runs/postiz-e3-v2.26.0-vm113-1ad1c75/",
+        "project_head": "1ad1c75cf784fb1ca51ecdf788d073ded452ea09",
+        "postiz_version": "2.26.0",
+        "postiz_source_commit": "132859f32d854830ce44b509da87409c3ec10a77",
+        "archive_bytes": 25134128,
+        "archive_sha256": "b44d4926ad1dde25433f2aa7f613315f079c18af27ad842b7811ae6ca5a3ab2c",
+        "ready_receipt_sha256": "81d35f37265c10eeda02ef2d3beca63614796d1f09468ea246f0f895e1674f02",
+        "safe_archive_members": 1427,
+        "adapter_file_pins": 30
+      },
+      "checks": {
+        "packager_tests": "4 passed",
+        "scoped_postiz_candidate_suites": "146 passed",
+        "extracted_builder_source_check": "12 upstream, 2 editor, 7 adapter pins verified",
+        "image_built": false,
+        "runtime_verified": false,
+        "runtime_eligible": false
+      },
+      "limits": [
+        "D12 72-hour soak process remains active; no transfer or VM113 build/runtime until terminal soak receipt is verified",
+        "No Docker image/container, VM, database, production endpoint, or external destination used",
+        "VM112 remains off and no external sends were made"
+      ]
     }
   ]
 }

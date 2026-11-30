@@ -1,3 +1,13 @@
+## 1.3.278 — 2026-11-30, Europe/Moscow
+
+- E3 receipt-bound Postiz 2.26.0 build input refreshed from tracked HEAD
+  `1ad1c75cf784fb1ca51ecdf788d073ded452ea09`. Archive read-back verified
+  25,134,128 bytes, SHA-256 `b44d4926ad1dde25433f2aa7f613315f079c18af27ad842b7811ae6ca5a3ab2c`,
+  receipt/READY binding, 1,427 safe members and 30 adapter pins. Packager tests
+  passed 4/4; scoped Postiz suites passed 146/146. Docker/VM113 were not used;
+  active D12 soak still blocks transfer/runtime acceptance. VM112 remains off;
+  no external sends or production changes.
+
 ## 1.3.277 — 2026-11-30, Europe/Moscow
 
 - Итоговый canonical `python scripts/check.py` после baseline sync 0.15.28

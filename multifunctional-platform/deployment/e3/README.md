@@ -471,6 +471,26 @@ database service or VM was started. This does not establish memory savings, boot
 health, browser acceptance or VM113 runtime; those remain post-D12 checks.
 The Windows host has no native shell parser available; shell syntax is covered only
 by source assertions until the isolated Linux VM run.
+
+#### Receipt-bound build input refreshed from `1ad1c75` — 30 November 2026
+
+The latest ignored transfer package is
+`data/check-runs/postiz-e3-v2.26.0-vm113-1ad1c75/`, generated from project HEAD
+`1ad1c75cf784fb1ca51ecdf788d073ded452ea09` and the pinned Postiz source commit
+`132859f32d854830ce44b509da87409c3ec10a77`. The archive is 25,134,128 bytes,
+SHA-256 `b44d4926ad1dde25433f2aa7f613315f079c18af27ad842b7811ae6ca5a3ab2c`;
+READY binds receipt SHA-256
+`81d35f37265c10eeda02ef2d3beca63614796d1f09468ea246f0f895e1674f02`.
+
+Independent read-back verified receipt/READY binding, archive bytes/hash, 1,427
+safe members, and all 30 adapter pins. The extracted builder `--check` verified 12
+upstream, 2 editor and 7 adapter source pins. Packaging tests passed 4/4 and the
+three scoped Postiz candidate suites passed 146/146. The candidate reports
+`image_built=false`, `runtime_verified=false`, and `runtime_eligible=false`.
+The D12 72-hour soak process is still active: do not transfer this package or run
+Docker/VM113 acceptance until that window has ended and its final receipt is
+verified. This is build-input preparation only; no image/container, VM, database,
+or external destination was used.
 #### Direct-start Postiz 2.26.0 receipt — 29 November 2026
 
 Packaged project commit `b28c6efd5e8d5138db01e0e1779441cceb5bb88f` with pinned
