@@ -1,3 +1,10 @@
+## 1.0.714 — 2026-11-30, Europe/Moscow
+
+- E0 reuse-source matrix и E8 volume-checkpoint локальные тесты на package 0.15.28:
+  8 passed, 1 skipped из-за недоступного Windows Developer Mode для symlink.
+  Это проверяет source/volume contracts, но не архивное восстановление,
+  физическое освобождение или VM113 runtime. Рабочие службы и D12 не затронуты.
+
 ## 1.0.713 — 2026-11-30, Europe/Moscow
 
 - Локальная E1 suite в exact 0.15.28 окружении: wheel/Dockerfile pin 7 passed;
