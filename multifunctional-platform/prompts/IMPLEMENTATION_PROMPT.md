@@ -800,3 +800,9 @@ checks do not verify the Sigstore bundle: require the separately recorded
 timeouts as unresolved. The focused suite passes 23 tests with one Windows
 symlink skip. No Docker or VM113 runtime gate has passed; preserve the accepted
 2.0.17 pin and wait for D12 before A/B.
+
+E2 build-helper test update, 30 November 2026: the focused candidate suite uses
+a fake Docker command to assert the no-network build args and fail-closed
+behavior for an existing image tag, Docker build failure and base-layer mismatch.
+The suite passes 27 tests with one Windows symlink skip. This is not an image
+build; do not infer API or runtime compatibility from the fake CLI.

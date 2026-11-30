@@ -2981,6 +2981,16 @@ verification remains the provenance evidence. No Docker build, runtime or VM113
 check ran. The accepted 2.0.17 pin is unchanged; A/B and remaining runtime gates
 stay open.
 
+#### E2 fake-Docker build-helper regression — 30 ноября 2026
+
+The 0.15.28 candidate-context suite now runs the PowerShell build helper against
+a fake Docker command and covers the successful networkless argument set,
+pre-existing candidate tag, nonzero build failure, and mismatched base-layer
+prefix. The full focused suite reports **27 passed, 1 symlink-capability skip**;
+Ruff passes. No daemon was contacted and no image was created. This improves
+build-helper coverage only; Docker image and OpenCode runtime acceptance still
+require the post-D12 isolated VM113 window.
+
 #### E3 current-branch source regression — 30 ноября 2026
 
 The three scoped Postiz 2.26.0 production-build, startup and editorial UI/API

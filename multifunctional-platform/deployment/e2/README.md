@@ -854,3 +854,10 @@ passes 23 tests; one Windows symlink case is skipped because the filesystem
 does not permit symlink creation. Ruff lint passes. Docker build and runtime
 were not run. A new GitHub attestation download attempt timed out at the API;
 the prior recorded verification remains the provenance evidence.
+
+The latest isolated runner regression adds a fake Docker CLI and exercises the
+candidate helper's successful `--network=none` command, existing candidate-tag
+refusal, failed build propagation and root-layer prefix rejection without a
+daemon. The suite now passes **27 tests** with one Windows symlink skip. This
+only validates the helper's decisions; it does not build the image or accept
+runtime behavior.

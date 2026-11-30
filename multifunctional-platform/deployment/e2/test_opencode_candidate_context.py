@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import base64
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -359,6 +360,140 @@ def test_build_helper_rejects_jointly_changed_lock_and_dockerfile_before_docker(
     assert completed.returncode != 0
     assert "CANDIDATE_RUNTIME_LOCK_HASH_MISMATCH" in combined
     assert "DOCKER_IMAGE_INSPECT_FAILED" not in combined
+
+
+def _run_build_helper_with_fake_docker(tmp_path, scenario="success"):
+    powershell = shutil.which("pwsh") or shutil.which("powershell")
+    if powershell is None:
+        pytest.skip("PowerShell is required for the build-helper fake-Docker tests")
+    context = tmp_path / "context"
+    context.mkdir()
+    shutil.copyfile(ROOT / "Dockerfile", context / "Dockerfile")
+    shutil.copyfile(ROOT / "Dockerfile.dockerignore", context / ".dockerignore")
+    shutil.copyfile(ROOT / "runtime.lock.json", context / "runtime.lock.json")
+    log = tmp_path / "docker-calls.txt"
+    marker = tmp_path / "docker-state.txt"
+    driver = tmp_path / "run-build-helper.ps1"
+    driver.write_text(
+        r'''$ErrorActionPreference = "Stop"
+function docker {
+    $command = $args -join " "
+    Add-Content -LiteralPath $env:FAKE_DOCKER_LOG -Value $command
+    $baseId = $env:FAKE_BASE_IMAGE_ID
+    $baseTag = $env:FAKE_BASE_IMAGE_TAG
+    $candidateTag = $env:FAKE_CANDIDATE_IMAGE_TAG
+    $marker = $env:FAKE_DOCKER_MARKER
+    $base = @{ Id = $baseId; RootFS = @{ Layers = @("sha256:layer-one", "sha256:layer-two") } } |
+        ConvertTo-Json -Compress -Depth 5
+    $candidateLayers = @("sha256:layer-one", "sha256:layer-two", "sha256:candidate-layer")
+    if ($env:FAKE_DOCKER_SCENARIO -eq "layer-mismatch") {
+        $candidateLayers[0] = "sha256:wrong-layer"
+    }
+    $candidate = @{ Id = "sha256:candidate-image"; RootFS = @{ Layers = $candidateLayers } } |
+        ConvertTo-Json -Compress -Depth 5
+    if ($command -eq "image inspect $baseId" -or
+        ($command -eq "image inspect $baseTag" -and (Test-Path -LiteralPath $marker))) {
+        $global:LASTEXITCODE = 0
+        return $base
+    }
+    $candidateExists = (Test-Path -LiteralPath $marker) -and
+        ((Get-Content -Raw -LiteralPath $marker).Trim() -eq "candidate-built")
+    if ($command -eq "image inspect $baseTag" -or
+        ($command -eq "image inspect $candidateTag" -and -not $candidateExists)) {
+        $global:LASTEXITCODE = 1
+        return
+    }
+    if ($command -eq "image inspect $candidateTag") {
+        $global:LASTEXITCODE = 0
+        return $candidate
+    }
+    if ($command -eq "image tag $baseId $baseTag") {
+        Set-Content -LiteralPath $marker -Value "base-tagged"
+        $global:LASTEXITCODE = 0
+        return
+    }
+    if ($command.StartsWith("build --network=none ")) {
+        if ($env:FAKE_DOCKER_SCENARIO -eq "build-failure") {
+            $global:LASTEXITCODE = 1
+            return
+        }
+        Set-Content -LiteralPath $marker -Value "candidate-built"
+        $global:LASTEXITCODE = 0
+        return
+    }
+    throw "UNEXPECTED_FAKE_DOCKER_COMMAND"
+}
+& $env:CANDIDATE_BUILD_HELPER -ContextPath $env:CANDIDATE_CONTEXT
+''',
+        encoding="utf-8",
+    )
+    if scenario == "existing-candidate":
+        marker.write_text("candidate-built", encoding="ascii")
+    env = {
+        name: os.environ[name]
+        for name in ("PATH", "SystemRoot", "WINDIR", "TEMP", "TMP")
+        if name in os.environ
+    }
+    env.update({
+        "CANDIDATE_BUILD_HELPER": str(ROOT / "build_candidate.ps1"),
+        "CANDIDATE_CONTEXT": str(context),
+        "FAKE_DOCKER_LOG": str(log),
+        "FAKE_DOCKER_MARKER": str(marker),
+        "FAKE_DOCKER_SCENARIO": scenario,
+        "FAKE_BASE_IMAGE_ID": "sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971",
+        "FAKE_BASE_IMAGE_TAG": "max-postiz-e1-01528:locked",
+        "FAKE_CANDIDATE_IMAGE_TAG": "max-postiz-opencode-candidate:2.4.2-agent-0.15.28",
+    })
+    completed = subprocess.run(
+        [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(driver)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+        env=env,
+    )
+    calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+    return completed, calls
+
+
+def test_build_helper_runs_networkless_path_and_checks_candidate_layers(tmp_path):
+    completed, calls = _run_build_helper_with_fake_docker(tmp_path)
+
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    result = json.loads(completed.stdout.strip().splitlines()[-1])
+    assert result["candidate_image_id"] == "sha256:candidate-image"
+    assert result["base_layers_verified"] == 2
+    assert result["runtime_accepted"] is False
+    assert result["production_eligible"] is False
+    build_call = next(call for call in calls if call.startswith("build "))
+    assert "--network=none" in build_call
+    assert "--build-arg EDITORIAL_BASE=max-postiz-e1-01528:locked" in build_call
+    assert "max-postiz-opencode-candidate:2.4.2-agent-0.15.28" in build_call
+
+
+def test_build_helper_refuses_existing_candidate_tag_before_build(tmp_path):
+    completed, calls = _run_build_helper_with_fake_docker(tmp_path, "existing-candidate")
+
+    assert completed.returncode != 0
+    assert "CANDIDATE_IMAGE_TAG_ALREADY_EXISTS" in completed.stdout + completed.stderr
+    assert not any(call.startswith("build ") for call in calls)
+
+
+def test_build_helper_rejects_candidate_layer_prefix_mismatch(tmp_path):
+    completed, calls = _run_build_helper_with_fake_docker(tmp_path, "layer-mismatch")
+
+    assert completed.returncode != 0
+    assert "CANDIDATE_BASE_LAYER_MISMATCH" in completed.stdout + completed.stderr
+    assert any(call.startswith("build --network=none ") for call in calls)
+
+
+def test_build_helper_preserves_docker_build_failure(tmp_path):
+    completed, calls = _run_build_helper_with_fake_docker(tmp_path, "build-failure")
+
+    assert completed.returncode != 0
+    assert "CANDIDATE_IMAGE_BUILD_FAILED" in completed.stdout + completed.stderr
+    assert any(call.startswith("build --network=none ") for call in calls)
+    assert sum(call.startswith("image inspect max-postiz-opencode-candidate:") for call in calls) == 1
 
 
 def test_candidate_context_rejects_changed_dockerfile(tmp_path, monkeypatch):

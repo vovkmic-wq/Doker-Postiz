@@ -197,6 +197,11 @@ state. Postiz/Temporal/Search и прочие host-dependent пути требу
 GitHub attestation завершился TLS timeout; сохранённый результат предыдущей
 проверки остаётся основанием provenance. Образ и runtime не запускались.
 
+Дополнение 30 ноября: E2 PowerShell build helper проверен с fake Docker CLI:
+успешные networkless аргументы, конфликт candidate tag, ошибка build и mismatch
+слоёв. Всего focused suite: 27 passed, 1 Windows symlink skip; реальный Docker
+образ и runtime не запускались.
+
 Дополнение 30 ноября: рабочие исходники и тесты выровнены с утверждённым baseline
 0.15.28 (source snapshot SHA-256
 `7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab`). Canonical

@@ -47,3 +47,7 @@ generation against a closed fake provider, denied tools, no egress or redirects,
 per-profile token isolation, and lost-response `unknown` handling. Recipe
 compatibility and the model-backed NEWS RU pass are separate gates after the
 active D12 window; neither can be inferred from building this image.
+
+The PowerShell build helper has a fake-Docker regression that checks its
+networkless build arguments, existing-tag refusal, nonzero build propagation
+and image-layer-prefix validation without contacting a Docker daemon.

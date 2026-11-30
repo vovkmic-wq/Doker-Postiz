@@ -1,3 +1,8 @@
+## 1.0.718 — 2026-11-30, Europe/Moscow
+
+- Усилен офлайн тест OpenCode candidate build helper: fake Docker CLI проверил успешные аргументы `--network=none`, отказ при уже существующем candidate tag, передачу ошибки Docker build и отказ при несовпадении префикса слоёв. Тестовый PowerShell subprocess получает только системные переменные среды; учётные данные ему не передаются. Тесты выполнялись без daemon и не создавали образ.
+- Focused E2 suite: 27 passed, 1 skipped из-за Windows symlink; Ruff и `git diff --check` прошли. Provenance bundle и runtime A/B остаются отдельными gates; D12 продолжается.
+
 ## 1.0.717 — 2026-11-30, Europe/Moscow
 
 - Повторены три scoped E3 Node suites Postiz 2.26.0 на текущей ветке и Node 26.7.0: 146 passed, 0 failed. Это проверки source contracts; Docker, БД, VM и сетевые службы не запускались. Image build, browser/read-back и VM113 runtime acceptance остаются открыты.
