@@ -162,11 +162,10 @@ class ReserveServerCycle(ServerCycle):
         control, settings = self._configuration()
         if control["paused"]:
             return {"phase": "paused"}
-        ledger = self.cycle._load()
         if (not settings["reserve"]["enabled"] and not self.reserve.status()["active"]
                 and self.reserve.active_preparation() is None
                 and not any(r.get("reserve_contract") == RESERVE_CONTRACT
-                    and r["state"] not in TERMINAL for r in ledger["records"])):
+                    and r["state"] not in TERMINAL for r in self._read_records(exclude_states=TERMINAL))):
             # Старый режим сохраняет собственные locks, час и контракт подготовки.
             return ServerCycle(self.core, self.state, self.selector,
                 cycle=HourlyArticleCycle(self.core), clock=self.clock).run_once()
@@ -184,7 +183,8 @@ class ReserveServerCycle(ServerCycle):
             from .unknown_delivery import release_finished_unknown
 
             try:
-                closed = release_finished_unknown(self.reserve, self.cycle, policy["target_id"], ledger["records"])
+                closed = release_finished_unknown(self.reserve, self.cycle, policy["target_id"],
+                                                  self.cycle._load()["records"])
             except AgentError as exc:
                 if exc.code not in {"ARTICLE_RECONCILIATION_REQUIRED", "BROWSER_FINISHED_PRECLICK_PROOF_INVALID"}:
                     raise
@@ -195,7 +195,7 @@ class ReserveServerCycle(ServerCycle):
             if len(slots) != 1:
                 raise AgentError("ARTICLE_RESERVE_ASSIGNMENT_LOST", 409)
             slot = self.reserve.get(slots[0]["id"])
-            record = self.cycle._record(ledger, slot["record_id"])
+            record = self.cycle._read_record(slot["record_id"])
             if slot["state"] == "assigned" and record["state"] in {"quality_ready", "automatic_ready"}:
                 # Сохранённый staging marker отделяет ещё не начатый вызов от неизвестного.
                 return self._schedule(slot, record)
@@ -207,12 +207,22 @@ class ReserveServerCycle(ServerCycle):
             return self._phase("blocked", record_id=record["id"],
                 last_error={"code": "ARTICLE_RECONCILIATION_REQUIRED"})
         if companions:
+            if len(companions) == 1 and companions[0]["state"] == "unknown":
+                from .telegram_unknown import quarantine
+
+                try:
+                    quarantine(self.core, companions[0]["id"])
+                except AgentError as exc:
+                    if exc.code not in {"ARTICLE_RECONCILIATION_REQUIRED", "ARTICLE_TELEGRAM_APPROVAL_STALE"}:
+                        raise
+                else:
+                    return self._phase("reconciling", last_error=None)
             return self._phase("blocked" if any(d["state"] == "unknown" for d in companions)
                                else "waiting_dispatch",
                                last_error={"code": "ARTICLE_OUTSTANDING_DELIVERY"})
         # Исторический exact dispatch заканчивается прежним протоколом; не мигрируем его в резерв.
         if active:
-            record = next((r for r in ledger["records"] if any(
+            record = next((r for r in self.cycle._load()["records"] if any(
                 d["variant_id"] == r.get("variant_id") for d in active)), None)
             if not record:
                 raise AgentError("ARTICLE_OUTSTANDING_DELIVERY", 409)
@@ -221,7 +231,7 @@ class ReserveServerCycle(ServerCycle):
             return self._observed_phase("waiting_dispatch", record, self.cycle.status(record["id"]))
         if self._hourly_paused(control, policy["target_id"]):
             return self._phase("target_paused", last_error=None)
-        for record in ledger["records"]:
+        for record in self._read_records(exclude_states=TERMINAL):
             if record["state"] in TERMINAL:
                 continue
             if (record.get("reserve_contract") == RESERVE_CONTRACT and not record.get("postiz_id")
@@ -238,7 +248,7 @@ class ReserveServerCycle(ServerCycle):
                 return self._phase("rejected", record_id=record["id"])
             return self._phase("blocked", record_id=record["id"],
                 last_error={"code": "ARTICLE_RECONCILIATION_REQUIRED"})
-        candidates = [r for r in ledger["records"] if ready_for_policy(r, policy)]
+        candidates = self._read_records(state="quality_ready", presentation=policy.get("presentation_contract"))
         if not settings["reserve"]["enabled"]:
             return self._phase("reserve_disabled")
         for record in candidates:
@@ -322,6 +332,20 @@ class ReserveServerCycle(ServerCycle):
             return "rejected"
         raise AgentError("ARTICLE_RECONCILIATION_REQUIRED", 409)
 
+    def _read_records(self, *, state=None, contract=None, exclude_states=(), presentation=None, count=False):
+        from .server_state import DatabaseArticleLedger
+
+        records = DatabaseArticleLedger(self.cycle).read_records(
+            state=state, contract=contract, exclude_states=exclude_states, presentation=presentation, count=count)
+        if records is not None:
+            return records
+        matches = [r for r in self.cycle._load()["records"]
+                   if (state is None or r.get("state") == state)
+                   and (contract is None or r.get("reserve_contract") == contract)
+                   and r.get("state") not in exclude_states
+                   and (presentation is None or r.get("presentation_contract") == presentation)]
+        return len(matches) if count else matches
+
     def prepare_once(self):
         control, settings = self._configuration()
         if control["paused"]:
@@ -330,14 +354,19 @@ class ReserveServerCycle(ServerCycle):
         if not options["enabled"]:
             return {"phase": "reserve_disabled"}
         self.state.assert_running()
-        for ready in self.cycle._load()["records"]:
+        for ready in self._read_records(state="quality_ready", contract=RESERVE_CONTRACT):
             if ready.get("state") == "quality_ready" and ready.get("reserve_contract") == RESERVE_CONTRACT:
                 if self.reserve.disqualify_semantic_ready(ready["id"], cycle=self.cycle):
                     self._refilling = True
         active_claim = self.reserve.active_preparation()
         if active_claim:
-            record = next((r for r in self.cycle._load()["records"]
-                           if r.get("id") == active_claim.get("record_id")), None)
+            record = None
+            if active_claim.get("record_id"):
+                try:
+                    record = self.cycle._read_record(active_claim["record_id"])
+                except AgentError as exc:
+                    if exc.code != "ARTICLE_RECORD_NOT_FOUND":
+                        raise
             # После рестарта можно завершить только тот же законченный verdict,
             # закреплённый до ошибки. Возраст claim ничего не разрешает.
             original_claim = record.get("reserve_claim") if record else None
@@ -345,14 +374,14 @@ class ReserveServerCycle(ServerCycle):
                     or active_claim.get("record_id") != record["id"]
                     or any(original_claim.get(key) != active_claim.get(key)
                            for key in ("id", "token", "control_revision"))
-                    or not self._quarantine_completed_review(original_claim, record)):
+                    or not self._recover_active_preparation(original_claim, record)):
                 return self._phase("blocked", last_error={"code": "ARTICLE_RESERVE_PREPARATION_ACTIVE"})
         policy = self.cycle._policy()
         if policy.get("approval_mode") != "automatic":
             raise AgentError("ARTICLE_AUTOMATIC_POLICY_REQUIRED", 409)
-        records = self.cycle._load()["records"]
+        records = self._read_records(exclude_states=TERMINAL)
         try:
-            delivery_blocked_record = self.reserve.preparation_only_unknown(policy["target_id"], records, cycle=self.cycle)
+            delivery_blocked_record = self.reserve.preparation_only_unknown(policy["target_id"], None, cycle=self.cycle)
         except AgentError as exc:
             if exc.code != "ARTICLE_RECONCILIATION_REQUIRED":
                 raise
@@ -369,7 +398,7 @@ class ReserveServerCycle(ServerCycle):
                 continue
             return self._phase("blocked", record_id=previous["id"],
                 last_error={"code": "ARTICLE_RECONCILIATION_REQUIRED"})
-        count = sum(ready_for_policy(r, policy) for r in self.cycle._load()["records"])
+        count = self._read_records(state="quality_ready", presentation=policy.get("presentation_contract"), count=True)
         runtime = control.get("runtime", {}).get("preparation", {})
         if runtime.get("next_run_at", 0) and runtime["next_run_at"] > self.clock():
             return {"phase": "waiting_source", "next_run_at": runtime["next_run_at"]}
@@ -438,3 +467,17 @@ class ReserveServerCycle(ServerCycle):
                 self.reserve.finish_preparation(claim, "blocked_unknown", code)
                 raise
         return self._phase("reserve_refilled", refilling=True, completed=completed, last_error=None)
+
+    def _recover_active_preparation(self, claim, record):
+        if self._quarantine_completed_review(claim, record):
+            return True
+        repairs = record.get("automatic_repair_attempts", [])
+        if record.get("state") != "preparing" or len(repairs) != 1 or repairs[0].get("state") != "correcting":
+            return False
+        try:
+            self.reserve.quarantine_interrupted_repair(claim, record["id"], cycle=self.cycle)
+        except AgentError as exc:
+            if exc.code == "BROWSER_PROFILE_BUSY":
+                return False
+            raise
+        return True

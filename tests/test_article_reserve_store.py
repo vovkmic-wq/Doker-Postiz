@@ -229,11 +229,31 @@ def test_nested_load_does_not_replace_older_payload_base_or_drop_new_record(rese
     value.reserve_mode = True
     older = value._load()
     ready(core, store)
-    value._load()
+    for _ in range(200):
+        value._load()
     older["records"][0]["state"] = "pending"
     value._save(older)
     assert len(older["records"]) == 2
     assert value._load()["records"][0]["state"] == "pending"
+
+
+def test_finished_reads_release_snapshots_and_copies_cannot_save(reserve):
+    import gc
+    import weakref
+
+    core, store, _ = reserve
+    ready(core, store)
+    cycle = HourlyArticleCycle(core, reserve_mode=True)
+    snapshot = cycle._load()
+    for foreign in (dict(snapshot), copy.copy(snapshot), copy.deepcopy(snapshot)):
+        with pytest.raises(AgentError, match="ARTICLE_LEDGER_REVISION_CONFLICT"):
+            cycle._save(foreign)
+    refs = [weakref.ref(cycle._load()) for _ in range(200)]
+    ref = weakref.ref(snapshot)
+    del snapshot
+    gc.collect()
+    assert ref() is None
+    assert all(item() is None for item in refs)
 
 
 def test_postgres_preparation_and_assignment_races_keep_single_owner(pg_hub):

@@ -470,16 +470,32 @@ def test_auto_layout_full_article_two_durable_exact_messages(tmp_path):
 
 
 @pytest.mark.parametrize("failure", ["timeout", "rejected"])
-def test_partial_delivery_preserves_first_id_and_never_continues(tmp_path, failure):
+def test_partial_delivery_preserves_first_id_and_never_continues(tmp_path, failure, monkeypatch):
     value = long_illustrated(tmp_path)
     adapter, calls = split_publisher(tmp_path, value, fail_second=failure)
+    journal_errors = []
+    write = adapter._write_journal
+
+    def diagnose_write(path, journal):
+        try:
+            return write(path, journal)
+        except AgentError as exc:
+            cause = exc.__cause__ or exc.__context__
+            journal_errors.append({
+                "type": type(cause).__name__,
+                **{key: number if type(number := getattr(cause, key, None)) is int else None
+                   for key in ("errno", "winerror")},
+            })
+            raise
+
+    monkeypatch.setattr(adapter, "_write_journal", diagnose_write)
     with adapter.client:
         result = adapter.publish(DESTINATION, value, "split")
         repeated = adapter.publish(DESTINATION, value, "split")
         reconciled = adapter.reconcile(DESTINATION, value, "split")
     assert result.state == repeated.state == reconciled.state == "unknown"
     assert result.evidence["message_ids"] == repeated.evidence["message_ids"] == [100]
-    assert len(calls) == 2
+    assert len(calls) == 2, {"journal_errors": journal_errors}
 
 
 def test_completed_request_reenters_across_instances_without_http_or_media_read(tmp_path):

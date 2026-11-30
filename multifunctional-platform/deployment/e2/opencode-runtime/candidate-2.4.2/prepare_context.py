@@ -1,10 +1,16 @@
 """Assemble a pinned, offline OpenCode 2.4.2 candidate context; never run it."""
 
 import argparse
+import ctypes
+import errno
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
+import sys
+import tarfile
+import tempfile
 import zipfile
 
 
@@ -22,11 +28,56 @@ def _sha512(path: Path) -> str:
         return hashlib.file_digest(stream, "sha512").hexdigest()
 
 
+def _verify_binary_member(package: Path) -> None:
+    try:
+        with tarfile.open(package, "r:gz") as archive:
+            members = [item for item in archive.getmembers() if item.name == "package/bin/opencode"]
+            if len(members) != 1 or not members[0].isfile():
+                raise ValueError("OPENCODE_CANDIDATE_BINARY_MEMBER_INVALID")
+            with archive.extractfile(members[0]) as stream:
+                digest = hashlib.sha256()
+                header = stream.read(20)
+                digest.update(header)
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+    except (EOFError, KeyError, OSError, tarfile.TarError) as exc:
+        raise ValueError("OPENCODE_CANDIDATE_BINARY_ARCHIVE_INVALID") from exc
+
+    if digest.hexdigest() != LOCK["binary_sha256"]:
+        raise ValueError("OPENCODE_CANDIDATE_BINARY_MISMATCH")
+    if (len(header) != 20 or header[:4] != b"\x7fELF" or header[4] != 2 or header[5] != 1
+            or int.from_bytes(header[18:20], "little") != 62):
+        raise ValueError("OPENCODE_CANDIDATE_BINARY_ARCHITECTURE_INVALID")
+
+
+def _rename_directory_no_replace(source: Path, destination: Path) -> None:
+    if os.name == "nt":
+        # Windows rename fails when the destination exists.
+        os.rename(source, destination)
+        return
+    if sys.platform.startswith("linux"):
+        libc = ctypes.CDLL(None, use_errno=True)
+        renameat2 = getattr(libc, "renameat2", None)
+        if renameat2 is None:
+            raise OSError("OPENCODE_CANDIDATE_NO_REPLACE_RENAME_UNAVAILABLE")
+        renameat2.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        renameat2.restype = ctypes.c_int
+        result = renameat2(-100, os.fsencode(source), -100, os.fsencode(destination), 1)
+        if result == 0:
+            return
+        error = ctypes.get_errno()
+        if error in (errno.EEXIST, errno.ENOTEMPTY):
+            raise FileExistsError(error, os.strerror(error), str(destination))
+        raise OSError(error, os.strerror(error), str(destination))
+    raise OSError("OPENCODE_CANDIDATE_NO_REPLACE_RENAME_UNSUPPORTED")
+
+
 def assemble(source: Path, package: Path, output: Path) -> None:
     if _sha256(source) != LOCK["source_snapshot_sha256"]:
         raise ValueError("OPENCODE_CANDIDATE_SOURCE_MISMATCH")
     if _sha512(package) != LOCK["npm_sha512"]:
         raise ValueError("OPENCODE_CANDIDATE_TARBALL_MISMATCH")
+    _verify_binary_member(package)
     with zipfile.ZipFile(source) as archive:
         wrapper = archive.read("scripts/serve_opencode.py")
     if hashlib.sha256(wrapper).hexdigest() != LOCK["wrapper_sha256"]:
@@ -37,18 +88,39 @@ def assemble(source: Path, package: Path, output: Path) -> None:
     dockerignore = (HERE / "Dockerfile.dockerignore").read_bytes()
     if hashlib.sha256(dockerignore).hexdigest() != LOCK["dockerignore_sha256"]:
         raise ValueError("OPENCODE_CANDIDATE_DOCKERIGNORE_MISMATCH")
-    output.mkdir(parents=False, exist_ok=False)
+    if os.path.lexists(output):
+        raise FileExistsError("OPENCODE_CANDIDATE_OUTPUT_EXISTS")
+    publish_lock = output.with_name(f".{output.name}.publish.lock")
     try:
-        shutil.copyfile(package, output / "baseline.tgz")
-        (output / "serve_opencode.py").write_bytes(wrapper)
-        (output / "Dockerfile").write_bytes(dockerfile)
-        (output / ".dockerignore").write_bytes(dockerignore)
-        shutil.copyfile(HERE / "runtime.lock.json", output / "runtime.lock.json")
-        if _sha512(output / "baseline.tgz") != LOCK["npm_sha512"]:
+        lock_fd = os.open(publish_lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError as exc:
+        raise FileExistsError("OPENCODE_CANDIDATE_OUTPUT_LOCKED") from exc
+    os.close(lock_fd)
+    staging = None
+    try:
+        if os.path.lexists(output):
+            raise FileExistsError("OPENCODE_CANDIDATE_OUTPUT_EXISTS")
+        staging = Path(tempfile.mkdtemp(prefix=f".{output.name}.", dir=output.parent))
+        shutil.copyfile(package, staging / "baseline.tgz")
+        (staging / "serve_opencode.py").write_bytes(wrapper)
+        (staging / "Dockerfile").write_bytes(dockerfile)
+        (staging / ".dockerignore").write_bytes(dockerignore)
+        shutil.copyfile(HERE / "runtime.lock.json", staging / "runtime.lock.json")
+        if _sha512(staging / "baseline.tgz") != LOCK["npm_sha512"]:
             raise ValueError("OPENCODE_CANDIDATE_COPY_MISMATCH")
-    except Exception:
-        shutil.rmtree(output)
+        _verify_binary_member(staging / "baseline.tgz")
+        if os.path.lexists(output):
+            raise FileExistsError("OPENCODE_CANDIDATE_OUTPUT_EXISTS")
+        _rename_directory_no_replace(staging, output)
+    except BaseException:
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
         raise
+    finally:
+        try:
+            os.unlink(publish_lock)
+        except FileNotFoundError:
+            pass
 
 
 def main() -> None:

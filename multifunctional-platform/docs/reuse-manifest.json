@@ -6222,6 +6222,155 @@
         "Docker Linux daemon unavailable and D12 soak remains active",
         "No VM/production changes or external sends; VM112 remains off"
       ]
+    },
+    {
+      "id": "E2-opencode-context-preflight-and-no-replace-publish-2026-11-29",
+      "classification": "fail_closed_candidate_builder_local_regression",
+      "baseline_commit": "f22d0ec",
+      "hash_algorithm": "sha256",
+      "files": {
+        "CHANGELOG.md": "f05499d63b5c50ae1909a2c9e490437e1e9890c2374d527116c8861bd4ca8402",
+        "multifunctional-platform/CHANGELOG.md": "8ea3c0e4c841eb3d434f7139e631b336ec5e1a96f4f9b110af52299a062cdce4",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "87ca8061dfcaf01a44455ed5631e7279e4e86a87838790916dc06f674b943003",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "e2d955ee29868c461aa71cf0624cbacc93dad883b8996b8da0a9097745779e34",
+        "multifunctional-platform/deployment/e2/README.md": "020e60fd802b65867525ff1c5f975dfe6d2c7e3cf5476ffcdc57959e81fe414b",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "de49325d4865595622a485ed03ace9a77146d38565222f4a7774cbd038ffd365",
+        "multifunctional-platform/deployment/e2/opencode-runtime/candidate-2.4.2/prepare_context.py": "026a6343971b59f4162c8306f95ab370d0c77889e75d61076e1c2dcb6ad489fd",
+        "multifunctional-platform/deployment/e2/opencode-runtime/candidate-2.4.2/build_candidate.ps1": "579c2daf343ea6c6d0c5b73e92baa9fb1dfccb8468dfaafeff73a452cda8db72",
+        "multifunctional-platform/deployment/e2/test_opencode_candidate_context.py": "8c20fd7bdaceeff564ab997b8f4d9b1911864ddd45a3cf5d8f94fa056b4a0164"
+      },
+      "pins": {
+        "runtime_lock_sha256_external": "bf579b6c70812abea2a2144d6efb524656d83a16230beac0e979998d1d1edcb6",
+        "package_sha512": "32bbd467c52d83f90aa6c20846eecdad2870db408b6e26f0e3cda5a6b307c09b532cb25fa11aababd9f5d9e5782c57bb893b43df91a403fab8a67e3fcc8a56cf",
+        "binary_sha256": "523b1502d1d556998b0904235cef65eb1d8cf8362b4e2faa7ae7a170c9a44cd4"
+      },
+      "checks": {
+        "runtime_version": "0.15.28",
+        "focused_candidate_suite": "17 passed, 1 Windows symlink-capability skip",
+        "canonical_e2_runner": "97 passed, 4 skipped, 1 existing warning",
+        "ruff_check": "passed",
+        "real_context_reassembly": "passed at data/platform-e2/opencode-2.4.2-candidate/context-r5",
+        "malformed_missing_duplicate_member": "rejected before output publication",
+        "joint_lock_dockerfile_tamper": "PowerShell build helper rejected before Docker contact",
+        "staging_and_no_replace": "interruption cleanup, exclusive reservation, atomic no-replace tested",
+        "docker_image_built": false,
+        "runtime_accepted": false
+      },
+      "limits": [
+        "Three PostgreSQL/Docker recovery tests skip without TEST_DATABASE_URL; host cannot create symlinks",
+        "Linux renameat2 path awaits validation in isolated Linux runtime",
+        "Docker Linux daemon unavailable and D12 soak remains active; VM113 deferred",
+        "No VM/production changes or external sends; VM112 remains off"
+      ]
+    },
+    {
+      "id": "E0-0.15.28-baseline-canonical-local-check-2026-11-30",
+      "classification": "approved_source_alignment_and_canonical_windows_local_check",
+      "baseline_commit": "f22d0ec",
+      "hash_algorithm": "sha256",
+      "files": {
+        "CHANGELOG.md": "95a0490b88a463f7ac973afb7cfa186e639e046f4916763b40db342023529c05",
+        "deployment/translation/madlad_service.py": "0991d4cbfe69fa6fe516cc14e0dfc636c7bad52d6b7515385e68caeb03878c61",
+        "multifunctional-platform/CHANGELOG.md": "5f64f3d3b78ccbb9e4608c86e2379149c6af6bdffed914f9b70346090817b89c",
+        "multifunctional-platform/README.md": "6cc071daed878cff3783aa545b9f1769e2e4d428244e65b8e56a2ef01613a498",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "1afd936a01684c3116cfd1bc426a074d31a1f22899adc5091eb91583d63739e4",
+        "multifunctional-platform/agent.md": "6f7f957649e1d0c7298a62374097e2a7ccadf4b3887c009fa8b92fd9a513320f",
+        "multifunctional-platform/deployment/e2/README.md": "020e60fd802b65867525ff1c5f975dfe6d2c7e3cf5476ffcdc57959e81fe414b",
+        "multifunctional-platform/deployment/e2/opencode-runtime/candidate-2.4.2/build_candidate.ps1": "579c2daf343ea6c6d0c5b73e92baa9fb1dfccb8468dfaafeff73a452cda8db72",
+        "multifunctional-platform/deployment/e2/opencode-runtime/candidate-2.4.2/prepare_context.py": "026a6343971b59f4162c8306f95ab370d0c77889e75d61076e1c2dcb6ad489fd",
+        "multifunctional-platform/deployment/e2/test_opencode_candidate_context.py": "8c20fd7bdaceeff564ab997b8f4d9b1911864ddd45a3cf5d8f94fa056b4a0164",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "9a8b632fba6a103acd2d27a4996554fa517f8569d8448f6ed7624f060755f8c0",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "7e993dfc9baa2d52c7d38a89033e670aac75504c708ee3f22eb2f68630f44f49",
+        "pyproject.toml": "5b663d6cb11fe334513b89f973e13b9f6944cfedb851c9e48f684458b5cb8a75",
+        "scripts/check.py": "c23975092fab44f9445aae104d4d7a4099714c42224d1c5c10986fee253d9cfa",
+        "scripts/readback_max.py": "e2233b6ce2577059d8d9f709afcd258fb7d10c961b34072f1bec7a5d36bb79b5",
+        "src/max_postiz_agent/__init__.py": "2d0cb86e51d532e16ba2df0e0157d69fe883488842b7673c7ffc922632e98895",
+        "src/max_postiz_agent/article_cycle.py": "0c2f475128c41f6598a70636637635f4d4aaa8553f4079b6458c8deb2b6ced62",
+        "src/max_postiz_agent/article_repair_cycle.py": "08e8ef36ecffa877febd27464463e6a09444f9d0658075423f032c28a7321d38",
+        "src/max_postiz_agent/article_reserve.py": "62e19af74a4bc8b761d9c78bc3301bf3ca206b746df16a871150444731f59cce",
+        "src/max_postiz_agent/hourly_reserve.py": "4f9963ffcb76e82c25539fa1b12da768148b72060bfe304f701c03ce627fea69",
+        "src/max_postiz_agent/hourly_telegram.py": "facd43021d612aaf929debae5d67c2d6894692a7e65d7f819706e979807a86c5",
+        "src/max_postiz_agent/hub.py": "18f75f22b27a0512ac018308062cbbb41df0fca449f3ebe10c37c53423e4fe30",
+        "src/max_postiz_agent/oom_quarantine.py": "d1f7de3763ed30e91f724a593bfbe0a6b737a722489d4fa4d04b73774b82ca50",
+        "src/max_postiz_agent/oom_recovery.py": "8b21dc98588fdda47c60f7fd13698aa4e2de2db0b527eebbb18ea08aad604a99",
+        "src/max_postiz_agent/oom_supervisor.py": "345d1ffd18dd2c8af77a155671969a3c22b7703d301eb4d151b79fc3f3571373",
+        "src/max_postiz_agent/preapproval_retirement.py": "3019ae7fa9f182f3b5b793881a154ee66ae18a45f2158f83c7f5e323d9700a1c",
+        "src/max_postiz_agent/server_cycle.py": "7e92d5041e161fe719827828ac290a1bebb061ce72f263c72b5f8c7549127e54",
+        "src/max_postiz_agent/server_state.py": "3ca2b2b94fd94f1debdc496b804457a963ad62339c9078a8d8a88e493320c364",
+        "src/max_postiz_agent/telegram_unknown.py": "72b76de6dba0124db3eaee352a02a3b2eaacf2f20002d6970b7dc5528c707772",
+        "tests/browser_fixture_server.py": "ef1beaf28817bf9fe95049c4611cbe2fc6e2c508ee9d23cbd683dd05f1c4f501",
+        "tests/test_article_reserve_store.py": "643d46048fbdacda13ae4572a4f7cc397ac8ecdf3af37fb0e5546af32c09e20b",
+        "tests/test_browser_fixture_server.py": "02409ac128ae97fb9fda3b6bd5a1522a2edbc0bd0819b8b4b394b38be05419f9",
+        "tests/test_check.py": "d15c7e60c2c335ba21f22e5e19b72b5927d0084d4dd27187ad77b616bfb06895",
+        "tests/test_hourly_reserve_controller.py": "38ef94400a242dab3fcdf4ad97478a100dede874cb8d3f6a9ff38ad92331091a",
+        "tests/test_ledger_targeted_reads.py": "fd24e30b0622cf384e4429f68a6740436fe5c4a73a1ec67670a8221691235e00",
+        "tests/test_oom_guards.py": "82c8c7f5da1a4b090ae0cb1229019f660d46ae4603f13ab9a9f2b84285519305",
+        "tests/test_oom_quarantine.py": "80f8a0a4352fd4c6da5242ed4fd269a2d030aa0696991ac1a8c35192a93b4a52",
+        "tests/test_oom_recovery.py": "231623900b3bc941788a353dfa4e69bbf9e9b27abac8e4257570ff379c51054d",
+        "tests/test_oom_supervisor.py": "a516fdc6ab631e283caf6575d09b779737a3a49748324ed16fb108f4a0b6988f",
+        "tests/test_pikabu_delivery.py": "9d88842126a1a71a04fce90827faa4a72b5769b98e49e686723f6c0d6b5fbd1f",
+        "tests/test_preapproval_retirement.py": "70be1b51687a672808e9b5d3a415716da3f09f84d31662619993a6eb9655dcfc",
+        "tests/test_quarantined_telegram_guards.py": "72eb5988082f9ceac218093a0608a9b0145f0cfcda056f7ea400aa75c0ef20ec",
+        "tests/test_telegram_publisher.py": "f0014d6bc03b84524d07fc4d5af8c8873eac0afdace8b1a8644fad833b948942",
+        "tests/test_vk_browser.py": "f4c2e9f3f8aef1af8f06ee6e09e22900ae51e54fb48ff93e21c08d48ba0bbf5f",
+        "tests/test_vk_browser_image.py": "3ea2fd17d36b4c2e901b0692c8158ec00b6c227606b4931d9cb6e4bc00a82819"
+      },
+      "source": {
+        "approved_snapshot_path": "data/platform-e0/source-snapshot.zip",
+        "approved_snapshot_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
+        "package_python_files_matched": 199,
+        "package_missing_or_extra_or_mismatched": 0,
+        "root_project_version": "0.15.28",
+        "module_version": "0.15.28",
+        "dev_extra_note": "Checkout keeps existing pinned PyYAML==6.0.3 dev extra; approved snapshot omits it; runtime dependencies unchanged",
+        "approved_wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+        "package_files_matched": 205,
+        "python_files_matched": 199,
+        "bundled_resource_files_matched": 6,
+        "snapshot_test_files_present": 245,
+        "snapshot_test_files_missing": 0,
+        "custom_test_overrides": [
+          "tests/browser_fixture_server.py",
+          "tests/test_browser_fixture_server.py"
+        ],
+        "runtime_dependencies_identical_to_snapshot": true
+      },
+      "checks": {
+        "canonical_runner": "python scripts/check.py",
+        "report_path": "data/check-runs/20261129T230755Z-97a5954b/report.json",
+        "report_sha256": "9f67656cbcb5cfbcb502b2ea3d161b35db5c475e8ead301b6c8d05db1672f220",
+        "status": "passed",
+        "pytest": {
+          "passed": 8463,
+          "skipped": 216,
+          "failed": 0,
+          "errors": 0
+        },
+        "installed_wheel": {
+          "passed": 4,
+          "failed": 0
+        },
+        "stages": {
+          "dependencies": "passed",
+          "installed-wheel": "passed",
+          "lint": "passed",
+          "format": "passed",
+          "javascript-dashboard": "passed",
+          "javascript-app": "passed",
+          "browser": "passed",
+          "tests": "passed",
+          "diff": "passed"
+        },
+        "focused_source_sync_regression": "22 passed, 5 PostgreSQL fixture skips, 1 existing warning",
+        "browser_fixture_tests": "5 passed",
+        "focused_checker_and_browser_regressions": "13 passed"
+      },
+      "limits": [
+        "Windows host skips Linux/POSIX-only and symlink-privilege tests; 216 skips are listed in the report",
+        "PostgreSQL tests skipped because TEST_DATABASE_URL was not configured",
+        "No Docker Linux daemon, Docker image build, VM113 runtime, PostgreSQL runtime, or live delivery checked",
+        "D12 soak was not disturbed; VM112 remained off; no production changes or external sends"
+      ]
     }
   ]
 }

@@ -70,6 +70,10 @@ def _machine_exception_notes(value):
     return notes
 
 
+class _PostizCheckUnavailable(Exception):
+    """Сбой чтения Postiz до вызова транспорта MAX."""
+
+
 class HubService(Service):
     def __init__(self, settings, db, editor=None, publisher=None, http=None, postiz=None, bootstrap_targets=True,
                  route_publishers=None):
@@ -530,8 +534,10 @@ class HubService(Service):
                         raise AgentError("ARTICLE_MACHINE_EXCEPTION_NOT_ALLOWED", 409)
                 if due_at < now():
                     raise AgentError("ARTICLE_AUTOMATIC_DATE_INVALID" if automatic else "HUMAN_RESCHEDULE_REQUIRED", 409)
-                if s.scalar(select(Dispatch).join(Variant).where(Variant.target_id == t.id,
-                                                               Dispatch.state.in_(ACTIVE))):
+                from .telegram_unknown import blocking
+
+                if blocking(s, list(s.scalars(select(Dispatch).join(Variant).where(
+                        Variant.target_id == t.id, Dispatch.state.in_(ACTIVE))))):
                     raise AgentError("ARTICLE_OUTSTANDING_DELIVERY", 409)
                 from .hub_models import BridgePost
                 if s.scalar(select(BridgePost).where(BridgePost.target_id == t.id,
@@ -612,8 +618,10 @@ class HubService(Service):
                     self._check_machine_exception_approval(s, v, t, d, a, exception_evidence)
             if now() - d.due_at > 3600:
                 raise AgentError("ARTICLE_AUTOMATIC_SLOT_EXPIRED" if automatic else "HUMAN_RESCHEDULE_REQUIRED", 409)
-            if s.scalar(select(Dispatch).join(Variant).where(
-                    Variant.target_id == t.id, Dispatch.id != d.id, Dispatch.state.in_(ACTIVE))):
+            from .telegram_unknown import blocking
+
+            if blocking(s, list(s.scalars(select(Dispatch).join(Variant).where(
+                    Variant.target_id == t.id, Dispatch.id != d.id, Dispatch.state.in_(ACTIVE))))):
                 raise AgentError("ARTICLE_OUTSTANDING_DELIVERY", 409)
             from .hub_models import BridgePost
             if s.scalar(select(BridgePost).where(BridgePost.target_id == t.id,
@@ -722,7 +730,13 @@ class HubService(Service):
     def _send(self, d, t):
         from .server_state import require_running
         require_running(self)
-        self.bridge.guard_send(d, t)
+        try:
+            self.bridge.guard_send(d, t)
+        except AgentError as exc:
+            if (exc.code == "POSTIZ_UNAVAILABLE" and t.route == "max_browser"
+                    and d.snapshot.get("metadata", {}).get("origin") == "hourly_article_test"):
+                raise _PostizCheckUnavailable from exc
+            raise
         snap = d.snapshot
         from .platform_routes import DIRECT_ROUTES
         if t.route in DIRECT_ROUTES:
@@ -864,12 +878,16 @@ class HubService(Service):
                 d.attempts += 1
                 ident = d.id
             error = None
+            preflight_unavailable = False
             try:
                 delivery = self._send(d, t)
                 if delivery.state == "unknown" and delivery.evidence:
                     candidate = delivery.evidence.get("failure_code")
                     if isinstance(candidate, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{1,63}", candidate):
                         error = candidate
+            except _PostizCheckUnavailable:
+                preflight_unavailable = True
+                delivery = Delivery("failed")
             except AgentError as exc:
                 error = exc.code
                 uncertain = {"POSTIZ_UNKNOWN", "BROWSER_OPERATION_UNCONFIRMED",
@@ -899,6 +917,13 @@ class HubService(Service):
                                       external_id=delivery.external_id, evidence=delivery.evidence or {},
                                       promoted=False)
                     continue
+                if preflight_unavailable:
+                    row.state, row.owner, row.lease_until = "pending", None, 0
+                    row.error = None
+                    row.attempts -= 1
+                    self.db.audit(s, "dispatch_worker", "postiz_send_preflight_deferred", row.id,
+                                  reason="POSTIZ_UNAVAILABLE", snapshot_hash=row.snapshot_hash)
+                    return completed
                 row.state, row.external_id, row.permalink = delivery.state, delivery.external_id, delivery.permalink
                 if row.state == "confirmed":
                     row.state = "published"
@@ -1032,6 +1057,10 @@ class HubService(Service):
             d = s.get(Dispatch, ident)
             if not d or d.state not in {"unknown", "scheduled"}:
                 raise AgentError("DISPATCH_NOT_RECONCILABLE", 409)
+            from .preapproval_retirement import assert_mutable
+            # Browser reconciliation can rewrite its journal before the DB
+            # transaction. Retired history must be fenced before that call.
+            assert_mutable(s, d.variant_id)
             t = self._target(s, d.snapshot["target_id"])
         if t.route == "max_browser":
             result = self.publisher.reconcile(t.destination, d.id)

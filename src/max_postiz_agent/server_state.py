@@ -4,9 +4,11 @@ import json
 import os
 import threading
 from contextlib import contextmanager
+from weakref import WeakValueDictionary
 
-from sqlalchemy import select, text, update
+from sqlalchemy import JSON, column, func, select, text, true, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import load_only
 
 from .browser_runtime import profile_lock
 from .config import AgentError, fingerprint
@@ -17,6 +19,17 @@ CONTROL_ID = "main"
 LEDGER_ID = "hourly"
 WORKER_LOCK = 599916633322113
 CONFIGURATION_LOCK = 599916633322114
+
+
+def ledger_entries():
+    """Разворачивает журнал на стороне PostgreSQL с сохранением порядка."""
+    return func.json_array_elements(EditorialLedger.payload["records"]).table_valued(
+        column("value", JSON), with_ordinality="ordinal").render_derived()
+
+
+def select_ledger_entries(entries, *fields):
+    return select(*fields).select_from(EditorialLedger).join(entries, true()).where(
+        EditorialLedger.id == LEDGER_ID)
 
 
 def target_pause_state(runtime, target_id):
@@ -115,8 +128,11 @@ def require_running(core, session=None, *, lock=False):
         fence()
     row = (session.scalar(select(EditorialControl).where(EditorialControl.id == CONTROL_ID).with_for_update())
            if lock else session.get(EditorialControl, CONTROL_ID))
-    if row is not None and row.paused:
-        raise AgentError("EDITORIAL_PAUSED", 409)
+    if row is not None:
+        recovery = row.runtime.get("oom_recovery")
+        if (row.paused or ("oom_recovery" in row.runtime
+                           and (not isinstance(recovery, dict) or recovery.get("phase") != "completed"))):
+            raise AgentError("EDITORIAL_PAUSED", 409)
     return row
 
 
@@ -265,11 +281,37 @@ class ServerState:
                     connection.commit()
 
 
+class _ReserveSnapshot(dict):
+    """База записи освобождается вместе с рабочим снимком."""
+
+    __slots__ = ("base", "__weakref__")
+
+
 class DatabaseArticleLedger:
     """CAS сохраняет весь исторический документ и запрещает потерю чужой записи."""
     def __init__(self, cycle):
         self.cycle = cycle
         self.marker = cycle.directory / "postgresql-authoritative.local.json"
+
+    def read_records(self, *, record_id=None, state=None, contract=None, exclude_states=(),
+                     presentation=None, count=False):
+        if self.cycle.core.db.engine.dialect.name != "postgresql":
+            return None
+        entries = ledger_entries()
+        value = entries.c.value
+        statement = select_ledger_entries(entries, func.count() if count else value)
+        for key, expected in (("id", record_id), ("state", state), ("reserve_contract", contract),
+                              ("presentation_contract", presentation)):
+            if expected is not None:
+                statement = statement.where(value[key].as_string() == expected)
+        if exclude_states:
+            statement = statement.where(func.coalesce(value["state"].as_string(), "").not_in(exclude_states))
+        with self.cycle.core.db.session() as session:
+            if session.get(EditorialLedger, LEDGER_ID, options=[load_only(EditorialLedger.id)]) is None:
+                return None
+            if count:
+                return session.scalar(statement)
+            return list(session.scalars(statement.order_by(entries.c.ordinal)))
 
     def load(self):
         with self.cycle.core.db.session() as session:
@@ -279,16 +321,17 @@ class DatabaseArticleLedger:
                     raise AgentError("ARTICLE_LEDGER_DATABASE_MISSING", 409)
                 return None
             self.cycle._ledger_revision = row.revision
-            value = copy.deepcopy(row.payload)
             if getattr(self.cycle, "reserve_mode", False):
-                # Каждому снимку своя база: вложенный _load не подменяет revision
-                # внешнего вызова, который ещё ждёт долгий ответ модели.
-                bases = getattr(self.cycle, "_reserve_ledger_bases", {})
-                bases[id(value)] = (value, row.revision, copy.deepcopy(value))
-                self.cycle._reserve_ledger_bases = bases
-                while len(bases) > 64:
-                    del bases[next(iter(bases))]
-            return value
+                if not isinstance(row.payload, dict):
+                    raise AgentError("ARTICLE_LEDGER_INVALID", 409)
+                value = _ReserveSnapshot(copy.deepcopy(row.payload))
+                value.base = row.payload
+                snapshots = getattr(self.cycle, "_reserve_snapshots", None)
+                if snapshots is None:
+                    snapshots = self.cycle._reserve_snapshots = WeakValueDictionary()
+                snapshots[id(value)] = value
+                return value
+            return copy.deepcopy(row.payload)
 
     def save(self, payload):
         if getattr(self.cycle, "reserve_mode", False):
@@ -310,8 +353,7 @@ class DatabaseArticleLedger:
 
     def _save_reserve(self, payload):
         """Сливать только независимые записи; изменение чужой версии запрещено."""
-        bases = getattr(self.cycle, "_reserve_ledger_bases", {})
-        loaded = bases.get(id(payload))
+        snapshots = getattr(self.cycle, "_reserve_snapshots", {})
         with self.cycle.core.db.session.begin() as session:
             row = session.scalar(select(EditorialLedger).where(
                 EditorialLedger.id == LEDGER_ID).with_for_update())
@@ -319,10 +361,9 @@ class DatabaseArticleLedger:
                 if self.marker.exists():
                     raise AgentError("ARTICLE_LEDGER_DATABASE_MISSING", 409)
                 return False
-            if loaded is None or loaded[0] is not payload:
+            if snapshots.get(id(payload)) is not payload:
                 raise AgentError("ARTICLE_LEDGER_REVISION_CONFLICT", 409)
-            _, _, base = loaded
-            merged = self._merge_records(base, payload, row.payload)
+            merged = self._merge_records(payload.base, payload, row.payload)
             saved_revision = row.revision + 1
             result = session.execute(update(EditorialLedger).where(
                 EditorialLedger.id == LEDGER_ID, EditorialLedger.revision == row.revision).values(
@@ -333,7 +374,7 @@ class DatabaseArticleLedger:
         # вызывающий код. Чужие новые/изменённые records добавляются свежими копиями.
         payload["records"][:] = merged["records"]
         self.cycle._ledger_revision = saved_revision
-        bases[id(payload)] = (payload, saved_revision, copy.deepcopy(payload))
+        payload.base = copy.deepcopy(dict(payload))
         return True
 
     @staticmethod

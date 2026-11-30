@@ -454,9 +454,13 @@ def test_cli_passes_full_suite_budget_to_run(checkout, monkeypatch, value):
     monkeypatch.setattr(check.sys, "prefix", str(checkout / ".venv"))
     calls = []
     monkeypatch.setattr(check, "run", lambda root, **kwargs: calls.append((root, kwargs)) or 0)
-    args = ["--postgres"] + (["--test-timeout", value] if value is not None else [])
+    args = ["--postgres", "--max-telegram"] + (
+        ["--test-timeout", value] if value is not None else []
+    )
     assert check.main(args) == 0
-    assert calls == [(checkout, {"postgres": True, "test_timeout": int(value or "7200")})]
+    assert calls == [
+        (checkout, {"postgres": True, "test_timeout": int(value or "7200"), "max_telegram": True})
+    ]
 
 
 @pytest.mark.parametrize("value", ["7199", "21601", "-1", "0", "abc", "7200.5"])
@@ -601,7 +605,10 @@ def test_wheel_build_context_refuses_traversal_instead_of_copying_private_files(
 
 
 @pytest.mark.parametrize("version", ["0.15.6", "99.17.42"])
-def test_readback_wheel_gate_verifies_multiple_versions_offline(tmp_path, version):
+@pytest.mark.parametrize("editable_metadata", [False, True])
+def test_readback_wheel_gate_verifies_multiple_versions_offline(
+    tmp_path, version, editable_metadata
+):
     site = tmp_path / "site"
     site.mkdir()
     wheel = tmp_path / f"max_postiz_agent-{version}-py3-none-any.whl"
@@ -622,18 +629,28 @@ def test_readback_wheel_gate_verifies_multiple_versions_offline(tmp_path, versio
     verifier = tmp_path / "readback_wheel_proof.py"
     shutil.copyfile(root / "scripts/readback_wheel_proof.py", verifier)
     shutil.copyfile(root / "scripts/readback_max.py", tmp_path / "readback_max.py")
+    build_source = tmp_path / "build-source"
+    probe = check.WHEEL_PROOF_PROBE
+    if editable_metadata:
+        metadata = build_source / "max_postiz_agent.egg-info"
+        metadata.mkdir(parents=True)
+        (metadata / "PKG-INFO").write_text(
+            "Metadata-Version: 2.1\nName: max-postiz-agent\nVersion: 0.0.0\n\n"
+        )
+        # Editable .pth files can leave a source tree on sys.path even under -I.
+        probe = "import sys\nsys.path.insert(0, sys.argv[5])\n" + probe
     result = check.subprocess.run(
         [
             check.sys.executable,
             "-I",
             "-B",
             "-c",
-            check.WHEEL_PROOF_PROBE,
+            probe,
             str(site),
             str(wheel),
             str(verifier),
             str(root),
-            str(tmp_path / "build-source"),
+            str(build_source),
         ],
         cwd=tmp_path,
         stdout=check.subprocess.PIPE,

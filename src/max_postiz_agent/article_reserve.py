@@ -22,7 +22,7 @@ from .db import Audit, now, uid
 from .hub import ACTIVE
 from .hub_models import BridgePost, Dispatch, DispatchAttempt, RemoteDraft, Target, TargetApproval, Variant
 from .server_models import EditorialControl, EditorialLedger, EditorialPreparationClaim, PublicationSlot
-from .server_state import CONTROL_ID, LEDGER_ID, require_running
+from .server_state import CONTROL_ID, LEDGER_ID, ledger_entries, require_running, select_ledger_entries
 
 RESERVE_CONTRACT = "article-reserve-v1"
 EXPIRED_DRAFT_ACTION = "reserve_expired_assigned_draft"
@@ -235,13 +235,16 @@ class ArticleReserveStore:
             require(not session.scalar(select(BridgePost.variant_id).where(
                 BridgePost.mutation_owner.is_not(None) | (BridgePost.mutation_until != 0)
                 | BridgePost.mutation_until.is_(None)).limit(1)))
-            unknown = list(session.scalars(select(Dispatch).where(Dispatch.state == "unknown").limit(2)))
+            from .telegram_unknown import blocking
+
+            unknown = blocking(session, list(session.scalars(
+                select(Dispatch).where(Dispatch.state == "unknown"))))
             if not unknown:
                 return None
             require(len(unknown) == 1)
             dispatch = unknown[0]
-            require(not session.scalar(select(Dispatch.id).where(
-                Dispatch.id != dispatch.id, Dispatch.state.in_(ACTIVE)).limit(1)))
+            require(not blocking(session, list(session.scalars(select(Dispatch).where(
+                Dispatch.id != dispatch.id, Dispatch.state.in_(ACTIVE))))))
             require(not session.scalar(select(RemoteDraft.variant_id).where(
                 RemoteDraft.state.in_({"creating", "unknown"})).limit(1)))
             target = session.get(Target, target_id)
@@ -272,7 +275,15 @@ class ArticleReserveStore:
                 DispatchAttempt.dispatch_id == dispatch.id).limit(2)))
             require(len(attempts) == 1 and attempts[0].result == "unknown"
                 and attempts[0].error == dispatch.error)
-            matches = [record for record in records if record.get("id") == slot.record_id]
+            if records is None:
+                try:
+                    matches = [self._record(session, slot.record_id)]
+                except AgentError as exc:
+                    if exc.code != "ARTICLE_RESERVE_RECORD_MISMATCH":
+                        raise
+                    matches = []
+            else:
+                matches = [record for record in records if record.get("id") == slot.record_id]
             require(len(matches) == 1)
             record = matches[0]
             require(record.get("state") in {"pending", "unknown"}
@@ -334,6 +345,16 @@ class ArticleReserveStore:
         blocked_unknown снимается только положительным новым proof + Audit.
         Возраст, отсутствие HTTP-запросов сейчас и сам текст ошибки не доказательство.
         """
+        return self._quarantine_preparation(claim, record_id, cycle=cycle, interrupted=False)
+
+    def quarantine_interrupted_repair(self, claim, record_id, *, cycle):
+        from .browser_runtime import profile_lock
+
+        # AutomaticArticleRepair.run holds this same lock through generation and final ledger save.
+        with profile_lock(cycle._preparation_lock()):
+            return self._quarantine_preparation(claim, record_id, cycle=cycle, interrupted=True)
+
+    def _quarantine_preparation(self, claim, record_id, *, cycle, interrupted):
         from .completed_review import completed_review_proof, UNSAFE
         from .db import Material, Story
 
@@ -357,7 +378,7 @@ class ArticleReserveStore:
                 and row.control_revision == claim["control_revision"] == control.revision
                 and row.record_id == record_id and row.active_key == "models"
                 and row.state in {"preparing", "blocked_unknown"}
-                and row.error in {None, "ARTICLE_QUALITY_REJECTED", "ARTICLE_RECONCILIATION_REQUIRED"}
+                and row.error in {None, "ARTICLE_QUALITY_REJECTED", "ARTICLE_RECONCILIATION_REQUIRED", UNSAFE}
                 and record.get("reserve_claim") == claim and record.get("reserve_contract") == RESERVE_CONTRACT
                 and not record.get("protocol_guard") and not record.get("cancelled_at"))
             binding = {key: record.get(key) for key in ("id", "reserve_contract", "reserve_claim", "input_hash",
@@ -373,17 +394,36 @@ class ArticleReserveStore:
                 "material_id", "story_id", "due_at", "prepared_hash", "reserve_prepared_hash", "publication_slot_id"))
                 and not session.scalar(select(Story).where(Story.text_hash == fingerprint({"hourly_article": record_id})))
                 and not session.scalar(select(Material).where(Material.url == record.get("url")))
-                and not any(isinstance(v.metadata_json, dict) and v.metadata_json.get("record_id") == record_id
-                    for v in session.scalars(select(Variant)))
-                and not any(isinstance(d.snapshot, dict) and isinstance(d.snapshot.get("metadata"), dict)
-                    and d.snapshot["metadata"].get("record_id") == record_id for d in session.scalars(select(Dispatch)))
+                and not session.scalar(select(Variant.id).where(Variant.metadata_json["record_id"].as_string() == record_id).limit(1))
+                and not session.scalar(select(Dispatch.id).where(
+                    Dispatch.snapshot["metadata"]["record_id"].as_string() == record_id).limit(1))
                 and not session.scalar(select(PublicationSlot).where(PublicationSlot.record_id == record_id)))
             # Чужая действующая внешняя мутация не закрывается этой операцией.
-            require(not session.scalar(select(Dispatch).where(Dispatch.state.in_(["sending", "unknown"])))
+            from .telegram_unknown import blocking
+
+            try:
+                outstanding = blocking(session, list(session.scalars(select(Dispatch).where(
+                    Dispatch.state.in_(["sending", "unknown"])))))
+            except AgentError as exc:
+                raise AgentError(UNSAFE, 409) from exc
+            require(not outstanding
                 and not session.scalar(select(Dispatch).where(Dispatch.owner.is_not(None)))
                 and not session.scalar(select(Dispatch).where(or_(Dispatch.lease_until != 0, Dispatch.lease_until.is_(None))))
                 and not session.scalar(select(BridgePost).where(BridgePost.mutation_owner.is_not(None)))
                 and not session.scalar(select(BridgePost).where(or_(BridgePost.mutation_until != 0, BridgePost.mutation_until.is_(None)))))
+            if interrupted:
+                from .article_repair_cycle import AutomaticArticleRepair
+
+                proof = AutomaticArticleRepair(cycle).interrupted_proof(record, session)
+                stamp = now()
+                record["automatic_repair_attempts"][0].update(state="unknown", outcome_origin="interrupted_local_repair")
+                record.update(state="cancelled", cancelled_at=stamp, permanent_no_retry=True,
+                              interrupted_repair=proof, source_remains_ever_used=True)
+                row.state, row.active_key, row.updated_at, row.error = "isolated_unknown", None, stamp, "ARTICLE_REPAIR_UNKNOWN"
+                ledger.payload, ledger.revision, ledger.updated_at = payload, ledger.revision + 1, stamp
+                self.core.db.audit(session, "article_reserve", "interrupted_repair_isolated", record_id,
+                    **proof, claim_id=row.id, control_revision=control.revision)
+                return proof
             proof = completed_review_proof(cycle, record, session=session)
             if proof["kind"] == "candidate":
                 repair = record["automatic_repair_attempts"][-1]
@@ -639,8 +679,13 @@ class ArticleReserveStore:
             return _claim_view(row)
 
     def _record(self, session, record_id):
-        ledger = session.get(EditorialLedger, LEDGER_ID)
-        matches = [r for r in ledger.payload.get("records", []) if r.get("id") == record_id] if ledger else []
+        if session.get_bind().dialect.name == "postgresql":
+            entries = ledger_entries()
+            matches = list(session.scalars(select_ledger_entries(entries, entries.c.value).where(
+                entries.c.value["id"].as_string() == record_id).limit(2)))
+        else:
+            ledger = session.get(EditorialLedger, LEDGER_ID)
+            matches = [r for r in ledger.payload.get("records", []) if r.get("id") == record_id] if ledger else []
         if len(matches) != 1:
             raise AgentError("ARTICLE_RESERVE_RECORD_MISMATCH", 409)
         return matches[0]
@@ -757,8 +802,10 @@ class ArticleReserveStore:
                     raise AgentError("ARTICLE_RESERVE_RECORD_MISMATCH", 409)
                 self._preparation(session, record.get("reserve_claim"), record["id"], active=False)
                 active = session.scalar(select(PublicationSlot).where(PublicationSlot.active_target == target.id))
-                external = session.scalar(select(Dispatch).join(Variant).where(
-                    Variant.target_id == target.id, Dispatch.state.in_(ACTIVE)))
+                from .telegram_unknown import blocking
+
+                external = blocking(session, list(session.scalars(select(Dispatch).join(Variant).where(
+                    Variant.target_id == target.id, Dispatch.state.in_(ACTIVE)))))
                 owned = session.scalar(select(Dispatch).join(Variant).where(
                     Variant.target_id == target.id,
                     Dispatch.owner.is_not(None) | (Dispatch.lease_until != 0)))
@@ -780,6 +827,15 @@ class ArticleReserveStore:
                 if any(dispatch.id not in known for dispatch in published):
                     raise AgentError("ARTICLE_PUBLISH_TIME_UNKNOWN", 409)
                 times.extend(attempt.created_at for attempt in attempts)
+                from .telegram_unknown import disposition
+                from .oom_quarantine import ACTION as DRAINED_ACTION
+
+                for uncertain in session.scalars(select(Dispatch).join(Variant).where(
+                        Variant.target_id == target.id, (Dispatch.state == "unknown")
+                        | Dispatch.id.in_(select(Audit.entity).where(Audit.action == DRAINED_ACTION)))):
+                    quarantine = disposition(session, uncertain)
+                    if quarantine is not None:
+                        times.append(quarantine["quarantined_at"])
                 if times and due_at < max(times) + interval + 1:
                     raise AgentError("ARTICLE_HOURLY_GAP", 409)
                 if (session.scalar(select(TargetApproval).where(TargetApproval.variant_id == record.get("variant_id")))
@@ -888,9 +944,12 @@ class ArticleReserveStore:
                     and snapshot["metadata"].get("postiz_state") == "DRAFT"
                     and snapshot["metadata"].get("postiz_post_id") == bridge.post_id
                     and fingerprint(snapshot) == record["prepared_hash"])
-            require(not session.scalar(select(Dispatch.id).where(
+            from .telegram_unknown import blocking
+
+            require(not blocking(session, list(session.scalars(select(Dispatch).where(
                 (Dispatch.variant_id == variant.id) | Dispatch.state.in_(ACTIVE)
-                | Dispatch.owner.is_not(None) | (Dispatch.lease_until != 0) | Dispatch.lease_until.is_(None)).limit(1))
+                | Dispatch.owner.is_not(None) | (Dispatch.lease_until != 0) | Dispatch.lease_until.is_(None)))))
+                and not session.scalar(select(Dispatch.id).where(Dispatch.variant_id == variant.id).limit(1))
                 and not session.scalar(select(TargetApproval.id).where(TargetApproval.variant_id == variant.id).limit(1))
                 and not session.scalar(select(RemoteDraft.variant_id).where(
                     RemoteDraft.state.in_({"creating", "uploading", "scheduling", "unknown"})).limit(1))
@@ -964,8 +1023,10 @@ class ArticleReserveStore:
         )
         if unsafe:
             raise AgentError("ARTICLE_RESERVE_PENDING_RESUME_NOT_SAFE", 409)
-        if session.scalar(select(Dispatch).join(Variant).where(Variant.target_id == row.target_id,
-                Dispatch.id != dispatch_id, Dispatch.state.in_(ACTIVE))):
+        from .telegram_unknown import blocking
+
+        if blocking(session, list(session.scalars(select(Dispatch).join(Variant).where(Variant.target_id == row.target_id,
+                Dispatch.id != dispatch_id, Dispatch.state.in_(ACTIVE))))):
             raise AgentError("ARTICLE_RESERVE_PENDING_RESUME_NOT_SAFE", 409)
         previous = row.control_revision
         row.control_revision, row.dispatch_id, row.state = control.revision, dispatch_id, "pending"
@@ -1102,11 +1163,13 @@ class ArticleReserveStore:
             previous_remote["state"] = "QUEUE"
             if MaxBridge.normalize(previous_remote)[3] != metadata.get("postiz_hash"):
                 raise AgentError(code, 409)
+            from .telegram_unknown import blocking
+
             if (session.scalar(select(DispatchAttempt).where(DispatchAttempt.dispatch_id == dispatch.id))
-                    or session.scalar(select(Dispatch).join(Variant).where(
+                    or blocking(session, list(session.scalars(select(Dispatch).join(Variant).where(
                         Variant.target_id == target.id, Dispatch.id != dispatch.id,
                         Dispatch.state.in_(ACTIVE) | Dispatch.owner.is_not(None)
-                        | (Dispatch.lease_until != 0) | Dispatch.lease_until.is_(None)))
+                        | (Dispatch.lease_until != 0) | Dispatch.lease_until.is_(None)))))
                     or session.scalar(select(Dispatch).where(Dispatch.variant_id == variant.id,
                         Dispatch.id != dispatch.id))
                     or session.scalar(select(TargetApproval).where(TargetApproval.variant_id == variant.id,
@@ -1262,10 +1325,12 @@ class ArticleReserveStore:
             require(len(attempts) == 1 and attempts[0].result == "failed"
                 and attempts[0].error == "BROWSER_PRECLICK_FAILED"
                 and _stamp(attempts[0].created_at) and row.due_at <= attempts[0].created_at <= now())
-            require(not session.scalar(select(Dispatch).join(Variant).where(
+            from .telegram_unknown import blocking
+
+            require(not blocking(session, list(session.scalars(select(Dispatch).join(Variant).where(
                     Variant.target_id == target.id, Dispatch.id != dispatch.id,
                     Dispatch.state.in_(ACTIVE) | Dispatch.owner.is_not(None)
-                    | (Dispatch.lease_until != 0) | Dispatch.lease_until.is_(None)))
+                    | (Dispatch.lease_until != 0) | Dispatch.lease_until.is_(None)))))
                 and not session.scalar(select(Dispatch).where(Dispatch.variant_id == variant.id, Dispatch.id != dispatch.id))
                 and not session.scalar(select(TargetApproval).where(
                     TargetApproval.variant_id == variant.id, TargetApproval.id != approval.id))

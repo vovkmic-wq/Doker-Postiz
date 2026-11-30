@@ -53,7 +53,8 @@ sys.addaudithook(audit)
 # The editable development distribution is deliberately excluded: this process
 # checks the fresh wheel alone, and does not import application dependencies.
 development_sites = {Path(sysconfig.get_path(name)).resolve() for name in ('purelib', 'platlib')}
-sys.path[:] = [p for p in sys.path if Path(p).resolve() not in development_sites]
+sys.path[:] = [p for p in sys.path if Path(p).resolve() not in development_sites
+              and not any(Path(p).resolve().is_relative_to(root) for root in forbidden_roots)]
 sys.path.insert(0, str(site))
 verify = runpy.run_path(str(verifier))['verify_installed_wheel']
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -606,7 +607,7 @@ class Checks:
         return result
 
 
-def run(root: Path, *, postgres: bool, test_timeout: int = 7200) -> int:
+def run(root: Path, *, postgres: bool, test_timeout: int = 7200, max_telegram: bool = False) -> int:
     if type(test_timeout) is not int or not 7200 <= test_timeout <= 21600:
         raise ValueError("Full pytest timeout must be between 7200 and 21600 seconds")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -690,6 +691,16 @@ def run(root: Path, *, postgres: bool, test_timeout: int = 7200) -> int:
         and (owned_preflight is None or owned_preflight["status"] == "passed")
     ):
         temporary = directory / "pytest"
+        platform_filter = (
+            [
+                "--ignore-glob=tests/test_vk_*.py",
+                "--ignore-glob=tests/test_pikabu_*.py",
+                "-k",
+                "not vk and not pikabu",
+            ]
+            if max_telegram
+            else []
+        )
         tests = checks.stage(
             "tests",
             python
@@ -701,7 +712,8 @@ def run(root: Path, *, postgres: bool, test_timeout: int = 7200) -> int:
                 "--junitxml=" + str(xml),
                 "-o",
                 "faulthandler_timeout=120",
-            ],
+            ]
+            + platform_filter,
             timeout=test_timeout,
         )
         if xml.is_file():
@@ -751,6 +763,9 @@ def run(root: Path, *, postgres: bool, test_timeout: int = 7200) -> int:
         "Type checking is not configured; formatter scope is explicit in pyproject.toml",
         "MAX/Postiz/model/LanguageTool live services are not exercised",
     ]
+    report["pytest_platform_profile"] = "max_telegram" if max_telegram else "all"
+    if max_telegram:
+        report["limitations"].append("VK and Pikabu test modules and named cases excluded")
     if not postgres:
         report["limitations"].append(
             "PostgreSQL tests are skipped; run with --postgres for database acceptance"
@@ -775,6 +790,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Full pytest time limit in seconds (7200–21600, default: 7200)",
     )
     parser.add_argument("--installed-wheel", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--max-telegram", action="store_true", help="Exclude VK and Pikabu tests")
     parser.add_argument("--junitxml", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if not 7200 <= args.test_timeout <= 21600:
@@ -809,7 +825,9 @@ def main(argv: list[str] | None = None) -> int:
         return installed_wheel(ROOT, directory, args.junitxml.resolve())
     if args.junitxml is not None:
         parser.error("--junitxml is internal to the installed-wheel stage")
-    return run(ROOT, postgres=args.postgres, test_timeout=args.test_timeout)
+    return run(
+        ROOT, postgres=args.postgres, test_timeout=args.test_timeout, max_telegram=args.max_telegram
+    )
 
 
 if __name__ == "__main__":

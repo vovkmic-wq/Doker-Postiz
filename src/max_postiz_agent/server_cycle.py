@@ -66,6 +66,10 @@ class ServerCycle:
 
             dispatches = list(session.execute(select(Dispatch, Variant).join(Variant).where(
                 Dispatch.state.in_(ACTIVE))))
+            from .telegram_unknown import disposition
+
+            dispatches = [(d, v) for d, v in dispatches
+                          if d.state != "unknown" or disposition(session, d) is None]
             leases = session.scalar(select(BridgePost).where(
                 BridgePost.mutation_owner.is_not(None) | (BridgePost.mutation_until != 0)
                 | BridgePost.mutation_until.is_(None)))

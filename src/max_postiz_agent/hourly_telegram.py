@@ -49,8 +49,10 @@ def preflight(core, session, primary, max_target, due_at, policy):
         raise AgentError("ARTICLE_TELEGRAM_TARGET_INVALID", 409)
     from .hub import ACTIVE
 
-    if session.scalar(select(Dispatch.id).join(Variant).where(
-            Variant.target_id == target.id, Dispatch.state.in_(ACTIVE)).limit(1)):
+    from .telegram_unknown import blocking
+
+    if blocking(session, list(session.scalars(select(Dispatch).join(Variant).where(
+            Variant.target_id == target.id, Dispatch.state.in_(ACTIVE))))):
         raise AgentError("ARTICLE_OUTSTANDING_DELIVERY", 409)
     if session.scalar(select(Variant.id).where(
             Variant.target_id == target.id, Variant.draft_id == primary.draft_id)):
@@ -95,6 +97,10 @@ def _approved(dispatch, approval, variant, target, snapshot, actor):
 
 def check_pair(session, companion, target, dispatch, approval, *, snapshot):
     """Check both frozen destination approvals against the same reviewed article."""
+    return _check_pair(session, companion, target, dispatch, approval, snapshot=snapshot, retired_primary=False)
+
+
+def _check_pair(session, companion, target, dispatch, approval, *, snapshot, retired_primary):
     from .automatic_policy import POLICY_ACTOR
 
     link = companion.metadata_json.get(LINK)
@@ -116,10 +122,11 @@ def check_pair(session, companion, target, dispatch, approval, *, snapshot):
             or original_target.platform != "max" or original_target.route != "max_browser"
             or original.draft_id != companion.draft_id
             or original.metadata_json.get("reserve_contract") != "article-reserve-v1"
-            or metadata != original.metadata_json
+            or metadata != (primary.snapshot["metadata"] if retired_primary else original.metadata_json)
             or any(getattr(companion, key) != getattr(original, key)
                    for key in ("title", "body", "media", "sources", "source_revision", "config_hash"))
-            or not _approved(primary, original_approval, original, original_target, snapshot, POLICY_ACTOR)
+            or (not retired_primary and not _approved(
+                primary, original_approval, original, original_target, snapshot, POLICY_ACTOR))
             or not _approved(dispatch, approval, companion, target, snapshot, ACTOR)
             or dispatch.due_at != primary.due_at or primary.snapshot_hash != link.get("snapshot_hash")
             or len(reviews) != 1 or reviews[0].actor != POLICY_ACTOR

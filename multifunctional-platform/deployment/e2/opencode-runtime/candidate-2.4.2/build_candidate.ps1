@@ -5,7 +5,12 @@ param(
 
 $ErrorActionPreference = "Stop"
 $context = (Resolve-Path -LiteralPath $ContextPath).Path
-$lock = Get-Content -Raw -LiteralPath (Join-Path $context "runtime.lock.json") | ConvertFrom-Json
+$lockPath = Join-Path $context "runtime.lock.json"
+$lockHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $lockPath).Hash.ToLowerInvariant()
+if ($lockHash -ne "bf579b6c70812abea2a2144d6efb524656d83a16230beac0e979998d1d1edcb6") {
+    throw "CANDIDATE_RUNTIME_LOCK_HASH_MISMATCH"
+}
+$lock = Get-Content -Raw -LiteralPath $lockPath | ConvertFrom-Json
 if ($lock.agent_version -ne "0.15.28" -or $lock.opencode_version -ne "2.4.2" -or
     $lock.production_eligible -ne $false -or
     $lock.image_tag -ne "max-postiz-opencode-candidate:2.4.2-agent-0.15.28") {

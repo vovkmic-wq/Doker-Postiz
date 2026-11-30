@@ -2144,6 +2144,20 @@ and identify as ELF64 little-endian x86_64. This does not establish process
 startup or runtime compatibility; the artifact evidence and documentation hashes
 are recorded in `docs/reuse-manifest.json`.
 
+#### E2 candidate builder trust and publication hardening — 29 November 2026
+
+The build helper verifies the runtime lock against an independent SHA pin before
+reading it. Context is staged away from its destination under an exclusive lock,
+then published by atomic no-replace rename; interruption and destination
+collisions leave no partial context. Tests cover lock+Dockerfile tampering,
+malformed/missing/duplicate binary members, hash/ELF mismatch, symlink capability
+and publication reservation. Exact 0.15.28: 17 focused passed, 1 host symlink
+skip; canonical E2 runner: 97 passed, 4 skips, 1 warning. Pinned real context
+assembled; binary, Docker image and VM runtime were not executed. Current file
+hashes are stored in the machine manifest.
+An OS kill can leave the reservation/staging path; cleanup is manual only after
+checking the builder is no longer active, and stale locks are not auto-removed.
+
 #### E8 NEWS RU ordering and Compose regressions — 29 November 2026
 
 Local tests now inspect the actual Compose `!override`/`!reset` tags to ensure
@@ -2240,6 +2254,18 @@ the full `profiles` + E8 suite passed 1,377 with 41 explicit fixture/symlink ski
 and one existing warning; Ruff and `git diff --check` passed. This does not establish
 real C05 rights, PostgreSQL, Docker, model/backend, or VM113 acceptance. Exact file
 hashes for this delta are in `reuse-manifest.json`.
+
+#### E2 OpenCode context preflight and package baseline 0.15.28 — 30 November 2026
+
+The 205 package files match the approved 0.15.28 snapshot. All 245 snapshot test
+files are present; the two browser fixture files have a local Windows reserved-port
+retry hardening. Module metadata, related HTTP/readback/check helpers match the
+approved baseline. E2 candidate builder hardening remains separately recorded above.
+Canonical Windows check passed
+8,463, skipped 216, with no failures/errors and one existing warning. Skip reasons
+and the run report are recorded in the technical spec and ignored
+`data/check-runs/20261129T230755Z-97a5954b/`. PostgreSQL, Docker Linux runtime and
+VM113 were not exercised.
 
 #### E5 normalized Compose Windows UTF-8 correction — 29 November 2026
 

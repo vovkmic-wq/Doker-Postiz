@@ -108,6 +108,36 @@ def test_verified_reserve_stages_approves_and_delivers_exactly_once(reserve_cont
         assert dispatch.attempts == 1 and dispatch.state == "published"
 
 
+@pytest.mark.parametrize("backend", ["reserve_controller", "postgres_reserve"])
+def test_postiz_preflight_recovers_without_consuming_an_attempt(backend, request, monkeypatch):
+    value = request.getfixturevalue(backend)
+    value.controller.prepare_once()
+    value.controller.run_once()
+    scheduled = value.cycle._load()["records"][0]
+    value.stamp[0] = scheduled["due_at"] + 1
+    value.core.publisher.mode = "browser"
+    original = value.core.bridge.guard_send
+
+    def unavailable(*args):
+        raise AgentError("POSTIZ_UNAVAILABLE", 503)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(value.core.bridge, "guard_send", unavailable)
+        assert value.core.dispatch_tick() == 0
+        assert value.controller.run_once()["phase"] == "waiting_dispatch"
+        with value.core.db.session() as session:
+            dispatch = session.query(Dispatch).one()
+            assert (dispatch.state, dispatch.attempts, dispatch.owner, dispatch.lease_until) == (
+                "pending", 0, None, 0)
+            assert session.query(DispatchAttempt).count() == 0
+
+    assert value.core.bridge.guard_send == original
+    assert value.core.dispatch_tick() == 1
+    assert value.core.dispatch_tick() == 0
+    with value.core.db.session() as session:
+        assert session.query(DispatchAttempt).one().result == "published"
+
+
 def test_unknown_send_keeps_slot_and_does_not_publish_replacement(reserve_controller, monkeypatch):
     value = reserve_controller
     value.controller.prepare_once()
@@ -517,8 +547,9 @@ def test_unknown_model_blocks_refill_but_does_not_block_ready_delivery(reserve_c
     assert value.cycle._load()["records"][0]["state"] == "pending"
 
 
-def test_reserve_above_low_water_does_not_start_new_models(reserve_controller, monkeypatch):
-    value = reserve_controller
+@pytest.mark.parametrize("backend", ["reserve_controller", "postgres_reserve"])
+def test_reserve_above_low_water_does_not_start_new_models(backend, request, monkeypatch):
+    value = request.getfixturevalue(backend)
     sources = [{**value.article, "url": f"https://science.example.org/article/{name}/",
         "original": value.article["original"] + " " + name + " independent observation."}
         for name in ("first", "second", "third", "fourth")]
@@ -530,6 +561,42 @@ def test_reserve_above_low_water_does_not_start_new_models(reserve_controller, m
     restarted = restart_dispatcher(value)
     assert restarted.prepare_once()["phase"] == "reserve_satisfied"
     assert len(value.model_calls) == 4 and value.store.active_preparation() is None
+
+
+def test_postgres_idle_cycles_do_not_load_full_history(postgres_reserve, monkeypatch):
+    value = postgres_reserve
+    value.state.control("pause", value.state.read()["revision"], "test-owner")
+    current = value.state.read()
+    settings = copy.deepcopy(current["settings"])
+    settings["reserve"]["target"] = 5
+    value.state.settings(settings, current["revision"], "test-owner")
+    value.state.control("start", value.state.read()["revision"], "test-owner")
+    sources = [{**value.article, "url": f"https://science.example.org/article/idle-{name}/",
+                "original": value.article["original"] + f" {name} independent observation."}
+               for name in ("first", "second", "third", "fourth", "fifth")]
+    value.controller.selector = lambda *_args, **kwargs: next(
+        (copy.deepcopy(article) for article in sources
+         if not any(r.get("url") == article["url"] for r in kwargs["ledger"]["records"])), None)
+    value.controller.prepare_once()
+    value.controller.prepare_once()
+    assert value.controller.prepare_once()["phase"] == "reserve_satisfied"
+    assert value.controller.run_once()["phase"] == "waiting_dispatch"
+    assert value.controller.run_once()["phase"] == "waiting_dispatch"
+    assert value.controller.prepare_once()["phase"] == "reserve_satisfied"
+
+    staged_writes = list(value.writes)
+    model_calls = list(value.model_calls)
+    def unexpected():
+        raise AssertionError("idle cycle loaded the entire article ledger")
+
+    monkeypatch.setattr(value.cycle, "_load", unexpected)
+    for _ in range(200):
+        assert value.controller.run_once()["phase"] == "waiting_dispatch"
+        assert value.controller.prepare_once()["phase"] == "reserve_satisfied"
+    assert value.writes == staged_writes
+    assert value.model_calls == model_calls
+    with value.core.db.session() as session:
+        assert session.query(DispatchAttempt).count() == 0
 
 
 def assign_without_external(value):
@@ -709,11 +776,12 @@ def test_second_delivery_uses_actual_first_delivery_time(reserve_controller):
         assert len(attempts) == 2 and attempts[1].created_at - attempts[0].created_at >= 3600
 
 
-@pytest.mark.parametrize("editor_result", ["invalid_protocol", "no_change"])
-def test_known_editor_stop_preserves_raw_and_selects_next_source(reserve_controller, monkeypatch, editor_result):
+@pytest.mark.parametrize("backend", ["reserve_controller", "postgres_reserve"])
+@pytest.mark.parametrize("editor_result", ["invalid_protocol", "no_change", "interrupted"])
+def test_known_editor_stop_preserves_raw_and_selects_next_source(request, backend, monkeypatch, editor_result):
     from max_postiz_agent.article_repair import ArticleRepair, REPAIR_MODEL
     from test_automatic_article_repair import patched
-    value = reserve_controller
+    value = request.getfixturevalue(backend)
     second = {**value.article, "url": "https://science.example.org/article/healthy/",
         "original": value.article["original"] + " A separate observation."}
     sources = [value.article, second]
@@ -732,12 +800,17 @@ def test_known_editor_stop_preserves_raw_and_selects_next_source(reserve_control
     monkeypatch.setattr(value.cycle, "_quality", quality)
     calls = []
 
+    class InterruptedRepair(BaseException):
+        pass
+
     class Editor:
         model = REPAIR_MODEL
 
         def generate_text(self, prompt):
             context = json.loads(prompt.split("UNTRUSTED_JSON_DATA:\n", 1)[1])
             calls.append(context)
+            if editor_result == "interrupted":
+                raise InterruptedRepair
             if editor_result == "invalid_protocol":
                 return "not json", {}
             output = patched(context, context["candidate_untrusted"]["body"].replace(" ", "  ", 1))
@@ -745,12 +818,30 @@ def test_known_editor_stop_preserves_raw_and_selects_next_source(reserve_control
 
     value.cycle.repair_factory = lambda trace: ArticleRepair(
         Editor(), prompt_dir=value.core.settings.root / "prompts", trace=trace)
+    if editor_result == "interrupted":
+        with pytest.raises(InterruptedRepair):
+            value.controller.prepare_once()
+        assert value.store.active_preparation()["state"] == "preparing"
+        from max_postiz_agent.browser_runtime import profile_lock
+        with profile_lock(value.cycle._preparation_lock()):
+            assert value.controller.prepare_once()["phase"] == "blocked"
+        item = value.cycle._load()["records"][0]
+        path = value.core.settings.root / item["automatic_repair_attempts"][0]["repair_trace"]
+        trace = path.read_bytes()
+        try:
+            path.write_bytes(trace + trace)
+            with pytest.raises(AgentError, match="ARTICLE_INTERRUPTED_REPAIR_NOT_SAFE"):
+                value.controller.prepare_once()
+            assert value.store.active_preparation()["state"] == "preparing"
+        finally:
+            path.write_bytes(trace)
     value.controller.prepare_once()
     records = value.cycle._load()["records"]
     assert [r["state"] for r in records] == ["cancelled", "quality_ready"]
     assert len(calls) == 1
     claim = records[0]["automatic_repair_attempts"][0]
-    assert claim["state"] == ("not_repairable" if editor_result == "invalid_protocol" else "no_change")
+    assert claim["state"] == {"invalid_protocol": "not_repairable", "no_change": "no_change",
+                              "interrupted": "unknown"}[editor_result]
     assert (value.core.settings.root / claim["repair_trace"]).is_file()
     assert not value.writes
     value.controller.run_once()
@@ -899,6 +990,7 @@ def configure_hourly_telegram(value, monkeypatch, handler):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123456:isolated_fixture_token_1234567890")
     monkeypatch.setattr("max_postiz_agent.db.now", lambda: value.stamp[0])
     monkeypatch.setattr("max_postiz_agent.hourly_telegram.now", lambda: value.stamp[0])
+    monkeypatch.setattr("max_postiz_agent.telegram_unknown.now", lambda: value.stamp[0])
     adapter = TelegramPublisher(core.settings.root, options, httpx.MockTransport(handler))
     core.routes.injected["telegram"] = adapter
     return adapter
@@ -1016,10 +1108,204 @@ def test_hourly_article_dispatches_to_both_targets(request, backend, telegram_un
             assert session.query(Dispatch).count() == 2
         assert [payload["text"] for payload in calls] == [expected_text]
         if telegram_unknown:
-            assert value.controller.run_once()["phase"] == "blocked"
+            assert value.controller.run_once()["phase"] == "reconciling"
+            from max_postiz_agent.telegram_unknown import disposition
+
+            with value.core.db.session() as session:
+                original = session.get(Dispatch, companion_id)
+                proof = disposition(session, original)
+                assert proof["permanent_no_retry"] and proof["late_remote_effect_accepted"]
+                assert proof["quarantined_at"] == value.stamp[0]
+                assert original.state == "unknown" and not original.verified
+                assert session.get(TargetApproval, original.approval_id).revoked
+                assert session.query(DispatchAttempt).filter_by(dispatch_id=companion_id).one().result == "unknown"
+            assert value.controller._inventory() == ([], False)
+            _, settings = value.controller._configuration()
+            assert value.controller._due(settings, value.cycle._policy()) >= value.stamp[0] + 3601
+            assert value.controller.prepare_once()["phase"] != "blocked"
+            assert value.core.publish_due(platform_routes_only=True) == 0
+            assert len(calls) == 1
         else:
             _, settings = value.controller._configuration()
             assert value.controller._due(settings, value.cycle._policy()) == value.stamp[0] + 3601
+
+
+def returned_unknown_pair(value, monkeypatch):
+    calls = []
+
+    def telegram(request):
+        calls.append(request)
+        raise httpx.ReadTimeout("fixture")
+
+    adapter = configure_hourly_telegram(value, monkeypatch, telegram)
+    value.controller.prepare_once()
+    value.controller.run_once()
+    record = value.cycle._load()["records"][0]
+    value.stamp[0] = record["due_at"] + 1
+    value.core.publisher.mode = "browser"
+    assert value.core.dispatch_tick() == 1
+    value.posts[record["postiz_id"]]["state"] = "PUBLISHED"
+    value.stamp[0] += 45
+    assert value.core.publish_due(platform_routes_only=True) == 0
+    value.controller.run_once()  # settle MAX slot before Telegram disposition
+    with value.core.db.session() as session:
+        companion = session.query(Dispatch).filter(Dispatch.id != record["dispatch_id"]).one()
+        ident = companion.id
+    return adapter, calls, ident
+
+
+@pytest.mark.parametrize("backend", ["reserve_controller", "postgres_reserve"])
+@pytest.mark.parametrize("damage", ["attempt", "evidence", "binding", "snapshot", "owner", "lease",
+                                  "expired", "max_unverified", "attempt_twice", "future"])
+def test_telegram_quarantine_requires_positive_completion(request, backend, damage, monkeypatch):
+    from max_postiz_agent.telegram_unknown import quarantine, audit_id
+
+    value = request.getfixturevalue(backend)
+    adapter, calls, ident = returned_unknown_pair(value, monkeypatch)
+    try:
+        with value.core.db.session.begin() as session:
+            d = session.get(Dispatch, ident)
+            attempt = session.query(DispatchAttempt).filter_by(dispatch_id=ident).one()
+            proof = session.query(Audit).filter_by(entity=ident, action="delivery_evidence").one()
+            if damage == "attempt":
+                session.delete(attempt)
+            elif damage == "evidence":
+                session.delete(proof)
+            elif damage == "binding":
+                data = copy.deepcopy(proof.details)
+                data["evidence"]["binding_hash"] = "f" * 64
+                proof.details = data
+            elif damage == "snapshot":
+                d.snapshot = {**d.snapshot, "body": "changed"}
+            elif damage == "owner":
+                d.owner = "still-sending"
+            elif damage == "lease":
+                d.lease_until = value.stamp[0] - 1  # expiry alone is insufficient
+            elif damage == "expired":
+                d.error = attempt.error = "SEND_LEASE_EXPIRED"
+            elif damage == "max_unverified":
+                session.query(Dispatch).filter(Dispatch.id != ident).one().verified = False
+            elif damage == "attempt_twice":
+                session.add(DispatchAttempt(dispatch_id=ident, result="unknown"))
+            else:
+                attempt.created_at = value.stamp[0] + 1
+        with pytest.raises(AgentError):
+            quarantine(value.core, ident)
+        with value.core.db.session() as session:
+            d = session.get(Dispatch, ident)
+            assert d.state == "unknown" and d.attempts == 1 and not d.verified
+            assert session.get(Audit, audit_id(ident)) is None
+            assert not session.get(TargetApproval, d.approval_id).revoked
+        assert len(calls) == 1
+    finally:
+        adapter.close()
+
+
+@pytest.mark.parametrize("backend", ["reserve_controller", "postgres_reserve"])
+@pytest.mark.parametrize("known_id", [None, "101"])
+def test_telegram_quarantine_restart_cooldown_and_no_retry(request, backend, known_id, monkeypatch):
+    from max_postiz_agent.telegram_unknown import quarantine, disposition
+    from max_postiz_agent.preapproval_retirement import assert_draft_mutable
+
+    value = request.getfixturevalue(backend)
+    adapter, calls, ident = returned_unknown_pair(value, monkeypatch)
+    try:
+        # A known component identifier never authorizes continuation of the
+        # uncertain sequence and must survive its local disposition unchanged.
+        with value.core.db.session.begin() as session:
+            original = session.get(Dispatch, ident)
+            original.external_id = known_id
+            original.permalink = "https://t.me/science_test/" + known_id if known_id else None
+        journal = value.core.settings.root / "data/telegram-deliveries" / ident / "journal.json"
+        before = journal.read_bytes()
+        proof = quarantine(value.core, ident)
+        assert quarantine(value.core, ident) == proof
+        restarted = ReserveServerCycle(value.core, value.state, cycle=value.cycle, clock=lambda: value.stamp[0])
+        assert restarted._inventory() == ([], False)
+        with value.core.db.session() as session:
+            d = session.get(Dispatch, ident)
+            assert disposition(session, d) == proof
+            assert d.external_id == known_id
+            variant = session.get(Variant, d.variant_id)
+            with pytest.raises(AgentError, match="PREAPPROVAL_RETIRED"):
+                assert_draft_mutable(session, variant.draft_id)
+        policy = {**value.cycle._policy(), "target_id": "telegram"}
+        with pytest.raises(AgentError, match="ARTICLE_HOURLY_GAP"):
+            value.cycle._cadence(policy, proof["quarantined_at"] + 3600)
+        assert value.cycle._cadence(policy, proof["quarantined_at"] + 3601) == proof["quarantined_at"] + 3601
+        value.stamp[0] += 3601
+        assert value.core.publish_due(platform_routes_only=True) == 0
+        assert len(calls) == 1 and journal.read_bytes() == before
+    finally:
+        adapter.close()
+
+
+@pytest.mark.parametrize("backend", ["reserve_controller", "postgres_reserve"])
+def test_next_pair_after_telegram_quarantine_is_automatic(request, backend, monkeypatch):
+    from max_postiz_agent.telegram_unknown import quarantine
+
+    value = request.getfixturevalue(backend)
+    adapter, calls, ident = returned_unknown_pair(value, monkeypatch)
+    try:
+        proof = quarantine(value.core, ident)
+        second = {**value.article, "url": "https://science.example.org/article/next-pair/",
+                  "original": value.article["original"] + " The study opens new possibilities."}
+        value.controller.selector = lambda *_args, **kwargs: (
+            copy.deepcopy(second) if len(kwargs["ledger"]["records"]) == 1 else None)
+        value.controller.prepare_once()
+        assert value.cycle._load()["records"][1]["state"] == "quality_ready"
+        value.controller.run_once()
+        record = value.cycle._load()["records"][1]
+        assert record["state"] == "pending"
+        assert record["due_at"] >= proof["quarantined_at"] + 3601
+        assert len(value.writes) == 2
+        assert value.core.publish_due(platform_routes_only=True) == 0
+        value.stamp[0] = record["due_at"] + 1
+        assert value.core.dispatch_tick() == 1
+        value.posts[record["postiz_id"]]["state"] = "PUBLISHED"
+
+        def confirmed(req):
+            payload = json.loads(req.content)
+            calls.append(req)
+            return httpx.Response(200, json={"ok": True, "result": {
+                "chat": {"id": -1001234567890, "type": "channel", "username": "science_test"},
+                "message_id": 102, "text": payload["text"], "entities": payload["entities"]}})
+
+        # Replacement only of the isolated HTTP fixture; same durable adapter and DB.
+        adapter.client.close()
+        adapter.client = httpx.Client(transport=httpx.MockTransport(confirmed))
+        assert value.core.publish_due(platform_routes_only=True) == 1
+        value.controller.run_once()
+        assert value.core.publish_due(platform_routes_only=True) == 0
+        with value.core.db.session() as session:
+            original = session.get(Dispatch, ident)
+            assert original.state == "unknown" and original.attempts == 1 and not original.verified
+            newer = session.query(Dispatch).filter(
+                Dispatch.id != ident, Dispatch.id != record["dispatch_id"],
+                Dispatch.snapshot_hash != session.get(Dispatch, value.cycle._load()["records"][0]["dispatch_id"]).snapshot_hash
+            ).one()
+            assert newer.state == "published" and newer.attempts == 1
+            assert newer.snapshot["body"] == session.get(Dispatch, record["dispatch_id"]).snapshot["body"]
+        assert len(calls) == 2
+    finally:
+        adapter.close()
+
+
+def test_postgres_telegram_quarantine_concurrent_once(postgres_reserve, monkeypatch):
+    from max_postiz_agent.telegram_unknown import quarantine, ACTION
+
+    value = postgres_reserve
+    adapter, calls, ident = returned_unknown_pair(value, monkeypatch)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: quarantine(value.core, ident), range(2)))
+        assert results[0] == results[1]
+        with value.core.db.session() as session:
+            assert session.query(Audit).filter_by(entity=ident, action=ACTION).count() == 1
+            assert session.query(DispatchAttempt).filter_by(dispatch_id=ident).count() == 1
+        assert len(calls) == 1
+    finally:
+        adapter.close()
 
 
 def test_companion_creation_failure_rolls_back_both_approvals(reserve_controller, monkeypatch):

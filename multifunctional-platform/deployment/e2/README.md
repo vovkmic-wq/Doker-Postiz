@@ -809,6 +809,25 @@ and its ELF header identifies 64-bit little-endian x86_64. This validates artifa
 bytes/architecture only; it does not establish that the process starts or that
 its API is compatible.
 
+### E2 candidate lock trust and atomic context publication — 29 November 2026
+
+Before parsing metadata, `build_candidate.ps1` verifies the exact
+`runtime.lock.json` SHA-256 against a pin outside the context. The regression
+jointly changes the lock and Dockerfile and confirms rejection before Docker is
+contacted. Context creation uses a sibling staging directory and an exclusive
+publish lock; final publication uses no-replace semantics (`renameat2` on Linux,
+Windows `os.rename`). Existing paths, dangling symlinks, interrupted staging,
+malformed archives, missing/duplicate binary members, digest and ELF mismatch
+fail closed. Focused candidate tests: **17 passed, 1 symlink-capability skip**;
+exact 0.15.28 E2 suite: **97 passed, 4 skipped, 1 existing warning**. The skips
+are three missing disposable PostgreSQL/Docker fixtures plus Windows symlink
+capability. The pinned real inputs assembled successfully into context-r5. No
+Docker image or binary was run; runtime and VM113 acceptance remain open.
+If the process is killed outside Python cleanup, the exclusive reservation and
+staging directory can remain. Treat the next `OUTPUT_LOCKED` as a reconciliation
+gate: verify no builder is active before removing that exact stale lock/staging
+path; the helper never deletes them automatically.
+
 ### OpenCode 2.4.2 candidate provenance — 29 November 2026
 
 An isolated candidate context now exists under

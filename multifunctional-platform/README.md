@@ -1,6 +1,6 @@
 # Многофункциональная редакционная платформа
 
-Срез статуса: **29 ноября 2026**, Europe/Moscow. Документы исходной редакции
+Срез статуса: **30 ноября 2026**, Europe/Moscow. Документы исходной редакции
 1.0.2 от 26 ноября сохранены; конкретный прогресс и ограничения фиксируются
 новыми записями в [CHANGELOG.md](CHANGELOG.md).
 
@@ -13,9 +13,10 @@ SHA/size, READY digest и adapter hashes из самого receipt, не выб�
 он не означает `image_built`, `runtime_verified` или `runtime_eligible`.
 
 Реализация E0–E8 продолжается в отдельной ветке. E0 содержит проверенную матрицу
-повторного использования исходников 0.15.28. Корневые `pyproject.toml` и `src`
-этого checkout остаются 0.15.18 и не являются build input платформы: E1 ставит
-только закреплённый wheel 0.15.28 по SHA. По E1 и E2 есть отдельные проверки
+повторного использования исходников 0.15.28. Аудит 29 ноября фиксировал root
+`pyproject.toml` на 0.15.18; 30 ноября рабочие package sources выровнены с
+утверждённым snapshot 0.15.28. Они всё ещё не являются build input application
+image: E1 устанавливает только закреплённый wheel 0.15.28 по SHA. По E1 и E2 есть отдельные проверки
 на VM113, но E2 и полная готовность платформы не закрыты. В E3 реализованы
 registry/API/contracts и owner-страница Postiz. Исторические синтетические
 VM113-проверки UI/API и RLS выполнялись на Postiz 2.25.1 и специализированных
@@ -187,3 +188,10 @@ state. Postiz/Temporal/Search и прочие host-dependent пути требу
 Дополнение 29 ноября: E5 launch gate дополнительно принят по реальной normalized модели Docker Compose v5.5.1 без daemon, build или job. Результат ограничен проверкой `compose config`; runtime acceptance по-прежнему открыта.
 
 Дополнение 29 ноября: подготовлен отдельный provenance-verified Docker build context OpenCode 2.4.2 для точного base 0.15.28. Текущий принятый runtime 2.0.17 и старые контракты не изменены. На Windows нет Docker Linux daemon; candidate image, native A/B, NEWS RU без MADLAD и recipe compatibility не проверены и не допускаются к эксплуатации.
+
+Дополнение 30 ноября: рабочие исходники и тесты выровнены с утверждённым baseline
+0.15.28 (source snapshot SHA-256
+`7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab`). Canonical
+Windows check прошёл: 8,463 passed, 216 skipped, 0 failures/errors, 1 warning.
+PostgreSQL gated tests пропущены без отдельного disposable URL; Docker daemon
+недоступен, поэтому VM113 и runtime acceptance ещё не выполнены.

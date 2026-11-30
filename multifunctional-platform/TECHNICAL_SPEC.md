@@ -1,7 +1,28 @@
 # Техническое задание: многофункциональная редакционная платформа в Docker
 
+### Базовая версия исходников — 30 ноября 2026
 
-Версия документа **1.0.6**, 28 ноября 2026, Europe/Moscow.
+Текущий рабочий checkout выровнен с утверждённым source snapshot для пакета
+`0.15.28`; SHA-256 snapshot:
+`7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab`.
+`pyproject.toml` и module metadata объявляют 0.15.28; все 205 package files
+(199 Python modules и 6 bundled resources) побайтно сверены с утверждённым source
+snapshot. Сохранён pinned dev extra PyYAML текущего checkout; application runtime
+dependencies и approved wheel не менялись.
+245 companion test files присутствуют из snapshot; два browser fixture files
+дополнительно hardened для зарезервированных Windows TCP port blocks. Сверены также
+MADLAD HTTP handler, readback helper и check runner. Тесты создают только metadata
+stubs для wheel verifier и не используют предыдущие runtime packages.
+
+Canonical `python scripts/check.py`: **8,463 passed, 216 skipped, 0 failed/errors,
+1 warning**; отчёт `data/check-runs/20261129T230755Z-97a5954b/`. Skips перечислены в
+отчёте и относятся к Linux/POSIX API, Windows symlink privileges и отсутствующему
+явно заданному disposable PostgreSQL URL. Это не доказывает Linux runtime,
+PostgreSQL, Docker image, VM113 deployment или live acceptance. E2 OpenCode candidate
+2.4.2 не заменяет действующий 2.0.17 pin и остаётся непроверенным runtime.
+
+
+Версия документа **1.0.7**, 30 ноября 2026, Europe/Moscow.
 Статус: спецификация реализации. Основание: поручение владельца, уточнение о
 максимальном переиспользовании кода, [живой аудит](PROJECT_AUDIT.md),
 [правила проекта](../AGENTS.md). Версия документа не является версией Python-пакета.
@@ -2819,6 +2840,22 @@ an ELF64 little-endian x86_64 executable, size 275,282,096 bytes; streaming
 SHA-256 matched the candidate lock. The binary was not executed. This strengthens
 artifact integrity/architecture evidence only and does not prove Docker build,
 startup, native API compatibility, or runtime acceptance.
+
+#### E2 candidate lock trust and atomic no-replace publication — 29 ноября 2026
+
+The PowerShell build helper checks `runtime.lock.json` against an independently
+pinned SHA before parsing metadata; a regression changes both the lock and
+Dockerfile and observes rejection before Docker access. Context assembly uses a
+sibling staging directory, exclusive publish lock, cleanup on interruption and
+atomic no-replace rename (Linux `renameat2(RENAME_NOREPLACE)`, Windows no-overwrite
+rename); unsupported platforms fail closed. Malformed archives, missing/duplicate
+members, binary hash/architecture mismatch, output collision and dangling-link
+cases are covered. Exact 0.15.28 focused tests: 17 passed, 1 host symlink skip;
+canonical E2 runner: 97 passed, 4 skipped, 1 existing warning. The real pinned
+inputs assembled successfully. Docker/runtime/VM113 acceptance remains open.
+An OS-level kill can leave the exclusive reservation and hidden staging
+directory; the next run fails closed. Manual cleanup is allowed only after
+verifying no builder process is active; automatic stale-lock deletion is forbidden.
 
 #### E8 NEWS RU preview and native receipt regression — 29 ноября 2026
 

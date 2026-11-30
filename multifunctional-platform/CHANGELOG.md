@@ -1,3 +1,30 @@
+## 1.0.687 — 2026-11-30, Europe/Moscow
+
+- Итоговый canonical check на подтверждённом коде 0.15.28 прошёл: **8,463 passed,
+  216 skipped, 0 failed/errors, 1 warning**. Все локальные stages включая wheel,
+  lint, format, JS, browser и diff прошли. Пропуски ограничены Linux/POSIX,
+  Windows symlink privilege и отсутствием disposable `TEST_DATABASE_URL`.
+  Hashes текущего source delta и receipt добавлены в `docs/reuse-manifest.json`.
+  VM113/Docker/PostgreSQL runtime и live acceptance этим не подтверждены.
+
+## 1.0.686 — 2026-11-30, Europe/Moscow
+
+- Основной пакет синхронизирован с утверждённым 0.15.28 source snapshot; NEWS/E2
+  проверки используют companion tests, корректные read-back helpers и snapshot-
+  aligned check gate. Windows browser fixtures обходят исключённые динамические
+  TCP port blocks. Focused regressions: 288 passed и 5 fixture tests passed;
+  полный повторный прогон выполняется. PostgreSQL/Docker/VM113 и live acceptance
+  не выполнялись.
+
+## 1.0.684 — 2026-11-29, Europe/Moscow
+
+- E2 build helper проверяет runtime.lock по доверенному внешнему SHA-pin до
+  чтения metadata. Context публикуется через staging и no-replace rename под
+  эксклюзивной резервацией; есть cleanup interruption и regression malformed,
+  missing/duplicate member, output collision, dangling symlink, lock+Dockerfile
+  mutation. Exact 0.15.28 E2: 97 passed, 4 skips, 1 warning; focused 17 passed,
+  1 symlink skip. Docker и VM runtime не менялись.
+
 ## 1.0.683 — 2026-11-29, Europe/Moscow
 
 - Payload OpenCode 2.4.2 из закреплённого npm tarball read-only проверен как

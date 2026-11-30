@@ -1,3 +1,38 @@
+## 1.3.277 — 2026-11-30, Europe/Moscow
+
+- Итоговый canonical `python scripts/check.py` после baseline sync 0.15.28
+  завершился со статусом passed: **8,463 passed, 216 skipped, 0 failed/errors,
+  1 warning**. Dependency/installed-wheel/lint/format/JS/browser/diff stages passed.
+  Пропуски: Linux/POSIX-only и Windows symlink ограничения, плюс PostgreSQL tests
+  без явного `TEST_DATABASE_URL`. Отчёт: `data/check-runs/20261129T230755Z-97a5954b/`.
+  Текущие source hashes и receipt связаны в multifunctional-platform reuse manifest.
+  Это полная локальная проверка на Windows, не PostgreSQL/Docker/VM113/live proof.
+
+## 1.3.276 — 2026-11-30, Europe/Moscow
+
+- Выровнены пакет и рабочие исходники с утверждённым snapshot 0.15.28
+  (SHA-256 `7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab`):
+  синхронизированы source modules, MADLAD HTTP handler и readback helper, добавлены
+  четыре OOM/Telegram recovery modules и соответствующие snapshot tests/fixtures.
+  Исправлены тестовые doubles для нового audit-disposition контракта и ожидание
+  `reconciling` после карантина unknown. Целевой регресс: 22 passed, 5 пропущены
+  без отдельного `TEST_DATABASE_URL`, 1 существующее предупреждение. Общий
+  `scripts/check.py` восстановлен из snapshot, чтобы gate и тесты соответствовали
+  версии; Windows loopback-fixture теперь обходит OS-reserved port block.
+  Regression slice после исправления: 288 passed; fixture test: 5 passed, 1
+  существующее предупреждение. Промежуточный полный прогон выявил несовпадения
+  устаревших helpers/tests (6 failures, 4 errors); исправлены source-aligned
+  tests/helpers, повторный полный прогон выполняется. VM113/рабочие серверы не
+  менялись, VM112 выключена, внешних отправок не было.
+
+## 1.3.274 — 2026-11-29, Europe/Moscow
+
+- Усилены E2 OpenCode preflight: runtime.lock проверяется по внешнему SHA-pin;
+  context проходит staging и no-replace atomic publish; повреждённый архив,
+  missing/duplicate payload, hash/ELF mismatch и output collisions закрыты
+  regression-тестами. Focused 17 passed, 1 symlink skip; exact E2 97 passed,
+  4 skips, 1 warning. Docker/runtime не запускались.
+
 ## 1.3.273 — 2026-11-29, Europe/Moscow
 
 - Для E2 OpenCode 2.4.2 проверен payload `package/bin/opencode` без запуска:

@@ -414,18 +414,23 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(*self.translator.health())
 
     def do_POST(self):
-        if self.path != "/translate":
-            return self.reply(404, {"error": "NOT_FOUND"})
+        translate_route = self.path == "/translate"
         try:
             self.connection.settimeout(10)
             require("Transfer-Encoding" not in self.headers, "INPUT_INVALID", 400)
             require(len(self.headers.get_all("Content-Length", [])) == 1, "INPUT_INVALID", 400)
             length = int(self.headers.get("Content-Length", "0"))
             require(0 < length <= 24000, "INPUT_INVALID", 400)
-            value = json.loads(self.rfile.read(length))
-            require(valid_input(value), "INPUT_INVALID", 400)
+            raw = self.rfile.read(length)
+            if translate_route:
+                value = json.loads(raw)
+                require(valid_input(value), "INPUT_INVALID", 400)
         except (ServiceError, ValueError, OSError):
+            if not translate_route:
+                return self.reply(404, {"error": "NOT_FOUND"})
             return self.reply(400, {"error": "INPUT_INVALID", "retryable": False})
+        if not translate_route:
+            return self.reply(404, {"error": "NOT_FOUND"})
         try:
             self.reply(200, self.translator.translate(value))
         except ServiceError as exc:

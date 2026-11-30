@@ -96,6 +96,13 @@ def _id(variant_id, stage):
 
 def mutation_blocked(session, variant_id):
     from .unknown_delivery import retirement_audit
+    from .telegram_unknown import ACTION, draft_blocked
+    from .oom_quarantine import ACTION as DRAINED_ACTION
+
+    if session.scalar(select(Audit.id).where(Audit.action.in_({ACTION, DRAINED_ACTION})).limit(1)) is not None:
+        variant = session.get(Variant, variant_id)
+        if variant is not None and draft_blocked(session, variant.draft_id):
+            return True
 
     return (session.get(Audit, _id(variant_id, "claim")) is not None
             or retirement_audit(session, variant_id) is not None
@@ -108,11 +115,14 @@ def assert_mutable(session, variant_id):
 
 def draft_mutation_blocked(session, draft_id):
     from .unknown_delivery import AUTOMATIC_ACTION, OWNER_ACTION
+    from .telegram_unknown import ACTION
+    from .oom_quarantine import ACTION as DRAINED_ACTION
 
     # Legacy installations may have only the base Service tables. No recovery
     # claim means there is no new fence to resolve through optional Hub tables.
     if session.scalar(select(Audit.id).where(
-            Audit.action.in_({CLAIM, AUTOMATIC_ACTION, OWNER_ACTION, EXPIRED_DRAFT_ACTION})).limit(1)) is None:
+            Audit.action.in_({CLAIM, AUTOMATIC_ACTION, OWNER_ACTION, EXPIRED_DRAFT_ACTION,
+                             ACTION, DRAINED_ACTION})).limit(1)) is None:
         return False
     return any(
         mutation_blocked(session, variant_id)
@@ -335,6 +345,7 @@ def _validate_archived_unknown(session, dispatch, value):
 def _validate_journal(core, session, request_id, value, dispatch, *, raw_sha256=None):
     from types import SimpleNamespace
     from .browser_worker import _snapshot_request, read_preclick_failure
+    from .oom_quarantine import validate_retained_journal as drained_journal
     from .unknown_delivery import validate_retained_journal
 
     require(dispatch is not None and isinstance(value, dict), "PREAPPROVAL_JOURNAL_UNCORRELATED")
@@ -343,6 +354,8 @@ def _validate_journal(core, session, request_id, value, dispatch, *, raw_sha256=
         isinstance(snapshot, dict) and value.get("request_id") == request_id,
         "PREAPPROVAL_JOURNAL_INVALID",
     )
+    if drained_journal(session, dispatch, raw_sha256, value):
+        return
     historical = SimpleNamespace(hash=snapshot.get("config_hash"), root=core.settings.root)
     if value.get("state") == "preclick_failed":
         read_preclick_failure(

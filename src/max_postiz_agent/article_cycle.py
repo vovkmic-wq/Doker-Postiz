@@ -263,6 +263,16 @@ class HourlyArticleCycle:
         except (OSError, ValueError, TypeError) as exc:
             raise AgentError("ARTICLE_LEDGER_INVALID", 409) from exc
 
+    def _read_record(self, ident):
+        from .server_state import DatabaseArticleLedger
+
+        records = DatabaseArticleLedger(self).read_records(record_id=ident) if ident else None
+        if records is None:
+            return self._record(self._load(), ident)
+        if len(records) > 1:
+            raise AgentError("ARTICLE_LEDGER_INVALID", 409)
+        return self._record({"records": records}, ident)
+
     def _policies(self, enabled=True):
         from .article_sources import registered_policies
         return registered_policies(self._policy(enabled=enabled), self.core.settings)
@@ -352,7 +362,9 @@ class HourlyArticleCycle:
                                                        Dispatch.state.in_(ACTIVE))
             if own_variant:
                 query = query.where(Dispatch.variant_id != own_variant)
-            if session.scalar(query) or session.scalar(select(BridgePost).where(
+            from .telegram_unknown import blocking
+
+            if blocking(session, list(session.scalars(query))) or session.scalar(select(BridgePost).where(
                     BridgePost.target_id == target_id, BridgePost.mutation_owner.is_not(None))):
                 raise AgentError("ARTICLE_OUTSTANDING_DELIVERY", 409)
 
@@ -367,7 +379,20 @@ class HourlyArticleCycle:
             if any(d.id not in known for d in deliveries):
                 raise AgentError("ARTICLE_PUBLISH_TIME_UNKNOWN", 409)
         times = [a.created_at for a in attempts]
-        earliest = max(times) + policy["min_gap_seconds"] + 1 if times else 0
+        from .telegram_unknown import disposition
+        from .oom_quarantine import ACTION as DRAINED_ACTION
+
+        interval_times = list(times)
+        with self.core.db.session() as session:
+            for dispatch in session.scalars(select(Dispatch).join(Variant).where(
+                    Variant.target_id == policy["target_id"], (Dispatch.state == "unknown")
+                    | Dispatch.id.in_(select(Audit.entity).where(Audit.action == DRAINED_ACTION)))):
+                quarantine = disposition(session, dispatch)
+                if quarantine is not None:
+                    interval_times.append(quarantine["quarantined_at"])
+                    if dispatch.state != "published":
+                        times.append(quarantine["quarantined_at"])
+        earliest = max(interval_times) + policy["min_gap_seconds"] + 1 if interval_times else 0
         if check_gap and stamp < earliest:
             raise AgentError("ARTICLE_HOURLY_GAP", 409)
         zone = ZoneInfo("Europe/Moscow")
@@ -1405,7 +1430,7 @@ class HourlyArticleCycle:
             record = self._record(ledger, ident)
             from .article_sources import require_legacy_source
             require_legacy_source(record)
-            if (record["state"] not in {"needs_attention", "rejected", "failed", "cancelled"}
+            if (record.get("permanent_no_retry") or record["state"] not in {"needs_attention", "rejected", "failed", "cancelled"}
                     or (record["state"] == "cancelled" and restore_cancelled is not True)):
                 raise AgentError("ARTICLE_REJECTED_RECOVERY_NOT_SAFE", 409)
             self._assert_pre_draft(record)
@@ -1875,60 +1900,89 @@ class HourlyArticleCycle:
     def status(self, ident=None):
         with profile_lock(self.directory / "cycle.lock"):
             self._policy(enabled=False)
+            return self._status(ident)
+
+    def _status(self, ident, *, targeted=True):
+        partial = bool(targeted and ident and self.core.db.engine.dialect.name == "postgresql")
+        if partial:
+            try:
+                record = self._read_record(ident)
+            except AgentError as exc:
+                if exc.code != "ARTICLE_RECORD_NOT_FOUND":
+                    raise
+                return self._status(ident, targeted=False)
+            original = copy.deepcopy(record)
+        else:
             ledger = self._load()
             if not ledger["records"]:
                 return {"state": "empty"}
             record = self._record(ledger, ident) if ident else ledger["records"][-1]
-            if ident is None:
-                by_variant = {item.get("variant_id"): item for item in ledger["records"] if item.get("variant_id")}
-                with self.core.db.session() as session:
-                    active = session.scalar(select(Dispatch).where(Dispatch.variant_id.in_(by_variant),
-                        Dispatch.state.in_(ACTIVE)).order_by(
-                            Dispatch.state.in_({"sending", "unknown"}).desc(), Dispatch.due_at.asc()))
-                    if active:
-                        record = by_variant[active.variant_id]
-                    else:
-                        unfinished = {key for key, value in by_variant.items() if value["state"] in {
-                            "pending", "sending", "unknown", "awaiting_postiz", "automatic_pending_approval", "needs_attention"}}
-                        completed = session.scalar(select(Dispatch).where(Dispatch.variant_id.in_(unfinished))
-                            .order_by((Dispatch.state == "published").desc(), Dispatch.due_at.asc()))
-                        if completed:
-                            record = by_variant[completed.variant_id]
-            if record["state"] == "cancelled" and record.get("expired_draft_retirement"):
-                return self._view(record)
-            if record.get("variant_id"):
-                with self.core.db.session() as session:
-                    delivery = session.scalar(select(Dispatch).where(Dispatch.variant_id == record["variant_id"])
-                                              .order_by(Dispatch.state.in_(ACTIVE).desc(),
-                                                        (Dispatch.state == "published").desc(), Dispatch.due_at.desc()))
-                    link = session.scalar(select(BridgePost).where(BridgePost.variant_id == record["variant_id"]))
-                    if delivery:
-                        record.update(dispatch_id=delivery.id, dispatch_state=delivery.state,
-                                      delivery_verified=delivery.verified, error=delivery.error)
-                        if delivery.state in {"sending", "unknown"}:
-                            record["state"] = delivery.state
-                        elif delivery.state == "published" and delivery.verified:
-                            record["state"] = "awaiting_postiz"
-                            attempt = session.scalar(select(DispatchAttempt).where(DispatchAttempt.dispatch_id == delivery.id,
-                                DispatchAttempt.result == "published").order_by(DispatchAttempt.created_at.desc()))
-                            record["published_at"] = attempt.created_at if attempt else now()
-                        elif delivery.state == "published":
-                            record["state"] = "published_unverified"
-                        elif delivery.state in {"failed", "cancelled"}:
-                            variant = session.get(Variant, record["variant_id"])
-                            record["state"] = ("awaiting_human_review" if
-                                variant.metadata_json.get("approval_mode") == "human" else delivery.state)
-                        elif record["state"] not in {"needs_attention", "approving"}:
-                            record["state"] = delivery.state
-                    if link:
-                        record["postiz_id"] = link.post_id
-            if record["state"] == "awaiting_postiz":
-                remote = self.core.postiz.get_post(record["postiz_id"])
-                record["postiz_state"] = remote.get("state")
-                if remote.get("state") == "PUBLISHED":
-                    record["state"] = "published"
-            if record["state"] in {"published", "failed", "cancelled"}:
-                self._clear_outstanding(record["target_id"], record.get("variant_id"))
-                self.core.pause_target(record["target_id"], True, actor="hourly_article_policy")
-            self._save(ledger)
+        if ident is None:
+            by_variant = {item.get("variant_id"): item for item in ledger["records"] if item.get("variant_id")}
+            with self.core.db.session() as session:
+                from .telegram_unknown import blocking
+
+                outstanding = blocking(session, list(session.scalars(select(Dispatch).where(Dispatch.variant_id.in_(by_variant),
+                    Dispatch.state.in_(ACTIVE)).order_by(
+                        Dispatch.state.in_({"sending", "unknown"}).desc(), Dispatch.due_at.asc()))))
+                active = outstanding[0] if outstanding else None
+                if active:
+                    record = by_variant[active.variant_id]
+                else:
+                    unfinished = {key for key, value in by_variant.items() if value["state"] in {
+                        "pending", "sending", "unknown", "awaiting_postiz", "automatic_pending_approval", "needs_attention"}}
+                    completed = session.scalar(select(Dispatch).where(Dispatch.variant_id.in_(unfinished))
+                        .order_by((Dispatch.state == "published").desc(), Dispatch.due_at.asc()))
+                    if completed:
+                        record = by_variant[completed.variant_id]
+        if record.get("pair_quarantine"):
+            from .oom_quarantine import disposition
+
+            with self.core.db.session() as session:
+                delivery = session.get(Dispatch, record.get("dispatch_id"))
+                if delivery is None or disposition(session, delivery) is None:
+                    raise AgentError("ARTICLE_RECONCILIATION_REQUIRED", 409)
             return self._view(record)
+        if record["state"] == "cancelled" and record.get("expired_draft_retirement"):
+            return self._view(record)
+        if record.get("variant_id"):
+            with self.core.db.session() as session:
+                delivery = session.scalar(select(Dispatch).where(Dispatch.variant_id == record["variant_id"])
+                                          .order_by(Dispatch.state.in_(ACTIVE).desc(),
+                                                    (Dispatch.state == "published").desc(), Dispatch.due_at.desc()))
+                link = session.scalar(select(BridgePost).where(BridgePost.variant_id == record["variant_id"]))
+                if delivery:
+                    record.update(dispatch_id=delivery.id, dispatch_state=delivery.state,
+                                  delivery_verified=delivery.verified, error=delivery.error)
+                    if delivery.state in {"sending", "unknown"}:
+                        record["state"] = delivery.state
+                    elif delivery.state == "published" and delivery.verified:
+                        record["state"] = "awaiting_postiz"
+                        attempt = session.scalar(select(DispatchAttempt).where(DispatchAttempt.dispatch_id == delivery.id,
+                            DispatchAttempt.result == "published").order_by(DispatchAttempt.created_at.desc()))
+                        record["published_at"] = attempt.created_at if attempt else now()
+                    elif delivery.state == "published":
+                        record["state"] = "published_unverified"
+                    elif delivery.state in {"failed", "cancelled"}:
+                        variant = session.get(Variant, record["variant_id"])
+                        record["state"] = ("awaiting_human_review" if
+                            variant.metadata_json.get("approval_mode") == "human" else delivery.state)
+                    elif record["state"] not in {"needs_attention", "approving"}:
+                        record["state"] = delivery.state
+                if link:
+                    record["postiz_id"] = link.post_id
+        if partial:
+            if record == original and record["state"] not in {"awaiting_postiz", "published", "failed", "cancelled"}:
+                return self._view(record)
+            # Reload the full write base before reconciliation or any side effects.
+            return self._status(ident, targeted=False)
+        if record["state"] == "awaiting_postiz":
+            remote = self.core.postiz.get_post(record["postiz_id"])
+            record["postiz_state"] = remote.get("state")
+            if remote.get("state") == "PUBLISHED":
+                record["state"] = "published"
+        if record["state"] in {"published", "failed", "cancelled"}:
+            self._clear_outstanding(record["target_id"], record.get("variant_id"))
+            self.core.pause_target(record["target_id"], True, actor="hourly_article_policy")
+        self._save(ledger)
+        return self._view(record)

@@ -1,6 +1,6 @@
 # Промпт реализации многофункциональной редакции
 
-Редакция 1.0.2, 28 ноября 2026, Europe/Moscow.
+Редакция 1.0.3, 30 ноября 2026, Europe/Moscow.
 Это сохранённое задание для последующего запуска. Само создание файла
 не разрешает исполнение этапов и не означает начало миграции production.
 
@@ -20,6 +20,9 @@ MAX и Telegram, общей системой состояния/проверок
    [ТЗ](../TECHNICAL_SPEC.md) и [CHANGELOG подпроекта](../CHANGELOG.md).
 3. Актуальные исходники/CHANGELOG работающей версии и применимые инструкции
    проверки кода. Сведения аудита от 24 ноября — отправная точка, не вечная истина.
+   Применяй только утверждённую версию `0.15.28` и её provenance-проверенный source
+   snapshot/wheel; не переносить и не исполнять предыдущие версии. Не менять принятую
+   версию внешних runtime-компонентов без отдельной E2 A/B приёмки.
 4. Кулинарный пакет `MAX postiz recept`: концепция, общее ТЗ, архитектура,
    этапы, C01–C14/I01–I12, S01–S42 и пакет интеграции. Сохрани traceability.
 
@@ -515,8 +518,10 @@ ENCRYPTION_PROVIDER, проверки восстановления и явног
 
 ### Уточнение Python source/version gate — 29 ноября 2026, Europe/Moscow
 
-Текущие корневые `pyproject.toml` и `src/max_postiz_agent/__init__.py` этого
-checkout указывают 0.15.18 и не являются исходниками разрешённого runtime.
+Аудит 29 ноября фиксировал корневые `pyproject.toml` и
+`src/max_postiz_agent/__init__.py` этого checkout на 0.15.18. 30 ноября рабочие
+исходники и module version выровнены с утверждённым snapshot 0.15.28; это не
+меняет build path application images.
 Platform E1 обязан устанавливать только проверенный
 `max_postiz_agent-0.15.28-py3-none-any.whl` с SHA-256
 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446` поверх
@@ -710,6 +715,18 @@ E2 artifact check, 29 November 2026: stream the pinned npm member
 result is ELF64 little-endian x86_64 with matching SHA-256; the binary was not
 executed. Treat this as artifact verification, not startup, API, A/B, Docker or
 runtime acceptance.
+
+E2 builder hardening, 29 November 2026: pin `runtime.lock.json` by an external
+trusted SHA before parsing it. Stage context off-path, serialize publishers with
+an exclusive lock, and publish with atomic no-replace semantics on Linux/Windows;
+fail closed on unsupported platforms. Test joint lock+Dockerfile tampering,
+interruption, existing and dangling-link destinations, malformed/missing/duplicate
+archive members, and binary hash/ELF mismatch. Current exact 0.15.28 result: 17
+focused passed plus 1 host symlink skip; full E2 97 passed, 4 skips and 1 warning.
+This remains local evidence, not Docker/runtime acceptance.
+If the host kills the builder before Python cleanup, retain the exclusive lock
+and staging directory and block reuse. Remove only the exact stale artifacts after
+checking that no builder is active; never auto-delete a potentially active lock.
 
 ### NEWS RU database-free preview regression — 29 November 2026
 

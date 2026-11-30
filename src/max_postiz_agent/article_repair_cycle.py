@@ -463,6 +463,57 @@ class AutomaticArticleRepair:
                 os.fsync(stream.fileno())
         return write
 
+    def interrupted_proof(self, record, session):
+        """Inspect one stranded first correction while its original OS lock is held by recovery."""
+        def require(condition):
+            if not condition:
+                raise AgentError("ARTICLE_INTERRUPTED_REPAIR_NOT_SAFE", 409)
+
+        repairs = record.get("automatic_repair_attempts")
+        require(record.get("state") == "preparing" and record.get("error") == "ARTICLE_QUALITY_REJECTED"
+                and isinstance(repairs, list) and len(repairs) == 1)
+        claim = repairs[0]
+        ident = _claim_id(record["id"], 1)
+        audit = session.get(Audit, ident)
+        require(claim.get("id") == ident and claim.get("number") == 1 and claim.get("state") == "correcting"
+                and audit is not None and audit.entity == record["id"] and audit.actor == "automatic_article_repair"
+                and audit.action == "automatic_article_repair_claim" and audit.details == claim
+                and session.get(Audit, _claim_id(record["id"], 2)) is None)
+        payload = self._payload(record)
+        root = self.core.settings.root
+        require(claim["snapshot_path"] == f"data/hourly-articles/repair-input-{ident}.local.json"
+                and claim["repair_trace"] == f"data/hourly-articles/repair-{ident}.local.jsonl"
+                and claim["input_hash"] == record["input_hash"] and claim["policy_hash"] == record["policy_hash"]
+                and claim["parent_trace_hash"] == payload["parent_trace_hash"]
+                and claim["model"] == REPAIR_MODEL)
+        snapshot = inside(root, claim["snapshot_path"]).read_bytes()
+        require(_sha(snapshot) == claim["snapshot_hash"] and parse_json(snapshot.decode()) == payload)
+        raw = inside(root, claim["repair_trace"]).read_bytes()
+        lines = raw.splitlines()
+        require(len(lines) == 1 and len(raw) <= 512 * 1024 and raw.endswith(b"\n"))
+        event = parse_json(lines[0].decode())
+        binding = {"contract": claim["contract"], "model": REPAIR_MODEL,
+                   "prompt_hash": claim["prompts"][feedback_prompt_name(claim["contract"], claim.get("feedback_contract"))],
+                   "input_hash": claim["input_hash"], "old_candidate_hash": fingerprint(payload["candidate"]),
+                   "old_replay_hash": repair_replay_hash(payload["candidate"]), "feedback_hash": fingerprint(payload["feedback"])}
+        binding.update(presentation_binding(record.get("presentation_contract"), record.get("image_credit")))
+        binding.update(self._feedback_binding(claim))
+        if claim.get("reference_contract"):
+            binding["reference_contract"] = claim["reference_contract"]
+        context = repair_context(payload["article"], payload["candidate"], payload["feedback"],
+                                 contract=claim["contract"], feedback_contract=claim.get("feedback_contract"))
+        require(event.get("phase") == "repair_started" and event.get("record_id") == record["id"]
+                and event.get("context") == context
+                and ("feedback_contract" not in claim or event.get("raw_feedback") == payload["feedback"])
+                and event.get("repair_claim") == ident and event.get("attempt") == 1
+                and event.get("binding") == binding and event.get("at", 0) >= claim["started_at"]
+                and event.get("review_protocol_contract") == record.get("review_protocol_contract")
+                and event.get("model_input") == claim.get("model_input"))
+        return {"contract": "interrupted-pre-draft-repair-no-retry-v1", "repair_id": ident,
+                "input_sha256": claim["snapshot_hash"], "repair_trace_sha256": _sha(raw),
+                "quality_trace_sha256": claim["parent_trace_hash"], "external_outcome": "unknown",
+                "source_remains_used": True, "approval_permitted": False, "no_retry": True}
+
     def _quarantine_proof(self, record, claim, *, saved=False):
         """Полный заведомо негодный ответ можно отложить; неизвестный запрос — нельзя."""
         code = claim.get("error")

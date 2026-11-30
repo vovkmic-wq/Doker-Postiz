@@ -10,13 +10,15 @@ import subprocess
 import sys
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from types import SimpleNamespace
 from xml.etree import ElementTree
 
 import pytest
 from PIL import Image
+
+from browser_fixture_server import browser_fixture_server
 
 from max_postiz_agent import vk_browser_worker as worker
 from max_postiz_agent.config import AgentError, fingerprint
@@ -283,7 +285,7 @@ def local_vk(sample):
             self.end_headers()
             self.wfile.write(body)
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = browser_fixture_server(Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     state.origin = "http://127.0.0.1:" + str(server.server_port)
