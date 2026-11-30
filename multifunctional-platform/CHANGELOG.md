@@ -1,3 +1,13 @@
+## 1.0.711 — 2026-11-30, Europe/Moscow
+
+- Сводка E3 исправлена по проверенному runbook: последний известный
+  receipt-bound Postiz пакет собран от `1ad1c75`, не от прежнего `b28c6efd`, и
+  уже устарел относительно HEAD `144c86e`. Read-only Node builder `--check`
+  подтвердил 12 upstream, 2 editor, 7 adapter и startup pins; образ не собран.
+  SHA-512 локального OpenCode 2.4.2 tarball совпал с candidate lock для агента
+  0.15.28; runtime acceptance и production eligibility остаются false. E3
+  package refresh, Docker/runtime/VM113 проверки отложены до завершения D12.
+
 ## 1.0.710 — 2026-11-30, Europe/Moscow
 
 - Локальная synthetic/regression область E3–E8 завершилась на точном package
