@@ -243,6 +243,13 @@ future mutation still requires an authoritative lock/CAS reread and C05 authoriz
 Proposal creation also rejects missing, malformed or over-age capacity, backup and
 restore observations even if a supplied report claims its retention gate is open.
 
+The NEWS preflight in `news_retention_references.py` rereads the exact asset
+inside its sealed single-object C05 package and queries current v10 observations
+with a PostgreSQL read-only transaction. Exact, unresolved legacy and conflicting
+links for that instance keep the source. A result with no observation link still
+requires the writer barrier, checks of the other reference owners and the
+separate C05 authorization before any removal.
+
 NEWS collection and preparation overlays require
 `EDITORIAL_STORAGE_ADMISSION_MODE=required` and a per-instance directory mounted
 read-only at `/run/storage-admission`. The directory must contain bounded

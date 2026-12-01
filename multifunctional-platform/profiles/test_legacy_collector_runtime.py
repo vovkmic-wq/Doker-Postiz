@@ -297,7 +297,13 @@ def test_exact_01528_rss_parser_persists_raw_through_c05_and_synthetic_transport
         if row["id"] == "E8-news-raw-receipt-v10-01528-2026-12-01"
     )
     assert raw_receipt_update["package_version"] == "0.15.28"
-    current_files = {**checkout["files"], **claim_revision_update["files"], **raw_receipt_update["files"]}
+    reference_update = next(
+        row for row in manifest["implementation_addenda"]
+        if row["id"] == "E8-news-archive-reference-preflight-01528-2026-12-01"
+    )
+    assert reference_update["package_version"] == "0.15.28"
+    current_files = {**checkout["files"], **claim_revision_update["files"],
+                     **raw_receipt_update["files"], **reference_update["files"]}
     for relative, historical in ingestion["source"].items():
         root = ROOT if relative.startswith("multifunctional-platform/") else PINNED_SOURCE
         expected = current_files.get(

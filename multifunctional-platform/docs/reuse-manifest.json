@@ -2470,6 +2470,19 @@
       }
     },
     {
+      "id": "E8-news-archive-reference-preflight-01528-2026-12-01",
+      "baseline_commit": "f2c6001296e73ac3f1201fe2b3a3b470f5777fb7",
+      "package_version": "0.15.28",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/profiles/artifact_store.py": "c8d91e2a186a9c6b11a298d6fafd17c42f1ecc63a0d3ccd70e7491b879c3fa07",
+        "multifunctional-platform/profiles/news_retention_references.py": "ed18cdaf6c4533aa6dce1efac0de3241b32db75bf07a835bce9e95f6195e003a",
+        "multifunctional-platform/profiles/retention_proposal.py": "5eb235fc24af7b89dbcb1ca700e694b9ecee6c3544258b46f124a7b9db764fb0",
+        "multifunctional-platform/deployment/e8/test_storage_c05_archive_fixture.py": "70cc2a58cc7b5dbb266bce8a865fcbb43b3b1d1fe68976d43a360ca4e00b2c26",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "5b8724315316d14b50722e847385667db3a20a5a808c7ef0ac1f711e7a54da8a"
+      }
+    },
+    {
       "id": "E8-news-raw-receipt-v10-01528-2026-12-01",
       "baseline_commit": "6aa17b556b3772b2d908b523263abcc9b9ffe191",
       "package_version": "0.15.28",

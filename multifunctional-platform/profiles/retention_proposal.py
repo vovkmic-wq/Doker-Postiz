@@ -90,7 +90,7 @@ def build_retention_review_proposal(
             raise ValueError("RETENTION_PROPOSAL_STORAGE_REPORT_STALE")
     gates = storage_report.get("gates")
     if (storage_report.get("retention_apply_allowed") is not True
-            or not isinstance(gates, dict) or gates.get("retention_apply") == "blocked"):
+            or not isinstance(gates, dict) or gates.get("retention_apply") != "requires_concrete_archive_package"):
         raise ValueError("RETENTION_PROPOSAL_STORAGE_GATE_BLOCKED")
 
     resource_id = record.get("resource_id")

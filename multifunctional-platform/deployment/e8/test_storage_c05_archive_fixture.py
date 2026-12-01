@@ -7,7 +7,9 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
+from uuid import uuid4
 
 import jsonschema
 import pytest
@@ -185,6 +187,78 @@ def _separate_devices(monkeypatch, source, archive):
                         lambda root: 11 if root == source.root else 22 if root == archive.root else real(root))
 
 
+def test_news_archive_preflight_rechecks_current_links_and_sealed_bytes(tmp_path, monkeypatch):
+    import psycopg
+
+    from news_retention_references import preflight_news_archive_review
+    from news_store import initialize
+    from registry import validate_disposable_test_database
+
+    dsn = os.environ.get("EDITORIAL_NEWS_TEST_DSN")
+    if not dsn:
+        pytest.skip("dedicated NEWS test PostgreSQL unavailable")
+    database = validate_disposable_test_database(
+        dsn, disposable_marker=os.environ.get("EDITORIAL_CONTROL_TEST_DISPOSABLE"),
+    )["dbname"]
+    source = VolumeAssetStore(tmp_path / "source")
+    archive = VolumeAssetStore(tmp_path / "archive")
+    _separate_devices(monkeypatch, source, archive)
+    asset, source_record = _put(source, b"synthetic NEWS observation backing bytes")
+    record = _retention_record(asset, source_record["byte_length"])
+    record["instance_id"] = "e8-news-fixture-" + uuid4().hex[:8]
+    proof = _run(source, archive, record, asset)
+    record["archive_ref"] = proof["archive_ref"]
+    policy = _policy()
+    report = {**_storage_report(policy), "instance_id": record["instance_id"]}
+    proposal = build_retention_review_proposal(
+        policy, record, proof, report, expected_record_revision=1, now=NOW,
+    )
+
+    def run(connection):
+        return preflight_news_archive_review(
+            proposal, policy, record, proof, report, current_record_revision=1,
+            connection=connection, expected_database=database, archive_store=archive,
+            archive_principal=ARCHIVE, now=NOW,
+        )
+
+    insert = (
+        "INSERT INTO editorial_news.source_observations "
+        "(instance_id,observation_hash,source_id,raw_asset_id,raw_sha256,raw_size_bytes,"
+        "raw_asset_revision,raw_receipt_id,observation) VALUES (%s,%s,'source-a',%s,%s,%s,%s,%s,'{}')"
+    )
+    instance, foreign = record["instance_id"], record["instance_id"] + "-foreign"
+    with psycopg.connect(dsn, autocommit=True) as writer, psycopg.connect(dsn) as reader:
+        initialize(writer)
+        reader.read_only = True
+        args = (asset["asset_id"], asset["sha256"], record["bytes"])
+        revision, receipt_id = asset["revision"], source_record["receipt_id"]
+        try:
+            writer.execute(insert, (foreign, "other-instance", *args, revision, receipt_id))
+            writer.execute(insert, (instance, "other-revision", *args, revision + 1, "other"))
+            assert run(reader)["state"] == "news_references_checked"
+            for name, rev, receipt in (
+                ("exact", revision, receipt_id), ("legacy", None, None),
+                ("conflict", revision, "unrelated-receipt"),
+            ):
+                writer.execute(insert, (instance, name, *args, rev, receipt))
+            result = run(reader)
+            assert result["state"] == "news_source_retained"
+            assert result["apply_allowed"] is False
+            assert result["news_observation_links"] == {
+                "state": "links_present", "exact": 1, "legacy_unresolved": 1, "conflicting": 1,
+            }
+            with pytest.raises(ValueError, match="NEWS_RAW_REFERENCE_DATABASE_SCOPE_INVALID"):
+                run(writer)
+            object_path = next(archive.objects.iterdir())
+            object_path.unlink()
+            with pytest.raises(ValueError, match="ASSET_INCOMPLETE"):
+                run(reader)
+            assert source.verify_asset(SOURCE, asset) == source_record
+        finally:
+            writer.execute("DELETE FROM editorial_news.source_observations WHERE instance_id IN (%s,%s)",
+                           (instance, foreign))
+
+
 def test_c05_archive_import_and_independent_readback_are_idempotent(tmp_path, monkeypatch):
     source = VolumeAssetStore(tmp_path / "hot")
     archive = VolumeAssetStore(tmp_path / "archive")
@@ -198,6 +272,12 @@ def test_c05_archive_import_and_independent_readback_are_idempotent(tmp_path, mo
 
     assert first["verified"] is replay["verified"] is True
     assert first["proof_sha256"] == replay["proof_sha256"]
+    seal_args = {"checkpoint_id": first["archive_checkpoint_id"],
+                 "manifest_sha256": first["archive_manifest_sha256"], "total_revisions": 1}
+    sealed = archive.verify_import_checkpoint(ARCHIVE, **seal_args, expected_asset=ref)
+    assert sealed["asset_record"] == source_record
+    with pytest.raises(ValueError, match="INPUT_CONFLICT"):
+        archive.verify_import_checkpoint(ARCHIVE, **seal_args, expected_asset={**ref, "revision": 2})
     assert first["source_manifest_sha256"] == replay["source_manifest_sha256"]
     assert first["archive_manifest_sha256"] == replay["archive_manifest_sha256"]
     assert first["archive_content_sha256"] == ref["sha256"]
@@ -435,6 +515,13 @@ def test_retention_review_proposal_is_repeatable_non_executable_and_rechecks_liv
         proposal_body, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False,
     ).encode("utf-8")).hexdigest() == proposal_digest
     assert source_fixture_count(source) == 1
+
+    for malformed_gate in ({}, {"retention_apply": "ready"}):
+        with pytest.raises(ValueError, match="RETENTION_PROPOSAL_STORAGE_GATE_BLOCKED"):
+            preflight_retention_review_proposal(
+                proposal, _policy(), archived_record, proof, {**storage_report, "gates": malformed_gate},
+                current_record_revision=3, now=NOW,
+            )
 
     held_record = {**archived_record, "pinned": True}
     with pytest.raises(ValueError, match="RETENTION_PROPOSAL_ARCHIVE_REVIEW_GATE_FAILED"):

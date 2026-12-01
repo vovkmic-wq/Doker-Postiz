@@ -1104,13 +1104,17 @@ class VolumeAssetStore:
 
     def verify_import_checkpoint(
         self, principal: dict[str, Any], *, checkpoint_id: str, manifest_sha256: str,
-        total_revisions: int,
+        total_revisions: int, expected_asset: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Check the current bytes of a sealed checkpoint with maintenance read access."""
         self._principal(principal, "maintenance")
         checkpoint_id, manifest_sha256 = _id(checkpoint_id), _sha(manifest_sha256)
         if type(total_revisions) is not int or total_revisions < 0:
             raise AssetError("INPUT_INVALID")
+        if expected_asset is not None:
+            expected_asset = self._ref(expected_asset)
+            if total_revisions != 1:
+                raise AssetError("INPUT_INVALID")
         with closing(sqlite3.connect(self.db_path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
             db.row_factory = sqlite3.Row
             db.execute("BEGIN")
@@ -1123,18 +1127,24 @@ class VolumeAssetStore:
             if (session["sealed_at"] is None or session["manifest_sha256"] != manifest_sha256
                     or session["sealed_total"] != total_revisions):
                 raise AssetError("INPUT_CONFLICT")
-            self._verify_import_contents(db, checkpoint_id, manifest_sha256, total_revisions)
-            return {
+            entries = self._verify_import_contents(db, checkpoint_id, manifest_sha256, total_revisions)
+            result = {
                 "state": "verified",
                 "checkpoint_id": checkpoint_id,
                 "manifest_sha256": manifest_sha256,
                 "total_revisions": total_revisions,
                 "sealed_at": session["sealed_at"],
             }
+            if expected_asset is not None:
+                record = entries[0]["record"]
+                if record["asset"] != expected_asset:
+                    raise AssetError("INPUT_CONFLICT")
+                result["asset_record"] = record
+            return result
 
     def _verify_import_contents(
         self, db: sqlite3.Connection, checkpoint_id: str, manifest_sha256: str, total: int,
-    ) -> None:
+    ) -> list[dict[str, Any]]:
         rows = db.execute(
             "SELECT i.entry_json,u.state,a.object_name,a.record,a.retired_at,a.purging_operation_id "
             "FROM import_entries i JOIN uploads u ON u.upload_id=i.upload_id "
@@ -1156,6 +1166,7 @@ class VolumeAssetStore:
             if row["record"] != _canonical(record):
                 raise AssetError("INPUT_CONFLICT")
             self._verify_object(row["object_name"], record)
+        return entries
 
     def _verify_object(self, object_name: str, record: dict[str, Any]) -> None:
         ref = record["asset"]
