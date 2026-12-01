@@ -622,6 +622,10 @@ profile's concurrency slot until the stream ends or disconnects. Transfer failur
 or a response exceeding the byte limit aborts the stream before a successful
 HTTP end. The NEWS claim preserves the resulting unknown outcome.
 
+After the observer verifies a draft, the runner feeds the mirror/replay script
+through stdin to the running worker. This works with a read-only container root.
+The runner then pauses the worker before calling the synthetic dispatch check.
+
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing
 per-instance SELECT-only control role. Its administrative control DSN is used

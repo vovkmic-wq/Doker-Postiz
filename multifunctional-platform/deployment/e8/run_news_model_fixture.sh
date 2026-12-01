@@ -397,15 +397,13 @@ if [[ "$variant" == news-russian ]]; then
     if [[ "$variant" == news-russian ]]; then
         # Only replay after the Compose worker durably completed primary preparation.
         worker=$(dc ps -q news-prepare)
-        docker pause "$worker" >"$out/worker-paused.id"
         instance=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["instance"])' "$out/seed.json")
         primary_observation=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["russian_duplicates"][0]["primary_observation_id"])' "$out/seed.json")
         mirror_observation=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["russian_duplicates"][0]["observation_id"])' "$out/seed.json")
-        docker unpause "$worker" >/dev/null
-        docker cp "$code/deployment/e8/soak_news_worker_replay.py" "$worker:/tmp/e8-news-worker-replay.py"
-        docker exec "$worker" /opt/venv/bin/python /tmp/e8-news-worker-replay.py \
+        docker exec -i "$worker" /opt/venv/bin/python - \
             --instance "$instance" --primary-observation-id "$primary_observation" \
-            --mirror-observation-id "$mirror_observation" >"$out/worker-replay.json" \
+            --mirror-observation-id "$mirror_observation" \
+            <"$code/deployment/e8/soak_news_worker_replay.py" >"$out/worker-replay.json" \
             2>"$out/worker-replay-error.private"
         docker pause "$worker" >"$out/worker-paused-after-replay.id"
         python3 - "$out/worker-replay.json" <<'PY'

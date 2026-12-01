@@ -1,4 +1,4 @@
-"""Run no-candidate mirror/replay checks inside the paused E8 worker container."""
+"""Run no-candidate mirror and replay checks inside the isolated E8 worker."""
 
 from __future__ import annotations
 

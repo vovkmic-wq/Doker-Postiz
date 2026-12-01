@@ -34,11 +34,14 @@ def test_runner_waits_for_compose_worker_readback_before_replaying_or_pausing():
     readback = runner.index("--worker-readback")
     completed_poll = runner.index('|| exit $?', readback)
     replay = runner.index("Only replay after the Compose worker durably completed", readback)
-    pause = runner.index('docker pause "$worker" >"$out/worker-paused.id"', readback)
+    replay_exec = runner.index('docker exec -i "$worker" /opt/venv/bin/python -', replay)
+    replay_source = runner.index('<"$code/deployment/e8/soak_news_worker_replay.py"', replay_exec)
+    pause = runner.index('docker pause "$worker" >"$out/worker-paused-after-replay.id"', readback)
 
-    assert readback < completed_poll < replay < pause
+    assert readback < completed_poll < replay < replay_exec < replay_source < pause
     assert "--worker-wait-seconds 3600" in runner[readback:completed_poll]
     dispatch_start = runner.index('python /code/deployment/e8/soak_dispatch.py', completed_poll)
+    assert pause < dispatch_start
     assert '--database-scope "$hub_database_scope"' in runner[dispatch_start:]
     cleanup = runner.index("trap on_exit EXIT")
     config = runner.index('dc config --quiet')
