@@ -604,3 +604,61 @@ with 401. Chrome also obtained 200 for a synthetic owner login and read
 the expected identity through `/api/user/self`. No profile data was verified.
 Build and transfer a fresh full candidate from the final source before
 releasing it to the four-profile browser exercise.
+
+The corrected full candidate was rebuilt on VM100 from the receipt-bound
+package at `a0d19d2c5e048fd5ebc763c724904184ef1768f4` from
+`codex/multifunctional-platform-e3-receipt`.
+The VM100 build dir is `/home/codex/qa/20261201/vm100/e3-postiz-a0d19d2-lu0KIB/`.
+The archive SHA-256 is `4938e6c7abe44591fb0fe459e87330ace69a34697287c76c5950d6aec101bace`.
+READY pins receipt SHA-256 `74ec72cec23a2b93525177607777ad76ec5ea0f25a05c4287396022f5b3f76f3`.
+The full image ID is
+`sha256:7d3c7ad67d9399845b8956621c0c5f56be777b8a6d82136cd83be0bc476f7082`.
+The isolated runtime confirmed all three PM2 processes, anonymous 401,
+login page 200, synthetic login 200 and a read of the exact synthetic owner.
+The full image login probe was HTTP; Chrome was exercised on the startup-layer
+candidate above. Profile BFF read-back and VM113 acceptance remain pending.
+
+#### One profile through BFF on VM100 — 1 December 2026
+
+The full Postiz image with synthetic owner auth was connected to the existing
+platform API role built from the pinned 0.15.28 wheel and locked Python
+dependencies. This is a separate VM100 test image. Its profile database and
+control database are separate from Postiz. The control login is scoped to
+`e3-vm100-news`. Chrome logged in with the native form, created one paused
+NEWS profile and read back the same revision after page reload. A cross-profile
+read was denied. An independent PostgreSQL read matched the revision, found one
+command and confirmed zero sources, targets, bindings and poll leases.
+
+The login probe matches the exact email, password and submit fields in the
+upstream form. The literal Google Fonts stylesheet is intercepted and blocked.
+The receipt reports zero external actions. Local receipt
+`data/check-runs/e3-vm100-browser-news-acceptance.json` has SHA-256
+`57a816033ad9b17262fda3d91474cfd764451da5e28199454acc6a83b6fc8e41`.
+This records the initial single-profile rehearsal.
+
+#### Four isolated profile stacks on VM100 — 1 December 2026
+
+The four profile API and Postiz Compose stacks used the same pinned test
+images. Each Postiz database was restored from the verified synthetic dump and
+passed the 2.26.0 migration verifier before application startup. Each profile
+API returned HTTP 200 on health and reported installed package version
+`0.15.28`. The control registry used a separate PostgreSQL login for each API.
+The isolation check covered 28 services, 13 private networks and four distinct
+upload volumes. It found no cross-profile mount overlap or published ports.
+
+Chrome created one paused/manual profile per native owner and verified the
+exact revision after page reload in NEWS, recipes, finance and trend-media.
+Once all four records existed, independent authenticated BFF reads returned
+HTTP 200 for each owner's record and HTTP 404 for each of the 12 foreign
+records. The same owners attempted 12 cross-profile writes using the exact
+current revisions and unchanged paused configurations. All returned HTTP 404.
+The control registry independently matched all four revisions and
+showed four commands, zero sources, targets, bindings, activation events and
+poll leases. The registry audit was byte-identical before and after the
+attempted writes. The browser guards reported zero external actions.
+
+The archive `data/check-runs/e3-vm100-four-profiles-c9DCQQ/acceptance-final.tar.gz`
+contains four browser receipts, both HTTP matrices and the isolation and
+registry results. Its SHA-256 matched on VM100 and locally:
+`1a8cad11f2c65855e008c40cbfcd0d1ad17999127986155f8fd1ce268d070f68`.
+Acceptance of this image on VM113 follows the active D12 window.

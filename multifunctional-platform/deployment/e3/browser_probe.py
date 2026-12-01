@@ -55,14 +55,16 @@ _BLOCKED_BACKGROUND_EXTERNAL = {
 _BLOCKED_BACKGROUND_LOCAL = {
     ("POST", "http", "127.0.0.1:14007", "/api/copilot/chat"): "copilot-prefetch",
 }
+_POSTIZ_FONT_STYLESHEET = "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap"
 
 
 class ProbeFailure(Exception):
     """A stable, redacted browser-probe result code."""
 
-    def __init__(self, code: str):
+    def __init__(self, code: str, *, diagnostic: dict | None = None):
         super().__init__(code)
         self.code = code
+        self.diagnostic = diagnostic
 
 
 def _read_login() -> tuple[str, str]:
@@ -182,8 +184,10 @@ def _blocked_background_kind(method: str, url: str) -> str | None:
     """Recognize only the exact upstream background requests seen on E3 /profiles.
 
     The browser route always aborts these requests before they reach a network.
-    Query strings, fragments, other hosts, and method/path variants are rejected.
+    Only the literal upstream font URL may contain a query.
     """
+    if method.upper() == "GET" and url == _POSTIZ_FONT_STYLESHEET:
+        return "postiz-font-stylesheet"
     try:
         parsed = urlsplit(url)
     except ValueError:
@@ -258,6 +262,16 @@ def run() -> dict:
     page_errors: list[bool] = []
     create_route = f"/api/editorial/profile-instances/{instance_id}"
 
+    def guard_failure() -> ProbeFailure:
+        return ProbeFailure("E3_BROWSER_GUARD_VIOLATION", diagnostic={
+            "unexpected_external_request_count": len(external_requests),
+            "external_hosts": sorted({row["host"] for row in external_requests}),
+            "blocked_websocket_attempt_count": len(blocked_websocket_attempts),
+            "forbidden_mutation_count": len(forbidden_mutations),
+            "forbidden_route_count": len(forbidden_routes),
+            "allowed_profile_mutation_count": len(allowed_mutations),
+        })
+
     def guard(route: Route) -> None:
         request = route.request
         parsed = urlsplit(request.url)
@@ -281,7 +295,7 @@ def run() -> dict:
             external_requests.append({
                 "method": request.method,
                 "scheme": parsed.scheme.lower(),
-                "host": parsed.netloc.lower(),
+                "host": parsed.hostname or "<invalid-origin>",
                 "path": path or "<invalid-origin>",
             })
             route.abort()
@@ -377,12 +391,20 @@ def run() -> dict:
             except PlaywrightTimeoutError:
                 raise ProbeFailure("E3_TEST_OWNER_LOGIN_PAGE_TIMEOUT") from None
             try:
-                email_input = page.get_by_label("Email", exact=True)
-                password_input = page.get_by_label("Password", exact=True)
+                # The pinned Postiz Input renders its caption as a div, not a label.
+                email_selector = 'input[name="email"][type="email"]'
+                credential_field = 'input[name="password"][type="password"]'
+                login_form = page.locator("form").filter(
+                    has=page.locator(email_selector),
+                ).filter(has=page.locator(credential_field))
+                email_input = login_form.locator(email_selector)
+                password_input = login_form.locator(credential_field)
+                sign_in = login_form.locator('button[type="submit"]')
                 email_input.wait_for(state="visible", timeout=15000)
                 password_input.wait_for(state="visible", timeout=15000)
-                sign_in = page.get_by_role("button", name=re.compile(r"^sign in$", re.IGNORECASE))
                 sign_in.wait_for(state="visible", timeout=15000)
+                if any(node.count() != 1 for node in (login_form, email_input, password_input, sign_in)):
+                    raise ProbeFailure("E3_TEST_OWNER_LOGIN_FORM_NOT_UNIQUE")
             except PlaywrightTimeoutError:
                 raise ProbeFailure("E3_TEST_OWNER_LOGIN_FORM_TIMEOUT") from None
             try:
@@ -403,7 +425,7 @@ def run() -> dict:
                     request_allowed=bool(allowed_login_requests),
                 )) from None
             if login.status != 200:
-                raise ProbeFailure("E3_TEST_OWNER_LOGIN_FAILED")
+                raise ProbeFailure(f"E3_TEST_OWNER_LOGIN_FAILED_HTTP_{login.status}")
             if len(allowed_login_requests) != 1:
                 raise ProbeFailure("E3_TEST_OWNER_LOGIN_GUARD_FAILED")
             try:
@@ -452,7 +474,7 @@ def run() -> dict:
             # routes before the one authorized profile-creation mutation.
             if (external_requests or blocked_websocket_attempts
                     or forbidden_mutations or forbidden_routes):
-                raise ProbeFailure("E3_BROWSER_GUARD_VIOLATION")
+                raise guard_failure()
 
             page.get_by_role("button", name="Создать на паузе").click()
             try:
@@ -531,7 +553,7 @@ def run() -> dict:
             if (external_requests or blocked_websocket_attempts
                     or forbidden_mutations or forbidden_routes
                     or len(allowed_mutations) != 1):
-                raise ProbeFailure("E3_BROWSER_GUARD_VIOLATION")
+                raise guard_failure()
             if page_errors:
                 raise ProbeFailure("E3_BROWSER_PAGE_ERROR")
 
@@ -583,8 +605,10 @@ def main() -> int:
         print(json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
         return 0
     except ProbeFailure as exc:
-        print(json.dumps({"schema": "e3-browser-smoke/v1", "state": "failed", "code": exc.code},
-                         sort_keys=True, separators=(",", ":")))
+        result = {"schema": "e3-browser-smoke/v1", "state": "failed", "code": exc.code}
+        if exc.diagnostic is not None:
+            result["diagnostic"] = exc.diagnostic
+        print(json.dumps(result, sort_keys=True, separators=(",", ":")))
         return 1
     except Exception as exc:
         if exc.__class__.__name__ == "TimeoutError":

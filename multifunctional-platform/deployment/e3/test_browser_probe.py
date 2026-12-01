@@ -109,6 +109,8 @@ def test_native_login_guard_rejects_non_fixture_credentials(field, value):
     ("method", "url", "expected"),
     [
         ("GET", "https://js.stripe.com/clover/stripe.js", "stripe-loader"),
+        ("GET", "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap",
+         "postiz-font-stylesheet"),
         (
             "GET",
             "https://cdn.jsdelivr.net/gh/lipis/flag-icons/flags/4x3/gb.svg",
@@ -145,6 +147,8 @@ def test_only_exact_known_background_requests_are_classified(method, url, expect
         ("POST", "http://127.0.0.1:14007/api/copilot/chat?prompt=x"),
         ("POST", "http://user@127.0.0.1:14007/api/copilot/chat"),
         ("GET", "https://cdn.jsdelivr.net/gh/lipis/flag-icons/flags/4x3/us.svg"),
+        ("GET", "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap&extra=1"),
+        ("POST", "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap"),
         ("POST", "https://unrecognized.example/collect"),
     ],
 )
