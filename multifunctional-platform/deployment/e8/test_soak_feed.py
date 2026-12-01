@@ -210,6 +210,11 @@ def test_russian_model_fixture_has_qwen_reviewers_without_madlad_service(tmp_pat
     root = tmp_path / "settings"
     create_tree(source, root, "news", source / "config/app.example.json", pinned_news_russian=True)
     assert not (root / "config/translation.json").exists()
+    editor_prompt = Path("prompts/EDITOR_AGENT_PROMPT.md")
+    evidence_rules = Path(__file__).resolve().parents[2] / "prompts/NEWS_MODEL_EVIDENCE.md"
+    assert (root / editor_prompt).read_bytes() == (
+        (source / editor_prompt).read_bytes() + b"\n\n" + evidence_rules.read_bytes()
+    )
     assert Settings.load(root).channel("main")["include_topics"] == [RU_NEWS_TOPIC]
     sources = json.loads((root / "config/sources.json").read_bytes())
     assert {row["language_hint"] for row in sources["sources"]} == {"ru"}

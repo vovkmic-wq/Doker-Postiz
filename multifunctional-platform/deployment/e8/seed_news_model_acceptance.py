@@ -1,5 +1,6 @@
 """Initialize an isolated native editor with synthetic sources and a profile-scoped permit."""
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -183,7 +184,6 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
         if (gateway_token_file is None or gateway_token_file.is_symlink()
                 or not gateway_token_file.is_file()):
             raise ValueError("NEWS_RUSSIAN_GATEWAY_TOKEN_REQUIRED")
-        from hashlib import sha256
         from news_opencode_native import configure
         native = {
             "base_url": "http://model-gateway:8083/v1",
@@ -227,7 +227,10 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
             "observations": report["ingestion"]["detected_items"],
             "russian_rejections": rejected_cases, "russian_duplicates": duplicate_cases,
             **finance_scope,
-            **({"hub_database_scope": hub_scope} if news_russian else {})}
+            **({"hub_database_scope": hub_scope,
+                "editor_prompt_sha256": sha256(
+                    (settings.root / "prompts/EDITOR_AGENT_PROMPT.md").read_bytes(),
+                ).hexdigest()} if news_russian else {})}
 
 
 if __name__ == "__main__":

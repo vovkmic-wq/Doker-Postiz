@@ -653,6 +653,15 @@ statements. Its primary item and mirror share the same content. The synthetic
 environment and source terms remain in the fixture metadata, and the English,
 mixed-language and too-short controls still exercise the intake gates.
 
+The next four-CPU run on VM100 produced a Qwen draft with
+`CLAIM_NOT_IN_BODY` when checked with the native agent validator. The
+NEWS RU fixture now appends `prompts/NEWS_MODEL_EVIDENCE.md` to its copy of
+the pinned editor prompt. Each claim must quote the draft body verbatim
+and cite a verbatim excerpt from the corresponding source. The fixture
+records `editor_prompt_sha256` in `seed.json` and verifies it before
+starting the model run. The acceptance check still requires an independent
+accepted verdict and an empty list of deterministic checks.
+
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing
 per-instance SELECT-only control role. Its administrative control DSN is used

@@ -341,6 +341,12 @@ PY
     exit 0
 fi
 test -s "$out/seed.json"
+if [[ "$variant" == news-russian ]]; then
+    expected_prompt_sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["editor_prompt_sha256"])' "$out/seed.json")
+    [[ "$expected_prompt_sha" =~ ^[0-9a-f]{64}$ ]]
+    printf '%s  %s\n' "$expected_prompt_sha" "$out/state/settings/prompts/EDITOR_AGENT_PROMPT.md" |
+        sha256sum --check --status
+fi
 test "$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)" -ge 8703181
 set -C
 date -u >"$out/model-run.intent"
