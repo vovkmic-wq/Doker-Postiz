@@ -1,4 +1,4 @@
-"""Create scoped storage-admission inputs for one synthetic E8 NEWS worker."""
+"""Create scoped storage-admission inputs for one synthetic E8 worker."""
 
 from __future__ import annotations
 
@@ -16,17 +16,20 @@ _COMPONENTS = (
 )
 
 
-def seed(directory: Path, instance_id: str) -> dict[str, str]:
+def seed(directory: Path, instance_id: str, *, profile: str = "news") -> dict[str, str]:
     """Write complete, fresh dry-run inputs that admit only this fixture scope."""
     if not isinstance(instance_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id):
         raise ValueError("E8_STORAGE_INSTANCE_INVALID")
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError("E8_STORAGE_DIRECTORY_INVALID")
+    if profile not in {"news", "finance"}:
+        raise ValueError("E8_STORAGE_PROFILE_INVALID")
     stamp = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-    consumers = ["e8-news-prepare"]
+    consumer = "e8-news-prepare" if profile == "news" else "e8-finance-ingest"
+    consumers = [consumer]
     policy = {
-        "schema": "storage-policy-v1", "policy_id": "e8-news-prepare-synthetic",
-        "revision": 1, "profile": "news", "mode": "dry_run", "synthetic_only": True,
+        "schema": "storage-policy-v1", "policy_id": consumer + "-synthetic",
+        "revision": 1, "profile": profile, "mode": "dry_run", "synthetic_only": True,
         "metric_max_age_seconds": 600, "backup_max_age_seconds": 86400,
         "restore_max_age_seconds": 604800,
         "volumes": [{
@@ -43,7 +46,7 @@ def seed(directory: Path, instance_id: str) -> dict[str, str]:
         "data_classes": [],
     }
     snapshot = {
-        "schema": "storage-snapshot-v1", "instance_id": instance_id, "profile": "news",
+        "schema": "storage-snapshot-v1", "instance_id": instance_id, "profile": profile,
         "observed_at": stamp,
         "volumes": [{"volume_id": "e8-worker", "mount_path": "/srv/editorial", "mounted": True,
                      "consumers": consumers, "total_bytes": 8_000_000_000, "free_bytes": 4_000_000_000,

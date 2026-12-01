@@ -132,13 +132,13 @@ def test_recipe_claim_replay_bypasses_storage_admission(monkeypatch):
     db = _ClaimDb(prior={"request_hash": digest(body), "job_id": "recipe-job-1"})
     jobs = Jobs(None, None, b"synthetic", {}, admission_env={"EDITORIAL_INSTANCE_ID": "recipes-north"})
     monkeypatch.setattr(jobs, "db", lambda: db)
-    monkeypatch.setattr(jobs, "activate", lambda *_args: {"state": "active", "storage_admission": _warning_receipt()})
+    monkeypatch.setattr(jobs, "activate", lambda *_args: {"state": "active"})
     monkeypatch.setattr(job_api_service, "check_storage_admission",
                         lambda *_args, **_kwargs: pytest.fail("replay must not re-check storage"))
 
     result = jobs.claim(body, {"role": "S09", "subject": "worker-a"})
 
-    assert result["storage_admission"] == _warning_receipt()
+    assert result == {"state": "active"}
     assert not any("storage-admission:recipes:" in str(params) for params in db.params)
 
 

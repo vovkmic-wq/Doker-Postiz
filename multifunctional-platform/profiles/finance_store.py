@@ -135,17 +135,32 @@ CREATE POLICY finance_ingest_batches_instance_restrictive ON editorial_finance.i
     WITH CHECK (instance_id = editorial_finance.bound_instance_id());
 """
 
+# OIDs below FirstNormalObjectId belong to the initialized PostgreSQL catalog.
 _ROLE_ACL_AUDIT_SQL = """
-WITH explicit_acl AS (
+WITH initdb_public AS (
+    SELECT p.classoid, p.objoid, p.objsubid, a.grantor, a.privilege_type, a.is_grantable
+    FROM pg_init_privs p CROSS JOIN LATERAL aclexplode(p.initprivs) a
+    WHERE p.privtype='i' AND a.grantee=0
+), explicit_acl AS (
     SELECT acl.grantee, 'schema'::text AS object_kind, n.nspname AS object_schema,
            n.nspname AS object_name, acl.privilege_type, acl.is_grantable
     FROM pg_namespace n CROSS JOIN LATERAL aclexplode(n.nspacl) acl
     WHERE n.nspacl IS NOT NULL
+      AND NOT (n.nspname='information_schema' AND n.oid < 16384
+        AND acl.grantee=0 AND acl.privilege_type='USAGE' AND NOT acl.is_grantable)
+      AND NOT (acl.grantee=0 AND EXISTS(SELECT 1 FROM initdb_public i
+        WHERE i.classoid='pg_namespace'::regclass AND i.objoid=n.oid AND i.objsubid=0
+          AND (i.grantor,i.privilege_type,i.is_grantable)=(acl.grantor,acl.privilege_type,acl.is_grantable)))
     UNION ALL
     SELECT acl.grantee, 'relation', n.nspname, c.relname, acl.privilege_type, acl.is_grantable
     FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     CROSS JOIN LATERAL aclexplode(c.relacl) acl
     WHERE c.relacl IS NOT NULL
+      AND NOT (n.nspname='information_schema' AND n.oid < 16384 AND c.oid < 16384 AND c.relkind IN ('v','r')
+        AND acl.grantee=0 AND acl.privilege_type='SELECT' AND NOT acl.is_grantable)
+      AND NOT (acl.grantee=0 AND EXISTS(SELECT 1 FROM initdb_public i
+        WHERE i.classoid='pg_class'::regclass AND i.objoid=c.oid AND i.objsubid=0
+          AND (i.grantor,i.privilege_type,i.is_grantable)=(acl.grantor,acl.privilege_type,acl.is_grantable)))
     UNION ALL
     SELECT acl.grantee, 'column', n.nspname, c.relname || '.' || a.attname,
            acl.privilege_type, acl.is_grantable
@@ -153,6 +168,9 @@ WITH explicit_acl AS (
     JOIN pg_namespace n ON n.oid=c.relnamespace
     CROSS JOIN LATERAL aclexplode(a.attacl) acl
     WHERE a.attacl IS NOT NULL
+      AND NOT (acl.grantee=0 AND EXISTS(SELECT 1 FROM initdb_public i
+        WHERE i.classoid='pg_class'::regclass AND i.objoid=c.oid AND i.objsubid=a.attnum
+          AND (i.grantor,i.privilege_type,i.is_grantable)=(acl.grantor,acl.privilege_type,acl.is_grantable)))
     UNION ALL
     SELECT acl.grantee, 'function', n.nspname,
            p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
@@ -160,7 +178,7 @@ WITH explicit_acl AS (
     FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
     CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) acl
     WHERE n.nspname NOT IN ('pg_catalog','information_schema')
-      AND n.nspname NOT LIKE 'pg_toast%'
+      AND NOT pg_catalog.starts_with(n.nspname::text, 'pg_toast')
     UNION ALL
     SELECT acl.grantee, 'type', n.nspname, t.typname, acl.privilege_type, acl.is_grantable
     FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace
@@ -170,6 +188,8 @@ WITH explicit_acl AS (
     SELECT acl.grantee, 'database', NULL::text, d.datname, acl.privilege_type, acl.is_grantable
     FROM pg_database d CROSS JOIN LATERAL aclexplode(d.datacl) acl
     WHERE d.datacl IS NOT NULL
+      AND NOT (d.datistemplate AND d.datname IN ('template0','template1') AND d.oid < 16384
+        AND acl.grantee=0 AND acl.privilege_type='CONNECT' AND NOT acl.is_grantable)
     UNION ALL
     SELECT acl.grantee, 'language', NULL::text, l.lanname, acl.privilege_type, acl.is_grantable
     FROM pg_language l CROSS JOIN LATERAL aclexplode(l.lanacl) acl
@@ -358,6 +378,8 @@ def provision_runtime_roles(connection, *, instance_id: str) -> None:
         cursor.execute(sql.SQL("REVOKE ALL ON SCHEMA {} FROM PUBLIC").format(schema))
         cursor.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA {} FROM PUBLIC").format(schema))
         cursor.execute(sql.SQL("REVOKE ALL ON FUNCTION {} FROM PUBLIC").format(function))
+        cursor.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(
+            sql.Identifier(connection.info.dbname)))
         for role in (writer, reader):
             cursor.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
                 sql.Identifier(connection.info.dbname), role))
@@ -464,20 +486,22 @@ def record_fact(
     try:
         with connection.transaction():
             with connection.cursor() as cursor:
+                # This instance lock serializes append-only writers without
+                # requiring UPDATE rights on the historical rows.
                 cursor.execute(
                     "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
                     (f"editorial_finance:{instance_id}",),
                 )
                 cursor.execute(
                     "SELECT fact FROM editorial_finance.facts "
-                    "WHERE instance_id=%s AND semantic_key_sha256=%s FOR UPDATE",
+                    "WHERE instance_id=%s AND semantic_key_sha256=%s",
                     (instance_id, semantic_digest),
                 )
                 prior_facts = [row[0] for row in cursor.fetchall()]
                 prior_conflicts = detect_conflicts(prior_facts)
                 cursor.execute(
                     "SELECT fingerprint_sha256, freshness_state, age_seconds "
-                    "FROM editorial_finance.facts WHERE instance_id=%s AND fact_id=%s FOR UPDATE",
+                    "FROM editorial_finance.facts WHERE instance_id=%s AND fact_id=%s",
                     (instance_id, checked["fact_id"]),
                 )
                 prior_id = cursor.fetchone()
@@ -497,7 +521,7 @@ def record_fact(
 
                 cursor.execute(
                     "SELECT fact_id FROM editorial_finance.facts "
-                    "WHERE instance_id=%s AND fingerprint_sha256=%s FOR UPDATE",
+                    "WHERE instance_id=%s AND fingerprint_sha256=%s",
                     (instance_id, fingerprint),
                 )
                 duplicate = cursor.fetchone()

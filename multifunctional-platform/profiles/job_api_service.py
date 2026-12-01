@@ -300,7 +300,9 @@ class Jobs:
                     (Jsonb(grant), job_id),
                 ).fetchone()
                 self.event(db, row)
-            response = {
+            # Admission evidence is persisted on the claim request. The
+            # versioned S04 active response has no field for that receipt.
+            return {
                 "state": "active",
                 "envelope": env,
                 "grant": grant,
@@ -312,11 +314,6 @@ class Jobs:
                     "expected_revision": row["revision"],
                 },
             }
-            claim = db.execute("SELECT admission_receipt FROM s04.claim_request WHERE job_id=%s",
-                               (job_id,)).fetchone()
-            if claim and claim["admission_receipt"] is not None:
-                response["storage_admission"] = claim["admission_receipt"]
-            return response
 
     def check_result(self, body, row):
         env = row["submission"]["envelope"]

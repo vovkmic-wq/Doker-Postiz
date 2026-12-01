@@ -15,6 +15,8 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.engine import make_url
 
+from finance_store import initialize as initialize_finance
+from finance_store import provision_runtime_roles, reader_role, writer_role
 from max_postiz_agent.db import Database, Job
 from max_postiz_agent.hub import HubService
 from max_postiz_agent.hub_models import Dispatch
@@ -27,6 +29,38 @@ from soak_hub_setup import create_tree, initialize_hub
 from soak_inbox import FixtureMAX, FixtureTelegram, Inbox
 from soak_seed import register
 from soak_verify_finance import verify
+
+
+def _configure_finance_fixture(root, admin_dsn, instance, monkeypatch):
+    url = make_url(admin_dsn)
+    assert url.host in {"127.0.0.1", "localhost", "::1"}
+    assert (url.database or "").endswith(("_fixture", "_test"))
+    writer, reader = writer_role(instance), reader_role(instance)
+    write_password, read_password = secrets.token_hex(24), secrets.token_hex(24)
+    with psycopg.connect(admin_dsn) as admin:
+        for role, password in ((writer, write_password), (reader, read_password)):
+            admin.execute(psycopg.sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
+                psycopg.sql.Identifier(role), psycopg.sql.Literal(password),
+            ))
+        initialize_finance(admin, instance_id=instance)
+        provision_runtime_roles(admin, instance_id=instance)
+    target = root / "facts.dsn"
+    target.write_text(url.set(username=writer, password=write_password).render_as_string(hide_password=False))
+    target.chmod(0o600)
+    from seed_news_storage_admission import seed
+
+    admission = root / "storage-admission"
+    admission.mkdir(mode=0o700)
+    seed(admission, instance, profile="finance")
+    monkeypatch.setenv("EDITORIAL_STORAGE_ADMISSION_MODE", "synthetic_test")
+    monkeypatch.setenv("EDITORIAL_STORAGE_ADMISSION_INPUT_DIR", str(admission))
+    monkeypatch.setenv("E8_SYNTHETIC_TRANSPORT", "1")
+    from finance_source_policy import policy_sha256
+    from seed_historical_bulletin import planned_source_policy
+
+    monkeypatch.setenv("EDITORIAL_FINANCE_SOURCE_POLICY_FILE", str(root / "finance-source-policy.json"))
+    monkeypatch.setenv("EDITORIAL_FINANCE_SOURCE_POLICY_SHA256", policy_sha256(planned_source_policy(instance)))
+    return url.set(username=reader, password=read_password).render_as_string(hide_password=False)
 
 
 def test_finance_bulletin_contains_only_source_link_and_permitted_summary():
@@ -156,7 +190,11 @@ def test_archival_batch_is_claimed_once_and_real_review_is_preserved(tmp_path, m
     clock = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(seconds=30)
     epoch = int(clock.timestamp())
     from seed_historical_bulletin import stage_batch
-    (tmp_path / "facts.dsn").write_bytes(files["facts"].read_bytes())
+    facts_reader = _configure_finance_fixture(tmp_path, uris["facts"], instance, monkeypatch)
+    facts_reader_file = tmp_path / "facts-reader.dsn"
+    facts_reader_file.write_text(facts_reader, encoding="utf-8")
+    facts_reader_file.chmod(0o600)
+    files["facts"] = facts_reader_file
     stage_batch(tmp_path, instance, epoch)
     batch_path = tmp_path / "batches/00.json"
     batch = json.loads(batch_path.read_bytes())
@@ -168,7 +206,7 @@ def test_archival_batch_is_claimed_once_and_real_review_is_preserved(tmp_path, m
                      route_publishers={"telegram":FixtureTelegram(sinks["telegram"],settings.root)},bootstrap_targets=False)
     try:
         with (psycopg.connect(uris["control"]) as control, psycopg.connect(uris["events"]) as events,
-              psycopg.connect(uris["facts"]) as facts):
+              psycopg.connect(facts_reader) as facts):
             profile_dir = Path(__file__).parents[2]/"profiles/examples"
             profile = register(control,events,template_dir=profile_dir,instance=instance,profile="finance",source_count=1)
             from registry import get_current_profile
@@ -269,12 +307,12 @@ def test_fixture_batch_persists_exact_synthetic_quote(tmp_path, monkeypatch):
     from artifact_store import VolumeAssetStore
     from seed_historical_bulletin import stage_batch
 
-    dsn_file = os.getenv("SOAK_FINANCE_FACTS_DSN_FILE")
+    dsn_file = os.getenv("SOAK_FINANCE_BATCH_FACTS_DSN_FILE") or os.getenv("SOAK_FINANCE_FACTS_DSN_FILE")
     if not dsn_file:
         pytest.skip("dedicated finance facts PostgreSQL required")
-    (tmp_path / "facts.dsn").write_bytes(Path(dsn_file).read_bytes())
     instance = "finance-" + uuid4().hex[:10]
     monkeypatch.setenv("EDITORIAL_INSTANCE_ID", instance)
+    _configure_finance_fixture(tmp_path, Path(dsn_file).read_text().strip(), instance, monkeypatch)
     epoch = int(datetime.now(timezone.utc).timestamp())
     batch_hash = stage_batch(tmp_path, instance, epoch)
     assert stage_batch(tmp_path, instance, epoch) == batch_hash

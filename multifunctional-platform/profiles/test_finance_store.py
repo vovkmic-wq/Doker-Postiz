@@ -334,7 +334,7 @@ def test_runtime_role_provisioning_rejects_privileged_or_shared_logins_before_gr
                     index, value = risk_flags[self.connection.role_risk]
                     flags[index] = value
                 self.rows = [(name, *flags) for name in names]
-            elif "WITH explicit_acl" in statement:
+            elif "explicit_acl AS (" in statement:
                 names = params[1]
                 self.rows = [
                     (name, self.connection.object_owner, self.connection.unrelated_acl)
@@ -386,6 +386,11 @@ def test_postgres_fact_history_conflicts_and_immutability_on_isolated_database()
             )
         initialize(admin, instance_id=instance_id)
         provision_runtime_roles(admin, instance_id=instance_id)
+        admin.execute("CREATE TABLE public.extra_finance_acl (id integer)")
+        admin.execute("GRANT SELECT ON public.extra_finance_acl TO PUBLIC")
+        with pytest.raises(FinanceStoreError, match="FINANCE_RUNTIME_ROLE_NOT_ISOLATED"):
+            provision_runtime_roles(admin, instance_id=instance_id)
+        admin.execute("DROP TABLE public.extra_finance_acl")
 
     with psycopg.connect(writer_dsn, autocommit=True) as writer:
         first = record_fact(writer, instance_id=instance_id, fact=fact(), now=NOW, ttl_seconds=120)
@@ -409,7 +414,7 @@ def test_postgres_fact_history_conflicts_and_immutability_on_isolated_database()
         assert find_ingest_batch(writer, instance_id="finance-other", batch_sha256="c" * 64) is None
         with pytest.raises(psycopg.Error, match="row-level security"):
             record_ingest_batch(writer, instance_id="finance-other", batch_sha256="d" * 64,
-                                admission_receipt=admission, fact_count=1,
+                                admission_receipt={**admission, "instance_id": "finance-other"}, fact_count=1,
                                 result_counts={"inserted": 1, "duplicate": 0, "conflict": 0})
         with writer.cursor() as cursor:
             cursor.execute("SELECT count(*) FROM editorial_finance.facts")
@@ -417,6 +422,8 @@ def test_postgres_fact_history_conflicts_and_immutability_on_isolated_database()
             cursor.execute("SELECT count(*) FROM editorial_finance.facts WHERE instance_id=%s",
                            ("finance-other",))
             assert cursor.fetchone()[0] == 0
+            with pytest.raises(psycopg.Error, match="permission denied"):
+                cursor.execute("UPDATE editorial_finance.facts SET age_seconds=0")
             with pytest.raises(psycopg.Error, match="row-level security"):
                 cursor.execute(
                     "INSERT INTO editorial_finance.facts "

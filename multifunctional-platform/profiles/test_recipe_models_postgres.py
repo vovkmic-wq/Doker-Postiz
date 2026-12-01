@@ -337,6 +337,13 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
     norm_claim = s08.post(
         "jobs.claim", {"request_id": "normalize-claim", "task_types": ["normalize"], "lease_seconds": 300}
     )
+    assert "storage_admission" not in norm_claim
+    with psycopg.connect(dsn[1]) as db:
+        stored_admission, = db.execute(
+            "SELECT admission_receipt FROM s04.claim_request WHERE request_id=%s", ("normalize-claim",),
+        ).fetchone()
+    assert stored_admission["operation"] == "new_preparation"
+    assert stored_admission["profile"] == "recipes"
     norm = RecipeNormalizerWorker(
         state_jobs_client=s08, rules_adapter=role_assets("S08").adapter, worker_id=role_ids["S08"]
     ).execute_active_claim(norm_claim)

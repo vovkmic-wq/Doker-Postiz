@@ -940,6 +940,21 @@ runs reported the existing Starlette TestClient deprecation warning.
 Evidence and JUnit files are listed in
 `data/check-runs/full-profiles-e8-vm100-20261201/receipt.json`.
 
+The additional PostgreSQL fixture matrix uses one isolated VM with
+fresh databases. The NEWS metrics test requires PostgreSQL itself to
+listen on loopback port 5432 and verifies both bootstrap DB comments.
+The cloned NEWS database has its own marker and a committed schema
+before the independent probe connects. Cleanup drops the marked clone
+after verifying its identity.
+
+The Finance archival fixture takes a disposable admin DSN in
+`SOAK_FINANCE_FACTS_DSN_FILE`. It provisions separate fact-writer and
+reader logins and supplies the normal importer with its scoped synthetic
+admission receipt. Set `SOAK_FINANCE_BATCH_FACTS_DSN_FILE` for the
+separate quote replay test. Run the latter in a fresh cluster so explicit
+PUBLIC grants from other fixture databases cannot affect the finance ACL
+audit.
+
 #### D12 wall-time verifier regression — 29 November 2026
 
 The local 72-hour journal validator now measures minimum window duration from

@@ -536,3 +536,9 @@ synthetic instance. Receipt: ignored
 Compose output as UTF-8 and confirms both synthetic secret paths resolve to files
 inside the temporary root. No daemon, image build, container, PostgreSQL or VM
 was used; native runtime acceptance remains open.
+
+### Квитанция допуска S04
+
+Квитанция хранения сохраняется в `s04.claim_request.admission_receipt`
+вместе с claim. Штатный ответ S04 остаётся в закреплённой версии
+контракта. Повтор того же запроса находит уже сохранённое решение.

@@ -91,7 +91,7 @@ def _connect(psycopg, dsn: str, **kwargs):
         connection.close()
 
 
-def _server_identity(connection, *, database: str, user: str) -> None:
+def _server_identity(connection, *, database: str, user: str, marker: str = _DB_MARKER) -> None:
     with connection.transaction(), connection.cursor() as cursor:
         # Role provisioners must place a random password in CREATE/ALTER ROLE
         # SQL. On this disposable cluster, disable every PostgreSQL statement
@@ -120,13 +120,13 @@ def _server_identity(connection, *, database: str, user: str) -> None:
                 or any(entry.strip() for entry in logging[7:])):
             pytest.fail("database logging/preload policy cannot safely contain disposable role passwords")
         cursor.execute(
-            "SELECT current_database(),current_user,inet_server_addr()::text,"
+            "SELECT current_database(),current_user,host(inet_server_addr()),"
             "inet_server_port(),rolsuper,shobj_description(d.oid,'pg_database') "
             "FROM pg_roles r CROSS JOIN pg_database d "
             "WHERE r.rolname=current_user AND d.datname=current_database()"
         )
         identity = cursor.fetchone()
-    if identity != (database, user, _LOOPBACK, 5432, True, _DB_MARKER):
+    if identity != (database, user, _LOOPBACK, 5432, True, marker):
         pytest.fail("PostgreSQL disposable database identity/marker mismatch")
 
 
@@ -179,7 +179,7 @@ def _profile(instance_id: str, source_id: str) -> dict:
         "source_id": source_id,
         "kind": "rss",
         "url": "https://metrics-fixture.invalid/feed.xml",
-        "enabled": True,
+        "enabled": False,
         "collector": {"max_items_per_run": 1, "language_hint": "ru", "full_text": False},
         "rights": {
             "status": "verified", "basis": "synthetic test fixture",
@@ -235,7 +235,6 @@ def test_news_metrics_roles_real_probe_and_observer_on_disposable_loopback_postg
     control_role_oid: int | None = None
     news_role_oid: int | None = None
     runtime_role_oid: int | None = None
-    source_row_created = False
     observer_output = tmp_path / "observation.jsonl"
     observer_lock_dir = tmp_path / "locks"
     observer_lock_dir.mkdir(mode=0o700)
@@ -305,7 +304,7 @@ def test_news_metrics_roles_real_probe_and_observer_on_disposable_loopback_postg
             if database_identity is None or database_identity[1] != database_marker:
                 raise RuntimeError("D12_METRICS_E2E_DATABASE_MARKER_FAILED")
             new_database_oid = database_identity[0]
-            _server_identity(news_admin, database=database_name, user=news_user)
+            _server_identity(news_admin, database=database_name, user=news_user, marker=database_marker)
             runtime_dsn = psycopg.conninfo.make_conninfo(
                 news_admin_dsn, user=runtime_role, password=runtime_password)
             news_metrics_dsn = psycopg.conninfo.make_conninfo(
@@ -325,10 +324,11 @@ def test_news_metrics_roles_real_probe_and_observer_on_disposable_loopback_postg
                 require_new=True, creation_marker=news_marker,
             )
             news_role_oid = _role_identity(news_admin, news_role)[0]
-            migrate_news_schema(
-                news_admin, runtime_dsn, news_metrics_dsn, instance_id=instance_id,
-                connect_factory=psycopg.connect,
-            )
+            with news_admin.transaction():
+                migrate_news_schema(
+                    news_admin, runtime_dsn, news_metrics_dsn, instance_id=instance_id,
+                    connect_factory=psycopg.connect,
+                )
             now = datetime.now(timezone.utc).timestamp()
             poll_state = {
                 "consecutive_failures": 0,
@@ -344,7 +344,6 @@ def test_news_metrics_roles_real_probe_and_observer_on_disposable_loopback_postg
                     "(instance_id,source_id,state,revision) VALUES (%s,%s,%s::jsonb,1)",
                     (instance_id, source_id, json.dumps(poll_state, separators=(",", ":"))),
                 )
-            source_row_created = True
 
         _write_private(control_metrics_file, control_metrics_dsn.encode("utf-8"))
         _write_private(news_metrics_file, news_metrics_dsn.encode("utf-8"))
@@ -356,18 +355,18 @@ def test_news_metrics_roles_real_probe_and_observer_on_disposable_loopback_postg
             "--source-token-key-file", str(token_file),
         ]
         wrapper.write_text(
-            "import json, sys\n"
+            "import sys\n"
             f"sys.path.insert(0, {str(Path(__file__).parent)!r})\n"
             f"sys.path.insert(0, {str(_E8)!r})\n"
             "from probe_news_application_metrics import main\n"
-            f"raise SystemExit(main(json.loads({json.dumps(json.dumps(probe_arguments))!r})) )\n",
+            f"raise SystemExit(main({probe_arguments!r}))\n",
             encoding="utf-8",
         )
         os.chmod(wrapper, 0o600)
         observer.observe(
             [sys.executable, str(wrapper)],
             type("ObserverArgs", (), {
-                "count": 1, "period": 2, "timeout": 1, "max_age": 90,
+                "count": 1, "period": 6, "timeout": 5, "max_age": 90,
                 "lock_dir": observer_lock_dir, "output": observer_output,
                 "instance": instance_id, "profile": "news", "window_id": "e2e-" + fixture_nonce,
             })(),
@@ -400,19 +399,6 @@ def test_news_metrics_roles_real_probe_and_observer_on_disposable_loopback_postg
                 "D12_METRICS_E2E_SECRET_FILE_CLEANUP_UNKNOWN",
                 lambda path=secret_file: path.unlink(missing_ok=True),
             )
-        if source_row_created:
-            def remove_source_row() -> None:
-                with _connect(psycopg, news_admin_dsn) as cleanup_news:
-                    with cleanup_news.transaction(), cleanup_news.cursor() as cursor:
-                        cursor.execute(
-                            "DELETE FROM editorial_news.source_poll_state "
-                            "WHERE instance_id=%s AND source_id=%s AND revision=1 AND state=%s::jsonb",
-                            (instance_id, source_id,
-                             json.dumps(poll_state, separators=(",", ":"))),
-                        )
-                        if cursor.rowcount != 1:
-                            raise RuntimeError("synthetic row identity mismatch")
-            attempt_cleanup("D12_METRICS_E2E_SYNTHETIC_ROW_CLEANUP_UNKNOWN", remove_source_row)
         if database_creation_attempted:
             def drop_marked_database() -> None:
                 with _connect(psycopg, news_bootstrap_dsn, autocommit=True) as cleanup_bootstrap:
