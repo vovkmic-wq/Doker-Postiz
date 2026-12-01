@@ -153,6 +153,14 @@ def test_news_c05_replay_reads_without_eagerly_constructing_writer(tmp_path, mon
     deferred.close()
 
 
+def test_c05_writer_releases_connection_before_read_only_replay(tmp_path):
+    store = VolumeAssetStore(tmp_path)
+    with store._db() as db:
+        assert db.execute("SELECT 1").fetchone()[0] == 1
+    with pytest.raises(sqlite3.ProgrammingError, match="closed database"):
+        db.execute("SELECT 1")
+
+
 def test_news_deferred_store_promotes_only_when_quality_asset_is_written(tmp_path):
     volume = tmp_path / "news-instance"
     VolumeAssetStore(volume)

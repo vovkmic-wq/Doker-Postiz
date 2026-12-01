@@ -9,6 +9,8 @@ import os
 import re
 import sqlite3
 import uuid
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -252,12 +254,14 @@ class VolumeAssetStore:
             if "purging_operation_id" not in asset_columns:
                 db.execute("ALTER TABLE assets ADD COLUMN purging_operation_id TEXT")
 
-    def _db(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.db_path, timeout=10, isolation_level="IMMEDIATE")
-        db.row_factory = sqlite3.Row
-        db.execute("PRAGMA foreign_keys=ON")
-        db.execute("BEGIN IMMEDIATE")
-        return db
+    @contextmanager
+    def _db(self) -> Iterator[sqlite3.Connection]:
+        with closing(sqlite3.connect(self.db_path, timeout=10, isolation_level="IMMEDIATE")) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("BEGIN IMMEDIATE")
+            with db:
+                yield db
 
     @staticmethod
     def _current_manifest_entries(db: sqlite3.Connection) -> list[dict[str, Any]]:
