@@ -8,10 +8,14 @@ from llama_router_entry import MODELS, model_directory
 
 
 @pytest.mark.parametrize(("budget", "threads"), [(None, "2"), ("4", "4"), ("6", "6")])
-def test_router_uses_matching_threads_for_bounded_cpu_budget(monkeypatch, budget, threads):
+@pytest.mark.parametrize(("context", "context_flag"), [(None, "4096"), ("6144", "6144")])
+def test_router_uses_matching_threads_for_bounded_cpu_budget(monkeypatch, budget, threads, context, context_flag):
     monkeypatch.delenv("LLAMA_ROUTER_CPUS", raising=False)
+    monkeypatch.delenv("LLAMA_ROUTER_CONTEXT_TOKENS", raising=False)
     if budget is not None:
         monkeypatch.setenv("LLAMA_ROUTER_CPUS", budget)
+    if context is not None:
+        monkeypatch.setenv("LLAMA_ROUTER_CONTEXT_TOKENS", context)
     monkeypatch.setattr(llama_router_entry, "verify", lambda *_: None)
     monkeypatch.setattr(llama_router_entry, "model_directory", lambda *_: None)
     monkeypatch.setattr(llama_router_entry.Path, "read_bytes", lambda *_: b'{"artifacts":{}}')
@@ -20,6 +24,7 @@ def test_router_uses_matching_threads_for_bounded_cpu_budget(monkeypatch, budget
     llama_router_entry.main()
     command, = launches
     assert command[command.index("--threads") + 1] == threads
+    assert command[command.index("--ctx-size") + 1] == context_flag
     assert command[command.index("--models-max") + 1] == "1"
 
 
@@ -27,6 +32,14 @@ def test_router_uses_matching_threads_for_bounded_cpu_budget(monkeypatch, budget
 def test_router_rejects_an_unsupported_cpu_budget_before_mount_checks(monkeypatch, unsupported):
     monkeypatch.setenv("LLAMA_ROUTER_CPUS", unsupported)
     with pytest.raises(ValueError, match="CPU_BUDGET_INVALID"):
+        llama_router_entry.main()
+
+
+@pytest.mark.parametrize("unsupported", ["0", "8192", "4.5", ""])
+def test_router_rejects_unsupported_context_before_mount_checks(monkeypatch, unsupported):
+    monkeypatch.setenv("LLAMA_ROUTER_CPUS", "2")
+    monkeypatch.setenv("LLAMA_ROUTER_CONTEXT_TOKENS", unsupported)
+    with pytest.raises(ValueError, match="CONTEXT_BUDGET_INVALID"):
         llama_router_entry.main()
 
 

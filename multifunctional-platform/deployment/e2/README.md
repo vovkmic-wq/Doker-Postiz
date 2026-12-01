@@ -904,3 +904,9 @@ and thread count. The entry point rejects other values before opening model
 artifacts. The model digests, one resident slot and 7 GiB container limit
 stay pinned. Confirm the selected quota on the isolated VM before measuring
 latency.
+
+The router defaults to a 4,096-token context.
+`LLAMA_ROUTER_CONTEXT_TOKENS=6144` selects the larger bounded context for
+an isolated rehearsal. The entry point rejects other values before opening
+the models. Keep the 7 GiB container limit and one resident slot. Measure
+container memory and check for truncation during the new rehearsal.

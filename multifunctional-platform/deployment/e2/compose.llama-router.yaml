@@ -14,6 +14,7 @@ services:
     environment:
       HOME: /tmp
       LLAMA_ROUTER_CPUS: "${LLAMA_ROUTER_CPUS:-2}"
+      LLAMA_ROUTER_CONTEXT_TOKENS: "${LLAMA_ROUTER_CONTEXT_TOKENS:-4096}"
     tmpfs: ["/tmp:rw,mode=1777,size=128m"]
     networks: [ai_internal]
     entrypoint: [/opt/venv/bin/python, /opt/e2/llama_router_entry.py]

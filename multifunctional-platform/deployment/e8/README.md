@@ -733,6 +733,14 @@ disposable PostgreSQL. The preceding broader Windows run on `cef4259`
 passed 1,635 tests across profiles, E8, and the E2 router, with 75 skips
 for Linux features or separate databases and service fixtures.
 
+The VM100 briefing run returned HTTP 200 with an incomplete JSON string
+from Ministral. The llama.cpp trace recorded `n_ctx_slot = 4096` and
+`truncated = 1`. The durable claim is `blocked_unknown` with
+`INVALID_EDITOR_RESULT`; the run left zero drafts and dispatches. Peak
+router cgroup memory was about 4.26 GB and no OOM kills were observed.
+A fresh rehearsal can select the 6,144-token router context alongside
+the shorter briefing. Its deadline and editorial gates still apply.
+
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing
 per-instance SELECT-only control role. Its administrative control DSN is used
