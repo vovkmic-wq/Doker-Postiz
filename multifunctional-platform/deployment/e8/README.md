@@ -632,6 +632,9 @@ Each claim or receipt operation owns an explicit transaction, so the claim is
 visible to another PostgreSQL session before language inference starts.
 VM100 PostgreSQL 16.15 confirmed the claim remains `blocked_unknown` after
 a simulated loss of the model response and a fresh worker connection skips it.
+The continuous worker configures its scoped registry login with a read-only
+session default and autocommit. Registry lookups release their relation locks
+before inference, so they can coexist with PostgreSQL schema maintenance.
 
 On 1 December 2026, the isolated VM100 NEWS RU setup ran against PostgreSQL
 17.11 with the exact 0.15.28 wheel and verified E0 source archive. The collector

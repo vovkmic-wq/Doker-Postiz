@@ -609,6 +609,7 @@ def test_pg_poll_worker_role_is_read_and_lease_scoped(pg_connection):
 
 def test_pg_metrics_role_is_select_only_and_instance_scoped(pg_connection):
     import psycopg
+    from psycopg.pq import TransactionStatus
     from news_prepare_runner import _require_scoped_control_reader
 
     _require_metrics_catalog_superuser(pg_connection)
@@ -723,13 +724,14 @@ def test_pg_metrics_role_is_select_only_and_instance_scoped(pg_connection):
             assert get_current_profile(scoped, own["instance_id"])["revision"] == own_revision
             assert get_current_profile(scoped, sibling["instance_id"]) is None
             assert get_source_polling_activation(scoped, own["instance_id"])["state"] == "paused"
-        with psycopg.connect(dsn) as reader:
+        with psycopg.connect(dsn, autocommit=True) as reader:
             _require_scoped_control_reader(reader, own["instance_id"])
             with reader.cursor() as cursor:
                 cursor.execute("SHOW transaction_read_only")
                 assert cursor.fetchone() == ("on",)
             assert get_current_profile(reader, own["instance_id"])["revision"] == own_revision
             assert get_source_polling_activation(reader, own["instance_id"])["state"] == "paused"
+            assert reader.info.transaction_status == TransactionStatus.IDLE
         with psycopg.connect(dsn) as reader:
             with pytest.raises(RegistryError, match="NEWS_PREPARE_CONTROL_READER_INVALID"):
                 _require_scoped_control_reader(reader, sibling["instance_id"])

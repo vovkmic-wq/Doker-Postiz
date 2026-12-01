@@ -690,6 +690,8 @@ def _require_scoped_control_reader(connection, instance_id: str) -> None:
 
     connection.read_only = True
     with connection.cursor() as cursor:
+        if connection.autocommit:
+            cursor.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
         cursor.execute(
             "SELECT session_user=current_user, current_user::text, "
             "editorial_control.current_instance_id(), "
@@ -747,7 +749,9 @@ def main(argv: list[str] | None = None) -> int:
             _write_worker_status("leader_acquired", core=core)
             while not stop.is_set():
                 try:
-                    with psycopg.connect(control_dsn, connect_timeout=5) as control, psycopg.connect(
+                    # The registry reads run before inference. Close each
+                    # statement transaction so DDL and maintenance are not held up.
+                    with psycopg.connect(control_dsn, connect_timeout=5, autocommit=True) as control, psycopg.connect(
                             news_dsn, connect_timeout=5, autocommit=True) as events:
                         if len({control.info.dbname, events.info.dbname, core.db.engine.url.database}) != 3:
                             raise RuntimeError("NEWS_PREPARE_DATABASES_NOT_ISOLATED")
