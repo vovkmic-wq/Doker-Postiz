@@ -330,6 +330,27 @@ the nested Postiz component was unavailable.
 Receipt `data/check-runs/d11-component-collector-vm100-20261201/receipt.json`,
 SHA-256 `b453d800cc7142afc0030eff4fd778ecb36c3bbe7a176795989664a9425ec550`.
 
+### Signed snapshot assembly
+
+`storage_snapshot_producer.produce_storage_snapshot` verifies the exact
+deployment policy pin and authority signature before collecting. It verifies
+the signature of a separate support authority and binds its application
+counters and recovery timestamps to the exact policy and instance.
+`storage-support-evidence-v1` carries the digests of the verified backup
+and its matched successful restore. The support authority must check those
+artifacts before attesting. The producer validates its attestation, scope
+and chronology; it does not open or restore the backup itself.
+
+The producer calls trusted readers for PostgreSQL, volumes and components.
+It validates the combined v2 envelope before signing, rejects incomplete
+or unsafe evidence, and retains measured hard-floor refusals in a signed
+snapshot. The snapshot time uses the older support observation so a slow run
+cannot refresh stale evidence. The snapshot ID binds the exact support
+attestation and metrics. The policy, support and observer keys must differ.
+Tests used ephemeral keys and passed the result through ordinary required-mode
+admission. Connection of the live collectors, independent support attestation
+and atomic publication into the admission input directory remain open.
+
 Retention records preserve active references/holds, unknown, sending, quarantine,
 dispute, claims, approvals, dispatch, receipts, pins, used/cancelled items without
 the exact hot dedupe key, and all classes without explicit policy. An existing
