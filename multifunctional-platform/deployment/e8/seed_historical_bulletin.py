@@ -6,10 +6,13 @@ import json
 import os
 import re
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from secrets import token_hex
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 import time
 from datetime import datetime, timedelta, timezone
 
+import psycopg
+from psycopg import sql
 from sqlalchemy.engine import make_url
 
 from artifact_raw_adapter import C05RawAssetAdapter
@@ -17,8 +20,43 @@ from artifact_store import VolumeAssetStore
 from finance_batch import batch_digest
 from finance_ingest_runner import run
 from finance_source_policy import canonical_policy_bytes, policy_sha256
+from finance_store import initialize, provision_runtime_roles, reader_role, writer_role
+from seed_news_storage_admission import seed as seed_storage
 from unittest.mock import patch
 from soak_feed import HOURS, SOURCE_ORIGIN, TERMS_SHA256
+
+
+def fixture_database(dsn):
+    database = make_url(dsn)
+    if (os.getenv("E8_SYNTHETIC_TRANSPORT") != "1"
+            or database.get_backend_name() != "postgresql"
+            or database.host not in {"127.0.0.1", "localhost", "::1"}
+            or database.query
+            or not (database.database or "").endswith(("_fixture", "_test"))):
+        raise ValueError("SOAK_DATABASE_NOT_DISPOSABLE")
+    return database
+
+
+def provision_fixture_facts(state, instance, admin_dsn):
+    """Provision separate, least-privilege endpoints in a fresh fixture database."""
+    database = fixture_database(admin_dsn)
+    roles = ((writer_role(instance), "facts-writer.dsn"), (reader_role(instance), "facts.dsn"))
+    credentials = [(role, filename, token_hex(32)) for role, filename in roles]
+    with psycopg.connect(admin_dsn) as admin:
+        for role, _, password in credentials:
+            admin.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
+                sql.Identifier(role), sql.Literal(password),
+            ))
+        initialize(admin, instance_id=instance)
+        provision_runtime_roles(admin, instance_id=instance)
+    for role, filename, password in credentials:
+        endpoint = state / filename
+        url = database.set(username=role, password=password)
+        descriptor = os.open(endpoint, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            stream.write(url.render_as_string(hide_password=False))
+            stream.flush()
+            os.fsync(stream.fileno())
 
 
 def planned_source_policy(instance):
@@ -97,10 +135,9 @@ def stage_batch(state, instance, epoch, hour=0):
         raise ValueError("SOAK_FINANCE_HOUR_NOT_CURRENT")
     if os.getenv("EDITORIAL_INSTANCE_ID") != instance:
         raise ValueError("SOAK_FINANCE_INSTANCE_MISMATCH")
-    dsn = (state / "facts.dsn").read_text().strip()
-    database = make_url(dsn)
-    if database.get_backend_name() != "postgresql" or not (database.database or "").endswith(("_fixture", "_test")):
-        raise ValueError("SOAK_DATABASE_NOT_DISPOSABLE")
+    dsn = (state / "facts-writer.dsn").read_text(encoding="utf-8").strip()
+    if fixture_database(dsn).username != writer_role(instance):
+        raise ValueError("SOAK_FINANCE_WRITER_ROLE_MISMATCH")
     writer = C05RawAssetAdapter(VolumeAssetStore(state / instance), principal={
         "subject": instance, "read_scopes": ["source"], "write_scopes": ["source"]})
     raw = writer.put(original, expected_sha256=hashlib.sha256(original).hexdigest())
@@ -113,11 +150,15 @@ def stage_batch(state, instance, epoch, hour=0):
     policy_bytes = canonical_policy_bytes(source_policy)
     policy_path = state / "finance-source-policy.json"
     persist_exact(policy_path, source_policy)
-    with patch.dict(os.environ, {
-        "EDITORIAL_FINANCE_SOURCE_POLICY_FILE": str(policy_path),
-        "EDITORIAL_FINANCE_SOURCE_POLICY_SHA256": hashlib.sha256(policy_bytes).hexdigest(),
-    }):
-        receipt = run(path, dsn=dsn)
+    with TemporaryDirectory(prefix="finance-admission-", dir=state) as admission:
+        seed_storage(Path(admission), instance, profile="finance")
+        with patch.dict(os.environ, {
+            "EDITORIAL_FINANCE_SOURCE_POLICY_FILE": str(policy_path),
+            "EDITORIAL_FINANCE_SOURCE_POLICY_SHA256": hashlib.sha256(policy_bytes).hexdigest(),
+            "EDITORIAL_STORAGE_ADMISSION_MODE": "synthetic_test",
+            "EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": admission,
+        }):
+            receipt = run(path, dsn=dsn)
     if receipt["counts"] not in ({"inserted": 1, "conflict": 0, "duplicate": 0},
                                   {"inserted": 0, "conflict": 0, "duplicate": 1}):
         raise ValueError("SOAK_FINANCE_FIXTURE_FACT_MISSING")

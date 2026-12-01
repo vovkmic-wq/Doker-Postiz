@@ -172,10 +172,19 @@ POLICY
     for role in "${roles[@]}"; do
         name=e8_${profile}_${role}_fixture
         docker exec "$db" createdb -U postgres "$name"
+        if [[ "$profile" == finance ]]; then
+            # Keep the fixture databases private when a provisioner adds explicit CONNECT grants.
+            docker exec "$db" psql -Xq -v ON_ERROR_STOP=1 -U postgres \
+                -c "REVOKE ALL ON DATABASE $name FROM PUBLIC"
+        fi
+        # The seeder writes the Hub endpoint exclusively from DATABASE_URL.
+        if [[ "$role" == hub ]]; then continue; fi
         db_host=127.0.0.1
         if [[ "$variant" == news-russian ]]; then db_host="$project-db"; fi
-        printf 'postgresql://postgres:%s@%s/%s\n' "$admin_password" "$db_host" "$name" >"$out/state/$role.dsn"
-        chown 10001:10001 "$out/state/$role.dsn"
+        dsn_file="$out/state/$role.dsn"
+        if [[ "$role" == facts ]]; then dsn_file="$out/state/facts-admin.dsn"; fi
+        printf 'postgresql://postgres:%s@%s/%s\n' "$admin_password" "$db_host" "$name" >"$dsn_file"
+        chown 10001:10001 "$dsn_file"
     done
     hub_host=127.0.0.1
     if [[ "$variant" == news-russian ]]; then hub_host="$project-db"; fi
@@ -224,6 +233,12 @@ opts=(--pull never "${client_network_args[@]}" --read-only --cap-drop ALL --secu
     -e PYTHONPATH=/code/profiles:/code/deployment/e8 -e E8_SYNTHETIC_TRANSPORT=1
     --mount "type=bind,src=$out/state,dst=/case" --mount "type=bind,src=$code,dst=/code,readonly" --mount "type=bind,src=$bundle/source,dst=/source,readonly")
 if [[ "$variant" == default ]]; then opts+=(-e E8_DATABASE_LOOPBACK_FIXTURE=1); fi
+if [[ "$phase" == run && "$profile" == finance ]]; then
+    finance_policy_sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["finance_source_policy_sha256"])' "$out/seed.json")
+    [[ "$finance_policy_sha" =~ ^[0-9a-f]{64}$ ]]
+    opts+=(-e EDITORIAL_FINANCE_SOURCE_POLICY_FILE=/case/finance-source-policy.json
+        -e "EDITORIAL_FINANCE_SOURCE_POLICY_SHA256=$finance_policy_sha")
+fi
 if [[ "$phase" == setup ]]; then
     seed_args=()
     seed_gateway_args=()

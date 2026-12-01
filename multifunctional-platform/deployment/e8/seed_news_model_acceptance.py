@@ -110,6 +110,7 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
         revision = get_current_profile(control, instance)["revision"]
     rejected_cases = []
     duplicate_cases = []
+    finance_scope = {}
     if news_russian:
         with psycopg.connect(pair["events_dsn_file"].read_text().strip()) as events:
             with events.cursor() as cursor:
@@ -158,12 +159,21 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
             permit["russian_rejections"] = rejected_cases
             permit["russian_duplicates"] = duplicate_cases
     else:
-        from seed_historical_bulletin import planned_batch, stage_batch
-        os.environ["EDITORIAL_INSTANCE_ID"] = instance
+        from finance_source_policy import policy_sha256
+        from seed_historical_bulletin import (
+            planned_batch, planned_source_policy, provision_fixture_facts, stage_batch,
+        )
+        from unittest.mock import patch
+
+        admin_endpoint = state / "facts-admin.dsn"
+        provision_fixture_facts(state, instance, admin_endpoint.read_text(encoding="utf-8").strip())
+        admin_endpoint.unlink()
+        finance_scope["finance_source_policy_sha256"] = policy_sha256(planned_source_policy(instance))
         permit["batch_sha256"] = {str(hour): planned_batch(instance, epoch, hour)[1]["batch_sha256"]
                                   for hour in range(hours)}
-        if stage_batch(state, instance, epoch) != permit["batch_sha256"]["0"]:
-            raise ValueError("SOAK_FINANCE_AUTHORIZATION_MISMATCH")
+        with patch.dict(os.environ, {"EDITORIAL_INSTANCE_ID": instance}):
+            if stage_batch(state, instance, epoch) != permit["batch_sha256"]["0"]:
+                raise ValueError("SOAK_FINANCE_AUTHORIZATION_MISMATCH")
     with (state / "permit.json").open("x") as stream:
         json.dump(permit, stream)
     (state / "journal").mkdir(mode=0o700)
@@ -214,6 +224,7 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
     return {"start": epoch, "instance": instance, "profile_revision": revision,
             "observations": report["ingestion"]["detected_items"],
             "russian_rejections": rejected_cases, "russian_duplicates": duplicate_cases,
+            **finance_scope,
             **({"hub_database_scope": hub_scope} if news_russian else {})}
 
 

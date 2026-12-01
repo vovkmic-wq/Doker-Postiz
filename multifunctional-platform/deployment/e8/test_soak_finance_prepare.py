@@ -15,8 +15,6 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.engine import make_url
 
-from finance_store import initialize as initialize_finance
-from finance_store import provision_runtime_roles, reader_role, writer_role
 from max_postiz_agent.db import Database, Job
 from max_postiz_agent.hub import HubService
 from max_postiz_agent.hub_models import Dispatch
@@ -32,35 +30,14 @@ from soak_verify_finance import verify
 
 
 def _configure_finance_fixture(root, admin_dsn, instance, monkeypatch):
-    url = make_url(admin_dsn)
-    assert url.host in {"127.0.0.1", "localhost", "::1"}
-    assert (url.database or "").endswith(("_fixture", "_test"))
-    writer, reader = writer_role(instance), reader_role(instance)
-    write_password, read_password = secrets.token_hex(24), secrets.token_hex(24)
-    with psycopg.connect(admin_dsn) as admin:
-        for role, password in ((writer, write_password), (reader, read_password)):
-            admin.execute(psycopg.sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
-                psycopg.sql.Identifier(role), psycopg.sql.Literal(password),
-            ))
-        initialize_finance(admin, instance_id=instance)
-        provision_runtime_roles(admin, instance_id=instance)
-    target = root / "facts.dsn"
-    target.write_text(url.set(username=writer, password=write_password).render_as_string(hide_password=False))
-    target.chmod(0o600)
-    from seed_news_storage_admission import seed
-
-    admission = root / "storage-admission"
-    admission.mkdir(mode=0o700)
-    seed(admission, instance, profile="finance")
-    monkeypatch.setenv("EDITORIAL_STORAGE_ADMISSION_MODE", "synthetic_test")
-    monkeypatch.setenv("EDITORIAL_STORAGE_ADMISSION_INPUT_DIR", str(admission))
-    monkeypatch.setenv("E8_SYNTHETIC_TRANSPORT", "1")
     from finance_source_policy import policy_sha256
-    from seed_historical_bulletin import planned_source_policy
+    from seed_historical_bulletin import planned_source_policy, provision_fixture_facts
 
+    monkeypatch.setenv("E8_SYNTHETIC_TRANSPORT", "1")
+    provision_fixture_facts(root, instance, admin_dsn)
     monkeypatch.setenv("EDITORIAL_FINANCE_SOURCE_POLICY_FILE", str(root / "finance-source-policy.json"))
     monkeypatch.setenv("EDITORIAL_FINANCE_SOURCE_POLICY_SHA256", policy_sha256(planned_source_policy(instance)))
-    return url.set(username=reader, password=read_password).render_as_string(hide_password=False)
+    return (root / "facts.dsn").read_text(encoding="utf-8").strip()
 
 
 def test_finance_bulletin_contains_only_source_link_and_permitted_summary():
@@ -305,17 +282,31 @@ def test_archival_batch_is_claimed_once_and_real_review_is_preserved(tmp_path, m
 
 def test_fixture_batch_persists_exact_synthetic_quote(tmp_path, monkeypatch):
     from artifact_store import VolumeAssetStore
+    from finance_store import reader_role, writer_role
     from seed_historical_bulletin import stage_batch
+    from storage_admission import valid_durable_admission_receipt
 
     dsn_file = os.getenv("SOAK_FINANCE_BATCH_FACTS_DSN_FILE") or os.getenv("SOAK_FINANCE_FACTS_DSN_FILE")
     if not dsn_file:
         pytest.skip("dedicated finance facts PostgreSQL required")
     instance = "finance-" + uuid4().hex[:10]
     monkeypatch.setenv("EDITORIAL_INSTANCE_ID", instance)
-    _configure_finance_fixture(tmp_path, Path(dsn_file).read_text().strip(), instance, monkeypatch)
+    reader_dsn = _configure_finance_fixture(tmp_path, Path(dsn_file).read_text().strip(), instance, monkeypatch)
     epoch = int(datetime.now(timezone.utc).timestamp())
     batch_hash = stage_batch(tmp_path, instance, epoch)
     assert stage_batch(tmp_path, instance, epoch) == batch_hash
+    with psycopg.connect(reader_dsn) as reader:
+        assert reader.execute("SELECT current_user").fetchone() == (reader_role(instance),)
+        assert reader.execute("SELECT count(*) FROM editorial_finance.facts").fetchone() == (1,)
+    writer_dsn = (tmp_path / "facts-writer.dsn").read_text(encoding="utf-8").strip()
+    with psycopg.connect(writer_dsn) as writer:
+        assert writer.execute(
+            "SELECT current_user, has_table_privilege('editorial_finance.facts','UPDATE')",
+        ).fetchone() == (writer_role(instance), False)
+        row, = writer.execute("SELECT admission_receipt FROM editorial_finance.ingest_batches").fetchall()
+        assert valid_durable_admission_receipt(
+            row[0], operation="new_collection", instance_id=instance, profile="finance",
+        )
     batch = json.loads((tmp_path / "batches/00.json").read_bytes())
     source_receipt = tmp_path / "batches" / ("source-" + batch["facts"][0]["source"]["content_sha256"] + ".json")
     raw = json.loads(source_receipt.read_bytes())
