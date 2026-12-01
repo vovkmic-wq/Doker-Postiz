@@ -1,6 +1,6 @@
 # Трассировка приёмки A06–A13
 
-Текущий проверенный code baseline: 29 ноября 2026, Europe/Moscow; branch
+Исторический проверенный code baseline: 29 ноября 2026, Europe/Moscow; branch
 `codex/multifunctional-platform-e0`, HEAD `1c1e2a1`. Этот baseline содержит
 кодовую часть, на которой получены приведённые ниже результаты; последующие
 изменения в этой матрице и reuse manifest документационные. Матрица связывает критерии
@@ -32,6 +32,25 @@ runtime receipts и ограничения соответствующих при
 | **A11** воспроизводимость тренда часа/суток | `profiles/test_trend_scoring.py`, `test_trend_selection.py`, `test_trend_store.py`, `test_trend_score_runner.py`; synthetic unit coverage в полном regression. Feed collection и DB-bound runner требуют отсутствующие DSN и были пропущены. | Детерминированная формула на фиксированных observations, политика отбора, идемпотентность и сохранение истории на локальных фикстурах. | Не подтверждены актуальные разрешённые live observations, регион/coverage в production источниках, PostgreSQL replay и повторный score из сохранённого реального набора. Популярность нельзя выводить из synthetic данных. |
 | **A12** image/video generation и QA | `profiles/test_media_generation_runner.py`, `test_media_generation_worker.py`, `test_media_video_generation.py`, `test_media_video_qa.py`, `test_media_qa_runner.py`, `test_media_asset_adapter.py`. На VM113 выполнен один synthetic Wan CPU video job: MP4 полностью декодирован и прошёл byte QA, OOM 0, cgroup peak 9,663,680,512 B. | Локальные job/QA контракты и отдельный pinned CPU video inference срез на synthetic job. | Не принята полная тренд→разрешённый asset/model→budget/deadline→generation→provenance/C05→independent QA цепочка для image и video. Текущий результат остаётся `review_only`, `rights=unknown`, `publishable=false`; совместная A22 нагрузка отсутствует. |
 | **A13** потеря ответа генератора | `profiles/test_media_generation_runner.py`, `test_media_generation_store.py`, `test_media_generation_worker.py`. VM113 synthetic crash/reconcile r9: worker убит после одного принятого POST; restart сверил exact remote job ID, записал `submitted`, replay не создал второй POST. | Отдельный crash-recovery срез сохраняет durable claim и не повторяет неизвестную генерацию. | Использовался локальный HTTP fixture и placeholder model/workflow pins. Это не подтверждает reconciliation с одобренным production Comfy workflow/весами и реальным результатом A12; весь E7 остаётся открытым. |
+
+## Обновление A10 и A11 — 1 декабря 2026, Europe/Moscow
+
+На VM102 запущены тесты из `47daf6c` с установленным пакетом агента
+`0.15.28` и PostgreSQL 17.11. PostgreSQL работал без сети, тестовый процесс
+имел только loopback и подключался через Unix socket. Временный контейнер
+и socket удалены.
+
+- **A10.** Прошли 75 тестов, включая реальные отдельные логины записи и
+  чтения финансовых фактов, отсутствие доступа к чужому экземпляру, конфликт
+  котировок, повтор и неизменяемость истории. JUnit SHA-256
+  `f9b79f175fd7f7265ea91c6e206541eaad854e74f394c3f396442cc0b09d996e`.
+  Открыты допуск поставщика данных и сквозной read-back на текущем Postiz.
+- **A11.** Прошли 42 теста, включая зарегистрированный scoring, восстановление
+  оценки и отбора из сохранённого снимка, конкурентный CAS, cooldown и
+  отказ чужому экземпляру. Проверен общий RSS-сборщик NEWS, рецептов и
+  трендов с отдельными журналами. JUnit SHA-256
+  `93766d0d2cb3757ede7319069378d52352fc61913a444e6996c0f467a48d17a6`.
+  Открыта приёмка актуальных источников, регионов и покрытия.
 
 ## Безопасный порядок следующей приёмки
 
