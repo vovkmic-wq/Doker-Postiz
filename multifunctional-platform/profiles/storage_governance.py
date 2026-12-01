@@ -406,12 +406,15 @@ def evaluate_storage(snapshot: Any, policy: Any, *, history: list[dict[str, Any]
                           "VOLUME_CONSUMERS_MISMATCH", "HARD_CAPACITY_FLOOR", "CRITICAL_SERVICE_NOT_READY",
                           "DATA_CLASS_WITHOUT_POLICY", "DATA_CLASS_METRIC_MISSING",
                           "HOT_DATA_CLASS_BUDGET_EXCEEDED", "POSTGRES_RELATION_ACCOUNTING_UNSAFE",
+                          "POSTGRES_WAL_ACCOUNTING_UNSAFE",
                           "STORAGE_COMPONENT_SAMPLE_INVALID", "COMPONENT_METRIC_UNAVAILABLE",
                           "COMPONENT_METRIC_MISSING"}
     postgres = snapshot["postgres"]
     if not isinstance(postgres, list) or not 1 <= len(postgres) <= 64:
         raise ValueError("STORAGE_POSTGRES_SAMPLE_INVALID")
     postgres_report = []
+    seen_databases: set[tuple[str, str]] = set()
+    wal_by_cluster: dict[str, set[int]] = {}
     for database in postgres:
         expected = {"cluster_id", "database", "database_bytes", "wal_bytes",
                     "relation_size_method", "relation_scope", "relations"}
@@ -420,11 +423,17 @@ def evaluate_storage(snapshot: Any, policy: Any, *, history: list[dict[str, Any]
         if (not isinstance(database["cluster_id"], str) or not _ID.fullmatch(database["cluster_id"])
                 or not isinstance(database["database"], str) or not _ID.fullmatch(database["database"])):
             raise ValueError("STORAGE_DATABASE_ID_INVALID")
+        cluster_id, database_name = database["cluster_id"], database["database"]
+        identity = (cluster_id, database_name)
+        if identity in seen_databases:
+            raise ValueError("STORAGE_DATABASE_SAMPLE_DUPLICATE")
+        seen_databases.add(identity)
         if (database["relation_size_method"] != "pg_total_relation_size"
                 or database["relation_scope"] != "non_toast_user_tables"):
             issues.append({"code": "POSTGRES_RELATION_ACCOUNTING_UNSAFE", "scope": str(database["database"])})
         _integer(database["database_bytes"], "STORAGE_DATABASE_COUNTER_INVALID")
-        _integer(database["wal_bytes"], "STORAGE_WAL_COUNTER_INVALID")
+        wal_bytes = _integer(database["wal_bytes"], "STORAGE_WAL_COUNTER_INVALID")
+        wal_by_cluster.setdefault(cluster_id, set()).add(wal_bytes)
         relations = database["relations"]
         if not isinstance(relations, list) or len(relations) > 10000:
             raise ValueError("STORAGE_RELATIONS_INVALID")
@@ -436,9 +445,17 @@ def evaluate_storage(snapshot: Any, policy: Any, *, history: list[dict[str, Any]
             names.add(relation["name"])
             _integer(relation["total_bytes"], "STORAGE_RELATION_SIZE_INVALID")
         postgres_report.append({"cluster_id": database["cluster_id"], "database": database["database"],
-                                "database_bytes": database["database_bytes"], "wal_bytes_cluster_total": database["wal_bytes"],
+                                "database_bytes": database["database_bytes"], "wal_bytes_cluster_total": wal_bytes,
                                 "top_relations": sorted(relations, key=lambda item: item["total_bytes"], reverse=True)[:10],
                                 "relation_sizes_include_indexes_and_toast": True})
+    postgres_clusters = []
+    for cluster_id, wal_samples in sorted(wal_by_cluster.items()):
+        total = None
+        if len(wal_samples) == 1:
+            total = next(iter(wal_samples))
+        else:
+            issues.append({"code": "POSTGRES_WAL_ACCOUNTING_UNSAFE", "scope": cluster_id})
+        postgres_clusters.append({"cluster_id": cluster_id, "wal_bytes_cluster_total": total})
     blockers = admission_blockers.intersection(issue["code"] for issue in issues)
     blocked = bool(blockers)
     # A class budget overrun can trigger archive review while capacity evidence is valid.
@@ -457,7 +474,7 @@ def evaluate_storage(snapshot: Any, policy: Any, *, history: list[dict[str, Any]
     return {"schema": "storage-report-v1", "instance_id": snapshot["instance_id"],
             "profile": snapshot["profile"], "observed_at": snapshot["observed_at"], "sample_age_seconds": age,
             "state": state, "issues": sorted(issues, key=lambda item: (item["code"], item["scope"])),
-            "volumes": volume_reports, "postgres": postgres_report,
+            "volumes": volume_reports, "postgres": postgres_report, "postgres_clusters": postgres_clusters,
             "components": sorted(component_reports, key=lambda item: item["component_id"]),
             "data_classes": sorted(class_reports, key=lambda item: item["class_id"]),
             "backup_restore_age_seconds": {"verified_backup": backup_age, "restore_test": restore_age},

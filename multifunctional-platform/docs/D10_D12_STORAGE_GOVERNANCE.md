@@ -54,7 +54,12 @@ Volume free bytes and inode are the authoritative capacity view. PostgreSQL
 database/relation/WAL counters and named component paths (C05/media/raw, Postiz,
 Temporal, search, backup/archive, Docker and temporary files) are separate views
 and must not be added to volume usage. `pg_total_relation_size` is accepted only
-for non-TOAST user tables; WAL is recorded separately at cluster scope. Shared
+for non-TOAST user tables. Read cluster WAL once per snapshot and attach that
+reading to each database in the cluster. In the output, use `postgres_clusters`
+for one WAL total per cluster. The per-database WAL field remains a compatibility
+view of that same reading. Different WAL readings for one cluster make its total
+`null` and block admission and retention review as unsafe. A duplicate
+cluster/database pair invalidates the snapshot. Shared
 volume consumers must match the policy exactly. The hard floor is the larger of
 the configured floor and 25% of the measured peak plus WAL/temp/restore/log/
 backup-build byte and inode reserves.
@@ -203,6 +208,13 @@ Backup timestamps and non-PostgreSQL components were synthetic. No sender
 ran, and this did not exercise crash recovery or the production collector.
 Receipt `data/check-runs/d11-postgres-wal-vm100-20261201/receipt.json`,
 SHA-256 `6bb59ee813fddb816eb75d3eb334aee80f07ae0a053f6d2eff7e501c11791224`.
+
+A second isolated VM100 run measured two PostgreSQL 16.15 databases in one
+cluster. The storage CLI returned two database rows and a single cluster WAL
+total of 10 MiB. A one-byte discrepancy injected into the second database's
+WAL view blocked all five gates. Non-PostgreSQL counters remained synthetic.
+Receipt `data/check-runs/d11-wal-clusters-vm100-20261201/receipt.json`,
+SHA-256 `507061f0aff5db170fb766f68eacb585cb6314c696ee1152a0c805b6d4eb0191`.
 
 Retention records preserve active references/holds, unknown, sending, quarantine,
 dispute, claims, approvals, dispatch, receipts, pins, used/cancelled items without

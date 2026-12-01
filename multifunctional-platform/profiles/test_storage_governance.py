@@ -82,6 +82,54 @@ def test_clear_report_counts_each_view_without_adding_component_bytes():
     assert "non-additive" in result["accounting_note"]
 
 
+def test_postgres_wal_is_reported_once_per_cluster():
+    sample = snapshot()
+    database = sample["postgres"][0]
+    sample["postgres"].extend([
+        {**database, "database": "postiz"},
+        {**database, "cluster_id": "pg-b", "wal_bytes": 100},
+    ])
+    result = evaluate_storage(sample, policy(), now=NOW)
+    assert result["state"] == "ready"
+    assert len(result["postgres"]) == 3
+    assert result["postgres_clusters"] == [
+        {"cluster_id": "pg-a", "wal_bytes_cluster_total": 300},
+        {"cluster_id": "pg-b", "wal_bytes_cluster_total": 100},
+    ]
+
+
+def test_conflicting_wal_counters_block_admission_and_retention(tmp_path):
+    from storage_admission import check_storage_admission, storage_admission_recovery
+    from test_storage_admission import inputs
+
+    sample = snapshot()
+    database = sample["postgres"][0]
+    sample["postgres"].extend([
+        {**database, "database": "postiz", "wal_bytes": 400},
+        {**database, "database": "temporal"},
+    ])
+    report = evaluate_storage(sample, policy(), now=NOW)
+    assert report["postgres_clusters"] == [
+        {"cluster_id": "pg-a", "wal_bytes_cluster_total": None},
+    ]
+    assert report["issues"] == [{"code": "POSTGRES_WAL_ACCOUNTING_UNSAFE", "scope": "pg-a"}]
+    assert set(report["gates"].values()) == {"blocked"}
+    assert report["retention_apply_allowed"] is False
+
+    env = inputs(tmp_path, policy=policy(), snapshot=sample)
+    decision = check_storage_admission("new_send", instance_id="news-a", profile="news", env=env, now=NOW)
+    assert decision["allowed"] is False
+    assert decision["reason_code"] == "STORAGE_ADMISSION_METRIC_UNSAFE"
+    assert storage_admission_recovery(decision["reason_code"]) == "operator"
+
+
+def test_repeated_database_in_one_cluster_is_rejected():
+    sample = snapshot()
+    sample["postgres"].append(sample["postgres"][0].copy())
+    with pytest.raises(ValueError, match="STORAGE_DATABASE_SAMPLE_DUPLICATE"):
+        evaluate_storage(sample, policy(), now=NOW)
+
+
 @pytest.mark.parametrize(("field", "error"), [
     ("observed_at", "STORAGE_SAMPLE_TIME_INVALID"),
     ("last_verified_backup_at", "STORAGE_BACKUP_TIME_INVALID"),
