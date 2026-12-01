@@ -748,6 +748,12 @@ Older receipts keep their original replay path. The collector verification cover
 live access to the source. Independent model review checks facts and links against
 the saved source snapshot. The next synthetic story gives explicit attribution.
 
+VM100 R19 confirmed the exact UTC field in both model requests. The draft
+repeated the whole source despite including the requested attribution and
+URL. Ministral returned a refusal. The durable claim is `review_required`,
+with one saved draft, zero translations and zero dispatches. Both synthetic
+delivery read-backs remain open.
+
 The VM100 briefing run returned HTTP 200 with an incomplete JSON string
 from Ministral. The llama.cpp trace recorded `n_ctx_slot = 4096` and
 `truncated = 1`. The durable claim is `blocked_unknown` with
@@ -949,6 +955,14 @@ Receipt `data/check-runs/inspur-multivm-20261201/vm102-news-v10-restore-receipt.
 has SHA-256 `dea7c8a68aace0fd3dc135a3ba0c68ea41995f97a828a325a60c32d1e1bcd2a9`.
 This rehearsal covers the paired NEWS and C05 restore on one test VM.
 D10–D12 retention authorization, archive placement and VM113 remain open.
+
+C05 pin creation and staging of a revision or a rights reference now check
+the referenced asset under the SQLite transaction that records the new link.
+Retirement also checks the parent of staged and finalizing uploads.
+The interleaving tests reproduced all three races before the change and
+verified that each now retains the original object. This covers C05's own
+writer lock. The cross-service PostgreSQL and C05 writer barrier still needs
+acceptance.
 
 The command-line entrypoint requires `--fixture-root` with an exact
 `.e8-c05-fixture-root.json` marker. Source and archive paths must be the exact

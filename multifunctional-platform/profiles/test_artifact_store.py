@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 from threading import Event
 
@@ -655,6 +656,52 @@ def test_raw_capture_replay_requires_current_source_bytes(tmp_path, damage, code
         adapter.put(BODY, expected_sha256=digest)
     historical = store.inspect_upload(OWNER, "raw-" + digest[:48])
     assert historical["record"]["receipt_id"] == receipt["receipt_id"]
+
+
+@pytest.mark.parametrize(
+    ("reference_kind", "blocked_by"),
+    [("pin", "CHECKPOINT_STALE"), ("rights", "RETENTION_BLOCKED"), ("revision_parent", "RETENTION_BLOCKED")],
+)
+def test_c05_reference_write_cannot_race_hot_retirement(tmp_path, monkeypatch, reference_kind, blocked_by):
+    store = VolumeAssetStore(tmp_path)
+    target = put(store)
+    evidence = put(store, b"rights evidence", operation="op-evidence")
+    store.export_manifest(BACKUP, {"checkpoint_id": "purge-checkpoint", "limit": 20})
+    request = _purge_request(target, evidence)
+    ref = target["asset"]
+    original_db = store._db
+    races = []
+    armed = True
+
+    @contextmanager
+    def interleaved_writer():
+        nonlocal armed
+        with original_db() as db:
+            yield db
+        if armed:
+            armed = False
+            try:
+                store.purge(IMPORTER, request, retention_authorizer=_retention_proof)
+            except AssetError as error:
+                races.append(error.code)
+            else:
+                races.append("retired")
+
+    monkeypatch.setattr(store, "_db", interleaved_writer)
+    if reference_kind == "pin":
+        pin = store.pin(OWNER, {"asset": ref, "reference_id": "test-reference", "scope": "source"},
+                        signer=lambda _data: b"x" * 64, key_id="fixture")
+        assert pin["pin"]["asset"] == ref
+    else:
+        upload = {"mode": "create", "operation_id": "dependent", "trace_id": "trace",
+                  "spec": spec(b"new revision contents")}
+        if reference_kind == "rights":
+            upload["spec"]["metadata"]["rights_evidence"] = [ref]
+        else:
+            upload.update(mode="revise", parent=ref)
+        assert store.begin(OWNER, upload)["state"] == "staging"
+    assert races == [blocked_by]
+    assert store.verify_asset(OWNER, ref) == target
 
 
 def test_purge_requires_exact_checkpoint_and_authorized_proof(tmp_path):

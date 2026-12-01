@@ -335,11 +335,12 @@ class VolumeAssetStore:
             parent = self._ref(parent)
             if parent["sha256"] == spec["sha256"]:
                 raise AssetError("ASSET_IMMUTABLE")
-            self.head(principal, {"asset": parent})
-        for evidence_ref in spec["metadata"]["rights_evidence"]:
-            self.head(principal, {"asset": evidence_ref})
         now = datetime.now(timezone.utc)
         with self._db() as db:
+            if parent:
+                self._live_asset_row(db, principal, parent)
+            for evidence_ref in spec["metadata"]["rights_evidence"]:
+                self._live_asset_row(db, principal, evidence_ref)
             prior = db.execute(
                 "SELECT * FROM uploads WHERE owner=? AND operation_id=?",
                 (owner, request["operation_id"]),
@@ -724,9 +725,9 @@ class VolumeAssetStore:
         if scope not in SCOPES or not callable(signer):
             raise AssetError("INPUT_INVALID")
         self._principal(principal, scope, write=True)
-        self.head(principal, {"asset": asset})
         _id(key_id)
         with self._db() as db:
+            self._live_asset_row(db, principal, asset)
             existing = db.execute(
                 "SELECT pinned_at,key_id,signature FROM asset_pins "
                 "WHERE asset_id=? AND revision=? AND reference_id=? AND scope=?",
@@ -800,31 +801,26 @@ class VolumeAssetStore:
             raise AssetError("INPUT_INVALID")
         ref = self._ref(request["asset"])
         with self._db() as db:
-            row = db.execute(
-                "SELECT * FROM assets WHERE asset_id=? AND revision=? AND sha256=?",
-                (ref["asset_id"], ref["revision"], ref["sha256"]),
-            ).fetchone()
-            if not row:
-                raise AssetError("ASSET_NOT_FOUND")
-            if row["retired_at"] is not None or row["purging_operation_id"] is not None:
-                raise AssetError("ASSET_RETIRED")
-            self._principal(principal, row["scope"])
+            row = self._live_asset_row(db, principal, ref)
             return json.loads(row["record"])
+
+    def _live_asset_row(self, db: sqlite3.Connection, principal, ref: dict[str, Any]) -> sqlite3.Row:
+        row = db.execute(
+            "SELECT * FROM assets WHERE asset_id=? AND revision=? AND sha256=?",
+            (ref["asset_id"], ref["revision"], ref["sha256"]),
+        ).fetchone()
+        if not row:
+            raise AssetError("ASSET_NOT_FOUND")
+        if row["retired_at"] is not None or row["purging_operation_id"] is not None:
+            raise AssetError("ASSET_RETIRED")
+        self._principal(principal, row["scope"])
+        return row
 
     def verify_asset(self, principal: dict[str, Any], ref: dict[str, Any]) -> dict[str, Any]:
         """Check that the exact asset is currently live and its bytes are intact."""
         ref = self._ref(ref)
         with self._db() as db:
-            row = db.execute(
-                "SELECT scope,record,object_name,retired_at,purging_operation_id FROM assets "
-                "WHERE asset_id=? AND revision=? AND sha256=?",
-                (ref["asset_id"], ref["revision"], ref["sha256"]),
-            ).fetchone()
-            if not row:
-                raise AssetError("ASSET_NOT_FOUND")
-            self._principal(principal, row["scope"])
-            if row["retired_at"] is not None or row["purging_operation_id"] is not None:
-                raise AssetError("ASSET_RETIRED")
+            row = self._live_asset_row(db, principal, ref)
             record = json.loads(row["record"])
             if record["asset"] != ref:
                 raise AssetError("STORAGE_INVALID")
@@ -1301,8 +1297,12 @@ class VolumeAssetStore:
                         if (evidence_ref["asset_id"], evidence_ref["revision"]) in retiring:
                             raise AssetError("RETENTION_BLOCKED")
                 for upload in db.execute(
-                    "SELECT spec FROM uploads WHERE state IN ('staging','finalizing')"
+                    "SELECT spec,parent FROM uploads WHERE state IN ('staging','finalizing')"
                 ):
+                    if upload["parent"] is not None:
+                        parent = json.loads(upload["parent"])
+                        if (parent["asset_id"], parent["revision"]) in retiring:
+                            raise AssetError("RETENTION_BLOCKED")
                     spec = json.loads(upload["spec"])
                     for evidence_ref in spec["metadata"].get("rights_evidence", []):
                         if (evidence_ref["asset_id"], evidence_ref["revision"]) in retiring:

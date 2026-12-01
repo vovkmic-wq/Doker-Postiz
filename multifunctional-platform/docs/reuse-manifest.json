@@ -2470,6 +2470,17 @@
       }
     },
     {
+      "id": "E8-c05-reference-writer-barrier-01528-2026-12-01",
+      "baseline_commit": "5048a45213fcf4c380c344458f46092872338428",
+      "package_version": "0.15.28",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/profiles/artifact_store.py": "10bbe22bb1ca3e8fd579ae0175178ab49edccf47991511cc576945b38cc4d47e",
+        "multifunctional-platform/profiles/test_artifact_store.py": "4d63dd8802f15df556daf9b5d513b5f091b6006290dc261a4ab26eafe74c6815",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "64265d9d21e2c4f490ff98e5a4b2d3e6e8468fdd7ea73f4ba586d58ea0abef84"
+      }
+    },
+    {
       "id": "E8-news-archive-reference-preflight-01528-2026-12-01",
       "baseline_commit": "f2c6001296e73ac3f1201fe2b3a3b470f5777fb7",
       "package_version": "0.15.28",
