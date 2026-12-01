@@ -108,6 +108,11 @@ Advisory fence дополняет durable lease и не охватывает HTT
 
 ## D10–D12: объём данных и восстановление
 
+Перед запуском D12 проверь текущий unit и журнал по
+[инструкции наблюдения](../deployment/e8/D12_EXTERNAL_MONITOR_WINDOW.md).
+Дай активному окну завершиться на OMV. Сохрани исходный журнал и проанализируй
+его вместе со статусом Proxmox, watchdog и доказательствами нагрузки.
+
 Инвентаризируй per-instance и shared volumes, bytes/inodes, PostgreSQL relation
 sizes без двойного учёта и cluster WAL отдельно, C05/raw/media, Postiz, Temporal,
 search, backups, Docker и temp. Считай рост и прогноз до hard floor. Retention

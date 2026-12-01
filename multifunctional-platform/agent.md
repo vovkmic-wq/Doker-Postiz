@@ -1,5 +1,10 @@
 # Основные положения проекта
 
+Для внешнего сбора метрик VM113 используй действующее окно OMV, сверяя
+точный unit и JSONL по [инструкции D12](deployment/e8/D12_EXTERNAL_MONITOR_WINDOW.md).
+Сохраняй исходные журналы и коды пропусков. Для D12/A22 сопоставляй
+capacity, статус гипервизора, watchdog и наблюдаемую нагрузку.
+
 Для D11 storage admission сохраняй `storage-policy-v1` только synthetic/dry-run.
 Runtime использует отдельные v2 policy/snapshot contracts и exact deployment SHA-256
 pin плюс Ed25519-подписи от ключей, provisioned вне input-каталога. Policy authority

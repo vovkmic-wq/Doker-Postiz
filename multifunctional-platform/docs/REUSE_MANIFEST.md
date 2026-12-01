@@ -2344,6 +2344,23 @@ warning. Both runs are local synthetic checks. Neither proves native PostgreSQL,
 Docker runtime, model inference through the application, VM113 acceptance or
 external delivery. D12 remains active and was not disturbed.
 
+## E8. Внешний адаптер наблюдения OMV — 1 декабря 2026
+
+| Решение | Исходник | Применение |
+|---|---|---|
+| reuse | `deployment/e8/capacity_observer.py`, SHA-256 `e864e36c70d7a0d42ac5d6367d78978b3137a4789c6da51d132bdaf82323f254` | Общий расчёт интервалов, непрерывности и скоростей для существующего формата журнала |
+| adapt | `deployment/e8/omv_d12_capacity_observer.py`, SHA-256 `f8e1bafbf045e8fdf71428089606f3e006bfdb56d525e2160d8c93afcaa7ac78` | Чтение VM113 через QGA с OMV, коды причин и тайминги этапов |
+
+Точечная регрессия адаптера, исходного наблюдателя и разбора окна — 47 passed.
+Сведения о коротком запуске на OMV и границы приёмки описаны в
+[инструкции D12](../deployment/e8/D12_EXTERNAL_MONITOR_WINDOW.md).
+
+Версия адаптера для следующего окна закреплена SHA-256
+`bd64fd8a78ad72cbfaff4d3fbef9ca402c37f3b6de276a46bdd0017447a17328`.
+Она отсчитывает интервалы от завершения первой пробы. Локальная регрессия
+адаптера и проверки журнала — 48 passed. SHA выше в таблице относится
+к уже развёрнутому на OMV экземпляру.
+
 ## E8. Точная ревизия подготовки NEWS v9 — 1 декабря 2026
 
 Сохранены атомарный claim, переходы состояния и неизменяемые события NEWS

@@ -1,5 +1,13 @@
 # E8 source bundle
 
+The [D12 runbook](D12_EXTERNAL_MONITOR_WINDOW.md) records the first Windows
+window's gaps, the OMV probe rehearsal and the replacement capacity window.
+Correlate the closed capacity journal with hypervisor, application and actual
+workload evidence before deciding A22.
+Run `verify_soak_workload.py` against the closed controller JSONL and its
+independently retained SHA-256 to check all 288 profile hours and their
+576 synthetic route readbacks.
+
 `source_bundle.py` builds a deterministic transfer archive from two approved
 inputs: the tracked platform tree and its ten Postiz adapter changes at a clean Git commit,
 and `data/platform-e0/source-snapshot.zip` whose SHA-256 is pinned in the reuse
