@@ -684,6 +684,16 @@ seconds. The worker saved one draft and `review_required` with zero dispatches.
 The next prompt explicitly separates original attributed prose from verbatim
 evidence fields and uses the collector's saved source snapshot for review.
 
+An independent read-only PostgreSQL copy on VM100 matched the held draft's
+first revision and SHA-256 against its durable claim. Native review journal
+replay reproduced the rejection under the strict gate and read back
+`review_required` with `EDITOR_REVIEW_REQUIRED`. Hub contained zero approvals
+and dispatches. Replay made zero model calls. The copied PostgreSQL process
+had a new database scope, so it was used only to inspect the historical draft.
+The redacted receipt
+`data/check-runs/news-ru-cpu-vm100-20261201/r12-6cpu-rejection-readback.json`
+has SHA-256 `7a6b1702cbee6ee24dad2b2d7a782d109dfaf1c4fa170c13631360744c3e372e`.
+
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing
 per-instance SELECT-only control role. Its administrative control DSN is used
