@@ -11,6 +11,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import httpx
 import psycopg
@@ -21,6 +22,7 @@ import uvicorn
 from finance_batch import batch_digest
 from finance_ingest_runner import run
 from finance_source_policy import canonical_policy_bytes, policy_sha256
+from finance_store import initialize as initialize_finance, provision_runtime_roles, writer_role
 from finance_profile_view import configured_finance_reader
 from news_store import commit_source_poll_outcome, initialize as initialize_events, read_event_digest, record_candidate
 from provision_finance_reader import provision, role_for
@@ -28,8 +30,9 @@ from profiles_api import PLATFORM_CONTRACT_DIGEST
 from profiles_api_entry import create_app
 from recipe_schedule_http_smoke import browse_profile
 from registry import (begin_source_poll_lease, finish_source_poll_lease,
-                      apply_profile_command, initialize, poll_worker_role_name,
+                      apply_profile_command, initialize, poll_worker_role_name, provision_instance_api_role,
                       provision_instance_poll_worker_role, set_source_polling_activation)
+from seed_news_storage_admission import seed as seed_storage
 
 
 def activate_fixture_source(admin, profile, *, profile_revision, actor):
@@ -117,9 +120,18 @@ def observe_new_fixture_event(admin, profile):
         print("E56_FINANCE_NEW_BULLETIN_RECORDED")
 
 
-def main(seed_dir=None):
+def main(seed_dir=None, *, fixture_dsn=None, fixture_profile=None, browser_fixture=None):
+    if any(value is not None for value in (fixture_dsn, fixture_profile, browser_fixture)):
+        if seed_dir is not None or any(value is None for value in (fixture_dsn, fixture_profile, browser_fixture)):
+            raise ValueError("E56_BROWSER_FIXTURE_SCOPE_INVALID")
+        endpoint = conninfo_to_dict(fixture_dsn)
+        if (endpoint.get("dbname") != "finance_view_test"
+                or not Path(endpoint.get("host", "")).is_absolute()
+                or not Path(endpoint["host"]).is_dir()
+                or set(endpoint) - {"host", "dbname", "user"}):
+            raise ValueError("E56_BROWSER_FIXTURE_SCOPE_INVALID")
     admin = (Path("/run/secrets/setup_dsn").read_text().strip() if seed_dir is not None
-             else "postgresql://postgres@digest-db/finance_view_test")
+             else fixture_dsn or "postgresql://postgres@digest-db/finance_view_test")
     instance = "e56-finance" if seed_dir is not None else "finance-template"
     if seed_dir is not None:
         if conninfo_to_dict(admin).get("dbname") != "e56_finance_test":
@@ -130,7 +142,7 @@ def main(seed_dir=None):
     old = now - timedelta(days=2)
     proof = "b" * 64
     title = "Финансы: синтетическое событие"
-    profile = json.loads(Path("/probe/finance.json").read_text())
+    profile = json.loads(Path(fixture_profile or "/probe/finance.json").read_text())
     profile["instance_id"] = instance
     profile["topics"]["include"] = ["финансы"]
     profile["sources"] = [
@@ -148,7 +160,16 @@ def main(seed_dir=None):
             },
         }
     ]
+    writer, reader = writer_role(instance), role_for(instance)
+    writer_password, reader_password = secrets.token_hex(32), secrets.token_hex(32)
+    writer_dsn = make_conninfo(admin, user=writer, password=writer_password)
+    reader_dsn = make_conninfo(admin, user=reader, password=reader_password)
     with psycopg.connect(admin) as db:
+        initialize_finance(db, instance_id=instance)
+        for role, password in ((writer, writer_password), (reader, reader_password)):
+            db.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {} NOINHERIT").format(
+                sql.Identifier(role), sql.Literal(password)))
+        provision_runtime_roles(db, instance_id=instance)
         initialize(db)
         initialize_events(db)
         if seed_dir is not None:
@@ -177,6 +198,10 @@ def main(seed_dir=None):
                 },
             )
             assert item["gate"]["accepted"] and item["persisted"]
+        if seed_dir is None:
+            owner_password = secrets.token_hex(32)
+            owner_role = provision_instance_api_role(db, instance_id=instance, password=owner_password)
+            owner_dsn = make_conninfo(admin, user=owner_role, password=owner_password)
     os.environ.update(
         EDITORIAL_INTERNAL_KEY=uuid.uuid4().hex,
         EDITORIAL_OWNER_USER_ID="fixture-owner",
@@ -232,6 +257,9 @@ def main(seed_dir=None):
             "received_at": old.isoformat(),
             "source": source,
         }
+        admission_dir = folder / "storage-admission"
+        admission_dir.mkdir(mode=0o700)
+        seed_storage(admission_dir, instance, profile="finance")
 
         def stage(facts):
             batch = {
@@ -244,25 +272,23 @@ def main(seed_dir=None):
             }
             batch["batch_sha256"] = batch_digest(batch)
             batch_path.write_text(json.dumps(batch))
-            return run(batch_path, dsn=admin)
+            with patch.dict(os.environ, {
+                "EDITORIAL_STORAGE_ADMISSION_MODE": "synthetic_test",
+                "EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": str(admission_dir),
+                "E8_SYNTHETIC_TRANSPORT": "1",
+            }):
+                return run(batch_path, dsn=writer_dsn)
 
         assert (
             stage([{**fact, "fact_id": "historical-peer", "value": "13.50"}])["counts"]["inserted"]
             == 1
         )
         assert stage([fact])["counts"]["inserted"] == 1
-        original = run(batch_path, dsn=admin, review=True)
+        original = run(batch_path, dsn=reader_dsn, review=True)
         assert len(original["conflicts"]) == 1
         with psycopg.connect(admin) as db:
-            role = role_for(instance)
-            password = secrets.token_hex(32)
-            db.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
-                sql.Identifier(role), sql.Literal(password)))
-
             for store in ("events", "facts", "events"):
                 provision(db, instance, store)
-        database = conninfo_to_dict(admin)["dbname"]
-        reader_dsn = f"postgresql://{role}:{password}@digest-db/{database}"
         with psycopg.connect(reader_dsn) as reader_db:
             assert reader_db.execute(
                 "SELECT DISTINCT instance_id FROM editorial_news.observations"
@@ -289,7 +315,7 @@ def main(seed_dir=None):
             object(),
             store=object(),
             scope_instance_id=instance,
-            control_connection_factory=lambda: psycopg.connect(admin),
+            control_connection_factory=lambda: psycopg.connect(owner_dsn),
             finance_reader=configured_finance_reader(env),
         )
         server = uvicorn.Server(
@@ -355,7 +381,7 @@ def main(seed_dir=None):
                         assert link.get_attribute("href") == "https://example.invalid/" + instance
                         assert area.locator("pre").inner_text() == original["body"]
 
-                browse_profile("/browser", "finance", verify)
+                browse_profile(browser_fixture or "/browser", "finance", verify)
                 withdraw_event(admin, profile, activation)
                 withdrawn = client.get(route)
                 withdrawn.raise_for_status()
@@ -363,7 +389,7 @@ def main(seed_dir=None):
                     withdrawn.json()["events"] == []
                     and withdrawn.json()["facts"]["conflict_count"] == 1
                 )
-                with psycopg.connect(admin) as control:
+                with psycopg.connect(owner_dsn) as control:
                     set_source_polling_activation(
                         control, command_id=str(uuid.uuid4()), actor="e6-http-smoke",
                         instance_id=instance, expected_profile_revision=revision,

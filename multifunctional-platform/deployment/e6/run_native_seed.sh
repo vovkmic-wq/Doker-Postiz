@@ -28,6 +28,7 @@ if [[ $1 == finance-observe || $1 == finance-withdraw ]]; then
         -v "$work/setup/setup-dsn:/run/secrets/setup_dsn:ro" -v "$source/profiles:/src/profiles:ro" \
         -v "$source/deployment/e5/recipe_schedule_http_smoke.py:/probe/recipe_schedule_http_smoke.py:ro" \
         -v "$here/provision_finance_reader.py:/probe/provision_finance_reader.py:ro" \
+        -v "$source/deployment/e8/seed_news_storage_admission.py:/probe/seed_news_storage_admission.py:ro" \
         -v "$here/finance_digest_http_smoke.py:/probe/finance_digest_http_smoke.py:ro" \
         --entrypoint /opt/venv/bin/python "$image" /probe/finance_digest_http_smoke.py "$mode" /view
     exit 0
@@ -76,6 +77,7 @@ if [[ "$kind" == finance ]]; then
     docker run "${common[@]}" -e PYTHONPATH=/src/profiles:/probe \
         -v "$source/profiles:/src/profiles:ro" -v "$source/profiles/examples/finance.json:/probe/finance.json:ro" \
         -v "$here/provision_finance_reader.py:/probe/provision_finance_reader.py:ro" \
+        -v "$source/deployment/e8/seed_news_storage_admission.py:/probe/seed_news_storage_admission.py:ro" \
         -v "$here/finance_digest_http_smoke.py:/probe/finance_digest_http_smoke.py:ro" \
         "$image" /probe/finance_digest_http_smoke.py --seed-e56 /out/view
     exit 0
