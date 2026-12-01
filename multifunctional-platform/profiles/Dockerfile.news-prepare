@@ -1,5 +1,6 @@
 ARG EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28
 FROM ${EDITORIAL_BASE}
+USER root
 
 RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'"
 
@@ -32,7 +33,10 @@ COPY multifunctional-platform/profiles/validate_profiles.py ./
 COPY multifunctional-platform/profiles/profile.schema.json ./
 COPY multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json /opt/contracts/recipes-v1/specs/integration/
 COPY multifunctional-platform/deployment/e8/check_news_russian_language.py ./
+RUN chmod 0444 /opt/news-prepare/*.py /opt/news-prepare/*.json \
+    /opt/contracts/recipes-v1/specs/integration/schemas.json
 
 ENV PYTHONPATH=/opt/news-prepare PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
 USER 10001:10001
+RUN /opt/venv/bin/python -c "import news_prepare_runner; import news_prepare_hub_role; import news_prepare_schema"
 ENTRYPOINT ["/opt/venv/bin/python", "-m", "news_prepare_runner"]

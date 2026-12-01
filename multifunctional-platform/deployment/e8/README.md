@@ -616,6 +616,23 @@ GGUFs. VM100 verified both sizes and SHA-256 values against the E2 model lock.
 The files were staged for the isolated rehearsal and were never opened by a
 model server during this setup.
 
+The VM100 transfer of commit `888b79849ef86a94e5d206bdea7c7a26a790eaea`
+independently verified 2,599 files and archive SHA-256
+`a00c562a4156388377a6f7f7375a3962e6a2592c14e9d59de3b24c341dd9edaa`.
+The verifier extracts private files with mode `0600`. The two NEWS Dockerfiles
+set root-owned source files to `0444` and import their modules during the build as
+UID 10001. For files bind-mounted into a seed or observer container, give that
+UID read and traversal access to a dedicated copy of the verified sources inside
+the private fixture directory. Keep runtime secret files outside that copy.
+
+In two internal VM100 networks the gateway returned 200 for the LIST and
+completion operations of the owner, 401 for both operations using the neighbor
+token and 422 for the unlisted alias. The profile client could not resolve the
+backend. The simulated router received exactly one completion and no bearer
+credential. Receipt SHA-256
+`294c407e6560b94402cdd4aa9340260f918b940eafe7941df52fc7e975bda5ba`.
+The smoke check made no actual model calls or external sends.
+
 The RU synthetic RSS includes an English item, a mixed-language item, and a too-short
 item alongside the permitted Russian candidate. The post-soak run checks their exact
 stored language-gate reasons, requires the durable prepare worker to return

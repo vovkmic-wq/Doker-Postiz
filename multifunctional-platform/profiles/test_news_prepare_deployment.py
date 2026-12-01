@@ -118,3 +118,13 @@ def test_news_prepare_images_pin_both_module_and_distribution_to_01528():
 def test_news_prepare_image_contains_post_soak_language_acceptance_harness():
     dockerfile = (ROOT / "Dockerfile.news-prepare").read_text(encoding="utf-8")
     assert "deployment/e8/check_news_russian_language.py" in dockerfile
+
+
+def test_news_images_verify_runtime_imports_after_copying_private_bundle_files():
+    for filename, module in (("Dockerfile.news-prepare", "news_prepare_runner"),
+                             ("Dockerfile.model-gateway", "model_gateway_service")):
+        dockerfile = (ROOT / filename).read_text(encoding="utf-8")
+        permission_step = dockerfile.index("RUN chmod 0444")
+        runtime_user = dockerfile.index("USER 10001:10001")
+        import_step = dockerfile.index(f"RUN /opt/venv/bin/python -c \"import {module}")
+        assert dockerfile.index("USER root") < permission_step < runtime_user < import_step
