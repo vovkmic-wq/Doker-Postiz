@@ -409,6 +409,43 @@ support attestations remained synthetic.
 Receipt `data/check-runs/d11-admission-fence-vm100-20261201/receipt.json`,
 SHA-256 `6987f7b4427f92fd1745fb3941284b4a360a29ed3f3d63487d235b124e026da2`.
 
+### Recovery receipt verification
+
+`storage_recovery_evidence` derives the recovery fields for a support
+attestation. Its caller supplies two receipt digests obtained independently
+from the trusted backup and restore run, the expected instance and profile
+and the complete required component set. For one instance run:
+
+```sh
+/opt/venv/bin/python -m storage_recovery_evidence \
+  --archive /run/archive --backup /run/receipts/backup.json --backup-sha256 "$BACKUP_PIN" \
+  --restore /run/receipts/restore.json --restore-sha256 "$RESTORE_PIN" \
+  --instance "$INSTANCE_ID" --profile "$PROFILE" --component hub --component uploads
+```
+
+Both receipts carry `instance_id`, `profile`, `checkpoint_id`,
+`verified_at` and `components`. `storage-backup-receipt-v1` has
+`state=verified`. Each component supplies its ID, artifact basename,
+byte length, SHA-256 and source fingerprint. `storage-restore-receipt-v1`
+has `state=passed`, `isolated=true`, `paused=true` and the SHA-256 of
+the exact backup receipt. Its rows carry the same component IDs and the
+restored fingerprints produced by independent read-back. The verifier
+re-reads each named archive artifact from the read-only mount and checks its
+length and SHA-256. It rejects missing required components, a foreign
+checkpoint, mismatched restored fingerprints or changed archive bytes.
+Use the reviewed full profile inventory in production. The command above
+names the two components used in the rehearsal.
+
+On VM100, PostgreSQL 16.15 was dumped and restored into a separate networkless
+container. The synthetic rows and sequence matched. The existing volume
+checkpoint helper restored an uploads archive and matched its complete file
+inventory. The verifier emitted support fields for the resulting receipts
+and rejected a one-byte change that preserved the tar's length. This proves
+the two artifact checks. A coordinated checkpoint for all services, the
+operational source of receipt pins, and the support-attestation issuer remain
+open. Receipt `data/check-runs/d11-recovery-receipts-vm100-20261201/receipt.json`,
+SHA-256 `5ad12721550853638ac3179a2b9fc3aa0052992620e3017bda36d9ff756010e8`.
+
 Retention records preserve active references/holds, unknown, sending, quarantine,
 dispute, claims, approvals, dispatch, receipts, pins, used/cancelled items without
 the exact hot dedupe key, and all classes without explicit policy. An existing
