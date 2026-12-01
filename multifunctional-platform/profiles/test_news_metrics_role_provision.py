@@ -177,6 +177,7 @@ def test_dsn_reader_accepts_bounded_regular_file_and_rejects_invalid_contents(tm
     secret = tmp_path / "metrics.dsn"
     secret.write_text("host=postgres dbname=news_fixture_editorial user=nmetrics_news_fixture\n",
                       encoding="utf-8")
+    secret.chmod(0o600)
     assert _read_dsn(str(secret)) == (
         "host=postgres dbname=news_fixture_editorial user=nmetrics_news_fixture"
     )
@@ -210,6 +211,8 @@ def _configure_main_env(monkeypatch, tmp_path, *, admin_dsn=None, metrics_dsn=No
         "host=postgres dbname=news_fixture_editorial "
         "user=nmetrics_news_fixture password=" + "m" * 40
     ), encoding="utf-8")
+    admin_file.chmod(0o600)
+    metrics_file.chmod(0o600)
     monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "news-fixture")
     monkeypatch.setenv("EDITORIAL_DATABASE_NAME", "news_fixture_editorial")
     monkeypatch.setenv("EDITORIAL_DATABASE_HOST", "postgres")

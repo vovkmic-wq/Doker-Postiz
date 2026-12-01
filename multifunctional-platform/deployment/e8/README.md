@@ -909,6 +909,37 @@ in ignored `data/check-runs/profiles-e8-full-01528-20261129.txt`. This was a loc
 mock/synthetic code regression only: no model, Docker, VM113 or external target
 was started. Runtime acceptance remains open.
 
+#### Reproducing the platform regression on Linux
+
+The default repository pytest selection builds the `tests` suite. Run
+the platform and E8 suites explicitly in a disposable checkout. First verify
+the approved 0.15.28 wheel and E0 source snapshot against their recorded
+SHA-256 digests. The wheel supplies the agent package. Some platform tests
+also require the approved prompts and metadata at
+`data/platform-e0/build-source-20261125/`, extracted from that pinned source
+snapshot. A Git archive alone does not provide these ignored fixture inputs.
+
+From the disposable checkout, with the verified wheel installed or exposed
+through `WHEEL_SITE` and the locked test dependencies available:
+
+```sh
+export PYTHONPATH="$WHEEL_SITE:$PWD/multifunctional-platform/profiles:$PWD/multifunctional-platform/deployment/e8"
+python -m pytest -q -ra --junitxml="$REPORT_DIR/platform-e8.xml" \
+  multifunctional-platform/profiles multifunctional-platform/deployment/e8
+```
+
+For PostgreSQL tests, provision fresh test-only databases and use only
+the explicit disposable markers and DSNs specified by the individual
+test fixtures. Retain the JUnit output with the exact source and wheel hashes.
+
+On 1 December, VM100 passed **1,635** platform/E8 tests with the exact wheel.
+The baseline skipped **40** tests that require explicit database or service
+fixtures. A separate disposable PostgreSQL 17.11 run passed **76** tests
+for profile state, NEWS storage and Hub prepare-role restrictions. Both
+runs reported the existing Starlette TestClient deprecation warning.
+Evidence and JUnit files are listed in
+`data/check-runs/full-profiles-e8-vm100-20261201/receipt.json`.
+
 #### D12 wall-time verifier regression — 29 November 2026
 
 The local 72-hour journal validator now measures minimum window duration from

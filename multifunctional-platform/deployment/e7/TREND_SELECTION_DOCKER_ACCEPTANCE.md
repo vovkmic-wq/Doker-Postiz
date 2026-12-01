@@ -73,5 +73,17 @@ database's `CREATE` privilege for restricted role `score_writer`. The harness
 now copies and verifies effective database privileges before invoking the
 application. The clone-and-grant path passed on a temporary loopback-only
 PostgreSQL 17.6 cluster with separate control/runtime roles. The full selection
-integration still needs a fresh resource window and new `_fixture` names; the
-failed VM setup is not reused.
+integration was then rerun on VM113 with two new marked `_fixture` databases
+and agent 0.15.28. It added three observations and one score to the trend
+clone and produced one selection for the tested instance. The run verified
+compare-and-set, idempotent replay, rejection
+of a foreign instance by RLS and unchanged seed counts. The failed
+earlier clone pair was kept separately.
+
+The private receipt is in the ignored
+`data/platform-e7/trend-selection-acceptance-v6-20261127/` directory.
+The runner output SHA-256 is
+`4acb4b5ecbbdcd18986a1dc25fb305785021f0a802bdd64a36a5aab5fddef5e2`.
+This accepts synthetic trend selection. The result was `publishable=false`
+and the run produced zero external sends. Generation and visual QA have
+their own acceptance evidence.

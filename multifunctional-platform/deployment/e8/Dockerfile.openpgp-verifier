@@ -1,6 +1,8 @@
 ARG GOVERNANCE_BASE
 FROM ${GOVERNANCE_BASE}
 
+RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'"
+
 USER 0:0
 COPY multifunctional-platform/deployment/e8/gnupg-runtime-debs.sha256 /opt/openpgp-debs/SHA256SUMS
 COPY approved-debs/*.deb /opt/openpgp-debs/
@@ -12,7 +14,6 @@ RUN set -eu; \
     dpkg -i -- "$@"; \
     test "$(dpkg-query -W -f='${Version}' gpg)" = 2.2.40-1.1+deb12u2; \
     test -x /usr/bin/gpg-agent; test -x /usr/bin/prlimit; \
-    /opt/venv/bin/python -c "from importlib.metadata import version; import max_postiz_agent as p; assert p.__version__ == version('max-postiz-agent') == '0.15.28'"; \
     rm -f -- "$@"
 
 WORKDIR /opt/storage-governance
