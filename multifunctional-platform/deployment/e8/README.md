@@ -662,6 +662,14 @@ records `editor_prompt_sha256` in `seed.json` and verifies it before
 starting the model run. The acceptance check still requires an independent
 accepted verdict and an empty list of deterministic checks.
 
+On VM100 the next draft used four verbatim claims and one source. The native
+validator returned `MISSING_SOURCE_LINK` because `body` contained no URL. The
+fixture prompt now calls for a separate source line inside `body`, including
+the exact scheme and path. The validator and independent review remain required.
+The preceding VM100 attempt stored `blocked_unknown` with
+`OPENCODE_GENERATION_FAILED` after 600.118 seconds from session binding, with
+no completed review response, persisted draft, or dispatch.
+
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing
 per-instance SELECT-only control role. Its administrative control DSN is used
@@ -1025,6 +1033,12 @@ for profile state, NEWS storage and Hub prepare-role restrictions. Both
 runs reported the existing Starlette TestClient deprecation warning.
 Evidence and JUnit files are listed in
 `data/check-runs/full-profiles-e8-vm100-20261201/receipt.json`.
+
+The later Linux regression on VM102 used commit `210c7ae`, the verified E0
+snapshot and the pinned 0.15.28 wheel. The profiles/E8 run passed 1,648 tests
+and skipped 42 without the separate database or service fixtures. The focused
+C05 run passed 39 tests. The copied JUnit reports match the VM102 SHA-256
+digests in `data/check-runs/inspur-multivm-20261201/qa-c05-vm102-receipt.json`.
 
 The additional PostgreSQL fixture matrix uses one isolated VM with
 fresh databases. The NEWS metrics test requires PostgreSQL itself to
