@@ -160,6 +160,13 @@ Both the PostgreSQL and test containers ran with `--network=none`. On VM113 the
 four tests passed with PostgreSQL 16.15. The rollback test used three databases
 and the same two synthetic external inboxes throughout.
 
+A separate VM102 run passed all four checks with PostgreSQL 17.11 over a
+Unix socket. PostgreSQL used `--network=none` and pytest ran in a network
+namespace containing only loopback. The run covered two independent inboxes,
+the exact draft revision, once-only delivery and no repeat on recovery from
+either paused backup. The database container and temporary socket directory
+were removed. This covers the transport and rollback checks.
+
 ## Measuring the synthetic management route
 
 On VM113, set `probe` to the path of `check_profile_latency.cjs` and change
@@ -758,6 +765,16 @@ The next NEWS RU fixture uses the short profile-specific prompt as its complete
 editor instruction. It illustrates how a public paraphrase and its exact
 supporting quotation differ. The exact 0.15.28 OpenCode adapter, independent
 review and deterministic full-reprint check continue to apply.
+
+VM100 R20 produced an original summary and saved one draft. Ministral
+flagged that a tactile plan prepared for the first group was presented
+without that restriction. The durable decision remains `review_required`.
+The run ended with zero translations and zero dispatches.
+
+The VM101 full 0.15.28 PostgreSQL regression on `9e450a2` passed 8,682 tests
+in 1:45:46. Six tests were skipped for unavailable delegated cgroup v2
+and three for unavailable PowerShell. The passing report SHA-256 is
+`afb725fba8ad7b6039977b0f692e799732684a5ac280f0fd26f84a41ba9e5048`.
 
 The VM100 briefing run returned HTTP 200 with an incomplete JSON string
 from Ministral. The llama.cpp trace recorded `n_ctx_slot = 4096` and
