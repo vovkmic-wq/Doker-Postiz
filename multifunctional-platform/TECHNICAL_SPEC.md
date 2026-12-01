@@ -1134,6 +1134,9 @@ CLI принимает только один явный `--retention-review` inp
 implementation/acceptance отсутствует. Сама сборка proposal сверяет численные возрасты
 capacity/backup/restore с policy и отвергает пропуск либо превышение, даже если
 caller-supplied report помечен как ready.
+При preflight возраст capacity вычисляется снова по UTC-отметке наблюдения.
+Возраст backup и restore увеличивается на время, прошедшее после оценки
+отчёта. Будущая отметка или истечение любого лимита отклоняет заявку.
 
 Съёмка отдельно показывает по реально смонтированному тому байты/inode/free space,
 по PostgreSQL — размер БД, невложенный `pg_total_relation_size` таблиц/индексов/TOAST

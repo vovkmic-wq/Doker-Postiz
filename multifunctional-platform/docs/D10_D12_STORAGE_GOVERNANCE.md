@@ -29,6 +29,10 @@ no apply, SQL, filesystem deletion or C05 mutation path.
 Proposal construction also checks the numeric age of the capacity sample, verified
 backup and restore test against the pinned policy limits; a caller-supplied ready
 boolean cannot override a stale or missing age value.
+Proposal and preflight independently check the observation timestamp against
+the current clock. Time elapsed after report evaluation also ages the backup
+and restore evidence. A previously valid report can therefore expire between
+review and preflight.
 
 The synthetic policy sample is
 [`profiles/examples/storage-policy-news-synthetic.json`](../profiles/examples/storage-policy-news-synthetic.json).

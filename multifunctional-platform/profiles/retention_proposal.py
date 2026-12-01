@@ -8,13 +8,13 @@ its own lock or CAS before any future purge operation.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 import json
 import math
 from typing import Any
 
-from storage_governance import plan_retention, validate_archive_restore_proof, validate_storage_policy
+from storage_governance import _time, plan_retention, validate_archive_restore_proof, validate_storage_policy
 
 
 _REQUIRED_RECHECKS = [
@@ -53,6 +53,7 @@ def build_retention_review_proposal(
     before any source removal.
     """
     policy = validate_storage_policy(policy)
+    now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     if not isinstance(record, dict):
         raise ValueError("RETENTION_PROPOSAL_RECORD_INVALID")
     if type(expected_record_revision) is not int or expected_record_revision < 1:
@@ -70,17 +71,22 @@ def build_retention_review_proposal(
             or storage_report.get("policy_sha256") != _canonical_sha256(policy)):
         raise ValueError("RETENTION_PROPOSAL_POLICY_SCOPE_MISMATCH")
     report_age = storage_report.get("sample_age_seconds")
+    observed_at = _time(storage_report.get("observed_at"), "RETENTION_PROPOSAL_STORAGE_REPORT_STALE")
+    observed_age = (now - observed_at).total_seconds()
     backup_ages = storage_report.get("backup_restore_age_seconds")
     if (isinstance(report_age, bool) or not isinstance(report_age, (int, float))
             or not math.isfinite(report_age) or not 0 <= report_age <= policy["metric_max_age_seconds"]
+            or not 0 <= observed_age <= policy["metric_max_age_seconds"]
             or not isinstance(backup_ages, dict)
             or set(backup_ages) != {"verified_backup", "restore_test"}):
         raise ValueError("RETENTION_PROPOSAL_STORAGE_REPORT_STALE")
+    # The report's ages describe its evaluation instant, not this preflight.
+    elapsed_since_report = max(0, observed_age - report_age)
     for field, max_age in (("verified_backup", policy["backup_max_age_seconds"]),
                            ("restore_test", policy["restore_max_age_seconds"])):
         age = backup_ages[field]
         if (isinstance(age, bool) or not isinstance(age, (int, float))
-                or not math.isfinite(age) or not 0 <= age <= max_age):
+                or not math.isfinite(age) or age < 0 or age + elapsed_since_report > max_age):
             raise ValueError("RETENTION_PROPOSAL_STORAGE_REPORT_STALE")
     gates = storage_report.get("gates")
     if (storage_report.get("retention_apply_allowed") is not True

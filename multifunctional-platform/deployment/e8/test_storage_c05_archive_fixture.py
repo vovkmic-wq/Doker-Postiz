@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -424,6 +424,11 @@ def test_retention_review_proposal_is_repeatable_non_executable_and_rechecks_liv
         "apply_allowed": False,
         "purge_authorization_required": True,
     }
+    with pytest.raises(ValueError, match="RETENTION_PROPOSAL_STORAGE_REPORT_STALE"):
+        preflight_retention_review_proposal(
+            proposal, _policy(), archived_record, proof, storage_report,
+            current_record_revision=3, now=NOW + timedelta(seconds=601),
+        )
     proposal_body = dict(proposal)
     proposal_digest = proposal_body.pop("proposal_sha256")
     assert hashlib.sha256(json.dumps(
@@ -462,6 +467,8 @@ def test_retention_review_proposal_is_repeatable_non_executable_and_rechecks_liv
         )
     for stale_report in (
         {**storage_report, "sample_age_seconds": 601},
+        {**storage_report, "observed_at": "2026-11-28T00:00:01Z"},
+        {**storage_report, "observed_at": "unknown"},
         {**storage_report, "backup_restore_age_seconds": {
             **storage_report["backup_restore_age_seconds"], "verified_backup": 86401,
         }},
@@ -477,6 +484,18 @@ def test_retention_review_proposal_is_repeatable_non_executable_and_rechecks_liv
                 _policy(), archived_record, proof, stale_report,
                 expected_record_revision=3, now=NOW,
             )
+    aging_backup_report = {**storage_report, "backup_restore_age_seconds": {
+        **storage_report["backup_restore_age_seconds"], "verified_backup": 86400,
+    }}
+    aging_proposal = build_retention_review_proposal(
+        _policy(), archived_record, proof, aging_backup_report,
+        expected_record_revision=3, now=NOW,
+    )
+    with pytest.raises(ValueError, match="RETENTION_PROPOSAL_STORAGE_REPORT_STALE"):
+        preflight_retention_review_proposal(
+            aging_proposal, _policy(), archived_record, proof, aging_backup_report,
+            current_record_revision=3, now=NOW + timedelta(seconds=1),
+        )
     changed_proof = deepcopy(proof)
     changed_proof["archive_readback_count"] += 1
     _rehash(changed_proof)
