@@ -1,4 +1,23 @@
+networks:
+  ai_internal: !override
+    external: true
+    name: ${MODEL_BACKEND_NETWORK:?Set the isolated router backend network}
+
 services:
+  llama-router:
+    # Compose resolves relative paths against the first file, in profiles/.
+    volumes:
+      - type: bind
+        source: ${E8_MODELS_DIR:?Set the verified model bundle}/llama_router_entry.py
+        target: /opt/e2/llama_router_entry.py
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${E8_MODELS_DIR:?Set the verified model bundle}/models.lock.json
+        target: /opt/e2/models.lock.json
+        read_only: true
+        bind: {create_host_path: false}
+
   news-metrics-role-init:
     environment:
       EDITORIAL_DATABASE_HOST: ${E8_FIXTURE_DATABASE_HOST:?Set the isolated fixture database alias}

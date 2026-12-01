@@ -36,7 +36,7 @@ def test_russian_fixture_reuses_production_gateway_and_prepare_worker():
     fixture = _compose_tags(E8 / "compose.news-prepare-fixture.yaml")
     assert {key.value for key, _ in ru["services"].value} == {"news-prepare"}
     assert {key.value for key, _ in fixture["services"].value} == {
-        "news-metrics-role-init", "news-prepare", "news-prepare-opencode",
+        "llama-router", "news-metrics-role-init", "news-prepare", "news-prepare-opencode",
     }
 
     runner = (E8 / "run_news_model_fixture.sh").read_text(encoding="utf-8")
@@ -53,9 +53,11 @@ def test_russian_fixture_reuses_production_gateway_and_prepare_worker():
 
 def test_russian_compose_files_merge_with_profile_network_fences():
     env = os.environ.copy()
+    model_bundle = E8 / "verified-model-bundle"
     env.update({
         "COMPOSE_DISABLE_ENV_FILE": "1",
         "LLAMA_INTERNAL_SUBNET": "172.31.51.0/24",
+        "E8_MODELS_DIR": str(model_bundle),
         "QWEN_ASSETS": "C:/e8-compose/qwen",
         "MINISTRAL_ASSETS": "C:/e8-compose/ministral",
         "EDITORIAL_BASE": "sha256:" + "a" * 64,
@@ -96,18 +98,26 @@ def test_russian_compose_files_merge_with_profile_network_fences():
         "NEWS_MODEL_PROFILE_SECRET_FILE": "C:/e8-compose/model-profile.json",
     })
     command = ["docker", "compose", "-p", "e8-contract",
-               "-f", str(ROOT / "multifunctional-platform" / "deployment" / "e2" / "compose.llama-router.yaml"),
                "-f", str(PROFILES / "compose.news-prepare.yaml"),
+               "-f", str(ROOT / "multifunctional-platform" / "deployment" / "e2" / "compose.llama-router.yaml"),
                "-f", str(PROFILES / "compose.news-prepare-ru.yaml"),
                "-f", str(PROFILES / "compose.news-prepare-hub-provision.yaml"),
                "-f", str(E8 / "compose.news-prepare-fixture.yaml"), "config", "--format", "json"]
     try:
-        result = subprocess.run(command, check=True, capture_output=True, text=True, env=env)
+        result = subprocess.run(command, check=True, capture_output=True, encoding="utf-8", env=env)
     except FileNotFoundError:
         pytest.skip("Docker Compose CLI is unavailable")
     config = json.loads(result.stdout)
     worker = config["services"]["news-prepare"]
     gateway = config["services"]["model-gateway"]
+    assert Path(worker["build"]["context"]).resolve() == ROOT
+    assert Path(gateway["build"]["context"]).resolve() == ROOT
+    router_files = {volume["target"]: Path(volume["source"])
+                    for volume in config["services"]["llama-router"]["volumes"]}
+    assert router_files["/opt/e2/llama_router_entry.py"] == model_bundle / "llama_router_entry.py"
+    assert router_files["/opt/e2/models.lock.json"] == model_bundle / "models.lock.json"
+    assert config["networks"]["ai_internal"] == config["networks"]["model_backend"]
+    assert config["networks"]["ai_internal"]["external"] is True
     assert set(worker["networks"]) == {"editorial_db", "control_db", "news_db", "profile_model"}
     assert set(gateway["networks"]) == {"profile_model", "model_backend"}
     assert worker["environment"]["EDITORIAL_STORAGE_ADMISSION_MODE"] == "synthetic_test"
@@ -121,7 +131,7 @@ def test_russian_compose_files_merge_with_profile_network_fences():
     assert "news-prepare-hub-role-init" not in config["services"]
     provisioned = subprocess.run(
         [*command[:4], "--profile", "provision", *command[4:]],
-        check=True, capture_output=True, text=True, env=env,
+        check=True, capture_output=True, encoding="utf-8", env=env,
     )
     provision = json.loads(provisioned.stdout)["services"]["news-prepare-hub-role-init"]
     assert {row["source"] for row in provision["secrets"]} == {

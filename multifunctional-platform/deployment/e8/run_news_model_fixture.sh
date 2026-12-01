@@ -45,11 +45,15 @@ editorial_network=${project}_editorial_db
 control_network=${project}_control_db
 news_network=${project}_news_db
 if [[ "$variant" == news-russian ]]; then
-    compose_args=(-f "$models/compose.llama-router.yaml"
-        -f "$code/profiles/compose.news-prepare.yaml"
+    compose_args=(-f "$code/profiles/compose.news-prepare.yaml"
+        -f "$models/compose.llama-router.yaml"
         -f "$code/profiles/compose.news-prepare-ru.yaml"
         -f "$code/deployment/e8/compose.news-prepare-fixture.yaml")
-    export EDITORIAL_BASE="$editor" NEWS_PREPARE_IMAGE=max-postiz-news-prepare-e8:0.15.28
+    export E8_MODELS_DIR="$models"
+    # BuildKit FROM expects an image name. Give the immutable local ID a
+    # content-addressed local tag so it does not interpret sha256:… as a repo.
+    export EDITORIAL_BASE="max-postiz-e8-editorial-base:${editor#sha256:}"
+    export NEWS_PREPARE_IMAGE=max-postiz-news-prepare-e8:0.15.28
     export MODEL_GATEWAY_IMAGE=max-postiz-news-model-gateway-e8:0.15.28
     export MODEL_BACKEND_NETWORK="$network" MADLAD_RUNTIME_NETWORK="$network"
     export NEWS_PREPARE_EDITORIAL_DB_NETWORK="$editorial_network"
@@ -95,7 +99,7 @@ cleanup() {
         docker network rm "$network_id" >/dev/null 2>&1 || result=1
     done
     if [[ "$variant" == news-russian ]]; then
-        for network_id in "$news_network" "$control_network" "$editorial_network" "$db_network"; do
+        for network_id in "$news_network" "$control_network" "$editorial_network" "$db_network" "$network"; do
             if docker network inspect -f '{{ index .Labels "com.max-postiz.e8" }}' "$network_id" 2>/dev/null | grep -Fxq "$project"; then
                 docker network rm "$network_id" >/dev/null 2>&1 || result=1
             fi
@@ -134,6 +138,8 @@ if [[ "$phase" == setup ]]; then
         chown 10001:10001 "$out/state"
     fi
     if [[ "$variant" == news-russian ]]; then
+        docker network create --internal --subnet "$LLAMA_INTERNAL_SUBNET" \
+            --label "com.max-postiz.e8=$project" "$network" >"$out/model-backend-network.id"
         docker network create --internal --label "com.max-postiz.e8=$project" "$db_network" >"$out/db-network.id"
         docker network create --internal --label "com.max-postiz.e8=$project" "$editorial_network" >"$out/editorial-network.id"
         docker network create --internal --label "com.max-postiz.e8=$project" "$control_network" >"$out/control-network.id"
@@ -319,6 +325,11 @@ date -u >"$out/model-run.intent"
 set +C
 if [[ "$variant" == news-russian ]]; then
     dc config --quiet >"$out/compose-config.log" 2>&1
+    test "$(docker image inspect -f '{{.Id}}' "$editor")" = "$editor"
+    if ! docker image inspect "$EDITORIAL_BASE" >/dev/null 2>&1; then
+        docker image tag "$editor" "$EDITORIAL_BASE"
+    fi
+    test "$(docker image inspect -f '{{.Id}}' "$EDITORIAL_BASE")" = "$editor"
     dc build --pull=false model-gateway news-prepare >"$out/compose-build.log" 2>&1
 fi
 if [[ "$variant" == news-russian ]]; then dc up -d --no-build; else dc start; fi

@@ -609,6 +609,12 @@ its resources for the following run. Run cleanup is armed only after the recorde
 container ID, digest, name, owner label and network mode match the fixture; it runs
 before Compose config/build and removes only resources under that unique project ID.
 
+The NEWS RU runner uses the profiles Compose file first so offline builds resolve
+their context to the checkout root. The router reads its entry point and lock from
+the supplied model bundle. Setup creates the project-owned internal backend
+before Compose attaches the router and gateway to it. The launcher checks the
+local editor image ID before using its content-addressed tag in BuildKit.
+
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing
 per-instance SELECT-only control role. Its administrative control DSN is used
