@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 import importlib.metadata
 import json
@@ -16,9 +16,10 @@ import secrets
 import time
 from typing import Any
 
+import anyio
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 
 UPSTREAM = "http://llama-router:8083/v1"
@@ -138,6 +139,37 @@ class _RateGate:
             return True
 
 
+class _ModelEventStream(StreamingResponse):
+    """Keep the upstream response and concurrency slot until ASGI finishes."""
+
+    def __init__(self, upstream: httpx.Response, lifetime: AsyncExitStack, *,
+                 max_bytes: int, headers: dict[str, str]):
+        self._lifetime = lifetime
+        super().__init__(self._events(upstream, max_bytes), status_code=upstream.status_code,
+                         media_type="text/event-stream", headers=headers)
+
+    @staticmethod
+    async def _events(upstream: httpx.Response, max_bytes: int):
+        total = 0
+        try:
+            async for chunk in upstream.aiter_bytes():
+                total += len(chunk)
+                if total > max_bytes:
+                    raise RuntimeError("MODEL_GATEWAY_RESPONSE_TOO_LARGE")
+                yield chunk
+        except httpx.HTTPError:
+            # Headers are already sent. Abort the transfer without a terminal
+            # event so the client sees an unknown outcome.
+            raise RuntimeError("MODEL_GATEWAY_UPSTREAM_UNKNOWN") from None
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            with anyio.CancelScope(shield=True):
+                await self._lifetime.aclose()
+
+
 def create_app(policy_value: dict, token: str, *, client: httpx.AsyncClient | None = None) -> FastAPI:
     policy = validate_policy(policy_value)
     if not isinstance(token, str) or len(token) < 32 or any(char.isspace() for char in token):
@@ -217,27 +249,30 @@ def create_app(policy_value: dict, token: str, *, client: httpx.AsyncClient | No
         if not await gate.acquire_request():
             return JSONResponse({"code": "MODEL_GATEWAY_QUOTA_EXCEEDED"}, status_code=429,
                                 headers={"Retry-After": "60"})
-        async with gate.semaphore:
+        async with AsyncExitStack() as lifetime:
+            await lifetime.enter_async_context(gate.semaphore)
             try:
-                async with app.state.client.stream(
+                upstream = await lifetime.enter_async_context(app.state.client.stream(
                     "POST", UPSTREAM + "/chat/completions", json=payload,
                     headers={"accept": "text/event-stream, application/json"},
-                ) as upstream:
-                    chunks = []
-                    total = 0
-                    async for chunk in upstream.aiter_bytes():
-                        total += len(chunk)
-                        if total > policy.max_response_bytes:
-                            return JSONResponse({"code": "MODEL_GATEWAY_RESPONSE_TOO_LARGE"}, status_code=502)
-                        chunks.append(chunk)
-                    content_type = upstream.headers.get("content-type", "application/json")
-                    status_code = upstream.status_code
-                    headers = {key: value for key, value in upstream.headers.items()
-                               if key.lower() in {"retry-after", "x-request-id"}}
+                ))
+                media_type = upstream.headers.get("content-type", "application/json").split(";", 1)[0].strip().lower()
+                headers = {key: value for key, value in upstream.headers.items()
+                           if key.lower() in {"retry-after", "x-request-id"}}
+                if payload.get("stream") is True and upstream.is_success and media_type == "text/event-stream":
+                    return _ModelEventStream(upstream, lifetime.pop_all(),
+                                             max_bytes=policy.max_response_bytes, headers=headers)
+                chunks = []
+                total = 0
+                async for chunk in upstream.aiter_bytes():
+                    total += len(chunk)
+                    if total > policy.max_response_bytes:
+                        return JSONResponse({"code": "MODEL_GATEWAY_RESPONSE_TOO_LARGE"}, status_code=502)
+                    chunks.append(chunk)
             except httpx.HTTPError:
                 return JSONResponse({"code": "MODEL_GATEWAY_UPSTREAM_UNKNOWN"}, status_code=503)
-        return Response(content=b"".join(chunks), status_code=status_code,
-                        media_type=content_type.split(";", 1)[0], headers=headers)
+        return Response(content=b"".join(chunks), status_code=upstream.status_code,
+                        media_type=media_type, headers=headers)
 
     return app
 

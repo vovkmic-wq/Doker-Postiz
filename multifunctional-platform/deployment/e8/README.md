@@ -617,6 +617,10 @@ local editor image ID before using its content-addressed tag in BuildKit.
 The pinned OpenCode 2.0.17 client adds `store: false` to native streaming calls.
 The gateway accepts and removes this exact value before forwarding the request.
 Other values still fail request validation.
+Successful SSE completions pass through as chunks arrive. The gateway holds the
+profile's concurrency slot until the stream ends or disconnects. Transfer failure
+or a response exceeding the byte limit aborts the stream before a successful
+HTTP end. The NEWS claim preserves the resulting unknown outcome.
 
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing

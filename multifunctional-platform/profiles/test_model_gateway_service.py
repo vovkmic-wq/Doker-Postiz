@@ -1,8 +1,10 @@
 """Per-profile model gateway authentication and request policy checks."""
 
+import asyncio
 import json
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from model_gateway_service import create_app
@@ -92,6 +94,101 @@ def test_native_opencode_can_explicitly_disable_provider_storage():
             ).status_code == 422
     upstream, = calls
     assert json.loads(upstream.content) == request
+
+
+@pytest.mark.parametrize("termination", ["complete", "too_large", "drop", "disconnect"])
+def test_sse_delivers_before_upstream_finishes_and_releases_capacity(termination):
+    async def verify():
+        upstream_open = asyncio.Event()
+        first_frame = asyncio.Event()
+        finish = asyncio.Event()
+        upstream_closed = asyncio.Event()
+        calls = 0
+        initial = b"data: first\n\n"
+        terminal = b"data: [DONE]\n\n"
+
+        class FakeStream(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                upstream_open.set()
+                yield initial
+                await finish.wait()
+                if termination == "too_large":
+                    yield b"x" * 65536
+                elif termination == "drop":
+                    raise httpx.ReadError("synthetic transport loss")
+                else:
+                    yield terminal
+
+            async def aclose(self):
+                upstream_closed.set()
+
+        def backend(_request):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return httpx.Response(200, headers={"content-type": "text/event-stream; charset=utf-8"},
+                                      stream=FakeStream())
+            return httpx.Response(200, json={"ready": True})
+
+        async def send(message):
+            messages.append(message)
+            if message.get("body") == initial:
+                first_frame.set()
+            if termination == "disconnect" and first_frame.is_set():
+                raise OSError("downstream connection closed")
+
+        request = json.dumps({**completion(), "stream": True}).encode()
+        events = iter([{"type": "http.request", "body": request, "more_body": False}])
+        messages = []
+        scope = {"type": "http", "asgi": {"spec_version": "2.4"}, "http_version": "1.1",
+                 "method": "POST", "scheme": "http", "path": "/v1/chat/completions",
+                 "query_string": b"", "headers": [(b"authorization", ("Bearer " + TOKEN_A).encode())]}
+
+        async def receive():
+            return next(events)
+
+        transport = httpx.MockTransport(backend)
+        async with httpx.AsyncClient(transport=transport) as upstream:
+            app = create_app(policy(), TOKEN_A, client=upstream)
+            async with app.router.lifespan_context(app):
+                work = asyncio.create_task(app(scope, receive, send))
+                try:
+                    await asyncio.wait_for(first_frame.wait(), timeout=2)
+                    assert upstream_open.is_set()
+                    if termination != "disconnect":
+                        assert not upstream_closed.is_set()
+                    assert messages[0]["status"] == 200
+                    assert messages[1]["body"] == initial
+                    assert messages[1]["more_body"] is True
+                    finish.set()
+                    if termination == "complete":
+                        await work
+                        assert messages[2]["body"] == terminal
+                        assert messages[-1]["more_body"] is False
+                    elif termination == "disconnect":
+                        from starlette.requests import ClientDisconnect
+
+                        with pytest.raises(ClientDisconnect):
+                            await work
+                    else:
+                        reason = "RESPONSE_TOO_LARGE" if termination == "too_large" else "UPSTREAM_UNKNOWN"
+                        with pytest.raises(RuntimeError, match=reason):
+                            await work
+                        assert len(messages) == 2
+                    assert upstream_closed.is_set()
+                    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                                 base_url="http://gateway") as client:
+                        response = await asyncio.wait_for(
+                            client.post("/v1/chat/completions", json=completion(),
+                                        headers={"Authorization": "Bearer " + TOKEN_A}), timeout=2,
+                        )
+                    assert response.status_code == 200 and calls == 2
+                finally:
+                    if not work.done():
+                        work.cancel()
+                        await asyncio.gather(work, return_exceptions=True)
+
+    asyncio.run(verify())
 
 
 def test_gateway_policy_is_server_scoped_and_rejects_unknown_fields():
