@@ -7,15 +7,19 @@ import math
 from pathlib import Path
 import sys
 
-from soak_feed import HOURS, PER_SOURCE, PROFILES, SOURCES, SOURCE_ORIGIN, identity
+from soak_feed import HOURS, PER_SOURCE, PROFILES, RU_REJECTION_CASES, SOURCES, SOURCE_ORIGIN, identity
 
 
-def measure(rows, profile, start, hour, poll_seconds, *, news_russian=False):
-    if profile not in PROFILES or not 0 <= hour < HOURS or not 1 <= poll_seconds <= 86400:
+def measure(rows, profile, start, hour, poll_seconds, *, news_russian=False, russian_worker_fixture=False):
+    if (profile not in PROFILES or not 0 <= hour < HOURS or not 1 <= poll_seconds <= 86400
+            or russian_worker_fixture and (profile != "news" or not news_russian)):
         raise ValueError("SOAK_WINDOW_INVALID")
     published = start + hour * 3600
+    source_items = {0: (0,), 1: (0, *RU_REJECTION_CASES)} if russian_worker_fixture else {
+        source: range(PER_SOURCE) for source in range(SOURCES)
+    }
     expected = {f"{SOURCE_ORIGIN}/materials/{identity(profile, hour, source, item)}": {f"feed-{source:02}"}
-                for source in range(SOURCES) for item in range(PER_SOURCE)}
+                for source, items in source_items.items() for item in items}
     mirror_url = f"{SOURCE_ORIGIN}/materials/{identity('news', hour, 0, 0)}"
     if news_russian:
         expected.pop(f"{SOURCE_ORIGIN}/materials/{identity('news', hour, 1, 0)}")
@@ -59,9 +63,11 @@ def measure(rows, profile, start, hour, poll_seconds, *, news_russian=False):
             and duplicate_rows_ok and not unexpected}
 
 
-def read_hour(connection, instance, profile, start, hour, poll_seconds, *, news_russian=False):
+def read_hour(connection, instance, profile, start, hour, poll_seconds, *,
+              news_russian=False, russian_worker_fixture=False):
     prefix = f"{SOURCE_ORIGIN}/materials/soak-{profile}-{hour:02}-%"
     published = start + hour * 3600
+    expected_rows = 2 + len(RU_REJECTION_CASES) if russian_worker_fixture else SOURCES * PER_SOURCE
     # The union of URL namespace and timestamp also detects wrong hour timestamps
     # and records from another source/profile in this dedicated test instance.
     with connection.transaction(), connection.cursor() as cursor:
@@ -69,11 +75,12 @@ def read_hour(connection, instance, profile, start, hour, poll_seconds, *, news_
         cursor.execute("SELECT source_id, canonical_url, published_at, extract(epoch FROM received_at) "
                        "FROM editorial_news.observations WHERE instance_id=%s "
                        "AND (canonical_url LIKE %s OR published_at=%s) LIMIT %s",
-                       (instance, prefix, published, SOURCES * PER_SOURCE + 1))
+                       (instance, prefix, published, expected_rows + 1))
         rows = [(source, url, stamp, float(received)) for source, url, stamp, received in cursor]
-    receipt = measure(rows, profile, start, hour, poll_seconds, news_russian=news_russian)
+    receipt = measure(rows, profile, start, hour, poll_seconds, news_russian=news_russian,
+                      russian_worker_fixture=russian_worker_fixture)
     # Over-cap results cannot claim exact counts; keep the negative verdict explicit.
-    receipt["sample_truncated"] = len(rows) > SOURCES * PER_SOURCE
+    receipt["sample_truncated"] = len(rows) > expected_rows
     return receipt
 
 
@@ -90,6 +97,8 @@ def main():
     parser.add_argument("--report-only", action="store_true", help="Return measurement even below target")
     parser.add_argument("--news-russian", action="store_true",
                         help="Account for the explicit RU cross-source mirror fixture")
+    parser.add_argument("--russian-worker-fixture", action="store_true",
+                        help="Measure the two-source NEWS RU worker workload")
     args = parser.parse_args()
     start = datetime.fromisoformat(args.start.replace("Z", "+00:00"))
     if start.utcoffset() is None or start.utcoffset().total_seconds() or start.microsecond:
@@ -97,7 +106,8 @@ def main():
     try:
         with psycopg.connect(args.dsn_file.read_text().strip(), connect_timeout=5) as db:
             receipt = read_hour(db, args.instance, args.profile, int(start.timestamp()), args.hour,
-                                args.poll_seconds, news_russian=args.news_russian)
+                                args.poll_seconds, news_russian=args.news_russian,
+                                russian_worker_fixture=args.russian_worker_fixture)
     except (ValueError, OSError, psycopg.Error):
         print("E8_SOAK_INGESTION_READ_FAILED", file=sys.stderr)
         return 2

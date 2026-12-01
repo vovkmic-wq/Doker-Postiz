@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import stat
 
-from soak_feed import HOURS, PER_SOURCE, PROFILES, SOURCES
+from soak_feed import HOURS, PER_SOURCE, PROFILES, RU_REJECTION_CASES, SOURCES
 
 
 STAGES = ("ingestion", "start_prepare", "prepared", "start_dispatch", "synthetic_routes")
@@ -54,7 +54,7 @@ def _claim(used, identity):
 def _check_ingestion(receipt, profile, hour, *, news_russian=False):
     if not isinstance(receipt, dict):
         raise ValueError("E8_WORKLOAD_INGESTION_FAILED")
-    total = SOURCES * PER_SOURCE
+    total = 2 + len(RU_REJECTION_CASES) if news_russian else SOURCES * PER_SOURCE
     expected = receipt.get("expected_items")
     mirrors = int(profile == "news" and expected == total - 1)
     if news_russian and mirrors != 1:
@@ -65,7 +65,7 @@ def _check_ingestion(receipt, profile, hour, *, news_russian=False):
         raise ValueError("E8_WORKLOAD_INGESTION_FAILED")
     counts = {
         "detected_items": expected, "missing_items": 0, "unexpected_rows": 0,
-        "duplicate_rows": mirrors, "detected_sources": SOURCES,
+        "duplicate_rows": mirrors, "detected_sources": 2 if news_russian else SOURCES,
     }
     timely = receipt.get("within_two_polls")
     lag = receipt.get("detection_p95_seconds")

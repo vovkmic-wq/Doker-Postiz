@@ -74,6 +74,8 @@ def test_news_russian_coverage_is_bound_to_hour_and_exact_revision(tmp_path, def
     rows = [row for row in journal_rows() if row.get("profile") in {None, "news"}]
     rows[0]["mode"] = "news-russian"
     for row in rows:
+        if row["event"] == "ingestion":
+            row["result"].update(expected_items=4, detected_items=4, detected_sources=2, within_two_polls=4)
         if row["event"] == "prepared":
             row.update(draft_revision=1, translate_calls=0, madlad_enabled=False, verified=True)
     if defect == "mode":

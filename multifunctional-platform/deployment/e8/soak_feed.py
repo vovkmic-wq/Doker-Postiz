@@ -30,6 +30,13 @@ RU_WORKER_STORY = (
     "сообщила её пресс-служба. В каталог вошли только снимки с учебного телескопа. "
     "В карточках указаны время наблюдения и имя фотографа.",
 )
+RU_SOAK_OBJECTS = (
+    "Меркурия", "Венеры", "Луны", "Марса", "Юпитера", "Сатурна", "Урана", "Нептуна", "Плутона",
+)
+RU_SOAK_PRODUCTS = (
+    "архив фотографий", "карту видимости", "журнал наблюдений", "таблицу яркости",
+    "сводку измерений", "каталог спектров", "график движения", "отчёт о наблюдениях",
+)
 SOURCE_ORIGIN = "https://93.184.216.34"
 TERMS = b"Synthetic E8 fixture. Collection, editorial adaptation, translation and summaries permitted."
 TERMS_SHA256 = sha256(TERMS).hexdigest()
@@ -55,16 +62,16 @@ def item_fields(profile, ident, source, item, *, language="en"):
                         "повреждённую опору зеркала. Во время испытания перед открытием телескоп удерживал "
                         "звезду в поле зрения 40 минут. Посетители снова могут пользоваться прибором "
                         f"во время вечерних сеансов. Выпуск {hour} — вымышленное сообщение для редакционной проверки.")
-            if ident == identity("news", 0, 1, 1):
+            if source == 1 and item == 1:
                 return ("English-only synthetic news report",
                         "An English-only synthetic report with enough words to prove the Russian intake gate "
                         "rejects a foreign-language item before it reaches the preparation queue.")
-            if ident == identity("news", 0, 1, 2):
+            if source == 1 and item == 2:
                 return ("Смешанная новость для проверки языка",
                         "Российские специалисты подробно изучают эту новость. Российская комиссия "
                         "проверяет данные в открытом отчёте. The station also reports several additional "
                         "details in English for a mixed-language rejection fixture.")
-            if ident == identity("news", 0, 1, 3):
+            if source == 1 and item == 3:
                 return ("Короткое сообщение обсерватории сегодня",
                         "Короткий текст.")
             return f"Сообщение об обсерватории {ident}", f"Обсерватория {source} сообщила о синтетическом событии {ident}."
@@ -118,7 +125,17 @@ def render_feed(profile, source, start, hour, *, language="en", russian_worker_f
             if russian_worker_fixture and item == 0:
                 # Synthetic status is carried by the fixture and its source
                 # terms. The article itself contains only attributable facts.
-                title, body = RU_WORKER_STORY
+                if hour == 0:
+                    title, body = RU_WORKER_STORY
+                else:
+                    subject = RU_SOAK_OBJECTS[hour % len(RU_SOAK_OBJECTS)]
+                    product = RU_SOAK_PRODUCTS[hour // len(RU_SOAK_OBJECTS)]
+                    title = f"Обсерватория опубликовала {product} {subject}"
+                    body = (
+                        f"Обсерватория разместила на своём сайте {product} {subject}, "
+                        "сообщила её пресс-служба. Для публикации использованы только данные "
+                        "с учебного телескопа. В приложении перечислены даты наблюдений."
+                    )
             else:
                 title, body = item_fields(profile, ident, source, item, language=language)
             published = start + hour * 3600
@@ -142,8 +159,13 @@ class FixtureHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         route = re.fullmatch(r"/(news|recipes|finance|trend-media)/replay/([0-9]{2})", self.path)
         if route:
+            russian = self.server.news_russian
+            if russian and (route[1] != "news" or int(route[2]) not in {0, 1}):
+                self.send_error(404)
+                return
             hour = hour_at(self.server.start_epoch, time.time())
-            payload = render_feed(route[1], int(route[2]), self.server.start_epoch, hour)
+            payload = render_feed(route[1], int(route[2]), self.server.start_epoch, hour,
+                                  language="ru" if russian else "en", russian_worker_fixture=russian)
             mime = "application/rss+xml"
         elif self.path == "/terms":
             payload, mime = TERMS, "text/plain"
@@ -173,12 +195,14 @@ def main():
     parser.add_argument("--cert", type=Path, required=True)
     parser.add_argument("--key", type=Path, required=True)
     parser.add_argument("--port", type=int, default=443)
+    parser.add_argument("--news-russian", action="store_true", help="Serve only the two NEWS RU fixture sources")
     args = parser.parse_args()
     start = datetime.fromisoformat(args.start.replace("Z", "+00:00"))
     if start.utcoffset() != timezone.utc.utcoffset(start) or start.microsecond:
         parser.error("--start must be an explicit UTC time with whole seconds")
     server = ThreadingHTTPServer(("93.184.216.34", args.port), FixtureHandler)
     server.start_epoch = int(start.timestamp())
+    server.news_russian = args.news_russian
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(args.cert, args.key)
     server.socket = ctx.wrap_socket(server.socket, server_side=True)

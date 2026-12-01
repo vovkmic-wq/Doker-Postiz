@@ -64,7 +64,8 @@ def poll_one(profile, pair, epoch, sources, run, raw_root, news_russian=False,
                        news_connect=lambda: psycopg.connect(events), http_factory=http, raw_store=with_state,
                        source_root=raw_root)
     with psycopg.connect(events) as e:
-        receipt = read_hour(e, instance, profile, epoch, 0, 60, news_russian=news_russian)
+        receipt = read_hour(e, instance, profile, epoch, 0, 60, news_russian=news_russian,
+                            russian_worker_fixture=russian_worker_fixture)
     return {"instance": instance, "successful_polls": sum(r["status"] == "success" for r in result),
             "ingestion": receipt}
 

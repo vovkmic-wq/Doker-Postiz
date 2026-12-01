@@ -5,7 +5,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from soak_feed import (PROFILES, RU_MIRROR_CASE, RU_REJECTION_CASES, SOURCES, SOURCE_ORIGIN, hour_at,
+from soak_feed import (HOURS, PROFILES, RU_MIRROR_CASE, RU_REJECTION_CASES, SOURCES, SOURCE_ORIGIN, hour_at,
                        identity, render_feed)
 from soak_ingestion import measure
 
@@ -79,6 +79,28 @@ def test_russian_worker_fixture_has_one_candidate_and_all_three_negative_inputs(
         render_feed("news", 0, START, 0, language="en", russian_worker_fixture=True)
     with pytest.raises(ValueError, match="SOAK_RUSSIAN_WORKER_FEED_SCOPE_INVALID"):
         render_feed("news", 2, START, 0, language="ru", russian_worker_fixture=True)
+
+
+def test_russian_worker_hourly_feed_and_ingestion_agree_for_the_entire_window():
+    stories = set()
+    for hour in range(HOURS):
+        edition = []
+        for source in (0, 1):
+            feed = ET.fromstring(render_feed(  # noqa: S314 - local synthetic XML
+                "news", source, START, hour, language="ru", russian_worker_fixture=True,
+            ))
+            for item in feed.findall("./channel/item"):
+                stamp = int(parsedate_to_datetime(item.findtext("pubDate")).timestamp())
+                edition.append((f"feed-{source:02}", item.findtext("link"), stamp, START + hour * 3600 + 1))
+                if source == 0:
+                    story = (item.findtext("title"), item.findtext("description"))
+                    assert story not in stories
+                    stories.add(story)
+        assert len(edition) == 5
+        receipt = measure(edition, "news", START, hour, 60, news_russian=True, russian_worker_fixture=True)
+        assert receipt["meets_ingestion_target"] and receipt["detected_items"] == 4
+        assert receipt["duplicate_rows"] == 1 and receipt["detected_sources"] == 2
+    assert len(stories) == HOURS
 
 
 def test_russian_news_mirror_is_older_same_canonical_story_and_deduplicates(monkeypatch):
