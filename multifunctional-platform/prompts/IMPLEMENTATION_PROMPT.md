@@ -854,6 +854,16 @@ or migration commands. Treat direct-process memory savings as unverified until
 measured on the disposable VM after D12; run only a test candidate before any
 production eligibility decision.
 
+### E3, четырёхпрофильная приёмка VM100 — 1 декабря 2026
+
+Квитанции изолированной VM100 подтверждают четыре экземпляра одного тестового
+образа Postiz 2.26.0 с BFF и API агента 0.15.28. На VM113 после окна D12
+повтори изолированный запуск и браузерную проверку точной ревизии для
+каждой роли, четыре собственных чтения и отказы на 12 чужих чтений и
+12 чужих записей. Сверь неизменность реестра, раздельность сетей и томов,
+paused/manual и ноль внешних действий. Состав квитанций приведён в
+[документации E3](../deployment/e3/README.md).
+
 ### OpenCode 2.4.2 experimental candidate
 
 Keep OpenCode 2.0.17 as the accepted runtime pin. A separate candidate directory
