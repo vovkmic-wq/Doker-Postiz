@@ -808,11 +808,47 @@ scratch. The published initial catalog keeps the verified checkpoint and
 all three dependencies. Any mismatch blocks issuance. Archives above 32 MiB
 require `--max-archive-bytes`, `--scratch-budget` and the independently
 pinned `--scratch-budget-sha256` for the verifier's scratch mount.
-This issuer uses synthetic plaintext archives. Production catalog custody,
-encrypted-store binding and scheduling are separate.
+This bootstrap path accepts synthetic plaintext archives. The encrypted
+route below keeps the plaintext out of the object store.
 On VM100 this role issued a catalog for the signed seven-component NEWS
 archive. The report kept the archive and all three receipts. Receipt
 `data/check-runs/d11-backup-rotation-issuer-vm100-20261201/receipt.json`.
+
+### Registering an encrypted checkpoint
+
+Use the public-only OpenPGP archival role to seal the D10 tar. Store the
+result by the ciphertext SHA-256. A separate recovery verifier runs
+`deployment/e8/attest_encrypted_backup.py` on Linux with GnuPG and prlimit.
+Supply `--ciphertext`, the ciphertext `--archive-sha256`, the independent
+`--plaintext-sha256` and `--boundary-sha256`, the exact OpenPGP
+`--recipient` subkey, the private recovery `--keyring`, and private
+`--scratch`. Supply the D10 verification scope, witness public key
+and a separate Ed25519 attestation `--signer-key` and `--signer-id`.
+Use an isolated temporary filesystem for the opened bytes. Verify scratch
+after an abnormal exit. For large archives use the pinned scratch budget
+and explicit cap for opening and extraction.
+
+The verifier decrypts to private scratch, checks the exact plaintext SHA
+and replays D10 archive verification. It emits a signed evidence document
+after cleaning the temporary plaintext. Stage that document and the three
+original D10 receipts as SHA-named objects with the ciphertext. Give the
+Compose catalog issuer the ciphertext as `--archive-sha256`, plus
+`--encrypted-proof-sha256`, `--recipient`, `--verifier-id` and
+`--verifier-key` pointing to the verification public key in its trust mount.
+Use the original D10 witness and exact writer/component scope. The issuer
+authenticates the evidence, binds it to the ciphertext and catalog scope,
+and verifies the complete stored inventory. The signed catalog protects
+the ciphertext and all four dependencies. The catalog signer has its own
+private key and does not receive the OpenPGP recovery key or the attestor
+private key. Keep recovery keys separately for the lifetime of copies that
+reference their subkey fingerprints.
+
+VM100 verified the seven-component NEWS artifact through GnuPG and the
+isolated Compose issuer. The suite also checked a wrong plaintext digest
+and a foreign attestation authority. Receipt
+`data/check-runs/d11-backup-rotation-encrypted-vm100-20261201/receipt.json`.
+The recovery verifier ran on the isolated Linux host. The pinned GnuPG
+container, production key custody and VM113 verification remain open.
 
 To register another verified checkpoint, stage its exact tar and receipts
 in the same isolated store under the archive root lock. Give the issuer the

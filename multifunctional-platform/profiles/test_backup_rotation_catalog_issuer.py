@@ -162,3 +162,46 @@ def test_new_catalog_cannot_rewrite_prior_holds(staged_append):
     forged = canonical_json(signed(output, key_id="catalog", private_key=base["signer"]))
     with pytest.raises(ValueError, match="APPEND_MISMATCH"):
         publish_catalog_append(**publish_args(staged_append, forged))
+
+
+@pytest.fixture
+def ciphertext_case(issue_args):
+    baseline = json.loads(issue_catalog(**issue_args))
+    archive = baseline["objects"][-1]
+    ciphertext = b"ciphertext placeholder for the catalog consumer test"
+    pin = digest(ciphertext)
+    objects = issue_args["objects"]
+    (objects / archive["sha256"]).unlink()
+    (objects / pin).write_bytes(ciphertext)
+    verifier = Ed25519PrivateKey.generate()
+    recipient = "B" * 40
+    names = ("backup.json", "restore.json", "boundary.json")
+    raw = canonical_json(signed({
+        **SCOPE, "schema": "storage-backup-encrypted-evidence-v1", "archive_sha256": pin,
+        "plaintext_sha256": archive["sha256"], "recipient": recipient, "witness_id": "witness",
+        "witness_sha256": digest(issue_args["witness"].public_bytes_raw()), "writers": ["editorial"],
+        "components": ["hub"], "checkpoint_id": archive["checkpoint_id"], "created_at": archive["created_at"],
+        "restore_verified_at": archive["restore"]["verified_at"], "verified_at": STAMP,
+        "receipt_pins": {name: value for name, value in archive["restore"].items() if name != "verified_at"},
+        "receipt_sizes": dict(zip(names, (row["byte_length"] for row in baseline["objects"][:-1]), strict=True)),
+    }, key_id="offhost", private_key=verifier))
+    (objects / digest(raw)).write_bytes(raw)
+    return {**issue_args, "archive_pin": pin, "encrypted_pin": digest(raw), "verifier_key": verifier.public_key(),
+            "verifier_id": "offhost", "recipient": recipient}
+
+
+def test_ciphertext_and_attestation_are_protected_by_the_catalog(ciphertext_case):
+    result = json.loads(issue_catalog(**ciphertext_case))
+    anchor = result["objects"][-1]
+    assert anchor["sha256"] == ciphertext_case["archive_pin"]
+    assert ciphertext_case["encrypted_pin"] in anchor["depends_on"]
+    assert len(result["objects"]) == 5
+
+
+@pytest.mark.parametrize("changes, reason", [
+    ({"recipient": "A" * 40}, "ENCRYPTED_EVIDENCE_INVALID"),
+    ({"verifier_id": "other"}, "ENCRYPTED_EVIDENCE_SIGNATURE_INVALID"),
+])
+def test_ciphertext_requires_expected_attestation_scope(ciphertext_case, changes, reason):
+    with pytest.raises(ValueError, match=reason):
+        issue_catalog(**{**ciphertext_case, **changes})

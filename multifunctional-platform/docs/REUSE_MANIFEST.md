@@ -125,6 +125,13 @@ rotation store lock and the existing atomic document replacement. VM100
 verified two signed synthetic checkpoints through Compose. Encrypted store
 custody remains open.
 
+The encrypted registration path reuses `deployment/e8/portable_checkpoint_seal.py`
+for exact OpenPGP recipient and plaintext checks and the same D10 verifier for
+the recovered tar. The catalog issuer sees the signed attestation and stored
+ciphertext. VM100 used native GnuPG for read-back and the Compose issuer for
+registration. The separate pinned GnuPG container and production key custody
+remain open.
+
 ## D10–D12 non-executable retention review proposal — 29 November 2026
 
 Added `profiles/retention_proposal.py` and

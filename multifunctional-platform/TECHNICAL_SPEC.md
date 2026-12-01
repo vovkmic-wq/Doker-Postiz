@@ -1033,6 +1033,10 @@ C05 purge остаётся за существующим authorizer. Неизв�
 При добавлении копии следующая ревизия сохраняет старые строки, удержания
 и политику. Отдельная роль с публичным ключом выполняет CAS каталога под
 общей блокировкой с ротацией и сохраняет все объекты архива.
+В шифрованном хранилище каталог ссылается на точный шифротекст, квитанции
+D10 и подписанное подтверждение расшифровки. Роль проверки временно
+открывает архив, сверяет SHA и доказательства D10. Роль подписи каталога
+получает публичный ключ проверки и отдельный ключ каталога.
 Input rows use `profiles/retention-record.schema.json`; the evidence envelope uses
 `profiles/c05-archive-restore-proof.schema.json`. An archive reference binds the
 exact positive C05 asset revision. Legacy read-back booleans never establish archive

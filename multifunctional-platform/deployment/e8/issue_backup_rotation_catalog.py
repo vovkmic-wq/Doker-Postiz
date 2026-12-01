@@ -21,7 +21,7 @@ from coordinated_archive_bundle import restore_checkpoint
 from storage_backup_rotation import _CATALOG_LIMIT, build_rotation_report, verify_catalog_predecessor
 from storage_coordinated_recovery import verify_coordinated_recovery
 from storage_governance_runtime import _identity, _sha, _time
-from storage_snapshot_producer import canonical_json
+from storage_snapshot_producer import _unique_pairs, _verify, canonical_json
 from storage_snapshot_publish import _read_bytes
 
 
@@ -31,6 +31,62 @@ _RECEIPTS = {
     "boundary.json": "boundary_sha256",
 }
 _INVALID = "STORAGE_BACKUP_CATALOG_ISSUE_INVALID"
+_ENCRYPTED_FIELDS = {
+    "schema", "instance_id", "profile", "store_id", "archive_sha256", "plaintext_sha256", "recipient",
+    "witness_id", "witness_sha256", "writers", "components", "checkpoint_id", "created_at",
+    "restore_verified_at", "verified_at", "receipt_pins", "receipt_sizes", "signature",
+}
+
+
+def verify_rotation_archive(
+    *, archive: Path, archive_pin: str, scratch: Path, boundary_pin: str, witness: Ed25519PublicKey,
+    witness_id: str, writer_ids: set[str], component_ids: set[str], instance_id: str, profile: str,
+    max_archive_bytes: int, scratch_budget: dict | None, clock,
+) -> dict:
+    def verify(path):
+        source = {name: _read_bytes(path / name, 1024 * 1024) for name in _RECEIPTS}
+        if hashlib.sha256(source["boundary.json"]).hexdigest() != boundary_pin:
+            raise ValueError("STORAGE_ARCHIVE_BOUNDARY_PIN_MISMATCH")
+        proof = verify_coordinated_recovery(
+            boundary_bytes=source["boundary.json"], boundary_key=witness, boundary_key_id=witness_id,
+            expected_writers=writer_ids, required_components=component_ids,
+            backup_bytes=source["backup.json"], restore_bytes=source["restore.json"], archive=path.resolve(strict=True),
+            instance_id=instance_id, profile=profile, now=clock(),
+        )
+        capture_times = [item["finished_at"] for item in json.loads(source["boundary.json"])["captures"]]
+        return {**proof, "created_at": max(capture_times, key=lambda value: _time(value, _INVALID)),
+                "sizes": {name: len(payload) for name, payload in source.items()}}
+
+    with tempfile.TemporaryDirectory(dir=scratch, prefix=".d10-rotation-") as work:
+        return restore_checkpoint(
+            archive, archive_pin, Path(work) / "verified", verify,
+            max_archive_bytes=max_archive_bytes, destination_budget=scratch_budget,
+        )
+
+
+def _read_encrypted_evidence(objects: Path, pin: str, *, key, key_id: str, expected: dict, now: datetime) -> tuple:
+    reason = "STORAGE_BACKUP_ENCRYPTED_EVIDENCE_INVALID"
+    raw = _read_bytes(objects / _sha(pin, reason), 8192)
+    if hashlib.sha256(raw).hexdigest() != pin:
+        raise ValueError("STORAGE_BACKUP_ENCRYPTED_EVIDENCE_PIN_MISMATCH")
+    evidence = json.loads(raw, object_pairs_hook=_unique_pairs)
+    _verify(evidence, key, key_id, "STORAGE_BACKUP_ENCRYPTED_EVIDENCE_SIGNATURE_INVALID")
+    if (set(evidence) != _ENCRYPTED_FIELDS or evidence["schema"] != "storage-backup-encrypted-evidence-v1"
+            or any(evidence[name] != value for name, value in expected.items() if name != "boundary_pin")
+            or not isinstance(evidence["receipt_pins"], dict)
+            or set(evidence["receipt_pins"]) != set(_RECEIPTS.values())
+            or evidence["receipt_pins"]["boundary_sha256"] != expected["boundary_pin"]
+            or not isinstance(evidence["receipt_sizes"], dict) or set(evidence["receipt_sizes"]) != set(_RECEIPTS)
+            or not re.fullmatch(r"[A-F0-9]{40}", evidence["recipient"])):
+        raise ValueError(reason)
+    _sha(evidence["plaintext_sha256"], reason)
+    dated = [_time(evidence[field], reason) for field in ("created_at", "restore_verified_at", "verified_at")]
+    if not dated[0] <= dated[1] <= dated[2] <= now:
+        raise ValueError(reason)
+    return {
+        **evidence["receipt_pins"], "sizes": evidence["receipt_sizes"], "checkpoint_id": evidence["checkpoint_id"],
+        "backup_restore": {"last_restore_test_at": evidence["restore_verified_at"]}, "created_at": evidence["created_at"],
+    }, len(raw)
 
 
 def issue_catalog(
@@ -39,6 +95,8 @@ def issue_catalog(
     signer: Ed25519PrivateKey, signer_id: str, instance_id: str, profile: str, store_id: str,
     retention_seconds: int, expires_at: str, max_archive_bytes: int = FIXTURE_ARCHIVE_CAP,
     scratch_budget: dict | None = None, previous_bytes: bytes | None = None, previous_pin: str | None = None,
+    encrypted_pin: str | None = None, verifier_key: Ed25519PublicKey | None = None,
+    verifier_id: str | None = None, recipient: str | None = None,
     clock=lambda: datetime.now(timezone.utc),
 ) -> bytes:
     """Authenticate the new checkpoint and preserve all rows of any signed predecessor."""
@@ -61,26 +119,30 @@ def issue_catalog(
         raise ValueError("STORAGE_BACKUP_CATALOG_PIN_MISMATCH")
     if max_archive_bytes > FIXTURE_ARCHIVE_CAP and scratch_budget is None:
         raise ValueError("STORAGE_ARCHIVE_DESTINATION_BUDGET_REQUIRED")
-
-    def verify(path):
-        source = {name: _read_bytes(path / name, 1024 * 1024) for name in _RECEIPTS}
-        if hashlib.sha256(source["boundary.json"]).hexdigest() != boundary_pin:
-            raise ValueError("STORAGE_ARCHIVE_BOUNDARY_PIN_MISMATCH")
-        proof = verify_coordinated_recovery(
-            boundary_bytes=source["boundary.json"], boundary_key=witness, boundary_key_id=witness_id,
-            expected_writers=writer_ids, required_components=component_ids,
-            backup_bytes=source["backup.json"], restore_bytes=source["restore.json"], archive=path.resolve(strict=True),
-            instance_id=instance_id, profile=profile, now=clock(),
-        )
-        capture_times = [item["finished_at"] for item in json.loads(source["boundary.json"])["captures"]]
-        return {**proof, "created_at": max(capture_times, key=lambda value: _time(value, _INVALID)),
-                "sizes": {name: len(payload) for name, payload in source.items()}}
-
+    if any((encrypted_pin, verifier_key, verifier_id, recipient)) and not all(
+        (encrypted_pin, verifier_key, verifier_id, recipient),
+    ):
+        raise ValueError("STORAGE_BACKUP_ENCRYPTED_EVIDENCE_REQUIRED")
+    scope = {"instance_id": instance_id, "profile": profile, "store_id": store_id}
     archive = objects / archive_pin
-    with tempfile.TemporaryDirectory(dir=scratch, prefix=".d10-rotation-") as work:
-        proof = restore_checkpoint(
-            archive, archive_pin, Path(work) / "verified", verify,
-            max_archive_bytes=max_archive_bytes, destination_budget=scratch_budget,
+    extras = []
+    if encrypted_pin is not None:
+        if (not isinstance(verifier_key, Ed25519PublicKey) or verifier_key.public_bytes_raw() in
+                {witness.public_bytes_raw(), signer.public_key().public_bytes_raw()}):
+            raise ValueError("STORAGE_BACKUP_CATALOG_ISSUE_KEYS_INVALID")
+        proof, size = _read_encrypted_evidence(
+            objects, encrypted_pin, key=verifier_key, key_id=verifier_id, now=clock(),
+            expected={**scope, "archive_sha256": archive_pin, "recipient": recipient, "boundary_pin": boundary_pin,
+                      "witness_id": witness_id, "witness_sha256": hashlib.sha256(witness.public_bytes_raw()).hexdigest(),
+                      "writers": sorted(writer_ids), "components": sorted(component_ids)},
+        )
+        extras.append({"sha256": encrypted_pin, "byte_length": size, "created_at": proof["created_at"],
+                       "hold": False, "depends_on": [], "checkpoint_id": None, "restore": None})
+    else:
+        proof = verify_rotation_archive(
+            archive=archive, archive_pin=archive_pin, scratch=scratch, boundary_pin=boundary_pin, witness=witness,
+            witness_id=witness_id, writer_ids=writer_ids, component_ids=component_ids, instance_id=instance_id,
+            profile=profile, max_archive_bytes=max_archive_bytes, scratch_budget=scratch_budget, clock=clock,
         )
     pins = {field: proof[field] for field in _RECEIPTS.values()}
     restore_at = proof["backup_restore"]["last_restore_test_at"]
@@ -88,16 +150,16 @@ def issue_catalog(
         {"sha256": proof[field], "byte_length": proof["sizes"][name], "created_at": proof["created_at"],
          "hold": False, "depends_on": [], "checkpoint_id": None, "restore": None}
         for name, field in _RECEIPTS.items()
-    ]
+    ] + extras
     catalog_rows.append({
         "sha256": archive_pin, "byte_length": archive.stat().st_size, "created_at": proof["created_at"],
-        "hold": False, "depends_on": sorted(pins.values()), "checkpoint_id": proof["checkpoint_id"],
+        "hold": False, "depends_on": sorted([*pins.values(), *(row["sha256"] for row in extras)]),
+        "checkpoint_id": proof["checkpoint_id"],
         "restore": {**pins, "verified_at": restore_at},
     })
     now = clock()
     if now.utcoffset() is None:
         raise ValueError(_INVALID)
-    scope = {"instance_id": instance_id, "profile": profile, "store_id": store_id}
     revision = 1
     if previous_bytes is not None:
         previous = json.loads(previous_bytes)
@@ -157,13 +219,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scratch-budget-sha256")
     parser.add_argument("--previous", type=Path)
     parser.add_argument("--previous-sha256")
+    parser.add_argument("--encrypted-proof-sha256")
+    parser.add_argument("--verifier-key", type=Path)
+    parser.add_argument("--verifier-id")
+    parser.add_argument("--recipient")
     args = parser.parse_args(argv)
     try:
         if not sys.platform.startswith("linux"):
             raise ValueError("STORAGE_BACKUP_ROTATION_LINUX_REQUIRED")
         if bool(args.scratch_budget) != bool(args.scratch_budget_sha256):
             raise ValueError("STORAGE_ARCHIVE_DESTINATION_BUDGET_REQUIRED")
-        for key in (args.witness_key, args.signer_key):
+        for key in (args.witness_key, args.signer_key, args.verifier_key):
+            if key is None:
+                continue
             resolved = key.resolve(strict=True)
             if resolved.is_relative_to(args.objects) or resolved.is_relative_to(args.scratch):
                 raise ValueError("STORAGE_BACKUP_CATALOG_ISSUE_KEYS_INVALID")
@@ -180,6 +248,10 @@ def main(argv: list[str] | None = None) -> int:
             max_archive_bytes=args.max_archive_bytes, scratch_budget=budget,
             previous_bytes=_read_bytes(args.previous, _CATALOG_LIMIT) if args.previous else None,
             previous_pin=args.previous_sha256,
+            encrypted_pin=args.encrypted_proof_sha256,
+            verifier_key=serialization.load_pem_public_key(_read_bytes(args.verifier_key, 4096))
+            if args.verifier_key else None,
+            verifier_id=args.verifier_id, recipient=args.recipient,
         )
     except (OSError, ValueError, TypeError, RecursionError, tarfile.TarError) as exc:
         reason = str(exc)
