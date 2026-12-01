@@ -539,6 +539,28 @@ rest of the full service roster still requires acceptance.
 Receipt `data/check-runs/d10-temporal-vm100-20261201/receipt.json`, SHA-256
 `fc4bac0e82207658a88783d2835c063c492df0eb265105f024dd1f670369ed0f`.
 
+The VM100 Postiz component rehearsal used the pinned 2.26.0 E3 image and
+the 0.15.28 public API client. It created a synthetic organization and
+one draft on an internal network. After the Postiz writer stopped, the
+test dumped its database and restored it into a fresh PostgreSQL cluster.
+In the new Postiz instance the same fixture owner authenticated and read
+back the exact draft through the public API. The organization, draft
+record, integration and draft state matched.
+Receipt `data/check-runs/d10-postiz-vm100-20261201/receipt.json`, SHA-256
+`3e33df422c72bb0b6823c06eff52b89e86cc0f587e8012e2ca34333fc4495e8b`.
+
+The combined VM100 rehearsal drained the pinned Postiz and Temporal
+containers under the same Docker writer fence. It captured both PostgreSQL
+databases and the native visibility snapshot while that fence remained
+valid. After installing the captures in a fresh stack, the Postiz API
+returned the same draft digest and the Temporal API returned the same
+history and visibility digests. Both source and clone used isolated
+Compose networks. The fixture did not persist its temporary archives.
+Adding the remaining storage components to the same capture and restoring
+from a durable full-stack copy are still required.
+Receipt `data/check-runs/d10-postiz-vm100-20261201/combined-receipt.json`,
+SHA-256 `95b98880edbdf61bb7e5f18bb75a2c170967f0907d15a981e50ba321efe02a30`.
+
 ### Support attestation issuer
 
 The separate Linux role runs `storage_support_issue`:

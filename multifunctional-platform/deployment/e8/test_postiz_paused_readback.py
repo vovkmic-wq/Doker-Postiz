@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import importlib.util
 from pathlib import Path
 
@@ -11,6 +12,36 @@ SPEC = importlib.util.spec_from_file_location(
 MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 SPEC.loader.exec_module(MODULE)
+
+
+@pytest.mark.parametrize("change", [None, "id", "state", "integration", "content", "publishDate", "invalid-date"])
+def test_draft_recovery_pins_the_application_record(change):
+    scheduled = datetime(2026, 12, 31, 12, tzinfo=timezone.utc)
+    record = {"id": "fixture-post", "state": "DRAFT", "integration": {"id": "fixture-target"},
+              "content": "Fixture", "publishDate": "2026-12-31T12:00:00.000Z", "image": []}
+    if change == "invalid-date":
+        record["publishDate"] = "2026-12-31T12:00:00"
+    elif change:
+        record[change] = "changed"
+
+    class Postiz:
+        def get_post_fresh(self, post_id):
+            assert post_id == "fixture-post"
+            return record
+
+    def fingerprint():
+        return MODULE.draft_recovery_fingerprint(
+            Postiz(), post_id="fixture-post", integration_id="fixture-target",
+            expected_content="Fixture", expected_date=scheduled,
+        )
+
+    if change is not None:
+        with pytest.raises(ValueError, match="E8_POSTIZ_DRAFT_RECOVERY_MISMATCH"):
+            fingerprint()
+    else:
+        original = fingerprint()
+        record["image"].append({"path": "/uploads/replaced.png"})
+        assert fingerprint() != original
 
 
 def sample():

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import hashlib
 from http.client import HTTPConnection
 import json
@@ -21,6 +22,27 @@ CONTRACT_HEADERS = {
 READ_HEADERS = {**CONTRACT_HEADERS, "Origin": BASE_ORIGIN,
                 "Referer": BASE_ORIGIN + "/profiles", "Accept": "application/json"}
 PROFILES = {"news", "recipes", "finance", "trend-media"}
+
+
+def draft_recovery_fingerprint(client, *, post_id: str, integration_id: str,
+                               expected_content: str, expected_date: datetime) -> str:
+    """Fetch one exact Postiz draft and return a digest of its complete API record."""
+    from max_postiz_agent.config import fingerprint
+
+    record = client.get_post_fresh(post_id)
+    if not isinstance(record, dict):
+        raise ValueError("E8_POSTIZ_DRAFT_RECOVERY_MISMATCH")
+    integration = record.get("integration")
+    try:
+        scheduled = datetime.fromisoformat(record["publishDate"])
+    except (KeyError, TypeError, ValueError):
+        raise ValueError("E8_POSTIZ_DRAFT_RECOVERY_MISMATCH") from None
+    if (record.get("id") != post_id or record.get("state") != "DRAFT"
+            or not isinstance(integration, dict) or integration.get("id") != integration_id
+            or record.get("content") != expected_content or scheduled.tzinfo is None
+            or expected_date.tzinfo is None or scheduled != expected_date):
+        raise ValueError("E8_POSTIZ_DRAFT_RECOVERY_MISMATCH")
+    return fingerprint(record)
 
 
 def _login() -> tuple[str, str]:
