@@ -684,6 +684,22 @@ captures and VM113 remain open.
 Receipt `data/check-runs/d10-stream-bundle-vm100-20261201/receipt.json`,
 SHA-256 `f93ac69a4f0865a860a552c83d81f4f119fa6894daa8e59d0a86cbf83fd86201`.
 
+The full VM100 NEWS rehearsal completed the portable path through
+service startup. It drained Postiz, Temporal and C05, captured all seven
+components including the native 40-table editorial schema, and verified
+a first isolated restore. The public-only OpenPGP role sealed that
+checkpoint. The Windows host received and checked the ciphertext, then
+returned it after VM100 removed the source, first clone and temporary
+plaintext. Only the Linux fixture keyring was used to open the returned
+copy. The new isolated stack matched the editorial and D10 fingerprints,
+kept `unknown` and dedupe protection, and read the original Postiz draft,
+upload, Temporal history, Redis data and signed C05 pin. No real effects
+occurred. Temporary test keys and ciphertext were removed, while the
+prior DPAPI fixture and the rehearsal receipts were retained. Production
+keys, a full-size workload and VM113 remain open.
+Receipt `data/check-runs/d10-portable-news-restore-vm100-20261201/receipt.json`,
+SHA-256 `9f7f52399b33a20a4217d699462562a75d6578268fec38e8130a63c8907d989e`.
+
 ### Support attestation issuer
 
 The separate Linux role runs `storage_support_issue`:
