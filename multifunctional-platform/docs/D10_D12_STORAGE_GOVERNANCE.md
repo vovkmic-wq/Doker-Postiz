@@ -598,6 +598,21 @@ off-host checkpoint and VM113 acceptance remain open.
 Receipt `data/check-runs/d10-c05-pin-vm100-20261201/receipt.json`, SHA-256
 `999e417bd5b171ba1d7c43527f5b118b467fa15b7bf58cf2874a147aa0df8fcc`.
 
+The seven-component VM100 NEWS rehearsal added the C05 store to the
+same signed checkpoint as the three PostgreSQL databases, the native
+visibility index, Redis and uploads. The fence drained the C05, Postiz
+and Temporal writers. The 522,240-byte archive was sealed on the separate
+Windows host. The C05 public key and reference hashes were retained
+outside the encrypted archive. After removing the source and first clone,
+the returned archive rebuilt the services and the C05 store in isolation.
+The exact signed pin, linked rights evidence, protected revision, Postiz
+draft and upload, Temporal history, Redis data and synthetic editorial
+`unknown` matched. The pin blocked the retirement probe, and the editorial
+fixture rejected the duplicate key. The editorial database still used a
+synthetic table, and VM113 and production key custody remain open.
+Receipt `data/check-runs/d10-c05-common-vm100-20261201/receipt.json`, SHA-256
+`86bfc4a15b02c41d4616b1965bd34e217270d0baa19fae61750b9f4814721de4`.
+
 ### Support attestation issuer
 
 The separate Linux role runs `storage_support_issue`:
@@ -665,6 +680,14 @@ the previous snapshot was preserved, and a fresh cycle reopened access.
 The durable attempt table was empty. Receipt
 `data/check-runs/d11-support-handoff-vm100-20261201/receipt.json`, SHA-256
 `4ce273ea2f1a0a3c9399f2bd302a84347b702eb6e6bcf2daf4ef149037db5f10`.
+
+On VM100 the same D11 cycle accepted the seven-component boundary from
+the off-host archive. An independently pinned plan that omitted C05
+disagreed with the signed boundary and closed admission. The prior
+snapshot was preserved, the full plan reopened admission, and the
+durable attempt table remained empty.
+Receipt `data/check-runs/d11-c05-cohort-vm100-20261201/receipt.json`, SHA-256
+`92c1971d5e1d65dcfa735e66344c924b07b956ee200c716a8e9fd312d86666ce`.
 
 ### Measuring per-class budgets
 
