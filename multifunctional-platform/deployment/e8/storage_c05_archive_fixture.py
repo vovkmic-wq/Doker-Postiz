@@ -16,6 +16,9 @@ from pathlib import Path
 import re
 from typing import Any
 
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
 from artifact_store import AssetError, VolumeAssetStore
 from storage_governance import plan_retention, validate_storage_policy
 
@@ -216,6 +219,40 @@ def _verify_bytes(store: VolumeAssetStore, principal: dict[str, Any], record: di
     if total != record["byte_length"] or digest.hexdigest() != ref["sha256"]:
         raise ValueError("E8_C05_READBACK_HASH_MISMATCH")
     return digest.hexdigest()
+
+
+def fingerprint_c05_checkpoint_pin(
+    store: VolumeAssetStore,
+    principal: dict[str, Any],
+    *,
+    pin_request: dict[str, Any],
+    public_key: Ed25519PublicKey,
+    key_id: str,
+) -> str:
+    """Prove that a volume restore retained existing C05 bytes and the original signed pin."""
+    def forbid_signing(_payload):
+        raise ValueError("A restore probe must never mint or repair a pin.")
+
+    try:
+        receipt = store.pin(principal, pin_request, signer=forbid_signing, key_id=key_id)
+    except AssetError as exc:
+        if exc.code != "PIN_SIGNING_FAILED":
+            raise
+        raise ValueError("E8_C05_CHECKPOINT_PIN_MISSING") from None
+    fields = {"pin", "issuer", "key_id", "pinned_at", "signature"}
+    if (set(receipt) != fields or receipt["pin"] != pin_request or receipt["issuer"] != "artifact-store"
+            or receipt["key_id"] != key_id):
+        raise ValueError("E8_C05_CHECKPOINT_PIN_INVALID")
+    signed = {name: value for name, value in receipt.items() if name != "signature"}
+    try:
+        signature = receipt["signature"]
+        decoded = base64.b64decode(signature + "=" * (-len(signature) % 4), altchars=b"-_", validate=True)
+        public_key.verify(decoded, _canonical(signed))
+    except (InvalidSignature, TypeError, ValueError):
+        raise ValueError("E8_C05_CHECKPOINT_PIN_INVALID") from None
+    record = store.head(principal, {"asset": pin_request["asset"]})
+    content_sha = _verify_bytes(store, principal, record)
+    return hashlib.sha256(_canonical({"record": record, "pin_receipt": receipt, "content_sha256": content_sha})).hexdigest()
 
 
 def build_c05_archive_restore_proof(

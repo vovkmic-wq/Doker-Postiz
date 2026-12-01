@@ -585,6 +585,19 @@ custody and retention, and VM113 acceptance remain open. Receipt
 `data/check-runs/d10-full-vm100-20261201/receipt.json`, SHA-256
 `8a31d588360d7247fd22ef1c4b5f1eb96c0b7684c9cc74c0202fe69bea983834`.
 
+The VM100 C05 component rehearsal stopped a bound artifact writer, then
+archived its complete store volume on a separate temporary device.
+The isolated restored store returned the original signed pin, revision,
+content bytes and linked rights evidence. The read-back probe holds only
+the public key and refuses to sign a replacement. A purge request in the
+restored fixture returned `RETENTION_BLOCKED` before the authorizer ran.
+C05 manifest transfer carries logical pins. The full-volume method also
+preserves the original signed receipts in the store database.
+The rehearsal covers the C05 component. Including it in the common
+off-host checkpoint and VM113 acceptance remain open.
+Receipt `data/check-runs/d10-c05-pin-vm100-20261201/receipt.json`, SHA-256
+`999e417bd5b171ba1d7c43527f5b118b467fa15b7bf58cf2874a147aa0df8fcc`.
+
 ### Support attestation issuer
 
 The separate Linux role runs `storage_support_issue`:

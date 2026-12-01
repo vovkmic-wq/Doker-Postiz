@@ -11,9 +11,11 @@ from pathlib import Path
 
 import jsonschema
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 import storage_c05_archive_fixture as archive_fixture
 from artifact_store import VolumeAssetStore
+from volume_checkpoint import make_archive, restore_archive
 from storage_governance import evaluate_storage, plan_retention, validate_archive_restore_proof
 from retention_proposal import (
     build_retention_review_proposal,
@@ -136,6 +138,28 @@ def _put(store, data):
         })
     record = store.finalize(SOURCE, {"upload_id": upload["upload_id"], "operation_id": "e8-source-put"})
     return record["asset"], record
+
+
+def test_d10_volume_restore_keeps_signed_pin_without_minting_one(tmp_path):
+    source = VolumeAssetStore(tmp_path / "source")
+    asset, _ = _put(source, b"immutable pinned evidence")
+    request = {"asset": asset, "scope": "source", "reference_id": "d10-reference"}
+    key = Ed25519PrivateKey.generate()
+    scope = {"pin_request": request, "public_key": key.public_key(), "key_id": "fixture"}
+    fingerprint = archive_fixture.fingerprint_c05_checkpoint_pin
+    with pytest.raises(ValueError, match="E8_C05_CHECKPOINT_PIN_MISSING"):
+        fingerprint(source, SOURCE, **scope)
+    source.pin(SOURCE, request, signer=key.sign, key_id="fixture")
+    expected = fingerprint(source, SOURCE, **scope)
+    package = tmp_path / "checkpoint.tar"
+    make_archive(source.root, package)
+    target = tmp_path / "target"
+    target.mkdir()
+    restore_archive(package, target)
+    restored = VolumeAssetStore(target)
+    assert fingerprint(restored, SOURCE, **scope) == expected
+    with pytest.raises(ValueError, match="E8_C05_CHECKPOINT_PIN_INVALID"):
+        fingerprint(restored, SOURCE, **{**scope, "public_key": Ed25519PrivateKey.generate().public_key()})
 
 
 def _run(source, archive, record, ref):
