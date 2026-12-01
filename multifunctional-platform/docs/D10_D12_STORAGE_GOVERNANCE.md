@@ -388,8 +388,8 @@ publisher's private write scope protects the readiness file. A failure during
 collection preserves the previous snapshot for reconciliation and immediately
 blocks new operations. Existing reconciliation and manual profile pauses are
 independent. If the publisher never starts or loses write access before clearing
-readiness, expiry of the last observation is still the fallback. The production
-support-attestation issuer remains open.
+readiness, expiry of the last observation is still the fallback. Production
+evidence sources and scheduling remain open.
 
 The VM100 Docker rehearsal used two actual PostgreSQL 16.15 databases and
 nine measured synthetic component directories. Required-mode admission
@@ -441,10 +441,55 @@ container. The synthetic rows and sequence matched. The existing volume
 checkpoint helper restored an uploads archive and matched its complete file
 inventory. The verifier emitted support fields for the resulting receipts
 and rejected a one-byte change that preserved the tar's length. This proves
-the two artifact checks. A coordinated checkpoint for all services, the
-operational source of receipt pins, and the support-attestation issuer remain
-open. Receipt `data/check-runs/d11-recovery-receipts-vm100-20261201/receipt.json`,
+the two artifact checks. A coordinated checkpoint for all services and the
+operational source of receipt pins remain open.
+Receipt `data/check-runs/d11-recovery-receipts-vm100-20261201/receipt.json`,
 SHA-256 `5ad12721550853638ac3179a2b9fc3aa0052992620e3017bda36d9ff756010e8`.
+
+### Support attestation issuer
+
+The separate Linux role runs `storage_support_issue`:
+
+```sh
+/opt/venv/bin/python -m storage_support_issue \
+  --inputs /run/issuer-inputs --keys /run/issuer-keys --archive /run/archive \
+  --output /run/output --policy-pin "$POLICY_SHA256" --plan-pin "$PLAN_SHA256" \
+  --application-pin "$APPLICATION_SHA256" --backup-pin "$BACKUP_PIN" --restore-pin "$RESTORE_PIN"
+```
+
+Mount inputs, keys and archive read-only. The issuer alone can write the
+support evidence directory. It only needs `policy.pub.pem` and private
+`support.pem` in its key directory. The observer separately holds the
+support public key. Provide these input files and independently provisioned
+pins from the approved authorities:
+
+- `policy.json` contains the exact signed runtime policy.
+- `recovery-plan.json` uses `storage-recovery-plan-v1` with expected
+  `instance_id`, `profile`, `required_components`, `policy_key_id` and
+  `support_key_id`.
+- `application.json` uses `storage-application-evidence-v1` with
+  `instance_id`, `profile`, `policy_sha256`, `observed_at`,
+  `data_class_bytes` and `critical_services`. The app receiver must publish
+  exact current counters and readiness. Supply its pin through a verified
+  channel.
+- `backup.json` and `restore.json` follow the recovery receipt contract.
+
+The issuer re-reads archive bytes before signing. It removes an old
+`support.json` under lock and only exposes a new document after successful
+verification and atomic write. The snapshot publisher must run after every
+issuer attempt, including a failed one. It then closes readiness if support
+evidence is unavailable. Configure publication cadence so the application
+observation remains fresh while archives are being verified.
+
+On VM100 this path signed a support document from the restored PostgreSQL
+dump and uploads archive and published a snapshot checked by required-mode
+admission. Corrupting the archive removed support on the next issuer attempt.
+The next publisher attempt closed readiness while retaining snapshot bytes.
+Application facts and policy approvals were fixtures in this rehearsal.
+Production pin delivery, application facts collection, coordinated backup and
+VM113 acceptance remain open.
+Receipt `data/check-runs/d11-support-issuer-vm100-20261201/receipt.json`,
+SHA-256 `95e384cff17a599c5932b34f5fc0d0f792bf4ae8e79dde7f9dc4d15ab4885dea`.
 
 Retention records preserve active references/holds, unknown, sending, quarantine,
 dispute, claims, approvals, dispatch, receipts, pins, used/cancelled items without
