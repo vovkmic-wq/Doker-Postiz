@@ -99,6 +99,20 @@ Result: 33 passed, 3 skipped because no disposable `TEST_DATABASE_URL` is set.
 This does not establish the skipped PostgreSQL recovery scenarios, Docker
 runtime, VM113 acceptance or external delivery.
 
+## D11 backup rotation dry-run — 1 December 2026
+
+| Source from the 0.15.28 worktree | Git blob | Use in rotation |
+|---|---|---|
+| `profiles/storage_snapshot_producer.py` | `c390b478a641df0a549db063fbf44ef2b35aeb84` | reuse Ed25519 verification and canonical JSON |
+| `profiles/storage_recovery_evidence.py` | `4dbff28a71279c72853ec9a04b25dc24b4e4eda6` | reuse pinned receipt reads and streaming object verification |
+| `profiles/Dockerfile.storage-governance` | `66622119f3884d759053729fbacfcee39b99aa2b` | extend the existing non-root image with a one-shot read-only report |
+
+The dependency graph is new because archive rotation needs to protect objects
+referenced by any retained checkpoint, independently of hot-record retention.
+VM100 tested the Compose role and 16 targeted Linux cases. The synthetic catalog
+authority and metadata fixtures exercise planning, not the issuance of new
+restore proofs or physical cleanup.
+
 ## D10–D12 non-executable retention review proposal — 29 November 2026
 
 Added `profiles/retention_proposal.py` and

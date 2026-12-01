@@ -19,6 +19,7 @@ COPY multifunctional-platform/profiles/storage_support_issue.py ./
 COPY multifunctional-platform/profiles/storage_class_metrics.py ./
 COPY multifunctional-platform/profiles/storage_application_evidence.py ./
 COPY multifunctional-platform/profiles/storage_cycle_pins.py ./
+COPY multifunctional-platform/profiles/storage_backup_rotation.py ./
 COPY multifunctional-platform/profiles/retention_proposal.py ./
 COPY multifunctional-platform/profiles/retention-review-proposal.schema.json ./
 

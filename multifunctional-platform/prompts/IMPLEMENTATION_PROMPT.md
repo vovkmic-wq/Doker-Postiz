@@ -132,6 +132,11 @@ disposable root и точные instance/role store markers. Он сохраня
 текущих policy revision, instance/profile, resource/asset ID/revision/hash/size и
 archive volume; caller booleans и самохеш не доказывают подлинность и не разрешают
 purge. Это не заменяет runtime backup/restore/retention acceptance.
+Ротацию резервных копий проверяй отдельно через
+`profiles/compose.backup-rotation.yaml`. Закрепи SHA подписанного каталога
+и проверь фактический состав архива, все хеши, последнюю восстановимую
+копию, активные удержания и транзитивные зависимости. Приёмка удаления
+требует повторной сверки текущей ревизии и ссылок под блокировкой.
 Не удаляй WAL
 вручную, не используй VACUUM FULL автоматически, не обслуживай Postiz/Temporal
 универсальным SQL. Hard floor/missing mount/stale critical metric блокирует новые

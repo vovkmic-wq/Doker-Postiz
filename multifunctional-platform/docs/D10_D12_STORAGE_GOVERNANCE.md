@@ -742,6 +742,46 @@ keys, a full-size workload and VM113 remain open.
 Receipt `data/check-runs/d10-portable-news-restore-vm100-20261201/receipt.json`,
 SHA-256 `9f7f52399b33a20a4217d699462562a75d6578268fec38e8130a63c8907d989e`.
 
+### Backup rotation report
+
+Run the one-shot role on an exclusive synthetic archive store. It mounts a
+catalog directory, trust directory and archive object directory read-only.
+With a verified storage-governance image based on agent 0.15.28, set
+`STORAGE_GOVERNANCE_IMAGE`, `STORAGE_ROTATION_{INSTANCE,PROFILE,STORE}`,
+`STORAGE_ROTATION_{CATALOG,TRUST,OBJECTS}_DIR`, `STORAGE_ROTATION_KEY_ID`
+and `STORAGE_ROTATION_CATALOG_SHA256` in the operator shell. Run:
+
+```sh
+docker compose -f multifunctional-platform/profiles/compose.backup-rotation.yaml \
+  run --rm storage-backup-rotation
+```
+
+The trust directory contains `rotation.pub.pem`, the catalog authority's
+public Ed25519 key. Obtain the catalog hash independently. The authority
+signs `catalog.json` using the existing D11 signature envelope and canonical
+JSON. `storage-backup-catalog-v1` binds `instance_id`, `profile`, `store_id`,
+`revision`, a validity interval `issued_at`–`expires_at`,
+`synthetic_only=true`, `retention_seconds` and the complete `objects` list.
+Each object records `sha256`, `byte_length`, `created_at`, `hold`,
+`depends_on` and nullable `checkpoint_id` and `restore`. Dependencies are
+object SHA-256 values. The object directory is flat, with each file named by
+its SHA-256. A restore attestation records `verified_at` and the exact D10
+`backup_receipt_sha256`, `restore_receipt_sha256` and `boundary_sha256` as
+dependencies. The signer issues this attestation only after D10 verification.
+The planner checks byte identity and receipt linkage, using the catalog
+signature as the authority for the prior restore result.
+
+The report keeps the newest successfully restored checkpoint, all checkpoints
+with the same newest capture time, unexpired objects, holds and their full
+dependency closure. It lists only expired unreferenced roots as candidates.
+An expired dependency can become a candidate after its last reference is
+removed and a successor catalog is signed. Missing or extra files, changed
+bytes, foreign scope, invalid signatures and unresolved or cyclic dependencies
+block the report. Candidate sizes are logical byte counts. This synthetic
+role has no deletion authority. Retain recovery keys independently for the
+lifetime of all archives that need them. Production catalog issuance, locked
+apply and VM113 verification remain open.
+
 ### Support attestation issuer
 
 The separate Linux role runs `storage_support_issue`:

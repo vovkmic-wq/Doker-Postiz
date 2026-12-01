@@ -70,6 +70,9 @@ versioned policy, floor/growth report и dry-run retention planner; описан
 для уже архивированной записи доступен как неисполняемый artifact с обязательной
 C05 authorizer/CAS-повторной проверкой. Действующее 72-часовое окно
 остаётся без изменений; VM113 acceptance и production retention policy открыты.
+Для отдельной ротации резервных копий есть Compose-отчёт по подписанному
+синтетическому каталогу. Он сверяет архив и сохраняет последнюю восстановимую
+копию, действующие удержания и связанные объекты.
 NEWS poll/prepare overlays дополнительно fail-closed требуют read-only per-instance
 policy/snapshot input. Пока нет runtime policy, `required` блокирует новые poll и
 prepare операции; synthetic mode разрешён только изолированным тестам с явным
