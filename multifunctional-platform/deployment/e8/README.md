@@ -898,6 +898,14 @@ This verifies remount persistence and separate accounting for staging.
 Independent archive placement, C05 purge and physical reclamation remain
 separate acceptance checks.
 
+C05 maintenance readers can call `verify_import_checkpoint` with the exact
+checkpoint, expected manifest SHA-256 and revision count. It opens SQLite
+read-only and rechecks the sealed manifest, current records and object bytes.
+An idempotent `import_seal` replay continues to return its historical receipt.
+VM102 verified the same 8 MiB checkpoint from read-only ext4 and rejected
+a wrong manifest. Tests reject same-size corrupted bytes and an absent object
+even when the previous seal receipt is available.
+
 The one-shot `profiles/compose.c05-staging-reclaim.yaml` accepts a single
 marked synthetic store and a read-only job file with the instance, owner,
 upload ID and exact asset reference. It runs without a network or HTTP

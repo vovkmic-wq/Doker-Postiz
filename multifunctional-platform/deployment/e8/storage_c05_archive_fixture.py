@@ -350,6 +350,11 @@ def build_c05_archive_restore_proof(
     source_sha256 = _verify_bytes(source_store, source_principal, record)
     if source_sha256 != readback_sha256 or readback_sha256 != asset_ref["sha256"]:
         raise ValueError("E8_C05_ARCHIVE_CONTENT_READBACK_MISMATCH")
+    if archive_store.verify_import_checkpoint(
+        archive_principal, checkpoint_id=archive_checkpoint_id,
+        manifest_sha256=transfer_manifest_sha256, total_revisions=1,
+    ) != seal:
+        raise ValueError("E8_C05_ARCHIVE_SEAL_MISMATCH")
 
     proof = {
         "schema": "c05-archive-restore-proof-v1",

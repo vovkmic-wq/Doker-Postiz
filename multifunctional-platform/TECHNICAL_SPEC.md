@@ -1116,6 +1116,14 @@ instance/profile, asset ID/revision/hash/size, archive reference и volume IDs �
 остаются coordinated backup/restore, повторная CAS-проверка holds, разрешённый purge
 и измерение физического освобождения.
 
+Перед авторизацией доступность запечатанного пакета можно перепроверить через
+`verify_import_checkpoint` с maintenance read scope. Проверка открывает SQLite
+только на чтение и заново сверяет состав, записи и SHA-256 объектов. Повтор
+`import_seal` возвращает прежнюю квитанцию. Перепроверка текущего архива входит
+в синтетический fixture. На VM102 она прошла на read-only ext4; неправильный
+digest манифеста отклонён. Решение о purge требует отдельной проверки текущих
+записей, ссылок и удержаний.
+
 Новый `profiles/retention_proposal.py` строит только детерминированный review artifact
 для одной записи, если прежний план допускает архивирование, а caller-supplied row
 snapshot и C05 proof проходят проверку. Контракт `retention-review-proposal-v1`

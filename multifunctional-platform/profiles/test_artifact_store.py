@@ -534,6 +534,14 @@ def test_export_import_seal_preserves_ids_metadata_and_exact_bytes(tmp_path):
     sealed = destination.import_seal(IMPORTER, seal_request)
     assert sealed["state"] == "verified"
     assert destination.import_seal(IMPORTER, seal_request) == sealed
+    verify_request = {key: value for key, value in seal_request.items() if key != "operation_id"}
+    assert destination.verify_import_checkpoint(BACKUP, **verify_request) == sealed
+    with pytest.raises(AssetError, match="ACCESS_DENIED"):
+        destination.verify_import_checkpoint(OWNER, **verify_request)
+    with pytest.raises(AssetError, match="CHECKPOINT_NOT_FOUND"):
+        destination.verify_import_checkpoint(BACKUP, **{**verify_request, "checkpoint_id": "absent"})
+    with pytest.raises(AssetError, match="INPUT_CONFLICT"):
+        destination.verify_import_checkpoint(BACKUP, **{**verify_request, "manifest_sha256": "0" * 64})
     for record in original_records:
         assert destination.head(IMPORTER, {"asset": record["asset"]}) == record
         readback = destination.read_chunk(
@@ -543,6 +551,14 @@ def test_export_import_seal_preserves_ids_metadata_and_exact_bytes(tmp_path):
             hashlib.sha256(base64.b64decode(readback["data_base64"])).hexdigest()
             == record["asset"]["sha256"]
         )
+    object_path = next(destination.objects.iterdir())
+    object_path.write_bytes(b"X" * object_path.stat().st_size)
+    assert destination.import_seal(IMPORTER, seal_request) == sealed
+    with pytest.raises(AssetError, match="HASH_MISMATCH"):
+        destination.verify_import_checkpoint(BACKUP, **verify_request)
+    object_path.unlink()
+    with pytest.raises(AssetError, match="ASSET_INCOMPLETE"):
+        destination.verify_import_checkpoint(BACKUP, **verify_request)
 
 
 def test_empty_export_checkpoint_can_be_imported_and_sealed(tmp_path):

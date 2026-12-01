@@ -1068,31 +1068,7 @@ class VolumeAssetStore:
                     "total_revisions": total,
                     "sealed_at": session["sealed_at"],
                 }
-            rows = db.execute(
-                "SELECT i.entry_json,i.upload_id,u.state,a.object_name,a.record "
-                "FROM import_entries i JOIN uploads u ON u.upload_id=i.upload_id "
-                "LEFT JOIN assets a ON a.asset_id=i.asset_id AND a.revision=i.revision "
-                "WHERE i.checkpoint_id=? ORDER BY i.asset_id,i.revision",
-                (checkpoint_id,),
-            ).fetchall()
-            if len(rows) != total or any(
-                row["state"] != "finalized" or not row["object_name"] for row in rows
-            ):
-                raise AssetError("ASSET_INCOMPLETE")
-            entries = [json.loads(row["entry_json"]) for row in rows]
-            actual_manifest = hashlib.sha256(_canonical(entries).encode("utf-8")).hexdigest()
-            if actual_manifest != manifest_sha:
-                raise AssetError("HASH_MISMATCH")
-            for row, entry in zip(rows, entries, strict=True):
-                record = entry["record"]
-                if row["record"] != _canonical(record):
-                    raise AssetError("INPUT_CONFLICT")
-                object_path = self.objects / row["object_name"]
-                if object_path.is_symlink() or not object_path.is_file():
-                    raise AssetError("ASSET_INCOMPLETE")
-                object_size, object_sha = _hash_file(object_path)
-                if object_size != record["byte_length"] or object_sha != record["asset"]["sha256"]:
-                    raise AssetError("HASH_MISMATCH")
+            self._verify_import_contents(db, checkpoint_id, manifest_sha, total)
             sealed_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
             db.execute(
                 "UPDATE import_sessions SET sealed_total=?,seal_operation_id=?,sealed_at=? WHERE checkpoint_id=?",
@@ -1105,6 +1081,70 @@ class VolumeAssetStore:
                 "total_revisions": total,
                 "sealed_at": sealed_at,
             }
+
+    def verify_import_checkpoint(
+        self, principal: dict[str, Any], *, checkpoint_id: str, manifest_sha256: str,
+        total_revisions: int,
+    ) -> dict[str, Any]:
+        """Check the current bytes of a sealed checkpoint with maintenance read access."""
+        self._principal(principal, "maintenance")
+        checkpoint_id, manifest_sha256 = _id(checkpoint_id), _sha(manifest_sha256)
+        if type(total_revisions) is not int or total_revisions < 0:
+            raise AssetError("INPUT_INVALID")
+        with closing(sqlite3.connect(self.db_path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN")
+            session = db.execute(
+                "SELECT manifest_sha256,sealed_total,sealed_at FROM import_sessions WHERE checkpoint_id=?",
+                (checkpoint_id,),
+            ).fetchone()
+            if not session:
+                raise AssetError("CHECKPOINT_NOT_FOUND")
+            if (session["sealed_at"] is None or session["manifest_sha256"] != manifest_sha256
+                    or session["sealed_total"] != total_revisions):
+                raise AssetError("INPUT_CONFLICT")
+            self._verify_import_contents(db, checkpoint_id, manifest_sha256, total_revisions)
+            return {
+                "state": "verified",
+                "checkpoint_id": checkpoint_id,
+                "manifest_sha256": manifest_sha256,
+                "total_revisions": total_revisions,
+                "sealed_at": session["sealed_at"],
+            }
+
+    def _verify_import_contents(
+        self, db: sqlite3.Connection, checkpoint_id: str, manifest_sha256: str, total: int,
+    ) -> None:
+        rows = db.execute(
+            "SELECT i.entry_json,u.state,a.object_name,a.record,a.retired_at,a.purging_operation_id "
+            "FROM import_entries i JOIN uploads u ON u.upload_id=i.upload_id "
+            "LEFT JOIN assets a ON a.asset_id=i.asset_id AND a.revision=i.revision "
+            "WHERE i.checkpoint_id=? ORDER BY i.asset_id,i.revision",
+            (checkpoint_id,),
+        ).fetchall()
+        if len(rows) != total or any(
+            row["state"] != "finalized" or not row["object_name"]
+            or row["retired_at"] is not None or row["purging_operation_id"] is not None
+            for row in rows
+        ):
+            raise AssetError("ASSET_INCOMPLETE")
+        entries = [json.loads(row["entry_json"]) for row in rows]
+        if hashlib.sha256(_canonical(entries).encode("utf-8")).hexdigest() != manifest_sha256:
+            raise AssetError("HASH_MISMATCH")
+        for row, entry in zip(rows, entries, strict=True):
+            record = entry["record"]
+            if row["record"] != _canonical(record):
+                raise AssetError("INPUT_CONFLICT")
+            ref = record["asset"]
+            expected_name = f"{ref['asset_id']}-{ref['revision']}-{ref['sha256']}"
+            if row["object_name"] != expected_name:
+                raise AssetError("STORAGE_INVALID")
+            object_path = self.objects / expected_name
+            if object_path.is_symlink() or not object_path.is_file():
+                raise AssetError("ASSET_INCOMPLETE")
+            object_size, object_sha = _hash_file(object_path)
+            if object_size != record["byte_length"] or object_sha != ref["sha256"]:
+                raise AssetError("HASH_MISMATCH")
 
     def purge(
         self,
