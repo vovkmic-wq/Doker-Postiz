@@ -53,6 +53,22 @@ def test_measurement_miss_does_not_hide_remaining_workload():
     assert not passed and len(calls) == 4
     assert rows[-1][0] == "synthetic_routes"
 
+
+def test_news_russian_requires_no_translation_evidence_before_dispatch():
+    plan = {**PLAN, "instance_id": "e8-news"}
+    calls, journal = [], Record()
+
+    def execute(role, _argv, _timeout):
+        calls.append(role)
+        if role is plan["ingestion"]:
+            return {"profile": "news", "hour": 3, "meets_ingestion_target": True}
+        return {"profile": "news", "instance_id": "e8-news", "hour": 3,
+                "state": "ready", "verified": True, "madlad_enabled": False, "translate_calls": 1}
+
+    assert not profile_hour("news", plan, 3, "2026-11-27T12:00:00Z", journal, execute, news_russian=True)
+    assert calls == [plan["ingestion"], plan["prepare"]]
+    assert journal.rows[-1][1]["code"] == "E8_NEWS_RU_PREPARATION_EVIDENCE_REQUIRED"
+
 def test_mismatched_finance_fact_writer_stops_before_model_work():
     plan = {**PLAN, "instance_id":"e8-finance", "fact_writer":{"state_dir":"/fixture"}}
     calls = []
@@ -92,7 +108,7 @@ def test_replay_runtime_pins_transitive_profile_code_before_acceptance(monkeypat
     assert "recipe_reviewer_worker" in controller.verifier_hashes("recipes")
     role = {"container_id": "isolated-verifier"}
     for replacement in (expected, {**expected, "finance_store": "0" * 64}):
-        def installed(argv):
+        def installed(argv, replacement=replacement):
             assert argv[1] == role["container_id"] and argv[5:] == sorted(expected)
             return json.dumps(replacement).encode()
         monkeypatch.setattr(controller, "docker", installed)
@@ -110,10 +126,10 @@ def test_volume_reserve_stops_new_work_before_finance_fact_writer(monkeypatch):
     limits = {"volume": "/fixture", "min_free_volume_bytes": 1000, "min_free_volume_inodes": 12}
     for free_bytes, inodes, reason in ((1000, 11, "INODES"), (999, 12, "BYTES")):
         row = {"volume_available_bytes": free_bytes, "volume_available_inodes": inodes}
-        monkeypatch.setattr(controller, "read_sample", lambda path: row)
+        monkeypatch.setattr(controller, "read_sample", lambda path, row=row: row)
         calls, journal = [], Record()
 
-        def intake(role, argv, timeout):
+        def intake(role, argv, timeout, calls=calls):
             calls.append(role)
             return {"profile": "finance", "hour": 3}
 

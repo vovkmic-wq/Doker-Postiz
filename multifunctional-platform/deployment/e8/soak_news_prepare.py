@@ -281,9 +281,9 @@ def read_worker_result(hub, events, control, *, instance, revision, observation_
         generation_tasks = [row[0] for row in session.execute(
             text("SELECT task_type FROM generation_runs ORDER BY created_at"),
         ).all()]
-        mirror_external_ids = [identity("news", 0, 1, int(row["item_index"]))
+        mirror_external_ids = [identity("news", hour, 1, int(row["item_index"]))
                                for row in russian_duplicates]
-        rejected_external_ids = [identity("news", 0, 1, index) for index in RU_REJECTION_CASES]
+        rejected_external_ids = [identity("news", hour, 1, index) for index in RU_REJECTION_CASES]
         forbidden_ids = mirror_external_ids + rejected_external_ids
         forbidden_materials = session.scalars(select(Material).where(
             Material.source_id == "feed-01", Material.external_id.in_(forbidden_ids),
@@ -299,7 +299,7 @@ def read_worker_result(hub, events, control, *, instance, revision, observation_
         index = row.get("item_index")
         if index not in RU_REJECTION_CASES or row.get("reason_code") != RU_REJECTION_CASES[index]:
             raise ValueError("SOAK_NEWS_RU_REJECTION_CASE_INVALID")
-        external_id = identity("news", 0, 1, index)
+        external_id = identity("news", hour, 1, index)
         with events.cursor() as cursor:
             cursor.execute(
                 "SELECT observation_id,gate_accepted,gate_reason_codes FROM editorial_news.observations "
@@ -340,7 +340,7 @@ def read_worker_result(hub, events, control, *, instance, revision, observation_
             or primary[5] != "new_event" or mirror[5] != "duplicate"
             or primary[6] is not True or mirror[6] is not True or duplicate_claim is not None):
         raise ValueError("SOAK_NEWS_RU_DUPLICATE_READBACK_INVALID")
-    return {"state": "ready", "worker_state": "completed", "verified": True,
+    return {**verified, "state": "ready", "worker_state": "completed", "verified": True,
             "draft_id": draft_id, "draft_revision": draft_revision, "draft_sha256": draft_sha256,
             "model_tasks": generation_tasks, "language_tasks": language_tasks,
             "translate_calls": 0, "madlad_enabled": False,

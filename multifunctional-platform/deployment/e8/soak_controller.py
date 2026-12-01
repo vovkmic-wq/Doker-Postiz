@@ -1,4 +1,4 @@
-"""Drive four isolated E8 workloads on a real hourly schedule and retain run evidence."""
+"""Drive isolated E8 workloads on a real hourly schedule and retain run evidence."""
 
 import argparse
 import ast
@@ -128,7 +128,8 @@ def require_volume_budget(plan, sample):
         raise SoakError("E8_VOLUME_INODES_BELOW_RESERVE")
 
 
-def profile_hour(profile, plan, hour, start, journal, execute=run_stage, quarantine=None, capacity_plan=None):
+def profile_hour(profile, plan, hour, start, journal, execute=run_stage, quarantine=None,
+                 capacity_plan=None, *, news_russian=False):
     values = {"{hour}": str(hour), "{start}": start, "{profile}": profile}
     active = "ingestion"
     try:
@@ -155,6 +156,13 @@ def profile_hour(profile, plan, hour, start, journal, execute=run_stage, quarant
         if (material["instance_id"] != plan["instance_id"] or material["hour"] != hour
                 or material["profile"] != profile or material["state"] != "ready"):
             raise SoakError("E8_PREPARED_MATERIAL_SCOPE_MISMATCH")
+        translation_evidence = {}
+        if news_russian:
+            if (material.get("madlad_enabled") is not False
+                    or type(material.get("translate_calls")) is not int or material["translate_calls"] != 0
+                    or material.get("verified") is not True):
+                raise SoakError("E8_NEWS_RU_PREPARATION_EVIDENCE_REQUIRED")
+            translation_evidence = {"madlad_enabled": False, "translate_calls": 0, "verified": True}
         draft = str(UUID(material["draft_id"]))
         proof = material["evidence_sha256"]
         if not re.fullmatch("[a-f0-9]{64}", proof):
@@ -184,7 +192,7 @@ def profile_hour(profile, plan, hour, start, journal, execute=run_stage, quarant
             media_args = ["--expected-media-sha256", media[0]]
         journal.write("prepared", profile=profile, hour=hour, draft_id=draft, evidence_sha256=proof,
                       draft_content_sha256=verified["draft_content_sha256"], draft_revision=verified["draft_revision"],
-                      material_id=verified["material_id"], story_id=verified["story_id"])
+                      material_id=verified["material_id"], story_id=verified["story_id"], **translation_evidence)
         active = "dispatch"
         journal.write("start_dispatch", profile=profile, hour=hour, draft_id=draft)
         # This is the installed E8 native Hub wrapper; transport output is read from the two separate inboxes.
@@ -337,12 +345,14 @@ def main():
     parser.add_argument("--start", required=True)
     parser.add_argument("--hours", type=int, default=HOURS)
     parser.add_argument("--journal", type=Path, required=True)
+    parser.add_argument("--news-russian", action="store_true", help="Run the independent NEWS RU workload")
     args = parser.parse_args()
     start = datetime.fromisoformat(args.start.replace("Z", "+00:00"))
     plan = json.loads(args.plan.read_bytes())
+    profiles = ("news",) if args.news_russian else PROFILES
     if (start.utcoffset() is None or start.utcoffset().total_seconds() or start.microsecond
-            or not 1 <= args.hours <= HOURS or set(plan["profiles"]) != set(PROFILES)):
-        parser.error("whole-second UTC start, 1Р В Р’В Р вЂ™Р’В Р В Р’В Р Р†Р вЂљР’В Р В Р’В Р вЂ™Р’В Р В Р вЂ Р В РІР‚С™Р РЋРІвЂћСћР В Р’В Р В РІР‚В Р В Р’В Р Р†Р вЂљРЎв„ўР В Р Р‹Р РЋРІвЂћСћ72 hours, and all four profiles required")
+            or not 1 <= args.hours <= HOURS or set(plan["profiles"]) != set(profiles)):
+        parser.error("whole-second UTC start, 1 to 72 hours and the exact profile set are required")
     if time.time() > start.timestamp():
         parser.error("start must be in the future")
     if any(type(value) is not int or value < 1 for value in
@@ -382,18 +392,19 @@ def main():
         measure_backlog(cfg["backlog"], "--dsn-file", backlog_dsn(cfg["backlog"]), "--bindings-sha256", binding,
                         "--database-scope", cfg["hub_database_scope"])
         cfg["hub_bindings_sha256"] = binding
-    if any(len(ids) != 4 for ids in refs.values()):
+    if any(len(ids) != len(profiles) for ids in refs.values()):
         parser.error("each profile must have its own instances")
     with args.journal.open("x", encoding="utf-8") as stream:
         journal = Journal(stream)
-        journal.write("start", start=args.start, requested_hours=args.hours)
+        scope = {"mode": "news-russian"} if args.news_russian else {}
+        journal.write("start", start=args.start, requested_hours=args.hours, **scope)
         anchor = time.monotonic() + start.timestamp() - time.time()
         stop, failures = threading.Event(), threading.Event()
         watcher = threading.Thread(target=supervise_observer, args=(plan, journal, stop, failures))
         watcher.start()
-        quarantine = {p: threading.Event() for p in PROFILES}
+        quarantine = {p: threading.Event() for p in profiles}
         try:
-            with ThreadPoolExecutor(max_workers=4) as pool:
+            with ThreadPoolExecutor(max_workers=len(profiles)) as pool:
                 for hour in range(args.hours):
                     deadline = anchor + hour * 3600 + offset
                     if stop.wait(max(0, deadline - time.monotonic())):
@@ -408,7 +419,8 @@ def main():
                             journal.write("profile_requires_reconciliation", profile=p, hour=hour)
                         else:
                             jobs.append(pool.submit(profile_hour, p, cfg, hour, args.start, journal,
-                                                    quarantine=quarantine[p], capacity_plan=plan))
+                                                    quarantine=quarantine[p], capacity_plan=plan,
+                                                    news_russian=args.news_russian))
                     passed = [j.result() for j in jobs]
                     if not all(passed) or time.monotonic() >= anchor + (hour + 1) * 3600:
                         failures.set()

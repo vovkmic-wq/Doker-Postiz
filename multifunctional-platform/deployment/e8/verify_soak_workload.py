@@ -1,4 +1,4 @@
-"""Verify hourly mixed workload coverage from a closed E8 controller journal."""
+"""Verify hourly workload coverage from a closed E8 controller journal."""
 
 import argparse
 from datetime import datetime, timedelta, timezone
@@ -51,12 +51,14 @@ def _claim(used, identity):
     used.add(identity)
 
 
-def _check_ingestion(receipt, profile, hour):
+def _check_ingestion(receipt, profile, hour, *, news_russian=False):
     if not isinstance(receipt, dict):
         raise ValueError("E8_WORKLOAD_INGESTION_FAILED")
     total = SOURCES * PER_SOURCE
     expected = receipt.get("expected_items")
     mirrors = int(profile == "news" and expected == total - 1)
+    if news_russian and mirrors != 1:
+        raise ValueError("E8_WORKLOAD_INGESTION_FAILED")
     if (receipt.get("profile") != profile or type(receipt.get("hour")) is not int
             or receipt["hour"] != hour or receipt.get("meets_ingestion_target") is not True
             or type(expected) is not int or expected != total - mirrors):
@@ -74,12 +76,14 @@ def _check_ingestion(receipt, profile, hour):
         raise ValueError("E8_WORKLOAD_INGESTION_FAILED")
 
 
-def verify(journal: Path, expected_sha256: str):
-    """Check all four profiles for each of the 72 hours in the journal."""
+def verify(journal: Path, expected_sha256: str, *, news_russian=False):
+    """Check the selected profile set for every hour in a single window."""
     if not _hash(expected_sha256) or not stat.S_ISREG(journal.lstat().st_mode):
         raise ValueError("E8_WORKLOAD_INPUT_INVALID")
     digest, size = hashlib.sha256(), 0
     slots, drafts, draft_ids, dispatch_ids = {}, {}, set(), set()
+    revisions = {}
+    profiles = ("news",) if news_russian else PROFILES
     message_ids = {name: set() for name in ("max", "telegram")}
     start = None
     finished = False
@@ -97,6 +101,8 @@ def verify(journal: Path, expected_sha256: str):
             if start is None:
                 if event != "start" or type(row.get("requested_hours")) is not int or row["requested_hours"] != HOURS:
                     raise ValueError("E8_WORKLOAD_START_INVALID")
+                if row.get("mode") != ("news-russian" if news_russian else None):
+                    raise ValueError("E8_WORKLOAD_MODE_MISMATCH")
                 start = _utc(row.get("start"))
                 if start.microsecond or when > start:
                     raise ValueError("E8_WORKLOAD_START_INVALID")
@@ -112,7 +118,7 @@ def verify(journal: Path, expected_sha256: str):
                 continue
             hour, profile = row.get("hour"), row.get("profile")
             if (event not in STAGES or type(hour) is not int or not 0 <= hour < HOURS
-                    or profile not in PROFILES):
+                    or profile not in profiles):
                 raise ValueError("E8_WORKLOAD_EVENT_INVALID")
             if not start + timedelta(hours=hour) <= when < start + timedelta(hours=hour + 1):
                 raise ValueError("E8_WORKLOAD_HOUR_MISMATCH")
@@ -122,12 +128,19 @@ def verify(journal: Path, expected_sha256: str):
                 raise ValueError("E8_WORKLOAD_STAGE_ORDER")
             slots[key] = index + 1
             if event == "ingestion":
-                _check_ingestion(row.get("result"), profile, hour)
+                _check_ingestion(row.get("result"), profile, hour, news_russian=news_russian)
             elif event == "prepared":
                 draft = row.get("draft_id")
                 _claim(draft_ids, draft)
                 if not all(_hash(row.get(field)) for field in ("evidence_sha256", "draft_content_sha256")):
                     raise ValueError("E8_WORKLOAD_PREPARATION_INVALID")
+                if news_russian:
+                    revision = row.get("draft_revision")
+                    if (row.get("madlad_enabled") is not False or row.get("verified") is not True
+                            or type(row.get("translate_calls")) is not int or row["translate_calls"] != 0
+                            or type(revision) is not int or revision < 1):
+                        raise ValueError("E8_WORKLOAD_NEWS_RU_PREPARATION_INVALID")
+                    revisions[key] = revision
                 drafts[key] = draft
             elif event in ("start_dispatch", "synthetic_routes") and row.get("draft_id") != drafts[key]:
                 raise ValueError("E8_WORKLOAD_DRAFT_MISMATCH")
@@ -143,6 +156,8 @@ def verify(journal: Path, expected_sha256: str):
                         raise ValueError("E8_WORKLOAD_ROUTES_INVALID")
                     _claim(dispatch_ids, route.get("dispatch_id"))
                     _claim(message_ids[name], route.get("message_id"))
+                    if news_russian and route["revision"] != revisions[key]:
+                        raise ValueError("E8_WORKLOAD_DRAFT_REVISION_MISMATCH")
                 if profile == "trend-media":
                     media = routes["max"].get("media_sha256")
                     if (not isinstance(media, list) or len(media) != 1 or not _hash(media[0])
@@ -151,7 +166,7 @@ def verify(journal: Path, expected_sha256: str):
 
     if digest.hexdigest() != expected_sha256:
         raise ValueError("E8_WORKLOAD_HASH_MISMATCH")
-    if (not finished or len(slots) != HOURS * len(PROFILES)
+    if (not finished or len(slots) != HOURS * len(profiles)
             or any(index != len(STAGES) for index in slots.values())):
         raise ValueError("E8_WORKLOAD_COVERAGE_INCOMPLETE")
     return {
@@ -159,7 +174,7 @@ def verify(journal: Path, expected_sha256: str):
         "controller_journal_sha256": expected_sha256,
         "start_utc": start.isoformat(),
         "hours": HOURS,
-        "profiles": list(PROFILES),
+        "profiles": list(profiles),
         "prepared": len(draft_ids),
         "synthetic_readbacks": len(dispatch_ids),
         "full_a22_acceptance": False,
@@ -170,9 +185,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--journal", required=True, type=Path)
     parser.add_argument("--expected-sha256", required=True)
+    parser.add_argument("--news-russian", action="store_true")
     args = parser.parse_args()
     try:
-        result = verify(args.journal, args.expected_sha256)
+        result = verify(args.journal, args.expected_sha256, news_russian=args.news_russian)
     except (OSError, ValueError, UnicodeError, RecursionError) as error:
         code = str(error)
         parser.exit(2, (code if code.startswith("E8_WORKLOAD_") else "E8_WORKLOAD_INPUT_INVALID") + "\n")

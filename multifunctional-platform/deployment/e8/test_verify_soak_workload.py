@@ -63,6 +63,41 @@ def test_full_coverage_is_distinct_from_a22_acceptance(tmp_path):
         verify(path, "0" * 64)
 
 
+@pytest.mark.parametrize(("defect", "code"), [
+    (None, None),
+    ("mode", "MODE_MISMATCH"),
+    ("translate_calls", "NEWS_RU_PREPARATION_INVALID"),
+    ("target_revision", "DRAFT_REVISION_MISMATCH"),
+    ("missing_hour", "COVERAGE_INCOMPLETE"),
+])
+def test_news_russian_coverage_is_bound_to_hour_and_exact_revision(tmp_path, defect, code):
+    rows = [row for row in journal_rows() if row.get("profile") in {None, "news"}]
+    rows[0]["mode"] = "news-russian"
+    for row in rows:
+        if row["event"] == "prepared":
+            row.update(draft_revision=1, translate_calls=0, madlad_enabled=False, verified=True)
+    if defect == "mode":
+        rows[0].pop("mode")
+    elif defect == "translate_calls":
+        rows[3]["translate_calls"] = 1
+    elif defect == "target_revision":
+        rows[5]["routes"]["telegram"]["revision"] = 2
+    elif defect == "missing_hour":
+        rows = [row for row in rows if row.get("hour") != 71]
+    path = tmp_path / "news-russian.jsonl"
+    digest = write_rows(path, rows)
+    if code:
+        with pytest.raises(ValueError, match=f"E8_WORKLOAD_{code}"):
+            verify(path, digest, news_russian=True)
+    else:
+        report = verify(path, digest, news_russian=True)
+        assert report["profiles"] == ["news"]
+        assert report["prepared"] == 72 and report["synthetic_readbacks"] == 144
+        assert report["full_a22_acceptance"] is False
+        with pytest.raises(ValueError, match="E8_WORKLOAD_MODE_MISMATCH"):
+            verify(path, digest)
+
+
 @pytest.mark.parametrize(
     ("defect", "code"),
     [
