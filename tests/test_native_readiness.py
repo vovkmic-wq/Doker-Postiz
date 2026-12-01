@@ -335,6 +335,7 @@ def test_scenario_collector_copies_only_owned_bounded_regular_files_before_priva
     staging.mkdir()
     raw = b'{"fixture":"requires later privacy scan"}'
     (source / "exercise.json").write_bytes(raw)
+    (source / "exercise.json").chmod(0o600)
     result = native.collect_scenario_evidence(project, staging, os.getuid())
     assert result["owner_verified"] is True and result["privacy_scan_still_required"] is True
     assert result["files"] == {"exercise.json": native.digest(raw)}
