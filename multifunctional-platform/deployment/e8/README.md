@@ -969,6 +969,12 @@ verified that each now retains the original object. This covers C05's own
 writer lock. The cross-service PostgreSQL and C05 writer barrier still needs
 acceptance.
 
+The VM102 NEWS archive preflight ran as a one-shot 0.15.28 Compose role
+with a private PostgreSQL network, a read-only archive and a separate
+column-only login. The result was `news_source_retained` with one exact
+link. Three overprivileged logins were rejected. The temporary PostgreSQL
+container, preflight containers and test network were removed.
+
 The command-line entrypoint requires `--fixture-root` with an exact
 `.e8-c05-fixture-root.json` marker. Source and archive paths must be the exact
 `stores/<instance_id>/{source,archive}` children, each with a role-bound

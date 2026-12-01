@@ -250,6 +250,23 @@ links for that instance keep the source. A result with no observation link still
 requires the writer barrier, checks of the other reference owners and the
 separate C05 authorization before any removal.
 
+Run the one-shot `compose.news-retention-preflight.yaml` role for an
+isolated NEWS fixture. Its input directory contains `preflight.json` with
+`proposal`, `policy`, `record`, `archive_proof`, `storage_report`, and
+`record_revision`. Set the instance, database and reader in the variables
+declared by the Compose file. Attach the role to the instance PostgreSQL
+internal network. Mount the archive and input directories read-only.
+Container UID 10001 needs read permission on the archive manifest, its WAL
+when present, the archived object and the separate DSN file.
+
+Provision a noninheriting login scoped to that database. Grant schema usage
+and column-level SELECT on `instance_id`, `raw_asset_id`,
+`raw_asset_revision`, `raw_sha256`, `raw_size_bytes` and `raw_receipt_id`
+in `editorial_news.source_observations`. The process checks the actual login,
+database and grants before querying. Its result has `apply_allowed=false`.
+On VM102 it retained the source and rejected a superuser, a column writer,
+and a reader with access to the preparation claims table.
+
 NEWS collection and preparation overlays require
 `EDITORIAL_STORAGE_ADMISSION_MODE=required` and a per-instance directory mounted
 read-only at `/run/storage-admission`. The directory must contain bounded

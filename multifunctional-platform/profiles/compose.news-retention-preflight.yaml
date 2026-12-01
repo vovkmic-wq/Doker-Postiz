@@ -1,0 +1,43 @@
+services:
+  news-retention-preflight:
+    image: ${STORAGE_GOVERNANCE_IMAGE:?Set the verified storage governance image}
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.storage-governance
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 base image}
+    pull_policy: never
+    entrypoint: ["/opt/venv/bin/python", "-m", "news_retention_preflight_cli"]
+    environment:
+      NEWS_RETENTION_PREFLIGHT_INSTANCE: ${NEWS_RETENTION_PREFLIGHT_INSTANCE:?Set the synthetic instance}
+      NEWS_RETENTION_PREFLIGHT_DATABASE: ${NEWS_RETENTION_PREFLIGHT_DATABASE:?Set its PostgreSQL database}
+      NEWS_RETENTION_PREFLIGHT_USER: ${NEWS_RETENTION_PREFLIGHT_USER:?Set the dedicated reader role}
+    volumes:
+      - type: bind
+        source: ${NEWS_RETENTION_PREFLIGHT_INPUT_DIR:?Set the isolated input directory}
+        target: /run/inputs
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${NEWS_RETENTION_PREFLIGHT_ARCHIVE_DIR:?Set the isolated C05 archive directory}
+        target: /run/archive
+        read_only: true
+        bind: {create_host_path: false}
+    secrets: [news_reader_dsn]
+    networks: [news_storage_db]
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=64m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+secrets:
+  news_reader_dsn:
+    file: ${NEWS_RETENTION_PREFLIGHT_DSN_FILE:?Set the dedicated reader DSN file}
+
+networks:
+  news_storage_db:
+    external: true
+    name: ${NEWS_RETENTION_PREFLIGHT_DATABASE_NETWORK:?Set the private instance database network}
