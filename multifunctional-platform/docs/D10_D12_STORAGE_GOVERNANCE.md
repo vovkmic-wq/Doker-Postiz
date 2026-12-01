@@ -529,6 +529,43 @@ was a test fixture.
 Receipt `data/check-runs/d11-class-metrics-vm100-20261201/receipt.json`,
 SHA-256 `1210434e6cd84d3951f804549d2fb05b2d59c0c83e345340715c42a6a07ac26a`.
 
+### Application facts and readiness
+
+`storage_application_evidence` combines the pinned output of
+`storage_class_metrics` with current read-only observations. Configure
+`readiness-plan.json` with `schema: storage-readiness-plan-v1`, the policy's
+`instance_id` and `profile`, scoped PostgreSQL `cluster_id` and `database`,
+the actual `journal_role`, `journal_relations`, and the two internal health
+URLs `job_api` and `artifact_store`. The catalog probe verifies the primary
+and observer identity and checks permanent journal relations, the named
+writer's INSERT privilege and `fsync`. It performs no journal writes. The
+send path still has to record its own durable attempt successfully.
+
+```sh
+/opt/venv/bin/python -m storage_application_evidence \
+  --inputs /run/application-inputs --keys /run/observer-keys \
+  --policy-pin "$POLICY_SHA256" --policy-key-id "$POLICY_KEY_ID" \
+  --classes-pin "$CLASS_SAMPLE_SHA256" --readiness-plan-pin "$READINESS_SHA256"
+```
+
+Inputs include `policy.json`, `collector.json`, `class-metrics.json` and
+`readiness-plan.json`. Send output to the trusted issuer as `application.json`
+with its independently delivered pin. The health probe uses GET, bounds
+responses, and refuses redirects. The recipes contract uses S04
+`/health/ready`; other profiles use the 0.15.28 API-only `/health`.
+C05 uses S06 `/health/ready`. Bind the observer to the intended internal
+routes. A failed service probe is reflected by `not_ready`. The output
+retains the original class timestamp.
+
+On VM100, Docker tested the actual 0.15.28 API health route and C05 health
+route with PostgreSQL 16.15. Revoking the test writer's INSERT right changed
+the journal signal to `not_ready` and blocked `new_send` after the next
+signed publication. The probe wrote zero journal rows. The journal and
+deployment approval were isolated fixtures. VM113 rollout, scheduling and
+receipt pin delivery remain open.
+Receipt `data/check-runs/d11-application-evidence-vm100-20261201/receipt.json`,
+SHA-256 `76caaf729cbf87d8fd499cc5c9ae97b84fb4215e683f6842e389afe9488f8163`.
+
 Retention records preserve active references/holds, unknown, sending, quarantine,
 dispute, claims, approvals, dispatch, receipts, pins, used/cancelled items without
 the exact hot dedupe key, and all classes without explicit policy. An existing

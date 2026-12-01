@@ -164,6 +164,8 @@ E9 и реальные публикации требуют отдельного 
    Publisher запускается и после отказа в выпуске support.
    Измеряй классы через `storage_class_metrics` по защищённым данным политики
    и закреплённой БД. Неполный набор локаций блокирует выпуск.
+   Готовность измеряй через `storage_application_evidence` с закреплёнными
+   маршрутами и ролью журнала. Проверка не расходует durable attempt.
    Он не читает авторитетную БД. Proposal всегда остаётся `apply_allowed=false` и
    `source_removal_allowed=false`; реальный apply требует отдельного live lock/CAS
    пути и штатного C05 authorizer. Численные возраста capacity/backup/restore должны
