@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from functools import partial
 import hashlib
 import json
@@ -102,7 +103,8 @@ def _replace_document(directory: Path, filename: str, payload: bytes) -> None:
             path.unlink(missing_ok=True)
 
 
-def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: str, image_digest: str) -> str:
+@contextmanager
+def _publication_lock(inputs: Path):
     import fcntl
 
     flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
@@ -113,6 +115,17 @@ def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: st
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("STORAGE_PUBLISH_BUSY") from None
+        yield
+
+
+def _suspend_publication(inputs: Path) -> None:
+    with _publication_lock(inputs):
+        (inputs / SNAPSHOT_READY_FILE).unlink(missing_ok=True)
+        _sync_directory(inputs)
+
+
+def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: str, image_digest: str) -> str:
+    with _publication_lock(inputs):
         # A crash or failure anywhere after this point leaves admission closed.
         (inputs / SNAPSHOT_READY_FILE).unlink(missing_ok=True)
         _sync_directory(inputs)
@@ -159,15 +172,26 @@ def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: st
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inputs", required=True)
-    parser.add_argument("--evidence", required=True)
-    parser.add_argument("--keys", required=True)
-    parser.add_argument("--policy-pin", required=True)
-    parser.add_argument("--image-digest", required=True)
+    parser.add_argument("--suspend", action="store_true")
+    parser.add_argument("--evidence")
+    parser.add_argument("--keys")
+    parser.add_argument("--policy-pin")
+    parser.add_argument("--image-digest")
     args = parser.parse_args(argv)
     if not sys.platform.startswith("linux"):
         print("STORAGE_PUBLISH_LINUX_REQUIRED", file=sys.stderr)
         return 2
     try:
+        supplied = (args.evidence, args.keys, args.policy_pin, args.image_digest)
+        if args.suspend:
+            if any(supplied):
+                raise ValueError("STORAGE_PUBLISH_SUSPEND_SCOPE_INVALID")
+            inputs = _input_directory({"EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": args.inputs})
+            _suspend_publication(inputs)
+            print('{"suspended": true}')
+            return 0
+        if not all(supplied):
+            raise ValueError("STORAGE_PUBLISH_ARGUMENTS_REQUIRED")
         inputs, evidence, keys = (
             _input_directory({"EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": path})
             for path in (args.inputs, args.evidence, args.keys)

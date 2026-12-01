@@ -566,6 +566,48 @@ receipt pin delivery remain open.
 Receipt `data/check-runs/d11-application-evidence-vm100-20261201/receipt.json`,
 SHA-256 `76caaf729cbf87d8fd499cc5c9ae97b84fb4215e683f6842e389afe9488f8163`.
 
+### One-shot Docker Compose observation cycle
+
+Run `python3 multifunctional-platform/deployment/e8/run_storage_observation_cycle.py`
+on the isolated Linux Docker host with the per-instance deployment environment.
+It uses `profiles/compose.storage-observer.yaml` and an exact
+`STORAGE_OBSERVER_IMAGE=sha256:…`. Supply `STORAGE_OBSERVATION_PROJECT`,
+`STORAGE_OBSERVER_UID_GID` matching the non-root scheduler account,
+`STORAGE_POLICY_KEY_ID`, and the approved
+`STORAGE_POLICY_SHA256`, `STORAGE_TABLES_SHA256`, `STORAGE_READINESS_SHA256`,
+`STORAGE_PLAN_SHA256`, `STORAGE_BACKUP_SHA256` and `STORAGE_RESTORE_SHA256`.
+The runner stages the class and application bytes atomically and supplies
+their SHA-256 values directly to the next role.
+
+Use distinct absolute directories for `STORAGE_ADMISSION_DIR`,
+`STORAGE_MEASUREMENT_INPUTS`, `STORAGE_MEASUREMENT_KEYS`,
+`STORAGE_ISSUER_INPUTS`, `STORAGE_ISSUER_KEYS`, `STORAGE_ISSUER_ARCHIVE`,
+`STORAGE_EVIDENCE_DIR`, `STORAGE_PUBLISHER_KEYS` and `STORAGE_DATA_VIEW`.
+The last is mounted read-only at `STORAGE_DATA_VIEW_TARGET` on both
+measurement and publication. Mount declarations must match the pinned
+layout. Deployments with additional volume views must declare them for
+the corresponding roles. Provision separate private keys for the issuer
+and snapshot writer, and supply two independently verified internal
+bridge networks via `STORAGE_POSTGRES_NETWORK` and `STORAGE_HEALTH_NETWORK`.
+The issuer and suspension roles have no network. No container gets access
+to the Docker socket or sender secrets.
+
+The host lock covers the whole cycle. First the suspension role clears
+readiness. Classes, application readiness, support and publication then run
+in order. A failure during measurement or verification retains the previous
+snapshot and keeps new admissions closed. On an execution timeout the runner
+reports an unknown result and only attempts cleanup of the exact one-shot
+container after checking its Compose ownership. Treat an unknown outcome
+as a read-back requirement. Recurring scheduling and production delivery
+of renewed pins remain open.
+
+VM100 completed this Compose path with isolated PostgreSQL, actual API/C05
+health handlers, and restored test artifacts. A second run with a corrupted
+archive left the signed snapshot byte-identical and readiness absent.
+The transient Compose containers were removed. Receipt
+`data/check-runs/d11-compose-cycle-vm100-20261201/receipt.json`,
+SHA-256 `da69572ff00fe4faf36ea93afbd3950aa9ec7850dc2ee0a1a4079d9e33b4453d`.
+
 Retention records preserve active references/holds, unknown, sending, quarantine,
 dispute, claims, approvals, dispatch, receipts, pins, used/cancelled items without
 the exact hot dedupe key, and all classes without explicit policy. An existing

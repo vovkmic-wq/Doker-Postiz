@@ -207,6 +207,9 @@ PostgreSQL проверку пакета блокируй даже при све
 Для фактов готовности используй `storage_application_evidence`. Сверяй
 штатные health endpoints, PostgreSQL и права роли журнала без пробной
 записи. Допуск всё равно требует записи durable attempt штатным маршрутом.
+Для повторяемого сбора используй `run_storage_observation_cycle.py` и
+`compose.storage-observer.yaml`. Цикл снимает готовность до измерений.
+При отказе до публикации старый снимок сохраняется, а допуск закрыт.
 Proposal должен связывать checkpoint/volume identity,
 устанавливать `apply_allowed=false`, `source_removal_allowed=false` и
 `purge_authorization_required=true`, а также перечислять все повторные проверки

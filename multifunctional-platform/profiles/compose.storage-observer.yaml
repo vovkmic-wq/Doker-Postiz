@@ -1,0 +1,63 @@
+x-observer: &observer
+  image: ${STORAGE_OBSERVER_IMAGE:?Set the verified exact agent 0.15.28 storage image ID}
+  user: ${STORAGE_OBSERVER_UID_GID:?Set the observer UID and GID}
+  pull_policy: never
+  profiles: [storage-observation]
+  restart: "no"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  storage-observation-suspend:
+    <<: *observer
+    entrypoint: ["/opt/venv/bin/python", "-m", "storage_snapshot_publish"]
+    command: ["--inputs", "/run/admission", "--suspend"]
+    network_mode: none
+    volumes:
+      - ${STORAGE_ADMISSION_DIR:?Set the per-instance admission directory}:/run/admission
+
+  storage-observation-classes:
+    <<: *observer
+    entrypoint: ["/opt/venv/bin/python", "-m", "storage_class_metrics"]
+    networks: [postgres]
+    volumes:
+      - ${STORAGE_MEASUREMENT_INPUTS:?Set the per-instance measurement inputs}:/run/measurement:ro
+      - ${STORAGE_MEASUREMENT_KEYS:?Set the scoped read-only measurement keys}:/run/keys:ro
+      - ${STORAGE_DATA_VIEW:?Set the read-only per-instance data view}:${STORAGE_DATA_VIEW_TARGET:?Set the target of the data view}:ro
+
+  storage-observation-readiness:
+    <<: *observer
+    entrypoint: ["/opt/venv/bin/python", "-m", "storage_application_evidence"]
+    networks: [postgres, health]
+    volumes:
+      - ${STORAGE_MEASUREMENT_INPUTS:?Set the per-instance measurement inputs}:/run/measurement:ro
+      - ${STORAGE_MEASUREMENT_KEYS:?Set the scoped read-only measurement keys}:/run/keys:ro
+
+  storage-observation-support:
+    <<: *observer
+    entrypoint: ["/opt/venv/bin/python", "-m", "storage_support_issue"]
+    network_mode: none
+    volumes:
+      - ${STORAGE_ISSUER_INPUTS:?Set the pinned issuer inputs}:/run/issuer-inputs:ro
+      - ${STORAGE_ISSUER_KEYS:?Set the support key directory}:/run/keys:ro
+      - ${STORAGE_ISSUER_ARCHIVE:?Set the read-only archive path}:/run/archive:ro
+      - ${STORAGE_EVIDENCE_DIR:?Set the publisher evidence directory}:/run/evidence
+
+  storage-observation-publish:
+    <<: *observer
+    entrypoint: ["/opt/venv/bin/python", "-m", "storage_snapshot_publish"]
+    networks: [postgres]
+    volumes:
+      - ${STORAGE_ADMISSION_DIR:?Set the per-instance admission directory}:/run/admission
+      - ${STORAGE_EVIDENCE_DIR:?Set the publisher evidence directory}:/run/evidence:ro
+      - ${STORAGE_PUBLISHER_KEYS:?Set the observer key directory}:/run/keys:ro
+      - ${STORAGE_DATA_VIEW:?Set the read-only per-instance data view}:${STORAGE_DATA_VIEW_TARGET:?Set the target of the data view}:ro
+
+networks:
+  postgres:
+    external: true
+    name: ${STORAGE_POSTGRES_NETWORK:?Set the verified internal database network}
+  health:
+    external: true
+    name: ${STORAGE_HEALTH_NETWORK:?Set the verified internal health network}
