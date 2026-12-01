@@ -348,8 +348,50 @@ snapshot. The snapshot time uses the older support observation so a slow run
 cannot refresh stale evidence. The snapshot ID binds the exact support
 attestation and metrics. The policy, support and observer keys must differ.
 Tests used ephemeral keys and passed the result through ordinary required-mode
-admission. Connection of the live collectors, independent support attestation
-and atomic publication into the admission input directory remain open.
+admission.
+
+The Linux entrypoint `storage_snapshot_publish` invokes the three collectors
+directly and publishes one observation. In the storage image run:
+
+```sh
+/opt/venv/bin/python -m storage_snapshot_publish \
+  --inputs /run/admission --evidence /run/evidence --keys /run/keys \
+  --policy-pin "$POLICY_SHA256" --image-digest "$VERIFIED_COLLECTOR_IMAGE_DIGEST"
+```
+
+Mount separate directories. The observer alone can write the admission
+directory, and consumers mount it read-only. Its `policy.json` is managed
+by deployment. The observer writes `snapshot.json` with private permissions,
+so run the consumers with the matching UID. Mount the evidence and key
+directories read-only. The keys directory contains `policy.pub.pem`,
+`support.pub.pem`, `observer.pem`, and the declared libpq passfiles.
+Provision the observer key and passfiles as private files.
+
+The evidence directory contains `support.json` and `collector.json`.
+The signed policy pins the exact bytes of `collector.json`. Its
+`storage-collector-config-v1` fields are `observer_id`, `observer_version`,
+`policy_key_id`, `support_key_id`, `observer_key_id`, `max_entries`,
+`budget_seconds`, `postgres`, and `components`. The latter contains
+the component layout above. Each PostgreSQL target specifies `cluster_id`,
+`system_identifier`, `role`, `databases`, `host`, `port` and a private
+`passfile` basename. Verify the running image outside the container before
+passing its digest. Only attach the database routes and filesystem paths that
+are required by this observer. Do not mount the Docker socket or sender secrets.
+
+The publisher locks the destination while collecting, rejects older
+observations and writes the signed candidate via fsync and atomic replacement.
+Any failure before replacement preserves the previous bytes. The existing
+consumer still accepts the previous observation until its allowed age expires.
+Immediate suspension on collection failure and a production support-attestation
+issuer remain open.
+
+The VM100 Docker rehearsal used two actual PostgreSQL 16.15 databases and
+nine measured synthetic component directories. Required-mode admission
+verified the published snapshot. An older support sample, concurrent writer
+and missing component all failed without changing the saved bytes. Policy,
+backup/restore and other support attestations were test fixtures.
+Receipt `data/check-runs/d11-publish-vm100-20261201/receipt.json`,
+SHA-256 `6b346a3916971414bcc77069ca0d17544b99e4bf988c01b113a5889205066373`.
 
 Retention records preserve active references/holds, unknown, sending, quarantine,
 dispute, claims, approvals, dispatch, receipts, pins, used/cancelled items without

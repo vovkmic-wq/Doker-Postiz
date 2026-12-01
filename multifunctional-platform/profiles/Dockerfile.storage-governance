@@ -11,6 +11,8 @@ COPY multifunctional-platform/profiles/storage_volume_metrics.py ./
 COPY multifunctional-platform/profiles/storage_component_metrics.py ./
 COPY multifunctional-platform/profiles/storage_governance_runtime.py ./
 COPY multifunctional-platform/profiles/storage_snapshot_producer.py ./
+COPY multifunctional-platform/profiles/storage_admission.py ./
+COPY multifunctional-platform/profiles/storage_snapshot_publish.py ./
 COPY multifunctional-platform/profiles/retention_proposal.py ./
 COPY multifunctional-platform/profiles/retention-review-proposal.schema.json ./
 

@@ -75,6 +75,16 @@ def _byte_count(value: int) -> int:
     return value
 
 
+def connect_postgres_observer(database: str, *, host: str, port: int, role: str, passfile: str):
+    """Open one connection with the collector's bounded read-only settings."""
+    if not isinstance(host, str) or not host or "," in host or type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError("STORAGE_POSTGRES_TARGET_INVALID")
+    return psycopg.connect(
+        host=host, port=port, user=role, dbname=database, passfile=passfile,
+        connect_timeout=3, options="-c default_transaction_read_only=on -c statement_timeout=5s -c lock_timeout=2s",
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cluster-id", required=True)
@@ -85,15 +95,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--passfile", required=True)
     parser.add_argument("--database", action="append", required=True)
     args = parser.parse_args(argv)
-    if not args.host or "," in args.host or not 1 <= args.port <= 65535:
-        print("STORAGE_POSTGRES_TARGET_INVALID", file=sys.stderr)
-        return 2
-
     def connect(database: str):
-        return psycopg.connect(
-            host=args.host, port=args.port, user=args.role, dbname=database, passfile=args.passfile,
-            connect_timeout=3, options="-c default_transaction_read_only=on -c statement_timeout=5s -c lock_timeout=2s",
-        )
+        return connect_postgres_observer(database, host=args.host, port=args.port, role=args.role, passfile=args.passfile)
 
     try:
         collected = collect_postgres_metrics(
