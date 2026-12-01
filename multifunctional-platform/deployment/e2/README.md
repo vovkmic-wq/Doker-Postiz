@@ -881,3 +881,16 @@ Focused E2 tests now pass 46 cases with two Windows symlink-capability skips. To
 ### E2 unknown-journal negative coverage — 30 November 2026
 
 The 0.15.28 probe now rejects duplicate JSON keys in each journal object. Focused negatives cover request/model/prompt and session mismatch, create status/body hash/size/session-ID mismatch, failure status/session/prompt mismatch, duplicate keys, malformed or oversized files, response evidence, missing/extra/multiple journal directories, and symlink evidence. The runner and runtime lock pin the exact updated probe SHA. Tests: **67 passed, 3 Windows symlink-capability skips**. No candidate runtime, Docker, VM113 or external endpoint was run.
+
+### E2 exact offered tool schema — 1 December 2026
+
+The candidate probe admits only the pinned `webfetch` contract: required
+unconstrained string URL, optional exact format enum/default, and optional
+numeric timeout in `(0, 120]`. Explicit `additionalProperties` and added URL,
+format, or timeout constraints are rejected; descriptive schema metadata is
+allowed. Only the tool-item keys `type`/`function` and function keys
+`name`/`description`/`parameters` are admitted. Regression cases cover extra
+item/function keys, URL `minLength`/`pattern`, changed format
+default/constraints, changed timeout bounds/`multipleOf`, a boolean bound, and
+`additionalProperties` true/false. Local checks do not replace Docker/runtime
+acceptance.

@@ -433,7 +433,17 @@ Use unique run labels for candidate containers. On any interrupted Docker comman
 
 ### OpenCode candidate smoke mount and final receipt — 30 November 2026
 
-Keep probe journal on its own writable mount; candidate gets only its runtime mount and the probe receives a copy of the loopback access file. Compare container state and complete cleanup before creating acceptance. Any unresolved container means no acceptance manifest. The build-receipt digest is passed separately from builder output; the receipt is unsigned. Reject commas in Docker mount source paths. Actual tool denial, redirects, per-profile token isolation and Docker interruption remain runtime acceptance gates.
+Keep probe journal on its own writable mount; candidate gets only its runtime mount and the probe receives a copy of the loopback access file. Compare container state and complete cleanup before creating acceptance. Any unresolved container means no acceptance manifest. The build-receipt digest is passed separately from builder output; the receipt is unsigned. Reject commas in Docker mount source paths. The `denied_tool` scenario must bind both provider requests to exact model/prompt, the `webfetch` call ID/name/URL and its matching permission-denied tool result. The offered function contract must require a string URL; allow exactly the formats `text`, `markdown`, and `html`; and permit only an optional timeout greater than zero and at most 120 seconds. A loopback sentinel counts every valid HTTP request regardless of method and must observe zero. This proves tool denial only after the actual candidate runtime runs. Redirect handling, per-profile token isolation and Docker interruption remain separate runtime acceptance gates.
+
+### OpenCode tool-schema exactness — 1 December 2026
+
+The smoke probe rejects explicit `additionalProperties` and extra constraint
+keywords while allowing descriptive schema metadata. Reject unknown keys on
+tool/function objects, including `defer_loading` and `strict`. Keep regression coverage
+for URL length/pattern, format enum/default/constraints, timeout bounds and
+constraints, boolean numeric lookalikes, and `additionalProperties` true/false.
+Keep the probe, runner, runtime lock and build-helper digest chain synchronized.
+Local checks are not runtime acceptance.
 
 
 ### Candidate unknown journal validation — 30 November 2026

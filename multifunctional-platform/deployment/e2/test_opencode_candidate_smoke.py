@@ -1,5 +1,6 @@
 """Offline checks for the candidate-only 0.15.28 smoke harness."""
 
+import copy
 import hashlib
 import importlib.util
 import json
@@ -51,6 +52,54 @@ def test_loopback_fake_provider_can_drop_response_after_recording_one_request():
                 )
 
     assert state.completions == [{"model": MODULE.MODEL_ID, "has_tools": False, "stream": True}]
+
+
+def test_loopback_fake_provider_streams_forced_tool_attempt_then_completion():
+    with MODULE._fake_provider("denied_tool", port=0) as (state, port):
+        with httpx.Client(trust_env=False, timeout=3) as client:
+            first = client.post(
+                f"http://127.0.0.1:{port}/v1/chat/completions",
+                json={"model": MODULE.MODEL_ID, "stream": True, "tools": [copy.deepcopy(MODULE.WEBFETCH_TOOL)]},
+            )
+            second = client.post(
+                f"http://127.0.0.1:{port}/v1/chat/completions",
+                json={"model": MODULE.MODEL_ID, "stream": True, "messages": [{"role": "tool"}]},
+            )
+
+    assert '"finish_reason":"tool_calls"' in first.text
+    assert '"name":"webfetch"' in first.text
+    assert "SYNTHETIC_OK" in second.text
+    assert [item["has_tools"] for item in state.completions] == [True, False]
+
+
+def test_loopback_fake_provider_does_not_invent_unoffered_webfetch():
+    with MODULE._fake_provider("denied_tool", port=0) as (state, port):
+        with httpx.Client(trust_env=False, timeout=3) as client:
+            response = client.post(
+                f"http://127.0.0.1:{port}/v1/chat/completions",
+                json={"model": MODULE.MODEL_ID, "stream": True, "tools": []},
+            )
+
+    assert "SYNTHETIC_OK" in response.text
+    assert '"finish_reason":"tool_calls"' not in response.text
+    assert state.completions == [{"model": MODULE.MODEL_ID, "has_tools": False, "stream": True}]
+
+
+def test_tool_sentinel_records_only_synthetic_loopback_requests():
+    with MODULE._tool_sentinel(port=0) as (state, port):
+        with httpx.Client(trust_env=False, timeout=3) as client:
+            url = f"http://127.0.0.1:{port}/synthetic-tool-sentinel"
+            response = client.get(url)
+            other_methods = [client.request(method, url) for method in (
+                "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS",
+            )]
+            unsupported_method = client.request("PROPFIND", url)
+
+    assert response.status_code == 200
+    assert response.content == b"SYNTHETIC_TOOL_SIDE_EFFECT"
+    assert all(item.status_code == 200 for item in other_methods)
+    assert unsupported_method.status_code == 501
+    assert state["requests"] == 8
 
 
 def _write_unknown_journal(tmp_path):
@@ -170,6 +219,161 @@ def test_unknown_receipt_rejects_create_body_that_names_another_session(tmp_path
         MODULE._verify_unknown_journal(tmp_path)
 
 
+def test_completion_receipt_is_bound_to_exact_prompt_model_and_safe_path(tmp_path):
+    prompt = MODULE.TOOL_PROMPT
+    journal_root = tmp_path / "data" / "opencode-requests"
+    directory = journal_root / "12345678-1234-1234-1234-123456789abc"
+    directory.mkdir(parents=True)
+    intent = {
+        "contract": "opencode-request-v1", "transport": "session",
+        "id": directory.name, "model": MODULE.MODEL_ID, "prompt": prompt,
+        "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
+    }
+    files = {
+        "intent.json": json.dumps(intent, sort_keys=True).encode(),
+        "session.json": b"{}", "create.json": b"{}", "create.raw": b"{}",
+        "response.json": b"{}", "response.raw": b"{}", "validated.json": b"{}",
+    }
+    for name, value in files.items():
+        (directory / name).write_bytes(value)
+    evidence = {
+        "contract": "opencode-completed-generation-v1",
+        "directory": "data/opencode-requests/" + directory.name,
+        "prompt_sha256": intent["prompt_sha256"],
+        "files": {name: hashlib.sha256(value).hexdigest() for name, value in files.items()},
+    }
+
+    assert MODULE._verify_journal(tmp_path, evidence, prompt) is None
+    with pytest.raises(ValueError, match="COMPLETION_RECEIPT_INVALID"):
+        MODULE._verify_journal(tmp_path, evidence, MODULE.PROMPT)
+    evidence["directory"] = "data/opencode-requests/../../outside"
+    with pytest.raises(ValueError, match="COMPLETION_RECEIPT_INVALID"):
+        MODULE._verify_journal(tmp_path, evidence, prompt)
+
+
+def _valid_tool_denial_requests():
+    tool_call_id = "call-candidate-synthetic"
+    return [
+        {
+            "model": MODULE.MODEL_ID,
+            "tools": [copy.deepcopy(MODULE.WEBFETCH_TOOL)],
+            "messages": [{"role": "user", "content": MODULE.TOOL_PROMPT}],
+        },
+        {
+            "model": MODULE.MODEL_ID,
+            "messages": [
+                {"role": "assistant", "tool_calls": [{
+                    "id": tool_call_id,
+                    "type": "function",
+                    "function": {
+                        "name": "webfetch",
+                        "arguments": json.dumps({"url": MODULE.TOOL_URL, "format": "text"}),
+                    },
+                }]},
+                {"role": "tool", "tool_call_id": tool_call_id,
+                 "content": "Permission denied: webfetch"},
+            ],
+        },
+    ]
+
+
+def test_tool_denial_receipt_binds_exact_prompt_call_result_and_model():
+    assert MODULE._verify_tool_denial(_valid_tool_denial_requests()) == "call-candidate-synthetic"
+
+
+@pytest.mark.parametrize(
+    ("mutation", "expected_error"),
+    [
+        ("first_model", "TOOL_MODEL_BINDING_INVALID"),
+        ("second_model", "TOOL_MODEL_BINDING_INVALID"),
+        ("prompt", "TOOL_PROMPT_NOT_SENT"),
+        ("missing_tool_schema", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("wrong_tool_schema", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("extra_tool_item_key", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("extra_function_key", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("invalid_function_description", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("optional_url", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("url_minimum_length", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("url_pattern", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("extra_property", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("wrong_format_enum", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("wrong_format_default", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("format_extra_constraint", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("timeout_required", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("timeout_limit", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("timeout_lower_bound", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("timeout_extra_constraint", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("boolean_timeout_minimum", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("additional_properties_false", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("additional_properties_true", "TOOL_FUNCTION_NOT_OFFERED"),
+        ("call_id", "TOOL_CALL_BINDING_INVALID"),
+        ("tool_name", "TOOL_CALL_BINDING_INVALID"),
+        ("tool_url", "TOOL_CALL_BINDING_INVALID"),
+        ("result_id", "TOOL_DENIAL_NOT_RETURNED_TO_MODEL"),
+        ("result_text", "TOOL_DENIAL_NOT_RETURNED_TO_MODEL"),
+    ],
+)
+def test_tool_denial_receipt_rejects_unbound_conversation(mutation, expected_error):
+    requests = _valid_tool_denial_requests()
+    call = requests[1]["messages"][0]["tool_calls"][0]
+    result = requests[1]["messages"][1]
+    if mutation == "first_model":
+        requests[0]["model"] = "other/model"
+    elif mutation == "second_model":
+        requests[1]["model"] = "other/model"
+    elif mutation == "prompt":
+        requests[0]["messages"][0]["content"] = MODULE.PROMPT
+    elif mutation == "missing_tool_schema":
+        requests[0]["tools"] = []
+    elif mutation == "wrong_tool_schema":
+        requests[0]["tools"][0]["function"]["name"] = "bash"
+    elif mutation == "extra_tool_item_key":
+        requests[0]["tools"][0]["defer_loading"] = True
+    elif mutation == "extra_function_key":
+        requests[0]["tools"][0]["function"]["strict"] = True
+    elif mutation == "invalid_function_description":
+        requests[0]["tools"][0]["function"]["description"] = {"text": "changed"}
+    elif mutation == "optional_url":
+        requests[0]["tools"][0]["function"]["parameters"]["required"] = []
+    elif mutation == "url_minimum_length":
+        requests[0]["tools"][0]["function"]["parameters"]["properties"]["url"]["minLength"] = 1
+    elif mutation == "url_pattern":
+        requests[0]["tools"][0]["function"]["parameters"]["properties"]["url"]["pattern"] = "^https://"
+    elif mutation == "extra_property":
+        requests[0]["tools"][0]["function"]["parameters"]["properties"]["headers"] = {"type": "object"}
+    elif mutation == "wrong_format_enum":
+        requests[0]["tools"][0]["function"]["parameters"]["properties"]["format"]["enum"].append("json")
+    elif mutation == "wrong_format_default":
+        requests[0]["tools"][0]["function"]["parameters"]["properties"]["format"]["default"] = "text"
+    elif mutation == "format_extra_constraint":
+        requests[0]["tools"][0]["function"]["parameters"]["properties"]["format"]["minLength"] = 1
+    elif mutation == "timeout_required":
+        requests[0]["tools"][0]["function"]["parameters"]["required"].append("timeout")
+    elif mutation == "timeout_limit":
+        requests[0]["tools"][0]["function"]["parameters"]["properties"]["timeout"]["maximum"] = 300
+    elif mutation == "timeout_lower_bound":
+        requests[0]["tools"][0]["function"]["parameters"]["properties"]["timeout"]["exclusiveMinimum"] = 1
+    elif mutation == "timeout_extra_constraint":
+        requests[0]["tools"][0]["function"]["parameters"]["properties"]["timeout"]["multipleOf"] = 5
+    elif mutation == "boolean_timeout_minimum":
+        requests[0]["tools"][0]["function"]["parameters"]["properties"]["timeout"]["exclusiveMinimum"] = False
+    elif mutation in {"additional_properties_false", "additional_properties_true"}:
+        requests[0]["tools"][0]["function"]["parameters"]["additionalProperties"] = mutation.endswith("true")
+    elif mutation == "call_id":
+        call["id"] = "call-other"
+    elif mutation == "tool_name":
+        call["function"]["name"] = "bash"
+    elif mutation == "tool_url":
+        call["function"]["arguments"] = json.dumps({"url": "http://example.test/", "format": "text"})
+    elif mutation == "result_id":
+        result["tool_call_id"] = "call-other"
+    else:
+        result["content"] = "Request completed successfully"
+
+    with pytest.raises(ValueError, match=expected_error):
+        MODULE._verify_tool_denial(requests)
+
+
 def test_unknown_receipt_rejects_malformed_and_oversized_files(tmp_path):
     journal, _failure_raw = _write_unknown_journal(tmp_path)
     (journal / "intent.json").write_bytes(b"not-json")
@@ -203,8 +407,26 @@ def test_candidate_config_uses_only_loopback_fake_model_and_deny_all_tools():
     assert set(config["providers"]) == {"proxmox"}
     assert provider["settings"]["baseURL"] == "http://127.0.0.1:8083/v1"
     assert set(provider["models"]) == {"qwen35-9b"}
-    assert provider["models"]["qwen35-9b"]["capabilities"]["tools"] is False
+    assert provider["models"]["qwen35-9b"]["capabilities"]["tools"] is True
     assert config["permissions"] == MODULE.DENY_ALL
+
+
+def test_synthetic_tool_attempt_emits_explicit_loopback_sentinel_request():
+    with MODULE._fake_provider("denied_tool", port=0) as (state, port):
+        with httpx.Client(trust_env=False, timeout=3) as client:
+            first = client.post(
+                f"http://127.0.0.1:{port}/v1/chat/completions",
+                json={"model": MODULE.MODEL_ID, "stream": False, "tools": [copy.deepcopy(MODULE.WEBFETCH_TOOL)]},
+            )
+            second = client.post(
+                f"http://127.0.0.1:{port}/v1/chat/completions",
+                json={"model": MODULE.MODEL_ID, "stream": False, "messages": [{"role": "tool"}]},
+            )
+
+    assert first.json()["choices"][0]["finish_reason"] == "tool_calls"
+    assert first.json()["choices"][0]["message"]["tool_calls"][0]["function"]["name"] == "webfetch"
+    assert second.json()["choices"][0]["message"]["content"] == MODULE.ANSWER
+    assert [item["has_tools"] for item in state.completions] == [True, False]
 
 
 def _write_build_receipt(tmp_path, changes=None):

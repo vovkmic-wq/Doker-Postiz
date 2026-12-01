@@ -14,9 +14,9 @@
   "binary_sha256": "523b1502d1d556998b0904235cef65eb1d8cf8362b4e2faa7ae7a170c9a44cd4",
   "source_snapshot_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
   "wrapper_sha256": "af550fcc74983b3e349d8dabc9c7c6ef5517fe2a42a8b04cfe16d7a2899e64d1",
-  "smoke_config_sha256": "564a5cac45b0234b5887e70e8eacefc204a18a8a3d5f0c47c08668b4149e31fe",
-  "smoke_probe_sha256": "8a5c54e2d2cb17c3b2c15146c6061d29cc09be87f55ebbcbb0359aa00828ac2b",
-  "smoke_runner_sha256": "3d134cd52e99b6121b9a57d2c4b5e42881bfc1d9029bd742ed2f13840f62732a",
+  "smoke_config_sha256": "4883e808322c84d5efe347c06280373b6be3900adcb88524eaf371b9859f25e7",
+  "smoke_probe_sha256": "94a5208ffcdce1684cae9da63bf74d70ebc2eb5a9fb842065248d39e3fc27b2c",
+  "smoke_runner_sha256": "8723b20f9eea59d5a15be5e2a8ab461b5d4f9d8c045ce70c208ae3ddeb297c9d",
   "provenance": {
     "predicate_type": "https://slsa.dev/provenance/v1",
     "repository": "anomalyco/opencode",

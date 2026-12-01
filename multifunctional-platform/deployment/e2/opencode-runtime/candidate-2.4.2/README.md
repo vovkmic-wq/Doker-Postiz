@@ -43,10 +43,30 @@ distribution, the archive SHA-512, the extracted binary SHA-256, and the
 binary's reported 2.4.2 version. Do not move this tag into the normal Compose
 overlay. Runtime A/B acceptance still needs
 authenticated `/api/info`, the exact 0.15.28 native adapter, synthetic
-generation against a closed fake provider, denied tools, no egress or redirects,
+generation against a closed fake provider, a forced `webfetch` denial before a
+loopback sentinel receives any request, no egress or redirects,
 per-profile token isolation, and lost-response `unknown` handling. Recipe
 compatibility and the model-backed NEWS RU pass are separate gates after the
 active D12 window; neither can be inferred from building this image.
+
+Run the `denied_tool` scenario to have the fake provider return a `webfetch`
+tool call to a loopback sentinel. The candidate must return a permission-denied
+tool result to the provider, complete the synthetic generation, and leave the
+sentinel request count at zero; the sentinel counts every syntactically valid
+HTTP request regardless of method. The receipt binds the provider's exact input,
+model, tool-call id/name/URL and matching denial result. The probe admits the
+exact pinned `webfetch` schema: required string `url` without URL constraints,
+optional `format` enum `text`/`markdown`/`html` with the `markdown` default,
+and optional numeric `timeout` with `exclusiveMinimum: 0` and `maximum: 120`.
+It accepts only the tool-item keys `type`/`function` and function keys
+`name`/`description`/`parameters`; it rejects `strict` and other extra fields.
+It also rejects `additionalProperties` and other constraint keywords;
+descriptive titles/descriptions are allowed. Negative cases cover extra tool
+and function fields, URL constraints, altered format/default, timeout
+bounds/constraints, boolean bounds and explicit `additionalProperties`. This exercises the
+deny-all permission policy through the native adapter; it does not exercise redirect handling. Redirect
+behavior, profile-token isolation, Docker cleanup interruption, NEWS RU without
+MADLAD, and recipe compatibility remain separate VM113 runtime gates.
 
 The PowerShell build helper has a fake-Docker regression that checks its
 networkless build arguments, existing-tag refusal, nonzero build propagation

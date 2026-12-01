@@ -632,7 +632,7 @@ def test_candidate_lock_is_provenance_pinned_and_not_runtime_accepted():
     assert "max-postiz-e1-01528:locked" in dockerfile
     assert "sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971" in build_helper
     assert "Assert-LayerPrefix" in build_helper
-    assert "5b8a109a6607d2ef06864386154aa5daa7d2dfe867985b4433439a5a20e892a9" in build_helper
+    assert "963bde7f426b2e162f53f8db42d869270e5ab5b9a1018b78a49fda12e0facb0a" in build_helper
     assert "$lock.candidate_only -ne $true" in build_helper
     assert "$lock.runtime_accepted -ne $false" in build_helper
     assert "CANDIDATE_RUNTIME_LOCK_HASH_MISMATCH" in build_helper

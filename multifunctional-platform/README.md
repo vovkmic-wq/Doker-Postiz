@@ -200,6 +200,20 @@ state. Postiz/Temporal/Search и прочие host-dependent пути требу
 GitHub attestation завершился TLS timeout; сохранённый результат предыдущей
 проверки остаётся основанием provenance. Образ и runtime не запускались.
 
+Дополнение 30 ноября: к smoke-контракту OpenCode 2.4.2 добавлен сценарий
+`denied_tool`: fake provider пытается вызвать `webfetch` к loopback sentinel,
+а квитанция требует permission-denied в следующем запросе модели и ноль запросов
+на sentinel. Сценарий привязан к точным SHA smoke assets. Это подготовленный
+runtime gate, не результат запуска кандидата; redirect, VM113 и A/B ещё не
+подтверждены. Принятый 2.0.17 и агент 0.15.28 не менялись.
+
+Дополнение 1 декабря: `denied_tool` требует, чтобы OpenCode передал fake provider
+schema функции `webfetch`; фикстура не генерирует её вызов, если эта функция не
+предложена. Квитанция связывает вызов и denial с точной парой provider requests.
+Loopback sentinel считает каждый корректно разобранный HTTP request независимо
+от метода. Проверка 83 focused E2 cases прошла; кандидат/runtime остаются
+непринятыми.
+
 Дополнение 30 ноября: E2 PowerShell build helper проверен с fake Docker CLI:
 успешные networkless аргументы, конфликт candidate tag, ошибка build и mismatch
 слоёв. Всего focused suite: 27 passed, 1 Windows symlink skip; реальный Docker

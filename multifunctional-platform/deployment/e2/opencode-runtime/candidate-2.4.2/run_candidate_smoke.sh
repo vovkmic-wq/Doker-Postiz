@@ -19,14 +19,14 @@ expected_volume_uuid=53669360-37ee-4259-a109-287c190cb355
 base_image=sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971
 expected_agent=0.15.28
 expected_npm_sha512=32bbd467c52d83f90aa6c20846eecdad2870db408b6e26f0e3cda5a6b307c09b532cb25fa11aababd9f5d9e5782c57bb893b43df91a403fab8a67e3fcc8a56cf
-expected_config_sha256=564a5cac45b0234b5887e70e8eacefc204a18a8a3d5f0c47c08668b4149e31fe
-expected_probe_sha256=8a5c54e2d2cb17c3b2c15146c6061d29cc09be87f55ebbcbb0359aa00828ac2b
+expected_config_sha256=4883e808322c84d5efe347c06280373b6be3900adcb88524eaf371b9859f25e7
+expected_probe_sha256=94a5208ffcdce1684cae9da63bf74d70ebc2eb5a9fb842065248d39e3fc27b2c
 expected_receipt_verifier_sha256=02a3815113a85acd88d220ad786696d2af0eab75d6e28a630d8c0472dcd8cb62
 expected_candidate_tag=max-postiz-opencode-candidate:2.4.2-agent-0.15.28
 
 [[ $candidate_image =~ ^sha256:[a-f0-9]{64}$ ]]
 [[ $expected_build_receipt_sha256 =~ ^[a-f0-9]{64}$ ]]
-[[ $scenario == success || $scenario == drop_response ]]
+[[ $scenario == success || $scenario == drop_response || $scenario == denied_tool ]]
 [[ -d $output ]]
 [[ -f $build_receipt && ! -L $build_receipt ]]
 [[ $(findmnt -n -o UUID -T "$output") == "$expected_volume_uuid" ]]
@@ -244,7 +244,8 @@ import sys
 
 receipt = json.loads(open(sys.argv[1], encoding="utf-8").read())
 scenario, agent = sys.argv[2:]
-expected_outcome = "completed" if scenario == "success" else "unknown"
+expected_outcome = "unknown" if scenario == "drop_response" else "completed"
+expected_provider_requests = 2 if scenario == "denied_tool" else 1
 if (
     receipt.get("contract") != "opencode-candidate-smoke-v1"
     or receipt.get("agent_version") != agent
@@ -255,9 +256,16 @@ if (
     or receipt.get("native_adapter") is not True
     or receipt.get("deny_all_permissions") is not True
     or receipt.get("default_route_absent") is not True
-    or receipt.get("provider_requests") != 1
+    or receipt.get("provider_requests") != expected_provider_requests
 ):
     raise SystemExit("CANDIDATE_SMOKE_RECEIPT_INVALID")
+if scenario == "denied_tool" and (
+    receipt.get("tool_call_attempted") is not True
+    or receipt.get("tool_denied") is not True
+    or receipt.get("tool_side_effect_requests") != 0
+    or receipt.get("tool_call_id") != "call-candidate-synthetic"
+):
+    raise SystemExit("CANDIDATE_SMOKE_TOOL_DENIAL_RECEIPT_INVALID")
 PY
 [[ $(docker inspect --format '{{.State.OOMKilled}}' "$candidate_id") == false ]]
 [[ $(docker inspect --format '{{.State.OOMKilled}}' "$client_id") == false ]]

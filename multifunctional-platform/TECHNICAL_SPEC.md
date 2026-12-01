@@ -3030,8 +3030,22 @@ The local regression suite passes 35 tests with one Windows symlink-capability s
 
 #### E2 smoke isolation and final acceptance ordering — 30 November 2026
 
-A standalone receipt verifier checks a bounded, exact-schema candidate build receipt against an independently supplied SHA-256, runtime lock, image ID/tag and base image. The receipt is unsigned and must not be described as authenticated provenance. Candidate and probe use separate writable mounts; only a loopback access file is copied into the probe mount, preventing candidate writes to journal evidence. Container cleanup reconciles unique run/role labels, exact names, image identity and state. Acceptance is generated only after successful removal and state comparison. Unresolved cleanup leaves no acceptance manifest. Reject comma characters in mount source paths. Local regression: 46 passed, two symlink-capability skips. Actual tool denial, redirects, profile-token separation and Docker cleanup interruption remain runtime gates.
+A standalone receipt verifier checks a bounded, exact-schema candidate build receipt against an independently supplied SHA-256, runtime lock, image ID/tag and base image. The receipt is unsigned and must not be described as authenticated provenance. Candidate and probe use separate writable mounts; only a loopback access file is copied into the probe mount, preventing candidate writes to journal evidence. Container cleanup reconciles unique run/role labels, exact names, image identity and state. Acceptance is generated only after successful removal and state comparison. Unresolved cleanup leaves no acceptance manifest. Reject comma characters in mount source paths. The synthetic `denied_tool` scenario binds both provider requests to the exact model/prompt, offered `webfetch` contract, call ID/name/URL and matching denial result. The function contract requires a URL string, only the `text`/`markdown`/`html` formats, and an optional timeout above zero and no greater than 120 seconds. Its loopback sentinel counts every syntactically valid HTTP request regardless of method and must remain at zero. These are local runtime-gate assertions; they do not prove the candidate has passed until its Docker scenario runs. Redirect handling, profile-token separation and Docker cleanup interruption remain separate runtime gates.
 
+
+#### E2 exact offered tool schema — 1 December 2026
+
+The candidate probe rejects `additionalProperties` even when its value is
+`false`, because the pinned fixture omits that keyword. It also rejects extra
+constraints on URL, format, or timeout while permitting descriptive schema
+metadata. Tool and function objects also reject unknown keys such as
+`defer_loading` or `strict`. Regression cases cover those keys, URL
+`minLength`/`pattern`, changed format
+default/constraints, changed timeout lower/upper bounds and `multipleOf`, a
+boolean lower bound, and explicit `additionalProperties` true/false. Runtime
+lock hashes bind the updated probe and smoke runner. These checks do not replace
+Docker/runtime acceptance or establish that 2.4.2 is compatible with the
+existing 2.0.17 deployment.
 
 #### E2 strict unknown-journal parsing and negative regression — 30 November 2026
 

@@ -12,7 +12,7 @@
         "qwen35-9b": {
           "name": "Synthetic candidate model",
           "capabilities": {
-            "tools": false,
+            "tools": true,
             "input": ["text"],
             "output": ["text"]
           },
