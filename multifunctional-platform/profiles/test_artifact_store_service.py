@@ -1,10 +1,32 @@
 import hashlib
+import json
+
+import pytest
 
 from fastapi.testclient import TestClient
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from artifact_store import VolumeAssetStore
 from artifact_store_service import CONTRACT_SHA256, _contract_operations, create_app
+
+
+def test_staging_reclaim_checks_instance_marker_before_constructing_store(tmp_path, monkeypatch):
+    import artifact_store_service as service
+
+    root = tmp_path / "store"
+    root.mkdir()
+    (root / "manifest.sqlite3").touch()
+    (root / ".e8-c05-fixture-store.json").write_text(json.dumps({
+        "schema": "e8-c05-store-v1", "synthetic_only": True, "instance_id": "e8-foreign", "role": "archive",
+    }))
+    job = tmp_path / "job.json"
+    job.write_text("{}")
+    monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "e8-own")
+    monkeypatch.setenv("S06_STORE_ROOT", str(root))
+    monkeypatch.setenv("S06_STAGING_JOB_FILE", str(job))
+    monkeypatch.setattr(service, "VolumeAssetStore", lambda *_: pytest.fail("store opened before scope check"))
+    with pytest.raises(RuntimeError, match="C05_STAGING_FIXTURE_REQUIRED"):
+        service.reclaim_fixture_staging()
 
 
 def _fixture(tmp_path):

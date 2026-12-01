@@ -7,6 +7,7 @@ import hmac
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -168,6 +169,36 @@ def _read_secret(path_variable: str) -> bytes:
     return data
 
 
+def reclaim_fixture_staging() -> int:
+    """Run one marked synthetic staging cleanup without starting S06 HTTP."""
+    root = Path(os.environ["S06_STORE_ROOT"])
+    job = Path(os.environ["S06_STAGING_JOB_FILE"])
+    marker = root / ".e8-c05-fixture-store.json"
+    instance = os.environ.get("EDITORIAL_INSTANCE_ID", "")
+    if (not instance.startswith("e8-") or not _SERVICE_SUBJECT.fullmatch(instance)
+            or root.is_symlink() or not root.is_dir()
+            or any(path.is_symlink() or not path.is_file() or path.stat().st_size > 2048
+                   for path in (job, marker))
+            or not (root / "manifest.sqlite3").is_file()):
+        raise RuntimeError("C05_STAGING_FIXTURE_REQUIRED")
+    scope = json.loads(marker.read_bytes())
+    if (not isinstance(scope, dict) or set(scope) != {"schema", "synthetic_only", "instance_id", "role"}
+            or scope.get("schema") != "e8-c05-store-v1" or scope.get("synthetic_only") is not True
+            or scope.get("instance_id") != instance or scope.get("role") not in {"source", "archive"}):
+        raise RuntimeError("C05_STAGING_FIXTURE_REQUIRED")
+    args = json.loads(job.read_bytes())
+    if (not isinstance(args, dict) or set(args) != {"instance_id", "subject", "upload_id", "asset"}
+            or args.get("instance_id") != instance or not isinstance(args.get("subject"), str)
+            or not _SERVICE_SUBJECT.fullmatch(args["subject"])):
+        raise RuntimeError("C05_STAGING_JOB_INVALID")
+    result = VolumeAssetStore(root).reclaim_finalized_staging(
+        {"subject": args["subject"], "write_scopes": ["maintenance"]},
+        {"upload_id": args["upload_id"], "asset": args["asset"]},
+    )
+    print(json.dumps({"instance_id": instance, **result}, sort_keys=True))
+    return 0
+
+
 def main() -> int:
     import uvicorn
 
@@ -194,4 +225,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["reclaim-finalized-staging"]:
+        raise SystemExit(reclaim_fixture_staging())
+    if sys.argv[1:]:
+        raise SystemExit("S06_COMMAND_INVALID")
     raise SystemExit(main())

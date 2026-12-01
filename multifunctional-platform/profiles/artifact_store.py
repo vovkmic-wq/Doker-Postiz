@@ -8,9 +8,10 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import uuid
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -1321,6 +1322,74 @@ class VolumeAssetStore:
                 "audit_id": audit_id,
                 "retired_at": retired_at,
             }
+
+    def reclaim_finalized_staging(
+        self, principal: dict[str, Any], request: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Remove temporary chunks for one finalized upload with a verified object."""
+        if not isinstance(request, dict) or set(request) != {"upload_id", "asset"}:
+            raise AssetError("INPUT_INVALID")
+        upload_id, asset = _id(request["upload_id"]), self._ref(request["asset"])
+        owner, _ = self._principal(principal, "maintenance", write=True)
+        if os.name != "posix":
+            raise AssetError("STAGING_RECLAIM_PLATFORM_UNSUPPORTED")
+
+        with self._db() as db, ExitStack() as descriptors:
+            upload = db.execute("SELECT * FROM uploads WHERE upload_id=?", (upload_id,)).fetchone()
+            if not upload or upload["owner"] != owner:
+                raise AssetError("ACCESS_DENIED")
+            if upload["state"] != "finalized":
+                raise AssetError("STAGING_RECLAIM_NOT_FINALIZED")
+            record = json.loads(upload["record"])
+            if record["asset"] != asset:
+                raise AssetError("INPUT_CONFLICT")
+            object_name = f"{asset['asset_id']}-{asset['revision']}-{asset['sha256']}"
+            current = db.execute(
+                "SELECT record,object_name,retired_at,purging_operation_id FROM assets "
+                "WHERE asset_id=? AND revision=? AND sha256=?",
+                (asset["asset_id"], asset["revision"], asset["sha256"]),
+            ).fetchone()
+            if (not current or current["record"] != upload["record"] or current["object_name"] != object_name
+                    or current["retired_at"] or current["purging_operation_id"]):
+                raise AssetError("STAGING_RECLAIM_OBJECT_UNAVAILABLE")
+
+            def open_directory(path, parent=None):
+                fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+                descriptors.callback(os.close, fd)
+                return fd
+
+            def verify_file(parent, name, size, digest):
+                with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent), "rb") as stream:
+                    info = os.fstat(stream.fileno())
+                    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size != size
+                            or hashlib.file_digest(stream, "sha256").hexdigest() != digest):
+                        raise AssetError("STAGING_RECLAIM_CONTENT_MISMATCH")
+                    return info.st_blocks * 512
+
+            root = open_directory(self.root)
+            objects = open_directory("objects", root)
+            verify_file(objects, object_name, record["byte_length"], asset["sha256"])
+            staging = open_directory("staging", root)
+            try:
+                directory = open_directory(upload_id, staging)
+            except FileNotFoundError:
+                return {"upload_id": upload_id, "asset": asset, "chunks_removed": 0, "allocated_bytes": 0}
+            chunks = {
+                f"{row['offset']:010d}.chunk": (row["byte_length"], row["sha256"])
+                for row in db.execute(
+                    "SELECT offset,byte_length,sha256 FROM chunks WHERE upload_id=?", (upload_id,)
+                )
+            }
+            names = sorted(os.listdir(directory))
+            if any(name not in chunks for name in names):
+                raise AssetError("STAGING_RECLAIM_UNEXPECTED_FILE")
+            allocated = sum(verify_file(directory, name, *chunks[name]) for name in names)
+            for name in names:
+                os.unlink(name, dir_fd=directory)
+            os.fsync(directory)
+            os.rmdir(upload_id, dir_fd=staging)
+            os.fsync(staging)
+            return {"upload_id": upload_id, "asset": asset, "chunks_removed": len(names), "allocated_bytes": allocated}
 
     def export_manifest(self, principal: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
         """Freeze a maintenance checkpoint and return one bounded manifest page.

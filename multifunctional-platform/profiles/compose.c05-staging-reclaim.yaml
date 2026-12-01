@@ -1,0 +1,27 @@
+services:
+  c05-staging-reclaim:
+    image: ${C05_STAGING_RECLAIM_IMAGE:?Set the verified S06 image ID}
+    pull_policy: never
+    profiles: [maintenance]
+    command: [reclaim-finalized-staging]
+    environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the synthetic instance}
+      S06_STORE_ROOT: /var/lib/s06
+      S06_STAGING_JOB_FILE: /run/input/job.json
+    volumes:
+      - type: bind
+        source: ${C05_STAGING_FIXTURE_ROOT:?Set the exact disposable store directory}
+        target: /var/lib/s06
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${C05_STAGING_JOB_FILE:?Set the one-upload job file}
+        target: /run/input/job.json
+        read_only: true
+        bind:
+          create_host_path: false
+    network_mode: none
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

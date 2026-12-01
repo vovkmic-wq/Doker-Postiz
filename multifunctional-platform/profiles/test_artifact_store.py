@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -66,6 +67,40 @@ def put(store, data=BODY, media="text/plain", operation="op-1"):
         },
     )
     return store.finalize(OWNER, {"upload_id": upload["upload_id"], "operation_id": operation})
+
+
+@pytest.mark.skipif(os.name != "posix", reason="C05 maintenance uses directory descriptors")
+def test_reclaim_finalized_staging_preserves_receipt_and_blocks_wrong_scope_or_files(tmp_path):
+    store = VolumeAssetStore(tmp_path)
+    record = put(store)
+    upload, = store.stage.iterdir()
+    chunk, = upload.iterdir()
+    request = {"upload_id": upload.name, "asset": record["asset"]}
+    maintenance = {**OWNER, "write_scopes": ["maintenance"]}
+    with pytest.raises(AssetError, match="ACCESS_DENIED"):
+        store.reclaim_finalized_staging(OWNER, request)
+    with pytest.raises(AssetError, match="ACCESS_DENIED"):
+        store.reclaim_finalized_staging(IMPORTER, request)
+
+    unrelated = upload / "untracked"
+    unrelated.write_bytes(b"keep")
+    with pytest.raises(AssetError, match="STAGING_RECLAIM_UNEXPECTED_FILE"):
+        store.reclaim_finalized_staging(maintenance, request)
+    assert chunk.read_bytes() == BODY
+    unrelated.unlink()
+    allocated = chunk.stat().st_blocks * 512
+    first = store.reclaim_finalized_staging(maintenance, request)
+    assert first == {**request, "chunks_removed": 1, "allocated_bytes": allocated}
+    assert store.reclaim_finalized_staging(maintenance, request) == {
+        **request, "chunks_removed": 0, "allocated_bytes": 0,
+    }
+    assert not upload.exists()
+    reopened = VolumeAssetStore(tmp_path)
+    assert reopened.finalize(OWNER, {"upload_id": upload.name, "operation_id": "op-1"}) == record
+    assert reopened.head(OWNER, {"asset": record["asset"]}) == record
+    assert base64.b64decode(reopened.read_chunk(
+        OWNER, {"asset": record["asset"], "offset": 0, "max_bytes": len(BODY)}
+    )["data_base64"]) == BODY
 
 
 def test_begin_chunk_finalize_read_and_receipt_are_stable(tmp_path):

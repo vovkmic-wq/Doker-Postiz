@@ -898,6 +898,23 @@ This verifies remount persistence and separate accounting for staging.
 Independent archive placement, C05 purge and physical reclamation remain
 separate acceptance checks.
 
+The one-shot `profiles/compose.c05-staging-reclaim.yaml` accepts a single
+marked synthetic store and a read-only job file with the instance, owner,
+upload ID and exact asset reference. It runs without a network or HTTP
+listener. The store verifies the finalized upload and live immutable
+object under its SQLite writer lock. It verifies all remaining chunk
+names and bytes before removal. Repeating the same job reports zero
+remaining fragments and retains the original upload and finalization
+receipt.
+
+On a copy of the VM102 ext4 fixture, the operation removed 32 finalized
+chunks. After sync the filesystem reported 8,392,704 more free bytes
+and 33 more free inodes. The object SHA-256 and exact finalization
+receipt survived. The separate Compose rehearsal removed 32 chunks
+and removed zero on replay. The archived original fixture was preserved.
+The role handles staging bytes. Hot-source retention and the C05 purge
+authorizer remain separate acceptance checks.
+
 The command-line entrypoint requires `--fixture-root` with an exact
 `.e8-c05-fixture-root.json` marker. Source and archive paths must be the exact
 `stores/<instance_id>/{source,archive}` children, each with a role-bound
