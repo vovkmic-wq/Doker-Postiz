@@ -494,6 +494,25 @@ approved roster, maintenance ownership, all service captures and a durable
 archive. Receipt `data/check-runs/d10-writer-fence-vm100-20261201/receipt.json`,
 SHA-256 `4fcf2170a3ef5683bb733cf354940859be8a3b313f820eece7d8086abb0db993`.
 
+The synthetic off-host rehearsal packs the exact artifacts and signed
+receipts with `deployment/e8/coordinated_archive_bundle.py`. Use the source
+manifest and a witness key stored outside the archive. Pin the bundle and
+boundary SHA-256 values independently. Restore checks those pins, the
+signature, the expected writer and component sets, and each archived digest
+before publishing a fresh destination. The transport is bounded to 32 MiB.
+
+On VM100, the 40,960-byte bundle was sealed on a separate Windows host with
+the existing DPAPI helper. After removal of the source containers and archive,
+the sealed bytes were decrypted, checked and restored on fresh networkless
+VM100 containers. PostgreSQL retained the exact history and unknown state,
+its unique constraint rejected a duplicate, and Redis and uploads matched
+their source inventories. The encrypted copy persists on that host and
+requires the receiving Windows account's DPAPI profile. Production-scale
+off-host storage, retention, recovery key handling and the full service
+roster still require acceptance. Receipt
+`data/check-runs/d10-offhost-20261201/receipt.json`, SHA-256
+`2fec6c49ba00fefbb1345687bcdcc654ffffbd6a713b31b1a3e3a7a229e23271`.
+
 ### Support attestation issuer
 
 The separate Linux role runs `storage_support_issue`:
