@@ -64,6 +64,8 @@ def create_tree(source, destination, profile, app_path, *, pinned_news_models=Fa
     main.update(enabled=True, name=title, theme=title, audience="Читатели тестовой редакции",
                 include_topics=[keyword], exclude_topics=[], content_pillars=[title])
     main["publication"].update(mode="review", max_posts_per_day=24, min_gap_minutes=60)
+    if pinned_news_russian:
+        main["publication"]["max_chars"] = 360
     topic["channels"] = [main]
     (destination/"TOPIC.md").write_text("<!-- TOPIC_CONFIG_BEGIN -->\n```json\n" +
                                       json.dumps(topic, ensure_ascii=False) +

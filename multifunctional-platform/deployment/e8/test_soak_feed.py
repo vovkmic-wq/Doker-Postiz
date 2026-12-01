@@ -217,6 +217,7 @@ def test_russian_model_fixture_has_qwen_reviewers_without_madlad_service(tmp_pat
     )
     settings = Settings.load(root)
     assert settings.channel("main")["include_topics"] == [RU_NEWS_TOPIC]
+    assert settings.channel("main")["publication"]["max_chars"] == 360
     assert settings.app["opencode"]["task_timeout_seconds"] == 900
     sources = json.loads((root / "config/sources.json").read_bytes())
     assert {row["language_hint"] for row in sources["sources"]} == {"ru"}

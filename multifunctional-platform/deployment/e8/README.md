@@ -724,6 +724,15 @@ details than a short draft can reasonably cover. Its mirror preserves the
 same text and URL. The draft prompt puts verbatim source quotes in evidence
 fields and asks for a shorter original summary in the body.
 
+The longer bulletin was also copied verbatim by Qwen. New NEWS RU fixtures
+use the native channel limit of 360 characters, including the complete
+source URL. The prompt asks for up to two supported claims in a two-sentence
+summary. The native length gate and the separate full-reprint check both
+apply. The scoped local regression passed 78 tests, with two skips for
+disposable PostgreSQL. The preceding broader Windows run on `cef4259`
+passed 1,635 tests across profiles, E8, and the E2 router, with 75 skips
+for Linux features or separate databases and service fixtures.
+
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing
 per-instance SELECT-only control role. Its administrative control DSN is used
