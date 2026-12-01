@@ -635,7 +635,8 @@ SHA-256 `1eb9d645c24afcb937becabb3d052610012ea7c66bab5e6d7fb6ba745082f1c2`.
 ### Portable checkpoint encryption
 
 `deployment/e8/portable_checkpoint_seal.py` streams a checkpoint through
-GnuPG. Give the sealing role a private directory containing a public-only
+GnuPG. Run it on Linux with `/usr/bin/gpg` and `/usr/bin/prlimit` available.
+Give the sealing role a private directory containing a public-only
 keyring and the independently provisioned encryption subkey fingerprint.
 The recovery role holds the secret key in its separate keyring. It checks
 the ciphertext SHA-256, the actual decryption subkey and the plaintext
@@ -646,10 +647,13 @@ protected recovery key separately before running the unattended command.
 ```sh
 python3 portable_checkpoint_seal.py seal "$PLAIN_ARCHIVE" "$SEALED_PATH" \
   --keyring "$PUBLIC_KEYRING" --recipient "$ENCRYPTION_SUBKEY_FPR" \
-  --input-sha256 "$PLAIN_SHA256"
+  --input-sha256 "$PLAIN_SHA256" --max-output-bytes "$SEALED_CAP_BYTES" \
+  --destination-budget "$SEAL_BUDGET" --destination-budget-sha256 "$SEAL_BUDGET_SHA256"
 python3 portable_checkpoint_seal.py open "$SEALED_PATH" "$VERIFY_SCRATCH/returned.tar" \
   --keyring "$RECOVERY_KEYRING" --recipient "$ENCRYPTION_SUBKEY_FPR" \
-  --input-sha256 "$SEALED_SHA256" --plaintext-sha256 "$PLAIN_SHA256"
+  --input-sha256 "$SEALED_SHA256" --plaintext-sha256 "$PLAIN_SHA256" \
+  --max-output-bytes "$PLAIN_BYTES" \
+  --destination-budget "$OPEN_BUDGET" --destination-budget-sha256 "$OPEN_BUDGET_SHA256"
 ```
 
 Verify the opened bundle with `coordinated_archive_bundle.py` and the
@@ -703,6 +707,24 @@ The 192 MiB OpenPGP test was repeated using the new destination guard
 under the same 128 MiB address-space cap. Receipts
 `data/check-runs/d10-volume-budget-vm100-20261201/receipt.json` and
 `data/check-runs/d10-stream-budget-vm100-20261201/receipt.json`.
+
+Apply the pinned mount budget to both `portable_checkpoint_seal.py seal`
+and `open` too. Pass `--destination-budget`, `--destination-budget-sha256`
+and `--max-output-bytes` for each output. The default 32 MiB cap is for
+small fixtures. A larger input or output cap requires a pinned budget.
+Allow for OpenPGP overhead when sealing. When opening, use the known
+plaintext size as the cap and pin its SHA-256 independently. The Linux
+process file-size limit bounds each staging file. A file at the seal cap
+is discarded. An open at the cap is accepted only with the verified
+plaintext digest, including when GnuPG reports success.
+
+On VM100 low reserves and low output limits blocked the portable route
+without exposing a partial result. The signed NEWS bundle opened under
+the approved budget. A separate 192 MiB fixture completed pack, seal,
+open and verification with a 128 MiB address-space limit and the mount
+budget enabled at every stage. Receipts
+`data/check-runs/d10-openpgp-budget-vm100-20261201/receipt.json` and
+`data/check-runs/d10-openpgp-stream-budget-vm100-20261201/receipt.json`.
 
 The full VM100 NEWS rehearsal completed the portable path through
 service startup. It drained Postiz, Temporal and C05, captured all seven

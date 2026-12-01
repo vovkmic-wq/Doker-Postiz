@@ -10,6 +10,7 @@ from storage_volume_metrics import _mount_id, _open_directory, _validated_target
 
 
 _FIELDS = {"schema", "volume", "reserve_free_bytes", "reserve_free_inodes"}
+FIXTURE_ARCHIVE_CAP = 32 * 1024 * 1024
 
 
 def load_destination_budget(path: Path, expected_sha256: str) -> dict:

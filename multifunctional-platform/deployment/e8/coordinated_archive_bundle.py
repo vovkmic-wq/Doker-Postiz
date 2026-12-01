@@ -17,13 +17,13 @@ import tempfile
 
 from cryptography.hazmat.primitives import serialization
 
-from checkpoint_destination_budget import checkpoint_destination, load_destination_budget
+from checkpoint_destination_budget import FIXTURE_ARCHIVE_CAP, checkpoint_destination, load_destination_budget
 from source_bundle import _json_without_duplicate_keys, _read_regular_bounded, _rename_noreplace
 from storage_coordinated_recovery import verify_coordinated_recovery
 from storage_snapshot_publish import _sync_directory
 
 
-_FIXTURE_LIMIT = 32 * 1024 * 1024  # Existing private DPAPI fixture transport.
+_FIXTURE_LIMIT = FIXTURE_ARCHIVE_CAP  # Existing private DPAPI fixture transport.
 _RECEIPT_LIMIT = 1024 * 1024
 _BLOCK = 1024 * 1024
 _RECEIPT_PINS = {
