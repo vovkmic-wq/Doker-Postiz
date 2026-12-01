@@ -716,6 +716,14 @@ whitespace changes do not bypass that check. The worker records
 draft and model receipt hashes. On the read-only VM100 clone, both paths
 rejected the historical copy with zero approvals, dispatches or model calls.
 
+The VM100 run with the 900-second setting passed the intake and both native
+language checks. Ministral returned a refusal in 496.099 seconds for a
+draft that still copied the entire source. PostgreSQL held one draft and
+zero dispatches. The new synthetic bulletin provides more attributable
+details than a short draft can reasonably cover. Its mirror preserves the
+same text and URL. The draft prompt puts verbatim source quotes in evidence
+fields and asks for a shorter original summary in the body.
+
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing
 per-instance SELECT-only control role. Its administrative control DSN is used
