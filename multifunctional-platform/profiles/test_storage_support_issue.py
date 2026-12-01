@@ -17,16 +17,19 @@ def issue_inputs(monkeypatch, tmp_path):
     policy_bytes = canonical_json(runtime_policy())
     policy_path.write_bytes(policy_bytes)
     pin = hashlib.sha256(policy_bytes).hexdigest()
-    plan = {"schema": "storage-recovery-plan-v1", "instance_id": "news-a", "profile": "news",
-            "required_components": ["hub", "uploads"], "policy_key_id": POLICY_KEY_ID, "support_key_id": "support"}
+    plan = {"schema": "storage-recovery-plan-v2", "instance_id": "news-a", "profile": "news",
+            "required_components": ["hub", "uploads"], "policy_key_id": POLICY_KEY_ID, "support_key_id": "support",
+            "boundary_key_id": "witness", "expected_writers": ["editorial"]}
     plan_bytes = canonical_json(plan)
     (tmp_path / "recovery-plan.json").write_bytes(plan_bytes)
     (tmp_path / "policy.pub.pem").write_bytes(public_key_pem(POLICY_PRIVATE_KEY))
+    (tmp_path / "boundary.pub.pem").write_bytes(public_key_pem(Ed25519PrivateKey.generate()))
     (tmp_path / "support.pem").write_bytes(support_key.private_bytes(
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption(),
     ))
     (tmp_path / "backup.json").write_bytes(b"backup")
     (tmp_path / "restore.json").write_bytes(b"restore")
+    (tmp_path / "boundary.json").write_bytes(b"boundary")
     app_metrics = snapshot()
     facts = {"schema": "storage-application-evidence-v1", "instance_id": "news-a", "profile": "news",
              "policy_sha256": pin, **{key: app_metrics[key] for key in ("observed_at", "data_class_bytes", "critical_services")}}
@@ -34,7 +37,8 @@ def issue_inputs(monkeypatch, tmp_path):
     return {
         "inputs": tmp_path, "keys": tmp_path, "archive": tmp_path, "policy_pin": pin,
         "plan_pin": hashlib.sha256(plan_bytes).hexdigest(),
-        "backup_pin": "1" * 64, "restore_pin": "2" * 64, "clock": lambda: NOW,
+        "backup_pin": "1" * 64, "restore_pin": "2" * 64, "boundary_pin": hashlib.sha256(b"boundary").hexdigest(),
+        "clock": lambda: NOW,
     }, facts, support_key
 
 
@@ -50,19 +54,30 @@ def test_issues_only_after_independent_recovery_verification(monkeypatch, issue_
     def verified(**params):
         assert params["backup_bytes"] == b"backup" and params["restore_bytes"] == b"restore"
         assert params["required_components"] == {"hub", "uploads"}
+        assert params["expected_writers"] == {"editorial"} and params["boundary_key_id"] == "witness"
+        assert params["boundary_bytes"] == b"boundary"
         assert params["now"] == NOW
         return {
-            "backup_receipt_sha256": params["backup_pin"], "restore_receipt_sha256": params["restore_pin"],
+            "backup_receipt_sha256": kwargs["backup_pin"], "restore_receipt_sha256": kwargs["restore_pin"],
+            "boundary_sha256": kwargs["boundary_pin"],
             "backup_restore": {"last_verified_backup_at": facts["observed_at"],
                                "last_restore_test_at": facts["observed_at"], "last_restore_test_state": "passed"},
         }
 
-    monkeypatch.setattr(issuer, "verify_storage_recovery", verified)
+    monkeypatch.setattr(issuer, "verify_coordinated_recovery", verified)
     support = issue(kwargs, facts)
     _verify(support, signer.public_key(), "support", "BAD_SUPPORT_SIGNATURE")
-    assert support["schema"] == "storage-support-evidence-v1"
+    assert support["schema"] == "storage-support-evidence-v2"
     assert support["backup_receipt_sha256"] == kwargs["backup_pin"]
     assert support["restore_receipt_sha256"] == kwargs["restore_pin"]
+    assert support["boundary_sha256"] == kwargs["boundary_pin"]
+
+
+def test_refuses_boundary_substitution(issue_inputs):
+    kwargs, facts, _ = issue_inputs
+    (kwargs["inputs"] / "boundary.json").write_bytes(b"foreign boundary")
+    with pytest.raises(ValueError, match="STORAGE_SUPPORT_BOUNDARY_PIN_MISMATCH"):
+        issue(kwargs, facts)
 
 
 @pytest.mark.parametrize("changes,pin,reason", [

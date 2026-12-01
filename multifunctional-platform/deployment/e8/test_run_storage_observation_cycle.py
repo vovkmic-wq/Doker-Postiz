@@ -6,7 +6,7 @@ import pytest
 from run_storage_observation_cycle import _check_sequence, run_stages
 
 
-PINS = {field: "4" * 64 for field in ("policy", "tables", "readiness", "plan", "backup", "restore")}
+PINS = {field: "4" * 64 for field in ("policy", "tables", "readiness", "plan", "backup", "restore", "boundary")}
 OPTIONS = {"load_pins": lambda: {"pins": PINS, "policy_key_id": "test-key"}, "image": "sha256:" + "5" * 64}
 
 
@@ -33,6 +33,9 @@ def test_observation_cycle_pins_exact_stage_bytes():
     assert readiness[readiness.index("--classes-pin") + 1] == hashlib.sha256(class_bytes).hexdigest()
     assert support[support.index("--application-pin") + 1] == hashlib.sha256(application_bytes).hexdigest()
     assert support[support.index("--backup-pin") + 1] == PINS["backup"]
+    for role in ("support", "publish"):
+        arguments = dict(calls)[role]
+        assert arguments[arguments.index("--boundary-pin") + 1] == PINS["boundary"]
 
 
 @pytest.mark.parametrize("role", ["classes", "readiness", "support", "pins"])

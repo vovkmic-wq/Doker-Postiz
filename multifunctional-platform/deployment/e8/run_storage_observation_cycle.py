@@ -20,7 +20,7 @@ _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
 _ROLES = ("suspend", "pins", "classes", "readiness", "support", "publish")
 _DIRS = ("ADMISSION_DIR", "MEASUREMENT_INPUTS", "MEASUREMENT_KEYS", "ISSUER_INPUTS", "ISSUER_KEYS",
          "ISSUER_ARCHIVE", "EVIDENCE_DIR", "PUBLISHER_KEYS", "DATA_VIEW", "PINS_DIR", "PINS_TRUST_DIR")
-_PINS = ("policy", "tables", "readiness", "plan", "backup", "restore")
+_PINS = ("policy", "tables", "readiness", "plan", "backup", "restore", "boundary")
 
 
 def _atomic_stage(path: Path, payload: bytes) -> str:
@@ -57,14 +57,15 @@ def run_stages(run_role, stage_file, *, load_pins, image: str) -> dict:
     application_pin = stage_file("application", application)
     support = run_role("support", "--inputs", "/run/issuer-inputs", "--keys", "/run/keys", "--archive", "/run/archive",
                        "--output", "/run/evidence", "--policy-pin", policy_pin, "--plan-pin", pins["plan"],
-                       "--application-pin", application_pin, "--backup-pin", pins["backup"], "--restore-pin", pins["restore"])
+                       "--application-pin", application_pin, "--backup-pin", pins["backup"], "--restore-pin", pins["restore"],
+                       "--boundary-pin", pins["boundary"])
     if not _SHA.fullmatch(support.decode("ascii").strip()):
         raise ValueError("STORAGE_CYCLE_SUPPORT_OUTPUT_INVALID")
     if load_pins() != verified:
         raise ValueError("STORAGE_CYCLE_MANIFEST_CHANGED")
     response = json.loads(run_role(
         "publish", "--inputs", "/run/admission", "--evidence", "/run/evidence", "--keys", "/run/keys",
-        "--policy-pin", policy_pin, "--image-digest", image,
+        "--policy-pin", policy_pin, "--image-digest", image, "--boundary-pin", pins["boundary"],
     ))
     if (not isinstance(response, dict) or set(response) != {"snapshot_id", "published"}
             or response["published"] is not True or not isinstance(response["snapshot_id"], str)

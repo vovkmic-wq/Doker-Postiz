@@ -16,10 +16,10 @@ def bundle():
     key = Ed25519PrivateKey.generate()
     scope = {"project": "test-news", "instance_id": "test-news", "profile": "news"}
     return key, {
-        **scope, "image_digest": IMAGE, "schema": "storage-cycle-pins-v1", "sequence": 5,
+        **scope, "image_digest": IMAGE, "schema": "storage-cycle-pins-v2", "sequence": 5,
         "issued_at": "2026-12-01T09:00:00Z", "expires_at": "2026-12-01T11:00:00Z",
         "policy_key_id": "policy",
-        "pins": {name: "9" * 64 for name in ("policy", "tables", "readiness", "plan", "backup", "restore")},
+        "pins": {name: "9" * 64 for name in ("policy", "tables", "readiness", "plan", "backup", "restore", "boundary")},
     }
 
 
@@ -42,6 +42,7 @@ def test_verified_pin_bundle_rejects_tampering(bundle):
     ({"instance_id": "test-foreign"}, "STORAGE_CYCLE_MANIFEST_SCOPE_MISMATCH"),
     ({"image_digest": "sha256:" + "b" * 64}, "STORAGE_CYCLE_MANIFEST_SCOPE_MISMATCH"),
     ({"sequence": True}, "STORAGE_CYCLE_MANIFEST_INVALID"),
+    ({"schema": "storage-cycle-pins-v1"}, "STORAGE_CYCLE_MANIFEST_SCOPE_MISMATCH"),
 ])
 def test_valid_signature_does_not_override_time_or_scope(bundle, changes, reason):
     key, value = bundle

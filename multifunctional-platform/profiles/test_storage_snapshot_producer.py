@@ -21,14 +21,15 @@ def inputs():
     support_key = Ed25519PrivateKey.generate()
     source = snapshot()
     support = {
-        "schema": "storage-support-evidence-v1", "instance_id": "news-a", "profile": "news",
+        "schema": "storage-support-evidence-v2", "instance_id": "news-a", "profile": "news",
         "policy_sha256": pin, "observed_at": source["observed_at"],
-        "backup_receipt_sha256": "1" * 64, "restore_receipt_sha256": "2" * 64,
+        "backup_receipt_sha256": "1" * 64, "restore_receipt_sha256": "2" * 64, "boundary_sha256": "3" * 64,
         **{key: source[key] for key in ("data_class_bytes", "critical_services", "backup_restore")},
     }
     evidence = policy["measurement_evidence"]
     kwargs = {
-        "policy_bytes": raw, "policy_pin": pin, "policy_key": POLICY_PRIVATE_KEY.public_key(),
+        "policy_bytes": raw, "policy_pin": pin, "boundary_pin": support["boundary_sha256"],
+        "policy_key": POLICY_PRIVATE_KEY.public_key(),
         "policy_key_id": POLICY_KEY_ID, "support_key": support_key.public_key(),
         "support_key_id": "independent-support-test",
         "observer_key": SNAPSHOT_PRIVATE_KEY, "observer_key_id": SNAPSHOT_KEY_ID,
@@ -75,6 +76,8 @@ def test_snapshot_is_accepted_by_the_normal_admission_verifier(tmp_path, inputs,
 @pytest.mark.parametrize("case,reason", [
     ("tampered", "STORAGE_PRODUCER_SUPPORT_SIGNATURE_INVALID"),
     ("wrong_policy", "STORAGE_PRODUCER_SUPPORT_SCOPE_MISMATCH"),
+    ("wrong_boundary", "STORAGE_PRODUCER_SUPPORT_SCOPE_MISMATCH"),
+    ("legacy_support", "STORAGE_PRODUCER_SUPPORT_SCOPE_MISMATCH"),
     ("stale", "STORAGE_PRODUCER_SUPPORT_TIME_INVALID"),
     ("slow_run", "STORAGE_PRODUCER_UNSAFE_METRICS"),
     ("missing_component", "STORAGE_PRODUCER_COVERAGE_INCOMPLETE"),
@@ -85,6 +88,11 @@ def test_incomplete_or_unbound_snapshot_is_refused(inputs, case, reason):
     kwargs, support, key, source = inputs
     if case == "wrong_policy":
         support["policy_sha256"] = "0" * 64
+    elif case == "wrong_boundary":
+        support["boundary_sha256"] = "0" * 64
+    elif case == "legacy_support":
+        support["schema"] = "storage-support-evidence-v1"
+        del support["boundary_sha256"]
     elif case == "stale":
         support["observed_at"] = "2026-11-28T11:00:00Z"
     elif case == "slow_run":

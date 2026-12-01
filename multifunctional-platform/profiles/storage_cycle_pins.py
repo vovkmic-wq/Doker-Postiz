@@ -20,7 +20,7 @@ from storage_snapshot_publish import _read_bytes
 
 _FIELDS = {"schema", "project", "instance_id", "profile", "image_digest", "sequence",
            "issued_at", "expires_at", "policy_key_id", "pins", "signature"}
-_PINS = {"policy", "tables", "readiness", "plan", "backup", "restore"}
+_PINS = {"policy", "tables", "readiness", "plan", "backup", "restore", "boundary"}
 
 
 def verify_cycle_pins(
@@ -29,7 +29,7 @@ def verify_cycle_pins(
 ) -> None:
     """Reject unauthorized, expired or out-of-scope pin bundles."""
     _verify(document, key, key_id, "STORAGE_CYCLE_MANIFEST_SIGNATURE_INVALID")
-    if (set(document) != _FIELDS or document["schema"] != "storage-cycle-pins-v1"
+    if (set(document) != _FIELDS or document["schema"] != "storage-cycle-pins-v2"
             or profile not in _PROFILES or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id)
             or not re.fullmatch(r"sha256:[a-f0-9]{64}", image)
             or (document["project"], document["instance_id"], document["profile"], document["image_digest"])

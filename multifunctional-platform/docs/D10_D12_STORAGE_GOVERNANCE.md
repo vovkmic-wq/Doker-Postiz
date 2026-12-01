@@ -336,10 +336,10 @@ SHA-256 `b453d800cc7142afc0030eff4fd778ecb36c3bbe7a176795989664a9425ec550`.
 deployment policy pin and authority signature before collecting. It verifies
 the signature of a separate support authority and binds its application
 counters and recovery timestamps to the exact policy and instance.
-`storage-support-evidence-v1` carries the digests of the verified backup
-and its matched successful restore. The support authority must check those
-artifacts before attesting. The producer validates its attestation, scope
-and chronology; it does not open or restore the backup itself.
+`storage-support-evidence-v2` carries the digests of the verified backup,
+its matched successful restore and the signed checkpoint boundary. The
+producer checks the boundary digest against the current cycle pin before
+collecting. A signed v1 attestation cannot publish new readiness.
 
 The producer calls trusted readers for PostgreSQL, volumes and components.
 It validates the combined v2 envelope before signing, rejects incomplete
@@ -589,31 +589,36 @@ The separate Linux role runs `storage_support_issue`:
 /opt/venv/bin/python -m storage_support_issue \
   --inputs /run/issuer-inputs --keys /run/issuer-keys --archive /run/archive \
   --output /run/output --policy-pin "$POLICY_SHA256" --plan-pin "$PLAN_SHA256" \
-  --application-pin "$APPLICATION_SHA256" --backup-pin "$BACKUP_PIN" --restore-pin "$RESTORE_PIN"
+  --application-pin "$APPLICATION_SHA256" --backup-pin "$BACKUP_PIN" \
+  --restore-pin "$RESTORE_PIN" --boundary-pin "$BOUNDARY_PIN"
 ```
 
 Mount inputs, keys and archive read-only. The issuer alone can write the
-support evidence directory. It only needs `policy.pub.pem` and private
-`support.pem` in its key directory. The observer separately holds the
+support evidence directory. Provision `policy.pub.pem`, the distinct
+checkpoint authority's `boundary.pub.pem`, and private `support.pem`
+in its key directory. The observer separately holds the
 support public key. Provide these input files and independently provisioned
 pins from the approved authorities:
 
 - `policy.json` contains the exact signed runtime policy.
-- `recovery-plan.json` uses `storage-recovery-plan-v1` with expected
+- `recovery-plan.json` uses `storage-recovery-plan-v2` with expected
   `instance_id`, `profile`, `required_components`, `policy_key_id` and
-  `support_key_id`.
+  `support_key_id`, plus `expected_writers` and `boundary_key_id`.
 - `application.json` uses `storage-application-evidence-v1` with
   `instance_id`, `profile`, `policy_sha256`, `observed_at`,
   `data_class_bytes` and `critical_services`. The app receiver must publish
   exact current counters and readiness. Supply its pin through a verified
   channel.
 - `backup.json` and `restore.json` follow the recovery receipt contract.
+- `boundary.json` is the separately signed D10 boundary. Its writer set
+  and capture set must match the pinned plan. Its receipt digests must
+  match the independently supplied backup and restore pins.
 
 The issuer re-reads archive bytes before signing. It removes an old
 `support.json` under lock and only exposes a new document after successful
-verification and atomic write. The snapshot publisher must run after every
-issuer attempt, including a failed one. It then closes readiness if support
-evidence is unavailable. Configure publication cadence so the application
+verification and atomic write. The Compose cycle suspends readiness first
+and only invokes the publisher if the issuer succeeds. A failed manual
+publication clears readiness under the publication lock. Configure cadence so the application
 observation remains fresh while archives are being verified.
 
 On VM100 this path signed a support document from the restored PostgreSQL
@@ -625,6 +630,15 @@ Production pin delivery, application facts collection, coordinated backup and
 VM113 acceptance remain open.
 Receipt `data/check-runs/d11-support-issuer-vm100-20261201/receipt.json`,
 SHA-256 `95e384cff17a599c5932b34f5fc0d0f792bf4ae8e79dde7f9dc4d15ab4885dea`.
+
+The v2 Compose cycle on VM100 checked the same six-component archive
+previously recovered from Windows storage. It published readiness with
+the exact signed boundary and both receipt pins. Changing one byte of
+the boundary closed readiness and preserved the snapshot. A correctly
+signed legacy bundle also closed readiness. A valid v2 successor restored
+admission. The rehearsal recorded zero durable attempts and external effects.
+Receipt `data/check-runs/d11-coordinated-boundary-vm100-20261201/receipt.json`,
+SHA-256 `f023a41bc70363c8d7f0ae2132e012422117db24541964beef1a39f2245749b5`.
 
 ### Measuring per-class budgets
 
@@ -714,10 +728,10 @@ Provide `STORAGE_PINS_DIR/cycle-pins.json`, the independently provisioned
 The runner stages the class and application bytes atomically and supplies
 their SHA-256 values directly to the next role.
 
-`storage-cycle-pins-v1` contains `project`, `instance_id`, `profile`,
+`storage-cycle-pins-v2` contains `project`, `instance_id`, `profile`,
 `image_digest`, positive `sequence`, UTC `issued_at` and `expires_at`,
-`policy_key_id`, and six SHA-256 values in `pins` under `policy`, `tables`,
-`readiness`, `plan`, `backup` and `restore`. Sign the canonical JSON
+`policy_key_id`, and seven SHA-256 values in `pins` under `policy`, `tables`,
+`readiness`, `plan`, `backup`, `restore` and `boundary`. Sign the canonical JSON
 with the separate pin authority, excluding the `signature` field. Supply
 the Ed25519 `algorithm`, `key_id` and base64 signature in that field.
 Publish the file atomically as one input bundle. The verifier role mounts
@@ -728,6 +742,9 @@ Keep that file with the instance's state. An equal sequence is reusable
 only with the same bytes. An older sequence or conflict closes the cycle.
 Restoring an old admission directory also rolls back this local sequence
 record. Reconcile it against the trusted pin issuer before resuming.
+Suspend admission before replacing an older observer and provision the
+v2 plan and a successor v2 pin bundle. Previously signed v1 documents
+remain historical receipts. The new cycle rejects a v1 bundle.
 
 Use distinct absolute directories for `STORAGE_ADMISSION_DIR`,
 `STORAGE_MEASUREMENT_INPUTS`, `STORAGE_MEASUREMENT_KEYS`,

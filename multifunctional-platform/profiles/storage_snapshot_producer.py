@@ -18,7 +18,7 @@ from storage_governance_runtime import _time, evaluate_runtime_storage, validate
 _SUPPORT_FIELDS = {
     "schema", "instance_id", "profile", "policy_sha256", "observed_at",
     "data_class_bytes", "critical_services", "backup_restore",
-    "backup_receipt_sha256", "restore_receipt_sha256", "signature",
+    "backup_receipt_sha256", "restore_receipt_sha256", "boundary_sha256", "signature",
 }
 _UNSAFE_ISSUES = {
     "CAPACITY_SAMPLE_STALE", "VOLUME_SAMPLE_MISSING", "REQUIRED_MOUNT_MISSING",
@@ -61,6 +61,7 @@ def produce_storage_snapshot(
     *,
     policy_bytes: bytes,
     policy_pin: str,
+    boundary_pin: str,
     policy_key: Ed25519PublicKey,
     policy_key_id: str,
     support: dict,
@@ -91,11 +92,11 @@ def produce_storage_snapshot(
 
     support = deepcopy(support)
     _verify(support, support_key, support_key_id, "STORAGE_PRODUCER_SUPPORT_SIGNATURE_INVALID")
-    if (set(support) != _SUPPORT_FIELDS or support["schema"] != "storage-support-evidence-v1"
+    if (set(support) != _SUPPORT_FIELDS or support["schema"] != "storage-support-evidence-v2"
             or support["instance_id"] != policy["instance_id"] or support["profile"] != policy["profile"]
-            or support["policy_sha256"] != policy_pin
+            or support["policy_sha256"] != policy_pin or support["boundary_sha256"] != boundary_pin
             or any(not isinstance(support[key], str) or not _SHA256.fullmatch(support[key])
-                   for key in ("backup_receipt_sha256", "restore_receipt_sha256"))):
+                   for key in ("backup_receipt_sha256", "restore_receipt_sha256", "boundary_sha256"))):
         raise ValueError("STORAGE_PRODUCER_SUPPORT_SCOPE_MISMATCH")
     support_at = _time(support["observed_at"], "STORAGE_PRODUCER_SUPPORT_TIME_INVALID")
     if not 0 <= (started - support_at).total_seconds() <= policy["metric_max_age_seconds"]:
