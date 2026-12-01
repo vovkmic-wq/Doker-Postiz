@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from storage_admission import check_storage_admission
+from storage_admission import SNAPSHOT_READY_FILE, SNAPSHOT_READY_SCHEMA, check_storage_admission
 
 
 NOW = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)
@@ -91,6 +91,15 @@ def test_required_runtime_v2_requires_exact_deployment_policy_pin(tmp_path):
     assert wrong_pin["reason_code"] == "STORAGE_ADMISSION_POLICY_PIN_MISMATCH"
     env["EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256"] = hashlib.sha256(
         (tmp_path / "policy.json").read_bytes()).hexdigest()
+    unavailable = check_storage_admission("new_collection", instance_id="news-a", profile="news", env=env, now=NOW)
+    assert unavailable["reason_code"] == "STORAGE_ADMISSION_PUBLICATION_UNAVAILABLE" and not unavailable["allowed"]
+    readiness = tmp_path / SNAPSHOT_READY_FILE
+    ready = {"schema": SNAPSHOT_READY_SCHEMA, "snapshot_sha256": "0" * 64}
+    readiness.write_text(json.dumps(ready), encoding="utf-8")
+    mismatch = check_storage_admission("new_send", instance_id="news-a", profile="news", env=env, now=NOW)
+    assert mismatch["reason_code"] == "STORAGE_ADMISSION_PUBLICATION_UNAVAILABLE" and not mismatch["allowed"]
+    ready["snapshot_sha256"] = hashlib.sha256((tmp_path / "snapshot.json").read_bytes()).hexdigest()
+    readiness.write_text(json.dumps(ready), encoding="utf-8")
     allowed = check_storage_admission("new_collection", instance_id="news-a", profile="news",
                                       env=env, now=NOW)
     send = check_storage_admission("new_send", instance_id="news-a", profile="news",
@@ -101,6 +110,9 @@ def test_required_runtime_v2_requires_exact_deployment_policy_pin(tmp_path):
     assert allowed["policy_sha256"] == env["EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256"]
     assert allowed["snapshot_sha256"] == hashlib.sha256(
         (tmp_path / "snapshot.json").read_bytes()).hexdigest()
+    readiness.unlink()
+    suspended = check_storage_admission("new_send", instance_id="news-a", profile="news", env=env, now=NOW)
+    assert suspended["reason_code"] == "STORAGE_ADMISSION_PUBLICATION_UNAVAILABLE" and not suspended["allowed"]
     snapshot["metrics"]["volumes"][0]["free_bytes"] += 1
     (tmp_path / "snapshot.json").write_text(json.dumps(snapshot), encoding="utf-8")
     tampered = check_storage_admission("new_collection", instance_id="news-a", profile="news",
@@ -165,6 +177,7 @@ def test_admission_recovery_distinguishes_capacity_from_operator_errors():
     assert storage_admission_recovery("STORAGE_ADMISSION_HARD_FLOOR") == "wait"
     assert storage_admission_recovery("STORAGE_ADMISSION_SAMPLE_STALE") == "wait"
     assert storage_admission_recovery("STORAGE_ADMISSION_CLASS_BUDGET_EXCEEDED") == "wait"
+    assert storage_admission_recovery("STORAGE_ADMISSION_PUBLICATION_UNAVAILABLE") == "wait"
     assert storage_admission_recovery("STORAGE_ADMISSION_POLICY_SIGNATURE_INVALID") == "operator"
     assert storage_admission_recovery("STORAGE_ADMISSION_RECEIPT_INVALID") == "operator"
     for structural_issue in (

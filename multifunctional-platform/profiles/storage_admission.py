@@ -24,6 +24,8 @@ _PROFILES = {"science_legacy", "news", "recipes", "finance", "trend_media"}
 _OPERATIONS = {"new_collection", "new_preparation", "new_generation", "new_send"}
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
 _MAX_INPUT_BYTES = 2 * 1024 * 1024
+SNAPSHOT_READY_FILE = "snapshot.ready.json"
+SNAPSHOT_READY_SCHEMA = "storage-snapshot-ready-v1"
 _ISSUE_REASONS = {
     "CAPACITY_SAMPLE_STALE": "STORAGE_ADMISSION_SAMPLE_STALE",
     "VOLUME_SAMPLE_MISSING": "STORAGE_ADMISSION_VOLUME_UNAVAILABLE",
@@ -41,6 +43,7 @@ _ISSUE_REASONS = {
     "CRITICAL_SERVICE_NOT_READY": "STORAGE_ADMISSION_SERVICE_UNAVAILABLE",
 }
 _WAIT_REASONS = frozenset({
+    "STORAGE_ADMISSION_PUBLICATION_UNAVAILABLE",
     "STORAGE_ADMISSION_SAMPLE_STALE",
     "STORAGE_ADMISSION_HARD_FLOOR",
     "STORAGE_ADMISSION_CLASS_BUDGET_EXCEEDED",
@@ -56,6 +59,14 @@ def storage_admission_recovery(reason_code: str) -> str:
 def _blocked(code: str) -> dict[str, Any]:
     return {"allowed": False, "state": "blocked", "reason_code": code,
             "policy_id": None, "policy_revision": None}
+
+
+def _published_snapshot_ready(directory: Path, snapshot_sha256: str) -> bool:
+    try:
+        ready, _ = _read_only_json(directory, SNAPSHOT_READY_FILE)
+    except (OSError, RuntimeError, TypeError, ValueError):
+        return False
+    return ready == {"schema": SNAPSHOT_READY_SCHEMA, "snapshot_sha256": snapshot_sha256}
 
 
 def _read_only_json(directory: Path, filename: str) -> tuple[Any, str]:
@@ -295,6 +306,8 @@ def check_storage_admission(
             issue_codes = {row.get("code") for row in report.get("issues", []) if isinstance(row, dict)}
             reason = next((_ISSUE_REASONS[code] for code in sorted(issue_codes)
                            if code in _ISSUE_REASONS), reason)
+        elif not _published_snapshot_ready(directory, snapshot_sha256):
+            return _blocked("STORAGE_ADMISSION_PUBLICATION_UNAVAILABLE")
         return {"allowed": result != "blocked",
                 "state": "allowed" if result == "allowed" else
                          "warning" if result == "allowed_with_warning" else "blocked",

@@ -380,10 +380,16 @@ are required by this observer. Do not mount the Docker socket or sender secrets.
 
 The publisher locks the destination while collecting, rejects older
 observations and writes the signed candidate via fsync and atomic replacement.
-Any failure before replacement preserves the previous bytes. The existing
-consumer still accepts the previous observation until its allowed age expires.
-Immediate suspension on collection failure and a production support-attestation
-issuer remain open.
+Before a locked collection starts, the publisher durably removes
+`snapshot.ready.json`. It restores that file only after publishing and syncing
+the new signed snapshot. Required-mode admission needs the exact SHA-256 in
+this readiness file as well as a valid signature and fresh timestamp. The
+publisher's private write scope protects the readiness file. A failure during
+collection preserves the previous snapshot for reconciliation and immediately
+blocks new operations. Existing reconciliation and manual profile pauses are
+independent. If the publisher never starts or loses write access before clearing
+readiness, expiry of the last observation is still the fallback. The production
+support-attestation issuer remains open.
 
 The VM100 Docker rehearsal used two actual PostgreSQL 16.15 databases and
 nine measured synthetic component directories. Required-mode admission
@@ -392,6 +398,16 @@ and missing component all failed without changing the saved bytes. Policy,
 backup/restore and other support attestations were test fixtures.
 Receipt `data/check-runs/d11-publish-vm100-20261201/receipt.json`,
 SHA-256 `6b346a3916971414bcc77069ca0d17544b99e4bf988c01b113a5889205066373`.
+
+A second VM100 Docker run verified the readiness behavior. Required-mode
+admission rejected all four new operation types after a missing component
+while the previous signed sample was still fresh and byte-identical.
+Restoring the component and completing a collection reopened admission.
+An older attempt left readiness closed, and a competing invocation that
+could not take the lock left the holder's state intact. The policy and
+support attestations remained synthetic.
+Receipt `data/check-runs/d11-admission-fence-vm100-20261201/receipt.json`,
+SHA-256 `6987f7b4427f92fd1745fb3941284b4a360a29ed3f3d63487d235b124e026da2`.
 
 Retention records preserve active references/holds, unknown, sending, quarantine,
 dispute, claims, approvals, dispatch, receipts, pins, used/cancelled items without

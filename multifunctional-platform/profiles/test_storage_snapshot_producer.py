@@ -4,7 +4,7 @@ import hashlib
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 import pytest
 
-from storage_admission import check_storage_admission
+from storage_admission import SNAPSHOT_READY_FILE, SNAPSHOT_READY_SCHEMA, check_storage_admission
 from storage_snapshot_producer import canonical_json, produce_storage_snapshot
 from test_storage_governance import snapshot
 from test_storage_governance_runtime import (
@@ -51,7 +51,11 @@ def test_snapshot_is_accepted_by_the_normal_admission_verifier(tmp_path, inputs,
     root = tmp_path / "inputs"
     root.mkdir()
     (root / "policy.json").write_bytes(kwargs["policy_bytes"])
-    (root / "snapshot.json").write_bytes(canonical_json(receipt))
+    payload = canonical_json(receipt)
+    (root / "snapshot.json").write_bytes(payload)
+    (root / SNAPSHOT_READY_FILE).write_bytes(canonical_json({
+        "schema": SNAPSHOT_READY_SCHEMA, "snapshot_sha256": hashlib.sha256(payload).hexdigest(),
+    }))
     policy_public = tmp_path / "policy.pem"
     policy_public.write_bytes(public_key_pem(POLICY_PRIVATE_KEY))
     observer_public = tmp_path / "observer.pem"

@@ -43,6 +43,6 @@ def test_failed_atomic_replace_keeps_previous_bytes_and_cleans_temp(monkeypatch,
 
     monkeypatch.setattr(publisher.os, "replace", fail)
     with pytest.raises(OSError, match="fixture failure before rename"):
-        publisher._replace_snapshot(tmp_path, candidate)
+        publisher._replace_document(tmp_path, "snapshot.json", publisher.canonical_json(candidate))
     assert final.read_bytes() == b"previous"
     assert list(tmp_path.iterdir()) == [final]

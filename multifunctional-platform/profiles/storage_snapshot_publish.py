@@ -16,7 +16,7 @@ import tempfile
 import psycopg
 from cryptography.hazmat.primitives import serialization
 
-from storage_admission import _input_directory, _read_only_json
+from storage_admission import SNAPSHOT_READY_FILE, SNAPSHOT_READY_SCHEMA, _input_directory, _read_only_json
 from storage_component_metrics import collect_component_metrics
 from storage_governance_runtime import _time
 from storage_postgres_metrics import collect_postgres_metrics, connect_postgres_observer
@@ -73,20 +73,24 @@ def _collect(config: dict, key_root: Path) -> dict:
     return {"volumes": volumes, "components": components, "postgres": postgres}
 
 
-def _replace_snapshot(directory: Path, snapshot: dict) -> None:
+def _sync_directory(directory: Path) -> None:
+    descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _replace_document(directory: Path, filename: str, payload: bytes) -> None:
     path = None
     try:
         with tempfile.NamedTemporaryFile(dir=directory, prefix=".snapshot-", delete=False) as stream:
             path = Path(stream.name)
-            stream.write(canonical_json(snapshot))
+            stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(path, directory / "snapshot.json")
-        descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
+        os.replace(path, directory / filename)
+        _sync_directory(directory)
     finally:
         if path is not None:
             path.unlink(missing_ok=True)
@@ -103,6 +107,9 @@ def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: st
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("STORAGE_PUBLISH_BUSY") from None
+        # A crash or failure anywhere after this point leaves admission closed.
+        (inputs / SNAPSHOT_READY_FILE).unlink(missing_ok=True)
+        _sync_directory(inputs)
         config, config_sha = _read_only_json(evidence, "collector.json")
         if (not isinstance(config, dict) or set(config) != _CONFIG_FIELDS
                 or config["schema"] != "storage-collector-config-v1"):
@@ -135,7 +142,11 @@ def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: st
                 raise ValueError("STORAGE_PUBLISH_OLDER_SNAPSHOT")
         if hashlib.sha256(_read_bytes(inputs / "policy.json", 2 * 1024 * 1024)).hexdigest() != policy_pin:
             raise ValueError("STORAGE_PUBLISH_POLICY_CHANGED")
-        _replace_snapshot(inputs, snapshot)
+        payload = canonical_json(snapshot)
+        _replace_document(inputs, "snapshot.json", payload)
+        _replace_document(inputs, SNAPSHOT_READY_FILE, canonical_json({
+            "schema": SNAPSHOT_READY_SCHEMA, "snapshot_sha256": hashlib.sha256(payload).hexdigest(),
+        }))
         return snapshot["snapshot_id"]
 
 
