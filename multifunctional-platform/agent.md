@@ -139,6 +139,8 @@ E9 и реальные публикации требуют отдельного 
    Review proposal связывает точную policy/row/C05 proof и перечисляет требуемые
    повторные проверки. Offline preflight сверяет digest и перестраивает пакет из
    переданных текущих snapshot; изменившиеся hold/revision должны закрывать его.
+   Hard floor, отсутствие обязательного тома/метрики и ненадёжный учёт
+   PostgreSQL блокируют проверку пакета при любом возрасте backup/restore.
    Он не читает авторитетную БД. Proposal всегда остаётся `apply_allowed=false` и
    `source_removal_allowed=false`; реальный apply требует отдельного live lock/CAS
    пути и штатного C05 authorizer. Численные возраста capacity/backup/restore должны

@@ -170,9 +170,23 @@ Finance historical batch ingestion consumes `new_collection`; sender code does n
 use capacity admission.
 Send remains subject to the existing policy and durable-attempt behavior;
 the report marks it blocked when the durable journal or database is unavailable
-or capacity evidence is unsafe. Stale backup/restore blocks the report's
-`retention_apply` gate, but `plan_retention` may still emit dry-run candidates;
+or capacity evidence is unsafe. The report's `retention_apply` gate requires
+fresh backup and restore, complete safe accounting and the hard byte and inode
+reserves. A per-class budget overrun can still lead to review of a concrete
+archive package when those checks pass. `plan_retention` may emit dry-run candidates;
 neither operation mutates data. Read-only reconciliation remains available.
+
+On isolated VM100, the exact 0.15.28 storage-report image ran without network
+access on a 2 MiB tmpfs with 1,024 inodes. The kernel returned `ENOSPC` for
+bytes and inodes independently. The CLI warned at the soft floors, blocked
+collection, preparation, generation, send admission and retention review
+at the hard floors, and returned to allowed once the test data was removed.
+It also blocked a missing mount, stale capacity, unsafe PostgreSQL accounting
+and an oversized configured WAL reserve. Only filesystem counters were read
+from the live test container. PostgreSQL, backup and other component data
+were synthetic inputs. See
+`data/check-runs/d11-docker-capacity-vm100-20261201/receipt.json`,
+SHA-256 `23eabaa9e3e2a4b2e8e208cf2d2a8e54663f81cbfe7421397326aa6245feed37`.
 
 Retention records preserve active references/holds, unknown, sending, quarantine,
 dispute, claims, approvals, dispatch, receipts, pins, used/cancelled items without

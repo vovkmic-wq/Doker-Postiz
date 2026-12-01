@@ -398,7 +398,6 @@ def evaluate_storage(snapshot: Any, policy: Any, *, history: list[dict[str, Any]
         restore_age = (now_utc - restore_at).total_seconds()
         restore_ready = (backup["last_restore_test_state"] == "passed"
                          and restore_age <= policy["restore_max_age_seconds"])
-    retention_allowed = backup_ready and restore_ready and age <= policy["metric_max_age_seconds"]
     if not backup_ready:
         issues.append({"code": "VERIFIED_BACKUP_MISSING_OR_STALE", "scope": snapshot["instance_id"]})
     if not restore_ready:
@@ -409,15 +408,6 @@ def evaluate_storage(snapshot: Any, policy: Any, *, history: list[dict[str, Any]
                           "HOT_DATA_CLASS_BUDGET_EXCEEDED", "POSTGRES_RELATION_ACCOUNTING_UNSAFE",
                           "STORAGE_COMPONENT_SAMPLE_INVALID", "COMPONENT_METRIC_UNAVAILABLE",
                           "COMPONENT_METRIC_MISSING"}
-    blocked = any(item["code"] in admission_blockers for item in issues)
-    state = "blocked" if blocked else "warning" if issues else "ready"
-    gates = {
-        "new_collection": "blocked" if blocked else "allowed_with_warning" if issues else "allowed",
-        "new_preparation": "blocked" if blocked else "allowed_with_warning" if issues else "allowed",
-        "new_generation": "blocked" if blocked else "allowed_with_warning" if issues else "allowed",
-        "new_send": "blocked" if blocked else "allowed_with_warning" if issues else "allowed",
-        "retention_apply": "blocked" if not retention_allowed else "requires_concrete_archive_package",
-    }
     postgres = snapshot["postgres"]
     if not isinstance(postgres, list) or not 1 <= len(postgres) <= 64:
         raise ValueError("STORAGE_POSTGRES_SAMPLE_INVALID")
@@ -449,13 +439,21 @@ def evaluate_storage(snapshot: Any, policy: Any, *, history: list[dict[str, Any]
                                 "database_bytes": database["database_bytes"], "wal_bytes_cluster_total": database["wal_bytes"],
                                 "top_relations": sorted(relations, key=lambda item: item["total_bytes"], reverse=True)[:10],
                                 "relation_sizes_include_indexes_and_toast": True})
-    blocked = blocked or any(item["code"] == "POSTGRES_RELATION_ACCOUNTING_UNSAFE" for item in issues)
+    blockers = admission_blockers.intersection(issue["code"] for issue in issues)
+    blocked = bool(blockers)
+    # A class budget overrun can trigger archive review while capacity evidence is valid.
+    retention_allowed = backup_ready and restore_ready and not (
+        blockers - {"HOT_DATA_CLASS_BUDGET_EXCEEDED"}
+    )
     state = "blocked" if blocked else "warning" if issues else "ready"
-    gates["new_collection"] = "blocked" if blocked else "allowed_with_warning" if issues else "allowed"
-    gates["new_preparation"] = "blocked" if blocked else "allowed_with_warning" if issues else "allowed"
-    gates["new_generation"] = "blocked" if blocked else "allowed_with_warning" if issues else "allowed"
-    if blocked:
-        gates["new_send"] = "blocked"
+    admission = "blocked" if blocked else "allowed_with_warning" if issues else "allowed"
+    gates = {
+        "new_collection": admission,
+        "new_preparation": admission,
+        "new_generation": admission,
+        "new_send": admission,
+        "retention_apply": "requires_concrete_archive_package" if retention_allowed else "blocked",
+    }
     return {"schema": "storage-report-v1", "instance_id": snapshot["instance_id"],
             "profile": snapshot["profile"], "observed_at": snapshot["observed_at"], "sample_age_seconds": age,
             "state": state, "issues": sorted(issues, key=lambda item: (item["code"], item["scope"])),

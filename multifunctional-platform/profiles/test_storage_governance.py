@@ -111,7 +111,32 @@ def test_hard_floor_stops_collection_preparation_generation_and_new_send(field, 
     result = evaluate_storage(sample, policy(), now=NOW)
     assert result["state"] == "blocked"
     assert all(result["gates"][gate] == "blocked" for gate in
-               ("new_collection", "new_preparation", "new_generation", "new_send"))
+               ("new_collection", "new_preparation", "new_generation", "new_send", "retention_apply"))
+    assert result["retention_apply_allowed"] is False
+
+
+@pytest.mark.parametrize(("damage", "reason"), [
+    (lambda sample: sample["volumes"][0].update(mounted=False), "REQUIRED_MOUNT_MISSING"),
+    (lambda sample: sample["components"].pop(), "COMPONENT_METRIC_MISSING"),
+    (lambda sample: sample["postgres"][0].update(relation_scope="includes_toast"),
+     "POSTGRES_RELATION_ACCOUNTING_UNSAFE"),
+])
+def test_fresh_backup_cannot_allow_retention_with_incomplete_capacity_evidence(damage, reason):
+    sample = snapshot()
+    damage(sample)
+    result = evaluate_storage(sample, policy(), now=NOW)
+    assert reason in {issue["code"] for issue in result["issues"]}
+    assert result["gates"]["retention_apply"] == "blocked"
+    assert result["retention_apply_allowed"] is False
+
+
+def test_class_budget_exceeded_preserves_archive_review_with_sufficient_capacity():
+    sample = snapshot()
+    sample["data_class_bytes"]["raw"] = 10001
+    result = evaluate_storage(sample, policy(), now=NOW)
+    assert result["gates"]["new_collection"] == "blocked"
+    assert result["gates"]["retention_apply"] == "requires_concrete_archive_package"
+    assert result["retention_apply_allowed"] is True
 
 
 def test_wal_peak_reserve_contributes_to_the_hard_byte_floor():
