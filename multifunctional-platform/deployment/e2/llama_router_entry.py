@@ -24,13 +24,17 @@ def model_directory(directory, artifacts):
 
 
 def main():
+    threads = os.environ.get("LLAMA_ROUTER_CPUS", "2")
+    if threads not in {"2", "4"}:
+        raise ValueError("LLAMA_ROUTER_CPU_BUDGET_INVALID")
     binary = Path("/runtime/llama-server")
     directory = Path("/models")
     verify(binary, BINARY_SHA)
     model_directory(directory, json.loads(Path("/opt/e2/models.lock.json").read_bytes())["artifacts"])
-    os.execv(binary, [str(binary), "--host", "0.0.0.0", "--port", "8083", "--models-dir", str(directory),
+    # The binary is pinned and port 8083 is reachable only on the internal network.
+    os.execv(binary, [str(binary), "--host", "0.0.0.0", "--port", "8083", "--models-dir", str(directory),  # noqa: S104, S606
                       "--models-max", "1", "--n-gpu-layers", "0", "--ctx-size", "4096",
-                      "--batch-size", "128", "--ubatch-size", "32", "--threads", "2", "--parallel", "1",
+                      "--batch-size", "128", "--ubatch-size", "32", "--threads", threads, "--parallel", "1",
                       "--sleep-idle-seconds", "10"])
 
 

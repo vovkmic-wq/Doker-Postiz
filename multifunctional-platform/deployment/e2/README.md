@@ -894,3 +894,11 @@ item/function keys, URL `minLength`/`pattern`, changed format
 default/constraints, changed timeout bounds/`multipleOf`, a boolean bound, and
 `additionalProperties` true/false. Local checks do not replace Docker/runtime
 acceptance.
+
+### CPU allocation for an isolated rehearsal
+
+The router defaults to a Docker quota of two CPUs and two llama.cpp threads.
+Set `LLAMA_ROUTER_CPUS=4` for the isolated VM100 model rehearsal after checking
+the guest has that capacity. The same value sets the quota and thread count.
+The entry point rejects other values before opening model artifacts. The
+model digests, one resident slot and 7 GiB container limit stay pinned.

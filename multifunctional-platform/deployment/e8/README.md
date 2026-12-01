@@ -630,6 +630,13 @@ Before removing the disposable PostgreSQL container, cleanup exports
 event type. It excludes prompts, model output and event payloads. A failed
 query keeps its private error log and does not publish a completed CSV.
 
+On VM100 the two-CPU run completed language checks, classification and draft
+generation. The independent Ministral review did not return before the
+0.15.28 client's 600-second limit. The durable attempt was blocked and the
+database showed no draft or dispatch. For a fresh VM100 run with verified CPU
+headroom, use `LLAMA_ROUTER_CPUS=4`. The two-CPU default remains available for
+VM113 acceptance.
+
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing
 per-instance SELECT-only control role. Its administrative control DSN is used

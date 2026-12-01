@@ -3,7 +3,31 @@ import hashlib
 
 import pytest
 
+import llama_router_entry
 from llama_router_entry import MODELS, model_directory
+
+
+@pytest.mark.parametrize(("budget", "threads"), [(None, "2"), ("4", "4")])
+def test_router_uses_matching_threads_for_bounded_cpu_budget(monkeypatch, budget, threads):
+    monkeypatch.delenv("LLAMA_ROUTER_CPUS", raising=False)
+    if budget is not None:
+        monkeypatch.setenv("LLAMA_ROUTER_CPUS", budget)
+    monkeypatch.setattr(llama_router_entry, "verify", lambda *_: None)
+    monkeypatch.setattr(llama_router_entry, "model_directory", lambda *_: None)
+    monkeypatch.setattr(llama_router_entry.Path, "read_bytes", lambda *_: b'{"artifacts":{}}')
+    launches = []
+    monkeypatch.setattr(llama_router_entry.os, "execv", lambda exe, args: launches.append(args))
+    llama_router_entry.main()
+    command, = launches
+    assert command[command.index("--threads") + 1] == threads
+    assert command[command.index("--models-max") + 1] == "1"
+
+
+@pytest.mark.parametrize("unsupported", ["0", "16", "4.5", ""])
+def test_router_rejects_an_unsupported_cpu_budget_before_mount_checks(monkeypatch, unsupported):
+    monkeypatch.setenv("LLAMA_ROUTER_CPUS", unsupported)
+    with pytest.raises(ValueError, match="CPU_BUDGET_INVALID"):
+        llama_router_entry.main()
 
 
 def test_discovery_checks_every_mount_before_start(tmp_path):
@@ -34,7 +58,7 @@ def test_router_status_controls_madlad_memory_gate(states, expected):
     import httpx
     from madlad_router_entry import peers_idle
 
-    rows = [{"id": alias, "status": {"value": state}} for alias, state in zip(MODELS, states)]
+    rows = [{"id": alias, "status": {"value": state}} for alias, state in zip(MODELS, states, strict=True)]
     with httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, json={"data":rows}))) as http:
         assert peers_idle(http) is expected
         rows[0]["status"] = {"value": "unloaded", "failed": True}

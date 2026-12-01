@@ -57,6 +57,7 @@ def test_russian_compose_files_merge_with_profile_network_fences():
     env.update({
         "COMPOSE_DISABLE_ENV_FILE": "1",
         "LLAMA_INTERNAL_SUBNET": "172.31.51.0/24",
+        "LLAMA_ROUTER_CPUS": "4",
         "E8_MODELS_DIR": str(model_bundle),
         "QWEN_ASSETS": "C:/e8-compose/qwen",
         "MINISTRAL_ASSETS": "C:/e8-compose/ministral",
@@ -114,6 +115,9 @@ def test_russian_compose_files_merge_with_profile_network_fences():
     assert Path(gateway["build"]["context"]).resolve() == ROOT
     router_files = {volume["target"]: Path(volume["source"])
                     for volume in config["services"]["llama-router"]["volumes"]}
+    router = config["services"]["llama-router"]
+    assert router["cpus"] == 4.0
+    assert router["environment"]["LLAMA_ROUTER_CPUS"] == "4"
     assert router_files["/opt/e2/llama_router_entry.py"] == model_bundle / "llama_router_entry.py"
     assert router_files["/opt/e2/models.lock.json"] == model_bundle / "models.lock.json"
     assert config["networks"]["ai_internal"] == config["networks"]["model_backend"]

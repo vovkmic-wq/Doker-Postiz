@@ -8,11 +8,12 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     pids_limit: 128
-    cpus: 2
+    cpus: ${LLAMA_ROUTER_CPUS:-2}
     mem_limit: 7g
     memswap_limit: 7g
     environment:
       HOME: /tmp
+      LLAMA_ROUTER_CPUS: "${LLAMA_ROUTER_CPUS:-2}"
     tmpfs: ["/tmp:rw,mode=1777,size=128m"]
     networks: [ai_internal]
     entrypoint: [/opt/venv/bin/python, /opt/e2/llama_router_entry.py]
