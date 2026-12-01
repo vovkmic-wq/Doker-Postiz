@@ -149,6 +149,8 @@ E9 и реальные публикации требуют отдельного 
    Байты и inode читай через `storage_volume_metrics` по проверенному
    layout. Общее устройство измеряй одной записью. При изменении устройства
    сверяй deployment mapping до обновления layout.
+   Каталоги компонентов измеряй через `storage_component_metrics`; ошибка
+   обхода или вложенный mount означают недоступность метрики компонента.
    Он не читает авторитетную БД. Proposal всегда остаётся `apply_allowed=false` и
    `source_removal_allowed=false`; реальный apply требует отдельного live lock/CAS
    пути и штатного C05 authorizer. Численные возраста capacity/backup/restore должны

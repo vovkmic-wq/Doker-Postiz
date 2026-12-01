@@ -301,6 +301,35 @@ a wrong bind root and duplicate device aliases. Receipt
 `data/check-runs/d11-volume-collector-vm100-20261201/receipt.json`,
 SHA-256 `8793d0e6320eee38313a4bd21de69a7d40f1ff03df27e0bbf30b6dd647c03b84`.
 
+### Linux component usage collector
+
+Run `/opt/venv/bin/python -m storage_component_metrics --layout /run/inputs/components.json`
+from the same read-only filesystem view. The layout uses
+`schema: storage-component-layout-v1`, the same pinned `volumes` list, and
+`components` entries with `component_id`, `volume_id` and absolute `path`.
+Each component path must be a directory on its declared mount. Give the
+observer only the list and traversal rights required by these paths.
+
+The collector reads allocation metadata (512-byte `st_blocks` units) and
+counts each inode once in a component view. It counts symlink and FIFO
+metadata without accessing their contents and refuses nested mounts. Directory
+changes, access failures or an exceeded scan budget result in
+`state=unavailable` with both counters null. Configure
+`--max-entries` per component and `--budget-seconds` for the whole run.
+This is a live metadata scan. Overlapping views, shared extents and open-but-deleted
+files can make their totals differ from the actual mounted-volume counters.
+Use mounted-volume free space as authoritative for admission. The collector
+produces only the `components` fragment.
+[Python 3.12 filesystem interfaces](https://docs.python.org/3.12/library/os.html)
+
+On VM100, the exact 0.15.28 storage image measured 8 KiB and five unique inodes
+in a synthetic directory containing a hard link, a sparse file, a symlink
+and a FIFO. A nested mount and an artificially low scan limit each yielded
+unavailable counters. The normal evaluator blocked all five gates when
+the nested Postiz component was unavailable.
+Receipt `data/check-runs/d11-component-collector-vm100-20261201/receipt.json`,
+SHA-256 `b453d800cc7142afc0030eff4fd778ecb36c3bbe7a176795989664a9425ec550`.
+
 Retention records preserve active references/holds, unknown, sending, quarantine,
 dispute, claims, approvals, dispatch, receipts, pins, used/cancelled items without
 the exact hot dedupe key, and all classes without explicit policy. An existing

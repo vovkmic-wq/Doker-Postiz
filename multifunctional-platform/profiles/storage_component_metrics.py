@@ -1,0 +1,123 @@
+"""Measure allocated blocks and unique inodes within scoped Linux component paths."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import stat
+import sys
+import time
+
+from storage_governance import _REQUIRED_COMPONENTS
+from storage_governance_cli import _read_input
+from storage_volume_metrics import _absolute_path, _mount_id, _open_directory, _validated_targets, _verified_mount
+
+
+def _measure_component(path: str, target: dict, max_entries: int, deadline: float) -> tuple[int, int]:
+    visited: set[tuple[int, int]] = set()
+    bytes_used = entries = 0
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW
+    entry_flags = os.O_PATH | os.O_CLOEXEC | os.O_NOFOLLOW
+
+    def account(descriptor: int, mount_id: bytes):
+        nonlocal entries, bytes_used
+        entries += 1
+        if entries > max_entries or time.monotonic() >= deadline:
+            raise ValueError("STORAGE_COMPONENT_SCAN_LIMIT")
+        if _mount_id(descriptor) != mount_id:
+            raise ValueError("STORAGE_COMPONENT_MOUNT_BOUNDARY")
+        metadata = os.fstat(descriptor)
+        identity = (metadata.st_dev, metadata.st_ino)
+        if identity not in visited:
+            visited.add(identity)
+            bytes_used += metadata.st_blocks * 512
+        return metadata
+
+    def walk(directory: int, mount_id: bytes, metadata, depth: int) -> None:
+        if depth > 64:
+            raise ValueError("STORAGE_COMPONENT_SCAN_LIMIT")
+        with os.scandir(directory) as scan:
+            for entry in scan:
+                descriptor = os.open(entry.name, entry_flags, dir_fd=directory)
+                try:
+                    child = account(descriptor, mount_id)
+                    if stat.S_ISDIR(child.st_mode):
+                        subdirectory = os.open(".", directory_flags, dir_fd=descriptor)
+                        try:
+                            walk(subdirectory, mount_id, child, depth + 1)
+                        finally:
+                            os.close(subdirectory)
+                finally:
+                    os.close(descriptor)
+        current = os.fstat(directory)
+        if (metadata.st_mtime_ns, metadata.st_ctime_ns) != (current.st_mtime_ns, current.st_ctime_ns):
+            raise ValueError("STORAGE_COMPONENT_CHANGED")
+
+    with _verified_mount(target) as (_, mount_id), _open_directory(path) as directory:
+        original = account(directory, mount_id)
+        walk(directory, mount_id, original, 0)
+        with _open_directory(path) as reopened:
+            if _mount_id(reopened) != mount_id or not os.path.samestat(original, os.fstat(reopened)):
+                raise ValueError("STORAGE_COMPONENT_CHANGED")
+    if time.monotonic() >= deadline:
+        raise ValueError("STORAGE_COMPONENT_SCAN_LIMIT")
+    return bytes_used, len(visited)
+
+
+def collect_component_metrics(layout: object, *, max_entries: int, budget_seconds: int) -> list[dict]:
+    """Return one row per declared component, with no partial counters on scan failure."""
+    if (not isinstance(layout, dict) or set(layout) != {"schema", "volumes", "components"}
+            or layout["schema"] != "storage-component-layout-v1"
+            or not isinstance(layout["components"], list) or not 1 <= len(layout["components"]) <= 9
+            or type(max_entries) is not int or not 1 <= max_entries <= 1_000_000
+            or type(budget_seconds) is not int or not 1 <= budget_seconds <= 300):
+        raise ValueError("STORAGE_COMPONENT_LAYOUT_INVALID")
+    targets = _validated_targets({"schema": "storage-volume-layout-v1", "volumes": layout["volumes"]})
+    seen = set()
+    deadline = time.monotonic() + budget_seconds
+    rows = []
+    for component in layout["components"]:
+        if (not isinstance(component, dict) or set(component) != {"component_id", "volume_id", "path"}
+                or not isinstance(component["component_id"], str)
+                or component["component_id"] not in _REQUIRED_COMPONENTS or component["component_id"] in seen
+                or not isinstance(component["volume_id"], str) or component["volume_id"] not in targets
+                or not _absolute_path(component["path"])):
+            raise ValueError("STORAGE_COMPONENT_LAYOUT_INVALID")
+        target = targets[component["volume_id"]]
+        mount = target["mount_path"]
+        path = component["path"]
+        if path != mount and not path.startswith(mount.rstrip("/") + "/"):
+            raise ValueError("STORAGE_COMPONENT_OUTSIDE_MOUNT")
+        seen.add(component["component_id"])
+        try:
+            allocated_bytes, inodes = _measure_component(path, target, max_entries, deadline)
+        except (OSError, ValueError):
+            rows.append({**component, "state": "unavailable", "bytes": None, "inodes": None})
+        else:
+            rows.append({**component, "state": "measured", "bytes": allocated_bytes, "inodes": inodes})
+    return rows
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--layout", type=Path, required=True)
+    parser.add_argument("--max-entries", type=int, default=100_000)
+    parser.add_argument("--budget-seconds", type=int, default=30)
+    args = parser.parse_args(argv)
+    try:
+        layout = _read_input(args.layout.parent, args.layout.name)
+        rows = collect_component_metrics(layout, max_entries=args.max_entries, budget_seconds=args.budget_seconds)
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        print("STORAGE_COMPONENT_INPUT_UNAVAILABLE", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(json.dumps({"components": rows}, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

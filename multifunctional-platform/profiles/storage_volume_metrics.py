@@ -53,7 +53,8 @@ def _mount_path(value: bytes) -> str:
     return os.fsdecode(_ESCAPE.sub(lambda match: bytes([int(match[1], 8)]), value))
 
 
-def _measure(target: dict) -> dict:
+@contextmanager
+def _verified_mount(target: dict):
     path = target["mount_path"]
     with _open_directory(path) as descriptor:
         mount_id = _mount_id(descriptor)
@@ -69,16 +70,21 @@ def _measure(target: dict) -> dict:
         stat = os.fstat(descriptor)
         if f"{os.major(stat.st_dev)}:{os.minor(stat.st_dev)}".encode() != device:
             raise ValueError("STORAGE_MOUNT_IDENTITY_MISMATCH")
-        fs = os.fstatvfs(descriptor)
+        yield descriptor, mount_id
         with _open_directory(path) as reopened:
             current = os.fstat(reopened)
             if _mount_id(reopened) != mount_id or not os.path.samestat(stat, current):
                 raise ValueError("STORAGE_MOUNT_CHANGED")
+
+
+def _measure(target: dict) -> dict:
+    with _verified_mount(target) as (descriptor, _):
+        fs = os.fstatvfs(descriptor)
     if (fs.f_frsize <= 0 or fs.f_blocks <= 0 or fs.f_files <= 0
             or not 0 <= fs.f_bavail <= fs.f_blocks or not 0 <= fs.f_favail <= fs.f_files):
         raise ValueError("STORAGE_MOUNT_COUNTERS_UNAVAILABLE")
     return {
-        "volume_id": target["volume_id"], "mount_path": path, "consumers": target["consumers"],
+        "volume_id": target["volume_id"], "mount_path": target["mount_path"], "consumers": target["consumers"],
         "mounted": True, "total_bytes": fs.f_blocks * fs.f_frsize, "free_bytes": fs.f_bavail * fs.f_frsize,
         "total_inodes": fs.f_files, "free_inodes": fs.f_favail,
     }
@@ -86,13 +92,17 @@ def _measure(target: dict) -> dict:
 
 def collect_volume_metrics(layout: object) -> list[dict]:
     """Return one storage-snapshot volume row per distinct declared device."""
+    return [_measure(target) for target in _validated_targets(layout).values()]
+
+
+def _validated_targets(layout: object) -> dict[str, dict]:
     if not sys.platform.startswith("linux"):
         raise ValueError("STORAGE_MOUNT_LINUX_REQUIRED")
     if (not isinstance(layout, dict) or set(layout) != {"schema", "volumes"}
             or layout["schema"] != "storage-volume-layout-v1"
             or not isinstance(layout["volumes"], list) or not 1 <= len(layout["volumes"]) <= 64):
         raise ValueError("STORAGE_MOUNT_LAYOUT_INVALID")
-    ids, devices, paths = set(), set(), set()
+    targets, devices, paths = {}, set(), set()
     for target in layout["volumes"]:
         if (not isinstance(target, dict) or set(target) != {
                 "volume_id", "mount_path", "mount_root", "device", "consumers"}
@@ -103,12 +113,12 @@ def collect_volume_metrics(layout: object) -> list[dict]:
                 or any(not isinstance(consumer, str) or not _ID.fullmatch(consumer) for consumer in target["consumers"])
                 or len(set(target["consumers"])) != len(target["consumers"])):
             raise ValueError("STORAGE_MOUNT_LAYOUT_INVALID")
-        if target["volume_id"] in ids or target["mount_path"] in paths or target["device"] in devices:
+        if target["volume_id"] in targets or target["mount_path"] in paths or target["device"] in devices:
             raise ValueError("STORAGE_MOUNT_LAYOUT_DUPLICATE")
-        ids.add(target["volume_id"])
+        targets[target["volume_id"]] = target
         paths.add(target["mount_path"])
         devices.add(target["device"])
-    return [_measure(target) for target in layout["volumes"]]
+    return targets
 
 
 def main(argv: list[str] | None = None) -> int:
