@@ -84,15 +84,18 @@ class _NoExternalEffects:
 class _ProgressModelEditor:
     """Wrap the native editor with bounded progress receipts, not content logs."""
 
-    def __init__(self, editor):
+    def __init__(self, editor, check_leader):
         self._editor = editor
+        self._check_leader = check_leader
 
     def run(self, task_type, context):
         if task_type not in _MODEL_TASKS:
             raise RuntimeError("NEWS_PREPARE_MODEL_TASK_INVALID")
+        self._check_leader()
         _write_worker_status("model_call_started")
         try:
             result = self._editor.run(task_type, context)
+            self._check_leader()
         except Exception:
             _write_worker_status("model_call_failed")
             raise
@@ -106,7 +109,7 @@ class _ProgressModelEditor:
 def build_core(root: Path):
     """Construct the shared HubService with NewsModelEditor and inert transports."""
     _require_exact_base()
-    from max_postiz_agent.config import Settings
+    from max_postiz_agent.config import AgentError, Settings
     from max_postiz_agent.db import Database
     from max_postiz_agent.hub import HubService
     from max_postiz_agent.server_bootstrap import require_schema
@@ -124,10 +127,18 @@ def build_core(root: Path):
         require_schema(database)
         require_hub_prepare_role(database, os.environ["EDITORIAL_INSTANCE_ID"])
         translation_mode = os.environ.get("EDITORIAL_NEWS_TRANSLATION_MODE", "required")
-        editor = _ProgressModelEditor(NewsModelEditor(settings, translation_mode=translation_mode))
+        editor = NewsModelEditor(settings, translation_mode=translation_mode)
         no_effects = _NoExternalEffects()
         core = HubService(settings, database, editor=editor, publisher=no_effects,
                           postiz=no_effects, bootstrap_targets=False)
+
+        def check_leader():
+            fence = getattr(core, "editorial_leader_check", None)
+            if fence is None:
+                raise AgentError("EDITORIAL_LEADERSHIP_LOST", 409)
+            fence()
+
+        core.editor = _ProgressModelEditor(editor, check_leader)
         core.routes.injected.update({row["id"]: no_effects for row in core.publishing.get("targets", [])})
         return core
     except Exception:
@@ -676,7 +687,7 @@ def _healthcheck(root: Path) -> bool:
             cursor.execute(
                 "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype='advisory' AND pid=%s "
                 "AND database=(SELECT oid FROM pg_database WHERE datname=current_database()) "
-                "AND classid=(hashtextextended(%s,0) >> 32)::oid "
+                "AND classid=((hashtextextended(%s,0) >> 32) & 4294967295)::oid "
                 "AND objid=(hashtextextended(%s,0) & 4294967295)::oid "
                 "AND objsubid=1 AND granted)", (pid, lock_name, lock_name))
             return cursor.fetchone() == (True,)
@@ -749,6 +760,7 @@ def main(argv: list[str] | None = None) -> int:
             _write_worker_status("leader_acquired", core=core)
             while not stop.is_set():
                 try:
+                    core.editorial_leader_check()
                     # The registry reads run before inference. Close each
                     # statement transaction so DDL and maintenance are not held up.
                     with psycopg.connect(control_dsn, connect_timeout=5, autocommit=True) as control, psycopg.connect(

@@ -272,9 +272,28 @@ def test_native_editor_progress_wrapper_reports_no_model_content(monkeypatch):
             assert task_type == "classify" and context == {"synthetic": True}
             return {"decision": "accept"}, {"receipt": "synthetic"}
 
-    result = _ProgressModelEditor(Editor()).run("classify", {"synthetic": True})
+    result = _ProgressModelEditor(Editor(), lambda: events.append("leader_checked")).run(
+        "classify", {"synthetic": True},
+    )
     assert result == ({"decision": "accept"}, {"receipt": "synthetic"})
-    assert events == ["model_call_started", "model_call_completed"]
+    assert events == ["leader_checked", "model_call_started", "leader_checked", "model_call_completed"]
+
+
+@pytest.mark.parametrize("lose_after_call", [False, True])
+def test_native_editor_fails_closed_when_worker_loses_leadership(monkeypatch, lose_after_call):
+    states = []
+    model_calls = []
+    monkeypatch.setattr("news_prepare_runner._write_worker_status", lambda phase, **_: states.append(phase))
+
+    def check_leader():
+        if not lose_after_call or model_calls:
+            raise AgentError("EDITORIAL_LEADERSHIP_LOST")
+
+    editor = SimpleNamespace(run=lambda *_: model_calls.append("language"))
+    with pytest.raises(AgentError, match="EDITORIAL_LEADERSHIP_LOST"):
+        _ProgressModelEditor(editor, check_leader).run("language", {})
+    assert model_calls == (["language"] if lose_after_call else [])
+    assert states == (["model_call_started", "model_call_failed"] if lose_after_call else [])
 
 
 def test_duplicate_ingestion_is_terminal_without_model_retry(monkeypatch):

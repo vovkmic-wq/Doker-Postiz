@@ -99,3 +99,49 @@ def test_role_lock_rejects_unsupported_role_and_non_postgres_database():
     with pytest.raises(AgentError, match="EDITORIAL_POSTGRES_REQUIRED"):
         with role_leadership(core, "news-prepare"):
             pass
+
+
+def test_postgres_news_lock_fences_and_reports_health_with_negative_key(monkeypatch, tmp_path):
+    import os
+
+    import psycopg
+    from sqlalchemy import create_engine
+    from sqlalchemy.engine import make_url
+
+    from max_postiz_agent.config import Settings
+    from news_prepare_runner import _healthcheck, _write_worker_status
+    from registry import validate_disposable_test_database
+
+    dsn = os.getenv("EDITORIAL_NEWS_TEST_DSN")
+    if not dsn:
+        pytest.skip("isolated NEWS claims PostgreSQL unavailable")
+    scope = validate_disposable_test_database(
+        dsn, disposable_marker=os.getenv("EDITORIAL_CONTROL_TEST_DISPOSABLE", ""),
+    )
+    if scope["dbname"] != "editorial_news_claims_test":
+        pytest.skip("dedicated editorial_news_claims_test database required")
+    with psycopg.connect(dsn) as connection:
+        key = connection.execute(
+            "SELECT hashtextextended('max-postiz:news-prepare-leader:v1', 0)",
+        ).fetchone()
+        assert key[0] < 0
+
+    runtime = tmp_path / "hub.dsn"
+    runtime.write_text(dsn, encoding="utf-8")
+    monkeypatch.setenv("EDITORIAL_HUB_DATABASE_URL_FILE", str(runtime))
+    monkeypatch.setenv("EDITORIAL_PREPARE_STATUS_FILE", str(tmp_path / "status.json"))
+    monkeypatch.setattr(Settings, "load", lambda _root: SimpleNamespace(
+        app={"database_url_env": "NEWS_TEST_HUB_DB"},
+    ))
+    engine = create_engine(make_url(dsn).set(drivername="postgresql+psycopg"))
+    core = SimpleNamespace(db=SimpleNamespace(engine=engine))
+    try:
+        with role_leadership(core, "news-prepare") as acquired:
+            assert acquired is True
+            core.editorial_leader_check()
+            _write_worker_status("leader_acquired", core=core)
+            _write_worker_status("model_call_started")
+            assert _healthcheck(tmp_path) is True
+        assert _healthcheck(tmp_path) is False
+    finally:
+        engine.dispose()

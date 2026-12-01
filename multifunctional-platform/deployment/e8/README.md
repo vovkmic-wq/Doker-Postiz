@@ -647,6 +647,11 @@ a simulated loss of the model response and a fresh worker connection skips it.
 The continuous worker configures its scoped registry login with a read-only
 session default and autocommit. Registry lookups release their relation locks
 before inference, so they can coexist with PostgreSQL schema maintenance.
+The leader check and the independent health probe interpret both halves of
+the 64-bit advisory key as unsigned PostgreSQL OIDs. The worker rechecks
+leadership at each cycle and before and after each model call. Loss of the
+lock blocks further calls and prevents the completed response from advancing
+the draft.
 
 On 1 December 2026, the isolated VM100 NEWS RU setup ran against PostgreSQL
 17.11 with the exact 0.15.28 wheel and verified E0 source archive. The collector

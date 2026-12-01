@@ -69,9 +69,12 @@ def role_leadership(core, role: str):
                         raise RuntimeError
                     current_pid = connection.scalar(text("SELECT pg_backend_pid()"))
                     connection.commit()
+                    # pg_locks exposes both halves as unsigned OIDs, even
+                    # when the original 64-bit advisory key is negative.
                     held = connection.scalar(text(
                         "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype='advisory' "
-                        "AND pid=pg_backend_pid() AND classid=(hashtextextended(:name, 0) >> 32)::oid "
+                        "AND pid=pg_backend_pid() "
+                        "AND classid=((hashtextextended(:name, 0) >> 32) & 4294967295)::oid "
                         "AND objid=(hashtextextended(:name, 0) & 4294967295)::oid "
                         "AND objsubid=1 AND granted)"), {"name": lock_name})
                     connection.commit()
