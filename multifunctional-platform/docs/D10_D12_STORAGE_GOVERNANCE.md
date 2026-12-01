@@ -216,6 +216,43 @@ WAL view blocked all five gates. Non-PostgreSQL counters remained synthetic.
 Receipt `data/check-runs/d11-wal-clusters-vm100-20261201/receipt.json`,
 SHA-256 `507061f0aff5db170fb766f68eacb585cb6314c696ee1152a0c805b6d4eb0191`.
 
+### PostgreSQL snapshot collector
+
+The same storage image includes `storage_postgres_metrics`. Run it against a
+single configured primary, with a mount containing the dedicated observer's
+libpq passfile. Inside the image:
+
+```sh
+/opt/venv/bin/python -m storage_postgres_metrics \
+  --cluster-id "$CLUSTER_ID" --system-identifier "$SYSTEM_IDENTIFIER" \
+  --host "$POSTGRES_HOST" --port "$POSTGRES_PORT" --role "$OBSERVER_ROLE" \
+  --passfile /run/secrets/storage_pgpass \
+  --database "$WAL_OBSERVER_DATABASE" --database "$SECOND_DATABASE"
+```
+
+Give the login CONNECT and EXECUTE on `pg_catalog.pg_control_system()` in the
+listed databases. It also needs EXECUTE on `pg_catalog.pg_ls_waldir()` in the
+first database only. Use a dedicated login without role memberships and without
+access to application tables. The CLI refuses replicas, wrong system
+identifiers, unexpected users and privileged or member roles. The transport
+must be the declared internal endpoint. The passfile is a private read-only
+mount readable by the collector UID and acceptable to libpq.
+
+The command returns `{"postgres": [...]}` only when every database is checked.
+It reads WAL once and ranks the ten largest physical user relations per database
+with indexes and TOAST included in their owning table. PostgreSQL's native
+catalog APIs provide these measurements. The fragment still needs the mounted
+volume and component metrics and the signing path before runtime admission.
+[PostgreSQL 16 administration functions](https://www.postgresql.org/docs/16/functions-admin.html)
+
+On VM100, the exact 0.15.28 image used a dedicated SCRAM login through a private
+Unix socket to read two PostgreSQL 16.15 databases. Direct table reads were denied.
+The reported table size including index and TOAST agreed with an independent
+query. The collector rejected a foreign system identifier and a login that
+was then granted `pg_monitor`. The transient database container was removed.
+Receipt `data/check-runs/d11-postgres-collector-vm100-20261201/receipt.json`,
+SHA-256 `c74c4ee4f4014a9557a503846e513e9571e6f4710b3ac39bb158bc38dbc71e79`.
+
 Retention records preserve active references/holds, unknown, sending, quarantine,
 dispute, claims, approvals, dispatch, receipts, pins, used/cancelled items without
 the exact hot dedupe key, and all classes without explicit policy. An existing

@@ -6,6 +6,7 @@ RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as
 WORKDIR /opt/storage-governance
 COPY multifunctional-platform/profiles/storage_governance.py ./
 COPY multifunctional-platform/profiles/storage_governance_cli.py ./
+COPY multifunctional-platform/profiles/storage_postgres_metrics.py ./
 COPY multifunctional-platform/profiles/retention_proposal.py ./
 COPY multifunctional-platform/profiles/retention-review-proposal.schema.json ./
 

@@ -143,6 +143,9 @@ E9 и реальные публикации требуют отдельного 
    PostgreSQL блокируют проверку пакета при любом возрасте backup/restore.
    Сверяй WAL по `postgres_clusters`, по одной строке на кластер. Повтор
    значения в строках БД служит совместимости. Расхождение закрывает допуск.
+   Снимай PostgreSQL метрики через `storage_postgres_metrics` с отдельным
+   логином, закреплёнными БД и идентификатором primary. Фрагмент PostgreSQL
+   сам по себе не даёт разрешения на операции.
    Он не читает авторитетную БД. Proposal всегда остаётся `apply_allowed=false` и
    `source_removal_allowed=false`; реальный apply требует отдельного live lock/CAS
    пути и штатного C05 authorizer. Численные возраста capacity/backup/restore должны

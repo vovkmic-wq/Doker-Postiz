@@ -1,0 +1,114 @@
+"""Export the PostgreSQL section of a D11 snapshot from a scoped read-only login."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+
+import psycopg
+
+from storage_governance import _ID
+
+
+_SESSION = """
+SELECT session_user, current_user, pg_catalog.current_database(), control.system_identifier,
+       pg_catalog.pg_is_in_recovery(), roles.rolsuper OR roles.rolcreatedb OR roles.rolcreaterole
+          OR roles.rolreplication OR roles.rolbypassrls,
+       EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members WHERE member = roles.oid)
+FROM pg_catalog.pg_control_system() AS control
+JOIN pg_catalog.pg_roles AS roles ON roles.rolname = session_user
+"""
+_DATABASE = "SELECT pg_catalog.pg_database_size(pg_catalog.current_database())"
+_WAL = "SELECT COALESCE(sum(size), 0)::bigint FROM pg_catalog.pg_ls_waldir()"
+_RELATIONS = """
+SELECT pg_catalog.format('%I.%I', namespace.nspname, relation.relname),
+       pg_catalog.pg_total_relation_size(relation.oid) AS bytes
+FROM pg_catalog.pg_class AS relation
+JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+WHERE relation.relkind IN ('r', 'm')
+  AND relation.relpersistence <> 't'
+  AND namespace.nspname !~ '^pg_' AND namespace.nspname <> 'information_schema'
+ORDER BY bytes DESC NULLS FIRST, 1
+LIMIT 10
+"""
+_NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_-]{0,62}")
+
+
+def collect_postgres_metrics(
+    *, cluster_id: str, system_identifier: int, role: str, databases: list[str], connect,
+) -> list[dict]:
+    """Measure each declared database and share the first database's WAL reading."""
+    if (not _ID.fullmatch(cluster_id) or not 0 < system_identifier < 2**64
+            or not _NAME.fullmatch(role) or not 1 <= len(databases) <= 64
+            or len(set(databases)) != len(databases)
+            or any(not _NAME.fullmatch(database) for database in databases)):
+        raise ValueError("STORAGE_POSTGRES_TARGET_INVALID")
+
+    collected = []
+    wal_bytes = None
+    for database in databases:
+        with connect(database) as connection, connection.cursor() as cursor:
+            cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            cursor.execute(_SESSION)
+            if cursor.fetchone() != (role, role, database, system_identifier, False, False, False):
+                raise ValueError("STORAGE_POSTGRES_SCOPE_MISMATCH")
+            if wal_bytes is None:
+                cursor.execute(_WAL)
+                wal_bytes = _byte_count(cursor.fetchone()[0])
+            cursor.execute(_DATABASE)
+            database_bytes = _byte_count(cursor.fetchone()[0])
+            cursor.execute(_RELATIONS)
+            relations = [{"name": name, "total_bytes": _byte_count(size)} for name, size in cursor.fetchall()]
+            collected.append({
+                "cluster_id": cluster_id, "database": database, "database_bytes": database_bytes,
+                "wal_bytes": wal_bytes, "relation_size_method": "pg_total_relation_size",
+                "relation_scope": "non_toast_user_tables", "relations": relations,
+            })
+    return collected
+
+
+def _byte_count(value: int) -> int:
+    if type(value) is not int or value < 0:
+        raise ValueError("STORAGE_POSTGRES_METRIC_UNAVAILABLE")
+    return value
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cluster-id", required=True)
+    parser.add_argument("--system-identifier", required=True, type=int)
+    parser.add_argument("--host", required=True)
+    parser.add_argument("--port", default=5432, type=int)
+    parser.add_argument("--role", required=True)
+    parser.add_argument("--passfile", required=True)
+    parser.add_argument("--database", action="append", required=True)
+    args = parser.parse_args(argv)
+    if not args.host or "," in args.host or not 1 <= args.port <= 65535:
+        print("STORAGE_POSTGRES_TARGET_INVALID", file=sys.stderr)
+        return 2
+
+    def connect(database: str):
+        return psycopg.connect(
+            host=args.host, port=args.port, user=args.role, dbname=database, passfile=args.passfile,
+            connect_timeout=3, options="-c default_transaction_read_only=on -c statement_timeout=5s -c lock_timeout=2s",
+        )
+
+    try:
+        collected = collect_postgres_metrics(
+            cluster_id=args.cluster_id, system_identifier=args.system_identifier, role=args.role,
+            databases=args.database, connect=connect,
+        )
+    except psycopg.Error:
+        print("STORAGE_POSTGRES_METRIC_UNAVAILABLE", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(json.dumps({"postgres": collected}, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
