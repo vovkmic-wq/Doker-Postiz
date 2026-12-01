@@ -898,7 +898,9 @@ acceptance.
 ### CPU allocation for an isolated rehearsal
 
 The router defaults to a Docker quota of two CPUs and two llama.cpp threads.
-Set `LLAMA_ROUTER_CPUS=4` for the isolated VM100 model rehearsal after checking
-the guest has that capacity. The same value sets the quota and thread count.
-The entry point rejects other values before opening model artifacts. The
-model digests, one resident slot and 7 GiB container limit stay pinned.
+For an isolated model rehearsal, `LLAMA_ROUTER_CPUS` also accepts 4 or 6
+after checking the guest has that capacity. The same value sets the quota
+and thread count. The entry point rejects other values before opening model
+artifacts. The model digests, one resident slot and 7 GiB container limit
+stay pinned. Confirm the selected quota on the isolated VM before measuring
+latency.

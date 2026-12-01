@@ -669,6 +669,10 @@ the exact scheme and path. The validator and independent review remain required.
 The preceding VM100 attempt stored `blocked_unknown` with
 `OPENCODE_GENERATION_FAILED` after 600.118 seconds from session binding, with
 no completed review response, persisted draft, or dispatch.
+The next four-CPU run reached the same unresolved state after 600.113
+seconds. The 16-vCPU VM100 can rehearse six router threads with the matching
+Docker quota. The journal and deadline remain unchanged. VM113 retains
+its existing budget.
 
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing

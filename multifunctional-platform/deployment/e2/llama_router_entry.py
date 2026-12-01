@@ -25,7 +25,7 @@ def model_directory(directory, artifacts):
 
 def main():
     threads = os.environ.get("LLAMA_ROUTER_CPUS", "2")
-    if threads not in {"2", "4"}:
+    if threads not in {"2", "4", "6"}:
         raise ValueError("LLAMA_ROUTER_CPU_BUDGET_INVALID")
     binary = Path("/runtime/llama-server")
     directory = Path("/models")

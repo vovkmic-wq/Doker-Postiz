@@ -7,7 +7,7 @@ import llama_router_entry
 from llama_router_entry import MODELS, model_directory
 
 
-@pytest.mark.parametrize(("budget", "threads"), [(None, "2"), ("4", "4")])
+@pytest.mark.parametrize(("budget", "threads"), [(None, "2"), ("4", "4"), ("6", "6")])
 def test_router_uses_matching_threads_for_bounded_cpu_budget(monkeypatch, budget, threads):
     monkeypatch.delenv("LLAMA_ROUTER_CPUS", raising=False)
     if budget is not None:
