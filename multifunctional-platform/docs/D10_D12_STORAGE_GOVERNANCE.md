@@ -613,6 +613,23 @@ synthetic table, and VM113 and production key custody remain open.
 Receipt `data/check-runs/d10-c05-common-vm100-20261201/receipt.json`, SHA-256
 `86bfc4a15b02c41d4616b1965bd34e217270d0baa19fae61750b9f4814721de4`.
 
+The next seven-component VM100 checkpoint used the native 0.15.28
+editorial PostgreSQL schema initialized by Alembic. The fixture seeded
+the normal Hub material, draft, variant and approval path. A synthetic
+inbox recorded one MAX effect and deliberately lost its acknowledgment.
+The host closed the editorial writer and set the source database to
+read-only before the common capture. A fresh clone restored from the
+593,920-byte off-host bundle reported all 40 editorial tables and the
+same fingerprint for the verified editorial records and relationships.
+The restored paused Hub kept the original `unknown` and its single attempt,
+refused a new dispatch on that draft, and deduplicated the same input.
+The synthetic inbox counts were unchanged after restore. The fixture
+also read the restored Postiz draft, Temporal history, Redis, uploads
+and C05 pin. Configuration and trust material were provisioned separately.
+Production archive key custody and VM113 acceptance remain open.
+Receipt `data/check-runs/d10-editorial-common-vm100-20261201/receipt.json`,
+SHA-256 `1eb9d645c24afcb937becabb3d052610012ea7c66bab5e6d7fb6ba745082f1c2`.
+
 ### Support attestation issuer
 
 The separate Linux role runs `storage_support_issue`:
