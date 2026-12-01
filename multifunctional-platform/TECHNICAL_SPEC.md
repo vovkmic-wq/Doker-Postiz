@@ -19,12 +19,20 @@ dependencies и approved wheel не менялись.
 MADLAD HTTP handler, readback helper и check runner. Тесты создают только metadata
 stubs для wheel verifier и не используют предыдущие runtime packages.
 
-Canonical `python scripts/check.py`: **8,463 passed, 216 skipped, 0 failed/errors,
-1 warning**; отчёт `data/check-runs/20261129T230755Z-97a5954b/`. Skips перечислены в
+Canonical `python scripts/check.py`: **8,464 passed, 216 skipped, 0 failed/errors,
+1 warning**; отчёт `data/check-runs/20261130T193149Z-c94a3f09/`. Skips перечислены в
 отчёте и относятся к Linux/POSIX API, Windows symlink privileges и отсутствующему
 явно заданному disposable PostgreSQL URL. Это не доказывает Linux runtime,
 PostgreSQL, Docker image, VM113 deployment или live acceptance. E2 OpenCode candidate
 2.4.2 не заменяет действующий 2.0.17 pin и остаётся непроверенным runtime.
+
+Отдельный прогон 1 декабря на Windows с PostgreSQL и агентом 0.15.28
+завершил все девять этапов `scripts/check.py --postgres`. Pytest:
+**8 648 passed, 43 skipped, 0 failed/errors**. Отчёт и JUnit сохранены
+в `data/check-runs/20261201T060800Z-08d79dd3/`. Пропуски связаны с
+Linux/POSIX API, правами Windows на символические ссылки и отсутствием
+отдельного PostgreSQL стенда для monitor QA. Этот прогон не проверял
+VM113 или доставку внешним адресатам.
 
 
 Версия документа **1.0.7**, 30 ноября 2026, Europe/Moscow.
