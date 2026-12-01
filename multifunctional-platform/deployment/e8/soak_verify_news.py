@@ -11,7 +11,7 @@ from sqlalchemy.engine import make_url
 
 from max_postiz_agent.config import Settings, fingerprint
 from max_postiz_agent.db import Database, Material, serialize
-from news_review_evidence import check_generation_rows
+from news_review_evidence import check_generation_rows, reprints_news_source
 from news_preview import preview_news_item
 from registry import get_current_profile
 from soak_inbox import draft_pin, require_editorial_readiness
@@ -43,6 +43,8 @@ def verify_news(control, events, hub_session, settings, *, instance, profile_rev
             or not legacy["rights"]["verified"] or not legacy["rights"]["allow_derivative"] or not legacy["rights"]["allow_storage"]
             or legacy["rights"]["evidence_ref"] != "sha256:" + evidence["license_terms_sha256"]):
         raise ValueError("SOAK_DRAFT_SOURCE_BINDING_MISMATCH")
+    if config["pipeline"]["translation"] == "none" and reprints_news_source(pin["draft"]["body"], material.text):
+        raise ValueError("SOAK_NEWS_SOURCE_REPRINTED")
     require_editorial_readiness(pin)
     candidate = {key: value for key, value in pin["draft"].items() if key != "checks"}
     check_generation_rows(hub_session, settings, candidate, serialize(material), channel)

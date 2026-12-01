@@ -410,7 +410,10 @@ def prepare_one(core, control, events, *, instance_id: str,
                              claim_id=claim["claim_id"], expected_state="bound", state="model_started")
             claim_state = "model_started"
             draft_id = core.edit_story("main", story_id)
-            result = _verify_prepared_draft(core, draft_id, story_id, job_info["material_id"])
+            result = _verify_prepared_draft(
+                core, draft_id, story_id, job_info["material_id"],
+                russian_only=config["pipeline"]["translation"] == "none",
+            )
             terminal = "completed" if result["state"] == "ready" else "review_required"
             _finish_hub_job(core, job_info["job_id"])
             transition_claim(events, instance_id=instance_id, observation_id=observation_id,
@@ -472,11 +475,12 @@ def _with_admission_warning(result: dict[str, Any], decision: dict[str, Any] | N
     return result
 
 
-def _verify_prepared_draft(core, draft_id: str, story_id: str, material_id: str) -> dict[str, Any]:
+def _verify_prepared_draft(core, draft_id: str, story_id: str, material_id: str, *,
+                           russian_only: bool = False) -> dict[str, Any]:
     from sqlalchemy import select
     from max_postiz_agent.config import fingerprint
     from max_postiz_agent.db import Draft, DraftRevision, Material
-    from news_review_evidence import check_generation_rows
+    from news_review_evidence import check_generation_rows, reprints_news_source
 
     with core.db.session() as session:
         draft = session.get(Draft, draft_id)
@@ -490,9 +494,12 @@ def _verify_prepared_draft(core, draft_id: str, story_id: str, material_id: str)
             raise ValueError("NEWS_PREPARE_DRAFT_HISTORY_INVALID")
         serialized = {column.name: getattr(material, column.name) for column in Material.__table__.columns}
         channel = core.settings.channel("main")
+        checks = draft.current.get("checks", [])
+        if russian_only and reprints_news_source(draft.current["body"], material.text):
+            checks = [*checks, "NEWS_SOURCE_REPRINTED"]
         state = "ready" if (draft.state in {"review_pending", "approved"}
                             and draft.current.get("decision") == "accept"
-                            and draft.current.get("checks") == []) else "review_required"
+                            and draft.current.get("checks") == [] and not checks) else "review_required"
         # Hub adds its checks after the model receives the candidate. Keep
         # those checks in the immutable draft hash, outside the model hash.
         candidate = {key: value for key, value in draft.current.items() if key != "checks"}
@@ -501,7 +508,7 @@ def _verify_prepared_draft(core, draft_id: str, story_id: str, material_id: str)
         return {"state": state, "draft_id": draft.id, "draft_revision": draft.revision,
                 "draft_sha256": fingerprint(draft.current), "story_id": story_id,
                 "material_id": material_id, "publishable": False,
-                "quality_state": draft.current.get("decision"), "checks": draft.current.get("checks", [])}
+                "quality_state": draft.current.get("decision"), "checks": checks}
 
 
 def _finish_hub_job(core, job_id: str) -> None:

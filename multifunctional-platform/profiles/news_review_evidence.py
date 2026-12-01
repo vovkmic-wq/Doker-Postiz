@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 import re
+from unicodedata import normalize
 
 from sqlalchemy import select
 
@@ -14,6 +15,13 @@ from max_postiz_agent.translation import MADLAD_ARTIFACT_SHA256, MADLAD_BACKEND_
 
 FILES = {"intent.json", "session.json", "create.json", "create.raw",
          "response.json", "response.raw", "validated.json"}
+
+
+def reprints_news_source(body: str, original: str) -> bool:
+    """Detect the original's complete word sequence in the draft prose."""
+    source_words = " ".join(re.findall(r"[^\W_]+", normalize("NFKC", original).casefold()))
+    body_words = " ".join(re.findall(r"[^\W_]+", normalize("NFKC", body).casefold()))
+    return bool(source_words) and f" {source_words} " in f" {body_words} "
 
 
 def _replay_generation(root, usage, task, model_id):

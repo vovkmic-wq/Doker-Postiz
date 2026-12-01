@@ -709,6 +709,13 @@ uses the 900-second client limit. The gateway idle timeout, one-hour read-back
 limit and durable unknown rules remain in force. A positive read-back on
 both synthetic routes is still required.
 
+The worker and E8 verifier hold a NEWS RU draft when the source's full word
+sequence appears in its body. Unicode normalization, case, punctuation and
+whitespace changes do not bypass that check. The worker records
+`NEWS_SOURCE_REPRINTED` alongside native checks and keeps the original
+draft and model receipt hashes. On the read-only VM100 clone, both paths
+rejected the historical copy with zero approvals, dispatches or model calls.
+
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing
 per-instance SELECT-only control role. Its administrative control DSN is used

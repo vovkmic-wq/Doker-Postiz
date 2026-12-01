@@ -119,6 +119,19 @@ def test_review_replay_rejects_inconsistent_receipt_metadata(model_clients, file
         replay_review(editor.reviewer.root, usage, candidate, material, channel)
 
 
+@pytest.mark.parametrize(("body", "reprinted"), [
+    ("Обсерватория открыла новый зал. Экскурсии начнутся в субботу.", True),
+    ("ОБСЕРВАТОРИЯ открыла новый зал — экскурсии начнутся\nв субботу. Источник", True),
+    ("С субботы в новом зале обсерватории проводят экскурсии.", False),
+    ("«Экскурсии начнутся в субботу», сообщили в обсерватории.", False),
+])
+def test_full_news_reprint_check_distinguishes_quotes_from_a_copied_original(body, reprinted):
+    from news_review_evidence import reprints_news_source
+
+    original = "Обсерватория открыла новый зал. Экскурсии начнутся в субботу."
+    assert reprints_news_source(body, original) is reprinted
+
+
 def test_language_gate_uses_both_pinned_models_and_native_receipts(model_clients):
     editor, requests = model_clients
     context = {"expected_language": "ru", "parser_signal": "ru",

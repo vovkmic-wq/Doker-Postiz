@@ -497,7 +497,7 @@ def test_russian_worker_checks_language_confidence_boundary_before_ingestion(
                         lambda *_a, **_k: {"job_id": "job-success", "material_id": "material-success",
                                            "state": "claimed"})
     monkeypatch.setattr(news_prepare_runner, "_verify_prepared_draft",
-                        lambda *_a: {"state": "ready", "draft_id": "draft-success", "draft_revision": 1,
+                        lambda *_a, **_k: {"state": "ready", "draft_id": "draft-success", "draft_revision": 1,
                                      "draft_sha256": "c" * 64, "checks": [], "publishable": False})
     monkeypatch.setattr(news_prepare_runner, "_finish_hub_job", lambda *_a, **_k: None)
 
