@@ -2471,7 +2471,7 @@
     },
     {
       "id": "E8-news-raw-receipt-v10-01528-2026-12-01",
-      "baseline_commit": "6aa17b5",
+      "baseline_commit": "6aa17b556b3772b2d908b523263abcc9b9ffe191",
       "package_version": "0.15.28",
       "hash_algorithm": "sha256-lf-normalized",
       "files": {

@@ -938,6 +938,18 @@ and removed zero on replay. The archived original fixture was preserved.
 The role handles staging bytes. Hot-source retention and the C05 purge
 authorizer remain separate acceptance checks.
 
+On VM102, a NEWS v10 rehearsal restored a PostgreSQL 17.11 custom-format
+dump into a second disposable PostgreSQL container and restored the matching
+C05 volume archive into another directory. The read-only check matched the
+original observation, schema digest, C05 revision, receipt ID and the 78,848-byte
+object SHA-256. Replaying the same source candidate against the clone persisted
+no duplicate. A `blocked_unknown` claim returned its original ID and kept
+both historical events. Both temporary database containers were removed.
+Receipt `data/check-runs/inspur-multivm-20261201/vm102-news-v10-restore-receipt.json`
+has SHA-256 `dea7c8a68aace0fd3dc135a3ba0c68ea41995f97a828a325a60c32d1e1bcd2a9`.
+This rehearsal covers the paired NEWS and C05 restore on one test VM.
+D10–D12 retention authorization, archive placement and VM113 remain open.
+
 The command-line entrypoint requires `--fixture-root` with an exact
 `.e8-c05-fixture-root.json` marker. Source and archive paths must be the exact
 `stores/<instance_id>/{source,archive}` children, each with a role-bound
