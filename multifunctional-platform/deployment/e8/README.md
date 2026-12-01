@@ -614,6 +614,9 @@ their context to the checkout root. The router reads its entry point and lock fr
 the supplied model bundle. Setup creates the project-owned internal backend
 before Compose attaches the router and gateway to it. The launcher checks the
 local editor image ID before using its content-addressed tag in BuildKit.
+The pinned OpenCode 2.0.17 client adds `store: false` to native streaming calls.
+The gateway accepts and removes this exact value before forwarding the request.
+Other values still fail request validation.
 
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing

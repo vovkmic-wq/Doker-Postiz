@@ -27,6 +27,7 @@ _MODEL_ALIASES = {"qwen35-9b", "qwen25-coder-7b"}
 _REQUEST_FIELDS = {
     "model", "messages", "temperature", "top_p", "max_tokens", "stream", "stop", "seed",
     "presence_penalty", "frequency_penalty", "response_format", "stream_options", "n", "top_k",
+    "store",
 }
 _PROXY_ENV = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
 
@@ -76,6 +77,8 @@ def _valid_completion_body(payload: Any, policy: GatewayPolicy) -> bool:
             or payload.get("model") not in policy.allowed_models
             or payload.get("tools") is not None or payload.get("tool_choice") is not None
             or payload.get("functions") is not None or payload.get("function_call") is not None):
+        return False
+    if "store" in payload and payload["store"] is not False:
         return False
     messages = payload.get("messages")
     if not isinstance(messages, list) or not 1 <= len(messages) <= 128:
@@ -209,6 +212,8 @@ def create_app(policy_value: dict, token: str, *, client: httpx.AsyncClient | No
             return JSONResponse({"code": "MODEL_GATEWAY_INVALID_REQUEST"}, status_code=400)
         if not _valid_completion_body(payload, policy):
             return JSONResponse({"code": "MODEL_GATEWAY_REQUEST_REJECTED"}, status_code=422)
+        # OpenCode 2.0.17 explicitly disables provider-side storage.
+        payload.pop("store", None)
         if not await gate.acquire_request():
             return JSONResponse({"code": "MODEL_GATEWAY_QUOTA_EXCEEDED"}, status_code=429,
                                 headers={"Retry-After": "60"})

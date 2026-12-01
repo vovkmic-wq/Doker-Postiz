@@ -1,5 +1,7 @@
 """Per-profile model gateway authentication and request policy checks."""
 
+import json
+
 import httpx
 from fastapi.testclient import TestClient
 
@@ -68,6 +70,28 @@ def test_other_profile_token_and_unknown_model_are_rejected_before_upstream():
     assert unknown_alias.status_code == 422
     assert no_tools.status_code == 422
     assert calls == []
+
+
+def test_native_opencode_can_explicitly_disable_provider_storage():
+    calls = []
+    request = {
+        "model": "qwen35-9b",
+        "messages": [{"role": "system", "content": "Fixture"}, {"role": "user", "content": "Synthetic input"}],
+        "max_tokens": 4096,
+        "seed": 42,
+        "stream": True,
+        "stream_options": {"include_usage": True},
+        "temperature": 0,
+    }
+    with TestClient(create_app(policy(), TOKEN_A, client=fake_upstream(calls))) as client:
+        headers = {"Authorization": f"Bearer {TOKEN_A}"}
+        assert client.post("/v1/chat/completions", json={**request, "store": False}, headers=headers).status_code == 200
+        for value in (True, None, 0, "false"):
+            assert client.post(
+                "/v1/chat/completions", json={**request, "store": value}, headers=headers,
+            ).status_code == 422
+    upstream, = calls
+    assert json.loads(upstream.content) == request
 
 
 def test_gateway_policy_is_server_scoped_and_rejects_unknown_fields():
