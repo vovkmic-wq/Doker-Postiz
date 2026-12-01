@@ -687,10 +687,24 @@ copy and corrupted read-back fail closed.
 This E8 fixture only writes the archive copy and source checkpoint on synthetic
 stores on distinct devices. It does not remove the hot source, call `/purge`,
 authorize retention, operate on a live instance or replace a coordinated backup.
-Run only after the active D12 window, with fresh disposable C05 roots and
-synthetic policy/input. The C05 authorizer and purge remain separate gates; no
+On VM113, run only after the active D12 window, with fresh disposable C05 roots
+and synthetic policy/input. The C05 authorizer and purge remain separate gates; no
 physical reclamation is demonstrated. Local tests are in
 `test_storage_c05_archive_fixture.py` and are not VM113 acceptance.
+
+On isolated VM100, a Linux rehearsal with agent 0.15.28 used ext4 for the
+source and tmpfs for the archive. The real device check rejected a second
+directory on ext4. The child process exited after C05 content finalization
+and before archive seal. Reopening both stores and replaying the operation
+retained one archived revision. A separate restore operation copied the
+800,000-byte asset back to a fresh ext4 store and preserved its ID, revision,
+and SHA-256. Corrupting the temporary archive then caused an exact read-back
+failure while the original remained readable. The 12 fixture tests also passed.
+The rehearsal exercised the Linux host and SQLite C05 stores. A persistent
+archive, Docker maintenance, C05 purge, physical reclamation, and VM113
+acceptance still require evidence. Local receipt
+`data/check-runs/d10-c05-vm100-disjoint-20261201/receipt.json`,
+SHA-256 `1f69bacef3ff6ae5042d1c5b9136205104a27cca4273554df188e5b27687d448`.
 
 The command-line entrypoint requires `--fixture-root` with an exact
 `.e8-c05-fixture-root.json` marker. Source and archive paths must be the exact

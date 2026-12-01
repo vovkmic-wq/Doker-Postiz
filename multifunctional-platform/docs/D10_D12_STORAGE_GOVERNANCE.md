@@ -203,6 +203,15 @@ selected. Runtime-v2 currently has only local synthetic contract tests. VM113
 validation is postponed until the active 72-hour D12 window ends.
 VM112 and working services remain untouched.
 
+### C05 dual-filesystem rehearsal on VM100 — 1 December 2026
+
+The [E8 rehearsal](../deployment/e8/README.md#c05-synthetic-archive-and-restore-proof)
+exercised the C05 archive copy across real ext4 and tmpfs devices and reopened
+both stores after a process exit between copy and seal. It verified a separate
+restore to a fresh store and rejection of corrupt archive bytes. The archive was
+temporary. A durable off-host archive, the maintenance role and dependency
+retention, authorized hot-data reclamation, and the complete A26 cycle remain open.
+
 ## Source-derived profile inventory — 28 November 2026
 
 [`profiles/storage-data-registry.synthetic.json`](../profiles/storage-data-registry.synthetic.json)
