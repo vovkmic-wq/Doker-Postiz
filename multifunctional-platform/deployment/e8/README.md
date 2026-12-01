@@ -633,6 +633,22 @@ credential. Receipt SHA-256
 `294c407e6560b94402cdd4aa9340260f918b940eafe7941df52fc7e975bda5ba`.
 The smoke check made no actual model calls or external sends.
 
+The RU setup records the Hub database identity digest in its permit and seed
+receipt. The observer checks it while opening the fixture and in the transaction
+that reads the verified draft. The runner compares the seed and read-back
+digests before passing `--database-scope` to `soak_dispatch.py`.
+The digest covers the database name, OID and PostgreSQL start instant.
+
+On VM100 the native 0.15.28 dispatch path used a ready Russian draft from a
+deterministic fixture editor. The pinned PostgreSQL 16.15 database and
+independent MAX and Telegram inboxes showed one exact read-back per route.
+After loss of a MAX response, a separate run kept one inbox entry and
+`unknown` with one attempt. Recovery of the pending and unknown snapshots
+into two paused databases preserved each snapshot and added no inbox entries.
+The original scope rejected both restored copies. The synthetic editor made
+zero model and translation calls. Receipt SHA-256
+`5e939fa16d3d4987d4374b264b25d7b24b9166fa5b42de83da4975bde754d0aa`.
+
 The RU synthetic RSS includes an English item, a mixed-language item, and a too-short
 item alongside the permitted Russian candidate. The post-soak run checks their exact
 stored language-gate reasons, requires the durable prepare worker to return

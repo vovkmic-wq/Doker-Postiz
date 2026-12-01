@@ -417,8 +417,10 @@ PY
         draft_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["draft_id"])' "$out/prepare.json")
         draft_revision=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["draft_revision"])' "$out/prepare.json")
         draft_sha256=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["draft_sha256"])' "$out/prepare.json")
+        hub_database_scope=$(python3 -c 'import json,sys; a,b=(json.load(open(name))["hub_database_scope"] for name in sys.argv[1:]); assert a==b; print(a)' "$out/prepare.json" "$out/seed.json")
+        [[ "$hub_database_scope" =~ ^[a-f0-9]{64}$ ]]
         docker exec "$client" /opt/venv/bin/python /code/deployment/e8/soak_dispatch.py \
-            --profile news --draft-id "$draft_id" --draft-revision "$draft_revision" \
+            --profile news --database-scope "$hub_database_scope" --draft-id "$draft_id" --draft-revision "$draft_revision" \
             --draft-sha256 "$draft_sha256" --root /case/settings --inbox-dir /case/inboxes \
             --dsn-file /case/hub.dsn >"$out/dispatch.json" 2>"$out/dispatch-error.private"
         python3 - "$out/dispatch.json" <<'PY'

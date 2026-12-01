@@ -2458,6 +2458,18 @@
   },
   "implementation_addenda": [
     {
+      "id": "E8-news-synthetic-hub-scope-01528-2026-12-01",
+      "baseline_commit": "413a107a02371332cde0b02c4c36358f67a08fcd",
+      "package_version": "0.15.28",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/seed_news_model_acceptance.py": "d33b4078a0f601e5b21f4cc4c112de5d3677b88dc10f2cff0b696007bb7e1d40",
+        "multifunctional-platform/deployment/e8/soak_news_prepare.py": "cef0287fca079878395f632a3dbd658cc85d23e724d6e56f7d4ee6cfdcf4b131",
+        "multifunctional-platform/deployment/e8/run_news_model_fixture.sh": "82694b1dbc1b8ceff1587a9cbb1363303c8b00b0a6fe9ee20f8a4eef43352fc3",
+        "multifunctional-platform/deployment/e8/test_news_compose_worker_readback.py": "3e270a47aa6e5981cb63a98c2b4f6b0f03be648e134d382b12059c8e49371dd3"
+      }
+    },
+    {
       "id": "E8-news-claim-revision-v9-01528-2026-12-01",
       "baseline_commit": "a0d19d2c5e048fd5ebc763c724904184ef1768f4",
       "package_version": "0.15.28",

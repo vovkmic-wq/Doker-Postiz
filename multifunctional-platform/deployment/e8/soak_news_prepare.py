@@ -3,6 +3,7 @@ import argparse
 from importlib.metadata import version
 import json
 import os
+import re
 import sys
 from pathlib import Path
 import time
@@ -233,12 +234,13 @@ def wait_for_worker_claim(events, *, instance, revision, observation_id, wait_se
 
 
 def read_worker_result(hub, events, control, *, instance, revision, observation_id, start, hour, item,
-                       russian_rejections, russian_duplicates):
+                       russian_rejections, russian_duplicates, hub_database_scope):
     """Read and independently verify the durable result produced by Compose worker."""
     from sqlalchemy import select, text
     from max_postiz_agent.db import Material
     from news_prepare_claims import read_claim
     from registry import get_current_profile
+    from soak_backlog import DATABASE_IDENTITY_SQL, database_scope
     from soak_verify_news import verify_news
 
     profile_record = get_current_profile(control, instance)
@@ -271,6 +273,8 @@ def read_worker_result(hub, events, control, *, instance, revision, observation_
         raise ValueError("SOAK_NEWS_COMPOSE_WORKER_RESULT_MISMATCH")
     with hub.db.session() as session:
         session.execute(text("SET TRANSACTION READ ONLY"))
+        if database_scope(session.execute(text(DATABASE_IDENTITY_SQL)).one()) != hub_database_scope:
+            raise ValueError("SOAK_FOREIGN_HUB_DATABASE")
         verified = verify_news(control, events, session, hub.settings, instance=instance,
                                profile_revision=revision, observation_id=observation_id,
                                draft_id=draft_id, epoch=start, hour=hour)
@@ -513,6 +517,11 @@ def main():
         if args.russian_worker:
             allowed_permit_shapes.add(frozenset(fields | {"source_index", "item_index", "russian_rejections",
                                                        "russian_duplicates"}))
+            allowed_permit_shapes.add(frozenset(fields | {"source_index", "item_index", "russian_rejections",
+                                                       "russian_duplicates", "hub_database_scope"}))
+        hub_scope = permit.get("hub_database_scope")
+        if args.worker_readback and (not isinstance(hub_scope, str) or not re.fullmatch(r"[a-f0-9]{64}", hub_scope)):
+            raise ValueError("SOAK_NEWS_HUB_DATABASE_SCOPE_REQUIRED")
         if (frozenset(permit) not in allowed_permit_shapes
                 or type(source) is not int or not 0 <= source < SOURCES
                 or type(item) is not int or not 0 <= item < PER_SOURCE
@@ -552,23 +561,25 @@ def main():
                 raise ValueError("SOAK_NEWS_EXACT_INPUT_REQUIRED")
             ident, = rows[0]
             item, proof = preview_news_item(events, get_current_profile(control, instance), revision, ident)
-            if args.worker_readback:
-                events.commit()
-                control.commit()
-                wait_for_worker_claim(events, instance=instance, revision=revision,
-                                      observation_id=ident, wait_seconds=args.worker_wait_seconds)
             from news_model_editor import NewsModelEditor
             editor_factory = ((lambda settings: NewsModelEditor(settings, translation_mode="none"))
                               if args.russian_worker else (NewsModelEditor if args.pinned_models else None))
             with open_fixture_hub(args.root, args.dsn_file, args.inbox_dir, profile="news",
                                   editor_factory=None if args.worker_readback else editor_factory,
+                                  expected_database=hub_scope if args.worker_readback else None,
                                   read_only=args.worker_readback) as (hub, _):
                 if args.worker_readback:
+                    events.commit()
+                    control.commit()
+                    wait_for_worker_claim(events, instance=instance, revision=revision,
+                                          observation_id=ident, wait_seconds=args.worker_wait_seconds)
                     result = read_worker_result(
                         hub, events, control, instance=instance, revision=revision,
                         observation_id=ident, start=args.start, hour=args.hour, item=item,
                         russian_rejections=russian_rejections, russian_duplicates=russian_duplicates,
+                        hub_database_scope=hub_scope,
                     )
+                    result["hub_database_scope"] = hub_scope
                 else:
                     result = prepare_news(hub, events, control, instance=instance, revision=revision,
                                           observation_id=ident,

@@ -15,6 +15,7 @@ from max_postiz_agent.config import Settings
 from rehearse_soak_collectors import poll_one
 from registry import get_current_profile, provision_instance_metrics_role
 from check_news_reviewer import review_response_format
+from soak_backlog import DATABASE_IDENTITY_SQL, database_scope
 from soak_feed import HOURS, RU_MIRROR_CASE, RU_REJECTION_CASES, identity
 from soak_hub_setup import create_tree, initialize_hub
 
@@ -79,12 +80,14 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
                                   or report["ingestion"]["unexpected_rows"] != 0))):
         raise ValueError("NEWS_FIXTURE_INGESTION_INCOMPLETE")
     instance = report["instance"]
+    hub_scope = None
     if news_russian:
         from news_prepare_hub_role import provision_hub_prepare_role
 
         hub_uri = make_url(hub_dsn.read_text(encoding="utf-8").strip())
         password = token_hex(32)
         with psycopg.connect(hub_dsn.read_text(encoding="utf-8").strip()) as hub:
+            hub_scope = database_scope(hub.execute(DATABASE_IDENTITY_SQL).fetchone())
             role = provision_hub_prepare_role(hub, instance_id=instance, password=password)
         with (state / "hub-prepare.dsn").open("x", encoding="utf-8") as stream:
             stream.write(hub_uri.set(username=role, password=password).render_as_string(hide_password=False))
@@ -151,6 +154,7 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
     if profile == "news":
         permit.update(source_index=0, item_index=0)
         if news_russian:
+            permit["hub_database_scope"] = hub_scope
             permit["russian_rejections"] = rejected_cases
             permit["russian_duplicates"] = duplicate_cases
     else:
@@ -209,7 +213,8 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
     assert Settings.load(settings.root).hash == settings.hash
     return {"start": epoch, "instance": instance, "profile_revision": revision,
             "observations": report["ingestion"]["detected_items"],
-            "russian_rejections": rejected_cases, "russian_duplicates": duplicate_cases}
+            "russian_rejections": rejected_cases, "russian_duplicates": duplicate_cases,
+            **({"hub_database_scope": hub_scope} if news_russian else {})}
 
 
 if __name__ == "__main__":

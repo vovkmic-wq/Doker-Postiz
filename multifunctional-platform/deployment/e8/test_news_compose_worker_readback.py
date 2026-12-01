@@ -38,6 +38,8 @@ def test_runner_waits_for_compose_worker_readback_before_replaying_or_pausing():
 
     assert readback < completed_poll < replay < pause
     assert "--worker-wait-seconds 3600" in runner[readback:completed_poll]
+    dispatch_start = runner.index('python /code/deployment/e8/soak_dispatch.py', completed_poll)
+    assert '--database-scope "$hub_database_scope"' in runner[dispatch_start:]
     cleanup = runner.index("trap on_exit EXIT")
     config = runner.index('dc config --quiet')
     build = runner.index('dc build --pull=false model-gateway news-prepare')
@@ -52,6 +54,24 @@ def test_runner_waits_for_compose_worker_readback_before_replaying_or_pausing():
     assert 'if [[ "$status" -eq 0 ]]; then exit 0; fi\n    if [[ "$setup_created_out" -eq 1 ]]; then' in runner
     assert '[[ "$setup_created_out" -eq 1 ]]' in runner
     assert 'project="e8-${profile}-$(openssl rand -hex 12)"' in runner
+
+
+def test_observer_rejects_an_unbound_hub_before_opening_any_database(tmp_path, monkeypatch, capsys):
+    import sys
+    import soak_news_prepare
+
+    permit = tmp_path / "permit.json"
+    permit.write_text(json.dumps({"scope": "synthetic-news-prepare", "instance": "e8-news-test",
+                                  "revision": "sha256:" + "a" * 64, "start": 1795694400, "hours": 1}),
+                      encoding="utf-8")
+    missing = str(tmp_path / "must-not-open")
+    monkeypatch.setattr(sys, "argv", [
+        "soak_news_prepare.py", "--russian-worker", "--worker-readback", "--start", "1795694400", "--hour", "0",
+        "--root", missing, "--dsn-file", missing, "--inbox-dir", missing, "--control-dsn-file", missing,
+        "--events-dsn-file", missing, "--permit-file", str(permit), "--journal", missing,
+    ])
+    assert soak_news_prepare.main() == 1
+    assert json.loads(capsys.readouterr().out) == {"state": "failed", "code": "SOAK_NEWS_HUB_DATABASE_SCOPE_REQUIRED"}
 
 
 @pytest.mark.parametrize(

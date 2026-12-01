@@ -455,6 +455,11 @@ observation fence. Use the registry SHA-256 for new claims. The observer may
 wait up to 3,600 seconds in short read-only transactions; stop on a terminal
 refusal or revision mismatch without repeating the attempt.
 
+Bind the Russian fixture's seed permit, observer read-back and synthetic dispatch
+to the same Hub database scope. Verify that a restored copy with identical
+bindings fails the original scope check. A lost MAX response must preserve one
+durable attempt and must not add another inbox entry after recovery.
+
 The E8 synthetic runner uses separate databases in one PostgreSQL container.
 Mount the per-instance SELECT-only control reader DSN in NEWS prepare and reserve
 the administrative DSN for fixture setup. Verify the reader's exact scope and
