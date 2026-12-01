@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
+import tarfile
 from pathlib import Path
 
 import pytest
 
 import package_postiz_candidate as bundle
+
+
+def _git(root, *args):
+    return subprocess.check_output(
+        ["git", "-C", str(root), "-c", "user.name=E3 fixture",
+         "-c", "user.email=fixture@example.invalid", *args],
+    ).decode().strip()
 
 
 def _set_project_root(monkeypatch, tmp_path: Path) -> tuple[Path, Path]:
@@ -50,10 +59,10 @@ def test_adapter_allowlist_comes_from_committed_dockerfile(monkeypatch):
     monkeypatch.setattr(
         bundle,
         "_git_show",
-        lambda path: b"COPY committed-adapter.ts /app/adapter.ts\n",
+        lambda _commit, _path: b"COPY committed-adapter.ts /app/adapter.ts\n",
     )
 
-    names = bundle._committed_source_files()
+    names = bundle._committed_source_files("a" * 40)
 
     assert "committed-adapter.ts" in names
     assert "Dockerfile.production" in names
@@ -61,6 +70,55 @@ def test_adapter_allowlist_comes_from_committed_dockerfile(monkeypatch):
     assert "migrations/2.26.0/run_disposable_migration.py" in names
     assert "migrations/2.26.0/disposable-migration-receipt.schema.json" in names
     assert "migrations/2.26.0/disposable-target-identity.schema.json" in names
+
+
+def test_head_change_cannot_mix_adapter_bytes_and_receipt(monkeypatch, tmp_path):
+    project, output_root = _set_project_root(monkeypatch, tmp_path)
+    monkeypatch.setattr(bundle, "SUPPORT_FILES", ())
+    _git(project, "init", "-q")
+    adapter = project / "deployment" / "postiz-max"
+    adapter.mkdir(parents=True)
+    (adapter / "Dockerfile.production").write_bytes(b"COPY adapter.ts /app/adapter.ts\n")
+    source_file = adapter / "adapter.ts"
+    source_file.write_bytes(b"first revision")
+    _git(project, "add", "deployment")
+    _git(project, "commit", "-qm", "first")
+    first = _git(project, "rev-parse", "HEAD")
+    source_file.write_bytes(b"second revision")
+    _git(project, "commit", "-qam", "second")
+    second = _git(project, "rev-parse", "HEAD")
+    _git(project, "switch", "--detach", "-q", first)
+
+    upstream = tmp_path / "upstream"
+    upstream.mkdir()
+    _git(upstream, "init", "-q")
+    (upstream / "README.md").write_bytes(b"synthetic upstream fixture")
+    _git(upstream, "add", "README.md")
+    _git(upstream, "commit", "-qm", "fixture")
+    _git(upstream, "tag", "v2.26.0")
+    monkeypatch.setattr(bundle, "UPSTREAM_COMMIT", _git(upstream, "rev-parse", "HEAD"))
+
+    original_show = bundle._git_show
+    reads = 0
+
+    def show(*args):
+        nonlocal reads
+        data = original_show(*args)
+        if reads == 0:
+            _git(project, "switch", "--detach", "-q", second)
+        reads += 1
+        return data
+
+    monkeypatch.setattr(bundle, "_git_show", show)
+    output = output_root / "bundle"
+    receipt = bundle.create_bundle(upstream, output)
+
+    assert _git(project, "rev-parse", "HEAD") == second
+    assert receipt["project_head"] == first
+    with tarfile.open(output / receipt["archive_file"]) as archive:
+        prefix = receipt["archive_file"].removesuffix(".tar.xz")
+        assert archive.extractfile(f"{prefix}/adapter/adapter.ts").read() == b"first revision"
+        assert json.load(archive.extractfile(f"{prefix}/bundle-manifest.json"))["project_head"] == first
 
 
 def test_reparse_component_in_output_root_is_refused(monkeypatch, tmp_path):

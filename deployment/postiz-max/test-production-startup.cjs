@@ -40,7 +40,7 @@ test('boot uses nginx and exact Postiz process entrypoints, never pnpm or schema
   assert.match(script, /^set -eu$/m);
   assert.match(script, /^cd \/app$/m);
   assert.match(script, /^nginx$/m);
-  assert.match(script, /^pm2-runtime \/adapter\/production-processes\.cjs &$/m);
+  assert.match(script, /^pm2-runtime \/adapter\/production-processes\.config\.cjs &$/m);
   assert.match(script, /^manager_pid=\$!$/m);
   assert.match(script, /if wait "\$manager_pid"; then[\s\S]*?manager_pid=\nexit "\$manager_status"/);
   assert.doesNotMatch(script, /prisma|db[- ]push|migrat(?:e|ion)|force-reset|pnpm|pm2 logs/);
@@ -53,7 +53,7 @@ test('PM2 runs all three direct pinned entrypoints and preserves dotenv initiali
     ['backend', 'orchestrator', 'frontend']);
   assert.match(config, /script: "\.\/dist\/apps\/backend\/src\/main\.js"/);
   assert.match(config, /script: "\.\/dist\/apps\/orchestrator\/src\/main\.js"/);
-  assert.match(config, /script: "\.\/node_modules\/\.bin\/next"/);
+  assert.match(config, /script: "\/app\/node_modules\/next\/dist\/bin\/next"/);
   assert.equal((config.match(/node_args: "--experimental-require-module"/g) || []).length, 2);
   assert.match(config, /args: "start -p 4200"/);
   assert.equal((config.match(/autorestart: true/g) || []).length, 3);

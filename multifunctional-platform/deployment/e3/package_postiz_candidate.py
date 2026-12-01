@@ -65,9 +65,9 @@ def _check_output_path(path: Path) -> None:
             raise ValueError("E3_BUNDLE_OUTPUT_PATH_INVALID")
 
 
-def _git_show(relative_path: str) -> bytes:
+def _git_show(commit: str, relative_path: str) -> bytes:
     return subprocess.run(
-        ["git", "-C", str(PROJECT_ROOT), "show", f"HEAD:{relative_path}"],
+        ["git", "-C", str(PROJECT_ROOT), "show", f"{commit}:{relative_path}"],
         check=True,
         capture_output=True,
     ).stdout
@@ -90,8 +90,8 @@ def _source_files(dockerfile: str) -> list[str]:
     return sorted(names)
 
 
-def _committed_source_files() -> list[str]:
-    dockerfile = _git_show("deployment/postiz-max/Dockerfile.production").decode("utf-8")
+def _committed_source_files(project_commit: str) -> list[str]:
+    dockerfile = _git_show(project_commit, "deployment/postiz-max/Dockerfile.production").decode("utf-8")
     return _source_files(dockerfile)
 
 
@@ -106,8 +106,10 @@ def _checked_source_root(source_root: Path) -> str:
     return commit
 
 
-def _populate_bundle(source_root: Path, source_commit: str, destination: Path) -> dict[str, Any]:
-    adapter_names = _committed_source_files()
+def _populate_bundle(
+    source_root: Path, source_commit: str, destination: Path, project_commit: str,
+) -> dict[str, Any]:
+    adapter_names = _committed_source_files(project_commit)
     package_name = "postiz-e3-2.26.0-" + UPSTREAM_COMMIT[:12]
     with tempfile.TemporaryDirectory(prefix="postiz-e3-package-", dir=destination.parent) as temporary:
         stage = Path(temporary)
@@ -117,7 +119,7 @@ def _populate_bundle(source_root: Path, source_commit: str, destination: Path) -
         for name in adapter_names:
             output_path = adapter_root / Path(*PurePosixPath(name).parts)
             output_path.parent.mkdir(parents=True, exist_ok=True)
-            output_path.write_bytes(_git_show(f"deployment/postiz-max/{name}"))
+            output_path.write_bytes(_git_show(project_commit, f"deployment/postiz-max/{name}"))
 
         source_output = package_root / "source"
         _run([
@@ -149,7 +151,7 @@ def _populate_bundle(source_root: Path, source_commit: str, destination: Path) -
         hashes = {f"adapter/{name}": _sha256(adapter_root / Path(*PurePosixPath(name).parts)) for name in adapter_names}
         manifest = {
             "schema": "postiz-e3-vm113-build-bundle/v1",
-            "project_head": _run(["git", "-C", str(PROJECT_ROOT), "rev-parse", "HEAD"]),
+            "project_head": project_commit,
             "postiz_version": "2.26.0",
             "postiz_source_commit": source_commit,
             "postiz_amd64_image": "ghcr.io/gitroomhq/postiz-app@sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395",
@@ -199,7 +201,8 @@ def create_bundle(source_root: Path, output: Path) -> dict[str, Any]:
         raise ValueError("E3_BUNDLE_OUTPUT_ALREADY_EXISTS") from exc
     _check_output_path(destination)
     try:
-        return _populate_bundle(source_root, source_commit, destination)
+        project_commit = _run(["git", "-C", str(PROJECT_ROOT), "rev-parse", "--verify", "HEAD^{commit}"])
+        return _populate_bundle(source_root, source_commit, destination, project_commit)
     except Exception:
         # A directory without READY is incomplete. Keep nonempty evidence for
         # inspection; remove only the empty reservation created by this run.

@@ -6,9 +6,9 @@ const crypto = require('node:crypto');
 const STARTUP_CONTRACT = 'postiz-direct-entrypoints-no-implicit-schema-v1';
 const SAFE_ENTRYPOINT = Object.freeze([]);
 const SAFE_CMD = Object.freeze(['/bin/sh', '/adapter/start-production.sh']);
-const SCRIPT_SHA256 = '496023b744c5aab1de0b623008a9db42f726687a77ad08975d762df31492c227';
-const PROCESS_CONFIG = 'production-processes.cjs';
-const PROCESS_CONFIG_SHA256 = '37759579e180950dd5a45e7ec736b4e5517fc21d8cfd4cb0ee4047d1717e1141';
+const SCRIPT_SHA256 = 'c8a9c9ec9c0afa6236e852f9c39a1e6e4dbaa63f9a782e86a978721de5d0da71';
+const PROCESS_CONFIG = 'production-processes.config.cjs';
+const PROCESS_CONFIG_SHA256 = 'e2af597461aadd23621f17354b342e2d1b38fcdde077305cffe5e06567ae8e72';
 const APP_SCRIPTS = Object.freeze({
   backend: Object.freeze({
     start: 'dotenv -e ../../.env -- node --experimental-require-module ./dist/apps/backend/src/main.js',

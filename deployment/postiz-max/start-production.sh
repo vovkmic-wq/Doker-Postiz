@@ -42,7 +42,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 nginx
-pm2-runtime /adapter/production-processes.cjs &
+pm2-runtime /adapter/production-processes.config.cjs &
 manager_pid=$!
 if wait "$manager_pid"; then
   manager_status=0

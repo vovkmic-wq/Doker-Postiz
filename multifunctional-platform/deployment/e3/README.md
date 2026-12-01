@@ -234,12 +234,13 @@ image and mount the result using `compose.browser-fixture.yaml`. Each instance
 gets its own configuration file. For example, from the instance directory:
 
 ```sh
-sh "$project/multifunctional-platform/deployment/e3/render_loopback_nginx.sh" > loopback.conf
+sh "$project/multifunctional-platform/deployment/e3/render_loopback_nginx.sh" "$POSTIZ_IMAGE_ID" > loopback.conf
 export E3_FIXTURE_NGINX_CONFIG="$PWD/loopback.conf"
 docker compose -f compose.json -f "$project/multifunctional-platform/deployment/e3/compose.browser-fixture.yaml" config --quiet
 ```
 
-Here `project` is the repository root. Supply the same Compose files and
+Here `project` is the repository root and `POSTIZ_IMAGE_ID` is the complete
+immutable image ID from the build receipt. Supply the same Compose files and
 project name on subsequent starts. Both ports then terminate at the same nginx
 server. The loopback listener is available again when the Postiz container
 restarts.
@@ -528,3 +529,78 @@ startup and editorial UI/API contracts. No Docker daemon, database, VM or networ
 service was used. The Postiz build input should still be refreshed from the final
 tracked source before VM113 transfer; image build, health, browser read-back and
 runtime acceptance remain open.
+
+#### Verified build input from 3e73eac — 1 December 2026
+
+The ignored directory `data/check-runs/postiz-e3-v2.26.0-vm113-3e73eac/`
+contains the Postiz 2.26.0 build input from tracked project commit
+`3e73eac7076cc95acc0c925c729090506a2467f2`. The archive contains 1,427 members
+and is 25,139,452 bytes. Its SHA-256 is
+`7bcef3c7cef35f2a78fa398e971b8fa41e07a5b2a5855b8fd3ef9b0c18a5ec8d`.
+`READY` binds receipt SHA-256
+`84ee3178c4b298d08c5e73a3459574fc88b1d01a3c92e34116f224f14e6d0e7d`.
+Read-back matched all 30 adapter files to exact Git bytes and checked the
+receipt, manifest and archive paths. The extracted builder `--check` passed
+12 upstream, 2 editor and 7 adapter pins. The three Node suites passed 146/146.
+Rebuild from the intended tracked commit if it advances before transfer.
+Image build, migration and browser read-back on the isolated VM remain pending.
+
+The packager now resolves the project commit once and reads the Dockerfile and
+every adapter file by that commit. The same commit is recorded in the manifest
+and receipt. A local Git regression changes `HEAD` after the first read and
+checks the exact archived bytes and manifest.
+
+The rebuilt package is in
+`data/check-runs/postiz-e3-v2.26.0-vm113-pinned-3e73eac/`. Its archive
+SHA-256 is `1ce0d8e2011b1e38b748e607ae018e48169f26abb220d9df2ee92405d33666bf`.
+`READY` binds receipt SHA-256
+`7a3c0f3c49b08c4a1bd262545b91ae16bbee75722ba41abaec6c35217ba4aea0`.
+All 1,427 members and 30 adapter hashes were checked against the package
+receipt and the previous manifest. The extracted builder passed `--check`.
+
+#### Build rehearsal on VM100 — 1 December 2026
+
+The pinned package was transferred to the isolated Inspur VM100 directory
+`/home/codex/qa/20261201/vm100/e3-postiz-OyhQLL/`. VM100 independently checked
+the archive, receipt, READY, all 30 adapter digests and the extracted builder.
+Buildx 0.30.1 was verified against the Ubuntu package index and extracted into
+the run's private Docker config. The test job uses a local Docker socket,
+the pinned Postiz base digest, a loopback origin and the tag
+`max-postiz-linux:0.15.28-postiz2.26.0-e3-vm100-oyhqll-test-only`.
+The base image is fetched before the builder runs with `--network none`.
+See `base-pull.log`, `build.log` and `build.exit` in the run directory.
+The successful source check alone does not verify the image or runtime.
+
+The same package's migration runner passed separately on VM100 against
+PostgreSQL 17.11, with the verified full-schema synthetic dump restored into
+a fresh database. The fixture had 88 public tables and one marker row.
+The first application verified the nullable timezone column and five indexes.
+The repeat found all five indexes already present. The marker was preserved.
+The temporary database container was removed. Redacted receipts are retained
+in ignored `data/check-runs/e3-vm100-migration-lWEZtx/` and identify the
+operator-attested fixture. Browser verification still requires a built image.
+
+The VM100 browser rehearsal dependencies are staged in
+`e3-postiz-OyhQLL/runtime-fixture-uUGAFS/`. The internal Docker network has
+no published ports. PostgreSQL contains the restored synthetic baseline with
+the pinned migration and the intact marker. Redis answered PING,
+Elasticsearch became ready, and Temporal passed namespace and visibility reads.
+These are test services for the next Postiz boot. The Postiz image has yet to
+be verified against them.
+
+The original full build exported image
+`sha256:ffc30987cea45c28513c9000a20d5d41195655f99aec9bf4667dd212a3fec44a`.
+Its first boot returned HTTP 502. Image inspection showed PM2 treated
+`production-processes.cjs` as one script, and the frontend had no local
+`.bin/next`. The repaired configuration uses the recognized `.config.cjs`
+suffix and the actual Next CLI in `/app/node_modules/next/dist/bin/next`.
+
+A startup-only test layer
+`sha256:28982a76bdc29c6511204cd8900381eea7e3147fb641b8b695d26a57bec12af5`
+was built without networking. Its parent layer prefix matched the original
+image. On VM100, backend, orchestrator and frontend were online, the login
+page returned 200, and the editorial endpoint rejected an anonymous request
+with 401. Chrome also obtained 200 for a synthetic owner login and read
+the expected identity through `/api/user/self`. No profile data was verified.
+Build and transfer a fresh full candidate from the final source before
+releasing it to the four-profile browser exercise.

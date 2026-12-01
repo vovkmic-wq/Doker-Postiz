@@ -66,9 +66,10 @@ test('fresh recipe checks exact pinned source sets and rebuilds all native targe
   assert.ok(recipe.includes("planPatch('/app','/adapter',{...m,compiled:{}})"));
   assert.ok(recipe.includes('max-browser.provider.ts max-browser.guard.ts'));
   assert.ok(recipe.includes('profiles.page.tsx') && recipe.includes('profiles-panel.tsx'));
-  assert.ok(recipe.includes('production-processes.cjs /adapter/'));
+  assert.ok(recipe.includes('production-processes.config.cjs /adapter/'));
   assert.ok(recipe.includes('command -v pm2-runtime'));
-  assert.ok(startupScript.includes('pm2-runtime /adapter/production-processes.cjs'));
+  assert.ok(startupScript.includes('pm2-runtime /adapter/production-processes.config.cjs'));
+  assert.ok(recipe.includes('test -f /app/node_modules/next/dist/bin/next'));
   assert.ok(!recipe.includes('pnpm --filter ./apps/backend run pm2'));
   assert.ok(!recipe.includes('FROM max-postiz-')); assert.ok(!recipe.includes('COPY . '));
   assert.ok(!/^RUN .*prisma (?:db push|migrate)/m.test(recipe));

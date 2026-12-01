@@ -29,10 +29,11 @@ RUN node /adapter/production-origin.cjs "$PUBLIC_ORIGIN" "$PRODUCTION_NOT_SECURE
 ENV NOT_SECURED=$PRODUCTION_NOT_SECURED
 ENV PRODUCTION_ORIGIN_PROFILE=$PRODUCTION_ORIGIN_PROFILE
 # Normal boot must never invoke the upstream root PM2 alias (it changes schema).
-COPY production-startup.cjs start-production.sh production-processes.cjs /adapter/
+COPY production-startup.cjs start-production.sh production-processes.config.cjs /adapter/
 RUN chmod 0555 /adapter/start-production.sh \
-    && chmod 0444 /adapter/production-processes.cjs \
+    && chmod 0444 /adapter/production-processes.config.cjs \
     && command -v pm2-runtime \
+    && test -f /app/node_modules/next/dist/bin/next \
     && node /adapter/production-startup.cjs --check /app
 ENTRYPOINT []
 CMD ["/bin/sh", "/adapter/start-production.sh"]

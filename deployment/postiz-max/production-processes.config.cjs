@@ -25,7 +25,7 @@ module.exports = {
     {
       name: "frontend",
       cwd: "/app/apps/frontend",
-      script: "./node_modules/.bin/next",
+      script: "/app/node_modules/next/dist/bin/next",
       args: "start -p 4200",
       interpreter: "node",
       autorestart: true,

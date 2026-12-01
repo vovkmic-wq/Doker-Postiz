@@ -80,7 +80,7 @@ function structuralCheck(adapter, sourceRoot) {
     'pnpm --filter ./apps/frontend exec next build --webpack',
     'node /adapter/production-origin.cjs "$PUBLIC_ORIGIN" "$PRODUCTION_NOT_SECURED" "$PRODUCTION_ORIGIN_PROFILE"',
     'ENV NOT_SECURED=$PRODUCTION_NOT_SECURED',
-    'COPY production-startup.cjs start-production.sh production-processes.cjs /adapter/',
+    'COPY production-startup.cjs start-production.sh production-processes.config.cjs /adapter/',
     'node /adapter/production-startup.cjs --check /app',
     'ENTRYPOINT []', 'CMD ["/bin/sh", "/adapter/start-production.sh"]'];
   let previous = -1;
