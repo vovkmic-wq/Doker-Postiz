@@ -215,7 +215,9 @@ def test_russian_model_fixture_has_qwen_reviewers_without_madlad_service(tmp_pat
     assert (root / editor_prompt).read_bytes() == (
         (source / editor_prompt).read_bytes() + b"\n\n" + evidence_rules.read_bytes()
     )
-    assert Settings.load(root).channel("main")["include_topics"] == [RU_NEWS_TOPIC]
+    settings = Settings.load(root)
+    assert settings.channel("main")["include_topics"] == [RU_NEWS_TOPIC]
+    assert settings.app["opencode"]["task_timeout_seconds"] == 900
     sources = json.loads((root / "config/sources.json").read_bytes())
     assert {row["language_hint"] for row in sources["sources"]} == {"ru"}
     with pytest.raises(ValueError, match="SOAK_NEWS_MODEL_MODE_CONFLICT"):

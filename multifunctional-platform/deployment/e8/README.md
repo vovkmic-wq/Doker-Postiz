@@ -583,8 +583,8 @@ dispatch/read-back described below.
 
 The read-back waits up to 3,600 seconds for the exact v9 claim in short read-only
 PostgreSQL transactions. It exits immediately on a terminal refusal or a revision
-mismatch. The wait budget accommodates up to five consecutive 600-second model
-tasks plus startup and read-back. The observer never restarts the worker or
+mismatch. The NEWS RU fixture allows 900 seconds for each OpenCode request
+within that overall wait limit. The observer never restarts the worker or
 inference.
 
 For the `news-russian` variant, the runner proceeds from the verified draft to the
@@ -700,6 +700,14 @@ binding, and the final text receipt. It rereads journal files before
 returning a verdict. Four synthetic mismatches are rejected even when the
 outer file digest matches. The tightened verifier reproduced the same held
 revision on the read-only VM100 copy, with zero new calls or dispatches.
+
+The next six-CPU run produced an original draft with an exact source URL and
+three supported claims. Ministral was still generating when the 600-second
+OpenCode limit elapsed. The fixture saved `blocked_unknown` after 600.120
+seconds with zero Hub drafts and dispatches. A new isolated NEWS RU fixture
+uses the 900-second client limit. The gateway idle timeout, one-hour read-back
+limit and durable unknown rules remain in force. A positive read-back on
+both synthetic routes is still required.
 
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing

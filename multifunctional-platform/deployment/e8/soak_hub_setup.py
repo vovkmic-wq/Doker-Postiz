@@ -49,7 +49,8 @@ def create_tree(source, destination, profile, app_path, *, pinned_news_models=Fa
         app["opencode"].update(adapter_mode="live", required_version="2.0.17", local_zero_cost=True,
                                generate_transport="session", max_format_repairs=0,
                                local_access_path="data/opencode-runtime/access.json",
-                               runtime_dir="data/opencode-runtime", task_timeout_seconds=600)
+                               runtime_dir="data/opencode-runtime",
+                               task_timeout_seconds=900 if pinned_news_russian else 600)
     if pinned_news_models or pinned_finance_models or pinned_recipe_models:
         from max_postiz_agent.translation import MADLAD_MODEL
         write_json(config/"translation.json", {"enabled": True, "model": MADLAD_MODEL,
