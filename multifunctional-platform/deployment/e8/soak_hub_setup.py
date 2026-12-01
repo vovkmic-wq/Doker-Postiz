@@ -37,8 +37,7 @@ def create_tree(source, destination, profile, app_path, *, pinned_news_models=Fa
     if pinned_news_russian:
         prompt = destination / "prompts/EDITOR_AGENT_PROMPT.md"
         evidence_rules = Path(__file__).resolve().parents[2] / "prompts/NEWS_MODEL_EVIDENCE.md"
-        with prompt.open("ab") as stream:
-            stream.write(b"\n\n" + evidence_rules.read_bytes())
+        prompt.write_bytes(evidence_rules.read_bytes())
     shutil.copyfile(source/"alembic.ini",destination/"alembic.ini")
     config = destination/"config"
     config.mkdir()

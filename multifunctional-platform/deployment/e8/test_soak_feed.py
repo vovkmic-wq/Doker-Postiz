@@ -70,7 +70,7 @@ def test_russian_worker_fixture_has_one_candidate_and_all_three_negative_inputs(
     mirror = secondary.find("channel/item")
     assert source.findtext("description") == mirror.findtext("description")
     assert source.findtext("title") == mirror.findtext("title")
-    assert "на сайте учреждения появилась интерактивная карта неба" in source.findtext("description")
+    assert "запустили экскурсии с переводом на русский жестовый язык" in source.findtext("description")
     assert "вымышленное сообщение" not in source.findtext("description")
     with pytest.raises(ValueError, match="SOAK_RUSSIAN_WORKER_FEED_SCOPE_INVALID"):
         render_feed("news", 0, START, 0, language="en", russian_worker_fixture=True)
@@ -212,9 +212,7 @@ def test_russian_model_fixture_has_qwen_reviewers_without_madlad_service(tmp_pat
     assert not (root / "config/translation.json").exists()
     editor_prompt = Path("prompts/EDITOR_AGENT_PROMPT.md")
     evidence_rules = Path(__file__).resolve().parents[2] / "prompts/NEWS_MODEL_EVIDENCE.md"
-    assert (root / editor_prompt).read_bytes() == (
-        (source / editor_prompt).read_bytes() + b"\n\n" + evidence_rules.read_bytes()
-    )
+    assert (root / editor_prompt).read_bytes() == evidence_rules.read_bytes()
     settings = Settings.load(root)
     assert settings.channel("main")["include_topics"] == [RU_NEWS_TOPIC]
     assert settings.channel("main")["publication"]["max_chars"] == 360

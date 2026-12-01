@@ -655,7 +655,7 @@ mixed-language and too-short controls still exercise the intake gates.
 
 The next four-CPU run on VM100 produced a Qwen draft with
 `CLAIM_NOT_IN_BODY` when checked with the native agent validator. The
-NEWS RU fixture now appends `prompts/NEWS_MODEL_EVIDENCE.md` to its copy of
+Earlier NEWS RU fixtures appended `prompts/NEWS_MODEL_EVIDENCE.md` to their copy of
 the pinned editor prompt. Each claim must quote the draft body verbatim
 and cite a verbatim excerpt from the corresponding source. The fixture
 records `editor_prompt_sha256` in `seed.json` and verifies it before
@@ -753,6 +753,11 @@ repeated the whole source despite including the requested attribution and
 URL. Ministral returned a refusal. The durable claim is `review_required`,
 with one saved draft, zero translations and zero dispatches. Both synthetic
 delivery read-backs remain open.
+
+The next NEWS RU fixture uses the short profile-specific prompt as its complete
+editor instruction. It illustrates how a public paraphrase and its exact
+supporting quotation differ. The exact 0.15.28 OpenCode adapter, independent
+review and deterministic full-reprint check continue to apply.
 
 The VM100 briefing run returned HTTP 200 with an incomplete JSON string
 from Ministral. The llama.cpp trace recorded `n_ctx_slot = 4096` and
