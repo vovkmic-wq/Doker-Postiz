@@ -683,3 +683,12 @@ digests with `images.identity.json`. Use the IDs for a fresh synthetic
 deployment and generate distinct profile credentials at provisioning.
 This is transfer evidence. Docker import and browser acceptance on VM113
 remain pending.
+
+The same archive passed a Docker import on isolated VM102. All six
+immutable image IDs, architectures and ordered layer digests matched the
+VM100 inventory. A read-only profile API container with networking disabled
+reported package and module version `0.15.28`. The stage's
+`vm102-import-receipt.json` has SHA-256
+`16b0c01e6a07eb1d611af62f6910c7c95798544be90a3707cebae649a9baa875`.
+The receipt covers image import and package identity. The VM113 run still
+requires fresh profile state and a four-profile browser exercise.
