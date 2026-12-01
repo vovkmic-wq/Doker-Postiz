@@ -204,6 +204,12 @@ an exact hash-guarded v6-to-v7 migration. Disagreement becomes terminal
 `review_required`; call or evidence failure becomes `blocked_unknown`. The script gate does not reliably
 distinguish all Cyrillic languages, and model confidence is not calibrated; live
 model accuracy and VM113 end-to-end acceptance remain open.
+
+In the instance-local settings tree for a fresh NEWS RU setup, use
+`../prompts/NEWS_MODEL_EVIDENCE.md` as `prompts/EDITOR_AGENT_PROMPT.md`.
+Record the exact SHA-256 with the configuration revision and retain the previous
+prompt with its historical model receipts. The E8 fixture verifies the prompt
+hash before starting the isolated worker.
 If a previously accepted observation fails the current preview gate, a terminal
 claim records its observation, profile revision and reason so later cycles skip it.
 The post-soak E8 RU synthetic RSS also carries English, mixed-language and too-short

@@ -70,7 +70,10 @@ def test_russian_worker_fixture_has_one_candidate_and_all_three_negative_inputs(
     mirror = secondary.find("channel/item")
     assert source.findtext("description") == mirror.findtext("description")
     assert source.findtext("title") == mirror.findtext("title")
-    assert "открыла на своём сайте архив исторических фотографий Луны" in source.findtext("description")
+    description = source.findtext("description")
+    assert "Первого декабря" in description
+    assert "журнал наблюдений метеоров" in description
+    assert "только с северной площадки" in description
     assert "вымышленное сообщение" not in source.findtext("description")
     with pytest.raises(ValueError, match="SOAK_RUSSIAN_WORKER_FEED_SCOPE_INVALID"):
         render_feed("news", 0, START, 0, language="en", russian_worker_fixture=True)
