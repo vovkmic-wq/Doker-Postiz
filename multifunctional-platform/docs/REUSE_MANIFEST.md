@@ -119,8 +119,11 @@ The initial catalog issuer reuses `deployment/e8/coordinated_archive_bundle.py`
 (blob `195513e1d27f49ecf4cdba50e76fb2eabf1fc2c1`). The issuer maps the
 authenticated D10 tar and receipt pins into the rotation catalog and signs it
 with a separate authority. VM100 verified this on the signed seven-component
-NEWS archive. Later catalog issuance for newly added checkpoints and encrypted
-store custody remain open.
+NEWS archive. For later catalog issuance the same verifier preserves the
+predecessor rows and attests the new checkpoint. The publisher reuses the
+rotation store lock and the existing atomic document replacement. VM100
+verified two signed synthetic checkpoints through Compose. Encrypted store
+custody remains open.
 
 ## D10–D12 non-executable retention review proposal — 29 November 2026
 

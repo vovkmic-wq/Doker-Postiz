@@ -21,6 +21,7 @@ COPY multifunctional-platform/profiles/storage_application_evidence.py ./
 COPY multifunctional-platform/profiles/storage_cycle_pins.py ./
 COPY multifunctional-platform/profiles/storage_backup_rotation.py ./
 COPY multifunctional-platform/profiles/storage_backup_rotation_apply.py ./
+COPY multifunctional-platform/profiles/storage_backup_rotation_publish.py ./
 COPY multifunctional-platform/deployment/e8/issue_backup_rotation_catalog.py ./
 COPY multifunctional-platform/deployment/e8/checkpoint_destination_budget.py ./
 COPY multifunctional-platform/deployment/e8/coordinated_archive_bundle.py ./

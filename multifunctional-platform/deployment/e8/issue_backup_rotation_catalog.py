@@ -1,4 +1,4 @@
-"""Issue a synthetic rotation catalog from an independently verified D10 archive."""
+"""Issue or extend a synthetic rotation catalog from a verified D10 archive."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 
 from checkpoint_destination_budget import FIXTURE_ARCHIVE_CAP, load_destination_budget
 from coordinated_archive_bundle import restore_checkpoint
-from storage_backup_rotation import build_rotation_report
+from storage_backup_rotation import _CATALOG_LIMIT, build_rotation_report, verify_catalog_predecessor
 from storage_coordinated_recovery import verify_coordinated_recovery
 from storage_governance_runtime import _identity, _sha, _time
 from storage_snapshot_producer import canonical_json
@@ -33,14 +33,15 @@ _RECEIPTS = {
 _INVALID = "STORAGE_BACKUP_CATALOG_ISSUE_INVALID"
 
 
-def issue_initial_catalog(
+def issue_catalog(
     *, objects: Path, scratch: Path, archive_pin: str, boundary_pin: str,
     witness: Ed25519PublicKey, witness_id: str, writer_ids: set[str], component_ids: set[str],
     signer: Ed25519PrivateKey, signer_id: str, instance_id: str, profile: str, store_id: str,
     retention_seconds: int, expires_at: str, max_archive_bytes: int = FIXTURE_ARCHIVE_CAP,
-    scratch_budget: dict | None = None, clock=lambda: datetime.now(timezone.utc),
+    scratch_budget: dict | None = None, previous_bytes: bytes | None = None, previous_pin: str | None = None,
+    clock=lambda: datetime.now(timezone.utc),
 ) -> bytes:
-    """Authenticate the archived checkpoint and sign the four-object initial catalog."""
+    """Authenticate the new checkpoint and preserve all rows of any signed predecessor."""
     for path in (objects, scratch):
         if not path.is_absolute() or path.resolve(strict=True) != path:
             raise ValueError("STORAGE_BACKUP_CATALOG_ISSUE_PATH_INVALID")
@@ -53,6 +54,11 @@ def issue_initial_catalog(
     _identity(witness_id, _INVALID)
     _sha(archive_pin, _INVALID)
     _sha(boundary_pin, _INVALID)
+    if (previous_bytes is None) != (previous_pin is None):
+        raise ValueError("STORAGE_BACKUP_PREDECESSOR_PIN_REQUIRED")
+    if previous_bytes is not None and (len(previous_bytes) > _CATALOG_LIMIT
+                                       or hashlib.sha256(previous_bytes).hexdigest() != previous_pin):
+        raise ValueError("STORAGE_BACKUP_CATALOG_PIN_MISMATCH")
     if max_archive_bytes > FIXTURE_ARCHIVE_CAP and scratch_budget is None:
         raise ValueError("STORAGE_ARCHIVE_DESTINATION_BUDGET_REQUIRED")
 
@@ -92,8 +98,33 @@ def issue_initial_catalog(
     if now.utcoffset() is None:
         raise ValueError(_INVALID)
     scope = {"instance_id": instance_id, "profile": profile, "store_id": store_id}
+    revision = 1
+    if previous_bytes is not None:
+        previous = json.loads(previous_bytes)
+        if not isinstance(previous, dict) or not isinstance(previous.get("objects"), list):
+            raise ValueError(_INVALID)
+        if any(not isinstance(row, dict) or not isinstance(row.get("sha256"), str) for row in previous["objects"]):
+            raise ValueError(_INVALID)
+        retained = {row["sha256"]: row for row in previous["objects"]}
+        if archive_pin in retained:
+            raise ValueError("STORAGE_BACKUP_CATALOG_ALREADY_INCLUDES_ARCHIVE")
+        for row in catalog_rows:
+            existing = retained.get(row["sha256"])
+            if existing is not None and (existing.get("checkpoint_id") is not None
+                                         or existing.get("byte_length") != row["byte_length"]):
+                raise ValueError("STORAGE_BACKUP_CATALOG_RECEIPT_CONFLICT")
+        additions = [row for row in catalog_rows if row["sha256"] not in retained]
+        previous = verify_catalog_predecessor(
+            previous_bytes, catalog_pin=previous_pin, now=now,
+            staged_objects={row["sha256"]: row["byte_length"] for row in additions},
+            key=signer.public_key(), key_id=signer_id, **scope, objects_path=objects,
+        )
+        if previous["retention_seconds"] != retention_seconds:
+            raise ValueError("STORAGE_BACKUP_CATALOG_RETENTION_MISMATCH")
+        catalog_rows = previous["objects"] + additions
+        revision = previous["revision"] + 1
     payload = {
-        "schema": "storage-backup-catalog-v1", **scope, "revision": 1, "synthetic_only": True,
+        "schema": "storage-backup-catalog-v1", **scope, "revision": revision, "synthetic_only": True,
         "retention_seconds": retention_seconds, "expires_at": expires_at, "objects": catalog_rows,
         "issued_at": now.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
@@ -106,6 +137,9 @@ def issue_initial_catalog(
         key_id=signer_id, **scope, objects_path=objects, now=clock(),
     )
     return signed
+
+
+issue_initial_catalog = issue_catalog
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -121,6 +155,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-archive-bytes", type=int, default=FIXTURE_ARCHIVE_CAP)
     parser.add_argument("--scratch-budget", type=Path)
     parser.add_argument("--scratch-budget-sha256")
+    parser.add_argument("--previous", type=Path)
+    parser.add_argument("--previous-sha256")
     args = parser.parse_args(argv)
     try:
         if not sys.platform.startswith("linux"):
@@ -133,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("STORAGE_BACKUP_CATALOG_ISSUE_KEYS_INVALID")
         budget = (load_destination_budget(args.scratch_budget, args.scratch_budget_sha256)
                   if args.scratch_budget else None)
-        document = issue_initial_catalog(
+        document = issue_catalog(
             objects=args.objects, scratch=args.scratch, archive_pin=args.archive_sha256,
             boundary_pin=args.boundary_sha256,
             witness=serialization.load_pem_public_key(_read_bytes(args.witness_key, 4096)),
@@ -142,6 +178,8 @@ def main(argv: list[str] | None = None) -> int:
             component_ids=set(args.component), instance_id=args.instance, profile=args.profile, store_id=args.store,
             retention_seconds=args.retention_seconds, expires_at=args.expires_at,
             max_archive_bytes=args.max_archive_bytes, scratch_budget=budget,
+            previous_bytes=_read_bytes(args.previous, _CATALOG_LIMIT) if args.previous else None,
+            previous_pin=args.previous_sha256,
         )
     except (OSError, ValueError, TypeError, RecursionError, tarfile.TarError) as exc:
         reason = str(exc)

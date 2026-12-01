@@ -1,0 +1,40 @@
+services:
+  storage-backup-rotation-publish:
+    image: ${STORAGE_GOVERNANCE_IMAGE:?Set the verified storage governance image}
+    profiles: [rotation-publish]
+    pull_policy: never
+    entrypoint: ["/opt/venv/bin/python", "-m", "storage_backup_rotation_publish"]
+    command:
+      - --directory=/run/archive
+      - --previous=/run/approved/previous.json
+      - --successor=/run/approved/successor.json
+      - --key=/run/trust/rotation.pub.pem
+      - --previous-sha256=${STORAGE_ROTATION_PREVIOUS_SHA256:?Set the independent predecessor digest}
+      - --successor-sha256=${STORAGE_ROTATION_SUCCESSOR_SHA256:?Set the independently approved successor digest}
+      - --key-id=${STORAGE_ROTATION_KEY_ID:?Set the approved catalog authority key ID}
+      - --instance=${STORAGE_ROTATION_INSTANCE:?Set the synthetic instance}
+      - --profile=${STORAGE_ROTATION_PROFILE:?Set the profile}
+      - --store=${STORAGE_ROTATION_STORE:?Set the exclusive synthetic archive store}
+    volumes:
+      - type: bind
+        source: ${STORAGE_ROTATION_ROOT:?Set the isolated synthetic archive root}
+        target: /run/archive
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${STORAGE_ROTATION_APPROVAL_DIR:?Set the read-only publication input directory}
+        target: /run/approved
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${STORAGE_ROTATION_TRUST_DIR:?Set the public rotation key directory}
+        target: /run/trust
+        read_only: true
+        bind:
+          create_host_path: false
+    network_mode: none
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

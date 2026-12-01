@@ -1030,6 +1030,9 @@ C05 purge остаётся за существующим authorizer. Неизв�
 Первый каталог получает статус восстановимой копии только после проверки
 точного архива D10, подписанной границы и изолированного восстановления.
 Ключ каталога отделён от ключа свидетеля D10.
+При добавлении копии следующая ревизия сохраняет старые строки, удержания
+и политику. Отдельная роль с публичным ключом выполняет CAS каталога под
+общей блокировкой с ротацией и сохраняет все объекты архива.
 Input rows use `profiles/retention-record.schema.json`; the evidence envelope uses
 `profiles/c05-archive-restore-proof.schema.json`. An archive reference binds the
 exact positive C05 asset revision. Legacy read-back booleans never establish archive

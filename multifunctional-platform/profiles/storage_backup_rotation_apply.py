@@ -145,7 +145,7 @@ def apply_rotation(
             if pending is not None and pending != intent:
                 raise ValueError("STORAGE_BACKUP_ROTATION_PENDING_MISMATCH")
             build_rotation_report(successor_bytes, catalog_pin=approval["successor_sha256"],
-                                  _pending_object=selected, **context)
+                                  _staged_objects={object_name: selected["byte_length"]}, **context)
             _check_successor(_document(current_bytes), _document(successor_bytes), object_name)
             if pending is None:
                 _replace_document(anchored, _PENDING, canonical_json(intent))
@@ -155,7 +155,7 @@ def apply_rotation(
         elif current_pin == approval["successor_sha256"] and pending is not None:
             intent = pending
             build_rotation_report(successor_bytes, catalog_pin=current_pin, **context,
-                                  _pending_object={"sha256": object_name, "byte_length": intent["byte_length"]})
+                                  _staged_objects={object_name: intent["byte_length"]})
         else:
             raise ValueError("STORAGE_BACKUP_ROTATION_CATALOG_CHANGED")
 

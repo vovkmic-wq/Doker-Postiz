@@ -786,6 +786,7 @@ uses the original D10 archive verifier. Stage the plaintext checkpoint tar
 and its three original receipts as four SHA-named files in the objects
 directory. Provide the D10 witness public key as `witness.pub.pem` and the
 separate catalog private key as `rotation.pem` in the issuer trust directory.
+The object files must be readable by the archive maintenance UID 10001.
 The catalog key file must be readable by UID 10001, with owner-only
 permissions. Only the issuer needs the private key. Set
 `STORAGE_ROTATION_SCRATCH_DIR` to an isolated writable directory for UID 10001.
@@ -807,11 +808,41 @@ scratch. The published initial catalog keeps the verified checkpoint and
 all three dependencies. Any mismatch blocks issuance. Archives above 32 MiB
 require `--max-archive-bytes`, `--scratch-budget` and the independently
 pinned `--scratch-budget-sha256` for the verifier's scratch mount.
-This bootstrap path uses synthetic plaintext archives. The production
-catalog lifecycle, encrypted-store binding and recurring issuance are separate.
+This issuer uses synthetic plaintext archives. Production catalog custody,
+encrypted-store binding and scheduling are separate.
 On VM100 this role issued a catalog for the signed seven-component NEWS
 archive. The report kept the archive and all three receipts. Receipt
 `data/check-runs/d11-backup-rotation-issuer-vm100-20261201/receipt.json`.
+
+To register another verified checkpoint, stage its exact tar and receipts
+in the same isolated store under the archive root lock. Give the issuer the
+read-only predecessor as `--previous` and pin it independently with
+`--previous-sha256`. Issuance preserves every signed predecessor row and
+the retention policy. The issuer may use an expired predecessor as history
+to append a new verified checkpoint. Expired catalogs still block rotation.
+The ordinary report and apply commands refuse an unregistered staged object
+until the successor is published.
+
+Put the predecessor and the approved successor in the publication input
+directory as `previous.json` and `successor.json`. Set the independently
+approved `STORAGE_ROTATION_PREVIOUS_SHA256` and
+`STORAGE_ROTATION_SUCCESSOR_SHA256`. Reuse the scope, input directory and
+archive root variables from the apply role. Mount only the public catalog key
+in the publisher trust directory. Run:
+
+```sh
+docker compose -f multifunctional-platform/profiles/compose.backup-rotation-publish.yaml \
+  run --rm storage-backup-rotation-publish
+```
+
+The publisher shares the apply role's archive lock and checks the current
+catalog digest before replacing it atomically. It refuses any pending
+rotation, stale successor, unexpected objects, scope changes or rewrites
+of an old row or hold. All old and staged object bytes remain intact. An
+identical replay while that successor is current returns the same receipt.
+VM100 Compose published two signed synthetic checkpoints with all eight
+objects unchanged. Receipt
+`data/check-runs/d11-backup-rotation-append-vm100-20261201/receipt.json`.
 
 The separate apply role takes one approved object and only a synthetic
 exclusive store. Provision the archive root for UID 10001, with `catalog.json`,

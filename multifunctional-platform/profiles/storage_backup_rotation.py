@@ -63,7 +63,7 @@ def _check_restore_receipts(directory: int, row: dict, instance_id: str, profile
 def build_rotation_report(
     catalog_bytes: bytes, *, catalog_pin: str, key, key_id: str, instance_id: str,
     profile: str, store_id: str, objects_path: Path | None, now: datetime | None = None,
-    _objects_descriptor: int | None = None, _pending_object: dict | None = None,
+    _objects_descriptor: int | None = None, _staged_objects: dict[str, int] | None = None,
 ) -> dict:
     """Dry-run an exclusive synthetic store using an independently pinned signed catalog."""
     if not isinstance(catalog_bytes, bytes) or len(catalog_bytes) > _CATALOG_LIMIT:
@@ -159,17 +159,17 @@ def build_rotation_report(
     directory = (_open_directory(str(objects_path)) if _objects_descriptor is None
                  else nullcontext(_objects_descriptor))
     with directory as descriptor:
-        extra = _pending_object["sha256"] if _pending_object else None
-        if extra in objects:
+        staged = _staged_objects or {}
+        if staged.keys() & objects.keys():
             raise ValueError("STORAGE_BACKUP_PENDING_OBJECT_REFERENCED")
         # Check both sides. A hidden or unindexed file may be another backup.
         original_directory = os.fstat(descriptor)
         with os.scandir(descriptor) as entries:
             seen = set()
             for entry in entries:
-                if entry.name == extra:
+                if entry.name in staged:
                     _verify_artifact(descriptor, {
-                        "artifact": extra, "sha256": extra, "byte_length": _pending_object["byte_length"],
+                        "artifact": entry.name, "sha256": entry.name, "byte_length": staged[entry.name],
                     })
                     continue
                 if entry.name not in objects:
@@ -199,6 +199,19 @@ def build_rotation_report(
         "apply_allowed": False,
     }
     return {**report, "report_sha256": hashlib.sha256(canonical_json(report)).hexdigest()}
+
+
+def verify_catalog_predecessor(catalog_bytes: bytes, *, catalog_pin: str, now: datetime,
+                               staged_objects: dict[str, int], **scope) -> dict:
+    """Verify historical signed state for an append, never for a removal decision."""
+    catalog = json.loads(catalog_bytes, object_pairs_hook=_unique_pairs)
+    if not isinstance(catalog, dict):
+        raise ValueError(_INVALID)
+    issued = _time(catalog.get("issued_at"), _INVALID)
+    if now.utcoffset() is None or issued > now:
+        raise ValueError("STORAGE_BACKUP_CATALOG_STALE")
+    build_rotation_report(catalog_bytes, catalog_pin=catalog_pin, now=issued, _staged_objects=staged_objects, **scope)
+    return catalog
 
 
 def main(argv: list[str] | None = None) -> int:

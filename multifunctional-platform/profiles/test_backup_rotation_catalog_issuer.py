@@ -1,13 +1,15 @@
 from datetime import datetime, timezone
 import hashlib
+import json
 import sys
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 import pytest
 
 from coordinated_archive_bundle import pack_checkpoint
-from issue_backup_rotation_catalog import issue_initial_catalog
+from issue_backup_rotation_catalog import issue_catalog, issue_initial_catalog
 from storage_backup_rotation import build_rotation_report
+from storage_backup_rotation_publish import publish_catalog_append
 from storage_snapshot_producer import canonical_json
 from test_storage_governance_runtime import signed
 
@@ -22,21 +24,20 @@ def digest(value):
     return hashlib.sha256(value).hexdigest()
 
 
-@pytest.fixture
-def issue_args(tmp_path):
+def prepare_checkpoint(tmp_path, checkpoint_id="fixture", stamp=STAMP):
     source, objects, scratch = (tmp_path / name for name in ("source", "objects", "scratch"))
     for path in (source, objects, scratch):
         path.mkdir()
     artifact = b"synthetic durable payload"
     (source / "hub.dump").write_bytes(artifact)
-    checkpoint = {"instance_id": "test-news", "profile": "news", "checkpoint_id": "fixture"}
+    checkpoint = {"instance_id": "test-news", "profile": "news", "checkpoint_id": checkpoint_id}
     backup = canonical_json({
-        **checkpoint, "schema": "storage-backup-receipt-v1", "verified_at": STAMP, "state": "verified",
+        **checkpoint, "schema": "storage-backup-receipt-v1", "verified_at": stamp, "state": "verified",
         "components": [{"component_id": "hub", "artifact": "hub.dump", "byte_length": len(artifact),
                         "sha256": digest(artifact), "source_fingerprint_sha256": digest(artifact)}],
     })
     restore = canonical_json({
-        **checkpoint, "schema": "storage-restore-receipt-v1", "verified_at": STAMP, "state": "passed",
+        **checkpoint, "schema": "storage-restore-receipt-v1", "verified_at": stamp, "state": "passed",
         "backup_receipt_sha256": digest(backup), "isolated": True, "paused": True,
         "components": [{"component_id": "hub", "restored_fingerprint_sha256": digest(artifact)}],
     })
@@ -44,8 +45,8 @@ def issue_args(tmp_path):
     boundary = canonical_json(signed({
         **checkpoint, "schema": "storage-checkpoint-boundary-v1", "backup_sha256": digest(backup),
         "restore_sha256": digest(restore), "fence_id": "fixture", "source_owner_generation": "before",
-        "restored_owner_generation": "after", "opened_at": STAMP, "closed_at": STAMP, "writers": ["editorial"],
-        "captures": [{"component_id": "hub", "started_at": STAMP, "finished_at": STAMP}],
+        "restored_owner_generation": "after", "opened_at": stamp, "closed_at": stamp, "writers": ["editorial"],
+        "captures": [{"component_id": "hub", "started_at": stamp, "finished_at": stamp}],
     }, key_id="witness", private_key=witness))
     for name, value in (("backup", backup), ("restore", restore), ("boundary", boundary)):
         (source / f"{name}.json").write_bytes(value)
@@ -63,6 +64,11 @@ def issue_args(tmp_path):
         "component_ids": {"hub"}, "signer": Ed25519PrivateKey.generate(), "signer_id": "catalog",
         "retention_seconds": 60, "expires_at": "2026-12-01T10:10:00Z", "clock": lambda: NOW,
     }
+
+
+@pytest.fixture
+def issue_args(tmp_path):
+    return prepare_checkpoint(tmp_path)
 
 
 def test_issues_catalog_with_archive_and_all_receipt_dependencies(issue_args):
@@ -92,3 +98,67 @@ def test_refuses_untrusted_material_and_cleans_scratch(issue_args, condition, re
     with pytest.raises(ValueError, match=reason):
         issue_initial_catalog(**issue_args)
     assert not list(issue_args["scratch"].iterdir())
+
+
+@pytest.fixture
+def staged_append(tmp_path):
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    base = prepare_checkpoint(first)
+    previous = issue_catalog(**base)
+    (first / "catalog.json").write_bytes(previous)
+    (first / "rotation-store.json").write_bytes(canonical_json({
+        **SCOPE, "schema": "storage-backup-rotation-store-v1", "synthetic_only": True,
+    }))
+    second_args = prepare_checkpoint(second, "second", "2026-12-01T10:15:00Z")
+    next_time = datetime(2026, 12, 1, 10, 20, tzinfo=timezone.utc)
+    for path in second_args["objects"].iterdir():
+        path.rename(base["objects"] / path.name)
+    append = {**second_args, "signer": base["signer"], "objects": base["objects"],
+              "previous_bytes": previous, "previous_pin": digest(previous),
+              "expires_at": "2026-12-01T10:30:00Z", "clock": lambda: next_time}
+    return first, base, append
+
+
+def publish_args(case, output):
+    root, base, append = case
+    return {
+        **SCOPE, "directory": root, "previous_bytes": append["previous_bytes"], "previous_pin": append["previous_pin"],
+        "successor_bytes": output, "successor_pin": digest(output), "key": base["signer"].public_key(),
+        "key_id": "catalog", "clock": append["clock"],
+    }
+
+
+def test_appends_over_expired_predecessor_and_publishes_exactly_once(staged_append):
+    root, base, append = staged_append
+    updated = issue_catalog(**append)
+    old = json.loads(append["previous_bytes"])
+    new = json.loads(updated)
+    assert new["revision"] == old["revision"] + 1 and new["objects"][:len(old["objects"])] == old["objects"]
+    old_objects = {path.name: path.read_bytes() for path in base["objects"].iterdir()}
+    receipt = publish_catalog_append(**publish_args(staged_append, updated))
+    assert receipt == publish_catalog_append(**publish_args(staged_append, updated))
+    assert (root / "catalog.json").read_bytes() == updated
+    assert receipt["archive_sha256"] == append["archive_pin"]
+    assert {path.name: path.read_bytes() for path in base["objects"].iterdir()} == old_objects
+
+
+def test_new_catalog_cannot_hide_a_concurrent_store_change(staged_append):
+    root, _, append = staged_append
+    output = issue_catalog(**append)
+    (root / "catalog.json").write_bytes(b"concurrent revision")
+    with pytest.raises(ValueError, match="CATALOG_CHANGED"):
+        publish_catalog_append(**publish_args(staged_append, output))
+    assert (root / "catalog.json").read_bytes() == b"concurrent revision"
+
+
+def test_new_catalog_cannot_rewrite_prior_holds(staged_append):
+    _, base, append = staged_append
+    output = json.loads(issue_catalog(**append))
+    del output["signature"]
+    output["objects"][0]["hold"] = True
+    forged = canonical_json(signed(output, key_id="catalog", private_key=base["signer"]))
+    with pytest.raises(ValueError, match="APPEND_MISMATCH"):
+        publish_catalog_append(**publish_args(staged_append, forged))
