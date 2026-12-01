@@ -627,6 +627,12 @@ the native ingest, edit claim, draft revision and job completion path. SQL
 attempts to approve, dispatch, schedule a draft, queue a publication job or
 change the destination were rejected. Compose/model acceptance remains open.
 
+The worker and replay open the NEWS events connection in autocommit mode.
+Each claim or receipt operation owns an explicit transaction, so the claim is
+visible to another PostgreSQL session before language inference starts.
+VM100 PostgreSQL 16.15 confirmed the claim remains `blocked_unknown` after
+a simulated loss of the model response and a fresh worker connection skips it.
+
 On 1 December 2026, the isolated VM100 NEWS RU setup ran against PostgreSQL
 17.11 with the exact 0.15.28 wheel and verified E0 source archive. The collector
 used the registry's existing per-instance poll login. Both leases ended in

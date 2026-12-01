@@ -7,6 +7,7 @@ from threading import Event, Lock, Thread
 import time
 
 import pytest
+from psycopg.pq import TransactionStatus
 
 from storage_admission import SNAPSHOT_READY_FILE, SNAPSHOT_READY_SCHEMA, check_storage_admission
 
@@ -491,7 +492,8 @@ def test_prepare_review_result_carries_sanitized_warning_receipt(monkeypatch):
         def edit_story(self, *_args):
             raise AssertionError("language review failure must not draft")
 
-    result = news_prepare_runner.prepare_one(Core(), object(), object(), instance_id="news-channel",
+    events = SimpleNamespace(autocommit=True, info=SimpleNamespace(transaction_status=TransactionStatus.IDLE))
+    result = news_prepare_runner.prepare_one(Core(), object(), events, instance_id="news-channel",
                                              observation_id=observation_id)
     assert result["state"] == "review_required"
     assert result["storage_admission"] == {

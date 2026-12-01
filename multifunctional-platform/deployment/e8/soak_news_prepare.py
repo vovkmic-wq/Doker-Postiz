@@ -545,7 +545,8 @@ def main():
             raise ValueError("SOAK_NEWS_COMPOSE_READBACK_NEEDS_RUSSIAN_WORKER")
         if args.russian_worker:
             os.environ["EDITORIAL_NEWS_TRANSLATION_MODE"] = "none"
-        with psycopg.connect(args.events_dsn_file.read_text().strip()) as events, psycopg.connect(
+        with psycopg.connect(args.events_dsn_file.read_text().strip(),
+                             autocommit=not args.worker_readback) as events, psycopg.connect(
                 args.control_dsn_file.read_text().strip()) as control:
             if args.worker_readback:
                 events.read_only = True

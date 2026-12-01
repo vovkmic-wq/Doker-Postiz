@@ -38,7 +38,7 @@ def replay(root: Path, *, instance: str, primary_id: str, mirror_id: str) -> dic
     core.editor = NoInference()
     try:
         with psycopg.connect(control_dsn, connect_timeout=5) as control, psycopg.connect(
-                news_dsn, connect_timeout=5) as events:
+                news_dsn, connect_timeout=5, autocommit=True) as events:
             if len({control.info.dbname, events.info.dbname, core.db.engine.url.database}) != 3:
                 raise ValueError("SOAK_NEWS_REPLAY_DATABASES_NOT_ISOLATED")
 

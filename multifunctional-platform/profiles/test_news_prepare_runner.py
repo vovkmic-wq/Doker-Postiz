@@ -1,8 +1,10 @@
 """Unit checks for the isolated 0.15.28 NEWS preparation role."""
 
 from importlib.metadata import version
+from types import SimpleNamespace
 
 import pytest
+from psycopg.pq import TransactionStatus
 
 from max_postiz_agent.config import AgentError, fingerprint
 from news_prepare_runner import (
@@ -17,6 +19,75 @@ from news_prepare_runner import (
     _translation_mode_block_reason,
     prepare_one,
 )
+
+
+EVENT_CONNECTION = SimpleNamespace(autocommit=True, info=SimpleNamespace(transaction_status=TransactionStatus.IDLE))
+
+
+def test_postgres_commits_attempt_before_model_and_preserves_unknown_after_failure(monkeypatch):
+    from contextlib import nullcontext
+    import os
+    from uuid import uuid4
+
+    import psycopg
+
+    import news_prepare_runner
+    import news_preview
+    import news_store
+    import registry
+    from news_prepare_claims import read_claim
+
+    dsn = os.getenv("EDITORIAL_NEWS_TEST_DSN")
+    if not dsn:
+        pytest.skip("isolated NEWS claims PostgreSQL unavailable")
+    identity = registry.validate_disposable_test_database(
+        dsn, disposable_marker=os.getenv("EDITORIAL_CONTROL_TEST_DISPOSABLE", ""),
+    )
+    if identity["dbname"] != "editorial_news_claims_test":
+        pytest.skip("dedicated editorial_news_claims_test database required")
+
+    instance = "news-attempt-" + uuid4().hex[:8]
+    revision = "sha256:" + "a" * 64
+    scope = {"instance_id": instance, "observation_id": "test-observation"}
+    candidate = {"observation_id": scope["observation_id"], "source_id": "feed-00"}
+    profile = {"instance_id": instance, "profile": "news", "topics": {"languages": ["ru"]},
+               "pipeline": {"translation": "none", "independent_review": "required"}}
+    item = SimpleNamespace(language="ru", title="Тест", text="Синтетический текст")
+    monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
+    monkeypatch.setattr(registry, "get_current_profile", lambda *_: {"config": profile, "revision": revision})
+    monkeypatch.setattr(registry, "get_source_polling_activation", lambda *_: {
+        "state": "polling", "profile_revision": revision, "source_ids": ["feed-00"],
+    })
+    monkeypatch.setattr(news_store, "read_event_digest", lambda *_: {"events": [candidate]})
+    monkeypatch.setattr(news_preview, "preview_news_item", lambda *_: (
+        item, {"source_id": "feed-00", "evidence_sha256": "b" * 64},
+    ))
+    monkeypatch.setattr(news_prepare_runner, "_profile_source_binding", lambda *_: None)
+    monkeypatch.setattr(news_prepare_runner, "_check_new_prepare_admission",
+                        lambda *_: {"allowed": True, "state": "disabled"})
+
+    calls = []
+
+    def observe_then_fail(task, _context):
+        calls.append(task)
+        with psycopg.connect(dsn, autocommit=True) as observer:
+            claim = read_claim(observer, **scope)
+            assert claim is not None and claim["state"] == "claimed"
+            assert claim["profile_revision"] == revision
+        raise AgentError("OPENCODE_PROVIDER_UNAVAILABLE")
+
+    core = SimpleNamespace(editor=SimpleNamespace(run=observe_then_fail),
+                           db=SimpleNamespace(session=SimpleNamespace(begin=nullcontext)))
+    with psycopg.connect(dsn, autocommit=True) as events:
+        news_store.initialize(events)
+        with events.transaction(), pytest.raises(RuntimeError, match="TRANSACTION_NOT_INDEPENDENT"):
+            prepare_one(core, None, events, **scope)
+        with pytest.raises(AgentError, match="OPENCODE_PROVIDER_UNAVAILABLE"):
+            prepare_one(core, None, events, **scope)
+    with psycopg.connect(dsn, autocommit=True) as after_restart:
+        assert read_claim(after_restart, **scope)["state"] == "blocked_unknown"
+        assert prepare_one(core, None, after_restart, **scope)["state"] == "no_candidate"
+    assert calls == ["language"]
 
 
 def _valid_language_usage(context, result):
@@ -155,7 +226,7 @@ def test_prepare_blocks_runtime_profile_mismatch_before_activation(monkeypatch):
 
     monkeypatch.setattr(registry, "get_source_polling_activation", activation_must_not_run)
     monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "required")
-    result = prepare_one(object(), object(), object(), instance_id="news-ru")
+    result = prepare_one(object(), object(), EVENT_CONNECTION, instance_id="news-ru")
     assert result == {"state": "blocked_configuration",
                       "error_code": "NEWS_RU_NO_TRANSLATION_RUNTIME_REQUIRED",
                       "instance_id": "news-ru", "profile_revision": 3}
@@ -253,7 +324,7 @@ def test_duplicate_ingestion_is_terminal_without_model_retry(monkeypatch):
             raise AssertionError("duplicate must not be reprocessed")
 
     core = Core()
-    result = prepare_one(core, object(), object(), instance_id="e3-news")
+    result = prepare_one(core, object(), EVENT_CONNECTION, instance_id="e3-news")
     assert result["state"] == "no_candidate"
     assert core.ingest_calls == 1 and core.edit_calls == 0
     assert [(row["expected_state"], row["state"]) for row in transitions] == [("claimed", "duplicate")]
@@ -310,7 +381,7 @@ def test_model_language_disagreement_fences_claim_before_ingestion(monkeypatch, 
             raise AssertionError("unconfirmed language must not create a draft")
 
     core = Core()
-    result = prepare_one(core, object(), object(), instance_id="e3-news")
+    result = prepare_one(core, object(), EVENT_CONNECTION, instance_id="e3-news")
     assert result == {"state": "review_required", "observation_id": observation_id,
                       "error_code": "NEWS_RU_MODEL_LANGUAGE_UNCONFIRMED"}
     assert core.ingest_calls == core.edit_calls == 0
@@ -428,7 +499,7 @@ def test_russian_worker_checks_language_confidence_boundary_before_ingestion(
             assert (channel, story_id) == ("main", "story-success")
             return "draft-success"
 
-    result = news_prepare_runner.prepare_one(Core(), object(), object(), instance_id="e3-news",
+    result = news_prepare_runner.prepare_one(Core(), object(), EVENT_CONNECTION, instance_id="e3-news",
                                             observation_id=observation_id)
     assert previewed == [observation_id]
     assert len(persisted_language_checks) == 2
@@ -528,7 +599,7 @@ def test_russian_worker_model_failure_is_unknown_and_never_retried(
             raise AssertionError("unknown model outcome must not draft")
 
     with pytest.raises(RuntimeError, match="synthetic model timeout"):
-        news_prepare_runner.prepare_one(Core(), object(), object(), instance_id="e3-news")
+        news_prepare_runner.prepare_one(Core(), object(), EVENT_CONNECTION, instance_id="e3-news")
     assert claim["state"] == "blocked_unknown"
     expected_calls = ["language"] if failure_task == "language" else ["language", "language_review"]
     assert calls == expected_calls
@@ -537,7 +608,7 @@ def test_russian_worker_model_failure_is_unknown_and_never_retried(
     assert transitions[0]["state"] == "blocked_unknown"
     assert transitions[0]["details"]["error_code"] == "NEWS_PREPARATION_INTERRUPTED_UNKNOWN"
 
-    result = news_prepare_runner.prepare_one(Core(), object(), object(), instance_id="e3-news")
+    result = news_prepare_runner.prepare_one(Core(), object(), EVENT_CONNECTION, instance_id="e3-news")
     assert result["state"] == "no_candidate"
     assert calls == expected_calls
     assert len(transitions) == 1
@@ -619,7 +690,7 @@ def test_hub_ingest_failure_keeps_both_durable_language_receipts_and_never_repla
             raise AssertionError("interrupted ingestion cannot create a draft")
 
     try:
-        prepare_one(Core(), object(), object(), instance_id="e3-news", observation_id=observation_id)
+        prepare_one(Core(), object(), EVENT_CONNECTION, instance_id="e3-news", observation_id=observation_id)
     except RuntimeError as exc:
         assert str(exc) == "synthetic Hub ingest interruption"
     else:
@@ -631,7 +702,7 @@ def test_hub_ingest_failure_keeps_both_durable_language_receipts_and_never_repla
         ("claimed", "blocked_unknown"),
     ]
 
-    result = prepare_one(Core(), object(), object(), instance_id="e3-news", observation_id=observation_id)
+    result = prepare_one(Core(), object(), EVENT_CONNECTION, instance_id="e3-news", observation_id=observation_id)
     assert result["state"] == "no_candidate"
     assert models_called == ["language", "language_review"]
 
@@ -685,8 +756,8 @@ def test_preview_language_rejection_becomes_durable_and_is_not_retried(monkeypat
                             "deterministic rejection claim must not be starved by capacity admission")))
     monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
     core = object()
-    first = prepare_one(core, object(), object(), instance_id="e3-news")
-    second = prepare_one(core, object(), object(), instance_id="e3-news")
+    first = prepare_one(core, object(), EVENT_CONNECTION, instance_id="e3-news")
+    second = prepare_one(core, object(), EVENT_CONNECTION, instance_id="e3-news")
     assert first == {"state": "review_required", "observation_id": observation_id,
                      "error_code": "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED"}
     assert second == {"state": "no_candidate", "instance_id": "e3-news", "profile_revision": 7}
@@ -731,7 +802,7 @@ def test_storage_admission_blocks_valid_new_prepare_before_claim_or_model(monkey
 
     monkeypatch.setattr(news_prepare_claims, "begin_claim", forbidden_claim)
     monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
-    result = prepare_one(object(), object(), object(), instance_id="e3-news",
+    result = prepare_one(object(), object(), EVENT_CONNECTION, instance_id="e3-news",
                          observation_id=observation_id)
     assert result == {"state": "storage_blocked", "observation_id": observation_id,
                       "instance_id": "e3-news", "profile_revision": 7,
@@ -763,6 +834,6 @@ def test_active_prepare_claim_reconciliation_is_not_delayed_by_storage_gate(monk
                         lambda *_: (_ for _ in ()).throw(AssertionError(
                             "active durable claim recovery bypasses new-work admission")))
     monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
-    result = prepare_one(object(), object(), object(), instance_id="e3-news")
+    result = prepare_one(object(), object(), EVENT_CONNECTION, instance_id="e3-news")
     assert result == {"state": "blocked_unknown", "observation_id": observation_id}
     assert len(recovered) == 1 and recovered[0]["claim_id"] == "claim-active"

@@ -220,12 +220,19 @@ def _mark_hub_job_attempt(core, *, story_id: str, source_id: str, item) -> dict[
 def prepare_one(core, control, events, *, instance_id: str,
                 observation_id: str | None = None) -> dict[str, Any]:
     """Prepare one current observation, optionally binding a fixture to its exact ID."""
+    from psycopg.pq import TransactionStatus
+
     from news_preview import preview_news_item
     from news_prepare_claims import (
         begin_claim, read_claim, recover_active_claim, record_language_check, transition_claim,
     )
     from news_store import NewsStoreError, read_event_digest
     from registry import get_current_profile, get_source_polling_activation
+
+    # Claim and receipt transactions must commit before crossing a model boundary.
+    # Otherwise an implicit transaction turns them into savepoints.
+    if not events.autocommit or events.info.transaction_status != TransactionStatus.IDLE:
+        raise RuntimeError("NEWS_PREPARE_EVENTS_TRANSACTION_NOT_INDEPENDENT")
 
     profile_record = get_current_profile(control, instance_id)
     if profile_record is None:
@@ -741,7 +748,7 @@ def main(argv: list[str] | None = None) -> int:
             while not stop.is_set():
                 try:
                     with psycopg.connect(control_dsn, connect_timeout=5) as control, psycopg.connect(
-                            news_dsn, connect_timeout=5) as events:
+                            news_dsn, connect_timeout=5, autocommit=True) as events:
                         if len({control.info.dbname, events.info.dbname, core.db.engine.url.database}) != 3:
                             raise RuntimeError("NEWS_PREPARE_DATABASES_NOT_ISOLATED")
                         _require_scoped_control_reader(control, instance_id)
