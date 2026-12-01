@@ -1040,6 +1040,13 @@ and skipped 42 without the separate database or service fixtures. The focused
 C05 run passed 39 tests. The copied JUnit reports match the VM102 SHA-256
 digests in `data/check-runs/inspur-multivm-20261201/qa-c05-vm102-receipt.json`.
 
+A separate VM102 run on the same commit used PostgreSQL 17.11 with three
+new loopback test databases for the control registry, NEWS claims and Hub
+prepare roles. It passed 106 tests covering the registry, profiles API, NEWS
+store, prepare runner and Compose readback. The run removed its PostgreSQL
+container. The exact JUnit SHA-256 is
+`3360b52d41586db96b208cec822d564d13403097cd04e3c152cf30a56149d246`.
+
 The additional PostgreSQL fixture matrix uses one isolated VM with
 fresh databases. The NEWS metrics test requires PostgreSQL itself to
 listen on loopback port 5432 and verifies both bootstrap DB comments.
