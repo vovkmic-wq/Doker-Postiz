@@ -51,9 +51,10 @@ def _replay_generation(root, usage, task, model_id):
     return context, result
 
 
-def replay_review(root, usage, candidate, material, channel):
+def replay_review(root, usage, candidate, material, channel, *, require_verified=True):
     context, result = _replay_generation(root, usage, "verify", "qwen25-coder-7b")
-    if result.get("verified") is not True or result.get("issues") != []:
+    if (type(result.get("verified")) is not bool or not isinstance(result.get("issues"), list)
+            or require_verified and (result["verified"] is not True or result["issues"])):
         raise ValueError("NEWS_REVIEW_DECISION_INVALID")
     keys = {"channel", "materials", "draft"} | ({"translation"} if material["language"] != "ru" else set())
     if (set(context) != keys
@@ -64,7 +65,7 @@ def replay_review(root, usage, candidate, material, channel):
     return context
 
 
-def check_generation_rows(session, settings, candidate, material, channel):
+def check_generation_rows(session, settings, candidate, material, channel, *, require_verified=True):
     """Require the native review and its corresponding completed draft and translation."""
     def one(task, alias, field, digest):
         rows = session.scalars(select(Generation).where(
@@ -81,11 +82,13 @@ def check_generation_rows(session, settings, candidate, material, channel):
     classifier = one("classify", "proxmox/qwen35-9b", "context_sha256", fingerprint(original))
     class_context, classification = _replay_generation(settings.root, classifier, "classify", "qwen35-9b")
     validate_classification(classification)
-    if (class_context != original or classification["decision"] != "accept"
+    accepted_decisions = {"accept"} if require_verified else {"accept", "review"}
+    if (class_context != original or classification["decision"] not in accepted_decisions
             or classification["relevance"] < channel["quality"]["min_relevance"]):
         raise ValueError("NEWS_CLASSIFICATION_NOT_ACCEPTED")
     review = one("verify", "proxmox/qwen25-coder-7b", "candidate_sha256", fingerprint(candidate))
-    context = replay_review(settings.root, review, candidate, material, channel)
+    context = replay_review(settings.root, review, candidate, material, channel,
+                            require_verified=require_verified)
     draft_context = {key: val for key, val in context.items() if key != "draft"}
     draft = one("draft", "proxmox/qwen35-9b", "context_sha256", fingerprint(draft_context))
     writer_context, writer_result = _replay_generation(settings.root, draft, "draft", "qwen35-9b")

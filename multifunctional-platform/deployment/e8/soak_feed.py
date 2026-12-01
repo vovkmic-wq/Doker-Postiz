@@ -24,6 +24,13 @@ RU_REJECTION_CASES = {
 }
 RU_MIRROR_CASE = {"source_index": 1, "item_index": 0,
                   "reason_code": "SAME_CANONICAL_URL_ALREADY_SEEN"}
+RU_WORKER_STORY = (
+    "Обсерватория возобновила вечерние наблюдения для посетителей",
+    "Обсерватория возобновила вечерние наблюдения для посетителей. "
+    "Сотрудники обсерватории заменили опору главного зеркала телескопа. "
+    "Проверка телескопа завершилась до открытия площадки. "
+    "Пресс-служба обсерватории подтвердила, что посетители снова могут наблюдать небо в телескоп.",
+)
 SOURCE_ORIGIN = "https://93.184.216.34"
 TERMS = b"Synthetic E8 fixture. Collection, editorial adaptation, translation and summaries permitted."
 TERMS_SHA256 = sha256(TERMS).hexdigest()
@@ -109,7 +116,12 @@ def render_feed(profile, source, start, hour, *, language="en", russian_worker_f
             items = (0,) if source == 0 else (0, *RU_REJECTION_CASES.keys())
         for item in items:
             ident = identity(profile, hour, source, item)
-            title, body = item_fields(profile, ident, source, item, language=language)
+            if russian_worker_fixture and item == 0:
+                # Synthetic status is carried by the fixture and its source
+                # terms. The article itself contains only attributable facts.
+                title, body = RU_WORKER_STORY
+            else:
+                title, body = item_fields(profile, ident, source, item, language=language)
             published = start + hour * 3600
             url_ident = ident
             if profile == "news" and language == "ru" and source == 1 and item == 0:

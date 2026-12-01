@@ -47,6 +47,10 @@ def model_clients(tmp_path, monkeypatch):
             if "Task type: classify" in json.dumps(requests[-1][2]):
                 return httpx.Response(200, json={"data": {"text": json.dumps(
                     {"relevance": 0.8, "decision": "accept", "reason": "Relevant."})}})
+            if "Task type: verify" in prompt and "fixture-review-reject" in prompt:
+                return httpx.Response(200, json={"data": {"text": json.dumps({
+                    "verified": False, "issues": [{"code": "insufficient_evidence"}],
+                })}})
             return httpx.Response(200, json={"data": {"text": '{"verified":true,"issues":[]}'}})
         return httpx.Response(200, json={})
 
@@ -159,7 +163,9 @@ def test_invalid_translation_mode_fails_closed(model_clients):
                                translation_mode="maybe")
 
 
-def test_ru_classify_draft_and_independent_review_have_no_translation_generation(model_clients, monkeypatch):
+@pytest.mark.parametrize("declined", [False, True])
+def test_ru_classify_draft_and_independent_review_have_no_translation_generation(
+        model_clients, monkeypatch, declined):
     from sqlalchemy import create_engine
     from sqlalchemy.orm import Session
     from max_postiz_agent.db import Generation
@@ -174,6 +180,8 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
     editor = module.NewsModelEditor(settings, translation_mode="none")
     material = {"language": "ru", "title": "Российская обсерватория открыла новый объект",
                 "text": "Российские астрономы сообщили об открытии нового объекта после нескольких месяцев наблюдений."}
+    if declined:
+        material["marker"] = "fixture-review-reject"
     channel = {"id": "main", "quality": {"min_relevance": 0.65}}
     try:
         original = {"channel": channel, "materials": [material]}
@@ -183,7 +191,8 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
         _, review_usage = editor.run("verify", review_context)
         from news_review_evidence import replay_review
         assert "translation" not in replay_review(editor.reviewer.root, review_usage,
-                                                   candidate, material, channel)
+                                                   candidate, material, channel,
+                                                   require_verified=not declined)
         engine = create_engine("sqlite://")
         try:
             Generation.__table__.create(engine)
@@ -196,7 +205,11 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
                     session.add(Generation(task_type=task, model=alias, runtime="2.0.17",
                                            state="completed", config_id=settings.hash, usage=usage))
                 session.flush()
-                check_generation_rows(session, settings, candidate, material, channel)
+                if declined:
+                    with pytest.raises(ValueError, match="NEWS_REVIEW_DECISION_INVALID"):
+                        check_generation_rows(session, settings, candidate, material, channel)
+                check_generation_rows(session, settings, candidate, material, channel,
+                                      require_verified=not declined)
                 assert session.query(Generation).filter(Generation.task_type == "translate").count() == 0
         finally:
             engine.dispose()

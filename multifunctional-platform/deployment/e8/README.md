@@ -637,6 +637,22 @@ database showed no draft or dispatch. For a fresh VM100 run with verified CPU
 headroom, use `LLAMA_ROUTER_CPUS=4`. The two-CPU default remains available for
 VM113 acceptance.
 
+The four-CPU run completed the Ministral editorial call in 503 seconds of
+prompt evaluation and generation. Ministral declined the draft. The independent
+replay on a read-only PostgreSQL copy found that Hub had appended `checks`
+after the model received its candidate. The worker now excludes that field
+from the model evidence hash and includes it in the immutable draft hash.
+Verified evidence for a held draft preserves `review_required`. The dispatch
+observer still requires an accepted verdict and zero checks. The archived run
+remained blocked with zero dispatches. Its read-only replay receipt is
+`data/check-runs/news-ru-cpu-vm100-20261201/r9-rejected-review-receipt.json`
+with SHA-256 `0b4427b8d399903448c4f9677560b026d9833c1ea37efa3f7c407abcb1a1a9f5`.
+
+The fresh NEWS RU fixture uses a short source bulletin with attributable
+statements. Its primary item and mirror share the same content. The synthetic
+environment and source terms remain in the fixture metadata, and the English,
+mixed-language and too-short controls still exercise the intake gates.
+
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing
 per-instance SELECT-only control role. Its administrative control DSN is used

@@ -66,6 +66,12 @@ def test_russian_worker_fixture_has_one_candidate_and_all_three_negative_inputs(
 
     assert primary_ids == [identity("news", 0, 0, 0)]
     assert secondary_ids == [identity("news", 0, 1, index) for index in (0, *RU_REJECTION_CASES)]
+    source = primary.find("channel/item")
+    mirror = secondary.find("channel/item")
+    assert source.findtext("description") == mirror.findtext("description")
+    assert source.findtext("title") == mirror.findtext("title")
+    assert "возобновила вечерние наблюдения" in source.findtext("description")
+    assert "вымышленное сообщение" not in source.findtext("description")
     with pytest.raises(ValueError, match="SOAK_RUSSIAN_WORKER_FEED_SCOPE_INVALID"):
         render_feed("news", 0, START, 0, language="en", russian_worker_fixture=True)
     with pytest.raises(ValueError, match="SOAK_RUSSIAN_WORKER_FEED_SCOPE_INVALID"):

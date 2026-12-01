@@ -490,10 +490,14 @@ def _verify_prepared_draft(core, draft_id: str, story_id: str, material_id: str)
             raise ValueError("NEWS_PREPARE_DRAFT_HISTORY_INVALID")
         serialized = {column.name: getattr(material, column.name) for column in Material.__table__.columns}
         channel = core.settings.channel("main")
-        check_generation_rows(session, core.settings, draft.current, serialized, channel)
         state = "ready" if (draft.state in {"review_pending", "approved"}
                             and draft.current.get("decision") == "accept"
                             and draft.current.get("checks") == []) else "review_required"
+        # Hub adds its checks after the model receives the candidate. Keep
+        # those checks in the immutable draft hash, outside the model hash.
+        candidate = {key: value for key, value in draft.current.items() if key != "checks"}
+        check_generation_rows(session, core.settings, candidate, serialized, channel,
+                              require_verified=state == "ready")
         return {"state": state, "draft_id": draft.id, "draft_revision": draft.revision,
                 "draft_sha256": fingerprint(draft.current), "story_id": story_id,
                 "material_id": material_id, "publishable": False,
