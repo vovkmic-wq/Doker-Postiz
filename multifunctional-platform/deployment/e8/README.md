@@ -733,6 +733,14 @@ disposable PostgreSQL. The preceding broader Windows run on `cef4259`
 passed 1,635 tests across profiles, E8, and the E2 router, with 75 skips
 for Linux features or separate databases and service fixtures.
 
+VM100 R18 classified the dated fixture, wrote a draft and received a
+`review_required` verdict. The draft omitted the press-office attribution
+and repeated a source sentence. The reviewer also misread the numeric
+`published_at` and reported that it could not verify the synthetic URL by
+network access. The run saved both model responses and an exact draft.
+PostgreSQL shows one material, one draft and zero dispatches. The generator
+recorded zero translation calls. Both synthetic delivery read-backs remain open.
+
 The VM100 briefing run returned HTTP 200 with an incomplete JSON string
 from Ministral. The llama.cpp trace recorded `n_ctx_slot = 4096` and
 `truncated = 1`. The durable claim is `blocked_unknown` with

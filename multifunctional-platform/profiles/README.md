@@ -564,7 +564,12 @@ PostgreSQL/runtime acceptance on VM113 remain open.
 envelope, normalizing source-rights hashes to the platform contract format. Its
 raw-first boundary checks bytes and durable raw-store receipt before calling the
 atomic observation-plus-cursor CAS transaction in `news_store.py`. The raw
-object store is represented by the local C05-compatible asset store; the poll
+adapter rereads the exact C05 asset and verifies its current byte length and
+SHA-256 before issuing a capture receipt. A retired, missing or corrupted
+asset blocks collection through this path. Its historical upload receipt
+remains available for reconciliation.
+
+The raw object store is represented by the local C05-compatible asset store; the poll
 worker persists captured pages with synthetic transport coverage. Live source
 fetch, remote S06 integration, Docker and VM113 acceptance remain open.
 

@@ -629,6 +629,34 @@ def _purge_request(record, evidence_record, checkpoint="purge-checkpoint"):
     }
 
 
+@pytest.mark.parametrize(
+    ("damage", "code"),
+    [("retired", "ASSET_RETIRED"), ("missing", "ASSET_INCOMPLETE"), ("corrupted", "HASH_MISMATCH")],
+)
+def test_raw_capture_replay_requires_current_source_bytes(tmp_path, damage, code):
+    store = VolumeAssetStore(tmp_path)
+    adapter = C05RawAssetAdapter(store, principal=OWNER)
+    digest = hashlib.sha256(BODY).hexdigest()
+    receipt = adapter.put(BODY, expected_sha256=digest)
+    assert adapter.put(BODY, expected_sha256=digest) == receipt
+    object_path = next(store.objects.iterdir())
+    if damage == "retired":
+        ref = {key: receipt[key] for key in ("asset_id", "revision", "sha256")}
+        evidence = put(store, b"rights evidence", operation="op-evidence")
+        store.export_manifest(BACKUP, {"checkpoint_id": "purge-checkpoint", "limit": 20})
+        store.purge(IMPORTER, _purge_request({"asset": ref}, evidence),
+                    retention_authorizer=_retention_proof)
+    elif damage == "missing":
+        object_path.unlink()
+    else:
+        object_path.write_bytes(b"x" * len(BODY))
+
+    with pytest.raises(AssetError, match=code):
+        adapter.put(BODY, expected_sha256=digest)
+    historical = store.inspect_upload(OWNER, "raw-" + digest[:48])
+    assert historical["record"]["receipt_id"] == receipt["receipt_id"]
+
+
 def test_purge_requires_exact_checkpoint_and_authorized_proof(tmp_path):
     store = VolumeAssetStore(tmp_path)
     record = put(store)

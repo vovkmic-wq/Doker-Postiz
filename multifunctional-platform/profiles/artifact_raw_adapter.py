@@ -42,9 +42,7 @@ class C05RawAssetAdapter:
         }
         started = self.store.begin(self.principal, request)
         if started["state"] == "finalized":
-            record = started["record"]
-            self._verify_record(record, digest, len(content))
-            return self._receipt(record)
+            return self._verified_receipt(started["record"], digest, len(content))
         upload = started["upload"]
         try:
             offset = upload["next_offset"]
@@ -77,11 +75,18 @@ class C05RawAssetAdapter:
             if current.get("state") != "finalized":
                 raise
             record = current.get("record")
-        self._verify_record(record, digest, len(content))
+        return self._verified_receipt(record, digest, len(content))
+
+    def _verified_receipt(self, record: dict[str, Any], digest: str, size: int) -> dict[str, Any]:
+        self._verify_record(record, digest, size)
+        if self.store.verify_asset(self.principal, record["asset"]) != record:
+            raise ValueError("RAW_STORE_RECEIPT_INVALID")
         return self._receipt(record)
 
     @staticmethod
     def _verify_record(record: dict[str, Any], digest: str, size: int) -> None:
+        if not isinstance(record, dict):
+            raise ValueError("RAW_STORE_RECEIPT_INVALID")
         asset = record.get("asset", {})
         if (
             record.get("integrity") != "verified"

@@ -811,6 +811,26 @@ class VolumeAssetStore:
             self._principal(principal, row["scope"])
             return json.loads(row["record"])
 
+    def verify_asset(self, principal: dict[str, Any], ref: dict[str, Any]) -> dict[str, Any]:
+        """Check that the exact asset is currently live and its bytes are intact."""
+        ref = self._ref(ref)
+        with self._db() as db:
+            row = db.execute(
+                "SELECT scope,record,object_name,retired_at,purging_operation_id FROM assets "
+                "WHERE asset_id=? AND revision=? AND sha256=?",
+                (ref["asset_id"], ref["revision"], ref["sha256"]),
+            ).fetchone()
+            if not row:
+                raise AssetError("ASSET_NOT_FOUND")
+            self._principal(principal, row["scope"])
+            if row["retired_at"] is not None or row["purging_operation_id"] is not None:
+                raise AssetError("ASSET_RETIRED")
+            record = json.loads(row["record"])
+            if record["asset"] != ref:
+                raise AssetError("STORAGE_INVALID")
+            self._verify_object(row["object_name"], record)
+            return record
+
     def read_chunk(self, principal: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
         """Read one bounded, authorized asset byte range with integrity metadata."""
         if not isinstance(request, dict) or set(request) != {"asset", "offset", "max_bytes"}:
@@ -1135,16 +1155,19 @@ class VolumeAssetStore:
             record = entry["record"]
             if row["record"] != _canonical(record):
                 raise AssetError("INPUT_CONFLICT")
-            ref = record["asset"]
-            expected_name = f"{ref['asset_id']}-{ref['revision']}-{ref['sha256']}"
-            if row["object_name"] != expected_name:
-                raise AssetError("STORAGE_INVALID")
-            object_path = self.objects / expected_name
-            if object_path.is_symlink() or not object_path.is_file():
-                raise AssetError("ASSET_INCOMPLETE")
-            object_size, object_sha = _hash_file(object_path)
-            if object_size != record["byte_length"] or object_sha != ref["sha256"]:
-                raise AssetError("HASH_MISMATCH")
+            self._verify_object(row["object_name"], record)
+
+    def _verify_object(self, object_name: str, record: dict[str, Any]) -> None:
+        ref = record["asset"]
+        expected_name = f"{ref['asset_id']}-{ref['revision']}-{ref['sha256']}"
+        if object_name != expected_name:
+            raise AssetError("STORAGE_INVALID")
+        object_path = self.objects / expected_name
+        if object_path.is_symlink() or not object_path.is_file():
+            raise AssetError("ASSET_INCOMPLETE")
+        if (object_path.stat().st_size != record["byte_length"]
+                or _hash_file(object_path) != (record["byte_length"], ref["sha256"])):
+            raise AssetError("HASH_MISMATCH")
 
     def purge(
         self,
