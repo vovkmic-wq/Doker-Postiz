@@ -692,3 +692,21 @@ reported package and module version `0.15.28`. The stage's
 `16b0c01e6a07eb1d611af62f6910c7c95798544be90a3707cebae649a9baa875`.
 The receipt covers image import and package identity. The VM113 run still
 requires fresh profile state and a four-profile browser exercise.
+
+The four VM100 Postiz databases had the same schema with ownership and ACL
+statements omitted. A schema-only archive, `postiz-2260-schema.dump`, carries
+no users, posts or persistent rows. Its SHA-256 is
+`1bc7c2caf0bd811991561a95254df3752f00e2ce77cb4ce2c753fe30f58e2291`.
+VM102 restored it into an empty PostgreSQL 17.11 container from the same
+image set. It matched the source schema hash, verified the timezone column
+and five 2.26.0 indexes, and confirmed all 88 public tables were empty.
+The SHA-256 of `vm102-postiz-schema-restore.json` is
+`38771372916176a843541286d9f19daba4423aa86c30f1a75376fc42d7da30a4`.
+
+A second disposable VM102 stack used that same schema. Redis,
+Elasticsearch and Temporal became ready on a private internal network.
+Postiz returned HTTP 200 for a new synthetic owner registration, login and
+authenticated identity. PostgreSQL then had one owner and zero posts. All
+temporary containers and the network were removed. The fresh-data rehearsal
+covers Postiz startup and native auth. BFF and the four-profile browser
+exercise remain in the VM113 acceptance.
