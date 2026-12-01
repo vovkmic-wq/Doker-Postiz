@@ -630,6 +630,40 @@ Production archive key custody and VM113 acceptance remain open.
 Receipt `data/check-runs/d10-editorial-common-vm100-20261201/receipt.json`,
 SHA-256 `1eb9d645c24afcb937becabb3d052610012ea7c66bab5e6d7fb6ba745082f1c2`.
 
+### Portable checkpoint encryption
+
+`deployment/e8/portable_checkpoint_seal.py` streams a checkpoint through
+GnuPG. Give the sealing role a private directory containing a public-only
+keyring and the independently provisioned encryption subkey fingerprint.
+The recovery role holds the secret key in its separate keyring. It checks
+the ciphertext SHA-256, the actual decryption subkey and the plaintext
+SHA-256 before making a verified file available. Both roles use private
+output directories and atomic no-replace writes. Unlock a passphrase-
+protected recovery key separately before running the unattended command.
+
+```sh
+python3 portable_checkpoint_seal.py seal "$PLAIN_ARCHIVE" "$SEALED_PATH" \
+  --keyring "$PUBLIC_KEYRING" --recipient "$ENCRYPTION_SUBKEY_FPR" \
+  --input-sha256 "$PLAIN_SHA256"
+python3 portable_checkpoint_seal.py open "$SEALED_PATH" "$VERIFY_SCRATCH/returned.tar" \
+  --keyring "$RECOVERY_KEYRING" --recipient "$ENCRYPTION_SUBKEY_FPR" \
+  --input-sha256 "$SEALED_SHA256" --plaintext-sha256 "$PLAIN_SHA256"
+```
+
+Verify the opened bundle with `coordinated_archive_bundle.py` and the
+independently pinned D10 witness. Keep the approved old recovery keys for
+the lifetime of archives that use them. The VM100 rehearsal used GnuPG
+2.4.4, two isolated synthetic recovery keys and ciphertext storage on
+Windows. Linux opened the returned ciphertext and verified the signed
+seven-component bundle. Public-only and wrong keys, mismatched recipient
+or content pins, and overwrite attempts were rejected. A separate 64 MiB
+round trip checked the encryption stream. The synthetic keys and their
+portable copies were removed after the rehearsal. The existing DPAPI
+fixture was retained. Production authority provisioning, large archive
+packaging and a fresh service restore from a portable copy on VM113 are open.
+Receipt `data/check-runs/d10-portable-seal-vm100-20261201/receipt.json`,
+SHA-256 `9eead29c0180848a5bb10635b5b040cf222594985653fe877b189696f2d14f6b`.
+
 ### Support attestation issuer
 
 The separate Linux role runs `storage_support_issue`:
