@@ -70,6 +70,27 @@ capture_db_result() {
     docker exec "$db" psql -XAt -U postgres -d "$hub_database" -c "SELECT task_type,model,state FROM generation_runs ORDER BY created_at" >"$out/generations.txt" || return 1
     docker exec "$db" psql -XAt -U postgres -d "$hub_database" -c "SELECT (SELECT count(*) FROM materials),(SELECT count(*) FROM drafts),(SELECT count(*) FROM hub_dispatches)" >"$out/counts.txt"
 }
+capture_news_attempts() {
+    [[ "$variant" == news-russian && -n "$db" && -s "$out/seed.json" ]] || return 0
+    local instance database
+    instance=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["instance"])' "$out/seed.json") || return 1
+    [[ "$instance" =~ ^e8-news-[a-f0-9]{8}$ ]] || return 1
+    database=${instance//-/_}_editorial
+    # Keep only durable states and stable codes. The database is dedicated to
+    # this synthetic instance, and failed setup may not have created its schema.
+    docker exec "$db" psql -X -v ON_ERROR_STOP=1 --csv -U postgres -d "$database" -c "
+        SELECT 'claim:' || state AS entry,
+               CASE WHEN error_code ~ '^[A-Z][A-Z0-9_]{0,63}$' THEN error_code END AS code,
+               count(*) AS total
+          FROM editorial_news.prepare_claims WHERE instance_id='$instance'
+         GROUP BY 1, 2
+        UNION ALL
+        SELECT 'event:' || event_type, NULL, count(*)
+          FROM editorial_news.prepare_claim_events WHERE instance_id='$instance'
+         GROUP BY 1
+         ORDER BY 1, 2" >"$out/news-attempts.csv.part" 2>"$out/news-attempts-error.private" || return 1
+    mv -T "$out/news-attempts.csv.part" "$out/news-attempts.csv"
+}
 capture_container_metrics() {
     local container_id pid group
     for container_id in $(docker ps -aq --filter "label=com.docker.compose.project=$project"); do
@@ -87,6 +108,7 @@ cleanup() {
     [[ -n "$db" ]] || { [[ -s "$out/db.id" ]] && db=$(cat "$out/db.id"); }
     [[ -n "$db" ]] || db=$(docker ps -aq --filter "label=com.max-postiz.e8.owner=$project" | head -n 1)
     capture_db_result || true
+    capture_news_attempts || true
     capture_container_metrics
     dc logs --no-color >"$out/models.private.log" 2>&1 || true
     containers=$(docker ps -aq --filter "label=com.docker.compose.project=$project")

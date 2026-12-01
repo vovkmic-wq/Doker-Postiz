@@ -625,6 +625,10 @@ HTTP end. The NEWS claim preserves the resulting unknown outcome.
 After the observer verifies a draft, the runner feeds the mirror/replay script
 through stdin to the running worker. This works with a read-only container root.
 The runner then pauses the worker before calling the synthetic dispatch check.
+Before removing the disposable PostgreSQL container, cleanup exports
+`news-attempts.csv` with counts by durable claim state, stable error code and
+event type. It excludes prompts, model output and event payloads. A failed
+query keeps its private error log and does not publish a completed CSV.
 
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing

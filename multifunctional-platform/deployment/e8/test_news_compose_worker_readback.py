@@ -54,6 +54,12 @@ def test_runner_waits_for_compose_worker_readback_before_replaying_or_pausing():
     marker = runner.index('setup_created_out=1', setup)
     assert setup_trap < setup < marker
     assert db_preflight < identity < cleanup < config < build
+    cleanup_body = runner[runner.index("cleanup() {"):runner.index("on_exit() {")]
+    assert cleanup_body.index("capture_news_attempts") < cleanup_body.index('docker rm -f "$db"')
+    snapshot = runner[runner.index("capture_news_attempts() {"):runner.index("capture_container_metrics() {")]
+    assert "prepare_claim_events" in snapshot
+    assert "payload" not in snapshot and "SELECT *" not in snapshot
+    assert 'mv -T "$out/news-attempts.csv.part" "$out/news-attempts.csv"' in snapshot
     assert 'if [[ "$status" -eq 0 ]]; then exit 0; fi\n    if [[ "$setup_created_out" -eq 1 ]]; then' in runner
     assert '[[ "$setup_created_out" -eq 1 ]]' in runner
     assert 'project="e8-${profile}-$(openssl rand -hex 12)"' in runner
