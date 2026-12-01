@@ -464,7 +464,9 @@ def test_native_policy_creation_rejects_public_data_directory(native, tmp_path):
     import os
     config, data = tmp_path / "config", tmp_path / "data"
     config.mkdir()
-    data.mkdir(mode=0o755)
+    data.mkdir()
+    # Keep the negative fixture public even when the runner uses umask 077.
+    data.chmod(0o755)
     (config / "hourly_article_policy.example.json").write_bytes(
         (Path(__file__).resolve().parents[1] / "config/hourly_article_policy.example.json").read_bytes())
     with pytest.raises(native.ReadinessError, match="NATIVE_POLICY_PRIVATE_DIRECTORY_REQUIRED"):
