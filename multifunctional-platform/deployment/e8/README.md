@@ -885,6 +885,19 @@ acceptance still require evidence. Local receipt
 `data/check-runs/d10-c05-vm100-disjoint-20261201/receipt.json`,
 SHA-256 `1f69bacef3ff6ae5042d1c5b9136205104a27cca4273554df188e5b27687d448`.
 
+On VM102, an ext4 loopback archive was unmounted after sealing, then
+mounted read-only in a new mount operation. A restore through C05 chunk
+import and seal preserved the 8 MiB asset's ID, revision and SHA-256.
+The source was still readable. The archive consumed 16,781,312 bytes
+according to the filesystem counters. A read-only count found 8 MiB in
+the final object and another 8 MiB in 32 finalized staging chunks.
+The filesystems had different device IDs and used the same VM backing
+disk. The receipt `data/check-runs/inspur-multivm-20261201/vm102-c05-persistent-receipt.json`
+has SHA-256 `f14b82c7566cf6d48df661e2197a81945cc5e2f244e2b27f4611657c9e931fd7`.
+This verifies remount persistence and separate accounting for staging.
+Independent archive placement, C05 purge and physical reclamation remain
+separate acceptance checks.
+
 The command-line entrypoint requires `--fixture-root` with an exact
 `.e8-c05-fixture-root.json` marker. Source and archive paths must be the exact
 `stores/<instance_id>/{source,archive}` children, each with a role-bound
