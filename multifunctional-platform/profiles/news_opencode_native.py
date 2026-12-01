@@ -107,7 +107,7 @@ def configure(runtime: Path, policy: dict, native: dict, token: str) -> Path:
     for alias, display in ((WRITER_ALIAS, "Qwen 3.5 9B"),
                            (REVIEWER_ALIAS, "Qwen 2.5 Coder 7B reviewer")):
         profile = native["models"][alias]
-        if not isinstance(profile, dict) or set(profile) - {"parameters", "response_format"} \
+        if not isinstance(profile, dict) or set(profile) - {"parameters", "response_format", "chat_template_kwargs"} \
                 or "parameters" not in profile:
             raise ValueError("NEWS_OPENCODE_MODEL_PROFILE_INVALID")
         parameters = _validate_parameters(profile["parameters"])
@@ -115,6 +115,11 @@ def configure(runtime: Path, policy: dict, native: dict, token: str) -> Path:
         if (response_format is not None
                 and response_format not in ({"type": "text"}, {"type": "json_object"})):
             raise ValueError("NEWS_OPENCODE_MODEL_PROFILE_INVALID")
+        if "chat_template_kwargs" in profile:
+            template = profile["chat_template_kwargs"]
+            if (alias != WRITER_ALIAS or not isinstance(template, dict)
+                    or set(template) != {"enable_thinking"} or template["enable_thinking"] is not False):
+                raise ValueError("NEWS_OPENCODE_MODEL_PROFILE_INVALID")
         models[alias] = {
             "name": display,
             "capabilities": {"tools": False, "input": ["text"], "output": ["text"]},
@@ -123,6 +128,8 @@ def configure(runtime: Path, policy: dict, native: dict, token: str) -> Path:
             "body": {
                 **parameters,
                 **({"response_format": response_format} if response_format else {}),
+                **({"chat_template_kwargs": profile["chat_template_kwargs"]}
+                   if "chat_template_kwargs" in profile else {}),
                 "stream": True,
                 "max_tokens": 4096,
             },

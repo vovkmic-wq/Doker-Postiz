@@ -646,9 +646,12 @@ used the registry's existing per-instance poll login. Both leases ended in
 `committed/success`. The Cyrillic topic shared by the Hub and collector
 admitted one primary observation and its linked mirror, while the English,
 mixed-language and too-short controls kept their rejection causes. The RU
-OpenCode configuration uses `json_object` for the reviewer, which returns
-both language and editorial verdicts through one alias. Exact verdict
-validation remains in the worker.
+OpenCode configuration asks both aliases for `json_object`. The Qwen profile
+also pins `chat_template_kwargs.enable_thinking=false`, as used by the earlier
+pinned E8 model fixture. The gateway accepts only that template option for Qwen.
+The worker still validates the exact verdict. In the preceding live-model
+rehearsal, the SSE request returned HTTP 200, but explanatory prose after the
+JSON made the answer invalid. The claim stayed blocked and no draft was created.
 
 Independent checks used both actual runtime DB credentials, confirmed
 read-only control access and the guarded Hub login, and found no Hub material,

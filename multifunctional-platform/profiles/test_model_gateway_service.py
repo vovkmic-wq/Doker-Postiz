@@ -96,6 +96,24 @@ def test_native_opencode_can_explicitly_disable_provider_storage():
     assert json.loads(upstream.content) == request
 
 
+def test_gateway_forwards_only_pinned_qwen_template_option():
+    calls = []
+    with TestClient(create_app(policy(), TOKEN_A, client=fake_upstream(calls))) as client:
+        headers = {"Authorization": f"Bearer {TOKEN_A}"}
+        url = "/v1/chat/completions"
+        request = {**completion(), "response_format": {"type": "json_object"},
+                   "chat_template_kwargs": {"enable_thinking": False}}
+        assert client.post(url, json=request, headers=headers).status_code == 200
+        for options in ({"enable_thinking": True}, {"enable_thinking": 0},
+                        {"enable_thinking": False, "template": "synthetic-override"}, None):
+            assert client.post(url, json={**request, "chat_template_kwargs": options},
+                               headers=headers).status_code == 422
+        assert client.post(url, json={**request, "model": "qwen25-coder-7b"},
+                           headers=headers).status_code == 422
+    upstream, = calls
+    assert json.loads(upstream.content) == request
+
+
 @pytest.mark.parametrize("termination", ["complete", "too_large", "drop", "disconnect"])
 def test_sse_delivers_before_upstream_finishes_and_releases_capacity(termination):
     async def verify():

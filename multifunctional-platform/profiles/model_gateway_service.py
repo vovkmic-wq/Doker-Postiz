@@ -28,7 +28,7 @@ _MODEL_ALIASES = {"qwen35-9b", "qwen25-coder-7b"}
 _REQUEST_FIELDS = {
     "model", "messages", "temperature", "top_p", "max_tokens", "stream", "stop", "seed",
     "presence_penalty", "frequency_penalty", "response_format", "stream_options", "n", "top_k",
-    "store",
+    "store", "chat_template_kwargs",
 }
 _PROXY_ENV = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
 
@@ -81,6 +81,11 @@ def _valid_completion_body(payload: Any, policy: GatewayPolicy) -> bool:
         return False
     if "store" in payload and payload["store"] is not False:
         return False
+    if "chat_template_kwargs" in payload:
+        template = payload["chat_template_kwargs"]
+        if (payload["model"] != "qwen35-9b" or not isinstance(template, dict)
+                or set(template) != {"enable_thinking"} or template["enable_thinking"] is not False):
+            return False
     messages = payload.get("messages")
     if not isinstance(messages, list) or not 1 <= len(messages) <= 128:
         return False

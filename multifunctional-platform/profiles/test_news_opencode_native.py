@@ -34,6 +34,9 @@ def policy_for(native):
 
 def test_bootstrap_creates_exact_two_models_with_tools_denied(tmp_path, native_profile):
     native = copy.deepcopy(native_profile)
+    native["models"]["qwen35-9b"].update(
+        response_format={"type": "json_object"}, chat_template_kwargs={"enable_thinking": False},
+    )
     native["models"]["qwen25-coder-7b"]["response_format"] = {"type": "json_object"}
     path = configure(tmp_path, policy_for(native), native, "synthetic-model-gateway-token")
     config = json.loads(path.read_bytes())
@@ -50,6 +53,9 @@ def test_bootstrap_creates_exact_two_models_with_tools_denied(tmp_path, native_p
     assert config["permissions"] == [{"action": "*", "resource": "*", "effect": "deny"}]
     assert provider["models"]["qwen25-coder-7b"]["name"] == "Qwen 2.5 Coder 7B reviewer"
     assert provider["models"]["qwen25-coder-7b"]["body"]["response_format"] == {"type": "json_object"}
+    assert provider["models"]["qwen35-9b"]["body"]["response_format"] == {"type": "json_object"}
+    assert provider["models"]["qwen35-9b"]["body"]["chat_template_kwargs"] == {"enable_thinking": False}
+    assert "chat_template_kwargs" not in provider["models"]["qwen25-coder-7b"]["body"]
 
 
 def test_bootstrap_is_idempotent_but_never_replaces_existing_config(tmp_path, native_profile):
@@ -69,6 +75,9 @@ def test_bootstrap_is_idempotent_but_never_replaces_existing_config(tmp_path, na
     lambda profile: profile["models"].update(ministral={"parameters": {}}),
     lambda profile: profile["models"]["qwen35-9b"]["parameters"].update(tools=True),
     lambda profile: profile["models"]["qwen35-9b"]["parameters"].update(temperature=float("nan")),
+    lambda profile: profile["models"]["qwen35-9b"].update(chat_template_kwargs={"enable_thinking": True}),
+    lambda profile: profile["models"]["qwen35-9b"].update(chat_template_kwargs={"enable_thinking": 0}),
+    lambda profile: profile["models"]["qwen25-coder-7b"].update(chat_template_kwargs={"enable_thinking": False}),
 ])
 def test_bootstrap_rejects_unpinned_or_unsafe_provider_profile(tmp_path, native_profile, mutation):
     native = copy.deepcopy(native_profile)

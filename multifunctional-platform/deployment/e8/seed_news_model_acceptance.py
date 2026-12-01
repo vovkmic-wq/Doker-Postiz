@@ -188,7 +188,9 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
         native = {
             "base_url": "http://model-gateway:8083/v1",
             "models": {
-                "qwen35-9b": {"parameters": {"temperature": 0, "seed": 42}},
+                "qwen35-9b": {"parameters": {"temperature": 0, "seed": 42},
+                              "response_format": {"type": "json_object"},
+                              "chat_template_kwargs": {"enable_thinking": False}},
                 # This alias handles both language and editorial verdicts.
                 "qwen25-coder-7b": {"parameters": {"temperature": 0},
                                      "response_format": {"type": "json_object"}},
