@@ -572,17 +572,33 @@ Run `python3 multifunctional-platform/deployment/e8/run_storage_observation_cycl
 on the isolated Linux Docker host with the per-instance deployment environment.
 It uses `profiles/compose.storage-observer.yaml` and an exact
 `STORAGE_OBSERVER_IMAGE=sha256:…`. Supply `STORAGE_OBSERVATION_PROJECT`,
-`STORAGE_OBSERVER_UID_GID` matching the non-root scheduler account,
-`STORAGE_POLICY_KEY_ID`, and the approved
-`STORAGE_POLICY_SHA256`, `STORAGE_TABLES_SHA256`, `STORAGE_READINESS_SHA256`,
-`STORAGE_PLAN_SHA256`, `STORAGE_BACKUP_SHA256` and `STORAGE_RESTORE_SHA256`.
+`STORAGE_OBSERVER_UID_GID` matching the non-root scheduler account and the
+fixed `STORAGE_OBSERVATION_INSTANCE` and `STORAGE_OBSERVATION_PROFILE`.
+Provide `STORAGE_PINS_DIR/cycle-pins.json`, the independently provisioned
+`STORAGE_PINS_TRUST_DIR/pins.pub.pem`, and the expected `STORAGE_PINS_KEY_ID`.
 The runner stages the class and application bytes atomically and supplies
 their SHA-256 values directly to the next role.
+
+`storage-cycle-pins-v1` contains `project`, `instance_id`, `profile`,
+`image_digest`, positive `sequence`, UTC `issued_at` and `expires_at`,
+`policy_key_id`, and six SHA-256 values in `pins` under `policy`, `tables`,
+`readiness`, `plan`, `backup` and `restore`. Sign the canonical JSON
+with the separate pin authority, excluding the `signature` field. Supply
+the Ed25519 `algorithm`, `key_id` and base64 signature in that field.
+Publish the file atomically as one input bundle. The verifier role mounts
+only trusted inputs and public keys, and checks the exact policy bytes
+and their instance/profile. The host stores the last observed sequence
+and file digest in `cycle-pins-state.json` in the admission directory.
+Keep that file with the instance's state. An equal sequence is reusable
+only with the same bytes. An older sequence or conflict closes the cycle.
+Restoring an old admission directory also rolls back this local sequence
+record. Reconcile it against the trusted pin issuer before resuming.
 
 Use distinct absolute directories for `STORAGE_ADMISSION_DIR`,
 `STORAGE_MEASUREMENT_INPUTS`, `STORAGE_MEASUREMENT_KEYS`,
 `STORAGE_ISSUER_INPUTS`, `STORAGE_ISSUER_KEYS`, `STORAGE_ISSUER_ARCHIVE`,
-`STORAGE_EVIDENCE_DIR`, `STORAGE_PUBLISHER_KEYS` and `STORAGE_DATA_VIEW`.
+`STORAGE_EVIDENCE_DIR`, `STORAGE_PUBLISHER_KEYS`, `STORAGE_PINS_DIR`,
+`STORAGE_PINS_TRUST_DIR` and `STORAGE_DATA_VIEW`.
 The last is mounted read-only at `STORAGE_DATA_VIEW_TARGET` on both
 measurement and publication. Mount declarations must match the pinned
 layout. Deployments with additional volume views must declare them for
@@ -593,13 +609,15 @@ The issuer and suspension roles have no network. No container gets access
 to the Docker socket or sender secrets.
 
 The host lock covers the whole cycle. First the suspension role clears
-readiness. Classes, application readiness, support and publication then run
-in order. A failure during measurement or verification retains the previous
+readiness. The pin verifier runs before measurement and again before
+publication. A bundle change or expiry keeps readiness closed. Classes,
+application readiness, support and publication run in order.
+A failure during measurement or verification retains the previous
 snapshot and keeps new admissions closed. On an execution timeout the runner
 reports an unknown result and only attempts cleanup of the exact one-shot
 container after checking its Compose ownership. Treat an unknown outcome
-as a read-back requirement. Recurring scheduling and production delivery
-of renewed pins remain open.
+as a read-back requirement. Recurring scheduling and the production pin
+authority's issuance workflow remain open.
 
 VM100 completed this Compose path with isolated PostgreSQL, actual API/C05
 health handlers, and restored test artifacts. A second run with a corrupted
@@ -607,6 +625,13 @@ archive left the signed snapshot byte-identical and readiness absent.
 The transient Compose containers were removed. Receipt
 `data/check-runs/d11-compose-cycle-vm100-20261201/receipt.json`,
 SHA-256 `da69572ff00fe4faf36ea93afbd3950aa9ec7850dc2ee0a1a4079d9e33b4453d`.
+
+A second VM100 Compose rehearsal used the signed bundle path. A valid
+successor and an identical retry opened admission. A changed pin, expired
+bundle, foreign instance and older signed sequence left readiness closed
+and preserved the previous snapshot. The issuer key was ephemeral.
+Receipt `data/check-runs/d11-signed-pins-vm100-20261201/receipt.json`,
+SHA-256 `7a6774c65ec3504113aa8450e6d6cb82997cbe9e522073b382d99bab829063ed`.
 
 Retention records preserve active references/holds, unknown, sending, quarantine,
 dispute, claims, approvals, dispatch, receipts, pins, used/cancelled items without

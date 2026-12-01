@@ -17,9 +17,10 @@ import uuid
 _SHA = re.compile(r"[0-9a-f]{64}")
 _NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}")
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
-_ROLES = ("suspend", "classes", "readiness", "support", "publish")
+_ROLES = ("suspend", "pins", "classes", "readiness", "support", "publish")
 _DIRS = ("ADMISSION_DIR", "MEASUREMENT_INPUTS", "MEASUREMENT_KEYS", "ISSUER_INPUTS", "ISSUER_KEYS",
-         "ISSUER_ARCHIVE", "EVIDENCE_DIR", "PUBLISHER_KEYS", "DATA_VIEW")
+         "ISSUER_ARCHIVE", "EVIDENCE_DIR", "PUBLISHER_KEYS", "DATA_VIEW", "PINS_DIR", "PINS_TRUST_DIR")
+_PINS = ("policy", "tables", "readiness", "plan", "backup", "restore")
 
 
 def _atomic_stage(path: Path, payload: bytes) -> str:
@@ -42,21 +43,25 @@ def _atomic_stage(path: Path, payload: bytes) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
-def run_stages(run_role, stage_file, *, policy_pin: str, policy_key_id: str, tables_pin: str,
-               readiness_pin: str, plan_pin: str, backup_pin: str, restore_pin: str, image: str) -> dict:
+def run_stages(run_role, stage_file, *, load_pins, image: str) -> dict:
     """Keep admission closed until all four observation stages finish."""
     run_role("suspend")
+    verified = load_pins()
+    pins = verified["pins"]
+    policy_pin = pins["policy"]
     shared = ("--inputs", "/run/measurement", "--keys", "/run/keys",
-              "--policy-pin", policy_pin, "--policy-key-id", policy_key_id)
-    classes = run_role("classes", *shared, "--tables-pin", tables_pin)
+              "--policy-pin", policy_pin, "--policy-key-id", verified["policy_key_id"])
+    classes = run_role("classes", *shared, "--tables-pin", pins["tables"])
     classes_pin = stage_file("classes", classes)
-    application = run_role("readiness", *shared, "--classes-pin", classes_pin, "--readiness-plan-pin", readiness_pin)
+    application = run_role("readiness", *shared, "--classes-pin", classes_pin, "--readiness-plan-pin", pins["readiness"])
     application_pin = stage_file("application", application)
     support = run_role("support", "--inputs", "/run/issuer-inputs", "--keys", "/run/keys", "--archive", "/run/archive",
-                       "--output", "/run/evidence", "--policy-pin", policy_pin, "--plan-pin", plan_pin,
-                       "--application-pin", application_pin, "--backup-pin", backup_pin, "--restore-pin", restore_pin)
+                       "--output", "/run/evidence", "--policy-pin", policy_pin, "--plan-pin", pins["plan"],
+                       "--application-pin", application_pin, "--backup-pin", pins["backup"], "--restore-pin", pins["restore"])
     if not _SHA.fullmatch(support.decode("ascii").strip()):
         raise ValueError("STORAGE_CYCLE_SUPPORT_OUTPUT_INVALID")
+    if load_pins() != verified:
+        raise ValueError("STORAGE_CYCLE_MANIFEST_CHANGED")
     response = json.loads(run_role(
         "publish", "--inputs", "/run/admission", "--evidence", "/run/evidence", "--keys", "/run/keys",
         "--policy-pin", policy_pin, "--image-digest", image,
@@ -66,6 +71,51 @@ def run_stages(run_role, stage_file, *, policy_pin: str, policy_key_id: str, tab
             or not re.fullmatch(r"obs-[0-9a-f]{64}", response["snapshot_id"])):
         raise ValueError("STORAGE_CYCLE_PUBLISH_OUTPUT_INVALID")
     return response
+
+
+def _validate_sequence(state: object) -> None:
+    if (not isinstance(state, dict) or set(state) != {"sequence", "manifest_sha256"}
+            or type(state["sequence"]) is not int or state["sequence"] < 1
+            or not isinstance(state["manifest_sha256"], str) or not _SHA.fullmatch(state["manifest_sha256"])):
+        raise ValueError("STORAGE_CYCLE_MANIFEST_SEQUENCE_INVALID")
+
+
+def _check_sequence(state: dict, previous: dict | None) -> None:
+    _validate_sequence(state)
+    if previous is not None:
+        _validate_sequence(previous)
+        if state["sequence"] < previous["sequence"] or (
+                state["sequence"] == previous["sequence"] and state != previous):
+            raise ValueError("STORAGE_CYCLE_MANIFEST_ROLLBACK")
+
+
+def _adopt_verified_pins(output: bytes, state_path: Path) -> dict:
+    verified = json.loads(output)
+    if (not isinstance(verified, dict) or set(verified) != {"sequence", "manifest_sha256", "pins", "policy_key_id"}
+            or not isinstance(verified["pins"], dict) or set(verified["pins"]) != set(_PINS)
+            or any(not isinstance(value, str) or not _SHA.fullmatch(value) for value in verified["pins"].values())
+            or not isinstance(verified["policy_key_id"], str) or not _ID.fullmatch(verified["policy_key_id"])):
+        raise ValueError("STORAGE_CYCLE_MANIFEST_OUTPUT_INVALID")
+    state = {key: verified[key] for key in ("sequence", "manifest_sha256")}
+    previous = None
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    try:
+        descriptor = os.open(state_path, flags)
+    except FileNotFoundError:
+        pass
+    else:
+        with os.fdopen(descriptor, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError("STORAGE_CYCLE_MANIFEST_SEQUENCE_INVALID")
+            raw = stream.read(1025)
+        if len(raw) > 1024:
+            raise ValueError("STORAGE_CYCLE_MANIFEST_SEQUENCE_INVALID")
+        previous = json.loads(raw)
+        _validate_sequence(previous)
+    _check_sequence(state, previous)
+    if state != previous:
+        _atomic_stage(state_path, json.dumps(state, sort_keys=True).encode())
+    return verified
 
 
 def _verify_environment(env: dict) -> dict[str, Path]:
@@ -97,12 +147,13 @@ def main() -> int:
         dirs = _verify_environment(env)
         project = env["STORAGE_OBSERVATION_PROJECT"]
         image = env["STORAGE_OBSERVER_IMAGE"]
-        policy_key_id = env["STORAGE_POLICY_KEY_ID"]
-        pins = {field.lower() + "_pin": env["STORAGE_" + field + "_SHA256"]
-                for field in ("POLICY", "TABLES", "READINESS", "PLAN", "BACKUP", "RESTORE")}
+        key_id = env["STORAGE_PINS_KEY_ID"]
+        instance = env["STORAGE_OBSERVATION_INSTANCE"]
+        profile = env["STORAGE_OBSERVATION_PROFILE"]
         if (not _NAME.fullmatch(project) or not re.fullmatch(r"sha256:[0-9a-f]{64}", image)
-                or not _ID.fullmatch(policy_key_id) or any(not _SHA.fullmatch(value) for value in pins.values())):
-            raise ValueError("STORAGE_CYCLE_PIN_INVALID")
+                or not _ID.fullmatch(key_id) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance)
+                or profile not in {"news", "recipes", "finance", "trend_media", "science_legacy"}):
+            raise ValueError("STORAGE_CYCLE_SCOPE_INVALID")
         networks = [env["STORAGE_POSTGRES_NETWORK"], env["STORAGE_HEALTH_NETWORK"]]
         if len(set(networks)) != 2 or any(not _NAME.fullmatch(name) for name in networks):
             raise ValueError("STORAGE_CYCLE_NETWORK_SCOPE_INVALID")
@@ -148,6 +199,12 @@ def main() -> int:
                     else dirs["ISSUER_INPUTS"] / "application.json")
             return _atomic_stage(path, payload)
 
+        def load_pins():
+            output = run_role("pins", "--inputs", "/run/pins", "--trust", "/run/pins-trust", "--key-id", key_id,
+                              "--policy", "/run/policy", "--project", project, "--instance", instance,
+                              "--profile", profile, "--image", image)
+            return _adopt_verified_pins(output, dirs["ADMISSION_DIR"] / "cycle-pins-state.json")
+
         flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
         with os.fdopen(os.open(dirs["ADMISSION_DIR"] / ".observation-cycle.lock", flags, 0o600), "rb+") as lock:
             if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
@@ -156,7 +213,7 @@ def main() -> int:
                 fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise ValueError("STORAGE_CYCLE_BUSY") from None
-            result = run_stages(run_role, stage_file, **pins, policy_key_id=policy_key_id, image=image)
+            result = run_stages(run_role, stage_file, load_pins=load_pins, image=image)
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         message = str(exc)
         print(message if re.fullmatch(r"STORAGE_[A-Z0-9_]+", message) else "STORAGE_CYCLE_FAILED", file=sys.stderr)

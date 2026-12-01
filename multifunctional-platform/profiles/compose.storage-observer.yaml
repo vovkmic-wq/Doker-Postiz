@@ -9,6 +9,15 @@ x-observer: &observer
   security_opt: [no-new-privileges:true]
 
 services:
+  storage-observation-pins:
+    <<: *observer
+    entrypoint: ["/opt/venv/bin/python", "-m", "storage_cycle_pins"]
+    network_mode: none
+    volumes:
+      - ${STORAGE_PINS_DIR:?Set the signed bundle directory}:/run/pins:ro
+      - ${STORAGE_PINS_TRUST_DIR:?Set the independently provisioned trust directory}:/run/pins-trust:ro
+      - ${STORAGE_MEASUREMENT_INPUTS:?Set the per-instance measurement inputs}:/run/policy:ro
+
   storage-observation-suspend:
     <<: *observer
     entrypoint: ["/opt/venv/bin/python", "-m", "storage_snapshot_publish"]
