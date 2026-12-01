@@ -633,6 +633,48 @@ and preserved the previous snapshot. The issuer key was ephemeral.
 Receipt `data/check-runs/d11-signed-pins-vm100-20261201/receipt.json`,
 SHA-256 `7a6774c65ec3504113aa8450e6d6cb82997cbe9e522073b382d99bab829063ed`.
 
+### Systemd schedule
+
+The user service and timer templates are in
+`deployment/e8/systemd/max-postiz-storage-observer@.{service,timer}`.
+Install the templates only for the assigned non-root Docker scheduler
+account. Provide `~/.config/max-postiz/storage-observer/<instance>.env`
+with the deployment settings above and the absolute `D11_RUNNER` path to
+`run_storage_observation_cycle.py` from the verified checkout.
+The environment contains configuration, paths and identity. The actual
+keys stay in their separate private bind mounts.
+
+The service is one-shot. The timer measures the repeat interval from the
+end of the preceding invocation. The host lock also serializes manual
+runs. Use a timer override for the interval validated against the instance
+policy's metric age and measured cycle duration. The checked-in two-minute
+interval is a test starting point. Verify that the user manager continues
+to run when the scheduler account logs out before relying on this timer.
+[systemd.timer reference](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html)
+
+Use the per-instance `systemctl --user status` and `journalctl --user-unit`
+views to verify invocations and examine bounded failure codes. Check the
+snapshot and readiness digests separately. A stopped timer does not pause
+the editorial profile. For an immediate storage admission hold, use the
+storage suspension role, with the timer stopped. The normal policy TTL
+still applies when scheduling is interrupted.
+
+After isolated acceptance and provisioning, use
+`systemctl --user enable --now max-postiz-storage-observer@<instance>.timer`
+under the designated scheduler account. Stop that exact timer to disable
+new scheduled cycles. Check any active service invocation separately before
+changing its inputs or enabling it again.
+
+On VM100, `systemd-analyze --user verify` accepted both checked-in templates.
+A transient user timer tested the same service type and scheduling semantics
+with a five-second repeat interval. Two timed runs published snapshots.
+An expired pin bundle kept readiness closed and preserved the last snapshot.
+Replacing it with a valid successor caused the timer to publish again.
+The transient unit was stopped afterwards. The two-minute template cadence
+and installation on VM113 are still subject to deployment acceptance.
+Receipt `data/check-runs/d11-systemd-cycle-vm100-20261201/receipt.json`,
+SHA-256 `3582acad422805fa951bf085aabf887c9e3506bd4e424ca990a841ae16662d36`.
+
 Retention records preserve active references/holds, unknown, sending, quarantine,
 dispute, claims, approvals, dispatch, receipts, pins, used/cancelled items without
 the exact hot dedupe key, and all classes without explicit policy. An existing
