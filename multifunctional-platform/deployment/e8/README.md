@@ -741,6 +741,13 @@ router cgroup memory was about 4.26 GB and no OOM kills were observed.
 A fresh rehearsal can select the 6,144-token router context alongside
 the shorter briefing. Its deadline and editorial gates still apply.
 
+The first 6,144-token run stopped before drafting. Qwen replied with
+`task_type` and an enclosed `result`, so the native classifier rejected
+the response as `NEWS_CLASSIFICATION_INVALID`. The durable outcome is
+`blocked_unknown`, with zero drafts or dispatches. The prompt now requires
+the fields for one task at the root of the object. The classifier,
+deadline and terminal-attempt gates remain in force.
+
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing
 per-instance SELECT-only control role. Its administrative control DSN is used
