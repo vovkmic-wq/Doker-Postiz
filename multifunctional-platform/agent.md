@@ -318,6 +318,10 @@ Europe/Moscow, версией, проверками и ограничениям�
 конфигурацию только для NEWS; без флага сохраняются старые English fixtures.
 Не называйте collector rehearsal полной A25 приёмкой.
 
+Схема NEWS v10 сохраняет точную ревизию C05 и ID квитанции для новых
+наблюдений. Мигрируйте экземпляр с закреплённой версии v9 в состоянии паузы.
+Отсутствующие реквизиты исторических записей сохраняйте как NULL.
+
 The RU collector's script check is only preliminary. Do not claim it distinguishes all
 Cyrillic languages; worker-level independent Qwen and Ministral confirmations remain
 mandatory before ingestion/draft. Static source language hints must not override the

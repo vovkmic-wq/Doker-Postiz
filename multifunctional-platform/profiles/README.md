@@ -151,6 +151,14 @@ claim. Migrate from the exact v8 digest while the instance is paused. Existing
 numeric values are preserved as `legacy_profile_revision`, with original events
 and observation fences intact. Legacy claims cannot prove a current revision and
 never authorize another attempt for the same observation.
+
+NEWS schema v10 also records `raw_asset_revision` and `raw_receipt_id` for
+new C05 observations, alongside the existing asset ID, SHA-256 and length.
+Use the one-shot schema role to migrate a paused instance from the pinned v9
+digest before starting a collector against the shared NEWS event schema.
+Legacy observations retain their original fields. An unknown revision or
+receipt ID stays NULL and cannot stand in for exact archive provenance.
+
 Its healthcheck requires a fresh cycle/model progress receipt and confirms the
 recorded PostgreSQL backend still holds the prepare advisory lock; long inference
 refreshes progress around each exact editor operation, while a stalled call ages

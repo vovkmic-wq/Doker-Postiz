@@ -14,12 +14,13 @@ from source_observation import validate_source_observation
 from validate_profiles import validate_profile
 
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 SCHEMA_V4_DDL_SHA256 = "185870fa08ab6b9a6a8d56cf4513c60eb3ba8c1b44a84e3732dc188253840d4f"
 SCHEMA_V5_DDL_SHA256 = "111479b2f4cbb7b23b373fb404dcc9f5c190cce1ec5a915e179586ea68681a68"
 SCHEMA_V6_DDL_SHA256 = "6ca71145d3d8d04df4ba72eab6c8c57d008718e9c4effb049170a6b60db82924"
 SCHEMA_V7_DDL_SHA256 = "2e617a1bf8e5933bdcf9170e62d105d665cd2b5ab217da66b2fb3669d16deaf8"
 SCHEMA_V8_DDL_SHA256 = "14a6b0976bb6dc47d0e69226a431acdf3fa9c9db4c2a38e33dca8b073cbddb0e"
+SCHEMA_V9_DDL_SHA256 = "77a4402e8d3a54c5107ac2a8f1797caeaa65ca95d93526cd4f7363d50b9399df"
 SCHEMA_META_DDL = """
 CREATE SCHEMA IF NOT EXISTS editorial_news;
 CREATE TABLE IF NOT EXISTS editorial_news.schema_meta (
@@ -228,7 +229,24 @@ PREPARE_CLAIMS_DDL = PREPARE_CLAIMS_DDL_V8.replace(
 ).replace(
     ".claim_id, NEW.profile_revision,", ".claim_id, NEW.profile_revision, NEW.legacy_profile_revision,"
 )
-DDL += "\n" + PREPARE_CLAIMS_DDL
+DDL_V9 = DDL + "\n" + PREPARE_CLAIMS_DDL
+_RAW_RECEIPT_CONSTRAINT = (
+    "CONSTRAINT news_raw_receipt_identity CHECK ("
+    "(raw_asset_revision IS NULL AND raw_receipt_id IS NULL) OR "
+    "(raw_asset_revision IS NOT NULL AND raw_receipt_id IS NOT NULL "
+    "AND raw_asset_revision >= 1 AND raw_receipt_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'))"
+)
+_RAW_ASSET_REFERENCE_INDEX = (
+    "CREATE INDEX IF NOT EXISTS news_source_observations_raw_asset "
+    "ON editorial_news.source_observations(instance_id,raw_asset_id,raw_sha256,raw_asset_revision);"
+)
+DDL = DDL_V9.replace(
+    "    PRIMARY KEY (instance_id, observation_hash)",
+    "    raw_asset_revision bigint,\n"
+    "    raw_receipt_id text,\n"
+    f"    {_RAW_RECEIPT_CONSTRAINT},\n"
+    "    PRIMARY KEY (instance_id, observation_hash)",
+) + "\n" + _RAW_ASSET_REFERENCE_INDEX
 
 
 class NewsStoreError(ValueError):
@@ -392,7 +410,7 @@ def migrate_v7_to_v8(connection) -> None:
 
 def migrate_v8_to_v9(connection) -> None:
     """Keep numeric history intact and bind future prepare claims to a registry SHA."""
-    digest = ddl_sha256()
+    digest = SCHEMA_V9_DDL_SHA256
     with connection.transaction(), connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('editorial_news_schema', 0))")
         cursor.execute("SELECT version, ddl_sha256 FROM editorial_news.schema_meta WHERE singleton=true")
@@ -435,6 +453,42 @@ def migrate_v8_to_v9(connection) -> None:
         )
         if cursor.fetchone() != (9,):
             raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
+
+
+def migrate_v9_to_v10(connection) -> None:
+    """Keep old raw observations intact and store exact new C05 receipt identities."""
+    digest = ddl_sha256()
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('editorial_news_schema', 0))")
+        cursor.execute("SELECT version, ddl_sha256 FROM editorial_news.schema_meta WHERE singleton=true")
+        source = cursor.fetchone()
+        if source == (10, digest):
+            return
+        if source != (9, SCHEMA_V9_DDL_SHA256):
+            raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
+        cursor.execute(
+            "ALTER TABLE editorial_news.source_observations ADD COLUMN raw_asset_revision bigint, "
+            f"ADD COLUMN raw_receipt_id text, ADD {_RAW_RECEIPT_CONSTRAINT}"
+        )
+        cursor.execute(_RAW_ASSET_REFERENCE_INDEX)
+        cursor.execute(
+            "UPDATE editorial_news.schema_meta SET version=10,ddl_sha256=%s "
+            "WHERE singleton=true AND version=9 AND ddl_sha256=%s RETURNING version",
+            (digest, SCHEMA_V9_DDL_SHA256),
+        )
+        if cursor.fetchone() != (10,):
+            raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
+
+
+def _raw_receipt_identity(receipt: dict[str, Any]) -> tuple[int | None, str | None]:
+    if "revision" not in receipt and "receipt_id" not in receipt:
+        return None, None
+    revision, receipt_id = receipt.get("revision"), receipt.get("receipt_id")
+    if (type(revision) is not int or not 1 <= revision <= 2**63 - 1
+            or not isinstance(receipt_id, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", receipt_id)):
+        raise ValueError("NEWS_RAW_RECEIPT_IDENTITY_INVALID")
+    return revision, receipt_id
 
 
 def _row_to_history(row: tuple[Any, ...]) -> dict[str, Any]:
@@ -575,11 +629,13 @@ def commit_source_page(
             len(digest) != 64
             or any(char not in "0123456789abcdef" for char in digest)
             or raw_receipt.get("sha256") != digest
-            or not raw_receipt.get("asset_id")
-            or not isinstance(raw_receipt.get("size_bytes"), int)
+            or not isinstance(raw_receipt.get("asset_id"), str)
+            or not raw_receipt["asset_id"]
+            or type(raw_receipt.get("size_bytes")) is not int
             or raw_receipt["size_bytes"] < 0
         ):
             raise ValueError
+        asset_revision, receipt_id = _raw_receipt_identity(raw_receipt)
         if type(expected_cursor_revision) is not int or expected_cursor_revision < 0:
             raise ValueError
         cursor_json = json.dumps(
@@ -618,7 +674,8 @@ def commit_source_page(
                 cursor.execute(
                     "INSERT INTO editorial_news.source_observations "
                     "(instance_id, observation_hash, source_id, raw_asset_id, raw_sha256, "
-                    "raw_size_bytes, observation) VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb) "
+                    "raw_size_bytes, observation, raw_asset_revision, raw_receipt_id) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s) "
                     "ON CONFLICT (instance_id, observation_hash) DO NOTHING",
                     (
                         instance_id,
@@ -628,6 +685,8 @@ def commit_source_page(
                         digest,
                         raw_receipt["size_bytes"],
                         observation_json,
+                        asset_revision,
+                        receipt_id,
                     ),
                 )
                 new_revision = expected_cursor_revision + 1
@@ -756,7 +815,8 @@ def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id
                                           sort_keys=True, separators=(",", ":"))
             observation_hash = hashlib.sha256(observation_json.encode("utf-8")).hexdigest()
             stored_raw_pages.append((observation_hash, raw_receipt["asset_id"], digest,
-                                     raw_receipt["size_bytes"], observation_json))
+                                     raw_receipt["size_bytes"], observation_json,
+                                     *_raw_receipt_identity(raw_receipt)))
     except (KeyError, TypeError, ValueError, AttributeError):
         raise NewsStoreError("SOURCE_POLL_STATE_INVALID") from None
 
@@ -764,14 +824,15 @@ def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id
     try:
         with connection.transaction():
             with connection.cursor() as cursor:
-                for observation_hash, asset_id, digest, size_bytes, observation_json in stored_raw_pages:
+                for observation_hash, asset_id, digest, size_bytes, observation_json, revision, receipt_id in stored_raw_pages:
                     cursor.execute(
                         "INSERT INTO editorial_news.source_observations "
                         "(instance_id, observation_hash, source_id, raw_asset_id, raw_sha256, "
-                        "raw_size_bytes, observation) VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb) "
+                        "raw_size_bytes, observation, raw_asset_revision, raw_receipt_id) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s) "
                         "ON CONFLICT (instance_id, observation_hash) DO NOTHING",
                         (instance_id, observation_hash, source_id, asset_id, digest,
-                         size_bytes, observation_json),
+                         size_bytes, observation_json, revision, receipt_id),
                     )
                 cursor.execute(
                     "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",

@@ -9,15 +9,16 @@ import time
 
 import pytest
 
-from news_store import (DDL, PREPARE_CLAIMS_DDL, PREPARE_CLAIMS_DDL_V8,
+from news_store import (DDL, DDL_V9, PREPARE_CLAIMS_DDL, PREPARE_CLAIMS_DDL_V8,
                         SCHEMA_META_DDL, SCHEMA_V4_DDL_SHA256, SCHEMA_V5_DDL_SHA256,
                         SCHEMA_V6_DDL_SHA256,
                         SCHEMA_V7_DDL_SHA256,
                         SCHEMA_V8_DDL_SHA256,
+                        SCHEMA_V9_DDL_SHA256,
                         SCHEMA_VERSION, NewsStoreError,
                         commit_source_page, commit_source_poll_batch, commit_source_poll_outcome,
                         ddl_sha256, initialize, migrate_v4_to_v5, migrate_v5_to_v6, migrate_v6_to_v7,
-                        migrate_v7_to_v8, migrate_v8_to_v9,
+                        migrate_v7_to_v8, migrate_v8_to_v9, migrate_v9_to_v10,
                         record_candidate)
 from source_observation import build_source_observation, capture_and_commit
 from source_polling import record_poll_outcome
@@ -208,7 +209,8 @@ def test_v4_to_v7_migrations_are_exact_and_keep_historical_use_unknown():
 
 
 def test_v7_to_v8_migration_is_exact_repeat_safe_and_rejects_unknown_schema():
-    v8_ddl = DDL.replace(PREPARE_CLAIMS_DDL, PREPARE_CLAIMS_DDL_V8)
+    assert hashlib.sha256((SCHEMA_META_DDL + "\n" + DDL_V9).encode()).hexdigest() == SCHEMA_V9_DDL_SHA256
+    v8_ddl = DDL_V9.replace(PREPARE_CLAIMS_DDL, PREPARE_CLAIMS_DDL_V8)
     assert hashlib.sha256((SCHEMA_META_DDL + "\n" + v8_ddl).encode()).hexdigest() == SCHEMA_V8_DDL_SHA256
     connection = V8MigrationConnection((7, SCHEMA_V7_DDL_SHA256))
     migrate_v7_to_v8(connection)
@@ -516,7 +518,7 @@ def test_postgres_source_observation_and_cursor_advance_are_atomic(pg_connection
         def put(self, content, *, expected_sha256):
             assert content == payload
             return {"asset_id": "fixture-raw-1", "sha256": expected_sha256,
-                    "size_bytes": len(content)}
+                    "size_bytes": len(content), "revision": 3, "receipt_id": "fixture-receipt"}
 
     result = capture_and_commit(
         content=payload, raw_store=FixtureRawStore(), observation=envelope,
@@ -533,10 +535,11 @@ def test_postgres_source_observation_and_cursor_advance_are_atomic(pg_connection
             "WHERE instance_id=%s AND source_id=%s", (config["instance_id"], "source-a"))
         assert cursor.fetchone() == ({"etag": '"next"'}, 1)
         cursor.execute(
-            "SELECT raw_sha256, raw_size_bytes FROM editorial_news.source_observations "
+            "SELECT raw_sha256, raw_size_bytes, raw_asset_revision, raw_receipt_id "
+            "FROM editorial_news.source_observations "
             "WHERE instance_id=%s AND observation_hash=%s",
             (config["instance_id"], result["observation_hash"]))
-        assert cursor.fetchone() == (digest, len(payload))
+        assert cursor.fetchone() == (digest, len(payload), 3, "fixture-receipt")
     with pytest.raises(NewsStoreError, match="SOURCE_CURSOR_REVISION_CONFLICT"):
         commit_source_page(pg_connection, profile=config, observation=envelope,
                            raw_receipt={"asset_id": "fixture-raw-1", "sha256": digest,
@@ -649,6 +652,8 @@ def test_postgres_v8_to_v9_preserves_unknown_and_accepts_exact_revision_without_
     legacy_id = "00000000-0000-0000-0000-000000000009"
     with pg_connection.cursor() as cursor:
         cursor.execute("DROP TABLE editorial_news.prepare_claim_events, editorial_news.prepare_claims")
+        cursor.execute("ALTER TABLE editorial_news.source_observations "
+                       "DROP COLUMN raw_asset_revision, DROP COLUMN raw_receipt_id")
         cursor.execute(PREPARE_CLAIMS_DDL_V8)
         cursor.execute(
             "INSERT INTO editorial_news.prepare_claims "
@@ -666,6 +671,7 @@ def test_postgres_v8_to_v9_preserves_unknown_and_accepts_exact_revision_without_
                        (SCHEMA_V8_DDL_SHA256,))
     migrate_v8_to_v9(pg_connection)
     migrate_v8_to_v9(pg_connection)
+    migrate_v9_to_v10(pg_connection)
     initialize(pg_connection)
     legacy = begin_claim(pg_connection, instance_id=instance, observation_id="legacy",
                          profile_revision=TEST_PROFILE_REVISION, evidence_sha256=evidence)
@@ -691,6 +697,27 @@ def test_postgres_v8_to_v9_preserves_unknown_and_accepts_exact_revision_without_
                 "UPDATE editorial_news.prepare_claims SET profile_revision=%s WHERE observation_id='new'",
                 ("sha256:" + "d" * 64,),
             )
+
+
+def test_postgres_v9_to_v10_keeps_legacy_raw_observation_without_inventing_receipt(pg_connection):
+    with pg_connection.cursor() as cursor:
+        cursor.execute("ALTER TABLE editorial_news.source_observations "
+                       "DROP COLUMN raw_asset_revision, DROP COLUMN raw_receipt_id")
+        cursor.execute(
+            "INSERT INTO editorial_news.source_observations "
+            "(instance_id,observation_hash,source_id,raw_asset_id,raw_sha256,raw_size_bytes,observation) "
+            "VALUES ('news-a','history','source-a','raw-a',%s,10,'{}')",
+            ("a" * 64,),
+        )
+        cursor.execute("UPDATE editorial_news.schema_meta SET version=9,ddl_sha256=%s",
+                       (SCHEMA_V9_DDL_SHA256,))
+    migrate_v9_to_v10(pg_connection)
+    migrate_v9_to_v10(pg_connection)
+    initialize(pg_connection)
+    with pg_connection.cursor() as cursor:
+        cursor.execute("SELECT raw_asset_id,raw_sha256,raw_size_bytes,observation,raw_asset_revision,raw_receipt_id "
+                       "FROM editorial_news.source_observations WHERE instance_id='news-a'")
+        assert cursor.fetchone() == ("raw-a", "a" * 64, 10, {}, None, None)
 
 
 def test_postgres_v7_to_v8_rejects_wrong_metadata_and_rolls_back_mid_migration(pg_connection):
@@ -796,7 +823,8 @@ def test_postgres_source_page_candidates_cursor_and_poll_are_one_transaction(pg_
         raw_sha256=digest, parser_version="rss-v1", rights=config["sources"][0]["rights"],
         completeness="complete",
     )
-    receipt = {"asset_id": "raw-batch-1", "sha256": digest, "size_bytes": len(payload)}
+    receipt = {"asset_id": "raw-batch-1", "sha256": digest, "size_bytes": len(payload),
+               "revision": 2, "receipt_id": "receipt-batch"}
     state = record_poll_outcome(
         {"min_interval_seconds": 300, "backoff_base_seconds": 30, "backoff_max_seconds": 3600},
         {}, outcome="success", now=1795694400,
@@ -831,6 +859,10 @@ def test_postgres_source_page_candidates_cursor_and_poll_are_one_transaction(pg_
     assert result["poll"]["revision"] == 1
     assert result["candidates"][0]["persisted"] is True
     with pg_connection.cursor() as cursor:
+        cursor.execute("SELECT raw_asset_id,raw_asset_revision,raw_receipt_id "
+                       "FROM editorial_news.source_observations WHERE instance_id=%s",
+                       (config["instance_id"],))
+        assert cursor.fetchall() == [("raw-batch-1", 2, "receipt-batch")]
         cursor.execute(
             "SELECT activation_revision,profile_revision FROM editorial_news.source_poll_events "
             "WHERE instance_id=%s AND source_id=%s AND poll_id=%s",

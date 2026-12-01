@@ -1124,6 +1124,13 @@ instance/profile, asset ID/revision/hash/size, archive reference и volume IDs �
 digest манифеста отклонён. Решение о purge требует отдельной проверки текущих
 записей, ссылок и удержаний.
 
+NEWS v10 сохраняет C05 revision и ID квитанции в той же транзакции, что и
+наблюдение. Поиск по instance, asset ID, SHA-256 и revision использует индекс
+наблюдений. У прежних записей revision и ID квитанции остаются NULL.
+Такая запись сохраняет историческую ссылку, но сама по себе не доказывает
+точный состав архивного пакета. Миграция применяется на паузе штатной ролью
+с проверкой исходного v9 digest.
+
 Новый `profiles/retention_proposal.py` строит только детерминированный review artifact
 для одной записи, если прежний план допускает архивирование, а caller-supplied row
 snapshot и C05 proof проходят проверку. Контракт `retention-review-proposal-v1`

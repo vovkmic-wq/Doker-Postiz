@@ -12,6 +12,7 @@ from news_store import (
     SCHEMA_V6_DDL_SHA256,
     SCHEMA_V7_DDL_SHA256,
     SCHEMA_V8_DDL_SHA256,
+    SCHEMA_V9_DDL_SHA256,
     SCHEMA_VERSION,
     NewsStoreError,
     ddl_sha256,
@@ -21,6 +22,7 @@ from news_store import (
     migrate_v6_to_v7,
     migrate_v7_to_v8,
     migrate_v8_to_v9,
+    migrate_v9_to_v10,
 )
 
 _RUNTIME_TABLE_PRIVILEGES = {
@@ -280,7 +282,7 @@ def _grant_metrics_access(migration_connection, metrics_dsn: str, *, instance_id
 
 def migrate(connection, runtime_dsn: str, metrics_dsn: str, *, instance_id: str,
             connect_factory=None) -> None:
-    """Upgrade exact v4-v8 NEWS schemas or verify current v9, without shortcuts."""
+    """Upgrade exact v4-v9 NEWS schemas or verify current v10."""
     if connect_factory is None:
         import psycopg
 
@@ -311,6 +313,9 @@ def migrate(connection, runtime_dsn: str, metrics_dsn: str, *, instance_id: str,
         current = (8, SCHEMA_V8_DDL_SHA256)
     if exists is not None and current == (8, SCHEMA_V8_DDL_SHA256):
         migrate_v8_to_v9(connection)
+        current = (9, SCHEMA_V9_DDL_SHA256)
+    if exists is not None and current == (9, SCHEMA_V9_DDL_SHA256):
+        migrate_v9_to_v10(connection)
         current = (SCHEMA_VERSION, ddl_sha256())
     if exists is not None and current != (SCHEMA_VERSION, ddl_sha256()):
         raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")

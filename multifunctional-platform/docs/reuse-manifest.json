@@ -2470,6 +2470,23 @@
       }
     },
     {
+      "id": "E8-news-raw-receipt-v10-01528-2026-12-01",
+      "baseline_commit": "6aa17b5",
+      "package_version": "0.15.28",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/profiles/artifact_store.py": "cdc4207c6cdae09361e22038f1bf8d796257e9f18e4010a12ed417db7547e523",
+        "multifunctional-platform/profiles/artifact_raw_adapter.py": "2c86d49c2284ed2f2cd892ac4d7b186daa517505a3d0f58c74428b172359972d",
+        "multifunctional-platform/profiles/news_model_editor.py": "340956ba1e49e0f1570e7f6dbf09511b747f0bcd05bc23478a3e6090955b213f",
+        "multifunctional-platform/profiles/news_review_evidence.py": "965b4de86a66f22a0b2ef5c4d983f13f86f412162750afd86c4a65b871c7bdcc",
+        "multifunctional-platform/profiles/news_store.py": "29f2af2e43032db6579c7f92cba5c4e2d725c950738dc4bf861a2b7dedba7a11",
+        "multifunctional-platform/profiles/news_prepare_schema.py": "1c637217518cf82397efa1b44fb004e7f65304657e84a94067a80c82b9051add",
+        "multifunctional-platform/profiles/test_news_store.py": "24dd0cef91d028ea65dd882eb0b0d393e9cc7a3cccb87fe331edf0295d07c2a0",
+        "multifunctional-platform/profiles/test_news_prepare_schema.py": "217a31d5cecd7944deca33a9c083cdc278e96fd48c7a1d5489d5b8f069e91e12",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "9b4dcc216322762ab4c83674c7e0a379ab11f26b58a99550f0e192ff5b73d2a5"
+      }
+    },
+    {
       "id": "E8-news-claim-revision-v9-01528-2026-12-01",
       "baseline_commit": "a0d19d2c5e048fd5ebc763c724904184ef1768f4",
       "package_version": "0.15.28",
