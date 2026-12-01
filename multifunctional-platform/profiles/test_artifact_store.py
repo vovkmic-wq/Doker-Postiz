@@ -714,6 +714,35 @@ def test_purge_recovers_after_object_unlink_crash_without_reauthorization(tmp_pa
     assert calls == 1
 
 
+@pytest.mark.skipif(os.name != "posix", reason="requires directory fsync")
+def test_purge_retry_syncs_unlinked_object_before_recording_retirement(tmp_path, monkeypatch):
+    store = VolumeAssetStore(tmp_path)
+    record = put(store)
+    evidence = put(store, b"rights evidence", operation="op-evidence")
+    store.export_manifest(BACKUP, {"checkpoint_id": "purge-checkpoint", "limit": 20})
+    request = _purge_request(record, evidence)
+    real_fsync = os.fsync
+    directory_inode = store.objects.stat().st_ino
+    sync_attempts = []
+
+    def sync(fd):
+        assert os.fstat(fd).st_ino == directory_inode
+        sync_attempts.append(fd)
+        if len(sync_attempts) == 1:
+            raise OSError("synthetic directory sync failure")
+        real_fsync(fd)
+
+    monkeypatch.setattr(artifact_store.os, "fsync", sync)
+    with pytest.raises(AssetError, match="STORAGE_INVALID"):
+        store.purge(IMPORTER, request, retention_authorizer=_retention_proof)
+    with store._db() as db:
+        assert db.execute("SELECT state FROM purge_audit").fetchone()["state"] == "purging"
+    recovered = store.purge(IMPORTER, request, retention_authorizer=None)
+    assert recovered["state"] == "retired"
+    assert store.purge(IMPORTER, request, retention_authorizer=None) == recovered
+    assert len(sync_attempts) == 2
+
+
 def test_purge_http_route_fails_closed_without_retention_authorizer(tmp_path):
     app = FastAPI()
     attach_artifact_store_api(

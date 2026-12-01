@@ -1306,6 +1306,16 @@ class VolumeAssetStore:
                 if object_size != record["byte_length"] or object_sha != asset["sha256"]:
                     raise AssetError("HASH_MISMATCH")
                 object_path.unlink()
+            if os.name == "posix":
+                # Recovery must also sync a deletion that happened before a crash.
+                try:
+                    directory_fd = os.open(self.objects, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                    try:
+                        os.fsync(directory_fd)
+                    finally:
+                        os.close(directory_fd)
+                except OSError:
+                    raise AssetError("STORAGE_INVALID") from None
             retired_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
             db.execute(
                 "UPDATE assets SET retired_at=?,purging_operation_id=NULL "
