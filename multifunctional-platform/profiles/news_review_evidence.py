@@ -68,6 +68,21 @@ def _replay_generation(root, usage, task, model_id):
             or usage["result_sha256"] != fingerprint(result)):
         raise ValueError("NEWS_REVIEW_DECISION_INVALID")
     context = parse_json(payload)
+    from news_model_editor import NEWS_RU_PUBLICATION_TIME, news_ru_model_context
+
+    if "model_context_sha256" in usage or NEWS_RU_PUBLICATION_TIME in context:
+        original = {key: value for key, value in context.items() if key != NEWS_RU_PUBLICATION_TIME}
+        if (task not in {"draft", "verify"}
+                or usage.get("model_context_sha256") != fingerprint(context)
+                or NEWS_RU_PUBLICATION_TIME not in context):
+            raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+        try:
+            expected = news_ru_model_context(original)
+        except ValueError:
+            raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH") from None
+        if context != expected:
+            raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+        context = original
     if usage["context_sha256"] != fingerprint(context):
         raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
     files.verify()

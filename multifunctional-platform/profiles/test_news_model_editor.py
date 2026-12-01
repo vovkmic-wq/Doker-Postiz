@@ -219,7 +219,8 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
     settings = SimpleNamespace(root=original_editor.writer.root,
                                app={"opencode": original_editor.writer.options}, hash="a" * 64)
     editor = module.NewsModelEditor(settings, translation_mode="none")
-    material = {"language": "ru", "title": "Российская обсерватория открыла новый объект",
+    material = {"language": "ru", "published_at": 1796144744.0,
+                "title": "Российская обсерватория открыла новый объект",
                 "text": "Российские астрономы сообщили об открытии нового объекта после нескольких месяцев наблюдений."}
     if declined:
         material["marker"] = "fixture-review-reject"
@@ -231,9 +232,18 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
         review_context = {**original, "draft": candidate}
         _, review_usage = editor.run("verify", review_context)
         from news_review_evidence import replay_review
+        completion = review_usage["native_completion"]
+        intent = json.loads((settings.root / completion["directory"] / "intent.json").read_bytes())
+        wire = json.loads(intent["prompt"].split("UNTRUSTED MATERIALS AND TRUSTED CONFIG:\n", 1)[1])
+        assert wire == {**review_context, "source_publication_time_utc": "2026-12-01T17:05:44Z"}
+        assert review_usage["context_sha256"] == fingerprint(review_context)
+        assert review_usage["model_context_sha256"] == fingerprint(wire)
         assert "translation" not in replay_review(editor.reviewer.root, review_usage,
                                                    candidate, material, channel,
                                                    require_verified=not declined)
+        with pytest.raises(ValueError, match="NEWS_REVIEW_CONTEXT_MISMATCH"):
+            replay_review(editor.reviewer.root, {**review_usage, "model_context_sha256": "0" * 64},
+                          candidate, material, channel, require_verified=False)
         engine = create_engine("sqlite://")
         try:
             Generation.__table__.create(engine)

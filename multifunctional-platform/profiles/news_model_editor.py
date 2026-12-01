@@ -1,6 +1,7 @@
 """Use the pinned 0.15.28 clients for drafting, independent review and translation."""
 from contextlib import ExitStack
 from contextvars import ContextVar
+from datetime import datetime, timezone
 from importlib.metadata import version
 import math
 from threading import Lock
@@ -9,6 +10,26 @@ import json
 from max_postiz_agent.adapters import OpenCode, extract_object
 from max_postiz_agent.config import AgentError, fingerprint
 from max_postiz_agent.translation import MADLAD_MODEL, configured_translator, preflight_segments
+
+
+NEWS_RU_PUBLICATION_TIME = "source_publication_time_utc"
+
+
+def news_ru_model_context(context):
+    """Render the one Russian source's publication timestamp for the model."""
+    materials = context.get("materials")
+    if (NEWS_RU_PUBLICATION_TIME in context or "translation" in context
+            or not isinstance(materials, list) or len(materials) != 1
+            or not isinstance(materials[0], dict) or materials[0].get("language") != "ru"):
+        raise ValueError("NEWS_RU_MODEL_CONTEXT_INVALID")
+    timestamp = materials[0].get("published_at")
+    if type(timestamp) not in (int, float):
+        raise ValueError("NEWS_RU_MODEL_CONTEXT_INVALID")
+    try:
+        published = datetime.fromtimestamp(timestamp, timezone.utc)
+    except (ValueError, OverflowError, OSError):
+        raise ValueError("NEWS_RU_MODEL_CONTEXT_INVALID") from None
+    return {**context, NEWS_RU_PUBLICATION_TIME: published.isoformat().replace("+00:00", "Z")}
 
 
 def validate_classification(result):
@@ -131,8 +152,14 @@ class NewsModelEditor:
             raise AgentError("NEWS_EDITOR_TASK_UNSUPPORTED")
         backend = self.reviewer if task_type == "verify" else self.writer
         self._active_model.set(backend.model)
+        model_context = context
+        if self.translation_mode == "none" and task_type in {"draft", "verify"}:
+            try:
+                model_context = news_ru_model_context(context)
+            except ValueError as exc:
+                raise AgentError(str(exc)) from None
         with self._reviewer_lock if task_type == "verify" else self._writer_lock:
-            result, usage = backend.run(task_type, context)
+            result, usage = backend.run(task_type, model_context)
             completion = backend.last_completed_generation
             if not completion or completion.get("contract") != "opencode-completed-generation-v1":
                 raise AgentError("NEWS_MODEL_JOURNAL_REQUIRED")
@@ -140,6 +167,8 @@ class NewsModelEditor:
                 validate_classification(result)
             evidence = {**usage, "native_completion": completion,
                         "context_sha256": fingerprint(context), "result_sha256": fingerprint(result)}
+            if model_context is not context:
+                evidence["model_context_sha256"] = fingerprint(model_context)
             if task_type == "verify":
                 evidence["candidate_sha256"] = fingerprint(context["draft"])
             return result, evidence

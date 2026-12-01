@@ -741,6 +741,13 @@ network access. The run saved both model responses and an exact draft.
 PostgreSQL shows one material, one draft and zero dispatches. The generator
 recorded zero translation calls. Both synthetic delivery read-backs remain open.
 
+NEWS RU draft and review now receive `source_publication_time_utc` alongside
+the original `published_at` epoch. Native journal replay checks the original
+context hash, the exact model context hash and the deterministic UTC rendering.
+Older receipts keep their original replay path. The collector verification covers
+live access to the source. Independent model review checks facts and links against
+the saved source snapshot. The next synthetic story gives explicit attribution.
+
 The VM100 briefing run returned HTTP 200 with an incomplete JSON string
 from Ministral. The llama.cpp trace recorded `n_ctx_slot = 4096` and
 `truncated = 1`. The durable claim is `blocked_unknown` with
