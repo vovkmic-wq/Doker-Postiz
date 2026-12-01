@@ -781,6 +781,38 @@ block the report. Candidate sizes are logical byte counts. This synthetic
 report role has no deletion authority. Retain recovery keys independently for
 the lifetime of all archives that need them.
 
+For the first synthetic catalog, `compose.backup-rotation-issuer.yaml`
+uses the original D10 archive verifier. Stage the plaintext checkpoint tar
+and its three original receipts as four SHA-named files in the objects
+directory. Provide the D10 witness public key as `witness.pub.pem` and the
+separate catalog private key as `rotation.pem` in the issuer trust directory.
+The catalog key file must be readable by UID 10001, with owner-only
+permissions. Only the issuer needs the private key. Set
+`STORAGE_ROTATION_SCRATCH_DIR` to an isolated writable directory for UID 10001.
+
+Run the issuer with independently pinned `--archive-sha256` and
+`--boundary-sha256`, exact `--witness-id`, `--signer-id`, `--instance`,
+`--profile`, `--store`, the complete repeated `--writer` and `--component`
+options, `--retention-seconds` and UTC `--expires-at`:
+
+```sh
+docker compose -f multifunctional-platform/profiles/compose.backup-rotation-issuer.yaml \
+  run --rm -T storage-backup-rotation-issuer "${ISSUER_ARGS[@]}" > catalog.partial
+```
+
+Check success, record the digest, and give the report role only the finished
+catalog and public key. The issuer verifies the exact tar and witness-signed
+boundary, the paused isolated restore receipts and every D10 artifact in
+scratch. The published initial catalog keeps the verified checkpoint and
+all three dependencies. Any mismatch blocks issuance. Archives above 32 MiB
+require `--max-archive-bytes`, `--scratch-budget` and the independently
+pinned `--scratch-budget-sha256` for the verifier's scratch mount.
+This bootstrap path uses synthetic plaintext archives. The production
+catalog lifecycle, encrypted-store binding and recurring issuance are separate.
+On VM100 this role issued a catalog for the signed seven-component NEWS
+archive. The report kept the archive and all three receipts. Receipt
+`data/check-runs/d11-backup-rotation-issuer-vm100-20261201/receipt.json`.
+
 The separate apply role takes one approved object and only a synthetic
 exclusive store. Provision the archive root for UID 10001, with `catalog.json`,
 `objects/` on the same mount and `rotation-store.json` containing schema

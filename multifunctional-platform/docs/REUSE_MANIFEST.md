@@ -113,6 +113,15 @@ VM100 tested the Compose role and 16 targeted Linux cases. The synthetic catalog
 authority and metadata fixtures exercise planning, not the issuance of new
 restore proofs or physical cleanup.
 
+The initial catalog issuer reuses `deployment/e8/coordinated_archive_bundle.py`
+(blob `2fd0516a90cd0f1647047f332ed83fa07ae8f8ea`) and
+`profiles/storage_coordinated_recovery.py`
+(blob `195513e1d27f49ecf4cdba50e76fb2eabf1fc2c1`). The issuer maps the
+authenticated D10 tar and receipt pins into the rotation catalog and signs it
+with a separate authority. VM100 verified this on the signed seven-component
+NEWS archive. Later catalog issuance for newly added checkpoints and encrypted
+store custody remain open.
+
 ## D10–D12 non-executable retention review proposal — 29 November 2026
 
 Added `profiles/retention_proposal.py` and
