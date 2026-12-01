@@ -7,7 +7,7 @@ import shutil
 import tomllib
 
 from max_postiz_agent.config import Settings, read_topic
-from soak_feed import PROFILES, SOURCES, SOURCE_ORIGIN, TERMS_SHA256, TOPIC_KEYWORDS
+from soak_feed import PROFILES, RU_NEWS_TOPIC, SOURCES, SOURCE_ORIGIN, TERMS_SHA256, TOPIC_KEYWORDS
 
 TITLES = {"news": "Новости", "finance": "Финансы", "recipes": "Рецепты", "trend-media": "Медиатренды"}
 
@@ -54,8 +54,9 @@ def create_tree(source, destination, profile, app_path, *, pinned_news_models=Fa
     topic = read_topic(source)
     main = next(row for row in topic["channels"] if row["id"] == "main")
     title = TITLES[profile]
+    keyword = RU_NEWS_TOPIC if pinned_news_russian else TOPIC_KEYWORDS[profile]
     main.update(enabled=True, name=title, theme=title, audience="Читатели тестовой редакции",
-                include_topics=[TOPIC_KEYWORDS[profile]], exclude_topics=[], content_pillars=[title])
+                include_topics=[keyword], exclude_topics=[], content_pillars=[title])
     main["publication"].update(mode="review", max_posts_per_day=24, min_gap_minutes=60)
     topic["channels"] = [main]
     (destination/"TOPIC.md").write_text("<!-- TOPIC_CONFIG_BEGIN -->\n```json\n" +

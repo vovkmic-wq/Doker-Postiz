@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import news_store
 import registry
-from soak_feed import PROFILES, SOURCE_ORIGIN, SOURCES, TERMS_SHA256, TOPIC_KEYWORDS
+from soak_feed import PROFILES, RU_NEWS_TOPIC, SOURCE_ORIGIN, SOURCES, TERMS_SHA256, TOPIC_KEYWORDS
 
 
 def fixture_config(*, template_dir, instance, profile, source_count=SOURCES, news_russian=False):
@@ -18,7 +18,8 @@ def fixture_config(*, template_dir, instance, profile, source_count=SOURCES, new
     config = json.loads((Path(template_dir) / f"{profile}.json").read_bytes())
     config["instance_id"] = instance
     language = "ru" if news_russian else "en"
-    config["topics"] = {"include": [TOPIC_KEYWORDS[profile]], "exclude": [], "languages": [language]}
+    topic = RU_NEWS_TOPIC if news_russian else TOPIC_KEYWORDS[profile]
+    config["topics"] = {"include": [topic], "exclude": [], "languages": [language]}
     if news_russian:
         config["pipeline"] = {"translation": "none", "independent_review": "required"}
     config["freshness"]["poll_interval_seconds"] = 60

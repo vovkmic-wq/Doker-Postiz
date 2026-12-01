@@ -72,6 +72,19 @@ model. It creates a model-specific directory exactly once and preserves the
 native request journal on any generation failure. Both containers are removed
 when their check finishes.
 
+## Isolated VM100 readiness, 2026-12-01
+
+The same offline context builder verified the accepted 0.15.28 source archive
+and npm tarball. The build used the VM100 test-only editor image
+`sha256:85e08a8c4b728e338e05f94a4bdcb36cac1712ce10f19a1c54b86f9fd5d2b7db`
+and preserved its layer prefix. OpenCode image
+`sha256:b420bfe49127cee444626a67119f4b36a182da0a1f0882211afc4375539871fe`
+reported 2.0.17. The native 0.15.28 client and authenticated API probe passed
+in a private namespace without networking. The VM100 receipt SHA-256 is
+`ce1c22598d726fda83e6c94d76cd0f7e485388a4af8237cbcd8249d7dbb485da`.
+This is readiness evidence for the VM100 test image. Its model generation and
+NEWS editorial run remain pending.
+
 ## Native VM113 model results, 2026-11-27
 
 The 0.15.28 session client called OpenCode 2.0.17, which streamed each request

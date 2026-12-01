@@ -1,10 +1,14 @@
 """Keep Compose-worker acceptance read-only after the worker has run."""
 
 import ast
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
+import time
 from uuid import uuid4
 
 import pytest
@@ -28,11 +32,12 @@ def test_compose_worker_readback_never_runs_prepare_or_dispatch_logic():
 def test_runner_waits_for_compose_worker_readback_before_replaying_or_pausing():
     runner = Path(__file__).with_name("run_news_model_fixture.sh").read_text(encoding="utf-8")
     readback = runner.index("--worker-readback")
-    completed_poll = runner.index('if [[ "$rc" -eq 0 ]]; then break; fi', readback)
+    completed_poll = runner.index('|| exit $?', readback)
     replay = runner.index("Only replay after the Compose worker durably completed", readback)
     pause = runner.index('docker pause "$worker" >"$out/worker-paused.id"', readback)
 
     assert readback < completed_poll < replay < pause
+    assert "--worker-wait-seconds 3600" in runner[readback:completed_poll]
     cleanup = runner.index("trap on_exit EXIT")
     config = runner.index('dc config --quiet')
     build = runner.index('dc build --pull=false model-gateway news-prepare')
@@ -47,6 +52,91 @@ def test_runner_waits_for_compose_worker_readback_before_replaying_or_pausing():
     assert 'if [[ "$status" -eq 0 ]]; then exit 0; fi\n    if [[ "$setup_created_out" -eq 1 ]]; then' in runner
     assert '[[ "$setup_created_out" -eq 1 ]]' in runner
     assert 'project="e8-${profile}-$(openssl rand -hex 12)"' in runner
+
+
+@pytest.mark.parametrize(
+    ("states", "wait_seconds", "error", "sleeps"),
+    [
+        ([None, "claimed", "model_started", "completed"], 8, None, [2, 2, 2]),
+        (["model_started", None], 1, "CLAIM_NOT_COMPLETED", [1]),
+        (["blocked_unknown"], 8, "BLOCKED_UNKNOWN", []),
+        (["review_required"], 8, "REVIEW_REQUIRED", []),
+        (["foreign_revision"], 8, "PROFILE_REVISION_CHANGED", []),
+        (["completed"], 0, None, []),
+    ],
+)
+def test_observer_waits_only_for_pending_exact_claims(monkeypatch, states, wait_seconds, error, sleeps):
+    import news_prepare_claims
+    import soak_news_prepare
+
+    calls = iter(states)
+    elapsed = []
+    events = SimpleNamespace(transaction=nullcontext, execute=lambda sql: None)
+
+    def read_claim(connection, *, instance_id, observation_id):
+        assert connection is events
+        assert (instance_id, observation_id) == ("e8-news-test", "observation-1")
+        state = next(calls)
+        if state is None:
+            return None
+        return {"state": state, "profile_revision": "foreign" if state == "foreign_revision" else "rev"}
+
+    monkeypatch.setattr(news_prepare_claims, "read_claim", read_claim)
+    monkeypatch.setattr(soak_news_prepare, "time", SimpleNamespace(
+        monotonic=lambda: sum(elapsed), sleep=elapsed.append,
+    ))
+    raises = pytest.raises(ValueError, match=error) if error else nullcontext()
+    with raises:
+        soak_news_prepare.wait_for_worker_claim(
+            events, instance="e8-news-test", revision="rev",
+            observation_id="observation-1", wait_seconds=wait_seconds,
+        )
+    assert elapsed == sleeps
+
+
+def test_observer_reads_durable_unknown_from_an_independent_postgres_transaction():
+    import psycopg
+    from news_prepare_claims import begin_claim, read_claim, transition_claim
+    from news_store import initialize
+    from registry import validate_disposable_test_database
+    from soak_news_prepare import wait_for_worker_claim
+
+    dsn = os.environ.get("EDITORIAL_NEWS_TEST_DSN")
+    if not dsn or not dsn.strip():
+        pytest.skip("isolated NEWS claims PostgreSQL unavailable")
+    identity = validate_disposable_test_database(
+        dsn, disposable_marker=os.environ.get("EDITORIAL_CONTROL_TEST_DISPOSABLE", ""),
+    )
+    if identity["dbname"] != "editorial_news_claims_test":
+        pytest.skip("dedicated editorial_news_claims_test database required")
+    instance = "news-wait-" + uuid4().hex[:8]
+    revision = "sha256:" + "a" * 64
+    scope = {"instance_id": instance, "observation_id": "test-observation"}
+    with psycopg.connect(dsn) as admin:
+        initialize(admin)
+
+    def writer():
+        with psycopg.connect(dsn) as connection:
+            claim = begin_claim(connection, profile_revision=revision, evidence_sha256="b" * 64, **scope)
+            assert claim["created"] is True
+            time.sleep(0.1)
+            transition_claim(connection, claim_id=claim["claim_id"], expected_state="claimed",
+                             state="blocked_unknown", **scope)
+            return claim["claim_id"]
+
+    with ThreadPoolExecutor(max_workers=1) as pool, psycopg.connect(dsn) as observer:
+        observer.read_only = True
+        pending = pool.submit(writer)
+        with pytest.raises(ValueError, match="SOAK_NEWS_COMPOSE_WORKER_BLOCKED_UNKNOWN"):
+            wait_for_worker_claim(observer, instance=instance, revision=revision,
+                                  observation_id=scope["observation_id"], wait_seconds=8)
+        record = read_claim(observer, **scope)
+        assert record["state"] == "blocked_unknown" and record["claim_id"] == pending.result()
+        assert record["profile_revision"] == revision
+        assert observer.execute("SHOW transaction_read_only").fetchone() == ("on",)
+        assert observer.execute(
+            "SELECT count(*) FROM editorial_news.prepare_claim_events WHERE instance_id=%s", (instance,),
+        ).fetchone() == (2,)
 
 
 def _language_receipt(root, *, model, language="ru", confidence=0.99, reason="RU_CONFIRMED",

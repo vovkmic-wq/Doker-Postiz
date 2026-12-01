@@ -10,6 +10,7 @@ import pytest
 
 from news_metrics_role_provision import _read_dsn, provision
 from news_prepare_schema import migrate
+from news_store import NewsStoreError
 from registry import validate_database_conninfo
 
 
@@ -261,6 +262,19 @@ def test_news_metrics_login_is_persistent_data_read_only_on_disposable_postgres(
         with psycopg.connect(admin_dsn, connect_timeout=5) as migration:
             migrate(migration, runtime_dsn, metrics_dsn, instance_id=INSTANCE_ID,
                     connect_factory=psycopg.connect)
+
+        with psycopg.connect(admin_dsn, connect_timeout=5) as migration:
+            migration.execute(psycopg.sql.SQL(
+                "GRANT USAGE ON SEQUENCE editorial_news.prepare_claim_events_event_id_seq TO {}"
+            ).format(psycopg.sql.Identifier(metrics_role)))
+        with psycopg.connect(admin_dsn, connect_timeout=5) as migration:
+            with pytest.raises(NewsStoreError, match="NEWS_METRICS_ROLE_PRIVILEGE_INVALID"):
+                migrate(migration, runtime_dsn, metrics_dsn, instance_id=INSTANCE_ID,
+                        connect_factory=psycopg.connect)
+        with psycopg.connect(admin_dsn, connect_timeout=5) as migration:
+            migration.execute(psycopg.sql.SQL(
+                "REVOKE USAGE ON SEQUENCE editorial_news.prepare_claim_events_event_id_seq FROM {}"
+            ).format(psycopg.sql.Identifier(metrics_role)))
 
         with psycopg.connect(metrics_dsn, connect_timeout=5) as metrics:
             with metrics.transaction(), metrics.cursor() as cursor:

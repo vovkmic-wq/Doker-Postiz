@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 import uuid
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.testclient import TestClient
@@ -14,6 +14,7 @@ from profiles_api import (PLATFORM_CONTRACT_DIGEST, PLATFORM_CONTRACT_VERSION, P
                           SourceActivationCommand, TargetBindingCommand, attach_profile_api)
 from profiles_api_entry import owner_dependency_for
 from registry import initialize, validate_disposable_test_database
+from test_registry import temporary_scoped_login
 
 
 EXAMPLES = Path(__file__).parent / "examples"
@@ -26,7 +27,7 @@ CONTRACT_HEADERS = {
 
 
 @pytest.fixture
-def api_client():
+def api_clients():
     dsn = os.environ.get("EDITORIAL_CONTROL_TEST_DSN")
     if not dsn:
         pytest.skip("EDITORIAL_CONTROL_TEST_DSN is not configured")
@@ -39,20 +40,27 @@ def api_client():
     initialize(connection)
     connection.close()
 
-    def connect():
-        return psycopg.connect(dsn)
-
     def owner(x_test_key: str | None = Header(default=None)):
         if x_test_key != "test-only":
             raise HTTPException(status_code=403, detail={"code": "EDITORIAL_ACCESS_DENIED"})
         return "postiz:test-owner"
 
-    app = FastAPI()
-    attach_profile_api(app, connection_factory=connect, owner_dependency=owner)
+    def scoped_client(instance_id, scoped_dsn):
+        app = FastAPI()
+        attach_profile_api(app, connection_factory=lambda: psycopg.connect(scoped_dsn),
+                           owner_dependency=owner, scope_instance_id=instance_id)
+        return TestClient(app)
+
     try:
-        yield TestClient(app)
+        with psycopg.connect(dsn) as admin, ExitStack() as roles:
+            clients = {
+                instance: scoped_client(instance, roles.enter_context(
+                    temporary_scoped_login(admin, dsn, instance)))
+                for instance in ("news-template", "finance-template")
+            }
+            yield clients
     finally:
-        with connect() as cleanup:
+        with psycopg.connect(dsn) as cleanup:
             with cleanup.cursor() as cursor:
                 cursor.execute("DROP SCHEMA IF EXISTS editorial_control CASCADE")
 
@@ -201,8 +209,9 @@ def test_instance_scoped_api_hides_other_instance_before_database_access():
                              "target_id": "synthetic-target", "instance_id": "recipes-template"}).status_code == 404
 
 
-def test_existing_postiz_auth_cas_history_and_target_ownership(api_client):
-    client = api_client
+def test_existing_postiz_auth_cas_history_and_target_ownership(api_clients):
+    client = api_clients["news-template"]
+    finance_client = api_clients["finance-template"]
     path = "/internal/editorial/profile-instances/news-template"
     assert client.get(path, headers=CONTRACT_HEADERS).status_code == 403
 
@@ -228,7 +237,7 @@ def test_existing_postiz_auth_cas_history_and_target_ownership(api_client):
     assert client.get("/internal/editorial/profile-instances", headers=headers).json() == [{
         "instance_id": "news-template", "profile": "news", "revision": created["revision"],
         "profile_state": "paused", "polling_state": "paused", "activation_revision": 0,
-        "enabled_sources": 0}]
+        "enabled_sources": 0, "in_flight_polls": 0}]
 
     revised = json.loads(json.dumps(config, ensure_ascii=False))
     revised["topics"]["include"] = ["космос"]
@@ -269,10 +278,12 @@ def test_existing_postiz_auth_cas_history_and_target_ownership(api_client):
     assert paused.status_code == 200 and paused.json()["activation_revision"] == 2
 
     finance = read_example("finance.json")
-    finance_create = client.put("/internal/editorial/profile-instances/finance-template",
-                                headers=headers, json={
+    finance_create = finance_client.put("/internal/editorial/profile-instances/finance-template",
+                                        headers=headers, json={
         "command_id": str(uuid.uuid4()), "expected_revision": None, "config": finance})
     assert finance_create.status_code == 200
+    assert finance_client.get(path, headers=headers).status_code == 404
+    assert client.get("/internal/editorial/profile-instances/finance-template", headers=headers).status_code == 404
     target = {"command_id": str(uuid.uuid4()), "platform": "max",
               "target_id": "synthetic-channel", "instance_id": "news-template"}
     assert client.post("/internal/editorial/profile-target-bindings", headers=headers,
@@ -283,6 +294,6 @@ def test_existing_postiz_auth_cas_history_and_target_ownership(api_client):
         "platform": "max", "target_id": "synthetic-channel", "instance_id": "news-template"}
     target["command_id"] = str(uuid.uuid4())
     target["instance_id"] = "finance-template"
-    conflict = client.post("/internal/editorial/profile-target-bindings", headers=headers, json=target)
+    conflict = finance_client.post("/internal/editorial/profile-target-bindings", headers=headers, json=target)
     assert conflict.status_code == 409
     assert conflict.json()["detail"]["code"] == "TARGET_ALREADY_OWNED"

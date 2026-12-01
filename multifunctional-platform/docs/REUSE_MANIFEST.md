@@ -2343,3 +2343,12 @@ or Windows symlink capability, plus one existing Starlette/httpx deprecation
 warning. Both runs are local synthetic checks. Neither proves native PostgreSQL,
 Docker runtime, model inference through the application, VM113 acceptance or
 external delivery. D12 remains active and was not disturbed.
+
+## E8. Точная ревизия подготовки NEWS v9 — 1 декабря 2026
+
+Сохранены атомарный claim, переходы состояния и неизменяемые события NEWS
+0.15.28. Новые записи используют SHA-256 ревизии из реестра. Явная миграция
+оставляет прежние числовые ревизии, состояния и события. Текущие хеши
+связанных исходников и тестов находятся в дополнении
+`E8-news-claim-revision-v9-01528-2026-12-01` файла `reuse-manifest.json`.
+Исторический снимок E4 сохранён.

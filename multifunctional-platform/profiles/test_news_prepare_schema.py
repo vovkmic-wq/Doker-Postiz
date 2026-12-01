@@ -77,13 +77,14 @@ def test_unknown_schema_digest_is_never_upgraded_implicitly(monkeypatch):
                        instance_id="news-fixture", connect_factory=lambda *_a, **_k: None)
 
 
-def test_expected_v5_revision_uses_pinned_v5_to_v8_chain(monkeypatch):
+def test_expected_v5_revision_uses_pinned_v5_to_v9_chain(monkeypatch):
     calls = []
     monkeypatch.setattr(schema, "ddl_sha256", lambda: "6" * 64)
     monkeypatch.setattr(schema, "migrate_v5_to_v6", lambda _connection: calls.append("v5-to-v6"))
     monkeypatch.setattr(schema, "migrate_v6_to_v7", lambda _connection: calls.append("v6-to-v7"))
     monkeypatch.setattr(schema, "migrate_v7_to_v8", lambda _connection: calls.append("v7-to-v8"))
-    monkeypatch.setattr(schema, "initialize", lambda _connection: calls.append("verify-v8"))
+    monkeypatch.setattr(schema, "migrate_v8_to_v9", lambda _connection: calls.append("v8-to-v9"))
+    monkeypatch.setattr(schema, "initialize", lambda _connection: calls.append("verify-v9"))
     monkeypatch.setattr(schema, "_grant_runtime_access",
                         lambda *_args, **_kwargs: calls.append("least-privilege-grants"))
     monkeypatch.setattr(schema, "_grant_metrics_access",
@@ -91,16 +92,17 @@ def test_expected_v5_revision_uses_pinned_v5_to_v8_chain(monkeypatch):
     schema.migrate(Connection("editorial_news.schema_meta", (5, SCHEMA_V5_DDL_SHA256)),
                    "synthetic-runtime-dsn", "synthetic-metrics-dsn", instance_id="news-fixture",
                    connect_factory=lambda *_a, **_k: None)
-    assert calls == ["v5-to-v6", "v6-to-v7", "v7-to-v8", "verify-v8",
+    assert calls == ["v5-to-v6", "v6-to-v7", "v7-to-v8", "v8-to-v9", "verify-v9",
                      "least-privilege-grants", "metrics-read-grants"]
 
 
-def test_expected_v6_revision_uses_pinned_v6_to_v8_migrations(monkeypatch):
+def test_expected_v6_revision_uses_pinned_v6_to_v9_migrations(monkeypatch):
     calls = []
     monkeypatch.setattr(schema, "ddl_sha256", lambda: "7" * 64)
     monkeypatch.setattr(schema, "migrate_v6_to_v7", lambda _connection: calls.append("v6-to-v7"))
     monkeypatch.setattr(schema, "migrate_v7_to_v8", lambda _connection: calls.append("v7-to-v8"))
-    monkeypatch.setattr(schema, "initialize", lambda _connection: calls.append("verify-v8"))
+    monkeypatch.setattr(schema, "migrate_v8_to_v9", lambda _connection: calls.append("v8-to-v9"))
+    monkeypatch.setattr(schema, "initialize", lambda _connection: calls.append("verify-v9"))
     monkeypatch.setattr(schema, "_grant_runtime_access",
                         lambda *_args, **_kwargs: calls.append("least-privilege-grants"))
     monkeypatch.setattr(schema, "_grant_metrics_access",
@@ -108,15 +110,16 @@ def test_expected_v6_revision_uses_pinned_v6_to_v8_migrations(monkeypatch):
     schema.migrate(Connection("editorial_news.schema_meta", (6, SCHEMA_V6_DDL_SHA256)),
                    "synthetic-runtime-dsn", "synthetic-metrics-dsn", instance_id="news-fixture",
                    connect_factory=lambda *_a, **_k: None)
-    assert calls == ["v6-to-v7", "v7-to-v8", "verify-v8",
+    assert calls == ["v6-to-v7", "v7-to-v8", "v8-to-v9", "verify-v9",
                      "least-privilege-grants", "metrics-read-grants"]
 
 
-def test_expected_v7_revision_uses_only_pinned_v7_to_v8_migration(monkeypatch):
+def test_expected_v7_revision_uses_pinned_v7_to_v9_migration(monkeypatch):
     calls = []
     monkeypatch.setattr(schema, "ddl_sha256", lambda: "8" * 64)
     monkeypatch.setattr(schema, "migrate_v7_to_v8", lambda _connection: calls.append("v7-to-v8"))
-    monkeypatch.setattr(schema, "initialize", lambda _connection: calls.append("verify-v8"))
+    monkeypatch.setattr(schema, "migrate_v8_to_v9", lambda _connection: calls.append("v8-to-v9"))
+    monkeypatch.setattr(schema, "initialize", lambda _connection: calls.append("verify-v9"))
     monkeypatch.setattr(schema, "_grant_runtime_access",
                         lambda *_args, **_kwargs: calls.append("least-privilege-grants"))
     monkeypatch.setattr(schema, "_grant_metrics_access",
@@ -124,7 +127,7 @@ def test_expected_v7_revision_uses_only_pinned_v7_to_v8_migration(monkeypatch):
     schema.migrate(Connection("editorial_news.schema_meta", (7, SCHEMA_V7_DDL_SHA256)),
                    "synthetic-runtime-dsn", "synthetic-metrics-dsn", instance_id="news-fixture",
                    connect_factory=lambda *_a, **_k: None)
-    assert calls == ["v7-to-v8", "verify-v8", "least-privilege-grants", "metrics-read-grants"]
+    assert calls == ["v7-to-v8", "v8-to-v9", "verify-v9", "least-privilege-grants", "metrics-read-grants"]
 
 
 class MetricsCursor:
@@ -161,15 +164,15 @@ class MetricsCursor:
             allowed = relation.endswith(("prepare_claims", "source_poll_state"))
             leak = self.column_leak and relation.endswith("observations") and privilege == "SELECT"
             return (leak or allowed and privilege == "SELECT",)
-        if self.query == "SELECT has_sequence_privilege(%s,%s,%s)":
+        if self.query == "SELECT has_sequence_privilege(%s,%s::oid,%s)":
             return (False,)
         raise AssertionError("unexpected metrics ACL query")
 
     def fetchall(self):
         if "SELECT c.relname,c.relkind" in self.query:
             return [("prepare_claims", "r"), ("source_poll_state", "r"), ("observations", "r")]
-        if "SELECT sequence_name" in self.query:
-            return []
+        if "c.relkind='S'" in self.query:
+            return [(1234, "prepare_claim_events_event_id_seq")]
         raise AssertionError("unexpected metrics ACL rows query")
 
 

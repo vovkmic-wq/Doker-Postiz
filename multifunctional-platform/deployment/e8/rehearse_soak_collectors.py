@@ -5,6 +5,7 @@ from concurrent.futures import ProcessPoolExecutor
 from hashlib import sha256
 import json
 from pathlib import Path
+from secrets import token_hex
 import sys
 import time
 from uuid import uuid4
@@ -16,6 +17,7 @@ def poll_one(profile, pair, epoch, sources, run, raw_root, news_russian=False,
              russian_worker_fixture=False):
     import httpx
     import psycopg
+    from psycopg.conninfo import make_conninfo
     from max_postiz_agent.network import SafeHTTP
 
     platform = Path(__file__).resolve().parents[2]
@@ -23,6 +25,7 @@ def poll_one(profile, pair, epoch, sources, run, raw_root, news_russian=False,
     from artifact_raw_adapter import C05RawAssetAdapter
     from artifact_store import VolumeAssetStore
     from news_poll_runner import _pinned_runtime, run_cycle
+    from registry import provision_instance_poll_worker_role
     from soak_ingestion import read_hour
     from soak_seed import register
 
@@ -35,6 +38,9 @@ def poll_one(profile, pair, epoch, sources, run, raw_root, news_russian=False,
     with psycopg.connect(control) as c, psycopg.connect(events) as e:
         register(c, e, template_dir=platform / "profiles/examples", instance=instance,
                  profile=profile, source_count=sources, news_russian=news_russian)
+        password = token_hex(32)
+        role = provision_instance_poll_worker_role(c, instance_id=instance, password=password)
+    poll_control = make_conninfo(control, user=role, password=password)
     routes = {f"{SOURCE_ORIGIN}/{profile}/replay/{n:02}": n for n in range(sources)}
 
     def response(request):
@@ -54,7 +60,7 @@ def poll_one(profile, pair, epoch, sources, run, raw_root, news_russian=False,
     with_state = C05RawAssetAdapter(VolumeAssetStore(raw_root / instance),
                                     principal={"subject": instance, "read_scopes": ["source"],
                                                "write_scopes": ["source"]})
-    result = run_cycle(instance_id=instance, control_connect=lambda: psycopg.connect(control),
+    result = run_cycle(instance_id=instance, control_connect=lambda: psycopg.connect(poll_control),
                        news_connect=lambda: psycopg.connect(events), http_factory=http, raw_store=with_state,
                        source_root=raw_root)
     with psycopg.connect(events) as e:

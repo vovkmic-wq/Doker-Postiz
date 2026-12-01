@@ -11,6 +11,7 @@ from news_store import (
     SCHEMA_V5_DDL_SHA256,
     SCHEMA_V6_DDL_SHA256,
     SCHEMA_V7_DDL_SHA256,
+    SCHEMA_V8_DDL_SHA256,
     SCHEMA_VERSION,
     NewsStoreError,
     ddl_sha256,
@@ -19,6 +20,7 @@ from news_store import (
     migrate_v5_to_v6,
     migrate_v6_to_v7,
     migrate_v7_to_v8,
+    migrate_v8_to_v9,
 )
 
 _RUNTIME_TABLE_PRIVILEGES = {
@@ -26,6 +28,12 @@ _RUNTIME_TABLE_PRIVILEGES = {
     "prepare_claim_events": frozenset({"SELECT"}),
 }
 _METRICS_READ_TABLES = frozenset({"prepare_claims", "source_poll_state"})
+# information_schema.sequences omits sequences created by GENERATED AS IDENTITY.
+_NEWS_SEQUENCES_SQL = (
+    "SELECT c.oid, c.relname FROM pg_catalog.pg_class c "
+    "JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace "
+    "WHERE n.nspname='editorial_news' AND c.relkind='S'"
+)
 
 
 def news_metrics_role_name(instance_id: str) -> str:
@@ -103,6 +111,9 @@ def _grant_runtime_access(migration_connection, runtime_dsn: str, *, connect_fac
             "ON editorial_news.prepare_claims TO {}"
         ).format(role))
         cursor.execute(sql.SQL(
+            "REVOKE INSERT (legacy_profile_revision) ON editorial_news.prepare_claims FROM {}"
+        ).format(role))
+        cursor.execute(sql.SQL(
             "GRANT UPDATE (state,hub_job_id,material_id,story_id,draft_id,draft_revision,draft_sha256,"
             "result,error_code,updated_at) ON editorial_news.prepare_claims TO {}"
         ).format(role))
@@ -143,16 +154,15 @@ def _grant_runtime_access(migration_connection, runtime_dsn: str, *, connect_fac
                                (runtime_user, "editorial_news.schema_meta", privilege))
                 if cursor.fetchone() != (False,):
                     raise NewsStoreError("NEWS_SCHEMA_RUNTIME_ROLE_PRIVILEGE_INVALID")
-        cursor.execute("SELECT sequence_name FROM information_schema.sequences "
-                       "WHERE sequence_schema='editorial_news'")
-        sequences = {row[0] for row in cursor.fetchall()}
+        cursor.execute(_NEWS_SEQUENCES_SQL)
+        sequences = {name: oid for oid, name in cursor.fetchall()}
         if "prepare_claim_events_event_id_seq" not in sequences:
             raise NewsStoreError("NEWS_SCHEMA_RUNTIME_ROLE_PRIVILEGE_INVALID")
-        for sequence_name in sequences:
+        for sequence_name, sequence_oid in sequences.items():
             expected = {"USAGE", "SELECT"} if sequence_name == "prepare_claim_events_event_id_seq" else set()
             for privilege in ("USAGE", "SELECT", "UPDATE"):
-                cursor.execute("SELECT has_sequence_privilege(%s,%s,%s)",
-                               (runtime_user, f"editorial_news.{sequence_name}", privilege))
+                cursor.execute("SELECT has_sequence_privilege(%s,%s::oid,%s)",
+                               (runtime_user, sequence_oid, privilege))
                 if cursor.fetchone() != (privilege in expected,):
                     raise NewsStoreError("NEWS_SCHEMA_RUNTIME_ROLE_PRIVILEGE_INVALID")
         for table_name, allowed_privileges in _RUNTIME_TABLE_PRIVILEGES.items():
@@ -163,7 +173,8 @@ def _grant_runtime_access(migration_connection, runtime_dsn: str, *, connect_fac
                     raise NewsStoreError("NEWS_SCHEMA_RUNTIME_ROLE_PRIVILEGE_INVALID")
         claim_column_permissions = {
             "instance_id": {"INSERT"}, "observation_id": {"INSERT"}, "claim_id": {"INSERT"},
-            "profile_revision": {"INSERT"}, "evidence_sha256": {"INSERT"}, "state": {"INSERT", "UPDATE"},
+            "profile_revision": {"INSERT"}, "legacy_profile_revision": set(), "evidence_sha256": {"INSERT"},
+            "state": {"INSERT", "UPDATE"},
             "hub_job_id": {"UPDATE"}, "material_id": {"UPDATE"}, "story_id": {"UPDATE"},
             "draft_id": {"UPDATE"}, "draft_revision": {"UPDATE"}, "draft_sha256": {"UPDATE"},
             "result": {"UPDATE"}, "error_code": {"UPDATE"}, "created_at": set(),
@@ -258,19 +269,18 @@ def _grant_metrics_access(migration_connection, metrics_dsn: str, *, instance_id
                         raise NewsStoreError("NEWS_METRICS_ROLE_PRIVILEGE_INVALID")
                 elif has_columns:
                     raise NewsStoreError("NEWS_METRICS_ROLE_PRIVILEGE_INVALID")
-        cursor.execute("SELECT sequence_name FROM information_schema.sequences "
-                       "WHERE sequence_schema='editorial_news'")
-        for (sequence_name,) in cursor.fetchall():
+        cursor.execute(_NEWS_SEQUENCES_SQL)
+        for sequence_oid, _ in cursor.fetchall():
             for privilege in ("USAGE", "SELECT", "UPDATE"):
-                cursor.execute("SELECT has_sequence_privilege(%s,%s,%s)",
-                               (metrics_user, f"editorial_news.{sequence_name}", privilege))
+                cursor.execute("SELECT has_sequence_privilege(%s,%s::oid,%s)",
+                               (metrics_user, sequence_oid, privilege))
                 if cursor.fetchone() != (False,):
                     raise NewsStoreError("NEWS_METRICS_ROLE_PRIVILEGE_INVALID")
 
 
 def migrate(connection, runtime_dsn: str, metrics_dsn: str, *, instance_id: str,
             connect_factory=None) -> None:
-    """Upgrade exact v4-v7 NEWS schemas or verify current v8, without shortcuts."""
+    """Upgrade exact v4-v8 NEWS schemas or verify current v9, without shortcuts."""
     if connect_factory is None:
         import psycopg
 
@@ -298,6 +308,9 @@ def migrate(connection, runtime_dsn: str, metrics_dsn: str, *, instance_id: str,
         current = (7, SCHEMA_V7_DDL_SHA256)
     if exists is not None and current == (7, SCHEMA_V7_DDL_SHA256):
         migrate_v7_to_v8(connection)
+        current = (8, SCHEMA_V8_DDL_SHA256)
+    if exists is not None and current == (8, SCHEMA_V8_DDL_SHA256):
+        migrate_v8_to_v9(connection)
         current = (SCHEMA_VERSION, ddl_sha256())
     if exists is not None and current != (SCHEMA_VERSION, ddl_sha256()):
         raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")

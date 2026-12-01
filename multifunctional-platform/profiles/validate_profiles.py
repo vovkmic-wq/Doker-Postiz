@@ -155,6 +155,18 @@ def validate_profile(profile: dict) -> None:
     _check_secret_keys(profile)
 
 
+def is_auxiliary_config(value: object) -> bool:
+    """Recognize the two versioned policy documents stored beside the templates."""
+    if not isinstance(value, dict):
+        return False
+    if "schema_version" not in value and value.get("schema") == "storage-policy-v1":
+        return True
+    return (
+        "schema" not in value and "profile" not in value
+        and value.get("schema_version") == "finance-source-policy-v1"
+    )
+
+
 def validate_directory(directory: Path) -> list[dict]:
     entries = []
     instance_ids = set()
@@ -162,9 +174,7 @@ def validate_directory(directory: Path) -> list[dict]:
         if path.name == "profile.schema.json":
             continue
         value = json.loads(path.read_text(encoding="utf-8"))
-        # This directory also carries one synthetic storage-policy fixture;
-        # skip only its exact schema ID so malformed profile-shaped files fail.
-        if isinstance(value, dict) and value.get("schema") == "storage-policy-v1":
+        if is_auxiliary_config(value):
             continue
         validate_profile(value)
         if value["sources"]:

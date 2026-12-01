@@ -550,6 +550,12 @@ not yet been executed on PostgreSQL/models/VM113.
 After the independently verified draft, the same runner performs the synthetic target
 dispatch/read-back described below.
 
+The read-back waits up to 3,600 seconds for the exact v9 claim in short read-only
+PostgreSQL transactions. It exits immediately on a terminal refusal or a revision
+mismatch. The wait budget accommodates up to five consecutive 600-second model
+tasks plus startup and read-back. The observer never restarts the worker or
+inference.
+
 For the `news-russian` variant, the runner proceeds from the verified draft to the
 native `soak_dispatch.py` path using its exact revision and hash, then verifies a single
 read-back in each isolated MAX/Telegram inbox. A failed or unknown result stays in the
@@ -572,11 +578,43 @@ its resources for the following run. Run cleanup is armed only after the recorde
 container ID, digest, name, owner label and network mode match the fixture; it runs
 before Compose config/build and removes only resources under that unique project ID.
 
-The disposable runner currently provisions the synthetic Hub/control/NEWS databases
-inside one PostgreSQL container and writes privileged `postgres` DSNs for Hub and
-control access. This validates the worker code path and network fences, but it does
-not prove least-privilege database isolation or prevent a compromised worker from
-writing Hub approval state. Treat scoped Hub/control runtime roles as a release gate.
+The disposable runner provisions the synthetic Hub/control/NEWS databases
+inside one PostgreSQL container. The Russian NEWS worker gets the existing
+per-instance SELECT-only control role. Its administrative control DSN is used
+only by separate synthetic setup and verification commands. The worker's Hub
+DSN now uses a dedicated prepare login. A disposable PostgreSQL test exercised
+the native ingest, edit claim, draft revision and job completion path. SQL
+attempts to approve, dispatch, schedule a draft, queue a publication job or
+change the destination were rejected. Compose/model acceptance remains open.
+
+On 1 December 2026, the isolated VM100 NEWS RU setup ran against PostgreSQL
+17.11 with the exact 0.15.28 wheel and verified E0 source archive. The collector
+used the registry's existing per-instance poll login. Both leases ended in
+`committed/success`. The Cyrillic topic shared by the Hub and collector
+admitted one primary observation and its linked mirror, while the English,
+mixed-language and too-short controls kept their rejection causes. The RU
+OpenCode configuration uses `json_object` for the reviewer, which returns
+both language and editorial verdicts through one alias. Exact verdict
+validation remains in the worker.
+
+Independent checks used both actual runtime DB credentials, confirmed
+read-only control access and the guarded Hub login, and found no Hub material,
+draft, approval or dispatch. The ignored receipt directory is
+`data/check-runs/news-ru-vm100-gb6uWOGp/`; `seed.receipt.json` has SHA-256
+`a3a8f1f0b39066c7a84343119500b127da8c6e09e12f22320c43503cf24cd038`.
+The same setup passed against the pinned PostgreSQL 16.15 contents on VM100.
+Its OCI manifest is
+`sha256:f37f8e7c2d3307f9df4974b5b893b05339af34bcda97dd40e916fb9ea70abad1`.
+The VM100 Docker image ID identifies that manifest. A save read-back matched
+the exact pinned configuration bytes (`sha256:cadebe7c…`) and all ordered layer
+digests. The PostgreSQL 16 receipt is under `pg16/` in the same ignored directory.
+The DB and network were removed after each setup. Both runs made zero model
+calls. The model-backed preparation and synthetic target read-back are post-D12 gates.
+
+The private VM100 staging directory also contains the full Qwen and Ministral
+GGUFs. VM100 verified both sizes and SHA-256 values against the E2 model lock.
+The files were staged for the isolated rehearsal and were never opened by a
+model server during this setup.
 
 The RU synthetic RSS includes an English item, a mixed-language item, and a too-short
 item alongside the permitted Russian candidate. The post-soak run checks their exact

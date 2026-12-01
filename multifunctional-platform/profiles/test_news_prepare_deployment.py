@@ -37,6 +37,19 @@ def test_prepare_compose_keeps_gateway_off_database_and_worker_off_sender_routes
     assert "profile_id" not in gateway["environment"]
 
 
+def test_hub_admin_is_only_mounted_in_opt_in_role_provisioner():
+    base = yaml.safe_load((ROOT / "compose.news-prepare.yaml").read_text(encoding="utf-8"))
+    overlay = yaml.safe_load((ROOT / "compose.news-prepare-hub-provision.yaml").read_text(encoding="utf-8"))
+    assert "news_prepare_hub_admin_dsn" not in repr(base)
+    assert set(overlay["services"]) == {"news-prepare-hub-role-init"}
+    provision = overlay["services"]["news-prepare-hub-role-init"]
+    assert provision["profiles"] == ["provision"]
+    assert provision["networks"] == ["editorial_db"]
+    assert set(provision["secrets"]) == {"editorial_database_url", "news_prepare_hub_admin_dsn"}
+    assert provision["read_only"] is True and provision["restart"] == "no"
+    assert "EDITORIAL_DATABASE_URL_SECRET_FILE" in base["secrets"]["editorial_database_url"]["file"]
+
+
 def test_ru_prepare_overlay_forces_passthrough_and_removes_madlad_network():
     # Compose's !override/!reset tags are meaningful here: ordinary YAML merge
     # would append madlad_runtime back onto the worker or leave it declared.

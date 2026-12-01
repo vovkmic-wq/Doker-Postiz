@@ -64,19 +64,20 @@ def _validate_language_checks(value: Any, *, allow_partial: bool = False) -> Non
         raise NewsStoreError("NEWS_PREPARE_TRANSITION_INVALID")
 
 
-def _valid_identity(instance_id: str, observation_id: str, revision: int, evidence_sha256: str) -> None:
+def _valid_identity(instance_id: str, observation_id: str) -> None:
     if (not isinstance(instance_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id)
-            or not isinstance(observation_id, str) or not observation_id or len(observation_id) > 128
-            or type(revision) is not int or revision < 1
-            or not isinstance(evidence_sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", evidence_sha256)):
+            or not isinstance(observation_id, str) or not observation_id or len(observation_id) > 128):
         raise NewsStoreError("NEWS_PREPARE_CLAIM_INVALID")
 
 
-def begin_claim(connection, *, instance_id: str, observation_id: str, profile_revision: int,
+def begin_claim(connection, *, instance_id: str, observation_id: str, profile_revision: str,
                 evidence_sha256: str,
                 admission_receipt: dict[str, Any] | None = None) -> dict[str, Any]:
     """Commit a unique attempt before Hub ingestion can call the clustering model."""
-    _valid_identity(instance_id, observation_id, profile_revision, evidence_sha256)
+    _valid_identity(instance_id, observation_id)
+    if (not isinstance(profile_revision, str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", profile_revision)
+            or not isinstance(evidence_sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", evidence_sha256)):
+        raise NewsStoreError("NEWS_PREPARE_CLAIM_INVALID")
     if admission_receipt is not None:
         from storage_admission import valid_durable_admission_receipt
 
@@ -117,9 +118,7 @@ def begin_claim(connection, *, instance_id: str, observation_id: str, profile_re
 
 def read_claim(connection, *, instance_id: str, observation_id: str) -> dict[str, Any] | None:
     """Read the durable attempt before preview so terminal gate failures stay terminal."""
-    if (not isinstance(instance_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id)
-            or not isinstance(observation_id, str) or not observation_id or len(observation_id) > 128):
-        raise NewsStoreError("NEWS_PREPARE_CLAIM_INVALID")
+    _valid_identity(instance_id, observation_id)
     with connection.cursor() as cursor:
         cursor.execute(
             "SELECT claim_id,state,profile_revision,evidence_sha256 FROM editorial_news.prepare_claims "
@@ -136,7 +135,7 @@ def read_claim(connection, *, instance_id: str, observation_id: str) -> dict[str
 def record_language_check(connection, *, instance_id: str, observation_id: str,
                           claim_id: str, receipt: dict[str, Any]) -> str:
     """Append one model receipt before ingestion; exact repeats are read-only idempotent."""
-    _valid_identity(instance_id, observation_id, 1, "0" * 64)
+    _valid_identity(instance_id, observation_id)
     try:
         normalized_claim = str(UUID(claim_id))
     except (TypeError, ValueError, AttributeError):
@@ -190,7 +189,7 @@ def transition_claim(connection, *, instance_id: str, observation_id: str, claim
         normalized_claim = str(UUID(claim_id))
     except (TypeError, ValueError, AttributeError):
         raise NewsStoreError("NEWS_PREPARE_CLAIM_INVALID") from None
-    _valid_identity(instance_id, observation_id, 1, "0" * 64)
+    _valid_identity(instance_id, observation_id)
     values = details or {}
     if "storage_admission" in values:
         from storage_admission import valid_durable_admission_receipt

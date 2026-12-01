@@ -13,6 +13,7 @@ from xml.etree import ElementTree as ET
 
 PROFILES = ("news", "recipes", "finance", "trend-media")
 TOPIC_KEYWORDS = {"news": "observatory", "finance": "regulator", "recipes": "recipe", "trend-media": "topic"}
+RU_NEWS_TOPIC = "обсерватория"
 HOURS = 72
 SOURCES = 100
 PER_SOURCE = 10

@@ -146,10 +146,36 @@ exact draft revision plus the native generation evidence. Interrupted claims
 become `blocked_unknown`; they are not retried. This role calls neither the
 controller nor dispatch/publisher methods, and both publisher and Postiz clients
 are replaced with a fail-closed no-effects adapter. It does not approve or send.
+NEWS schema v9 stores the exact `sha256:…` registry revision in each new prepare
+claim. Migrate from the exact v8 digest while the instance is paused. Existing
+numeric values are preserved as `legacy_profile_revision`, with original events
+and observation fences intact. Legacy claims cannot prove a current revision and
+never authorize another attempt for the same observation.
 Its healthcheck requires a fresh cycle/model progress receipt and confirms the
 recorded PostgreSQL backend still holds the prepare advisory lock; long inference
 refreshes progress around each exact editor operation, while a stalled call ages
 out after the bounded grace period.
+
+Set `EDITORIAL_CONTROL_DSN_SECRET_FILE` to the instance's `metrics_control_dsn`
+from the existing control-plane role provisioning. The NEWS worker opens that
+connection read-only and verifies both the login and the registry's resolved
+instance before each processing cycle. A privileged or differently scoped
+login blocks the worker. Keep the one-shot administrator DSN outside its
+container.
+
+Set `EDITORIAL_DATABASE_URL_SECRET_FILE` to a separate `postgresql://` URL
+for `news_prep_<instance_id>` (hyphens become underscores). On the migrated,
+dedicated NEWS Hub database, run `news-prepare-hub-role-init` once with
+`compose.news-prepare-hub-provision.yaml` added to the NEWS Compose files and the
+`provision` profile selected. Provide the exact DB name, hostname and admin
+user as `NEWS_PREPARE_HUB_DATABASE_NAME`, `NEWS_PREPARE_HUB_DATABASE_HOST` and
+`NEWS_PREPARE_HUB_ADMIN_USER`. The admin file is mounted only by that one-shot
+role via `NEWS_PREPARE_HUB_ADMIN_DSN_SECRET_FILE`. Provisioning refuses an already
+existing login. Keep credentials and owner migrations outside worker containers.
+The worker checks the role identity and installed mutation guards on startup.
+The database permits native draft preparation and edit-job bookkeeping. Approval,
+dispatch, target changes, scheduled drafts and non-edit jobs are outside the
+role's privileges.
 
 `compose.news-prepare.yaml` is a per-instance overlay. For the separate Russian
 pass-through variant, combine it with `compose.news-prepare-ru.yaml`; that overlay

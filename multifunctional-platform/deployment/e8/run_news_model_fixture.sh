@@ -203,8 +203,8 @@ elif [[ "$phase" == run ]]; then
         export EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256=$(printf '0%.0s' {1..64})
         export EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID=e8-synthetic-unused
         export EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID=e8-synthetic-unused
-        export EDITORIAL_DATABASE_URL_SECRET_FILE="$out/state/hub.dsn"
-        export EDITORIAL_CONTROL_DSN_SECRET_FILE="$out/state/control.dsn"
+        export EDITORIAL_DATABASE_URL_SECRET_FILE="$out/state/hub-prepare.dsn"
+        export EDITORIAL_CONTROL_DSN_SECRET_FILE="$out/state/control-reader.dsn"
         export EDITORIAL_NEWS_RUNTIME_DSN_SECRET_FILE="$out/state/news-runtime.dsn"
         export EDITORIAL_NEWS_MIGRATION_DSN_SECRET_FILE="$out/state/news-migration.dsn"
         export EDITORIAL_NEWS_METRICS_DSN_SECRET_FILE="$out/state/news-metrics.dsn"
@@ -363,19 +363,11 @@ permit_file=/case/permit.json
 if [[ "$profile" == news && "$variant" == default ]]; then permit_file=/case/translation-permit.json; fi
 rc=0
 if [[ "$variant" == news-russian ]]; then
-    for i in $(seq 1 120); do
-        rc=0
-        docker exec "$client" /opt/venv/bin/python /code/deployment/e8/soak_news_prepare.py \
-            --russian-worker --worker-readback --pinned-models --root /case/settings \
-            --dsn-file /case/hub.dsn --inbox-dir /case/inboxes --control-dsn-file /case/control.dsn \
-            --events-dsn-file /case/events.dsn --permit-file "$permit_file" --journal /case/journal \
-            --start "$epoch" --hour 0 >"$out/prepare.json" 2>"$out/prepare-error.private" || rc=$?
-        if [[ "$rc" -eq 0 ]]; then break; fi
-        code=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("code",""))' "$out/prepare.json")
-        if [[ "$code" != SOAK_NEWS_COMPOSE_WORKER_CLAIM_NOT_COMPLETED ]]; then exit "$rc"; fi
-        sleep 2
-    done
-    test "$i" -lt 120
+    docker exec "$client" /opt/venv/bin/python /code/deployment/e8/soak_news_prepare.py \
+        --russian-worker --worker-readback --worker-wait-seconds 3600 --pinned-models --root /case/settings \
+        --dsn-file /case/hub.dsn --inbox-dir /case/inboxes --control-dsn-file /case/control.dsn \
+        --events-dsn-file /case/events.dsn --permit-file "$permit_file" --journal /case/journal \
+        --start "$epoch" --hour 0 >"$out/prepare.json" 2>"$out/prepare-error.private" || exit $?
     if [[ "$variant" == news-russian ]]; then
         # Only replay after the Compose worker durably completed primary preparation.
         worker=$(dc ps -q news-prepare)

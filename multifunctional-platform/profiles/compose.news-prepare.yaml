@@ -197,9 +197,9 @@ secrets:
   storage_snapshot_public_key:
     file: ${EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_HOST_FILE:?Set the pinned storage observer public key}
   editorial_database_url:
-    file: ${EDITORIAL_DATABASE_URL_SECRET_FILE:?Set ignored local profile DB secret file}
+    file: ${EDITORIAL_DATABASE_URL_SECRET_FILE:?Set the dedicated NEWS Hub prepare role DSN file}
   control_dsn:
-    file: ${EDITORIAL_CONTROL_DSN_SECRET_FILE:?Set ignored local control DB secret file}
+    file: ${EDITORIAL_CONTROL_DSN_SECRET_FILE:?Set the per-instance SELECT-only control reader DSN}
   news_runtime_dsn:
     file: ${EDITORIAL_NEWS_RUNTIME_DSN_SECRET_FILE:?Set ignored least-privilege NEWS runtime DSN}
   news_metrics_dsn:

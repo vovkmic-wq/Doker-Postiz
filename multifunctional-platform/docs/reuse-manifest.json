@@ -2458,6 +2458,40 @@
   },
   "implementation_addenda": [
     {
+      "id": "E8-news-claim-revision-v9-01528-2026-12-01",
+      "baseline_commit": "a0d19d2c5e048fd5ebc763c724904184ef1768f4",
+      "package_version": "0.15.28",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/profiles/news_store.py": "b6c93fb93283077e2797b490a93229d56cc4fc0c303594c06d538ceeddd47373",
+        "multifunctional-platform/profiles/news_prepare_claims.py": "733d8abd9b89457c75a94e734b592cd0b2d44fe34c80e2656ff546488e6eeda9",
+        "multifunctional-platform/profiles/news_prepare_schema.py": "6e6c1a1c86ac5b855d2aa6882022b326d5ab1b532cf7b2a90b88a0b0ff9b467f",
+        "multifunctional-platform/profiles/test_news_store.py": "de6e19bdace4f495f8133f4952284e31fce14ded668ee46fbc9092b504ed497b",
+        "multifunctional-platform/profiles/test_news_prepare_claims.py": "4e14d22a8abeae9eb81a88d3fef307af600f6db4e0e63183a7225fd833dce4d4",
+        "multifunctional-platform/profiles/test_news_prepare_schema.py": "8f1a0f33d909bd3832aa9e995fb13fb4fd04077185b45dfa8f48af9f6c523785",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "53ffc4ae79471d6eeedb4d305dad0b1025cec0f9fdb5e9a09afd6709f6b076e0",
+        "multifunctional-platform/deployment/e8/soak_news_prepare.py": "1f9704d6a2637abfb635fe39be0e061b052994804f4c2dbc2114c35a4765bc3a",
+        "multifunctional-platform/deployment/e8/run_news_model_fixture.sh": "71b91f9c50e6c83599f55e7ea6f94e9adc28154c2870979c547f782903705aed",
+        "multifunctional-platform/deployment/e8/test_news_compose_worker_readback.py": "1cbf44db8fecbafdcd8e9e168d675167625e291a35f76be2bc3bcb9ce3995d48"
+      }
+    },
+    {
+      "id": "E4-ingestion-replay-01528-2026-12-01",
+      "baseline_commit": "3e73eac7076cc95acc0c925c729090506a2467f2",
+      "package_version": "0.15.28",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/profiles/legacy_collector_adapter.py": "13a39331d386c0879440163bed463f0f912fd4239005f200f6a11d9f1a8b72ad",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "66ff9687f58a6aeb1e654ce15356d1254b94876b4020d20e6a4ad4b03a5ac9e9",
+        "multifunctional-platform/profiles/news_poll_worker.py": "56496fe4300f617c7fca2d55851d9bbb103aa1d6fb39f45aa55058d2aa3ab1bd",
+        "multifunctional-platform/profiles/test_news_poll_worker.py": "b90434e53e7df6a1227af04e0413efa1bb2306b8c507d2cf4928297ab8c61acb",
+        "multifunctional-platform/profiles/news_store.py": "1429375a96842c5cbf63aa9aa527241a7a490bf5bd2e4d43386e91ce331d8b07",
+        "multifunctional-platform/profiles/test_news_store.py": "702bc829c37dc9b04aaa5044f93693531314ca4c02f78b5be6476fd8226695de",
+        "multifunctional-platform/profiles/validate_profiles.py": "d453d8a940a9d8ca57ebd77bf674db8ef727427c34166a5519915474d9e7c973",
+        "multifunctional-platform/profiles/test_validate_profiles.py": "7e0d4062e8ead2159cc1baa9cf73d5fac279ea611c76907408e50cf167dd465a"
+      }
+    },
+    {
       "id": "D10-retention-review-proposal-v1-2026-11-29",
       "baseline_commit": "bf30dac",
       "classification": "non_executable_retention_review_proposal",

@@ -1,0 +1,23 @@
+services:
+  news-prepare-hub-role-init:
+    image: ${NEWS_PREPARE_IMAGE:?Set the verified NEWS prepare image ID}
+    pull_policy: never
+    profiles: [provision]
+    entrypoint: ["/opt/venv/bin/python", "-m", "news_prepare_hub_role"]
+    environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the isolated profile ID}
+      EDITORIAL_HUB_DATABASE_URL_FILE: /run/secrets/editorial_database_url
+      NEWS_PREPARE_HUB_ADMIN_DSN_FILE: /run/secrets/news_prepare_hub_admin_dsn
+      NEWS_PREPARE_HUB_DATABASE_NAME: ${NEWS_PREPARE_HUB_DATABASE_NAME:?Set the exact NEWS Hub database name}
+      NEWS_PREPARE_HUB_DATABASE_HOST: ${NEWS_PREPARE_HUB_DATABASE_HOST:?Set the exact NEWS Hub database host}
+      NEWS_PREPARE_HUB_ADMIN_USER: ${NEWS_PREPARE_HUB_ADMIN_USER:?Set the NEWS Hub provisioning login}
+    secrets: [editorial_database_url, news_prepare_hub_admin_dsn]
+    networks: [editorial_db]
+    read_only: true
+    restart: "no"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+secrets:
+  news_prepare_hub_admin_dsn:
+    file: ${NEWS_PREPARE_HUB_ADMIN_DSN_SECRET_FILE:?Set the private one-shot NEWS Hub administrator DSN file}

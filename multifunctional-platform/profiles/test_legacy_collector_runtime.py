@@ -279,9 +279,25 @@ def test_exact_01528_rss_parser_persists_raw_through_c05_and_synthetic_transport
     )
     ingestion = next(row for row in manifest["components"] if row["role"] == "ingestion")
     overrides = manifest["current_source_matrix"]["final_overrides"]
+    checkout = next(
+        row for row in manifest["implementation_addenda"]
+        if row["id"] == "E4-ingestion-replay-01528-2026-12-01"
+    )
+    assert checkout["package_version"] == "0.15.28"
+    assert set(checkout["files"]) <= {
+        name for name in ingestion["source"] if name.startswith("multifunctional-platform/")
+    }
+    claim_revision_update = next(
+        row for row in manifest["implementation_addenda"]
+        if row["id"] == "E8-news-claim-revision-v9-01528-2026-12-01"
+    )
+    assert claim_revision_update["package_version"] == "0.15.28"
+    current_files = {**checkout["files"], **claim_revision_update["files"]}
     for relative, historical in ingestion["source"].items():
         root = ROOT if relative.startswith("multifunctional-platform/") else PINNED_SOURCE
-        expected = overrides.get(relative, {}).get("sha256", historical)
+        expected = current_files.get(
+            relative, overrides.get(relative, {}).get("sha256", historical)
+        )
         data = (root / relative).read_bytes().replace(b"\r\n", b"\n")
         assert hashlib.sha256(data).hexdigest() == expected, relative
     url = "https://feed.example.test/rss"

@@ -449,11 +449,20 @@ recorded database container ID, image digest, name, owner label and network mode
 Wait until the active 72-hour D12 window ends before running this scenario. Unit/seed
 checks do not count as runtime acceptance.
 
-The current E8 synthetic runner uses one PostgreSQL server with separate logical
-databases and privileged `postgres` credentials for Hub/control fixture access. It
-does not prove least-privilege DB isolation or the production rule that the prepare
-worker cannot mutate Hub approval state. Keep scoped Hub/control runtime roles and
-permission verification as release blockers; do not infer them from this harness.
+Use the exact NEWS v9 prepare claim schema. Migrate a paused v8 copy explicitly
+before enabling the worker. Preserve every numeric legacy revision, event and
+observation fence. Use the registry SHA-256 for new claims. The observer may
+wait up to 3,600 seconds in short read-only transactions; stop on a terminal
+refusal or revision mismatch without repeating the attempt.
+
+The E8 synthetic runner uses separate databases in one PostgreSQL container.
+Mount the per-instance SELECT-only control reader DSN in NEWS prepare and reserve
+the administrative DSN for fixture setup. Verify the reader's exact scope and
+reject an administrator or a reader for a different instance. Use the separate
+`news_prep_<instance_id>` login on the migrated, dedicated Hub DB. Keep admin
+credentials in the opt-in provisioner or synthetic setup. Verify native draft
+creation and denial of approval, dispatch, scheduled draft and publish-job
+writes. Repeat the check on the post-D12 Compose runtime before release.
 
 The Russian fixture must contain a permitted Russian candidate plus English, mixed-
 language and too-short cases. On the full worker path, verify each rejected item's

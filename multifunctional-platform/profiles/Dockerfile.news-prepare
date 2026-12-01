@@ -11,6 +11,7 @@ COPY multifunctional-platform/profiles/news_opencode_native.py ./
 COPY multifunctional-platform/profiles/news_pipeline.py ./
 COPY multifunctional-platform/profiles/news_preview.py ./
 COPY multifunctional-platform/profiles/news_prepare_claims.py ./
+COPY multifunctional-platform/profiles/news_prepare_hub_role.py ./
 COPY multifunctional-platform/profiles/news_prepare_schema.py ./
 COPY multifunctional-platform/profiles/news_metrics_role_provision.py ./
 COPY multifunctional-platform/profiles/news_prepare_runner.py ./

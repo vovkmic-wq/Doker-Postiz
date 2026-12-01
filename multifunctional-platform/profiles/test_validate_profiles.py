@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from validate_profiles import validate_directory, validate_profile
+from validate_profiles import is_auxiliary_config, validate_directory, validate_profile
 from instance_plan import (
     build_plan, render_compose_set, render_instance_compose,
     render_role_provision_compose, write_compose_set,
@@ -29,14 +29,14 @@ def test_all_profile_templates_are_unique_and_inert():
 
 def test_profile_directory_ignores_other_versioned_configuration_documents():
     result = validate_directory(ROOT / "examples")
-    assert "storage-policy-news-synthetic.json" not in {row["file"] for row in result}
+    assert {
+        "storage-policy-news-synthetic.json", "finance-source-policy.disabled.json",
+    }.isdisjoint({row["file"] for row in result})
 
 
 def test_profile_directory_rejects_malformed_profile_even_with_unknown_schema(tmp_path):
     for path in (ROOT / "examples").glob("*.json"):
         value = json.loads(path.read_text(encoding="utf-8"))
-        if value.get("schema") == "storage-policy-v1":
-            continue
         if value.get("instance_id") == "news-template":
             value.pop("schema_version")
             value["schema"] = "unknown-profile-schema"
@@ -73,11 +73,17 @@ def test_paused_profile_can_store_disabled_source_with_rights_provenance():
 def test_starter_template_directory_still_requires_empty_sources(tmp_path):
     for path in (ROOT / "examples").glob("*.json"):
         profile = json.loads(path.read_text(encoding="utf-8"))
-        if profile["profile"] == "news":
+        if path.name == "news.json":
             profile = _configured_news()
         (tmp_path / path.name).write_text(json.dumps(profile), encoding="utf-8")
     with pytest.raises(ValueError, match="starter templates"):
         validate_directory(tmp_path)
+
+
+def test_finance_policy_schema_version_does_not_hide_a_profile():
+    profile = _configured_news()
+    profile["schema_version"] = "finance-source-policy-v1"
+    assert not is_auxiliary_config(profile)
 
 
 @pytest.mark.parametrize("url", [

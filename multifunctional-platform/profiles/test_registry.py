@@ -3,11 +3,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 from threading import Event, Thread
 import time
 import uuid
 from pathlib import Path
-from contextlib import nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 
 import pytest
 
@@ -282,6 +283,44 @@ def pg_connection():
             with connection.cursor() as cursor:
                 cursor.execute("DROP SCHEMA IF EXISTS editorial_control CASCADE")
         connection.close()
+
+
+@contextmanager
+def temporary_scoped_login(admin, dsn, instance_id, *, worker=False):
+    """Provision a fresh scoped login in the already validated disposable database."""
+    from psycopg import sql
+    from psycopg.conninfo import make_conninfo
+
+    role = (poll_worker_role_name if worker else api_role_name)(instance_id)
+    provision = provision_instance_poll_worker_role if worker else provision_instance_api_role
+    mapping = "poll_role_instances" if worker else "api_role_instances"
+    password = secrets.token_hex(32)
+    with admin.transaction(), admin.cursor() as cursor:
+        cursor.execute("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=%s)", (role,))
+        assert cursor.fetchone() == (False,), "test role must not already exist"
+        assert provision(admin, instance_id=instance_id, password=password) == role
+    try:
+        yield make_conninfo(dsn, user=role, password=password)
+    finally:
+        with admin.transaction(), admin.cursor() as cursor:
+            cursor.execute(sql.SQL("DELETE FROM editorial_control.{} WHERE role_name=%s AND instance_id=%s")
+                           .format(sql.Identifier(mapping)), (role, instance_id))
+            assert cursor.rowcount == 1
+            cursor.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role)))
+            cursor.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))
+
+
+@pytest.fixture
+def scoped_login(pg_connection):
+    import psycopg
+
+    dsn = os.environ["EDITORIAL_CONTROL_TEST_DSN"]
+    with ExitStack() as cleanup:
+        def login(instance_id, *, worker=False):
+            admin = cleanup.enter_context(psycopg.connect(dsn))
+            return cleanup.enter_context(temporary_scoped_login(admin, dsn, instance_id, worker=worker))
+
+        yield login
 
 
 def _drop_exact_metrics_test_role(connection, psycopg, role_name: str, marker: str,
@@ -570,6 +609,7 @@ def test_pg_poll_worker_role_is_read_and_lease_scoped(pg_connection):
 
 def test_pg_metrics_role_is_select_only_and_instance_scoped(pg_connection):
     import psycopg
+    from news_prepare_runner import _require_scoped_control_reader
 
     _require_metrics_catalog_superuser(pg_connection)
     suffix = uuid.uuid4().hex[:12]
@@ -683,6 +723,19 @@ def test_pg_metrics_role_is_select_only_and_instance_scoped(pg_connection):
             assert get_current_profile(scoped, own["instance_id"])["revision"] == own_revision
             assert get_current_profile(scoped, sibling["instance_id"]) is None
             assert get_source_polling_activation(scoped, own["instance_id"])["state"] == "paused"
+        with psycopg.connect(dsn) as reader:
+            _require_scoped_control_reader(reader, own["instance_id"])
+            with reader.cursor() as cursor:
+                cursor.execute("SHOW transaction_read_only")
+                assert cursor.fetchone() == ("on",)
+            assert get_current_profile(reader, own["instance_id"])["revision"] == own_revision
+            assert get_source_polling_activation(reader, own["instance_id"])["state"] == "paused"
+        with psycopg.connect(dsn) as reader:
+            with pytest.raises(RegistryError, match="NEWS_PREPARE_CONTROL_READER_INVALID"):
+                _require_scoped_control_reader(reader, sibling["instance_id"])
+        with psycopg.connect(os.environ["EDITORIAL_CONTROL_TEST_DSN"]) as privileged:
+            with pytest.raises(RegistryError, match="NEWS_PREPARE_CONTROL_READER_INVALID"):
+                _require_scoped_control_reader(privileged, own["instance_id"])
     finally:
         # End any implicit read transaction before the explicit cleanup commit;
         # otherwise a nested transaction context can roll back DROP ROLE on close.
@@ -777,7 +830,7 @@ def test_pg_role_with_preexisting_object_ownership_is_rejected(pg_connection):
         assert cursor.fetchone()[0] == "news-template"
 
 
-def test_pg_poll_activation_is_revision_bound_idempotent_and_append_only(pg_connection):
+def test_pg_poll_activation_is_revision_bound_idempotent_and_append_only(pg_connection, scoped_login):
     import psycopg
 
     config = example()
@@ -788,45 +841,47 @@ def test_pg_poll_activation_is_revision_bound_idempotent_and_append_only(pg_conn
         "rights": {"status": "verified", "basis": "synthetic test rights",
                    "evidence_hashes": ["a" * 64], "allowed_uses": ["summary"]},
     }]
-    created = apply_profile_command(pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
-                                    config=config, expected_revision=None)
-    revision = created["revision"]
-    command_id = str(uuid.uuid4())
-    activated = set_source_polling_activation(
-        pg_connection, command_id=command_id, actor="test-owner", instance_id=config["instance_id"],
-        expected_profile_revision=revision, expected_activation_revision=0,
-        state="polling", source_ids=["source-one"],
-    )
-    assert activated["result"] == "updated" and activated["activation_revision"] == 1
-    assert activated["capabilities"] == ["fetch_sources"]
-    assert get_source_polling_activation(pg_connection, config["instance_id"])["state"] == "polling"
-    assert set_source_polling_activation(
-        pg_connection, command_id=command_id, actor="test-owner", instance_id=config["instance_id"],
-        expected_profile_revision=revision, expected_activation_revision=0,
-        state="polling", source_ids=["source-one"],
-    )["result"] == "idempotent"
-
-    revised = json.loads(json.dumps(config, ensure_ascii=False))
-    revised["topics"]["include"] = ["РЅРѕРІР°СЏ С‚РµРјР°"]
-    with pytest.raises(RegistryError, match="PROFILE_POLLING_ACTIVE"):
-        apply_profile_command(pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
-                              config=revised, expected_revision=revision)
-    with pytest.raises(RegistryError, match="ACTIVATION_REVISION_CONFLICT"):
-        set_source_polling_activation(
-            pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
-            instance_id=config["instance_id"], expected_profile_revision=revision,
-            expected_activation_revision=0, state="paused", source_ids=[],
+    api_dsn = scoped_login(config["instance_id"])
+    with psycopg.connect(api_dsn, autocommit=True) as api:
+        created = apply_profile_command(api, command_id=str(uuid.uuid4()), actor="test-owner",
+                                        config=config, expected_revision=None)
+        revision = created["revision"]
+        command_id = str(uuid.uuid4())
+        activated = set_source_polling_activation(
+            api, command_id=command_id, actor="test-owner", instance_id=config["instance_id"],
+            expected_profile_revision=revision, expected_activation_revision=0,
+            state="polling", source_ids=["source-one"],
         )
+        assert activated["result"] == "updated" and activated["activation_revision"] == 1
+        assert activated["capabilities"] == ["fetch_sources"]
+        assert get_source_polling_activation(api, config["instance_id"])["state"] == "polling"
+        assert set_source_polling_activation(
+            api, command_id=command_id, actor="test-owner", instance_id=config["instance_id"],
+            expected_profile_revision=revision, expected_activation_revision=0,
+            state="polling", source_ids=["source-one"],
+        )["result"] == "idempotent"
 
-    paused = set_source_polling_activation(
-        pg_connection, command_id=str(uuid.uuid4()), actor="test-owner", instance_id=config["instance_id"],
-        expected_profile_revision=revision, expected_activation_revision=1,
-        state="paused", source_ids=[],
-    )
-    assert paused["activation_revision"] == 2 and paused["capabilities"] == []
-    updated = apply_profile_command(pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
-                                    config=revised, expected_revision=revision)
-    assert updated["result"] == "updated"
+        revised = json.loads(json.dumps(config, ensure_ascii=False))
+        revised["topics"]["include"] = ["РЅРѕРІР°СЏ С‚РµРјР°"]
+        with pytest.raises(RegistryError, match="PROFILE_POLLING_ACTIVE"):
+            apply_profile_command(api, command_id=str(uuid.uuid4()), actor="test-owner",
+                                  config=revised, expected_revision=revision)
+        with pytest.raises(RegistryError, match="ACTIVATION_REVISION_CONFLICT"):
+            set_source_polling_activation(
+                api, command_id=str(uuid.uuid4()), actor="test-owner",
+                instance_id=config["instance_id"], expected_profile_revision=revision,
+                expected_activation_revision=0, state="paused", source_ids=[],
+            )
+
+        paused = set_source_polling_activation(
+            api, command_id=str(uuid.uuid4()), actor="test-owner", instance_id=config["instance_id"],
+            expected_profile_revision=revision, expected_activation_revision=1,
+            state="paused", source_ids=[],
+        )
+        assert paused["activation_revision"] == 2 and paused["capabilities"] == []
+        updated = apply_profile_command(api, command_id=str(uuid.uuid4()), actor="test-owner",
+                                        config=revised, expected_revision=revision)
+        assert updated["result"] == "updated"
     with pg_connection.transaction():
         with pytest.raises(psycopg.errors.RaiseException):
             with pg_connection.transaction():
@@ -834,13 +889,14 @@ def test_pg_poll_activation_is_revision_bound_idempotent_and_append_only(pg_conn
                     cursor.execute("DELETE FROM editorial_control.profile_activation_events")
 
 
-def test_pg_pause_waits_for_short_news_commit_fence(pg_connection):
+def test_pg_pause_waits_for_short_news_commit_fence(pg_connection, scoped_login):
     import psycopg
 
-    dsn = os.environ["EDITORIAL_CONTROL_TEST_DSN"]
     app_name = "news-pause-fence-test"
     config = example()
     config["instance_id"] = "news-fence-test"
+    api_dsn = scoped_login(config["instance_id"])
+    worker_dsn = scoped_login(config["instance_id"], worker=True)
     config["sources"] = [{
         "source_id": "source-one", "kind": "rss", "url": "https://example.org/feed.xml",
         "enabled": False,
@@ -863,7 +919,7 @@ def test_pg_pause_waits_for_short_news_commit_fence(pg_connection):
 
     def poll_commit():
         try:
-            with psycopg.connect(dsn) as worker_connection:
+            with psycopg.connect(worker_dsn) as worker_connection:
                 with source_polling_commit_fence(worker_connection, config["instance_id"]) as current:
                     assert current["state"] == "polling"
                     fence_held.set()
@@ -877,7 +933,7 @@ def test_pg_pause_waits_for_short_news_commit_fence(pg_connection):
         try:
             if not fence_held.wait(5):
                 raise TimeoutError("synthetic poll fence was not acquired")
-            with psycopg.connect(dsn, application_name=app_name) as pause_connection:
+            with psycopg.connect(api_dsn, application_name=app_name) as pause_connection:
                 pause_started.set()
                 set_source_polling_activation(
                     pause_connection, command_id=str(uuid.uuid4()), actor="test-owner",
@@ -923,9 +979,13 @@ def test_pg_pause_waits_for_short_news_commit_fence(pg_connection):
     assert get_source_polling_activation(pg_connection, config["instance_id"])["state"] == "paused"
 
 
-def test_pg_pause_pending_blocks_new_leases_until_confirmed_poll_commit(pg_connection):
+def test_pg_pause_pending_blocks_new_leases_until_confirmed_poll_commit(scoped_login):
+    import psycopg
+
     config = example()
     config["instance_id"] = "news-lease-test"
+    api_dsn = scoped_login(config["instance_id"])
+    worker_dsn = scoped_login(config["instance_id"], worker=True)
     config["sources"] = [{
         "source_id": "source-one", "kind": "rss", "url": "https://example.org/feed.xml",
         "enabled": False,
@@ -933,58 +993,60 @@ def test_pg_pause_pending_blocks_new_leases_until_confirmed_poll_commit(pg_conne
         "rights": {"status": "verified", "basis": "synthetic test rights",
                    "evidence_hashes": ["a" * 64], "allowed_uses": ["summary"]},
     }]
-    created = apply_profile_command(pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
-                                    config=config, expected_revision=None)
-    revision = created["revision"]
-    active = set_source_polling_activation(
-        pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
-        instance_id=config["instance_id"], expected_profile_revision=revision,
-        expected_activation_revision=0, state="polling", source_ids=["source-one"],
-    )
-    poll_id = str(uuid.uuid4())
-    lease = begin_source_poll_lease(
-        pg_connection, instance_id=config["instance_id"], activation=active,
-        source_id="source-one", poll_id=poll_id,
-    )
-    assert lease["status"] == "leased"
-    duplicate_attempt = begin_source_poll_lease(
-        pg_connection, instance_id=config["instance_id"], activation=active,
-        source_id="source-one", poll_id=str(uuid.uuid4()),
-    )
-    assert duplicate_attempt["status"] == "lease_unknown"
+    with (psycopg.connect(api_dsn, autocommit=True) as api,
+          psycopg.connect(worker_dsn, autocommit=True) as worker):
+        created = apply_profile_command(api, command_id=str(uuid.uuid4()), actor="test-owner",
+                                        config=config, expected_revision=None)
+        revision = created["revision"]
+        active = set_source_polling_activation(
+            api, command_id=str(uuid.uuid4()), actor="test-owner",
+            instance_id=config["instance_id"], expected_profile_revision=revision,
+            expected_activation_revision=0, state="polling", source_ids=["source-one"],
+        )
+        poll_id = str(uuid.uuid4())
+        lease = begin_source_poll_lease(
+            worker, instance_id=config["instance_id"], activation=active,
+            source_id="source-one", poll_id=poll_id,
+        )
+        assert lease["status"] == "leased"
+        duplicate_attempt = begin_source_poll_lease(
+            worker, instance_id=config["instance_id"], activation=active,
+            source_id="source-one", poll_id=str(uuid.uuid4()),
+        )
+        assert duplicate_attempt["status"] == "lease_unknown"
 
-    pause_command_id = str(uuid.uuid4())
-    pause = set_source_polling_activation(
-        pg_connection, command_id=pause_command_id, actor="test-owner",
-        instance_id=config["instance_id"], expected_profile_revision=revision,
-        expected_activation_revision=1, state="paused", source_ids=[],
-    )
-    assert pause["result"] == "pause_pending"
-    observed = get_source_polling_activation(pg_connection, config["instance_id"])
-    assert observed["state"] == "polling" and observed["pause_pending"] is True
-    assert observed["pending_pause"]["command_id"] == pause_command_id
-    assert observed["pending_pause"]["expected_profile_revision"] == revision
-    assert observed["pending_pause"]["expected_activation_revision"] == 1
-    assert observed["in_flight_polls"] == 1
-    assert observed["active_poll_leases"][0]["poll_id"] == poll_id
-    assert observed["active_poll_leases"][0]["source_id"] == "source-one"
-    assert begin_source_poll_lease(
-        pg_connection, instance_id=config["instance_id"], activation=active,
-        source_id="source-one", poll_id=str(uuid.uuid4()),
-    )["status"] == "pause_pending"
+        pause_command_id = str(uuid.uuid4())
+        pause = set_source_polling_activation(
+            api, command_id=pause_command_id, actor="test-owner",
+            instance_id=config["instance_id"], expected_profile_revision=revision,
+            expected_activation_revision=1, state="paused", source_ids=[],
+        )
+        assert pause["result"] == "pause_pending"
+        observed = get_source_polling_activation(api, config["instance_id"])
+        assert observed["state"] == "polling" and observed["pause_pending"] is True
+        assert observed["pending_pause"]["command_id"] == pause_command_id
+        assert observed["pending_pause"]["expected_profile_revision"] == revision
+        assert observed["pending_pause"]["expected_activation_revision"] == 1
+        assert observed["in_flight_polls"] == 1
+        assert observed["active_poll_leases"][0]["poll_id"] == poll_id
+        assert observed["active_poll_leases"][0]["source_id"] == "source-one"
+        assert begin_source_poll_lease(
+            worker, instance_id=config["instance_id"], activation=active,
+            source_id="source-one", poll_id=str(uuid.uuid4()),
+        )["status"] == "pause_pending"
 
-    completed = finish_source_poll_lease(
-        pg_connection, instance_id=config["instance_id"], poll_id=poll_id, outcome="success",
-    )
-    assert completed["status"] == "committed"
-    still_pending = get_source_polling_activation(pg_connection, config["instance_id"])
-    assert still_pending["state"] == "polling" and still_pending["pause_pending"] is True
-    pause_final = set_source_polling_activation(
-        pg_connection, command_id=pause_command_id, actor="test-owner",
-        instance_id=config["instance_id"], expected_profile_revision=revision,
-        expected_activation_revision=1, state="paused", source_ids=[],
-    )
-    assert pause_final["result"] == "updated"
-    final = get_source_polling_activation(pg_connection, config["instance_id"])
-    assert final["state"] == "paused" and final["pause_pending"] is False
-    assert final["activation_revision"] == 2
+        completed = finish_source_poll_lease(
+            worker, instance_id=config["instance_id"], poll_id=poll_id, outcome="success",
+        )
+        assert completed["status"] == "committed"
+        still_pending = get_source_polling_activation(api, config["instance_id"])
+        assert still_pending["state"] == "polling" and still_pending["pause_pending"] is True
+        pause_final = set_source_polling_activation(
+            api, command_id=pause_command_id, actor="test-owner",
+            instance_id=config["instance_id"], expected_profile_revision=revision,
+            expected_activation_revision=1, state="paused", source_ids=[],
+        )
+        assert pause_final["result"] == "updated"
+        final = get_source_polling_activation(api, config["instance_id"])
+        assert final["state"] == "paused" and final["pause_pending"] is False
+        assert final["activation_revision"] == 2

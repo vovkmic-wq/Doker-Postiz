@@ -5,6 +5,7 @@ import json
 import os
 import sys
 from pathlib import Path
+import time
 
 from soak_native_prepare import prepare_item, utc_start
 from news_preview import preview_news_item
@@ -204,6 +205,31 @@ def verify_language_receipts(root, events, *, instance, observation_id, claim_id
             raise ValueError("SOAK_NEWS_LANGUAGE_DECISION_INVALID")
         tasks.append(task)
     return tasks
+
+
+def wait_for_worker_claim(events, *, instance, revision, observation_id, wait_seconds):
+    """Wait for the exact durable claim using a fresh read-only snapshot per poll."""
+    from news_prepare_claims import read_claim
+
+    deadline = time.monotonic() + wait_seconds
+    while True:
+        with events.transaction():
+            events.execute("SET LOCAL statement_timeout = '10s'")
+            claim = read_claim(events, instance_id=instance, observation_id=observation_id)
+        if claim is not None:
+            if claim["profile_revision"] != revision:
+                raise ValueError("SOAK_NEWS_RU_PROFILE_REVISION_CHANGED")
+            state = claim["state"]
+            if state == "completed":
+                return
+            if state in {"blocked_unknown", "duplicate", "review_required"}:
+                raise ValueError("SOAK_NEWS_COMPOSE_WORKER_" + state.upper())
+            if state not in {"claimed", "bound", "model_started"}:
+                raise ValueError("SOAK_NEWS_COMPOSE_WORKER_CLAIM_INVALID")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ValueError("SOAK_NEWS_COMPOSE_WORKER_CLAIM_NOT_COMPLETED")
+        time.sleep(min(2, remaining))
 
 
 def read_worker_result(hub, events, control, *, instance, revision, observation_id, start, hour, item,
@@ -474,8 +500,12 @@ def main():
                         help="Run the durable 0.15.28 RU-only prepare worker with translation disabled")
     parser.add_argument("--worker-readback", action="store_true",
                         help="Verify an already completed Compose worker claim without running prepare logic")
+    parser.add_argument("--worker-wait-seconds", type=int, default=0,
+                        help="Wait for the exact durable Compose claim before read-back (0 to 3600)")
     args = parser.parse_args()
     try:
+        if not 0 <= args.worker_wait_seconds <= 3600 or (args.worker_wait_seconds and not args.worker_readback):
+            raise ValueError("SOAK_NEWS_COMPOSE_WAIT_INVALID")
         permit = json.loads(args.permit_file.read_bytes())
         fields = {"scope", "instance", "revision", "start", "hours"}
         source, item = permit.get("source_index", 0), permit.get("item_index", 0)
@@ -509,8 +539,8 @@ def main():
         with psycopg.connect(args.events_dsn_file.read_text().strip()) as events, psycopg.connect(
                 args.control_dsn_file.read_text().strip()) as control:
             if args.worker_readback:
-                events.execute("SET TRANSACTION READ ONLY")
-                control.execute("SET TRANSACTION READ ONLY")
+                events.read_only = True
+                control.read_only = True
             with events.cursor() as cursor:
                 cursor.execute("SELECT observation_id FROM editorial_news.observations WHERE instance_id=%s "
                                "AND source_id=%s AND external_id=%s AND published_at=%s AND gate_accepted "
@@ -522,6 +552,11 @@ def main():
                 raise ValueError("SOAK_NEWS_EXACT_INPUT_REQUIRED")
             ident, = rows[0]
             item, proof = preview_news_item(events, get_current_profile(control, instance), revision, ident)
+            if args.worker_readback:
+                events.commit()
+                control.commit()
+                wait_for_worker_claim(events, instance=instance, revision=revision,
+                                      observation_id=ident, wait_seconds=args.worker_wait_seconds)
             from news_model_editor import NewsModelEditor
             editor_factory = ((lambda settings: NewsModelEditor(settings, translation_mode="none"))
                               if args.russian_worker else (NewsModelEditor if args.pinned_models else None))

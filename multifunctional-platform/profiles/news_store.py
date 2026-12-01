@@ -14,11 +14,12 @@ from source_observation import validate_source_observation
 from validate_profiles import validate_profile
 
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 SCHEMA_V4_DDL_SHA256 = "185870fa08ab6b9a6a8d56cf4513c60eb3ba8c1b44a84e3732dc188253840d4f"
 SCHEMA_V5_DDL_SHA256 = "111479b2f4cbb7b23b373fb404dcc9f5c190cce1ec5a915e179586ea68681a68"
 SCHEMA_V6_DDL_SHA256 = "6ca71145d3d8d04df4ba72eab6c8c57d008718e9c4effb049170a6b60db82924"
 SCHEMA_V7_DDL_SHA256 = "2e617a1bf8e5933bdcf9170e62d105d665cd2b5ab217da66b2fb3669d16deaf8"
+SCHEMA_V8_DDL_SHA256 = "14a6b0976bb6dc47d0e69226a431acdf3fa9c9db4c2a38e33dca8b073cbddb0e"
 SCHEMA_META_DDL = """
 CREATE SCHEMA IF NOT EXISTS editorial_news;
 CREATE TABLE IF NOT EXISTS editorial_news.schema_meta (
@@ -209,9 +210,23 @@ BEGIN
 END;
 $$;
 """
-PREPARE_CLAIMS_DDL = PREPARE_CLAIMS_DDL_V6.replace(
+PREPARE_CLAIMS_DDL_V8 = PREPARE_CLAIMS_DDL_V6.replace(
     "'completed','review_required','duplicate','blocked_unknown'))",
     "'completed','review_required','duplicate','blocked_unknown','language_check'))",
+)
+_CLAIM_REVISION_CONSTRAINT = (
+    "CONSTRAINT news_prepare_claim_revision_kind "
+    "CHECK ((profile_revision IS NULL) <> (legacy_profile_revision IS NULL))"
+)
+PREPARE_CLAIMS_DDL = PREPARE_CLAIMS_DDL_V8.replace(
+    "profile_revision bigint NOT NULL CHECK (profile_revision >= 1),",
+    "legacy_profile_revision bigint CHECK (legacy_profile_revision >= 1),\n"
+    "    profile_revision text CHECK (profile_revision ~ '^sha256:[a-f0-9]{64}$'),\n"
+    f"    {_CLAIM_REVISION_CONSTRAINT},",
+).replace(
+    ".claim_id, OLD.profile_revision,", ".claim_id, OLD.profile_revision, OLD.legacy_profile_revision,"
+).replace(
+    ".claim_id, NEW.profile_revision,", ".claim_id, NEW.profile_revision, NEW.legacy_profile_revision,"
 )
 DDL += "\n" + PREPARE_CLAIMS_DDL
 
@@ -333,7 +348,7 @@ def migrate_v6_to_v7(connection) -> None:
 
 def migrate_v7_to_v8(connection) -> None:
     """Bind poll outcomes to their activation/profile revisions without backfill."""
-    digest = ddl_sha256()
+    digest = SCHEMA_V8_DDL_SHA256
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(
@@ -373,6 +388,53 @@ def migrate_v7_to_v8(connection) -> None:
             )
             if cursor.fetchone() != (8,):
                 raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
+
+
+def migrate_v8_to_v9(connection) -> None:
+    """Keep numeric history intact and bind future prepare claims to a registry SHA."""
+    digest = ddl_sha256()
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('editorial_news_schema', 0))")
+        cursor.execute("SELECT version, ddl_sha256 FROM editorial_news.schema_meta WHERE singleton=true")
+        source = cursor.fetchone()
+        if source == (9, digest):
+            cursor.execute(
+                "SELECT column_name,data_type,is_nullable FROM information_schema.columns "
+                "WHERE table_schema='editorial_news' AND table_name='prepare_claims' "
+                "AND column_name IN ('legacy_profile_revision','profile_revision') ORDER BY column_name"
+            )
+            if cursor.fetchall() != [
+                ("legacy_profile_revision", "bigint", "YES"), ("profile_revision", "text", "YES"),
+            ]:
+                raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
+            return
+        if source != (8, SCHEMA_V8_DDL_SHA256):
+            raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
+        cursor.execute(
+            "ALTER TABLE editorial_news.prepare_claims "
+            "RENAME COLUMN profile_revision TO legacy_profile_revision"
+        )
+        cursor.execute(
+            "ALTER TABLE editorial_news.prepare_claims RENAME CONSTRAINT "
+            "prepare_claims_profile_revision_check TO prepare_claims_legacy_profile_revision_check"
+        )
+        cursor.execute(
+            "ALTER TABLE editorial_news.prepare_claims ALTER COLUMN legacy_profile_revision DROP NOT NULL, "
+            "ADD COLUMN profile_revision text CHECK (profile_revision ~ '^sha256:[a-f0-9]{64}$'), "
+            f"ADD {_CLAIM_REVISION_CONSTRAINT}"
+        )
+        trigger_function = PREPARE_CLAIMS_DDL.split(
+            "CREATE OR REPLACE FUNCTION editorial_news.guard_prepare_claim_mutation()", 1
+        )[1].split("DO $$", 1)[0]
+        cursor.execute("CREATE OR REPLACE FUNCTION editorial_news.guard_prepare_claim_mutation()"
+                       + trigger_function)
+        cursor.execute(
+            "UPDATE editorial_news.schema_meta SET version=%s, ddl_sha256=%s "
+            "WHERE singleton=true AND version=8 AND ddl_sha256=%s RETURNING version",
+            (9, digest, SCHEMA_V8_DDL_SHA256),
+        )
+        if cursor.fetchone() != (9,):
+            raise NewsStoreError("SCHEMA_MIGRATION_REQUIRED")
 
 
 def _row_to_history(row: tuple[Any, ...]) -> dict[str, Any]:

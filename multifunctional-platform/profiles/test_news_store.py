@@ -9,13 +9,15 @@ import time
 
 import pytest
 
-from news_store import (DDL, SCHEMA_META_DDL, SCHEMA_V4_DDL_SHA256, SCHEMA_V5_DDL_SHA256,
+from news_store import (DDL, PREPARE_CLAIMS_DDL, PREPARE_CLAIMS_DDL_V8,
+                        SCHEMA_META_DDL, SCHEMA_V4_DDL_SHA256, SCHEMA_V5_DDL_SHA256,
                         SCHEMA_V6_DDL_SHA256,
                         SCHEMA_V7_DDL_SHA256,
+                        SCHEMA_V8_DDL_SHA256,
                         SCHEMA_VERSION, NewsStoreError,
                         commit_source_page, commit_source_poll_batch, commit_source_poll_outcome,
                         ddl_sha256, initialize, migrate_v4_to_v5, migrate_v5_to_v6, migrate_v6_to_v7,
-                        migrate_v7_to_v8,
+                        migrate_v7_to_v8, migrate_v8_to_v9,
                         record_candidate)
 from source_observation import build_source_observation, capture_and_commit
 from source_polling import record_poll_outcome
@@ -24,7 +26,6 @@ from source_polling import record_poll_outcome
 ROOT = Path(__file__).parent
 TEST_ACTIVATION_REVISION = 17
 TEST_PROFILE_REVISION = "sha256:" + "c" * 64
-SCHEMA_V8_DDL_SHA256 = "14a6b0976bb6dc47d0e69226a431acdf3fa9c9db4c2a38e33dca8b073cbddb0e"
 
 
 class InitCursor:
@@ -199,7 +200,7 @@ def test_v4_to_v7_migrations_are_exact_and_keep_historical_use_unknown():
     assert any("DROP CONSTRAINT prepare_claim_events_event_type_check" in statement
                and "'language_check'" in statement for statement in connection.statements)
     migrate_v7_to_v8(connection)
-    assert connection.meta == (SCHEMA_VERSION, SCHEMA_V8_DDL_SHA256)
+    assert connection.meta == (8, SCHEMA_V8_DDL_SHA256)
     invalid = MigrationConnection((4, "0" * 64))
     with pytest.raises(NewsStoreError, match="SCHEMA_MIGRATION_REQUIRED"):
         migrate_v4_to_v5(invalid)
@@ -207,7 +208,8 @@ def test_v4_to_v7_migrations_are_exact_and_keep_historical_use_unknown():
 
 
 def test_v7_to_v8_migration_is_exact_repeat_safe_and_rejects_unknown_schema():
-    assert ddl_sha256() == SCHEMA_V8_DDL_SHA256
+    v8_ddl = DDL.replace(PREPARE_CLAIMS_DDL, PREPARE_CLAIMS_DDL_V8)
+    assert hashlib.sha256((SCHEMA_META_DDL + "\n" + v8_ddl).encode()).hexdigest() == SCHEMA_V8_DDL_SHA256
     connection = V8MigrationConnection((7, SCHEMA_V7_DDL_SHA256))
     migrate_v7_to_v8(connection)
     assert connection.meta == (8, SCHEMA_V8_DDL_SHA256)
@@ -636,6 +638,59 @@ def test_postgres_v7_to_v8_migration_preserves_legacy_nulls_and_binds_new_events
             (config["instance_id"],),
         )
         assert cursor.fetchone() == (TEST_ACTIVATION_REVISION, TEST_PROFILE_REVISION)
+
+
+def test_postgres_v8_to_v9_preserves_unknown_and_accepts_exact_revision_without_reclaim(pg_connection):
+    import psycopg
+    from news_prepare_claims import begin_claim, read_claim
+
+    instance = "news-v9-test"
+    evidence = "a" * 64
+    legacy_id = "00000000-0000-0000-0000-000000000009"
+    with pg_connection.cursor() as cursor:
+        cursor.execute("DROP TABLE editorial_news.prepare_claim_events, editorial_news.prepare_claims")
+        cursor.execute(PREPARE_CLAIMS_DDL_V8)
+        cursor.execute(
+            "INSERT INTO editorial_news.prepare_claims "
+            "(instance_id,observation_id,claim_id,profile_revision,evidence_sha256,state) "
+            "VALUES (%s,'legacy',%s,4,%s,'blocked_unknown')",
+            (instance, legacy_id, evidence),
+        )
+        cursor.execute(
+            "INSERT INTO editorial_news.prepare_claim_events "
+            "(instance_id,observation_id,claim_id,event_type,payload) "
+            "VALUES (%s,'legacy',%s,'claimed','{\"profile_revision\":4}'::jsonb)",
+            (instance, legacy_id),
+        )
+        cursor.execute("UPDATE editorial_news.schema_meta SET version=8,ddl_sha256=%s",
+                       (SCHEMA_V8_DDL_SHA256,))
+    migrate_v8_to_v9(pg_connection)
+    migrate_v8_to_v9(pg_connection)
+    initialize(pg_connection)
+    legacy = begin_claim(pg_connection, instance_id=instance, observation_id="legacy",
+                         profile_revision=TEST_PROFILE_REVISION, evidence_sha256=evidence)
+    assert legacy == {"created": False, "claim_id": legacy_id, "state": "blocked_unknown",
+                      "profile_revision": None, "evidence_sha256": evidence}
+    new = begin_claim(pg_connection, instance_id=instance, observation_id="new",
+                      profile_revision=TEST_PROFILE_REVISION, evidence_sha256=evidence)
+    assert new["created"] is True
+    assert read_claim(pg_connection, instance_id=instance, observation_id="new")["profile_revision"] == (
+        TEST_PROFILE_REVISION
+    )
+    with pg_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT observation_id,legacy_profile_revision,profile_revision "
+            "FROM editorial_news.prepare_claims ORDER BY observation_id"
+        )
+        assert cursor.fetchall() == [("legacy", 4, None), ("new", None, TEST_PROFILE_REVISION)]
+        cursor.execute("SELECT payload->'profile_revision' FROM editorial_news.prepare_claim_events ORDER BY event_id")
+        assert cursor.fetchall() == [(4,), (TEST_PROFILE_REVISION,)]
+    with pytest.raises(psycopg.errors.RaiseException, match="NEWS_PREPARE_CLAIM_IDENTITY_IMMUTABLE"):
+        with pg_connection.transaction():
+            pg_connection.execute(
+                "UPDATE editorial_news.prepare_claims SET profile_revision=%s WHERE observation_id='new'",
+                ("sha256:" + "d" * 64,),
+            )
 
 
 def test_postgres_v7_to_v8_rejects_wrong_metadata_and_rolls_back_mid_migration(pg_connection):

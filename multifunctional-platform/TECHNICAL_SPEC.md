@@ -295,7 +295,14 @@ worker имеет только scoped SELECT и исполнение двух le
 активном soak не входит в эту задачу. CLI/runtime/DB grant acceptance ещё не
 выполнены. Poll worker не может менять activation или
 закрывать pause; API не может создавать/закрывать leases. Отдельные admin/schema
-credentials не монтируются в runtime worker/API. Для v3 control registry нужна
+credentials не монтируются в runtime worker/API. Отдельная роль NEWS prepare
+использует выданный штатным provisioning SELECT-only DSN `metrics_control_dsn`.
+Перед обработкой проверяет login и сопоставление с экземпляром в реестре,
+выполняет запросы в read-only транзакции. Hub DB использует отдельный
+`news_prep_<instance_id>` на выделенной базе. Provisioner выдаёт права только
+на подготовку. DB guards разрешают черновик на проверке и его точную первую
+ревизию, fenced edit job и запрещают изменение адресатов и отправок.
+Для v3 control registry нужна
 явная миграция v3→v4 до provisioning worker login. Fetch/C05 capture не
 выполняются под advisory fence. Результат каждого
 исхода содержит `poll_lag_seconds`, который persistent runner пишет как
@@ -1915,11 +1922,17 @@ SHA-256; транзакции observer для control/NEWS устанавлив�
 runtime-проверка отложена до окончания активного D12 окна; локальные тесты не
 заменяют A25 и не разрешают реальные отправки.
 
-Ограничение E8 fixture: Hub, control и NEWS — отдельные логические БД одного
-PostgreSQL контейнера; fixture Hub/control DSN использует `postgres`. Поэтому этот
-стенд не подтверждает least-privilege DB isolation и запрет записи worker в Hub
-approval state. Отдельные scoped Hub/control runtime-роли и проверка их фактических
-привилегий остаются общим релизным gate.
+NEWS v9 хранит в prepare claim точную SHA-256 ревизию реестра. Явная
+миграция из закреплённой v8 сохраняет числа в `legacy_profile_revision`
+и неизменённые события. Старый claim остаётся ограждением наблюдения.
+Приёмка сверяет точную ревизию и наблюдает состояние из read-only транзакций
+до 3 600 секунд. Конечный отказ останавливает проверку без новой попытки.
+
+Hub, control и NEWS в E8 fixture — отдельные логические БД одного контейнера
+PostgreSQL. NEWS prepare получает профильный SELECT-only control login и отдельный
+Hub login с ограничениями на документы подготовки. Административные URL остаются
+у отдельных команд настройки, синтетической отправки и сверки. Проверка
+минимальных прав в полном Compose runtime остаётся частью пост-D12 приёмки.
 
 E8 model fixture Russian variant was extended to use the native synthetic delivery
 path after a ready draft is independently verified. It runs `soak_dispatch.py` with

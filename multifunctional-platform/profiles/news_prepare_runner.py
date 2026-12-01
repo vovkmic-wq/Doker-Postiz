@@ -50,9 +50,18 @@ def _safe_identifier(value: object, *, code: str) -> str:
 
 def load_runtime_dsn(settings) -> None:
     """Set only the profile DB environment variable from the mounted secret file."""
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import ArgumentError
+
     env_name = _safe_identifier(settings.app.get("database_url_env"),
                                 code="EDITORIAL_DATABASE_ENV_INVALID")
-    os.environ[env_name] = _read_secret_file("EDITORIAL_HUB_DATABASE_URL_FILE")
+    try:
+        url = make_url(_read_secret_file("EDITORIAL_HUB_DATABASE_URL_FILE"))
+    except ArgumentError:
+        raise RuntimeError("EDITORIAL_HUB_DATABASE_URL_INVALID") from None
+    if url.drivername not in {"postgresql", "postgresql+psycopg"} or not url.database or not url.host:
+        raise RuntimeError("EDITORIAL_HUB_DATABASE_URL_INVALID")
+    os.environ[env_name] = url.set(drivername="postgresql+psycopg").render_as_string(hide_password=False)
 
 
 class _NoExternalEffects:
@@ -102,6 +111,7 @@ def build_core(root: Path):
     from max_postiz_agent.hub import HubService
     from max_postiz_agent.server_bootstrap import require_schema
     from news_model_editor import NewsModelEditor
+    from news_prepare_hub_role import require_hub_prepare_role
 
     root = Path(root)
     if root.is_symlink() or not root.is_dir():
@@ -112,6 +122,7 @@ def build_core(root: Path):
     editor = None
     try:
         require_schema(database)
+        require_hub_prepare_role(database, os.environ["EDITORIAL_INSTANCE_ID"])
         translation_mode = os.environ.get("EDITORIAL_NEWS_TRANSLATION_MODE", "required")
         editor = _ProgressModelEditor(NewsModelEditor(settings, translation_mode=translation_mode))
         no_effects = _NoExternalEffects()
@@ -666,6 +677,22 @@ def _healthcheck(root: Path) -> bool:
         return False
 
 
+def _require_scoped_control_reader(connection, instance_id: str) -> None:
+    """Bind the registry reader to the isolated profile before looking up candidates."""
+    from registry import RegistryError, metrics_role_name
+
+    connection.read_only = True
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT session_user=current_user, current_user::text, "
+            "editorial_control.current_instance_id(), "
+            "NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) "
+            "FROM pg_catalog.pg_roles WHERE rolname=current_user"
+        )
+        if cursor.fetchone() != (True, metrics_role_name(instance_id), instance_id, True):
+            raise RegistryError("NEWS_PREPARE_CONTROL_READER_INVALID")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path,
@@ -687,10 +714,12 @@ def main(argv: list[str] | None = None) -> int:
             raise RuntimeError("EDITORIAL_INSTANCE_ID_INVALID")
         if type(args.tick_seconds) is not int or not 5 <= args.tick_seconds <= 300:
             raise RuntimeError("EDITORIAL_PREPARE_TICK_INVALID")
-        _wait_for_opencode(args.root, int(os.environ.get("EDITORIAL_OPENCODE_STARTUP_TIMEOUT_SECONDS", "180")))
         control_dsn = _read_dsn("EDITORIAL_CONTROL_DSN_FILE")
         news_dsn = _read_dsn("EDITORIAL_NEWS_DSN_FILE")
         import psycopg
+        with psycopg.connect(control_dsn, connect_timeout=5) as control:
+            _require_scoped_control_reader(control, instance_id)
+        _wait_for_opencode(args.root, int(os.environ.get("EDITORIAL_OPENCODE_STARTUP_TIMEOUT_SECONDS", "180")))
         core = build_core(args.root)
     except Exception as exc:
         if "core" in locals():
@@ -715,6 +744,7 @@ def main(argv: list[str] | None = None) -> int:
                             news_dsn, connect_timeout=5) as events:
                         if len({control.info.dbname, events.info.dbname, core.db.engine.url.database}) != 3:
                             raise RuntimeError("NEWS_PREPARE_DATABASES_NOT_ISOLATED")
+                        _require_scoped_control_reader(control, instance_id)
                         result = prepare_one(core, control, events, instance_id=instance_id)
                     if result.get("state") == "blocked_configuration":
                         _write_worker_status("configuration_blocked")

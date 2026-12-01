@@ -1238,11 +1238,14 @@ def set_source_polling_activation(connection, *, command_id: str, actor: str,
                 if actual_revision != expected_activation_revision:
                     raise RegistryError("ACTIVATION_REVISION_CONFLICT")
                 if state == "paused":
+                    # The instance advisory lock above serializes this command with
+                    # other API commands and poll leases. The API role has SELECT
+                    # only; pause writes run through the scoped database functions.
                     cursor.execute(
                         "SELECT command_id,expected_profile_revision,expected_activation_revision,actor "
                         "FROM editorial_control.source_poll_pause_requests "
-                        "WHERE instance_id=%s AND state='pending' ORDER BY created_at LIMIT 1 "
-                        "FOR UPDATE", (instance_id,),
+                        "WHERE instance_id=%s AND state='pending' ORDER BY created_at LIMIT 1",
+                        (instance_id,),
                     )
                     pending = cursor.fetchone()
                     if pending and (str(pending[0]) != command_id

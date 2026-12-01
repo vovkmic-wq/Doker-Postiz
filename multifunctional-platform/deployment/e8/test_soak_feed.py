@@ -57,10 +57,10 @@ def test_russian_news_fixture_is_russian_and_other_profiles_cannot_select_it():
 
 
 def test_russian_worker_fixture_has_one_candidate_and_all_three_negative_inputs():
-    primary = ET.fromstring(render_feed("news", 0, START, 0, language="ru",
-                                       russian_worker_fixture=True))  # noqa: S314 - trusted renderer
-    secondary = ET.fromstring(render_feed("news", 1, START, 0, language="ru",
-                                          russian_worker_fixture=True))  # noqa: S314 - trusted renderer
+    primary = ET.fromstring(render_feed("news", 0, START, 0, language="ru",  # noqa: S314 - trusted renderer
+                                        russian_worker_fixture=True))
+    secondary = ET.fromstring(render_feed("news", 1, START, 0, language="ru",  # noqa: S314 - trusted renderer
+                                          russian_worker_fixture=True))
     primary_ids = [item.findtext("guid") for item in primary.findall("channel/item")]
     secondary_ids = [item.findtext("guid") for item in secondary.findall("channel/item")]
 
@@ -167,6 +167,8 @@ def test_russian_news_fixture_includes_rejected_language_cases(monkeypatch, item
 
 def test_e8_news_seed_preserves_multilingual_default_and_has_explicit_russian_mode():
     from pathlib import Path
+    from news_filter import evaluate_news_candidate
+    from soak_feed import RU_NEWS_TOPIC, item_fields
     from soak_seed import fixture_config
 
     templates = Path(__file__).resolve().parents[2] / "profiles/examples"
@@ -174,8 +176,14 @@ def test_e8_news_seed_preserves_multilingual_default_and_has_explicit_russian_mo
     russian = fixture_config(template_dir=templates, instance="e8-news-ru", profile="news", source_count=1,
                              news_russian=True)
     assert default["topics"]["languages"] == ["en"]
+    assert default["topics"]["include"] == ["observatory"]
     assert default["pipeline"]["translation"] == "when_needed"
     assert russian["topics"]["languages"] == ["ru"]
+    assert russian["topics"]["include"] == [RU_NEWS_TOPIC]
+    title, text = item_fields("news", identity("news", 0, 0, 0), 0, 0, language="ru")
+    assert evaluate_news_candidate(russian, {
+        "source_id": "feed-00", "title": title, "text": text, "language": "ru", "published_at": START,
+    }, now=START)["accepted"]
     assert russian["pipeline"] == {"translation": "none", "independent_review": "required"}
     paired_russian = fixture_config(template_dir=templates, instance="e8-news-ru-pair", profile="news",
                                     source_count=2, news_russian=True)
@@ -188,12 +196,15 @@ def test_e8_news_seed_preserves_multilingual_default_and_has_explicit_russian_mo
 def test_russian_model_fixture_has_qwen_reviewers_without_madlad_service(tmp_path):
     import json
     from pathlib import Path
+    from max_postiz_agent.config import Settings
+    from soak_feed import RU_NEWS_TOPIC
     from soak_hub_setup import create_tree
 
     source = Path(__file__).resolve().parents[3] / "data/platform-e0/build-source-20261125"
     root = tmp_path / "settings"
     create_tree(source, root, "news", source / "config/app.example.json", pinned_news_russian=True)
     assert not (root / "config/translation.json").exists()
+    assert Settings.load(root).channel("main")["include_topics"] == [RU_NEWS_TOPIC]
     sources = json.loads((root / "config/sources.json").read_bytes())
     assert {row["language_hint"] for row in sources["sources"]} == {"ru"}
     with pytest.raises(ValueError, match="SOAK_NEWS_MODEL_MODE_CONFLICT"):

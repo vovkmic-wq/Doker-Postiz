@@ -3,15 +3,17 @@ import argparse
 import json
 import os
 from pathlib import Path
+from secrets import token_hex
 import time
 from uuid import uuid4
 
 import psycopg
+from psycopg.conninfo import make_conninfo
 from sqlalchemy.engine import make_url
 
 from max_postiz_agent.config import Settings
 from rehearse_soak_collectors import poll_one
-from registry import get_current_profile
+from registry import get_current_profile, provision_instance_metrics_role
 from check_news_reviewer import review_response_format
 from soak_feed import HOURS, RU_MIRROR_CASE, RU_REJECTION_CASES, identity
 from soak_hub_setup import create_tree, initialize_hub
@@ -77,7 +79,31 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
                                   or report["ingestion"]["unexpected_rows"] != 0))):
         raise ValueError("NEWS_FIXTURE_INGESTION_INCOMPLETE")
     instance = report["instance"]
-    with psycopg.connect(pair["control_dsn_file"].read_text().strip()) as control:
+    if news_russian:
+        from news_prepare_hub_role import provision_hub_prepare_role
+
+        hub_uri = make_url(hub_dsn.read_text(encoding="utf-8").strip())
+        password = token_hex(32)
+        with psycopg.connect(hub_dsn.read_text(encoding="utf-8").strip()) as hub:
+            role = provision_hub_prepare_role(hub, instance_id=instance, password=password)
+        with (state / "hub-prepare.dsn").open("x", encoding="utf-8") as stream:
+            stream.write(hub_uri.set(username=role, password=password).render_as_string(hide_password=False))
+            stream.flush()
+            os.fsync(stream.fileno())
+        (state / "hub-prepare.dsn").chmod(0o600)
+    control_dsn = pair["control_dsn_file"].read_text().strip()
+    with psycopg.connect(control_dsn) as control:
+        if news_russian:
+            password = token_hex(32)
+            role = provision_instance_metrics_role(
+                control, instance_id=instance, password=password, require_new=True,
+            )
+            path = state / "control-reader.dsn"
+            with path.open("x", encoding="utf-8") as stream:
+                stream.write(make_conninfo(control_dsn, user=role, password=password))
+                stream.flush()
+                os.fsync(stream.fileno())
+            path.chmod(0o600)
         revision = get_current_profile(control, instance)["revision"]
     rejected_cases = []
     duplicate_cases = []
@@ -149,8 +175,9 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
             "base_url": "http://model-gateway:8083/v1",
             "models": {
                 "qwen35-9b": {"parameters": {"temperature": 0, "seed": 42}},
+                # This alias handles both language and editorial verdicts.
                 "qwen25-coder-7b": {"parameters": {"temperature": 0},
-                                     "response_format": review_response_format()},
+                                     "response_format": {"type": "json_object"}},
             },
         }
         canonical = json.dumps(native, sort_keys=True, ensure_ascii=False,

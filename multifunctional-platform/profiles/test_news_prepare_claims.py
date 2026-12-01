@@ -113,7 +113,10 @@ def test_language_receipt_cannot_be_written_after_claim_leaves_claimed_state():
 
 def test_claim_identity_is_validated_before_database_access():
     with pytest.raises(NewsStoreError, match="NEWS_PREPARE_CLAIM_INVALID"):
-        begin_claim(None, instance_id="../other", observation_id="obs", profile_revision=1,
+        begin_claim(None, instance_id="../other", observation_id="obs", profile_revision="sha256:" + "b" * 64,
+                    evidence_sha256="a" * 64)
+    with pytest.raises(NewsStoreError, match="NEWS_PREPARE_CLAIM_INVALID"):
+        begin_claim(None, instance_id="e3-news", observation_id="obs", profile_revision=1,
                     evidence_sha256="a" * 64)
 
 
@@ -204,13 +207,14 @@ def test_begin_claim_persists_storage_admission_hashes_in_immutable_event():
                "operation": "new_preparation", "profile": "news", "instance_id": "e3-news"}
     connection = Connection()
     begin_claim(connection, instance_id="e3-news", observation_id="observation-4",
-                profile_revision=4, evidence_sha256="a" * 64, admission_receipt=receipt)
+                profile_revision="sha256:" + "b" * 64, evidence_sha256="a" * 64, admission_receipt=receipt)
     event_payload = json.loads(connection.value.calls[1][1][3])
     assert event_payload["storage_admission"] == receipt
+    assert event_payload["profile_revision"] == "sha256:" + "b" * 64
 
 
 def test_begin_claim_rejects_malformed_storage_admission_receipt_before_writing():
     with pytest.raises(NewsStoreError, match="NEWS_PREPARE_ADMISSION_RECEIPT_INVALID"):
         begin_claim(None, instance_id="e3-news", observation_id="observation-4",
-                    profile_revision=4, evidence_sha256="a" * 64,
+                    profile_revision="sha256:" + "b" * 64, evidence_sha256="a" * 64,
                     admission_receipt={"allowed": True})
