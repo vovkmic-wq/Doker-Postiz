@@ -15,8 +15,12 @@ from storage_governance_cli import _read_input
 from storage_volume_metrics import _absolute_path, _mount_id, _open_directory, _validated_targets, _verified_mount
 
 
-def _measure_component(path: str, target: dict, max_entries: int, deadline: float) -> tuple[int, int]:
-    visited: set[tuple[int, int]] = set()
+def _measure_component(
+    path: str, target: dict, max_entries: int, deadline: float,
+    *, visited_inodes: set[tuple[int, int]] | None = None,
+) -> tuple[int, int]:
+    visited = set() if visited_inodes is None else visited_inodes
+    before = len(visited)
     bytes_used = entries = 0
     directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW
     entry_flags = os.O_PATH | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -63,7 +67,7 @@ def _measure_component(path: str, target: dict, max_entries: int, deadline: floa
                 raise ValueError("STORAGE_COMPONENT_CHANGED")
     if time.monotonic() >= deadline:
         raise ValueError("STORAGE_COMPONENT_SCAN_LIMIT")
-    return bytes_used, len(visited)
+    return bytes_used, len(visited) - before
 
 
 def collect_component_metrics(layout: object, *, max_entries: int, budget_seconds: int) -> list[dict]:

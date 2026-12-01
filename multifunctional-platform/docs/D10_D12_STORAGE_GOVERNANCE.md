@@ -491,6 +491,44 @@ VM113 acceptance remain open.
 Receipt `data/check-runs/d11-support-issuer-vm100-20261201/receipt.json`,
 SHA-256 `95e384cff17a599c5932b34f5fc0d0f792bf4ae8e79dde7f9dc4d15ab4885dea`.
 
+### Measuring per-class budgets
+
+`storage_class_metrics` measures every location of every class in the
+verified runtime policy. It reuses the publisher's pinned
+`collector.json` for the PostgreSQL logins and mounted-volume identities.
+Provide `class-tables.json` with `schema: storage-class-tables-v1` and a
+`tables` list. Each entry binds a policy `reference` such as
+`editorial_news.observations` to an exact `cluster_id` and `database`
+already declared in the collector config. Supply the table mapping pin
+through deployment independently of the input file.
+
+```sh
+/opt/venv/bin/python -m storage_class_metrics \
+  --inputs /run/class-inputs --keys /run/keys --policy-pin "$POLICY_SHA256" \
+  --policy-key-id "$POLICY_KEY_ID" --tables-pin "$TABLE_MAPPING_SHA256"
+```
+
+Table sizing uses only PostgreSQL catalog metadata through the scoped
+read-only login. It accepts physical user tables and materialized views.
+Directories are measured against the longest matching pinned mount, with
+hard-link deduplication across directories within a class. Use separate
+locations for table sizes and filesystem data. A filesystem location
+covering PostgreSQL's own files would overlap the relation accounting.
+Partition trees and individual file locations still require their own
+measurement semantics. Missing tables, unbound paths, mount changes and
+scan failures prevent any output. The result is a scoped, timestamped
+`data_class_bytes` fragment for the application facts producer. Readiness
+still has a separate source.
+
+On VM100, the exact 0.15.28 storage image measured 49,152 PostgreSQL bytes
+and 28,672 allocated filesystem bytes for a single synthetic class.
+The filesystem result counted a hard-linked file once across two
+directories. The exact 77,824-byte total reached the signed snapshot.
+A table mapping to a foreign database was rejected. The readiness input
+was a test fixture.
+Receipt `data/check-runs/d11-class-metrics-vm100-20261201/receipt.json`,
+SHA-256 `1210434e6cd84d3951f804549d2fb05b2d59c0c83e345340715c42a6a07ac26a`.
+
 Retention records preserve active references/holds, unknown, sending, quarantine,
 dispute, claims, approvals, dispatch, receipts, pins, used/cancelled items without
 the exact hot dedupe key, and all classes without explicit policy. An existing

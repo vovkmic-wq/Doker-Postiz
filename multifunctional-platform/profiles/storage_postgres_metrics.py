@@ -6,6 +6,7 @@ import argparse
 import json
 import re
 import sys
+import time
 
 import psycopg
 
@@ -34,6 +35,21 @@ ORDER BY bytes DESC NULLS FIRST, 1
 LIMIT 10
 """
 _NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_-]{0,62}")
+_EXACT_RELATION = """
+SELECT pg_catalog.pg_total_relation_size(relation.oid)
+FROM pg_catalog.pg_class AS relation
+JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+WHERE namespace.nspname = %s AND relation.relname = %s
+  AND relation.relkind IN ('r', 'm') AND relation.relpersistence <> 't'
+  AND namespace.nspname !~ '^pg_' AND namespace.nspname <> 'information_schema'
+"""
+
+
+def _require_observer_session(cursor, *, role: str, database: str, system_identifier: int) -> None:
+    cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+    cursor.execute(_SESSION)
+    if cursor.fetchone() != (role, role, database, system_identifier, False, False, False):
+        raise ValueError("STORAGE_POSTGRES_SCOPE_MISMATCH")
 
 
 def collect_postgres_metrics(
@@ -50,10 +66,7 @@ def collect_postgres_metrics(
     wal_bytes = None
     for database in databases:
         with connect(database) as connection, connection.cursor() as cursor:
-            cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-            cursor.execute(_SESSION)
-            if cursor.fetchone() != (role, role, database, system_identifier, False, False, False):
-                raise ValueError("STORAGE_POSTGRES_SCOPE_MISMATCH")
+            _require_observer_session(cursor, role=role, database=database, system_identifier=system_identifier)
             if wal_bytes is None:
                 cursor.execute(_WAL)
                 wal_bytes = _byte_count(cursor.fetchone()[0])
@@ -67,6 +80,29 @@ def collect_postgres_metrics(
                 "relation_scope": "non_toast_user_tables", "relations": relations,
             })
     return collected
+
+
+def collect_relation_bytes(
+    *, system_identifier: int, role: str, database: str, references: list[str], connect, deadline: float,
+) -> dict[str, int]:
+    """Measure policy-named physical relations, including their indexes and TOAST."""
+    if not 1 <= len(references) <= 256:
+        raise ValueError("STORAGE_POSTGRES_RELATIONS_INVALID")
+    measured = {}
+    with connect(database) as connection, connection.cursor() as cursor:
+        _require_observer_session(cursor, role=role, database=database, system_identifier=system_identifier)
+        for reference in references:
+            if time.monotonic() >= deadline:
+                raise ValueError("STORAGE_CLASS_BUDGET_EXPIRED")
+            parts = reference.split(".")
+            if len(parts) != 2 or not all(_NAME.fullmatch(part) for part in parts):
+                raise ValueError("STORAGE_POSTGRES_RELATION_REFERENCE_INVALID")
+            cursor.execute(_EXACT_RELATION, parts)
+            row = cursor.fetchone()
+            if row is None:
+                raise ValueError("STORAGE_POSTGRES_RELATION_UNAVAILABLE")
+            measured[reference] = _byte_count(row[0])
+    return measured
 
 
 def _byte_count(value: int) -> int:

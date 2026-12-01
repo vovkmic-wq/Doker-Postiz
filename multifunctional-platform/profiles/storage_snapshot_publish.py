@@ -44,6 +44,17 @@ def _read_bytes(path: Path, maximum: int, *, private: bool = False) -> bytes:
     return payload
 
 
+def _postgres_connector(target: dict, key_root: Path):
+    if (not isinstance(target, dict) or set(target) != _PG_FIELDS
+            or not isinstance(target["cluster_id"], str)
+            or not isinstance(target["passfile"], str) or not _NAME.fullmatch(target["passfile"])):
+        raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
+    passfile = key_root / target["passfile"]
+    _read_bytes(passfile, 8192, private=True)
+    return partial(connect_postgres_observer, host=target["host"], port=target["port"],
+                   role=target["role"], passfile=str(passfile))
+
+
 def _collect(config: dict, key_root: Path) -> dict:
     layout = config["components"]
     if not isinstance(layout, dict) or "volumes" not in layout:
@@ -57,15 +68,10 @@ def _collect(config: dict, key_root: Path) -> dict:
     if not isinstance(targets, list) or not 1 <= len(targets) <= 64:
         raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
     for target in targets:
-        if (not isinstance(target, dict) or set(target) != _PG_FIELDS
-                or not isinstance(target["cluster_id"], str) or target["cluster_id"] in seen
-                or not isinstance(target["passfile"], str) or not _NAME.fullmatch(target["passfile"])):
+        connect = _postgres_connector(target, key_root)
+        if target["cluster_id"] in seen:
             raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
         seen.add(target["cluster_id"])
-        passfile = key_root / target["passfile"]
-        _read_bytes(passfile, 8192, private=True)
-        connect = partial(connect_postgres_observer, host=target["host"], port=target["port"],
-                          role=target["role"], passfile=str(passfile))
         postgres.extend(collect_postgres_metrics(
             cluster_id=target["cluster_id"], system_identifier=target["system_identifier"],
             role=target["role"], databases=target["databases"], connect=connect,
