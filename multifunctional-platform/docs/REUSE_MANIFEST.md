@@ -129,8 +129,10 @@ The encrypted registration path reuses `deployment/e8/portable_checkpoint_seal.p
 for exact OpenPGP recipient and plaintext checks and the same D10 verifier for
 the recovered tar. The catalog issuer sees the signed attestation and stored
 ciphertext. VM100 used native GnuPG for read-back and the Compose issuer for
-registration. The separate pinned GnuPG container and production key custody
-remain open.
+registration. The offline OpenPGP verifier image reuses the 0.15.28
+governance image, native attestor and transfer wrapper. VM100 verified
+the container with GnuPG 2.2.40 and six SHA-pinned Debian packages.
+Production key custody remains open.
 
 ## D10–D12 non-executable retention review proposal — 29 November 2026
 

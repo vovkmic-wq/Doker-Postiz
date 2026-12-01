@@ -847,8 +847,53 @@ VM100 verified the seven-component NEWS artifact through GnuPG and the
 isolated Compose issuer. The suite also checked a wrong plaintext digest
 and a foreign attestation authority. Receipt
 `data/check-runs/d11-backup-rotation-encrypted-vm100-20261201/receipt.json`.
-The recovery verifier ran on the isolated Linux host. The pinned GnuPG
-container, production key custody and VM113 verification remain open.
+#### Offline recovery verifier image
+
+Build `deployment/e8/Dockerfile.openpgp-verifier` from the exact agent
+0.15.28 storage-governance image. Use a disposable build context containing
+only the Dockerfile and its tracked inputs plus `approved-debs/`. Acquire
+the six Debian Bookworm amd64 packages named by
+`deployment/e8/gnupg-runtime-debs.sha256` through APT with the official
+Debian keyring and authenticated indexes. The Dockerfile checks every
+package hash, rejects extra packages and installs offline.
+
+```sh
+docker build --network=none --pull=false \
+  -f "$CONTEXT/multifunctional-platform/deployment/e8/Dockerfile.openpgp-verifier" \
+  --build-arg "GOVERNANCE_BASE=$VERIFIED_STORAGE_GOVERNANCE_IMAGE" \
+  -t "$STORAGE_OPENPGP_VERIFIER_IMAGE" "$CONTEXT"
+```
+
+For `profiles/compose.backup-openpgp-verifier.yaml`, set the verified image
+and `STORAGE_ROTATION_OBJECTS_DIR`, `STORAGE_OPENPGP_RECOVERY_DIR` and
+`STORAGE_OPENPGP_VERIFIER_TRUST_DIR`. The recovery mount contains only the
+approved OpenPGP encryption subkey export `recovery-subkey.pgp`, owned by
+UID 10001 with owner-only permissions. The independent trust mount
+contains `witness.pub.pem` and `verifier.pem`. Supply the exact ciphertext,
+hashes, recipient, signer and D10 scope from the Linux command above, with
+`--ciphertext` pointing inside `/run/objects`. The container supplies the
+keyring, scratch and two key paths itself. Capture the signed attestation
+from stdout and check the exit code before registering it.
+
+```sh
+docker compose -f multifunctional-platform/profiles/compose.backup-openpgp-verifier.yaml \
+  run --rm -T storage-backup-openpgp-verifier "${VERIFY_ARGS[@]}" > evidence.partial
+```
+
+The container has no network and only read-only archive and key mounts.
+Its temporary keyring and decrypted files live in a private tmpfs.
+The default size is 128 MiB for synthetic fixtures. For larger transfers,
+size the tmpfs and pin its scratch budget using the existing output limits.
+The VM100 rehearsal used an ephemeral subkey export. Production custody
+and non-interactive unlock of protected recovery keys require separate
+validation.
+
+VM100 rebuilt GnuPG 2.2.40 from the six pinned packages with network disabled.
+The container opened and verified the signed seven-component NEWS artifact.
+The separate issuer registered the ciphertext and four dependencies.
+A changed package, wrong plaintext SHA and scratch override were refused.
+Receipt `data/check-runs/d11-openpgp-container-vm100-20261201/receipt.json`.
+Production key custody and VM113 verification remain open.
 
 To register another verified checkpoint, stage its exact tar and receipts
 in the same isolated store under the archive root lock. Give the issuer the

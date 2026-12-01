@@ -1,0 +1,31 @@
+services:
+  storage-backup-openpgp-verifier:
+    image: ${STORAGE_OPENPGP_VERIFIER_IMAGE:?Set the verified OpenPGP image}
+    profiles: [rotation-recovery-verifier]
+    pull_policy: never
+    volumes:
+      - type: bind
+        source: ${STORAGE_ROTATION_OBJECTS_DIR:?Set the isolated archive objects directory}
+        target: /run/objects
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${STORAGE_OPENPGP_RECOVERY_DIR:?Set the separate recovery subkey directory}
+        target: /run/recovery
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${STORAGE_OPENPGP_VERIFIER_TRUST_DIR:?Set the separate verifier identity directory}
+        target: /run/trust
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /run/ephemeral:rw,noexec,nosuid,nodev,size=${STORAGE_OPENPGP_TMPFS_BYTES:-134217728},uid=10001,gid=10001,mode=0700
+    network_mode: none
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

@@ -82,8 +82,8 @@ def attest_encrypted_backup(
     }})
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv: list[str] | None = None, *, ciphertext_root: Path | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for name in ("ciphertext", "scratch", "keyring", "witness-key", "signer-key"):
         parser.add_argument("--" + name, required=True, type=Path)
     for name in ("archive-sha256", "plaintext-sha256", "boundary-sha256", "witness-id", "signer-id", "instance",
@@ -98,6 +98,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if not sys.platform.startswith("linux"):
             raise ValueError("STORAGE_BACKUP_ROTATION_LINUX_REQUIRED")
+        if ciphertext_root is not None and (
+            args.ciphertext.parent != ciphertext_root or args.ciphertext.name != args.archive_sha256
+        ):
+            raise ValueError("STORAGE_BACKUP_OPENPGP_CIPHERTEXT_SCOPE_INVALID")
         if bool(args.scratch_budget) != bool(args.scratch_budget_sha256):
             raise ValueError("STORAGE_ARCHIVE_DESTINATION_BUDGET_REQUIRED")
         budget = (load_destination_budget(args.scratch_budget, args.scratch_budget_sha256)
