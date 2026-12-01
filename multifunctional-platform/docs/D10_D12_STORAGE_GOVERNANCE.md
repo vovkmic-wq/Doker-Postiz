@@ -778,9 +778,50 @@ An expired dependency can become a candidate after its last reference is
 removed and a successor catalog is signed. Missing or extra files, changed
 bytes, foreign scope, invalid signatures and unresolved or cyclic dependencies
 block the report. Candidate sizes are logical byte counts. This synthetic
-role has no deletion authority. Retain recovery keys independently for the
-lifetime of all archives that need them. Production catalog issuance, locked
-apply and VM113 verification remain open.
+report role has no deletion authority. Retain recovery keys independently for
+the lifetime of all archives that need them.
+
+The separate apply role takes one approved object and only a synthetic
+exclusive store. Provision the archive root for UID 10001, with `catalog.json`,
+`objects/` on the same mount and `rotation-store.json` containing schema
+`storage-backup-rotation-store-v1`, the exact `instance_id`, `profile` and
+`store_id`, plus `synthetic_only: true`. All writers to this store must use
+the same exclusive advisory lock on the archive root. The root must be
+accessible only to the maintenance account and the trusted operator.
+
+Put `approval.json` and `successor.json` in the separate read-only approval
+directory. The approval uses schema `storage-backup-rotation-approval-v1`,
+the same scope and four exact pins `report_sha256`, `object_sha256`,
+`catalog_sha256` and `successor_sha256`. Obtain
+`STORAGE_ROTATION_APPROVAL_SHA256` independently from the approval authority.
+The signed successor advances the catalog revision by one and drops only
+the approved object's row. The catalog authority may update issuance and
+expiry. It preserves all surviving rows and retention policy.
+
+Reuse the image, trust and scope variables from the report. Set
+`STORAGE_ROTATION_ROOT` and `STORAGE_ROTATION_APPROVAL_DIR` and run:
+
+```sh
+docker compose -f multifunctional-platform/profiles/compose.backup-rotation-apply.yaml \
+  run --rm storage-backup-rotation-apply
+```
+
+Apply rereads the source report and successor under the lock, writes a
+durable intent, then publishes the successor before removing any bytes.
+A process interruption after publication leaves the exact pending object
+available. Restart with the identical approval while its successor is valid
+to verify all surviving bytes and finish. The durable receipt is reusable
+after a successful retry. If the catalog is expired or has diverged, preserve
+the files and intent for manual reconciliation. The pending state blocks
+different approval packages. The receipt gives the exact object and logical
+bytes removed. Measure physical space independently on the archive mount.
+On VM100 the synthetic process was killed after the durable catalog update.
+The approved archive object remained present. The normal Compose role then
+finished, verified all surviving bytes and emitted the same receipt on replay.
+A 32 MiB fixture on tmpfs increased available blocks by 33,546,240 bytes.
+Receipt `data/check-runs/d11-backup-rotation-apply-vm100-20261201/receipt.json`.
+Production catalog issuance, broader maintenance integration and VM113
+verification remain open.
 
 ### Support attestation issuer
 

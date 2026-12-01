@@ -1024,6 +1024,9 @@ C05 purge остаётся за существующим authorizer. Неизв�
 подписанный каталог с фактическими байтами отдельного архивного хранилища.
 Операция освобождения места требует отдельного проверенного пакета и повторной
 сверки актуальных ссылок и удержаний под блокировкой или CAS.
+Пакет ротации закрепляет точный отчёт, текущий каталог, один объект и
+подписанную следующую ревизию. Роль сначала сохраняет намерение и новую
+ревизию, затем освобождает объект и сохраняет идемпотентную квитанцию.
 Input rows use `profiles/retention-record.schema.json`; the evidence envelope uses
 `profiles/c05-archive-restore-proof.schema.json`. An archive reference binds the
 exact positive C05 asset revision. Legacy read-back booleans never establish archive

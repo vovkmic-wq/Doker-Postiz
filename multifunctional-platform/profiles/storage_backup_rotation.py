@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, deque
+from contextlib import nullcontext
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -61,7 +62,8 @@ def _check_restore_receipts(directory: int, row: dict, instance_id: str, profile
 
 def build_rotation_report(
     catalog_bytes: bytes, *, catalog_pin: str, key, key_id: str, instance_id: str,
-    profile: str, store_id: str, objects_path: Path, now: datetime | None = None,
+    profile: str, store_id: str, objects_path: Path | None, now: datetime | None = None,
+    _objects_descriptor: int | None = None, _pending_object: dict | None = None,
 ) -> dict:
     """Dry-run an exclusive synthetic store using an independently pinned signed catalog."""
     if not isinstance(catalog_bytes, bytes) or len(catalog_bytes) > _CATALOG_LIMIT:
@@ -154,12 +156,22 @@ def build_rotation_report(
                 keep.add(dependency)
                 pending.append(dependency)
 
-    with _open_directory(str(objects_path)) as descriptor:
+    directory = (_open_directory(str(objects_path)) if _objects_descriptor is None
+                 else nullcontext(_objects_descriptor))
+    with directory as descriptor:
+        extra = _pending_object["sha256"] if _pending_object else None
+        if extra in objects:
+            raise ValueError("STORAGE_BACKUP_PENDING_OBJECT_REFERENCED")
         # Check both sides. A hidden or unindexed file may be another backup.
         original_directory = os.fstat(descriptor)
         with os.scandir(descriptor) as entries:
             seen = set()
             for entry in entries:
+                if entry.name == extra:
+                    _verify_artifact(descriptor, {
+                        "artifact": extra, "sha256": extra, "byte_length": _pending_object["byte_length"],
+                    })
+                    continue
                 if entry.name not in objects:
                     raise ValueError("STORAGE_BACKUP_OBJECT_INVENTORY_MISMATCH")
                 seen.add(entry.name)
