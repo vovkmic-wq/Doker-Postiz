@@ -561,6 +561,26 @@ from a durable full-stack copy are still required.
 Receipt `data/check-runs/d10-postiz-vm100-20261201/combined-receipt.json`,
 SHA-256 `95b98880edbdf61bb7e5f18bb75a2c170967f0907d15a981e50ba321efe02a30`.
 
+The six-component VM100 NEWS rehearsal used one signed boundary for the
+Postiz, Temporal and synthetic editorial PostgreSQL databases, the native
+Elasticsearch visibility snapshot, Redis RDB and the Postiz uploads
+volume. Both application writers were drained before the captures. The
+389,120-byte bundle was sealed on a separate Windows host using the
+existing DPAPI helper. The source stack, first clone and plaintext source
+archive were removed before the saved copy was returned. The receiving
+stack loaded uploads before starting Postiz and loaded the read-only RDB
+under Redis's native unprivileged user. The fresh stack returned the exact
+Postiz draft and linked image bytes through HTTP, the same Temporal
+history and visibility, and the same Redis data. The restored synthetic
+editorial database retained `unknown` and rejected a duplicate key.
+Both archive and boundary digests were verified before restoring.
+
+The pilot used a synthetic editorial table and an account-bound DPAPI
+archive. Full editorial-schema and C05 evidence coverage, production key
+custody and retention, and VM113 acceptance remain open. Receipt
+`data/check-runs/d10-full-vm100-20261201/receipt.json`, SHA-256
+`8a31d588360d7247fd22ef1c4b5f1eb96c0b7684c9cc74c0202fe69bea983834`.
+
 ### Support attestation issuer
 
 The separate Linux role runs `storage_support_issue`:
