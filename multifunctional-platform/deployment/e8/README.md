@@ -674,6 +674,16 @@ seconds. The 16-vCPU VM100 can rehearse six router threads with the matching
 Docker quota. The journal and deadline remain unchanged. VM113 retains
 its existing budget.
 
+The six-CPU VM100 run verified the Docker quota and six llama.cpp threads
+with one model slot and the same 7 GiB limit. It completed both language
+checks, Qwen classification and draft, and Ministral review without
+translation. The draft had a source URL and all exact citations, so the
+deterministic editorial checks were clear. Its body copied all 30 words
+of the source verbatim. Ministral declined the draft after 435.491
+seconds. The worker saved one draft and `review_required` with zero dispatches.
+The next prompt explicitly separates original attributed prose from verbatim
+evidence fields and uses the collector's saved source snapshot for review.
+
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing
 per-instance SELECT-only control role. Its administrative control DSN is used
