@@ -128,6 +128,13 @@ The E3 news mapping SHA-256 was
 The test did not migrate the original E3 nodes or create a coordinated backup
 across the search index, Postiz, Redis and PostgreSQL.
 
+For the D10 rehearsal on VM100, the coordinator reused
+`capture_visibility` and `restore_visibility` with the pinned E3
+Elasticsearch 7.17.27 image. The target checks the native snapshot UUID
+and index before starting the restore and mounts the repository read-only.
+The [D10 storage report](../../docs/D10_D12_STORAGE_GOVERNANCE.md)
+records the coordinated capture and off-host read-back evidence.
+
 ### Rollback after a synthetic external effect
 
 On VM113, `test_soak_inbox.py` exercises the native encrypted Hub backup and restore

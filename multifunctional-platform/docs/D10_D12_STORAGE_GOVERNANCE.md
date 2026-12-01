@@ -513,6 +513,18 @@ roster still require acceptance. Receipt
 `data/check-runs/d10-offhost-20261201/receipt.json`, SHA-256
 `2fec6c49ba00fefbb1345687bcdcc654ffffbd6a713b31b1a3e3a7a229e23271`.
 
+The next VM100 rehearsal included the Elasticsearch 7.17.27 visibility
+index in the same signed window as PostgreSQL, Redis and uploads. The
+coordinator packed a native filesystem snapshot repository. After sealing the
+81,920-byte bundle on the Windows host, the test removed the original archive
+and restored all four artifacts from the saved copy. An isolated Elasticsearch
+node with a read-only repository reproduced the mapping, document and count.
+A mismatched snapshot UUID was rejected before restore. The fixture used a
+synthetic visibility document. Temporal workflow persistence, Postiz's database
+and the full-stack API read-back remain open.
+Receipt `data/check-runs/d10-search-vm100-20261201/receipt.json`, SHA-256
+`b6b5f7413ddfdbc65b730a633106fa898c735623531fc9294fc166cbe8c2e2fc`.
+
 ### Support attestation issuer
 
 The separate Linux role runs `storage_support_issue`:

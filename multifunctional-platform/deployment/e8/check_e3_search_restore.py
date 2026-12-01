@@ -37,6 +37,35 @@ def wait_for_search(cid):
     raise RuntimeError("E8_SEARCH_NOT_READY")
 
 
+def capture_visibility(cid):
+    """Capture the exact visibility index in the isolated snapshot repository."""
+    api(cid, "_snapshot/rehearsal", method="PUT",
+        body={"type": "fs", "settings": {"location": REPO}})
+    snap = api(cid, "_snapshot/rehearsal/before?wait_for_completion=true", method="PUT",
+               body={"indices": INDEX, "include_global_state": False})["snapshot"]
+    if (snap["state"] != "SUCCESS" or snap["indices"] != [INDEX]
+            or snap["shards"]["failed"] != 0 or snap["shards"]["successful"] < 1):
+        raise ValueError("E8_SEARCH_SNAPSHOT_INCOMPLETE")
+    return snap
+
+
+def restore_visibility(cid, *, snapshot_uuid, expected_shards):
+    """Restore the pinned snapshot to a fresh node with a read-only repository."""
+    if INDEX in api(cid, "_alias"):
+        raise ValueError("E8_SEARCH_EMPTY_TARGET_REQUIRED")
+    api(cid, "_snapshot/rehearsal", method="PUT",
+        body={"type": "fs", "settings": {"location": REPO, "readonly": True}})
+    snapshots = api(cid, "_snapshot/rehearsal/before")["snapshots"]
+    if (len(snapshots) != 1 or snapshots[0]["uuid"] != snapshot_uuid
+            or snapshots[0]["state"] != "SUCCESS" or snapshots[0]["indices"] != [INDEX]):
+        raise ValueError("E8_SEARCH_SNAPSHOT_IDENTITY_MISMATCH")
+    snapshot = api(cid, "_snapshot/rehearsal/before/_restore?wait_for_completion=true", method="POST",
+                   body={"indices": INDEX, "include_global_state": False})["snapshot"]
+    if (snapshot["indices"] != [INDEX] or snapshot["shards"]["failed"] != 0
+            or snapshot["shards"]["successful"] != expected_shards):
+        raise ValueError("E8_SEARCH_RESTORE_INCOMPLETE")
+
+
 def run(overlay):
     root = Path("/srv/max-postiz-e1")
     if not os.path.ismount(root):
@@ -86,11 +115,7 @@ def run(overlay):
         api(cid, INDEX, method="PUT", body={"settings": {"number_of_shards": 1, "number_of_replicas": 0},
                                             "mappings": mapping})
         api(cid, INDEX + "/_doc/fixture?refresh=true", method="PUT", body=doc)
-        api(cid, "_snapshot/rehearsal", method="PUT", body={"type": "fs", "settings": {"location": REPO}})
-        snap = api(cid, "_snapshot/rehearsal/before?wait_for_completion=true", method="PUT",
-                   body={"indices": INDEX, "include_global_state": False})["snapshot"]
-        if snap["state"] != "SUCCESS" or snap["indices"] != [INDEX] or snap["shards"]["failed"]:
-            raise ValueError("E8_SEARCH_SNAPSHOT_INCOMPLETE")
+        snap = capture_visibility(cid)
         compose(source, "up", "-d", "--no-deps", "--force-recreate", "--pull", "never", "elasticsearch")
         recreated = compose(source, "ps", "-q", "elasticsearch").decode().strip()
         if recreated == cid:
@@ -100,14 +125,7 @@ def run(overlay):
         compose(source, "stop", "elasticsearch")
 
         cid = start_node(target)
-        if INDEX in api(cid, "_alias"):
-            raise ValueError("E8_SEARCH_EMPTY_TARGET_REQUIRED")
-        api(cid, "_snapshot/rehearsal", method="PUT",
-            body={"type": "fs", "settings": {"location": REPO, "readonly": True}})
-        restored = api(cid, "_snapshot/rehearsal/before/_restore?wait_for_completion=true", method="POST",
-                       body={"indices": INDEX, "include_global_state": False})["snapshot"]
-        if restored["shards"]["failed"] or restored["shards"]["successful"] != 1:
-            raise ValueError("E8_SEARCH_RESTORE_INCOMPLETE")
+        restore_visibility(cid, snapshot_uuid=snap["uuid"], expected_shards=snap["shards"]["successful"])
         verify_doc(cid)
         report = {"image": IMAGE, "snapshot_uuid": snap["uuid"], "index": INDEX,
                   "mapping_sha256": sha256(json.dumps(mapping, sort_keys=True).encode()).hexdigest(),
