@@ -662,3 +662,24 @@ contains four browser receipts, both HTTP matrices and the isolation and
 registry results. Its SHA-256 matched on VM100 and locally:
 `1a8cad11f2c65855e008c40cbfcd0d1ad17999127986155f8fd1ce268d070f68`.
 Acceptance of this image on VM113 follows the active D12 window.
+
+#### Portable image archive for VM113 — 1 December 2026
+
+The VM100 four-profile rehearsal's Postiz, profile API, Temporal,
+PostgreSQL, Redis and Elasticsearch images were exported by immutable
+ID. The local archive `e3-images.tar.gz` is 3,102,973,143 bytes and its
+SHA-256 matches the export on VM100:
+`8e805475e9d55def62b6482f2542575aea620de53f2414dc5ca5168dc856f89d`.
+`images.identity.json` records six image IDs and ordered root filesystem
+diff IDs. Offline validation checked the six OCI descriptor IDs, their
+Linux amd64 manifests, the expected layer order and the hashes of all
+123 content blobs. The archive contains only images. The fixture
+databases, runtime secrets and volumes are separate.
+
+After D12, confirm space on the actual Docker and transfer volumes before
+import. Compare both SHA-256 values with `sha256sums.txt`. After import,
+inspect each approved ID and compare its architecture and ordered layer
+digests with `images.identity.json`. Use the IDs for a fresh synthetic
+deployment and generate distinct profile credentials at provisioning.
+This is transfer evidence. Docker import and browser acceptance on VM113
+remain pending.
