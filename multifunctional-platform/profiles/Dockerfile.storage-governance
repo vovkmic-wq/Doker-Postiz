@@ -14,6 +14,7 @@ COPY multifunctional-platform/profiles/storage_snapshot_producer.py ./
 COPY multifunctional-platform/profiles/storage_admission.py ./
 COPY multifunctional-platform/profiles/storage_snapshot_publish.py ./
 COPY multifunctional-platform/profiles/storage_recovery_evidence.py ./
+COPY multifunctional-platform/profiles/storage_coordinated_recovery.py ./
 COPY multifunctional-platform/profiles/storage_support_issue.py ./
 COPY multifunctional-platform/profiles/storage_class_metrics.py ./
 COPY multifunctional-platform/profiles/storage_application_evidence.py ./

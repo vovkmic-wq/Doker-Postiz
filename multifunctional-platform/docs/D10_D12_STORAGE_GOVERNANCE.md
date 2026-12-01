@@ -446,6 +446,32 @@ operational source of receipt pins remain open.
 Receipt `data/check-runs/d11-recovery-receipts-vm100-20261201/receipt.json`,
 SHA-256 `5ad12721550853638ac3179a2b9fc3aa0052992620e3017bda36d9ff756010e8`.
 
+### Coordinated recovery boundary
+
+`storage_coordinated_recovery.verify_coordinated_recovery` validates an
+independently signed `storage-checkpoint-boundary-v1` against the approved
+writer and component sets of the instance. The boundary binds
+`instance_id`, `profile`, `checkpoint_id`, `fence_id`, both receipt digests,
+the source and restored owner generations, UTC `opened_at` and `closed_at`,
+the `writers` list, and a start and finish timestamp for every capture.
+The verifier requires a new owner generation, every capture inside the
+same signed interval, the same checkpoint in the backup receipt, and
+byte-verified archives plus matching isolated restore fingerprints. The
+checkpoint authority must actually hold and observe the writer fence when
+issuing this boundary. The verifier itself has no authority over live writers.
+
+On VM100, a disposable fixture captured PostgreSQL 16.15, Redis RDB and
+uploads in one test window. The PostgreSQL source rejected a write after
+the fixture set read-only by default. The other sources had no connected
+application writers. Restoring to fresh networkless destinations preserved
+the synthetic unknown record, dedupe key, Redis values and file inventory.
+The archive was on a separate temporary tmpfs. Docker verification rejected
+a signed capture outside the boundary. The witness and owner generations
+were fixtures. A production writer-fence coordinator, a durable archive
+and complete Postiz/Temporal/search recovery still require acceptance.
+Receipt `data/check-runs/d10-coordinated-recovery-vm100-20261201/receipt.json`,
+SHA-256 `d64c694d7867c1a2bfdc3903d765129eabe2127855376d11362e39ec4bb72b50`.
+
 ### Support attestation issuer
 
 The separate Linux role runs `storage_support_issue`:
