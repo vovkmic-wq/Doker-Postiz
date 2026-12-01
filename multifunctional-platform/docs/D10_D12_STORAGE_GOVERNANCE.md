@@ -158,9 +158,17 @@ reuse the saved result and receipt. `finance-ingest` Compose requires the signed
 read-only policy inputs; preview and schema migration remain read/administrative
 paths. Schema migration accepts only the exact known v3 DDL digest and applies v4
 additively. The profile does not fetch market data or send publications.
-This is local synthetic unit evidence only: Docker/PostgreSQL runtime acceptance,
-including finance v3→v4 migration, is still pending. Finance live/runtime policy
-approval and market-source/provider integration remain open.
+On VM100, the exact 0.15.28 initializer migrated a synthetic Finance v3
+database to v4 in PostgreSQL 16.15. Only the historical SQL schema was used to
+seed v3. Its digest matched the pinned value. An incorrect digest was rejected
+before the batch table appeared. Independent reads confirmed that both old
+facts and the conflict kept their exact values and timestamps. The append-only
+trigger rejected an update. The scoped writer recorded one new batch with a
+durable admission receipt, and replay left one new fact and one batch.
+Receipt `data/check-runs/news-ru-cpu-vm100-20261201/finance-v3-migration-receipt.json`,
+SHA-256 `dbec3275d0267f1327115b0a7e0d7e78032b6e68c2251d7de15c0498d2fea4c4`.
+The isolated database container was removed. Finance profile acceptance with
+models, market sources, and the reviewed production policy remains open.
 
 ## Dry-run policy
 
