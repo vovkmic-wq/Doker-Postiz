@@ -675,6 +675,17 @@ then verifies the signed boundary and every restored artifact before
 publishing the directory. These checks do not replace the per-instance
 capacity and inode budget.
 
+An archive cap above 32 MiB requires `--destination-budget` and
+`--destination-budget-sha256` for both commands. The pinned JSON object
+has schema `storage-checkpoint-destination-budget-v1`, one `volume` entry
+in the existing D11 volume-layout format, and non-negative
+`reserve_free_bytes` and `reserve_free_inodes`. Derive the reserves from
+the instance's approved volume policy and pin the document independently.
+The helper checks the exact Linux mount and its current counters before
+creating staged output. It counts rounded file blocks and staging
+directories and checks the reserve again before publishing. Use the
+maintenance procedure to coordinate other writers sharing that mount.
+
 On VM100 a 192 MiB synthetic component completed signed pack, OpenPGP
 seal, decrypt and restore with a 128 MiB per-process address-space limit.
 The default cap refused the package and left no output. The new reader
@@ -683,6 +694,15 @@ archive. The large fixture was removed after testing. Production-size
 captures and VM113 remain open.
 Receipt `data/check-runs/d10-stream-bundle-vm100-20261201/receipt.json`,
 SHA-256 `f93ac69a4f0865a860a552c83d81f4f119fa6894daa8e59d0a86cbf83fd86201`.
+
+The VM100 capacity rehearsal used disposable Linux mounts with too few
+bytes or too few inodes. Both refused staging. Missing and nested mounts
+and a bad budget pin were also refused. The valid mount retained its
+declared reserves after packing and restoring the signed NEWS bundle.
+The 192 MiB OpenPGP test was repeated using the new destination guard
+under the same 128 MiB address-space cap. Receipts
+`data/check-runs/d10-volume-budget-vm100-20261201/receipt.json` and
+`data/check-runs/d10-stream-budget-vm100-20261201/receipt.json`.
 
 The full VM100 NEWS rehearsal completed the portable path through
 service startup. It drained Postiz, Temporal and C05, captured all seven
