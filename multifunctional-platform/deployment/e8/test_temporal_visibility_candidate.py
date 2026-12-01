@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -10,6 +11,42 @@ import subprocess
 import pytest
 
 import temporal_visibility_candidate as candidate
+
+
+@pytest.mark.parametrize("visibility_run_id", [
+    "dc2321d6-7fb7-43b7-8e06-d4ac6ca158b1",
+    "db2321d6-7fb7-43b7-8e06-d4ac6ca158b1",
+])
+def test_terminated_workflow_requires_the_same_history_and_visibility_identity(visibility_run_id):
+    run_id = "dc2321d6-7fb7-43b7-8e06-d4ac6ca158b1"
+    events = {"events": [
+        {"eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_STARTED"},
+        {"eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_TERMINATED"},
+    ]}
+    visibility = [{
+        "execution": {"workflowId": "fixture", "runId": visibility_run_id},
+        "status": "WORKFLOW_EXECUTION_STATUS_TERMINATED",
+    }]
+    calls = []
+
+    class FakeDocker:
+        def run(self, args, *, timeout):
+            calls.append(args)
+            return json.dumps(events if "show" in args else visibility)
+
+    if visibility_run_id == run_id:
+        proof = candidate.terminated_workflow_fingerprint(
+            FakeDocker(), "isolated-node", namespace="default", workflow_id="fixture", run_id=run_id,
+        )
+        assert set(proof) == {"history_sha256", "visibility_sha256"}
+        assert all(len(value) == 64 for value in proof.values())
+    else:
+        with pytest.raises(candidate.CandidateFailure, match="WORKFLOW_RECOVERY_READBACK_MISMATCH"):
+            candidate.terminated_workflow_fingerprint(
+                FakeDocker(), "isolated-node", namespace="default", workflow_id="fixture", run_id=run_id,
+            )
+    assert calls[0][calls[0].index("--run-id") + 1] == run_id
+    assert f'RunId = "{run_id}"' in calls[1][calls[1].index("--query") + 1]
 
 
 def test_memory_available_parser_requires_numeric_kib() -> None:

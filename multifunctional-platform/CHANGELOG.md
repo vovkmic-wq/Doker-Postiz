@@ -1,3 +1,11 @@
+## 1.0.774 — 2026-12-01, Europe/Moscow
+
+- D10, агент 0.15.28. VM100 восстановила Temporal PostgreSQL и его
+  visibility snapshot. API вернул тот же run ID и совпадающие SHA
+  истории и visibility в изолированном клоне.
+- 18 тестов и Ruff прошли. Захват полного стека Postiz/Temporal и
+  изолированная приёмка VM113 остаются открытыми.
+
 ## 1.0.773 — 2026-12-01, Europe/Moscow
 
 - D10, агент 0.15.28. Переиспользован нативный snapshot Elasticsearch

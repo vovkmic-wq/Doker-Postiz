@@ -34,3 +34,15 @@ The runner removes its exact candidate containers, private network, and scratch
 volumes in `finally`. It leaves the original profile databases, indexes,
 volumes, container IDs and Compose definitions untouched. A failed candidate
 does not authorize running the setup command against either original profile.
+
+## Exact workflow read-back for D10
+
+For an isolated fixture with a native visibility snapshot, use
+`terminated_workflow_fingerprint` with the source workflow ID and run ID
+before capture and again on the restored clone. The function calls native
+Temporal history and visibility APIs, requires the pinned terminated
+execution and returns only SHA-256 values. Compare each value across
+the source and clone. The D10 rehearsal on VM100 restored the API-visible
+history and visibility together from a PostgreSQL dump and a native
+Elasticsearch snapshot taken after the fixture's Temporal process stopped.
+The [D10 evidence](../../docs/D10_D12_STORAGE_GOVERNANCE.md) records its scope.

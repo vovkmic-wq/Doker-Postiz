@@ -525,6 +525,20 @@ and the full-stack API read-back remain open.
 Receipt `data/check-runs/d10-search-vm100-20261201/receipt.json`, SHA-256
 `b6b5f7413ddfdbc65b730a633106fa898c735623531fc9294fc166cbe8c2e2fc`.
 
+The VM100 Temporal component rehearsal used the pinned E3 PostgreSQL,
+Elasticsearch and Temporal images. The fixture started and terminated a
+workflow without a worker, waited for visibility, then stopped the source
+Temporal process before capturing its PostgreSQL database and native
+visibility snapshot. A fresh PostgreSQL cluster and a fresh internal
+network received the restore. The same pinned execution had matching
+history and visibility SHA-256 values through the Temporal API before and
+after recovery. The temporary snapshots, containers and networks were
+removed. This rehearsal covered Temporal persistence with its visibility
+index. A common capture with the Postiz and editorial databases and the
+rest of the full service roster still requires acceptance.
+Receipt `data/check-runs/d10-temporal-vm100-20261201/receipt.json`, SHA-256
+`fc4bac0e82207658a88783d2835c063c492df0eb265105f024dd1f670369ed0f`.
+
 ### Support attestation issuer
 
 The separate Linux role runs `storage_support_issue`:

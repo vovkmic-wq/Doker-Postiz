@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shlex
 import subprocess
@@ -266,6 +267,44 @@ def _run_visibility_query(docker: Docker, temporal: str, namespace: str) -> int:
     if not isinstance(parsed, list):
         raise CandidateFailure("VISIBILITY_READ_NOT_LIST")
     return len(parsed)
+
+
+def terminated_workflow_fingerprint(
+    docker: Docker, temporal: str, *, namespace: str, workflow_id: str, run_id: str,
+) -> dict[str, str]:
+    """Verify one pinned synthetic execution through both native Temporal read paths."""
+    if (not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", workflow_id)
+            or not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", run_id)):
+        raise CandidateFailure("WORKFLOW_RECOVERY_IDENTITY_INVALID")
+    endpoint = [
+        "--address", "temporal:7233", "--namespace", namespace,
+        "--command-timeout", "15s", "--output", "json",
+    ]
+    history = docker.run([
+        "exec", temporal, "temporal", "workflow", "show",
+        "--workflow-id", workflow_id, "--run-id", run_id, *endpoint,
+    ], timeout=25)
+    visibility = docker.run([
+        "exec", temporal, "temporal", "workflow", "list",
+        "--query", f'WorkflowId = "{workflow_id}" AND RunId = "{run_id}"', "--limit", "2", *endpoint,
+    ], timeout=25)
+    try:
+        history_record, visibility_records = json.loads(history), json.loads(visibility)
+        events = history_record["events"]
+        record, = visibility_records
+        execution = record["execution"]
+        if (not isinstance(events, list) or len(events) < 2
+                or events[0]["eventType"] != "EVENT_TYPE_WORKFLOW_EXECUTION_STARTED"
+                or events[-1]["eventType"] != "EVENT_TYPE_WORKFLOW_EXECUTION_TERMINATED"
+                or execution["workflowId"] != workflow_id or execution["runId"] != run_id
+                or record["status"] != "WORKFLOW_EXECUTION_STATUS_TERMINATED"):
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        raise CandidateFailure("WORKFLOW_RECOVERY_READBACK_MISMATCH") from None
+    return {
+        key: hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        for key, value in (("history_sha256", history_record), ("visibility_sha256", visibility_records))
+    }
 
 
 def _sha_mapping(docker: Docker, elasticsearch: str) -> tuple[str, bool]:
