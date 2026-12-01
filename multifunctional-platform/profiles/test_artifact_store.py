@@ -4,7 +4,9 @@ import base64
 import hashlib
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 
 import pytest
 from jsonschema import Draft202012Validator
@@ -741,6 +743,45 @@ def test_purge_retry_syncs_unlinked_object_before_recording_retirement(tmp_path,
     assert recovered["state"] == "retired"
     assert store.purge(IMPORTER, request, retention_authorizer=None) == recovered
     assert len(sync_attempts) == 2
+
+
+def test_concurrent_purge_retry_returns_the_original_receipt(tmp_path, monkeypatch):
+    store = VolumeAssetStore(tmp_path)
+    record = put(store)
+    evidence = put(store, b"rights evidence", operation="op-evidence")
+    store.export_manifest(BACKUP, {"checkpoint_id": "purge-checkpoint", "limit": 20})
+    request = _purge_request(record, evidence)
+    real_unlink = Path.unlink
+    about_to_unlink = Event()
+    retry_started = Event()
+    release_unlink = Event()
+    unlink_attempts = []
+
+    def unlink(path, *args, **kwargs):
+        if path.parent == store.objects:
+            unlink_attempts.append(path)
+            if len(unlink_attempts) == 1:
+                about_to_unlink.set()
+                assert release_unlink.wait(5)
+        return real_unlink(path, *args, **kwargs)
+
+    def retry():
+        retry_started.set()
+        return store.purge(IMPORTER, request, retention_authorizer=None)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(store.purge, IMPORTER, request, retention_authorizer=_retention_proof)
+        try:
+            assert about_to_unlink.wait(5)
+            second = pool.submit(retry)
+            assert retry_started.wait(5)
+            with pytest.raises(TimeoutError):
+                second.result(timeout=0.25)
+        finally:
+            release_unlink.set()
+        assert first.result(timeout=5) == second.result(timeout=5)
+    assert len(unlink_attempts) == 1
 
 
 def test_purge_http_route_fails_closed_without_retention_authorizer(tmp_path):

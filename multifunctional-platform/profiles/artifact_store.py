@@ -1293,6 +1293,18 @@ class VolumeAssetStore:
                 )
                 db.commit()
 
+        # Serialize unlink and receipt across retries after the durable intent commit.
+        with self._db() as db:
+            receipt = db.execute(
+                "SELECT retired_at FROM purge_audit WHERE operation_id=?", (operation_id,)
+            ).fetchone()
+            if receipt["retired_at"] is not None:
+                return {
+                    "state": "retired",
+                    "asset": asset,
+                    "audit_id": audit_id,
+                    "retired_at": receipt["retired_at"],
+                }
             object_path = self.objects / object_name
             if object_path.is_symlink():
                 raise AssetError("STORAGE_INVALID")
