@@ -1,4 +1,4 @@
-"""Transfer a bounded synthetic D10 checkpoint without carrying its trust keys."""
+"""Stream a D10 checkpoint without carrying its trust keys."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import stat
 import sys
 import tarfile
 import tempfile
@@ -17,9 +19,12 @@ from cryptography.hazmat.primitives import serialization
 
 from source_bundle import _json_without_duplicate_keys, _read_regular_bounded, _rename_noreplace
 from storage_coordinated_recovery import verify_coordinated_recovery
+from storage_snapshot_publish import _sync_directory
 
 
-_LIMIT = 32 * 1024 * 1024  # Bound of the existing private DPAPI fixture transport.
+_FIXTURE_LIMIT = 32 * 1024 * 1024  # Existing private DPAPI fixture transport.
+_RECEIPT_LIMIT = 1024 * 1024
+_BLOCK = 1024 * 1024
 _RECEIPT_PINS = {
     "backup.json": "backup_receipt_sha256",
     "restore.json": "restore_receipt_sha256",
@@ -29,13 +34,14 @@ _RECEIPTS = _RECEIPT_PINS.keys()
 _LEAF = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}")
 _SHA = re.compile(r"[a-f0-9]{64}")
 _DEVICE = re.compile(r"(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])", re.IGNORECASE)
+_PAX_RECORDS = re.compile(rb"(?:[1-9][0-9]* (?:path=[A-Za-z0-9_.-]+|size=[0-9]+)\n){1,2}")
 
 
 def _portable_leaf(name: str) -> bool:
     return bool(_LEAF.fullmatch(name) and not name.endswith(".") and not _DEVICE.fullmatch(name.split(".", 1)[0]))
 
 
-def _read(path: Path, limit: int = _LIMIT) -> bytes:
+def _read(path: Path, limit: int) -> bytes:
     return _read_regular_bounded(path, limit, too_large_code="STORAGE_ARCHIVE_BUNDLE_TOO_LARGE")
 
 
@@ -43,7 +49,7 @@ def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _artifacts(backup: bytes) -> dict[str, dict]:
+def _artifacts(backup: bytes, limit: int) -> dict[str, dict]:
     receipt = _json_without_duplicate_keys(backup)
     if not isinstance(receipt, dict) or not isinstance(receipt.get("components"), list):
         raise ValueError("STORAGE_ARCHIVE_BACKUP_RECEIPT_INVALID")
@@ -56,86 +62,173 @@ def _artifacts(backup: bytes) -> dict[str, dict]:
             raise ValueError("STORAGE_ARCHIVE_BACKUP_RECEIPT_INVALID")
         name, size, digest = row.get("artifact"), row.get("byte_length"), row.get("sha256")
         if (not isinstance(name, str) or not _portable_leaf(name) or name.lower() in seen
-                or type(size) is not int or not 1 <= size <= _LIMIT
+                or type(size) is not int or size < 1
                 or not isinstance(digest, str) or not _SHA.fullmatch(digest)):
             raise ValueError("STORAGE_ARCHIVE_BACKUP_RECEIPT_INVALID")
         artifacts[name] = row
         seen.add(name.lower())
-    if sum(row["byte_length"] for row in artifacts.values()) > _LIMIT:
+    if sum(row["byte_length"] for row in artifacts.values()) > limit:
         raise ValueError("STORAGE_ARCHIVE_BUNDLE_TOO_LARGE")
     return artifacts
 
 
-def pack_checkpoint(source: Path, destination: Path, verify) -> dict:
+def _open_regular(path: Path):
+    observed = path.lstat()
+    if not stat.S_ISREG(observed.st_mode):
+        raise ValueError("STORAGE_ARCHIVE_INPUT_INVALID")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    stream = os.fdopen(os.open(path, flags), "rb")
+    opened = os.fstat(stream.fileno())
+    if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(observed, opened):
+        stream.close()
+        raise ValueError("STORAGE_ARCHIVE_INPUT_INVALID")
+    return stream
+
+
+class _BundleWriter:
+    def __init__(self, stream, limit):
+        self.stream, self.limit = stream, limit
+        self.size = 0
+        self.digest = hashlib.sha256()
+
+    def write(self, data):
+        self.size += len(data)
+        if self.size > self.limit:
+            raise ValueError("STORAGE_ARCHIVE_BUNDLE_TOO_LARGE")
+        self.digest.update(data)
+        return self.stream.write(data)
+
+
+class _ArtifactReader:
+    def __init__(self, stream):
+        self.stream = stream
+        self.digest = hashlib.sha256()
+
+    def read(self, length):
+        data = self.stream.read(length)
+        self.digest.update(data)
+        return data
+
+
+class _CheckpointTarInfo(tarfile.TarInfo):
+    def _proc_member(self, tar):
+        # Bound extension reads before tarfile interprets the header or a sparse map.
+        if self.type in (tarfile.REGTYPE, tarfile.AREGTYPE):
+            return super()._proc_member(tar)
+        if self.type != tarfile.XHDTYPE or not 1 <= self.size <= 4096 or getattr(tar, "_d10_pax_active", False):
+            raise ValueError("STORAGE_ARCHIVE_BUNDLE_MEMBER_INVALID")
+        position = tar.fileobj.tell()
+        header = tar.fileobj.read(self.size)
+        tar.fileobj.seek(position)
+        if not _PAX_RECORDS.fullmatch(header):
+            raise ValueError("STORAGE_ARCHIVE_BUNDLE_MEMBER_INVALID")
+        tar._d10_pax_active = True
+        try:
+            return super()._proc_member(tar)
+        finally:
+            tar._d10_pax_active = False
+
+
+def _sync_if_supported(directory: Path) -> None:
+    if os.name == "posix":
+        _sync_directory(directory)
+
+
+def _check_limit(max_archive_bytes: int) -> None:
+    if type(max_archive_bytes) is not int or max_archive_bytes < tarfile.RECORDSIZE:
+        raise ValueError("STORAGE_ARCHIVE_BUNDLE_LIMIT_INVALID")
+
+
+def pack_checkpoint(source: Path, destination: Path, verify, *, max_archive_bytes: int = _FIXTURE_LIMIT) -> dict:
     """Write exact bytes of an independently verified checkpoint without replacement."""
+    _check_limit(max_archive_bytes)
+    receipts = {name: _read(source / name, _RECEIPT_LIMIT) for name in _RECEIPTS}
+    artifacts = _artifacts(receipts["backup.json"], max_archive_bytes)
     proof = verify(source)
-    receipts = {name: _read(source / name, 1024 * 1024) for name in _RECEIPTS}
     for name, pin in _RECEIPT_PINS.items():
         if _digest(receipts[name]) != proof[pin]:
             raise ValueError("STORAGE_ARCHIVE_RECEIPT_CHANGED")
-    payloads = dict(receipts)
-    for name, row in _artifacts(receipts["backup.json"]).items():
-        payload = _read(source / name, row["byte_length"])
-        if len(payload) != row["byte_length"] or _digest(payload) != row["sha256"]:
-            raise ValueError("STORAGE_ARCHIVE_ARTIFACT_CHANGED")
-        payloads[name] = payload
-    if sum(map(len, payloads.values())) > _LIMIT:
-        raise ValueError("STORAGE_ARCHIVE_BUNDLE_TOO_LARGE")
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=".d10-", delete=False) as stream:
             temporary = Path(stream.name)
-            with tarfile.open(fileobj=stream, mode="w") as tar:
-                for name, data in sorted(payloads.items()):
+            writer = _BundleWriter(stream, max_archive_bytes)
+            with tarfile.open(fileobj=writer, mode="w|", bufsize=_BLOCK) as tar:
+                for name in sorted(_RECEIPTS | artifacts.keys()):
                     member = tarfile.TarInfo(name)
                     member.mode = 0o600
-                    member.size = len(data)
-                    tar.addfile(member, io.BytesIO(data))
+                    if name in receipts:
+                        member.size = len(receipts[name])
+                        tar.addfile(member, io.BytesIO(receipts[name]))
+                        continue
+                    row = artifacts[name]
+                    member.size = row["byte_length"]
+                    with _open_regular(source / name) as payload:
+                        if os.fstat(payload.fileno()).st_size != member.size:
+                            raise ValueError("STORAGE_ARCHIVE_ARTIFACT_CHANGED")
+                        reader = _ArtifactReader(payload)
+                        tar.addfile(member, reader)
+                        if payload.read(1) or reader.digest.hexdigest() != row["sha256"]:
+                            raise ValueError("STORAGE_ARCHIVE_ARTIFACT_CHANGED")
             stream.flush()
             os.fsync(stream.fileno())
-        payload = _read(temporary)
         _rename_noreplace(temporary, destination)
+        _sync_if_supported(destination.parent)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
-    return {"archive_sha256": _digest(payload), "archive_bytes": len(payload), "member_count": len(payloads)}
+    return {"archive_sha256": writer.digest.hexdigest(), "archive_bytes": writer.size,
+            "member_count": len(receipts) + len(artifacts)}
 
 
-def restore_checkpoint(bundle: Path, expected_sha256: str, destination: Path, verify) -> dict:
+def restore_checkpoint(bundle: Path, expected_sha256: str, destination: Path, verify, *,
+                       max_archive_bytes: int = _FIXTURE_LIMIT) -> dict:
     """Authenticate and safely extract into a private, fresh checkpoint directory."""
-    raw = _read(bundle)
-    if _digest(raw) != expected_sha256:
-        raise ValueError("STORAGE_ARCHIVE_BUNDLE_PIN_MISMATCH")
-    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as tar:
-        files = {}
-        seen = set()
-        remaining = _LIMIT
-        for member in tar:
-            if (member.type not in (tarfile.REGTYPE, tarfile.AREGTYPE) or member.sparse is not None
-                    or not _portable_leaf(member.name) or member.name.lower() in seen or len(files) >= 67
-                    or not 1 <= member.size <= remaining):
-                raise ValueError("STORAGE_ARCHIVE_BUNDLE_MEMBER_INVALID")
-            remaining -= member.size
-            seen.add(member.name.lower())
-            stream = tar.extractfile(member)
-            if stream is None:
-                raise ValueError("STORAGE_ARCHIVE_BUNDLE_MEMBER_INVALID")
-            with stream:
-                files[member.name] = stream.read(member.size + 1)
-            if len(files[member.name]) != member.size:
-                raise ValueError("STORAGE_ARCHIVE_BUNDLE_MEMBER_INVALID")
-    if not _RECEIPTS <= files.keys() or files.keys() != _RECEIPTS | _artifacts(files["backup.json"]).keys():
-        raise ValueError("STORAGE_ARCHIVE_BUNDLE_MEMBER_INVALID")
-
-    with tempfile.TemporaryDirectory(dir=destination.parent, prefix=".d10-received-") as work:
+    _check_limit(max_archive_bytes)
+    with _open_regular(bundle) as incoming, tempfile.TemporaryDirectory(
+            dir=destination.parent, prefix=".d10-received-") as work:
+        original = os.fstat(incoming.fileno())
+        if original.st_size > max_archive_bytes:
+            raise ValueError("STORAGE_ARCHIVE_BUNDLE_TOO_LARGE")
+        if hashlib.file_digest(incoming, "sha256").hexdigest() != expected_sha256:
+            raise ValueError("STORAGE_ARCHIVE_BUNDLE_PIN_MISMATCH")
+        incoming.seek(0)
         staging = Path(work) / "checkpoint"
         staging.mkdir(mode=0o700)
-        for name, data in files.items():
-            descriptor = os.open(staging / name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            with os.fdopen(descriptor, "wb") as stream:
-                stream.write(data)
+        files = set()
+        seen = set()
+        remaining = original.st_size
+        with tarfile.open(fileobj=incoming, mode="r:", tarinfo=_CheckpointTarInfo) as tar:
+            for member in tar:
+                limit = min(remaining, _RECEIPT_LIMIT) if member.name in _RECEIPTS else remaining
+                if (member.type not in (tarfile.REGTYPE, tarfile.AREGTYPE) or member.sparse is not None
+                        or not _portable_leaf(member.name) or member.name.lower() in seen or len(files) >= 67
+                        or not 1 <= member.size <= limit):
+                    raise ValueError("STORAGE_ARCHIVE_BUNDLE_MEMBER_INVALID")
+                remaining -= member.size
+                files.add(member.name)
+                seen.add(member.name.lower())
+                source = tar.extractfile(member)
+                if source is None:
+                    raise ValueError("STORAGE_ARCHIVE_BUNDLE_MEMBER_INVALID")
+                descriptor = os.open(staging / member.name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                with source, os.fdopen(descriptor, "wb") as output:
+                    shutil.copyfileobj(source, output, _BLOCK)
+                    if output.tell() != member.size:
+                        raise ValueError("STORAGE_ARCHIVE_BUNDLE_MEMBER_INVALID")
+                    output.flush()
+                    os.fsync(output.fileno())
+        final = os.fstat(incoming.fileno())
+        if (final.st_size, final.st_mtime_ns, final.st_ctime_ns) != (
+                original.st_size, original.st_mtime_ns, original.st_ctime_ns):
+            raise ValueError("STORAGE_ARCHIVE_INPUT_CHANGED")
+        if not _RECEIPTS <= files or files != _RECEIPTS | _artifacts(
+                _read(staging / "backup.json", _RECEIPT_LIMIT), max_archive_bytes).keys():
+            raise ValueError("STORAGE_ARCHIVE_BUNDLE_MEMBER_INVALID")
         proof = verify(staging)
+        _sync_if_supported(staging)
         _rename_noreplace(staging, destination)
+        _sync_if_supported(destination.parent)
     return {**proof, "archive_sha256": expected_sha256, "member_count": len(files)}
 
 
@@ -145,6 +238,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("source", type=Path)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--archive-sha256")
+    parser.add_argument("--max-archive-bytes", type=int, default=_FIXTURE_LIMIT)
     parser.add_argument("--boundary-sha256", required=True)
     parser.add_argument("--witness-key", required=True, type=Path)
     parser.add_argument("--witness-key-id", required=True)
@@ -172,9 +266,10 @@ def main(argv: list[str] | None = None) -> int:
             )
 
         if args.mode == "pack":
-            result = pack_checkpoint(args.source, args.destination, verify)
+            result = pack_checkpoint(args.source, args.destination, verify, max_archive_bytes=args.max_archive_bytes)
         elif args.archive_sha256 and _SHA.fullmatch(args.archive_sha256):
-            result = restore_checkpoint(args.source, args.archive_sha256, args.destination, verify)
+            result = restore_checkpoint(args.source, args.archive_sha256, args.destination, verify,
+                                        max_archive_bytes=args.max_archive_bytes)
         else:
             raise ValueError("STORAGE_ARCHIVE_BUNDLE_PIN_REQUIRED")
     except (OSError, ValueError, KeyError, TypeError, tarfile.TarError) as exc:

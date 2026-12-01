@@ -503,7 +503,9 @@ receipts with `deployment/e8/coordinated_archive_bundle.py`. Use the source
 manifest and a witness key stored outside the archive. Pin the bundle and
 boundary SHA-256 values independently. Restore checks those pins, the
 signature, the expected writer and component sets, and each archived digest
-before publishing a fresh destination. The transport is bounded to 32 MiB.
+before publishing a fresh destination. The default 32 MiB cap matches the
+DPAPI fixture transport. Larger checkpoints use the portable route and
+an explicit cap tied to the storage budget.
 
 On VM100, the 40,960-byte bundle was sealed on a separate Windows host with
 the existing DPAPI helper. After removal of the source containers and archive,
@@ -659,10 +661,28 @@ seven-component bundle. Public-only and wrong keys, mismatched recipient
 or content pins, and overwrite attempts were rejected. A separate 64 MiB
 round trip checked the encryption stream. The synthetic keys and their
 portable copies were removed after the rehearsal. The existing DPAPI
-fixture was retained. Production authority provisioning, large archive
-packaging and a fresh service restore from a portable copy on VM113 are open.
+fixture was retained. Production authority provisioning and a fresh
+service restore from a portable copy on VM113 are open.
 Receipt `data/check-runs/d10-portable-seal-vm100-20261201/receipt.json`,
 SHA-256 `9eead29c0180848a5bb10635b5b040cf222594985653fe877b189696f2d14f6b`.
+
+For the portable route, pass the same `--max-archive-bytes` to both
+`coordinated_archive_bundle.py pack` and `restore`. Budget space for
+the complete transport archive and the staged restored files. Packing
+checks each artifact against the receipt while streaming. Restore pins
+the outer archive before parsing, limits metadata and derived file sizes,
+then verifies the signed boundary and every restored artifact before
+publishing the directory. These checks do not replace the per-instance
+capacity and inode budget.
+
+On VM100 a 192 MiB synthetic component completed signed pack, OpenPGP
+seal, decrypt and restore with a 128 MiB per-process address-space limit.
+The default cap refused the package and left no output. The new reader
+also verified and extracted the earlier signed seven-component NEWS
+archive. The large fixture was removed after testing. Production-size
+captures and VM113 remain open.
+Receipt `data/check-runs/d10-stream-bundle-vm100-20261201/receipt.json`,
+SHA-256 `f93ac69a4f0865a860a552c83d81f4f119fa6894daa8e59d0a86cbf83fd86201`.
 
 ### Support attestation issuer
 
