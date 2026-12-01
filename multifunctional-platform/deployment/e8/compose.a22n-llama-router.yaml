@@ -1,0 +1,5 @@
+# A22-N only: the image archive is independently pinned in a22n-runtime-image.lock.json.
+services:
+  llama-router:
+    image: sha256:fa7f1062c06e46dba2c0346cb22cdecb08757072d54eb7722f7e51874d4a6256
+    pull_policy: never

@@ -1,3 +1,11 @@
+## 1.0.855 — 2026-12-01, Europe/Moscow
+
+- A22-N получает отдельный pinned runtime image lock и Compose override
+  на проверенный образ R24. Только NEWS RU fixture подключает override;
+  исторические E2/VM113 pins сохранены. Целевой набор на 0.15.28: 26 passed,
+  1 skip (изолированный PostgreSQL не настроен). Полный check текущего HEAD
+  ещё не запускался. 72-часовой интервал не начат.
+
 ## 1.0.854 — 2026-12-01, Europe/Moscow
 
 - Проверка `scripts/check.py` на Python 3.12 завершилась успешно:

@@ -1,5 +1,24 @@
 # E8 source bundle
 
+## A22-N NEWS RU runtime image pin
+
+The Inspur A22-N test uses the separate `compose.a22n-llama-router.yaml`
+override. Its five-image archive SHA-256 and exact image IDs are recorded in
+`a22n-runtime-image.lock.json`; the override is selected only by the Russian
+NEWS fixture runner. The existing E2 Compose image pin and VM113 historical
+receipts remain unchanged.
+
+On 1 December 2026 the archive was verified on VM102 before `docker load`.
+The selected router image ID is
+`sha256:fa7f1062c06e46dba2c0346cb22cdecb08757072d54eb7722f7e51874d4a6256`.
+With `--network none`, its `/runtime/llama-server` was 30,840 bytes and matched
+SHA-256 `818dca8bacc7ca4958b54e03bd9e1969360b3567159e3e015318503e2b2cc616`;
+`--version` reported llama.cpp b12649 commit `1f8baae28`, and `ldd` showed no
+unresolved libraries. The editorial base, router, worker and gateway report
+agent `0.15.28`; the fifth image is PostgreSQL. This validates
+the archived runtime candidate, not an A22-N Compose start or the 72-hour
+acceptance. VM102 has no running containers from this staging operation.
+
 The [D12 runbook](D12_EXTERNAL_MONITOR_WINDOW.md) records the first Windows
 window's gaps, the OMV probe rehearsal and the replacement capacity window.
 Correlate the closed capacity journal with hypervisor, application and actual

@@ -47,6 +47,7 @@ news_network=${project}_news_db
 if [[ "$variant" == news-russian ]]; then
     compose_args=(-f "$code/profiles/compose.news-prepare.yaml"
         -f "$models/compose.llama-router.yaml"
+        -f "$code/deployment/e8/compose.a22n-llama-router.yaml"
         -f "$code/profiles/compose.news-prepare-ru.yaml"
         -f "$code/deployment/e8/compose.news-prepare-fixture.yaml")
     export E8_MODELS_DIR="$models"

@@ -1,3 +1,11 @@
+## 1.3.417 — 2026-12-01, Europe/Moscow
+
+- E8 NEWS RU. Для отдельного стенда A22-N добавлены manifest образов и
+  Compose override для проверенного b12649 runtime; основной Compose и
+  исторические проверки VM113 не изменены. Русский fixture выбирает override.
+  Целевые тесты: 26 passed, 1 пропуск из-за недоступного PostgreSQL.
+  Полный `scripts/check.py` для нового HEAD будет выполнен отдельно.
+
 ## 1.3.416 — 2026-12-01, Europe/Moscow
 
 - Агент 0.15.28. `scripts/check.py` run
