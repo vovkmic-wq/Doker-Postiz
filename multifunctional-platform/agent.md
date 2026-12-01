@@ -146,6 +146,9 @@ E9 и реальные публикации требуют отдельного 
    Снимай PostgreSQL метрики через `storage_postgres_metrics` с отдельным
    логином, закреплёнными БД и идентификатором primary. Фрагмент PostgreSQL
    сам по себе не даёт разрешения на операции.
+   Байты и inode читай через `storage_volume_metrics` по проверенному
+   layout. Общее устройство измеряй одной записью. При изменении устройства
+   сверяй deployment mapping до обновления layout.
    Он не читает авторитетную БД. Proposal всегда остаётся `apply_allowed=false` и
    `source_removal_allowed=false`; реальный apply требует отдельного live lock/CAS
    пути и штатного C05 authorizer. Численные возраста capacity/backup/restore должны

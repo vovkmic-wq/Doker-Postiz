@@ -181,6 +181,9 @@ PostgreSQL проверку пакета блокируй даже при све
 Для PostgreSQL используй `storage_postgres_metrics` из образа D11.
 Подключай только отдельный scoped login. Собирай снимок целиком и проверяй
 остальные компоненты до подписи и допуска.
+Для volume counters используй `storage_volume_metrics` в namespace с
+закреплёнными монтированиями. Не выводи часть снимка при пропавшем томе,
+подменённом устройстве или двух записях об одном устройстве.
 Proposal должен связывать checkpoint/volume identity,
 устанавливать `apply_allowed=false`, `source_removal_allowed=false` и
 `purge_authorization_required=true`, а также перечислять все повторные проверки

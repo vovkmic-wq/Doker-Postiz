@@ -253,6 +253,54 @@ was then granted `pg_monitor`. The transient database container was removed.
 Receipt `data/check-runs/d11-postgres-collector-vm100-20261201/receipt.json`,
 SHA-256 `c74c4ee4f4014a9557a503846e513e9571e6f4710b3ac39bb158bc38dbc71e79`.
 
+### Linux mount snapshot collector
+
+The storage image includes `storage_volume_metrics`. Run
+`/opt/venv/bin/python -m storage_volume_metrics --layout /run/inputs/volumes.json`
+in the mount namespace that has access to the intended volumes. Provide an
+operator-verified read-only layout for that namespace. Example shape with
+illustrative device and directory values:
+
+```json
+{
+  "schema": "storage-volume-layout-v1",
+  "volumes": [
+    {
+      "volume_id": "news-data",
+      "mount_path": "/srv/editorial",
+      "mount_root": "/editorial",
+      "device": "8:32",
+      "consumers": ["postgres", "c05"]
+    }
+  ]
+}
+```
+
+`mount_root` is the directory within the backing filesystem. It is usually
+`/` for a whole filesystem and can differ for a bind mount. Pin it and
+`device` from the reviewed deployment mapping. Device numbers can change
+after a reboot or reprovisioning. Resolve and verify the new mapping before
+updating the layout. Never infer the pin from whichever directory currently
+occupies the expected path.
+
+The collector opens the path without following symlinks and ties its mount
+ID to the exact mount point, device and root in Linux `/proc`. It reads byte
+and inode counters from that descriptor and reopens the path to detect a
+replacement during measurement. Missing mounts, identity mismatches and
+aliases of the same device prevent any output. Declare one volume with
+multiple consumers for shared capacity. The output `{"volumes": [...]}` is a
+fragment. The full runtime snapshot still needs component usage, verified
+backup and restore evidence, and signing.
+[Linux proc filesystem documentation](https://docs.kernel.org/filesystems/proc.html)
+
+On VM100, the exact 0.15.28 storage image measured a 2 MiB tmpfs with 1,024
+inodes and a separate read-only ext4 bind mount. Writing one 8 KiB file
+decreased both counters by the expected amount and removal restored them.
+The collector refused a regular subdirectory, a symlink, a wrong device,
+a wrong bind root and duplicate device aliases. Receipt
+`data/check-runs/d11-volume-collector-vm100-20261201/receipt.json`,
+SHA-256 `8793d0e6320eee38313a4bd21de69a7d40f1ff03df27e0bbf30b6dd647c03b84`.
+
 Retention records preserve active references/holds, unknown, sending, quarantine,
 dispute, claims, approvals, dispatch, receipts, pins, used/cancelled items without
 the exact hot dedupe key, and all classes without explicit policy. An existing
