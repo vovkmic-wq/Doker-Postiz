@@ -28,26 +28,41 @@ def _replay_generation(root, usage, task, model_id):
     raw = {name: files.read(directory + "/" + name) for name in FILES}
     if any(sha256(raw[name]).hexdigest() != value for name, value in completion["files"].items()):
         raise ValueError("NEWS_REVIEW_JOURNAL_CHANGED")
-    intent = _session_json(raw["intent.json"])
-    session = _session_json(raw["session.json"])["session_id"]
-    response = _session_json(raw["response.raw"])
-    text = response.get("data", response)["text"]
+    objects = {name: _session_json(raw[name]) for name in FILES if name.endswith(".json")}
+    intent, bound, created, response, validated = (
+        objects[name] for name in ("intent.json", "session.json", "create.json", "response.json", "validated.json")
+    )
+    session = bound.get("session_id")
+    response_value = _session_json(raw["response.raw"])
+    text = response_value.get("data", response_value)["text"]
     result = extract_object(text)
     prompt = intent["prompt"]
+    prompt_hash = sha256(prompt.encode()).hexdigest()
+    text_hash = sha256(text.encode()).hexdigest()
     marker = f"\nTask type: {task}\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
     preface, sep, payload = prompt.partition(marker)
     if (not sep or not preface or intent["model"] != {"providerID":"proxmox","id":model_id}
+            or intent.get("contract") != "opencode-request-v1"
             or intent["id"] != directory.rsplit("/", 1)[1] or intent["transport"] != "session"
+            or not isinstance(session, str) or not re.fullmatch(r"ses[a-zA-Z0-9_-]+", session)
             or _session_json(raw["create.raw"])["data"]["id"] != session
-            or _session_json(raw["response.json"])["session_id"] != session
-            or _session_json(raw["validated.json"])["session_id"] != session
-            or completion["prompt_sha256"] != sha256(prompt.encode()).hexdigest()
-            or completion["text_sha256"] != sha256(text.encode()).hexdigest()
+            or created.get("session_id") is not None
+            or response.get("session_id") != session or validated.get("session_id") != session
+            or any(value.get("prompt_sha256") != prompt_hash for value in objects.values())
+            or completion["prompt_sha256"] != prompt_hash or completion["text_sha256"] != text_hash
+            or type(created.get("status_code")) is not int or not 200 <= created["status_code"] < 300
+            or type(response.get("status_code")) is not int or response["status_code"] != 200
+            or any(meta.get("body_sha256") != sha256(raw[name]).hexdigest()
+                   or type(meta.get("body_bytes")) is not int or meta["body_bytes"] != len(raw[name])
+                   for meta, name in ((created, "create.raw"), (response, "response.raw")))
+            or validated.get("text_sha256") != text_hash
+            or type(validated.get("text_bytes")) is not int or validated["text_bytes"] != len(text.encode())
             or usage["result_sha256"] != fingerprint(result)):
         raise ValueError("NEWS_REVIEW_DECISION_INVALID")
     context = parse_json(payload)
     if usage["context_sha256"] != fingerprint(context):
         raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+    files.verify()
     return context, result
 
 

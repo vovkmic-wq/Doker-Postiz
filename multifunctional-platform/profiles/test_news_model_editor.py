@@ -91,6 +91,34 @@ def test_native_sessions_select_independent_models(model_clients):
                for body in creates)
 
 
+@pytest.mark.parametrize(("filename", "key", "changed"), [
+    ("create.json", "status_code", 403),
+    ("response.json", "status_code", 503),
+    ("response.json", "body_bytes", 1),
+    ("validated.json", "prompt_sha256", "0" * 64),
+])
+def test_review_replay_rejects_inconsistent_receipt_metadata(model_clients, filename, key, changed):
+    from hashlib import sha256
+
+    from news_review_evidence import replay_review
+
+    editor, _ = model_clients
+    material = {"language": "ru", "id": "fixture-material"}
+    candidate = {"body": "Тест"}
+    channel = {"id": "main"}
+    _, usage = editor.run("verify", {"materials": [material], "draft": candidate, "channel": channel})
+    completion = usage["native_completion"]
+    path = editor.reviewer.root / completion["directory"] / filename
+    metadata = json.loads(path.read_bytes())
+    metadata[key] = changed
+    data = json.dumps(metadata).encode()
+    path.write_bytes(data)
+    completion["files"][filename] = sha256(data).hexdigest()
+
+    with pytest.raises(ValueError, match="NEWS_REVIEW_DECISION_INVALID"):
+        replay_review(editor.reviewer.root, usage, candidate, material, channel)
+
+
 def test_language_gate_uses_both_pinned_models_and_native_receipts(model_clients):
     editor, requests = model_clients
     context = {"expected_language": "ru", "parser_signal": "ru",

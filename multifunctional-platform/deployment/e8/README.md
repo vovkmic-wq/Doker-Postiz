@@ -694,6 +694,13 @@ The redacted receipt
 `data/check-runs/news-ru-cpu-vm100-20261201/r12-6cpu-rejection-readback.json`
 has SHA-256 `7a6b1702cbee6ee24dad2b2d7a782d109dfaf1c4fa170c13631360744c3e372e`.
 
+NEWS replay verifies the native create and generate HTTP status codes, the
+raw byte lengths and SHA-256 values, the shared request prompt and session
+binding, and the final text receipt. It rereads journal files before
+returning a verdict. Four synthetic mismatches are rejected even when the
+outer file digest matches. The tightened verifier reproduced the same held
+revision on the read-only VM100 copy, with zero new calls or dispatches.
+
 The disposable runner provisions the synthetic Hub/control/NEWS databases
 inside one PostgreSQL container. The Russian NEWS worker gets the existing
 per-instance SELECT-only control role. Its administrative control DSN is used
