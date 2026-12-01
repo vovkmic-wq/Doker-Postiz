@@ -472,6 +472,28 @@ and complete Postiz/Temporal/search recovery still require acceptance.
 Receipt `data/check-runs/d10-coordinated-recovery-vm100-20261201/receipt.json`,
 SHA-256 `d64c694d7867c1a2bfdc3903d765129eabe2127855376d11362e39ec4bb72b50`.
 
+The host-side `checkpoint_writer_fence.hold_checkpoint_writers` reuses the
+E2 supervisor's exact-ID inspect/stop operations and cgroup drain check.
+The administrative coordinator must own the per-instance maintenance lock,
+provide a complete approved writer roster and isolate other lifecycle
+controllers and unregistered writers. Bind each writer to a Compose
+project/service, full container and image IDs and the expected network mode.
+The helper verifies all bindings before its first stop. It checks the fixed
+roster, host boot ID, cgroup drain and unchanged stopped generations before
+and after captures. It leaves stopped writers offline. The coordinator must
+invalidate the checkpoint on any failed check and resume only through the
+ordinary ownership and reconciliation procedure.
+
+On VM100 this guard stopped three active fixture writer containers. Their
+files remained unchanged across capture of PostgreSQL, Redis and uploads,
+and the storage verifier accepted the resulting signed interval. An
+incorrect writer image failed before any container was stopped. An intentional
+start/stop of a bound fixture writer invalidated a second interval.
+The restored clone stayed isolated. Production rollout still needs its
+approved roster, maintenance ownership, all service captures and a durable
+archive. Receipt `data/check-runs/d10-writer-fence-vm100-20261201/receipt.json`,
+SHA-256 `4fcf2170a3ef5683bb733cf354940859be8a3b313f820eece7d8086abb0db993`.
+
 ### Support attestation issuer
 
 The separate Linux role runs `storage_support_issue`:
