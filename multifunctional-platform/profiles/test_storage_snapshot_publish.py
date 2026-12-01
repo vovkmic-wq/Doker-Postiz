@@ -1,6 +1,29 @@
+from contextlib import nullcontext
+
 import pytest
 
 import storage_snapshot_publish as publisher
+
+
+def test_publisher_refuses_replaced_support_before_collecting(monkeypatch, tmp_path):
+    ready = tmp_path / publisher.SNAPSHOT_READY_FILE
+    ready.write_bytes(b"old readiness")
+    snapshot = tmp_path / "snapshot.json"
+    snapshot.write_bytes(b"old snapshot")
+    config = {name: None for name in publisher._CONFIG_FIELDS}
+    config["schema"] = "storage-collector-config-v1"
+    monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
+    monkeypatch.setattr(publisher, "_read_only_json", lambda _dir, name: (
+        (config, "1" * 64) if name == "collector.json" else ({"schema": "storage-support-evidence-v2"}, "2" * 64)
+    ))
+    monkeypatch.setattr(publisher, "_read_bytes", lambda *_args, **_kwargs: pytest.fail("unexpected key read"))
+
+    with pytest.raises(ValueError, match="STORAGE_PUBLISH_SUPPORT_PIN_MISMATCH"):
+        publisher.publish_snapshot(inputs=tmp_path, evidence=tmp_path, keys=tmp_path, policy_pin="3" * 64,
+                                   image_digest="sha256:" + "4" * 64, boundary_pin="5" * 64, support_pin="6" * 64)
+    assert snapshot.read_bytes() == b"old snapshot"
+    assert not ready.exists()
 
 
 def test_publisher_connects_all_three_collectors_and_binds_passfile(monkeypatch, tmp_path):

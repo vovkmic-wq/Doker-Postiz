@@ -125,7 +125,7 @@ def _suspend_publication(inputs: Path) -> None:
 
 
 def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: str, image_digest: str,
-                     boundary_pin: str) -> str:
+                     boundary_pin: str, support_pin: str) -> str:
     with _publication_lock(inputs):
         # A crash or failure anywhere after this point leaves admission closed.
         (inputs / SNAPSHOT_READY_FILE).unlink(missing_ok=True)
@@ -134,7 +134,9 @@ def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: st
         if (not isinstance(config, dict) or set(config) != _CONFIG_FIELDS
                 or config["schema"] != "storage-collector-config-v1"):
             raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
-        support, _ = _read_only_json(evidence, "support.json")
+        support, support_sha = _read_only_json(evidence, "support.json")
+        if support_sha != support_pin:
+            raise ValueError("STORAGE_PUBLISH_SUPPORT_PIN_MISMATCH")
         policy_bytes = _read_bytes(inputs / "policy.json", 2 * 1024 * 1024)
         observer_key = serialization.load_pem_private_key(_read_bytes(keys / "observer.pem", 4096, private=True), None)
         snapshot = produce_storage_snapshot(
@@ -179,12 +181,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--policy-pin")
     parser.add_argument("--image-digest")
     parser.add_argument("--boundary-pin")
+    parser.add_argument("--support-pin")
     args = parser.parse_args(argv)
     if not sys.platform.startswith("linux"):
         print("STORAGE_PUBLISH_LINUX_REQUIRED", file=sys.stderr)
         return 2
     try:
-        supplied = (args.evidence, args.keys, args.policy_pin, args.image_digest, args.boundary_pin)
+        supplied = (args.evidence, args.keys, args.policy_pin, args.image_digest, args.boundary_pin, args.support_pin)
         if args.suspend:
             if any(supplied):
                 raise ValueError("STORAGE_PUBLISH_SUSPEND_SCOPE_INVALID")
@@ -203,7 +206,8 @@ def main(argv: list[str] | None = None) -> int:
                 (evidence, keys), (keys, evidence))):
             raise ValueError("STORAGE_PUBLISH_INPUT_SCOPE_INVALID")
         identifier = publish_snapshot(inputs=inputs, evidence=evidence, keys=keys, policy_pin=args.policy_pin,
-                                      image_digest=args.image_digest, boundary_pin=args.boundary_pin)
+                                      image_digest=args.image_digest, boundary_pin=args.boundary_pin,
+                                      support_pin=args.support_pin)
     except (OSError, ValueError, TypeError, KeyError, RuntimeError, psycopg.Error) as exc:
         message = str(exc)
         code = message if re.fullmatch(r"STORAGE_[A-Z0-9_]+", message) else "STORAGE_PUBLISH_FAILED"

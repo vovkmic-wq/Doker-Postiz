@@ -340,6 +340,9 @@ counters and recovery timestamps to the exact policy and instance.
 its matched successful restore and the signed checkpoint boundary. The
 producer checks the boundary digest against the current cycle pin before
 collecting. A signed v1 attestation cannot publish new readiness.
+The publisher also checks the SHA-256 of the exact `support.json` bytes
+against the digest returned by that cycle's issuer. An otherwise valid
+attestation for the same boundary cannot replace those bytes.
 
 The producer calls trusted readers for PostgreSQL, volumes and components.
 It validates the combined v2 envelope before signing, rejects incomplete
@@ -356,7 +359,8 @@ directly and publishes one observation. In the storage image run:
 ```sh
 /opt/venv/bin/python -m storage_snapshot_publish \
   --inputs /run/admission --evidence /run/evidence --keys /run/keys \
-  --policy-pin "$POLICY_SHA256" --image-digest "$VERIFIED_COLLECTOR_IMAGE_DIGEST"
+  --policy-pin "$POLICY_SHA256" --image-digest "$VERIFIED_COLLECTOR_IMAGE_DIGEST" \
+  --boundary-pin "$BOUNDARY_PIN" --support-pin "$CURRENT_ISSUER_OUTPUT_SHA256"
 ```
 
 Mount separate directories. The observer alone can write the admission
@@ -640,6 +644,15 @@ admission. The rehearsal recorded zero durable attempts and external effects.
 Receipt `data/check-runs/d11-coordinated-boundary-vm100-20261201/receipt.json`,
 SHA-256 `f023a41bc70363c8d7f0ae2132e012422117db24541964beef1a39f2245749b5`.
 
+In a second VM100 Compose rehearsal, a synthetic fault replaced
+`support.json` after the issuer returned its digest and before publication.
+The replacement had a valid support signature and the same D10 boundary.
+Publication failed on the exact-byte pin. Admission stayed suspended,
+the previous snapshot was preserved, and a fresh cycle reopened access.
+The durable attempt table was empty. Receipt
+`data/check-runs/d11-support-handoff-vm100-20261201/receipt.json`, SHA-256
+`4ce273ea2f1a0a3c9399f2bd302a84347b702eb6e6bcf2daf4ef149037db5f10`.
+
 ### Measuring per-class budgets
 
 `storage_class_metrics` measures every location of every class in the
@@ -726,7 +739,9 @@ fixed `STORAGE_OBSERVATION_INSTANCE` and `STORAGE_OBSERVATION_PROFILE`.
 Provide `STORAGE_PINS_DIR/cycle-pins.json`, the independently provisioned
 `STORAGE_PINS_TRUST_DIR/pins.pub.pem`, and the expected `STORAGE_PINS_KEY_ID`.
 The runner stages the class and application bytes atomically and supplies
-their SHA-256 values directly to the next role.
+their SHA-256 values directly to the next role. It passes the issuer's
+output digest as `--support-pin` to the publisher. Any mismatch leaves
+admission suspended and preserves the prior snapshot for reconciliation.
 
 `storage-cycle-pins-v2` contains `project`, `instance_id`, `profile`,
 `image_digest`, positive `sequence`, UTC `issued_at` and `expires_at`,

@@ -36,6 +36,8 @@ def test_observation_cycle_pins_exact_stage_bytes():
     for role in ("support", "publish"):
         arguments = dict(calls)[role]
         assert arguments[arguments.index("--boundary-pin") + 1] == PINS["boundary"]
+    publish = dict(calls)["publish"]
+    assert publish[publish.index("--support-pin") + 1] == "6" * 64
 
 
 @pytest.mark.parametrize("role", ["classes", "readiness", "support", "pins"])
