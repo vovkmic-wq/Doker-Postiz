@@ -50,6 +50,19 @@ the shared control edge; poll and prepare stay on separate DB routes. The binder
 is always candidate-only, an absent trust pin is incomplete, and canonical
 prestart/execution remain fail-closed for external networks.
 
+The signed A22-N create authorization now has a durable consume-only API. It
+revalidates raw signed bytes, actual evidence, pins and expiry, then reserves
+unique authorization ID/nonce in the pre-provisioned SQLite journal on the
+signed UUID-bound ext4 volume. A successful record means `consumed_before_effect`;
+there is no Docker executor and the E8 executable status allowlist stays empty.
+Reject noncanonical schema objects, including triggers/views, and reread the
+poison marker after acquiring the SQLite writer lock.
+Missing mounts/files, damaged journals, or uncertain commits stop consumption;
+never reset or replay. Restore rollback can lose consumed rows and has no
+anti-rollback witness, so a separate reconciliation hold is required. Windows
+tests cover synthetic SQLite semantics only, not Linux mount or durability
+acceptance.
+
 The E1 Postiz 2.25.1 digest pins only the Postiz image. It does not pin the other
 images or accept either the E1 candidate or the 18-service E8 candidate as a
 whole. Compose image placeholders do not prove digests or receipt approval. The

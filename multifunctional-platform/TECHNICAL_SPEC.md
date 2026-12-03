@@ -3588,4 +3588,33 @@ existing 2.0.17 deployment.
 
 #### E2 strict unknown-journal parsing and negative regression — 30 November 2026
 
-The smoke probe uses duplicate-key-rejecting JSON parsing for the exact bounded unknown journal. Negative tests cover invalid intent/session/create/failure bindings, malformed and oversized files, response evidence, incomplete/extra/multiple journals and symlink evidence. The smoke probe digest is updated in the exact runtime lock and build-helper pin. Focused suite: 67 passed, 3 Windows symlink-capability skips. This remains local harness evidence; the real candidate runtime and cleanup scenario still require post-D12 VM113 acceptance.
+
+#### A22-N signed authorization durable consume-only journal — 3 December 2026
+
+`deployment/e8/a22n_create_authorization.py::consume_authorization` accepts raw
+signed envelope bytes plus actual evidence and re-runs signature, independent
+trust-pin, artifact/runtime equality, and current UTC-expiry checks itself. It
+rechecks them under SQLite `BEGIN IMMEDIATE`, then stores unique
+`authorization_id` and `nonce`, SHA-256 of exact envelope bytes, and SHA-256 of
+canonical signed bindings in one transaction. SQLite uses `DELETE` journal mode
+and verifies effective `synchronous=EXTRA`, application/schema IDs, integrity,
+the exact canonical table/two unique indexes with no triggers/views, and the
+committed ID, nonce and hashes. The poison marker is reread after the writer lock
+is acquired. The record means consumed before any effect; no Docker
+executor or downstream effect is implemented, and
+`NEWS_RU_EXECUTABLE_PLAN_STATUSES` remains empty.
+
+Production accepts only the exact root-owned ext4 mount
+`/srv/max-postiz-e1` whose device matches the UUID in the signed target and
+`/dev/disk/by-uuid`. It requires the already provisioned root-only
+`/srv/max-postiz-e1/a22n-consume` directory, SQLite DB, and poison marker; all
+opens fail closed without creating paths or falling back to root storage. An
+ambiguous commit/fsync outcome permanently poisons the journal until separately
+reconciled. There is no release/reset path. A restore/rollback can remove rows;
+no anti-rollback witness exists, so restore cannot authorize further consume
+without an external hold/reconciliation decision.
+
+Windows tests cover synthetic SQLite transaction/replay/concurrency semantics
+only. They do not prove Linux mount UUID, root-only permissions, ext4 fsync, or
+production trust pins. No VM, Docker, or effect was used; Linux acceptance is
+still outstanding.

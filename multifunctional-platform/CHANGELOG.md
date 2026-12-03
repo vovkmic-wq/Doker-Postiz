@@ -1,3 +1,46 @@
+## 1.0.980 — 2026-12-03, Europe/Moscow
+
+- Recorded the full repository check result for the E8/A22-N consume-only slice:
+  8,470 passed, 216 skipped, 0 failed/errors; report
+  `data/check-runs/20261203T121200Z-fb798266`. PostgreSQL mode was attempted but
+  could not start because `TEST_DATABASE_URL` is unset. Linux mount/flock
+  acceptance remains untested. `git diff --check` is rerun after this entry.
+
+## 1.0.979 — 2026-12-03, Europe/Moscow
+
+- Serialized A22-N consume through final commit durability/read-back/poison
+  handling with a bounded exclusive POSIX `flock` on the verified journal fd.
+  Locking is required on production; timeout or unavailable lock fails closed.
+  Added a post-commit ambiguity-window regression proving the next consumer
+  waits and rejects on the durable poison marker. Targeted suite: 59 passed.
+  Synthetic Windows SQLite tests do not establish Linux mount/durability
+  acceptance. No Docker/SSH/VM or runtime effects.
+
+## 1.0.978 — 2026-12-03, Europe/Moscow
+
+- Hardened A22-N durable consume against waiting-writer poison races by
+  rechecking the marker under the SQLite writer lock. Pinned exact consume
+  schema/index inventory; reject triggers/views/extra objects and verify nonce
+  in read-back. Added poisoned-waiter contention and trigger injection tests.
+  Targeted authorization suite: 58 passed; Ruff, py_compile, schema validation
+  and `git diff --check` passed. No Docker/SSH/VM; SQLite tests are synthetic and
+  do not prove Linux mount/durability acceptance.
+
+## 1.0.977 — 2026-12-03, Europe/Moscow
+
+- Added signed A22-N create-authorization durable consumption before effects.
+  Each call revalidates raw authorization/actual evidence, independent pins and
+  current expiry, then records unique ID/nonce and exact raw/bindings hashes in
+  a SQLite `BEGIN IMMEDIATE` transaction with DELETE/EXTRA durability, integrity
+  checks, read-back and a persistent poison marker for ambiguous commit/fsync.
+  Production is fixed to the pre-provisioned root-only subdirectory on the exact
+  UUID-matched ext4 `/srv/max-postiz-e1` mount; missing state fails closed.
+  Restore rollback has no anti-rollback witness; reconciliation is outside this
+  change. Updated E8 README, TECHNICAL_SPEC, agent and prompt. Targeted tests: 56
+  passed; Ruff, py_compile, schema and diff check passed. Windows SQLite tests do
+  not establish Linux mount/durability acceptance. Gate remains empty; no
+  executor, Docker/SSH/VM, or runtime effect.
+
 ## 1.0.976 — 2026-12-03, Europe/Moscow
 
 - E1 README now records the library-only API, missing CLI/collector, caller

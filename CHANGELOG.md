@@ -1,3 +1,48 @@
+## 1.3.539 — 2026-12-03, Europe/Moscow
+
+- Full `python scripts/check.py` passed on the updated working tree: 8,470 passed,
+  216 skipped, 0 failed/errors; report `data/check-runs/20261203T121200Z-fb798266`.
+  Skips are Windows/POSIX restrictions and unavailable `TEST_DATABASE_URL`.
+  `python scripts/check.py --postgres` was attempted and stopped at environment
+  validation because no dedicated test database URL is configured. The final
+  doc-only changelog append is after the full report; `git diff --check` is rerun.
+
+## 1.3.538 — 2026-12-03, Europe/Moscow
+
+- Closed the A22-N consume finalization race with a bounded exclusive POSIX
+  `flock` on the already-verified SQLite journal inode. The lock is held from
+  before poison checks through transaction commit, fsync/read-back, and any
+  poison decision; lock timeout or unavailable locking fails closed. Added a
+  regression that pauses after commit, makes finalization ambiguous, and proves
+  a waiting consumer sees the poison marker without committing. Targeted suite:
+  59 passed. Linux mount/durability acceptance remains untested; no Docker,
+  SSH, VM, executor, or runtime effect.
+
+## 1.3.537 — 2026-12-03, Europe/Moscow
+
+- Closed two additional E8/A22-N consume review races. A consumer now rereads
+  the poison marker after acquiring `BEGIN IMMEDIATE`, preventing a waiter from
+  proceeding after another process poisons the journal. The journal verifier
+  pins the canonical table and allowed unique indexes, rejects triggers/views
+  and extra schema objects, and checks nonce in post-commit read-back. Added
+  contention and trigger regressions. Targeted tests: 58 passed; Ruff,
+  py_compile, authorization schema, and `git diff --check` passed. No
+  Docker/SSH/VM; Linux mount/durability acceptance remains untested.
+
+## 1.3.536 — 2026-12-03, Europe/Moscow
+
+- Implemented E8/A22-N durable consume-only reservation from raw signed bytes.
+  The consumer revalidates actual evidence, trust pins and expiry, then uses one
+  SQLite `BEGIN IMMEDIATE` transaction with unique authorization ID/nonce,
+  exact-envelope and signed-bindings hashes, DELETE journal mode, synchronous
+  EXTRA, integrity/read-back checks, and a durable unknown-outcome poison stop.
+  Production requires the exact signed UUID-backed ext4 mount and pre-provisioned
+  root-only subdirectory/database/marker; no fallback or path creation exists.
+  Updated TECHNICAL_SPEC, IMPLEMENTATION_PROMPT, E8 README and agent guidance.
+  Targeted tests: 56 passed; Ruff, py_compile, authorization schema, and
+  `git diff --check` passed. Windows tests cover SQLite semantics only. No
+  Linux mount acceptance, Docker, VM, SSH, executor, or runtime effect.
+
 ## 1.3.535 — 2026-12-03, Europe/Moscow
 
 - Clarified that the E1 preflight is a library API with no CLI or trusted

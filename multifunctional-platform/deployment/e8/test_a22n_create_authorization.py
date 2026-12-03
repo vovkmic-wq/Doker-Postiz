@@ -5,9 +5,13 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import sqlite3
+import threading
 from uuid import UUID
 
 import pytest
@@ -19,7 +23,11 @@ from a22n_create_authorization import (
     CreateAuthorizationError,
     CreateConsumeUnavailable,
     canonical_bytes,
-    require_durable_consumption,
+    _consume_authorization_for_test,
+    _initialize_test_consume_journal,
+    CONSUME_COLUMNS,
+    CONSUME_APPLICATION_ID,
+    CONSUME_SCHEMA_VERSION,
     verify_actual_evidence,
     verify_authorization,
 )
@@ -179,11 +187,249 @@ def test_expired_authorization_is_rejected():
         verify(signed(value))
 
 
-def test_authorization_is_never_consumed_or_executable_here(tmp_path):
-    validated = verify(signed())
-    with pytest.raises(CreateConsumeUnavailable, match="A22N_AUTH_DURABLE_CONSUME_UNIMPLEMENTED"):
-        require_durable_consumption(validated, journal_path=tmp_path / "journal.json")
-    assert not (tmp_path / "journal.json").exists()
+def _consume_test_paths(tmp_path):
+    journal = tmp_path / "fixture" / "consume.sqlite3"
+    poison = tmp_path / "fixture" / "consume.poison"
+    _initialize_test_consume_journal(journal, poison)
+    return journal, poison
+
+
+def test_durable_consume_records_exact_raw_and_signed_binding_hashes(tmp_path):
+    envelope = signed()
+    raw = auth_bytes(envelope)
+    actual = actual_evidence(envelope)
+    journal, poison = _consume_test_paths(tmp_path)
+    result = _consume_authorization_for_test(raw, actual, journal, poison)
+    assert result["status"] == "synthetic_journal_consume_only_not_linux_mount_acceptance"
+    assert result["raw_sha256"] == sha_bytes(raw)
+    assert result["bindings_sha256"] == sha_bytes(canonical_bytes(envelope["payload"]["bindings"]))
+    connection = sqlite3.connect(journal)
+    try:
+        assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert connection.execute("PRAGMA application_id").fetchone() == (CONSUME_APPLICATION_ID,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (CONSUME_SCHEMA_VERSION,)
+        assert tuple(row[1] for row in connection.execute("PRAGMA table_info(consumed_authorizations)")) == CONSUME_COLUMNS
+    finally:
+        connection.close()
+
+
+def test_consumed_authorization_id_replay_is_blocked(tmp_path):
+    envelope = signed()
+    raw = auth_bytes(envelope)
+    actual = actual_evidence(envelope)
+    journal, poison = _consume_test_paths(tmp_path)
+    _consume_authorization_for_test(raw, actual, journal, poison)
+    with pytest.raises(CreateConsumeUnavailable, match="A22N_AUTH_CONSUME_REPLAY_ID"):
+        _consume_authorization_for_test(raw, actual, journal, poison)
+
+
+def test_duplicate_nonce_with_different_authorization_id_is_blocked(tmp_path):
+    first = signed()
+    second_payload = payload()
+    second_payload["authorization_id"] = str(UUID(int=3))
+    second = signed(second_payload)
+    journal, poison = _consume_test_paths(tmp_path)
+    _consume_authorization_for_test(auth_bytes(first), actual_evidence(first), journal, poison)
+    with pytest.raises(CreateConsumeUnavailable, match="A22N_AUTH_CONSUME_REPLAY_NONCE"):
+        _consume_authorization_for_test(auth_bytes(second), actual_evidence(second), journal, poison)
+
+
+def test_concurrent_consume_has_exactly_one_durable_winner(tmp_path):
+    envelope = signed()
+    raw = auth_bytes(envelope)
+    actual = actual_evidence(envelope)
+    journal, poison = _consume_test_paths(tmp_path)
+    barrier = threading.Barrier(2)
+
+    def consume():
+        barrier.wait()
+        try:
+            return _consume_authorization_for_test(raw, actual, journal, poison)["status"]
+        except CreateConsumeUnavailable as error:
+            return error.args[0]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _index: consume(), range(2)))
+    assert results.count("synthetic_journal_consume_only_not_linux_mount_acceptance") == 1
+    assert results.count("A22N_AUTH_CONSUME_REPLAY_ID") == 1
+
+
+def test_corrupt_or_unavailable_consume_journal_fails_closed(tmp_path):
+    journal, poison = _consume_test_paths(tmp_path / "corrupt")
+    journal.write_bytes(b"not a sqlite database")
+    envelope = signed()
+    with pytest.raises(CreateConsumeUnavailable):
+        _consume_authorization_for_test(auth_bytes(envelope), actual_evidence(envelope), journal, poison)
+
+    missing_journal = tmp_path / "missing" / "consume.sqlite3"
+    missing_poison = tmp_path / "missing" / "consume.poison"
+    missing_poison.parent.mkdir(parents=True)
+    missing_poison.write_bytes(b"0")
+    with pytest.raises(CreateConsumeUnavailable, match="A22N_AUTH_CONSUME_JOURNAL_UNAVAILABLE"):
+        _consume_authorization_for_test(auth_bytes(envelope), actual_evidence(envelope), missing_journal, missing_poison)
+
+
+def test_unknown_commit_marker_blocks_all_later_consumes(tmp_path):
+    journal, poison = _consume_test_paths(tmp_path)
+    fd = os.open(poison, os.O_RDWR)
+    try:
+        with pytest.raises(CreateConsumeUnavailable, match="A22N_AUTH_CONSUME_OUTCOME_UNKNOWN"):
+            authorization._poison_consume_journal(fd, poison.parent, test_mode=True)
+    finally:
+        os.close(fd)
+    envelope = signed()
+    with pytest.raises(CreateConsumeUnavailable, match="A22N_AUTH_CONSUME_JOURNAL_POISONED"):
+        _consume_authorization_for_test(auth_bytes(envelope), actual_evidence(envelope), journal, poison)
+
+
+def test_waiting_consumer_rechecks_poison_marker_after_writer_lock(tmp_path, monkeypatch):
+    envelope = signed()
+    raw = auth_bytes(envelope)
+    actual = actual_evidence(envelope)
+    journal, poison = _consume_test_paths(tmp_path)
+    writer = sqlite3.connect(journal, isolation_level=None)
+    writer.execute("BEGIN IMMEDIATE")
+    real_connect = sqlite3.connect
+    begin_attempted = threading.Event()
+
+    class ConnectionProxy:
+        def __init__(self, connection):
+            self.connection = connection
+
+        def execute(self, sql, *args):
+            if sql.strip().upper() == "BEGIN IMMEDIATE":
+                begin_attempted.set()
+            return self.connection.execute(sql, *args)
+
+        def __getattr__(self, name):
+            return getattr(self.connection, name)
+
+    def observed_connect(*args, **kwargs):
+        return ConnectionProxy(real_connect(*args, **kwargs))
+
+    monkeypatch.setattr(authorization.sqlite3, "connect", observed_connect)
+
+    def waiting_consumer():
+        try:
+            return _consume_authorization_for_test(raw, actual, journal, poison)["status"]
+        except CreateConsumeUnavailable as error:
+            return error.args[0]
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(waiting_consumer)
+        assert begin_attempted.wait(timeout=5)
+        poison_fd = os.open(poison, os.O_RDWR)
+        try:
+            os.lseek(poison_fd, 0, os.SEEK_SET)
+            os.write(poison_fd, b"1")
+            os.fsync(poison_fd)
+        finally:
+            os.close(poison_fd)
+        writer.rollback()
+        writer.close()
+        assert future.result(timeout=5) == "A22N_AUTH_CONSUME_JOURNAL_POISONED"
+    reader = real_connect(journal)
+    try:
+        assert reader.execute("SELECT count(*) FROM consumed_authorizations").fetchone() == (0,)
+    finally:
+        reader.close()
+
+
+def test_post_commit_ambiguity_poison_blocks_waiter_until_finalization(tmp_path, monkeypatch):
+    envelope = signed()
+    raw = auth_bytes(envelope)
+    actual = actual_evidence(envelope)
+    journal, poison = _consume_test_paths(tmp_path)
+    underlying_lock = threading.Lock()
+    second_lock_attempt = threading.Event()
+    attempts_lock = threading.Lock()
+    attempts = 0
+
+    class ObservedLock:
+        def acquire(self, *, timeout):
+            nonlocal attempts
+            with attempts_lock:
+                attempts += 1
+                if attempts == 2:
+                    second_lock_attempt.set()
+            return underlying_lock.acquire(timeout=timeout)
+
+        def release(self):
+            underlying_lock.release()
+
+    monkeypatch.setattr(authorization, "_TEST_CONSUME_LOCK", ObservedLock())
+    committed = threading.Event()
+    finish_finalization = threading.Event()
+
+    def ambiguous_after_commit():
+        committed.set()
+        assert finish_finalization.wait(timeout=5)
+        raise OSError("simulated fsync ambiguity")
+
+    def consume_a():
+        try:
+            return _consume_authorization_for_test(
+                raw, actual, journal, poison, after_commit=ambiguous_after_commit,
+            )["status"]
+        except CreateConsumeUnavailable as error:
+            return error.args[0]
+
+    def consume_b():
+        try:
+            return _consume_authorization_for_test(raw, actual, journal, poison)["status"]
+        except CreateConsumeUnavailable as error:
+            return error.args[0]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(consume_a)
+        assert committed.wait(timeout=5)
+        second = pool.submit(consume_b)
+        assert second_lock_attempt.wait(timeout=5)
+        finish_finalization.set()
+        assert first.result(timeout=5) == "A22N_AUTH_CONSUME_OUTCOME_UNKNOWN"
+        assert second.result(timeout=5) == "A22N_AUTH_CONSUME_JOURNAL_POISONED"
+
+    connection = sqlite3.connect(journal)
+    try:
+        assert connection.execute("SELECT count(*) FROM consumed_authorizations").fetchone() == (1,)
+    finally:
+        connection.close()
+
+
+def test_consume_rejects_journal_triggers_that_could_mutate_claims(tmp_path):
+    journal, poison = _consume_test_paths(tmp_path)
+    connection = sqlite3.connect(journal)
+    try:
+        connection.execute(
+            "CREATE TRIGGER mutate_nonce AFTER INSERT ON consumed_authorizations "
+            "BEGIN UPDATE consumed_authorizations SET nonce='changed' "
+            "WHERE authorization_id=NEW.authorization_id; END"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    envelope = signed()
+    with pytest.raises(CreateConsumeUnavailable, match="A22N_AUTH_CONSUME_JOURNAL_CORRUPT"):
+        _consume_authorization_for_test(auth_bytes(envelope), actual_evidence(envelope), journal, poison)
+
+
+def test_invalid_actual_and_expired_at_consume_do_not_reserve(tmp_path, monkeypatch):
+    envelope = signed()
+    raw = auth_bytes(envelope)
+    actual = actual_evidence(envelope)
+    journal, poison = _consume_test_paths(tmp_path)
+    changed = deepcopy(actual)
+    changed["artifacts"]["candidate"] = b"wrong"
+    with pytest.raises(CreateAuthorizationError, match="A22N_AUTH_ACTUAL_ARTIFACT_HASH_MISMATCH"):
+        _consume_authorization_for_test(raw, changed, journal, poison)
+    monkeypatch.setattr(authorization, "_utc_now", lambda: NOW + timedelta(hours=2))
+    with pytest.raises(CreateAuthorizationError, match="A22N_AUTH_EXPIRED_OR_NOT_YET_VALID"):
+        _consume_authorization_for_test(raw, actual, journal, poison)
+    connection = sqlite3.connect(journal)
+    try:
+        assert connection.execute("SELECT count(*) FROM consumed_authorizations").fetchone() == (0,)
+    finally:
+        connection.close()
 
 
 def test_self_selected_attacker_key_is_rejected_by_separate_operator_pin(tmp_path, monkeypatch):

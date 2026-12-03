@@ -1,7 +1,8 @@
-"""Offline Ed25519 verification for the A22-N create-only authorization envelope.
+"""Offline Ed25519 verification and durable one-use consume for A22-N authorization.
 
-This module verifies a signed authorization against an out-of-band public-key pin.
-It does not consume a nonce, execute Docker, or change candidate-only plan gates.
+This module verifies a signed authorization against an out-of-band public-key pin
+and can record a one-use consume before any effect. It never executes Docker or
+changes candidate-only plan gates.
 """
 
 from __future__ import annotations
@@ -11,7 +12,10 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import stat
+import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from pathlib import PurePosixPath
@@ -28,7 +32,7 @@ class CreateAuthorizationError(ValueError):
 
 
 class CreateConsumeUnavailable(RuntimeError):
-    """The signed authorization cannot be consumed until durable CAS exists."""
+    """Fail-closed durable consume failure or unknown commit outcome."""
 
 
 REQUIRED_BINDINGS = {
@@ -41,6 +45,25 @@ MAX_ENVELOPE_BYTES = 64 * 1024
 MAX_TRUST_PINS_BYTES = 16 * 1024
 MAX_JSON_DEPTH = 32
 TRUST_MOUNTPOINT = "/run/secrets"
+CONSUME_VOLUME_MOUNTPOINT = Path("/srv/max-postiz-e1")
+CONSUME_PRIVATE_DIRECTORY = CONSUME_VOLUME_MOUNTPOINT / "a22n-consume"
+CONSUME_JOURNAL_PATH = CONSUME_PRIVATE_DIRECTORY / "authorization.sqlite3"
+CONSUME_POISON_PATH = CONSUME_PRIVATE_DIRECTORY / "unknown-outcome.poison"
+CONSUME_APPLICATION_ID = 0x4132324E
+CONSUME_SCHEMA_VERSION = 1
+CONSUME_COLUMNS = ("authorization_id", "nonce", "raw_sha256", "bindings_sha256", "volume_uuid", "consumed_at")
+CONSUME_CREATE_SQL = (
+    "CREATE TABLE consumed_authorizations (authorization_id TEXT NOT NULL PRIMARY KEY, "
+    "nonce TEXT NOT NULL UNIQUE, raw_sha256 TEXT NOT NULL, bindings_sha256 TEXT NOT NULL, "
+    "volume_uuid TEXT NOT NULL, consumed_at TEXT NOT NULL)"
+)
+CONSUME_INDEX_NAMES = frozenset({
+    "sqlite_autoindex_consumed_authorizations_1",
+    "sqlite_autoindex_consumed_authorizations_2",
+})
+CONSUME_LOCK_TIMEOUT_SECONDS = 5.0
+_CONSUME_POISONED_IN_PROCESS = False
+_TEST_CONSUME_LOCK = threading.Lock()
 
 
 def _reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -445,7 +468,392 @@ def verify_actual_evidence(raw_authorization: bytes, actual: dict[str, Any]) -> 
     return {"status": "actual_evidence_matched_not_consumed", "authorization_id": payload["authorization_id"]}
 
 
-def require_durable_consumption(_verified: dict[str, Any], *, journal_path: str | Path) -> None:
-    """Fail closed until cross-platform durable atomic CAS is implemented and audited."""
-    del journal_path
-    raise CreateConsumeUnavailable("A22N_AUTH_DURABLE_CONSUME_UNIMPLEMENTED")
+def _consume_fail(code: str) -> None:
+    raise CreateConsumeUnavailable(code)
+
+
+def _mount_fields(expected_uuid: str) -> tuple[Path, int, int]:
+    """Verify the exact dedicated ext4 mount and its UUID-backed block source."""
+    if os.name != "posix" or str(UUID(expected_uuid)) != expected_uuid:
+        _consume_fail("A22N_AUTH_CONSUME_VOLUME_INVALID")
+    mount = CONSUME_VOLUME_MOUNTPOINT
+    try:
+        mount_stat = mount.lstat()
+        if (not stat.S_ISDIR(mount_stat.st_mode) or mount.is_symlink()
+                or mount_stat.st_uid != 0 or mount_stat.st_mode & 0o022):
+            _consume_fail("A22N_AUTH_CONSUME_VOLUME_PERMISSIONS_INVALID")
+        mount_rows: list[tuple[str, str, str, str]] = []
+        for line in Path("/proc/self/mountinfo").read_text(encoding="utf-8").splitlines():
+            before, separator, after = line.partition(" - ")
+            left = before.split()
+            right = after.split()
+            if separator and len(left) >= 6 and len(right) >= 2:
+                path = left[4].replace("\\040", " ")
+                if path == str(mount):
+                    mount_rows.append((left[2], left[5], right[0], right[1]))
+        if len(mount_rows) != 1:
+            _consume_fail("A22N_AUTH_CONSUME_VOLUME_MOUNT_INVALID")
+        device_number, options, fs_type, source = mount_rows[0]
+        if fs_type != "ext4" or "rw" not in options.split(",") or source == "-":
+            _consume_fail("A22N_AUTH_CONSUME_VOLUME_MOUNT_INVALID")
+        uuid_device = os.stat(f"/dev/disk/by-uuid/{expected_uuid}")
+        source_device = os.stat(source)
+        if (not stat.S_ISBLK(uuid_device.st_mode) or not stat.S_ISBLK(source_device.st_mode)
+                or uuid_device.st_rdev != source_device.st_rdev):
+            _consume_fail("A22N_AUTH_CONSUME_VOLUME_UUID_MISMATCH")
+        major_text, minor_text = device_number.split(":", 1)
+        expected_dev = os.makedev(int(major_text), int(minor_text))
+        if mount_stat.st_dev != expected_dev or source_device.st_rdev != expected_dev:
+            _consume_fail("A22N_AUTH_CONSUME_VOLUME_DEVICE_MISMATCH")
+        return mount, expected_dev, uuid_device.st_rdev
+    except CreateConsumeUnavailable:
+        raise
+    except (OSError, ValueError, IndexError):
+        _consume_fail("A22N_AUTH_CONSUME_VOLUME_UNAVAILABLE")
+
+
+def _secure_consume_files(journal_path: Path, poison_path: Path, expected_dev: int,
+                          *, test_mode: bool = False) -> tuple[int, int]:
+    """Open pre-provisioned root-only files without following links or creating paths."""
+    flags = os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    journal_fd = poison_fd = None
+    try:
+        if not journal_path.is_absolute() or not poison_path.is_absolute():
+            _consume_fail("A22N_AUTH_CONSUME_PATH_INVALID")
+        parent = journal_path.parent
+        parent_info = parent.lstat()
+        if (not stat.S_ISDIR(parent_info.st_mode) or parent.is_symlink()
+                or (not test_mode and (parent_info.st_uid != 0 or parent_info.st_mode & 0o077))
+                or parent_info.st_dev != expected_dev):
+            _consume_fail("A22N_AUTH_CONSUME_PATH_PERMISSIONS_INVALID")
+        if parent.resolve(strict=True) != parent:
+            _consume_fail("A22N_AUTH_CONSUME_PATH_INVALID")
+        journal_fd = os.open(journal_path, flags)
+        poison_fd = os.open(poison_path, flags)
+        journal_info = os.fstat(journal_fd)
+        poison_info = os.fstat(poison_fd)
+        if test_mode:
+            if not stat.S_ISREG(journal_info.st_mode) or not stat.S_ISREG(poison_info.st_mode):
+                _consume_fail("A22N_AUTH_CONSUME_FILE_INVALID")
+            return journal_fd, poison_fd
+        for info in (journal_info, poison_info):
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o077
+                    or info.st_nlink != 1 or info.st_dev != expected_dev):
+                _consume_fail("A22N_AUTH_CONSUME_FILE_PERMISSIONS_INVALID")
+        return journal_fd, poison_fd
+    except CreateConsumeUnavailable:
+        if journal_fd is not None:
+            os.close(journal_fd)
+        if poison_fd is not None:
+            os.close(poison_fd)
+        raise
+    except OSError:
+        if journal_fd is not None:
+            os.close(journal_fd)
+        if poison_fd is not None:
+            os.close(poison_fd)
+        _consume_fail("A22N_AUTH_CONSUME_JOURNAL_UNAVAILABLE")
+
+
+def _check_consume_poison(poison_fd: int) -> None:
+    os.lseek(poison_fd, 0, os.SEEK_SET)
+    if os.read(poison_fd, 2) != b"0":
+        _consume_fail("A22N_AUTH_CONSUME_JOURNAL_POISONED")
+
+
+def _acquire_consume_serialization(journal_fd: int, *, test_mode: bool) -> None:
+    """Serialize complete consume finalization on the already-verified journal inode."""
+    if test_mode:
+        if not _TEST_CONSUME_LOCK.acquire(timeout=CONSUME_LOCK_TIMEOUT_SECONDS):
+            _consume_fail("A22N_AUTH_CONSUME_LOCK_TIMEOUT")
+        return
+    if os.name != "posix":
+        _consume_fail("A22N_AUTH_CONSUME_LOCK_UNAVAILABLE")
+    try:
+        import fcntl
+    except ImportError:
+        _consume_fail("A22N_AUTH_CONSUME_LOCK_UNAVAILABLE")
+    deadline = time.monotonic() + CONSUME_LOCK_TIMEOUT_SECONDS
+    while True:
+        try:
+            fcntl.flock(journal_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                _consume_fail("A22N_AUTH_CONSUME_LOCK_TIMEOUT")
+            time.sleep(min(0.02, max(0.0, deadline - time.monotonic())))
+        except OSError:
+            _consume_fail("A22N_AUTH_CONSUME_LOCK_UNAVAILABLE")
+
+
+def _release_consume_serialization(journal_fd: int, *, test_mode: bool) -> None:
+    if test_mode:
+        _TEST_CONSUME_LOCK.release()
+        return
+    try:
+        import fcntl
+        fcntl.flock(journal_fd, fcntl.LOCK_UN)
+    except (ImportError, OSError):
+        # Closing the verified fd in the caller's finally also releases the lock.
+        pass
+
+
+def _database_uri(path: Path) -> str:
+    return path.resolve(strict=True).as_uri() + "?mode=rw"
+
+
+def _validate_consume_database(connection: sqlite3.Connection) -> None:
+    try:
+        integrity = connection.execute("PRAGMA integrity_check").fetchall()
+        app_id = connection.execute("PRAGMA application_id").fetchone()[0]
+        schema_version = connection.execute("PRAGMA user_version").fetchone()[0]
+        schema_objects = connection.execute(
+            "SELECT type, name, tbl_name, sql FROM sqlite_master "
+            "WHERE type IN ('table', 'index', 'trigger', 'view') ORDER BY type, name",
+        ).fetchall()
+        table_objects = [row for row in schema_objects if row[0] == "table"]
+        index_objects = [row for row in schema_objects if row[0] == "index"]
+        valid_schema_objects = (
+            table_objects == [("table", "consumed_authorizations", "consumed_authorizations", CONSUME_CREATE_SQL)]
+            and {row[1] for row in index_objects} == CONSUME_INDEX_NAMES
+            and all(row[2] == "consumed_authorizations" and row[3] is None for row in index_objects)
+            and not any(row[0] in {"trigger", "view"} for row in schema_objects)
+        )
+        column_rows = connection.execute("PRAGMA table_info(consumed_authorizations)").fetchall()
+        columns = tuple(row[1] for row in column_rows)
+        indexes = connection.execute("PRAGMA index_list(consumed_authorizations)").fetchall()
+        unique_nonce = False
+        for index in indexes:
+            if not index[2] or re.fullmatch(r"[A-Za-z0-9_]{1,128}", index[1]) is None:
+                continue
+            indexed_columns = connection.execute(f"PRAGMA index_info('{index[1]}')").fetchall()
+            if tuple(info[2] for info in indexed_columns) == ("nonce",):
+                unique_nonce = True
+        has_primary_id = bool(column_rows) and column_rows[0][1] == "authorization_id" and column_rows[0][5] == 1
+        strict_columns = all(row[2] == "TEXT" and row[3] == 1 for row in column_rows)
+        if (integrity != [("ok",)] or app_id != CONSUME_APPLICATION_ID
+                or schema_version != CONSUME_SCHEMA_VERSION or columns != CONSUME_COLUMNS
+                or not unique_nonce or not has_primary_id or not strict_columns
+                or not valid_schema_objects):
+            _consume_fail("A22N_AUTH_CONSUME_JOURNAL_CORRUPT")
+    except CreateConsumeUnavailable:
+        raise
+    except sqlite3.DatabaseError:
+        _consume_fail("A22N_AUTH_CONSUME_JOURNAL_CORRUPT")
+
+
+def _set_journal_pragmas(connection: sqlite3.Connection) -> None:
+    try:
+        mode = connection.execute("PRAGMA journal_mode=DELETE").fetchone()[0]
+        connection.execute("PRAGMA synchronous=EXTRA")
+        synchronous = connection.execute("PRAGMA synchronous").fetchone()[0]
+        connection.execute("PRAGMA trusted_schema=OFF")
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("PRAGMA busy_timeout=1000")
+        if str(mode).lower() != "delete" or synchronous != 3:
+            _consume_fail("A22N_AUTH_CONSUME_DURABILITY_UNAVAILABLE")
+    except CreateConsumeUnavailable:
+        raise
+    except sqlite3.DatabaseError:
+        _consume_fail("A22N_AUTH_CONSUME_JOURNAL_UNAVAILABLE")
+
+
+def _poison_consume_journal(poison_fd: int, parent: Path, *, test_mode: bool = False) -> None:
+    """Persist a global stop bit if commit/fsync outcome is ambiguous."""
+    global _CONSUME_POISONED_IN_PROCESS
+    _CONSUME_POISONED_IN_PROCESS = True
+    try:
+        os.lseek(poison_fd, 0, os.SEEK_SET)
+        written = os.write(poison_fd, b"1")
+        if written != 1:
+            _consume_fail("A22N_AUTH_CONSUME_OUTCOME_UNKNOWN")
+        os.fsync(poison_fd)
+        if not test_mode:
+            directory_fd = os.open(parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+    except OSError:
+        _consume_fail("A22N_AUTH_CONSUME_OUTCOME_UNKNOWN")
+    _consume_fail("A22N_AUTH_CONSUME_OUTCOME_UNKNOWN")
+
+
+def _consume_with_paths(raw_authorization: bytes, actual: dict[str, Any],
+                        journal_path: Path, poison_path: Path,
+                        *, expected_dev: int | None, test_mode: bool = False,
+                        after_commit_for_test: Any = None) -> dict[str, Any]:
+    """Consume through a pre-provisioned SQLite DB; no effect executor exists."""
+    if _CONSUME_POISONED_IN_PROCESS and not test_mode:
+        _consume_fail("A22N_AUTH_CONSUME_JOURNAL_POISONED")
+    # This function independently re-verifies raw authorization and runtime evidence.
+    matched = verify_actual_evidence(raw_authorization, actual)
+    verified = verify_authorization(raw_authorization)
+    payload = verified["payload"]
+    if matched["authorization_id"] != payload["authorization_id"]:
+        _consume_fail("A22N_AUTH_CONSUME_VERIFICATION_MISMATCH")
+    if not test_mode:
+        _mount, expected_dev, _uuid_dev = _mount_fields(payload["target"]["volume_uuid"])
+    if expected_dev is None:
+        _consume_fail("A22N_AUTH_CONSUME_VOLUME_UNAVAILABLE")
+    journal_fd, poison_fd = _secure_consume_files(
+        journal_path, poison_path, expected_dev, test_mode=test_mode,
+    )
+    connection = None
+    commit_attempted = False
+    serialization_locked = False
+    try:
+        _acquire_consume_serialization(journal_fd, test_mode=test_mode)
+        serialization_locked = True
+        if _CONSUME_POISONED_IN_PROCESS and not test_mode:
+            _consume_fail("A22N_AUTH_CONSUME_JOURNAL_POISONED")
+        _check_consume_poison(poison_fd)
+        connection = sqlite3.connect(_database_uri(journal_path), uri=True, timeout=1.0, isolation_level=None)
+        opened = connection.execute("PRAGMA database_list").fetchone()[2]
+        if Path(opened).resolve(strict=True) != journal_path.resolve(strict=True):
+            _consume_fail("A22N_AUTH_CONSUME_PATH_INVALID")
+        path_stat = journal_path.lstat()
+        fd_stat = os.fstat(journal_fd)
+        parent_info = journal_path.parent.lstat()
+        if (not stat.S_ISDIR(parent_info.st_mode) or journal_path.parent.is_symlink()
+                or parent_info.st_dev != expected_dev
+                or (not test_mode and (parent_info.st_uid != 0 or parent_info.st_mode & 0o077))
+                or journal_path.parent.resolve(strict=True) != journal_path.parent):
+            _consume_fail("A22N_AUTH_CONSUME_PATH_CHANGED")
+        if (not stat.S_ISREG(path_stat.st_mode)
+                or (not test_mode and (path_stat.st_uid != 0 or path_stat.st_mode & 0o077
+                                       or path_stat.st_nlink != 1 or path_stat.st_dev != expected_dev))
+                or (path_stat.st_dev, path_stat.st_ino) != (fd_stat.st_dev, fd_stat.st_ino)):
+            _consume_fail("A22N_AUTH_CONSUME_PATH_CHANGED")
+        _set_journal_pragmas(connection)
+        _validate_consume_database(connection)
+        connection.execute("BEGIN IMMEDIATE")
+        # Another process may have poisoned the marker while this one waited for
+        # the SQLite writer lock. Re-read only after acquiring that lock.
+        _check_consume_poison(poison_fd)
+        # Recheck signature, pins, and current expiry while holding the writer lock.
+        matched = verify_actual_evidence(raw_authorization, actual)
+        verified = verify_authorization(raw_authorization)
+        payload = verified["payload"]
+        authorization_id = payload["authorization_id"]
+        nonce = payload["nonce"]
+        raw_sha = hashlib.sha256(raw_authorization).hexdigest()
+        binding_sha = hashlib.sha256(canonical_bytes(payload["bindings"])).hexdigest()
+        volume_uuid = payload["target"]["volume_uuid"]
+        if matched["authorization_id"] != authorization_id:
+            _consume_fail("A22N_AUTH_CONSUME_VERIFICATION_MISMATCH")
+        if expected_dev is not None and not test_mode:
+            _mount, current_dev, _uuid_dev = _mount_fields(volume_uuid)
+            if current_dev != expected_dev:
+                _consume_fail("A22N_AUTH_CONSUME_VOLUME_CHANGED")
+        if connection.execute(
+            "SELECT 1 FROM consumed_authorizations WHERE authorization_id=?", (authorization_id,),
+        ).fetchone():
+            _consume_fail("A22N_AUTH_CONSUME_REPLAY_ID")
+        if connection.execute(
+            "SELECT 1 FROM consumed_authorizations WHERE nonce=?", (nonce,),
+        ).fetchone():
+            _consume_fail("A22N_AUTH_CONSUME_REPLAY_NONCE")
+        consumed_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        connection.execute(
+            "INSERT INTO consumed_authorizations "
+            "(authorization_id, nonce, raw_sha256, bindings_sha256, volume_uuid, consumed_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (authorization_id, nonce, raw_sha, binding_sha, volume_uuid, consumed_at),
+        )
+        commit_attempted = True
+        connection.commit()
+        if after_commit_for_test is not None:
+            if not test_mode:
+                _consume_fail("A22N_AUTH_CONSUME_TEST_HOOK_FORBIDDEN")
+            after_commit_for_test()
+        if not test_mode:
+            os.fsync(journal_fd)
+            parent_fd = os.open(journal_path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(parent_fd)
+            finally:
+                os.close(parent_fd)
+        _validate_consume_database(connection)
+        row = connection.execute(
+            "SELECT nonce, raw_sha256, bindings_sha256, volume_uuid "
+            "FROM consumed_authorizations WHERE authorization_id=?",
+            (authorization_id,),
+        ).fetchone()
+        if row != (nonce, raw_sha, binding_sha, volume_uuid):
+            _consume_fail("A22N_AUTH_CONSUME_OUTCOME_UNKNOWN")
+        result_status = "synthetic_journal_consume_only_not_linux_mount_acceptance" if test_mode else "consumed_before_effect_no_executor"
+        return {
+            "status": result_status, "authorization_id": authorization_id,
+            "raw_sha256": raw_sha, "bindings_sha256": binding_sha,
+            "volume_uuid": volume_uuid,
+        }
+    except CreateConsumeUnavailable:
+        if commit_attempted:
+            _poison_consume_journal(poison_fd, journal_path.parent, test_mode=test_mode)
+        if connection is not None and connection.in_transaction:
+            connection.rollback()
+        raise
+    except (sqlite3.DatabaseError, OSError):
+        if commit_attempted:
+            _poison_consume_journal(poison_fd, journal_path.parent, test_mode=test_mode)
+        if connection is not None and connection.in_transaction:
+            connection.rollback()
+        _consume_fail("A22N_AUTH_CONSUME_JOURNAL_UNAVAILABLE")
+    finally:
+        try:
+            if connection is not None:
+                connection.close()
+        finally:
+            try:
+                if serialization_locked:
+                    _release_consume_serialization(journal_fd, test_mode=test_mode)
+            finally:
+                try:
+                    os.close(journal_fd)
+                finally:
+                    os.close(poison_fd)
+
+
+def consume_authorization(raw_authorization: bytes, actual: dict[str, Any]) -> dict[str, Any]:
+    """Durably consume verified authorization before any effect; never executes it."""
+    verified = verify_actual_evidence(raw_authorization, actual)
+    payload = verify_authorization(raw_authorization)["payload"]
+    if verified["authorization_id"] != payload["authorization_id"]:
+        _consume_fail("A22N_AUTH_CONSUME_VERIFICATION_MISMATCH")
+    mount, expected_dev, _uuid_dev = _mount_fields(payload["target"]["volume_uuid"])
+    if CONSUME_JOURNAL_PATH.parent != CONSUME_PRIVATE_DIRECTORY or CONSUME_POISON_PATH.parent != CONSUME_PRIVATE_DIRECTORY:
+        _consume_fail("A22N_AUTH_CONSUME_PATH_INVALID")
+    return _consume_with_paths(
+        raw_authorization, actual, CONSUME_JOURNAL_PATH, CONSUME_POISON_PATH,
+        expected_dev=expected_dev,
+    )
+
+
+def _initialize_test_consume_journal(journal_path: Path, poison_path: Path) -> None:
+    """Private test fixture only; production requires pre-provisioned files."""
+    global _CONSUME_POISONED_IN_PROCESS
+    _CONSUME_POISONED_IN_PROCESS = False
+    journal_path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(journal_path)
+    try:
+        connection.execute("PRAGMA journal_mode=DELETE")
+        connection.execute("PRAGMA synchronous=EXTRA")
+        connection.execute(f"PRAGMA application_id={CONSUME_APPLICATION_ID}")
+        connection.execute(f"PRAGMA user_version={CONSUME_SCHEMA_VERSION}")
+        connection.execute(CONSUME_CREATE_SQL)
+        connection.commit()
+    finally:
+        connection.close()
+    poison_path.write_bytes(b"0")
+
+
+def _consume_authorization_for_test(raw_authorization: bytes, actual: dict[str, Any],
+                                    journal_path: Path, poison_path: Path,
+                                    *, after_commit: Any = None) -> dict[str, Any]:
+    """Private SQLite semantics seam; bypasses Linux mount acceptance only."""
+    return _consume_with_paths(
+        raw_authorization, actual, journal_path, poison_path,
+        expected_dev=journal_path.parent.stat().st_dev, test_mode=True,
+        after_commit_for_test=after_commit,
+    )

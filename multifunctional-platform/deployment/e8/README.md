@@ -107,6 +107,38 @@ It consumes already-rendered Compose JSON and performs no Docker, Compose,
 network, model, or VM action. Its execution-gate call must continue to reject
 the candidate while the executable status allowlist is empty.
 
+## Signed create authorization consume — durable reservation only
+
+`a22n_create_authorization.py::consume_authorization(raw_bytes, actual)` first
+re-runs actual-evidence verification from raw envelope bytes, rechecks signer
+pins and current expiry while holding `BEGIN IMMEDIATE`, then atomically reserves
+unique authorization ID and nonce with SHA-256 of exact envelope bytes and the
+canonical signed bindings. The journal requires SQLite `DELETE` mode and
+`synchronous=EXTRA`, integrity/application/schema checks, and post-commit
+read-back/fsync. It records `consumed_before_effect_no_executor`; it never runs
+Compose or any other effect. The journal pins one canonical table definition and
+the two expected unique indexes; triggers/views/extra schema objects are
+rejected. The poison marker is reread after `BEGIN IMMEDIATE`, so a process that
+waited for the writer lock cannot miss another process's poison. The A22
+execution allowlist remains empty.
+
+Production requires the signed target UUID to match the exact mounted ext4
+device at `/srv/max-postiz-e1`. The private
+`/srv/max-postiz-e1/a22n-consume` directory, `authorization.sqlite3` database,
+and `unknown-outcome.poison` marker must be pre-provisioned root:root with
+private permissions. The code opens the DB with SQLite URI `mode=rw`; it never
+creates a missing mount, directory, database, or root-filesystem fallback. Any
+ambiguous commit/fsync outcome poisons the journal; no reset, release, or
+automatic reconciliation exists. A restored/rolled-back journal can erase
+consumed rows; no anti-rollback witness is implemented, so restore requires a
+separate hold/reconciliation decision before further consumes.
+
+The private Windows unit seam exercises SQLite semantics only and reports
+`synthetic_journal_consume_only_not_linux_mount_acceptance`. It does not test
+Linux UUID/mount checks, filesystem durability, or production pins. Those
+remain unaccepted; no consumer invocation in this work used the production
+mount, VM, Docker, or effect executor.
+
 For host-filesystem checks, the builder resolves each bind source beneath its
 pinned per-instance root, rejects symlink components and special files, and
 computes `source_sha256` from actual bytes. A file digest is SHA-256 of its

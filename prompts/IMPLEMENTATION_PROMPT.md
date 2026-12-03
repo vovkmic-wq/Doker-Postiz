@@ -27,6 +27,22 @@ and candidate placeholders fail closed. It never builds, pulls, creates, or
 starts containers, and it does not authorize E1 or change the empty E8 execution
 gate.
 
+For A22-N, `deployment/e8/a22n_create_authorization.py::consume_authorization`
+may only durably consume a signed authorization before effects. The consumer
+must reverify raw authorization and actual evidence at current UTC time, reserve
+unique authorization ID and nonce in one SQLite `BEGIN IMMEDIATE` transaction,
+and bind exact raw bytes plus canonical signed bindings. Production uses only
+the pre-provisioned DB and poison marker under `/srv/max-postiz-e1/a22n-consume`
+after checking the signed volume UUID against its exact ext4 mount. Require
+SQLite DELETE journal, synchronous EXTRA, integrity checks, read-back and
+durability. Pin the exact schema and reject triggers/views/extra objects;
+re-read the poison marker after acquiring `BEGIN IMMEDIATE`. Missing state or
+ambiguous commit poisons/fails closed. Do not
+create fallback paths, reset/release reservations, add reconciliation, or
+implement a Docker executor. Keep the executable status allowlist empty. Restore
+rollback can lose rows; no anti-rollback proof exists. Windows tests are only
+synthetic SQLite semantics and do not establish Linux mount/durability acceptance.
+
 Обязательные свойства:
 - PostgreSQL Alembic без тихого SQLite fallback; отдельная тестовая БД.
 - Raw-архив с SHA-256, индекс русского поиска, версии материалов, точная/семантическая группировка.
