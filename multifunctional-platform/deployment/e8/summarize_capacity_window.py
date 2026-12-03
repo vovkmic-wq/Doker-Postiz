@@ -12,6 +12,8 @@ import sys
 from typing import Any
 
 from capacity_observer import interval
+from guest_capacity import validate_docker_storage
+from strict_json import loads as strict_json_loads
 
 
 MAX_INPUT_BYTES = 32 * 1024 * 1024
@@ -25,6 +27,7 @@ RATE_FIELDS = (
     "swap_in_bytes_per_second", "swap_out_bytes_per_second",
     "read_bytes_per_second", "written_bytes_per_second", "cpu_busy_percent",
 )
+PSI_SERIES = ("cpu.some", "memory.some", "memory.full", "io.some", "io.full")
 
 
 def _finite_number(value: Any, *, minimum: float = 0.0) -> bool:
@@ -50,9 +53,13 @@ def _read_rows(path: Path) -> tuple[list[dict[str, Any]], bytes]:
         if not line or len(line) > 16 * 1024:
             raise ValueError("CAPACITY_WINDOW_ROW_INVALID")
         try:
-            row = json.loads(line)
+            row = strict_json_loads(line)
         except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise ValueError("CAPACITY_WINDOW_ROW_INVALID") from exc
+        except ValueError as exc:
+            code = ("CAPACITY_WINDOW_DUPLICATE_JSON_KEY"
+                    if str(exc) == "JSON_DUPLICATE_KEY" else "CAPACITY_WINDOW_ROW_INVALID")
+            raise ValueError(code) from exc
         if not isinstance(row, dict):
             raise ValueError("CAPACITY_WINDOW_ROW_INVALID")
         rows.append(row)
@@ -71,12 +78,19 @@ def analyze_capacity_window(
     minimum_guest_elapsed_fraction: float | None = None,
     maximum_cpu_busy_percent: float | None = None,
     maximum_swap_out_bytes_per_second: int | None = None,
+    require_psi: bool = False,
+    minimum_docker_root_available_bytes: int | None = None,
+    minimum_docker_root_available_inodes: int | None = None,
+    require_docker_storage: bool = False,
 ) -> dict[str, Any]:
     """Check sample continuity and calculate observed minima/peaks.
 
     A passing result only accepts this capacity sample window. It never proves
     application watchdog health, mixed workload coverage, backup/restore, or D12.
     """
+    # A22-N is selected by requiring complete PSI; it must also measure the
+    # filesystem actually backing Docker, not just the separately mounted data volume.
+    require_docker_storage = require_docker_storage or require_psi
     if (type(expected_count) is not int or not 2 <= expected_count <= 100_000
             or type(period_seconds) is not int or period_seconds <= 0
             or type(minimum_duration_seconds) is not int
@@ -89,6 +103,8 @@ def analyze_capacity_window(
         "minimum_guest_elapsed_fraction": minimum_guest_elapsed_fraction,
         "maximum_cpu_busy_percent": maximum_cpu_busy_percent,
         "maximum_swap_out_bytes_per_second": maximum_swap_out_bytes_per_second,
+        "minimum_docker_root_available_bytes": minimum_docker_root_available_bytes,
+        "minimum_docker_root_available_inodes": minimum_docker_root_available_inodes,
     }
     for name, value in thresholds.items():
         if value is None:
@@ -107,6 +123,7 @@ def analyze_capacity_window(
         raise ValueError("CAPACITY_WINDOW_SAMPLE_COUNT_MISMATCH")
 
     samples: list[dict[str, Any]] = []
+    psi_samples: list[dict[str, Any]] = []
     times: list[datetime] = []
     cpu: list[float] = []
     swap_out: list[float] = []
@@ -123,6 +140,23 @@ def analyze_capacity_window(
         sample = row.get("sample")
         if not isinstance(sample, dict):
             raise ValueError("CAPACITY_WINDOW_SAMPLE_INVALID")
+        pressure = sample.get("pressure")
+        if pressure is None:
+            if require_psi:
+                raise ValueError("CAPACITY_WINDOW_PSI_REQUIRED")
+        else:
+            pressure = _validate_psi(pressure)
+            psi_samples.append(pressure)
+        docker_storage = sample.get("docker_storage")
+        if docker_storage is None:
+            if require_docker_storage:
+                raise ValueError("CAPACITY_WINDOW_DOCKER_STORAGE_REQUIRED")
+        else:
+            try:
+                docker_storage = validate_docker_storage(docker_storage)
+            except ValueError as exc:
+                raise ValueError("CAPACITY_WINDOW_DOCKER_STORAGE_INVALID") from exc
+            sample["docker_storage"] = docker_storage
         if (not isinstance(sample.get("boot_id"), str) or not sample["boot_id"]
                 or not isinstance(sample.get("device"), str) or not sample["device"]
                 or not _finite_number(sample.get("uptime_seconds"))):
@@ -157,6 +191,13 @@ def analyze_capacity_window(
             if (sample["boot_id"] != previous_row["sample"]["boot_id"]
                     or sample["device"] != previous_row["sample"]["device"]):
                 raise ValueError("CAPACITY_WINDOW_IDENTITY_CHANGED")
+            previous_docker = previous_row["sample"].get("docker_storage")
+            if ((docker_storage is None) != (previous_docker is None)
+                    or (docker_storage is not None and any(
+                        docker_storage[key] != previous_docker[key]
+                        for key in ("data_root", "mountpoint", "device")
+                    ))):
+                raise ValueError("CAPACITY_WINDOW_DOCKER_IDENTITY_CHANGED")
             recomputed = interval(previous_row, {"state": "observed", "sample": sample},
                                   period_seconds, observer_elapsed=wall_elapsed)
             if row.get("continuity") != "continuous" or recomputed.get("continuity") != "continuous":
@@ -186,11 +227,32 @@ def analyze_capacity_window(
     # drift between the guest and observer must not make a complete window fail.
     if wall_duration < minimum_duration_seconds:
         raise ValueError("CAPACITY_WINDOW_DURATION_TOO_SHORT")
+    previous_totals = {}
+    psi_maxima = {key: None for key in PSI_SERIES}
+    for pressure in psi_samples:
+        for key in PSI_SERIES:
+            resource, series = key.split(".")
+            record = pressure[resource][series]
+            previous = previous_totals.get(key)
+            if previous is not None and record["total_us"] < previous:
+                raise ValueError("CAPACITY_WINDOW_PSI_TOTAL_DECREASED")
+            previous_totals[key] = record["total_us"]
+            value = record["avg10"]
+            psi_maxima[key] = value if psi_maxima[key] is None else max(psi_maxima[key], value)
 
     minimums = {
         "minimum_memory_available_bytes": min(row["memory_available_bytes"] for row in samples),
         "minimum_volume_available_bytes": min(row["volume_available_bytes"] for row in samples),
         "minimum_volume_available_inodes": min(row["volume_available_inodes"] for row in samples),
+    }
+    docker_samples = [row["docker_storage"] for row in samples if "docker_storage" in row]
+    docker_minimums = {
+        "minimum_docker_root_available_bytes": min(
+            (row["available_bytes"] for row in docker_samples), default=None
+        ),
+        "minimum_docker_root_available_inodes": min(
+            (row["available_inodes"] for row in docker_samples), default=None
+        ),
     }
     guest_elapsed_fraction = guest_elapsed / wall_duration
     limits_assessed = any(value is not None for value in thresholds.values())
@@ -198,12 +260,21 @@ def analyze_capacity_window(
         "minimum_memory_available_bytes", "minimum_volume_available_bytes",
         "minimum_volume_available_inodes", "minimum_guest_elapsed_fraction",
     )
+    if require_docker_storage:
+        required_limits += (
+            "minimum_docker_root_available_bytes", "minimum_docker_root_available_inodes",
+        )
     thresholds_complete = all(thresholds[key] is not None for key in required_limits)
     limit_checks: dict[str, bool] = {}
     for key in ("minimum_memory_available_bytes", "minimum_volume_available_bytes",
                 "minimum_volume_available_inodes"):
         if thresholds[key] is not None:
             limit_checks[key] = minimums[key] >= thresholds[key]
+    for key in ("minimum_docker_root_available_bytes", "minimum_docker_root_available_inodes"):
+        if thresholds[key] is not None:
+            limit_checks[key] = (
+                docker_minimums[key] is not None and docker_minimums[key] >= thresholds[key]
+            )
     if thresholds["minimum_guest_elapsed_fraction"] is not None:
         limit_checks["minimum_guest_elapsed_fraction"] = (
             guest_elapsed_fraction >= thresholds["minimum_guest_elapsed_fraction"]
@@ -232,6 +303,15 @@ def analyze_capacity_window(
         "window_complete": True,
         "expected_count": expected_count,
         "sample_count": len(samples),
+        "psi_required": require_psi,
+        "docker_storage_required": require_docker_storage,
+        "docker_storage_sample_count": len(docker_samples),
+        "docker_storage_identity": ({key: docker_samples[0][key]
+                                     for key in ("data_root", "mountpoint", "device")}
+                                    if docker_samples else None),
+        "psi_sample_count": len(psi_samples),
+        "psi_complete": len(psi_samples) == len(samples),
+        "psi_avg10_maxima": psi_maxima,
         "expected_period_seconds": period_seconds,
         "guest_elapsed_seconds": round(guest_elapsed, 3),
         "wall_elapsed_seconds": round(wall_duration, 3),
@@ -242,6 +322,7 @@ def analyze_capacity_window(
         "device": samples[0]["device"],
         "oom_kills_during_window": new_oom_kills,
         **minimums,
+        **docker_minimums,
         "cpu_busy_percent_p95": _percentile(cpu, 0.95),
         "cpu_busy_percent_max": max(cpu, default=None),
         "swap_out_bytes_per_second_max": max(swap_out, default=None),
@@ -258,6 +339,32 @@ def analyze_capacity_window(
     }
 
 
+def _validate_psi(value: Any) -> dict[str, Any]:
+    expected = {"schema", "cpu", "memory", "io"}
+    if not isinstance(value, dict) or set(value) != expected or value.get("schema") != "linux-psi-v1":
+        raise ValueError("CAPACITY_WINDOW_PSI_INVALID")
+    result = {"schema": "linux-psi-v1"}
+    try:
+        for resource, names in (("cpu", ("some",)), ("memory", ("some", "full")), ("io", ("some", "full"))):
+            if not isinstance(value[resource], dict) or set(value[resource]) != set(names):
+                raise ValueError
+            result[resource] = {}
+            for name in names:
+                fields = value[resource][name]
+                if not isinstance(fields, dict) or set(fields) != {"avg10", "avg60", "avg300", "total_us"}:
+                    raise ValueError
+                for avg in ("avg10", "avg60", "avg300"):
+                    number = fields[avg]
+                    if type(number) not in (int, float) or not math.isfinite(number) or not 0 <= number <= 100:
+                        raise ValueError
+                if type(fields["total_us"]) is not int or fields["total_us"] < 0:
+                    raise ValueError
+                result[resource][name] = dict(fields)
+    except (KeyError, TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("CAPACITY_WINDOW_PSI_INVALID") from exc
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True)
@@ -270,6 +377,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--minimum-guest-elapsed-fraction", type=float)
     parser.add_argument("--maximum-cpu-busy-percent", type=float)
     parser.add_argument("--maximum-swap-out-bytes-per-second", type=int)
+    parser.add_argument("--require-psi", action="store_true", help="Require complete PSI in every sample (A22-N).")
+    parser.add_argument("--minimum-docker-root-available-bytes", type=int)
+    parser.add_argument("--minimum-docker-root-available-inodes", type=int)
+    parser.add_argument("--require-docker-storage", action="store_true",
+                        help="Require stable Docker data-root filesystem samples (A22-N).")
     args = parser.parse_args(argv)
     try:
         rows, raw = _read_rows(args.input)
@@ -282,6 +394,10 @@ def main(argv: list[str] | None = None) -> int:
             minimum_guest_elapsed_fraction=args.minimum_guest_elapsed_fraction,
             maximum_cpu_busy_percent=args.maximum_cpu_busy_percent,
             maximum_swap_out_bytes_per_second=args.maximum_swap_out_bytes_per_second,
+            require_psi=args.require_psi,
+            minimum_docker_root_available_bytes=args.minimum_docker_root_available_bytes,
+            minimum_docker_root_available_inodes=args.minimum_docker_root_available_inodes,
+            require_docker_storage=args.require_docker_storage,
         )
         summary["input_bytes"] = len(raw)
         summary["input_sha256"] = hashlib.sha256(raw).hexdigest()

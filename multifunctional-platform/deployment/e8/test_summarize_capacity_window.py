@@ -4,7 +4,7 @@ import json
 import pytest
 
 from capacity_observer import interval
-from summarize_capacity_window import analyze_capacity_window, main
+from summarize_capacity_window import _read_rows, analyze_capacity_window, main
 
 
 PERIOD = 60
@@ -55,6 +55,83 @@ def analyze(rows, **kwargs):
     )
 
 
+def psi(index=0):
+    def series(base):
+        return {"avg10": base + index, "avg60": base, "avg300": base / 2, "total_us": 1000 + index * 100}
+    return {"schema": "linux-psi-v1", "cpu": {"some": series(1)},
+            "memory": {"some": series(2), "full": series(3)},
+            "io": {"some": series(4), "full": series(5)}}
+
+
+def test_legacy_capacity_rows_without_psi_remain_accepted_as_optional():
+    result = analyze(samples())
+    assert result["psi_required"] is False
+    assert result["psi_sample_count"] == 0
+    assert result["psi_complete"] is False
+
+
+def test_require_psi_blocks_missing_psi_and_reports_avg10_maxima():
+    rows = samples()
+    with pytest.raises(ValueError, match="CAPACITY_WINDOW_PSI_REQUIRED"):
+        analyze(rows, require_psi=True)
+    for index, row in enumerate(rows):
+        row["sample"]["pressure"] = psi(index)
+        row["sample"]["docker_storage"] = {
+            "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
+            "available_bytes": 7000 - index * 100, "available_inodes": 700 - index * 10,
+        }
+    result = analyze(rows, require_psi=True)
+    assert result["psi_complete"] is True
+    assert result["psi_sample_count"] == 3
+    assert result["psi_avg10_maxima"]["cpu.some"] == 3
+    assert result["psi_avg10_maxima"]["io.full"] == 7
+    assert result["docker_storage_required"] is True
+    assert result["capacity_sample_gate_status"] == "not_assessed"
+
+
+def test_a22n_psi_gate_cannot_pass_without_docker_root_floors():
+    rows = samples()
+    for row in rows:
+        row["sample"]["pressure"] = psi()
+        row["sample"]["docker_storage"] = {
+            "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
+            "available_bytes": 7000, "available_inodes": 700,
+        }
+    result = analyze(rows, require_psi=True, minimum_memory_available_bytes=1,
+                     minimum_volume_available_bytes=1, minimum_volume_available_inodes=1,
+                     minimum_guest_elapsed_fraction=0.99)
+    assert result["capacity_sample_gate_status"] == "not_assessed"
+    assert result["required_thresholds_complete"] is False
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda p: p["cpu"]["some"].update(avg10=float("nan")),
+    lambda p: p["memory"]["full"].update(avg60=101),
+    lambda p: p["io"].pop("full"),
+    lambda p: p["cpu"]["some"].update(total_us=True),
+])
+def test_invalid_psi_is_rejected(mutate):
+    rows = samples()
+    for row in rows:
+        row["sample"]["pressure"] = psi()
+    mutate(rows[1]["sample"]["pressure"])
+    with pytest.raises(ValueError, match="CAPACITY_WINDOW_PSI_INVALID"):
+        analyze(rows)
+
+
+def test_decreasing_psi_monotonic_total_is_rejected():
+    rows = samples()
+    for index, row in enumerate(rows):
+        row["sample"]["pressure"] = psi(index)
+        row["sample"]["docker_storage"] = {
+            "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
+            "available_bytes": 7000, "available_inodes": 700,
+        }
+    rows[2]["sample"]["pressure"]["cpu"]["some"]["total_us"] = 1
+    with pytest.raises(ValueError, match="CAPACITY_WINDOW_PSI_TOTAL_DECREASED"):
+        analyze(rows, require_psi=True)
+
+
 def test_complete_continuous_capacity_window_with_thresholds_passes():
     result = analyze(
         samples(), minimum_memory_available_bytes=5_800,
@@ -76,6 +153,83 @@ def test_complete_continuous_capacity_window_with_thresholds_passes():
     assert result["capacity_sample_gate_status"] == "passed"
     assert result["full_d12_acceptance"] is False
     assert result["full_stack_workload_proof"] is False
+
+
+def test_a22n_window_tracks_docker_root_separately_and_checks_both_filesystem_floors():
+    rows = samples()
+    for index, row in enumerate(rows):
+        row["sample"]["docker_storage"] = {
+            "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
+            "available_bytes": 7000 - index * 500, "available_inodes": 700 - index * 50,
+        }
+    result = analyze(
+        rows, minimum_memory_available_bytes=1, minimum_volume_available_bytes=1,
+        minimum_volume_available_inodes=1, minimum_guest_elapsed_fraction=0.99,
+        minimum_docker_root_available_bytes=6000,
+        minimum_docker_root_available_inodes=600,
+        require_docker_storage=True,
+    )
+    assert result["capacity_sample_gate_status"] == "passed"
+    assert result["minimum_volume_available_bytes"] == 8600
+    assert result["minimum_docker_root_available_bytes"] == 6000
+    assert result["minimum_docker_root_available_inodes"] == 600
+    assert result["docker_storage_identity"] == {
+        "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
+    }
+
+
+def test_a22n_requires_stable_docker_root_identity_and_sample():
+    rows = samples()
+    for row in rows:
+        row["sample"]["docker_storage"] = {
+            "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
+            "available_bytes": 7000, "available_inodes": 700,
+        }
+    rows[2]["sample"]["docker_storage"]["device"] = "8:2"
+    with pytest.raises(ValueError, match="CAPACITY_WINDOW_DOCKER_IDENTITY_CHANGED"):
+        analyze(rows, require_docker_storage=True)
+    rows[2]["sample"].pop("docker_storage")
+    with pytest.raises(ValueError, match="CAPACITY_WINDOW_DOCKER_STORAGE_REQUIRED"):
+        analyze(rows, require_docker_storage=True)
+
+
+@pytest.mark.parametrize("identity_field", ["data_root", "mountpoint", "device"])
+def test_a22n_rejects_each_docker_root_identity_change(identity_field):
+    rows = samples()
+    for row in rows:
+        row["sample"]["docker_storage"] = {
+            "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
+            "available_bytes": 7000, "available_inodes": 700,
+        }
+    rows[2]["sample"]["docker_storage"][identity_field] = {
+        "data_root": "/var/lib/docker-alt", "mountpoint": "/var/lib", "device": "8:2",
+    }[identity_field]
+    with pytest.raises(ValueError, match="CAPACITY_WINDOW_DOCKER_IDENTITY_CHANGED"):
+        analyze(rows, require_docker_storage=True)
+
+
+@pytest.mark.parametrize(
+    ("below", "expected_failure"),
+    [("available_bytes", "minimum_docker_root_available_bytes"),
+     ("available_inodes", "minimum_docker_root_available_inodes")],
+)
+def test_docker_root_byte_and_inode_floors_fail_independently(below, expected_failure):
+    rows = samples()
+    for row in rows:
+        row["sample"]["docker_storage"] = {
+            "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
+            "available_bytes": 7000, "available_inodes": 700,
+        }
+    rows[2]["sample"]["docker_storage"][below] = 5999 if below == "available_bytes" else 599
+    result = analyze(
+        rows, minimum_memory_available_bytes=1, minimum_volume_available_bytes=1,
+        minimum_volume_available_inodes=1, minimum_guest_elapsed_fraction=0.99,
+        minimum_docker_root_available_bytes=6000,
+        minimum_docker_root_available_inodes=600,
+        require_docker_storage=True,
+    )
+    assert result["capacity_sample_gate_status"] == "failed"
+    assert result["limit_checks"][expected_failure] is False
 
 
 def test_guest_uptime_ratio_equal_to_configured_floor_passes():
@@ -278,3 +432,24 @@ def test_cli_stays_unassessed_when_only_guest_ratio_floor_is_missing(tmp_path, c
     assert output["capacity_sample_gate_status"] == "not_assessed"
     assert output["thresholds_authentication"] == "caller_supplied_not_authenticated"
     assert output["input_authentication"] == "unkeyed_sha256_only"
+
+
+def test_cli_require_psi_blocks_legacy_journal(tmp_path, capsys):
+    path = tmp_path / "capacity.jsonl"
+    path.write_text("".join(json.dumps(row) + "\n" for row in samples()), encoding="utf-8")
+    result = main(["--input", str(path), "--expected-count", "3", "--period-seconds", "60",
+                   "--minimum-duration-seconds", "120", "--require-psi"])
+    assert result == 2
+    assert json.loads(capsys.readouterr().err)["error"] == "CAPACITY_WINDOW_PSI_REQUIRED"
+
+
+@pytest.mark.parametrize("line", [
+    '{"sequence":0,"sequence":1}',
+    '{"sample":{"pressure":{"cpu":{"some":{"avg10":1,"avg10":2}}}}}',
+    '{"sample":{"pressure":null,"pressure":{"schema":"linux-psi-v1"}}}',
+])
+def test_capacity_journal_rejects_duplicate_json_keys_recursively(tmp_path, line):
+    path = tmp_path / "duplicate.jsonl"
+    path.write_text(line + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="CAPACITY_WINDOW_DUPLICATE_JSON_KEY"):
+        _read_rows(path)

@@ -84,6 +84,54 @@ QGA exec и разбора гостевого ответа. Сырые ошиб�
 тома и маршрута QGA перед запуском. Начало 72-часового окна фиксируется
 после запуска почасового цикла и внешнего наблюдателя.
 
+### Фактическое состояние A22-N: read-only сверка 1 декабря 2026 года
+
+Это отдельный стенд VM102, его пробы не относятся к действующему D12 VM113
+на OMV и не засчитываются в его журнал. Read-only SSH 1 декабря подтвердил
+UUID тома `7d98e85c-89b0-427d-a602-e6918991106c`, 38 554 636 288 свободных
+байт, 3 276 781 свободный inode и ноль запущенных контейнеров. Все пять
+закреплённых image ID из `a22n-runtime-image.lock.json` присутствуют в Docker
+image store; локальная квитанция переноса и проверки также сверена.
+
+Внешний `a22n_external_observer.py` пока только локальный код: закреплённый
+SHA identity-файла намеренно пуст, поэтому запуск закрыт до проверки
+действительного SSH identity и его независимого deployment receipt. Проверка
+гостя показала, что `/srv/max-postiz-e1/a22n/guest_capacity.py` ещё не
+установлен. Следовательно, действующей внешней пробы A22-N нет. Код
+наблюдателя и гостевой сборщик сначала нужно безопасно развернуть и проверить
+в короткой репетиции; только после read-back workload, Compose, метрик и
+синтетических read-back целей можно начинать новое 72-часовое окно.
+Состояние OMV/VM113 не менялось.
+
+Порядок допуска теперь описывается шестью отдельными фазами. (1) Сначала требуется
+reviewed immutable prestart lock: exact UI/API/support output image IDs,
+source/artifact hashes, canonical merged Compose, per-service security/mount/network/
+ports/resource policy. Этот lock описывает входы/ожидаемую конфигурацию, но не
+утверждает, что контейнеры созданы или запущены. (2) Статический candidate plan
+остаётся non-executable. (3) Для точного isolated VM102 Compose project и
+test-volume может быть отдельно выдана одноразовая authorization, hash-bound к
+lock/merged-Compose, exact argv, VMID/project, UUID тома и allowlists services/
+images/internal networks, с уникальным одноразовым ID, только на
+`docker compose create --pull never --no-build`.
+Collectors/workers/senders выключены. Не запускаются
+services, модели, observer, feed или journal и не возникают эффекты на действующий
+D12 VM113 или VM112. (4) После такого create разрешён только read-only inspect
+остановленных containers/networks/volumes и сравнение resolved IDs, image IDs,
+mounts и Compose config с lock. (5) Отдельная одноразовая hash-bound authorization
+нужна для synthetic rehearsal с синтетическими источниками/адресатами и сбором
+runtime read-back. (6) Только после independent review prestart lock и всех
+create/inspect/rehearsal receipts, runtime evidence и observer deployment receipt
+можно отдельно разрешить executable 72h plan; executable allowlist остаётся пустым,
+пока не существуют точные approved pins/receipts.
+
+Этот двухфазный (create-only и затем rehearsal) контракт ещё требует изменений кода
+и фактических pins/receipts. На дату записи prestart lock не утверждён, plan
+non-executable, а runtime-фазы create/inspect/rehearsal/72h не запускались.
+Read-only archive/image/config проверки и local tests 1–2 декабря — только подготовка;
+они не запускают сервисы и не меняют действующий D12 VM113 сбор. VM112 остаётся
+выключенной. Не трактовать этот документ как разрешение на запуск или runtime
+acceptance.
+
 Действующий сбор VM113 продолжается. На одной изолированной VM Inspur
 можно пройти весь интервал отдельно с собственным внешним наблюдателем
 и конфигурацией, близкой к целевой. Для приёмки выбирается полный результат

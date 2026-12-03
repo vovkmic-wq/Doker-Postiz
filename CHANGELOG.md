@@ -1,3 +1,1002 @@
+## 1.3.530 — 2026-12-03, Europe/Moscow
+
+- Removed extra blank lines at EOF in the E1 Compose regression and A22-N
+  canonical prestart module so the staged patch passes `git diff --check`.
+  This is whitespace-only; the current full root and platform suites passed
+  immediately before this cleanup. No runtime changed.
+
+## 1.3.529 — 2026-12-03, Europe/Moscow
+
+- Recorded current-tree validation after the A22-N authorization hardening:
+  full `scripts/check.py` run `20261203T081906Z-a1a0827c` passed all stages,
+  including 4/4 installed-wheel tests and root pytest 8,470 passed, 216 skipped,
+  0 failed. The separate platform E8 + profiles + E1 Compose suite passed 2,045,
+  with 97 skips and one existing Starlette/httpx warning.
+- PostgreSQL was not requested; platform/POSIX, isolated PostgreSQL, VM, Docker,
+  owner/observer trust, synthetic-delivery, and A22-N soak acceptance remain
+  unverified. No runtime or external system was changed.
+
+## 1.3.528 — 2026-12-03, Europe/Moscow
+
+- Added raw authorization JSON regressions for invalid UTF-8, trailing data,
+  and nonstandard `NaN`/`Infinity` constants. The existing bounded parser
+  rejects each with stable `A22N_AUTH_JSON_INVALID` errors.
+- Targeted E8 pytest: 50 passed. Ruff, py_compile, schema check, and
+  `git diff --check` passed. No runtime or full-check execution was performed.
+
+## 1.3.527 — 2026-12-03, Europe/Moscow
+
+- Removed caller-supplied clock control from public A22-N authorization and
+  actual-evidence verification. Each actual-evidence call revalidates the raw
+  signed envelope against the current UTC clock; deterministic test time stays
+  private to the lower-level unit-test helper.
+- Confirmed forged dict input is rejected, expiry after initial validation is
+  rejected, and the valid path passes. Targeted pytest: 45 passed; Ruff,
+  py_compile, schema check, and `git diff --check` passed.
+- Actual evidence remains informational; nonce consumption and Docker
+  execution remain fail-closed.
+
+## 1.3.526 — 2026-12-03, Europe/Moscow
+
+- Closed an A22-N verifier P1: actual-evidence verification now accepts raw
+  authorization JSON only and revalidates signature, trust pins, schema and
+  expiry on every call immediately before comparing observations. A forged
+  status dictionary cannot extend a previously validated authorization.
+- Added regressions for forged dict input, expiry between initial validation
+  and evidence comparison, and the valid evidence path. Targeted pytest: 45
+  passed; Ruff, py_compile, schema check, and `git diff --check` passed.
+- Actual evidence remains informational; durable consume and Docker execution
+  remain fail-closed.
+
+## 1.3.525 — 2026-12-03, Europe/Moscow
+
+- Hardened A22-N trust mount checks using the open descriptor's `mnt_id`; only
+  one read-only `/run/secrets` mount matching that ID is accepted. Stacked,
+  duplicate, ancestor-only, mismatched and file-specific mounts fail closed.
+- Authorization input now enters through a raw UTF-8 JSON parser capped at
+  64 KiB with depth 32 and duplicate-key rejection before object validation.
+  Docker network IDs require exactly 64 lowercase hex characters.
+- Offline targeted tests: 43 passed. Ruff, py_compile, schema check, and
+  `git diff --check` passed. Docker execution and nonce consumption stay closed.
+
+## 1.3.524 — 2026-12-03, Europe/Moscow
+
+- Tightened signed A22-N invocation binding to one canonical merged Compose
+  path under the dedicated volume and absolute `/usr/bin/docker` create argv.
+  The effective environment is an exact allowlist with a local Unix socket,
+  fixed PATH/HOME, and `COMPOSE_DISABLE_ENV_FILE=1`; Windows pipes, alternate
+  contexts/configs, implicit `.env`, extra `-f` files, and traversal paths fail.
+- Added separate Docker CLI and Compose v2 plugin path/version/SHA evidence,
+  bounded authorization and trust-pin reads, exact `/run/secrets` read-only
+  mountpoint validation, and adversarial tests. Docker documentation confirms
+  `COMPOSE_DISABLE_ENV_FILE` disables Compose's implicit `.env` loading.
+- Offline targeted pytest: 33 passed; Ruff, py_compile, schema validation, and
+  `git diff --check` passed. No Docker, SSH, VM, execution, or delivery ran.
+  Durable nonce consumption and the empty execution gate remain closed.
+
+## 1.3.523 — 2026-12-03, Europe/Moscow
+
+- Hardened A22-N create-authorization verification: validate the closed schema
+  before semantic processing, and require actual runtime evidence to include
+  VMID, NEWS instance, project, and agent version as well as host/daemon IDs.
+- Added negative tests for malformed signed allowlists and mismatched runtime
+  identity. Targeted results are recorded after rerun; durable consume and Docker
+  execution remain fail-closed.
+
+## 1.3.522 — 2026-12-03, Europe/Moscow
+
+- Tightened offline A22-N authorization review findings: the verifier now
+  validates against its versioned JSON Schema, and separates signed-payload
+  validation from matching actual artifact bytes and observed identities.
+  Trust pins are read only from the fixed `/run/secrets` Linux mount and require
+  root ownership plus a read-only mount; no production pins are installed.
+- Targeted E8 pytest: 18 passed; Ruff and `git diff --check` passed. No Docker,
+  SSH, VM, runtime, or delivery operation was performed.
+- Durable one-time consumption remains fail-closed; execution statuses remain
+  empty. Actual evidence matching is informational and does not grant execution.
+
+## 1.3.521 — 2026-12-03, Europe/Moscow
+
+- Added an offline Ed25519 A22-N create-authorization schema and verifier. It
+  checks the VM102/NEWS/0.15.28 target and exact artifact, source, image,
+  network, volume, service, and create-command bindings. Signer, policy, and
+  owner-lock pins must come from a separate operator-managed trust file; no
+  production pins are provisioned in this checkout.
+- Targeted offline tests passed: 16 passed. Ruff, py_compile, and
+  `git diff --check` passed. Tests use disposable cryptographic keys only.
+- One-time authorization consumption remains closed until a durable atomic CAS
+  journal is implemented and audited. No Docker execution or runtime checks
+  were added; NEWS RU executable plan statuses remain empty.
+
+## 1.3.520 — 2026-12-03, Europe/Moscow
+
+- Corrected the staged A22-N create-only command in the technical spec, prompt,
+  agent guide and D12 runbook: `docker compose create` does not accept
+  `--no-start`; the `create` subcommand already leaves containers stopped.
+  Kept `--pull never --no-build` and all existing one-time authorization gates.
+- Verified the option list against the official Docker Compose CLI reference.
+  No remote Compose operation was performed; VM102 remains unverified because
+  this workstation's Wi-Fi route to Inspur times out and adding a temporary
+  host route was denied by local permissions.
+
+## 1.3.519 — 2026-12-03, Europe/Moscow
+
+- Ran the platform regression outside the root check on the exact checkout:
+  `multifunctional-platform/profiles`, `deployment/e8`, and the E1 editorial
+  Compose test passed **1,995**, skipped **97**, with one existing
+  Starlette/httpx deprecation warning (`data/check-runs/20261203T-platform-e8-0.15.28/junit.xml`).
+  Skips are documented platform/filesystem limits or absent disposable profile
+  PostgreSQL DSNs; this is not Linux, database, Docker runtime, or VM acceptance.
+- The preceding root `scripts/check.py` result remains 8,470 passed / 216
+  skipped / 0 failed. PostgreSQL acceptance is still open; the VM102 DB test
+  environment is pending cleanup after LAN connectivity returns.
+
+## 1.3.518 — 2026-12-03, Europe/Moscow
+
+- Verification record for the current 0.15.28 checkout: `scripts/check.py`
+  passed (`20261203T041411Z-59de5fae`): 8,470 passed, 216 skipped, 0 failed or
+  errored; wheel, dependencies, lint, formatting, JS, browser and diff stages
+  passed. Skips include PostgreSQL not configured and Windows/POSIX-only checks.
+- PostgreSQL gate attempt `20261203T054216Z-f0455bee` is not accepted. The
+  temporary PostgreSQL 17.11 test container on VM102 was reached through an SSH
+  tunnel, but the Wi-Fi path to Inspur became unreachable during pytest; the
+  log records a 120-second connection timeout in `test_automatic_repair_postgres.py`.
+  The run was interrupted; its test-only container and private temporary secret
+  still require cleanup after connectivity returns. No application services,
+  production hosts, VM112, or external destinations were changed. No real sends.
+
+## 1.3.517 — 2026-12-03, Europe/Moscow
+
+- Added `a22n_candidate_binding.build_candidate_with_external_control()`. It
+  accepts source bytes, requires the out-of-band owner-lock SHA, verifies the
+  signed receipt pair and Compose/lock binder itself, and records exact policy,
+  receipt, Compose/lock hashes, Docker network ID, and canonical endpoint
+  identity digest in a candidate-only NEWS artifact. The canonical builder's
+  ordinary external-network refusal and the empty execution allowlist remain
+  unchanged; only the exact receipt-bound `control`/`profile-api` edge is
+  accepted by the new wrapper. Focused E8 tests: 93 passed, 9 skipped; Ruff,
+  py_compile, and scoped diff-check passed. Skips are Windows symlink privileges,
+  Windows-only/POSIX filesystem semantics. No VM/runtime/network action; no real
+  trusted owner receipts exist; package remains 0.15.28.
+
+## 1.3.516 — 2026-12-03, Europe/Moscow
+
+- Added regression coverage for independent Docker-root byte/inode floor failures,
+  changes to each filesystem identity field, missing data-volume mount, failed or
+  malformed Docker info, and D12 parser rejection of the new Docker storage field.
+  Focused E8 suite: 116 passed, 4 Windows/POSIX skips. The full check for the
+  implementation passed immediately before these test-only additions
+  (`20261203T022728Z-da86b65b`: 8,470 passed, 216 skips); no implementation
+  code changed after that run. Linux filesystem and PostgreSQL integrations remain
+  platform-unverified. Package remains 0.15.28.
+
+## 1.3.515 — 2026-12-03, Europe/Moscow
+
+- Verification addendum for A22-N Docker data-root accounting: `python
+  scripts/check.py --pytest-basetemp-root
+  D:\Codex\android-panel-m1\data\check-runs\20261203T-storage-a22n-full`
+  passed all stages as `20261203T022728Z-da86b65b`. Pytest: 8,470 passed, 0
+  failed/errors, 216 skips. Skips are documented Windows/POSIX capabilities and
+  unconfigured PostgreSQL integration. Report: `data/check-runs/20261203T022728Z-
+  da86b65b/report.json`. Linux filesystem sampler and PostgreSQL integration
+  still need their platform checks. Package remains 0.15.28.
+
+## 1.3.514 — 2026-12-03, Europe/Moscow
+
+- A22-N capacity samples now separately include the mounted data volume and the
+  filesystem backing Docker's actual data-root. The external observer validates
+  and journals both; the summary requires Docker-root samples and stable identity
+  when A22-N PSI acceptance is requested, and reports separate free-byte/inode
+  minima. It measures statvfs through an open directory descriptor and rejects a
+  path swap. Updated helper SHA in its pin and runbooks. Focused E8 tests: 94
+  passed, 4 Windows/POSIX skips; diff check passed. A22-N remains blocked by the
+  unpinned SSH identity, missing deployed helper/images and incomplete prestart
+  receipts. No VM/runtime changes; package remains 0.15.28.
+
+## 1.3.513 — 2026-12-03, Europe/Moscow
+
+- Corrected the A22-N external observer's PVE target from the other node
+  (`10.20.30.142`) to verified Inspur `10.20.30.69`, pinned its verified
+  ED25519 host-key fingerprint, and added a regression. The observer remains
+  closed because its dedicated SSH identity SHA is empty and the guest helper
+  is not deployed. Focused observer tests: 34 passed, 3 platform skips. No VM or
+  runtime changes; package remains 0.15.28.
+
+## 1.3.512 — 2026-12-03, Europe/Moscow
+
+- Added current read-only VM102 evidence to the E8 runbook: PVE 9.3.1, guest
+  identity/resources, root versus dedicated-volume capacity, Docker data-root
+  placement, zero containers, no current A22-N directory, and exact execution
+  gate result. A focused static suite passed 160 with 10 platform skips. The
+  canonical lock remains incomplete; no rebuild/start, VM mutation, or delivery
+  occurred. Package remains 0.15.28.
+
+## 1.3.511 — 2026-12-03, Europe/Moscow
+
+- Verification addendum: `python scripts/check.py --pytest-basetemp-root
+  D:\Codex\android-panel-m1\data\check-runs` completed successfully as
+  `20261203T003620Z-63776957`. Environment, dependencies, installed-wheel checks,
+  lint, format, JavaScript, browser, pytest and final diff all passed. Pytest: 8,470
+  passed, 0 failed/errors, 216 skipped. Skips include Windows-only inability to run
+  Linux/POSIX guards and symlink tests, and unconfigured PostgreSQL integration.
+  Report: `data/check-runs/20261203T003620Z-63776957/report.json`. No VM/runtime
+  action; package remains 0.15.28.
+
+## 1.3.510 — 2026-12-03, Europe/Moscow
+
+- Formatted the external pytest-basetemp option in `scripts/check.py` and its
+  tests. The prior full check `20261202T231719Z-f58c8961` completed 8,470 passed,
+  0 failed, 216 skipped; formatter and `git diff --check` failed. After formatting,
+  `tests/test_check.py` passed 102 tests with one existing Starlette/httpx warning.
+  A new full check is pending. No package version or runtime changed; package
+  remains 0.15.28.
+
+## 1.3.509 — 2026-12-03, Europe/Moscow
+
+- Corrected the synthetic subprocess helper in `tests/test_check.py` to emit a
+  valid one-case JUnit document for the ordinary pytest stage, while retaining
+  the dedicated installed-wheel fixture. This addresses the three happy-path
+  failures reported by the coordinator; tests were not run in this turn.
+  No production code, runtime, or VM changed; package remains 0.15.28.
+
+## 1.3.508 — 2026-12-03, Europe/Moscow
+
+- Added optional `--pytest-basetemp-root` to place per-run pytest temporary files
+  on another disk while keeping reports, JUnit, and logs in the existing
+  `data/check-runs/<run-id>/` directory. The default path is unchanged. The
+  override must be an existing safe directory outside the checkout; the runner
+  creates a unique `<run-id>/pytest` target and fails without deleting an
+  existing target. `report.json` records the selected path. Added regression
+  coverage for default/override paths, spaced Windows argv, and unsafe or
+  occupied targets. Tests were not run as requested; package remains 0.15.28.
+
+## 1.3.506 — 2026-12-03, Europe/Moscow
+
+- Fixed Windows receipt-file identity comparison: path-before/path-after
+  snapshots still compare ctime to detect replacement, while opened-handle
+  comparison uses volume/file ID, mode, size and mtime because Windows path-stat
+  and fstat ctime values differ on a stable file. Added cross-API identity and
+  Windows stable-file/CLI regressions; corrected the expected canonical
+  `security_opt` error code in the NEWS stack test. Tests were not run per
+  coordinator instruction; targeted verification is pending. No runtime action;
+  package remains 0.15.28.
+
+## 1.3.505 — 2026-12-03, Europe/Moscow
+
+- Verification addendum: root `scripts/check.py` run
+  `20261202T212911Z-afe23787` ended with ENOSPC. Its test log records 8,269
+  passed, 40 failed, 155 errors, and 216 skipped; `report.json` is 0 bytes, so
+  there is no complete machine-readable report and the run is not a pass. The
+  configured root check scope does not include the E8 platform tests. The
+  coordinator reports intermediate basetemps were preserved/moved to D:. This
+  does not alter the offline Compose render or imply acceptance of this patch;
+  targeted suites remain pending.
+
+## 1.3.504 — 2026-12-03, Europe/Moscow
+
+- Corrected the NEWS OpenCode RPC build path for the `multifunctional-platform`
+  build context and added static path-resolution regressions. Canonical prestart
+  now treats registry manifest refs and local Docker image IDs as separate
+  pins, and requires exactly `no-new-privileges:true` with no extra security
+  options; regressions cover distinct digests, malformed IDs and unconfined or
+  unknown options. Offline Compose `config` rendered with pinned CLI 5.5.1 and
+  updated manifest input/effective-config hashes; no build or runtime occurred.
+  The full `scripts/check.py` attempt for this work cycle ended ENOSPC; its root
+  test scope does not include the E8 platform suite. Targeted tests are deferred
+  to the coordinator after diff review. Manifest remains incomplete; package is
+  0.15.28.
+
+## 1.3.503 — 2026-12-03, Europe/Moscow
+
+- E1/Profile offline regression completed with the repository fixtures loaded:
+  1,295 passed, 67 skipped, one Starlette/httpx deprecation warning. The skips
+  require disposable PostgreSQL DSNs, Linux/POSIX filesystem semantics, or
+  symlink privilege. The E1 continuous fixture skipped because
+  `TEST_DATABASE_URL` is absent. This run made no Docker/VM/runtime calls and
+  does not establish database/live integration acceptance.
+
+## 1.3.502 — 2026-12-03, Europe/Moscow
+
+- E8/A22-N staging audit now distinguishes the 1 December VM102 source receipt
+  from the current checkout. The staged `news-prepare` image contains older
+  `news_model_editor.py`, `news_opencode_native.py`, and `news_prepare_runner.py`
+  hashes; the exact staged/current hashes are in the E8 README. The prior
+  `exact_pass` remains historical to its 1 December snapshot. The receipt also
+  records no started containers; current QGA baseline, full-stack inspection,
+  rehearsal, external-owner evidence, and 72-hour acceptance remain open. No
+  VM/Docker/runtime action; package remains 0.15.28.
+
+## 1.3.501 — 2026-12-03, Europe/Moscow
+
+- E8 offline suite verification addendum: Ruff passed on every changed Python
+  path and `py_compile` compiled all 37 changed Python files. A wider Ruff scan
+  of the whole E8/E1/profiles tree reports 16 findings in untouched legacy
+  files; no automatic fixes were applied. `git diff --check` passes. Those
+  existing findings are not attributed to this change; current package remains
+  0.15.28 and runtime/VM/production acceptance remains unverified.
+
+## 1.3.500 — 2026-12-03, Europe/Moscow
+
+- Full E8 offline test directory collected with the required platform
+  `PYTHONPATH` and completed: 681 passed, 30 skipped, one Starlette/httpx
+  deprecation warning. Skips are Windows-only capability limits, unavailable
+  disposable PostgreSQL/service fixtures, and unavailable pinned fixture
+  plugins. No Docker daemon, VM, external network, PostgreSQL service, or live
+  delivery was exercised; the E8 manifest and production/runtime acceptance
+  remain incomplete. Log: `data/check-runs/20261203-e8-full-tests.log`.
+
+## 1.3.499 — 2026-12-03, Europe/Moscow
+
+- Rechecked the finalized A22 control-network binding together with canonical
+  prestart: 50 passed, 6 skipped. The skips are Windows symlink-creation and
+  POSIX `openat`/permission-bit capabilities. The canonical builder still
+  rejects external networks; the binding remains candidate-only and does not
+  open the execution gate. This focused suite supplements root
+  `scripts/check.py`; no Docker, VM, runtime, PostgreSQL, or delivery was used.
+
+## 1.3.498 — 2026-12-03, Europe/Moscow
+
+- Verification addendum for the current E8 candidate binder and project tree:
+  `python scripts/check.py` passed on the exact checkout, report
+  `data/check-runs/20261202T195110Z-b5362cb3/report.json`, package 0.15.28,
+  installed wheel 4/4 and pytest 8,464 passed / 216 skipped / 0 failed or
+  errors. Ruff, format, JavaScript dashboard/app, isolated browser and diff
+  stages passed. Skips are Linux/POSIX capabilities, unavailable Windows
+  symlink privilege, and unconfigured PostgreSQL (`TEST_DATABASE_URL`); no
+  PostgreSQL or live-delivery check was requested. This is local verification,
+  not VM/runtime or production acceptance; manifest remains incomplete and the
+  execution gate remains closed.
+
+## 1.3.497 — 2026-12-02, Europe/Moscow
+
+- Hardened the A22 candidate binder's owner and NEWS control-network parsers to
+  reject any unrecognized definition property; NEWS external control accepts
+  only its `external`/`name` reference fields. Added adversarial cases for
+  `enable_ipv6`, `attachable`, and other unpinned properties. Focused binder
+  suite: 23 passed; Ruff, py_compile, and `git diff --check` passed. No schema
+  or policy semantics changed; manifest remains incomplete, candidate-only,
+  and non-executable. No Docker/VM/runtime actions; package remains 0.15.28.
+
+## 1.3.496 — 2026-12-02, Europe/Moscow
+
+- Added a candidate-only A22 owner/NEWS control-network binder. It binds exact
+  rendered artifacts and the NEWS lock to a separately supplied owner-lock SHA;
+  distinguishes registry manifest refs from local image IDs and separately
+  pins image-config/source/build receipt hashes; and compares complete
+  normalized network attachments including aliases and IP addresses. The NEWS
+  lock records the exact owner-lock SHA. Policy v1 is unchanged. Targeted E8
+  binder + canonical-prestart suites: 44 passed, 6 skipped (Windows symlink
+  privilege and POSIX openat/mode checks); Ruff, py_compile, JSON/schema
+  validation, and `git diff --check` passed. No runtime, Docker, VM, external
+  owner pin, or receipt verification was performed; manifest remains incomplete
+  and execution remains fail-closed. Package remains 0.15.28.
+
+## 1.3.495 — 2026-12-02, Europe/Moscow
+
+- Hardened the artifact-only A22 external-network receipt verifier: endpoint
+  IPv4/IPv6 addresses must match exactly one family-specific IPAM subnet and
+  configured allocation range, with network/broadcast, gateway, auxiliary,
+  missing-family, and ambiguous assignments rejected. JSON nesting is bounded,
+  `container_name` is unique, and CLI inputs are bounded regular files opened
+  with POSIX descriptor-relative no-follow/nonblocking traversal or Windows
+  reparse-aware handles and before/after identity checks. Regressions: 34 passed,
+  3 skipped; Ruff, py_compile, both schema JSON parses, and `git diff --check`
+  passed. On this Windows host, symlink creation was unavailable to the test
+  account and POSIX FIFO/device cases were inapplicable; a synthetic reparse
+  attribute regression ran. No Docker/runtime/VM was used; signed receipts remain
+  artifact-only, the production manifest is incomplete, and execution stays
+  fail-closed.
+
+## 1.3.494 — 2026-12-02, Europe/Moscow
+
+- Added an artifact-only A22 shared-control-network receipt v1: pinned policy
+  and strict receipt schemas, Ed25519 receipt-pair verification CLI, and
+  synthetic precreate/postcreate adversarial coverage for host/time/hash scope,
+  owner baseline, candidate attachment, network continuity/properties, exact
+  locked NEWS endpoints, and duplicate endpoint identities. Updated E8 README,
+  technical spec, implementation prompt, and agent guidance. Targeted suite:
+  20 passed; Ruff, py_compile, both schema JSON parses, and diff check passed.
+  No production key/policy/collector/receipts exist; validator is not connected
+  to the canonical fail-closed execution gate and performs no Docker/runtime IO.
+
+## 1.3.493 — 2026-12-02, Europe/Moscow
+
+- E8 generated-instance regression pins the exact NEWS attachment set for the
+  externally owned `control` network to `profile-api` only; it rejects the
+  editorial DB, initializer, poll/prepare workers and Postiz roles on that edge.
+  The manifest now labels the old single-project external-network inventory and
+  contradictory control declaration as fixture diagnostics, and lists the
+  generated Compose artifact paths/producers/hashes as snapshot provenance only.
+  Targeted full-merge/inventory suite: 8 passed; manifest JSON and diff check
+  passed. External-network support remains fail-closed; no runtime/VM.
+
+## 1.3.492 — 2026-12-02, Europe/Moscow
+
+- Strengthened the two-project E8 regression to read the generated
+  `control.yaml` and `instance.yaml` bytes from the captured snapshot, verify
+  their recorded SHA-256 values, and assert distinct project names, exact owner
+  service/network definitions, and the NEWS external-network reference without
+  creation properties. Docs state the required owner-first inspection order
+  and that this is not runtime authorization. Targeted inventory/provenance
+  suite: 8 passed; manifest JSON and `git diff --check` passed. Owner network ID,
+  receipt, and cross-project reachability remain unestablished; no runtime/VM.
+
+## 1.3.491 — 2026-12-02, Europe/Moscow
+
+- E8 production topology is now explicitly separated from the historical
+  18-service single-project offline render. Manifest/docs require two Compose
+  projects: the external control-plane owner creates its internal network; NEWS
+  references it as external and contains only profile-api, news-poll-worker, and
+  news-prepare. The 18-service render is classified as a synthetic model/
+  dependency fixture; its contradictory control-network declaration is marked
+  diagnostic only. Added a structural regression preventing this render from
+  being treated as production acceptance. Targeted inventory/provenance suite:
+  8 passed; diff check passed. External network execution support remains
+  fail-closed; no owner ID/receipt, runtime or VM was fabricated/used.
+
+## 1.3.490 — 2026-12-02, Europe/Moscow
+
+- Hardened NEWS OpenCode child environment construction: every inherited key
+  whose name begins case-insensitively with `OPENCODE_CONFIG` is removed, covering
+  `_DIR`, `_CONTENT`, future selectors and mixed-case spellings. Regression checks
+  verify the full selector family is absent while neutral `PATH` is retained.
+  Focused RPC plus offline merged-Compose provenance tests: 14 passed, 1 Windows
+  POSIX-mode skip; Ruff, py_compile, source-hash validation and diff check passed.
+  No runtime/VM was started.
+
+## 1.3.489 — 2026-12-02, Europe/Moscow
+
+- Corrected the prior startup approach after checking the official V2 config
+  discovery docs and upstream reports that `OPENCODE_CONFIG` is ignored. The
+  wrapper now verifies the generated nested config and policy, atomically
+  publishes byte-identical `/runtime/opencode.json`, clears ambient config
+  variables and starts from `/runtime`. Runtime parent/config ownership, private
+  modes, no-symlink source and trusted-existing-target rules are enforced; Docker
+  image prepares `/runtime` 0700 owned by 10001:10001 for fresh named-volume
+  copy-up. Focused tests: 14 passed, 1 Windows POSIX-mode skip; Ruff, py_compile,
+  offline Compose provenance and diff check passed. The pinned OpenCode 2.0.17
+  executable is unavailable on this host, so effective config/debug-config
+  readback is still unverified. No runtime/VM was started.
+
+## 1.3.488 — 2026-12-02, Europe/Moscow
+
+- Resolved the E8 OpenCode startup review findings: the NEWS RPC wrapper now
+  supplies the exact generated `OPENCODE_CONFIG` path and refuses to start when
+  that file is missing or unsafe; Dockerfile initializes `/runtime/data` and
+  assigns the fresh named-volume copy-up tree to UID/GID 10001:10001. Tests assert
+  child argv/env, missing-config refusal, volume initialization and that neither
+  RPC password nor synthetic gateway token reaches logs. Manifest source hashes
+  were refreshed. Focused suite: 14 passed; Ruff, py_compile and diff check passed.
+  No container/runtime/VM was started; fresh-volume behavior remains static
+  Docker semantics evidence, not a live volume test.
+
+## 1.3.487 — 2026-12-02, Europe/Moscow
+
+- Corrected four stale E8 references: the README now labels the 28 November
+  namespace-sharing observation as historical, TECHNICAL_SPEC describes the
+  current offline split, IMPLEMENTATION_PROMPT assigns worker/sidecar networks
+  precisely, and REUSE_MANIFEST preserves the old evidence with a dated scope
+  note. Manifest stays incomplete. Documentation/contract-focused checks passed:
+  30 tests; no runtime, VM, or production service was used.
+
+## 1.3.486 — 2026-12-02, Europe/Moscow
+
+- E8 reconciliation verification addendum: final focused canonical prestart,
+  NEWS stack, downstream plan, RPC, full-merge provenance and model-editor suite
+  completed **188 passed, 6 skipped**. The skips are Windows capability limits
+  for symlink/POSIX metadata/openat semantics. Ruff, py_compile, manifest/schema
+  JSON parsing and `git diff --check` all passed. The full merge check exercised
+  only offline `docker compose config`; no daemon/runtime or VM was used. The
+  candidate remains incomplete and non-executable.
+
+## 1.3.485 — 2026-12-02, Europe/Moscow
+
+- E8 NEWS RU OpenCode candidate now uses a NEWS-only pinned-binary RPC wrapper
+  bound to an exact private `opencode_rpc` address, with sidecar-only token/config,
+  separate access and session volumes, and direct worker/sidecar network
+  attachments. Canonical prestart validation, downstream lock schema, and
+  synthetic fixtures reject historical `network_mode: service:*`; docs distinguish
+  the offline topology from missing external-owner/runtime proof. Focused E8
+  canonical/network/RPC/merge/model-editor checks: 182 passed, 6 Windows
+  capability skips; Ruff/compile/diff checks are recorded in the platform entry.
+  Manifest remains incomplete, execution gate empty; no Docker runtime, VM, or
+  real delivery was used.
+
+## 1.3.484 — 2026-12-02, Europe/Moscow
+
+- E8 security direction is now consistent across TECHNICAL_SPEC 1.0.11,
+  IMPLEMENTATION_PROMPT 1.0.11, agent.md, README and manifest: the shared
+  control-plane network/database stay owned by the separate control-plane
+  project, while OpenCode must move to a dedicated `opencode_rpc` topology to
+  avoid inherited DB/control routes. V2 namespace-sharing is historical
+  candidate evidence only; external network owner inspection remains unsupported
+  by the current lock. Final targeted merge test: 1 passed; Ruff, manifest JSON
+  parse and `git diff --check` passed. No VM/runtime or external sends.
+
+## 1.3.483 — 2026-12-02, Europe/Moscow
+
+- E8 offline network graph now records and asserts both direct attachments and
+  inherited OpenCode sidecar routes in the manifest and full-merge regression.
+  README identifies the DB/control reachability as an open security blocker and
+  preserves the shared control plane as an external owner; the contradictory
+  `control` declaration is not treated as accepted. Full E8/Profiles/E1 Compose
+  suite: 1,895 passed, 92 skipped, 1 Starlette/httpx deprecation warning. Skips
+  cover unavailable PostgreSQL/service fixtures and Windows-only POSIX/symlink
+  capabilities. No VM, Docker runtime, working server, or external send used.
+
+## 1.3.482 — 2026-12-02, Europe/Moscow
+
+- E8 NEWS RU offline Compose regression now pins every service-to-network edge,
+  allowed network namespace mode, and the absence of `extra_hosts`/link routes.
+  It also keeps all six external network owners explicitly unresolved, including
+  the conflicting `control` declaration (`external=true`, `internal=true`), and
+  requires the candidate-only status to remain closed. The focused pinned-host
+  Compose render test passed (1 passed). Independent security review confirmed
+  that OpenCode still inherits the worker's DB/control networks; architectural
+  review confirms the shared control plane must remain externally owned. No VM,
+  Docker runtime, production service, or external send was used; E8 remains
+  incomplete.
+
+## 1.3.481 — 2026-12-02, Europe/Moscow
+
+- E8 Postiz provenance wording now distinguishes the pinned VM100 test image ID
+  from a verified image receipt: the regression hash-snapshots and checks the E3
+  README text, but does not parse receipt bytes or verify an image attestation.
+  Added exact incomplete/candidate-only manifest status assertions. The completed
+  root `scripts/check.py` run `20261202T111032Z-93fe0442` reported exact package
+  `0.15.28`, installed-wheel 4/4 and 8,464 passed / 216 skipped / 0 failed or
+  errors; its saved report marks PostgreSQL and live delivery as not requested.
+  After the E8 wording and test changes, `git diff --check` was rerun separately.
+
+## 1.3.480 — 2026-12-02, Europe/Moscow
+
+- E8 canonical bind-root and secret-file hashing now repeats the full no-follow
+  path walk after reading and binds the final path to the opened object's
+  device/inode/mode/size/mtime/ctime; rename-and-replace regressions cover bind
+  files, directory roots, and secret files. The A22 QGA loader now checks the
+  volume UUID before/after, securely opens and verifies root:root
+  `guest_capacity.py` bytes against a pinned SHA-256, checks parent permissions
+  and pathname/fstat stability, then executes only those verified bytes. It
+  emits allowlisted safe error codes without helper stderr/content. Focused E8
+  tests: 60 passed, 9 skipped; Ruff, py_compile, helper pin consistency, and
+  diff check passed. Windows skips the POSIX guest-loader execution harness;
+  no runtime/VM/Compose was used and candidate/gate state remains unchanged.
+
+## 1.3.479 — 2026-12-02, Europe/Moscow
+
+- E8 offline NEWS RU merge now overlays the E1 Postiz test image with the
+  receipt-bound E3 Postiz 2.26.0 VM100 test image ID. Added the E3 README
+  receipt as hash-bound provenance, an exact rendered-image assertion, and a
+  regression rejecting the prior E1 image digest. The canonical manifest stays
+  incomplete: 17 service image pins and runtime effective-config receipts are
+  still missing. Targeted E8 full-merge test: 7 passed; offline Compose config
+  only, no container creation or runtime/VM activity.
+
+## 1.3.467 — 2026-12-02, Europe/Moscow
+
+- E8 A22 file/secret hash reads compare descriptor mtime/ctime before and after
+  hashing, with a deterministic race regression. The protected `/srv/max-postiz-e1`
+  parent must be root:root; explicit volumes require exact
+  `<instance_id>_<logical_volume_key>` names, preventing overlapping instance-ID
+  prefix collisions. Focused canonical tests: 38 passed, 5 Windows symlink/
+  POSIX-mode skips. Later create-only revalidation remains mandatory; no runtime.
+
+## 1.3.466 — 2026-12-02, Europe/Moscow
+
+- E8 A22 bind and secret file hashing now compares device/inode, mode, size,
+  mtime and ctime before/after reads and against the current path, rejecting
+  same-size in-place changes detected during hashing. Added a deterministic
+  metadata-race regression; focused tests are rerunning. Create-only source
+  revalidation remains mandatory; no runtime/VM was used.
+
+## 1.3.465 — 2026-12-02, Europe/Moscow
+
+- E8 A22 bind-source pins now compare against computed bytes: a file uses its
+  content SHA-256; a directory uses a deterministic digest of sorted relative
+  paths, entry types, POSIX modes, and file hashes. Symlink and special-file
+  entries are rejected. Explicit Compose volume names require the exact
+  `<instance_id>_` prefix; unnamed volumes remain project-scoped. Added
+  tampered file/tree and cross-instance volume-name regressions. Focused
+  canonical tests: 35 passed, 5 Windows symlink/POSIX-mode skips. No runtime/VM.
+
+## 1.3.464 — 2026-12-02, Europe/Moscow
+
+- E8 A22 canonical prestart: reject host-backed/external named volumes and
+  external networks without independent runtime evidence; bind sources now
+  require symlink-free path resolution and containment under pinned roots.
+  Secret files are read through a no-follow regular-file descriptor and checked
+  for protected per-instance location, content SHA-256, owner/group and private
+  mode; secret bytes are not emitted. Focused canonical tests: 31 passed, 4
+  skipped because this Windows host cannot create symlinks or expose POSIX modes.
+  No Docker/runtime/VM; production manifest remains incomplete.
+
+## 1.3.463 — 2026-12-02, Europe/Moscow
+
+- Документация фиксирует root `scripts/check.py` run
+  `20261202T032555Z-acb50f11`: точный package 0.15.28, 4/4 wheel tests и все
+  pre-pytest stages passed; root pytest 8,464 passed/216 skipped/0 failed/errors
+  за 4,623.36 s. `postgres_requested=false`. Отделено от platform E8 suites;
+  PostgreSQL, live services, runtime, VM и delivery acceptance не заявлены.
+
+## 1.3.462 — 2026-12-02, Europe/Moscow
+
+- E8 README, TECHNICAL_SPEC §10.1, prompt и agent.md синхронизированы с двумя
+  раздельными scoped прогонами на 0.15.28: A22-N 135 passed/4 Windows skips;
+  остальные E8 modules 442 passed/14 skips/1 warning. Добавлены команды, причины
+  пропусков и ограничения. Root `scripts/check.py` ещё работает; production/runtime
+  acceptance не заявлены. Наборы не суммированы.
+
+## 1.3.461 — 2026-12-02, Europe/Moscow
+
+- E8 A22-N: applied the same early duplicate network ID/name check in
+  `validate_plan`, so mutated plan artifacts receive the stable collision code
+  before a lock-definition mismatch. Test Writer is rerunning the focused suite;
+  no runtime was launched.
+
+## 1.3.460 — 2026-12-02, Europe/Moscow
+
+- E8 A22-N: moved runtime network ID/name collision detection before expected
+  definition comparison, so duplicate runtime names fail with the documented
+  stable collision code instead of a later definition mismatch. Targeted tests
+  are being rerun by Test Writer; runtime was not launched.
+
+## 1.3.459 — 2026-12-02, Europe/Moscow
+
+- E8 A22-N: runtime network evidence now fails closed if distinct logical
+  networks share a Docker network ID or runtime name, both when building and
+  validating a plan. The JSON Schema documents this cross-entry validator rule.
+  Targeted regression is pending Test Writer; runtime was not launched.
+
+## 1.3.458 — 2026-12-02, Europe/Moscow
+
+- E8 A22-N: plan role records now use normalized service evidence, so a
+  namespace-sharing sidecar reports its inherited logical network without
+  acquiring a Compose endpoint. Replaced composed role schemas with explicit
+  closed object schemas to validate inherited role fields while rejecting extras.
+  Targeted pytest is pending Test Writer; runtime was not launched and the plan
+  remains candidate-only.
+
+## 1.3.457 — 2026-12-02, Europe/Moscow
+
+- Синхронизированы E8 README, TECHNICAL_SPEC §10.1, implementation prompt и
+  agent.md с downstream A22-N plan schema v2: image-key aliases/IDs, exact
+  privileged/no-new-privileges, network definitions и attachments, runtime IDs,
+  а также OpenCode namespace sidecar readback. Targeted tests pending Test Writer;
+  production lock extension и runtime inspect evidence отсутствуют. Candidate-only,
+  gate пуст; runtime не запускался.
+
+## 1.3.456 — 2026-12-02, Europe/Moscow
+
+- E8 downstream security: schema v2 binds each image key to its fixed local alias
+  prefix (or direct llama-router image ID), explicitly rejects privileged services,
+  and records Compose logical network mode separately from raw Docker
+  `HostConfig.NetworkMode`. The OpenCode sidecar is accepted only as
+  `service:news-prepare`, with `container:<target-id>`, inherited exact network
+  evidence and no independent endpoints. Ruff, `py_compile`, JSON Schema validation
+  and `git diff --check` passed; targeted pytest awaits Test Writer. Runtime was not
+  launched; executable gate remains empty.
+
+## 1.3.455 — 2026-12-02, Europe/Moscow
+
+- E8 downstream A22-N: plan schema v2 требует точные bridge network definitions,
+  options/IPAM/subnets и runtime network IDs/endpoint attachments; immutable lock
+  хранит definitions и Compose service attachments без динамических Docker IDs.
+  Проверки `security_opt: [no-new-privileges:true]` синхронизированы между Compose,
+  HostConfig evidence, lock и plan. Ruff, `py_compile`, JSON Schema validation и
+  `git diff --check` прошли. Targeted pytest передан Test Writer и не запускался;
+  production network pins отсутствуют, candidate остаётся non-executable.
+
+## 1.3.454 — 2026-12-02, Europe/Moscow
+
+- Синхронизированы E8 README, TECHNICAL_SPEC, implementation prompt и agent.md
+  с подтверждёнными targeted synthetic checks canonical prestart: четыре
+  профильных модуля, 57 passed; Ruff, `py_compile` и `git diff --check` прошли.
+  Это не полный project check и не production acceptance; runtime не запускался,
+  production pins не подтверждены.
+
+## 1.3.453 — 2026-12-02, Europe/Moscow
+
+- Уточнена документация E8 canonical prestart: synthetic complete 15-service
+  fixture и positive builder regression определены в
+  `test_a22n_canonical_prestart.py`; результат targeted test ещё pending.
+  Candidate остаётся `candidate_only` и не подтверждает production pins/runtime.
+  `git diff --check` прошёл; тесты, код и runtime не менялись/не запускались.
+
+## 1.3.452 — 2026-12-02, Europe/Moscow
+
+- E8 NEWS capacity sampler: исправлена проверка ожидаемого пересечения API role
+  и profile_api workload; теперь они обязаны ссылаться на один service, а иных
+  пересечений быть не должно. Добавлена отрицательная регрессия mismatch.
+  Targeted rerun ожидает freeze; Docker/runtime не запускались.
+
+## 1.3.451 — 2026-12-02, Europe/Moscow
+
+- E8 canonical prestart schema исправлена: ключи `roles` валидируются как Compose
+  service names с дефисами, значения — как role names. Test Writer обнаружил
+  отклонение до прохождения schema validation; после исправления targeted pytest
+  и strict schema regression ожидают повторного прогона. Runtime не запускался.
+
+## 1.3.450 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N на агенте 0.15.28: capacity sampler NEWS сверяет полный service
+  inventory с pinned container/image IDs и включает UI, API и support services;
+  legacy profile-map sampling сохранён. Оба prestart validator и их schemas
+  требуют канонические ненулевые numeric UID:GID, закрывая варианты `00:...` и
+  `0000:...`. `py_compile`, Ruff source check и `git diff --check` прошли;
+  targeted pytest передан Test Writer и пока не выполнен. Full check, Docker,
+  VM, runtime и внешние отправки не выполнялись.
+
+## 1.3.449 — 2026-12-02, Europe/Moscow
+
+- Синхронизированы E8 canonical prestart README, ТЗ, implementation prompt и
+  agent.md: authoritative static path, incomplete checked-in manifest, отсутствующая
+  synthetic positive builder fixture, узкий legacy helper и отдельный downstream
+  candidate/gate. Указано, что inventory/pins/runtime остаются незавершёнными;
+  только 0.15.28. Проверки: `git diff --check` и текстовая сверка. Код, VM,
+  Docker и runtime не менялись/не запускались; acceptance не заявлена.
+
+## 1.3.448 — 2026-12-02, Europe/Moscow
+
+- E8 prestart fail-closed validation rejects malformed candidate service records and
+  boolean CPU limits. Targeted tests: 23 passed; Ruff, py_compile and git diff --check
+  passed. Static candidate remains unaccepted; no Docker/VM/runtime.
+## 1.3.447 — 2026-12-02, Europe/Moscow
+
+- E8 prestart contract: добавлены обязательный `no-new-privileges:true`, проверка
+  канонических абсолютных mount targets и отказы на aliases/повторы после
+  нормализации. Candidate остается статическим и non-executable. Targeted tests:
+  21 passed; Ruff, py_compile, git diff --check прошли. Текущий E2 Compose и runtime
+  builder не приняты; Docker/VM не запускались.
+## 1.3.446 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N: добавлены отдельная prestart-lock schema и чистый статический
+  candidate builder по Compose/bindings/lock. Проверяет полный inventory, roles,
+  hash-pinned images и receipt SHA, mounts/network/ports/resources и hardening.
+  Синтетические проверки: 16 passed; Ruff, py_compile, diff-check прошли. Кандидат
+  остается non-executable; pins не выдумывались, Docker/runtime не запускались.
+
+## 1.3.445 — 2026-12-02, Europe/Moscow
+
+- Уточнён staged контракт A22-N: exact-hash one-time create authorization
+  теперь явно связывает lock/Compose/argv/VM102 project/test-volume/service
+  allowlists; зафиксировано, что lock не доказывает runtime, статический plan
+  остаётся candidate, а create/inspect/rehearsal/72h ещё не выполнялись.
+  Обновлены ТЗ, prompt, agent.md и D12 runbook. Проверка: `git diff --check`
+  и сверка текста. Изменения кода и фактических pins/receipts ещё требуются;
+  VM/runtime не запускались, VM112 off, D12 VM113 untouched, acceptance не заявлена.
+
+## 1.3.444 — 2026-12-02, Europe/Moscow
+
+- Уточнён контракт допуска E8/A22-N: immutable prestart lock, static
+  non-executable candidate, отдельная create-only authorization для точного
+  isolated VM102 проекта, stopped-resource inspect, separate synthetic rehearsal
+  authorization и только затем возможный executable 72h plan. Зафиксировано,
+  что контракт ещё требует кода/pins/receipts и ни одна фаза не принята.
+  Обновлены ТЗ, промпт, agent.md и D12 runbook. Проверка: `git diff --check`;
+  текстовая сверка. VM/runtime не запускались, VM112 off, D12 VM113 untouched;
+  acceptance не заявлена.
+
+## 1.3.444 — 2026-12-02, Europe/Moscow
+
+- Уточнён staged fail-closed контракт E8/A22-N: reviewed immutable prestart
+  lock; non-executable static candidate; отдельная exact-hash one-time
+  create-only authorization на точный VM102 project/test-volume; inspect только
+  stopped ресурсов; отдельная synthetic rehearsal authorization; независимый
+  review/receipts перед executable 72h планом. Контракт требует новых code
+  changes и actual pins/receipts; ни одна runtime фаза не выполнялась. Обновлены
+  ТЗ, prompt, agent.md и D12 runbook. Проверка: `git diff --check` и текстовая
+  сверка. VM/runtime не запускались, VM112 off, D12 VM113 untouched; acceptance
+  не заявлена.
+
+## 1.3.443 — 2026-12-02, Europe/Moscow
+
+- Сверен локальный отчёт `data/check-runs/20261201T235833Z-fbff353a`:
+  `scripts/check.py` — 8 464 passed, 216 skipped, 0 failed. PostgreSQL-проверки
+  пропущены, поскольку `TEST_DATABASE_URL` не задан. Это только локальная
+  проверка; VM/runtime и реальные отправки не выполнялись.
+
+## 1.3.442 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Strict JSON reader blocks duplicate keys recursively in capacity journals
+  and A22 bridge/guest evidence; regressions cover duplicate nested PSI keys and
+  bridge fields. Targeted tests: 63 passed, 1 Windows skip; Ruff, py_compile and
+  git diff --check passed. VM/runtime/OMV not used.
+
+## 1.3.441 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Parser /proc/pressure теперь fail-closed для malformed/duplicate
+  токенов. Legacy helper пропускает отсутствующий/некорректный PSI, сохраняя
+  базовые counters; A22 остаётся обязательным. Проверки: 90 passed, 1 Windows skip;
+  Ruff, py_compile, git diff --check прошли.
+
+## 1.3.440 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Общий guest helper сохраняет работу без /proc/pressure; A22 observer
+  отклоняет sample без PSI явным guest_pressure_missing. Финальные целевые E8
+  проверки: 84 passed, 1 Windows skip; Ruff, py_compile и git diff --check прошли.
+
+## 1.3.439 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Добавлена CLI-регрессия --require-psi для legacy-журнала.
+  Финальный targeted E8 прогон: 82 passed, 1 Windows skip; Ruff, py_compile и
+  git diff --check прошли. VM/runtime/OMV не запускались.
+
+## 1.3.438 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Добавлен отдельный валидированный PSI путь и совместимый capacity summary.
+  E8 targeted pytest: 81 passed, 1 Windows skip; Ruff, py_compile и git diff --check прошли.
+  VM/runtime/OMV не запускались.
+
+## 1.3.436 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Регрессия отсутствия внешних эффектов теперь охватывает как
+  in-memory assembly, так и `build_from_files`, блокируя process, DNS и
+  распространённые socket send/connect пути. `test_a22n_plan.py`: 48 passed;
+  Ruff, `py_compile` и `git diff --check` прошли. VM/runtime не запускались.
+
+## 1.3.435 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Усилены локальные регрессии plan builder: вместо поиска строк
+  проверяется отсутствие subprocess/system/network вызовов при сборке; добавлена
+  проверка, что SHA каждого исходного JSON равен hash точным входным байтам и
+  меняется при изменении байтов. `test_a22n_plan.py`: 48 passed; Ruff,
+  `py_compile` и `git diff --check` прошли. Только локальные unit tests; runtime
+  и VM не запускались. Исполнительный план по-прежнему блокируется production lock.
+
+## 1.3.434 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Standalone capacity observer CLI теперь проходит общий execution
+  gate до trust preflight и до lock/output/journal/probe; missing, candidate,
+  unknown и произвольный status блокируются. Read-only проверка identity/host
+  pins сохранена отдельно. Targeted `test_a22n_external_observer.py`:
+  24 passed, 1 Windows platform skip; Ruff, py_compile и `git diff --check`
+  прошли. Live observer и VM не запускались.
+
+## 1.3.433 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Добавлен общий execution gate для NEWS RU shell runner и
+  controller: пустой allowlist блокирует обе фазы до side effects. Observer
+  теперь фатально проверяет pin/identity до lock и journal. Проверка SHA архива
+  перенесена в общий preflight до setup/Docker/DB/editor/seed. Целевые проверки:
+  26 passed, 1 platform skip; Ruff, py_compile и `git diff --check` прошли.
+  Только локальные synthetic tests; runtime и VM не запускались.
+
+## 1.3.432 — 2026-12-02, Europe/Moscow
+
+- Синхронизирован порядок допуска E8/A22-N в ТЗ, промпте, agent.md и D12
+  runbook: approved/reviewed full-stack security lock с UI/API pins и aliases,
+  executable plan, observer identity receipt и guest helper, rehearsal, затем
+  отдельное 72h окно. Документы фиксируют fail-closed отказ до side effects
+  при неполном lock или неразрешённом status. Проверки: `git diff --check` и
+  сверка формулировок/статуса с записями A22-N 1.3.427–1.3.431; VM/runtime не
+  запускались. A22-N и D12 acceptance не заявлены; VM112 off, D12 VM113 не тронут.
+
+## 1.3.431 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Обновлён статический тест NEWS RU runner под locked flow: SHA
+  архива, сверка pinned image IDs и локальных tags, `dc config` перед
+  `dc up -d --no-build`, без build/pull; default/non-RU `dc start` проверяется
+  отдельно. Targeted тест: 1 passed; `git diff --check` прошёл. Runtime не запускался.
+
+## 1.3.430 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. NEWS RU controller теперь блокирует candidate, отсутствующий,
+  неизвестный и любой пока не допущенный статус плана до Docker, runtime,
+  наблюдателя и создания журнала. Добавлен тест с подменой побочных эффектов:
+  4 варианта статуса остановлены без вызовов. Targeted `test_soak_controller.py`:
+  12 passed; Ruff и `git diff --check` прошли. Остальные профили не менялись;
+  статус A22 остаётся заблокированным.
+
+## 1.3.429 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Candidate plan теперь требует hash-backed full-stack security
+  contract в pinned lock, exact service inventory и runtime security evidence.
+  Без текущего недостающего lock-блока build/validate возвращает
+  `A22N_FULL_STACK_SECURITY_LOCK_REQUIRED`; вывод CLI помечен candidate-only.
+  Монтирования fail-closed до утверждения per-service mount policy. Добавлены
+  sender/socket/capability/device/namespace/command/user/read-only regressions
+  и документация. Targeted pytest: 47 passed; Ruff, py_compile, JSON Schema и
+  `git diff --check` прошли. Только synthetic fixtures; acceptance не заявлена.
+
+## 1.3.428 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Сверена команда prepare с фактическим `soak_news_prepare.py`:
+  NEWS RU требует `--russian-worker`, `--worker-readback` и `--pinned-models`;
+  добавлены positive и missing-flag регрессии. Targeted pytest: 34 passed;
+  Ruff, py_compile, JSON Schema и `git diff --check` прошли. Проверка только
+  синтетическая; Docker, VM, OMV и runtime не запускались.
+
+## 1.3.427 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Усилена проверка команд: только закреплённые Python executable,
+  scripts и аргументы ingestion/prepare; проверяется instance, запрещены
+  shell/code execution, split secrets и `--pinned-models`. Убрано повторное
+  чтение lock; validate хеширует уже проверенные байты. Targeted pytest:
+  32 passed; Ruff, py_compile, JSON Schema и `git diff --check` прошли.
+  Только синтетическая проверка; текущий lock не содержит UI/API pins и
+  подтверждённого alias для каждой службы, поэтому production plan fail-closed.
+  Источник SHA — provenance, не attestations; 0.15.28 — декларация, live
+  controller обязан независимо проверить wheel. Входы требуют защищённой
+  staging-директории/ACL; hostile concurrent writers не поддерживаются.
+
+## 1.3.426 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Добавлены offline-сборщик и версия JSON Schema для однопрофильного
+  NEWS plan: роли контроллера сопоставляются с точными Compose service,
+  container ID, locked image ID, внутренними сетями и отдельными Postiz UI/API
+  workload. Целевые синтетические проверки: 22 passed, 1 symlink skip.
+  Не запускает Docker/VM/OMV; план требует независимых read-only артефактов и
+  сам по себе не подтверждает живое состояние или запуск A22-N.
+
+## 1.3.425 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Добавлена регрессия, которая запускает только `docker compose config`
+  и проверяет merged-модель: image pins сохранены, build directives отсутствуют,
+  published ports не появились. Windows Docker Desktop Compose 5.5.1: тест прошёл.
+  На VM102 тот же merge отдельно прошёл на Compose 2.40.3. Полный suite старого
+  check run ещё выполняется и не включает эту последнюю регрессию.
+
+## 1.3.424 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. На VM102, Docker Compose 2.40.3, read-only выполнен `compose config`
+  с фактическим порядком пяти Compose файлов. Проверена merged-модель: у всех
+  пяти service build contexts удалены, все шесть нужных сервисов присутствуют,
+  published ports отсутствуют. Ни один сервис или сеть не создавались;
+  временные файлы удалены. Полный check ещё выполняется.
+
+## 1.3.423 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Runner повторно потоково сверяет staged archive SHA-256 по lock
+  перед запуском. На VM102 helper подтвердил 440 302 464 байта и SHA
+  `8ce5b251…13b5`; тест также отклоняет изменённые байты. Целевой набор:
+  33 passed, 5 platform skips; `bash -n`, `py_compile`, `git diff --check`
+  прошли. Сервисные контейнеры не запускались; полный check не завершён.
+
+## 1.3.422 — 2026-12-01, Europe/Moscow
+
+- E8/A22-N. NEWS RU runner теперь использует закреплённые R24 worker/gateway
+  образы, проверяет их image ID и не пересобирает перед запуском. Проверка
+  image source в VM102 через временные контейнеры `--network none`: 28 файлов
+  worker и один gateway-файл совпали по SHA с текущими Dockerfile COPY,
+  `max-postiz-agent==0.15.28`. Compose overlay сбрасывает build у этих ролей.
+  Целевые тесты: 32 passed, 5 platform skips; shell syntax, py_compile,
+  `git diff --check` прошли. Сервисы A22-N ещё не запущены.
+
+## 1.3.421 — 2026-12-01, Europe/Moscow
+
+- E8/A22-N. Дополнительно выполнена ограниченная Linux-проверка именно на
+  VM102: contention lock завершился `A22N_LOCK_TIMEOUT` за 150 мс, затем
+  повторное получение прошло. Временный каталог на VM102 удалён. Это изолированная
+  проба блокировки, не запуск capacity observer и не начало A22-N. Целевой набор
+  Windows — 32 passed, 5 платформенных skips; полный scripts/check.py продолжается.
+
+## 1.3.420 — 2026-12-01, Europe/Moscow
+
+- E8/A22-N. Файловые блокировки observer переведены на bounded non-blocking
+  ожидание; зависший параллельный экземпляр теперь приводит к явному отказу.
+  Целевые проверки: 32 passed, 5 skipped на Windows (symlink, POSIX mode/flock).
+  `py_compile` и `git diff --check` прошли. Полная `scripts/check.py` всё ещё
+  выполняется и стартовала до текущих observer-правок.
+
+## 1.3.419 — 2026-12-01, Europe/Moscow
+
+- E8/A22-N. Исправлен внешний capacity observer: этапы проб ограничиваются
+  монотонным дедлайном слота, повтор пропускается при недостатке времени,
+  пропуск или превышение интервала закрывает окно с ошибкой. Добавлены
+  регрессии дедлайна retry. Целевой набор: 32 passed, 4 skipped из-за
+  ограничений Windows на symlink/POSIX mode; bash syntax и py_compile прошли.
+  Полный `scripts/check.py` остаётся в работе и не подтверждает последние правки.
+
+## 1.3.418 — 2026-12-01, Europe/Moscow
+
+- E8/A22-N. Зафиксировано раздельное состояние VM102 и действующего D12
+  VM113: read-only проверены UUID/свободное место тестового тома, пять image ID,
+  отсутствие контейнеров и отсутствие гостевого observer helper. Документация
+  явно указывает, что внешний observer пока fail-closed и 72-часовое окно
+  не запущено. Локальные проверки A22: 30 passed, 4 skipped из-за ограничений
+  Windows на symlink/POSIX mode. Полная `scripts/check.py` остаётся в работе;
+  она стартовала до последних изменений и не считается финальной проверкой.
+
 ## 1.3.417 — 2026-12-01, Europe/Moscow
 
 - E8 NEWS RU. Для отдельного стенда A22-N добавлены manifest образов и
@@ -1130,6 +2129,85 @@
   адаптера по Git. Из извлечённого пакета прошёл builder `--check`.
 - Локально прошли 146 проверок Postiz и 42 проверки NEWS RU. Образ,
   миграция и сквозной сценарий на VM113 ещё требуют отдельной проверки.
+
+## 1.3.290 — 2026-12-01, Europe/Moscow
+
+- Добавлена проверка закрытого журнала смешанной нагрузки E8. Она сверяет
+  почасовую подготовку четырёх профилей, метрики поступления и отдельные
+  синтетические MAX/Telegram readback с привязкой к черновикам.
+- На 0.15.28 прошли 40 целевых проверок, включая пропущенный час,
+  повтор идентификатора и преждевременное завершение; Ruff прошёл.
+  Проверка работает локально. Полная приёмка A22 требует внешней
+  телеметрии и фактического прогона.
+
+## 1.3.289 — 2026-12-01, Europe/Moscow
+
+- Адаптер OMV для будущих окон D12 отсчитывает период от завершения первой
+  пробы. Синтетическая регрессия воспроизвела сокращение 240 секунд до 234,25
+  на прежнем коде при медленной первой пробе.
+- На 0.15.28 прошли 48 тестов наблюдения и проверки JSONL, Ruff и проверка
+  diff. Новая версия адаптера проверена локально. Для запущенного окна
+  действуют его собственный SHA и строгий порог 72 часа.
+
+## 1.3.288 — 2026-12-01, Europe/Moscow
+
+- В платформе 0.15.28 загрузчик шаблонов распознаёт отдельный документ
+  `finance-source-policy-v1` и продолжает проверять файлы профилей
+  по строгой схеме. Обновлены текущие хеши исходников и тестов NEWS
+  после внедрения привязки результатов опроса к ревизиям.
+- До исправления набор `profiles + E8` дал 10 отказов. Финальный прогон:
+  1460 passed, 45 skipped, 1 предупреждение Starlette. Пропуски требуют
+  отдельных PostgreSQL и сервисных фикстур либо права создания symlink
+  в Windows. Docker и приёмка VM113 остаются отдельными проверками.
+
+## 1.3.287 — 2026-12-01, Europe/Moscow
+
+- Разобран неуспешный локальный прогон `20261201T043944Z-da93e41a` на
+  0.15.28. Wheel собрался и обе изолированные проверки прошли. Сверка
+  снимка выявила изменение инструкции D12 и карты переиспользования во
+  время проверки, поэтому общий результат отклонён и pytest не запущен.
+  Этот прогон не засчитывается. Для повторной проверки сохраняется штатный
+  контроль неизменности исходников.
+
+## 1.3.286 — 2026-12-01, Europe/Moscow
+
+- Добавлен адаптер внешнего наблюдения E8 для OMV. Он читает ресурсы VM113 через
+  QGA и записывает безопасные коды отказов и время этапов пробы.
+- Локально прошли 47 тестов наблюдения и разбора JSONL, Ruff и проверка diff.
+  Короткая проверка на OMV дала две успешные пробы и два контролируемых отказа.
+  Повторное 72-часовое окно началось в 07:30:55 МСК. D12/A22 ещё открыты.
+  Версия пакета — 0.15.28.
+
+## 1.3.285 — 2026-12-01, Europe/Moscow
+
+- Уточнена фикстура `test_scenario_collector_copies_only_owned_bounded_regular_files_before_privacy`:
+  она задаёт mode `0600` явно. На исходных полных Linux-прогонах на всех трёх VM
+  общий `F` был около 46%; VM100 отдельно воспроизвела ошибку `SCENARIO_EVIDENCE_ENTRY_INVALID`.
+  Причина — `Path.write_bytes()` при `umask 0002` создавал артефакт с mode `0664`,
+  запрещённым намеренным guard `st_mode & 0o022`. Production collector не менялся.
+- После фикса focused Linux test прошёл на VM100, VM101 и VM102: по 1 passed.
+  Прежние полные наборы остановлены на частичном pytest, чтобы не продолжать тесты
+  старого snapshot; их отчёты содержат `exit_code=-15`, поэтому результат не полный.
+- Исправленные полные `scripts/check.py` сейчас запускаются на всех трёх VM.
+  Версия приложения 0.15.28 сохранена; Docker/VM113 runtime gates ещё не приняты.
+
+## 1.3.284 — 2026-12-01, Europe/Moscow
+
+- Устранена зависимость Linux-регрессии scenario evidence collector от umask
+  хоста: положительный fixture явно создаёт приватный файл `0600`; проверки
+  отказа для небезопасных прав остаются без изменений. Код production collector
+  не менялся.
+- Причина выявлена одинаковым полным прогоном на трёх изолированных Inspur VM:
+  при `umask 0002` `Path.write_bytes()` создавал `exercise.json` с mode `0664`,
+  который правильно отклонялся защитой от group-write. Точный тест collector
+  на VM100 до исправления воспроизвёл `SCENARIO_EVIDENCE_ENTRY_INVALID`.
+- После исправления тот же тест прошёл на Linux VM100 (`1 passed`) в отдельном
+  scratch-каталоге с теми же файлами production collector; текущие полные прогоны
+  используют исходный архив и поэтому не включают эту правку.
+- Полные `scripts/check.py` на VM100/101/102 ещё выполняются; одинаковый `F`
+  отмечен около 46%. Проверка исправленного fixture и повторный полный набор
+  пока не выполнены. Свободное место на гостях — около 90 GiB; рабочие серверы,
+  VM112 и внешние адресаты не затронуты.
 
 ## 1.3.283 — 2026-11-30, Europe/Moscow
 
@@ -11710,3 +12788,162 @@
 ## 1.3.263 — 2026-11-29, Europe/Moscow
 
 - Re-pinned the clean E8 source matrix to `0e6a3ac04dc7d9e68b9d7dc35df56f990e4009d6`. The verifier matched 264 release files, 39 exact 0.15.28 package-bundle files and 169 overrides; matrix regression tests passed 4. PostgreSQL, Docker, VM113 and production acceptance remain outstanding.
+## 1.3.437 — 2026-12-02, Europe/Moscow
+
+- E8/A22-N. Добавлен валидированный сбор PSI в отдельный A22 observer path и
+  `--require-psi` в capacity summary; старые D12 журналы остаются совместимыми.
+  Целевые проверки перечислены в записи multifunctional-platform CHANGELOG.
+  VM/runtime/OMV не запускались.
+## 1.3.470 — 2026-12-02, Europe/Moscow
+
+- E1 adds a separate offline runtime Compose candidate with an isolated
+  per-instance editorial PostgreSQL service, and verifies the prepare launcher
+  calls the real `ReserveServerCycle.prepare_once()` only. The regression traps
+  `run_once()`, `_schedule()` and `HourlyArticleCycle.publish()`; offline E1
+  checks: 3 passed, Ruff, py_compile, JSON/YAML parse, and diff check passed.
+  No containers/runtime were started. Candidate remains non-production: model
+  gateway, `profile-api`, image/launcher receipts, secret-file support and
+  schema migration/restore are still missing.
+
+## 1.3.468 — 2026-12-02, Europe/Moscow
+
+- E8 A22 canonical bind and secret verification now traverses every source path
+  through POSIX directory descriptors with `O_NOFOLLOW`, hashes opened file and
+  directory descriptors, and fails closed when safe primitives are unavailable.
+  The path-based seam is explicit and synthetic-test-only. Instance IDs now
+  forbid underscores to make exact volume names unambiguous. Targeted tests:
+  40 passed, 6 skips (Windows symlink/mode support and non-POSIX path-swap case);
+  Ruff, py_compile, schema validation and `git diff --check` passed. Docker/VM/runtime
+  were not used; create-only source revalidation remains mandatory.
+
+## 1.3.469 — 2026-12-02, Europe/Moscow
+
+- E8 A22 hardening independently reviewed: no remaining code findings. Final
+  focused canonical suite is 40 passed / 6 platform skips. The production
+  Compose order remains unestablished: offline rendering accepts only the
+  six-service model fixture; the E1 full-stack candidate fails its `extends`
+  reference, and the integration fixture is not a production substitute.
+  Candidate stays non-executable; no Docker, VM or runtime was used.
+
+## 1.3.471 — 2026-12-02, Europe/Moscow
+
+- E1 worker regression now enters the active preparation path on the real
+  `ReserveServerCycle`, creates and finishes a synthetic quality-ready claim,
+  and proves one `prepare_once()` with zero `run_once()`, `_schedule()` or
+  publish calls. Compose CLI environment is allowlisted to Docker discovery
+  variables, excluding ambient E1/EDITORIAL/COMPOSE overrides. Unpinned image
+  inputs are explicitly candidate placeholders; digest/approved-receipt
+  preflight is required but not implemented. Target E1 tests: 5 passed; Ruff,
+  py_compile, JSON/YAML parse, and diff check passed. No runtime/VM.
+
+## 1.3.472 — 2026-12-02, Europe/Moscow
+
+- E8 security hardening: the legacy soak-controller path now rejects any NEWS
+  profile unless the explicit `--news-russian` RU execution gate is selected,
+  before journal/Docker operations. Canonical prestart accepts only default or
+  explicit bridge networks; plugin drivers are rejected by builder and lock
+  schema. Targeted soak-controller + canonical-prestart tests: 37 passed, 6
+  Windows/POSIX-capability skips; Ruff, py_compile, schema JSON parse, and diff
+  check passed. No D12, VM or runtime was changed.
+
+## 1.3.473 — 2026-12-02, Europe/Moscow
+
+- E1/E8 NEWS RU full-source offline merge audit now uses the real Postiz,
+  generated profile/control/role, poll-worker, NEWS RU and E2/E8 model Compose
+  inputs; it excludes the integration fixture. `docker compose config` rendered
+  21 default services, zero published ports and six external networks. The
+  regression and manifest record the duplicate editorial DBs/preparation roles,
+  gateway/router network mismatch, generated `create_host_path=true` mounts,
+  secret exposure and placeholder image evidence. Canonical manifest stays
+  incomplete; targeted test passed (1), Ruff, py_compile, manifest JSON parse
+  and diff check passed. No runtime/VM.
+
+## 1.3.474 — 2026-12-02, Europe/Moscow
+
+- Добавлен отдельный candidate-only Compose overlay для NEWS RU: `model-gateway`
+  подключён только к `profile_model` и E2 `ai_internal`, зависит от healthy
+  `llama-router`; `model_backend` удалён из итогового render. Router и gateway
+  — единственные участники `ai_internal`; worker и его sidecar остаются в
+  `profile_model`/общем worker namespace. Manifest, offline probe, README и
+  TECHNICAL_SPEC синхронизированы; production manifest остаётся incomplete.
+  Offline `docker compose config` regression: 1 passed; Ruff, py_compile,
+  manifest JSON parse и `git diff --check` прошли. Проверялись только synthetic
+  variables. Секреты/DB маршруты, gateway policy/model authorization, UI/API,
+  pins и runtime evidence остаются блокерами; runner не менялся, runtime/VM
+  не запускались.
+
+## 1.3.475 — 2026-12-02, Europe/Moscow
+
+- Уточнён candidate-only NEWS RU merge по контракту Postiz BFF: исключены E1
+  `editorial-api`, `editorial-db`, `editorial-integration` и их неиспользуемые
+  `editorial-state`/`editorial-db-data` volumes; используются E3
+  `postgres`/`editorial-db-init` и `profile-api`, отдельный `postiz-db` сохранён.
+  Postiz направлен на исходно проверенный BFF endpoint и подключён к точной
+  per-instance external `bff` сети вместе с собственной infra-сетью, без E3
+  private DB attachment. DSN/key для E3 API и BFF заданы штатными secret files.
+  Offline inventory теперь 18 services и 6 external networks; manifest остаётся
+  incomplete. Targeted Compose/E1 compatibility tests: 6 passed; Ruff,
+  py_compile, manifest JSON parse и `git diff --check` прошли. Старые E1
+  Compose/fixtures не менялись. Только synthetic `docker compose config`, без
+  контейнеров, build, VM или runtime. BFF browser read-back, secrets, внешний
+  DB/control/NEWS routes и production image receipts остаются непроверенными.
+
+## 1.3.476 — 2026-12-02, Europe/Moscow
+
+- Разведены области E1 и E8 в документации: E1 — отдельный восьмисервисный
+  offline candidate; выбранный E8 render — 18 default services. Исторические
+  E1 runtime-команды помечены как runbook без текущего разрешения. Manifest
+  фиксирует точный список E1 services, actual Compose source order (включая
+  generated control/instance/role files) и ограничение: digest относится только
+  к Postiz image. Добавлены consistency assertions. Проверки: E8 full-merge и E1
+  Compose tests — 6 passed; Ruff, py_compile, manifest JSON parse и diff-check
+  прошли. Candidate остаётся incomplete; проверялся только synthetic offline
+  Compose config, без runtime/VM/реальных отправок.
+## 1.3.477 — 2026-12-02, Europe/Moscow
+
+- E8 offline NEWS RU provenance now covers ordered hashes for 9 Compose sources,
+  3 generated Compose artifacts, generator and recipe-validation closure, all
+  five profile examples, launcher/BFF inputs, and Python lock files. Rendering
+  uses a stable captured-byte snapshot; generator imports are confined to it.
+  Docker Compose 5.5.1 executable SHA and CPython 3.12.0 Windows AMD64/dependency
+  pins are checked. Ambient Docker/context/Compose variables are scrubbed; remote
+  include/extends are rejected. Canonical effective-config SHA normalizes only the
+  exact temp root. Target E8/E1 tests: 8 passed; Ruff, py_compile, manifest hash
+  consistency/JSON parse, and diff-check passed. Hashes are provenance, not
+  signatures or approval; manifest remains incomplete. No runtime/VM.
+## 1.3.478 — 2026-12-02, Europe/Moscow
+
+- Full offline NEWS RU provenance probe now skips before snapshot creation unless
+  running on the receipted CPython 3.12.0 Windows AMD64 host; the skip explicitly
+  does not accept Linux/macOS. On the supported host, absent Compose or mismatched
+  version/SHA remains a failure. Added regressions for early unsupported-host skip
+  and supported-toolchain drift. Target E8/E1 tests: 11 passed; Ruff, py_compile,
+  manifest JSON/hash consistency, and diff-check passed. Manifest remains
+  incomplete; no runtime/VM.
+## 1.3.507 — 2026-12-03, Europe/Moscow
+
+- E8 platform regressions passed on the updated local tree: 691 passed, 28
+  skipped, one Starlette/httpx deprecation warning. The Windows receipt reader,
+  canonical prestart image/security pins, and NEWS RPC build-path checks passed.
+  Skips require PostgreSQL DSNs, Linux/POSIX semantics, root-owned fixtures, or
+  Windows symlink permission. No Docker build, VM, runtime, or delivery was
+  performed; package remains 0.15.28.
+
+## 1.3.510 — 2026-12-03, Europe/Moscow
+
+- Formatted the external pytest-basetemp option in `scripts/check.py` and its
+  tests. The prior full check `20261202T231719Z-f58c8961` completed 8,470 passed,
+  0 failed, 216 skipped; formatter and `git diff --check` failed. After formatting,
+  `tests/test_check.py` passed 102 tests with one existing Starlette/httpx warning.
+  A new full check is pending. No package version or runtime changed; package
+  remains 0.15.28.
+
+\n
+## 1.3.510 — 2026-12-03, Europe/Moscow
+
+- Formatted the external pytest-basetemp option in `scripts/check.py` and its
+  tests. The prior full check `20261202T231719Z-f58c8961` completed 8,470 passed,
+  0 failed, 216 skipped; formatter and `git diff --check` failed. After formatting,
+  `tests/test_check.py` passed 102 tests with one existing Starlette/httpx warning.
+  A new full check is pending. No package version or runtime changed; package
+  remains 0.15.28.

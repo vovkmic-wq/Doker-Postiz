@@ -35,7 +35,7 @@ Linux/POSIX API, правами Windows на символические ссыл
 VM113 или доставку внешним адресатам.
 
 
-Версия документа **1.0.7**, 30 ноября 2026, Europe/Moscow.
+Версия документа **1.0.11**, 2 декабря 2026, Europe/Moscow.
 Статус: спецификация реализации. Основание: поручение владельца, уточнение о
 максимальном переиспользовании кода, [живой аудит](PROJECT_AUDIT.md),
 [правила проекта](../AGENTS.md). Версия документа не является версией Python-пакета.
@@ -171,6 +171,28 @@ Temporal сохраняются. Удалять Temporal/Elasticsearch либо 
 
 ### Контейнерные роли
 
+Таблица ниже описывает целевые функции, а не exact service inventory E8 NEWS RU.
+Исторический selected offline single-project render насчитывает 18 default services
+плюс opt-in `profile-control-role-init`; manifest `offline_full_merge_probe`
+классифицирует его только как synthetic model/dependency fixture, не production
+топологию или acceptance. Production boundary — два Compose projects: отдельный
+control-plane owner создаёт `internal=true` network; NEWS ссылается на него как
+`external=true` и содержит только `profile-api`, `news-poll-worker` и
+`news-prepare`, без Postiz/OpenCode/control DB. Owner ID/receipt не установлены.
+В generated NEWS `instance.yaml` внешняя сеть `control` назначена только
+`profile-api`; PostgreSQL, инициализаторы, poll/prepare workers и Postiz в неё
+не входят. Перечень `external_networks` и конфликт `external=true` плюс
+`internal=true` относятся только к historical single-project diagnostic
+fixture. SHA generated artifacts проверяются для snapshot provenance, но не
+являются production pins.
+Сначала владелец control plane должен создать и независимо проверить сеть;
+после этого NEWS может ссылаться на неё как на внешнюю. Это требуемый порядок
+архитектуры, а не разрешение запуска. Регрессия читает байты сгенерированных
+`generated/control.yaml` и `generated/instance.yaml` из snapshot, сверяет их
+записанные SHA-256 и проверяет отдельные project names, состав сервисов и
+разницу между owner-created и NEWS-external network definitions. Она не
+подтверждает реальный ID сети или межпроектную связность.
+
 | Роль | Что переносится/добавляется | Состояние и граница |
 | --- | --- | --- |
 | `edge` | nginx/reverse proxy, TLS/явный LAN-профиль | Публикует только UI/API; внутренние порты закрыты |
@@ -194,6 +216,38 @@ Temporal сохраняются. Удалять Temporal/Elasticsearch либо 
 | `monitor` / `backup` | Готовые monitor и backup/restore | Read-only health, off-host backup; restore только отдельной командой |
 | `mobile-gateway` / `identity` | Существующий gateway/Keycloak при включённом Android | Самостоятельные версии; совместимость с действующим клиентом |
 | `egress-proxy` | Только если необходим доступ к внешнему API | В контейнере, явно разрешённые назначения; без зависимости от Windows |
+
+Отдельная E1 Compose candidate 0.15.28 состоит из новых
+`deployment/e1/compose.postiz-runtime.yaml` и `compose.editorial-runtime.yaml`;
+это автономный восьмисервисный offline-кандидат, не selected E8 NEWS RU merge.
+Он не использует fixture `integration.py`.
+`editorial-api` запускает штатный `serve --api-only`, а `editorial-integration`
+запускает prepare-only adapter над существующим `ReserveServerCycle`, без HTTP API,
+dispatch, Postiz sender или browser loop. Это сохраняет раздельность API и подготовки,
+но не является scheduler/publisher acceptance. Postiz обращается к штатному E1 API
+через только внутренний alias `host.docker.internal:8092`; `profile-api` остаётся
+отдельным сервисом профилей и этими endpoints не заменяется. Все порты остаются
+неопубликованными, регистрация Postiz выключена, test-only `NOT_SECURED` отсутствует.
+Постоянные тома изолированы по instance ID; ограничения ресурсов заданы для всех
+восьми сервисов, но их совместимость и достаточность ещё не измерены на целевой VM.
+Редакционная БД (`editorial-db`) теперь входит в отдельный runtime Compose и
+изолирована от БД Postiz; обе используют instance-scoped volumes. Одноразовая
+миграция схемы, backup/restore и проверка credentials ещё не приняты. Текущие
+пароли и internal key передаются через environment substitution в защищённом
+локальном env-файле; до поддержки `_FILE` или проверенного secret mount это
+production blocker. Model gateway и закреплённый путь к нему отсутствуют.
+В этом E1 candidate Postiz 2.25.1 digest pin относится только к Postiz image;
+остальные image refs не закреплены и полный набор receipts отсутствует. Поэтому
+один digest не принимает весь стек. В выбранном E8 source merge E1
+`editorial-api`, `editorial-db`, `editorial-integration` и их volumes удаляются
+overlay-ом; там используется E3 `postgres`/`profile-api`. Точный E8 input order
+зафиксирован в manifest `offline_full_merge_probe`. E1 и E8 Compose остаются
+offline candidates, не разрешения на запуск. Остальные Compose image refs,
+effective image IDs и receipt hashes пока не закреплены; canonical A22 manifest
+остаётся `incomplete`, а Compose render не является разрешением на запуск. Compose
+не проверяет синтаксис digest и одобрение receipt для переменных image; они явно
+помечены candidate placeholders. До запуска обязателен отдельный runtime preflight
+для каждого точного digest и подписанного/одобренного receipt, которого пока нет.
 
 Один application image может запускаться разными командами. Не нужны отдельные
 репозитории для каждой роли. API и scheduler нельзя масштабировать одинаковой
@@ -948,8 +1002,19 @@ weights/tokenizer/config/worker и raw. Для NVIDIA и AMD отдельные 
 Отдельный prepare process фиксирует durable claim до `ingest` и первого возможного
 cluster inference, имеет собственный advisory leader lock и вызывает только путь
 подготовки. Потеря ответа/claim переводит observation в `blocked_unknown` без
-повтора. Пер-instance OpenCode sidecar и worker делят network namespace;
-`127.0.0.1:4108` не публикуется. Пер-instance model gateway получает отдельный
+повтора. Целевая production topology разделяет network namespaces OpenCode и
+worker: `opencode_rpc` соединяет только эти процессы, OpenCode также подключён к
+профильной model-сети, worker — к нужным DB/control сетям. Sidecar не должен
+наследовать DB/control маршруты worker. Текущий offline candidate использует
+отдельную `opencode_rpc` сеть, а `127.0.0.1:4108` остаётся legacy endpoint.
+Это не подтверждает live DNS, auth, endpoint isolation или внешний network owner.
+Для OpenCode V2 нельзя полагаться на `OPENCODE_CONFIG`: кандидат проверяет
+защищённый вложенный config и атомарно публикует его точные bytes в
+`/runtime/opencode.json`, затем запускает процесс из `/runtime` по documented
+upward config discovery. До приёмки нужен `debug-config`/effective settings
+readback на закреплённом бинарнике 2.0.17. Перед запуском удаляются все
+унаследованные environment keys с case-insensitive prefix `OPENCODE_CONFIG`.
+Пер-instance model gateway получает отдельный
 Bearer token и серверный alias allowlist; клиентский profile ID не определяет
 права. Gateway связан только с profile model network и внутренним router network,
 не с БД. MADLAD остаётся на отдельной model-only сети. Одноразовая schema-owner
@@ -1331,6 +1396,257 @@ external network, перед role-init оператор отдельно док�
 ### 10.1. Отдельная 72-часовая приёмка первого релиза NEWS RU
 
 Для первого релиза применяется A22-N и общий D12 для одного экземпляра NEWS RU.
+Для статического full-stack кандидата авторитетный кодовый путь —
+`deployment/e8/a22n_canonical_prestart.py::build_candidate` и
+`a22n-canonical-stack-lock.schema.json`; описание входов и статуса находится в
+[E8 README](deployment/e8/README.md). Checked-in
+`a22n-canonical-input-manifest.json` — неполная inventory-запись, не готовый
+manifest: production merge order и service inventory не установлены, production
+pins/security evidence отсутствуют. Complete synthetic manifest/pin fixture и
+положительная regression определены в
+`deployment/e8/test_a22n_canonical_prestart.py`. Exact 0.15.28 targeted
+A22-N invocation: `.venv\Scripts\python.exe -m pytest
+multifunctional-platform/deployment/e8/test_a22n_plan.py
+multifunctional-platform/deployment/e8/test_a22n_runtime_negative_cases.py
+multifunctional-platform/deployment/e8/test_a22n_prestart_contract.py
+multifunctional-platform/deployment/e8/test_a22n_canonical_prestart.py -q
+--tb=short` — 135 passed, 4 skipped (two Windows symlink-creation cases, two
+POSIX permission-bit cases). The remaining `deployment/e8` modules, excluding
+those four, were run separately via absolute paths with `PYTHONPATH` including
+`deployment/e8` and `profiles`: 442 passed, 14 skipped, one Starlette/httpx
+deprecation warning. Remaining skips: POSIX flock; unavailable disposable
+claims/feed PostgreSQL and `NEWS_PREPARE_HUB_TEST_DSN`; Windows symlink/POSIX
+mode limits; finance DB/fixture dependencies; source-bundle symlink privilege;
+C05 PostgreSQL; volume-checkpoint symlink. Ruff, `py_compile`, five JSON Schema
+meta-validations and `git diff --check` passed. These two platform scopes are
+separate from root tests and are not summed. Root `scripts/check.py` run
+`20261202T032555Z-acb50f11` completed: environment/package exact 0.15.28, 4/4
+installed-wheel tests, dependencies/lint/format/JS dashboard+app/browser/diff all
+passed; root pytest **8,464 passed, 216 skipped, 0 failed/errors** in 4,623.36 s.
+`postgres_requested=false`; skips include absent `TEST_DATABASE_URL`, Windows or
+Linux-only POSIX/symlink/cgroup capabilities, and monitor PG configuration.
+This command runs only root pytest, not `multifunctional-platform` tests above.
+It does not establish PostgreSQL acceptance. The newer root `scripts/check.py`
+report `20261202T111032Z-93fe0442` completed with exact package `0.15.28`, 4/4
+installed-wheel tests, and 8,464 passed, 216 skipped, 0 failed/errors; PostgreSQL
+was not requested. The exact 0.15.28 platform suite on 2 December ran
+`deployment/e8`, `profiles` and the E1 editorial Compose test together: 1,895
+passed, 92 skipped, one existing Starlette/httpx warning.
+The E3 Postiz VM100 image ID is prior test-runtime evidence documented in its
+README; the current E8 regression only hashes that README and checks text fields,
+not receipt bytes or an image attestation. A22 synthetic lock fixtures remain
+synthetic. No current live services, Docker runtime, VM deployment, or actual
+delivery were checked. Production image receipts and PostgreSQL acceptance are
+still open.
+The canonical builder also reads only the referenced host sources to verify
+bind mounts and secret files: bind file pins hash file bytes; directory pins
+hash canonical JSON entries sorted by relative POSIX path with type, permission
+bits and regular-file hashes. It rejects symlink components and special files.
+Secret files must be regular files under the protected per-instance secrets
+root, with checked content digest, owner/group and private mode; bytes are never
+included in candidate output. File reads compare device/inode, mode, size,
+mtime and ctime before/after hashing and reject metadata changes during a read.
+После hashing каждого bind root и secret file builder заново проходит полный
+путь через no-follow directory descriptors и сравнивает конечный pathname с
+изначально открытым inode и метаданными (device/inode/mode/size/mtime/ctime).
+Подмена пути через rename после чтения блокируется; последующая отдельная
+create-only revalidation остаётся обязательной.
+Explicit Compose volume names must equal the exact
+`<instance_id>_<logical_volume_key>` to avoid overlapping instance-prefix reuse;
+unnamed volumes remain project-scoped. The protected `/srv/max-postiz-e1`
+parent must be root:root and not group/world writable. Host-backed volume
+drivers/options and external networks are refused. Canonical networks permit
+only Compose's default bridge (`driver` omitted/null) or an explicit `bridge`;
+plugin drivers fail closed both in source and lock schema. Legacy soak-controller
+mode rejects any plan containing NEWS unless `--news-russian` invokes the RU
+execution gate before journal/Docker side effects. The current builder
+has no independent runtime inspection input for external network identity, so
+such networks need separately reviewed inspection evidence before inclusion.
+An artifact-only A22 external-network receipt v1 defines pinned policy plus
+signed precreate/postcreate evidence; its verifier checks signatures, host/time,
+Compose/lock hashes, Docker network properties and exact endpoint sets. It does
+not collect Docker state, establish signer truthfulness, or authorize startup.
+No production owner key, pinned policy or real receipt pair is available, so the
+canonical builder and execution gate continue to reject external networks.
+Receipt validation additionally binds every endpoint IPv4/IPv6 address to exactly
+one same-family IPAM subnet and any configured allocation range; address-family
+subnets are required when addresses exist, and network/broadcast, gateway,
+auxiliary, ambiguous, or out-of-range addresses fail closed. JSON nesting is
+bounded before parsing, container names must be unique, and CLI inputs are
+bounded regular files opened without following symlinks/reparse points (POSIX
+descriptor walk; Windows reparse-aware handle and path identity checks). FIFO,
+device and directory inputs are rejected. These are local artifact-input
+controls, not live network inspection or production authorization.
+Отдельный исторический offline single-project render NEWS RU источников (E1
+runtime, generated instance/control/role Compose, poll worker и NEWS RU/E2/E8
+model services; без synthetic fixture overlay) показал 18 service по умолчанию
+и ещё один `profile-control-role-init` за профилем `provision`. Это только
+synthetic model/dependency fixture для анализа источников, не production merge.
+Production требует два Compose projects: существующий control-plane owner
+создаёт `internal=true` network, NEWS ссылается на него как `external=true` и
+содержит только `profile-api`, `news-poll-worker`, `news-prepare`; Postiz,
+OpenCode и control DB в NEWS project не включаются. Owner identity/receipt не
+установлены, single-project render не подтверждает межпроектную связность.
+В generated instance внешний `control` attachment допускается только для
+`profile-api`; это проверяет snapshot regression. Списки external networks в
+18-service render остаются диагностикой fixture. Receipt contract v1 описывает
+будущий signed evidence pair, но реальные key/policy/receipts и runtime network
+inspection отсутствуют; gate остаётся закрытым.
+Порядок архитектуры: owner создаёт и независимо проверяет сеть, затем NEWS
+ссылается на неё как external; запуска это не разрешает. Candidate-only overlay
+удаляет E1 `editorial-api`, `editorial-db`, `editorial-integration` и их
+неиспользуемые `editorial-state`/`editorial-db-data` volumes; единственная
+редакционная БД — generated E3 `postgres` с `editorial-db-init`, а `postiz-db`
+остаётся отдельной. Используется E3 `profile-api` с DSN из штатного secret file.
+Postiz BFF source contract (`deployment/postiz-max/editorial.controller.ts` и
+`compose.profiles-ui.yaml`) подтверждает адрес
+`http://profile-api:18092/internal/editorial`, forwarding profile routes и
+internal-key file; overlay присоединяет Postiz к per-instance external `bff` и
+собственной сети инфраструктуры `fixture`, без доступа к E3 `private`.
+Последний candidate-only E8 overlay задаёт для Postiz прямой immutable image ID
+E3 2.26.0 `sha256:7d3c7ad67d9399845b8956621c0c5f56be777b8a6d82136cd83be0bc476f7082`;
+manifest hash-pins текстовый evidence в E3 README: test tag, package commit,
+archive SHA, READY receipt SHA и ранее описанный VM100 build/runtime read-back.
+Offline regression проверяет только наличие этих полей в сохранённом README; она
+не разбирает receipt bytes, не проверяет image attestation и не инспектирует
+текущий Docker image. Это один VM100 test image pin, не production receipt и не
+production approval; остальные service images и production receipt set остаются
+незакреплёнными. Точные статусы `production_acceptance_compose_inputs` и
+`offline_full_merge_probe` должны оставаться `not_established` и
+`rendered_candidate_only_not_production_acceptance` соответственно.
+E8 `news-prepare` и E5 `news-poll-worker` остаются владельцами подготовки и
+ingestion соответственно. Отдельный
+candidate-only overlay подключает `model-gateway` к `profile_model` и E2
+`ai_internal`, задаёт healthy dependency на `llama-router` и удаляет external
+definition `model_backend`. На `ai_internal` остаются только router и gateway.
+В раннем 28 ноября render OpenCode sidecar наследовал namespace worker вместе с
+`control_db`, `editorial_db`, `news_db` и `profile_model`; это исторический
+security blocker, не текущая offline топология. Нынешний candidate overlay
+соединяет раздельные worker и sidecar через `opencode_rpc`, а sidecar подключает
+к `profile_model`; это подтверждено только локальным Compose render. Перед
+runtime acceptance всё ещё нужны внешний network-owner receipt и negative
+connectivity probes.
+Manifest сохраняет полный offline direct/inherited graph, но это не live ownership
+evidence. Рендер оставил шесть external networks, включая per-instance BFF и
+неразрешённые DB/control routes. Общая control-plane БД и сеть остаются внешне
+принадлежащими отдельному control-plane проекту; не создавать их копии в профиле.
+В synthetic single-project fixture сеть `control` одновременно объявлена
+`external=true` и `internal=true`; это только диагностическое противоречие,
+показывающее, почему такой merge не является production acceptance. В production
+owner control-plane создаёт internal network в своём Compose project, NEWS project
+ссылается на него как `external=true`; точная identity/receipt и cross-project
+связность не установлены, execution validator это не принимает. Postiz инфраструктура пока делит широкую
+`fixture` сеть. Generated DB bind mounts используют `create_host_path=true`.
+Policy/token contents и фактическая авторизация gateway не доказаны сетевой
+конфигурацией. Маршрут BFF — source evidence, не browser read-back.
+Точный service→role inventory и blockers находятся в
+`deployment/e8/a22n-canonical-input-manifest.json::offline_full_merge_probe`.
+Оставить canonical manifest `incomplete`; не запускать candidate до проверки
+внешних DB/control/NEWS network identities и ACL, секретов и gateway policy,
+image receipts, generated mounts, восстановления БД и browser read-back UI/API.
+Production canonical hashing walks bind and secret paths with POSIX directory
+descriptors (`openat`/`dir_fd`, `O_DIRECTORY`, `O_NOFOLLOW`) and hashes from the
+opened descriptors. A host without those primitives is rejected with
+`A22N_CANONICAL_SECURE_OPEN_UNAVAILABLE`; path traversal is allowed only in the
+explicit synthetic test seam. Canonical `instance_id` values are hyphen-only to
+make exact `<instance_id>_<logical_volume_key>` names unambiguous. Create-only
+evidence must still revalidate mutable sources before use.
+Later create-only evidence must revalidate mutable source state; static candidate
+hashes are not authorization or an immutable runtime snapshot.
+A22 QGA loader сперва подтверждает UUID смонтированного тома, затем открывает
+закреплённый `guest_capacity.py` по no-follow descriptor walk. `srv`, корень
+тома и `a22n` обязаны быть root:root и не writable для group/other; helper должен
+быть regular root:root файлом без group/other write. SHA-256 закреплён как
+`7b7aee224c5afb0d2167a6dd8512512b8ef9e9ae75648e1b04cd51fa1a45ab4b`.
+Сверяются fstat до/после и текущий pathname до/после исполнения точно
+проверенных bytes; UUID проверяется повторно. В журнал допускаются только
+стабильные безопасные codes, stderr/содержимое файла не выводятся. POSIX loader
+harness требует Linux/POSIX и root-owned синтетический fixture; Windows skip не
+является проверкой VM. Проверки остаются offline и не подтверждают runtime.
+Любой результат остаётся `candidate_only`; проверка не подтверждает production
+pins, runtime или acceptance. Не подменять fixture checked-in inventory.
+`a22n_prestart_contract.py` — узкий legacy fixture helper; `a22n_plan.py` —
+отдельный downstream candidate path с собственным lock/security contract.
+Его `a22n-plan.schema.json` закрепляет `$id=a22n-plan-v2.json`,
+`schema_version=2`, `agent_version=0.15.28` и `plan_status=candidate_only`.
+V2 требует per-image-key alias/ref/image ID, фиксирует `llama_router` на прямом
+SHA image ID, а `privileged=false` и ровно `security_opt=[no-new-privileges:true]`
+сверяются между Compose, lock и runtime evidence. Full-stack security lock
+должен закреплять каждую сеть (bridge/internal/external/name/options/IPAM) и
+статические Compose service attachments. Runtime inspect evidence отдельно
+содержит dynamic network/container/endpoint IDs, MAC/IP assignments и resolved
+security properties. Offline NEWS RU overlay и синтетический lock fixture описывают
+отдельные namespaces: worker получает нужные DB/control attachments плюс
+`opencode_rpc`; OpenCode sidecar — только `opencode_rpc` и профильную model-сеть,
+с exact private bind IP и без опубликованного порта. Legacy
+`network_mode: service:news-prepare` отклоняется canonical builder и lock schema.
+До runtime acceptance всё ещё требуются независимая проверка внешнего network owner,
+точные network/container/endpoint IDs, DNS/auth readback и отрицательные probes
+на отсутствие DB/control reachability.
+Shared control network/DB остаются во владении отдельного control-plane проекта;
+scope внешнего owner должен быть закреплён и независимо inspected, без локальной
+копии control DB в профиле. Production lock extension и actual inspect evidence
+отсутствуют; указанные локальные suites не проверяют runtime security inspect.
+Всё остаётся synthetic/candidate-only. Ни один candidate не разрешает исполнение:
+`a22n_execution_gate.py` остаётся закрытым.
+
+Дополнительный артефактный contract v1 связывает неизменённые policy-v1 bytes с
+точными owner/NEWS rendered Compose bytes и canonical NEWS lock. NEWS lock
+содержит SHA owner lock; тот же owner-lock SHA должен быть независимо передан
+как trust input. Для image identity отдельно сравниваются Compose manifest ref,
+local image ID, image-config SHA и source/build receipt SHA references: registry
+manifest digest не равен Docker config ID. Binder проверяет ссылки на receipt,
+но не читает и не аутентифицирует receipt bytes. Сверяются полные network
+attachments (имя, aliases, IPv4, IPv6); к owner control edge подключены только
+`profile-control-init` и `profile-control-postgres`, к NEWS edge — только
+`profile-api`.
+
+Результат всегда `candidate_only`; отсутствие owner pin даёт incomplete. Даже
+совпадающий pin не делает план executable. Canonical prestart builder продолжает
+отклонять external network, execution gate закрыт. В manifest отсутствуют
+реальные trusted owner lock и captured source/render artifacts, verified image
+receipts и create/postcreate inspection; этот binder не является production
+acceptance.
+
+До 72-часовой приёмки применяется staged fail-closed контракт:
+
+1. Создать отдельно reviewed и утверждаемый immutable prestart lock. Он связывает
+   точные output image IDs UI/API и supporting services с source/artifact hashes,
+   canonical merged Compose и per-service security, mount, network, ports и
+   resource policy. Это декларация ожидаемого состава; она не утверждает, что
+   образы собраны/запущены или контейнеры существуют.
+2. Собрать только статический candidate plan из точных lock/evidence. Его статус
+   остаётся non-executable; никакой generic план-кандидат не разрешает запуск.
+3. Получить отдельную одноразовую exact-hash authorization только на
+   `docker compose create --pull never --no-build` для точного
+   изолированного VM102 Compose project и тестового тома. Authorization receipt
+   связывает digest lock и merged Compose, точный argv, VMID/project, UUID тома,
+   allowlist services/images/networks и одноразовый идентификатор; повторы
+   запрещены. В этом create-only
+   наборе collectors, workers и senders выключены, сети internal. Разрешена
+   только регистрация остановленных контейнеров и ресурсов: запрещены service,
+   model, observer, feed или journal starts. Не допускаются эффекты на активный
+   D12 VM113 прогон или VM112.
+4. Read-only inspect созданных stopped containers, networks и volumes; сравнить
+   разрешённые Docker ID, image IDs, mounts и resolved Compose config с lock.
+   Несовпадение или неизвестное состояние закрывает процесс без продолжения.
+5. Только после успешного inspect получить отдельную exact-hash одноразовую
+   authorization на synthetic rehearsal. Запустить только разрешённый rehearsal
+   набор с полностью синтетическими источниками и адресатами; зафиксировать
+   runtime read-back конфигурации, ресурсов, сервисов и синтетических outcomes.
+   Реальные отправки, источники и production effects запрещены.
+6. После independent review prestart lock, create/inspect receipts, runtime
+   rehearsal evidence и observer deployment receipt можно отдельно разрешить
+   72-часовой A22-N plan. До наличия точных approved receipts/pins executable
+   allowlist остаётся пустым; candidate, missing и unknown status обязаны
+   завершаться до side effects.
+
+Этот staged contract ещё требует изменений кода и фактических утверждённых
+pins/receipts. На дату этой редакции prestart lock не утверждён, plan остаётся
+non-executable, а runtime-фазы create, inspect, rehearsal и 72h не выполнялись.
+Локальные schema/unit checks и read-only проверки image/config — подготовительные
+наблюдения, а не исполнение или acceptance этих фаз.
+
 Приёмка проводится на одном изолированном стенде в течение непрерывных
 259 200 секунд. Перед началом зафиксировать конфигурацию, SHA исходников,
 wheel агента `0.15.28` и образов, профиль, квоты ресурсов, расписание
@@ -1357,6 +1673,13 @@ wheel агента `0.15.28` и образов, профиль, квоты ре�
   poll-интервала. Окно отклоняется при разрывах, OOM, нарушении установленных
   до запуска порогов ресурсов, необъяснённом росте диска или очереди,
   отсутствующих или повторных подтверждениях.
+  Для A22-N внешний observer сохраняет полный Linux PSI payload: `cpu.some`,
+  `memory.some/full`, `io.some/full`, `avg10/avg60/avg300` и монотонный
+  `total_us`. Summary с `--require-psi` требует полный набор на каждом sample,
+  проверяет конечные проценты в диапазоне 0–100 и неубывание totals, сообщает
+  полноту и наблюдённые максимумы avg10 без выдуманных порогов. Общий D12/OMV
+  parser по-прежнему отбрасывает PSI и его журнал не меняет формат; старые D12
+  окна остаются допустимыми без PSI.
 - Действующий сбор ресурсов VM113 продолжается в прежнем режиме.
   Допустимо параллельное самостоятельное окно на одной выделенной VM
   Inspur с конфигурацией, близкой к целевой, и независимым внешним
@@ -1461,7 +1784,7 @@ NEWS — первая release-кандидатная редакция. Посл�
 | A20 | Выключенный Windows ПК и reboot VM | D02–03, D09 / E2 | Сбор/проверка/публикационный тест продолжаются без ПК; старый host worker не стартует |
 | A21 | UI/mobile/RBAC/pause/command replay | F13, F16 / E3 | Правильные права и revisions, нет самоснятия ручной паузы, повтор команды возвращает receipt |
 | A22 | Нагрузка и 72h soak | F19, D12, раздел 10 / E8 | Измерены p95/память/IO/lag, нет OOM/неограниченного роста, достигнут согласованный throughput; внешний монитор обнаруживает отказ VM |
-| A22-N | Приёмка первого релиза NEWS RU | D12, раздел 10.1 / E8 | Одно непрерывное 72h окно на одном изолированном стенде с внешним наблюдателем. Агент 0.15.28, 72 точных ревизии, 144 подтверждения синтетических MAX/Telegram, 0 вызовов перевода, выполнены пороги ресурсов и очереди |
+| A22-N | Приёмка первого релиза NEWS RU | D12, раздел 10.1 / E8 | Immutable prestart lock (exact UI/API/support image IDs + source/artifact hashes + canonical Compose + per-service security/mount/network/ports/resource policy) → non-executable candidate plan → exact one-time create-only auth на VM102 → stopped-resource inspect/readback → separate synthetic rehearsal auth/readback → independent review/observer receipt/exact pins → executable 72h plan. До полного набора gates allowlist пуст; staged contract ещё требует кода/pins, ни одна его фаза не принята |
 | A23 | Реальная разрешённая публикация на платформу | F10–12, SCI-02 / E9 | Exact content/media/format + native receipt/readback; GET access не заменяет доставку |
 | A24 | Исходный архив и документация | F20, D01–05 / E8 | Полные правила/история/промпты/locks, нет secrets/cookies/runtime/private reports |
 | A25 | NEWS RU без перевода | NEWS-05 / E4–E8 | Разрешённый синтетический RU source → draft → independent review; MADLAD отключён и translate-вызовов 0; mixed/unknown/non-RU без draft; mirror/repeat дедуплицирован; unknown сохраняется; две синтетические цели имеют изолированный read-back |

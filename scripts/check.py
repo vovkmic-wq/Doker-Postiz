@@ -607,13 +607,66 @@ class Checks:
         return result
 
 
-def run(root: Path, *, postgres: bool, test_timeout: int = 7200, max_telegram: bool = False) -> int:
+def _pytest_basetemp_path(root: Path, run_directory: Path, override_root: Path | None) -> Path:
+    if override_root is None:
+        return run_directory / "pytest"
+
+    raw = Path(override_root).expanduser()
+    if any(part == ".." for part in raw.parts):
+        raise ValueError("Invalid or unsafe pytest basetemp root")
+    absolute = Path(os.path.abspath(os.fspath(raw)))
+    if not absolute.anchor or absolute == Path(absolute.anchor):
+        raise ValueError("Invalid or unsafe pytest basetemp root")
+    current = Path(absolute.anchor)
+    try:
+        for component in absolute.parts[1:]:
+            current = current / component
+            info = current.lstat()
+            reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400)
+            if stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & reparse):
+                raise ValueError("Invalid or unsafe pytest basetemp root")
+            if not stat.S_ISDIR(info.st_mode):
+                raise ValueError("Invalid or unsafe pytest basetemp root")
+    except OSError as exc:
+        raise ValueError("Invalid or unsafe pytest basetemp root") from exc
+
+    try:
+        safe_root = absolute.resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("Invalid or unsafe pytest basetemp root") from exc
+    checkout = root.resolve(strict=True)
+    if (
+        safe_root == checkout
+        or safe_root.is_relative_to(checkout)
+        or checkout.is_relative_to(safe_root)
+    ):
+        raise ValueError("Invalid or unsafe pytest basetemp root")
+
+    run_specific = safe_root / run_directory.name
+    base = run_specific / "pytest"
+    try:
+        run_specific.mkdir(mode=0o700, exist_ok=False)
+        base.mkdir(mode=0o700, exist_ok=False)
+    except FileExistsError as exc:
+        raise ValueError("Pytest basetemp target already exists") from exc
+    except OSError as exc:
+        raise ValueError("Unable to create pytest basetemp target") from exc
+    return base
+
+
+def run(
+    root: Path,
+    *,
+    postgres: bool,
+    test_timeout: int = 7200,
+    max_telegram: bool = False,
+    pytest_basetemp_root: Path | None = None,
+) -> int:
     if type(test_timeout) is not int or not 7200 <= test_timeout <= 21600:
         raise ValueError("Full pytest timeout must be between 7200 and 21600 seconds")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     directory = root / "data/check-runs" / (stamp + "-" + uuid.uuid4().hex[:8])
     directory.mkdir(parents=True)
-    env = test_environment(dict(os.environ), postgres=postgres)
     report = {
         "schema_version": 1,
         "root": str(root),
@@ -623,6 +676,25 @@ def run(root: Path, *, postgres: bool, test_timeout: int = 7200, max_telegram: b
         "started_at_utc": stamp,
         "live_delivery_checked": False,
     }
+    try:
+        temporary = _pytest_basetemp_path(root, directory, pytest_basetemp_root)
+    except (OSError, ValueError) as exc:
+        report.update(
+            status="failed",
+            pytest_basetemp=None,
+            pytest_basetemp_error=str(exc),
+            stages=[],
+        )
+        (directory / "report.json").write_text(
+            json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        print(
+            f"[FAILED] pytest basetemp preflight: {exc}\nReport: {directory / 'report.json'}",
+            flush=True,
+        )
+        return 1
+    report["pytest_basetemp"] = str(temporary)
+    env = test_environment(dict(os.environ), postgres=postgres)
     checks = Checks(root, directory, env)
     python = [sys.executable, "-X", "utf8", "-B"]
     try:
@@ -690,7 +762,6 @@ def run(root: Path, *, postgres: bool, test_timeout: int = 7200, max_telegram: b
         and browser["status"] == "passed"
         and (owned_preflight is None or owned_preflight["status"] == "passed")
     ):
-        temporary = directory / "pytest"
         platform_filter = (
             [
                 "--ignore-glob=tests/test_vk_*.py",
@@ -789,6 +860,11 @@ def main(argv: list[str] | None = None) -> int:
         default=7200,
         help="Full pytest time limit in seconds (7200–21600, default: 7200)",
     )
+    parser.add_argument(
+        "--pytest-basetemp-root",
+        type=Path,
+        help="Use an existing safe directory for unique per-run pytest basetemp (default: check-run/pytest)",
+    )
     parser.add_argument("--installed-wheel", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--max-telegram", action="store_true", help="Exclude VK and Pikabu tests")
     parser.add_argument("--junitxml", type=Path, help=argparse.SUPPRESS)
@@ -826,7 +902,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.junitxml is not None:
         parser.error("--junitxml is internal to the installed-wheel stage")
     return run(
-        ROOT, postgres=args.postgres, test_timeout=args.test_timeout, max_telegram=args.max_telegram
+        ROOT,
+        postgres=args.postgres,
+        test_timeout=args.test_timeout,
+        max_telegram=args.max_telegram,
+        pytest_basetemp_root=args.pytest_basetemp_root,
     )
 
 

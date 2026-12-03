@@ -1,4 +1,5 @@
 import json
+import os
 from subprocess import CompletedProcess, TimeoutExpired
 
 import pytest
@@ -123,3 +124,152 @@ def test_container_memory_excludes_gone_and_reassigned_processes(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="MISMATCH"):
         container_memory("b" * 64, 51, proc=proc, cgroups=root)
+
+
+def test_guest_pressure_reader_collects_complete_linux_proc_series(tmp_path):
+    from guest_capacity import read_pressure
+
+    (tmp_path / "cpu").write_text("some avg10=1.00 avg60=2.00 avg300=3.00 total=11\n")
+    (tmp_path / "memory").write_text(
+        "some avg10=4.00 avg60=5.00 avg300=6.00 total=22\n"
+        "full avg10=0.10 avg60=0.20 avg300=0.30 total=33\n"
+    )
+    (tmp_path / "io").write_text(
+        "some avg10=7.00 avg60=8.00 avg300=9.00 total=44\n"
+        "full avg10=0.40 avg60=0.50 avg300=0.60 total=55\n"
+    )
+    result = read_pressure(tmp_path)
+    assert result["cpu"]["some"]["avg10"] == 1
+    assert result["memory"]["full"]["total_us"] == 33
+    assert result["io"]["some"]["avg300"] == 9
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Docker storage sampler reads Linux filesystem metadata")
+def test_docker_storage_sample_reads_only_daemon_root_mount_and_free_counters(tmp_path, monkeypatch):
+    import guest_capacity
+
+    root = tmp_path / "docker-root"
+    root.mkdir()
+    calls = []
+
+    def docker_info(command, **kwargs):
+        calls.append((command, kwargs))
+        return CompletedProcess(command, 0, (str(root) + "\n").encode(), b"")
+
+    monkeypatch.setattr(guest_capacity.os.path, "ismount", lambda path: str(path) == str(root))
+    monkeypatch.setattr(guest_capacity.os, "major", lambda _device: 8, raising=False)
+    monkeypatch.setattr(guest_capacity.os, "minor", lambda _device: 1, raising=False)
+    fs = type("Statvfs", (), {"f_bavail": 20, "f_frsize": 1024, "f_favail": 30})()
+    result = guest_capacity.docker_storage_sample(
+        docker_info=docker_info, open_directory=lambda *_: 77,
+        fstat_fd=lambda _fd: root.stat(), statvfs_path=lambda _path: fs,
+        close_fd=lambda _fd: None,
+    )
+    assert result["data_root"] == str(root)
+    assert result["mountpoint"] == str(root)
+    assert result["available_bytes"] == 20 * 1024 and result["available_inodes"] == 30
+    assert len(calls) == 1 and calls[0][0][-2:] == ["--format", "{{.DockerRootDir}}"]
+    assert calls[0][1]["timeout"] == 5
+
+
+def test_docker_storage_sample_rejects_noncanonical_root_and_keeps_legacy_schema(tmp_path, monkeypatch):
+    import guest_capacity
+
+    root = tmp_path / "docker-root"
+    root.mkdir()
+    monkeypatch.setattr(guest_capacity.os.path, "ismount", lambda _path: True)
+    with pytest.raises(ValueError, match="CAPACITY_DOCKER_ROOT_INVALID"):
+        guest_capacity.validate_docker_storage({
+            "data_root": "/var//lib/docker", "mountpoint": "/", "device": "8:1",
+            "available_bytes": 1, "available_inodes": 1,
+        })
+    legacy = sample()
+    monkeypatch.setattr(guest_capacity, "read_sample", lambda _volume: dict(legacy))
+    monkeypatch.setattr(guest_capacity, "docker_storage_sample", lambda: {"available_bytes": 1})
+    assert guest_capacity.read_sample("unused") == legacy
+    assert guest_capacity.read_a22n_sample("unused")["docker_storage"]["available_bytes"] == 1
+
+
+def test_missing_data_mount_blocks_a22n_before_docker_query(tmp_path, monkeypatch):
+    import guest_capacity
+
+    called = False
+
+    def docker_info(*_args, **_kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("Docker must not be queried when the data volume is absent")
+
+    monkeypatch.setattr(guest_capacity.os.path, "ismount", lambda _path: False)
+    with pytest.raises(ValueError, match="CAPACITY_DATA_VOLUME_NOT_MOUNTED"):
+        guest_capacity.read_a22n_sample(tmp_path)
+    assert called is False
+
+
+@pytest.mark.parametrize("mode", ["nonzero", "timeout", "malformed"])
+def test_docker_info_failure_or_malformed_root_fails_closed(mode):
+    import guest_capacity
+
+    def docker_info(*_args, **_kwargs):
+        if mode == "timeout":
+            raise TimeoutExpired("docker info", 5)
+        if mode == "nonzero":
+            return CompletedProcess([], 1, b"", b"private diagnostic")
+        return CompletedProcess([], 0, b"/var/lib/docker\n/extra\n", b"")
+
+    expected = "CAPACITY_DOCKER_ROOT_UNAVAILABLE" if mode != "malformed" else "CAPACITY_DOCKER_ROOT_INVALID"
+    with pytest.raises(ValueError, match=expected):
+        guest_capacity.docker_storage_sample(docker_info=docker_info)
+
+
+def test_docker_storage_sample_fails_closed_if_root_path_changes_during_measurement(tmp_path, monkeypatch):
+    import guest_capacity
+
+    root = tmp_path / "docker-root"
+    root.mkdir()
+    original = root.stat()
+    fs = type("Statvfs", (), {"f_bavail": 1, "f_frsize": 1024, "f_favail": 1})()
+
+    def replace_path(_path):
+        root.rename(tmp_path / "old-docker-root")
+        root.mkdir()
+        return fs
+
+    monkeypatch.setattr(guest_capacity.os.path, "ismount", lambda path: str(path) == str(root))
+    with pytest.raises(ValueError, match="CAPACITY_DOCKER_ROOT_CHANGED"):
+        guest_capacity.docker_storage_sample(
+            root_path=root, open_directory=lambda *_: 77,
+            fstat_fd=lambda _fd: original, statvfs_path=replace_path,
+            close_fd=lambda _fd: None,
+        )
+
+
+@pytest.mark.parametrize("error", [FileNotFoundError(), ValueError("bad PSI"), UnicodeDecodeError("ascii", b"x", 0, 1, "bad")])
+def test_optional_pressure_preserves_legacy_counters_when_psi_is_unavailable_or_malformed(monkeypatch, error):
+    import guest_capacity
+
+    monkeypatch.setattr(guest_capacity, "read_pressure", lambda: (_ for _ in ()).throw(error))
+    assert guest_capacity.optional_pressure() is None
+    counters = {"memory_available_bytes": 128, "oom_kills": 0}
+    assert guest_capacity.add_optional_pressure(counters) == counters
+
+
+@pytest.mark.parametrize("cpu_line", [
+    "some avg10=1 avg60=2 avg300=3 total=4 garbage\n",
+    "some avg10=1 avg10=2 avg60=2 avg300=3 total=4\n",
+    "some avg10=1=oops avg60=2 avg300=3 total=4\n",
+    "some avg10=1 avg60=2 avg300=3 total=4 extra=5\n",
+])
+def test_guest_pressure_reader_rejects_malformed_or_duplicate_fields(tmp_path, cpu_line):
+    from guest_capacity import read_pressure
+    import pytest
+
+    (tmp_path / "cpu").write_text(cpu_line)
+    (tmp_path / "memory").write_text(
+        "some avg10=1 avg60=2 avg300=3 total=4\nfull avg10=1 avg60=2 avg300=3 total=4\n"
+    )
+    (tmp_path / "io").write_text(
+        "some avg10=1 avg60=2 avg300=3 total=4\nfull avg10=1 avg60=2 avg300=3 total=4\n"
+    )
+    with pytest.raises(ValueError, match="CAPACITY_PSI_INVALID"):
+        read_pressure(tmp_path)

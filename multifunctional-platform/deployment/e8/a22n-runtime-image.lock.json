@@ -2,6 +2,7 @@
   "schema_version": 1,
   "scope": "a22n-news-ru-inspur-test-only",
   "agent_version": "0.15.28",
+  "test_volume_uuid": "7d98e85c-89b0-427d-a602-e6918991106c",
   "image_archive_sha256": "8ce5b25151c033d56c4661e2cb43ec7cb795e1b1d012f2c09755f8aacbd913b5",
   "images": {
     "postgres": "sha256:0d93fbeca59c892a4bcaf698da2b43e6ce350752c28af5c051125213a742ed35",

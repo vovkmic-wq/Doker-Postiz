@@ -1,0 +1,97 @@
+services:
+  editorial-api:
+    image: ${EDITORIAL_RUNTIME_IMAGE:?Candidate placeholder; runtime preflight must validate digest and approved receipt for 0.15.28}
+    pull_policy: never
+    entrypoint: ["/opt/venv/bin/editorial-agent"]
+    command: ["--root", "/opt/editorial", "serve", "--host", "0.0.0.0", "--port", "8092", "--api-only"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://editorial:${E1_EDITORIAL_DB_PASSWORD:?Set a private per-instance password}@editorial-db:5432/editorial
+      EDITORIAL_INTERNAL_KEY: ${E1_INTERNAL_KEY:?Set an independent internal API key}
+    depends_on:
+      editorial-db:
+        condition: service_healthy
+    volumes: &editorial_runtime_mounts
+      - type: bind
+        source: ${EDITORIAL_RUNTIME_ROOT:?Set the prepared 0.15.28 project root}
+        target: /opt/editorial
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: volume
+        source: editorial-state
+        target: /opt/editorial/data
+        volume:
+          nocopy: true
+    networks:
+      fixture:
+        aliases: [host.docker.internal]
+    read_only: true
+    user: "10001:10001"
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 1.0
+    mem_limit: 768m
+    memswap_limit: 768m
+    pids_limit: 256
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=64m
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8092/health',timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  editorial-integration:
+    image: ${EDITORIAL_RUNTIME_IMAGE:?Candidate placeholder; runtime preflight must validate digest and approved receipt for 0.15.28}
+    pull_policy: never
+    entrypoint: ["/opt/venv/bin/python", "/opt/e1/prepare_worker.py"]
+    command: ["--root", "/opt/editorial", "--interval-seconds", "5"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://editorial:${E1_EDITORIAL_DB_PASSWORD:?Set a private per-instance password}@editorial-db:5432/editorial
+      EDITORIAL_INTERNAL_KEY: ${E1_INTERNAL_KEY:?Set an independent internal API key}
+    volumes:
+      - type: bind
+        source: ${EDITORIAL_RUNTIME_ROOT:?Set the prepared 0.15.28 project root}
+        target: /opt/editorial
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: volume
+        source: editorial-state
+        target: /opt/editorial/data
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${E1_RUNTIME_LAUNCHER:?Set the reviewed prepare-only launcher path}
+        target: /opt/e1/prepare_worker.py
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [fixture]
+    read_only: true
+    user: "10001:10001"
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 1.5
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    pids_limit: 256
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=64m
+    restart: unless-stopped
+    depends_on:
+      editorial-db:
+        condition: service_healthy
+      editorial-api:
+        condition: service_healthy
+
+networks:
+  fixture:
+    internal: true
+
+volumes:
+  editorial-state:
+    name: ${EDITORIAL_INSTANCE_ID:?Set the canonical hyphen-only instance ID}_editorial-state

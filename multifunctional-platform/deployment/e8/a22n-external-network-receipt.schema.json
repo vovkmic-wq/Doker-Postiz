@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-postiz.invalid/schemas/a22n-external-network-receipt-v1.json",
+  "title": "A22 signed shared control network receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "stage", "policy_sha256", "pair_id", "precreate_receipt_sha256",
+    "owner", "news", "host", "network", "endpoints", "signature"
+  ],
+  "properties": {
+    "schema_version": {"const": "a22n-external-network-receipt-v1"},
+    "stage": {"enum": ["precreate", "postcreate"]},
+    "policy_sha256": {"$ref": "#/$defs/sha256"},
+    "pair_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"},
+    "precreate_receipt_sha256": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+    "owner": {"$ref": "#/$defs/ownerReceipt"},
+    "news": {"$ref": "#/$defs/newsReceipt"},
+    "host": {"$ref": "#/$defs/host"},
+    "network": {"$ref": "#/$defs/network"},
+    "endpoints": {
+      "type": "array", "minItems": 1, "maxItems": 256,
+      "items": {"$ref": "#/$defs/endpoint"}
+    },
+    "signature": {"$ref": "#/$defs/signature"}
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "project": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"},
+    "service": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"},
+    "ownerReceipt": {
+      "type": "object", "additionalProperties": false,
+      "required": ["compose_project", "service_allowlist", "compose_sha256"],
+      "properties": {
+        "compose_project": {"$ref": "#/$defs/project"},
+        "service_allowlist": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/service"}},
+        "compose_sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "newsReceipt": {
+      "type": "object", "additionalProperties": false,
+      "required": ["instance_id", "compose_project", "compose_sha256", "lock_sha256"],
+      "properties": {
+        "instance_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,95}$"},
+        "compose_project": {"$ref": "#/$defs/project"},
+        "compose_sha256": {"$ref": "#/$defs/sha256"},
+        "lock_sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "host": {
+      "type": "object", "additionalProperties": false,
+      "required": ["host_id", "observed_at"],
+      "properties": {
+        "host_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"},
+        "observed_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "network": {
+      "type": "object", "additionalProperties": false,
+      "required": ["compose", "docker"],
+      "properties": {
+        "compose": {
+          "type": "object", "additionalProperties": false,
+          "required": ["owner_external", "news_external"],
+          "properties": {"owner_external": {"type": "boolean"}, "news_external": {"type": "boolean"}}
+        },
+        "docker": {
+          "type": "object", "additionalProperties": false,
+          "required": ["id", "name", "driver", "internal", "options", "ipam"],
+          "properties": {
+            "id": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+            "name": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"},
+            "driver": {"type": "string", "minLength": 1, "maxLength": 64},
+            "internal": {"type": "boolean"},
+            "options": {"type": "object", "propertyNames": {"type": "string"}, "additionalProperties": {"type": "string"}},
+            "ipam": {"$ref": "#/$defs/ipam"}
+          }
+        }
+      }
+    },
+    "ipam": {
+      "type": "object", "additionalProperties": false,
+      "required": ["driver", "config"],
+      "properties": {
+        "driver": {"type": ["string", "null"]},
+        "config": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false,
+          "required": ["subnet", "gateway", "ip_range", "aux_addresses"],
+          "properties": {
+            "subnet": {"type": ["string", "null"]}, "gateway": {"type": ["string", "null"]},
+            "ip_range": {"type": ["string", "null"]},
+            "aux_addresses": {"type": "object", "propertyNames": {"type": "string"}, "additionalProperties": {"type": "string"}}
+          }
+        }}
+      }
+    },
+    "endpoint": {
+      "type": "object", "additionalProperties": false,
+      "required": ["container_id", "container_name", "compose_project", "service", "image_id", "endpoint_id", "mac_address", "ipv4_address", "ipv6_address"],
+      "properties": {
+        "container_id": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "container_name": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"},
+        "compose_project": {"$ref": "#/$defs/project"},
+        "service": {"$ref": "#/$defs/service"},
+        "image_id": {"$ref": "#/$defs/imageId"},
+        "endpoint_id": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "mac_address": {"type": "string", "pattern": "^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$"},
+        "ipv4_address": {"type": "string", "format": "ipv4"},
+        "ipv6_address": {
+          "type": "string",
+          "anyOf": [{"const": ""}, {"format": "ipv6"}]
+        }
+      }
+    },
+    "imageId": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+    "signature": {
+      "type": "object", "additionalProperties": false,
+      "required": ["algorithm", "key_id", "value"],
+      "properties": {
+        "algorithm": {"const": "Ed25519"},
+        "key_id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$"},
+        "value": {"type": "string", "minLength": 80, "maxLength": 100}
+      }
+    }
+  }
+}

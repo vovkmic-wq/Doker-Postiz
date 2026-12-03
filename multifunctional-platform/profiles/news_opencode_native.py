@@ -162,14 +162,20 @@ def _read_secret(env_name: str) -> str:
     return secret
 
 
-def main() -> None:
-    """Start pinned OpenCode after writing a policy-checked private config."""
+def prepare_runtime_from_environment() -> Path:
+    """Write the pinned provider config and return the private OpenCode root."""
     policy = json.loads(Path(os.environ["NEWS_MODEL_POLICY_FILE"]).read_bytes())
     native = json.loads(Path(os.environ["NEWS_MODEL_PROFILE_FILE"]).read_bytes())
     runtime = Path(os.environ.get("NEWS_OPENCODE_RUNTIME_ROOT", "/runtime"))
     configure(runtime, policy, native, _read_secret("NEWS_MODEL_GATEWAY_TOKEN_FILE"))
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
         os.environ.pop(name, None)
+    return runtime
+
+
+def main() -> None:
+    """Start pinned OpenCode after writing a policy-checked private config."""
+    runtime = prepare_runtime_from_environment()
     python = "/opt/venv/bin/python"
     os.execv(python, [python, "/opt/opencode/serve_opencode.py", "--root", str(runtime),  # noqa: S606
                       "--binary", "/usr/local/bin/opencode", "--port", "4108"])

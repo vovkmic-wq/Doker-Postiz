@@ -32,10 +32,15 @@ def sample():
 
 
 def test_guest_sample_parser_keeps_only_capacity_fields():
-    row, error = observer._parse_sample(json.dumps({**sample(), "private": "drop"}))
+    row, error = observer._parse_sample(json.dumps({
+        **sample(), "private": "drop", "pressure": {"synthetic": True},
+        "docker_storage": {"data_root": "/var/lib/docker", "available_bytes": 1},
+    }))
     assert error is None
     assert row["boot_id"] == sample()["boot_id"]
     assert "private" not in row
+    assert "pressure" not in row
+    assert "docker_storage" not in row
 
 
 @pytest.mark.parametrize(

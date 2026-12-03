@@ -1,0 +1,4 @@
+services:
+  postiz:
+    image: sha256:7d3c7ad67d9399845b8956621c0c5f56be777b8a6d82136cd83be0bc476f7082
+    pull_policy: never

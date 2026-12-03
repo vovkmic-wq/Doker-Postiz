@@ -15,15 +15,35 @@ esac
 if [[ "$variant" != default && "$variant" != news-russian ]]; then exit 2; fi
 if [[ "$variant" == news-russian && "$profile" != news ]]; then exit 2; fi
 if [[ "$variant" == news-russian ]]; then prepare_args+=(--russian-worker); fi
+code=$(realpath "$(dirname "$0")/../..")
+if [[ "$variant" == news-russian ]]; then
+    python3 "$code/deployment/e8/a22n_execution_gate.py" --news-russian || exit $?
+fi
 hub_database=e8_${profile}_hub_fixture
 bundle=$(realpath "$2")
 models=$(realpath "$3")
 out="$bundle/fixture"
-test "$(findmnt -n -o UUID -T "$bundle")" = 53669360-37ee-4259-a109-287c190cb355
 # Keep the seeded state and model intent together. Use the code distributed with this runner.
-code=$(realpath "$(dirname "$0")/../..")
 dbimage=sha256:cadebe7c08430c896edac883fa92f8de2c36e330805e770fbee8a7eae13f144f
 editor=sha256:dcf3154b865cebabada2be65f02307f6b71cc6eec79593cca22d1c338ef78cc1
+if [[ "$variant" == news-russian ]]; then
+    mapfile -t image_pins < <(python3 "$code/deployment/e8/a22n_runtime_image_pin.py" \
+        "$code/deployment/e8/a22n-runtime-image.lock.json")
+    [[ "${#image_pins[@]}" -eq 6 ]]
+    dbimage=${image_pins[0]}
+    editor=${image_pins[1]}
+    export A22N_LLAMA_ROUTER_IMAGE=${image_pins[2]}
+    export A22N_NEWS_PREPARE_IMAGE=${image_pins[3]}
+    export A22N_MODEL_GATEWAY_IMAGE=${image_pins[4]}
+    expected_volume_uuid=${image_pins[5]}
+    [[ "${E8_FIXTURE_VOLUME_UUID:-}" == "$expected_volume_uuid" ]]
+    image_archive_verification=$(python3 "$code/deployment/e8/a22n_runtime_image_pin.py" --verify-archive \
+        "$code/deployment/e8/a22n-runtime-image.lock.json" \
+        /srv/max-postiz-e1/a22n-news-ru/images/r24-a22n-images.tar.gz)
+else
+    expected_volume_uuid=53669360-37ee-4259-a109-287c190cb355
+fi
+test "$(findmnt -n -o UUID -T "$bundle")" = "$expected_volume_uuid"
 if [[ "$phase" == setup ]]; then
     project="e8-${profile}-$(openssl rand -hex 12)"
 elif [[ "$phase" == run ]]; then
@@ -54,8 +74,8 @@ if [[ "$variant" == news-russian ]]; then
     # BuildKit FROM expects an image name. Give the immutable local ID a
     # content-addressed local tag so it does not interpret sha256:… as a repo.
     export EDITORIAL_BASE="max-postiz-e8-editorial-base:${editor#sha256:}"
-    export NEWS_PREPARE_IMAGE=max-postiz-news-prepare-e8:0.15.28
-    export MODEL_GATEWAY_IMAGE=max-postiz-news-model-gateway-e8:0.15.28
+    export NEWS_PREPARE_IMAGE="max-postiz-news-prepare-e8:${A22N_NEWS_PREPARE_IMAGE#sha256:}"
+    export MODEL_GATEWAY_IMAGE="max-postiz-news-model-gateway-e8:${A22N_MODEL_GATEWAY_IMAGE#sha256:}"
     export MODEL_BACKEND_NETWORK="$network" MADLAD_RUNTIME_NETWORK="$network"
     export NEWS_PREPARE_EDITORIAL_DB_NETWORK="$editorial_network"
     export NEWS_PREPARE_CONTROL_DB_NETWORK="$control_network" NEWS_PREPARE_NEWS_DB_NETWORK="$news_network"
@@ -152,6 +172,9 @@ fi
 if [[ "$phase" == setup ]]; then
     mkdir "$out"
     setup_created_out=1
+    if [[ "$variant" == news-russian ]]; then
+        (set -o noclobber; printf '%s\n' "$image_archive_verification" >"$out/image-archive-verification.setup.log")
+    fi
     printf '%s\n' "$project" >"$out/project"
     mkdir "$out/pg" "$out/state"
     if [[ "$variant" == default ]]; then
@@ -221,6 +244,9 @@ POLICY
         "$(openssl rand -hex 32)" "$admin_password" "$hub_host" "$hub_database" >"$out/fixture.env"
     unset admin_password
 elif [[ "$phase" == run ]]; then
+    if [[ "$variant" == news-russian ]]; then
+        (set -o noclobber; printf '%s\n' "$image_archive_verification" >"$out/image-archive-verification.run.log")
+    fi
     db=$(cat "$out/db.id")
     db_network_mode="$network"
     if [[ "$variant" == news-russian ]]; then db_network_mode="$db_network"; fi
@@ -353,13 +379,24 @@ set -C
 date -u >"$out/model-run.intent"
 set +C
 if [[ "$variant" == news-russian ]]; then
-    dc config --quiet >"$out/compose-config.log" 2>&1
     test "$(docker image inspect -f '{{.Id}}' "$editor")" = "$editor"
     if ! docker image inspect "$EDITORIAL_BASE" >/dev/null 2>&1; then
         docker image tag "$editor" "$EDITORIAL_BASE"
     fi
     test "$(docker image inspect -f '{{.Id}}' "$EDITORIAL_BASE")" = "$editor"
-    dc build --pull=false model-gateway news-prepare >"$out/compose-build.log" 2>&1
+    for pair in "$A22N_NEWS_PREPARE_IMAGE=$NEWS_PREPARE_IMAGE" \
+                "$A22N_MODEL_GATEWAY_IMAGE=$MODEL_GATEWAY_IMAGE"; do
+        image_id=${pair%%=*}
+        image_tag=${pair#*=}
+        if ! docker image inspect "$image_tag" >/dev/null 2>&1; then
+            docker image tag "$image_id" "$image_tag"
+        fi
+        test "$(docker image inspect -f '{{.Id}}' "$image_tag")" = "$image_id"
+    done
+    test "$(docker image inspect -f '{{.Id}}' "$A22N_LLAMA_ROUTER_IMAGE")" = "$A22N_LLAMA_ROUTER_IMAGE"
+    test "$(docker image inspect -f '{{.Id}}' "$NEWS_PREPARE_IMAGE")" = "$A22N_NEWS_PREPARE_IMAGE"
+    test "$(docker image inspect -f '{{.Id}}' "$MODEL_GATEWAY_IMAGE")" = "$A22N_MODEL_GATEWAY_IMAGE"
+    dc config --quiet >"$out/compose-config.log" 2>&1
 fi
 if [[ "$variant" == news-russian ]]; then dc up -d --no-build; else dc start; fi
 if [[ "$variant" == news-russian ]]; then

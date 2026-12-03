@@ -1,0 +1,78 @@
+# Candidate-only NEWS RU network split. Image pins and external-network evidence remain incomplete.
+services:
+  news-prepare:
+    environment:
+      EDITORIAL_OPENCODE_TRANSPORT: service_dns
+      OPENCODE_BASE_URL: http://news-prepare-opencode:4108
+    volumes: !override
+      - ${EDITORIAL_SETTINGS_ROOT:?Set an immutable per-profile settings directory}:/srv/editorial:ro
+      - ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}:/run/storage-admission:ro
+      - news_opencode_access:/srv/editorial/data/opencode-access:ro
+      - news_opencode_sessions:/srv/editorial/data/opencode-session:ro
+      - news_opencode_requests:/srv/editorial/data/opencode-requests
+    networks: !override
+      - editorial_db
+      - control_db
+      - news_db
+      - opencode_rpc
+    depends_on: !override
+      news-prepare-schema:
+        condition: service_completed_successfully
+      news-prepare-opencode:
+        condition: service_started
+
+  news-prepare-opencode:
+    image: ${A22N_NEWS_OPENCODE_RPC_IMAGE:?A22N NEWS RPC image ID and receipt are not yet locked}
+    build:
+      context: ../..
+      dockerfile: deployment/e8/Dockerfile.news-opencode-rpc
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 base image ID}
+        OPENCODE_RUNTIME_BASE: ${A22N_OPENCODE_BASE_IMAGE:?Set the exact pinned 0.15.28 OpenCode runtime image ID}
+    pull_policy: never
+    entrypoint: ["/opt/venv/bin/python", "-m", "news_opencode_native_rpc"]
+    environment:
+      NEWS_OPENCODE_RUNTIME_ROOT: /runtime
+      NEWS_OPENCODE_ACCESS_ROOT: /opt/opencode-access
+      NEWS_OPENCODE_RPC_BIND_IP: ${NEWS_OPENCODE_RPC_BIND_IP:?Set a unique private address from NEWS_OPENCODE_RPC_SUBNET}
+      NEWS_OPENCODE_RPC_SUBNET: ${NEWS_OPENCODE_RPC_SUBNET:?Set a unique per-instance private RPC subnet}
+      NEWS_MODEL_POLICY_FILE: /run/secrets/news_model_policy
+      NEWS_MODEL_PROFILE_FILE: /run/secrets/news_model_profile
+      NEWS_MODEL_GATEWAY_TOKEN_FILE: /run/secrets/model_gateway_token
+    secrets: [news_model_policy, news_model_profile, model_gateway_token]
+    volumes: !override
+      - news_opencode_runtime:/runtime
+      - news_opencode_access:/opt/opencode-access
+      - news_opencode_sessions:/srv/editorial/data/opencode-session
+    network_mode: !reset null
+    networks: !override
+      opencode_rpc:
+        ipv4_address: ${NEWS_OPENCODE_RPC_BIND_IP:?Set a unique private address from NEWS_OPENCODE_RPC_SUBNET}
+      profile_model: {}
+    ports: !override []
+    expose: ["4108"]
+    depends_on: !override
+      model-gateway:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=32m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  opencode_rpc:
+    name: ${EDITORIAL_INSTANCE_ID:?Set the isolated profile ID}_opencode_rpc
+    internal: true
+    ipam:
+      config:
+        - subnet: ${NEWS_OPENCODE_RPC_SUBNET:?Set a unique per-instance private RPC subnet}
+
+volumes:
+  news_opencode_access:
+    name: ${EDITORIAL_INSTANCE_ID:?Set the isolated profile ID}_news_opencode_access
+  news_opencode_sessions:
+    name: ${EDITORIAL_INSTANCE_ID:?Set the isolated profile ID}_news_opencode_sessions

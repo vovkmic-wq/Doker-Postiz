@@ -1,0 +1,21 @@
+ARG EDITORIAL_BASE
+ARG OPENCODE_RUNTIME_BASE
+FROM ${OPENCODE_RUNTIME_BASE} AS opencode_runtime
+
+FROM ${EDITORIAL_BASE}
+USER root
+RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'"
+COPY --from=opencode_runtime /usr/local/bin/opencode /usr/local/bin/opencode
+COPY deployment/e8/serve_news_opencode.py /opt/opencode/serve_news_opencode.py
+COPY profiles/news_opencode_native.py /opt/news-prepare/news_opencode_native.py
+COPY profiles/news_opencode_native_rpc.py /opt/news-prepare/news_opencode_native_rpc.py
+RUN mkdir -p /opt/opencode-access /srv/editorial/data/opencode-session /runtime/data/opencode-runtime \
+ && chown -R 10001:10001 /opt/opencode-access /srv/editorial/data/opencode-session /runtime \
+ && chmod 0700 /runtime /runtime/data /runtime/data/opencode-runtime \
+ && echo '783e0feeaa56dd80899f5402c0de47c4c5d6c0ec587bf6940a7437a06cc1f397  /usr/local/bin/opencode' | sha256sum --check - \
+ && echo 'd326c69bd843b03b59c808eca66300c45bcd84dfe53142d8b52911174b77ace9  /opt/opencode/serve_news_opencode.py' | sha256sum --check - \
+ && /opt/venv/bin/python -c "from importlib.metadata import version; assert version('max-postiz-agent') == '0.15.28'" \
+ && chmod 0444 /usr/local/bin/opencode /opt/opencode/serve_news_opencode.py /opt/news-prepare/news_opencode_native.py /opt/news-prepare/news_opencode_native_rpc.py
+ENV PYTHONPATH=/opt/news-prepare PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
+USER 10001:10001
+ENTRYPOINT ["/opt/venv/bin/python", "-m", "news_opencode_native_rpc"]

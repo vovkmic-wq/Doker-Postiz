@@ -1,6 +1,396 @@
 # E8 source bundle
 
-## A22-N NEWS RU runtime image pin
+## Local regression validation — 3 December 2026
+
+On the current 0.15.28 worktree, root `scripts/check.py` run
+`20261203T081906Z-a1a0827c` passed all stages: dependencies, installed wheel
+(4/4), lint, format, JavaScript dashboard/app, browser, pytest, and diff check.
+Root pytest reported **8,470 passed, 216 skipped, 0 failed/errors**. PostgreSQL
+was not requested; skips include Windows/Linux capability gaps and missing
+isolated PostgreSQL DSNs.
+
+The separate platform command from the preceding section, with
+`PYTHONPATH=multifunctional-platform/deployment/e8;multifunctional-platform/profiles`,
+passed **2,045 tests, 97 skipped, 0 failed** with one existing
+Starlette/httpx deprecation warning. The skips include unavailable PostgreSQL
+DSNs and Windows/POSIX capabilities. The initial attempt without `PYTHONPATH`
+failed at collection for four top-level imports; it made no project changes.
+
+These are local Windows offline regressions. Neither run establishes isolated
+PostgreSQL acceptance, Linux guest behavior, Docker runtime, VM102 capacity,
+owner/observer trust, synthetic delivery, or the A22-N 72-hour window.
+
+## VM102 live read-only snapshot — 3 December 2026, 04:54 Europe/Moscow
+
+After the owner confirmed SSH reachability, the Inspur host `10.20.30.69` was
+accessed with strict `known_hosts` verification. `pve-manager` reports 9.3.1;
+`qm status 102` reports `running`. QGA identifies `multifunctional-test-102`
+as Ubuntu 24.04.5, 16 vCPU, 32,768 MiB configured RAM, agent enabled, and
+`10.20.30.128`. This was a read-only inspection; no guest, container, or host
+state was changed.
+
+Guest resource snapshot at 04:54:43 MSK: `MemAvailable=31,690,316 kB`
+(about 30.2 GiB), no swap. Root `/dev/sda1` is 96 GiB with 53 GiB available.
+The dedicated `/srv/max-postiz-e1` mount is `/dev/sdb`, 49 GiB with 36 GiB
+available and 3,276,781 free inodes. Docker reports `/var/lib/docker` as its
+data root; `stat` shows that path on the root filesystem (`/dev/sda1`), not on
+the dedicated `/dev/sdb` mount.
+
+Current guest state is not a full A22-N rehearsal: `docker ps -a` returned zero
+containers; there are eight unique local image IDs, none matched the Postiz,
+editorial, model, llama, or OpenCode image-name filter;
+`/srv/max-postiz-e1/a22n` is absent. Thus the available RAM is only an idle
+baseline, not proof of capacity under inference/full-stack load, and the 50 GiB
+volume is not currently Docker's data root. No image rebuild, compose start,
+synthetic delivery, or A22-N 72-hour window was performed.
+
+The focused static prestart suite on this checkout passed **160 tests**, with
+**10 Windows/POSIX-specific skips**. Direct execution-gate invocation returned
+`A22N_CANDIDATE_PLAN_NOT_EXECUTABLE`; the lock remains deliberately closed.
+The existing image/source receipt is for the 1 December snapshot and does not
+match all current worker sources. Before rehearsal, the full 0.15.28 stack and
+RPC image must be built and pinned from the current snapshot, the exact Compose
+merge and owner-network receipt must be independently verified, Docker storage
+placement must be addressed in the approved plan, and the external observer
+must be deployed/read back.
+
+A source review found that `a22n_external_observer.py` still targeted the other
+Proxmox host (`10.20.30.142`). The observer now targets Inspur `10.20.30.69`
+and pins the ED25519 fingerprint verified against the current local
+`known_hosts` entry and live SSH handshake. Its dedicated identity-file SHA pin
+remains empty, so trust preflight still fails closed; the external observer is
+not deployed, and the guest helper remains absent. Its focused local suite passed
+34 tests with 3 Windows/POSIX skips; this is not remote observer acceptance.
+
+VMID 112 has no config on `inspur-pve`; it was not touched. This says nothing
+about its state on another Proxmox node. VM113 D12, production services, and
+external destinations were not touched.
+
+
+## VM102 A22-N staging audit — 3 December 2026
+
+The saved VM102 image-stage receipt is historical, not a current guest
+read-back. It records five loaded image IDs, the two staged model hashes,
+38.55 GB available on the dedicated ext4 volume after staging, zero started
+containers, and `a22n_started=false`. The QGA memory/OOM sample predates image
+staging and is not the final-load baseline.
+
+The saved image-source comparison was `exact_pass` against the source snapshot
+used on 1 December. Rehashing those embedded files against the current checkout
+shows that the staged `news-prepare` image
+`sha256:f6bb90dcfa495e8b034030603fd777db16031bbf2e0e5f3d23450f65dc4ca430`
+is stale for these files:
+
+| File | Staged SHA-256 | Current checkout SHA-256 |
+| --- | --- | --- |
+| `profiles/news_model_editor.py` | `340956ba1e49e0f1570e7f6dbf09511b747f0bcd05bc23478a3e6090955b213f` | `4a529f8a99158a2b8d0abdd14c1633406f23f7765991d8dda47ce3cc1021346f` |
+| `profiles/news_opencode_native.py` | `5b5aa7958bf6df8f447d47e405bb0ca9e598e9b7226ed555552fc7fa35018a75` | `8ae86e80dd3a0fc1f2fb50b29bea4a6d711b2f573ba4e471c91002fb93c87dd5` |
+| `profiles/news_prepare_runner.py` | `8cfa140c1d8f54ea1154d7fd418ff69a2b48842596078520ce24481ef8088702` | `372283750a844b3140cb6a99b80f7ba18fc372ac96eed895d6ee13351f18caaf` |
+
+Do not use the historical `exact_pass` as evidence for the current source tree.
+Rebuild the pinned `news-prepare` image from the exact 0.15.28 checkout, verify
+the copied source files and build receipt, then update and transfer the
+image archive and lock as one reviewed candidate. The existing six-service
+Compose JSON is only the NEWS model fixture; it is not the full Postiz/API
+acceptance stack. No current VM102 QGA baseline, full-stack create/inspect,
+synthetic rehearsal, external-owner receipt, or A22-N 72-hour window is
+established. The execution gate remains closed.
+
+## A22-N NEWS RU prestart — candidate only
+
+There is one intended full-stack static candidate path:
+`a22n_canonical_prestart.py::build_candidate(compose, bindings, lock, manifest)`
+uses `a22n-canonical-stack-lock.schema.json`. Its output is always
+`plan_status=candidate_only`; source/build/image hashes are provenance, not
+signatures, independent review, runtime inspection, or permission to execute.
+It consumes already-rendered Compose JSON and performs no Docker, Compose,
+network, model, or VM action. Its execution-gate call must continue to reject
+the candidate while the executable status allowlist is empty.
+
+For host-filesystem checks, the builder resolves each bind source beneath its
+pinned per-instance root, rejects symlink components and special files, and
+computes `source_sha256` from actual bytes. A file digest is SHA-256 of its
+contents. A directory digest is SHA-256 of canonical JSON entries sorted by
+relative POSIX path, containing path, file/directory type, permission bits, and
+the content SHA-256 for each regular file. Secret source files must be regular,
+non-symlink files under `/srv/max-postiz-e1/<instance_id>/secrets`; the protected
+instance/secrets directories, content digest, owner/group, and private mode are
+checked without placing secret bytes in the candidate. A later create-only
+inspection must still revalidate mutable source state. File hashing checks
+device/inode, mode, size, mtime and ctime before/after reading and rejects a
+changed file; this candidate is not an immutable execution authorization.
+
+After hashing a bind root or secret file, production repeats the complete
+POSIX no-follow descriptor walk from the configured filesystem root and compares
+the final path's device/inode/mode/size/mtime/ctime with the originally opened
+object. Rename-and-replace races for bind files, directory roots, and secret
+files fail closed. Later create-only revalidation remains mandatory.
+
+Only ordinary project-scoped named volumes are accepted: host-backed
+`driver_opts`, external volumes, and non-local drivers fail closed. An explicit
+Compose volume name must equal `<instance_id>_<logical_volume_key>` exactly;
+unnamed volumes retain Compose project scoping. The protected
+`/srv/max-postiz-e1` parent is required to be owned by root:root and not writable
+by group/other. External networks fail closed because
+this builder has no independent runtime inspection input to establish their
+identity or privacy. Production remains blocked until such evidence and the
+reviewed complete pins exist.
+
+## Shared control network receipt contract v1 — verifier only
+
+`a22n-external-network-policy.schema.json` pins the expected host and signer,
+owner/NEWS Compose project names and service image IDs, Compose and canonical
+lock hashes, the exact bridge name/options/IPAM, and receipt freshness limits.
+The operator must distribute the exact policy bytes with an independently held
+SHA-256 pin and a matching public key; the policy hash is not inferred from a
+receipt. The receipt schema signs `schema_version`, stage, policy/pair identity,
+project/service allowlists, instance and Compose/lock hashes, host identity/time,
+network facts, and endpoint identities. Canonical JSON uses sorted keys and
+compact UTF-8 encoding; duplicate JSON keys are rejected.
+
+Each endpoint address must match exactly one IPAM subnet of its address family
+and, when configured, its allocation range. A present IPv4/IPv6 address requires
+a subnet for that family. Network/broadcast addresses, configured gateways and
+auxiliary addresses are rejected; overlapping subnet matches are ambiguous and
+fail closed. The verifier bounds JSON nesting before parsing and rejects
+duplicate container names as well as duplicate IDs, IPs, and MACs. CLI evidence
+inputs must be bounded regular files; symlinks/reparse points, directories,
+devices, and FIFOs are rejected before reading. POSIX uses descriptor-relative
+no-follow traversal and nonblocking open; Windows checks reparse attributes,
+opens the final handle with `OPEN_REPARSE_POINT`, and compares path/handle
+identity around the bounded read. If required platform primitives are
+unavailable, verification fails closed. These checks protect input handling;
+they do not authenticate the evidence collector or authorize runtime.
+
+The pair has two distinct observations. `precreate` must show exactly the
+allowlisted owner endpoint baseline and no NEWS candidate endpoint. `postcreate`
+must retain the same Docker network ID/properties and field-for-field identical
+owner endpoint identities, plus exactly the NEWS service/image set in the pinned
+policy. Container, endpoint, IP, and MAC identifiers must be unique. Compose
+ownership (`owner_external=false`, `news_external=true`) is recorded separately
+from Docker's observed `internal=true` property.
+
+The read-only CLI verifies policy pin, Ed25519 signatures, host and time scope,
+hash bindings, network continuity, and endpoint sets. It never queries Docker,
+creates a network/container, or changes the A22 execution gate. A valid signature
+proves that the pinned signer signed these bytes; it does not prove that the
+collector observed truthful Docker state. No production owner key, pinned policy,
+collector, or signed receipts currently exist.
+
+Offline verification command shape (paths and pins come from a separately
+controlled evidence bundle):
+
+```powershell
+python deployment/e8/a22n_external_network_receipt.py verify `
+  --policy <policy.json> --policy-sha256 <externally-pinned-policy-sha256> `
+  --precreate <precreate.json> --postcreate <postcreate.json> `
+  --public-key <trusted-owner-public-key.pem>
+```
+
+#### Offline NEWS RU source merge audit — 2 December 2026
+
+`test_news_full_merge_inventory.py` renders the selected real source files and
+the per-instance/control/role Compose output from `instance_plan.py`, using only
+synthetic environment values and `docker compose config --format json`. It
+excludes `compose.news-prepare-fixture.yaml` and creates no resources. The exact
+default inventory is 18 services (plus the opt-in `profile-control-role-init`
+when the `provision` profile is enabled); no ports are published. This one-project
+render is a synthetic model/dependency fixture only, not the production stack or
+an acceptance topology. Production must remain two Compose projects: the external
+owner runs the control plane and creates its `internal=true` network; the NEWS
+project references that network with `external=true` and contains only the
+profile services `profile-api`, `news-poll-worker`, and `news-prepare`, without
+Postiz, OpenCode, or a duplicate control database. Exact owner/network identity
+and receipt are not established. Do not treat this merged render as evidence that
+the cross-project boundary works. The intended order is owner project first,
+then independent inspection of its internal network, then the NEWS project may
+reference that network; this is architecture guidance, not runtime authorization.
+The regression reads the actual generated `generated/control.yaml` and
+`generated/instance.yaml` bytes from the captured snapshot, verifies their
+recorded hashes, then checks the separate project names, service inventories,
+and owner-created versus NEWS-external network definitions. In the generated
+NEWS project, `profile-api` is the only service attached to `control`; PostgreSQL,
+initializers, poll/prepare workers and Postiz services are excluded from that
+network. The manifest's `external_networks` list and contradictory merged
+`control` declaration are historical fixture diagnostics only. Generated-file
+hashes are snapshot provenance, not production pins. The test does not establish
+the external network's live identity or reachability. A separate eight-service E1 offline candidate is documented independently in
+`deployment/e1/README.md`; its two Compose files are reused as inputs here, then
+the E8 profile overlay removes the E1-only editorial API/database/worker and
+volumes. The E1 count is not the selected E8 merge inventory.
+Candidate-only network override puts `model-gateway` on the per-profile
+`profile_model` and E2 `ai_internal` networks, adds a healthy dependency on
+`llama-router`, and removes the `model_backend` external definition. The router
+and gateway are the only services on `ai_internal`; the NEWS worker remains on
+its required profile and DB/control networks. The 28 November observation that
+the OpenCode sidecar shared the worker namespace is historical evidence for the
+earlier render; the current RPC overlay gives worker and sidecar separate
+namespaces joined only by `opencode_rpc`, while the sidecar also joins
+`profile_model`. This resolves the rendered namespace graph only, not the live
+network, gateway policy, or authorization evidence. A second candidate-only overlay removes the E1
+`editorial-api`, `editorial-db`, generic `editorial-integration`, and unused
+`editorial-state`/`editorial-db-data` volumes; the E3
+generated `postgres` plus `editorial-db-init` are the sole editorial application
+database path, while `postiz-db` remains separate. E3 `profile-api` uses the
+generated per-instance DSN secret and serves both editorial and profile routes.
+Postiz points to the source-verified BFF URL
+`http://profile-api:18092/internal/editorial`, reads the matching internal key
+from the E3 secret file, and joins the per-instance external `bff` network plus
+its own `fixture` infrastructure network; it has no attachment to E3 `private`.
+The ordered E8 overlay `compose.news-ru-e3-postiz-image.yaml` replaces the E1
+2.25.1 test image with the immutable E3 2.26.0 image ID
+`sha256:7d3c7ad67d9399845b8956621c0c5f56be777b8a6d82136cd83be0bc476f7082`.
+The manifest hash-snapshots the E3 README evidence: VM100 test tag, package
+commit, archive SHA, READY receipt SHA, and the previously recorded VM100
+build/runtime read-back. The offline regression checks those text fields only;
+it does not parse receipt bytes, verify an image attestation, or inspect a
+currently present Docker image. Treat the Compose value as one exact isolated
+test image ID, not as a verified production image receipt or approved production
+image. The separate E1 eight-service candidate and its historical image record
+are unchanged.
+The E8 `news-prepare` and E5 `news-poll-worker` are the selected preparation and
+ingestion owners. This corrects the earlier service-count and duplicate-owner
+estimates for this selected source set, but does not establish a production
+merge. Six networks remain external, including BFF and unresolved DB/control
+routes. The E1 Postiz services still share a broad network named `fixture`, and
+model-gateway policy/token contents and effective router target remain
+unverified. Generated DB mounts also permit `create_host_path`; Postiz
+infrastructure credentials remain environment substitutions. The exact
+service/role and blocker inventory is in
+`a22n-canonical-input-manifest.json::offline_full_merge_probe`. Keep the manifest
+incomplete. Do not start the candidate until external DB/control/NEWS network
+ownership, secrets and gateway policy, image receipts, generated mount behavior,
+database recovery, and isolated UI/API browser read-back are verified.
+
+The manifest's `network_membership_graph` records direct Compose attachments from
+an offline render; it does not prove live network ownership or reachability. The
+current candidate overlay gives `news-prepare` its required DB/control networks
+plus internal `opencode_rpc`; `news-prepare-opencode` has only `opencode_rpc`
+and `profile_model`, with a static private bind address and no published host
+port. The 0.15.28 RPC wrapper writes the Basic-auth endpoint receipt to a
+dedicated access volume; the model-token/config volume stays sidecar-only, the
+request journal stays worker-only, and the exact session workspace path is
+mounted worker-read-only and sidecar-read-write. The [V2 configuration docs](https://opencode.ai/docs/config/)
+specify upward project-config discovery; upstream issues [#36990](https://github.com/anomalyco/opencode/issues/36990)
+and [#48853](https://github.com/anomalyco/opencode/issues/48853) report that V2
+ignores `OPENCODE_CONFIG`. The wrapper verifies the generated nested config
+and atomically publishes identical bytes as `/runtime/opencode.json`; the process
+runs with `cwd=/runtime` and relies on V2's documented upward project-config
+discovery. It removes every inherited environment key whose case-insensitive
+prefix is `OPENCODE_CONFIG` before starting the child. The image pre-creates the protected tree and assigns `/runtime` to
+UID/GID 10001:10001 so a fresh Docker named-volume copy-up inherits writable
+ownership. No pinned 2.0.17 binary is installed on this checkout host, so no
+`debug-config`/effective-config readback was performed; this remains a startup
+acceptance gate, not a claim that V2 loaded the file.
+The prior
+`network_mode: service:news-prepare` graph is historical candidate evidence and
+the canonical builder now rejects it. This is still only a rendered candidate:
+runtime network identity, DNS/auth/readback, negative connectivity, session
+workspace lifecycle, external DB/control ownership and the derived sidecar image
+receipt are unverified. Keep the manifest incomplete and execution gate closed.
+The shared control-plane network remains externally owned; do not duplicate its
+database inside the profile.
+
+## Latest local offline regression — 2 December 2026
+
+On the exact package `0.15.28`, the current offline suite was run with
+`PYTHONPATH=multifunctional-platform/deployment/e8;multifunctional-platform/profiles`:
+
+```powershell
+.venv\Scripts\python.exe -m pytest multifunctional-platform/deployment/e8 multifunctional-platform/profiles multifunctional-platform/deployment/e1/test_editorial_runtime_compose.py -q --tb=short
+```
+
+Result: **1,895 passed, 92 skipped, 0 failed**, with one existing
+Starlette/httpx deprecation warning. Skips require POSIX/Linux ownership,
+permissions, symlink, flock or descriptor behavior, or unavailable isolated
+PostgreSQL/service fixtures. Root `scripts/check.py` run
+`20261202T111032Z-93fe0442` separately passed with exact package `0.15.28`,
+installed wheel 4/4 and **8,464 passed, 216 skipped, 0 failed/errors**; its
+report is `data/check-runs/20261202T111032Z-93fe0442/report.json`. Root pytest
+does not collect the platform tree. These local runs do not establish Linux
+guest acceptance, native PostgreSQL, Docker runtime, external network ACLs,
+image attestations, UI browser read-back, VM deployment, or live delivery.
+
+The checked-in `a22n-canonical-input-manifest.json` is an incomplete inventory,
+not a completed builder input: `status` is `incomplete`, production Compose order
+is `not_established`, and production pins/security evidence are listed as missing.
+Its offline probe now records ordered hashes for every Compose source and the
+three generated files, the generator/recipe-validation closure, five copied
+profile examples, mounted launcher and BFF evidence files, plus the Python lock
+inputs. Generation and Compose consume one captured-byte snapshot; imports are
+asserted to resolve from that snapshot. The regression pins the local Docker
+Compose 5.5.1 executable hash and CPython 3.12.0 Windows AMD64 toolchain, strips
+ambient Docker/context and Compose variables, rejects Compose `include` and
+`extends`, and hashes canonical rendered JSON after replacing only the exact
+temporary snapshot root. These hashes establish input consistency/provenance,
+not signatures, approval, production image receipts, or runtime acceptance; the
+manifest does not self-hash and remains `incomplete`.
+The probe skips before snapshot creation unless the host is exactly CPython
+3.12.0 on Windows AMD64; the existing receipt covers that toolchain only and
+the skip is not Linux/macOS acceptance. On that supported host, a missing
+standalone Compose executable or any version/SHA mismatch fails the test.
+Do not flip the status or infer missing roles/pins from fixture data. The builder's
+future complete manifest contract requires exact `agent_version=0.15.28`,
+`status=complete`, empty `missing_production_services` and
+`missing_production_pins`, `compose_inputs_in_merge_order`, and `service_roles`
+matching the lock. A separate synthetic complete manifest/pin fixture is intended
+for a positive builder regression, and the fixture/test are now defined in
+`test_a22n_canonical_prestart.py`. On the exact 0.15.28 environment the focused
+A22-N command was:
+
+```powershell
+.venv\Scripts\python.exe -m pytest multifunctional-platform/deployment/e8/test_a22n_plan.py multifunctional-platform/deployment/e8/test_a22n_runtime_negative_cases.py multifunctional-platform/deployment/e8/test_a22n_prestart_contract.py multifunctional-platform/deployment/e8/test_a22n_canonical_prestart.py -q --tb=short
+```
+
+Result: 135 passed, 4 skipped. The skips were two symlink-creation cases not
+supported by this Windows environment and two cases requiring POSIX permission
+bits. The remaining `deployment/e8` modules were run separately, excluding those
+four modules, using absolute module paths and `PYTHONPATH` containing both
+`multifunctional-platform/deployment/e8` and `multifunctional-platform/profiles`:
+442 passed, 14 skipped, and one Starlette/httpx deprecation warning. The 14 skips
+cover unavailable POSIX `flock`, disposable claims/feed PostgreSQL, missing
+`NEWS_PREPARE_HUB_TEST_DSN`, Windows symlink/POSIX-mode limitations, finance DB
+or fixture dependencies, source-bundle symlink privilege, unavailable C05
+PostgreSQL, and volume-checkpoint symlink support. These are separate run scopes;
+their counts are not added. Ruff, `py_compile`, five JSON Schema meta-validations,
+and `git diff --check` passed.
+
+The root `scripts/check.py` run `20261202T032555Z-acb50f11` completed separately:
+environment/package checks and all 4 installed-wheel tests passed; dependencies,
+lint, format, JavaScript dashboard/app, browser and diff stages passed. Its root
+pytest scope reported 8,464 passed, 216 skipped, 0 failed/errors in 4,623.36 s.
+`postgres_requested=false`; no PostgreSQL acceptance was run. Skips include
+missing `TEST_DATABASE_URL`, Windows/Linux-only POSIX, symlink and cgroup
+capabilities, and monitor PostgreSQL configuration. `scripts/check.py` includes
+root pytest only; it does not include the two separate platform E8 test scopes
+above, and their counts must not be added together. The report is local evidence,
+not live-service, Docker/runtime, VM, delivery, PostgreSQL, or production
+acceptance. The checked-in production inventory remains incomplete and the plan
+remains `candidate_only`.
+
+`a22n_plan.py` is a separate downstream candidate assembler/validator with its
+own runtime-image lock and `full_stack_security` contract. Its candidate is not
+authorized by the canonical prestart output; `a22n_execution_gate.py` remains
+closed. The lock schemas, manifests, and plan artifacts are not interchangeable.
+
+## Legacy narrow prestart helper
+
+Static prestart inventory work is isolated in `a22n-prestart-lock.schema.json`
+and `a22n_prestart_contract.py`. The builder consumes canonical merged Compose
+JSON and exact role bindings without Docker/runtime, checks every service's
+image ID and source/build receipt hashes plus its explicit security, mount,
+network, port, and resource policy, and emits only `candidate_only`. The current
+production inventory lacks reviewed UI/API/support pins, so this is not an
+executable lock. Input artifact hashes provide provenance only; they are not
+signatures, independent verification, or approval. The existing execution gate,
+controller, shell runner, and observer continue to reject candidate plans.
+The current narrow allowlist does not yet model the existing E2 Compose fields
+`pull_policy`, `init`, `pids_limit`, `cpus`, `mem_limit`, `memswap_limit`,
+`environment`, `tmpfs`, `healthcheck`, or network IPAM/subnet; these inputs and
+host bind mounts (including the current E2 overlay's read-only artifact binds)
+are refused until every effect has an exact reviewed lock representation.
+Therefore this synthetic three-service contract has not accepted the actual
+merged E2 Compose stack or its init-service inventory.
 
 The Inspur A22-N test uses the separate `compose.a22n-llama-router.yaml`
 override. Its five-image archive SHA-256 and exact image IDs are recorded in
@@ -18,6 +408,13 @@ unresolved libraries. The editorial base, router, worker and gateway report
 agent `0.15.28`; the fifth image is PostgreSQL. This validates
 the archived runtime candidate, not an A22-N Compose start or the 72-hour
 acceptance. VM102 has no running containers from this staging operation.
+The NEWS RU `soak_controller.py --news-russian` execution-status allowlist is
+currently empty. The controller rejects every NEWS RU plan before Docker,
+observer, scheduler, or journal side effects; no candidate status is executable.
+The legacy multi-profile path also refuses any plan containing `news` unless
+the explicit `--news-russian` gate is selected. Canonical Compose network locks
+and definitions accept only omitted/default or explicit `bridge` drivers;
+plugin drivers fail closed even when a lock attempts to pin them.
 
 The [D12 runbook](D12_EXTERNAL_MONITOR_WINDOW.md) records the first Windows
 window's gaps, the OMV probe rehearsal and the replacement capacity window.
@@ -26,6 +423,39 @@ workload evidence before deciding A22.
 Run `verify_soak_workload.py` against the closed controller JSONL and its
 independently retained SHA-256 to check all 288 profile hours and their
 576 synthetic route readbacks.
+
+`a22n_plan.py` is a downstream artifact-only **candidate-plan builder**, not a
+security acceptance gate or permission to start a soak. Its plan schema is
+`a22n-plan.schema.json` with `$id` `a22n-plan-v2.json`, `schema_version=2`, and
+`plan_status=candidate_only`. It is distinct from the canonical prestart lock
+and does not authorize execution; the executable gate remains empty.
+
+The v2 contract binds each image key to its fixed local alias prefix and
+locked image ID; `llama_router` must use its direct SHA image ID. Compose,
+lock, and runtime security must agree on `privileged=false` and the exact
+`security_opt: [no-new-privileges:true]`. The full-stack lock extension binds
+each service's image key/ref/ID, security properties, logical network mode, and
+static network attachments. Each network definition is pinned across Compose,
+lock and runtime: bridge driver, internal=true, external=false, name, allowed
+options, IPAM driver/subnets/gateway/range, plus service attachments and fixed
+addresses. Runtime evidence additionally records dynamic network/container/
+endpoint IDs, MAC and assigned addresses; it is inspect evidence, not inferred
+from the static lock. This v2 lock only represents project-owned internal
+networks; it cannot yet accept the externally owned shared control-plane network
+or the required independent owner/endpoint inspection receipt.
+
+The earlier OpenCode namespace-sharing exception is historical candidate
+evidence only; canonical builder and full-stack lock schema reject
+`network_mode: service:news-prepare`. The new offline overlay models separate
+worker/OpenCode network namespaces and exact `opencode_rpc` memberships. The
+shared control-plane network/database remain owned by the separate control-plane
+project; duplicating them in the profile is not a valid workaround. External
+owner receipt, runtime endpoint graph, DNS/auth/readback and negative connectivity
+probes remain missing, so production `--build`/`--validate` stay fail-closed
+(`A22N_FULL_STACK_SECURITY_LOCK_REQUIRED`). Synthetic fixtures verify structure
+only, not production inventory, host security or A22-N acceptance. The focused
+canonical/network/RPC/merge/model-editor suite passed 182 tests with 6 Windows
+capability skips; none exercised runtime inspection.
 
 `source_bundle.py` builds a deterministic transfer archive from two approved
 inputs: the tracked platform tree and its ten Postiz adapter changes at a clean Git commit,
@@ -359,6 +789,31 @@ QGA capacity observer и его короткий интервал описаны
 отвергнуть полный wall-time span с приостановленным guest clock. Без этого
 порога gate остаётся `not_assessed`. Это сводка capacity sample window, она не
 закрывает D12.
+
+Для A22-N guest helper дополнительно читает Linux PSI: `cpu.some`,
+`memory.some/full`, `io.some/full`, для каждого `avg10/avg60/avg300` и
+монотонный `total_us`. A22 observer переносит только полный валидированный
+payload; общий D12 parser сохраняет прежний формат и отбрасывает PSI. Для
+старых D12 журналов summary оставляет PSI необязательным. Для A22-N запуск
+`--require-psi` одновременно требует отдельную пробу реального Docker `data-root`
+filesystem: `--require-docker-storage` включается автоматически. В команде также
+обязательны положительные `--minimum-docker-root-available-bytes` и
+`--minimum-docker-root-available-inodes` из утверждённой capacity policy; без них
+сводка остаётся `not_assessed`. Идентичность `data-root`, mountpoint и device
+должна быть неизменной во всех пробах. Результат показывает минимум свободных
+bytes/inodes отдельно для `/srv/max-postiz-e1` и Docker filesystem. Числовые
+пределы PSI этим кодом не назначаются.
+
+The dedicated VM102 A22 observer checks the mount UUID before accessing the
+guest helper. It opens `guest_capacity.py` through a no-follow descriptor walk,
+requires root:root ownership and non-group/world-writable protected parent
+directories and a regular root:root helper file, checks SHA-256
+`fae49b9f71aaf195a9bcf86bcf2bb362b226a11a9cd09e46f1de553a54a5ed7c`, and
+compares descriptor and pathname identity before and after executing those exact
+verified bytes. It rechecks the mount UUID afterwards. Only stable safe failure
+codes are returned; guest stderr and file contents are not logged. The checked
+helper hash has a consistency regression. The current Windows test host skips
+the POSIX executable guest-loader harness; this is not VM/runtime acceptance.
 
 ### Входная нагрузка смешанного прогона
 
@@ -1374,3 +1829,49 @@ SHA-256 квитанций подготовки, повтора и отправ�
 Квитанции от 1 декабря 22:35:42–22:48:02 МСК. После завершения
 контейнеры и сеть прогона удалены. Реальных отправок не было.
 R24 подтверждает один синтетический цикл. A22-N, приёмка VM113 и E9 открыты.
+# A22 canonical host-source checks
+
+Production candidate construction requires POSIX directory-descriptor traversal
+(`openat`/`dir_fd`, `O_DIRECTORY`, `O_NOFOLLOW`, and fd-based directory listing).
+If the host lacks these primitives, the default builder fails closed with
+`A22N_CANONICAL_SECURE_OPEN_UNAVAILABLE`; path-based traversal is available only
+through the explicit synthetic-test filesystem seam. Bind and secret reads remain
+anchored to opened descriptors during hashing. `instance_id` is a hyphen-only
+slug so exact `<instance_id>_<logical_volume_key>` volume names have one
+unambiguous namespace encoding. This remains a candidate-only source check; a
+later create-only step must revalidate mutable sources.
+
+#### Candidate control-network binding v1 — 2 December 2026
+
+`a22n_control_network_binding.py` binds the unchanged policy-v1 bytes to exact
+captured owner/NEWS rendered Compose bytes and the NEWS canonical lock. The NEWS
+lock's additive `external_network_bindings.control` records the owner-lock SHA;
+the independently supplied owner-lock SHA is a separate trust input. Owner
+service image pins include distinct immutable Compose manifest refs, local
+image IDs, image-config SHA, and source/build receipt SHA references. A manifest
+digest is not interpreted as the local Docker config ID. This binder checks
+receipt references but does not open or authenticate receipt contents. It also
+compares full normalized service network attachments: network name, aliases,
+IPv4, and IPv6. The owner edge is exactly `profile-control-init` plus
+`profile-control-postgres`; the NEWS edge is `profile-api` alone. NEWS poll and
+prepare workers are not attached to the shared external edge.
+
+`a22n_candidate_binding.py` is the narrow composition layer for receipt-bound
+NEWS candidates. It accepts raw policy/receipt/key/owner-lock/Compose bytes and
+the out-of-band owner-lock SHA; it invokes both the signed-pair verifier and the
+source/Compose binder itself. It rejects precomputed summaries, absent/mismatched
+owner pins, invalid receipts, and any lock/network/service mismatch. A successful
+candidate carries exact policy, precreate/postcreate, Compose and lock hashes,
+the signed `network_id`, and a canonical digest of all postcreate endpoint
+identities. Only the exact `control` binding to `profile-api` can pass this path;
+the ordinary `a22n_canonical_prestart.build_candidate()` still refuses external
+networks when called directly. The resulting plan explicitly has
+`plan_status=candidate_only` and `executable=false`; the execution allowlist is
+unchanged and remains empty.
+
+Focused receipt, binder and canonical-prestart tests pass on synthetic artifacts.
+The checked-in manifest has no trusted owner digest or real captured owner/NEWS
+Compose and lock artifacts. No source/build receipt bytes, host network
+inspection, cross-project reachability, or runtime isolation were verified. Do
+not treat this candidate as production evidence or start either Compose project
+from its output.

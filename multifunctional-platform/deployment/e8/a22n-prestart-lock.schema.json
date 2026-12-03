@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-postiz.invalid/schemas/a22n-prestart-lock-v1.json",
+  "title": "A22-N prestart inventory lock",
+  "description": "Candidate-only static artifact contract. Hashes are provenance, not signatures or approval.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "scope", "instance_id", "agent_version", "volume", "services"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "scope": {"const": "a22n-prestart-candidate-only"},
+    "instance_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,95}$"},
+    "agent_version": {"const": "0.15.28"},
+    "volume": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "uuid"],
+      "properties": {"path": {"type": "string", "minLength": 1}, "uuid": {"type": "string", "format": "uuid"}}
+    },
+    "services": {
+      "type": "object", "minProperties": 1,
+      "propertyNames": {"pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"},
+      "additionalProperties": {"$ref": "#/$defs/service"}
+    }
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "service": {
+      "type": "object", "additionalProperties": false,
+      "required": ["role", "image_ref", "image_id", "source_receipt_sha256", "build_receipt_sha256", "security"],
+      "properties": {
+        "role": {"enum": ["ui", "api", "support"]},
+        "image_ref": {"type": "string", "minLength": 1},
+        "image_id": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+        "source_receipt_sha256": {"$ref": "#/$defs/sha256"},
+        "build_receipt_sha256": {"$ref": "#/$defs/sha256"},
+        "security": {
+          "type": "object", "additionalProperties": false,
+          "required": ["read_only", "user", "cap_drop", "cap_add", "devices", "pid_mode", "ipc_mode", "security_opt", "mounts", "networks", "ports", "resources", "entrypoint", "command"],
+          "properties": {
+            "read_only": {"const": true},
+            "user": {"type": "string", "pattern": "^[1-9][0-9]*:[1-9][0-9]*$"},
+            "cap_drop": {"const": ["ALL"]}, "cap_add": {"const": []}, "devices": {"const": []},
+            "pid_mode": {"const": "private"}, "ipc_mode": {"const": "private"},
+            "security_opt": {"const": ["no-new-privileges:true"]},
+            "mounts": {"type": "array", "items": {"$ref": "#/$defs/mount"}},
+            "networks": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"}},
+            "ports": {"const": []},
+            "resources": {"type": "object", "additionalProperties": false, "required": ["cpus", "memory_bytes"], "properties": {"cpus": {"type": "number", "exclusiveMinimum": 0}, "memory_bytes": {"type": "integer", "minimum": 1}}},
+            "entrypoint": {"type": "array", "items": {"type": "string"}}, "command": {"type": "array", "items": {"type": "string"}}
+          }
+        }
+      }
+    },
+    "mount": {
+      "type": "object", "additionalProperties": false,
+      "required": ["source", "target", "read_only"],
+      "properties": {
+        "source": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"},
+        "target": {"type": "string", "pattern": "^/(?!.*//)(?!.*(?:^|/)\\.\\.?(/|$))[A-Za-z0-9_./-]*[A-Za-z0-9_-]$"},
+        "read_only": {"type": "boolean"}
+      }
+    }
+  }
+}

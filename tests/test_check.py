@@ -2,8 +2,10 @@
 
 import importlib.util
 import json
+import os
 import shutil
 import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -26,8 +28,22 @@ def write_stage_junit(command, body=None):
             + "".join(f'<testcase name="{n}"/>' for n in check.WHEEL_CASES)
             + "</testsuite>"
         )
+    elif "pytest" in command and body is None:
+        body = (
+            '<testsuites><testsuite><testcase name="synthetic_suite_pass"/>'
+            "</testsuite></testsuites>"
+        )
     if body is not None:
         Path(path).write_text(body)
+
+
+def successful_check_runner(calls):
+    def execute(command, **kwargs):
+        calls.append(list(command))
+        write_stage_junit(command)
+        return SimpleNamespace(returncode=0)
+
+    return execute
 
 
 @pytest.fixture
@@ -459,7 +475,35 @@ def test_cli_passes_full_suite_budget_to_run(checkout, monkeypatch, value):
     )
     assert check.main(args) == 0
     assert calls == [
-        (checkout, {"postgres": True, "test_timeout": int(value or "7200"), "max_telegram": True})
+        (
+            checkout,
+            {
+                "postgres": True,
+                "test_timeout": int(value or "7200"),
+                "max_telegram": True,
+                "pytest_basetemp_root": None,
+            },
+        )
+    ]
+
+
+def test_cli_passes_pytest_basetemp_root_to_run(checkout, monkeypatch):
+    monkeypatch.setattr(check, "ROOT", checkout)
+    monkeypatch.setattr(check.sys, "prefix", str(checkout / ".venv"))
+    calls = []
+    monkeypatch.setattr(check, "run", lambda root, **kwargs: calls.append((root, kwargs)) or 0)
+    override = checkout.parent / "pytest temp root"
+    assert check.main(["--pytest-basetemp-root", str(override)]) == 0
+    assert calls == [
+        (
+            checkout,
+            {
+                "postgres": False,
+                "test_timeout": 7200,
+                "max_telegram": False,
+                "pytest_basetemp_root": override,
+            },
+        )
     ]
 
 
@@ -476,6 +520,86 @@ def test_run_rejects_invalid_test_budgets_before_creating_report(checkout, value
     with pytest.raises(ValueError, match="between 7200 and 21600"):
         check.run(checkout, postgres=False, test_timeout=value)
     assert not (checkout / "data/check-runs").exists()
+
+
+def test_run_default_pytest_basetemp_stays_inside_check_run(checkout, monkeypatch):
+    calls = []
+    monkeypatch.setattr(check.subprocess, "run", successful_check_runner(calls))
+    assert check.run(checkout, postgres=False) == 0
+    report_path = next((checkout / "data/check-runs").glob("*/report.json"))
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    expected = report_path.parent / "pytest"
+    pytest_command = next(command for command in calls if "pytest" in command)
+    assert report["pytest_basetemp"] == str(expected)
+    assert "--basetemp=" + str(expected) in pytest_command
+    assert report_path.parent.parent == checkout / "data/check-runs"
+
+
+def test_run_override_separates_basetemp_from_per_run_reports(checkout, monkeypatch):
+    override_root = checkout.parent / (checkout.name + " external pytest root")
+    override_root.mkdir()
+    calls = []
+    monkeypatch.setattr(check.subprocess, "run", successful_check_runner(calls))
+    assert check.run(checkout, postgres=False, pytest_basetemp_root=override_root) == 0
+    report_path = next((checkout / "data/check-runs").glob("*/report.json"))
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    expected = override_root / report_path.parent.name / "pytest"
+    pytest_command = next(command for command in calls if "pytest" in command)
+    junit_arg = next(arg for arg in pytest_command if arg.startswith("--junitxml="))
+    assert report["pytest_basetemp"] == str(expected)
+    assert expected.is_dir()
+    assert Path(junit_arg.split("=", 1)[1]) == report_path.parent / "tests.xml"
+    assert report_path.parent != expected.parent
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows argv path-with-spaces behavior")
+def test_run_windows_basetemp_path_with_spaces_is_one_argument(checkout, monkeypatch):
+    override_root = checkout.parent / (checkout.name + " pytest temp root")
+    override_root.mkdir()
+    calls = []
+    monkeypatch.setattr(check.subprocess, "run", successful_check_runner(calls))
+    assert check.run(checkout, postgres=False, pytest_basetemp_root=override_root) == 0
+    report_path = next((checkout / "data/check-runs").glob("*/report.json"))
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    pytest_command = next(command for command in calls if "pytest" in command)
+    basetemp_arg = "--basetemp=" + report["pytest_basetemp"]
+    assert " " in report["pytest_basetemp"]
+    assert pytest_command.count(basetemp_arg) == 1
+
+
+def test_existing_override_target_fails_before_pytest_without_deleting(checkout, monkeypatch):
+    fixed_time = datetime(2026, 12, 3, tzinfo=timezone.utc)
+    monkeypatch.setattr(check, "datetime", SimpleNamespace(now=lambda _tz: fixed_time))
+    monkeypatch.setattr(check.uuid, "uuid4", lambda: SimpleNamespace(hex="deadbeef12345678"))
+    override_root = checkout.parent / (checkout.name + " existing pytest root")
+    override_root.mkdir()
+    existing = override_root / "20261203T000000Z-deadbeef"
+    existing.mkdir()
+    sentinel = existing / "keep.txt"
+    sentinel.write_text("preserve me", encoding="utf-8")
+    monkeypatch.setattr(
+        check.subprocess, "run", lambda *_args, **_kwargs: pytest.fail("must fail before any stage")
+    )
+    assert check.run(checkout, postgres=False, pytest_basetemp_root=override_root) == 1
+    assert sentinel.read_text(encoding="utf-8") == "preserve me"
+    report = json.loads(next((checkout / "data/check-runs").glob("*/report.json")).read_text())
+    assert report["status"] == "failed"
+    assert report["pytest_basetemp"] is None
+    assert report["pytest_basetemp_error"] == "Pytest basetemp target already exists"
+
+
+def test_invalid_override_root_fails_before_pytest_without_deleting(checkout, monkeypatch):
+    override_root = checkout.parent / (checkout.name + " pytest root file")
+    override_root.write_text("preserve me", encoding="utf-8")
+    monkeypatch.setattr(
+        check.subprocess, "run", lambda *_args, **_kwargs: pytest.fail("must fail before any stage")
+    )
+    assert check.run(checkout, postgres=False, pytest_basetemp_root=override_root) == 1
+    assert override_root.read_text(encoding="utf-8") == "preserve me"
+    report = json.loads(next((checkout / "data/check-runs").glob("*/report.json")).read_text())
+    assert report["status"] == "failed"
+    assert report["pytest_basetemp"] is None
+    assert report["pytest_basetemp_error"] == "Invalid or unsafe pytest basetemp root"
 
 
 def test_browser_failure_blocks_tests_but_still_reports_other_stages(checkout, monkeypatch):

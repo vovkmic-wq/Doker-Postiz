@@ -1,0 +1,1096 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-postiz.invalid/schemas/a22n-plan-v2.json",
+  "title": "A22-N NEWS RU soak plan",
+  "description": "Candidate-only offline structural plan. It is not security acceptance or authorization. Agent version is declarative; source hashes are provenance only, not signatures or live proof. Runtime network IDs and Docker names must be unique across logical network keys; the validator enforces this cross-entry invariant. Runtime evidence separates raw Docker HostConfig.NetworkMode from its normalized Compose network/service target; network namespace sidecars inherit their exact target's IDs without independent endpoints.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "plan_status",
+    "profile",
+    "instance_id",
+    "agent_version",
+    "volume",
+    "min_free_volume_bytes",
+    "min_free_volume_inodes",
+    "preparation_offset_seconds",
+    "prepare_timeout",
+    "profiles",
+    "workload_containers",
+    "provenance"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "plan_status": {
+      "const": "candidate_only"
+    },
+    "profile": {
+      "const": "news"
+    },
+    "instance_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "agent_version": {
+      "const": "0.15.28"
+    },
+    "volume": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "uuid"
+      ],
+      "properties": {
+        "path": {
+          "const": "/srv/max-postiz-e1"
+        },
+        "uuid": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "min_free_volume_bytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "min_free_volume_inodes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "preparation_offset_seconds": {
+      "type": "integer",
+      "minimum": 120,
+      "maximum": 3599
+    },
+    "prepare_timeout": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3419
+    },
+    "profiles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "news"
+      ],
+      "properties": {
+        "news": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ingestion",
+            "prepare",
+            "verify_prepare",
+            "dispatch",
+            "backlog",
+            "api",
+            "postiz_ui",
+            "prepare_timeout"
+          ],
+          "properties": {
+            "prepare_timeout": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3419
+            },
+            "ingestion": {
+              "$ref": "#/$defs/roleArgv"
+            },
+            "prepare": {
+              "$ref": "#/$defs/roleArgv"
+            },
+            "verify_prepare": {
+              "$ref": "#/$defs/roleArguments"
+            },
+            "dispatch": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "service",
+                "container_id",
+                "image_id",
+                "image_key",
+                "image_ref",
+                "networks",
+                "settings_root",
+                "inbox_dir",
+                "dsn_file"
+              ],
+              "properties": {
+                "service": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "container_id": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "image_id": {
+                  "type": "string",
+                  "pattern": "^sha256:[a-f0-9]{64}$"
+                },
+                "image_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "image_ref": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "networks": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "settings_root": {
+                  "$ref": "#/$defs/runPath"
+                },
+                "inbox_dir": {
+                  "$ref": "#/$defs/runPath"
+                },
+                "dsn_file": {
+                  "$ref": "#/$defs/filePath"
+                }
+              }
+            },
+            "backlog": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "service",
+                "container_id",
+                "image_id",
+                "image_key",
+                "image_ref",
+                "networks",
+                "dsn_file",
+                "max_jobs",
+                "max_routes"
+              ],
+              "properties": {
+                "service": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "container_id": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "image_id": {
+                  "type": "string",
+                  "pattern": "^sha256:[a-f0-9]{64}$"
+                },
+                "image_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "image_ref": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "networks": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "dsn_file": {
+                  "$ref": "#/$defs/filePath"
+                },
+                "max_jobs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "max_routes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "api": {
+              "$ref": "#/$defs/roleSimple"
+            },
+            "postiz_ui": {
+              "$ref": "#/$defs/roleSimple"
+            }
+          }
+        }
+      }
+    },
+    "workload_containers": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "$ref": "#/$defs/workload"
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instance_id",
+        "source_sha256",
+        "services",
+        "compose_service_names",
+        "canonical_compose_sha256",
+        "service_inventory",
+        "networks"
+      ],
+      "properties": {
+        "instance_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "source_sha256": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "compose",
+            "runtime",
+            "bindings",
+            "lock"
+          ],
+          "properties": {
+            "compose": {
+              "$ref": "#/$defs/sha256"
+            },
+            "runtime": {
+              "$ref": "#/$defs/sha256"
+            },
+            "bindings": {
+              "$ref": "#/$defs/sha256"
+            },
+            "lock": {
+              "$ref": "#/$defs/sha256"
+            }
+          }
+        },
+        "services": {
+          "type": "object",
+          "minProperties": 7,
+          "additionalProperties": {
+            "$ref": "#/$defs/serviceEvidence"
+          }
+        },
+        "compose_service_names": {
+          "type": "array",
+          "minItems": 7,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "canonical_compose_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "service_inventory": {
+          "$ref": "#/$defs/serviceInventory"
+        },
+        "networks": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/networkEvidence"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "absolutePath": {
+      "type": "string",
+      "pattern": "^/(?!.*(?:^|/)\\.\\.(?:/|$))[^\\u0000]*$"
+    },
+    "runPath": {
+      "type": "string",
+      "pattern": "^/srv/max-postiz-e1/a22n-news-ru(?:/|$)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\u0000]*$"
+    },
+    "filePath": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/runPath"
+        },
+        {
+          "type": "string",
+          "pattern": "^/run/secrets/(?!.*(?:^|/)\\.\\.(?:/|$))[^\\u0000]+$"
+        }
+      ]
+    },
+    "roleBase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "service",
+        "container_id",
+        "image_id",
+        "image_key",
+        "image_ref",
+        "networks"
+      ],
+      "properties": {
+        "service": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "container_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "image_id": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "image_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "image_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "networks": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "roleSimple": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "service",
+        "container_id",
+        "image_id",
+        "image_key",
+        "image_ref",
+        "networks"
+      ],
+      "properties": {
+        "service": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "container_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "image_id": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "image_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "image_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "networks": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "roleArgv": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "service",
+        "container_id",
+        "image_id",
+        "image_key",
+        "image_ref",
+        "networks",
+        "argv"
+      ],
+      "properties": {
+        "service": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "container_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "image_id": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "image_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "image_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "networks": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "argv": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "roleArguments": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "service",
+        "container_id",
+        "image_id",
+        "image_key",
+        "image_ref",
+        "networks",
+        "arguments"
+      ],
+      "properties": {
+        "service": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "container_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "image_id": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "image_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "image_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "networks": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "arguments": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "workload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "service",
+        "container_id",
+        "image_id",
+        "image_key",
+        "image_ref",
+        "networks",
+        "network_mode",
+        "network_mode_raw",
+        "network_namespace_container_id",
+        "network_attachments",
+        "runtime_network_attachments",
+        "inherited_networks",
+        "privileged",
+        "mounts",
+        "cap_add",
+        "cap_drop",
+        "capabilities",
+        "devices",
+        "pid_mode",
+        "ipc_mode",
+        "entrypoint",
+        "command",
+        "user",
+        "read_only",
+        "security_opt"
+      ],
+      "properties": {
+        "role": {
+          "enum": [
+            "postiz_ui",
+            "profile_api"
+          ]
+        },
+        "service": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "container_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "image_id": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "image_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "image_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "networks": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "network_attachments": {
+          "$ref": "#/$defs/serviceNetworkAttachments"
+        },
+        "runtime_network_attachments": {
+          "$ref": "#/$defs/runtimeServiceNetworkAttachments"
+        },
+        "network_mode": {
+          "type": "string",
+          "minLength": 1
+        },
+        "network_mode_raw": {
+          "type": "string",
+          "minLength": 1
+        },
+        "network_namespace_container_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "inherited_networks": {
+          "$ref": "#/$defs/runtimeServiceNetworkAttachments"
+        },
+        "privileged": {
+          "const": false
+        },
+        "mounts": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "cap_add": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "cap_drop": {
+          "const": [
+            "ALL"
+          ]
+        },
+        "capabilities": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "devices": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "pid_mode": {
+          "const": "private"
+        },
+        "ipc_mode": {
+          "const": "private"
+        },
+        "entrypoint": {
+          "$ref": "#/$defs/commandVector"
+        },
+        "command": {
+          "$ref": "#/$defs/commandVector"
+        },
+        "user": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*:[1-9][0-9]*$"
+        },
+        "read_only": {
+          "const": true
+        },
+        "security_opt": {
+          "const": [
+            "no-new-privileges:true"
+          ]
+        }
+      }
+    },
+    "serviceEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "container_id",
+        "image_id",
+        "image_key",
+        "image_ref",
+        "networks",
+        "network_mode",
+        "network_mode_raw",
+        "network_namespace_container_id",
+        "network_attachments",
+        "runtime_network_attachments",
+        "inherited_networks",
+        "privileged",
+        "mounts",
+        "cap_add",
+        "cap_drop",
+        "capabilities",
+        "devices",
+        "pid_mode",
+        "ipc_mode",
+        "entrypoint",
+        "command",
+        "user",
+        "read_only",
+        "security_opt"
+      ],
+      "properties": {
+        "container_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "image_id": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "image_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "image_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "networks": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "network_attachments": {
+          "$ref": "#/$defs/serviceNetworkAttachments"
+        },
+        "runtime_network_attachments": {
+          "$ref": "#/$defs/runtimeServiceNetworkAttachments"
+        },
+        "network_mode": {
+          "type": "string",
+          "minLength": 1
+        },
+        "network_mode_raw": {
+          "type": "string",
+          "minLength": 1
+        },
+        "network_namespace_container_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "inherited_networks": {
+          "$ref": "#/$defs/runtimeServiceNetworkAttachments"
+        },
+        "privileged": {
+          "const": false
+        },
+        "mounts": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "cap_add": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "cap_drop": {
+          "const": [
+            "ALL"
+          ]
+        },
+        "capabilities": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "devices": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "pid_mode": {
+          "const": "private"
+        },
+        "ipc_mode": {
+          "const": "private"
+        },
+        "entrypoint": {
+          "$ref": "#/$defs/commandVector"
+        },
+        "command": {
+          "$ref": "#/$defs/commandVector"
+        },
+        "user": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*:[1-9][0-9]*$"
+        },
+        "read_only": {
+          "const": true
+        },
+        "security_opt": {
+          "const": [
+            "no-new-privileges:true"
+          ]
+        }
+      }
+    },
+    "serviceNetworkAttachments": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ipv4_address",
+          "ipv6_address"
+        ],
+        "properties": {
+          "ipv4_address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "ipv4"
+          },
+          "ipv6_address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "ipv6"
+          }
+        }
+      }
+    },
+    "runtimeServiceNetworkAttachments": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "network_id",
+          "ipv4_address",
+          "ipv6_address"
+        ],
+        "properties": {
+          "network_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "ipv4_address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "ipv4"
+          },
+          "ipv6_address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "ipv6"
+          }
+        }
+      }
+    },
+    "networkEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "network_id",
+        "definition",
+        "attachments"
+      ],
+      "properties": {
+        "network_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "definition": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "driver",
+            "internal",
+            "external",
+            "name",
+            "options",
+            "ipam"
+          ],
+          "properties": {
+            "driver": {
+              "const": "bridge"
+            },
+            "internal": {
+              "const": true
+            },
+            "external": {
+              "const": false
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "options": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "ipam": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "driver",
+                "config"
+              ],
+              "properties": {
+                "driver": {
+                  "const": "default"
+                },
+                "config": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "subnet"
+                    ],
+                    "properties": {
+                      "subnet": {
+                        "type": "string"
+                      },
+                      "ip_range": {
+                        "type": "string"
+                      },
+                      "gateway": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "attachments": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "container_id",
+              "endpoint_id",
+              "mac_address",
+              "ipv4_address",
+              "ipv6_address"
+            ],
+            "properties": {
+              "container_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "endpoint_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "mac_address": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$"
+              },
+              "ipv4_address": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "ipv4"
+              },
+              "ipv6_address": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "ipv6"
+              }
+            }
+          }
+        }
+      }
+    },
+    "commandVector": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "serviceInventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "roles",
+        "workloads",
+        "support"
+      ],
+      "properties": {
+        "roles": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ingestion",
+            "prepare",
+            "verify_prepare",
+            "dispatch",
+            "backlog",
+            "api"
+          ],
+          "properties": {
+            "ingestion": {
+              "type": "string"
+            },
+            "prepare": {
+              "type": "string"
+            },
+            "verify_prepare": {
+              "type": "string"
+            },
+            "dispatch": {
+              "type": "string"
+            },
+            "backlog": {
+              "type": "string"
+            },
+            "api": {
+              "type": "string"
+            }
+          }
+        },
+        "workloads": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "postiz_ui",
+            "profile_api"
+          ],
+          "properties": {
+            "postiz_ui": {
+              "type": "string"
+            },
+            "profile_api": {
+              "type": "string"
+            }
+          }
+        },
+        "support": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

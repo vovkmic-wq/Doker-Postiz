@@ -1,5 +1,75 @@
 # E1. Проверка образа редакции
 
+> **Scope and authorization:** this directory documents an isolated eight-service
+> E1 candidate and historical VM113 test procedures. The runtime commands below,
+> including `build`, `run`, `up`, and `down`, record prior tests only; they are
+> not current authorization to execute them. The current NEWS RU offline merge is
+> the separate 18-default-service E8 candidate in
+> [E8 README](../e8/README.md) and
+> [canonical manifest](../e8/a22n-canonical-input-manifest.json). Its manifest
+> remains `incomplete`; only synthetic offline `docker compose config` checks are
+> currently in scope.
+
+## Isolated eight-service E1 offline candidate — not the selected E8 merge
+
+`compose.postiz-runtime.yaml` plus `compose.editorial-runtime.yaml` are separate
+offline E1 candidate inputs. Together they render eight services: two
+per-instance PostgreSQL services, Redis, Elasticsearch, Temporal, Postiz,
+`editorial-api`, and
+`editorial-integration`. The API uses the checked 0.15.28 `editorial-agent
+serve --api-only` entrypoint. The integration role runs the small
+[`prepare_worker.py`](prepare_worker.py) adapter against the already installed
+0.15.28 `ReserveServerCycle`; it performs preparation only and has no API,
+dispatch, Postiz sender, or browser loop. It is not the test `integration.py`
+runner and does not provide the separate `profile-api` endpoints.
+
+The API and Postiz share only the project-scoped internal `fixture` bridge; the
+API alias satisfies the existing fixed `host.docker.internal:8092/internal/editorial`
+route. The UI/API/database/model ports are not published. Registration is
+closed and the test-only `NOT_SECURED` setting is absent. Project data, both
+databases, Elasticsearch data, and uploads use instance-scoped named volumes.
+`editorial-db` is isolated from `postiz-db`. A reviewed one-shot schema
+migration/bootstrap step is not yet part of this Compose pair; do not start the
+API or worker until that step and restore policy are accepted. Never point either
+database at `fixture-db`, reuse a shared profile DB, or use trust authentication.
+Only the Postiz service image is fixed to the recorded 2.25.1 digest. That pin
+does not pin the other seven service images or establish full-stack acceptance.
+Other image variables are explicitly candidate placeholders: Compose does not
+validate SHA digests or receipt approval. A runtime preflight must verify every
+exact image digest and approved receipt; that preflight is not implemented, so
+these overlays must not be started.
+
+Validate the merged Compose offline with synthetic environment values only:
+
+```sh
+docker compose --env-file <ignored-synthetic-env> \
+  --project-name e1-offline-check \
+  -f compose.postiz-runtime.yaml -f compose.editorial-runtime.yaml \
+  config --format json
+```
+
+This command renders configuration only. It does not create containers. Current
+offline tests confirm the eight-service inventory, private network, exact
+Postiz-to-API route, no published ports, and exclusion of fixture services.
+The checked-in A22 manifest remains incomplete: image pins/receipts for every
+input, a fully reviewed service/security lock, separate `profile-api` integration,
+database/backup policy, and live capacity/restore acceptance are still open.
+No model gateway service or verified model route exists in these Compose files;
+model inference is not accepted. Database passwords and internal keys currently
+enter Compose through environment substitutions. The ignored env file and its
+parent directory need restrictive host ACLs and must never enter logs; this is
+not Docker secret-file delivery and blocks production use until `_FILE`
+credentials or an equivalent reviewed secret mount is supported.
+
+The worker calls the real `ReserveServerCycle.prepare_once()` entrypoint only.
+It must not call `run_once()`, `_schedule()` or `HourlyArticleCycle.publish()`.
+An offline regression instruments the real class and fails if any of those
+publication-path methods run; this is source-level isolation, not live
+acceptance.
+These Compose files are not an executable production acceptance record. Existing
+`compose.yaml`, `compose.integration.yaml`, `compose.postiz.yaml` and the historic
+integration instructions below remain the wheel-check/test path.
+
 Первый шаг E1 устанавливает только проверенный wheel приложения 0.15.28 поверх
 уже проверенного immutable runtime image. Compose запускает только справку штатного
 CLI. Для проверки используется контейнер без сети, с файловой системой только для
@@ -35,7 +105,7 @@ docker compose -p maxpostiz-e1 run --rm --no-deps editorial-wheel-check
 Проверены хеш wheel, `pip check`, версия 0.15.28, UID 10001 и наличие
 `serve --api-only`.
 
-## Интеграционная проверка
+## Интеграционная проверка — historical runbook, no current authorization
 
 На VM113 сценарий размещён в `/srv/max-postiz-e1/integration`.
 Файл `compose.yaml` в этом каталоге соответствует
@@ -63,7 +133,7 @@ PostgreSQL использует одноразовое хранилище в tmp
 режиме offline. Подтверждено: одна попытка, ноль повторов, сохранение
 `unknown`, ноль внешних отправок. Тестовые контейнеры и сеть удалены.
 
-## Раздельный API, обработчик и Postiz
+## Раздельный API, обработчик и Postiz — historical runbook, no current authorization
 
 Для этого сценария добавить [compose.postiz.yaml](compose.postiz.yaml) под
 именем `postiz.yaml`. В `inputs/max-browser.html` используется неизменённая

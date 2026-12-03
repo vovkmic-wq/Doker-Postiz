@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-postiz.invalid/schemas/a22n-control-network-binding-v1.json",
+  "title": "A22 external control-network artifact binding summary",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "plan_status", "binding_status", "executable",
+    "acceptance_status", "trust_scope", "owner_lock_sha256",
+    "owner_lock_pin_matched", "owner_compose_sha256", "news_compose_sha256",
+    "news_lock_sha256", "policy_sha256", "owner_project", "news_project",
+    "network_name", "owner_network_services", "news_network_services",
+    "source_to_render_verification", "ipam_binding_scope", "owner_source_manifest_sha256",
+    "news_source_manifest_sha256", "owner_service_pins_sha256", "news_service_pins_sha256"
+  ],
+  "properties": {
+    "schema_version": {"const": "a22n-control-network-binding-v1"},
+    "plan_status": {"const": "candidate_only"},
+    "binding_status": {"enum": ["incomplete", "bound_candidate_only"]},
+    "executable": {"const": false},
+    "acceptance_status": {"const": "not_established"},
+    "trust_scope": {"const": "artifact_hash_binding_only_not_signature_or_runtime_truth"},
+    "owner_lock_sha256": {"$ref": "#/$defs/sha256"},
+    "owner_lock_pin_matched": {"type": "boolean"},
+    "owner_compose_sha256": {"$ref": "#/$defs/sha256"},
+    "news_compose_sha256": {"$ref": "#/$defs/sha256"},
+    "news_lock_sha256": {"$ref": "#/$defs/sha256"},
+    "policy_sha256": {"$ref": "#/$defs/sha256"},
+    "owner_project": {"$ref": "#/$defs/project"},
+    "news_project": {"$ref": "#/$defs/project"},
+    "network_name": {"type": "string", "minLength": 1, "maxLength": 128},
+    "owner_network_services": {"const": ["profile-control-init", "profile-control-postgres"]},
+    "news_network_services": {"const": ["profile-api"]},
+    "source_to_render_verification": {"const": "source_and_render_hashes_bound; rendering_not_replayed"},
+    "ipam_binding_scope": {"const": "expected_ipam_from_external_owner_lock_not_static_compose"},
+    "owner_source_manifest_sha256": {"$ref": "#/$defs/sha256"},
+    "news_source_manifest_sha256": {"$ref": "#/$defs/sha256"},
+    "owner_service_pins_sha256": {"$ref": "#/$defs/sha256"},
+    "news_service_pins_sha256": {"$ref": "#/$defs/sha256"}
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "project": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"}
+  }
+}

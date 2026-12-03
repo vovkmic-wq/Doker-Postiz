@@ -21,6 +21,22 @@ from role_leadership import role_leadership
 _STATUS_LOCK = threading.Lock()
 _STATUS_PHASES = {"leader_acquired", "cycle_complete", "cycle_error", "configuration_blocked"}
 _MODEL_TASKS = {"classify", "draft", "verify", "cluster", "translate", "language", "language_review"}
+_OPENCODE_LOOPBACK_URL = "http://127.0.0.1:4108"
+_OPENCODE_RPC_URL = "http://news-prepare-opencode:4108"
+_OPENCODE_ACCESS_RELATIVE_PATH = "data/opencode-access/access.json"
+
+
+def _expected_opencode_endpoint(options: dict[str, Any]) -> str:
+    """Return the one endpoint allowed by the selected NEWS transport mode."""
+    mode = os.environ.get("EDITORIAL_OPENCODE_TRANSPORT", "loopback")
+    if mode == "loopback":
+        return _OPENCODE_LOOPBACK_URL
+    if mode == "service_dns":
+        env_name = _safe_identifier(options.get("base_url_env"), code="NEWS_OPENCODE_ENDPOINT_INVALID")
+        if env_name != "OPENCODE_BASE_URL" or os.environ.get(env_name) != _OPENCODE_RPC_URL:
+            raise RuntimeError("NEWS_OPENCODE_ENDPOINT_INVALID")
+        return _OPENCODE_RPC_URL
+    raise RuntimeError("NEWS_OPENCODE_TRANSPORT_INVALID")
 
 
 def _require_exact_base() -> None:
@@ -149,13 +165,19 @@ def build_core(root: Path):
 
 
 def _wait_for_opencode(root: Path, timeout_seconds: int) -> None:
-    """Wait for the shared-namespace OpenCode sidecar before creating any claim."""
+    """Wait for authenticated OpenCode before creating any claim."""
     import httpx
     from max_postiz_agent.config import Settings, inside
 
     settings = Settings.load(root)
     options = settings.app["opencode"]
-    access = inside(root, options.get("local_access_path", "data/opencode-runtime/access.json"))
+    expected_endpoint = _expected_opencode_endpoint(options)
+    access_relative = (
+        _OPENCODE_ACCESS_RELATIVE_PATH
+        if os.environ.get("EDITORIAL_OPENCODE_TRANSPORT", "loopback") == "service_dns"
+        else options.get("local_access_path", "data/opencode-runtime/access.json")
+    )
+    access = inside(root, access_relative)
     if access.is_symlink():
         raise RuntimeError("NEWS_OPENCODE_ACCESS_FILE_INVALID")
     if type(timeout_seconds) is not int or not 10 <= timeout_seconds <= 600:
@@ -166,10 +188,14 @@ def _wait_for_opencode(root: Path, timeout_seconds: int) -> None:
             value = json.loads(access.read_bytes())
             base_url = value.get("base_url")
             password = value.get("password")
-            if (base_url != "http://127.0.0.1:4108" or not isinstance(password, str) or not password):
+            if (set(value) != {"base_url", "password"} or base_url != expected_endpoint
+                    or not isinstance(password, str) or not password
+                    or os.environ.get(options["base_url_env"], expected_endpoint) != expected_endpoint):
                 raise RuntimeError("NEWS_OPENCODE_ENDPOINT_INVALID")
-            with httpx.Client(trust_env=False, timeout=2.0) as client:
+            with httpx.Client(trust_env=False, timeout=2.0, follow_redirects=False) as client:
                 response = client.get(base_url + "/api/info", auth=("opencode", password))
+            if response.is_redirect or response.history or str(response.url) != base_url + "/api/info":
+                raise RuntimeError("NEWS_OPENCODE_REDIRECT_FORBIDDEN")
             if response.is_success and response.json().get("version") == "2.0.17":
                 return
         except (FileNotFoundError, httpx.HTTPError, ValueError, json.JSONDecodeError):

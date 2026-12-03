@@ -298,6 +298,12 @@ the private router backend. The added runtime probe is intended to check own-tok
 model listing, neighbor-token denial, and rejection of the MADLAD alias without a
 model call; it has not been run.
 
+This 28 November namespace statement is historical evidence for that fixture and
+render only. The current offline E8 candidate separates worker and OpenCode:
+worker uses required DB/control networks plus `opencode_rpc`; OpenCode uses only
+`opencode_rpc` and `profile_model`. No runtime connectivity or gateway inference
+acceptance is implied by the later Compose render.
+
 Static verification passed: Python AST/compile, Ruff, Git Bash syntax, merged Compose
 topology and `git diff --check`. In the isolated venv using the approved exact wheel
 SHA-256 `95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446`, the

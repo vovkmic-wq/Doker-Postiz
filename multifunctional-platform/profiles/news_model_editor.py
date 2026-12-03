@@ -4,6 +4,8 @@ from contextvars import ContextVar
 from datetime import datetime, timezone
 from importlib.metadata import version
 import math
+import os
+from types import SimpleNamespace
 from threading import Lock
 import json
 
@@ -13,6 +15,39 @@ from max_postiz_agent.translation import MADLAD_MODEL, configured_translator, pr
 
 
 NEWS_RU_PUBLICATION_TIME = "source_publication_time_utc"
+NEWS_OPENCODE_LOOPBACK_URL = "http://127.0.0.1:4108"
+NEWS_OPENCODE_RPC_URL = "http://news-prepare-opencode:4108"
+
+
+def expected_news_opencode_url(options):
+    """Keep the old loopback adapter while allowing only the NEWS RPC DNS name."""
+    mode = os.environ.get("EDITORIAL_OPENCODE_TRANSPORT", "loopback")
+    expected = {
+        "loopback": NEWS_OPENCODE_LOOPBACK_URL,
+        "service_dns": NEWS_OPENCODE_RPC_URL,
+    }.get(mode)
+    if expected is None:
+        raise AgentError("NEWS_OPENCODE_TRANSPORT_INVALID")
+    base_url_env = options.get("base_url_env")
+    if not isinstance(base_url_env, str) or not base_url_env:
+        raise AgentError("NEWS_MODEL_CONFIG_INVALID")
+    if mode == "service_dns" and base_url_env != "OPENCODE_BASE_URL":
+        raise AgentError("NEWS_OPENCODE_ENDPOINT_INVALID")
+    if os.environ.get(base_url_env, expected) != expected:
+        raise AgentError("NEWS_OPENCODE_ENDPOINT_INVALID")
+    return expected
+
+
+def _opencode_settings(settings, options):
+    """Use isolated access/session mounts only for the NEWS service-DNS path."""
+    if os.environ.get("EDITORIAL_OPENCODE_TRANSPORT", "loopback") != "service_dns":
+        return settings
+    app = dict(settings.app)
+    isolated = dict(options)
+    isolated["local_access_path"] = "data/opencode-access/access.json"
+    isolated["runtime_dir"] = "data/opencode-session"
+    app["opencode"] = isolated
+    return SimpleNamespace(root=settings.root, app=app)
 
 
 def news_ru_model_context(context):
@@ -90,15 +125,17 @@ class NewsModelEditor:
         if translation_mode not in {"required", "none"}:
             raise AgentError("NEWS_TRANSLATION_MODE_INVALID")
         self.translation_mode = translation_mode
+        expected_endpoint = expected_news_opencode_url(options)
+        adapter_settings = _opencode_settings(settings, options)
         with ExitStack() as resources:
-            self.writer = OpenCode(settings)
+            self.writer = OpenCode(adapter_settings)
             resources.callback(self.writer.client.close)
-            self.reviewer = OpenCode(settings)
+            self.reviewer = OpenCode(adapter_settings)
             resources.callback(self.reviewer.client.close)
             self.writer.model = "proxmox/qwen35-9b"
             self.reviewer.model = "proxmox/qwen25-coder-7b"
             for backend in (self.writer, self.reviewer):
-                if backend.base_url != "http://127.0.0.1:4108":
+                if backend.base_url != expected_endpoint:
                     raise AgentError("NEWS_OPENCODE_ENDPOINT_INVALID")
             self.translator = None
             if translation_mode == "required":
