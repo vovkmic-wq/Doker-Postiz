@@ -52,9 +52,14 @@ prestart/execution remain fail-closed for external networks.
 
 The E1 Postiz 2.25.1 digest pins only the Postiz image. It does not pin the other
 images or accept either the E1 candidate or the 18-service E8 candidate as a
-whole. Compose image placeholders do not prove digests or receipt approval; no
-runtime preflight is implemented. Current work is offline `docker compose
-config` with synthetic env only; do not run Compose runtime. Keep ports private,
+whole. Compose image placeholders do not prove digests or receipt approval. The
+offline-only E1 `deployment/e1/runtime_preflight.py` verifies immutable image
+refs and signed bindings to both source Compose files and the merged JSON, then
+checks a pinned fixed Docker CLI and allows only local read-only image inspect.
+Production trust pins and approved
+receipts are absent, so it fails closed; it does not authorize E1 or E8
+execution. Current Compose work is offline `docker compose config` with
+synthetic env only; do not run Compose runtime. Keep ports private,
 registration closed, and test-only `NOT_SECURED` absent. The E3 profile-api BFF
 route is source-verified but still needs isolated UI/API browser read-back.
 The selected E8 offline merge overlays the E1 Postiz test image with the

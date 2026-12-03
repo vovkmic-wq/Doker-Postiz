@@ -1,3 +1,60 @@
+## 1.3.535 — 2026-12-03, Europe/Moscow
+
+- Clarified that the E1 preflight is a library API with no CLI or trusted
+  artifact collector. Documented that caller-supplied Compose/receipt bytes
+  must be bound to the selected target by a future acceptance driver; local
+  image inspection is informational and does not prove deployed-source or
+  daemon identity. Documentation-only; `git diff --check` passes. No runtime
+  invocation or VM change.
+
+## 1.3.534 — 2026-12-03, Europe/Moscow
+
+- Final verification for the E1 offline image preflight changes: `python
+  scripts/check.py` passed on package 0.15.28, including 4/4 installed-wheel
+  checks and 8,470 passed / 216 skipped / 0 failed out of 8,686; report:
+  `data/check-runs/20261203T101923Z-ed4e21b4`. The E8/profiles/E1 platform suite
+  passed 2,064 with 97 skips and one existing Starlette/httpx warning. Root
+  PostgreSQL stage was not requested because no disposable test DSN was
+  configured; skips include Windows-only POSIX/symlink limits and missing
+  database DSNs. Inspur was only inspected read-only through SSH/QGA; no Docker
+  build/up/create, VM mutation, or real delivery occurred. A22-N remains blocked
+  by missing independent production pins/receipts, observer deployment, and
+  executable runtime gates.
+
+## 1.3.533 — 2026-12-03, Europe/Moscow
+
+- Closed the E1 preflight fake-inspector bypass: public `runtime_preflight()` no
+  longer accepts an inspector callback and always verifies the pinned Docker
+  CLI before inspect. Synthetic tests use a private helper whose result is
+  explicitly `synthetic_inspection_only_not_live`. Added a regression proving
+  caller-supplied inspectors are rejected by the public entrypoint. Focused E1
+  tests: 19 passed; Ruff, py_compile, receipt schema, and `git diff --check`
+  passed. No Docker/SSH/VM; production pins and approved receipts are absent.
+
+## 1.3.532 — 2026-12-03, Europe/Moscow
+
+- Hardened E1 image preflight after review: expiry now uses an internal UTC
+  clock with no caller-supplied time; Docker inspect stdout is capped at 256
+  bytes and stderr is discarded; the pinned CLI is executed through the same
+  open file descriptor that was hashed, closing the path replacement window.
+  Added expiry-recheck/caller-clock and bounded-output regressions. Focused
+  tests: 19 passed; Ruff, py_compile, schema/manifest JSON, and `git diff
+  --check` passed. No Docker, VM, SSH, or runtime was used; pins/receipts remain
+  absent and production preflight stays fail-closed.
+
+## 1.3.531 — 2026-12-03, Europe/Moscow
+
+- Added the offline E1 eight-service image runtime preflight and signed receipt
+  schema. It binds exact source Compose and merged JSON bytes, immutable image
+  digest, approved receipt, local image ID, agent 0.15.28, instance/project, and
+  expiry to independent root-owned read-only pins. Only read-only `docker image
+  inspect` is permitted after all static gates, and `/usr/bin/docker` SHA-256
+  is independently pinned; missing production pins and
+  receipts fail closed. Updated E1 README, technical spec, agent/prompt guidance,
+  and reuse manifest. Focused tests: 17 passed; Ruff, py_compile, JSON Schema
+  validation, and `git diff --check` passed. No Docker/VM/SSH/runtime or live
+  acceptance was performed.
+
 ## 1.3.530 — 2026-12-03, Europe/Moscow
 
 - Removed extra blank lines at EOF in the E1 Compose regression and A22-N

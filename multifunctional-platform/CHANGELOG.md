@@ -1,3 +1,53 @@
+## 1.0.976 — 2026-12-03, Europe/Moscow
+
+- E1 README now records the library-only API, missing CLI/collector, caller
+  evidence responsibilities, and the limit that local image IDs do not prove
+  the deployed Compose or Docker target. Documentation-only; `git diff
+  --check` passes. No runtime or VM change.
+
+## 1.0.975 — 2026-12-03, Europe/Moscow
+
+- Recorded final E1-preflight verification: root `scripts/check.py` passed on
+  0.15.28 (4/4 wheel checks; 8,470 passed, 216 skipped, 0 failed; report
+  `data/check-runs/20261203T101923Z-ed4e21b4`) and the E8/profiles/E1 platform
+  suite passed 2,064 with 97 skips and one existing Starlette/httpx warning.
+  PostgreSQL acceptance was not run because no explicit disposable test DSN was
+  configured. Inspur VM100/101/102 inspection remained read-only; no container
+  deployment or real delivery was performed. External A22-N gates remain open.
+
+## 1.0.974 — 2026-12-03, Europe/Moscow
+
+- Removed public inspector injection from E1 runtime preflight. Production
+  calls now unconditionally verify the pinned Docker CLI and perform read-only
+  image inspections. A private unit-test helper reports synthetic evidence as
+  `synthetic_inspection_only_not_live`; regression coverage rejects the former
+  public callback API. Targeted E1 tests: 19 passed; Ruff, py_compile, receipt
+  schema validation, and `git diff --check` passed. No Docker/SSH/VM; production
+  trust pins and approved receipts remain unavailable.
+
+## 1.0.973 — 2026-12-03, Europe/Moscow
+
+- Closed three E1 preflight review findings: expiry is checked against an
+  internal UTC clock, inspect stdout is bounded to 256 bytes with stderr
+  discarded, and the CLI executes through its already-hashed open fd to avoid
+  path replacement between verification and exec. Added regressions for caller
+  clock rejection, expiry after prior validation, oversized output and timeout.
+  Focused tests: 19 passed; Ruff, py_compile, receipt schema/reuse manifest JSON,
+  and `git diff --check` passed. No Docker/SSH/VM/runtime; production pins and
+  receipts remain absent, so live preflight is unavailable.
+
+## 1.0.972 — 2026-12-03, Europe/Moscow
+
+- Added the offline E1 eight-image runtime preflight, closed receipt schema,
+  synthetic regressions, and synchronized candidate-scope documentation and
+  reuse manifest. Only after independent root-owned read-only trust pins and
+  every signed receipt/source/merged-compose binding validate may it run the
+  fixed read-only `docker image inspect` and pinned `/usr/bin/docker` SHA-256;
+  no build/pull/create/start path exists.
+  Production pins and receipts are absent, so actual preflight remains
+  fail-closed. Focused tests: 17 passed; Ruff, py_compile, JSON Schema check, and
+  `git diff --check` passed. No Docker, VM, SSH, runtime, or live acceptance.
+
 ## 1.0.971 — 2026-12-03, Europe/Moscow
 
 - Removed trailing blank lines from the E1 Compose regression and E8 canonical

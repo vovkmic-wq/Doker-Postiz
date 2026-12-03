@@ -18,6 +18,15 @@
 Локальный адрес модели должен исключаться из унаследованного HTTP-прокси
 в окружении дочернего OpenCode; сохраняй остальные настройки прокси.
 
+E1 `deployment/e1/runtime_preflight.py` is an offline informational preflight:
+it requires independent root-owned read-only trust pins and signed approved
+receipts for all eight exact immutable images, both source Compose inputs, and
+the merged JSON before read-only `docker image inspect`; the fixed Docker CLI
+binary SHA-256 is independently pinned too. Missing pins/receipts
+and candidate placeholders fail closed. It never builds, pulls, creates, or
+starts containers, and it does not authorize E1 or change the empty E8 execution
+gate.
+
 Обязательные свойства:
 - PostgreSQL Alembic без тихого SQLite fallback; отдельная тестовая БД.
 - Raw-архив с SHA-256, индекс русского поиска, версии материалов, точная/семантическая группировка.

@@ -246,8 +246,22 @@ offline candidates, не разрешения на запуск. Остальн�
 effective image IDs и receipt hashes пока не закреплены; canonical A22 manifest
 остаётся `incomplete`, а Compose render не является разрешением на запуск. Compose
 не проверяет синтаксис digest и одобрение receipt для переменных image; они явно
-помечены candidate placeholders. До запуска обязателен отдельный runtime preflight
-для каждого точного digest и подписанного/одобренного receipt, которого пока нет.
+помечены candidate placeholders. До возможного запуска обязателен runtime
+preflight для каждого точного digest и signed approved receipt. Offline preflight
+code добавлен ниже, но реальных pins и receipts сейчас нет.
+
+#### E1 offline image runtime preflight — 3 декабря 2026
+
+Добавлены `deployment/e1/runtime_preflight.py` и закрытая JSON schema для
+подписанных approved image receipts. Статические проверки связывают ровно
+восемь E1 services с двумя исходными Compose-файлами, точными merged JSON
+bytes, digest образа, локальным image ID, агентом 0.15.28, instance/project и
+expiry. Ключ и policy hash должны поступать из независимого root-owned
+read-only `/run/secrets` pin-файла; тот же pin фиксирует SHA-256 `/usr/bin/docker`.
+Только после всех статических gates возможен `docker image inspect`;
+build/pull/create/start не вызываются. Результат
+informational-only и не меняет candidate-only execution gates. Реальные pins и
+approved receipts отсутствуют, поэтому текущая production-проверка закрыта.
 
 Один application image может запускаться разными командами. Не нужны отдельные
 репозитории для каждой роли. API и scheduler нельзя масштабировать одинаковой

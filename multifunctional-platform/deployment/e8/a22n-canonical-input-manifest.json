@@ -75,7 +75,10 @@
     ],
     "supporting_source": [
       "multifunctional-platform/deployment/e1/prepare_worker.py",
-      "multifunctional-platform/deployment/e1/test_editorial_runtime_compose.py"
+      "multifunctional-platform/deployment/e1/test_editorial_runtime_compose.py",
+      "multifunctional-platform/deployment/e1/runtime_preflight.py",
+      "multifunctional-platform/deployment/e1/image-receipt.schema.json",
+      "multifunctional-platform/deployment/e1/test_runtime_preflight.py"
     ],
     "default_service_count": 8,
     "default_services": [
@@ -93,7 +96,8 @@
       "Offline config rendering only; no containers are created or started.",
       "This isolated eight-service E1 candidate is not the selected NEWS RU stack. The E8 offline_full_merge_probe below is the selected 18-default-service candidate after profile/E3/E8 overlays; neither is production acceptance.",
       "For this standalone E1 candidate, profile-api and model-gateway are absent; the selected E8 candidate adds E3 profile-api and an E8 model gateway separately. E1 image/launcher receipts, secret-file handling, database migration/backup and runtime evidence remain unavailable.",
-      "Compose variables are placeholders and do not enforce digest or approved receipt; a separate per-image runtime preflight is required and not implemented.",
+      "Compose variables are placeholders and do not enforce digest or approved receipt; offline runtime preflight code exists, but production pins and all eight approved receipts are absent and fail closed before Docker inspection.",
+      "Runtime preflight can only issue local read-only docker image inspect after all static gates; its result is informational and does not authorize execution.",
       "The pinned Postiz image digest does not pin the other seven service images or grant approval for the E1 candidate as a whole.",
       "Do not promote this candidate into production_acceptance_compose_inputs or change manifest status to complete."
     ]

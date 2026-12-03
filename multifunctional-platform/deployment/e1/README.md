@@ -35,9 +35,26 @@ database at `fixture-db`, reuse a shared profile DB, or use trust authentication
 Only the Postiz service image is fixed to the recorded 2.25.1 digest. That pin
 does not pin the other seven service images or establish full-stack acceptance.
 Other image variables are explicitly candidate placeholders: Compose does not
-validate SHA digests or receipt approval. A runtime preflight must verify every
-exact image digest and approved receipt; that preflight is not implemented, so
-these overlays must not be started.
+validate SHA digests or receipt approval. The offline-only
+[`runtime_preflight.py`](runtime_preflight.py) verifies the exact eight-service
+merged JSON, both source Compose hashes, independent root-owned read-only trust
+pins, and signed per-image approval receipts before it can perform read-only
+`docker image inspect` calls. It does not create, build, pull, or start
+containers, and its result is informational rather than execution authority.
+The fixed `/usr/bin/docker` executable must also match its independently pinned
+SHA-256 before inspection; ambient Docker/Compose environment is not inherited.
+The production pins and eight approved receipts are absent; placeholders and
+missing evidence fail closed before any Docker call. This does not accept or
+authorize the E1 candidate.
+
+This module exposes a Python library function, `runtime_preflight(...)`; it
+does not provide a CLI or a trusted artifact collector. The caller supplies
+the exact source/rendered Compose bytes and per-service receipt bytes. A future
+controlled acceptance driver must collect and bind those bytes to the selected
+target before invoking the function. The informational result checks local
+image IDs only and does not prove that caller-supplied bytes are the deployed
+Compose or that the local Docker daemon is the intended target. No such driver
+or production invocation is currently accepted.
 
 Validate the merged Compose offline with synthetic environment values only:
 
