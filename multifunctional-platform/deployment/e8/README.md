@@ -1,5 +1,19 @@
 # E8 source bundle
 
+## A22-N fixture source hash reconciliation — 5 December 2026
+
+The ordered `fixture_compose_inputs_in_merge_order` records in
+`a22n-canonical-input-manifest.json` are checked against the exact current source
+bytes by `test_a22n_fixture_compose_input_hashes_match_current_sources`. A local
+read-only audit found one stale hash for `compose.a22n-llama-router.yaml`; the
+record now matches SHA-256
+`822e181aa3d50dbf0f70fa644615d616ce4d11653e6b1d14adb36889efedefb6`. The three
+historical `generated/*.yaml` hashes in the manifest identify generated snapshot
+artifacts that are not checked into this source tree; they were not treated as
+missing production source or regenerated. The manifest remains `incomplete`,
+and this reconciliation does not establish image provenance, Compose runtime,
+owner/network receipts, create/read-back, or A22-N acceptance.
+
 ## VM102 dedicated-storage migration and capacity sample — 4 December 2026, 08:56 Europe/Moscow
 
 Following the earlier read-only snapshot below, VM102 was updated as an isolated

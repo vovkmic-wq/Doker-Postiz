@@ -13488,3 +13488,8 @@
 
 - Для E8 candidate renderer проведён actual local standalone Compose replay на двух временных synthetic owner/NEWS проектах. Pinned executable SHA/version: `3164a73bb589bbd40b4b905338c2381429e0a96cc056e6c99c985d59ff235695` / 5.5.1; direct `config` и replay render SHA совпали для обоих проектов, shared network policy также совпала. Зафиксировано в E8 README/TECH_SPEC и agent.md.
 - Проверка: renderer + control-network binding — 51 passed; actual CLI запускал только `version` и `config --format json`; receipt `daemon_contacted=false`, `executable=false`; временные файлы удалены. Полный `scripts/check.py` для нового набора ещё предстоит. Это synthetic CLI proof, не production snapshot/runtime acceptance.
+
+## 1.0.1038 — 2026-12-05, Europe/Moscow
+
+- Исправлен устаревший SHA-256 Compose fixture в A22-N canonical input manifest; добавлена проверка, что ordered fixture Compose hashes соответствуют исходникам. Зафиксировано, что три generated snapshot hash относятся к отсутствующим в checkout историческим артефактам.
+- Проверки: целевой файл `test_news_full_merge_inventory.py` — 9 passed. Полный прогон: 8,470 passed / 216 skipped / 0 failed; все этапы, кроме финального diff gate, прошли. Тот gate обнаружил лишнюю пустую строку EOF в этих двух CHANGELOG; исправлена, `git diff --check` после исправления проходит. Отчёт `data/check-runs/20261204T211541Z-c6ebfc8c/report.json`; PostgreSQL не запускался. A22-N incomplete; Docker/VM/отправки не запускались.

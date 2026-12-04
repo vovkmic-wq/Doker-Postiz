@@ -231,6 +231,19 @@ EXPECTED_E1_CANDIDATE_SERVICES = {
 }
 
 
+def test_a22n_fixture_compose_input_hashes_match_current_sources():
+    manifest_path = DEPLOYMENT / "e8" / "a22n-canonical-input-manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    repository_root = PLATFORM.parent
+
+    for record in manifest["fixture_compose_inputs_in_merge_order"]:
+        source = repository_root / record["path"]
+        assert source.is_file(), f"fixture Compose source is missing: {record['path']}"
+        assert _sha256(source.read_bytes()) == record["sha256"], (
+            f"fixture Compose source hash is stale: {record['path']}"
+        )
+
+
 def _read_stable(path: Path) -> bytes:
     if path.is_symlink() or not path.is_file():
         raise AssertionError(f"provenance input is not a regular file: {path}")

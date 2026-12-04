@@ -9153,3 +9153,8 @@
 
 - Проведён actual local Compose CLI config/replay test на двух раздельных temporary synthetic projects с совпавшими output hashes и owner-internal/NEWS-external policy. Записаны standalone binary SHA/version и spec/render hashes в E8 README и TECHNICAL_SPEC; agent.md указывает, что доказательство candidate-only.
 - Проверки: focused pair — 51 passed; actual `version --short`/`config --format json` на Compose 5.5.1, без Docker daemon; receipt не executable. Полный `scripts/check.py` ещё не выполнен. Настоящие owner/NEWS production inputs, trusted network receipts и A22-N runtime не приняты.
+
+## 1.3.593 — 2026-12-05, Europe/Moscow
+
+- Сверен A22-N fixture Compose provenance: исправлен stale hash, добавлен regression, сохраняющий точное соответствие текущим ordered Compose sources. Документация отделяет исторические generated snapshot hashes от source files.
+- Проверки: `test_news_full_merge_inventory.py` — 9 passed; полный `scripts/check.py` дал 8,470 passed / 216 skipped / 0 failed, но его финальный diff gate поймал лишнюю пустую строку EOF в CHANGELOG. Исправление проверено `git diff --check`. Отчёт `data/check-runs/20261204T211541Z-c6ebfc8c/report.json`; PostgreSQL gate не запускался. A22-N остаётся incomplete; Docker daemon, VM и внешние отправки не использовались.
