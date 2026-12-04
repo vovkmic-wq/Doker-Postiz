@@ -2336,3 +2336,60 @@ controlled resume before workload, and read-only external guest/host time-skew
 samples during the window. It does not continuously discipline the guest; an
 approved skew limit and owner approval are required before use. This remains a
 proposal and the checker never sets time or changes network state.
+
+### Current LAN NTP service — owner-reported 4 December 2026
+
+OMV serves NTP at `10.20.30.143:123/UDP` from the Docker Compose project
+`/opt/lan-ntp/compose.yaml` (`lan-ntp`). The reported service uses chrony 4.3
+with `-x`, read-only root filesystem, no `CAP_SYS_TIME`, restart policy
+`unless-stopped`, and permits clients from `10.20.30.0/24`. Configured upstreams
+are `ntp1.vniiftri.ru`, `ntp2.vniiftri.ru`, and `ntp.ix.ru`; all three were
+reported reachable. `ntp.yandex.ru` and `time.yandex.ru` did not respond from
+OMV and are not configured. The service returned Stratum 2 / Leap Normal.
+
+Both Proxmox hosts (`10.20.30.69` and `10.20.30.142`) selected `.143` as
+`^*` through chrony sources drop-ins while retaining their previous upstreams
+as fallback. VM100/101/102 and VM109 received valid replies from `.143` via
+systemd-timesyncd and reported `NTPSynchronized=yes`. Docker containers use
+their host kernel clock and require no per-container NTP client. These are
+owner-reported configuration and probe results, not a fresh verification in
+this session; rerun the read-only per-host preflight before each D12/A22-N
+window. The preflight remains pinned to `.143` for PVE/networked hosts.
+
+VM113 has no network interface and `.143` is unreachable from the guest. Do not
+add a NIC or route to solve time synchronization. Its proposed PVE/QGA
+resume-time method is still unapproved and unapplied; agree an allowed skew and
+obtain explicit owner approval before changing QGA settings, resuming for a
+workload, or adjusting guest time.
+
+
+### Linux E8 regression and local full-check closeout — 5 December 2026
+
+A bounded source bundle from commit `e0ea499ee21ed5996bdbffb2d6084bbb55af8bd3`
+plus the current synthetic test-fixture override was transferred to test VM102.
+The final archive SHA-256 is `9d8583748af0c4d24ed4865524c38a8e9a1fe35db4ae682625934ae9a5f24df7`;
+the bundle SHA-256 is `5252ea8cc400e2ba602521a883f4ce84b0e2153d0014b5675516527092ca9a19`.
+Under Linux root context with exact pinned 0.15.28 dev-lock dependency subset,
+all eight focused E8 test modules passed: **259 passed, 0 failed, 0 skipped**.
+The synthetic Compose check ran `version/config` only. No image build/pull, Docker
+create/start, service, inference, or external send was performed. VM102 had no
+containers before/after; only the disposable venv, source bundle, and test
+reports under `/var/tmp/e8-linux-regression-20261204-0.15.28` were created.
+
+The Linux run exposed two test-environment details: POSIX executor fixtures
+require root-owned private directories, and the root-only helper path-swap test
+had named a real guest path while using a synthetic root. The fixture now uses a
+relative helper path and runs from its `tmp_path` root. Independent code review
+confirmed it cannot reach the real `/srv`; the corrected root-context path-swap
+test passed. Production helper/guard code was unchanged.
+
+The canonical local `scripts/check.py` also passed on 5 December with Python
+3.12.0 / package 0.15.28: **8,470 passed, 216 skipped, 0 failed** out of 8,686;
+environment, dependencies, wheel, lint, formatting, both JS checks, browser,
+pytest, and diff stages passed. Report:
+`data/check-runs/20261204T195236Z-cf323950/report.json`. Skips include
+Windows-vs-POSIX/Linux capabilities, symlink privilege, and unconfigured
+`TEST_DATABASE_URL` / owned-monitor PostgreSQL QA. The PostgreSQL gate was not
+run. These local and targeted Linux tests do not accept D12, A22-N, VM113, model
+inference, backup/restore, or production readiness. VM112 and working servers
+were not changed; no real delivery occurred.

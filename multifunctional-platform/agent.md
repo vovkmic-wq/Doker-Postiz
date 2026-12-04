@@ -845,3 +845,23 @@ select `10.20.30.143`. Containers inherit host clock. A missing/failed receipt
 blocks start.
 VM113 has no NIC: preserve isolation; guest clock comparison is via read-only QGA,
 and any clock correction needs owner approval.
+
+### NTP infrastructure handoff — 4 December 2026
+
+Owner-reported current LAN service: OMV serves `10.20.30.143:123/UDP` from
+`/opt/lan-ntp/compose.yaml` (`lan-ntp`, chrony 4.3 `-x`, read-only rootfs, no
+`CAP_SYS_TIME`, clients `10.20.30.0/24`). Configured upstreams are
+`ntp1.vniiftri.ru`, `ntp2.vniiftri.ru`, and `ntp.ix.ru`; reported output was
+Stratum 2 / Leap Normal. Both PVE hosts select `.143` while retaining their
+prior upstreams as fallback. VM100/101/102/109 reported `NTPSynchronized=yes`
+and `.143` as `ServerAddress`. This is a handoff record, not fresh current
+verification; always collect new read-only preflight receipts before D12/A22-N.
+Docker containers inherit host kernel time. Do not connect VM113 to the LAN or
+alter its QGA/guest clock until an isolated method and skew bound are approved.
+
+
+### 5 December 2026 — E8 Linux and local check evidence
+
+- VM102 targeted Linux E8 tests: 259 passed / 0 failed / 0 skipped on Python 3.12.3 under root for POSIX protected-path semantics, using an isolated `/var/tmp` venv and source archive. The synthetic path-swap test fixture was fixed to execute only under `tmp_path`; reviewer PASS; production guard unchanged.
+- Full current-checkout `scripts/check.py`: passed on Python 3.12.0, package 0.15.28, 8,470 passed / 216 skipped / 0 failed; report `data/check-runs/20261204T195236Z-cf323950/report.json`. Skips include Linux/POSIX-vs-Windows, symlink privileges, and missing `TEST_DATABASE_URL`/owned-monitor PostgreSQL QA.
+- No Docker images/services, inference, D12, A22-N or external delivery were launched. VM102 returned to 0 containers. These results do not satisfy VM113/A22-N or production criteria.

@@ -243,3 +243,13 @@ PostgreSQL gated tests пропущены без отдельного disposable
 
 Дополнение 4 декабря: на VM102 синтетический NEWS RU merge проверен Linux Compose 5.5.1 и сверён с Windows render после нормализации разделителей путей; 18 сервисов, effective SHA `0ff2f474866dc814d36050e510377aee18347d3774abf8ba66efb64f8f8233bd`. Штатный Compose 2.40.3 не принимает merge из-за повторного `security_opt`. Контейнеры не создавались. После отдельного reboot VM102 UUID mount и Docker/containerd roots восстановились, контейнеров нет; это не A22-N acceptance. D12 владелец зачёл только как окно ресурсного наблюдения с точной длительностью 259199.137138 с; полная D12/A22 и workload A22-N открыты. VM113 без NIC, paused NEWS runtime не запущен. См. E8 README и D12 monitor record.
 Дополнение 4 декабря: перед новыми D12/A22-N окнами сохранять read-only NTP preflight JSON для OMV, каждого PVE и сетевых VM/Docker host. Для PVE/сетевых Linux host primary — `10.20.30.143`; контейнеры наследуют часы хоста. VM113 остаётся без NIC. Предлагаемый способ: NTP на PVE, QGA `sync-time-on-resume=1`, контролируемый resume перед workload и read-only guest/host skew samples во время окна. Это не непрерывная коррекция; порог skew нужно закрепить до запуска. Схема не одобрена и не применена; QGA/часы менять только после согласия владельца.
+
+Инфраструктурная запись 4 декабря: OMV сообщает LAN NTP на
+`10.20.30.143:123/UDP`, Compose `/opt/lan-ntp/compose.yaml`, chrony 4.3 в
+контейнере `lan-ntp`, upstream `ntp1.vniiftri.ru`, `ntp2.vniiftri.ru`,
+`ntp.ix.ru`. PVE `.69`/`.142` и VM100/101/102/109 сообщали синхронизацию с
+`.143`; перед каждым окном всё равно требуются новые отдельные preflight-
+квитанции. Это не свежая проверка текущей сессии. VM113 остаётся изолированной,
+способ коррекции её часов требует отдельного согласования.
+
+5 декабря: после synthetic root-context regression на VM102 все 259 выбранных E8 Linux проверок прошли; затем полный локальный `scripts/check.py` на 0.15.28 прошёл (8,470 passed / 216 skipped / 0 failed). Docker Compose выполнял только `version/config`, контейнеров нет. Linux-only тестовая фикстура path-swap исправлена и независимо проверена. Отчёт и receipts находятся в `data/check-runs/20261204T195236Z-cf323950` и `data/check-runs/20261204T194500Z-e8linux-0.15.28`. PostgreSQL gate, VM113 A22-N, D12 full acceptance, backup/restore и production runtime остаются открыты; рабочих серверов и VM112 не касались.

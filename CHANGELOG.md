@@ -1,3 +1,13 @@
+## 1.0.1037 — 2026-12-05, Europe/Moscow
+
+- Исправлена Linux-only synthetic path-swap фикстура внешнего observer: helper запускается с относительным путём внутри временного guest root; production guard не менялся.
+- Проверка: на VM102 полный выбранный E8 Linux subset — 259 passed / 0 failed / 0 skipped; независимый reviewer PASS. Полный `scripts/check.py` — passed, 8,470 passed / 216 skipped / 0 failed; `data/check-runs/20261204T195236Z-cf323950/report.json`. VM102 оставлена без контейнеров; PostgreSQL gate не запускался. A22-N/VM113/production не приняты.
+
+## 1.0.1036 — 2026-12-04, Europe/Moscow
+
+- Синхронизирована инфраструктурная документация LAN NTP: OMV endpoint `.143:123/UDP`, Compose/chrony параметры и upstreams, сообщённые результаты PVE и сетевых VM, обязательные отдельные preflight-квитанции перед D12/A22-N и изолированное предложение для VM113.
+- Проверка: сверены актуальные `ntp_preflight.py` target policies и существующие `test_ntp_preflight.py`; `git diff --check`. Конфигурацию серверов/VM не менял, живую сеть повторно не проверял.
+
 ## 1.0.1035 — 2026-12-04, Europe/Moscow
 
 - Удалена лишняя конечная пустая строка из нового тестового файла A22 reconciliation, которую выявил staged `git diff --check`.

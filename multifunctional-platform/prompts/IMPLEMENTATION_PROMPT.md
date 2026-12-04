@@ -35,7 +35,7 @@ memory PSI some/full avg10/60/300=0.00, свободно 22,767,202,304 B на
 использоваться только для отдельной Linux-проверки; A22-N workload target остаётся
 VM113, статус которой сейчас не подтверждён.
 
-Редакция 1.0.20, 4 декабря 2026, Europe/Moscow.
+Редакция 1.0.22, 5 декабря 2026, Europe/Moscow.
 Это сохранённое задание для последующего запуска. Само создание файла
 не разрешает исполнение этапов и не означает начало миграции production.
 
@@ -1347,3 +1347,29 @@ CLI cannot override that policy with an arbitrary address. Require
 exit code 0 and JSON `passed: true`; any failed or missing receipt blocks the
 window. See [`deployment/e8/README.md`](../deployment/e8/README.md) under
 “Read-only NTP gates” for the checks and VM113 proposal constraints.
+
+### Current NTP infrastructure record — owner-reported 4 December 2026
+
+OMV serves `10.20.30.143:123/UDP` (`lan-ntp` Compose at
+`/opt/lan-ntp/compose.yaml`, chrony 4.3 `-x`, read-only rootfs, no
+`CAP_SYS_TIME`, allowlist `10.20.30.0/24`). Reported upstreams:
+`ntp1.vniiftri.ru`, `ntp2.vniiftri.ru`, `ntp.ix.ru`; service status was
+Stratum 2 / Leap Normal. Both PVE hosts and networked VM100/101/102/109 were
+reported selecting `.143`, with old PVE upstreams retained as fallback. Treat
+this as an infrastructure record, not a substitute for fresh receipts before a
+window. Containers inherit host time. Keep VM113 disconnected; its PVE/QGA
+resume-time proposal is not approved or applied. Do not change QGA, resume
+state, guest time, adapters, or routes until the owner agrees to the skew bound
+and method.
+
+
+### E8 test evidence — 5 December 2026
+
+The exact local 0.15.28 full check passed: 8,470 passed / 216 skipped / 0 failed
+from 8,686, all stages including the final diff check. Report:
+`data/check-runs/20261204T195236Z-cf323950/report.json`. Skips are primarily
+Windows/Linux/POSIX capabilities and the missing PostgreSQL QA configuration.
+The Linux VM102 E8 regression passed 259/259 on the exact archived source plus
+one reviewed synthetic fixture fix. It did not create containers or perform
+model calls/sends. Neither result closes A22-N or production gates; keep VM113
+A22-N, full D12, PostgreSQL, backup/restore and target runtime proof open.

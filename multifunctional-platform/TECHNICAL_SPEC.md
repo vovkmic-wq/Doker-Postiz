@@ -38,7 +38,7 @@ Linux/POSIX API, правами Windows на символические ссыл
 VM113 или доставку внешним адресатам.
 
 
-Версия документа **1.0.14**, 4 декабря 2026, Europe/Moscow.
+Версия документа **1.0.16**, 5 декабря 2026, Europe/Moscow.
 Статус: спецификация реализации. Основание: поручение владельца, уточнение о
 максимальном переиспользовании кода, [живой аудит](PROJECT_AUDIT.md),
 [правила проекта](../AGENTS.md). Версия документа не является версией Python-пакета.
@@ -3951,3 +3951,37 @@ PSI `some/full avg10/60/300=0.00`, 22,767,202,304 B free on
 were not sampled. This is idle-state evidence only; it does not prove complete
 stack capacity or A22-N workload fitness. VM113 remains unverified because its
 Proxmox host `.142` rejected SSH authentication in the preceding check.
+
+### Текущий LAN NTP OMV — сведения владельца, 4 декабря 2026
+
+OMV сообщает сервис `10.20.30.143:123/UDP` (`lan-ntp`, Compose
+`/opt/lan-ntp/compose.yaml`). Конфигурация: chrony 4.3 с `-x`, read-only rootfs,
+без `CAP_SYS_TIME`, доступ клиентам `10.20.30.0/24`; upstream:
+`ntp1.vniiftri.ru`, `ntp2.vniiftri.ru`, `ntp.ix.ru`. Результат — Stratum 2 /
+Leap Normal. Оба PVE выбирали `.143`, сохранив прежние upstream как резерв;
+VM100/101/102 и VM109 получили ответ `.143` через timesyncd. Это переданные
+владельцем результаты, не новая live-проверка; перед каждым D12/A22-N нужны
+свежие per-host receipts. Docker-контейнеры используют часы хоста. VM113 не
+подключать к сети: QGA/resume метод остаётся предложением до согласования
+допустимого skew и прямого разрешения владельца.
+
+
+### E8 Linux regression and full local check — 5 December 2026
+
+On test VM102, the focused daemon-free E8 suite ran in a disposable `/var/tmp`
+venv using Python 3.12.3 and exact pinned test dependencies: 259 passed, 0
+failed, 0 skipped. The root-owned private marker checks and synthetic helper
+path-swap case were exercised; the latter fixture was corrected to stay under
+`tmp_path` and independently reviewed. Only Compose CLI `version/config` ran;
+no Docker build, pull, create/start, model, or delivery action occurred. VM102
+had zero containers before/after. The source bundle and receipts are local test
+evidence only.
+
+The full Windows `scripts/check.py` on Python 3.12.0 / agent 0.15.28 passed all
+stages, including 8,470 passed / 216 skipped / 0 failed and `git diff --check`.
+The report is `data/check-runs/20261204T195236Z-cf323950/report.json`. The 216
+skips include Windows/Linux capability differences, symlink privilege, and
+missing `TEST_DATABASE_URL` / monitor PostgreSQL QA; no PostgreSQL gate was
+executed. These checks do not replace the target VM113 72-hour A22-N workload,
+full D12 criteria, PostgreSQL integration, storage/backup restore, or production
+runtime acceptance. A22-N and E9 remain closed.

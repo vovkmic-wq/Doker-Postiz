@@ -1,3 +1,13 @@
+## 1.3.592 — 2026-12-05, Europe/Moscow
+
+- Зафиксированы Linux VM102 E8 regression (259 passed) и исправление synthetic root-only path-swap фикстуры, подтверждённое независимым reviewer. Добавлены точные границы: только Compose version/config, 0 контейнеров, нет inference/delivery.
+- Обновлены TECHNICAL_SPEC до 1.0.16 и implementation prompt до 1.0.22. Полный `scripts/check.py` на 0.15.28 прошёл: 8,470 passed / 216 skipped / 0 failed из 8,686; report `data/check-runs/20261204T195236Z-cf323950/report.json`. Skips — платформенные возможности и ненастроенный PostgreSQL QA; gate `--postgres` не выполнен. VM112, рабочие серверы, D12 и production runtime не менялись.
+
+## 1.3.591 — 2026-12-04, Europe/Moscow
+
+- Документирован owner-reported NTP service OMV на `10.20.30.143:123/UDP`, его upstream и параметры безопасности, текущее применение для PVE и сетевых VM, а также обязательный свежий NTP preflight до D12/A22-N. VM113 остаётся без NIC; QGA/resume time sync явно помечен как неодобренное предложение.
+- Обновлены TECHNICAL_SPEC до 1.0.15 и implementation prompt до 1.0.21. Проверка: документальная сверка с `ntp_preflight.py` и его тестами, `git diff --check`; никаких изменений VM/серверов, свежей live-проверки или D12 запуска не было.
+
 
 ## 1.3.590 — 2026-12-04, Europe/Moscow
 

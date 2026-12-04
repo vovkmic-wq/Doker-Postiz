@@ -280,8 +280,9 @@ def test_guest_loader_runs_only_hash_pinned_bytes_and_detects_path_swap(tmp_path
         helper_path.write_bytes(helper_bytes)
         helper_path.chmod(0o644)
         expected_hash = expected or hashlib.sha256(helper_bytes).hexdigest()
+        helper_relative = "srv/max-postiz-e1/a22n/guest_capacity.py"
         code = observer._guest_loader_code(
-            guest_script=observer.GUEST_SCRIPT,
+            guest_script=helper_relative,
             mount="/fixture-mount",
             mount_uuid="fixture-uuid",
             helper_sha256=expected_hash,
@@ -289,7 +290,7 @@ def test_guest_loader_runs_only_hash_pinned_bytes_and_detects_path_swap(tmp_path
         )
         completed = __import__("subprocess").run(
             [sys.executable, "-c", code], capture_output=True, timeout=10,
-            check=False, env=environment,
+            check=False, cwd=root, env=environment,
         )
         assert completed.returncode == 0
         assert completed.stderr == b""
