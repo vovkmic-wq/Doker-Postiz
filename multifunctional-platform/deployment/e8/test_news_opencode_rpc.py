@@ -16,6 +16,24 @@ import news_prepare_runner
 import serve_news_opencode
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows stat creation-time behavior only")
+def test_config_file_identity_uses_file_id_without_windows_ctime():
+    first = SimpleNamespace(
+        st_dev=11, st_ino=22, st_mode=0o100600, st_uid=1000, st_gid=1000,
+        st_size=5, st_mtime_ns=100, st_ctime_ns=200,
+    )
+    same_file = SimpleNamespace(
+        st_dev=11, st_ino=22, st_mode=0o100600, st_uid=1000, st_gid=1000,
+        st_size=5, st_mtime_ns=100, st_ctime_ns=201,
+    )
+    replacement = SimpleNamespace(
+        st_dev=11, st_ino=23, st_mode=0o100600, st_uid=1000, st_gid=1000,
+        st_size=5, st_mtime_ns=100, st_ctime_ns=200,
+    )
+    assert serve_news_opencode._file_identity(first) == serve_news_opencode._file_identity(same_file)
+    assert serve_news_opencode._file_identity(first) != serve_news_opencode._file_identity(replacement)
+
+
 def test_rpc_wrapper_binds_only_the_assigned_private_interface(tmp_path, monkeypatch, capsys):
     gateway_token = "synthetic-gateway-token-that-must-not-be-logged"  # noqa: S105 - synthetic fixture
     monkeypatch.setenv("MODEL_GATEWAY_TOKEN", gateway_token)

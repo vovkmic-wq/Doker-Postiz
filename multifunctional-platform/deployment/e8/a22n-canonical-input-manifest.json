@@ -344,6 +344,9 @@
     "provenance": {
       "compose_cli_version": "5.5.1",
       "compose_plugin_sha256": "3164a73bb589bbd40b4b905338c2381429e0a96cc056e6c99c985d59ff235695",
+      "compose_linux_amd64_artifact_url": "https://github.com/docker/compose/releases/download/v5.5.1/docker-compose-linux-x86_64",
+      "compose_linux_amd64_artifact_sha256": "db1889184726840f75c4f9c001048430d4f25b3be3cb084d3ddd762bc0aed576",
+      "compose_linux_amd64_digest_source": "GitHub release asset digest, independently matched by SHA-256 on Inspur VM102; read-only config render only",
       "python": {
         "implementation": "cpython",
         "version": "3.12.0",
@@ -430,8 +433,24 @@
       ],
       "runtime_file_inputs": [
         {
+          "path": "deployment/e8/a22n-runtime-image.lock.schema.json",
+          "sha256": "8c60761b8ce05b4835ea80293085c973c920eab7f0f69b5959311ec73bbe265f"
+        },
+        {
           "path": "deployment/e8/a22n-runtime-image.lock.json",
-          "sha256": "22f6725362c9e1991924a2fb30d69d5c9835aad6bccfd65ff782b34976c22fb7"
+          "sha256": "fa9f6fee3b38a64fb9b377b9af3eed25d85101298ba350a3857a0deecded4004"
+        },
+        {
+          "path": "deployment/e8/a22n_runtime_image_pin.py",
+          "sha256": "1e54c13240a3c33ca180e761284a69b3d095c46761cdb48a5b3e28ba7f344172"
+        },
+        {
+          "path": "deployment/e8/run_news_model_fixture.sh",
+          "sha256": "fede35e58fe066355ee0ad07eb2ada2dce49ea4e43531f4499a104a57f325da5"
+        },
+        {
+          "path": "deployment/e8/compose.a22n-llama-router.yaml",
+          "sha256": "822e181aa3d50dbf0f70fa644615d616ce4d11653e6b1d14adb36889efedefb6"
         },
         {
           "path": "deployment/e1/prepare_worker.py",
@@ -439,11 +458,11 @@
         },
         {
           "path": "deployment/e8/Dockerfile.news-opencode-rpc",
-          "sha256": "993bee6891715116aa70a8d6dacedbc8d682b95c8a1ed7ef34a22706af2481f0"
+          "sha256": "238081fad2f4eab3e4d98e6683fa0e2c2828ac228e78fff7f0d4401df407e72b"
         },
         {
           "path": "deployment/e8/serve_news_opencode.py",
-          "sha256": "d326c69bd843b03b59c808eca66300c45bcd84dfe53142d8b52911174b77ace9"
+          "sha256": "7a4ba3f23c4c5bfe7d79056148a4991240d657254944070173f7fc75bcbbab5e"
         },
         {
           "path": "profiles/news_model_editor.py",
@@ -554,7 +573,7 @@
         {
           "kind": "source",
           "path": "deployment/e8/compose.a22n-llama-router.yaml",
-          "sha256": "22c4619b4559ae435eb39882a7be4fa514a7bb6549a6d6d6c9cf4d375d06ce0f"
+          "sha256": "822e181aa3d50dbf0f70fa644615d616ce4d11653e6b1d14adb36889efedefb6"
         },
         {
           "kind": "source",
@@ -582,8 +601,8 @@
           "sha256": "fa87b950615090feb4c036fd91ee0fed0d6dfbb0ff778b37334ca3f6a1954818"
         }
       ],
-      "effective_config_sha256": "b7b97b8f866c65b6f95ec335b1edd3e6ae5b856346d000d0d9aa99aa615ad9ee",
-      "config_hash_format": "UTF-8 canonical JSON, sort_keys=true, compact separators; exact snapshot-root prefix replaced by <SNAPSHOT_ROOT>; all other values unchanged.",
+      "effective_config_sha256": "0ff2f474866dc814d36050e510377aee18347d3774abf8ba66efb64f8f8233bd",
+      "config_hash_format": "UTF-8 canonical JSON, sort_keys=true, compact separators; exact snapshot-root prefix replaced by <SNAPSHOT_ROOT>; path separators in the remaining root-relative suffix are normalized to '/'; all other values unchanged.",
       "snapshot_policy": "Inputs are read once with stable metadata, hashed from captured bytes, copied with those same bytes, and generated/rendered only from the isolated snapshot. No manifest self-hash; manifest status remains incomplete.",
       "image_evidence_inputs": [
         {
@@ -602,7 +621,57 @@
       "scope": "VM100 isolated E3 test-only image; README source evidence only, not a verified image receipt or production image set",
       "compose_ref": "image_id"
     },
-    "render_scope_note": "The 18-service single-project render exists only as a synthetic model/dependency fixture. Production is two Compose projects with an externally owned internal control network; this render cannot establish that project boundary or production acceptance."
+    "render_scope_note": "The 18-service single-project render exists only as a synthetic model/dependency fixture. Production is two Compose projects with an externally owned internal control network; this render cannot establish that project boundary or production acceptance.",
+    "runtime_file_inputs": [
+      {
+        "path": "deployment/e8/a22n-runtime-image.lock.schema.json",
+        "sha256": "8c60761b8ce05b4835ea80293085c973c920eab7f0f69b5959311ec73bbe265f"
+      },
+      {
+        "path": "deployment/e8/a22n-runtime-image.lock.json",
+        "sha256": "fa9f6fee3b38a64fb9b377b9af3eed25d85101298ba350a3857a0deecded4004"
+      },
+      {
+        "path": "deployment/e8/a22n_runtime_image_pin.py",
+        "sha256": "1e54c13240a3c33ca180e761284a69b3d095c46761cdb48a5b3e28ba7f344172"
+      },
+      {
+        "path": "deployment/e8/run_news_model_fixture.sh",
+        "sha256": "fede35e58fe066355ee0ad07eb2ada2dce49ea4e43531f4499a104a57f325da5"
+      },
+      {
+        "path": "deployment/e8/compose.a22n-llama-router.yaml",
+        "sha256": "822e181aa3d50dbf0f70fa644615d616ce4d11653e6b1d14adb36889efedefb6"
+      },
+      {
+        "path": "deployment/e1/prepare_worker.py",
+        "sha256": "046a09f3b5f54aae746e50acbab5ced7767e60a7673fa39600ab798b940454f2"
+      },
+      {
+        "path": "deployment/e8/Dockerfile.news-opencode-rpc",
+        "sha256": "238081fad2f4eab3e4d98e6683fa0e2c2828ac228e78fff7f0d4401df407e72b"
+      },
+      {
+        "path": "deployment/e8/serve_news_opencode.py",
+        "sha256": "7a4ba3f23c4c5bfe7d79056148a4991240d657254944070173f7fc75bcbbab5e"
+      },
+      {
+        "path": "profiles/news_model_editor.py",
+        "sha256": "4a529f8a99158a2b8d0abdd14c1633406f23f7765991d8dda47ce3cc1021346f"
+      },
+      {
+        "path": "profiles/news_opencode_native.py",
+        "sha256": "8ae86e80dd3a0fc1f2fb50b29bea4a6d711b2f573ba4e471c91002fb93c87dd5"
+      },
+      {
+        "path": "profiles/news_opencode_native_rpc.py",
+        "sha256": "d5b21e4e7e5889c738dd4a94e4748580122a6c318a086770070c4c2f9282d5c7"
+      },
+      {
+        "path": "profiles/news_prepare_runner.py",
+        "sha256": "372283750a844b3140cb6a99b80f7ba18fc372ac96eed895d6ee13351f18caaf"
+      }
+    ]
   },
   "required_production_services_not_in_a22n_model_fixture": [
     "editorial-db-init",
@@ -642,8 +711,13 @@
     "owner_source_snapshot_captured": false,
     "owner_rendered_compose_captured": false,
     "news_rendered_compose_and_canonical_lock_captured": false,
-    "exact_owner_edge_services": ["profile-control-init", "profile-control-postgres"],
-    "exact_news_external_control_services": ["profile-api"],
+    "exact_owner_edge_services": [
+      "profile-control-init",
+      "profile-control-postgres"
+    ],
+    "exact_news_external_control_services": [
+      "profile-api"
+    ],
     "news_poll_worker_or_prepare_on_external_control": false,
     "image_identity": "Compose immutable manifest ref is compared to the rendered service; local image ID and image_config/source/build receipt SHA references are separately locked. Registry manifest digest is not treated as the Docker config image ID. Receipt bytes/signatures are not verified by this binder.",
     "attachment_identity": "Full normalized network attachments (name, aliases, IPv4 and IPv6) are compared between Compose and lock.",

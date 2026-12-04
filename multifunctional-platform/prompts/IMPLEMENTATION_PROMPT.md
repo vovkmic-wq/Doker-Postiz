@@ -1,6 +1,41 @@
 # Промпт реализации многофункциональной редакции
 
-Редакция 1.0.11, 2 декабря 2026, Europe/Moscow.
+A22-N Docker 29 image contract update (4 December 2026): on VM102 the read-only Docker 29.1.3 containerd image store returned OCI target descriptor digests as local `.Id` for all five pinned roles. The lock v2 keeps `target_descriptor_ids` separate from config digests used only to verify archive bytes. Docker CLI may receive a locally inspected ID; Compose `image:` must use a pinned local tag alias derived from that ID and verified with inspect before rendering. Do not send config IDs to Docker or use a bare `sha256:` as Compose image syntax. This evidence does not authorize `docker load`, tagging, startup, or production allowlisting.
+
+### Текущий статус VM102 — 4 декабря 2026, 11:37 Europe/Moscow
+
+После проверки 08:56 VM102 один раз контролируемо перезагружена при нуле
+контейнеров. После загрузки тот же UUID
+`7d98e85c-89b0-427d-a602-e6918991106c` смонтирован как ext4 на
+`/srv/max-postiz-e1`; Docker и containerd активны с корнями
+`/srv/max-postiz-e1/docker-root` и `/srv/max-postiz-e1/containerd-root`.
+Подтверждены ноль контейнеров, девять сохранённых image refs, 22,767,202,304 B
+свободного места и успешный read-only NTP preflight к `10.20.30.143`.
+Проверка подтверждает persistent mount и runtime roots после одного reboot;
+это не capacity acceptance полного стека. A22-N не запускался: canonical/full-stack
+receipts, доверенные owner/network/observer pins, Docker create/read-back,
+атомарная привязка executor к Compose/socket и почасовой synthetic цикл
+остаются закрытыми. Сверяй текущую квитанцию в E8 README; прежние snapshots ниже
+считать историческими. VM113/D12 и рабочие серверы не менялись, VM112 не включалась.
+
+### Проверка целевого узла — 4 декабря 2026, 22:10 Europe/Moscow
+
+Read-only SSH на Inspur `10.20.30.69` подтвердил VM102 running, но VM113 на этом
+узле отсутствует. SSH-аутентификация на Proxmox `10.20.30.142` отклонена, поэтому
+не делай выводов о текущем состоянии VM113/VM112. Не подменяй целевую VM113 на
+VM102; повторяй read-only проверку только после восстановления доступа к узлу
+VM113. Никаких изменений или запусков в этой сверке не было.
+
+### Актуальный idle baseline VM102 — 4 декабря 2026, 22:18 Europe/Moscow
+
+Через read-only PVE QGA получены: MemAvailable 32,933,019,648 B, swap 0 B,
+memory PSI some/full avg10/60/300=0.00, свободно 22,767,202,304 B на
+`/srv/max-postiz-e1`, Docker и containerd active, контейнеров 0. OOM counters не
+снимались. Это idle baseline, не capacity acceptance полного стека. VM102 может
+использоваться только для отдельной Linux-проверки; A22-N workload target остаётся
+VM113, статус которой сейчас не подтверждён.
+
+Редакция 1.0.20, 4 декабря 2026, Europe/Moscow.
 Это сохранённое задание для последующего запуска. Само создание файла
 не разрешает исполнение этапов и не означает начало миграции production.
 
@@ -13,6 +48,57 @@
 MAX и Telegram, общей системой состояния/проверок/доставки и настройками профиля.
 
 Первый релиз NEWS RU проходит отдельную D12/A22-N приёмку по разделу 10.1 ТЗ.
+Актуальные наблюдения и блокеры A22-N фиксируются в
+[`deployment/e8/README.md`](../deployment/e8/README.md).
+
+### Исторический снимок VM102 до переноса runtime roots — 4 декабря 2026, 08:32 МСК
+
+Приведённые ниже измерения относятся к состоянию до переноса Docker/containerd
+на UUID-том; read-only проверка после reboot в 11:37 подтверждает новые пути и
+их сохранение. До reboot проба на VM102
+подтвердила 16 vCPU/32 GiB RAM, 30 GiB MemAvailable, нулевые memory PSI,
+swap-in/out и OOM; контейнеров и A22N процессов нет. `pveversion --verbose`
+показал отдельные package fields: `pve-manager: 9.3.1` и
+`proxmox-ve: 9.3.0`; это разные пакеты, не конфликт версии. Текущий `du -sb` измерил 14,653,313,723 B в
+containerd и 88,173,607 B в Docker root; dedicated mount имеет 38,554,636,288 B
+free и уже содержит Qwen/Ministral weights и image archive суммарно
+11,265,735,360 B. Перенос только измеренных root trees оставил бы
+23,813,148,958 B free, или 10,682,757,406 B сверх 25% резерва. Это headroom до
+утверждённых image pins, rebuild peak, БД/WAL, логов и backup, а не разрешённый
+бюджет. До pin inventory и capacity plan storage roots не менять.
+Qwen/Ministral model hashes в госте повторно проверены и совпадают
+с `deployment/e2/models.lock.json`; Hy-MT в staged volume отсутствует.
+Stage-образ `news-prepare` устарел относительно исходников; trusted
+owner/network receipts и observer identity pin отсутствуют. Candidate executor
+создан, но fail-closed отказывает при неподтверждённой атомарной привязке Compose
+bytes и Docker socket (`A22N_EXECUTOR_COMPOSE_AND_DOCKER_SOCKET_BINDING_UNPROVEN`);
+offline artifact-only reconciler теперь есть, но доверенного Docker-observation
+collector, аттестованного capture и связи с executor нет; кандидат возвращает
+только `authorization=false`. Это блокеры: не запускать compose и не начинать
+72-часовой интервал, пока они не закрыты и не приняты независимым review.
+Read-only QGA показал Docker 29 containerd snapshotter с 15 GiB под
+`/var/lib/containerd` на root FS. Capacity guard обязан проверять и DockerRootDir,
+и persistent root реально работающего containerd на том же закреплённом volume;
+free bytes/inodes этого общего тома учитываются один раз. Предыдущий targeted
+guard/observer/summary/executor snapshot был 138 passed / 6 skipped; OpenCode/
+provenance targets — 156 passed / 7 skipped. После marker-path regression
+актуальный полный E8 suite после reconciliation hardening прошёл 856 passed /
+33 skipped (одна существующая deprecation warning); JUnit:
+`data/check-runs/a22n-e8-20261204-postreconciliation/junit.xml`. Новые
+41 candidate-reconciliation tests проходят; самостоятельный security review не
+нашёл блокирующего дефекта в offline comparator. Закреплённый A22-N image
+archive повторно проверен локально и read-only на VM102: OCI descriptor chain,
+Linux/amd64 child, config IDs, labels, все layer bytes и Docker-save manifest
+mapping соответствуют lock; размер 440,302,464 B, SHA-256
+`8ce5b25151c033d56c4661e2cb43ec7cb795e1b1d012f2c09755f8aacbd913b5`. Это
+подтверждает только целостность проверенных байтов и ref-to-config mapping,
+не provenance, `docker load`, запуск или принятие runtime.
+Точный helper временно
+исполнен через QGA на VM102 в этом историческом pre-migration snapshot:
+containerd root найден на `/` (`/var/lib/containerd`), полный sample отказал
+по DockerRootDir кодом `CAPACITY_A22N_DOCKER_MOUNT_MISMATCH`; временные файлы
+удалены. Этот отказ относится к pre-migration состоянию и заменён последующей
+проверкой persistent runtime roots после reboot; полного stack sample всё ещё нет.
 Для full-stack static candidate используй только canonical API
 `deployment/e8/a22n_canonical_prestart.py::build_candidate` с
 `a22n-canonical-stack-lock.schema.json`; см. статус и поля в E8 README.
@@ -74,6 +160,7 @@ receipt bytes or verify an image attestation. This single test image does not
 establish a production image set or complete pins; the standalone E1 2.25.1
 candidate remains a separate historical scope.
 
+Исторический снимок проверок от 2 декабря 2026, не результат текущего HEAD.
 Complete synthetic manifest/pin fixture и
 positive regression canonical builder определены в
 `deployment/e8/test_a22n_canonical_prestart.py`. На точном 0.15.28 targeted
@@ -83,7 +170,7 @@ multifunctional-platform/deployment/e8/test_a22n_runtime_negative_cases.py
 multifunctional-platform/deployment/e8/test_a22n_prestart_contract.py
 multifunctional-platform/deployment/e8/test_a22n_canonical_prestart.py -q
 --tb=short` дала 135 passed, 4 skipped (2 Windows symlink, 2 POSIX mode).
-Отдельный прогон остальных E8 deployment модулей, кроме этих четырёх, с
+Также исторический снимок от 2 декабря: отдельный прогон остальных E8 deployment модулей, кроме этих четырёх, с
 absolute paths и `PYTHONPATH=deployment/e8;profiles`: 442 passed, 14 skipped,
 1 Starlette/httpx deprecation warning. Пропуски: POSIX flock; unavailable
 disposable claims/feed PostgreSQL, `NEWS_PREPARE_HUB_TEST_DSN`, C05 PostgreSQL;
@@ -150,7 +237,10 @@ policy. Lock описывает ожидаемое состояние и не д
 
 Для точного изолированного VM102 Compose project/test-volume допускается отдельная
 одноразовая exact-hash create-only authorization только на
-`docker compose create --pull never --no-build`. Authorization receipt
+`docker compose create --pull never --no-build`. Эта команда не принимает
+`--no-start`; `create` создаёт только остановленные ресурсы. Read-only inspect
+должен подтвердить точный набор сервисов, состояние каждого контейнера `created`
+и отсутствие запущенных контейнеров. Authorization receipt
 связывает exact lock/merged-Compose hashes, argv, VMID/project, UUID тома,
 allowlist services/images/internal networks и одноразовый ID. Collectors, workers
 и senders выключены; сети internal. В этом этапе нельзя запускать service/model/
@@ -343,9 +433,10 @@ validator `storage-policy-v2`, а не только в CLI summary.
 Для A22-N дополнительно требуй `summarize_capacity_window.py --require-psi` и
 положительные `--minimum-docker-root-available-bytes` и
 `--minimum-docker-root-available-inodes` из утверждённой capacity policy. Этот
-режим требует отдельную пробу реальной файловой системы Docker `data-root`,
-стабильные `data_root/mountpoint/device` во всём окне и отдельный контроль bytes
-и inode на ней; наличие данных только на `/srv/max-postiz-e1` недостаточно.
+режим требует отдельную пробу файловой системы Docker `data-root` и persistent
+root работающего containerd, стабильные identities обоих корней на том же
+закреплённом volume во всём окне и отдельный контроль bytes/inode на этой общей
+файловой системе; наличие данных только на `/srv/max-postiz-e1` недостаточно.
 Каждый sample также должен содержать полный Linux PSI набор cpu/memory/io,
 конечные avg10/60/300 в диапазоне 0–100 и неубывающие monotonic totals. Сохраняй
 в отчёте полноту и фактические максимумы avg10 без самостоятельного назначения
@@ -1187,3 +1278,72 @@ E2 tool-schema precision, 1 December 2026: validate the exact pinned `webfetch` 
 
 
 E2 journal regression update, 30 November 2026: parse all candidate `unknown` journal JSON with duplicate-key rejection and reject malformed, oversized, symlinked, incomplete, extra or multiple journals. Validate each intent/model/prompt/create/session/failure hash and binding, reject any response evidence, and retain exact probe SHA in runtime lock. Local tests do not replace candidate runtime acceptance on VM113.
+
+### E8 operating constraints — 4 December 2026
+
+Keep A22-N fail-closed until the trusted owner-lock pin, complete current
+0.15.28 image/runtime receipts, host-bound owner-network evidence, external
+observer identity and reviewed atomic create path exist. Use the exact Compose
+5.5.1 platform artifact pin; canonicalize only path separators below the exact
+snapshot-root prefix. Do not fall back to Docker Compose 2.40.3 for the current
+NEWS RU merge. The VM102 test proves config rendering only, not Docker create or
+production readiness. Do not transfer VM102 network IDs/receipts to VM113.
+
+The owner accepted the OMV D12 observation window despite a `0.862862 s`
+shortfall solely for resource-observation duration (2161/2161 successful probes,
+2160 continuous intervals, OOM=0). Preserve the source JSONL unchanged; do not
+extend this waiver to full D12/A22 or A22-N. VM113 has no NIC. Preserve isolation;
+QGA time-setting from the NTP-synchronized hypervisor is only a proposal until
+owner approval. No real sends; keep production NEWS RU paused until all applicable
+pins, backup/restore, UI/API and access gates are met.
+
+### Offline two-project Compose render/replay — candidate only
+
+Use `deployment/e8/a22n_compose_render_replay.py::replay_compose_projects`
+only with the separately hash-pinned spec, exact source snapshot root, and
+synthetic owner/NEWS environment maps. Pass `spec_bytes` and its independently
+recorded SHA-256 as `expected_spec_sha256`; the function validates the standalone
+Compose binary pin, project/file order, snapshot file and directory hashes,
+environment hashes, render hashes, and the shared control-network contract.
+It invokes only the pinned binary's `version --short` and
+`config --format json`, in a private temporary directory. It has no create/start
+operation and does not contact the Docker daemon.
+
+Retain only `ReplayResult.receipt` as the redacted receipt artifact. It records
+pinned inputs, project identities, hashes, and safe interpolation metadata;
+environment values and rendered JSON bytes are not receipt fields. Keep
+`rendered_compose` in memory solely for byte comparison with independently
+trusted owner/NEWS lock bytes; do not persist or print it. Receipt flags
+`daemon_contacted=false` and `executable=false` mean no daemon was contacted and
+the output is not an execution authorization. See
+[`deployment/e8/README.md`](../deployment/e8/README.md) under “Actual local
+Compose CLI replay” for the recorded synthetic run: standalone Compose 5.5.1 at
+the pinned SHA, two temporary projects with matching direct/replay render
+hashes. This proves local synthetic CLI compatibility only; checked-in
+production owner/NEWS pins, runtime, A22-N and production acceptance remain
+absent, so the execution gate stays closed.
+
+### NTP preflight required before D12/A22-N — 4 December 2026
+
+Before a new observation or workload window, run `deployment/e8/ntp_preflight.py`
+and retain separate read-only JSON receipts. The OMV observer's chrony must be
+synchronized; every Proxmox host must select `10.20.30.143` and report normal
+leap status; every networked Linux VM/Docker host must report timesyncd/chrony
+synchronized to `.143`. Any missing/failed receipt blocks the start. Containers
+inherit the host clock; do not add container-level NTP. VM113 has no NIC: do not
+add routes or adapters. Proposed isolated policy: use the NTP-synchronized PVE
+host with QGA `sync-time-on-resume=1`, perform one controlled resume before the
+workload, then collect read-only guest/host time skew and QGA RTT during the
+window. This does not continuously discipline guest time; pin an allowed skew
+before use and fail the window if it is exceeded. This proposal is not approved
+or applied; QGA configuration changes and guest time changes require owner
+approval. Never change guest time as a side effect of a read-only preflight.
+Run the check on each target host and retain its stdout as a separate receipt;
+use `--mode chrony --target omv-observer` on OMV, `--mode chrony --target
+pve-host` on PVE, and `--mode timesyncd --target networked-host` (or chrony with
+the same target) on a networked guest. Only the OMV observer target permits any
+upstream; PVE and networked hosts are pinned to `.143` by target policy, and the
+CLI cannot override that policy with an arbitrary address. Require
+exit code 0 and JSON `passed: true`; any failed or missing receipt blocks the
+window. See [`deployment/e8/README.md`](../deployment/e8/README.md) under
+“Read-only NTP gates” for the checks and VM113 proposal constraints.

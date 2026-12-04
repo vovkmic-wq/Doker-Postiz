@@ -63,6 +63,14 @@ def psi(index=0):
             "io": {"some": series(4), "full": series(5)}}
 
 
+def docker_storage(available_bytes=7000, available_inodes=700):
+    return {
+        "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
+        "available_bytes": available_bytes, "available_inodes": available_inodes,
+        "containerd": {"data_root": "/var/lib/containerd", "mountpoint": "/", "device": "8:1"},
+    }
+
+
 def test_legacy_capacity_rows_without_psi_remain_accepted_as_optional():
     result = analyze(samples())
     assert result["psi_required"] is False
@@ -76,10 +84,9 @@ def test_require_psi_blocks_missing_psi_and_reports_avg10_maxima():
         analyze(rows, require_psi=True)
     for index, row in enumerate(rows):
         row["sample"]["pressure"] = psi(index)
-        row["sample"]["docker_storage"] = {
-            "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
-            "available_bytes": 7000 - index * 100, "available_inodes": 700 - index * 10,
-        }
+        row["sample"]["docker_storage"] = docker_storage(
+            7000 - index * 100, 700 - index * 10,
+        )
     result = analyze(rows, require_psi=True)
     assert result["psi_complete"] is True
     assert result["psi_sample_count"] == 3
@@ -93,10 +100,7 @@ def test_a22n_psi_gate_cannot_pass_without_docker_root_floors():
     rows = samples()
     for row in rows:
         row["sample"]["pressure"] = psi()
-        row["sample"]["docker_storage"] = {
-            "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
-            "available_bytes": 7000, "available_inodes": 700,
-        }
+        row["sample"]["docker_storage"] = docker_storage()
     result = analyze(rows, require_psi=True, minimum_memory_available_bytes=1,
                      minimum_volume_available_bytes=1, minimum_volume_available_inodes=1,
                      minimum_guest_elapsed_fraction=0.99)
@@ -123,10 +127,7 @@ def test_decreasing_psi_monotonic_total_is_rejected():
     rows = samples()
     for index, row in enumerate(rows):
         row["sample"]["pressure"] = psi(index)
-        row["sample"]["docker_storage"] = {
-            "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
-            "available_bytes": 7000, "available_inodes": 700,
-        }
+        row["sample"]["docker_storage"] = docker_storage()
     rows[2]["sample"]["pressure"]["cpu"]["some"]["total_us"] = 1
     with pytest.raises(ValueError, match="CAPACITY_WINDOW_PSI_TOTAL_DECREASED"):
         analyze(rows, require_psi=True)
@@ -158,10 +159,9 @@ def test_complete_continuous_capacity_window_with_thresholds_passes():
 def test_a22n_window_tracks_docker_root_separately_and_checks_both_filesystem_floors():
     rows = samples()
     for index, row in enumerate(rows):
-        row["sample"]["docker_storage"] = {
-            "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
-            "available_bytes": 7000 - index * 500, "available_inodes": 700 - index * 50,
-        }
+        row["sample"]["docker_storage"] = docker_storage(
+            7000 - index * 500, 700 - index * 50,
+        )
     result = analyze(
         rows, minimum_memory_available_bytes=1, minimum_volume_available_bytes=1,
         minimum_volume_available_inodes=1, minimum_guest_elapsed_fraction=0.99,
@@ -175,17 +175,16 @@ def test_a22n_window_tracks_docker_root_separately_and_checks_both_filesystem_fl
     assert result["minimum_docker_root_available_inodes"] == 600
     assert result["docker_storage_identity"] == {
         "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
+        "containerd": {"data_root": "/var/lib/containerd", "mountpoint": "/", "device": "8:1"},
     }
 
 
 def test_a22n_requires_stable_docker_root_identity_and_sample():
     rows = samples()
     for row in rows:
-        row["sample"]["docker_storage"] = {
-            "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
-            "available_bytes": 7000, "available_inodes": 700,
-        }
+        row["sample"]["docker_storage"] = docker_storage()
     rows[2]["sample"]["docker_storage"]["device"] = "8:2"
+    rows[2]["sample"]["docker_storage"]["containerd"]["device"] = "8:2"
     with pytest.raises(ValueError, match="CAPACITY_WINDOW_DOCKER_IDENTITY_CHANGED"):
         analyze(rows, require_docker_storage=True)
     rows[2]["sample"].pop("docker_storage")
@@ -193,17 +192,35 @@ def test_a22n_requires_stable_docker_root_identity_and_sample():
         analyze(rows, require_docker_storage=True)
 
 
+def test_a22n_rejects_missing_or_changed_containerd_identity():
+    rows = samples()
+    for row in rows:
+        row["sample"]["docker_storage"] = docker_storage()
+    rows[1]["sample"]["docker_storage"].pop("containerd")
+    with pytest.raises(ValueError, match="CAPACITY_WINDOW_DOCKER_STORAGE_INVALID"):
+        analyze(rows, require_docker_storage=True)
+    for row in rows:
+        row["sample"]["docker_storage"] = docker_storage()
+    rows[2]["sample"]["docker_storage"]["containerd"]["data_root"] = "/var/lib/containerd-alt"
+    with pytest.raises(ValueError, match="CAPACITY_WINDOW_DOCKER_IDENTITY_CHANGED"):
+        analyze(rows, require_docker_storage=True)
+
+
 @pytest.mark.parametrize("identity_field", ["data_root", "mountpoint", "device"])
 def test_a22n_rejects_each_docker_root_identity_change(identity_field):
     rows = samples()
     for row in rows:
-        row["sample"]["docker_storage"] = {
-            "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
-            "available_bytes": 7000, "available_inodes": 700,
-        }
+        row["sample"]["docker_storage"] = docker_storage()
     rows[2]["sample"]["docker_storage"][identity_field] = {
         "data_root": "/var/lib/docker-alt", "mountpoint": "/var/lib", "device": "8:2",
     }[identity_field]
+    if identity_field in {"mountpoint", "device"}:
+        rows[2]["sample"]["docker_storage"]["containerd"]["mountpoint"] = (
+            rows[2]["sample"]["docker_storage"]["mountpoint"]
+        )
+        rows[2]["sample"]["docker_storage"]["containerd"]["device"] = (
+            rows[2]["sample"]["docker_storage"]["device"]
+        )
     with pytest.raises(ValueError, match="CAPACITY_WINDOW_DOCKER_IDENTITY_CHANGED"):
         analyze(rows, require_docker_storage=True)
 
@@ -216,10 +233,7 @@ def test_a22n_rejects_each_docker_root_identity_change(identity_field):
 def test_docker_root_byte_and_inode_floors_fail_independently(below, expected_failure):
     rows = samples()
     for row in rows:
-        row["sample"]["docker_storage"] = {
-            "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
-            "available_bytes": 7000, "available_inodes": 700,
-        }
+        row["sample"]["docker_storage"] = docker_storage()
     rows[2]["sample"]["docker_storage"][below] = 5999 if below == "available_bytes" else 599
     result = analyze(
         rows, minimum_memory_available_bytes=1, minimum_volume_available_bytes=1,
@@ -453,3 +467,37 @@ def test_capacity_journal_rejects_duplicate_json_keys_recursively(tmp_path, line
     path.write_text(line + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="CAPACITY_WINDOW_DUPLICATE_JSON_KEY"):
         _read_rows(path)
+
+
+def test_capacity_journal_reader_rejects_symlink(tmp_path):
+    target = tmp_path / "target.jsonl"
+    target.write_text(json.dumps({"state": "observed"}) + "\n", encoding="utf-8")
+    link = tmp_path / "capacity.jsonl"
+    try:
+        link.symlink_to(target)
+    except OSError as exc:
+        pytest.skip(f"symlink creation unavailable: {exc}")
+    with pytest.raises(ValueError, match="CAPACITY_WINDOW_INPUT_INVALID"):
+        _read_rows(link)
+
+
+def test_capacity_journal_reader_detects_path_replacement_during_open(tmp_path, monkeypatch):
+    import os
+    import summarize_capacity_window
+
+    path = tmp_path / "capacity.jsonl"
+    replacement = tmp_path / "replacement.jsonl"
+    moved = tmp_path / "opened.jsonl"
+    path.write_text(json.dumps({"state": "observed"}) + "\n", encoding="utf-8")
+    replacement.write_text(json.dumps({"state": "replacement"}) + "\n", encoding="utf-8")
+    real_open = os.open
+
+    def open_then_replace(target, flags):
+        descriptor = real_open(target, flags)
+        path.replace(moved)
+        replacement.replace(path)
+        return descriptor
+
+    monkeypatch.setattr(summarize_capacity_window.os, "open", open_then_replace)
+    with pytest.raises(ValueError, match="CAPACITY_WINDOW_INPUT_INVALID"):
+        summarize_capacity_window._read_rows(path)

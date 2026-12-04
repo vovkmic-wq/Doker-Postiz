@@ -80,8 +80,10 @@ def server_argv(binary: str, bind_address: str, subnet: str) -> list[str]:
 
 def _file_identity(info: os.stat_result) -> tuple[int, ...]:
     if os.name == "nt":
-        return (info.st_mode, info.st_uid, info.st_gid, info.st_size,
-                info.st_mtime_ns, info.st_ctime_ns)
+        # Windows may report creation/change timestamps differently through
+        # pathname and descriptor stat calls even for the same open file.
+        return (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid,
+                info.st_size, info.st_mtime_ns)
     return (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid,
             info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 

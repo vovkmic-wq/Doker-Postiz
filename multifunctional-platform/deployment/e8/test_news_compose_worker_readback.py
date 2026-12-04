@@ -64,7 +64,7 @@ def test_runner_waits_for_compose_worker_readback_before_replaying_or_pausing():
     )
     archive_verify = runner.index("--verify-archive")
     lock_router_id = runner.index(
-        'test "$(docker image inspect -f \'{{.Id}}\' "$A22N_LLAMA_ROUTER_IMAGE")" = "$A22N_LLAMA_ROUTER_IMAGE"'
+        'test "$(docker image inspect -f \'{{.Id}}\' "$A22N_LLAMA_ROUTER_IMAGE")" = "$A22N_LLAMA_ROUTER_ID"'
     )
     tag_aliases = runner.index('docker image tag "$editor" "$EDITORIAL_BASE"')
     config = runner.index("dc config --quiet")
@@ -88,11 +88,11 @@ def test_runner_waits_for_compose_worker_readback_before_replaying_or_pausing():
     assert archive_verify < tag_aliases < lock_router_id < config < startup
     assert '"${#image_pins[@]}" -eq 6' in runner
     assert (
-        'test "$(docker image inspect -f \'{{.Id}}\' "$NEWS_PREPARE_IMAGE")" = "$A22N_NEWS_PREPARE_IMAGE"'
+        'test "$(docker image inspect -f \'{{.Id}}\' "$NEWS_PREPARE_IMAGE")" = "$A22N_NEWS_PREPARE_ID"'
         in runner
     )
     assert (
-        'test "$(docker image inspect -f \'{{.Id}}\' "$MODEL_GATEWAY_IMAGE")" = "$A22N_MODEL_GATEWAY_IMAGE"'
+        'test "$(docker image inspect -f \'{{.Id}}\' "$MODEL_GATEWAY_IMAGE")" = "$A22N_MODEL_GATEWAY_ID"'
         in runner
     )
     assert "dc build" not in runner and "dc pull" not in runner and "docker pull" not in runner

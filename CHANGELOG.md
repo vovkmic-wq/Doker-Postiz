@@ -1,3 +1,349 @@
+## 1.0.1035 — 2026-12-04, Europe/Moscow
+
+- Удалена лишняя конечная пустая строка из нового тестового файла A22 reconciliation, которую выявил staged `git diff --check`.
+- Проверка: `test_a22n_create_reconciliation.py` — 41 passed; staged diff-check повторяется перед commit. Agent остаётся 0.15.28.
+
+## 1.0.1034 — 2026-12-04, Europe/Moscow
+
+- Добавлен свежий idle baseline Inspur VM102 из read-only QGA: 32,933,019,648 B MemAvailable, swap 0, PSI 0.00, 22,767,202,304 B свободно на test volume, Docker/containerd active, containers 0. Отдельно указано, что OOM counters не снимались и нагрузочная capacity не доказана.
+- Проверка: прочитаны QGA `free -b`, `/proc/pressure/memory`, `df`, `docker ps -aq` и service state; изменений VM не было. `git diff --check` выполнен после записи.
+
+## 1.0.1033 — 2026-12-04, Europe/Moscow
+
+- Добавлен свежий read-only аудит Proxmox target: на Inspur `.69` VM102 running и VM113 отсутствует; SSH authentication к PVE `.142` отклонена, актуальный статус VM113/112 не подтверждён. Техническое задание повышено до 1.0.14, implementation prompt — до 1.0.20; документы запрещают подменять A22-N цель VM102.
+- Проверка: strict-host-key SSH привязан к Wi-Fi, вывод PVE/QM прочитан; без изменений узла. `git diff --check` выполнен после документации.
+
+## 1.0.1032 — 2026-12-04, Europe/Moscow
+
+- Уточнено описание E8 create executor: durable marker helper реализован и проверяется unit-тестами, но текущий `execute_create_only()` fail-closed выходит на Compose/socket binding до helper, consume или runner.
+- Проверка: независимое code review выявило расхождение README; сверены фактический control flow и существующие executor tests, затем выполнен `git diff --check`. Runtime marker, Docker и VM не затрагивались.
+
+## 1.0.1031 — 2026-12-04, Europe/Moscow
+
+- Устранено устаревшее утверждение в техническом задании, что полный `scripts/check.py` после synthetic Compose replay ещё не выполнялся. Зафиксирован последующий успешный отчёт `data/check-runs/20261204T174252Z-ee7a0591` с его ограничениями.
+- Проверка: целевое чтение отчёта подтвердило 8,470 passed / 216 skipped / 0 failed, 0.15.28 и `postgres_requested=false`; `git diff --check` выполнен после правки. Runtime/production acceptance не заявляется.
+
+## 1.0.1030 — 2026-12-04, Europe/Moscow
+
+- Повторный полный `python scripts/check.py` прошёл после исправления порядка записей и diff в CHANGELOG: все этапы успешны, 8,470 passed / 216 skipped / 0 failed из 8,686 на Python 3.12.0/package 0.15.28. Report: `data/check-runs/20261204T174252Z-ee7a0591/report.json`.
+- PostgreSQL gate не запускался (`TEST_DATABASE_URL` отсутствует); 216 skips включают Windows/POSIX capabilities и PostgreSQL/owned-monitor QA. VM/Linux/production acceptance и live delivery этим запуском не подтверждаются.
+
+## 1.0.1029 — 2026-12-04, Europe/Moscow
+
+- Подтверждён полный pytest этап после NTP policy fix: 8,470 passed, 216 skipped, 0 failed из 8,686. `scripts/check.py` прошёл остальные этапы, но его diff gate сначала обнаружил лишние конечные пустые строки в changelog; строки удалены, повторный `git diff --check` прошёл. Полную команду после этой whitespace-only правки не перезапускал. PostgreSQL gate не запускался (`TEST_DATABASE_URL` отсутствует).
+
+## 1.0.1028 — 2026-12-04, Europe/Moscow
+
+- Закрыты два ложных результата NTP preflight: обе chrony-команды используют numeric mode, а target policy явно разрешает любой upstream только OMV observer и закрепляет `.143` для PVE/сетевых хостов; CLI больше не принимает произвольный source override.
+- Проверки: `test_ntp_preflight.py` — 10 passed; Ruff check и format check прошли. Live NTP не перепроверялся после изменения; прежние runtime квитанции не перезаписывались. D12/A22-N и VM113 не запускались/не менялись.
+
+## 1.0.1027 — 2026-12-04, Europe/Moscow
+
+- Приведены к стандарту Ruff formatter два новых E8 candidate файла create executor и его regression tests; старые и несвязанные файлы не форматировались.
+- Проверки: executor tests — 11 passed; `ruff check` и `ruff format --check` для обоих файлов прошли. A22-N/runtime gates остались закрыты; VM/Docker/серверы не менялись.
+
+## 1.0.1026 — 2026-12-04, Europe/Moscow
+
+- E8 create executor теперь получает payload из проверенного Ed25519 authorization и отдельно подтверждает совпадение фактических evidence. Убран caller-supplied "independent pin" параметр, который не имел отдельного доверенного источника; `verify_actual_evidence` не используется как источник payload. Исполнитель по-прежнему fail-closed до атомарной привязки Compose bytes и Docker socket.
+- Проверки: executor regressions — 11 passed; полный `python scripts/check.py` — passed, wheel/lint/format/JS/browser/diff успешны, pytest 8,470 passed / 216 skipped / 0 failed из 8,686. Отчёт `data/check-runs/20261204T134218Z-ebd029b4/report.json`. Skips: Windows/POSIX capabilities, symlink privilege, не настроены `TEST_DATABASE_URL` и owned-monitor PostgreSQL QA; PostgreSQL gate не запускался. Full check не является VM/Docker/A22-N или production acceptance; runtime и рабочие серверы не менялись.
+
+## 1.0.1025 — 2026-12-04, Europe/Moscow
+
+- Уточнён статус источников: E3 NEWS overlay прочитан и прошёл source validation; OpenCode RPC build overlay распознан новым loader, но его `build` намеренно блокируется candidate production renderer до отдельного pinned image overlay/receipt. Merge semantics остаётся за Compose CLI; эту задачу CLI не запускала.
+- Результаты текущей реализации: 65 focused tests passed, Ruff/format/diff-check прошли; VM, daemon и runtime не менялись.
+
+## 1.0.1025 — 2026-12-04, Europe/Moscow
+
+- E8 Compose source preflight теперь поддерживает только штатные Compose YAML-теги `!reset`/`!override`, сохраняя запрет на неизвестные теги и существующие проверки credentials/config/secrets. Доказано чтение E3 profile API overlay; OpenCode RPC build overlay разбирается, но `build` по-прежнему блокируется до отдельного pinned image overlay/receipt.
+- Проверки: renderer + control-network binding — 65 passed; точечный source parse подтверждён; полный `python scripts/check.py` прошёл на 0.15.28, 8470 passed, 216 skipped, 0 failed из 8686; report `data/check-runs/20261204T120813Z-b3fc8da3/report.json`. Skips — POSIX/Linux-only и Windows symlink capabilities плюс отсутствующий `TEST_DATABASE_URL`/owned-monitor QA; PostgreSQL gate не запускался. Одно предупреждение Starlette/httpx deprecation. VM/Compose CLI/daemon не менялись; A22-N и production acceptance не заявляются.
+
+## 1.0.1024 — 2026-12-04, Europe/Moscow
+
+- Добавлен ограниченный safe YAML loader для Compose merge tags `!reset` и `!override`: scalar, sequence и mapping сводятся к безопасным YAML значениям; неизвестные custom tags отвергаются. Secret/sensitive literal проверки остаются активны; `/run/secrets/...` допускается только как file reference.
+- Проверки: E8 Compose renderer + control-network tests — 65 passed; Ruff, format и `git diff --check` прошли. Оба NEWS overlay успешно разобраны loader-ом; E3 overlay прошёл source validation. OpenCode overlay остаётся заблокирован существующим правилом `build` unsupported. CLI/daemon/VM не запускались; пакет 0.15.28.
+
+## 1.0.1023 — 2026-12-04, Europe/Moscow
+
+- Финальный `python scripts/check.py` на версии 0.15.28 прошёл все этапы после стабилизации исходников: зависимости, wheel build/readback/extractor, Ruff, format, оба JavaScript-интерфейса, browser smoke, полный pytest и diff. Отчёт: `data/check-runs/20261204T104455Z-8ed3b8c5/report.json`; pytest 8470 passed, 216 skipped, 0 failed из 8686.
+- Пропуски: POSIX/Linux-only возможности и symlink privilege на Windows, не настроена owned-monitor PostgreSQL QA, отсутствует `TEST_DATABASE_URL`; PostgreSQL gate не запускался. Первая попытка `20261204T104041Z-d19ba57d` выявила изменение changelog во время wheel-проверки при параллельном редактировании; повторный запуск после стабилизации прошёл. VM/Docker/runtime не тестировались, A22-N и production acceptance не заявляются.
+
+## 1.0.1022 — 2026-12-04, Europe/Moscow
+
+- E8 preflight теперь fail-closed для top-level Compose `configs` и `secrets` без exact pinned `file` source, включая external config. Добавлена регрессия: до CLI/temp-directory runner не вызывается.
+- Проверки: renderer + control-network binding — 57 passed; Ruff, format и `git diff --check` выполнены. Полный `scripts/check.py` имеет отдельную ошибку wheel packaging, которую координатор разбирает отдельно.
+
+## 1.0.1021 — 2026-12-04, Europe/Moscow
+
+- Документирован candidate-only вызов `replay_compose_projects`, назначение redacted receipt и пределы synthetic Compose CLI replay; добавлены практические команды NTP preflight и ссылка на E8 runbook. Подтверждённый replay описан как synthetic compatibility evidence, не production acceptance.
+- Проверки: ручная сверка API renderer/NTP CLI и уже записанных synthetic replay данных; `git diff --check` выполнен для документационных правок. Runtime, VM и Docker не запускались; манифест production pins не менялся, A22-N gate остаётся закрытым.
+
+## 1.0.1020 — 2026-12-04, Europe/Moscow
+
+- Ужесточён snapshot directory contract: хэш учитывает nested и empty directories; фактические файлы и дерево перечитываются до/после Compose config и перед возвратом receipt. В directory snapshot чувствительные имена/credential-shaped contents допускаются только как synthetic placeholder, обычные исходники остаются допустимыми.
+- Проверки: renderer + control-network binding — 56 passed; regressions покрывают credential-path/content до temp/runner и drift пустого каталога после mocked config. Ruff/format/diff-check проходят; actual Compose repository replay остаётся отдельной проверкой.
+
+## 1.0.1019 — 2026-12-04, Europe/Moscow
+
+- E8 renderer now preflights file-backed config/secret references from pinned Compose YAML before creating a temporary replay directory, invoking the CLI or copying inputs. Unpinned, oversized, changed or non-synthetic file content fails closed; post-render closure validation remains in place.
+- Проверки: renderer + control-network binding — 53 passed; Ruff, format и diff-check прошли. Regression asserts rejected secret causes zero runner calls and no temp workspace. Actual CLI/full check remain pending parent run.
+
+## 1.0.1018 — 2026-12-04, Europe/Moscow
+
+- Закрыты дополнительные findings независимого ревью E8: сверяется фактический состав дерева bind mount, file-backed secret/config разрешён только с exact pin и synthetic placeholder, корректно допускается чувствительное имя ресурса для объекта `{file: ...}` с проверкой содержимого после render.
+- Проверки: renderer + control-network binding — 52 passed; Ruff check/format и `git diff --check` прошли. Actual Compose CLI replay/full `scripts/check.py` остаются отдельной проверкой родителя; Docker objects не создавались.
+
+## 1.0.1017 — 2026-12-04, Europe/Moscow
+
+- Устранены review findings E8 Compose renderer: запрет буквальных credential/sensitive YAML значений, анализ `$NAME` и всех поддержанных `${NAME...}` форм с отказом для SYSTEMROOT/WINDIR, boundary-aware sensitive-key matching, точные file pins и отдельный hashed directory inventory для bind mount. Закреплённый Compose executable копируется в приватный temp и запускается именно из проверенной копии, снижая TOCTOU окно.
+- Проверки: renderer + control-network binding focused pair — 51 passed; Ruff check, format и `git diff --check` прошли. Actual Compose CLI replay и полный `scripts/check.py` ещё не запускались; только синтетические fixtures/mocked renderer. Версия агента 0.15.28, execution/daemon gates закрыты.
+
+## 1.0.1016 — 2026-12-04, Europe/Moscow
+
+- Добавлен candidate-only E8 `a22n_compose_render_replay.py` и строгие spec/receipt schema для раздельного owner/NEWS Compose replay из hash-pinned snapshot. Harness напрямую закрепляет standalone Compose binary SHA/version, project/file order, synthetic env allowlist/hash, рендер-хэши и общую control network; запрещает `.env` discovery, `env_file`, `include`, `extends`, `build` и внешние file/bind refs без snapshot closure. Receipt не содержит render bytes или env values; execution и daemon access остаются выключены.
+- Проверки: renderer fixtures — 15 passed; Ruff check/format прошли. Текущий `IMPLEMENTATION_PROMPT.md` дополнительно синхронизирован с post-reboot baseline VM102; запись статуса не меняет A22-N gate. Полный `scripts/check.py` и реальный Compose render для этих файлов ещё не проводились; проверки используют синтетические fixtures/mocked renderer. VM/серверы не менялись, отправок нет.
+
+## 1.0.1015 — 2026-12-04, Europe/Moscow
+
+- Итоговая проверка набора изменений NTP preflight и документации: `python scripts/check.py` завершился успешно на Python 3.12.0, версии пакета 0.15.28. Wheel, зависимости, lint, format, оба JavaScript-интерфейса, browser smoke, pytest и diff прошли; pytest — 8470 passed, 216 skipped, 0 failed из 8686. Отчёт: `data/check-runs/20261204T083148Z-92fea96c/report.json`.
+- Ограничения: 216 skips включают Linux/POSIX и Windows symlink capabilities, отсутствие `TEST_DATABASE_URL`; PostgreSQL gate и живые MAX/Postiz/model/LanguageTool проверки не выполнялись. Live read-only NTP подтверждён только для Inspur PVE `.69` и VM102; проверка не является A22-N, VM113 или production acceptance. VM102 reboot persistence проверена один раз; контейнеров не было.
+
+## 1.0.1014 — 2026-12-04, Europe/Moscow
+
+- Убрана зависимость read-only NTP preflight от пользовательского `PATH`: вызываются фиксированные `/usr/bin/chronyc` и `/usr/bin/timedatectl`; добавлен regression на точные executable paths.
+- Проверки: `test_ntp_preflight.py` — 7 passed; Ruff и `git diff --check` прошли. Live read-only preflight на Inspur PVE `.69` и VM102 прошёл на фиксированных `/usr/bin` путях. VM102 тестово перезагружена; UUID mount и оба runtime roots вернулись, Docker/containerd active, containers=0, 9 image refs сохранены. Обязательный полный `scripts/check.py` выполняется, run `20261204T083148Z-92fea96c`. Лимит: persistence проверена одним reboot на VM102, не является A22-N или VM113 acceptance.
+
+## 1.0.1013 — 2026-12-04, Europe/Moscow
+
+- Ужесточена read-only NTP-проверка: chrony должен показать один и тот же peer в `sources` и `tracking`; timesyncd при закреплённом IP сверяет именно фактический `ServerAddress`. Добавлены регрессии на несовпадение peer и отсутствующий resolved address. Обновлены VM113 runbook/ТЗ/agent/prompt/README с предложением QGA sync-on-resume и контролем skew без NIC; оно не одобрено и не применено.
+- Проверки: обязательный `python scripts/check.py` прошёл, wheel/lint/format/JS/browser/diff успешны, pytest — 8470 passed, 216 skipped, 0 failed (1 существующее предупреждение Starlette/httpx); JSON-отчёт `data/check-runs/20261204T070154Z-59633a76/report.json`. NTP-модуль — 6 passed; PostgreSQL gate не запускался (`TEST_DATABASE_URL` отсутствует), 216 skips включают Windows/Linux capability и PG ограничения. Live NTP после ужесточения не повторялся; это не доказывает Linux/VM приёмку.
+
+## 1.0.1012 — 2026-12-04, Europe/Moscow
+
+- Добавлен read-only `ntp_preflight.py` для chrony на гипервизорах и systemd-timesyncd на VM; сценарии D12/A22-N теперь документируют проверку источника и синхронизации до окна без изменения сетевых настроек. Для VM113 описан неутверждённый изолированный вариант с QGA sync-on-resume и read-only проверкой дрейфа; NIC/часы не менялись.
+- Проверки: 26 focused E8 tests passed; Ruff и `git diff --check` прошли. Live read-only NTP preflight прошёл на Inspur PVE `.69` и VM102; `.142`/VM113 не проверены в этой сессии. A22-N и paused NEWS stack не запущены; для VM113 требуется согласованный способ времени без NIC.
+
+## 1.0.1011 — 2026-12-04, Europe/Moscow
+
+- Канонический hash effective Compose теперь нормализует разделители путей внутри точного snapshot-root, чтобы результат совпадал между Windows и Linux. D12 учтён только как оконченное окно наблюдения по прямому решению владельца: 2161/2161 проб, 2160 интервалов, OOM=0; фактическая длительность 259199.137138 с, недобор 0.862862 с. Исходный журнал не редактировался; независимый read-back JSONL и полной D12/A22 приёмки недоступен.
+- Проверка: целевой pytest 1 passed; VM102 Inspur: Docker Compose 5.5.1, Linux artifact SHA совпал с опубликованным GitHub digest, config exit 0 / 18 services / portable hash совпал; штатный 2.40.3 отказал на duplicate `security_opt`. Контейнеров нет; только ранее созданная internal synthetic network. A22-N и VM113 paused NEWS deployment остаются заблокированы; VM112 и рабочие серверы не менялись.
+
+## 1.0.1010 — 2026-12-04, Europe/Moscow
+
+- Для изолированной VM102 на Inspur мигрированы Docker/containerd data roots на UUID-том после checksum-проверки; настроены persistent fstab mount, UUID guard и явные runtime root paths. Источники сохранены для rollback.
+- Проверка: Docker 29.1.3 и containerd активны; 9 tagged image IDs/refs и volume names совпали с baseline, containers=0; exact helper SHA `ff47e6c6…c56808` успешно снял A22-N capacity sample. Полный стек и 72-часовое окно не запускались; reboot persistence, полная capacity acceptance и A22-N execution gate остаются неподтверждёнными. VM113, VM112 и рабочие серверы не менялись.
+
+## 1.0.1009 — 2026-12-04, Europe/Moscow
+
+- В E8 A22-N различены OCI target descriptor digest (Docker 29 local Image ID) и config digest (только archive integrity). Compose uses locally pinned aliases; preflight checks alias-to-ID resolution. Обновлены runtime lock schema v2, runner, regression contracts and docs.
+- Проверки: E8 targeted pytest — 53 passed, 1 skipped (isolated PostgreSQL отсутствует); Ruff, `py_compile` и `git diff --check` прошли. Полный `scripts/check.py` не запускался по согласованному ограничению. VM/Docker не трогались; read-only VM102 наблюдения не заменяют runtime acceptance или production allowlist.
+
+## 1.3.559 — 2026-12-04, Europe/Moscow
+
+- Финальная `python scripts/check.py` для image-verifier изменений завершилась
+  успешно: 8,470 passed / 216 skipped / 0 failed / 0 errors; wheel, lint,
+  format, JavaScript, browser и diff прошли. Пропуски включают Linux/POSIX и
+  Windows symlink ограничения и незаданный `TEST_DATABASE_URL`; это не Linux,
+  PostgreSQL или VM acceptance. Отчёт:
+  `data/check-runs/20261204T012051Z-9e3cd142/report.json`. A22-N runtime
+  остаётся закрытым до получения owner/network trust evidence и полного набора
+  Compose/image/runtime receipts. Docker/VM не менялись.
+
+## 1.3.558 — 2026-12-04, Europe/Moscow
+
+- Добавлен SHA-256 исходника `a22n_runtime_image_pin.py` в canonical runtime
+  input manifest и соответствующий capture/test contract, чтобы offline
+  snapshot включал исполняемый verifier. Перепроверен E8 на финальном наборе:
+  856 passed, 33 skipped, 1 warning. Independent security re-review: blocking
+  findings not found; остаётся ограничение — проверка архива не авторизует
+  последующий path-based `docker load`. Полная `scripts/check.py` запущена для
+  финального root-снимка; до её завершения результат не считать принятым.
+
+## 1.3.557 — 2026-12-04, Europe/Moscow
+
+- Устранены замечания ревью image verifier: каждый OCI layer теперь
+  stream-хешируется по descriptor digest; archive hashing/parsing привязаны к
+  одному no-follow file descriptor с post-parse identity check и повторным
+  SHA. Глубокий невалидный JSON даёт стабильный отказ. Добавлены tampered-layer
+  и open-stream regressions. Целевые проверки 28 passed; полный E8 856 passed,
+  33 skipped, 1 warning; Ruff, py_compile, diff-check прошли. Текущий код через
+  read-only QGA подтвердил на VM102 все layer hashes, outer SHA и пять config
+  IDs; runtime не менялся. Независимое повторное ревью ожидается; полный
+  `scripts/check.py` пока не завершён.
+
+## 1.3.556 — 2026-12-04, Europe/Moscow
+
+- Уточнён A22-N image lock: OCI manifest/index references и Docker config IDs
+  теперь закреплены раздельно. Verifier проверяет descriptor chain,
+  linux/amd64 config digest, service labels и соответствие Docker save
+  manifest. Целевые проверки: 26 passed; полный E8: 854 passed, 33 skipped,
+  1 warning; Ruff, py_compile, JSON и diff-check прошли. Тот же verifier read-only
+  исполнился через QGA на VM102: размер и SHA архива совпали, разрешены все
+  пять config IDs. Docker load/containers/VM changes не выполнялись; A22-N
+  остаётся закрытым до снятия остальных предпусковых блокеров.
+
+## 1.3.555 — 2026-12-04, Europe/Moscow
+
+- Добавлен предварительный storage budget для VM102: перенос ~15 GiB
+  containerd оставит ~21 GiB free на 49-GiB томе, из которых ~8.75 GiB
+  превышают 25% reserve. Это оценка до exact layer/snapshot/staging/inode
+  inventory; migration не выполнялась. Обновлены TECHNICAL_SPEC, prompt,
+  agent.md и E8 README; код/VM не менялись.
+
+## 1.3.554 — 2026-12-04, Europe/Moscow
+
+- Исправлен тот же Windows `ctime` false positive в OpenCode config reader;
+  обновлены SHA в Dockerfile и incomplete canonical input manifest. Полный E8
+  повторён с pytest basetemp на D: после нехватки места на C: и завершился
+  804 passed, 33 skipped, 1 warning. Удалены только три каталога фикстур
+  текущих pytest-прогонов; C: восстановлен примерно до 825 MiB free.
+  OpenCode/RPC + provenance targets:
+  156 passed, 7 skipped. Exact helper SHA
+  `ff47e6c68594f70841ce3bcca5f7c140db331b16562ca9fda18d968d78c56808` совпал в
+  VM102 через QGA; probe отказал по `CAPACITY_A22N_DOCKER_MOUNT_MISMATCH`, temp
+  удалён. Ruff, py_compile и diff-check прошли.
+
+## 1.3.553 — 2026-12-04, Europe/Moscow
+
+- Create executor теперь fail-closed при неподтверждённой атомарной привязке
+  Compose bytes и Docker socket; race regression останавливается до intent,
+  consume и runner. Исправлена проверка capacity-журнала на Windows: `ctime`
+  там не сравнивается между `lstat`/`fstat`, POSIX сохраняет строгую сверку.
+  Executor+authorization tests: 69 passed; полный E8: 801 passed, 33 skipped,
+  1 предупреждение; capacity/observer/summary/executor: 138 passed, 6 skipped.
+  Ruff, py_compile, diff-check прошли. A22-N не запускался; версия 0.15.28.
+
+## 1.3.552 — 2026-12-04, Europe/Moscow
+
+- Для A22-N `read_a22n_sample()` проверяет DockerRootDir и active containerd
+  persistent root на закреплённом `/srv/max-postiz-e1`: точные mountpoint,
+  device и `findmnt` target/UUID должны совпасть с тестовым томом. Добавлены
+  regressions для root FS, dedicated, missing/replaced mount. Legacy D12
+  sample/CLI сохранены. Capacity/external-observer targets: 85 passed,
+  5 skipped (Linux/POSIX/root capabilities); Ruff, py_compile и diff-check
+  прошли. Без VM/Docker.
+
+## 1.3.551 — 2026-12-04, Europe/Moscow
+
+- Linux-путь нового capacity helper проверен на VM102 из временных файлов,
+  исполненных через QGA. Текущий containerd root определён как
+  `/var/lib/containerd` на root FS `/`, device `8:1`; полный A22-N sample
+  fail-closed отклонил DockerRootDir кодом
+  `CAPACITY_A22N_DOCKER_MOUNT_MISMATCH`. Временные файлы удалены, сервисы и
+  хранилища не менялись. Полный E8 локальный suite: 794 passed, 31 skipped;
+  runtime A22-N не начат.
+
+## 1.3.550 — 2026-12-04, Europe/Moscow
+
+- Полный Windows pytest для `multifunctional-platform/deployment/e8` завершился:
+  794 passed, 31 skipped, одна существующая Starlette/httpx deprecation warning.
+  Пропуски относятся к POSIX/Linux, Windows symlink privilege и отсутствующим
+  disposable PostgreSQL/service fixtures. Изменённые capacity/observer модули
+  прошли Ruff, py_compile и `git diff --check`. Linux runtime helper и VM
+  acceptance остаются незавершёнными.
+
+## 1.3.549 — 2026-12-04, Europe/Moscow
+
+- Уточнена A22-N проверка хранилища: Docker 29 может держать image layers в
+  containerd, даже если `DockerRootDir` выглядит небольшим. Candidate helper
+  теперь разрешает persistent root активного systemd containerd и требует, чтобы
+  Docker и containerd находились на одном закреплённом тестовом томе; общие
+  bytes/inodes считаются один раз. Контекст запуска всё ещё candidate-only.
+  Таргетированные тесты подпроекта: 123 passed, 4 skipped на Windows из-за Linux
+  filesystem/POSIX flock/root/guest harness; Ruff, py_compile и diff-check
+  прошли. На VM ничего не меняли; полный Linux-путь ещё не принят.
+
+## 1.3.548 — 2026-12-04, Europe/Moscow
+
+- Уточнена изоляция тестового A22-N marker на POSIX: synthetic marker теперь
+  создаётся с private mode 0600, соответствующим production preflight. Это
+  позволяет воспроизвести реальную flock/ownership проверку на Linux под root;
+  Windows поведение не меняется. Локальный targeted тест и Linux VM acceptance
+  запланированы/в работе; `git diff --check` прошёл.
+
+## 1.3.547 — 2026-12-04, Europe/Moscow
+
+- Добавлено Linux runtime доказательство A22N Docker-root guard на VM102:
+  актуальный helper передан через QGA без записи файла и отклонил фактический
+  `/var/lib/docker` на root FS кодом `CAPACITY_A22N_DOCKER_MOUNT_MISMATCH`.
+  Это подтверждает отказ root-FS, не миграцию Docker data-root. ТЗ, prompt,
+  agent.md и E8 README синхронизированы; no Docker/VM state changes.
+  `git diff --check` прошёл.
+
+## 1.3.546 — 2026-12-04, Europe/Moscow
+
+- Уточнён §10.1 ТЗ по текущей границе A22-N: create-only executor и pinned
+  Docker-mount проверка существуют, но не принимают runtime create; у executor
+  нет Docker read-back, allowlist пуст. Путь запуска и остальные блокеры
+  синхронизированы с E8 README; prompt edition поднят до 1.0.12. Команда
+  `git diff --check` прошла; без VM/Docker изменений.
+
+## 1.3.545 — 2026-12-03, Europe/Moscow
+
+- Для A22-N добавлена fail-closed сверка, что DockerRootDir находится именно
+  на UUID-pinned `/srv/max-postiz-e1`, совпадает mountpoint и device с базовым
+  capacity sample, а `findmnt` подтверждает точные target и UUID. Root-FS,
+  отсутствующий и заменённый mount проверены regression тестами. Legacy D12
+  sample/schema не изменены. Capacity observer suites: 71 passed, 4 skipped;
+  skips — Windows/POSIX ограничения. Без VM/Docker.
+
+## 1.3.544 — 2026-12-03, Europe/Moscow
+
+- Синхронизированы ТЗ, implementation prompt, agent.md и E8 README с новым
+  candidate create-only executor и реальным статусом VM102. По SSH/QGA
+  подтверждены PVE 9.3.1, VM102 running, 32 GiB RAM / 30,910 MiB MemAvailable,
+  36 GiB свободно на целевом mount, пустые контейнеры; Docker data-root остаётся
+  на root FS. A22-N не стартовал: allowlist пуст, runtime receipts/pins и
+  observer отсутствуют, staged worker receipt устарел. Executor+authorization:
+  67 passed; независимое ревью после race fix без замечаний; `git diff --check`
+  passed. Полный Linux pytest на VM101 всё ещё выполняется; live acceptance
+  остаётся открытой.
+
+## 1.3.543 — 2026-12-03, Europe/Moscow
+
+- Закрыта межпроцессная гонка A22-N create intent: проверка marker, запись
+  reservation и `fsync` выполняются под exclusive flock/msvcrt lock; lock timeout
+  отказывает закрыто. Добавлен конкурентный regression с двумя разными
+  authorization hash: ровно один процесс доходит до fake runner. Executor:
+  8 passed; executor + authorization: 67 passed. Execution allowlist остаётся
+  пустым; VM/Docker не использовались. Проверки Ruff, py_compile и
+  `git diff --check` пройдены.
+
+## 1.3.542 — 2026-12-03, Europe/Moscow
+
+- Добавлен изолированный A22-N create-only исполнитель: точная команда
+  `docker compose create --pull never --no-build` с фиксированными сервисами,
+  независимыми pins/receipt bytes и durable one-shot intent до эффекта.
+  Любой результат требует read-only reconciliation; повтор блокирует
+  предварительно созданный poison/intent marker. Текущий execution allowlist
+  остаётся пустым, production gate отклоняет запуск до consume и runner.
+  Новый тестовый файл: 7 passed на fake runner; executor + authorization:
+  66 passed. Ruff, py_compile и `git diff --check` прошли. Docker, VM и сеть
+  не использовались; package version остаётся 0.15.28.
+
+## 1.3.541 — 2026-12-03, Europe/Moscow
+
+- Recorded the second full `scripts/check.py --postgres` outcome for the
+  PostgreSQL watchdog adjustment: all pre-test stages and diff passed, but the
+  pytest process exited with Windows `0xC0000005` at 31% before JUnit, while
+  running `test_postgres_idle_cycles_do_not_load_full_history`. Exact report:
+  `data/check-runs/20261203T191010Z-10411a2a/report.json`. The isolated idle-cycle
+  test passed with faulthandler disabled (1 passed, 18:15) and enabled at 120 s
+  (1 passed, 18:20); this does not explain the full-process access violation.
+  PostgreSQL targeted concurrency test remains passed (1 passed, 45.36 s).
+  Linux full-suite verification and native-fault root cause remain open.
+  `git diff --check` is rerun after this entry.
+
+## 1.3.540 — 2026-12-03, Europe/Moscow
+
+- Adjusted only the PostgreSQL variant of the in-flight model/ready-dispatch
+  regression to allow a finite 30-second blocked-model watchdog; SQLite keeps
+  15 seconds and the dispatch, state, and release assertions remain unchanged.
+  The isolated run measured `ReserveServerCycle.run_once()` at 20.563 seconds
+  over the test tunnel, with the synthetic model call still blocked. Targeted
+  PostgreSQL test passed: 1 passed in 45.36 seconds. Full PostgreSQL check is
+  being rerun; Linux/production acceptance remains open. `git diff --check`
+  follows this entry.
+
 ## 1.3.539 — 2026-12-03, Europe/Moscow
 
 - Full `python scripts/check.py` passed on the updated working tree: 8,470 passed,
@@ -13049,3 +13395,86 @@
   `tests/test_check.py` passed 102 tests with one existing Starlette/httpx warning.
   A new full check is pending. No package version or runtime changed; package
   remains 0.15.28.
+## 1.3.556 — 2026-12-04, Europe/Moscow
+
+- Устранена P2 pathname race в одноразовом marker create-only executor:
+  POSIX удерживает descriptor родительского каталога, открывает marker
+  относительно него без symlink-following и проверяет pathname после `fsync`;
+  подмена poison-ится и закрывается кодом `A22N_EXECUTOR_MARKER_PATH_CHANGED`.
+  Добавлены regression и документация. Executor/authorization: 70 passed;
+  локальный стенд и VM не запускались, gate Compose/socket binding остаётся закрыт.
+- В промпте и ТЗ помечены исторические результаты 2 декабря и уточнён read-back
+  `docker compose create`: все точные контейнеры должны быть `created`, ни один
+  не запущен. Обновлены README/agent guide; `git diff --check` выполнен.
+## 1.3.557 — 2026-12-04, Europe/Moscow
+
+- Снята read-only байтовая/inode-инвентаризация VM102: root containerd
+  15,751,098,368 B, Docker root 71,315,456 B; dedicated volume: 38,554,636,288 B
+  free с Qwen/Ministral и image archive уже на нём. После переноса measured root
+  trees расчётный запас сверх 25% — 9,601,830,912 B (8.94 GiB), до учёта pinned
+  images/rebuild peaks/DB/WAL/backup. Inode не ограничивают. Budget/migration
+  остаются unapproved; VM/Docker не менялись.
+- После marker-path regression полный E8: 805 passed, 33 skipped, 1 existing
+  warning; JUnit в ignored `data/check-runs/a22n-e8-20261204-postmarker/`.
+  Пропуски — Windows Linux/POSIX capabilities и отсутствующие PostgreSQL/service
+  fixtures; VM runtime acceptance не заявлена.
+
+## 1.3.558 — 2026-12-04, Europe/Moscow
+
+- Через read-only QGA внутри VM102 пересчитаны SHA-256 обеих staged моделей:
+  Qwen 5,627,045,216 B / `19fadda28b2f4bd939fb4590db978acf8f0d6da274ac7ea8f7f2cdc92f1470a4`
+  и Ministral 5,198,387,680 B / `be5068ea6a5f25a1ec62020d24eafff994b9e75cf893406c375dd1f151a49c3e`;
+  размеры и хеши совпали с `deployment/e2/models.lock.json`. Hy-MT не staged.
+  Модели не запускались; гостевая среда не менялась.
+## 1.3.559 — 2026-12-04, Europe/Moscow
+
+- Добавлен offline artifact-only A22-N create/read-back comparator: сверяет полный
+  normalized `effective_config`, image IDs, exact labels, networks, mounts,
+  volume identities и исходные pins; mismatch, неполное наблюдение и невалидные
+  типы fail closed. Добавлены regressions для altered security/ports/env/command/
+  resources, duplicate compose inputs и alias spoof. Output — candidate-only,
+  `authorization=false`; Docker/VM не вызываются.
+- Независимый security review подтвердил исправление перечисленных comparator
+  дефектов. Новый набор: 41 passed; полный E8 на актуальном snapshot: 846 passed,
+  33 skipped, 0 failed/errors, 1 existing warning. JUnit в ignored
+  `data/check-runs/a22n-e8-20261204-postreconciliation/`. Исполнительный gate
+  остаётся пустым; create/read-back/rehearsal/72h не запускались.
+
+## 1.3.561 — 2026-12-04, Europe/Moscow
+
+- E8: повторно проверен staged archive VM102 по точному SHA и структуре
+  `manifest.json`. Значения image lock — OCI/Docker manifest/index digests, но
+  runner сравнивает их как Docker config image IDs (`.Id`). Зафиксированы
+  read-only mappings всех пяти image refs к config digest, включая linux/amd64
+  выбор для двух OCI index. Архив нельзя использовать до исправления pin
+  semantics и полной проверки service mapping. Только
+  read-only диагностика; VM/Docker не
+  менялись. Root `scripts/check.py` продолжает текущий pytest (67%); отдельные
+  тесты и перезапуск не выполнялись.
+
+## 1.3.560 — 2026-12-04, Europe/Moscow
+
+- Удалена устаревшая фраза о незавершённом marker pathname hardening в E8 README;
+  теперь статус согласован с реализованным dir-fd/openat, post-fsync check и
+  regression. Рабочий код, VM и Docker не менялись.
+## 1.3.563 — 2026-12-04, Europe/Moscow
+
+- Синхронизированы промпт, `agent.md` и §10.1 ТЗ с фактическим E8 suite
+  856 passed / 33 skipped и read-only подтверждением целостности A22-N image
+  archive на VM102. Provenance, Docker load, runtime launch и A22-N не
+  подтверждены; Docker/VM не менялись. Код пакета 0.15.28.
+
+- Зафиксирован новый read-only SSH/QGA замер Inspur/VM102: 16 vCPU, 32 GiB,
+  свободная память, OOM/PSI, пустой Docker и измеренные root/data тома. Запуск,
+  изменение хранилища и VM не выполнялись; выявлено расхождение версии PVE.
+
+- `python scripts/check.py` на обновлённом дереве завершился успешно: 8,470
+  passed / 216 skipped / 0 failed/errors; все стадии прошли. Report:
+  `data/check-runs/20261204T024123Z-95936647/report.json`. Skips включают
+  Linux/POSIX и отсутствие `TEST_DATABASE_URL`; это не VM/PG acceptance.
+
+\r\n
+## 1.0.1018 — 2026-12-04, Europe/Moscow
+
+- Для E8 candidate renderer проведён actual local standalone Compose replay на двух временных synthetic owner/NEWS проектах. Pinned executable SHA/version: `3164a73bb589bbd40b4b905338c2381429e0a96cc056e6c99c985d59ff235695` / 5.5.1; direct `config` и replay render SHA совпали для обоих проектов, shared network policy также совпала. Зафиксировано в E8 README/TECH_SPEC и agent.md.
+- Проверка: renderer + control-network binding — 51 passed; actual CLI запускал только `version` и `config --format json`; receipt `daemon_contacted=false`, `executable=false`; временные файлы удалены. Полный `scripts/check.py` для нового набора ещё предстоит. Это synthetic CLI proof, не production snapshot/runtime acceptance.

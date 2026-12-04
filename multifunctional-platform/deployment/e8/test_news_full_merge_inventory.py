@@ -60,7 +60,11 @@ PROFILE_EXAMPLE_PATHS = (
     "profiles/examples/trend-media.json",
 )
 RUNTIME_FILE_INPUT_PATHS = (
+    "deployment/e8/a22n-runtime-image.lock.schema.json",
     "deployment/e8/a22n-runtime-image.lock.json",
+    "deployment/e8/a22n_runtime_image_pin.py",
+    "deployment/e8/run_news_model_fixture.sh",
+    "deployment/e8/compose.a22n-llama-router.yaml",
     "deployment/e1/prepare_worker.py",
     "deployment/e8/Dockerfile.news-opencode-rpc",
     "deployment/e8/serve_news_opencode.py",
@@ -120,6 +124,12 @@ def test_single_project_render_is_only_fixture_and_production_projects_stay_sepa
     assert probe["network_membership_graph"]["control_network_compose_status_diagnostic_only"] is True
     assert probe["provenance"]["generated_artifacts_scope"] == (
         "snapshot_regression_provenance_only_not_production_pins"
+    )
+    assert probe["provenance"]["compose_linux_amd64_artifact_url"] == (
+        "https://github.com/docker/compose/releases/download/v5.5.1/docker-compose-linux-x86_64"
+    )
+    assert probe["provenance"]["compose_linux_amd64_artifact_sha256"] == (
+        "db1889184726840f75c4f9c001048430d4f25b3be3cb084d3ddd762bc0aed576"
     )
     assert [
         (row["id"], row["path"], row["producer"], row["sha256"])
@@ -392,20 +402,32 @@ def _synthetic_environment(paths: list[Path], temp: Path, snapshot_platform: Pat
         elif name == "EDITORIAL_SOURCE_CONFIG":
             value = str(snapshot_platform / "profiles" / "examples").replace("\\", "/")
         elif name == "A22N_LLAMA_ROUTER_IMAGE":
-            value = "sha256:fa7f1062c06e46dba2c0346cb22cdecb08757072d54eb7722f7e51874d4a6256"
+            runtime_lock = json.loads(
+                (snapshot_platform / "deployment/e8/a22n-runtime-image.lock.json").read_bytes()
+            )
+            value = "max-postiz-a22n-llama-router-e8:" + runtime_lock["target_descriptor_ids"]["llama_router"][7:]
         elif name in {"A22N_NEWS_PREPARE_IMAGE", "NEWS_PREPARE_IMAGE"}:
-            value = "max-postiz-news-prepare-e8:" + "f6bb90dcfa495e8b034030603fd777db16031bbf2e0e5f3d23450f65dc4ca430"
+            runtime_lock = json.loads(
+                (snapshot_platform / "deployment/e8/a22n-runtime-image.lock.json").read_bytes()
+            )
+            value = "max-postiz-news-prepare-e8:" + runtime_lock["target_descriptor_ids"]["news_prepare"][7:]
         elif name in {"A22N_MODEL_GATEWAY_IMAGE", "MODEL_GATEWAY_IMAGE"}:
-            value = "max-postiz-news-model-gateway-e8:" + "8a1fc26d8da5745b8a5f052b6fcac821df3d79453491d541d8b9d75dffa18cfe"
+            runtime_lock = json.loads(
+                (snapshot_platform / "deployment/e8/a22n-runtime-image.lock.json").read_bytes()
+            )
+            value = "max-postiz-news-model-gateway-e8:" + runtime_lock["target_descriptor_ids"]["model_gateway"][7:]
         elif name == "A22N_NEWS_OPENCODE_RPC_IMAGE":
             value = "max-postiz-news-opencode-rpc:candidate"
         elif name == "A22N_OPENCODE_BASE_IMAGE":
             runtime_lock = json.loads(
                 (snapshot_platform / "deployment/e8/a22n-runtime-image.lock.json").read_bytes()
             )
-            value = runtime_lock["images"]["opencode_editorial_base"]
+            value = runtime_lock["target_descriptor_ids"]["opencode_editorial_base"]
         elif name == "EDITORIAL_BASE":
-            value = "max-postiz-e8-editorial-base:" + "b420bfe49127cee444626a67119f4b36a182da0a1f0882211afc4375539871fe"
+            runtime_lock = json.loads(
+                (snapshot_platform / "deployment/e8/a22n-runtime-image.lock.json").read_bytes()
+            )
+            value = "max-postiz-e8-editorial-base:" + runtime_lock["target_descriptor_ids"]["opencode_editorial_base"][7:]
         elif name in {"EDITORIAL_PLATFORM_IMAGE", "EDITORIAL_RUNTIME_IMAGE"}:
             value = "sha256:" + "1" * 64
         elif name in {"EDITORIAL_POSTGRES_IMAGE", "E1_POSTGRES_IMAGE"}:
@@ -438,8 +460,12 @@ def _synthetic_environment(paths: list[Path], temp: Path, snapshot_platform: Pat
             snapshot_platform / "deployment" / "e1" / "prepare_worker.py"
         ).replace("\\", "/"),
         "EDITORIAL_INTERNAL_PORT": "18092",
-        "A22N_NEWS_PREPARE_IMAGE": "max-postiz-news-prepare-e8:" + "f6bb90dcfa495e8b034030603fd777db16031bbf2e0e5f3d23450f65dc4ca430",
-        "A22N_MODEL_GATEWAY_IMAGE": "max-postiz-news-model-gateway-e8:" + "8a1fc26d8da5745b8a5f052b6fcac821df3d79453491d541d8b9d75dffa18cfe",
+        "A22N_NEWS_PREPARE_IMAGE": "max-postiz-news-prepare-e8:" + json.loads(
+            (snapshot_platform / "deployment/e8/a22n-runtime-image.lock.json").read_bytes()
+        )["target_descriptor_ids"]["news_prepare"][7:],
+        "A22N_MODEL_GATEWAY_IMAGE": "max-postiz-news-model-gateway-e8:" + json.loads(
+            (snapshot_platform / "deployment/e8/a22n-runtime-image.lock.json").read_bytes()
+        )["target_descriptor_ids"]["model_gateway"][7:],
     })
     return values
 
@@ -501,7 +527,7 @@ def _normalized_config_hash(config: object, snapshot_root: Path) -> str:
                 suffixes = ("/", "\\")
                 match = next((suffix for suffix in suffixes if result.startswith(root + suffix)), None)
                 if match is not None:
-                    result = "<SNAPSHOT_ROOT>" + result[len(root):]
+                    result = "<SNAPSHOT_ROOT>" + result[len(root):].replace("\\", "/")
                     break
                 if root in result:
                     raise AssertionError("temporary root appeared outside a path prefix")
@@ -951,9 +977,9 @@ def test_synthetic_single_project_model_fixture_renders_but_is_not_production(tm
     assert services["news-prepare-opencode"]["image"] == "max-postiz-news-opencode-rpc:candidate"
     runtime_lock = json.loads(captured["deployment/e8/a22n-runtime-image.lock.json"])
     assert services["news-prepare-opencode"]["build"]["args"]["OPENCODE_RUNTIME_BASE"] == (
-        runtime_lock["images"]["opencode_editorial_base"]
+        runtime_lock["target_descriptor_ids"]["opencode_editorial_base"]
     )
-    assert "news_opencode_rpc" not in runtime_lock["images"]
+    assert "news_opencode_rpc" not in runtime_lock["target_descriptor_ids"]
     assert any("OpenCode RPC image ID and build receipt" in pin
                for pin in manifest["missing_production_pins"])
     rpc_dockerfile = captured["deployment/e8/Dockerfile.news-opencode-rpc"].decode("utf-8")

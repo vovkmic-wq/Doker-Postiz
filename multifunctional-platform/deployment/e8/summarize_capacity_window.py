@@ -7,12 +7,14 @@ from datetime import datetime
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
+import stat
 import sys
 from typing import Any
 
 from capacity_observer import interval
-from guest_capacity import validate_docker_storage
+from guest_capacity import validate_a22n_container_storage, validate_docker_storage
 from strict_json import loads as strict_json_loads
 
 
@@ -43,9 +45,38 @@ def _percentile(values: list[float], fraction: float) -> float | None:
 
 
 def _read_rows(path: Path) -> tuple[list[dict[str, Any]], bytes]:
-    if path.is_symlink() or not path.is_file():
-        raise ValueError("CAPACITY_WINDOW_INPUT_INVALID")
-    raw = path.read_bytes()
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = None
+    try:
+        before_path = path.lstat()
+        if not stat.S_ISREG(before_path.st_mode) or stat.S_ISLNK(before_path.st_mode):
+            raise ValueError("CAPACITY_WINDOW_INPUT_INVALID")
+        descriptor = os.open(path, flags)
+        before_fd = os.fstat(descriptor)
+        if (not stat.S_ISREG(before_fd.st_mode)
+                or _file_identity(before_fd) != _file_identity(before_path)):
+            raise ValueError("CAPACITY_WINDOW_INPUT_INVALID")
+        chunks = []
+        total = 0
+        while total <= MAX_INPUT_BYTES:
+            chunk = os.read(descriptor, min(1024 * 1024, MAX_INPUT_BYTES + 1 - total))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        after_fd = os.fstat(descriptor)
+        after_path = path.lstat()
+        if (_file_identity(after_fd) != _file_identity(before_fd)
+                or _file_identity(after_path) != _file_identity(before_fd)):
+            raise ValueError("CAPACITY_WINDOW_INPUT_INVALID")
+        raw = b"".join(chunks)
+    except ValueError:
+        raise
+    except OSError as exc:
+        raise ValueError("CAPACITY_WINDOW_INPUT_INVALID") from exc
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
     if not raw or len(raw) > MAX_INPUT_BYTES or not raw.endswith(b"\n"):
         raise ValueError("CAPACITY_WINDOW_INPUT_INVALID")
     rows = []
@@ -64,6 +95,14 @@ def _read_rows(path: Path) -> tuple[list[dict[str, Any]], bytes]:
             raise ValueError("CAPACITY_WINDOW_ROW_INVALID")
         rows.append(row)
     return rows, raw
+
+
+def _file_identity(value):
+    """Return metadata used to bind the read descriptor to its pathname."""
+    return (
+        value.st_dev, value.st_ino, value.st_mode, value.st_size,
+        value.st_mtime_ns, value.st_ctime_ns if os.name != "nt" else None,
+    )
 
 
 def analyze_capacity_window(
@@ -153,7 +192,10 @@ def analyze_capacity_window(
                 raise ValueError("CAPACITY_WINDOW_DOCKER_STORAGE_REQUIRED")
         else:
             try:
-                docker_storage = validate_docker_storage(docker_storage)
+                docker_storage = (
+                    validate_a22n_container_storage(docker_storage)
+                    if require_docker_storage else validate_docker_storage(docker_storage)
+                )
             except ValueError as exc:
                 raise ValueError("CAPACITY_WINDOW_DOCKER_STORAGE_INVALID") from exc
             sample["docker_storage"] = docker_storage
@@ -192,12 +234,16 @@ def analyze_capacity_window(
                     or sample["device"] != previous_row["sample"]["device"]):
                 raise ValueError("CAPACITY_WINDOW_IDENTITY_CHANGED")
             previous_docker = previous_row["sample"].get("docker_storage")
-            if ((docker_storage is None) != (previous_docker is None)
-                    or (docker_storage is not None and any(
-                        docker_storage[key] != previous_docker[key]
-                        for key in ("data_root", "mountpoint", "device")
-                    ))):
+            if (docker_storage is None) != (previous_docker is None):
                 raise ValueError("CAPACITY_WINDOW_DOCKER_IDENTITY_CHANGED")
+            if docker_storage is not None:
+                identity_keys = ["data_root", "mountpoint", "device"]
+                if ("containerd" in docker_storage) != ("containerd" in previous_docker):
+                    raise ValueError("CAPACITY_WINDOW_DOCKER_IDENTITY_CHANGED")
+                if "containerd" in docker_storage:
+                    identity_keys.append("containerd")
+                if any(docker_storage[key] != previous_docker[key] for key in identity_keys):
+                    raise ValueError("CAPACITY_WINDOW_DOCKER_IDENTITY_CHANGED")
             recomputed = interval(previous_row, {"state": "observed", "sample": sample},
                                   period_seconds, observer_elapsed=wall_elapsed)
             if row.get("continuity") != "continuous" or recomputed.get("continuity") != "continuous":
@@ -307,7 +353,8 @@ def analyze_capacity_window(
         "docker_storage_required": require_docker_storage,
         "docker_storage_sample_count": len(docker_samples),
         "docker_storage_identity": ({key: docker_samples[0][key]
-                                     for key in ("data_root", "mountpoint", "device")}
+                                     for key in ("data_root", "mountpoint", "device", "containerd")
+                                     if key in docker_samples[0]}
                                     if docker_samples else None),
         "psi_sample_count": len(psi_samples),
         "psi_complete": len(psi_samples) == len(samples),

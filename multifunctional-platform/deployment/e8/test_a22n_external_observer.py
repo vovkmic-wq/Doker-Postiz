@@ -27,6 +27,7 @@ def sample():
         "docker_storage": {
             "data_root": "/var/lib/docker", "mountpoint": "/", "device": "8:1",
             "available_bytes": 50_000, "available_inodes": 5000,
+            "containerd": {"data_root": "/var/lib/containerd", "mountpoint": "/", "device": "8:1"},
         },
     }
 
@@ -227,6 +228,18 @@ def test_guest_capacity_helper_hash_pin_matches_checked_in_bytes():
     helper = Path(__file__).with_name("guest_capacity.py")
     digest = hashlib.sha256(helper.read_bytes()).hexdigest()
     assert digest == observer.PINNED_GUEST_CAPACITY_SHA256
+
+
+def test_guest_capacity_stable_error_codes_are_all_observer_allowlisted():
+    from guest_capacity import STABLE_GUEST_ERROR_CODES
+
+    assert STABLE_GUEST_ERROR_CODES <= observer.GUEST_HELPER_FAILURE_CODES
+    assert observer._guest_helper_error(json.dumps({
+        "error_code": "CAPACITY_DATA_VOLUME_NOT_MOUNTED",
+    })) == "CAPACITY_DATA_VOLUME_NOT_MOUNTED"
+    assert observer._guest_helper_error(json.dumps({
+        "error_code": "CAPACITY_DOCKER_ROOT_UNAVAILABLE",
+    })) == "CAPACITY_DOCKER_ROOT_UNAVAILABLE"
 
 
 @pytest.mark.parametrize(

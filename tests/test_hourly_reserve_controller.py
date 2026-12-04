@@ -387,7 +387,7 @@ def test_inflight_preparation_does_not_block_ready_dispatch(reserve_controller, 
     exercise_inflight(reserve_controller, monkeypatch)
 
 
-def exercise_inflight(value, monkeypatch):
+def exercise_inflight(value, monkeypatch, *, postgres=False):
     value.controller.prepare_once()
     from max_postiz_agent.article_cycle import HourlyArticleCycle
     other = HourlyArticleCycle(value.core, reserve_mode=True)
@@ -400,7 +400,9 @@ def exercise_inflight(value, monkeypatch):
 
         def blocked(*args, **kwargs):
             entered.set()
-            assert release.wait(15)
+            # The PostgreSQL-backed synthetic dispatch includes fresh Postiz read-back
+            # over an isolated tunnel; keep a finite but realistic watchdog for it.
+            assert release.wait(30 if postgres else 15)
             return prepare(*args, **kwargs)
 
         quality.prepare = blocked
@@ -460,7 +462,7 @@ def postgres_reserve(reserve_controller, monkeypatch):
 
 
 def test_postgres_inflight_models_and_dispatch_use_independent_claims(postgres_reserve, monkeypatch):
-    exercise_inflight(postgres_reserve, monkeypatch)
+    exercise_inflight(postgres_reserve, monkeypatch, postgres=True)
     value = postgres_reserve
     first = value.cycle._load()["records"][0]
     value.stamp[0] = first["due_at"] + 1

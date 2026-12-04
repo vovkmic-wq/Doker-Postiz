@@ -329,3 +329,56 @@ collectors must generate stable per-instance keyed HMAC tokens, not plain hashes
 predictable identifiers. Receipt hashes alone are not evidence. Deployment still requires trusted per-profile collectors that
 query authoritative sources and independently validate backup and isolated-restore
 receipts, plus an external monitor outside the VM. Local tests do not accept D12.
+
+## Решение владельца по длительности завершённого окна — 4 декабря 2026
+
+Владелец сообщил итог OMV-журнала: **2161/2161 успешных проб, 2160 непрерывных
+интервалов, OOM=0**, измеренная длительность `259199.137138` с. До строгих
+`259200` с не хватает `0.862862` с. По прямому решению владельца засчитать этот
+результат как завершённое **окно наблюдения за ресурсами**, сохраняя точную
+длительность и данную оговорку; это не изменение исходного JSONL и не waiver
+остальных критериев.
+
+Исходный журнал остаётся по пути
+`/var/lib/d12-vm113-monitor/runs/d12-vm113-omv-20261201T043009Z/vm113-capacity.jsonl`;
+его не редактировать и не пересоздавать. В текущей сессии JSONL/manifest и их
+SHA не были повторно считаны с OMV. Поэтому независимая проверка checksum,
+идентичности гостя, журналов Proxmox/watchdog, состава нагрузки и применимых
+порогов здесь не подтверждена. Полная D12/A22 приёмка и отдельное 72-часовое
+A22-N NEWS RU окно остаются открытыми.
+## NTP preflight для новых окон
+
+До запуска нового D12/A22-N окна сохранить отдельную квитанцию `ntp-preflight`.
+Использовать `deployment/e8/ntp_preflight.py` только в read-only режиме:
+
+- на OMV observer выполнить `--mode chrony --target omv-observer`; для него допускается любой выбранный upstream при `Leap status: Normal`;
+- на каждом Proxmox узле выполнить `--mode chrony --target pve-host`;
+- на каждой сетевой Linux VM/Docker host выполнить `--mode timesyncd --target networked-host` (или `--mode chrony --target networked-host`, если так настроен host);
+- не устанавливать NTP-клиент в контейнер: контейнер использует системное время своего хоста.
+
+Target задаёт политику источника: только `omv-observer` может принимать любой
+upstream; PVE и сетевые Linux host обязаны использовать `.143`. Для chrony
+выбранный `^*` peer должен совпасть с `Reference ID`; обе команды запускаются с
+`-n`, чтобы вывод содержал numeric address. Для timesyncd `.143` должен совпасть
+с фактическим `ServerAddress`, а не только с `ServerName`. CLI не позволяет
+передать произвольный адрес источника.
+
+Каждый запуск должен завершиться кодом 0. Хранить JSON отчёт отдельно от D12 JSONL;
+при неверном/невыбранном источнике, ошибке `Leap status`, timeout или недоступном
+`chronyc`/`timedatectl` новое окно не начинать. VM113 изолирована и не имеет NIC;
+host preflight не подтверждает время внутри гостя. Не добавлять сеть. До A22-N
+получить read-only QGA сравнение гостевого времени с PVE и зафиксировать
+одобренный способ синхронизации.
+
+**Предложение для VM113, ещё не одобрено и не применено:** оставить VM без NIC;
+использовать NTP-синхронизированные часы PVE и QGA `sync-time-on-resume=1`, затем
+выполнить один controlled resume до начала workload. Proxmox синхронизирует время
+гостя через `guest-set-time` после resume. Во время окна внешний наблюдатель только
+считывает QGA guest time, PVE time и RTT на каждом sample; допустимый skew должен
+быть заранее закреплён в плане, его превышение инвалидирует sample/window. Не
+делать live clock steps и не добавлять маршрут из VM. Этот механизм не обещает
+непрерывную NTP-коррекцию: если read-only контроль выявит чрезмерный drift, окно
+закрывается, после чего время можно корректировать только в согласованном
+maintenance. QGA настройка, resume и изменение гостевых часов требуют отдельного
+согласия владельца. Предложение не меняет и не дополняет байты завершённого D12
+журнала выше.

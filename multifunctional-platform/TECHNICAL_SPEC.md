@@ -1,5 +1,8 @@
 # Техническое задание: многофункциональная редакционная платформа в Docker
 
+### E8 A22-N local image IDs under Docker 29 containerd store — 4 December 2026
+
+Read-only VM102 evidence: Docker 29.1.3, Compose 2.40.3, `io.containerd.snapshotter.v1`, namespace `moby`. For each of five images, inspect of the locked OCI target descriptor returned that digest as local `.Id`; config digests were not addressable images and RepoDigests were empty. Runtime lock schema v2 separates `target_descriptor_ids` (local Image IDs for this observed store) from `config_ids` (archive integrity digests). Compose references must be named local aliases derived from the target ID; the runner verifies alias-to-ID readback before `compose config`. Docker operations remain behind the existing closed execution gate; this code change does not authorize loading images or creating containers.
 Повторное окно D12 на OMV начато 1 декабря 2026. Сбор ресурсов VM113
 используется для A22 вместе с независимым статусом гипервизора, журналом
 watchdog и доказательствами рабочей нагрузки. Прежний Windows-журнал
@@ -35,7 +38,7 @@ Linux/POSIX API, правами Windows на символические ссыл
 VM113 или доставку внешним адресатам.
 
 
-Версия документа **1.0.11**, 2 декабря 2026, Europe/Moscow.
+Версия документа **1.0.14**, 4 декабря 2026, Europe/Moscow.
 Статус: спецификация реализации. Основание: поручение владельца, уточнение о
 максимальном переиспользовании кода, [живой аудит](PROJECT_AUDIT.md),
 [правила проекта](../AGENTS.md). Версия документа не является версией Python-пакета.
@@ -1418,8 +1421,178 @@ external network, перед role-init оператор отдельно док�
 manifest: production merge order и service inventory не установлены, production
 pins/security evidence отсутствуют. Complete synthetic manifest/pin fixture и
 положительная regression определены в
-`deployment/e8/test_a22n_canonical_prestart.py`. Exact 0.15.28 targeted
-A22-N invocation: `.venv\Scripts\python.exe -m pytest
+`deployment/e8/test_a22n_canonical_prestart.py`.
+
+#### VM102 storage and capacity update — 4 December 2026, 08:56 Europe/Moscow
+
+После read-only снимка 08:32 выполнена ограниченная миграция только тестовой
+VM102: `/var/lib/docker` и `/var/lib/containerd` скопированы на UUID-том
+`7d98e85c-89b0-427d-a602-e6918991106c` с сохранением исходных деревьев. До
+старта checksum-сверка `rsync` не выявила различий. UUID закреплён в fstab;
+systemd guard проверяет mount identity до старта Docker/containerd. Docker
+использует `/srv/max-postiz-e1/docker-root`, а фактическая командная строка
+containerd закрепляет `/srv/max-postiz-e1/containerd-root`. После старта точные
+9 tagged image refs/IDs и имена volumes совпали с предмиграционным снимком;
+контейнеров нет. Полный `guest_capacity.py --a22n` для закреплённого тома
+успешен: `MemAvailable=32,434,167,808` B, swap/OOM равны нулю, свободно
+22,767,202,304 B и 2,919,962 inode. Запас проверен только до полного стека.
+Перезагрузку не выполняли, persistence через reboot не подтверждён.
+
+A22-N остаётся закрытым: canonical manifest неполный, полный Compose/input и
+runtime receipts не приняты, нет доверенной owner/network и observer identity,
+Docker create/read-back, атомарная связь проверенных Compose bytes с Docker
+socket и часовая RU репетиция не выполнены. Ни один A22-N контейнер или 72-часовое
+окно не запускались. Не трактуй storage migration как capacity acceptance или
+разрешение на Docker load/Compose startup. VM113/D12 и рабочие серверы не менялись;
+VM112 не включалась. Подробная квитанция и измерения — в E8 README.
+
+#### VM102 reboot persistence follow-up — 4 декабря 2026, 11:37 MSK
+
+Тестовая VM102 перезагружена через Proxmox после read-only проверки нулевых
+контейнеров. До/после boot ID: `3bc776ed-05e1-4cf1-ac2a-4bebb9ffcad3` /
+`b980b48f-0796-4169-93a4-e74be8ae29a8`. После старта read-only проверка подтвердила
+UUID `7d98e85c-89b0-427d-a602-e6918991106c` на ext4 `/srv/max-postiz-e1`, Docker
+root `/srv/max-postiz-e1/docker-root`, containerd root
+`/srv/max-postiz-e1/containerd-root`, оба active, zero containers, девять Docker
+image refs сохранены, свободно `22,767,202,304` B. NTP preflight снова прошёл с
+`ServerAddress=10.20.30.143`. Это подтверждает persistence после одного reboot,
+но не capacity/full-stack, create-only или A22-N приёмку. Игнорируемая квитанция:
+`data/check-runs/20261204T083148Z-92fea96c/ntp-preflight-live.json`, SHA-256
+`142cb0db7902ad7797854dafb0f65df270c789f825f47c93c14d165c22fedf66`.
+
+Все следующие в этом разделе утверждения о Docker/containerd roots на root FS,
+непостоянном mount, неисполненной миграции и отказе старого capacity sample
+относятся к предшествующим снимкам и не описывают текущее состояние VM102.
+
+Операционный статус приведён в [E8 README](deployment/e8/README.md). Свежий
+read-only snapshot от 4 декабря 2026, 08:32:41–08:32:46 MSK подтвердил
+`pve-manager: 9.3.1` отдельно от поля пакета `proxmox-ve: 9.3.0`, VM102
+running, 16 vCPU/32 GiB RAM, 31,675,200 kB `MemAvailable`, нулевые PSI/swap/OOM
+и отсутствие контейнеров. DockerRootDir `/var/lib/docker` и persistent root
+`/var/lib/containerd` остаются на `/dev/sda1` UUID
+`59134bd0-a76f-4ea0-8e4a-770b2e1eafc2`. Актуальный staged worker
+image stale относительно исходников, observer identity pin и trusted
+owner/network receipts не предоставлены. Candidate create-only executor и
+A22N storage guard реализованы как fail-closed код, но executor ещё не имеет
+read-only Docker reconciliation, а executable allowlist пуст. Поэтому create,
+сквозной RU цикл, внешний observer и 72-часовой интервал не приняты и не
+запущены. Тестовый mount `/srv/max-postiz-e1` виден на UUID
+`7d98e85c-89b0-427d-a602-e6918991106c`, но reboot persistence не подтверждён:
+unit `FragmentPath` пуст, `SourcePath=/proc/self/mountinfo`, UUID не найден в
+`/etc` или `/etc/fstab`, unit/drop-in отсутствует. Это отдельный prereq, который
+остаётся закрытым до проверки постоянного mount configuration.
+Read-only QGA ранее подтвердил `CAPACITY_A22N_DOCKER_MOUNT_MISMATCH`
+для `/var/lib/docker` на root FS; дополнительная проверка 4 декабря обнаружила,
+что контейнерные слои также хранятся на root FS. Guard теперь проверяет оба
+фактических корня и требует один закреплённый том; локально прошёл таргетированный
+набор 123 passed / 4 skipped и полный E8 набор 794 passed / 31 skipped на Windows
+(предыдущий снимок, superseded 4 декабря; сохранён для истории).
+Текущий snapshot измерил `/var/lib/containerd` 14,653,313,723 B и
+`/var/lib/docker` 88,173,607 B, оба на `/dev/sda1`; dedicated UUID том имеет
+38,554,636,288 B свободно. Перенос этих деревьев по отдельности потребовал бы
+конфигурации Docker и containerd: Docker `data-root` не перемещает данные
+containerd snapshotter ([Docker daemon data directory](https://docs.docker.com/engine/daemon/#daemon-data-directory),
+[containerd image store](https://docs.docker.com/engine/storage/containerd/)).
+Плановая оценка после однократного переноса только этих деревьев —
+23,813,148,958 B free, примерно 10,682,757,406 B над 25% резервом; это не
+capacity pass. Перекрытие backup/copy и high-water роста DB/WAL/log/build/restore
+не учтено, полный storage budget не утверждён. Миграция не выполнялась и не
+одобрена. Точный helper ранее был временно исполнен через QGA; полный sample
+отказал по `CAPACITY_A22N_DOCKER_MOUNT_MISMATCH`, временные файлы удалены.
+
+Свежая read-only SSH/QGA проба на Inspur 4 декабря подтвердила VM102: 16 vCPU,
+32 GiB assigned RAM, около 30 GiB `MemAvailable`, нулевые memory PSI,
+swap-in/out и OOM; Docker 29.1.3 работает, контейнеров и A22N-процесса нет.
+Дополнительный snapshot гостя снят в 08:32:46 MSK: `MemAvailable=31,675,200 kB`,
+zero PSI/swap/OOM; Docker 29.1.3, ноль containers. На том же PVE snapshot в
+08:32:41 `pve-manager` был версии 9.3.1, а `pveversion --verbose` отдельно
+показал package field `proxmox-ve: 9.3.0`; это разные package fields, не
+конфликт. `/var/lib/containerd` 14,653,313,723 B и `/var/lib/docker` 88,173,607 B
+на `/dev/sda1` UUID `59134bd0-a76f-4ea0-8e4a-770b2e1eafc2`; тестовый том
+`/dev/sdb`, UUID `7d98e85c-89b0-427d-a602-e6918991106c`, свободен на
+38,554,636,288 B. Плановый mount виден, но его persistence при reboot не
+подтверждено: у mount unit пустой `FragmentPath`, `SourcePath=/proc/self/mountinfo`,
+нет записи UUID в `/etc`/`/etc/fstab` и unit/drop-in. A22 остаётся закрытым до
+отдельного решения и проверки persistent mount и storage prerequisites.
+
+Плановая оценка однократного копирования двух измеренных каталогов оставила бы
+23,813,148,958 B free, около 10,682,757,406 B над 25% тома. Это не capacity
+acceptance и не approval: не включены backup/copy overlap и high-water роста
+database/WAL, logs, build и restore. Docker `data-root` не перемещает данные
+containerd image store; конфигурация и миграция Docker и containerd отдельны
+([Docker daemon data directory](https://docs.docker.com/engine/daemon/#daemon-data-directory),
+[containerd image store](https://docs.docker.com/engine/storage/containerd/)).
+
+Обновление на 4 декабря 2026: предыдущий точный локальный E8 suite завершился с
+804 passed / 33 skipped / 0 failed; целевой capacity/observer/summary/executor
+scope на том снимке — 138 passed / 6 skipped. После marker-path regression
+полный E8 suite прошёл 805 passed / 33 skipped / 0 failed, одна существующая
+Starlette/httpx deprecation warning; JUnit сохранён в
+`data/check-runs/a22n-e8-20261204-postmarker/junit.xml`. Windows `ctime` не сравнивается между `lstat` и `fstat`, поскольку
+для одного и того же файла эти вызовы могут вернуть разные значения; file ID,
+size и `mtime` продолжают связывать имя с прочитанным descriptor, а POSIX
+сохраняет `ctime`. Независимый security review выявил P1 verify-to-effect
+TOCTOU в исходном кандидате; текущий executor теперь явно отказывает с
+`A22N_EXECUTOR_COMPOSE_AND_DOCKER_SOCKET_BINDING_UNPROVEN` до intent, consume
+или runner. Добавлен отдельный offline artifact-only reconciler; его 41 тест
+прошёл, независимый security review не нашёл блокирующего дефекта в comparator.
+Он не собирает и не аутентифицирует Docker observation, не связан с executor/
+одноразовой авторизацией и возвращает `authorization=false`. Точный inspect
+collector, доверенная привязка VM/daemon и runtime integration отсутствуют;
+executable allowlist остаётся пустым. Create/read-back,
+synthetic cycle и 72 часа не запускались. Exact current helper SHA
+`ff47e6c68594f70841ce3bcca5f7c140db331b16562ca9fda18d968d78c56808` был сверен
+после временной передачи через QGA на VM102: probe возвратил
+`CAPACITY_A22N_DOCKER_MOUNT_MISMATCH`, временный файл удалён. Перенос около
+15 GiB containerd на 49-GiB том с 36 GiB free предварительно оставил бы около
+21 GiB free, из них лишь около 8.75 GiB сверх обязательного 25% резерва
+(12.25 GiB) на rebuild peak, журналы, БД/WAL и backup. Это верхняя оценка до
+инвентаризации уникальных слоёв/snapshots/томов и inode; миграцию не выполнять
+по одной этой оценке. Более ранний E8 run прошёл 804/33/0; после нового
+reconciliation candidate текущий полный E8 rerun прошёл 856 passed / 33 skipped,
+0 failed, 1 существующее предупреждение; report сохранён в ignored
+`data/check-runs/a22n-e8-20261204-postreconciliation/junit.xml`.
+
+После этого точный закреплённый A22-N image archive проверен локально и
+read-only на VM102: 440,302,464 B, SHA-256
+`8ce5b25151c033d56c4661e2cb43ec7cb795e1b1d012f2c09755f8aacbd913b5`.
+Verifier подтвердил OCI descriptor chain, Linux/amd64 child, config IDs,
+labels, байты всех layers и mapping Docker-save manifest. Это только
+целостность архива и mapping ref-to-config; provenance, `docker load`, runtime
+inventory и создание контейнеров не подтверждены.
+
+Дополнение read-only inventory VM102, 4 декабря 2026: root `/dev/sda1` имеет
+102,888,095,744 B всего и 55,540,142,080 B свободно; `/var/lib/containerd`
+занимает 15,751,098,368 B, `/var/lib/docker` — 71,315,456 B. Dedicated
+`/dev/sdb` (UUID `7d98e85c-89b0-427d-a602-e6918991106c`) имеет 52,521,566,208 B
+всего, 11,265,798,144 B занято и 38,554,636,288 B свободно. На нём уже лежат
+Qwen GGUF 5,627,045,216 B, Ministral GGUF 5,198,387,680 B и архив образов
+440,302,464 B. Qwen и Ministral повторно re-hash внутри VM102 через QGA и
+совпали с `deployment/e2/models.lock.json` (SHA-256
+`19fadda28b2f4bd939fb4590db978acf8f0d6da274ac7ea8f7f2cdc92f1470a4` и
+`be5068ea6a5f25a1ec62020d24eafff994b9e75cf893406c375dd1f151a49c3e`);
+Hy-MT в staging отсутствует. Inode заняты на 11% root FS и 1% dedicated FS; это сейчас не
+ограничение. `docker system df` показывает 15.74 GB логического image usage,
+19 уникальных image IDs, 0 контейнеров, один volume 86.44 MB и build cache
+178.2 MB; эти logical totals не прибавлять к `du`-измерениям хранилищ.
+Перенос измеренных Docker/containerd каталогов добавил бы 15,822,413,824 B на
+тестовый том: осталось бы 22,732,222,464 B free. После 25% резерва
+(13,130,391,552 B) остаётся 9,601,830,912 B (8.94 GiB) до точных pinned image,
+rebuild peak, DB/WAL, журналов и backup. Это всё ещё не одобрение миграции:
+полный pin set и пик одновременного размещения не установлены. VM/Docker не
+менялись.
+
+Executor marker-path P2 hardening is implemented: POSIX holds the protected
+parent directory descriptor, opens the marker relative to it without following
+links, and rechecks path identity after `fsync`. A detected replacement poisons
+the currently named marker and fails closed with
+`A22N_EXECUTOR_MARKER_PATH_CHANGED`; Windows also performs the post-`fsync`
+identity check. The replacement-race regression passes. Keep the parent root-owned
+and non-writable by group/others. This does not resolve the independent atomic
+Compose/socket binding blocker; execution remains disabled until that blocker is
+implemented and independently reviewed.
+
+Exact 0.15.28 targeted A22-N invocation: `.venv\Scripts\python.exe -m pytest
 multifunctional-platform/deployment/e8/test_a22n_plan.py
 multifunctional-platform/deployment/e8/test_a22n_runtime_negative_cases.py
 multifunctional-platform/deployment/e8/test_a22n_prestart_contract.py
@@ -1579,6 +1752,9 @@ harness требует Linux/POSIX и root-owned синтетический fixt
 является проверкой VM. Проверки остаются offline и не подтверждают runtime.
 Любой результат остаётся `candidate_only`; проверка не подтверждает production
 pins, runtime или acceptance. Не подменять fixture checked-in inventory.
+Результаты 2 декабря в этом разделе — исторические снимки, не проверки текущего
+HEAD.
+
 `a22n_prestart_contract.py` — узкий legacy fixture helper; `a22n_plan.py` —
 отдельный downstream candidate path с собственным lock/security contract.
 Его `a22n-plan.schema.json` закрепляет `$id=a22n-plan-v2.json`,
@@ -1633,7 +1809,11 @@ acceptance.
    остаётся non-executable; никакой generic план-кандидат не разрешает запуск.
 3. Получить отдельную одноразовую exact-hash authorization только на
    `docker compose create --pull never --no-build` для точного
-   изолированного VM102 Compose project и тестового тома. Authorization receipt
+   изолированного VM102 Compose project и тестового тома. Команда не принимает
+   отдельный `--no-start`: операция `create` только создаёт остановленные
+   ресурсы. После неё read-only inspect обязан подтвердить точный набор сервисов,
+   состояние каждого контейнера `created` и отсутствие запущенных контейнеров;
+   лишний сервис или иное состояние блокирует приёмку. Authorization receipt
    связывает digest lock и merged Compose, точный argv, VMID/project, UUID тома,
    allowlist services/images/networks и одноразовый идентификатор; повторы
    запрещены. В этом create-only
@@ -3600,9 +3780,9 @@ canonical signed bindings in one transaction. SQLite uses `DELETE` journal mode
 and verifies effective `synchronous=EXTRA`, application/schema IDs, integrity,
 the exact canonical table/two unique indexes with no triggers/views, and the
 committed ID, nonce and hashes. The poison marker is reread after the writer lock
-is acquired. The record means consumed before any effect; no Docker
-executor or downstream effect is implemented, and
-`NEWS_RU_EXECUTABLE_PLAN_STATUSES` remains empty.
+is acquired. The record means consumed before any effect; the candidate Docker
+create executor remains disabled and `NEWS_RU_EXECUTABLE_PLAN_STATUSES` is
+empty.
 
 Production accepts only the exact root-owned ext4 mount
 `/srv/max-postiz-e1` whose device matches the UUID in the signed target and
@@ -3618,3 +3798,156 @@ Windows tests cover synthetic SQLite transaction/replay/concurrency semantics
 only. They do not prove Linux mount UUID, root-only permissions, ext4 fsync, or
 production trust pins. No VM, Docker, or effect was used; Linux acceptance is
 still outstanding.
+
+#### A22-N create-only executor candidate and current VM102 blockers — 3 December 2026
+
+`deployment/e8/a22n_create_executor.py::execute_create_only` is a candidate
+effect boundary. It first requires the executable-plan gate, obtains the payload
+from the Ed25519 authorization verifier backed by the root-owned read-only trust
+pins, and requires actual evidence to match the signed bindings. Caller-provided
+hash arguments are not an independent trust channel. Its only permitted
+argument shape is the signed fixed-service
+`docker compose create --pull never --no-build` command, executed without a
+shell and without retries. The pre-provisioned root-only
+`create-outcome-unknown.poison` marker starts with one NUL byte. Its helper takes
+an exclusive inter-process lock across sentinel check, intent append, and
+`fsync`; any prior or malformed marker refuses further calls. However,
+`execute_create_only()` currently raises
+`A22N_EXECUTOR_COMPOSE_AND_DOCKER_SOCKET_BINDING_UNPROVEN` before reaching that
+helper, consuming authorization, or invoking a runner. Separately, helper and
+runner unit tests cover single reservation, partial result, timeout, and
+concurrent different authorization hashes. If a reviewed future path ever
+reaches the runner, a process result including exit code zero remains
+`unknown_read_only_reconciliation_required`; no Docker read-back or create
+acceptance is implemented. The executable status allowlist remains empty. This
+is not runtime or create acceptance.
+
+The live read-only VM102 check on 3 December 2026 at 23:39 Europe/Moscow
+confirmed Inspur PVE 9.3.1, VM102 running, 16 vCPU, 32 GiB assigned RAM,
+`MemAvailable` 30,910 MiB, and 36 GiB free on the UUID-backed 50-GiB test mount.
+No containers or A22-N process were present. Docker's data-root
+`/var/lib/docker` is on the root filesystem rather than the dedicated mount.
+The checked-in full-stack manifest is incomplete, the staged `news-prepare`
+image receipt is stale for current 0.15.28 source, the observer identity-file
+digest pin and deployment are absent, and trusted owner/network receipts and
+runtime inspection are not established. Therefore the owner/network precreate
+inspection, create/read-back, synthetic one-hour rehearsal, external observer
+sample, and 72-hour A22-N window have not started. Do not count this period as
+acceptance or open the execution allowlist from the candidate artifact alone.
+
+## Операционное уточнение E8 / D12 — 4 декабря 2026
+
+Owner-approved зачёт OMV D12 ограничен ресурсным окном: 2161 успешная проба,
+2160 непрерывных интервалов, OOM=0, фактические `259199.137138` с. Недобор
+`0.862862` с принимается владельцем только для зачёта наблюдения. Это не
+подтверждает checksum/неизменность исходного JSONL в этой сессии, полный пороговый
+аудит, A22 нагрузку или A22-N.
+
+Для воспроизводимого NEWS RU Compose после замены exact snapshot-root
+нормализуются разделители его относительных путей. Linux x86_64 Compose 5.5.1
+на VM102 с подтверждённым SHA-256 `db1889184726840f75c4f9c001048430d4f25b3be3cb084d3ddd762bc0aed576`
+рендерит те же 18 сервисов и даёт portable effective hash
+`0ff2f474866dc814d36050e510377aee18347d3774abf8ba66efb64f8f8233bd`. Установленный
+Compose 2.40.3 падает на duplicate `security_opt`; его не использовать для этого
+кандидатного merge. Создание ресурсов не проверялось.
+
+VM113 изолирована: конфигурация PVE не содержит сетевого адаптера, а гость не
+имеет маршрута до LAN NTP `.143`. Сетевую изоляцию не менять. Предложенный способ
+поддержания времени без NIC — синхронизированный по NTP PVE host плюс QGA
+`sync-time-on-resume=1`; при controlled resume Proxmox выставляет время гостя
+через `guest-set-time`. До workload нужен read-only baseline QGA/PVE, затем
+внешний наблюдатель сохраняет `guest-get-time`, host time и RTT на каждом sample;
+превышение заранее утверждённого допустимого skew делает sample/window невалидным,
+часы во время окна автоматически не переставляются. Этот режим корректирует при
+resume, а не обеспечивает непрерывную NTP-дисциплину. Настройка QGA, controlled
+resume и любой шаг часов VM113 пока только предложены: без прямого согласия
+владельца их не применять. NEWS RU paused runtime на VM113 и A22-N workload пока
+не запущены: отсутствуют доверенный owner-lock, полный набор текущих image/runtime
+pins, owner-network/observer receipts и доступный проверенный deployment путь.
+### NTP and clock gate before D12/A22-N — 4 December 2026
+
+For new PVE/VM/Docker hosts, use `10.20.30.143` as the primary NTP server. Before
+each D12/A22-N window, retain read-only `ntp_preflight.py` receipts using its
+required target policy: `omv-observer` accepts any synchronized chrony upstream;
+`pve-host` and `networked-host` require `.143`. Arbitrary source overrides are
+not exposed. A failed or missing receipt blocks the window. Docker containers
+inherit host kernel time and must not run a separate NTP client. VM113 has no NIC
+and remains isolated; networked-host checks do not prove guest time. Check its
+time via QGA and use only an owner-approved host-side clock method before a
+72-hour workload. No network or guest clock change is performed by the preflight.
+
+### E8 separate-project Compose source/render replay — 4 December 2026
+
+`deployment/e8/a22n_compose_render_replay.py` defines a candidate-only source to
+render replay for two independent Compose projects: control-network owner and
+NEWS. An externally pinned spec binds the standalone Compose binary path, SHA-256
+and version, exact project names, ordered Compose file lists, complete supplied
+snapshot file hashes, interpolation allowlists/value digests, expected
+canonical-render hashes, and expected `control` attachments. Captured bytes are
+copied into a temporary snapshot; the verified standalone Compose executable is
+also copied to a private temporary path and the copy is invoked after digest
+verification. The renderer runs only `version --short` and `config --format
+json`; it has no Docker daemon operations. The receipt is metadata only
+and excludes environment values and rendered bytes; render bytes remain an
+in-memory return value for comparison with the existing lock inputs.
+
+The renderer rejects implicit `.env`, `env_file`, `include`, `extends`, and
+`build`; both `$NAME` and `${NAME...}` interpolation forms are analyzed,
+unapproved references and reserved host variables fail closed, and literal
+credential-shaped or sensitive-key values are rejected. File-backed config and
+secret sources are preflighted from pinned YAML before any temporary snapshot or
+renderer command is created, so rejected contents are not copied to the replay
+workspace. File-backed
+secrets/configs require an exact pinned regular file containing only a bounded
+synthetic placeholder. Bind mounts may use an exact pinned file or a separately
+inventoried directory whose actual files, nested and empty directories, and
+hashes are checked before/after each render and before receipt return. Within
+these trees sensitive path names and credential-shaped contents require a
+synthetic placeholder; ordinary source files are allowed. Owner and NEWS must render the same
+control-network name, owner `internal=true`/non-external, NEWS `external=true`,
+and their exact service attachment sets. Missing or changed inputs fail closed.
+This utility and its synthetic mocked-render tests do not establish trusted
+owner-lock provenance, actual project source/lock correctness, daemon state,
+network ownership, or A22-N runtime acceptance; the execution gate stays closed.
+
+#### Actual local Compose CLI replay — 4 December 2026
+
+The pinned standalone local Compose executable (SHA-256
+`3164a73bb589bbd40b4b905338c2381429e0a96cc056e6c99c985d59ff235695`, version
+`5.5.1`) successfully rendered and replayed two temporary synthetic projects,
+`editorial-control-test` and `news-ru-test`. Owner and NEWS both referenced
+`editorial-control-news-synthetic`; owner rendered `internal=true` and
+non-external, while NEWS rendered `external=true`. Direct CLI config and replay
+hashes matched: owner
+`f9335a4dcb6efc0397ac138bd4914a4b290d3ca30e199831d3e2ebc150635b46`, NEWS
+`97a5074017982705ed1fa734933a7e274280b26a614a202e0378f9abad09b974`; render
+spec SHA-256 `3edcb7a419d2c93c5de0495290b45bf886b471889b0ace6f2f1052d846a15f18`.
+Only `version --short` and `config --format json` were invoked. The receipt
+reported `daemon_contacted=false` and `executable=false`; temporary fixtures
+were removed. This is actual standalone CLI evidence for synthetic inputs, not
+the repository's production owner/NEWS snapshots, trusted locks, Docker/network
+state, or runtime acceptance. The subsequent full
+`python scripts/check.py` run `20261204T174252Z-ee7a0591` passed every stage on
+Python 3.12.0/package 0.15.28: 8,470 passed, 216 skipped, 0 failed out of
+8,686. The PostgreSQL gate was not requested (`TEST_DATABASE_URL` absent); skips
+include Windows/POSIX capabilities and PostgreSQL/owned-monitor QA. This full
+local check does not change the synthetic-only scope of this Compose replay or
+establish production/runtime acceptance.
+
+### Read-only Proxmox target recheck — 4 December 2026, 22:10 Europe/Moscow
+
+SSH with strict host-key checking, bound to Wi-Fi `10.20.30.93`, reached Inspur
+`10.20.30.69`: PVE `pve-manager` is 9.3.1, VM102 is running, and VM113 has no
+configuration on that node. SSH password authentication to `10.20.30.142` was
+rejected; VM113's current state was therefore not verified in this session.
+Keep A22-N targeted at VM113 and do not substitute VM102 or infer VM112 state.
+No management-plane, VM, Docker, network, or workload state was changed.
+
+### Read-only VM102 idle resource baseline — 4 December 2026, 22:18 Europe/Moscow
+
+QGA on Inspur VM102 reported 32,933,019,648 B available RAM, no swap, memory
+PSI `some/full avg10/60/300=0.00`, 22,767,202,304 B free on
+`/srv/max-postiz-e1`, Docker/containerd active, and zero containers. OOM counters
+were not sampled. This is idle-state evidence only; it does not prove complete
+stack capacity or A22-N workload fitness. VM113 remains unverified because its
+Proxmox host `.142` rejected SSH authentication in the preceding check.

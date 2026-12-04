@@ -24,7 +24,7 @@ from typing import Any
 
 from a22n_execution_gate import ExecutionGateError, require_news_russian_executable_plan
 from capacity_observer import interval
-from guest_capacity import validate_docker_storage, validate_pressure
+from guest_capacity import STABLE_GUEST_ERROR_CODES, validate_a22n_container_storage, validate_pressure
 from omv_d12_capacity_observer import _parse_sample
 from strict_json import loads as strict_json_loads
 
@@ -34,11 +34,11 @@ VMID = "102"
 MOUNT = "/srv/max-postiz-e1"
 MOUNT_UUID = "7d98e85c-89b0-427d-a602-e6918991106c"
 GUEST_SCRIPT = "/srv/max-postiz-e1/a22n/guest_capacity.py"
-PINNED_GUEST_CAPACITY_SHA256 = "fae49b9f71aaf195a9bcf86bcf2bb362b226a11a9cd09e46f1de553a54a5ed7c"
+PINNED_GUEST_CAPACITY_SHA256 = "ff47e6c68594f70841ce3bcca5f7c140db331b16562ca9fda18d968d78c56808"
 GUEST_HELPER_FAILURE_CODES = {
     "guest_mount_uuid_mismatch", "guest_helper_path_untrusted", "guest_helper_changed",
     "guest_helper_hash_mismatch", "guest_helper_output_invalid", "guest_helper_failed",
-}
+} | STABLE_GUEST_ERROR_CODES
 MAX_TIMEOUT = 90
 # Populate only from an independently verified deployment receipt. Empty pins
 # deliberately fail closed; caller-supplied files alone are not trust anchors.
@@ -424,7 +424,7 @@ def probe_once(
         if "docker_storage" not in raw_row:
             return _failure("guest_docker_storage_missing", durations)
         try:
-            sample["docker_storage"] = validate_docker_storage(raw_row["docker_storage"])
+            sample["docker_storage"] = validate_a22n_container_storage(raw_row["docker_storage"])
         except ValueError:
             return _failure("guest_docker_storage_invalid", durations)
     except ValueError as exc:

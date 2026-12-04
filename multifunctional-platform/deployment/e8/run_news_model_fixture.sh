@@ -32,9 +32,9 @@ if [[ "$variant" == news-russian ]]; then
     [[ "${#image_pins[@]}" -eq 6 ]]
     dbimage=${image_pins[0]}
     editor=${image_pins[1]}
-    export A22N_LLAMA_ROUTER_IMAGE=${image_pins[2]}
-    export A22N_NEWS_PREPARE_IMAGE=${image_pins[3]}
-    export A22N_MODEL_GATEWAY_IMAGE=${image_pins[4]}
+    export A22N_LLAMA_ROUTER_ID=${image_pins[2]}
+    export A22N_NEWS_PREPARE_ID=${image_pins[3]}
+    export A22N_MODEL_GATEWAY_ID=${image_pins[4]}
     expected_volume_uuid=${image_pins[5]}
     [[ "${E8_FIXTURE_VOLUME_UUID:-}" == "$expected_volume_uuid" ]]
     image_archive_verification=$(python3 "$code/deployment/e8/a22n_runtime_image_pin.py" --verify-archive \
@@ -74,8 +74,10 @@ if [[ "$variant" == news-russian ]]; then
     # BuildKit FROM expects an image name. Give the immutable local ID a
     # content-addressed local tag so it does not interpret sha256:… as a repo.
     export EDITORIAL_BASE="max-postiz-e8-editorial-base:${editor#sha256:}"
-    export NEWS_PREPARE_IMAGE="max-postiz-news-prepare-e8:${A22N_NEWS_PREPARE_IMAGE#sha256:}"
-    export MODEL_GATEWAY_IMAGE="max-postiz-news-model-gateway-e8:${A22N_MODEL_GATEWAY_IMAGE#sha256:}"
+    export A22N_NEWS_PREPARE_IMAGE="max-postiz-news-prepare-e8:${A22N_NEWS_PREPARE_ID#sha256:}"
+    export A22N_MODEL_GATEWAY_IMAGE="max-postiz-news-model-gateway-e8:${A22N_MODEL_GATEWAY_ID#sha256:}"
+    export A22N_LLAMA_ROUTER_IMAGE="max-postiz-a22n-llama-router-e8:${A22N_LLAMA_ROUTER_ID#sha256:}"
+    export NEWS_PREPARE_IMAGE="$A22N_NEWS_PREPARE_IMAGE" MODEL_GATEWAY_IMAGE="$A22N_MODEL_GATEWAY_IMAGE"
     export MODEL_BACKEND_NETWORK="$network" MADLAD_RUNTIME_NETWORK="$network"
     export NEWS_PREPARE_EDITORIAL_DB_NETWORK="$editorial_network"
     export NEWS_PREPARE_CONTROL_DB_NETWORK="$control_network" NEWS_PREPARE_NEWS_DB_NETWORK="$news_network"
@@ -384,8 +386,8 @@ if [[ "$variant" == news-russian ]]; then
         docker image tag "$editor" "$EDITORIAL_BASE"
     fi
     test "$(docker image inspect -f '{{.Id}}' "$EDITORIAL_BASE")" = "$editor"
-    for pair in "$A22N_NEWS_PREPARE_IMAGE=$NEWS_PREPARE_IMAGE" \
-                "$A22N_MODEL_GATEWAY_IMAGE=$MODEL_GATEWAY_IMAGE"; do
+    for pair in "$A22N_NEWS_PREPARE_ID=$A22N_NEWS_PREPARE_IMAGE" \
+                "$A22N_MODEL_GATEWAY_ID=$A22N_MODEL_GATEWAY_IMAGE"; do
         image_id=${pair%%=*}
         image_tag=${pair#*=}
         if ! docker image inspect "$image_tag" >/dev/null 2>&1; then
@@ -393,9 +395,14 @@ if [[ "$variant" == news-russian ]]; then
         fi
         test "$(docker image inspect -f '{{.Id}}' "$image_tag")" = "$image_id"
     done
-    test "$(docker image inspect -f '{{.Id}}' "$A22N_LLAMA_ROUTER_IMAGE")" = "$A22N_LLAMA_ROUTER_IMAGE"
-    test "$(docker image inspect -f '{{.Id}}' "$NEWS_PREPARE_IMAGE")" = "$A22N_NEWS_PREPARE_IMAGE"
-    test "$(docker image inspect -f '{{.Id}}' "$MODEL_GATEWAY_IMAGE")" = "$A22N_MODEL_GATEWAY_IMAGE"
+    if ! docker image inspect "$A22N_LLAMA_ROUTER_IMAGE" >/dev/null 2>&1; then
+        docker image tag "$A22N_LLAMA_ROUTER_ID" "$A22N_LLAMA_ROUTER_IMAGE"
+    fi
+    test "$(docker image inspect -f '{{.Id}}' "$A22N_LLAMA_ROUTER_IMAGE")" = "$A22N_LLAMA_ROUTER_ID"
+    test "$(docker image inspect -f '{{.Id}}' "$dbimage")" = "$dbimage"
+    test "$(docker image inspect -f '{{.Id}}' "$editor")" = "$editor"
+    test "$(docker image inspect -f '{{.Id}}' "$NEWS_PREPARE_IMAGE")" = "$A22N_NEWS_PREPARE_ID"
+    test "$(docker image inspect -f '{{.Id}}' "$MODEL_GATEWAY_IMAGE")" = "$A22N_MODEL_GATEWAY_ID"
     dc config --quiet >"$out/compose-config.log" 2>&1
 fi
 if [[ "$variant" == news-russian ]]; then dc up -d --no-build; else dc start; fi
