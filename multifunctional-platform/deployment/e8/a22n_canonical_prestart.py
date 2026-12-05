@@ -786,11 +786,12 @@ def _secret_refs(raw: Any, top: dict[str, Any], lock_refs: dict[str, str],
                 test_filesystem=test_filesystem,
             )
             try:
-                directory_infos.append((os.fstat(fd), mapped))
-                if (directory_infos[-1].st_dev, directory_infos[-1].st_ino, directory_infos[-1].st_mode) != (
+                opened_info = os.fstat(fd)
+                if (opened_info.st_dev, opened_info.st_ino, opened_info.st_mode) != (
                     info.st_dev, info.st_ino, info.st_mode
                 ):
                     _fail("A22N_CANONICAL_SECRET_FILE_UNSAFE")
+                directory_infos.append((opened_info, mapped))
             finally:
                 os.close(fd)
     except OSError:

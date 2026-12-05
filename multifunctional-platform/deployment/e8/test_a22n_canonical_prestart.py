@@ -227,13 +227,13 @@ def canonical_fixture():
     return compose, bindings, lock, manifest
 
 
-def _synthetic_file_metadata(info, path=None):
+def _synthetic_file_metadata(info, path=None, *, read_metadata=canonical._file_metadata):
     if path is not None and Path(path).name == "max-postiz-e1":
         return 0, 0, 0o700 if os.name == "nt" else stat.S_IMODE(info.st_mode)
     if os.name == "nt":
         mode = 0o700 if stat.S_ISDIR(info.st_mode) else 0o400
         return 10001, 10001, mode
-    return canonical._file_metadata(info, path)
+    return read_metadata(info, path)
 
 
 def _build_candidate(compose, bindings, lock, manifest, *, filesystem_root=None,
@@ -558,6 +558,7 @@ def test_bind_descriptor_walk_rejects_component_replaced_with_symlink_before_ope
             source.symlink_to(outside, target_is_directory=True)
         return real_open(path, flags, *args, **kwargs)
 
+    monkeypatch.setattr(canonical.os, "supports_dir_fd", os.supports_dir_fd | {swap_then_open})
     monkeypatch.setattr(canonical.os, "open", swap_then_open)
     with pytest.raises(canonical.CanonicalPrestartError,
                        match="A22N_CANONICAL_BIND_SOURCE_UNSAFE"):
@@ -685,23 +686,20 @@ def test_bind_tree_rejects_nested_symlink(tmp_path):
 
 
 def test_bind_source_rejects_symlinked_ancestor(tmp_path):
-    compose, bindings, lock, manifest = canonical_fixture()
+    mount_root = tmp_path / "srv" / "max-postiz-e1"
+    mount_root.mkdir(parents=True)
+    outside = tmp_path / "srv" / "outside-instance"
+    (outside / "settings").mkdir(parents=True)
+    try:
+        (mount_root / "news-synthetic").symlink_to(outside, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"Windows symlink creation unavailable: {exc}")
 
-    def install_symlink(root, _settings, _secrets, _secret_file):
-        mount_root = root / "srv" / "max-postiz-e1"
-        instance_root = mount_root / "news-synthetic"
-        outside = root / "srv" / "outside-instance"
-        instance_root.rename(outside)
-        try:
-            instance_root.symlink_to(outside, target_is_directory=True)
-        except OSError as exc:
-            pytest.skip(f"Windows symlink creation unavailable: {exc}")
-
-    lock["canonical_compose_sha256"] = _sha(compose)
     with pytest.raises(canonical.CanonicalPrestartError,
                        match="A22N_CANONICAL_BIND_SOURCE_UNSAFE"):
-        _build_candidate(compose, bindings, lock, manifest,
-                         filesystem_root=tmp_path, mutate_filesystem=install_symlink)
+        canonical._bind_source_digest(
+            "/srv/max-postiz-e1/news-synthetic/settings", tmp_path, test_filesystem=True
+        )
 
 
 def test_secret_content_digest_and_owner_mode_are_verified_without_disclosure():
@@ -735,6 +733,7 @@ def test_secret_source_rejects_symlinked_file(tmp_path):
     def install_symlink(_root, _settings, secrets, secret_file):
         outside = secrets.parent / "outside-secret"
         outside.write_bytes(SYNTHETIC_SECRET)
+        outside.chmod(0o400)
         secret_file.unlink()
         try:
             secret_file.symlink_to(outside)
