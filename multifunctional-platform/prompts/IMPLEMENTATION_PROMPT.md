@@ -235,7 +235,8 @@ hashes, canonical merged Compose и per-service security/mount/network/ports/res
 policy. Lock описывает ожидаемое состояние и не доказывает build или наличие
 контейнеров. Статический candidate plan всегда остаётся non-executable.
 
-Для точного изолированного VM102 Compose project/test-volume допускается отдельная
+Для изолированного Compose-проекта `a22n-vm113-news-audit` и его тестового
+тома на VM113 допускается отдельная
 одноразовая exact-hash create-only authorization только на
 `docker compose create --pull never --no-build`. Эта команда не принимает
 `--no-start`; `create` создаёт только остановленные ресурсы. Read-only inspect
@@ -244,7 +245,8 @@ policy. Lock описывает ожидаемое состояние и не д
 связывает exact lock/merged-Compose hashes, argv, VMID/project, UUID тома,
 allowlist services/images/internal networks и одноразовый ID. Collectors, workers
 и senders выключены; сети internal. В этом этапе нельзя запускать service/model/
-observer/feed/journal или затрагивать активный D12 VM113 и VM112. Затем read-only
+observer/feed/journal или затрагивать боевой экземпляр NEWS RU на VM113
+и VM112. Затем read-only
 inspect остановленных containers/networks/volumes и сравнение resolved IDs,
 images, mounts и Compose config с lock. При несовпадении остановись.
 
@@ -259,11 +261,11 @@ unknown status должен блокировать любые side effects. Эт
 запускались. Прежние read-only image/config checks и local tests не являются
 исполнением этих фаз или acceptance.
 
-После gate зафиксируй workload, ресурсы и версии; на одном изолированном стенде
+После gate зафиксируй workload, ресурсы и версии. На целевом стенде VM113
 собери непрерывные 72 часа внешней телеметрии и почасовых квитанций синтетических
 MAX/Telegram. Агент 0.15.28, только русский, MADLAD отключён, вызовов перевода
-ноль. Действующее окно VM113 продолжай; VM112 не включай. Независимый 72-часовой
-прогон на выделенной VM Inspur оценивай отдельно. Часы между стендами не суммируй.
+ноль. VM112 не включай. Предыдущие испытания на Inspur и окно D12 оценивай
+по их собственным критериям. Часы между стендами не суммируй.
 E9 согласуется отдельно.
 
 ## Прочитай до изменений

@@ -1809,7 +1809,8 @@ acceptance.
    остаётся non-executable; никакой generic план-кандидат не разрешает запуск.
 3. Получить отдельную одноразовую exact-hash authorization только на
    `docker compose create --pull never --no-build` для точного
-   изолированного VM102 Compose project и тестового тома. Команда не принимает
+   изолированного проекта `a22n-vm113-news-audit` и его тестового тома на
+   VM113. Контракт VM102 относится к историческому стенду. Команда не принимает
    отдельный `--no-start`: операция `create` только создаёт остановленные
    ресурсы. После неё read-only inspect обязан подтвердить точный набор сервисов,
    состояние каждого контейнера `created` и отсутствие запущенных контейнеров;
@@ -1978,7 +1979,7 @@ NEWS — первая release-кандидатная редакция. Посл�
 | A20 | Выключенный Windows ПК и reboot VM | D02–03, D09 / E2 | Сбор/проверка/публикационный тест продолжаются без ПК; старый host worker не стартует |
 | A21 | UI/mobile/RBAC/pause/command replay | F13, F16 / E3 | Правильные права и revisions, нет самоснятия ручной паузы, повтор команды возвращает receipt |
 | A22 | Нагрузка и 72h soak | F19, D12, раздел 10 / E8 | Измерены p95/память/IO/lag, нет OOM/неограниченного роста, достигнут согласованный throughput; внешний монитор обнаруживает отказ VM |
-| A22-N | Приёмка первого релиза NEWS RU | D12, раздел 10.1 / E8 | Immutable prestart lock (exact UI/API/support image IDs + source/artifact hashes + canonical Compose + per-service security/mount/network/ports/resource policy) → non-executable candidate plan → exact one-time create-only auth на VM102 → stopped-resource inspect/readback → separate synthetic rehearsal auth/readback → independent review/observer receipt/exact pins → executable 72h plan. До полного набора gates allowlist пуст; staged contract ещё требует кода/pins, ни одна его фаза не принята |
+| A22-N | Приёмка первого релиза NEWS RU | D12, раздел 10.1 / E8 | Immutable prestart lock (exact UI/API/support image IDs + source/artifact hashes + canonical Compose + per-service security/mount/network/ports/resource policy) → non-executable candidate plan → одноразовый create-only допуск для `a22n-vm113-news-audit` на VM113 → stopped-resource inspect/readback → separate synthetic rehearsal auth/readback → independent review/observer receipt/exact pins → executable 72h plan. До полного набора gates allowlist пуст. Целевое окно ещё не принято. |
 | A23 | Реальная разрешённая публикация на платформу | F10–12, SCI-02 / E9 | Exact content/media/format + native receipt/readback; GET access не заменяет доставку |
 | A24 | Исходный архив и документация | F20, D01–05 / E8 | Полные правила/история/промпты/locks, нет secrets/cookies/runtime/private reports |
 | A25 | NEWS RU без перевода | NEWS-05 / E4–E8 | Разрешённый синтетический RU source → draft → independent review; MADLAD отключён и translate-вызовов 0; mixed/unknown/non-RU без draft; mirror/repeat дедуплицирован; unknown сохраняется; две синтетические цели имеют изолированный read-back |
