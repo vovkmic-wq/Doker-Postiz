@@ -86,7 +86,7 @@ def _record_polled_finance_event(control, control_dsn, events, profile_record,
     candidate = {"source_id":source["source_id"], "external_id":external, "url":source_url,
                  "title":title, "text":body, "language":"en", "published_at":epoch}
     adapter = C05RawAssetAdapter(VolumeAssetStore(raw_root / instance),
-                                 principal={"subject":instance, "write_scopes":["source"]})
+                                 principal={"subject":instance, "read_scopes":["source"], "write_scopes":["source"]})
     fetched = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     rights = source["rights"]
     pages = []
