@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -34,3 +36,37 @@ def test_volume_layout_rejects_noncanonical_mounts(monkeypatch, value):
 def test_mountinfo_decodes_kernel_escapes_once():
     assert metrics._mount_path(rb"/srv/editorial\040data") == "/srv/editorial data"
     assert metrics._mount_path(rb"/srv/editorial\134040data") == r"/srv/editorial\040data"
+
+
+@pytest.mark.parametrize("observed_change", [
+    {}, {"uuid": "f24a0107-5082-4c8b-8c11-b03cd76f95ce"},
+    {"fsroot": "/"}, {"target": "/srv"}, {"fstype": "xfs"},
+])
+def test_ext4_layout_resolves_current_device_only_for_exact_pin(monkeypatch, observed_change):
+    monkeypatch.setattr(metrics, "sys", SimpleNamespace(platform="linux"))
+    pin = target()
+    pin.pop("device")
+    pin["uuid"] = "2acef4d0-5613-472d-ae37-ccf4e3ba4906"
+    observed = {
+        "target": pin["mount_path"], "fsroot": pin["mount_root"], "fstype": "ext4",
+        "uuid": pin["uuid"], "maj:min": "8:16", **observed_change,
+    }
+
+    def findmnt(args, **kwargs):
+        assert args[args.index("--mountpoint") + 1] == pin["mount_path"]
+        assert kwargs["timeout"] == 5
+        return SimpleNamespace(stdout=json.dumps({"filesystems": [observed]}).encode())
+
+    checked = []
+    monkeypatch.setattr(metrics.subprocess, "run", findmnt)
+    monkeypatch.setattr(metrics, "_verified_mount", lambda row: nullcontext(checked.append(row)))
+    layout = {"schema": "storage-volume-ext4-uuid-layout-v1", "volumes": [pin]}
+    if observed_change:
+        with pytest.raises(ValueError, match="STORAGE_MOUNT_IDENTITY_MISMATCH"):
+            metrics.resolve_pinned_ext4_layout(layout)
+        assert not checked
+    else:
+        assert metrics.resolve_pinned_ext4_layout(layout) == {
+            "schema": "storage-volume-layout-v1", "volumes": [{**target(), "device": "8:16"}],
+        }
+        assert checked == [{**target(), "device": "8:16"}]

@@ -13493,3 +13493,11 @@
 
 - Исправлен устаревший SHA-256 Compose fixture в A22-N canonical input manifest; добавлена проверка, что ordered fixture Compose hashes соответствуют исходникам. Зафиксировано, что три generated snapshot hash относятся к отсутствующим в checkout историческим артефактам.
 - Проверки: целевой файл `test_news_full_merge_inventory.py` — 9 passed. Полный прогон: 8,470 passed / 216 skipped / 0 failed; все этапы, кроме финального diff gate, прошли. Тот gate обнаружил лишнюю пустую строку EOF в этих двух CHANGELOG; исправлена, `git diff --check` после исправления проходит. Отчёт `data/check-runs/20261204T211541Z-c6ebfc8c/report.json`; PostgreSQL не запускался. A22-N incomplete; Docker/VM/отправки не запускались.
+
+## 1.0.1326 — 2026-12-06, Europe/Moscow
+
+- На VM113 штатные D11 collectors измерили место и inode трёх ext4-томов, WAL NEWS, uploads Postiz и Elasticsearch. Старые device IDs были отклонены после перезагрузки; обновлённая схема проверяет те же UUID, точки и корни монтирования. Документация дополнена. Квитанция в data/check-runs/news-ru-vm113-a22n-storage-measurement-fragments.json. Целевой Redis-том пока не создан, полный бюджет и подписанный снимок A22-N не сформированы.
+
+## 1.0.1327 — 2026-12-06, Europe/Moscow
+
+- Добавлено получение актуальных device ID для штатного D11 layout по заранее закреплённым ext4 UUID, путям и корням монтирования. Штатная проверка устройства сохранена. На VM113 новый режим измерил три тома и отклонил подменённый UUID. Проверки: 14 целевых pytest, Ruff и git diff --check. Утверждённая конфигурация сборщика и подписанный снимок A22-N ещё не выпущены.

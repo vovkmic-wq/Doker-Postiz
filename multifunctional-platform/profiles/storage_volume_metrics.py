@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 from storage_governance import _ID
@@ -15,6 +16,7 @@ from storage_governance_cli import _read_input
 
 
 _DEVICE = re.compile(r"(0|[1-9][0-9]{0,9}):(0|[1-9][0-9]{0,9})")
+_EXT4_UUID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 _ESCAPE = re.compile(rb"\\(040|011|012|134)")
 
 
@@ -121,20 +123,70 @@ def _validated_targets(layout: object) -> dict[str, dict]:
     return targets
 
 
+def _find_pinned_mount(path: str) -> dict:
+    try:
+        result = subprocess.run(
+            ["findmnt", "--json", "--list", "--mountpoint", path,
+             "--output", "TARGET,MAJ:MIN,FSROOT,FSTYPE,UUID"],
+            check=True, capture_output=True, timeout=5,
+        )
+        matches = json.loads(result.stdout)["filesystems"]
+        row, = matches
+        if not isinstance(row, dict):
+            raise ValueError
+    except (OSError, subprocess.SubprocessError, ValueError, UnicodeError, KeyError, TypeError) as exc:
+        raise ValueError("STORAGE_MOUNT_UUID_LOOKUP_UNAVAILABLE") from exc
+    return row
+
+
+def resolve_pinned_ext4_layout(layout: object) -> dict:
+    """Prepare a boot-specific layout from independently pinned ext4 UUIDs."""
+    if not sys.platform.startswith("linux"):
+        raise ValueError("STORAGE_MOUNT_LINUX_REQUIRED")
+    if (not isinstance(layout, dict) or set(layout) != {"schema", "volumes"}
+            or layout["schema"] != "storage-volume-ext4-uuid-layout-v1"
+            or not isinstance(layout["volumes"], list) or not 1 <= len(layout["volumes"]) <= 64):
+        raise ValueError("STORAGE_MOUNT_UUID_LAYOUT_INVALID")
+    resolved = {"schema": "storage-volume-layout-v1", "volumes": []}
+    for pin in layout["volumes"]:
+        if (not isinstance(pin, dict) or set(pin) != {
+                "volume_id", "mount_path", "mount_root", "uuid", "consumers"}
+                or not _absolute_path(pin["mount_path"]) or not _absolute_path(pin["mount_root"])
+                or not isinstance(pin["uuid"], str) or not _EXT4_UUID.fullmatch(pin["uuid"])):
+            raise ValueError("STORAGE_MOUNT_UUID_LAYOUT_INVALID")
+        observed = _find_pinned_mount(pin["mount_path"])
+        if (observed.get("target"), observed.get("fsroot"), observed.get("fstype"), observed.get("uuid")) != (
+            pin["mount_path"], pin["mount_root"], "ext4", pin["uuid"],
+        ):
+            raise ValueError("STORAGE_MOUNT_IDENTITY_MISMATCH")
+        resolved["volumes"].append({
+            "volume_id": pin["volume_id"], "mount_path": pin["mount_path"], "mount_root": pin["mount_root"],
+            "device": observed.get("maj:min"), "consumers": pin["consumers"],
+        })
+    for target in _validated_targets(resolved).values():
+        with _verified_mount(target):
+            pass
+    return resolved
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--layout", type=Path, required=True)
+    parser.add_argument("--resolve-pinned-ext4-layout", action="store_true")
     args = parser.parse_args(argv)
     try:
         layout = _read_input(args.layout.parent, args.layout.name)
-        volumes = collect_volume_metrics(layout)
+        if args.resolve_pinned_ext4_layout:
+            output = resolve_pinned_ext4_layout(layout)
+        else:
+            output = {"volumes": collect_volume_metrics(layout)}
     except (OSError, UnicodeError, json.JSONDecodeError):
         print("STORAGE_MOUNT_INPUT_OR_PATH_UNAVAILABLE", file=sys.stderr)
         return 2
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    print(json.dumps({"volumes": volumes}, ensure_ascii=False))
+    print(json.dumps(output, ensure_ascii=False))
     return 0
 
 

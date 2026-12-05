@@ -315,6 +315,23 @@ SHA-256 `8793d0e6320eee38313a4bd21de69a7d40f1ff03df27e0bbf30b6dd647c03b84`.
 
 ### Linux component usage collector
 
+On VM113, the ext4 UUIDs stayed stable across the 6 December reboot, but
+Linux changed the device numbers of the root and Docker mounts. Refresh the
+boot-specific layout after matching the expected mount path, filesystem UUID
+and filesystem root. Keep the collector's exact device check enabled. An older
+layout was rejected with `STORAGE_MOUNT_IDENTITY_MISMATCH`; the refreshed
+layout measured all three mounts and the available synthetic NEWS WAL, Postiz
+uploads and Elasticsearch paths. These observations cover those paths only.
+
+To prepare the layout, use `storage_volume_metrics --layout <uuid-layout>
+--resolve-pinned-ext4-layout`. The input uses schema
+`storage-volume-ext4-uuid-layout-v1` and the usual `volumes` fields with
+`uuid` in place of `device`. Supply the ext4 UUIDs from independently
+verified deployment records. The command emits a `storage-volume-layout-v1`
+document for the current boot after validating the exact mount. When the
+layout becomes part of a signed collector configuration, regenerate and
+approve the configuration and its policy pin before deploying it.
+
 Run `/opt/venv/bin/python -m storage_component_metrics --layout /run/inputs/components.json`
 from the same read-only filesystem view. The layout uses
 `schema: storage-component-layout-v1`, the same pinned `volumes` list, and
