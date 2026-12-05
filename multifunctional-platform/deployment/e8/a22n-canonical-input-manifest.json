@@ -548,7 +548,7 @@
         {
           "kind": "source",
           "path": "deployment/e1/compose.postiz-runtime.yaml",
-          "sha256": "29ec9be33b442023404c627764a815a6507ac0398c5c700615941170271a0318"
+          "sha256": "20b48c3517ea2ee6ef157bfe246813068b783f4951ec54a8331bd51ab7d103af"
         },
         {
           "kind": "source",
@@ -601,7 +601,7 @@
           "sha256": "fa87b950615090feb4c036fd91ee0fed0d6dfbb0ff778b37334ca3f6a1954818"
         }
       ],
-      "effective_config_sha256": "0ff2f474866dc814d36050e510377aee18347d3774abf8ba66efb64f8f8233bd",
+      "effective_config_sha256": "55603ed9433167d69b45177ec6142fc6ef106d37d7dad16ef2fd6ca50b62fe4f",
       "config_hash_format": "UTF-8 canonical JSON, sort_keys=true, compact separators; exact snapshot-root prefix replaced by <SNAPSHOT_ROOT>; path separators in the remaining root-relative suffix are normalized to '/'; all other values unchanged.",
       "snapshot_policy": "Inputs are read once with stable metadata, hashed from captured bytes, copied with those same bytes, and generated/rendered only from the isolated snapshot. No manifest self-hash; manifest status remains incomplete.",
       "image_evidence_inputs": [

@@ -46,6 +46,8 @@ services:
   redis:
     image: ${E1_REDIS_IMAGE:?Candidate placeholder; runtime preflight must validate digest and approved receipt}
     pull_policy: never
+    volumes:
+      - redis-data:/data
     networks: [fixture]
     cpus: 0.5
     mem_limit: 256m
@@ -167,6 +169,8 @@ volumes:
     name: ${EDITORIAL_INSTANCE_ID:?Set the hyphen-only instance ID}_editorial-db
   postiz-db-data:
     name: ${EDITORIAL_INSTANCE_ID:?Set the hyphen-only instance ID}_postiz-db
+  redis-data:
+    name: ${EDITORIAL_INSTANCE_ID:?Set the hyphen-only instance ID}_redis
   elasticsearch-data:
     name: ${EDITORIAL_INSTANCE_ID:?Set the hyphen-only instance ID}_elasticsearch
   postiz-uploads:

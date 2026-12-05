@@ -944,6 +944,10 @@ def test_synthetic_single_project_model_fixture_renders_but_is_not_production(tm
     assert "editorial-integration" not in services
     assert "editorial-state" not in config.get("volumes", {})
     assert "editorial-db-data" not in config.get("volumes", {})
+    assert config["volumes"]["redis-data"]["name"] == "news-ru-template_redis"
+    assert [(row["type"], row["source"], row["target"]) for row in services["redis"]["volumes"]] == [
+        ("volume", "redis-data", "/data"),
+    ]
     assert services["postgres"]["environment"]["POSTGRES_DB"] == "news_ru_template_editorial"
     assert services["profile-api"]["depends_on"].get("editorial-db-init")
     assert services["postiz"]["depends_on"]["profile-api"]["condition"] == "service_healthy"

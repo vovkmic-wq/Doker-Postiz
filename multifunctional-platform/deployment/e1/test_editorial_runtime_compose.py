@@ -60,6 +60,10 @@ def test_runtime_compose_sources_are_production_only_and_fail_closed():
     assert set(postiz["networks"]) == set(editorial["networks"]) == {"fixture"}
     assert postiz["networks"]["fixture"]["internal"] is True
     assert editorial["networks"]["fixture"]["internal"] is True
+    assert postiz["services"]["redis"]["volumes"] == ["redis-data:/data"]
+    assert postiz["volumes"]["redis-data"]["name"] == (
+        "${EDITORIAL_INSTANCE_ID:?Set the hyphen-only instance ID}_redis"
+    )
 
     api = editorial["services"]["editorial-api"]
     worker = editorial["services"]["editorial-integration"]

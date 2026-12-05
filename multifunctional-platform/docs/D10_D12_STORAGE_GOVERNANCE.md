@@ -771,6 +771,13 @@ keys, a full-size workload and VM113 remain open.
 Receipt `data/check-runs/d10-portable-news-restore-vm100-20261201/receipt.json`,
 SHA-256 `9f7f52399b33a20a4217d699462562a75d6578268fec38e8130a63c8907d989e`.
 
+The E1 runtime Compose mounts Redis `/data` on the instance-scoped
+`<instance>_redis` volume. Before applying this change to an existing
+deployment, identify the previous mount with Docker inspect, capture its
+RDB while writers are stopped, and verify restoration into the new volume
+on an isolated copy. Apply the refreshed runtime pins only after that
+verification. Keep the previous mount available for rollback.
+
 ### Backup rotation report
 
 Run the one-shot role on an exclusive synthetic archive store. It mounts a
