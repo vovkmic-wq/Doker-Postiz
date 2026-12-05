@@ -1,6 +1,6 @@
 {
   "schema": "storage-data-registry-v1",
-  "revision": 8,
+  "revision": 9,
   "synthetic_only": true,
   "coverage_status": "partial",
   "profiles": [
@@ -1449,6 +1449,34 @@
         },
         {
           "kind": "volume_mount",
+          "reference": "postiz-db-data:/var/lib/postgresql/data",
+          "scope": "unresolved",
+          "source_file": "deployment/e1/compose.postiz-runtime.yaml",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "redis-data:/data",
+          "scope": "unresolved",
+          "source_file": "deployment/e1/compose.postiz-runtime.yaml",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "elasticsearch-data:/usr/share/elasticsearch/data",
+          "scope": "unresolved",
+          "source_file": "deployment/e1/compose.postiz-runtime.yaml",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "volume_mount",
+          "reference": "postiz-uploads:/uploads",
+          "scope": "unresolved",
+          "source_file": "deployment/e1/compose.postiz-runtime.yaml",
+          "source_status": "declaration_verified"
+        },
+        {
+          "kind": "volume_mount",
           "reference": "search_data:/usr/share/elasticsearch/data",
           "scope": "unresolved",
           "source_file": "deployment/e3/compose.search-storage.yaml",
@@ -1464,6 +1492,7 @@
       ],
       "evidence": [
         "deployment/e1/README.md",
+        "deployment/e1/compose.postiz-runtime.yaml",
         "deployment/e3/compose.search-storage.yaml"
       ],
       "protected_states": [

@@ -6548,6 +6548,22 @@
         "No Docker build, VM113/runtime, live market-data, working server, VM112, or external destination was used",
         "D12 capacity soak remained active and was not changed"
       ]
+    },
+    {
+      "id": "D10-postiz-runtime-volume-inventory-01528-2026-12-06",
+      "package_version": "0.15.28",
+      "files": {
+        "multifunctional-platform/profiles/storage-data-registry.synthetic.json": "6d459a2ff43a426848cbe52bf532f7ede8c977ea77f3f87224439bd15afc75e8",
+        "multifunctional-platform/profiles/test_storage_data_registry.py": "c018c4afc2537abac904e5c916465177fb76dd54eae40784fcc057b23da3bf73",
+        "multifunctional-platform/deployment/e1/compose.postiz-runtime.yaml": "20b48c3517ea2ee6ef157bfe246813068b783f4951ec54a8331bd51ab7d103af"
+      },
+      "checks": {
+        "clean_snapshot": "76 passed across registry and create reconciliation tests"
+      },
+      "limits": [
+        "Source declarations only; physical Docker volume identity is checked at runtime",
+        "The registry remains synthetic and partial and does not authorize cleanup"
+      ]
     }
   ]
 }

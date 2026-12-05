@@ -162,7 +162,7 @@ def test_registry_is_partial_and_defaults_to_preservation():
     assert set(registry["profiles"]) == PROFILES
     assert registry["synthetic_only"] is True
     assert registry["coverage_status"] == "partial"
-    assert registry["revision"] == 8
+    assert registry["revision"] == 9
     assert registry["default_policy"] == {
         "unknown_class_action": "preserve",
         "unknown_path_action": "preserve",
@@ -405,6 +405,18 @@ def test_legacy_table_index_is_pinned_and_excludes_non_table_capability():
 
 def test_known_mounts_and_paths_match_exact_compose_evidence():
     registry = load_registry()
+    postiz = next(item for item in registry["data_classes"] if item["class_id"] == "postiz.dependencies")
+    assert {
+        row["reference"] for row in postiz["locations"]
+        if row.get("source_file") == "deployment/e1/compose.postiz-runtime.yaml"
+        and row.get("source_status") == "declaration_verified"
+        and row["scope"] == "unresolved"
+    } == {
+        "postiz-db-data:/var/lib/postgresql/data",
+        "redis-data:/data",
+        "elasticsearch-data:/usr/share/elasticsearch/data",
+        "postiz-uploads:/uploads",
+    }
     for data_class in registry["data_classes"]:
         for location in data_class["locations"]:
             kind = location["kind"]
