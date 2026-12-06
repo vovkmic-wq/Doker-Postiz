@@ -103,10 +103,12 @@ def _classify_ssh_failure(stderr: bytes) -> str:
     return "pve_ssh_command_failed"
 
 
-def _remote_qga_wrapper(timeout_seconds: int) -> str:
+def _remote_qga_wrapper(timeout_seconds: int, *, guest_argv=None) -> str:
+    if guest_argv is None:
+        guest_argv = ["python3", GUEST_SCRIPT, GUEST_MOUNT]
+    command = ["qm", "guest", "exec", VMID, "--timeout", str(timeout_seconds), "--", *guest_argv]
     return f"""import json, subprocess, time
-command = ["qm", "guest", "exec", "113", "--timeout", "{timeout_seconds}", "--",
-           "python3", "{GUEST_SCRIPT}", "{GUEST_MOUNT}"]
+command = {json.dumps(command)}
 started = time.perf_counter_ns()
 try:
     result = subprocess.run(command, capture_output=True, timeout={timeout_seconds + 5}, check=False)
@@ -122,18 +124,21 @@ print(json.dumps(response, separators=(",", ":")))
 """
 
 
-def _remote_qga_command(timeout_seconds: int) -> str:
+def _remote_qga_command(timeout_seconds: int, *, guest_argv=None) -> str:
     # This wrapper emits only the QGA response and monotonic duration; it never
     # writes raw stderr or credentials into the monitor journal.
     import base64
 
-    encoded = base64.b64encode(_remote_qga_wrapper(timeout_seconds).encode("utf-8")).decode("ascii")
+    encoded = base64.b64encode(
+        _remote_qga_wrapper(timeout_seconds, guest_argv=guest_argv).encode("utf-8")
+    ).decode("ascii")
     return "python3 -c " + shlex.quote(
         "import base64;exec(compile(base64.b64decode('" + encoded + "'),'qga-probe','exec'))"
     )
 
 
-def probe_once(password_file: Path, known_hosts: Path, *, timeout_seconds: int = 60) -> dict:
+def probe_once(password_file: Path, known_hosts: Path, *, timeout_seconds: int = 60,
+               guest_argv=None, sample_parser=_parse_sample) -> dict:
     durations: dict[str, Optional[int]] = {
         "route": None, "pve_tcp_connect": None, "ssh_qga_roundtrip": None,
         "qga_exec": None, "guest_format": None,
@@ -172,7 +177,7 @@ def probe_once(password_file: Path, known_hosts: Path, *, timeout_seconds: int =
     if not shutil.which("sshpass") or not shutil.which("ssh"):
         return _failure("probe_unavailable", "ssh_client_missing", durations,
                         route_device=route_device)
-    remote = _remote_qga_command(timeout_seconds)
+    remote = _remote_qga_command(timeout_seconds, guest_argv=guest_argv)
     ssh_command = [
         "sshpass", "-f", str(password_file), "ssh", "-T",
         "-o", "BatchMode=no", "-o", "PreferredAuthentications=password",
@@ -242,7 +247,7 @@ def probe_once(password_file: Path, known_hosts: Path, *, timeout_seconds: int =
         return _failure("invalid_sample", "guest_output_missing", durations,
                         route_device=route_device)
     started = time.perf_counter_ns()
-    sample, format_error = _parse_sample(guest_output)
+    sample, format_error = sample_parser(guest_output)
     durations["guest_format"] = _duration(started)
     if format_error:
         return _failure("invalid_sample", format_error, durations,
@@ -262,7 +267,8 @@ def _validate_private_file(path: Path, *, secret: bool) -> None:
         raise ValueError("MONITOR_SECRET_PERMISSIONS_INVALID")
 
 
-def collect(args: argparse.Namespace) -> int:
+def collect(args: argparse.Namespace, *, probe=None) -> int:
+    probe = probe or probe_once
     password_file = args.password_file.resolve(strict=True)
     known_hosts = args.known_hosts.resolve(strict=True)
     output = args.output.absolute()
@@ -285,8 +291,7 @@ def collect(args: argparse.Namespace) -> int:
     with output.open("x", encoding="utf-8", newline="\n") as stream:
         for sequence in range(args.count):
             time.sleep(max(0, deadline - time.monotonic()))
-            current = probe_once(password_file, known_hosts,
-                                 timeout_seconds=args.timeout_seconds)
+            current = probe(password_file, known_hosts, timeout_seconds=args.timeout_seconds)
             observed_monotonic = time.monotonic()
             if sequence == 0:
                 # The verifier measures from the first recorded observation.

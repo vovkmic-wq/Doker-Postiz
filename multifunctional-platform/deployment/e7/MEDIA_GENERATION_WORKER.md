@@ -54,6 +54,19 @@ ignored local `.env` file:
   `MEDIA_QA_TOKEN_SECRET_FILE`: ignored files with the respective secrets;
 - `MEDIA_OUTPUT_VOLUME`: unique persistent output volume for that instance.
 
+Current Compose enables required storage admission. Set
+`EDITORIAL_STORAGE_ADMISSION_HOST_DIR` to the isolated read-only instance
+bundle with `policy.json`, `snapshot.json`, and `snapshot.ready.json`. Set
+`EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256` to the reviewed runtime
+storage-policy-v2 SHA-256. Configure both signing key IDs through
+`EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID` and
+`EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID`, and mount the matching trusted
+public-key files through `EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_HOST_FILE` and
+`EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_HOST_FILE`. The policy and snapshot must
+match the exact profile, instance and storage scope. The required path rejects
+synthetic dry-run policy, stale samples, missing mounts and unverified
+signatures.
+
 For a prepared generation job, the instance config must select the pinned
 ComfyUI workflow, `COMFYUI_BASE_URL` must be the internal
 `http://comfyui:8188` endpoint, and the mounted model artifact must match the

@@ -1,9 +1,8 @@
 """Fail-closed A22-N create candidate with a one-shot intent boundary.
 
-The shared execution status allowlist is empty. Even if that gate changes, the
-current signed evidence cannot bind mutable Compose path bytes and Docker socket
-identity to the actual process handoff, so this module refuses before consume.
-It is not a general Docker wrapper.
+The shared execution status allowlist is empty. VM113 v2 has a sealed descriptor
+handoff behind that gate. The legacy executor still refuses before consumption
+because v1 cannot bind its mutable Compose path and Docker socket.
 """
 
 from __future__ import annotations
@@ -13,12 +12,18 @@ import errno
 import os
 import stat
 import subprocess
+import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Protocol
 
 import a22n_create_authorization as authorization
 from a22n_execution_gate import require_news_russian_executable_plan
+from a22n_compose_fd_probe import (
+    _candidate_services, _daemon_identity, _sealed_compose_cli, held_docker_socket,
+    read_project_container_ids, sealed_compose_input,
+)
 
 
 class CreateExecutionError(RuntimeError):
@@ -330,3 +335,73 @@ def execute_create_only(
         env=env,
         authorization_id=consumed["authorization_id"],
     )
+
+
+def execute_vm113_create_only(
+    raw_authorization: bytes, raw_runtime_binding: bytes, actual: dict[str, Any], *,
+    plan: dict[str, Any], target_artifacts: dict[str, bytes],
+) -> dict[str, Any]:
+    """Run one create through the sealed VM113 handoff after durable consumption."""
+    require_news_russian_executable_plan(plan)
+    if sys.platform != "linux" or not hasattr(os, "memfd_create"):
+        raise CreateExecutionError("A22N_EXECUTOR_LINUX_MEMFD_REQUIRED")
+    payload = authorization.parse_authorization_json(raw_authorization)["payload"]
+    argv, cwd, _signed_env = _exact_command(payload)
+    project = payload["target"]["project"]
+    if project != "a22n-vm113-news-audit":
+        raise CreateExecutionError("A22N_EXECUTOR_VM113_PROJECT_INVALID")
+    compose = actual["artifacts"]["merged_compose"]
+    _candidate_services(compose, project)
+    binary = Path(payload["create_command"]["compose_plugin_path"])
+    with (
+        _sealed_compose_cli(binary) as cli,
+        sealed_compose_input(compose) as config,
+        held_docker_socket(Path("/var/run/docker.sock")) as (docker, identity),
+        tempfile.TemporaryDirectory(prefix="a22n-vm113-create-") as home,
+    ):
+        cli_path = Path(f"/proc/self/fd/{cli}")
+        compose_path = Path(f"/proc/self/fd/{config}")
+        evidence = {**actual, "artifacts": {
+            **actual["artifacts"], "merged_compose": compose_path.read_bytes(),
+            "compose_plugin": cli_path.read_bytes(),
+        }}
+
+        def observe_identity():
+            return {"vmid": 113, **identity, **_daemon_identity(docker)}
+
+        receipt = authorization.verify_vm113_create_preflight(
+            raw_authorization, raw_runtime_binding, evidence,
+            runtime_identity=observe_identity(), target_artifacts=target_artifacts,
+        )
+        if read_project_container_ids(docker, project):
+            raise CreateExecutionError("A22N_EXECUTOR_VM113_PROJECT_NOT_EMPTY")
+        _reserve_intent(
+            POISON_PATH, hashlib.sha256(raw_authorization).hexdigest(), payload["target"]["volume_uuid"],
+        )
+        consumed = authorization.consume_vm113_authorization(
+            raw_authorization, raw_runtime_binding, evidence,
+            observe_identity=observe_identity, target_artifacts=target_artifacts,
+        )
+        if (consumed.get("status") != "consumed_before_effect_no_executor"
+                or consumed.get("authorization_id") != receipt["authorization_id"]):
+            raise CreateExecutionError("A22N_EXECUTOR_INTENT_NOT_DURABLE")
+        command = [
+            cli_path.as_posix(), "--project-name", project, "--project-directory", cwd,
+            "--env-file", "/dev/null", "--file", compose_path.as_posix(), *argv[6:],
+        ]
+        environment = {
+            "HOME": home, "PATH": "/usr/bin:/bin", "LC_ALL": "C",
+            "DOCKER_HOST": f"unix:///proc/self/fd/{docker}",
+        }
+
+        def runner(args, *, cwd, env, timeout):
+            if observe_identity() != {"vmid": 113, **identity}:
+                raise CreateExecutionError("A22N_EXECUTOR_VM113_DAEMON_CHANGED")
+            return subprocess.run(
+                args, cwd=cwd, env=env, pass_fds=(cli, config, docker), check=False,
+                capture_output=True, timeout=timeout,
+            )
+
+        return _invoke_create_once(
+            runner, command, cwd=cwd, env=environment, authorization_id=receipt["authorization_id"],
+        )

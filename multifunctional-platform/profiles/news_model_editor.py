@@ -2,9 +2,11 @@
 from contextlib import ExitStack
 from contextvars import ContextVar
 from datetime import datetime, timezone
+from hashlib import sha256
 from importlib.metadata import version
 import math
 import os
+from pathlib import Path
 from types import SimpleNamespace
 from threading import Lock
 import json
@@ -12,11 +14,17 @@ import json
 from max_postiz_agent.adapters import OpenCode, extract_object
 from max_postiz_agent.config import AgentError, fingerprint
 from max_postiz_agent.translation import MADLAD_MODEL, configured_translator, preflight_segments
+from news_ru_draft import (RAW_CONTRACT_VERSION, RAW_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256,
+                           news_ru_draft_model_context, project_versioned_news_ru_draft)
 
 
 NEWS_RU_PUBLICATION_TIME = "source_publication_time_utc"
 NEWS_OPENCODE_LOOPBACK_URL = "http://127.0.0.1:4108"
 NEWS_OPENCODE_RPC_URL = "http://news-prepare-opencode:4108"
+NEWS_RU_DRAFT_V1_PROMPT = Path(__file__).with_name("prompts") / "NEWS_RU_DRAFT.md"
+NEWS_RU_DRAFT_V2_PROMPT = Path(__file__).with_name("prompts") / "NEWS_RU_DRAFT_V2.md"
+NEWS_RU_DRAFT_PROMPT = Path(__file__).with_name("prompts") / "NEWS_RU_DRAFT_V4.md"
+NEWS_RU_VERIFY_PROMPT = Path(__file__).with_name("prompts") / "NEWS_RU_VERIFY.md"
 
 
 def expected_news_opencode_url(options):
@@ -192,11 +200,41 @@ class NewsModelEditor:
         model_context = context
         if self.translation_mode == "none" and task_type in {"draft", "verify"}:
             try:
-                model_context = news_ru_model_context(context)
+                model_context = (news_ru_draft_model_context(context, RAW_CONTRACT_VERSION) if task_type == "draft"
+                                 else news_ru_model_context(context))
             except ValueError as exc:
-                raise AgentError(str(exc)) from None
+                code = str(exc)
+                raise AgentError(code if code == "NEWS_RU_DRAFT_BUDGET_INVALID"
+                                 else "NEWS_RU_MODEL_CONTEXT_INVALID") from None
         with self._reviewer_lock if task_type == "verify" else self._writer_lock:
-            result, usage = backend.run(task_type, model_context)
+            instruction_sha256 = None
+            if self.translation_mode == "none" and task_type in {"draft", "verify"}:
+                prompt_path = NEWS_RU_DRAFT_PROMPT if task_type == "draft" else NEWS_RU_VERIFY_PROMPT
+                try:
+                    instruction = prompt_path.read_text(encoding="utf-8").rstrip()
+                except (OSError, UnicodeError):
+                    raise AgentError("NEWS_RU_PROMPT_UNAVAILABLE") from None
+                instruction_sha256 = sha256(instruction.encode("utf-8")).hexdigest()
+                if task_type == "draft" and instruction_sha256 != RAW_PROMPT_SHA256:
+                    raise AgentError("NEWS_RU_DRAFT_PROMPT_PIN_MISMATCH")
+                if task_type == "verify" and instruction_sha256 != RAW_VERIFY_PROMPT_SHA256:
+                    raise AgentError("NEWS_RU_VERIFY_PROMPT_PIN_MISMATCH")
+                prompt = (instruction + f"\nTask type: {task_type}\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
+                          + json.dumps(model_context, ensure_ascii=False))
+                raw_text, usage = backend.generate_text(prompt)
+                raw_result = extract_object(raw_text)
+                if task_type == "draft":
+                    try:
+                        result = project_versioned_news_ru_draft(raw_result, context, RAW_CONTRACT_VERSION)
+                    except ValueError as exc:
+                        raise AgentError(str(exc)) from None
+                    usage = {**usage, "raw_contract_version": RAW_CONTRACT_VERSION,
+                             "raw_contract_prompt_sha256": instruction_sha256,
+                             "raw_result_sha256": sha256(raw_text.encode("utf-8")).hexdigest()}
+                else:
+                    result = raw_result
+            else:
+                result, usage = backend.run(task_type, model_context)
             completion = backend.last_completed_generation
             if not completion or completion.get("contract") != "opencode-completed-generation-v1":
                 raise AgentError("NEWS_MODEL_JOURNAL_REQUIRED")
@@ -206,6 +244,9 @@ class NewsModelEditor:
                         "context_sha256": fingerprint(context), "result_sha256": fingerprint(result)}
             if model_context is not context:
                 evidence["model_context_sha256"] = fingerprint(model_context)
+            if self.translation_mode == "none" and task_type == "verify":
+                evidence["ru_draft_contract_version"] = RAW_CONTRACT_VERSION
+                evidence["ru_verify_prompt_sha256"] = instruction_sha256
             if task_type == "verify":
                 evidence["candidate_sha256"] = fingerprint(context["draft"])
             return result, evidence

@@ -1,5 +1,6 @@
 """Static safety checks for the poll-only worker packaging."""
 
+from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
@@ -14,6 +15,7 @@ def test_worker_image_copies_all_local_runtime_modules_and_pins_01528():
         "artifact_store.py", "artifact_raw_adapter.py", "legacy_collector_adapter.py",
         "news_events.py", "news_filter.py", "news_pipeline.py", "news_poll_snapshot.py",
         "news_poll_worker.py", "news_poll_runner.py", "news_poll_reconciliation.py", "news_store.py",
+        "news_ru_language.py",
         "profile_activation.py", "registry.py", "rss_update_metadata.py",
         "source_observation.py", "source_polling.py", "validate_profiles.py",
         "profile.schema.json", "storage_admission.py", "storage_governance.py",
@@ -111,3 +113,54 @@ def test_storage_admission_blocks_new_poll_before_durable_lease_or_fetch(monkeyp
     assert result["status"] == "storage_blocked"
     assert result["error_code"] == "STORAGE_ADMISSION_INPUT_UNAVAILABLE"
     assert leases == [] and fixture.requests == []
+
+
+def test_capacity_recovery_does_not_override_a_news_poll_pause(monkeypatch, tmp_path):
+    import news_poll_worker as worker
+    import test_news_poll_worker as fixtures
+    from test_storage_admission import inputs
+    from test_storage_governance import policy, snapshot
+
+    record = fixtures.profile_record()
+    activation = fixtures.activation_for(record)
+    paused = {**activation, "activation_revision": 2, "state": "paused", "source_ids": []}
+    current_activation = activation
+    sample = snapshot()
+    stamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    sample.update(instance_id=record["config"]["instance_id"], observed_at=stamp)
+    sample["backup_restore"].update(last_verified_backup_at=stamp, last_restore_test_at=stamp)
+    sample["volumes"][0]["free_bytes"] = 100
+    limits = policy()
+    for key, value in inputs(tmp_path, policy=limits, snapshot=sample).items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *_a, **_kw: fixtures.snapshot())
+    fixture, http = fixtures.make_http()
+    leases = []
+
+    def poll():
+        return worker.poll_activated_source(
+            profile_record=record, activation=activation, source_id="feed-one",
+            activation_reader=lambda: current_activation,
+            poll_lease_begin=lambda **kwargs: leases.append(kwargs) or {"status": "lease_rejected"},
+            activation_fence=lambda: None, connection=fixtures.LockConnection(), http=http,
+            raw_store=object(), root=fixtures.ROOT, collector=fixtures.collectors.collect_web,
+            now=lambda: fixtures.NOW,
+        )
+
+    try:
+        blocked = poll()
+        assert blocked["status"] == "storage_blocked"
+        assert blocked["error_code"] == "STORAGE_ADMISSION_HARD_FLOOR"
+        assert leases == [] and fixture.requests == []
+
+        sample["volumes"][0]["free_bytes"] = 5000
+        inputs(tmp_path, policy=limits, snapshot=sample)
+        current_activation = paused
+        assert poll()["status"] == "activation_changed"
+        assert leases == [] and fixture.requests == []
+
+        current_activation = activation
+        assert poll()["status"] == "lease_rejected"
+        assert len(leases) == 1 and fixture.requests == []
+    finally:
+        http.close()

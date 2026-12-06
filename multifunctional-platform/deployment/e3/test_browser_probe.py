@@ -4,7 +4,7 @@ import pytest
 
 from browser_probe import (
     BASE_ORIGIN, LOGIN_PATH, _allowed_login_request, _block_websocket,
-    _blocked_background_kind, _exact_loopback_endpoint, _login_timeout_code,
+    _blocked_background_kind, _exact_loopback_endpoint, _login_timeout_code, _same_origin_url,
 )
 
 
@@ -126,6 +126,16 @@ def test_native_login_guard_rejects_non_fixture_credentials(field, value):
 )
 def test_only_exact_known_background_requests_are_classified(method, url, expected):
     assert _blocked_background_kind(method, url) == expected
+
+
+def test_https_fixture_local_classification_stays_on_its_origin():
+    origin = "https://postiz-news.vm113.home.arpa"
+    path = "/api/copilot/chat"
+    assert _same_origin_url(origin + path, origin)
+    assert _blocked_background_kind("POST", origin + path, origin) == "copilot-prefetch"
+    assert _blocked_background_kind("POST", BASE_ORIGIN + path, origin) is None
+    assert not _same_origin_url(origin.replace("https:", "http:") + path, origin)
+    assert not _same_origin_url(origin + ".invalid" + path, origin)
 
 
 @pytest.mark.parametrize(

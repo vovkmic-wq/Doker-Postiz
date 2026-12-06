@@ -1,5 +1,8 @@
 # Промпт реализации многофункциональной редакции
 
+Состояние промпта сверено 6 декабря 2026 года; датированные ниже записи
+сохраняют историю прежних проверок и решений.
+
 A22-N Docker 29 image contract update (4 December 2026): on VM102 the read-only Docker 29.1.3 containerd image store returned OCI target descriptor digests as local `.Id` for all five pinned roles. The lock v2 keeps `target_descriptor_ids` separate from config digests used only to verify archive bytes. Docker CLI may receive a locally inspected ID; Compose `image:` must use a pinned local tag alias derived from that ID and verified with inspect before rendering. Do not send config IDs to Docker or use a bare `sha256:` as Compose image syntax. This evidence does not authorize `docker load`, tagging, startup, or production allowlisting.
 
 ### Текущий статус VM102 — 4 декабря 2026, 11:37 Europe/Moscow
@@ -35,7 +38,7 @@ memory PSI some/full avg10/60/300=0.00, свободно 22,767,202,304 B на
 использоваться только для отдельной Linux-проверки; A22-N workload target остаётся
 VM113, статус которой сейчас не подтверждён.
 
-Редакция 1.0.22, 5 декабря 2026, Europe/Moscow.
+Редакция 1.0.23, 5 декабря 2026, Europe/Moscow.
 Это сохранённое задание для последующего запуска. Само создание файла
 не разрешает исполнение этапов и не означает начало миграции production.
 
@@ -1350,6 +1353,21 @@ exit code 0 and JSON `passed: true`; any failed or missing receipt blocks the
 window. See [`deployment/e8/README.md`](../deployment/e8/README.md) under
 “Read-only NTP gates” for the checks and VM113 proposal constraints.
 
+### A22-N sealed Compose descriptor probe — 5 December 2026
+
+The E8 candidate probe `deployment/e8/a22n_compose_fd_probe.py` verifies only
+that the pinned standalone Compose 5.5.1 CLI can render a synthetic file passed
+as a sealed inherited Linux `memfd` through `/proc/self/fd/N`. It uses a minimal
+environment and runs only `version` and `config`; it does not configure or
+contact a Docker daemon. The VM102 receipt is
+`data/check-runs/a22n-compose-fd-probe-20261205/receipt.json` with SHA-256
+`62dee3b38001c28940ffca19aa73e1edc6e181422579c4e71b155ac9d63e28ff`; probe
+source SHA-256 is `9c6313aeca049bc78d500fdda734404f58a4950444e7dcc2e42c49f8df76a5cd`.
+Treat this as a proven Compose-input transport primitive only. It does not prove
+the socket/daemon binding, complete immutable capsule, two-project production
+network, authorization, create/read-back, or the target VM113 workload. Keep
+the executor fail-closed and the executable allowlist empty.
+
 ### Current NTP infrastructure record — owner-reported 4 December 2026
 
 OMV serves `10.20.30.143:123/UDP` (`lan-ntp` Compose at
@@ -1375,3 +1393,7 @@ The Linux VM102 E8 regression passed 259/259 on the exact archived source plus
 one reviewed synthetic fixture fix. It did not create containers or perform
 model calls/sends. Neither result closes A22-N or production gates; keep VM113
 A22-N, full D12, PostgreSQL, backup/restore and target runtime proof open.
+
+## Сбор источников NEWS RU
+
+Переиспользуй установленный `max_postiz_agent.collectors.collect_web` и `SafeHTTP` версии 0.15.28, включая ETag, Last-Modified и обработку 304. Сверяй внешний код по точному коммиту. Сначала сравни файлы, затем переноси только недостающую логику. Для Telegram/MAX нормализуй события после подключения авторизованного входа. Предоставленные файлы содержат 565 записей-кандидатов; каталог не подключён и не проверен на VM113. Прежний счёт 150 — исторический, неполный. Пропускай кандидатов в подготовку только через действующие проверки источника, прав, свежести, языка, происхождения и дедупликации.

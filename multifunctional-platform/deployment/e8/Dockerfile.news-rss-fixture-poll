@@ -1,0 +1,8 @@
+ARG NEWS_POLL_BASE
+FROM ${NEWS_POLL_BASE}
+USER root
+ARG RSS_FIXTURE_CA_SHA256
+COPY fixture.pem /opt/news-poll-worker/rss-fixture.pem
+RUN echo "${RSS_FIXTURE_CA_SHA256}  /opt/news-poll-worker/rss-fixture.pem" | sha256sum --check - \
+ && /opt/venv/bin/python -c "from importlib.metadata import version; from pathlib import Path; import certifi; assert version('max-postiz-agent') == '0.15.28'; bundle = Path(certifi.where()); bundle.write_bytes(bundle.read_bytes() + b'\n' + Path('/opt/news-poll-worker/rss-fixture.pem').read_bytes())"
+USER 10001:10001

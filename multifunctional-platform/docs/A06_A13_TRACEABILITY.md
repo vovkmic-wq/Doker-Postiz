@@ -71,3 +71,8 @@ Runtime receipts лежат в ignored `data/`, не входят в исход�
 конкретные runbooks и границы runtime evidence находятся в `deployment/e4/README.md`,
 `deployment/e5/README.md`, `deployment/e7/VM113_A13_CRASH_RECONCILE.md` и
 `deployment/e7/comfy-cpu/README.md`.
+
+## Обновление A12 и G2 — 6 декабря 2026, Europe/Moscow
+
+- Исторический синтетический MP4 Wan с SHA-256 `90f8f8c3992af42808563f713ea1daf3fdaf63f51478eb9735c83d11f20a08c7` снова полностью декодирован на 0.15.28. Технический результат — `video_bytes_verified`. Независимый просмотр всех девяти кадров отклонил материал по редакционному качеству из-за размытия, слабой динамики и плохо различимого парусника. Файл остаётся закрытым с `publishable=false`. Квитанции `e7-wan-historical-private-byte-qa-replay-20261206.json` и `e7-wan-historical-private-visual-verdict-20261206.json` в `data/check-runs`.
+- Собран новый worker 0.15.28 с SHA-256 ID `b40f588de96a9250172e5e7f892f265e0af70c820c929ff98487aaa17da0399d`. Проверка без сети подтвердила блокировку исполнения точного G2-задания. Изолированная регрессия PostgreSQL 16.15 прошла 88 тестов, включая права записи и хронологию журнала. Полная цепочка G2 с отдельным допуском, результатом генерации, происхождением и независимым QA пока открыта.

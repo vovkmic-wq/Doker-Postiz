@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -258,6 +259,81 @@ def test_unknown_submit_is_claimed_once_and_reconcile_never_reposts(monkeypatch)
                                 request_id="job-1", now=NOW)
     assert replay["result"] == "not_submitted"
     assert len(backend.calls) == 1
+    backend.client.close()
+
+
+@pytest.mark.parametrize(("state", "operation"), [
+    ("prepared", "submit_once"), ("submit_unknown", "reconcile_unknown"), ("running", "poll_once"),
+])
+@pytest.mark.parametrize("binding", [runner_module.G2_HELD_BINDING_VERSION, None, "synthetic-trend-video-v1"])
+def test_exact_g2_identity_blocks_runner_and_worker_even_without_marker(
+    monkeypatch, tmp_path, state, operation, binding,
+):
+    import storage_admission
+
+    pin_doc, _ = _synthetic_pin()
+    backend = FakeBackend()
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("G2 held candidate must not touch storage gates, model, transport or claims")
+
+    runner = MediaVideoGenerationRunner(
+        ComfyVideoAdapter(backend), verify_video_workflow=forbidden,
+        verify_model_binding=forbidden, verify_model_metadata=forbidden)
+    fake = FakeStore(pin=pin_doc, state=state)
+    instance, request = store.G2_VIDEO_INSTANCE_ID, store.G2_VIDEO_REQUEST_ID
+    fake.job.update(instance_id=instance, request_id=request)
+    if binding is not None:
+        fake.job["snapshot"]["parameters"]["binding_version"] = binding
+    fake.job["request_sha256"] = MediaVideoGenerationRunner._snapshot_hash(fake.job["snapshot"])
+    before = deepcopy(fake.job)
+    _install_store(monkeypatch, fake)
+    monkeypatch.setattr(storage_admission, "check_storage_admission", forbidden)
+    kwargs = {"instance_id": instance, "request_id": request, "now": NOW}
+    if operation == "poll_once":
+        kwargs["output_dir"] = tmp_path
+    expected = {"state": state, "result": "execution_held",
+                "reason_code": "G2_VIDEO_RUNTIME_AUTHORIZATION_REQUIRED",
+                "request_id": request, "publishable": False}
+    assert getattr(runner, operation)(IdleAutocommit(), **kwargs) == expected
+
+    def read_secret(name):
+        assert name == "MEDIA_JOBS_DSN_FILE"
+        return "mock-dsn"
+
+    monkeypatch.setattr(worker_module, "_read_secret", read_secret)
+    monkeypatch.setattr(worker_module.psycopg, "connect", lambda *_args, **_kwargs: nullcontext(object()))
+    monkeypatch.setattr(worker_module, "build_runtime", forbidden)
+    monkeypatch.setattr(worker_module, "ReceptHTTPClient", forbidden)
+    assert worker_module._run_one(instance, request) == expected
+    assert fake.job == before and not backend.calls and not fake.events
+    backend.client.close()
+
+
+@pytest.mark.parametrize(("instance", "job_id"), [
+    (store.G2_VIDEO_INSTANCE_ID, "another-video-request"),
+    ("trend-other-instance", store.G2_VIDEO_REQUEST_ID),
+])
+@pytest.mark.parametrize(("state", "operation", "expected_events"), [
+    ("prepared", "submit_once", ["claim", "submitted"]),
+    ("submit_unknown", "reconcile_unknown", ["reconcile-absent"]),
+])
+def test_marker_does_not_hold_other_job_scopes(monkeypatch, instance, job_id, state, operation, expected_events):
+    pin_doc, _ = _synthetic_pin()
+    backend = FakeBackend()
+    backend.options["workflow_sha256"] = pin_doc["workflow_sha256"]
+    runner = MediaVideoGenerationRunner(
+        ComfyVideoAdapter(backend), verify_video_workflow=lambda graph: graph == _video_graph(),
+        verify_model_binding=lambda *_args: True, verify_model_metadata=lambda *_args: True,
+    )
+    fake = FakeStore(pin=pin_doc, state=state)
+    fake.job.update(instance_id=instance, request_id=job_id)
+    fake.job["snapshot"]["parameters"]["binding_version"] = runner_module.G2_HELD_BINDING_VERSION
+    fake.job["request_sha256"] = MediaVideoGenerationRunner._snapshot_hash(fake.job["snapshot"])
+    _install_store(monkeypatch, fake)
+    result = getattr(runner, operation)(IdleAutocommit(), instance_id=instance, request_id=job_id, now=NOW)
+    assert result["result"] == "transitioned" and fake.events == expected_events
+    assert len(backend.calls) == (1 if state == "prepared" else 0)
     backend.client.close()
 
 

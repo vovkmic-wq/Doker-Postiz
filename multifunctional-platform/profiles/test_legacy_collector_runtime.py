@@ -294,6 +294,7 @@ def test_exact_01528_rss_parser_persists_raw_through_c05_and_synthetic_transport
         "E8-news-raw-receipt-v10-01528-2026-12-01",
         "E8-news-archive-reference-preflight-01528-2026-12-01",
         "E8-c05-reference-writer-barrier-01528-2026-12-01",
+        "D11-news-poll-capacity-recovery-01528-2026-12-05",
     ):
         entry = addenda[addendum_id]
         assert entry["package_version"] == "0.15.28"

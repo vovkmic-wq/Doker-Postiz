@@ -25,6 +25,38 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 UPSTREAM = "http://llama-router:8083/v1"
 UPSTREAM_MODELS = "http://llama-router:8083/models"
 _MODEL_ALIASES = {"qwen35-9b", "qwen25-coder-7b"}
+_REVIEWER_ALIAS = "qwen25-coder-7b"
+_REVIEWER_OUTPUT_LIMIT = 512
+_REVIEWER_RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "news_reviewer",
+        "strict": True,
+        "schema": {
+            "anyOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "verified": {"type": "boolean"},
+                        "issues": {"type": "array", "items": {"type": "string"}},
+                    },
+                    "required": ["verified", "issues"],
+                    "additionalProperties": False,
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "language": {"enum": ["ru", "non_ru", "mixed", "uncertain"]},
+                        "confidence": {"type": "number"},
+                        "reason_code": {"enum": ["RU_CONFIRMED", "NON_RUSSIAN", "MIXED", "UNCERTAIN"]},
+                    },
+                    "required": ["language", "confidence", "reason_code"],
+                    "additionalProperties": False,
+                },
+            ],
+        },
+    },
+}
 _REQUEST_FIELDS = {
     "model", "messages", "temperature", "top_p", "max_tokens", "stream", "stop", "seed",
     "presence_penalty", "frequency_penalty", "response_format", "stream_options", "n", "top_k",
@@ -251,6 +283,10 @@ def create_app(policy_value: dict, token: str, *, client: httpx.AsyncClient | No
             return JSONResponse({"code": "MODEL_GATEWAY_REQUEST_REJECTED"}, status_code=422)
         # OpenCode 2.0.17 explicitly disables provider-side storage.
         payload.pop("store", None)
+        if payload["model"] == _REVIEWER_ALIAS and payload.get("response_format") == {"type": "json_object"}:
+            payload["response_format"] = _REVIEWER_RESPONSE_FORMAT
+            maximum = policy.allowed_models[_REVIEWER_ALIAS]
+            payload["max_tokens"] = min(payload.get("max_tokens", maximum), _REVIEWER_OUTPUT_LIMIT)
         if not await gate.acquire_request():
             return JSONResponse({"code": "MODEL_GATEWAY_QUOTA_EXCEEDED"}, status_code=429,
                                 headers={"Retry-After": "60"})

@@ -22,10 +22,12 @@ def seed(directory: Path, instance_id: str, *, profile: str = "news") -> dict[st
         raise ValueError("E8_STORAGE_INSTANCE_INVALID")
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError("E8_STORAGE_DIRECTORY_INVALID")
-    if profile not in {"news", "finance"}:
+    consumers_by_profile = {"news": "e8-news-prepare", "finance": "e8-finance-ingest",
+                            "recipes": "e5-recipe-planning"}
+    if profile not in consumers_by_profile:
         raise ValueError("E8_STORAGE_PROFILE_INVALID")
     stamp = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-    consumer = "e8-news-prepare" if profile == "news" else "e8-finance-ingest"
+    consumer = consumers_by_profile[profile]
     consumers = [consumer]
     policy = {
         "schema": "storage-policy-v1", "policy_id": consumer + "-synthetic",

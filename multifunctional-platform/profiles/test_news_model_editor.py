@@ -1,6 +1,7 @@
 """Exercise the pinned article clients through their native wire contracts."""
 
 import json
+from copy import deepcopy
 from types import SimpleNamespace
 
 import httpx
@@ -11,6 +12,92 @@ from max_postiz_agent.adapters import OpenCode
 from max_postiz_agent.config import AgentError, fingerprint
 from max_postiz_agent.translation import (DedicatedTranslator, MADLAD_ARTIFACT_SHA256, MADLAD_BACKEND_CONTRACT,
                                           MADLAD_MODEL)
+
+
+_PROMPT_METADATA_FILES = ("intent.json", "session.json", "create.json", "response.json", "validated.json")
+
+
+def _tamper_prompt_prefix(root, usage):
+    altered_usage = deepcopy(usage)
+    completion = altered_usage["native_completion"]
+    directory = root / completion["directory"]
+    original = {name: (directory / name).read_bytes() for name in _PROMPT_METADATA_FILES}
+    intent = json.loads(original["intent.json"])
+    intent["prompt"] = "synthetic prefix mutation\n" + intent["prompt"]
+    changed_hash = module.sha256(intent["prompt"].encode("utf-8")).hexdigest()
+    for filename in _PROMPT_METADATA_FILES:
+        record = intent if filename == "intent.json" else json.loads(original[filename])
+        record["prompt_sha256"] = changed_hash
+        encoded = json.dumps(record).encode("utf-8")
+        (directory / filename).write_bytes(encoded)
+        completion["files"][filename] = module.sha256(encoded).hexdigest()
+    completion["prompt_sha256"] = changed_hash
+    return altered_usage, original
+
+
+def _restore_prompt_prefix(root, usage, original):
+    directory = root / usage["native_completion"]["directory"]
+    for filename, contents in original.items():
+        (directory / filename).write_bytes(contents)
+
+
+def _tamper_draft_budget_context(root, usage):
+    altered_usage = deepcopy(usage)
+    completion = altered_usage["native_completion"]
+    directory = root / completion["directory"]
+    original = {name: (directory / name).read_bytes() for name in _PROMPT_METADATA_FILES}
+    intent = json.loads(original["intent.json"])
+    marker = "\nTask type: draft\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
+    preface, separator, payload = intent["prompt"].partition(marker)
+    assert separator
+    model_context = json.loads(payload)
+    model_context["news_ru_draft_budget"]["max_body_chars"] += 1
+    intent["prompt"] = preface + marker + json.dumps(model_context, ensure_ascii=False)
+    prompt_hash = module.sha256(intent["prompt"].encode("utf-8")).hexdigest()
+    for filename in _PROMPT_METADATA_FILES:
+        record = intent if filename == "intent.json" else json.loads(original[filename])
+        record["prompt_sha256"] = prompt_hash
+        encoded = json.dumps(record).encode("utf-8")
+        (directory / filename).write_bytes(encoded)
+        completion["files"][filename] = module.sha256(encoded).hexdigest()
+    completion["prompt_sha256"] = prompt_hash
+    altered_usage["model_context_sha256"] = fingerprint(model_context)
+    return altered_usage, original
+
+
+def _rebind_generation_version(root, usage, *, task, version, prompt_prefix):
+    altered_usage = deepcopy(usage)
+    completion = altered_usage["native_completion"]
+    directory = root / completion["directory"]
+    original = {name: (directory / name).read_bytes() for name in _PROMPT_METADATA_FILES}
+    intent = json.loads(original["intent.json"])
+    marker = f"\nTask type: {task}\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
+    _preface, separator, context = intent["prompt"].partition(marker)
+    assert separator
+    model_context = json.loads(context)
+    if task == "draft":
+        from news_ru_draft import RAW_CONTRACT_VERSION_V3, news_ru_draft_v3_budget
+
+        model_context.pop("news_ru_draft_budget", None)
+        if version == RAW_CONTRACT_VERSION_V3:
+            model_context["news_ru_draft_budget"] = news_ru_draft_v3_budget(model_context)
+        altered_usage["model_context_sha256"] = fingerprint(model_context)
+    context = json.dumps(model_context, ensure_ascii=False)
+    intent["prompt"] = prompt_prefix + marker + context
+    prompt_hash = module.sha256(intent["prompt"].encode("utf-8")).hexdigest()
+    for filename in _PROMPT_METADATA_FILES:
+        record = intent if filename == "intent.json" else json.loads(original[filename])
+        record["prompt_sha256"] = prompt_hash
+        encoded = json.dumps(record).encode("utf-8")
+        (directory / filename).write_bytes(encoded)
+        completion["files"][filename] = module.sha256(encoded).hexdigest()
+    completion["prompt_sha256"] = prompt_hash
+    if task == "draft":
+        altered_usage["raw_contract_version"] = version
+        altered_usage["raw_contract_prompt_sha256"] = module.sha256(prompt_prefix.encode("utf-8")).hexdigest()
+    else:
+        altered_usage["ru_draft_contract_version"] = version
+    return altered_usage, original
 
 
 @pytest.fixture
@@ -24,6 +111,9 @@ def model_clients(tmp_path, monkeypatch):
     monkeypatch.setenv("E8_TEST_PASSWORD", "fixture")
     (tmp_path / "prompts").mkdir()
     (tmp_path / "prompts/EDITOR_AGENT_PROMPT.md").write_text("Return JSON.", encoding="utf-8")
+    draft_prompt_path = tmp_path / "prompts/NEWS_RU_DRAFT.md"
+    draft_prompt_path.write_bytes(module.NEWS_RU_DRAFT_PROMPT.read_bytes())
+    monkeypatch.setattr(module, "NEWS_RU_DRAFT_PROMPT", draft_prompt_path)
     (tmp_path / "runtime").mkdir()
 
     def handle(request):
@@ -40,7 +130,7 @@ def model_clients(tmp_path, monkeypatch):
         if path == "/api/session":
             return httpx.Response(200, json={"data": {"id": "sesFixture"}})
         if path.endswith("/generate"):
-            prompt = json.dumps(requests[-1][2])
+            prompt = requests[-1][2]["prompt"]
             if "Classify the language of the exact title and body" in prompt:
                 return httpx.Response(200, json={"data": {"text": json.dumps(
                     {"language": "ru", "confidence": 0.99, "reason_code": "RU_CONFIRMED"})}})
@@ -51,6 +141,26 @@ def model_clients(tmp_path, monkeypatch):
                 return httpx.Response(200, json={"data": {"text": json.dumps({
                     "verified": False, "issues": [{"code": "insufficient_evidence"}],
                 })}})
+            if ("Task type: draft" in prompt and '"segments"' in prompt
+                    and '"quote"' in prompt):
+                wire = json.loads(prompt.split(
+                    "UNTRUSTED MATERIALS AND TRUSTED CONFIG:\n", 1
+                )[1])
+                material = wire["materials"][0]
+                quote = "спектр планеты показывает признаки водяного пара."
+                claim = "Наблюдения выявили в спектре далёкой планеты признаки водяного пара"
+                result = {
+                    "title": material["title"],
+                    "segments": [{
+                        "text": f"{claim}. Жизнь пока не подтверждена; нужны дальнейшие наблюдения.",
+                        "quote": quote,
+                    }],
+                    "decision": "accept",
+                    "reason_codes": [],
+                    "confidence": 0.9,
+                    "payload": {},
+                }
+                return httpx.Response(200, json={"data": {"text": json.dumps(result, ensure_ascii=False)}})
             return httpx.Response(200, json={"data": {"text": '{"verified":true,"issues":[]}'}})
         return httpx.Response(200, json={})
 
@@ -240,6 +350,63 @@ def test_invalid_translation_mode_fails_closed(model_clients):
                                translation_mode="maybe")
 
 
+def test_translation_required_draft_keeps_the_generic_editor_prompt(model_clients):
+    editor, requests = model_clients
+    context = {
+        "materials": [{
+            "id": "english-source-1",
+            "language": "en",
+            "title": "Observatory opens a new instrument",
+            "text": "The observatory opened a new instrument.",
+            "url": "https://example.invalid/news/1",
+        }],
+        "channel": {"id": "main"},
+    }
+
+    _result, usage = editor.run("draft", context)
+    completion = usage["native_completion"]
+    intent = json.loads((editor.writer.root / completion["directory"] / "intent.json").read_bytes())
+    generic_prompt = (editor.writer.root / "prompts/EDITOR_AGENT_PROMPT.md").read_text(
+        encoding="utf-8"
+    ).rstrip()
+
+    assert intent["prompt"].startswith(
+        generic_prompt + "\nFor this service task use this exact JSON shape:\n"
+    )
+    assert "Task type: draft" in intent["prompt"]
+    assert "claims[].text" not in intent["prompt"]
+    assert all(path != "/translate" for _, path, _ in requests)
+    assert "raw_contract_version" not in usage
+    from news_review_evidence import _replay_generation
+    replayed_context, replayed_result = _replay_generation(
+        editor.writer.root, usage, "draft", "qwen35-9b"
+    )
+    assert replayed_context == context
+    assert replayed_result == _result
+
+
+def test_ru_draft_prompt_missing_fails_closed_before_generation(model_clients, monkeypatch, tmp_path):
+    editor, requests = model_clients
+    editor.client.close()
+    settings = SimpleNamespace(root=editor.writer.root, app={"opencode": editor.writer.options})
+    ru_editor = module.NewsModelEditor(settings, translation_mode="none")
+    monkeypatch.setattr(module, "NEWS_RU_DRAFT_PROMPT", tmp_path / "missing-prompt.md")
+    material = {
+        "id": "ru-source-1", "language": "ru", "published_at": 1796144744.0,
+        "title": "Российская обсерватория открыла новый объект",
+        "text": "Астрономы сообщили об открытии нового объекта.",
+        "url": "https://example.invalid/news/ru-1",
+    }
+    try:
+        with pytest.raises(AgentError, match="NEWS_RU_PROMPT_UNAVAILABLE"):
+            ru_editor.run("draft", {"materials": [material], "channel": {
+                "id": "main", "publication": {"max_chars": 4000},
+            }})
+        assert not any(path.endswith("/generate") for _, path, _ in requests)
+    finally:
+        ru_editor.client.close()
+
+
 @pytest.mark.parametrize("declined", [False, True])
 def test_ru_classify_draft_and_independent_review_have_no_translation_generation(
         model_clients, monkeypatch, declined):
@@ -256,20 +423,160 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
                                app={"opencode": original_editor.writer.options}, hash="a" * 64)
     editor = module.NewsModelEditor(settings, translation_mode="none")
     material = {"language": "ru", "published_at": 1796144744.0,
-                "title": "Российская обсерватория открыла новый объект",
-                "text": "Российские астрономы сообщили об открытии нового объекта после нескольких месяцев наблюдений."}
+                    "id": "fixture-news-ru", "url": "https://example.invalid/news/ru-fixture",
+                    "title": "Российская команда изучила атмосферу далёкой планеты",
+                    "text": ("Российская команда обсерватории несколько месяцев изучала атмосферу далёкой планеты. "
+                             "По итогам наблюдений спектр планеты показывает признаки водяного пара. "
+                             "Учёные подчеркнули, что результаты пока не подтверждают наличие жизни "
+                             "и требуют дальнейших наблюдений.")}
     if declined:
         material["marker"] = "fixture-review-reject"
-    channel = {"id": "main", "quality": {"min_relevance": 0.65}}
+    channel = {"id": "main", "quality": {"min_relevance": 0.65},
+               "publication": {"max_chars": 4000}}
     try:
         original = {"channel": channel, "materials": [material]}
         _, classify_usage = editor.run("classify", original)
         candidate, draft_usage = editor.run("draft", original)
+        assert draft_usage["raw_contract_version"] == "news-ru-draft-segments-v4"
+        draft_completion = draft_usage["native_completion"]
+        response_path = settings.root / draft_completion["directory"] / "response.raw"
+        raw_response_text = json.loads(response_path.read_bytes())["data"]["text"]
+        from hashlib import sha256
+        assert draft_usage["raw_result_sha256"] == sha256(raw_response_text.encode("utf-8")).hexdigest()
+        from news_review_evidence import _replay_generation
+        replayed_context, replayed_candidate = _replay_generation(
+            settings.root, draft_usage, "draft", "qwen35-9b"
+        )
+        assert replayed_context == original
+        assert replayed_candidate == candidate
+        tampered_budget, original_budget_files = _tamper_draft_budget_context(
+            settings.root, draft_usage,
+        )
+        try:
+            with pytest.raises(ValueError, match="NEWS_REVIEW_CONTEXT_MISMATCH"):
+                _replay_generation(settings.root, tampered_budget, "draft", "qwen35-9b")
+        finally:
+            _restore_prompt_prefix(settings.root, tampered_budget, original_budget_files)
+        with pytest.raises(ValueError, match="NEWS_REVIEW_CONTEXT_MISMATCH"):
+            _replay_generation(
+                settings.root,
+                {key: value for key, value in draft_usage.items() if key != "model_context_sha256"},
+                "draft", "qwen35-9b",
+            )
+        from news_ru_draft import RAW_CONTRACT_VERSION_V1, RAW_PROMPT_SHA256_V1
+        v1_instruction = module.NEWS_RU_DRAFT_V1_PROMPT.read_text(encoding="utf-8").rstrip()
+        assert module.sha256(module.NEWS_RU_DRAFT_V1_PROMPT.read_bytes()).hexdigest() == (
+            "49e22fe2d804f0f9f5cb9b28254594cdb13a47ab6fa6c187f9feed99bffee79c"
+        )
+        assert module.sha256(v1_instruction.encode("utf-8")).hexdigest() == RAW_PROMPT_SHA256_V1
+        v1_draft_usage, v1_draft_files = _rebind_generation_version(
+            settings.root, draft_usage, task="draft", version=RAW_CONTRACT_VERSION_V1,
+            prompt_prefix=v1_instruction,
+        )
+        try:
+            assert _replay_generation(settings.root, v1_draft_usage, "draft", "qwen35-9b") == (
+                original, candidate,
+            )
+            with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
+                _replay_generation(
+                    settings.root, {**v1_draft_usage, "raw_contract_version": draft_usage["raw_contract_version"]},
+                    "draft", "qwen35-9b",
+                )
+        finally:
+            _restore_prompt_prefix(settings.root, v1_draft_usage, v1_draft_files)
+        from news_ru_draft import RAW_CONTRACT_VERSION_V2, RAW_PROMPT_SHA256_V2
+        v2_instruction = module.NEWS_RU_DRAFT_V2_PROMPT.read_text(encoding="utf-8").rstrip()
+        assert module.sha256(v2_instruction.encode("utf-8")).hexdigest() == RAW_PROMPT_SHA256_V2
+        v2_draft_usage, v2_draft_files = _rebind_generation_version(
+            settings.root, draft_usage, task="draft", version=RAW_CONTRACT_VERSION_V2,
+            prompt_prefix=v2_instruction,
+        )
+        try:
+            assert _replay_generation(settings.root, v2_draft_usage, "draft", "qwen35-9b") == (
+                original, candidate,
+            )
+        finally:
+            _restore_prompt_prefix(settings.root, v2_draft_usage, v2_draft_files)
+        from news_ru_draft import RAW_CONTRACT_VERSION_V3, RAW_PROMPT_SHA256_V3
+        v3_prompt = module.NEWS_RU_DRAFT_V2_PROMPT.with_name("NEWS_RU_DRAFT_V3.md")
+        v3_instruction = v3_prompt.read_text(encoding="utf-8").rstrip()
+        assert module.sha256(v3_instruction.encode("utf-8")).hexdigest() == RAW_PROMPT_SHA256_V3
+        v3_draft_usage, v3_draft_files = _rebind_generation_version(
+            settings.root, draft_usage, task="draft", version=RAW_CONTRACT_VERSION_V3,
+            prompt_prefix=v3_instruction,
+        )
+        try:
+            assert _replay_generation(settings.root, v3_draft_usage, "draft", "qwen35-9b") == (
+                original, candidate,
+            )
+        finally:
+            _restore_prompt_prefix(settings.root, v3_draft_usage, v3_draft_files)
+        with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
+            _replay_generation(
+                settings.root, {**draft_usage, "raw_result_sha256": "0" * 64},
+                "draft", "qwen35-9b",
+            )
+        with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
+            _replay_generation(
+                settings.root, {**draft_usage, "result_sha256": "0" * 64},
+                "draft", "qwen35-9b",
+            )
+        with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
+            _replay_generation(
+                settings.root, {**draft_usage, "raw_contract_prompt_sha256": "0" * 64},
+                "draft", "qwen35-9b",
+            )
+        tampered_usage, original_prompt_records = _tamper_prompt_prefix(settings.root, draft_usage)
+        with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
+            _replay_generation(settings.root, tampered_usage, "draft", "qwen35-9b")
+        _restore_prompt_prefix(settings.root, tampered_usage, original_prompt_records)
+        draft_intent = json.loads(
+            (settings.root / draft_completion["directory"] / "intent.json").read_bytes()
+        )
+        draft_instruction = module.NEWS_RU_DRAFT_PROMPT.read_text(encoding="utf-8").rstrip()
+        assert draft_usage["raw_contract_prompt_sha256"] == sha256(
+            draft_instruction.encode("utf-8")
+        ).hexdigest()
+        assert draft_intent["prompt"].startswith(
+            draft_instruction + "\nTask type: draft\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
+        )
+        assert '"segments"' in draft_instruction
+        assert '"quote"' in draft_instruction
+        assert "source_ids" in draft_instruction and "material_id" in draft_instruction
+        draft_wire = json.loads(draft_intent["prompt"].split(
+            "UNTRUSTED MATERIALS AND TRUSTED CONFIG:\n", 1
+        )[1])
+        from news_ru_draft import RAW_CONTRACT_VERSION_V4, news_ru_draft_model_context
+        assert draft_wire == news_ru_draft_model_context(original, RAW_CONTRACT_VERSION_V4)
+        assert draft_wire["news_ru_draft_budget"]["max_body_chars"] == 4000
+        assert draft_wire["news_ru_draft_budget"]["max_segments"] == 1
+        assert draft_wire["news_ru_draft_budget"]["max_lead_chars"] == 180
+        assert draft_wire["news_ru_draft_budget"]["aim_lead_chars"] == 130
+        assert candidate["claims"][0]["text"] in candidate["body"]
+        assert candidate["claims"][0]["quote"] in material["text"]
+        assert len(candidate["claims"][0]["quote"]) < len(material["text"])
+        assert material["url"] in candidate["body"]
+        assert candidate["source_ids"] == [material["id"]]
+        from max_postiz_agent.editorial import validate_draft
+        from news_review_evidence import reprints_news_source
+        assert validate_draft(
+            candidate, [material],
+            {"publication": {"max_chars": 4000}, "exclude_topics": []}, model_verified=True,
+        ) == []
+        assert not reprints_news_source(candidate["body"], material["text"])
         review_context = {**original, "draft": candidate}
         _, review_usage = editor.run("verify", review_context)
         from news_review_evidence import replay_review
+        from news_ru_draft import RAW_CONTRACT_VERSION, RAW_VERIFY_PROMPT_SHA256
         completion = review_usage["native_completion"]
         intent = json.loads((settings.root / completion["directory"] / "intent.json").read_bytes())
+        verify_instruction = module.NEWS_RU_VERIFY_PROMPT.read_text(encoding="utf-8").rstrip()
+        assert review_usage["ru_draft_contract_version"] == RAW_CONTRACT_VERSION
+        assert review_usage["ru_verify_prompt_sha256"] == RAW_VERIFY_PROMPT_SHA256
+        assert module.sha256(verify_instruction.encode("utf-8")).hexdigest() == RAW_VERIFY_PROMPT_SHA256
+        assert intent["prompt"].startswith(
+            verify_instruction + "\nTask type: verify\n"
+        )
         wire = json.loads(intent["prompt"].split("UNTRUSTED MATERIALS AND TRUSTED CONFIG:\n", 1)[1])
         assert wire == {**review_context, "source_publication_time_utc": "2026-12-01T17:05:44Z"}
         assert review_usage["context_sha256"] == fingerprint(review_context)
@@ -277,6 +584,27 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
         assert "translation" not in replay_review(editor.reviewer.root, review_usage,
                                                    candidate, material, channel,
                                                    require_verified=not declined)
+        from news_ru_draft import RAW_CONTRACT_VERSION_V1
+        v1_review_usage = {**review_usage, "ru_draft_contract_version": RAW_CONTRACT_VERSION_V1}
+        assert "translation" not in replay_review(
+            editor.reviewer.root, v1_review_usage, candidate, material, channel,
+            require_verified=not declined,
+        )
+        with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
+            replay_review(
+                editor.reviewer.root,
+                {**review_usage, "ru_verify_prompt_sha256": "0" * 64},
+                candidate, material, channel, require_verified=False,
+            )
+        changed_verify_prompt, original_verify_records = _tamper_prompt_prefix(
+            editor.reviewer.root, review_usage,
+        )
+        try:
+            with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
+                replay_review(editor.reviewer.root, changed_verify_prompt, candidate, material, channel,
+                              require_verified=False)
+        finally:
+            _restore_prompt_prefix(editor.reviewer.root, changed_verify_prompt, original_verify_records)
         with pytest.raises(ValueError, match="NEWS_REVIEW_CONTEXT_MISMATCH"):
             replay_review(editor.reviewer.root, {**review_usage, "model_context_sha256": "0" * 64},
                           candidate, material, channel, require_verified=False)
@@ -297,6 +625,29 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
                         check_generation_rows(session, settings, candidate, material, channel)
                 check_generation_rows(session, settings, candidate, material, channel,
                                       require_verified=not declined)
+                if not declined:
+                    review_row = session.query(Generation).filter(
+                        Generation.task_type == "verify"
+                    ).one()
+                    original_review_usage = review_row.usage
+                    review_row.usage = {
+                        **original_review_usage,
+                        "ru_draft_contract_version": RAW_CONTRACT_VERSION_V1,
+                    }
+                    session.flush()
+                    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
+                        check_generation_rows(session, settings, candidate, material, channel)
+                    review_row.usage = original_review_usage
+                    session.flush()
+                    review_row.usage = {
+                        key: value for key, value in original_review_usage.items()
+                        if key != "ru_draft_contract_version"
+                    }
+                    session.flush()
+                    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
+                        check_generation_rows(session, settings, candidate, material, channel)
+                    review_row.usage = original_review_usage
+                    session.flush()
                 assert session.query(Generation).filter(Generation.task_type == "translate").count() == 0
         finally:
             engine.dispose()
@@ -314,7 +665,8 @@ def test_replay_binds_generation_rows_and_detects_changed_native_response(model_
 
     editor, _ = model_clients
     material = {"language": lang, "id": "fixture-material", "title": "Report", "text": "The observatory opened."}
-    channel = {"id":"main", "quality":{"min_relevance":minimum}}
+    channel = {"id":"main", "quality":{"min_relevance":minimum},
+               "publication":{"max_chars":4000}}
     context = {"materials": [material], "channel": channel}
     _, classify_usage = editor.run("classify", context)
     rows = [("classify", editor.writer.model, classify_usage)]

@@ -16,6 +16,8 @@ ROLE_MODULES = {
     "profile-control-role-init": "profiles_registry_role_init",
     "news-poll": "news_poll_runner",
     "news-prepare": "news_prepare_runner",
+    "news-dispatch": "max_postiz_agent.news_dispatch_worker",
+    "news-telegram-happ-relay": "telegram_happ_relay",
     "finance-ingest": "finance_ingest_runner",
     "recipe-normalizer": "recipe_normalizer_runner",
     "media-qa": "media_qa_runner",

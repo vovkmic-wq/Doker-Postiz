@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import io
+from types import SimpleNamespace
 
 from PIL import Image
 import pytest
@@ -10,6 +11,7 @@ import pytest
 from media_candidate_gate import verify_image_bytes
 from soak_c05_reader import read_asset
 from soak_finance_projection import bulletin
+import soak_recipe_projection as recipe_projection
 from soak_recipe_projection import render
 from soak_verify_trend_media import replay_qa
 
@@ -45,6 +47,43 @@ def test_rendered_material_binds_archival_event_and_ingredient_quantities():
     recipe = {"title":"Рис","servings":"2","ingredients":[{"name":"Рис","amount":{"quantity":"25","unit":"g"}}],
               "steps":[{"position":1,"text":"Варить","duration_seconds":60}],"source":{"url":"https://example.invalid/r"}}
     assert render(recipe) == "Рис\nПорций: 2\nРис 25 g\n1. Варить (60 с)\nhttps://example.invalid/r"
+
+
+def test_recipe_projection_returns_verified_refs_outside_the_published_proof(monkeypatch, tmp_path):
+    import json
+
+    source = {"source_id": "feed-00", "url": "https://example.invalid/recipe"}
+    original = {"source": source, "recipe_id": "recipe-00", "language": "en", "media": []}
+    target = {**original, "language": "ru"}
+    grant = {**source, "rights": {"license_url": "https://example.invalid/terms"}}
+    config = {"profile": "recipes", "instance_id": "test", "sources": [grant]}
+    terms = {"asset_id": "terms", "revision": 1, "sha256": "a" * 64}
+    proof = {**terms, "asset_id": "proof", "sha256": "b" * 64}
+    conversion = {**terms, "asset_id": "conversion", "sha256": "c" * 64}
+    report = {**terms, "asset_id": "report", "sha256": "d" * 64}
+    candidate = {"recipe": original, "media": [], "original": proof,
+                 "text_rights": {"terms": terms, "proof": proof}}
+    path = tmp_path / "candidate.json"
+    path.write_text(json.dumps(candidate), encoding="utf-8")
+    events = SimpleNamespace(execute=lambda *_: SimpleNamespace(fetchall=lambda: [(0, terms["sha256"], "entry")]))
+    monkeypatch.setattr(recipe_projection, "normalized", lambda *_: (original, "snapshot", "command", original, conversion))
+    monkeypatch.setattr(recipe_projection, "reviewed_translation", lambda *_, **kw: (target, "translation", "review", report))
+    monkeypatch.setattr(recipe_projection, "read_asset", lambda *_: None)
+    monkeypatch.setattr(recipe_projection, "check_window", lambda *_: None)
+    monkeypatch.setattr(recipe_projection, "review_source_rights", lambda *_: {"items": {"text": {"decision": "evidence_checked"}}})
+
+    args = (None, events, None, {"config": config, "revision": 1})
+    kwargs = {"workflow_id": "workflow", "observation_id": "observation", "candidate_path": path,
+              "instance": "test", "epoch": 0}
+    result, refs = recipe_projection.project_recipe_with_evidence(*args, **kwargs)
+
+    assert result == recipe_projection.project_recipe(*args, **kwargs)
+    assert result == (target, grant, "entry", 0, {
+        "instance": "test", "revision": 1, "workflow": "workflow", "observation": "observation",
+        "snapshot": "snapshot", "command": "command", "candidate": recipe_projection.digest(candidate),
+        "terms": terms["sha256"], "translation": "translation", "review": "review",
+    })
+    assert refs == {"text_terms": terms, "text_proof": proof, "conversion_map": conversion, "review_report": report}
 
 
 def test_native_review_state_and_original_editor_wrapper():

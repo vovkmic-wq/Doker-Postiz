@@ -115,6 +115,32 @@ def _unavailable(reason: str) -> dict[str, dict[str, Any]]:
     }
 
 
+def recovery_metrics(*, instance_id: str, support_file: Path, public_key_file: Path,
+                     key_id: str, policy_pin: str, boundary_pin: str, now: datetime) -> dict:
+    """Project two counters from a signed, fresh coordinated recovery receipt."""
+    from cryptography.hazmat.primitives import serialization
+    from storage_snapshot_producer import _unique_pairs, verify_storage_support_recovery
+
+    if (not support_file.is_absolute() or not public_key_file.is_absolute()
+            or public_key_file.resolve().is_relative_to(support_file.parent.resolve())):
+        raise ValueError("NEWS_METRICS_RECOVERY_TRUST_INVALID")
+    support = json.loads(_read_regular_file(support_file, maximum=1_048_576),
+                         object_pairs_hook=_unique_pairs)
+    key = serialization.load_pem_public_key(_read_regular_file(public_key_file, maximum=4096))
+    measured, backup, restore = verify_storage_support_recovery(
+        support, key, key_id, instance_id=instance_id, profile="news",
+        policy_pin=policy_pin, boundary_pin=boundary_pin, now=now, max_age_seconds=90,
+    )
+    return {
+        f"verified_{kind}": {
+            "state": "observed", "measured_at": measured.isoformat().replace("+00:00", "Z"),
+            "value": {"age_seconds": int((measured - stamp).total_seconds()),
+                      "receipt_sha256": support[f"{kind}_receipt_sha256"]},
+        }
+        for kind, stamp in (("backup", backup), ("restore", restore))
+    }
+
+
 def _source_rows(connection, *, instance_id: str, profile: dict[str, Any],
                  activation: dict[str, Any], now_epoch: float,
                  token_key: bytes) -> list[dict[str, Any]] | None:
@@ -306,9 +332,18 @@ def main(argv: list[str] | None = None, *, connect_factory: Callable[..., Any] |
     parser.add_argument("--control-dsn-file", type=Path, required=True)
     parser.add_argument("--news-metrics-dsn-file", type=Path, required=True)
     parser.add_argument("--source-token-key-file", type=Path, required=True)
+    parser.add_argument("--recovery-support-file", type=Path)
+    parser.add_argument("--recovery-public-key-file", type=Path)
+    parser.add_argument("--recovery-key-id")
+    parser.add_argument("--recovery-policy-sha256")
+    parser.add_argument("--recovery-boundary-sha256")
     args = parser.parse_args(argv)
     if not _INSTANCE.fullmatch(args.instance):
         parser.error("invalid instance")
+    recovery = (args.recovery_support_file, args.recovery_public_key_file, args.recovery_key_id,
+                args.recovery_policy_sha256, args.recovery_boundary_sha256)
+    if any(recovery) and not all(recovery):
+        parser.error("all recovery support settings are required together")
     token_key = _read_regular_file(args.source_token_key_file, maximum=4096)
     if len(token_key) < 32:
         parser.error("source token key is too short")
@@ -337,6 +372,16 @@ def main(argv: list[str] | None = None, *, connect_factory: Callable[..., Any] |
             "snapshot_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "metrics": _unavailable("source_unavailable"),
         }
+    if all(recovery):
+        try:
+            payload["metrics"].update(recovery_metrics(
+                instance_id=args.instance, support_file=recovery[0], public_key_file=recovery[1],
+                key_id=recovery[2], policy_pin=recovery[3], boundary_pin=recovery[4],
+                now=datetime.now(timezone.utc),
+            ))
+        except (ValueError, OSError, TypeError):
+            # Keep the default receipt_unverified fields; never expose evidence contents.
+            pass
     print(json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")))
     return 0
 

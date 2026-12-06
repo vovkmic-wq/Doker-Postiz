@@ -15,6 +15,7 @@ from typing import Any
 
 from capacity_observer import interval
 from guest_capacity import validate_a22n_container_storage, validate_docker_storage
+from guest_capacity_vm113 import journal_sample
 from strict_json import loads as strict_json_loads
 
 
@@ -121,6 +122,9 @@ def analyze_capacity_window(
     minimum_docker_root_available_bytes: int | None = None,
     minimum_docker_root_available_inodes: int | None = None,
     require_docker_storage: bool = False,
+    require_vm113_storage: bool = False,
+    minimum_containerd_available_bytes: int | None = None,
+    minimum_containerd_available_inodes: int | None = None,
 ) -> dict[str, Any]:
     """Check sample continuity and calculate observed minima/peaks.
 
@@ -129,7 +133,12 @@ def analyze_capacity_window(
     """
     # A22-N is selected by requiring complete PSI; it must also measure the
     # filesystem actually backing Docker, not just the separately mounted data volume.
+    require_psi = require_psi or require_vm113_storage
     require_docker_storage = require_docker_storage or require_psi
+    if not require_vm113_storage and (
+        minimum_containerd_available_bytes is not None or minimum_containerd_available_inodes is not None
+    ):
+        raise ValueError("CAPACITY_WINDOW_VM113_STORAGE_MODE_REQUIRED")
     if (type(expected_count) is not int or not 2 <= expected_count <= 100_000
             or type(period_seconds) is not int or period_seconds <= 0
             or type(minimum_duration_seconds) is not int
@@ -144,6 +153,8 @@ def analyze_capacity_window(
         "maximum_swap_out_bytes_per_second": maximum_swap_out_bytes_per_second,
         "minimum_docker_root_available_bytes": minimum_docker_root_available_bytes,
         "minimum_docker_root_available_inodes": minimum_docker_root_available_inodes,
+        "minimum_containerd_available_bytes": minimum_containerd_available_bytes,
+        "minimum_containerd_available_inodes": minimum_containerd_available_inodes,
     }
     for name, value in thresholds.items():
         if value is None:
@@ -187,8 +198,23 @@ def analyze_capacity_window(
             pressure = _validate_psi(pressure)
             psi_samples.append(pressure)
         docker_storage = sample.get("docker_storage")
+        if require_vm113_storage:
+            split = sample.get("vm113_storage")
+            if (
+                not isinstance(split, dict)
+                or set(split) != {"docker", "containerd", "news_mount_uuid"}
+                or docker_storage is not None
+            ):
+                raise ValueError("CAPACITY_WINDOW_VM113_STORAGE_INVALID")
+            journal_sample({"schema": "linux-capacity-vm113-v1", "news": sample, **split})
+            previous_split = previous_row["sample"]["vm113_storage"] if previous_row else split
+            for role in ("docker", "containerd"):
+                if split[role]["device"] != previous_split[role]["device"]:
+                    raise ValueError("CAPACITY_WINDOW_VM113_STORAGE_CHANGED")
+        elif "vm113_storage" in sample:
+            raise ValueError("CAPACITY_WINDOW_VM113_STORAGE_MODE_REQUIRED")
         if docker_storage is None:
-            if require_docker_storage:
+            if require_docker_storage and not require_vm113_storage:
                 raise ValueError("CAPACITY_WINDOW_DOCKER_STORAGE_REQUIRED")
         else:
             try:
@@ -291,7 +317,12 @@ def analyze_capacity_window(
         "minimum_volume_available_bytes": min(row["volume_available_bytes"] for row in samples),
         "minimum_volume_available_inodes": min(row["volume_available_inodes"] for row in samples),
     }
-    docker_samples = [row["docker_storage"] for row in samples if "docker_storage" in row]
+    if require_vm113_storage:
+        docker_samples = [row["vm113_storage"]["docker"] for row in samples]
+        containerd_samples = [row["vm113_storage"]["containerd"] for row in samples]
+    else:
+        docker_samples = [row["docker_storage"] for row in samples if "docker_storage" in row]
+        containerd_samples = []
     docker_minimums = {
         "minimum_docker_root_available_bytes": min(
             (row["available_bytes"] for row in docker_samples), default=None
@@ -300,6 +331,11 @@ def analyze_capacity_window(
             (row["available_inodes"] for row in docker_samples), default=None
         ),
     }
+    if require_vm113_storage:
+        docker_minimums.update(
+            minimum_containerd_available_bytes=min(row["available_bytes"] for row in containerd_samples),
+            minimum_containerd_available_inodes=min(row["available_inodes"] for row in containerd_samples),
+        )
     guest_elapsed_fraction = guest_elapsed / wall_duration
     limits_assessed = any(value is not None for value in thresholds.values())
     required_limits = (
@@ -310,13 +346,15 @@ def analyze_capacity_window(
         required_limits += (
             "minimum_docker_root_available_bytes", "minimum_docker_root_available_inodes",
         )
+    if require_vm113_storage:
+        required_limits += ("minimum_containerd_available_bytes", "minimum_containerd_available_inodes")
     thresholds_complete = all(thresholds[key] is not None for key in required_limits)
     limit_checks: dict[str, bool] = {}
     for key in ("minimum_memory_available_bytes", "minimum_volume_available_bytes",
                 "minimum_volume_available_inodes"):
         if thresholds[key] is not None:
             limit_checks[key] = minimums[key] >= thresholds[key]
-    for key in ("minimum_docker_root_available_bytes", "minimum_docker_root_available_inodes"):
+    for key in docker_minimums:
         if thresholds[key] is not None:
             limit_checks[key] = (
                 docker_minimums[key] is not None and docker_minimums[key] >= thresholds[key]
@@ -356,6 +394,9 @@ def analyze_capacity_window(
                                      for key in ("data_root", "mountpoint", "device", "containerd")
                                      if key in docker_samples[0]}
                                     if docker_samples else None),
+        **({"containerd_storage_identity": {
+            key: containerd_samples[0][key] for key in ("data_root", "mountpoint", "device", "mount_uuid")
+        }} if require_vm113_storage else {}),
         "psi_sample_count": len(psi_samples),
         "psi_complete": len(psi_samples) == len(samples),
         "psi_avg10_maxima": psi_maxima,
@@ -429,6 +470,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--minimum-docker-root-available-inodes", type=int)
     parser.add_argument("--require-docker-storage", action="store_true",
                         help="Require stable Docker data-root filesystem samples (A22-N).")
+    parser.add_argument("--require-vm113-storage", action="store_true")
+    parser.add_argument("--minimum-containerd-available-bytes", type=int)
+    parser.add_argument("--minimum-containerd-available-inodes", type=int)
     args = parser.parse_args(argv)
     try:
         rows, raw = _read_rows(args.input)
@@ -445,6 +489,9 @@ def main(argv: list[str] | None = None) -> int:
             minimum_docker_root_available_bytes=args.minimum_docker_root_available_bytes,
             minimum_docker_root_available_inodes=args.minimum_docker_root_available_inodes,
             require_docker_storage=args.require_docker_storage,
+            require_vm113_storage=args.require_vm113_storage,
+            minimum_containerd_available_bytes=args.minimum_containerd_available_bytes,
+            minimum_containerd_available_inodes=args.minimum_containerd_available_inodes,
         )
         summary["input_bytes"] = len(raw)
         summary["input_sha256"] = hashlib.sha256(raw).hexdigest()

@@ -4,6 +4,20 @@
   "scope": "candidate-only-e8-model-fixture-not-production-stack",
   "status": "incomplete",
   "agent_version": "0.15.28",
+  "vm113_source_bundle_probe": {
+    "scope": "offline-linux-render-only",
+    "pinned_source_archive_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
+    "compose_cli_version": "5.5.1",
+    "compose_plugin_sha256": "db1889184726840f75c4f9c001048430d4f25b3be3cb084d3ddd762bc0aed576",
+    "effective_config_sha256": "639bec1a80c192abfb0bbf503cf9fc3637e6bb990735410cc05bd82c6e9b196e",
+    "input_sha256": {
+      "deployment/postiz-max/editorial.controller.ts": "4151e7e9a012ce25bc3d833861f44ebc75765de46e86d222438a41d7c72c3293",
+      "pyproject.toml": "33aa2c9f875fb3ba8ef242c3ef2729486068acb5d415af887c195d646e3a31a4",
+      "requirements-dev.lock": "3be1c1dd01c8c7d7c40a50f5cdb9269419ba44b06792ca2c5ffa09febd14f6ad",
+      "profiles/prompts/NEWS_RU_VERIFY.md": "23f5e7c353008573bf219d76c2ae528c2674e2f39d243c07a38dd28a80531cca",
+      "profiles/Dockerfile.news-prepare": "a85ab974dc2cc298114355ee97cec779f6ec1b0fb3f6459b22b3e67d40803378"
+    }
+  },
   "fixture_compose_inputs_in_merge_order": [
     {
       "path": "multifunctional-platform/profiles/compose.news-prepare.yaml",
@@ -322,7 +336,11 @@
       "The Postiz BFF route is grounded in deployment/postiz-max/editorial.controller.ts (including profile-instances/profile-target-bindings forwarding) and compose.profiles-ui.yaml. The candidate attaches Postiz to the exact generated external per-instance bff network; this is source-contract evidence, not browser read-back.",
       "The synthetic render reports zero published ports.",
       "compose.news-prepare-fixture.yaml and fixture-db are excluded.",
-      "A candidate-only NEWS RU override separates worker and OpenCode network namespaces: worker joins required external DB/control networks plus internal opencode_rpc; OpenCode joins opencode_rpc plus profile_model only and binds the exact pinned private IPv4 assigned on opencode_rpc. No host port is published. The wrapper reuses the 0.15.28 OpenCode 2.0.17 binary by exact SHA, writes only its Basic-auth access receipt to a dedicated sidecar-RW/worker-RO volume, keeps gateway-token/config runtime sidecar-only, keeps request evidence worker-only, and shares a separate session workspace at the exact 0.15.28 location.directory path with worker RO and sidecar RW. The derived RPC image ID/build receipt is absent, so the manifest remains incomplete."
+      "A candidate-only NEWS RU override separates worker and OpenCode network namespaces: worker joins required external DB/control networks plus internal opencode_rpc; OpenCode joins opencode_rpc plus profile_model only and binds the exact pinned private IPv4 assigned on opencode_rpc. No host port is published. The wrapper reuses the 0.15.28 OpenCode 2.0.17 binary by exact SHA, writes only its Basic-auth access receipt to a dedicated sidecar-RW/worker-RO volume, keeps gateway-token/config runtime sidecar-only, keeps request evidence worker-only, and shares a separate session workspace at the exact 0.15.28 location.directory path with worker RO and sidecar RW. The derived RPC image ID/build receipt is absent, so the manifest remains incomplete.",
+      "RU/no-translation draft now uses raw news-ru-draft-segments-v1 and deterministic local projection; this is candidate-only source evidence pending a rebuilt/reviewed image, not approval or a live acceptance.",
+      "RU/no-translation draft uses raw news-ru-draft-segments-v1, deterministic trusted-context projection, and immutable prompt-prefix SHA-256 b17184bb72be2ec3c860b19b1d5fccb8f54ffc9d35e3c77cb80d938f05c037fb; candidate only, pending rebuilt/reviewed image and acceptance.",
+      "NEWS RU segments v1 binds both immutable draft-prefix SHA-256 b17184bb72be2ec3c860b19b1d5fccb8f54ffc9d35e3c77cb80d938f05c037fb and independent verify-prefix SHA-256 e7fd9af3fa7a66bcf6ec370b3cee69dfebcaaa2dc90c8fe914e82bf0b3d1cb0e; replay pairs versions; historical rows without markers retain legacy replay.",
+      "NEWS RU draft v2 binds a new immutable prompt SHA-256 2c5b89e3d07e13c165a079c102201fe811e6ea742fb56accd290a5aef5ca0ea5; the synthetic few-shot keeps source digits literal and derives no URL/IDs. New attempts use v2; v1 replay pins and legacy rows remain unchanged. Candidate provenance only; no inference or production acceptance is established."
     ],
     "unresolved_service_conflicts": [
       "The selected E1 editorial API/database/generic worker duplicates are removed; the E3 generated postgres is the sole editorial application database, Postiz keeps its separate postiz-db, E8 news-prepare is the only preparation owner, and E5 news-poll-worker remains the ingestion owner.",
@@ -458,15 +476,43 @@
         },
         {
           "path": "deployment/e8/Dockerfile.news-opencode-rpc",
-          "sha256": "238081fad2f4eab3e4d98e6683fa0e2c2828ac228e78fff7f0d4401df407e72b"
+          "sha256": "74baa09ecada722c254083e35ff9c25f1739c0f322c1f2a3535ae87a45f56a46"
         },
         {
           "path": "deployment/e8/serve_news_opencode.py",
-          "sha256": "7a4ba3f23c4c5bfe7d79056148a4991240d657254944070173f7fc75bcbbab5e"
+          "sha256": "d499030399293d14cc2ddca8455800b920b90b7b19d87e8286da349617b39023"
         },
         {
           "path": "profiles/news_model_editor.py",
-          "sha256": "4a529f8a99158a2b8d0abdd14c1633406f23f7765991d8dda47ce3cc1021346f"
+          "sha256": "85d1a83689ead804969145b2b9abbbcc26bd6613b6433a7a88a645a643b03e9f"
+        },
+        {
+          "path": "profiles/prompts/NEWS_RU_VERIFY.md",
+          "sha256": "70a800cbbbff008c0735f348d2e127623bc5cf94fb926de0306a60b258de0086"
+        },
+        {
+          "path": "profiles/prompts/NEWS_RU_DRAFT.md",
+          "sha256": "49e22fe2d804f0f9f5cb9b28254594cdb13a47ab6fa6c187f9feed99bffee79c"
+        },
+        {
+          "path": "profiles/prompts/NEWS_RU_DRAFT_V2.md",
+          "sha256": "8cbc1c585f65c33da1ac07f49be0e83000e6e42f428aba9fd1385d3ddbd8c089"
+        },
+        {
+          "path": "profiles/prompts/NEWS_RU_DRAFT_V3.md",
+          "sha256": "3f80a40e6bc5d136bad8581dbbacf6366ef246a8cdf3914abf65733d01bf3629"
+        },
+        {
+          "path": "profiles/prompts/NEWS_RU_DRAFT_V4.md",
+          "sha256": "15da1c98e4e88b0de0105c38b0d769d1a6028e81a1d9a6faad9303becf5946ca"
+        },
+        {
+          "path": "profiles/Dockerfile.news-prepare",
+          "sha256": "de45f09f454349e4979afe4bc449aa315987ac1034c2c63d026ee4cfcf9bdbd8"
+        },
+        {
+          "path": "profiles/model_gateway_service.py",
+          "sha256": "f5787f7a496bdbe3f17c947403674e8eaf7d72235ea2d8c0a0e3b7ae19542dd2"
         },
         {
           "path": "profiles/news_opencode_native.py",
@@ -478,7 +524,15 @@
         },
         {
           "path": "profiles/news_prepare_runner.py",
-          "sha256": "372283750a844b3140cb6a99b80f7ba18fc372ac96eed895d6ee13351f18caaf"
+          "sha256": "bca24aefddb3d67e6d5443568f640961da4cd0dd920de1dcfe43048e29b6840a"
+        },
+        {
+          "path": "profiles/news_ru_draft.py",
+          "sha256": "d909b74bd929e35189bd84eec4c8e9db8e568b003937a6b91d0da8abd3c9eed7"
+        },
+        {
+          "path": "profiles/news_review_evidence.py",
+          "sha256": "554fe9b1f9111c3c9a5b428638be355a7ec0434d627b30abb3ff42f39facd348"
         }
       ],
       "source_contract_inputs": [
@@ -598,16 +652,16 @@
         {
           "kind": "source",
           "path": "deployment/e8/compose.news-ru-opencode-rpc.yaml",
-          "sha256": "fa87b950615090feb4c036fd91ee0fed0d6dfbb0ff778b37334ca3f6a1954818"
+          "sha256": "8538bee3d47fc371da053835dbec84ac5f396b49807538af920366d1dc03d759"
         }
       ],
-      "effective_config_sha256": "55603ed9433167d69b45177ec6142fc6ef106d37d7dad16ef2fd6ca50b62fe4f",
+      "effective_config_sha256": "639bec1a80c192abfb0bbf503cf9fc3637e6bb990735410cc05bd82c6e9b196e",
       "config_hash_format": "UTF-8 canonical JSON, sort_keys=true, compact separators; exact snapshot-root prefix replaced by <SNAPSHOT_ROOT>; path separators in the remaining root-relative suffix are normalized to '/'; all other values unchanged.",
       "snapshot_policy": "Inputs are read once with stable metadata, hashed from captured bytes, copied with those same bytes, and generated/rendered only from the isolated snapshot. No manifest self-hash; manifest status remains incomplete.",
       "image_evidence_inputs": [
         {
           "path": "deployment/e3/README.md",
-          "sha256": "f29387ca6bdfe6834c45e32565536ddc0381d43a642df214ead887a53df6a8bd"
+          "sha256": "e395f934d3f8c1b4a76ef47d319abcc21cbdbdf09aa841926fd54dc89d79fc48"
         }
       ]
     },
@@ -649,15 +703,43 @@
       },
       {
         "path": "deployment/e8/Dockerfile.news-opencode-rpc",
-        "sha256": "238081fad2f4eab3e4d98e6683fa0e2c2828ac228e78fff7f0d4401df407e72b"
+        "sha256": "74baa09ecada722c254083e35ff9c25f1739c0f322c1f2a3535ae87a45f56a46"
       },
       {
         "path": "deployment/e8/serve_news_opencode.py",
-        "sha256": "7a4ba3f23c4c5bfe7d79056148a4991240d657254944070173f7fc75bcbbab5e"
+        "sha256": "d499030399293d14cc2ddca8455800b920b90b7b19d87e8286da349617b39023"
       },
       {
         "path": "profiles/news_model_editor.py",
-        "sha256": "4a529f8a99158a2b8d0abdd14c1633406f23f7765991d8dda47ce3cc1021346f"
+        "sha256": "85d1a83689ead804969145b2b9abbbcc26bd6613b6433a7a88a645a643b03e9f"
+      },
+      {
+        "path": "profiles/prompts/NEWS_RU_VERIFY.md",
+        "sha256": "70a800cbbbff008c0735f348d2e127623bc5cf94fb926de0306a60b258de0086"
+      },
+      {
+        "path": "profiles/prompts/NEWS_RU_DRAFT.md",
+        "sha256": "49e22fe2d804f0f9f5cb9b28254594cdb13a47ab6fa6c187f9feed99bffee79c"
+      },
+      {
+        "path": "profiles/prompts/NEWS_RU_DRAFT_V2.md",
+        "sha256": "8cbc1c585f65c33da1ac07f49be0e83000e6e42f428aba9fd1385d3ddbd8c089"
+      },
+      {
+        "path": "profiles/prompts/NEWS_RU_DRAFT_V3.md",
+        "sha256": "3f80a40e6bc5d136bad8581dbbacf6366ef246a8cdf3914abf65733d01bf3629"
+      },
+      {
+        "path": "profiles/prompts/NEWS_RU_DRAFT_V4.md",
+        "sha256": "15da1c98e4e88b0de0105c38b0d769d1a6028e81a1d9a6faad9303becf5946ca"
+      },
+      {
+        "path": "profiles/Dockerfile.news-prepare",
+        "sha256": "de45f09f454349e4979afe4bc449aa315987ac1034c2c63d026ee4cfcf9bdbd8"
+      },
+      {
+        "path": "profiles/model_gateway_service.py",
+        "sha256": "f5787f7a496bdbe3f17c947403674e8eaf7d72235ea2d8c0a0e3b7ae19542dd2"
       },
       {
         "path": "profiles/news_opencode_native.py",
@@ -669,7 +751,15 @@
       },
       {
         "path": "profiles/news_prepare_runner.py",
-        "sha256": "372283750a844b3140cb6a99b80f7ba18fc372ac96eed895d6ee13351f18caaf"
+        "sha256": "bca24aefddb3d67e6d5443568f640961da4cd0dd920de1dcfe43048e29b6840a"
+      },
+      {
+        "path": "profiles/news_ru_draft.py",
+        "sha256": "d909b74bd929e35189bd84eec4c8e9db8e568b003937a6b91d0da8abd3c9eed7"
+      },
+      {
+        "path": "profiles/news_review_evidence.py",
+        "sha256": "554fe9b1f9111c3c9a5b428638be355a7ec0434d627b30abb3ff42f39facd348"
       }
     ]
   },

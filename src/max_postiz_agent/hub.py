@@ -656,7 +656,7 @@ class HubService(Service):
         return configured, publishing
 
     def authorize_dispatch_fence(self, dispatch_id, *, expected_owner, expected_snapshot_hash,
-                                 min_lease_seconds=3):
+                                 min_lease_seconds=3, stop_requested=None):
         """Последний свежий fence после quality; без media, моделей и активации config."""
         from .server_state import require_running
 
@@ -665,6 +665,8 @@ class HubService(Service):
                 or not re.fullmatch(r"[a-f0-9]{64}", expected_snapshot_hash)
                 or isinstance(min_lease_seconds, bool) or not isinstance(min_lease_seconds, (int, float))
                 or not math.isfinite(min_lease_seconds) or min_lease_seconds < 1):
+            raise AgentError("ROUTE_DISPATCH_FENCE_INVALID", 409)
+        if stop_requested is not None and not callable(stop_requested):
             raise AgentError("ROUTE_DISPATCH_FENCE_INVALID", 409)
         configured, publishing = self._assert_current_route_runtime()
         # Отдельный session исключает старые paused/revoked/owner из identity map
@@ -702,12 +704,16 @@ class HubService(Service):
                     or current != expected_snapshot_hash or frozen != expected_snapshot_hash):
                 raise AgentError("APPROVAL_STALE", 409)
             self.bridge.check_approval(session, variant, dispatch.due_at)
-            require_running(self, session)
+            control = require_running(self, session)
+            if stop_requested is not None and control is None:
+                raise AgentError("EDITORIAL_NOT_INITIALIZED", 409)
             stamp = now()
             if (dispatch.state != "sending" or dispatch.owner != expected_owner
                     or not math.isfinite(dispatch.lease_until) or dispatch.lease_until <= stamp + min_lease_seconds
                     or not math.isfinite(dispatch.due_at) or dispatch.due_at > stamp):
                 raise AgentError("ROUTE_DISPATCH_LEASE_LOST", 409)
+            if stop_requested is not None and stop_requested():
+                raise AgentError("NEWS_DISPATCH_STOP_REQUESTED", 409)
             return dispatch.owner
 
     def export_manual(self, d, target):
@@ -727,7 +733,7 @@ class HubService(Service):
             shutil.copy2(path, root / f"media-{index}{path.suffix}")
         return Delivery("awaiting_manual")
 
-    def _send(self, d, t):
+    def _send(self, d, t, *, stop_requested=None):
         from .server_state import require_running
         require_running(self)
         try:
@@ -740,7 +746,9 @@ class HubService(Service):
         snap = d.snapshot
         from .platform_routes import DIRECT_ROUTES
         if t.route in DIRECT_ROUTES:
-            return self.routes.publish(d, t)
+            if stop_requested is None:
+                return self.routes.publish(d, t)
+            return self.routes.publish(d, t, stop_requested=stop_requested)
         if t.route == "manual":
             return self.export_manual(d, t)
         if t.route in {"max_browser", "max_api"}:
@@ -753,7 +761,27 @@ class HubService(Service):
                 attachment = (self.publisher.upload_video(path) if m["mime"] == "video/mp4"
                               else self.publisher.upload_image(path))
             if t.route == "max_browser":
-                return self.publisher.publish(t.destination, snap["body"], attachment, request_id=d.id)
+                browser_authority = None
+                browser_options = self.settings.app.get("max", {}).get("browser", {})
+                authority_required = browser_options.get("worker_lock_proof_required", False)
+                if type(authority_required) is not bool:
+                    raise AgentError("MAX_BROWSER_AUTHORITY_CONFIGURATION_INVALID", 409)
+                if authority_required:
+                    proof = getattr(self, "editorial_leader_proof", None)
+                    leader_check = getattr(self, "editorial_leader_check", None)
+                    if proof is None or not callable(leader_check):
+                        raise AgentError("MAX_BROWSER_AUTHORITY_REQUIRED", 409)
+                    leader_check()
+                    from .max_browser_authority import make_browser_dispatch_authority
+                    browser_authority = make_browser_dispatch_authority(
+                        proof, dispatch_id=d.id, dispatch_owner=d.owner,
+                        snapshot_hash=d.snapshot_hash, target_id=t.id,
+                        target_binding_hash=t.binding_hash, config_hash=self.settings.hash,
+                    )
+                if browser_authority is None:
+                    return self.publisher.publish(t.destination, snap["body"], attachment, request_id=d.id)
+                return self.publisher.publish(t.destination, snap["body"], attachment,
+                    request_id=d.id, _worker_authority=browser_authority)
             return self.publisher.publish(t.destination, snap["body"], attachment)
         if t.route == "postiz":
             # Public Postiz editors can bypass external approval without an ACL/guard.
@@ -783,34 +811,131 @@ class HubService(Service):
                       external_mutations=0)
         return True
 
-    def _expire_send_leases(self, *, scope=None, dispatch_id=None, actor="dispatch_worker"):
+    def _expire_send_leases(self, *, scope=None, dispatch_id=None, actor="dispatch_worker",
+                            target_scope=None):
         """Фехтуем только истёкшего отправителя; unknown никогда не становится retry."""
         stamp, expired = now(), 0
         with self.db.session.begin() as session:
+            if target_scope is not None:
+                from .server_state import require_running
+                control = require_running(self, session, lock=True)
+                if control is None:
+                    raise AgentError("EDITORIAL_NOT_INITIALIZED", 409)
             query = select(Dispatch).join(Variant).where(
                 Dispatch.lease_until <= stamp,
                 or_(Dispatch.state == "sending",
                     (Dispatch.state == "unknown") & (Dispatch.error == "SEND_LEASE_EXPIRED")
                     & Dispatch.owner.is_not(None)))
+            if target_scope is not None:
+                query = query.join(Target, Variant.target_id == Target.id).where(
+                    Target.id == target_scope["target_id"],
+                    Target.profile_id == target_scope["profile_id"],
+                    Target.platform == "telegram",
+                    Target.route == "telegram_api",
+                    Target.destination == target_scope["destination"],
+                    Target.binding_hash == target_scope["binding_hash"],
+                )
             if scope is not None:
                 query = query.where(Dispatch.id.in_(scope))
             if dispatch_id is not None:
                 query = query.where(Dispatch.id == dispatch_id)
-            for row in session.scalars(query.with_for_update(skip_locked=True, of=(Variant, Dispatch))):
+            lock_rows = (Variant, Dispatch, Target) if target_scope is not None else (Variant, Dispatch)
+            for row in session.scalars(query.with_for_update(skip_locked=True, of=lock_rows)):
                 expired += self._expire_send_lease(session, row, actor=actor, stamp=stamp)
         return expired
 
-    def publish_due(self, *, human_hourly_only=False, hourly_only=False, platform_routes_only=False):
+    def _dispatch_target_scope_ids(self, target_scope):
+        required = {"target_id", "profile_id", "platform", "route", "destination",
+                    "binding_hash", "database_identity_sha256"}
+        if not isinstance(target_scope, dict) or set(target_scope) != required:
+            raise AgentError("NEWS_DISPATCH_SCOPE_INVALID", 409)
+        if (any(not isinstance(target_scope[key], str) or not target_scope[key]
+                for key in required)
+                or target_scope["platform"] != "telegram"
+                or target_scope["route"] != "telegram_api"):
+            raise AgentError("NEWS_DISPATCH_SCOPE_INVALID", 409)
+        if not re.fullmatch(r"[a-f0-9]{64}", target_scope["database_identity_sha256"]):
+            raise AgentError("NEWS_DISPATCH_SCOPE_INVALID", 409)
+        if target_scope["database_identity_sha256"] != self.dispatch_database_identity_sha256():
+            raise AgentError("NEWS_DISPATCH_DATABASE_IDENTITY_MISMATCH", 409)
+        configured = [entry for entry in self.publishing.get("targets", [])
+                      if entry.get("id") == target_scope["target_id"]]
+        if len(configured) != 1:
+            raise AgentError("NEWS_DISPATCH_SCOPE_STALE", 409)
+        entry = configured[0]
+        profile_id = entry.get("profile_id")
+        try:
+            profile = self.settings.channel(profile_id)
+            expected_binding = fingerprint({"target": entry, "editorial_config": self.settings.hash})
+        except (AgentError, TypeError, ValueError):
+            raise AgentError("NEWS_DISPATCH_SCOPE_STALE", 409) from None
+        expected = {
+            "target_id": entry.get("id"), "profile_id": profile_id,
+            "platform": entry.get("platform"), "route": entry.get("route"),
+            "destination": entry.get("destination"), "binding_hash": expected_binding,
+            "database_identity_sha256": target_scope["database_identity_sha256"],
+        }
+        if (target_scope != expected or entry.get("enabled") is not True
+                or profile.get("enabled") is not True
+                or profile.get("publication", {}).get("mode") == "dry_run"):
+            raise AgentError("NEWS_DISPATCH_SCOPE_STALE", 409)
+        return (select(Dispatch.id).join(Variant).join(Target).where(
+            Target.id == expected["target_id"],
+            Target.profile_id == expected["profile_id"],
+            Target.platform == "telegram",
+            Target.route == "telegram_api",
+            Target.destination == expected["destination"],
+            Target.binding_hash == expected["binding_hash"],
+        ))
+
+    def dispatch_database_identity_sha256(self):
+        """Hash the live database identity without including DSN credentials."""
+        engine = self.db.engine
+        if engine.dialect.name == "postgresql":
+            from sqlalchemy import text
+
+            query = text("""SELECT current_database(), oid::bigint,
+                extract(epoch from pg_postmaster_start_time())::text, current_user
+                FROM pg_catalog.pg_database WHERE datname=current_database()""")
+            with engine.connect() as connection:
+                row = connection.execute(query).one_or_none()
+            if row is None:
+                raise AgentError("NEWS_DISPATCH_DATABASE_IDENTITY_UNAVAILABLE", 409)
+            if (len(row) != 4 or not isinstance(row[0], str) or not row[0]
+                    or isinstance(row[1], bool) or not isinstance(row[1], int)
+                    or not isinstance(row[2], str) or not row[2]
+                    or not isinstance(row[3], str) or not row[3]):
+                raise AgentError("NEWS_DISPATCH_DATABASE_IDENTITY_UNAVAILABLE", 409)
+            return fingerprint({"database": row[0], "oid": row[1],
+                                "postmaster_start_epoch": row[2], "current_user": row[3]})
+        # Local test harnesses may exercise scope filtering with SQLite. The
+        # worker itself refuses every non-PostgreSQL database before dispatch.
+        url = engine.url
+        return fingerprint({"dialect": engine.dialect.name, "database": url.database or ""})
+
+    def publish_due(self, *, human_hourly_only=False, hourly_only=False, platform_routes_only=False,
+                    target_scope=None, stop_requested=None):
         from .server_models import MobileItemHold
         from .server_state import require_running
         try:
-            require_running(self)
+            control = require_running(self)
         except AgentError as exc:
             if exc.code == "EDITORIAL_PAUSED":
                 return 0
             raise
+        if target_scope is not None and control is None:
+            raise AgentError("EDITORIAL_NOT_INITIALIZED", 409)
         completed = 0
         scope = None
+        if target_scope is not None:
+            if human_hourly_only or hourly_only or platform_routes_only:
+                raise AgentError("DISPATCH_SCOPE_INVALID")
+            scope = self._dispatch_target_scope_ids(target_scope)
+            if stop_requested is not None and not callable(stop_requested):
+                raise AgentError("DISPATCH_SCOPE_INVALID")
+            # Check configured bytes and route credentials before even the scoped
+            # lease sweep; stale configuration must not mutate dispatch state.
+            self._assert_current_route_runtime()
         if platform_routes_only:
             from .platform_routes import DIRECT_ROUTES
             if human_hourly_only or hourly_only:
@@ -838,15 +963,26 @@ class HubService(Service):
                              [fingerprint(value) for value in article_cycle._policies()]),
                          TargetApproval.actor.in_(actors), TargetApproval.revoked.is_(False)))
         # Expired send leases are uncertain; never select them for a second send.
-        self._expire_send_leases(scope=scope)
-        for _ in range(50):
+        if target_scope is not None and stop_requested is not None and stop_requested():
+            return 0
+        if target_scope is None:
+            self._expire_send_leases(scope=scope)
+        else:
+            self._expire_send_leases(scope=scope, target_scope=target_scope)
+        for _ in range(1 if target_scope is not None else 50):
+            if target_scope is not None and stop_requested is not None and stop_requested():
+                break
             with self.db.session.begin() as s:
                 try:
-                    require_running(self, s, lock=True)
+                    control = require_running(self, s, lock=True)
                 except AgentError as exc:
                     if exc.code == "EDITORIAL_PAUSED":
                         break
                     raise
+                if target_scope is not None and control is None:
+                    raise AgentError("EDITORIAL_NOT_INITIALIZED", 409)
+                if target_scope is not None and stop_requested is not None and stop_requested():
+                    break
                 query = select(Dispatch).join(Variant).join(Target).where(
                     Dispatch.state.in_({"pending", "retry_wait"}), Target.paused.is_(False),
                     ~select(MobileItemHold.variant_id).where(MobileItemHold.variant_id == Dispatch.variant_id,
@@ -854,6 +990,8 @@ class HubService(Service):
                     or_(Dispatch.due_at <= now(), Target.route == "postiz")).order_by(Dispatch.due_at)
                 if scope is not None:
                     query = query.where(Dispatch.id.in_(scope))
+                if target_scope is not None:
+                    query = query.where(Target.enabled.is_(True))
                 # Lock content and dispatch together; editors take Variant first.
                 # SKIP LOCKED avoids waiting on a concurrently edited variant.
                 d = s.scalar(query.with_for_update(skip_locked=True, of=(Variant, Dispatch, Target)))
@@ -880,7 +1018,10 @@ class HubService(Service):
             error = None
             preflight_unavailable = False
             try:
-                delivery = self._send(d, t)
+                if target_scope is None or stop_requested is None:
+                    delivery = self._send(d, t)
+                else:
+                    delivery = self._send(d, t, stop_requested=stop_requested)
                 if delivery.state == "unknown" and delivery.evidence:
                     candidate = delivery.evidence.get("failure_code")
                     if isinstance(candidate, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{1,63}", candidate):

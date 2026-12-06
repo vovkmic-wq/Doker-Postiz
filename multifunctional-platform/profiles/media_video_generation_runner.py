@@ -14,6 +14,17 @@ import media_generation_store as store
 from comfy_video_adapter import ComfyVideoAdapter, ComfyVideoError
 
 
+G2_HELD_BINDING_VERSION = store.G2_HELD_BINDING_VERSION
+
+
+def g2_execution_hold(job: dict[str, Any], *, instance_id: str, request_id: str) -> dict[str, Any] | None:
+    if (instance_id, request_id) == (store.G2_VIDEO_INSTANCE_ID, store.G2_VIDEO_REQUEST_ID):
+        return {"state": job["state"], "result": "execution_held",
+                "reason_code": "G2_VIDEO_RUNTIME_AUTHORIZATION_REQUIRED",
+                "request_id": request_id, "publishable": False}
+    return None
+
+
 class MediaVideoRunnerError(ValueError):
     """Stable orchestration failure without prompt/model contents."""
 
@@ -106,6 +117,8 @@ class MediaVideoGenerationRunner:
         job = store.load_job(connection, instance_id=instance_id, request_id=request_id)
         if job is None:
             raise MediaVideoRunnerError("MEDIA_JOB_NOT_FOUND")
+        if (held := g2_execution_hold(job, instance_id=instance_id, request_id=request_id)) is not None:
+            return held
         if job["state"] != "prepared":
             return {"state": job["state"], "result": "not_submitted", "request_id": request_id}
         from storage_admission import (
@@ -176,6 +189,8 @@ class MediaVideoGenerationRunner:
         job = store.load_job(connection, instance_id=instance_id, request_id=request_id)
         if job is None:
             raise MediaVideoRunnerError("MEDIA_JOB_NOT_FOUND")
+        if (held := g2_execution_hold(job, instance_id=instance_id, request_id=request_id)) is not None:
+            return held
         if job["state"] not in {"submitting", "submit_unknown"}:
             return {"state": job["state"], "result": "not_reconciled", "request_id": request_id}
         self._verify_binding(job, require_models=False)
@@ -207,6 +222,8 @@ class MediaVideoGenerationRunner:
         job = store.load_job(connection, instance_id=instance_id, request_id=request_id)
         if job is None:
             raise MediaVideoRunnerError("MEDIA_JOB_NOT_FOUND")
+        if (held := g2_execution_hold(job, instance_id=instance_id, request_id=request_id)) is not None:
+            return held
         if job["state"] not in {"submitted", "running"}:
             return {"state": job["state"], "result": "not_polled", "request_id": request_id}
         if not isinstance(job.get("remote_job_id"), str):

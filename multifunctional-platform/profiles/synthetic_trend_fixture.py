@@ -18,6 +18,18 @@ FIXTURE_ROOT = Path(__file__).resolve().parents[1] / "deployment/e7/trend-synthe
 ORIGINAL = FIXTURE_ROOT / "original.md"
 TERMS = FIXTURE_ROOT / "terms.md"
 PUBLISHERS = FIXTURE_ROOT / "publishers.json"
+GLASS_GARDENS_FIXTURE = "glass-gardens-v1"
+G2_FIXTURE = "paper-moon-lanterns-v2"
+G2_FIXTURE_ROOT = FIXTURE_ROOT.with_name("trend-wan-candidate-fixture")
+PUBLISHER_FILES = ("publisher-us-a.json", "publisher-gb-b.json", "publisher-jp-c.json")
+G2_PINS = {
+    "original.md": "28e4abe5aa301a561d35b2d2ec16ef0d2fbc593d4421a5bb61d3fc0fba4c189c",
+    "terms.md": "2c12118b1a60dea109444040d1044cefb99ad851c7b2818c89ee56b5af31745a",
+    "publishers.json": "4b5c2a414571dfe39864ddceb23febe790c36d649d331cc8a360e2e15f08583f",
+    "publisher-us-a.json": "33c4330910fbb749336ffbaa0001a2f176a758ec63228170e691a8c26f3f8b39",
+    "publisher-gb-b.json": "4883d947ef3b3be58fcabee467aef57a723bb9d31eee9ba0b3e8f72040c47988",
+    "publisher-jp-c.json": "9d0f714a629e2f2f3da153b857f7480ab20ef25f9d8a57268df6f0ac0236a2b9",
+}
 
 
 def _sha(data: bytes) -> str:
@@ -30,11 +42,27 @@ def _read(path: Path) -> bytes:
     return path.read_bytes()
 
 
-def build_observations(*, window_start: str, window_end: str, observed_at: str) -> list[dict[str, Any]]:
+def _read_fixture(fixture: str) -> dict[str, bytes]:
+    if fixture == GLASS_GARDENS_FIXTURE:
+        paths = [ORIGINAL, TERMS, PUBLISHERS, *(FIXTURE_ROOT / name for name in PUBLISHER_FILES)]
+        return {path.name: _read(path) for path in paths}
+    if fixture != G2_FIXTURE:
+        raise ValueError("SYNTHETIC_FIXTURE_ID_INVALID")
+    if G2_FIXTURE_ROOT.is_symlink():
+        raise ValueError("SYNTHETIC_FIXTURE_FILE_INVALID")
+    files = {name: _read(G2_FIXTURE_ROOT / name) for name in G2_PINS}
+    if any(_sha(files[name]) != expected for name, expected in G2_PINS.items()):
+        raise ValueError("SYNTHETIC_FIXTURE_HASH_MISMATCH")
+    return files
+
+
+def build_observations(*, window_start: str, window_end: str, observed_at: str,
+                       fixture: str = GLASS_GARDENS_FIXTURE) -> list[dict[str, Any]]:
     """Return exact deterministic observations bound to checked fixture bytes."""
-    original = _read(ORIGINAL)
-    terms = _read(TERMS)
-    manifest = json.loads(_read(PUBLISHERS))
+    files = _read_fixture(fixture)
+    original = files["original.md"]
+    terms = files["terms.md"]
+    manifest = json.loads(files["publishers.json"])
     if manifest.get("schema") != "synthetic-trend-publishers/v1" or manifest.get("fixture_only") is not True:
         raise ValueError("SYNTHETIC_FIXTURE_MANIFEST_INVALID")
     if manifest.get("claims_real_popularity") is not False:
@@ -49,8 +77,7 @@ def build_observations(*, window_start: str, window_end: str, observed_at: str) 
     seen_groups: set[str] = set()
     seen_regions: set[str] = set()
     for item in manifest["publisher_records"]:
-        evidence_path = FIXTURE_ROOT / item["record_file"]
-        evidence_bytes = _read(evidence_path)
+        evidence_bytes = files[item["record_file"]]
         evidence = json.loads(evidence_bytes)
         if (evidence.get("fixture_only") is not True
                 or evidence.get("publisher_group") != item["publisher_group"]
@@ -88,23 +115,25 @@ def build_observations(*, window_start: str, window_end: str, observed_at: str) 
     return rows
 
 
-def build_profile(*, instance_id: str, source_template: dict[str, Any]) -> dict[str, Any]:
+def build_profile(*, instance_id: str, source_template: dict[str, Any],
+                  fixture: str = GLASS_GARDENS_FIXTURE) -> dict[str, Any]:
     """Build a paused/manual profile bound to this private fixture only."""
     if not isinstance(instance_id, str) or not instance_id.startswith("trend-synthetic-"):
         raise ValueError("SYNTHETIC_INSTANCE_ID_INVALID")
     profile = deepcopy(source_template)
     options = profile["profile_options"]
     rules = policy(version="trend-score-v2")
+    files = _read_fixture(fixture)
+    manifest = json.loads(files["publishers.json"])
     profile.update(instance_id=instance_id, state="paused", approval={"mode": "manual"})
     profile["topics"] = {
-        "include": ["Fictional glass gardens"], "exclude": [], "languages": ["en"],
+        "include": [manifest["topic_label"]], "exclude": [], "languages": ["en"],
     }
-    manifest = json.loads(_read(PUBLISHERS))
-    terms_hash = _sha(_read(TERMS))
-    original_hash = _sha(_read(ORIGINAL))
+    terms_hash = _sha(files["terms.md"])
+    original_hash = _sha(files["original.md"])
     profile["sources"] = []
     for item in manifest["publisher_records"]:
-        evidence = _read(FIXTURE_ROOT / item["record_file"])
+        evidence = files[item["record_file"]]
         profile["sources"].append({
             "source_id": item["source_id"], "kind": "rss",
             "url": f"https://{item['source_id']}.fixture.invalid/synthetic-only",
@@ -130,14 +159,12 @@ def build_profile(*, instance_id: str, source_template: dict[str, Any]) -> dict[
         "selection": {
             "max_topics": 1, "max_score_age_seconds": 3600, "cooldown_seconds": 3600,
             "min_score": "0.5", "min_confidence": "0.5", "max_per_category": 1,
-            "topic_categories": {"topic-glass-gardens-v1": "synthetic-test"},
+            "topic_categories": {manifest["topic_id"]: "synthetic-test"},
         },
     })
     return profile
 
 
-def fixture_hashes() -> dict[str, str]:
+def fixture_hashes(fixture: str = GLASS_GARDENS_FIXTURE) -> dict[str, str]:
     """Stable public hashes for the exact self-authored test fixture inputs."""
-    paths = [ORIGINAL, TERMS, PUBLISHERS, *(FIXTURE_ROOT / f"publisher-{suffix}.json"
-                                             for suffix in ("us-a", "gb-b", "jp-c"))]
-    return {path.name: _sha(_read(path)) for path in paths}
+    return {name: _sha(data) for name, data in _read_fixture(fixture).items()}

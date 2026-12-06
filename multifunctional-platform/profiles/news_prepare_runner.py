@@ -8,9 +8,11 @@ import importlib.metadata
 import json
 import math
 import os
+from contextlib import nullcontext
 from pathlib import Path
 import re
 import signal
+import sys
 import threading
 import time
 from typing import Any
@@ -205,6 +207,8 @@ def _wait_for_opencode(root: Path, timeout_seconds: int) -> None:
 
 
 def _profile_source_binding(core, profile_record: dict, source_id: str) -> dict:
+    from max_postiz_agent.config import AgentError
+
     profile = profile_record["config"]
     if (profile.get("profile") != "news" or not profile.get("instance_id")
             or profile_record.get("revision") is None):
@@ -220,7 +224,7 @@ def _profile_source_binding(core, profile_record: dict, source_id: str) -> dict:
     if (channel["include_topics"] != profile.get("topics", {}).get("include")
             or channel["exclude_topics"] != profile.get("topics", {}).get("exclude")
             or channel.get("publication", {}).get("mode") != "review"):
-        raise ValueError("NEWS_PREPARE_PROFILE_BINDING_MISMATCH")
+        raise AgentError("NEWS_PREPARE_PROFILE_BINDING_MISMATCH", 409)
     return source
 
 
@@ -358,10 +362,33 @@ def prepare_one(core, control, events, *, instance_id: str,
                     "instance_id": instance_id, "profile_revision": profile_record["revision"],
                     "error_code": "STORAGE_ADMISSION_DECISION_INVALID"}
         admission_warning = admission if admission["state"] == "warning" else None
-        claim = begin_claim(events, instance_id=instance_id, observation_id=observation_id,
-                            profile_revision=profile_record["revision"],
-                            evidence_sha256=proof["evidence_sha256"],
-                            admission_receipt=durable_admission)
+        runtime_admission = durable_admission is not None and "ready_sha256" in durable_admission
+        from storage_admission import SnapshotAdmissionLockError
+        try:
+            lock_context = _snapshot_admission_lock() if runtime_admission else nullcontext()
+            with lock_context:
+                if runtime_admission:
+                    # The publisher takes this same inode exclusively. Hold a
+                    # shared lock across the final byte-level recheck and claim
+                    # commit so those inputs cannot be replaced in between.
+                    current_admission = _check_new_prepare_admission(instance_id, config)
+                    if not current_admission.get("allowed"):
+                        return {"state": "storage_blocked", "observation_id": observation_id,
+                                "instance_id": instance_id, "profile_revision": profile_record["revision"],
+                                "error_code": current_admission.get(
+                                    "reason_code", "STORAGE_ADMISSION_RECHECK_FAILED")}
+                    if current_admission != durable_admission:
+                        return {"state": "storage_blocked", "observation_id": observation_id,
+                                "instance_id": instance_id, "profile_revision": profile_record["revision"],
+                                "error_code": "STORAGE_ADMISSION_INPUT_CHANGED"}
+                claim = begin_claim(events, instance_id=instance_id, observation_id=observation_id,
+                                    profile_revision=profile_record["revision"],
+                                    evidence_sha256=proof["evidence_sha256"],
+                                    admission_receipt=durable_admission)
+        except SnapshotAdmissionLockError as exc:
+            return {"state": "storage_blocked", "observation_id": observation_id,
+                    "instance_id": instance_id, "profile_revision": profile_record["revision"],
+                    "error_code": exc.code}
         if not claim["created"]:
             if claim["state"] in {"claimed", "bound", "model_started"}:
                 recover_active_claim(events, instance_id=instance_id, observation_id=observation_id,
@@ -492,6 +519,12 @@ def _check_new_prepare_admission(instance_id: str, profile: dict[str, Any]) -> d
     )
 
 
+def _snapshot_admission_lock():
+    from storage_admission import snapshot_admission_lock
+
+    return snapshot_admission_lock()
+
+
 def _with_admission_warning(result: dict[str, Any], decision: dict[str, Any] | None) -> dict[str, Any]:
     if decision is not None and decision.get("state") == "warning":
         result["storage_admission"] = {"state": "warning",
@@ -552,6 +585,20 @@ def _error_code(exc: Exception) -> str:
     if isinstance(value, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", value):
         return value
     return "NEWS_PREPARATION_INTERRUPTED_UNKNOWN"
+
+
+def _report_worker_error(exc: Exception, *, phase: str, code: str | None = None) -> None:
+    error = code or _error_code(exc)
+    if error == "NEWS_PREPARATION_INTERRUPTED_UNKNOWN":
+        trace = exc.__traceback__
+        boundary_line = None
+        while trace is not None:
+            if trace.tb_frame.f_code.co_filename == __file__:
+                boundary_line = trace.tb_lineno
+            trace = trace.tb_next
+        print(json.dumps({"phase": phase, "reason_code": error, "runner_line": boundary_line},
+                         sort_keys=True), file=sys.stderr, flush=True)
+    print(json.dumps({"state": "error", "code": error}, sort_keys=True), flush=True)
 
 
 def _read_dsn(env_name: str) -> str:
@@ -781,7 +828,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:
         if "core" in locals():
             core.close()
-        print(json.dumps({"state": "error", "code": _error_code(exc)}, sort_keys=True), flush=True)
+        _report_worker_error(exc, phase="startup")
         return 1
 
     stop = threading.Event()
@@ -820,13 +867,13 @@ def main(argv: list[str] | None = None) -> int:
                         _write_worker_status("cycle_error")
                     except Exception:
                         error = "NEWS_PREPARE_STATUS_WRITE_FAILED"
-                    print(json.dumps({"state": "error", "code": error}, sort_keys=True), flush=True)
+                    _report_worker_error(exc, phase="cycle", code=error)
                     code = 1
                 if args.once:
                     return code
                 stop.wait(args.tick_seconds)
     except Exception as exc:
-        print(json.dumps({"state": "error", "code": _error_code(exc)}, sort_keys=True), flush=True)
+        _report_worker_error(exc, phase="leadership")
         code = 1
     finally:
         core.close()

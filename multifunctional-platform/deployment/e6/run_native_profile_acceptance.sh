@@ -10,15 +10,26 @@ ui=${E56_UI_CONTAINER:?Set this disposable profile Postiz container name}
 image=${E56_UI_IMAGE_ID:?Set the combined verified UI image ID}
 [[ "$image" =~ ^sha256:[0-9a-f]{64}$ ]]
 test "$(docker inspect --format '{{.Image}}' "$ui")" = "$image"
-test "$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$ui")" = "e56-ui-$profile"
+project=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$ui")
+tls=()
+args=()
+if [[ -n ${E56_LOOPBACK_CERTIFICATE:-} ]]; then
+    [[ "$profile" = recipes && "$project" = e56-ui-recipes-current ]]
+    certificate=$(realpath -e "$E56_LOOPBACK_CERTIFICATE")
+    [[ -f "$certificate" ]]
+    tls=(-v "$certificate:/opt/e56/data/fixture.crt:ro" -e NODE_EXTRA_CA_CERTS=/opt/e56/data/fixture.crt)
+    args+=(--loopback-certificate /opt/e56/data/fixture.crt)
+else
+    [[ "$project" = "e56-ui-$profile" ]]
+fi
 test "$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}' "$ui")" = postiz
 login=$(realpath -e "${E56_SYNTHETIC_LOGIN_FILE:?Set the ignored synthetic owner login file}")
 test "$(stat -c %u:%a "$login")" = 10001:600
 base=sha256:72abd7503e31896f499d7bd8407d8bfced6a7a5084753394763e1a5e4f472971
-args=()
 [[ "$mode" != withdrawn ]] || args+=(--withdrawn)
 docker run --rm --pull never --network "container:$ui" --read-only --cap-drop ALL --tmpfs /tmp \
     --shm-size=160m -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e E3_TEST_LOGIN_FILE=/opt/e56/data/login.json \
+    "${tls[@]}" \
     -v "$login:/opt/e56/data/login.json:ro" \
     -v "$here/../e3/browser_probe.py:/opt/e56/multifunctional-platform/deployment/e3/browser_probe.py:ro" \
     -v "$here/native_profile_acceptance.py:/opt/e56/multifunctional-platform/deployment/e6/native_profile_acceptance.py:ro" \

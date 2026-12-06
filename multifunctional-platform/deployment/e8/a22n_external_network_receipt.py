@@ -364,6 +364,49 @@ def _endpoint_map(
     return mapped
 
 
+def _verified_policy(policy_bytes: bytes, policy_sha256: str, public_key_pem: bytes, now: datetime):
+    if now.utcoffset() is None:
+        _fail("A22N_EXT_NET_VERIFICATION_TIME_INVALID")
+    policy = _parse_document(policy_bytes, limit=_MAX_POLICY_BYTES, code="A22N_EXT_NET_POLICY_INVALID")
+    if not isinstance(policy_sha256, str) or not _SHA256.fullmatch(policy_sha256):
+        _fail("A22N_EXT_NET_POLICY_PIN_INVALID")
+    if _sha256(policy_bytes) != policy_sha256:
+        _fail("A22N_EXT_NET_POLICY_PIN_MISMATCH")
+    _validate_policy(policy, now)
+    return policy, _public_key(public_key_pem, policy)
+
+
+def verify_precreate_receipt(
+    *, policy_bytes: bytes, policy_sha256: str, precreate_bytes: bytes,
+    public_key_pem: bytes, now: datetime | None = None,
+) -> dict[str, Any]:
+    """Verify a signed owner baseline before NEWS endpoints can exist."""
+    now = now or datetime.now(timezone.utc)
+    policy, key = _verified_policy(policy_bytes, policy_sha256, public_key_pem, now)
+    precreate = _parse_document(precreate_bytes, limit=_MAX_RECEIPT_BYTES, code="A22N_EXT_NET_RECEIPT_INVALID")
+    _schema_validate(precreate, _RECEIPT_SCHEMA, "A22N_EXT_NET_RECEIPT_INVALID")
+    _verify_signature(precreate, key, policy["key_id"])
+    _receipt_scope(precreate, policy, policy_sha256)
+    if precreate["stage"] != "precreate" or precreate["precreate_receipt_sha256"] is not None:
+        _fail("A22N_EXT_NET_RECEIPT_PAIR_MISMATCH")
+    observed = _parse_utc(precreate["host"]["observed_at"], "A22N_EXT_NET_RECEIPT_TIME_INVALID")
+    issued = _parse_utc(policy["issued_at"], "A22N_EXT_NET_POLICY_TIME_INVALID")
+    if not issued <= observed <= now:
+        _fail("A22N_EXT_NET_RECEIPT_TIME_INVALID")
+    if (now - observed).total_seconds() > policy["max_receipt_age_seconds"]:
+        _fail("A22N_EXT_NET_RECEIPT_STALE")
+    owner = _endpoint_map(precreate, policy, stage="precreate")
+    return {
+        "status": "signed_precreate_baseline_consistent",
+        "verification_scope": "artifact_signature_and_policy_consistency_only_not_runtime_acceptance",
+        "policy_sha256": policy_sha256,
+        "precreate_receipt_sha256": _sha256(precreate_bytes),
+        "host_id": policy["host_id"],
+        "network_id": precreate["network"]["docker"]["id"],
+        "owner_endpoints": len(owner),
+    }
+
+
 def verify_receipt_pair(
     *, policy_bytes: bytes, policy_sha256: str,
     precreate_bytes: bytes, postcreate_bytes: bytes,
@@ -375,15 +418,7 @@ def verify_receipt_pair(
     not query Docker or establish that a signer observed truthful runtime state.
     """
     now = now or datetime.now(timezone.utc)
-    if now.utcoffset() is None:
-        _fail("A22N_EXT_NET_VERIFICATION_TIME_INVALID")
-    policy = _parse_document(policy_bytes, limit=_MAX_POLICY_BYTES, code="A22N_EXT_NET_POLICY_INVALID")
-    if not isinstance(policy_sha256, str) or not _SHA256.fullmatch(policy_sha256):
-        _fail("A22N_EXT_NET_POLICY_PIN_INVALID")
-    if _sha256(policy_bytes) != policy_sha256:
-        _fail("A22N_EXT_NET_POLICY_PIN_MISMATCH")
-    _validate_policy(policy, now)
-    key = _public_key(public_key_pem, policy)
+    policy, key = _verified_policy(policy_bytes, policy_sha256, public_key_pem, now)
     precreate = _parse_document(
         precreate_bytes, limit=_MAX_RECEIPT_BYTES, code="A22N_EXT_NET_RECEIPT_INVALID",
     )

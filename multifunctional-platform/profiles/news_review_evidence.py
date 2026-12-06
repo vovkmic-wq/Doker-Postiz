@@ -43,12 +43,44 @@ def _replay_generation(root, usage, task, model_id):
     session = bound.get("session_id")
     response_value = _session_json(raw["response.raw"])
     text = response_value.get("data", response_value)["text"]
-    result = extract_object(text)
+    raw_result = extract_object(text)
+    from news_ru_draft import (BUDGETED_CONTRACT_VERSIONS, RAW_PROMPT_SHA256_BY_VERSION,
+                               RAW_VERIFY_PROMPT_SHA256, news_ru_draft_model_context,
+                               project_versioned_news_ru_draft)
+
+    raw_contract_version = usage.get("raw_contract_version")
+    verify_contract_version = usage.get("ru_draft_contract_version")
+    expected_draft_prompt_sha = (
+        RAW_PROMPT_SHA256_BY_VERSION.get(raw_contract_version)
+        if isinstance(raw_contract_version, str) else None
+    )
+    if raw_contract_version is None:
+        if ("raw_result_sha256" in usage
+                or usage.get("result_sha256") != fingerprint(raw_result)):
+            raise ValueError("NEWS_REVIEW_DECISION_INVALID")
+    elif expected_draft_prompt_sha is not None:
+        if (task != "draft" or model_id != "qwen35-9b"
+                or usage.get("raw_result_sha256") != sha256(text.encode("utf-8")).hexdigest()):
+            raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID")
+    else:
+        raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID")
     prompt = intent["prompt"]
     prompt_hash = sha256(prompt.encode()).hexdigest()
     text_hash = sha256(text.encode()).hexdigest()
     marker = f"\nTask type: {task}\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
     preface, sep, payload = prompt.partition(marker)
+    if expected_draft_prompt_sha is not None and (
+            usage.get("raw_contract_prompt_sha256") != expected_draft_prompt_sha
+            or sha256(preface.encode("utf-8")).hexdigest() != expected_draft_prompt_sha):
+        raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID")
+    if verify_contract_version is None:
+        if "ru_verify_prompt_sha256" in usage:
+            raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID")
+    elif (task != "verify" or not isinstance(verify_contract_version, str)
+          or verify_contract_version not in RAW_PROMPT_SHA256_BY_VERSION
+          or usage.get("ru_verify_prompt_sha256") != RAW_VERIFY_PROMPT_SHA256
+          or sha256(preface.encode("utf-8")).hexdigest() != RAW_VERIFY_PROMPT_SHA256):
+        raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID")
     if (not sep or not preface or intent["model"] != {"providerID":"proxmox","id":model_id}
             or intent.get("contract") != "opencode-request-v1"
             or intent["id"] != directory.rsplit("/", 1)[1] or intent["transport"] != "session"
@@ -64,20 +96,27 @@ def _replay_generation(root, usage, task, model_id):
                    or type(meta.get("body_bytes")) is not int or meta["body_bytes"] != len(raw[name])
                    for meta, name in ((created, "create.raw"), (response, "response.raw")))
             or validated.get("text_sha256") != text_hash
-            or type(validated.get("text_bytes")) is not int or validated["text_bytes"] != len(text.encode())
-            or usage["result_sha256"] != fingerprint(result)):
+            or type(validated.get("text_bytes")) is not int or validated["text_bytes"] != len(text.encode())):
         raise ValueError("NEWS_REVIEW_DECISION_INVALID")
     context = parse_json(payload)
     from news_model_editor import NEWS_RU_PUBLICATION_TIME, news_ru_model_context
 
-    if "model_context_sha256" in usage or NEWS_RU_PUBLICATION_TIME in context:
-        original = {key: value for key, value in context.items() if key != NEWS_RU_PUBLICATION_TIME}
+    require_budget = task == "draft" and raw_contract_version in BUDGETED_CONTRACT_VERSIONS
+    if (require_budget or "model_context_sha256" in usage
+            or NEWS_RU_PUBLICATION_TIME in context):
+        strip_keys = {NEWS_RU_PUBLICATION_TIME}
+        if require_budget:
+            strip_keys.add("news_ru_draft_budget")
+        original = {key: value for key, value in context.items() if key not in strip_keys}
         if (task not in {"draft", "verify"}
                 or usage.get("model_context_sha256") != fingerprint(context)
-                or NEWS_RU_PUBLICATION_TIME not in context):
+                or NEWS_RU_PUBLICATION_TIME not in context
+                or require_budget and "news_ru_draft_budget" not in context):
             raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
         try:
-            expected = news_ru_model_context(original)
+            expected = (news_ru_draft_model_context(original, raw_contract_version)
+                        if require_budget
+                        else news_ru_model_context(original))
         except ValueError:
             raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH") from None
         if context != expected:
@@ -85,6 +124,15 @@ def _replay_generation(root, usage, task, model_id):
         context = original
     if usage["context_sha256"] != fingerprint(context):
         raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+    if raw_contract_version is None:
+        result = raw_result
+    else:
+        try:
+            result = project_versioned_news_ru_draft(raw_result, context, raw_contract_version)
+        except ValueError:
+            raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID") from None
+        if usage.get("result_sha256") != fingerprint(result):
+            raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID")
     files.verify()
     return context, result
 
@@ -129,6 +177,8 @@ def check_generation_rows(session, settings, candidate, material, channel, *, re
                             require_verified=require_verified)
     draft_context = {key: val for key, val in context.items() if key != "draft"}
     draft = one("draft", "proxmox/qwen35-9b", "context_sha256", fingerprint(draft_context))
+    if draft.get("raw_contract_version") != review.get("ru_draft_contract_version"):
+        raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID")
     writer_context, writer_result = _replay_generation(settings.root, draft, "draft", "qwen35-9b")
     if writer_context != draft_context or writer_result != candidate:
         raise ValueError("NEWS_DRAFT_MODEL_RESULT_MISMATCH")

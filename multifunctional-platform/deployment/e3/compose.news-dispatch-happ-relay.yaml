@@ -1,0 +1,31 @@
+# Optional additive overlay. Include only after the externally managed Happ
+# Unix socket has been verified for this isolated sender instance.
+services:
+  news-dispatch:
+    environment:
+      NEWS_TELEGRAM_PROXY: http://127.0.0.1:17809
+
+  telegram-happ-relay:
+    image: ${EDITORIAL_PLATFORM_IMAGE:?Set the exact pinned 0.15.28 platform image}
+    pull_policy: never
+    profiles: [news-dispatch]
+    user: "10001:10001"
+    command: [news-telegram-happ-relay]
+    volumes:
+      - type: bind
+        source: ${NEWS_DISPATCH_HAPP_SOCKET_DIR:?Set the exact verified Happ socket directory}
+        target: /run/happ-telegram
+        read_only: true
+        bind:
+          create_host_path: false
+    network_mode: service:news-dispatch
+    depends_on:
+      news-dispatch:
+        condition: service_started
+    restart: "no"
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=8m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

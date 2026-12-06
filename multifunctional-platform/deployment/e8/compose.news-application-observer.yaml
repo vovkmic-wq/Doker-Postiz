@@ -1,0 +1,70 @@
+services:
+  news-application-observer:
+    image: ${NEWS_OBSERVER_IMAGE:?Set the verified observer image ID}
+    pull_policy: never
+    restart: "no"
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    pids_limit: 64
+    command:
+      - --instance
+      - ${NEWS_OBSERVER_INSTANCE:?Set the single NEWS instance}
+      - --profile
+      - news
+      - --window-id
+      - ${NEWS_OBSERVER_WINDOW:?Set the observation window ID}
+      - --output
+      - /var/observer/${NEWS_OBSERVER_WINDOW}.jsonl
+      - --lock-dir
+      - /var/observer/locks
+      - --count
+      - ${NEWS_OBSERVER_COUNT:?Set the sample count}
+      - --
+      - /opt/venv/bin/python
+      - -B
+      - /opt/news-poll-worker/probe_news_application_metrics.py
+      - --instance
+      - ${NEWS_OBSERVER_INSTANCE}
+      - --control-dsn-file
+      - /run/observer-secrets/control-dsn
+      - --news-metrics-dsn-file
+      - /run/observer-secrets/news-dsn
+      - --source-token-key-file
+      - /run/observer-secrets/source-token-key
+      - --recovery-support-file
+      - /run/recovery/support.json
+      - --recovery-public-key-file
+      - /run/observer-secrets/support-key.pem
+      - --recovery-key-id
+      - ${NEWS_OBSERVER_SUPPORT_KEY_ID:?Set the support key ID}
+      - --recovery-policy-sha256
+      - ${NEWS_OBSERVER_POLICY_SHA256:?Set the policy SHA-256}
+      - --recovery-boundary-sha256
+      - ${NEWS_OBSERVER_BOUNDARY_SHA256:?Set the checkpoint boundary SHA-256}
+    volumes:
+      - type: bind
+        source: ${NEWS_OBSERVER_STATE_DIR:?Set the protected journal and lock directory}
+        target: /var/observer
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${NEWS_OBSERVER_SECRETS_DIR:?Set the observer-only private files}
+        target: /run/observer-secrets
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${NEWS_OBSERVER_EVIDENCE_DIR:?Set the issuer evidence directory}
+        target: /run/recovery
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [control, news_db]
+
+networks:
+  control:
+    external: true
+    name: ${NEWS_OBSERVER_CONTROL_NETWORK:?Set the verified internal control network}
+  news_db:
+    external: true
+    name: ${NEWS_OBSERVER_NEWS_NETWORK:?Set the verified internal NEWS database network}

@@ -1,4 +1,4 @@
-"""Read-only external capacity probe for the isolated NEWS RU VM102 run.
+"""Read-only external capacity probe for the isolated NEWS RU runs.
 
 This module never configures the host or guest. It uses pinned OpenSSH inputs
 and a fixed QGA command to read capacity counters from the approved mount.
@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import socket
 import stat
 import subprocess
 import sys
@@ -34,16 +35,20 @@ VMID = "102"
 MOUNT = "/srv/max-postiz-e1"
 MOUNT_UUID = "7d98e85c-89b0-427d-a602-e6918991106c"
 GUEST_SCRIPT = "/srv/max-postiz-e1/a22n/guest_capacity.py"
-PINNED_GUEST_CAPACITY_SHA256 = "ff47e6c68594f70841ce3bcca5f7c140db331b16562ca9fda18d968d78c56808"
+PINNED_GUEST_CAPACITY_SHA256 = "cce02aca33fce119cef4f64aae3293451e2604a732785f88a3c0582245f888be"
 GUEST_HELPER_FAILURE_CODES = {
     "guest_mount_uuid_mismatch", "guest_helper_path_untrusted", "guest_helper_changed",
     "guest_helper_hash_mismatch", "guest_helper_output_invalid", "guest_helper_failed",
 } | STABLE_GUEST_ERROR_CODES
 MAX_TIMEOUT = 90
+VM113_PROBE_COMMAND = "a22n-vm113-capacity"
 # Populate only from an independently verified deployment receipt. Empty pins
 # deliberately fail closed; caller-supplied files alone are not trust anchors.
 PINNED_PVE_HOSTKEY_SHA256 = "SHA256:tXtSfkZpliFdKKHbV7hE4Yc5X7jAoIQXNq84kuZx9Ac"
 PINNED_IDENTITY_FILE_SHA256 = ""
+VM113_PVE_HOST = "10.20.30.142"
+VM113_HOSTKEY_SHA256 = "SHA256:/C3446rWb3RnNFmBhwn5YJyQqvh0sRQ0QnnzRHQWt7c"
+VM113_IDENTITY_FILE_SHA256 = "acb7ad4d24b1a15a5d3dd709f02b0c8160ccde8547a2c2ece309509e3462c4cb"
 
 
 def _failure(code: str, durations: dict[str, int | None], **extra: Any) -> dict:
@@ -139,12 +144,17 @@ finally:
 '''
 
 
-def _remote_wrapper(timeout: int) -> str:
-    """Build a fixed read-only guest command; UUID and VMID are constants."""
-    guest_code = _guest_loader_code()
+def _remote_wrapper(timeout: int, *, target_vm113: bool = False) -> str:
+    """Build a fixed read-only command for the selected guest."""
+    if target_vm113:
+        from omv_vm113_capacity_probe import _guest_argv
+
+        guest_argv = _guest_argv()
+    else:
+        guest_argv = ["python3", "-c", _guest_loader_code()]
+    vmid = "113" if target_vm113 else VMID
     return f'''import json, subprocess, time
-command = ["qm", "guest", "exec", "{VMID}", "--timeout", "{timeout}", "--",
-           "python3", "-c", {guest_code!r}]
+command = ["qm", "guest", "exec", "{vmid}", "--timeout", "{timeout}", "--", *{guest_argv!r}]
 started = time.perf_counter_ns()
 try:
  result = subprocess.run(command, capture_output=True, timeout={timeout + 5}, check=False)
@@ -158,7 +168,7 @@ print(json.dumps(response,separators=(",",":")))
 '''
 
 
-def _ssh_command(identity: Path, known_hosts: Path, remote: str) -> list[str]:
+def _ssh_command(identity: Path, known_hosts: Path, remote: str, host: str = PVE_HOST) -> list[str]:
     return [
         "ssh",
         "-T",
@@ -175,12 +185,18 @@ def _ssh_command(identity: Path, known_hosts: Path, remote: str) -> list[str]:
         "-o",
         "StrictHostKeyChecking=yes",
         "-o",
+        "HostKeyAlgorithms=ssh-ed25519",
+        "-o",
         "UserKnownHostsFile=" + str(known_hosts),
+        "-o",
+        "GlobalKnownHostsFile=/dev/null",
+        "-o",
+        "UpdateHostKeys=no",
         "-o",
         "ConnectTimeout=8",
         "-o",
         "ConnectionAttempts=1",
-        "root@" + PVE_HOST,
+        "root@" + host,
         remote,
     ]
 
@@ -246,13 +262,13 @@ def _validate_private_directory(path: Path) -> bool:
         return False
 
 
-def _known_host_fingerprint(path: Path) -> str | None:
+def _known_host_fingerprint(path: Path, host: str = PVE_HOST) -> str | None:
     """Extract the pinned host public-key fingerprint without printing its key."""
     try:
         rows = path.read_text(encoding="ascii").splitlines()
         keys = [line.split() for line in rows if line.strip() and not line.lstrip().startswith("#")]
-        matching = [parts for parts in keys if len(parts) >= 3 and PVE_HOST in parts[0].split(",")]
-        if len(matching) != 1:
+        matching = [parts for parts in keys if len(parts) >= 3 and host in parts[0].split(",")]
+        if len(matching) != 1 or matching[0][1] != "ssh-ed25519":
             return None
         raw = base64.b64decode(matching[0][2], validate=True)
         return "SHA256:" + base64.b64encode(hashlib.sha256(raw).digest()).decode().rstrip("=")
@@ -260,8 +276,15 @@ def _known_host_fingerprint(path: Path) -> str | None:
         return None
 
 
-def _trust_inputs(identity: Path, known_hosts: Path) -> bool:
-    if not PINNED_PVE_HOSTKEY_SHA256 or not PINNED_IDENTITY_FILE_SHA256:
+def _target_pins(target_vm113: bool) -> tuple[str, str, str]:
+    if target_vm113:
+        return VM113_PVE_HOST, VM113_HOSTKEY_SHA256, VM113_IDENTITY_FILE_SHA256
+    return PVE_HOST, PINNED_PVE_HOSTKEY_SHA256, PINNED_IDENTITY_FILE_SHA256
+
+
+def _trust_inputs(identity: Path, known_hosts: Path, target_vm113: bool = False) -> bool:
+    host, hostkey_pin, identity_pin = _target_pins(target_vm113)
+    if not hostkey_pin or not identity_pin:
         return False
     if not _safe_file(identity, private=True) or not _safe_file(known_hosts, private=True):
         return False
@@ -270,23 +293,23 @@ def _trust_inputs(identity: Path, known_hosts: Path) -> bool:
     except OSError:
         return False
     return (
-        bool(PINNED_IDENTITY_FILE_SHA256)
-        and identity_sha == PINNED_IDENTITY_FILE_SHA256
-        and _known_host_fingerprint(known_hosts) == PINNED_PVE_HOSTKEY_SHA256
+        identity_sha == identity_pin
+        and _known_host_fingerprint(known_hosts, host) == hostkey_pin
     )
 
 
-def require_trust_preflight(identity: Path, known_hosts: Path) -> None:
+def require_trust_preflight(identity: Path, known_hosts: Path, target_vm113: bool = False) -> None:
     """Fatal before journal/lock creation unless compiled pins and files match."""
-    if not isinstance(PINNED_IDENTITY_FILE_SHA256, str) or not re.fullmatch(
-        r"[0-9a-f]{64}", PINNED_IDENTITY_FILE_SHA256
+    _, hostkey_pin, identity_pin = _target_pins(target_vm113)
+    if not isinstance(identity_pin, str) or not re.fullmatch(
+        r"[0-9a-f]{64}", identity_pin
     ):
         raise ValueError("A22N_IDENTITY_PIN_INVALID")
-    if not isinstance(PINNED_PVE_HOSTKEY_SHA256, str) or not re.fullmatch(
-        r"SHA256:[A-Za-z0-9+/]{43}", PINNED_PVE_HOSTKEY_SHA256
+    if not isinstance(hostkey_pin, str) or not re.fullmatch(
+        r"SHA256:[A-Za-z0-9+/]{43}", hostkey_pin
     ):
         raise ValueError("A22N_PVE_HOSTKEY_PIN_INVALID")
-    if not _trust_inputs(identity, known_hosts):
+    if not _trust_inputs(identity, known_hosts, target_vm113):
         raise ValueError("A22N_OBSERVER_TRUST_PREFLIGHT_FAILED")
 
 
@@ -298,6 +321,7 @@ def probe_once(
     vmid: str = VMID,
     timeout: int = 60,
     slot_deadline: float | None = None,
+    target_vm113: bool = False,
 ) -> dict:
     """Perform one bounded read-only probe; host and guest are allowlisted."""
     durations: dict[str, int | None] = {
@@ -307,11 +331,12 @@ def probe_once(
         "qga_exec": None,
         "guest_format": None,
     }
-    if host != PVE_HOST or str(vmid) != VMID:
+    expected_host, _, _ = _target_pins(target_vm113)
+    if host != expected_host or str(vmid) != ("113" if target_vm113 else VMID):
         return _failure("target_not_allowlisted", durations)
     if not 1 <= timeout <= MAX_TIMEOUT:
         return _failure("timeout_invalid", durations)
-    if not _trust_inputs(identity, known_hosts):
+    if not _trust_inputs(identity, known_hosts, target_vm113):
         return _failure("ssh_trust_unpinned_or_invalid", durations)
 
     def stage_timeout(default: float) -> float | None:
@@ -326,7 +351,7 @@ def probe_once(
         return _failure("slot_budget_exhausted", durations)
     try:
         route = subprocess.run(
-            ["ip", "route", "get", PVE_HOST],
+            ["ip", "route", "get", host],
             capture_output=True,
             timeout=route_timeout,
             check=False,
@@ -346,20 +371,19 @@ def probe_once(
         durations["pve_tcp_connect"] = _duration(started)
         return _failure("slot_budget_exhausted", durations)
     try:
-        tcp = subprocess.run(
-            ["nc", "-z", "-w", "4", PVE_HOST, "22"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=tcp_timeout,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
+        with socket.create_connection((host, 22), timeout=min(4, tcp_timeout)):
+            pass
+    except OSError:
         durations["pve_tcp_connect"] = _duration(started)
         return _failure("pve_tcp_unavailable", durations)
     durations["pve_tcp_connect"] = _duration(started)
-    if tcp.returncode:
-        return _failure("pve_tcp_unavailable", durations)
-    remote = "python3 -c " + shlex.quote(_remote_wrapper(timeout))
+    try:
+        remote = (
+            f"{VM113_PROBE_COMMAND} {timeout}" if target_vm113
+            else "python3 -c " + shlex.quote(_remote_wrapper(timeout))
+        )
+    except (OSError, ValueError):
+        return _failure("guest_helper_hash_mismatch", durations)
     started = time.perf_counter_ns()
     ssh_timeout = stage_timeout(timeout + 18)
     if ssh_timeout is None:
@@ -367,7 +391,7 @@ def probe_once(
         return _failure("slot_budget_exhausted", durations)
     try:
         result = subprocess.run(
-            _ssh_command(identity, known_hosts, remote),
+            _ssh_command(identity, known_hosts, remote, host),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -412,27 +436,19 @@ def probe_once(
     if guest_error is not None:
         return _failure(guest_error, durations)
     started = time.perf_counter_ns()
-    sample, error = _parse_sample(raw)
+    if target_vm113:
+        from omv_vm113_capacity_probe import _parse_vm113_sample
+
+        sample, error = _parse_vm113_sample(raw)
+    else:
+        sample, error = _parse_sample(raw)
     durations["guest_format"] = _duration(started)
     if error or sample is None:
         return _failure("guest_output_invalid", durations)
-    try:
-        raw_row = strict_json_loads(raw)
-        if "pressure" not in raw_row:
-            return _failure("guest_pressure_missing", durations)
-        sample["pressure"] = validate_pressure(raw_row["pressure"])
-        if "docker_storage" not in raw_row:
-            return _failure("guest_docker_storage_missing", durations)
-        try:
-            sample["docker_storage"] = validate_a22n_container_storage(raw_row["docker_storage"])
-        except ValueError:
-            return _failure("guest_docker_storage_invalid", durations)
-    except ValueError as exc:
-        if str(exc) == "JSON_DUPLICATE_KEY":
-            return _failure("guest_duplicate_json_key", durations)
-        return _failure("guest_pressure_invalid", durations)
-    except (TypeError, KeyError):
-        return _failure("guest_pressure_invalid", durations)
+    if not target_vm113:
+        error = _legacy_storage_evidence(sample, raw)
+        if error is not None:
+            return _failure(error, durations)
     return {
         "state": "observed",
         "sample": sample,
@@ -442,11 +458,34 @@ def probe_once(
     }
 
 
+def _legacy_storage_evidence(sample: dict, raw: str) -> str | None:
+    try:
+        raw_row = strict_json_loads(raw)
+        if "pressure" not in raw_row:
+            return "guest_pressure_missing"
+        sample["pressure"] = validate_pressure(raw_row["pressure"])
+        if "docker_storage" not in raw_row:
+            return "guest_docker_storage_missing"
+        try:
+            sample["docker_storage"] = validate_a22n_container_storage(raw_row["docker_storage"])
+        except ValueError:
+            return "guest_docker_storage_invalid"
+    except ValueError as exc:
+        if str(exc) == "JSON_DUPLICATE_KEY":
+            return "guest_duplicate_json_key"
+        return "guest_pressure_invalid"
+    except (TypeError, KeyError):
+        return "guest_pressure_invalid"
+    return None
+
+
 def probe_with_retry(
-    identity: Path, known_hosts: Path, *, timeout: int = 60, slot_deadline: float | None = None
+    identity: Path, known_hosts: Path, *, timeout: int = 60, slot_deadline: float | None = None,
+    target_vm113: bool = False,
 ) -> dict:
     """Retry one read-only probe only while the same slot still has time."""
-    first = probe_once(identity, known_hosts, timeout=timeout, slot_deadline=slot_deadline)
+    target = {"host": VM113_PVE_HOST, "vmid": "113", "target_vm113": True} if target_vm113 else {}
+    first = probe_once(identity, known_hosts, timeout=timeout, slot_deadline=slot_deadline, **target)
     if first["state"] == "observed":
         first["probe_attempts"] = 1
         return first
@@ -465,7 +504,7 @@ def probe_with_retry(
         first["probe_attempts"] = 1
         first["retry_skipped_code"] = "slot_budget_exhausted"
         return first
-    second = probe_once(identity, known_hosts, timeout=timeout, slot_deadline=slot_deadline)
+    second = probe_once(identity, known_hosts, timeout=timeout, slot_deadline=slot_deadline, **target)
     second["probe_attempts"] = 2
     second["retry_failure_code"] = code
     return second
@@ -585,6 +624,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--period", type=int, default=120)
     parser.add_argument("--timeout", type=int, default=60)
     parser.add_argument("--plan-status")
+    parser.add_argument("--target-vm113", action="store_true")
     args = parser.parse_args(argv)
     if args.count < 1 or args.period <= args.timeout or args.timeout > MAX_TIMEOUT:
         parser.error("invalid bounded observation schedule")
@@ -593,7 +633,7 @@ def main(argv: list[str] | None = None) -> int:
     except ExecutionGateError as exc:
         parser.error(str(exc))
     try:
-        require_trust_preflight(args.identity, args.known_hosts)
+        require_trust_preflight(args.identity, args.known_hosts, args.target_vm113)
     except ValueError as exc:
         parser.error(str(exc))
     if args.output.exists() or args.output.is_symlink():
@@ -609,6 +649,7 @@ def main(argv: list[str] | None = None) -> int:
                     args.known_hosts,
                     timeout=args.timeout,
                     slot_deadline=slot_deadline,
+                    target_vm113=args.target_vm113,
                 )
                 saved = append_observation(args.output, row, index)
                 print(

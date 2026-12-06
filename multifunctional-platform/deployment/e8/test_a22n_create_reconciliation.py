@@ -128,13 +128,14 @@ def _fixture():
     }
 
 
-def _run(data):
+def _run(data, **options):
     return reconcile.reconcile_postcreate(
         data["observation_bytes"], lock_bytes=data["lock_bytes"],
         expected_lock_sha256=_digest(data["lock_bytes"]), compose_bytes=data["compose_bytes"],
         runtime_receipt_bytes=data["runtime_receipt_bytes"],
         expected_runtime_receipt_sha256=_digest(data["runtime_receipt_bytes"]),
         source_inputs=data["source_inputs"],
+        **options,
     )
 
 
@@ -147,6 +148,52 @@ def test_reconciles_exact_created_stopped_inventory_as_candidate_only():
     assert result["status"] == "reconciled_candidate_only"
     assert result["authorization"] is False
     assert len(result["container_ids"]) == len(result["network_ids"]) + 12
+
+
+@pytest.mark.parametrize("changed", [
+    None, "vmid", "boot_id", "daemon_id", "socket_inode", "socket_peer_uid", "port", "privileged", "network", "device",
+])
+def test_vm113_reconciliation_requires_original_docker_identity(changed):
+    data = _fixture()
+    identity = {
+        "vmid": 113, "boot_id": "boot", "daemon_id": "docker", "socket_device": 25,
+        "socket_inode": 3, "socket_peer_pid": 123, "socket_peer_uid": 0, "socket_peer_gid": 0,
+    }
+    observed = dict(identity)
+    if changed in identity:
+        observed[changed] = False if changed == "socket_peer_uid" else "different"
+    containers = data["observation"]["containers"]
+    ids_by_service = {row["service"]: row["id"] for row in containers}
+    for row in containers:
+        effective = row["effective_config"]
+        mode = effective["network_mode"]
+        if mode is None:
+            mode = row["networks"][0]["name"]
+        elif mode.startswith("service:"):
+            mode = "container:" + ids_by_service[mode.removeprefix("service:")]
+        row["security"] = {
+            **effective["security"], "network_mode": mode, "has_port_bindings": False, "device_requests": [],
+        }
+    if changed == "port":
+        containers[0]["security"]["has_port_bindings"] = True
+    elif changed == "privileged":
+        containers[0]["security"]["privileged"] = True
+    elif changed == "network":
+        containers[0]["security"]["network_mode"] = "host"
+    elif changed == "device":
+        containers[0]["security"]["device_requests"] = [{"Count": -1}]
+    data["observation"].update(schema_version="a22n-postcreate-observation-v2", runtime=observed)
+    _refresh(data)
+    if changed:
+        expected = "RUNTIME" if changed in identity else "SECURITY"
+        with pytest.raises(reconcile.ReconciliationError, match=f"A22N_RECON_VM113_{expected}_MISMATCH"):
+            _run(data, expected_vm113_identity=identity)
+    else:
+        result = _run(data, expected_vm113_identity=identity)
+        assert result["runtime"] == identity
+        assert result["authorization"] is False
+        with pytest.raises(reconcile.ReconciliationError, match="A22N_RECON_OBSERVATION_INVALID"):
+            _run(data)
 
 
 @pytest.mark.parametrize("mutation,code", [

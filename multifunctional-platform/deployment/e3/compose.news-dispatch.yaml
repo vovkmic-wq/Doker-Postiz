@@ -1,0 +1,54 @@
+# Explicit opt-in only. This candidate uses the existing 0.15.28 allowlisted
+# platform role and the generated per-instance private network. It does not
+# attach any Happ loopback bridge; external delivery therefore remains unavailable
+# until that transport boundary is separately accepted.
+# Before use, precreate `/srv/editorial/.env.local` and
+# `/srv/editorial/data/telegram-deliveries` mountpoints in the isolated root,
+# and make the role dotenv UID 10001-owned with mode 0600. The host journal
+# directory must also be precreated and writable only by that UID.
+services:
+  news-dispatch:
+    image: ${EDITORIAL_PLATFORM_IMAGE:?Set the exact pinned 0.15.28 platform image}
+    pull_policy: never
+    profiles: [news-dispatch]
+    user: "10001:10001"
+    command:
+      - news-dispatch
+      - --root
+      - /srv/editorial
+      - --target-id
+      - ${NEWS_DISPATCH_TARGET_ID:?Set the exact approved Telegram target ID}
+      - --binding-hash
+      - ${NEWS_DISPATCH_TARGET_BINDING_SHA256:?Set the externally approved target binding SHA-256}
+      - --database-identity-sha256
+      - ${NEWS_DISPATCH_DATABASE_IDENTITY_SHA256:?Set the externally approved PostgreSQL identity SHA-256}
+    volumes:
+      - type: bind
+        source: ${EDITORIAL_ROOT_DIR:?Set the isolated immutable instance configuration root}
+        target: /srv/editorial
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${NEWS_DISPATCH_ROLE_ENV_FILE:?Set the private UID-owned role dotenv file}
+        target: /srv/editorial/.env.local
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${NEWS_DISPATCH_JOURNAL_DIR:?Set the precreated per-instance Telegram journal directory}
+        target: /srv/editorial/data/telegram-deliveries
+        read_only: false
+        bind:
+          create_host_path: false
+    networks: [private]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

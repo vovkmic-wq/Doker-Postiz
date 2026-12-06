@@ -245,6 +245,22 @@ def verify_with_policy_change(bundle, mutate_policy, mutate_post=None):
     )
 
 
+@pytest.mark.parametrize("stage", ["precreate", "postcreate"])
+def test_precreate_baseline_can_be_verified_before_news_exists(signed_bundle, stage):
+    kwargs = {
+        "policy_bytes": signed_bundle["policy_bytes"], "policy_sha256": signed_bundle["policy_pin"],
+        "precreate_bytes": signed_bundle[f"{stage}_bytes"], "public_key_pem": signed_bundle["public_pem"],
+        "now": NOW,
+    }
+    if stage == "postcreate":
+        with pytest.raises(contract.ExternalNetworkReceiptError, match="A22N_EXT_NET_RECEIPT_PAIR_MISMATCH"):
+            contract.verify_precreate_receipt(**kwargs)
+    else:
+        result = contract.verify_precreate_receipt(**kwargs)
+        assert result["status"] == "signed_precreate_baseline_consistent"
+        assert result["owner_endpoints"] == len(signed_bundle["owner_endpoints"])
+
+
 def test_valid_precreate_postcreate_pair_is_artifact_consistent_only(signed_bundle):
     result = verify(signed_bundle)
     assert result["status"] == "signed_receipt_pair_consistent"

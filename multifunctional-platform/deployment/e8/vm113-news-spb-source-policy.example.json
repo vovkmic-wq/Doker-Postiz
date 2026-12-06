@@ -1,0 +1,8 @@
+{
+  "socket": "/run/news-source/source.sock",
+  "address": "46.243.177.102",
+  "urls": [
+    "https://www.gov.spb.ru/press/governor/rss/",
+    "https://www.gov.spb.ru/helper/razmeshenie-informacii-na-oficialnom-sajte/"
+  ]
+}

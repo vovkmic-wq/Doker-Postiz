@@ -9,6 +9,8 @@ import tempfile
 import time
 
 IMAGE = "sha256:59cf58dd31db94adca71c93829a25bdd1d031ee80d9816a53880849fa1b706b8"
+NEWS_TEMPORAL_IMAGE = "sha256:2277dbccadde9f01a0ce2376661363e1a77056ee1b940a0be7e3f7c4dac05be1"
+TEMPORAL_TEMPLATE = "/etc/temporal/schema/elasticsearch/visibility/index_template_v7.json"
 INDEX = "temporal_visibility_v1_dev"
 REPO = "/mnt/search-repository"
 
@@ -66,16 +68,24 @@ def restore_visibility(cid, *, snapshot_uuid, expected_shards):
         raise ValueError("E8_SEARCH_RESTORE_INCOMPLETE")
 
 
-def run(overlay):
+def source_mapping(*, news_ru):
+    if news_ru:
+        template = json.loads(docker("run", "--rm", "--network", "none", "--pull", "never",
+                                     "--read-only", "--entrypoint", "cat", NEWS_TEMPORAL_IMAGE, TEMPORAL_TEMPLATE))
+        return template["mappings"]
+    sample = "e3ui-news-elasticsearch-1"
+    if docker("inspect", "-f", "{{.Image}}", sample).decode().strip() != IMAGE:
+        raise ValueError("E8_SEARCH_IMAGE_MISMATCH")
+    return api(sample, INDEX + "/_mapping")[INDEX]["mappings"]
+
+
+def run(overlay, *, news_ru=False):
     root = Path("/srv/max-postiz-e1")
     if not os.path.ismount(root):
         raise ValueError("E8_DATA_VOLUME_REQUIRED")
     os.umask(0o077)
     work = Path(tempfile.mkdtemp(prefix="e8-search-", dir=root))
-    sample = "e3ui-news-elasticsearch-1"
-    if docker("inspect", "-f", "{{.Image}}", sample).decode().strip() != IMAGE:
-        raise ValueError("E8_SEARCH_IMAGE_MISMATCH")
-    mapping = api(sample, INDEX + "/_mapping")[INDEX]["mappings"]
+    mapping = source_mapping(news_ru=news_ru)
     base = {"services": {"elasticsearch": {"image": IMAGE, "network_mode": "none",
              "mem_limit": "600m", "cpus": 0.75, "environment": {"discovery.type": "single-node",
              "xpack.security.enabled": "false", "ES_JAVA_OPTS": "-Xms128m -Xmx256m"}}}}
@@ -115,6 +125,9 @@ def run(overlay):
         api(cid, INDEX, method="PUT", body={"settings": {"number_of_shards": 1, "number_of_replicas": 0},
                                             "mappings": mapping})
         api(cid, INDEX + "/_doc/fixture?refresh=true", method="PUT", body=doc)
+        if news_ru:
+            # Elasticsearch normalizes the packaged template when creating the index.
+            mapping = api(cid, INDEX + "/_mapping")[INDEX]["mappings"]
         snap = capture_visibility(cid)
         compose(source, "up", "-d", "--no-deps", "--force-recreate", "--pull", "never", "elasticsearch")
         recreated = compose(source, "ps", "-q", "elasticsearch").decode().strip()
@@ -132,6 +145,8 @@ def run(overlay):
                   "source_recreated": True, "reader_read_only": True, "restored_docs": api(cid, INDEX + "/_count")["count"]}
         if report["restored_docs"] != 1:
             raise ValueError("E8_SEARCH_DOCUMENT_COUNT_MISMATCH")
+        if news_ru:
+            report["temporal_image"] = NEWS_TEMPORAL_IMAGE
         (work / "receipt.json").write_text(json.dumps(report, sort_keys=True))
         print(json.dumps(report, sort_keys=True))
     finally:
@@ -142,4 +157,6 @@ def run(overlay):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("overlay", type=Path)
-    run(parser.parse_args().overlay.resolve(strict=True))
+    parser.add_argument("--news-ru", action="store_true", help="Use the pinned NEWS RU Temporal template.")
+    args = parser.parse_args()
+    run(args.overlay.resolve(strict=True), news_ru=args.news_ru)

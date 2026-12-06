@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import argparse
 from datetime import UTC, datetime, timedelta
 import hashlib
 import importlib.metadata
 import json
 import os
 from pathlib import Path
+import re
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
@@ -29,6 +31,8 @@ WAN_WORKFLOW_SHA256 = "83045a035d8aa2cc95dc5bc02afc372b0ee0b641f83cf32fa12688c8b
 WAN_LICENSE_SHA256 = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
 WAN_REPACK_CARD_SHA256 = "5cbd5cc378f1842184fffe43e81fdeb68b8541e0ad9e31d27beb677e15e8b634"
 TERMS_SHA256 = "ec379247e3c730c19e42d5d50919f3af672c6ac176321067f9b91f09ec0e871a"
+IMAGE_TERMS_SHA256 = "9425c374a971e23fd052c5222e4f1990786c8495a43398975baf0504dbdc94d0"
+PRIVATE_TEST_WINDOW = timedelta(hours=12)
 
 
 def _sha(content: bytes) -> str:
@@ -41,22 +45,48 @@ def _read_bounded(path: Path, limit: int = 262_144) -> bytes:
     return path.read_bytes()
 
 
+def _require_current_selection(receipt: dict[str, Any], selection_id: str, now: datetime) -> datetime:
+    if receipt["selection_id"] != selection_id:
+        raise ValueError("TREND_VIDEO_SELECTION_BINDING_INVALID")
+    try:
+        selected_at = datetime.fromisoformat(receipt["selection"]["selected_at"])
+    except (KeyError, TypeError, ValueError):
+        raise ValueError("TREND_VIDEO_SELECTION_TIME_INVALID") from None
+    if (selected_at.utcoffset() is None or now.utcoffset() is None
+            or not timedelta(0) <= now.astimezone(UTC) - selected_at.astimezone(UTC) < PRIVATE_TEST_WINDOW):
+        raise ValueError("TREND_VIDEO_SELECTION_TIME_INVALID")
+    return selected_at.astimezone(UTC)
+
+
 def verify_video_inputs(*, fixture_root: Path, fixture_dir: Path,
                         pin_path: Path, workflow_path: Path,
                         sources_lock_path: Path) -> tuple[Any, dict[str, Any], dict[str, str]]:
     """Verify distinct video terms and immutable Wan pins without contacting Comfy."""
     original = _read_bounded(fixture_root / "original.md")
     video_terms = _read_bounded(fixture_dir / "video-generation-terms.md")
-    lock = json.loads(_read_bounded(sources_lock_path))
-    workflow = json.loads(_read_bounded(workflow_path))
-    pin = load_pin(pin_path)
     normalized_terms = b" ".join(video_terms.lower().split())
     if (_sha(original) != ORIGINAL_SHA256 or _sha(video_terms) != TERMS_SHA256
             or ORIGINAL_SHA256.encode("ascii") not in video_terms
             or SELECTION_ID.encode("ascii") not in video_terms
             or b"exactly one video generation" not in normalized_terms
-            or b"do not grant rights" not in normalized_terms
-            or lock.get("license") != "Apache-2.0"
+            or b"do not grant rights" not in normalized_terms):
+        raise ValueError("TREND_VIDEO_EVIDENCE_UNVERIFIED")
+    pin, workflow = _verify_wan_model(pin_path=pin_path, workflow_path=workflow_path,
+                                      sources_lock_path=sources_lock_path)
+    return pin, workflow, {
+        "source_original_sha256": ORIGINAL_SHA256,
+        "video_generation_terms_sha256": TERMS_SHA256,
+        "model_license_sha256": WAN_LICENSE_SHA256,
+        "repack_card_sha256": WAN_REPACK_CARD_SHA256,
+    }
+
+
+def _verify_wan_model(*, pin_path: Path, workflow_path: Path,
+                      sources_lock_path: Path) -> tuple[Any, dict[str, Any]]:
+    lock = json.loads(_read_bounded(sources_lock_path))
+    workflow = json.loads(_read_bounded(workflow_path))
+    pin = load_pin(pin_path)
+    if (lock.get("license") != "Apache-2.0"
             or lock.get("upstream_license_sha256") != WAN_LICENSE_SHA256
             or lock.get("repack_card_sha256") != WAN_REPACK_CARD_SHA256
             or pin.model_id != "wan21-1.3b-synthetic-fixture"
@@ -73,12 +103,7 @@ def verify_video_inputs(*, fixture_root: Path, fixture_dir: Path,
         if (not isinstance(entry, dict) or entry.get("size_bytes") != artifact["size_bytes"]
                 or entry.get("sha256") != artifact["sha256"]):
             raise ValueError("TREND_VIDEO_ARTIFACT_LOCK_INVALID")
-    return pin, workflow, {
-        "source_original_sha256": ORIGINAL_SHA256,
-        "video_generation_terms_sha256": TERMS_SHA256,
-        "model_license_sha256": WAN_LICENSE_SHA256,
-        "repack_card_sha256": WAN_REPACK_CARD_SHA256,
-    }
+    return pin, workflow
 
 
 def build_video_snapshot(*, selection_binding: dict[str, Any], pin: Any,
@@ -140,62 +165,123 @@ def build_video_snapshot(*, selection_binding: dict[str, Any], pin: Any,
         "seed": seed,
         "parameters": {**parameters, "duration_seconds": 1.125,
                        "frames": 9, "width": 192, "height": 192, "fps": 8},
-        "deadline": now.astimezone(UTC) + timedelta(hours=12),
+        "deadline": now.astimezone(UTC) + PRIVATE_TEST_WINDOW,
         "budget_limit": {"amount": "0", "currency": "RUB"},
         "estimated_cost": {"amount": "0", "currency": "RUB"},
     }
 
 
-def enable_private_video_profile(admin_connection, *, readback_connection,
-                                 instance_id: str, selection_id: str,
-                                 selection_binding: dict[str, Any]) -> str:
-    """Add one paused/manual fixture revision with only the video-test terms."""
+def _bound_video_source(config: dict[str, Any], selection_id: str,
+                        selection_binding: dict[str, Any]) -> dict[str, Any]:
+    sources = config.get("sources")
+    receipt = selection_binding["receipt"]
+    evidence = selection_binding["source"]
+    if (not isinstance(sources, list) or len(sources) != 1 or not isinstance(sources[0], dict)
+            or receipt.get("instance_id") != config.get("instance_id")
+            or receipt.get("selection_id") != selection_id
+            or evidence.get("original_sha256") != ORIGINAL_SHA256
+            or config["profile_options"].get("synthetic_fixture_terms_sha256") != evidence["terms_sha256"]):
+        raise ValueError("TREND_VIDEO_PROFILE_SCOPE_INVALID")
+    source = sources[0]
+    source_id = source.get("source_id")
+    publisher_hash = source.get("publisher_group_evidence_hash")
+    rights = source.get("rights")
+    if (not isinstance(source_id, str)
+            or not isinstance(publisher_hash, str)
+            or not isinstance(rights, dict)
+            or source.get("kind") != "rss"
+            or source.get("enabled") is not False
+            or source.get("url") != f"https://{source_id}.fixture.invalid/synthetic-only"):
+        raise ValueError("TREND_VIDEO_PROFILE_SCOPE_INVALID")
+    provenance = selection_binding["score"]["score"]["provenance"]
+    matching = [
+        row for row in provenance
+        if row.get("source_id") == source_id
+        and row.get("source_url") == source["url"]
+        and row.get("publisher_group") == source.get("publisher_group")
+        and row.get("publisher_group_evidence_sha256") == publisher_hash
+        and row.get("content_sha256") == ORIGINAL_SHA256
+        and row.get("terms_sha256") == evidence["terms_sha256"]
+        and row.get("rights_evidence_sha256") == evidence["rights_evidence_sha256"]
+    ]
+    hashes = rights.get("evidence_hashes")
+    expected_hashes = {publisher_hash, ORIGINAL_SHA256, evidence["terms_sha256"]}
+    if config["media"].get("image_generation_enabled") is True:
+        if (evidence.get("generation_terms_sha256") != IMAGE_TERMS_SHA256
+                or config["profile_options"].get("synthetic_generation_terms_sha256") != IMAGE_TERMS_SHA256):
+            raise ValueError("TREND_VIDEO_PROFILE_SCOPE_INVALID")
+        expected_hashes.add(IMAGE_TERMS_SHA256)
+    if config["media"].get("video_generation_enabled") is True:
+        expected_hashes.add(TERMS_SHA256)
+    if (len(matching) != 1 or rights.get("status") != "verified" or not isinstance(hashes, list)
+            or not all(isinstance(item, str) for item in hashes)
+            or len(hashes) != len(expected_hashes) or set(hashes) != expected_hashes):
+        raise ValueError("TREND_VIDEO_PROFILE_SCOPE_INVALID")
+    return rights
+
+
+def _read_eligible_video_profile(connection, *, instance_id: str, selection_id: str,
+                                 selection_binding: dict[str, Any]) -> tuple[str, dict[str, Any], dict[str, Any]]:
+    """Read the exact eligible destination revision without writing database state."""
     if instance_id != INSTANCE_ID or selection_id != SELECTION_ID:
         raise ValueError("TREND_VIDEO_SCOPE_INVALID")
-    current = get_current_profile(admin_connection, instance_id)
+    current = get_current_profile(connection, instance_id)
     if not current:
         raise ValueError("TREND_VIDEO_PROFILE_NOT_FOUND")
     config = json.loads(json.dumps(current["config"], ensure_ascii=False))
-    if (config.get("profile") != "trend-media" or config.get("state") != "paused"
+    if (config.get("instance_id") != instance_id
+            or config.get("profile") != "trend-media" or config.get("state") != "paused"
             or config.get("approval") != {"mode": "manual"}
             or config.get("publication", {}).get("targets") != []
             or config.get("topics", {}).get("include") != [TOPIC_LABEL]
             or config.get("profile_options", {}).get("synthetic_fixture_only") is not True
             or config.get("profile_options", {}).get("synthetic_fixture_original_sha256") != ORIGINAL_SHA256
-            or config.get("media", {}).get("mode") != "generated"
-            or not isinstance(config.get("sources"), list)
-            or any(source.get("enabled") is not False for source in config["sources"])):
+            or config.get("media", {}).get("mode") != "generated"):
         raise ValueError("TREND_VIDEO_PROFILE_SCOPE_INVALID")
+    rights = _bound_video_source(config, selection_id, selection_binding)
     options = config["profile_options"]
     previous = options.get("synthetic_video_generation_terms_sha256")
-    if previous not in {None, TERMS_SHA256}:
+    previous_selection = options.get("synthetic_video_selection_id")
+    if previous not in {None, TERMS_SHA256} or previous_selection not in {None, selection_id}:
         raise ValueError("TREND_VIDEO_TERMS_CONFLICT")
     media = config["media"]
     if media.get("video_generation_enabled") is True:
-        if (previous != TERMS_SHA256
-                or any("video" not in source.get("rights", {}).get("allowed_uses", [])
-                       or TERMS_SHA256 not in source.get("rights", {}).get("evidence_hashes", [])
-                       for source in config["sources"])):
+        if (previous != TERMS_SHA256 or previous_selection != selection_id
+                or rights.get("allowed_uses") != ["summary", "video"]
+                or TERMS_SHA256 not in rights["evidence_hashes"]):
             raise ValueError("TREND_VIDEO_PROFILE_SCOPE_INVALID")
+    elif (media.get("video_generation_enabled") is not False
+          or previous is not None or previous_selection is not None
+          or rights.get("allowed_uses") != ["summary"] or TERMS_SHA256 in rights["evidence_hashes"]):
+        raise ValueError("TREND_VIDEO_PROFILE_SCOPE_INVALID")
+    return current["revision"], config, rights
+
+
+def enable_private_video_profile(admin_connection, *, readback_connection,
+                                 instance_id: str, selection_id: str,
+                                 selection_binding: dict[str, Any], expected_revision: str) -> str:
+    """Recheck the preflight revision and apply the exact one-source change with CAS."""
+    revision, config, rights = _read_eligible_video_profile(
+        admin_connection, instance_id=instance_id, selection_id=selection_id,
+        selection_binding=selection_binding)
+    if revision != expected_revision:
+        raise ValueError("TREND_VIDEO_PROFILE_REVISION_MISMATCH")
+    media = config["media"]
+    if media["video_generation_enabled"]:
         runtime = get_current_profile(readback_connection, instance_id)
-        if not runtime or runtime["revision"] != current["revision"]:
+        if not runtime or runtime["revision"] != expected_revision or runtime["config"] != config:
             raise ValueError("TREND_VIDEO_PROFILE_READBACK_MISMATCH")
-        return current["revision"]
+        return expected_revision
+    options = config["profile_options"]
     options["synthetic_video_generation_terms_sha256"] = TERMS_SHA256
     options["synthetic_video_selection_id"] = selection_id
     media["video_generation_enabled"] = True
-    for source in config["sources"]:
-        rights = source.get("rights", {})
-        hashes = set(rights.get("evidence_hashes", []))
-        hashes.add(TERMS_SHA256)
-        rights["evidence_hashes"] = sorted(hashes)
-        uses = set(rights.get("allowed_uses", []))
-        uses.add("video")
-        rights["allowed_uses"] = sorted(uses)
+    rights["evidence_hashes"] = sorted({*rights["evidence_hashes"], TERMS_SHA256})
+    rights["allowed_uses"] = ["summary", "video"]
     command_id = str(uuid5(NAMESPACE_URL, f"e7-private-video:{instance_id}:{selection_id}"))
     result = apply_profile_command(
         admin_connection, command_id=command_id, actor="e7-synthetic-video-test",
-        config=config, expected_revision=current["revision"])
+        config=config, expected_revision=expected_revision)
     updated = get_current_profile(admin_connection, instance_id)
     runtime = get_current_profile(readback_connection, instance_id)
     if (not updated or not runtime or updated["revision"] != result["revision"]
@@ -230,6 +316,10 @@ def prepare_selected_video_job(*, trend_connection, jobs_connection, jobs_admin_
         raise ValueError("TREND_VIDEO_JOB_ALREADY_EXISTS")
     binding = _selection_binding(trend_connection, instance_id=instance_id,
                                  selection_id=selection_id, fixture_root=fixture_root)
+    _require_current_selection(binding["receipt"], selection_id, now)
+    expected_revision, _, _ = _read_eligible_video_profile(
+        control_connection, instance_id=instance_id, selection_id=selection_id,
+        selection_binding=binding)
     pin, workflow, evidence = verify_video_inputs(
         fixture_root=fixture_root, fixture_dir=fixture_dir,
         pin_path=pin_path, workflow_path=workflow_path,
@@ -253,7 +343,8 @@ def prepare_selected_video_job(*, trend_connection, jobs_connection, jobs_admin_
     _grant_isolated_media_role(jobs_admin_connection, jobs_connection)
     revision = enable_private_video_profile(
         jobs_admin_connection, readback_connection=control_connection,
-        instance_id=instance_id, selection_id=selection_id, selection_binding=binding)
+        instance_id=instance_id, selection_id=selection_id, selection_binding=binding,
+        expected_revision=expected_revision)
     snapshot = build_video_snapshot(selection_binding=binding, pin=pin,
                                     backend_binding_sha256=backend_hash,
                                     source_evidence=evidence, request_id=request_id, now=now)
@@ -289,11 +380,68 @@ def _read_dsn(path: Path) -> str:
     return value
 
 
-def main() -> int:
+def inspect_fresh_selection(trend_connection, *, instance_id: str, selection_id: str,
+                            fixture_root: Path, now: datetime) -> dict[str, Any]:
+    """Replay a fresh synthetic candidate without authorizing or preparing a video."""
+    if importlib.metadata.version("max-postiz-agent") != "0.15.28":
+        raise ValueError("TREND_VIDEO_VERSION_REQUIRED")
+    if not trend_connection.info.dbname.endswith(("_fixture", "_test")):
+        raise ValueError("TREND_VIDEO_DATABASE_NOT_DISPOSABLE")
+    if (re.fullmatch(r"trend-synthetic-[0-9a-f]{12}", instance_id) is None
+            or re.fullmatch(r"selection-[0-9a-f]{40}", selection_id) is None
+            or instance_id == INSTANCE_ID or selection_id == SELECTION_ID):
+        raise ValueError("TREND_VIDEO_SCOPE_INVALID")
+    binding = _selection_binding(trend_connection, instance_id=instance_id,
+                                 selection_id=selection_id, fixture_root=fixture_root)
+    selected_at = _require_current_selection(binding["receipt"], selection_id, now)
+    return {
+        "schema": "synthetic-trend-video-preflight/v1",
+        "state": "selection_verified_video_terms_required",
+        "instance_id": instance_id,
+        "selection_id": selection_id,
+        "selected_at": selected_at.isoformat(),
+        "selection_receipt_sha256": binding["selection_receipt_sha256"],
+        "selection_profile_revision": binding["profile_revision"],
+        "score_receipt_sha256": binding["score_receipt_sha256"],
+        "source_original_sha256": binding["source"]["original_sha256"],
+        "source_terms_sha256": binding["source"]["terms_sha256"],
+        "source_rights_evidence_sha256": binding["source"]["rights_evidence_sha256"],
+        "rights_status": "unknown",
+        "publishable": False,
+        "submit_count": 0,
+        "external_sends": 0,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
     """VM fixture entrypoint; consumes secret file paths, never prints DSNs."""
     import psycopg
     from psycopg.conninfo import make_conninfo
-    from datetime import UTC
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--inspect-selection", action="store_true")
+    parser.add_argument("--instance-id")
+    parser.add_argument("--selection-id")
+    args = parser.parse_args(argv)
+    if args.inspect_selection:
+        if not args.instance_id or not args.selection_id:
+            parser.error("--inspect-selection requires --instance-id and --selection-id")
+        trend_db = os.environ.get("TREND_VIDEO_TREND_DATABASE", "")
+        if not trend_db.endswith(("_fixture", "_test")):
+            raise ValueError("TREND_VIDEO_DATABASE_NOT_DISPOSABLE")
+        trend_runtime = make_conninfo(_read_dsn(Path(os.environ["TREND_VIDEO_TREND_RUNTIME_DSN_FILE"])),
+                                      dbname=trend_db)
+        source_root = Path(os.environ["TREND_VIDEO_SOURCE_ROOT"]).resolve(strict=True)
+        with psycopg.connect(trend_runtime, autocommit=True) as trend:
+            trend.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
+            receipt = inspect_fresh_selection(
+                trend, instance_id=args.instance_id, selection_id=args.selection_id,
+                fixture_root=source_root / "deployment/e7/trend-synthetic-fixture",
+                now=datetime.now(UTC))
+        print(json.dumps(receipt, sort_keys=True, separators=(",", ":")))
+        return 0
+    if args.instance_id is not None or args.selection_id is not None:
+        parser.error("--instance-id and --selection-id require --inspect-selection")
 
     control_db = os.environ.get("TREND_VIDEO_CONTROL_DATABASE", "")
     trend_db = os.environ.get("TREND_VIDEO_TREND_DATABASE", "")

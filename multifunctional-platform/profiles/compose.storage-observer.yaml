@@ -1,6 +1,8 @@
 x-observer: &observer
   image: ${STORAGE_OBSERVER_IMAGE:?Set the verified exact agent 0.15.28 storage image ID}
-  user: ${STORAGE_OBSERVER_UID_GID:?Set the observer UID and GID}
+  # Must match the NEWS consumer UID so read-only admission mounts can open
+  # the publisher-created mode-0600 .snapshot.lock.
+  user: "10001:10001"
   pull_policy: never
   profiles: [storage-observation]
   restart: "no"

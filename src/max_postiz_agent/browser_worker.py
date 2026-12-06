@@ -102,7 +102,7 @@ def _bind_presentation(settings, payload, snapshot):
         illustration_dimensions=dimensions, title_text=title, title_format="bold")
 
 
-def authorize_dispatch(settings, db, payload):
+def authorize_dispatch(settings, db, payload, *, worker_authority=None):
     """Check the hub outbox without consulting or enabling the legacy outbox."""
     from sqlalchemy import inspect
     from .db import now
@@ -110,6 +110,8 @@ def authorize_dispatch(settings, db, payload):
     from .hub_models import Dispatch
 
     if not inspect(db.engine).has_table("hub_dispatches"):
+        if worker_authority is not None:
+            raise AgentError("BROWSER_DISPATCH_NOT_APPROVED", 409)
         return False
     with db.session() as s:
         dispatch = s.get(Dispatch, payload["request_id"])
@@ -125,6 +127,21 @@ def authorize_dispatch(settings, db, payload):
                     or dispatch.snapshot["body"] != payload["text"]
                     or fingerprint(dispatch.snapshot) != fingerprint(core.snapshot(variant, target))):
                 raise AgentError("BROWSER_DISPATCH_NOT_APPROVED")
+            if worker_authority is not None:
+                from .max_browser_authority import (
+                    check_worker_lock_proof,
+                    validate_browser_dispatch_claim,
+                )
+
+                validate_browser_dispatch_claim(
+                    worker_authority, dispatch_id=dispatch.id, dispatch_owner=dispatch.owner,
+                    snapshot_hash=dispatch.snapshot_hash, target_id=target.id,
+                    target_binding_hash=target.binding_hash, config_hash=settings.hash,
+                )
+                try:
+                    check_worker_lock_proof(s.connection(), worker_authority.proof)
+                except AgentError:
+                    raise AgentError("EDITORIAL_LEADERSHIP_LOST", 409) from None
             media, attachment = dispatch.snapshot["media"], payload.get("attachment")
             if len(media) > 1 or bool(media) != bool(attachment):
                 raise AgentError("BROWSER_DISPATCH_NOT_APPROVED")
@@ -144,7 +161,7 @@ def authorize_dispatch(settings, db, payload):
 
 
 # Повторно проверяем разрешение операции перед внешним действием.
-def authorize(settings, payload):
+def authorize(settings, payload, *, worker_authority=None):
     from sqlalchemy import select
     from .db import Approval, Channel, Database, Draft, Intent
 
@@ -154,8 +171,17 @@ def authorize(settings, payload):
     db = Database(settings)
     # Выполняем операцию с отдельной обработкой возможных ошибок.
     try:
-        if authorize_dispatch(settings, db, payload):
+        authority_required = settings.app.get("max", {}).get("browser", {}).get(
+            "worker_lock_proof_required", False)
+        if type(authority_required) is not bool:
+            raise AgentError("MAX_BROWSER_AUTHORITY_CONFIGURATION_INVALID", 409)
+        if authority_required != (worker_authority is not None):
+            raise AgentError("MAX_BROWSER_AUTHORITY_REQUIRED" if authority_required
+                             else "MAX_BROWSER_AUTHORITY_NOT_CONFIGURED", 409)
+        if authorize_dispatch(settings, db, payload, worker_authority=worker_authority):
             return
+        if worker_authority is not None:
+            raise AgentError("BROWSER_DISPATCH_NOT_APPROVED", 409)
         for field in _PRESENTATION_FIELDS:
             payload.pop(field, None)
         payload.pop("dispatch_snapshot_hash", None)
@@ -946,19 +972,51 @@ def main():
         # Обрабатываем ветвь при условии: settings.app['max']['adapter_mode'] != 'browser'.
         if settings.app["max"]["adapter_mode"] != "browser":
             raise AgentError("BROWSER_MODE_NOT_ENABLED")
-        payload = json.loads(sys.stdin.read(1_048_577))
+        raw_wire = sys.stdin.read(1_048_577)
+        if len(raw_wire) > 1_048_576:
+            raise AgentError("BROWSER_REQUEST_TOO_LARGE", 413)
+        wire = parse_json(raw_wire)
+        worker_authority = None
+        if isinstance(wire, dict) and wire.get("contract") == "max-browser-publisher-ipc-v1":
+            if set(wire) != {"contract", "request", "authority"} or not isinstance(wire["request"], dict):
+                raise AgentError("MAX_BROWSER_AUTHORITY_PAYLOAD_INVALID", 409)
+            payload = wire["request"]
+            raw_authority = wire["authority"]
+        else:
+            payload = wire
+            raw_authority = None
+            if isinstance(payload, dict) and ("authority" in payload or "worker_authority" in payload):
+                raise AgentError("MAX_BROWSER_AUTHORITY_PAYLOAD_INVALID", 409)
         # Обрабатываем ветвь при условии: payload.get('config_hash') != settings.hash.
         if payload.get("config_hash") != settings.hash:
             raise AgentError("BROWSER_CONFIG_CHANGED")
         action = payload["action"]
+        if raw_authority is not None and action != "publish":
+            raise AgentError("MAX_BROWSER_AUTHORITY_PAYLOAD_INVALID", 409)
         # Обрабатываем ветвь при условии: action == 'inspect'.
         if action == "inspect":
             result = inspect(settings, payload["chat_id"])
         # Обрабатываем ветвь при условии: action == 'publish'.
         elif action == "publish":
             publisher_invocation_id = payload.pop(PUBLISHER_INVOCATION_FIELD, None)
-            authorize(settings, payload)
-            result = publish(settings, payload, authorize_before_click=lambda: authorize(settings, payload),
+            authority_required = settings.app.get("max", {}).get("browser", {}).get(
+                "worker_lock_proof_required", False)
+            if type(authority_required) is not bool:
+                raise AgentError("MAX_BROWSER_AUTHORITY_CONFIGURATION_INVALID", 409)
+            if authority_required != (raw_authority is not None):
+                raise AgentError("MAX_BROWSER_AUTHORITY_REQUIRED" if authority_required
+                                 else "MAX_BROWSER_AUTHORITY_NOT_CONFIGURED", 409)
+            if raw_authority is not None:
+                from .max_browser_authority import parse_browser_dispatch_authority
+
+                worker_authority = parse_browser_dispatch_authority(
+                    raw_authority, publisher_invocation_id=publisher_invocation_id,
+                    dispatch_id=payload.get("request_id"), config_hash=settings.hash,
+                )
+            authorize(settings, payload, worker_authority=worker_authority)
+            result = publish(settings, payload,
+                             authorize_before_click=lambda: authorize(
+                                 settings, payload, worker_authority=worker_authority),
                              publisher_invocation_id=publisher_invocation_id)
         # Обрабатываем ветвь при условии: action == 'reconcile'.
         elif action == "reconcile":

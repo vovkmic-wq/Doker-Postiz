@@ -851,6 +851,13 @@ def _secret_refs(raw: Any, top: dict[str, Any], lock_refs: dict[str, str],
     return sorted(result, key=lambda entry: (entry["source"], entry["target"]))
 
 
+def expected_news_control_roles(project: str) -> dict[str, str]:
+    roles = {"profile-api": "profile_api"}
+    if project == "a22n-vm113-news-audit":
+        roles.update({"news-poll-worker": "ingestion", "news-prepare": "prepare_worker"})
+    return roles
+
+
 def _normal_service(name: str, raw: dict[str, Any], pin: dict[str, Any], *, networks: dict[str, Any], volumes: dict[str, Any], secrets: dict[str, Any], lock: dict[str, Any], filesystem_root: Path, instance_id: str, test_filesystem: bool) -> dict[str, Any]:
     unknown = set(raw) - SUPPORTED_SERVICE_KEYS
     if unknown:
@@ -859,7 +866,8 @@ def _normal_service(name: str, raw: dict[str, Any], pin: dict[str, Any], *, netw
         _fail("A22N_CANONICAL_BUILD_OR_EXTENDS_FORBIDDEN")
     ref = raw.get("image")
     match = PINNED_REF.fullmatch(ref) if isinstance(ref, str) else None
-    if not match or ref != pin["image_ref"]:
+    direct_vm113_image = lock["project_name"] == "a22n-vm113-news-audit" and ref == pin.get("image_id")
+    if (not match and not direct_vm113_image) or ref != pin["image_ref"]:
         _fail("A22N_CANONICAL_IMAGE_PIN_MISMATCH")
     if not isinstance(pin.get("image_id"), str) or not PINNED_IMAGE_ID.fullmatch(pin["image_id"]):
         _fail("A22N_CANONICAL_IMAGE_ID_INVALID")
@@ -988,7 +996,7 @@ def _build_candidate_impl(compose: dict[str, Any], bindings: dict[str, Any], loc
                 or binding.get("owner_external") is not False
                 or binding.get("news_external") is not True
                 or binding.get("expected_internal") is not True
-                or binding.get("services") != ["profile-api"]
+                or binding.get("services") != sorted(expected_news_control_roles(lock["project_name"]))
                 or external_network_proof.get("news_project") != lock["project_name"]
                 or external_network_proof.get("news_compose_sha256") != lock["canonical_compose_sha256"]
                 or external_network_proof.get("news_lock_canonical_sha256") != _sha(lock)

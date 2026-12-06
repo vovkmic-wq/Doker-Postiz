@@ -34,6 +34,18 @@ revision enabling this private video test and recording the exact supplemental
 terms hash. Sources remain disabled; publication targets and bindings remain
 empty. Read back the revision through the restricted runtime role.
 
+The selection journal keeps three synthetic publisher signals for one licensed
+original. Video preparation requires exactly one disabled source in the
+destination control profile. Its URL, publisher identity, publisher evidence,
+original digest and terms evidence must match the frozen selection. Existing
+three-source profiles and selection receipts are retained for readback. The
+preparer refuses to alter their source inventory. The single-source check
+grants no authority for a new selection or public use.
+The restricted readback role checks eligibility before journal initialization
+or role grants. The preparation command rechecks the same profile revision
+after initialization and uses it as the expected revision for the profile
+write. If the revision changed, reconcile the current state before any work.
+
 The Wan job is heavy and must not be submitted until the owner allocates a VM113
 resource window. At that time, verify memory headroom, model artifact hashes,
 workflow hash, backend binding, no-send state, and absence of an existing job

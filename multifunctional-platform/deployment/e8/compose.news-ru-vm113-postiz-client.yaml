@@ -1,0 +1,38 @@
+# Optional TLS client overlay for the paused VM113 NEWS instance API.
+services:
+  profile-api:
+    image: sha256:${NEWS_RU_VM113_PROFILE_API_IMAGE_SHA256:?Set the verified profile-api image ID without the sha256 prefix}
+    pull_policy: never
+    build: !reset null
+    environment:
+      POSTIZ_BASE_URL: https://postiz-news.vm113.home.arpa:5443/api/public/v1
+      POSTIZ_PUBLIC_ORIGIN: https://postiz-news.vm113.home.arpa
+      POSTIZ_TLS_CA_FILE: /run/postiz-tls/postiz.pem
+      POSTIZ_API_KEY_FILE: /run/secrets/postiz_public_api_key
+    extra_hosts:
+      postiz-news.vm113.home.arpa: ${NEWS_RU_VM113_POSTIZ_BFF_IP:?Set the verified Postiz endpoint on the existing per-instance BFF network}
+    secrets:
+      - postiz_public_api_key
+    volumes:
+      - type: bind
+        source: ${NEWS_RU_VM113_POSTIZ_PUBLISHING_FILE:?Set the validated instance publishing configuration copy}
+        target: /srv/editorial/config/publishing.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${NEWS_RU_VM113_POSTIZ_PUBLISHING_SCHEMA_FILE:?Set the matching publishing schema copy}
+        target: /srv/editorial/schemas/publishing.schema.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${NEWS_RU_VM113_POSTIZ_CERT_FILE:?Set the pinned Postiz certificate file}
+        target: /run/postiz-tls/postiz.pem
+        read_only: true
+        bind:
+          create_host_path: false
+
+secrets:
+  postiz_public_api_key:
+    file: ${NEWS_RU_VM113_POSTIZ_API_KEY_SECRET_FILE:?Set the instance-local Postiz organization API key secret}

@@ -10,7 +10,7 @@ import pytest
 import yaml
 
 from synthetic_trend_fixture import (
-    FIXTURE_ROOT, ORIGINAL, PUBLISHERS, TERMS, build_observations, build_profile, fixture_hashes,
+    FIXTURE_ROOT, G2_FIXTURE, ORIGINAL, PUBLISHERS, TERMS, build_observations, build_profile, fixture_hashes,
 )
 from trend_score_fixtures import policy
 from trend_scoring import score_trend
@@ -75,6 +75,44 @@ def test_observations_are_three_hash_bound_synthetic_publishers_not_real_trend_d
     assert {row["terms_sha256"] for row in rows} == {hashlib.sha256(TERMS.read_bytes()).hexdigest()}
     # Fixture hosts intentionally use the reserved .invalid namespace; no source request is made.
     assert all(".fixture.invalid/" in row["source_url"] for row in rows)
+
+
+def test_g2_has_separate_pinned_signals_and_selection_only_profile():
+    template = json.loads((Path(__file__).parent / "examples/trend-media.json").read_text(encoding="utf-8"))
+    profile = build_profile(instance_id="trend-synthetic-unit", source_template=template, fixture=G2_FIXTURE)
+    validate_profile(profile)
+    hashes = fixture_hashes(G2_FIXTURE)
+    historical = fixture_hashes()
+    assert hashes.keys() == historical.keys()
+    assert all(hashes[name] != historical[name] for name in hashes)
+    assert profile["profile_options"]["synthetic_fixture_original_sha256"] == hashes["original.md"]
+    assert profile["profile_options"]["synthetic_fixture_terms_sha256"] == hashes["terms.md"]
+    assert profile["state"] == "paused" and profile["publication"]["targets"] == []
+    assert profile["media"]["image_generation_enabled"] is False
+    assert profile["media"]["video_generation_enabled"] is False
+    rows = build_observations(
+        window_start=(NOW - timedelta(hours=1)).isoformat(), window_end=NOW.isoformat(),
+        observed_at=NOW.isoformat(), fixture=G2_FIXTURE)
+    assert {row["topic_id"] for row in rows} == {"topic-paper-moon-lanterns-v2"}
+    assert {row["content_sha256"] for row in rows} == {hashes["original.md"]}
+    assert {row["terms_sha256"] for row in rows} == {hashes["terms.md"]}
+    assert len({row["publisher_group_evidence_sha256"] for row in rows}) == 3
+    assert {row["source_id"] for row in rows}.isdisjoint(row["source_id"] for row in _rows())
+    assert all(not source["enabled"] and source["rights"]["allowed_uses"] == ["summary"]
+               for source in profile["sources"])
+
+
+@pytest.mark.parametrize("filename", ["original.md", "terms.md", "publishers.json", "publisher-us-a.json"])
+def test_g2_rejects_modified_fixture_bytes(tmp_path, monkeypatch, filename):
+    import synthetic_trend_fixture as fixture
+
+    for name in fixture.G2_PINS:
+        (tmp_path / name).write_bytes((fixture.G2_FIXTURE_ROOT / name).read_bytes())
+    monkeypatch.setattr(fixture, "G2_FIXTURE_ROOT", tmp_path)
+    with (tmp_path / filename).open("ab") as stream:
+        stream.write(b"\n")
+    with pytest.raises(ValueError, match="SYNTHETIC_FIXTURE_HASH_MISMATCH"):
+        fixture_hashes(G2_FIXTURE)
 
 
 def test_exact_score_selection_is_deterministic_and_never_publishable():
@@ -180,3 +218,7 @@ def test_acceptance_compose_uses_existing_private_networks_and_both_role_pairs()
     assert all(compose["networks"][name]["external"] is True
                for name in ("control-test", "trend-test"))
     assert service["restart"] == "no" and not service.get("ports")
+    assert service["command"][1:] == ["--fixture", "${TREND_SELECTION_TEST_FIXTURE:-glass-gardens-v1}"]
+    assert "./synthetic_trend_fixture.py:/opt/trend-score/synthetic_trend_fixture.py:ro" in service["volumes"]
+    assert ("../deployment/e7/trend-wan-candidate-fixture:/opt/deployment/e7/"
+            "trend-wan-candidate-fixture:ro") in service["volumes"]

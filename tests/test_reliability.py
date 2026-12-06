@@ -135,3 +135,31 @@ def test_quality_gate_rejects_invalid_content(service, variant, expected):
     assert expected in validate_draft(
         result, materials, service.settings.channel("main"), model_verified=True
     )
+
+
+def test_quality_gate_keeps_exact_claim_substring_requirement(service):
+    material = {
+        "id": "m1",
+        "title": "Видео",
+        "text": "Видео длится 12 секунд.",
+        "url": "https://example.org/a",
+    }
+    result = {
+        "title": "Видео",
+        "body": "Видео продолжалось 12 секунд.\nhttps://example.org/a",
+        "language": "ru",
+        "source_ids": ["m1"],
+        "decision": "accept",
+        "reason_codes": [],
+        "claims": [{
+            "text": "Видео длится 12 секунд.",
+            "material_id": "m1",
+            "quote": "Видео длится 12 секунд.",
+        }],
+        "confidence": 0.9,
+        "payload": {},
+    }
+
+    assert validate_draft(
+        result, [material], service.settings.channel("main"), model_verified=True
+    ) == ["CLAIM_NOT_IN_BODY"]

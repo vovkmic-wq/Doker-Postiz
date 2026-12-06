@@ -29,8 +29,10 @@ def _write_lock(path, mutate=None):
 
 def test_lock_duplicate_json_key_rejected(tmp_path):
     path = tmp_path / "lock.json"
-    path.write_text(_lock_bytes().decode().replace(
-        '"schema_version": 1,', '"schema_version": 1, "schema_version": 1,'), encoding="utf-8")
+    valid = json.loads(_lock_bytes())
+    encoded = json.dumps(valid, separators=(",", ":"))
+    # Keep both values equal so only duplicate-key handling can reject this file.
+    path.write_text(f'{{"schema_version":{valid["schema_version"]},' + encoded[1:], encoding="utf-8")
     with pytest.raises(ValueError, match="A22N_RUNTIME_IMAGE_LOCK_INVALID"):
         image_pin.load_pins(path)
 

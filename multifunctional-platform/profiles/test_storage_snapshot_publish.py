@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+from pathlib import Path
 
 import pytest
 
@@ -69,3 +70,9 @@ def test_failed_atomic_replace_keeps_previous_bytes_and_cleans_temp(monkeypatch,
         publisher._replace_document(tmp_path, "snapshot.json", publisher.canonical_json(candidate))
     assert final.read_bytes() == b"previous"
     assert list(tmp_path.iterdir()) == [final]
+
+
+def test_storage_observer_compose_uses_news_consumer_lock_identity():
+    compose = Path(__file__).with_name("compose.storage-observer.yaml").read_text(encoding="utf-8")
+    assert 'user: "10001:10001"' in compose
+    assert "STORAGE_OBSERVER_UID_GID" not in compose

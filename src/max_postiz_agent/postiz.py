@@ -1,14 +1,21 @@
 """Documented Postiz public API, with no implicit retry of mutating requests."""
 import hashlib
+import hmac
 import os
 import re
 import secrets
+import ssl
+import stat
 import time
 from datetime import UTC, datetime
 from html import escape
+from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 import httpx
+from cryptography import x509
+from cryptography.x509.oid import ExtensionOID
+from cryptography.exceptions import InvalidSignature
 
 from .config import AgentError
 from .postiz_http_journal import PostizHttpJournal
@@ -21,6 +28,170 @@ _UPSTREAM_CODES = {
     'MAX_BROWSER_MUTATION_BLOCKED', 'BRIDGE_EDIT_IN_PROGRESS', 'BRIDGE_REMOTE_CHANGED',
     'BRIDGE_MUTATION_CAS_INVALID', 'BRIDGE_DELIVERY_LOCKED', 'POSTIZ_UNAVAILABLE',
 }
+_POSTIZ_CA_ENV = re.compile(r"[A-Z][A-Z0-9_]{0,127}\Z")
+_POSTIZ_CA_SHA = re.compile(r"[a-f0-9]{64}\Z")
+_POSTIZ_CA_MAX_BYTES = 1024 * 1024
+_POSTIZ_CA_MAX_CERTIFICATES = 16
+_POSTIZ_API_KEY_MAX_BYTES = 16 * 1024
+
+
+def _stat_identity(value):
+    return (value.st_dev, value.st_ino, value.st_mode, value.st_size, value.st_mtime_ns)
+
+
+def _stat_snapshot(value):
+    return (*_stat_identity(value), value.st_ctime_ns)
+
+
+def _load_postiz_ca_context(options, base):
+    env_name = options.get("tls_ca_file_env")
+    expected_sha = options.get("tls_ca_sha256")
+    if env_name is None and expected_sha is None:
+        return None
+    if (not isinstance(env_name, str) or not _POSTIZ_CA_ENV.fullmatch(env_name)
+            or not isinstance(expected_sha, str) or not _POSTIZ_CA_SHA.fullmatch(expected_sha)):
+        raise AgentError("POSTIZ_TLS_CA_CONFIG_INVALID")
+    if urlsplit(base).scheme != "https":
+        raise AgentError("POSTIZ_TLS_CA_HTTPS_REQUIRED")
+    configured_path = os.environ.get(env_name)
+    if not isinstance(configured_path, str) or not configured_path or len(configured_path) > 4096:
+        raise AgentError("POSTIZ_TLS_CA_FILE_INVALID")
+    path = Path(configured_path)
+    if not path.is_absolute():
+        raise AgentError("POSTIZ_TLS_CA_FILE_INVALID")
+    try:
+        path.resolve(strict=True)
+        for component in (path, *path.parents):
+            if component.is_symlink() or getattr(component, "is_junction", lambda: False)():
+                raise ValueError
+        before = path.lstat()
+        if (not stat.S_ISREG(before.st_mode) or before.st_size <= 0
+                or before.st_size > _POSTIZ_CA_MAX_BYTES
+                or (os.name != "nt" and before.st_mode & 0o022)):
+            raise ValueError
+        flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+                 | getattr(os, "O_NONBLOCK", 0))
+        descriptor = os.open(path, flags)
+        try:
+            opened = os.fstat(descriptor)
+            if (not stat.S_ISREG(opened.st_mode) or opened.st_size <= 0
+                    or opened.st_size > _POSTIZ_CA_MAX_BYTES
+                    or (os.name != "nt" and opened.st_mode & 0o022)
+                    or _stat_identity(before) != _stat_identity(opened)):
+                raise ValueError
+            blocks = []
+            remaining = _POSTIZ_CA_MAX_BYTES + 1
+            while remaining:
+                block = os.read(descriptor, min(65536, remaining))
+                if not block:
+                    break
+                blocks.append(block)
+                remaining -= len(block)
+            data = b"".join(blocks)
+            after_open = os.fstat(descriptor)
+        finally:
+            os.close(descriptor)
+        after_path = path.lstat()
+        if (_stat_snapshot(opened) != _stat_snapshot(after_open)
+                or _stat_snapshot(before) != _stat_snapshot(after_path)
+                or len(data) != after_open.st_size or len(data) > _POSTIZ_CA_MAX_BYTES
+                or not hmac.compare_digest(hashlib.sha256(data).hexdigest(), expected_sha)):
+            raise ValueError
+        certificates = x509.load_pem_x509_certificates(data)
+        if not 1 <= len(certificates) <= _POSTIZ_CA_MAX_CERTIFICATES:
+            raise ValueError
+        leaf_allowed = False
+        for certificate in certificates:
+            try:
+                constraints = certificate.extensions.get_extension_for_oid(
+                    ExtensionOID.BASIC_CONSTRAINTS,
+                ).value
+            except x509.ExtensionNotFound:
+                constraints = None
+            if constraints is not None and constraints.ca is True:
+                continue
+            # A private Postiz endpoint may use a pinned, self-signed leaf. It is
+            # accepted only as the sole certificate and only for this exact DNS
+            # identity; a generic end-entity certificate is never a trust anchor.
+            host = urlsplit(base).hostname
+            if (len(certificates) != 1 or leaf_allowed or not host
+                    or certificate.subject != certificate.issuer):
+                raise ValueError
+            sans = certificate.extensions.get_extension_for_oid(
+                ExtensionOID.SUBJECT_ALTERNATIVE_NAME,
+            ).value.get_values_for_type(x509.DNSName)
+            if sans != [host]:
+                raise ValueError
+            certificate.verify_directly_issued_by(certificate)
+            leaf_allowed = True
+        context = ssl.create_default_context(cadata=data.decode("ascii"))
+        if context.verify_mode != ssl.CERT_REQUIRED or not context.check_hostname:
+            raise ValueError
+        return context
+    except AgentError:
+        raise
+    except (OSError, ValueError, UnicodeError, ssl.SSLError, x509.ExtensionNotFound, InvalidSignature):
+        raise AgentError("POSTIZ_TLS_CA_FILE_INVALID") from None
+
+
+def _read_postiz_api_key(options):
+    direct_env = options.get("api_key_env", "POSTIZ_API_KEY")
+    direct_value = os.environ.get(direct_env, "")
+    file_env = options.get("api_key_file_env")
+    if file_env is None:
+        return direct_value
+    if (not isinstance(file_env, str) or not _POSTIZ_CA_ENV.fullmatch(file_env)
+            or direct_value):
+        raise AgentError("POSTIZ_API_KEY_CONFIG_INVALID")
+    configured_path = os.environ.get(file_env)
+    if not isinstance(configured_path, str) or not configured_path or len(configured_path) > 4096:
+        raise AgentError("POSTIZ_API_KEY_FILE_INVALID")
+    path = Path(configured_path)
+    if not path.is_absolute():
+        raise AgentError("POSTIZ_API_KEY_FILE_INVALID")
+    try:
+        path.resolve(strict=True)
+        for component in (path, *path.parents):
+            if component.is_symlink() or getattr(component, "is_junction", lambda: False)():
+                raise ValueError
+        before = path.lstat()
+        if not stat.S_ISREG(before.st_mode) or before.st_size <= 0 or before.st_size > _POSTIZ_API_KEY_MAX_BYTES:
+            raise ValueError
+        if os.name != "nt" and before.st_mode & 0o077:
+            raise ValueError
+        flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+                 | getattr(os, "O_NONBLOCK", 0))
+        descriptor = os.open(path, flags)
+        try:
+            opened = os.fstat(descriptor)
+            if (not stat.S_ISREG(opened.st_mode) or opened.st_size <= 0
+                    or opened.st_size > _POSTIZ_API_KEY_MAX_BYTES
+                    or (os.name != "nt" and opened.st_mode & 0o077)
+                    or _stat_identity(before) != _stat_identity(opened)):
+                raise ValueError
+            blocks = []
+            remaining = _POSTIZ_API_KEY_MAX_BYTES + 1
+            while remaining:
+                block = os.read(descriptor, min(4096, remaining))
+                if not block:
+                    break
+                blocks.append(block)
+                remaining -= len(block)
+            data = b"".join(blocks)
+            after_open = os.fstat(descriptor)
+        finally:
+            os.close(descriptor)
+        after_path = path.lstat()
+        if (_stat_snapshot(opened) != _stat_snapshot(after_open)
+                or _stat_snapshot(before) != _stat_snapshot(after_path)
+                or len(data) != after_open.st_size or len(data) > _POSTIZ_API_KEY_MAX_BYTES):
+            raise ValueError
+        value = data.decode("utf-8").rstrip("\r\n")
+        if not value or any(ord(char) < 0x21 or ord(char) > 0x7e for char in value):
+            raise ValueError
+        return value
+    except (OSError, ValueError, UnicodeError):
+        raise AgentError("POSTIZ_API_KEY_FILE_INVALID") from None
 
 
 def _upstream_code(response):
@@ -47,7 +218,7 @@ class PostizClient:
     def __init__(self, options, transport=None, *, journal_root=None):
         self.options = options
         self.base = os.getenv(options.get("base_url_env", "POSTIZ_BASE_URL"), "").rstrip("/")
-        self.key = os.getenv(options.get("api_key_env", "POSTIZ_API_KEY"), "")
+        self.key = _read_postiz_api_key(options)
         self.public_origin = os.getenv(options.get('public_origin_env', 'POSTIZ_PUBLIC_ORIGIN'), '').rstrip('/')
         if self.public_origin:
             public = urlsplit(self.public_origin)
@@ -59,8 +230,12 @@ class PostizClient:
         # time to finish and return the guarded response after that inner request.
         self.mutation_read_timeout = max(self.timeout, options.get("mutation_read_timeout_seconds", 75))
         self.journal = PostizHttpJournal(journal_root) if journal_root is not None else None
-        self.client = httpx.Client(timeout=self.timeout,
-                                   trust_env=False, follow_redirects=False, transport=transport)
+        client_options = {"timeout": self.timeout, "trust_env": False,
+                          "follow_redirects": False, "transport": transport}
+        ca_context = _load_postiz_ca_context(options, self.base)
+        if ca_context is not None:
+            client_options["verify"] = ca_context
+        self.client = httpx.Client(**client_options)
         self.max_video = options.get("max_video_verified", False)
         self.schedule_journal_enabled = os.getenv("MAX_POSTIZ_SCHEDULE_JOURNAL") == "1"
         self._schedule_key = os.getenv("MAX_POSTIZ_BRIDGE_KEY", "")

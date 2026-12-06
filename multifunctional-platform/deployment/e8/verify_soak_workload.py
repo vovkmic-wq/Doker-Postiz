@@ -86,7 +86,7 @@ def verify(journal: Path, expected_sha256: str, *, news_russian=False):
     profiles = ("news",) if news_russian else PROFILES
     message_ids = {name: set() for name in ("max", "telegram")}
     start = None
-    finished = False
+    finished_at = None
     with journal.open("rb") as stream:
         while raw := stream.readline(MAX_ROW + 1):
             size += len(raw)
@@ -94,7 +94,7 @@ def verify(journal: Path, expected_sha256: str, *, news_russian=False):
                 raise ValueError("E8_WORKLOAD_ROW_BOUND")
             digest.update(raw)
             row = json.loads(raw, object_pairs_hook=_unique_json)
-            if not isinstance(row, dict) or finished:
+            if not isinstance(row, dict) or finished_at is not None:
                 raise ValueError("E8_WORKLOAD_EVENT_INVALID")
             event = row.get("event")
             when = _utc(row.get("time_utc"))
@@ -112,7 +112,7 @@ def verify(journal: Path, expected_sha256: str, *, news_russian=False):
                         or row.get("gaps_or_failed_stages") is not False
                         or when < start + timedelta(hours=HOURS)):
                     raise ValueError("E8_WORKLOAD_FINISH_INVALID")
-                finished = True
+                finished_at = when
                 continue
             if isinstance(event, str) and event in OBSERVATIONS:
                 continue
@@ -158,6 +158,8 @@ def verify(journal: Path, expected_sha256: str, *, news_russian=False):
                     _claim(message_ids[name], route.get("message_id"))
                     if news_russian and route["revision"] != revisions[key]:
                         raise ValueError("E8_WORKLOAD_DRAFT_REVISION_MISMATCH")
+                if news_russian and routes["max"]["body_sha256"] != routes["telegram"]["body_sha256"]:
+                    raise ValueError("E8_WORKLOAD_NEWS_RU_BODY_MISMATCH")
                 if profile == "trend-media":
                     media = routes["max"].get("media_sha256")
                     if (not isinstance(media, list) or len(media) != 1 or not _hash(media[0])
@@ -166,13 +168,14 @@ def verify(journal: Path, expected_sha256: str, *, news_russian=False):
 
     if digest.hexdigest() != expected_sha256:
         raise ValueError("E8_WORKLOAD_HASH_MISMATCH")
-    if (not finished or len(slots) != HOURS * len(profiles)
+    if (finished_at is None or len(slots) != HOURS * len(profiles)
             or any(index != len(STAGES) for index in slots.values())):
         raise ValueError("E8_WORKLOAD_COVERAGE_INCOMPLETE")
     return {
         "schema": "e8-soak-workload-coverage-v1",
         "controller_journal_sha256": expected_sha256,
         "start_utc": start.isoformat(),
+        "finished_utc": finished_at.isoformat(),
         "hours": HOURS,
         "profiles": list(profiles),
         "prepared": len(draft_ids),
@@ -181,14 +184,60 @@ def verify(journal: Path, expected_sha256: str, *, news_russian=False):
     }
 
 
+def verify_vm113_capacity_overlap(workload: dict, summary_bytes: bytes, expected_summary_sha256: str) -> dict:
+    """Compare separately verified evidence windows; never grant acceptance."""
+    from guest_capacity_vm113 import VM113_FILESYSTEMS
+
+    if workload.get("profiles") != ["news"] or workload.get("hours") != HOURS:
+        raise ValueError("E8_WORKLOAD_NEWS_RU_REQUIRED")
+    if (not isinstance(summary_bytes, bytes) or not 1 <= len(summary_bytes) <= MAX_ROW
+            or not _hash(expected_summary_sha256) or hashlib.sha256(summary_bytes).hexdigest() != expected_summary_sha256):
+        raise ValueError("E8_WORKLOAD_CAPACITY_SUMMARY_HASH_MISMATCH")
+    summary = json.loads(summary_bytes, object_pairs_hook=_unique_json)
+    if not isinstance(summary, dict):
+        raise ValueError("E8_WORKLOAD_VM113_CAPACITY_SUMMARY_INVALID")
+    storage = summary.get("containerd_storage_identity")
+    docker = summary.get("docker_storage_identity")
+    if (summary.get("schema") != "capacity-window-summary-v1"
+            or summary.get("scope") != "capacity_samples_only"
+            or summary.get("capacity_sample_gate_status") != "passed"
+            or summary.get("window_complete") is not True
+            or summary.get("psi_complete") is not True
+            or type(summary.get("oom_kills_during_window")) is not int
+            or summary.get("oom_kills_during_window") != 0
+            or not _hash(summary.get("input_sha256"))
+            or not isinstance(storage, dict)
+            or storage.get("mount_uuid") != VM113_FILESYSTEMS["/"]
+            or storage.get("mountpoint") != "/" or storage.get("data_root") != "/var/lib/containerd"
+            or not isinstance(docker, dict) or docker.get("mountpoint") != "/srv/editorial-containers"
+            or docker.get("data_root") != "/srv/editorial-containers/docker"):
+        raise ValueError("E8_WORKLOAD_VM113_CAPACITY_SUMMARY_INVALID")
+    if (_utc(summary.get("start_observed_at")) > _utc(workload.get("start_utc"))
+            or _utc(summary.get("end_observed_at")) < _utc(workload.get("finished_utc"))):
+        raise ValueError("E8_WORKLOAD_CAPACITY_WINDOW_NOT_COVERED")
+    return {
+        "capacity_summary_sha256": expected_summary_sha256,
+        "capacity_journal_sha256": summary["input_sha256"],
+        "capacity_window_covers_workload": True,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--journal", required=True, type=Path)
     parser.add_argument("--expected-sha256", required=True)
     parser.add_argument("--news-russian", action="store_true")
+    parser.add_argument("--capacity-summary", type=Path)
+    parser.add_argument("--capacity-summary-sha256")
     args = parser.parse_args()
+    if bool(args.capacity_summary) != bool(args.capacity_summary_sha256):
+        parser.error("--capacity-summary and --capacity-summary-sha256 are required together")
     try:
         result = verify(args.journal, args.expected_sha256, news_russian=args.news_russian)
+        if args.capacity_summary is not None:
+            with args.capacity_summary.open("rb") as stream:
+                data = stream.read(MAX_ROW + 1)
+            result.update(verify_vm113_capacity_overlap(result, data, args.capacity_summary_sha256))
     except (OSError, ValueError, UnicodeError, RecursionError) as error:
         code = str(error)
         parser.exit(2, (code if code.startswith("E8_WORKLOAD_") else "E8_WORKLOAD_INPUT_INVALID") + "\n")

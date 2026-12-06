@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+from io import BytesIO
 import json
 import socket
 import threading
@@ -9,6 +10,7 @@ import time
 from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from PIL import Image
 import pytest
 import uvicorn
 from artifact_store import VolumeAssetStore
@@ -52,9 +54,18 @@ def live_assets(tmp_path):
 
 def test_text_photo_video_rights_are_item_specific(live_assets):
     store, assets = live_assets
-    original = seed_source_asset(store, b"synthetic recipe, photo and video")
-    terms = seed_source_asset(store, b"synthetic licence text")
+    image = BytesIO()
+    Image.new("RGB", (12, 8), (40, 100, 30)).save(image, format="PNG")
+    photo_bytes = image.getvalue()
+    photo_digest = hashlib.sha256(photo_bytes).hexdigest()
     url = "https://example.invalid/article"
+    photo_url = f"{url}/images/{photo_digest}.png"
+    video_url = f"{url}/video"
+    original = seed_source_asset(
+        store, f'<article>Synthetic recipe <img src="{photo_url}"><video src="{video_url}"></video></article>'.encode(),
+    )
+    terms = seed_source_asset(store, b"synthetic licence text")
+    photo_terms = seed_source_asset(store, b"synthetic photo licence terms")
     base = Path(__file__).parent
     recipe = request_fixture()[0]["original"]
     recipe["source"].update({"url": url, "source_id": "source", "original": original})
@@ -68,7 +79,8 @@ def test_text_photo_video_rights_are_item_specific(live_assets):
     def statement(item_id, subject, item_url, observed_in_original=True):
         rights = {"subject": subject, "decision": "verified", "scope": ["reproduce", "translate"],
                   "rights_holder": "Fixture author", "attribution": "Fixture author",
-                  "terms": terms, "license_url": "https://example.invalid/terms", "restrictions": []}
+                  "terms": photo_terms if subject == "photo" else terms,
+                  "license_url": "https://example.invalid/terms", "restrictions": []}
         rights["proof"] = seed_source_asset(
             store, evidence_statement(original, url, item_id, item_url, rights,
                                       observed_in_original=observed_in_original)
@@ -76,23 +88,38 @@ def test_text_photo_video_rights_are_item_specific(live_assets):
         policy["evidence_hashes"].append(rights["proof"]["sha256"])
         return rights
 
-    media = [{"media_id": key, "kind": kind, "url": url + "/" + key, "observed_in_original": True,
-              "rights": statement(key, kind, url + "/" + key)} for key, kind in [("p", "photo"), ("v", "video")]]
+    media = [{"media_id": key, "kind": kind, "url": media_url, "observed_in_original": True,
+              "rights": statement(key, kind, media_url)}
+             for key, kind, media_url in [("p", "photo", photo_url), ("v", "video", video_url)]]
+    photo_proof = media[0]["rights"]["proof"]
+    opening_photo = seed_source_asset(store, photo_bytes, media_type="image/png", kind="photo",
+                                      rights_evidence=(photo_proof, photo_terms))
+    assert _archive_matches(assets, opening_photo) is True
+    head = assets.head({}, {"asset": opening_photo})
+    assert head["asset"]["sha256"] == photo_digest
+    assert head["media_type"] == "image/png"
+    assert head["metadata"]["kind"] == "photo"
+    assert head["metadata"]["rights_evidence"] == [photo_proof, photo_terms]
     candidate = {"recipe": recipe, "canonical_url": url, "source_url": url, "author": "Fixture author",
                  "fetched_at": recipe["source"]["fetched_at"], "original": original, "media": media,
                  "text_rights": statement("text", "text", url), "extraction": original,
                  **{k: "0"*64 for k in ("source_identity_hash", "content_hash", "recipe_dedup_hash")}}
-    current = {item: terms["sha256"] for item in ("text", "p", "v")}
+    current = {"text": terms["sha256"], "p": photo_terms["sha256"], "v": terms["sha256"]}
     def review():
         result = review_source_rights(profile, candidate, current, assets)
         assert result["publishable"] is False
         return {k: v["decision"] for k, v in result["items"].items()}
 
     assert set(review().values()) == {"evidence_checked"}
-    current["p"] = "f" * 64
+    changed_terms = seed_source_asset(store, b"synthetic photo licence withdrawn")
+    current["p"] = changed_terms["sha256"]
+    assert review() == {"text": "evidence_checked", "p": "terms_unconfirmed", "v": "evidence_checked"}
     media[1]["observed_in_original"] = False
     assert review() == {"text": "evidence_checked", "p": "terms_unconfirmed", "v": "original_subject_mismatch"}
-    current["p"] = terms["sha256"]
+    current["p"] = photo_terms["sha256"]
+    media[0]["url"] = f"{url}/images/{'0' * 64}.png"
+    assert review()["p"] == "evidence_mismatch"
+    media[0]["url"] = photo_url
     media[0]["rights"]["proof"] = candidate["text_rights"]["proof"]
     assert review()["p"] == "evidence_mismatch"
     candidate["text_rights"]["scope"] = ["reproduce"]

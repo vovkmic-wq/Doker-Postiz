@@ -8,6 +8,8 @@ continues to exercise the v1 calculation without making fixtures runtime policy.
 from __future__ import annotations
 
 from datetime import datetime
+from contextlib import contextmanager
+import errno
 import json
 import hashlib
 import os
@@ -15,6 +17,7 @@ from pathlib import Path
 import re
 import stat
 import base64
+import sys
 from typing import Any, Mapping
 
 from storage_governance import evaluate_storage
@@ -26,6 +29,7 @@ _SHA256 = re.compile(r"^[a-f0-9]{64}$")
 _MAX_INPUT_BYTES = 2 * 1024 * 1024
 SNAPSHOT_READY_FILE = "snapshot.ready.json"
 SNAPSHOT_READY_SCHEMA = "storage-snapshot-ready-v1"
+SNAPSHOT_LOCK_FILE = ".snapshot.lock"
 _ISSUE_REASONS = {
     "CAPACITY_SAMPLE_STALE": "STORAGE_ADMISSION_SAMPLE_STALE",
     "VOLUME_SAMPLE_MISSING": "STORAGE_ADMISSION_VOLUME_UNAVAILABLE",
@@ -51,6 +55,82 @@ _WAIT_REASONS = frozenset({
 })
 
 
+class SnapshotAdmissionLockError(RuntimeError):
+    """Stable refusal to coordinate an admission claim with the snapshot publisher."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+@contextmanager
+def snapshot_admission_lock(env: Mapping[str, str] | None = None):
+    """Hold the publisher's lock shared while final admission and claim commit run.
+
+    This is Linux-only and never creates the lock file. The publisher owns the
+    matching exclusive-flock protocol; consumers must see the same local inode.
+    """
+    if not sys.platform.startswith("linux"):
+        raise SnapshotAdmissionLockError("STORAGE_ADMISSION_LOCK_UNSUPPORTED")
+    try:
+        import fcntl
+    except ImportError:
+        raise SnapshotAdmissionLockError("STORAGE_ADMISSION_LOCK_UNSUPPORTED") from None
+
+    try:
+        directory = _input_directory(os.environ if env is None else env)
+        path = directory / SNAPSHOT_LOCK_FILE
+        before = path.lstat()
+    except FileNotFoundError:
+        raise SnapshotAdmissionLockError("STORAGE_ADMISSION_LOCK_MISSING") from None
+    except (OSError, RuntimeError, TypeError, ValueError):
+        raise SnapshotAdmissionLockError("STORAGE_ADMISSION_LOCK_UNSAFE") from None
+
+    expected_mode = stat.S_IRUSR | stat.S_IWUSR
+    if (not stat.S_ISREG(before.st_mode) or before.st_uid != os.geteuid()
+            or stat.S_IMODE(before.st_mode) != expected_mode):
+        raise SnapshotAdmissionLockError("STORAGE_ADMISSION_LOCK_UNSAFE")
+
+    flags = (os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+             | getattr(os, "O_NONBLOCK", 0))
+    try:
+        descriptor = os.open(path, flags)
+    except FileNotFoundError:
+        raise SnapshotAdmissionLockError("STORAGE_ADMISSION_LOCK_MISSING") from None
+    except OSError:
+        raise SnapshotAdmissionLockError("STORAGE_ADMISSION_LOCK_UNSAFE") from None
+
+    locked = False
+    try:
+        opened = os.fstat(descriptor)
+        if (not stat.S_ISREG(opened.st_mode) or opened.st_uid != os.geteuid()
+                or stat.S_IMODE(opened.st_mode) != expected_mode
+                or (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino)):
+            raise SnapshotAdmissionLockError("STORAGE_ADMISSION_LOCK_UNSAFE")
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except OSError as exc:
+            if isinstance(exc, BlockingIOError) or exc.errno in {errno.EACCES, errno.EAGAIN}:
+                raise SnapshotAdmissionLockError("STORAGE_ADMISSION_PUBLICATION_BUSY") from None
+            raise SnapshotAdmissionLockError("STORAGE_ADMISSION_LOCK_UNSAFE") from None
+        locked = True
+        try:
+            current = path.lstat()
+        except OSError:
+            raise SnapshotAdmissionLockError("STORAGE_ADMISSION_LOCK_UNSAFE") from None
+        if ((current.st_dev, current.st_ino, current.st_uid, stat.S_IMODE(current.st_mode))
+                != (opened.st_dev, opened.st_ino, opened.st_uid, expected_mode)
+                or not stat.S_ISREG(current.st_mode)):
+            raise SnapshotAdmissionLockError("STORAGE_ADMISSION_LOCK_UNSAFE")
+        yield
+    finally:
+        try:
+            if locked:
+                fcntl.flock(descriptor, fcntl.LOCK_UN)
+        finally:
+            os.close(descriptor)
+
+
 def storage_admission_recovery(reason_code: str) -> str:
     """Classify a known admission denial without hiding its underlying reason."""
     return "wait" if reason_code in _WAIT_REASONS else "operator"
@@ -62,11 +142,17 @@ def _blocked(code: str) -> dict[str, Any]:
 
 
 def _published_snapshot_ready(directory: Path, snapshot_sha256: str) -> bool:
+    return _published_snapshot_ready_sha256(directory, snapshot_sha256) is not None
+
+
+def _published_snapshot_ready_sha256(directory: Path, snapshot_sha256: str) -> str | None:
     try:
-        ready, _ = _read_only_json(directory, SNAPSHOT_READY_FILE)
+        ready, ready_sha256 = _read_only_json(directory, SNAPSHOT_READY_FILE)
     except (OSError, RuntimeError, TypeError, ValueError):
-        return False
-    return ready == {"schema": SNAPSHOT_READY_SCHEMA, "snapshot_sha256": snapshot_sha256}
+        return None
+    if ready != {"schema": SNAPSHOT_READY_SCHEMA, "snapshot_sha256": snapshot_sha256}:
+        return None
+    return ready_sha256
 
 
 def _read_only_json(directory: Path, filename: str) -> tuple[Any, str]:
@@ -119,17 +205,21 @@ def valid_durable_admission_receipt(value: Any, *, operation: str,
                                     instance_id: str | None = None,
                                     profile: str | None = None) -> bool:
     """Validate the compact immutable evidence attached to a durable attempt."""
-    fields = {"allowed", "state", "reason_code", "policy_id", "policy_revision",
-              "policy_sha256", "snapshot_sha256", "operation", "profile", "instance_id"}
+    base_fields = {"allowed", "state", "reason_code", "policy_id", "policy_revision",
+                   "policy_sha256", "snapshot_sha256", "operation", "profile", "instance_id"}
+    fields = (base_fields, base_fields | {"ready_sha256"})
     state = value.get("state") if isinstance(value, dict) else None
     reason = value.get("reason_code") if isinstance(value, dict) else None
-    return (isinstance(value, dict) and set(value) == fields and value.get("allowed") is True
+    return (isinstance(value, dict) and set(value) in fields and value.get("allowed") is True
             and (state, reason) in {("allowed", "STORAGE_ADMISSION_ALLOWED"),
                                    ("warning", "STORAGE_ADMISSION_WARNING")}
             and isinstance(value.get("policy_id"), str) and bool(value["policy_id"])
             and type(value.get("policy_revision")) is int and value["policy_revision"] >= 1
             and all(isinstance(value.get(key), str) and _SHA256.fullmatch(value[key])
                     for key in ("policy_sha256", "snapshot_sha256"))
+            and ("ready_sha256" not in value
+                 or (isinstance(value["ready_sha256"], str)
+                     and _SHA256.fullmatch(value["ready_sha256"])))
             and value.get("operation") == operation and value.get("profile") in _PROFILES
             and isinstance(value.get("instance_id"), str)
             and re.fullmatch(r"[a-z][a-z0-9-]{2,47}", value["instance_id"])
@@ -306,8 +396,14 @@ def check_storage_admission(
             issue_codes = {row.get("code") for row in report.get("issues", []) if isinstance(row, dict)}
             reason = next((_ISSUE_REASONS[code] for code in sorted(issue_codes)
                            if code in _ISSUE_REASONS), reason)
-        elif not _published_snapshot_ready(directory, snapshot_sha256):
-            return _blocked("STORAGE_ADMISSION_PUBLICATION_UNAVAILABLE")
+        else:
+            ready_sha256 = _published_snapshot_ready_sha256(directory, snapshot_sha256)
+            if ready_sha256 is None:
+                return _blocked("STORAGE_ADMISSION_PUBLICATION_UNAVAILABLE")
+        if result != "blocked":
+            ready_receipt = {"ready_sha256": ready_sha256}
+        else:
+            ready_receipt = {}
         return {"allowed": result != "blocked",
                 "state": "allowed" if result == "allowed" else
                          "warning" if result == "allowed_with_warning" else "blocked",
@@ -315,7 +411,8 @@ def check_storage_admission(
                                "STORAGE_ADMISSION_WARNING" if result == "allowed_with_warning" else reason,
                 "policy_id": policy_id, "policy_revision": revision,
                 "policy_sha256": policy_sha256, "snapshot_sha256": snapshot_sha256,
-                "operation": operation, "profile": profile, "instance_id": instance_id}
+                "operation": operation, "profile": profile, "instance_id": instance_id,
+                **ready_receipt}
 
     try:
         report = evaluate_storage(snapshot, policy, now=now)

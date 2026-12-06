@@ -60,14 +60,15 @@ class PlatformRoutes:
             return self.publisher(target).validate(target.destination, snapshot)
         return {"preflight_only": True, "route": target.route}
 
-    def publish(self, dispatch, target):
+    def publish(self, dispatch, target, *, stop_requested=None):
         adapter = self.publisher(target)
         if target.route in {"telegram_api", "vk_api"}:
             return adapter.publish(target.destination, dispatch.snapshot, request_id=dispatch.id,
-                                   authorize=lambda: self._authorize(dispatch))
+                                   authorize=lambda: self._authorize(
+                                       dispatch, stop_requested=stop_requested))
         return adapter.publish(target.destination, dispatch.snapshot, request_id=dispatch.id)
 
-    def _authorize(self, original):
+    def _authorize(self, original, *, stop_requested=None):
         """Пауза/lease/exact approval проверяются снова перед каждым API-изменением."""
         from .db import now
         from .hub_models import Dispatch
@@ -82,8 +83,14 @@ class PlatformRoutes:
                     or fingerprint(dispatch.snapshot) != fingerprint(original.snapshot)):
                 raise AgentError("ROUTE_DISPATCH_LEASE_LOST", 409)
             self.core._valid_dispatch(session, dispatch)
-        return self.core.authorize_dispatch_fence(original.id, expected_owner=original.owner,
-                                                  expected_snapshot_hash=original.snapshot_hash)
+        if stop_requested is None:
+            return self.core.authorize_dispatch_fence(
+                original.id, expected_owner=original.owner,
+                expected_snapshot_hash=original.snapshot_hash)
+        return self.core.authorize_dispatch_fence(
+            original.id, expected_owner=original.owner,
+            expected_snapshot_hash=original.snapshot_hash,
+            stop_requested=stop_requested)
 
     def inspect(self, target):
         if target.route in DIRECT_ROUTES:

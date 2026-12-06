@@ -8,6 +8,7 @@ import ipaddress
 import json
 import re
 import subprocess
+import time
 from typing import Optional
 
 
@@ -16,6 +17,7 @@ TARGET_POLICIES = {
     "omv-observer": {"mode": "chrony", "expected_source": None},
     "pve-host": {"mode": "chrony", "expected_source": DEFAULT_EXPECTED_SOURCE},
     "networked-host": {"mode": None, "expected_source": DEFAULT_EXPECTED_SOURCE},
+    "vm113-guest": {"mode": "qga", "expected_source": DEFAULT_EXPECTED_SOURCE},
 }
 CHRONYC_PATH = "/usr/bin/chronyc"
 TIMEDATECTL_PATH = "/usr/bin/timedatectl"
@@ -194,13 +196,67 @@ def check_local(mode: str, target: str) -> dict:
     raise ValueError("NTP_MODE_INVALID")
 
 
+def check_vm113_clock(max_skew_ms: int) -> dict:
+    """Bound guest offset by bracketing a read-only sample on synchronized PVE."""
+    host = check_local("chrony", "pve-host")
+    report = {
+        "mode": "qga",
+        "vmid": 113,
+        "host_ntp": host,
+        "max_skew_ms": max_skew_ms,
+        "passed": False,
+    }
+    if not host["passed"]:
+        return {**report, "reason": "qga_host_ntp_failed"}
+    started = time.monotonic_ns()
+    before = time.time_ns()
+    output, error = _run(
+        ["/usr/sbin/qm", "guest", "exec", "113", "--timeout", "8", "--",
+         "/usr/bin/date", "+%s%N"],
+        timeout=10,
+    )
+    after = time.time_ns()
+    round_trip = time.monotonic_ns() - started
+    if error:
+        return {**report, "reason": error}
+    try:
+        reply = json.loads(output or "")
+        guest = reply["out-data"].strip()
+        if (reply["exited"] != 1 or reply["exitcode"] != 0
+                or not re.fullmatch(r"[0-9]{19}", guest)):
+            raise ValueError
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return {**report, "reason": "qga_clock_reply_invalid"}
+    if after < before or abs((after - before) - round_trip) > 10_000_000:
+        return {**report, "reason": "qga_host_clock_changed"}
+    lower = int(guest) - after
+    upper = int(guest) - before
+    passed = max(abs(lower), abs(upper)) <= max_skew_ms * 1_000_000
+    return {
+        **report,
+        "offset_lower_ns": lower,
+        "offset_upper_ns": upper,
+        "round_trip_ns": round_trip,
+        "passed": passed,
+        "reason": None if passed else "qga_guest_clock_outside_bound",
+    }
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("chrony", "timesyncd"), required=True)
+    parser.add_argument("--mode", choices=("chrony", "timesyncd", "qga"), required=True)
     parser.add_argument("--target", choices=tuple(TARGET_POLICIES), required=True)
+    parser.add_argument("--max-skew-ms", type=int)
     args = parser.parse_args(argv)
+    guest = (args.mode, args.target) == ("qga", "vm113-guest")
+    if guest and (args.max_skew_ms is None or args.max_skew_ms <= 0):
+        parser.error("VM113 requires an explicit positive --max-skew-ms")
+    if not guest and args.max_skew_ms is not None:
+        parser.error("--max-skew-ms applies only to VM113 in qga mode")
     try:
-        report = check_local(args.mode, args.target)
+        report = (
+            check_vm113_clock(args.max_skew_ms) if guest else check_local(args.mode, args.target)
+        )
     except ValueError as exc:
         report = {"mode": args.mode, "target": args.target, "passed": False, "reason": str(exc)}
     report["target"] = args.target

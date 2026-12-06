@@ -1,9 +1,12 @@
 #!/bin/bash
-# Back up each synthetic E3 Redis dataset and replay it on an isolated socket-only clone.
+# Back up a bounded Redis dataset and replay it on an isolated socket-only clone.
 set -euo pipefail
 umask 077
 root=/srv/max-postiz-e1
 mountpoint -q "$root"
+if [[ $# == 1 && $1 == --vm113-news-paused ]]; then
+    [[ "$(findmnt -rn -o UUID --mountpoint "$root")" == 53669360-37ee-4259-a109-287c190cb355 ]]
+fi
 work=$(mktemp -d "$root/e8-redis.XXXXXXXX")
 image=sha256:711ce61d970663b9dc4b0c4dcd2dee6d3d72c900f1a31b9599703dde61bf730a
 clone=
@@ -80,12 +83,22 @@ if [[ $# == 1 && $1 == --self-test ]]; then
     echo E8_REDIS_NONEMPTY_FIXTURE_RESTORED=1
     exit 0
 fi
-[[ $# == 0 ]]
-for profile in news recipes finance trend-media; do
-    project=e3ui-$profile
+check_redis_project() {
+    local profile=$1 project=$2 source expected
     source=$project-redis-1
     expected="$project redis $image true"
     [[ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}} {{index .Config.Labels "com.docker.compose.service"}} {{.Image}} {{.State.Running}}' "$source")" == "$expected" ]]
     backup_redis "$profile" "$source"
+}
+
+if [[ $# == 1 && $1 == --vm113-news-paused ]]; then
+    check_redis_project news-ru-vm113 news-ru-vm113-postiz
+    printf 'E8_REDIS_RESTORED=1 directory=%s\n' "${work##*/}"
+    exit 0
+fi
+
+[[ $# == 0 ]]
+for profile in news recipes finance trend-media; do
+    check_redis_project "$profile" "e3ui-$profile"
 done
 printf 'E8_REDIS_RESTORED=4 directory=%s\n' "${work##*/}"

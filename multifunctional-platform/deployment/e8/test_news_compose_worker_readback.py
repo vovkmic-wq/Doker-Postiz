@@ -14,6 +14,12 @@ from uuid import uuid4
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def add_news_profiles_to_import_path(monkeypatch):
+    """Mirror the profiles import path used by the NEWS fixture container."""
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "profiles"))
+
+
 def test_compose_worker_readback_never_runs_prepare_or_dispatch_logic():
     path = Path(__file__).with_name("soak_news_prepare.py")
     module = ast.parse(path.read_text(encoding="utf-8"))

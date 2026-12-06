@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-postiz.invalid/schemas/a22n-vm113-prestart-bundle-v1.json",
+  "title": "A22-N VM113 signed prestart evidence bundle",
+  "description": "Bounded file map for static signature and artifact verification only; it contains no measured runtime observations and grants no execution authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "authorization", "runtime_binding", "artifacts", "source_inputs", "image_receipts", "target_artifacts"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "authorization": {"$ref": "#/$defs/relativePath"},
+    "runtime_binding": {"$ref": "#/$defs/relativePath"},
+    "artifacts": {
+      "type": "object", "additionalProperties": false,
+      "required": ["candidate", "lock", "manifest", "merged_compose", "policy", "owner_lock", "docker_cli", "compose_plugin"],
+      "properties": {
+        "candidate": {"$ref": "#/$defs/relativePath"},
+        "lock": {"$ref": "#/$defs/relativePath"},
+        "manifest": {"$ref": "#/$defs/relativePath"},
+        "merged_compose": {"$ref": "#/$defs/relativePath"},
+        "policy": {"$ref": "#/$defs/relativePath"},
+        "owner_lock": {"$ref": "#/$defs/relativePath"},
+        "docker_cli": {"$ref": "#/$defs/relativePath"},
+        "compose_plugin": {"$ref": "#/$defs/relativePath"}
+      }
+    },
+    "source_inputs": {"$ref": "#/$defs/pathMap"},
+    "image_receipts": {"$ref": "#/$defs/pathMap"},
+    "target_artifacts": {
+      "type": "object", "additionalProperties": false,
+      "required": ["owner_compose", "oci_index", "network_inventory", "mount_inventory"],
+      "properties": {
+        "owner_compose": {"$ref": "#/$defs/relativePath"},
+        "oci_index": {"$ref": "#/$defs/relativePath"},
+        "network_inventory": {"$ref": "#/$defs/relativePath"},
+        "mount_inventory": {"$ref": "#/$defs/relativePath"}
+      }
+    }
+  },
+  "$defs": {
+    "relativePath": {"type": "string", "minLength": 1, "maxLength": 240},
+    "pathMap": {
+      "type": "object", "minProperties": 1, "maxProperties": 128,
+      "additionalProperties": {"$ref": "#/$defs/relativePath"}
+    }
+  }
+}

@@ -82,6 +82,7 @@ VERIFY_FLAGS = {
 COMMAND_SCRIPTS = {"ingestion": "soak_ingestion.py", "prepare": "soak_news_prepare.py"}
 LOCKED_IMAGE_ALIAS_PREFIXES = {
     "opencode_editorial_base": "max-postiz-e8-editorial-base",
+    "llama_router": "max-postiz-a22n-llama-router-e8",
     "news_prepare": "max-postiz-news-prepare-e8",
     "model_gateway": "max-postiz-news-model-gateway-e8",
 }
@@ -578,16 +579,11 @@ def _validate_external_schema(data: Any, schema_name: str, error_code: str) -> N
         schema = json.loads(schema_path.read_bytes(), object_pairs_hook=_reject_duplicate_pairs)
         if schema_name == FULL_STACK_SECURITY_LOCK_SCHEMA:
             service_pin = schema["$defs"]["servicePin"]
-            aliases = dict(LOCKED_IMAGE_ALIAS_PREFIXES)
-            aliases["llama_router"] = "sha256"
+            aliases = LOCKED_IMAGE_ALIAS_PREFIXES
             service_pin["properties"]["image_key"] = {"enum": sorted(aliases)}
             conditions = []
             for image_key, prefix in aliases.items():
-                pattern = (
-                    r"^sha256:[a-f0-9]{64}$"
-                    if prefix == "sha256"
-                    else "^" + prefix + r":[a-f0-9]{64}$"
-                )
+                pattern = "^" + re.escape(prefix) + r":[a-f0-9]{64}$"
                 conditions.append({
                     "if": {"properties": {"image_key": {"const": image_key}}, "required": ["image_key"]},
                     "then": {"properties": {"image_ref": {"pattern": pattern}}},
@@ -773,11 +769,9 @@ def _verify_arguments(value: Any, instance_id: str) -> list[str]:
 
 def locked_image_alias(lock: dict, image_key: str) -> str:
     """Return the only accepted local Compose tag for a checked-in image ID."""
-    image_id = lock.get("images", {}).get(image_key)
+    image_id = lock.get("target_descriptor_ids", {}).get(image_key)
     if not isinstance(image_id, str) or not IMAGE_PATTERN.fullmatch(image_id):
         raise PlanError("A22N_LOCKED_IMAGE_KEY_REQUIRED")
-    if image_key == "llama_router":
-        return image_id
     prefix = LOCKED_IMAGE_ALIAS_PREFIXES.get(image_key)
     if prefix is None:
         raise PlanError("A22N_LOCKED_IMAGE_ALIAS_UNAVAILABLE")
@@ -926,7 +920,7 @@ def _check_artifacts(compose: dict, runtime: dict, bindings: dict, lock: dict) -
         bindings.get("image_keys"), set(compose_services), "A22N_IMAGE_BINDING_INVALID"
     )
     for _service_name, image_key in image_keys.items():
-        if not isinstance(image_key, str) or image_key not in lock["images"]:
+        if not isinstance(image_key, str) or image_key not in lock["target_descriptor_ids"]:
             raise PlanError("A22N_LOCKED_IMAGE_KEY_REQUIRED")
 
     if set(runtime_services) != set(compose_services):
@@ -1029,7 +1023,7 @@ def _check_artifacts(compose: dict, runtime: dict, bindings: dict, lock: dict) -
             not isinstance(service_pin, dict)
             or set(service_pin) != {"image_key", "image_id", "image_ref", "security", "network_mode", "network_attachments"}
             or service_pin["image_key"] != image_key
-            or service_pin["image_id"] != lock["images"][image_key]
+            or service_pin["image_id"] != lock["target_descriptor_ids"][image_key]
             or service_pin["image_ref"] != image_ref
             or not isinstance(service_pin["security"], dict)
             or service_pin["network_mode"] != compose_network_mode
@@ -1107,7 +1101,7 @@ def _check_artifacts(compose: dict, runtime: dict, bindings: dict, lock: dict) -
             ):
                 raise PlanError("A22N_RUNTIME_NETWORK_ATTACHMENT_MISMATCH")
         service_networks_for_plan = set(runtime_service_networks)
-        if image_id != lock["images"][image_key]:
+        if image_id != lock["target_descriptor_ids"][image_key]:
             raise PlanError("A22N_LOCKED_IMAGE_MISMATCH")
         security = _security_evidence(service_cfg, runtime_info)
         if service_pin["security"] != security:
@@ -1360,7 +1354,10 @@ def validate_plan(plan: dict, lock: dict) -> None:
         raise PlanError("A22N_RUNTIME_ROLE_COLLISION")
     for _service, evidence in service_rows.items():
         image_key = evidence["image_key"]
-        if image_key not in lock["images"] or evidence["image_id"] != lock["images"][image_key]:
+        if (
+            image_key not in lock["target_descriptor_ids"]
+            or evidence["image_id"] != lock["target_descriptor_ids"][image_key]
+        ):
             raise PlanError("A22N_LOCKED_IMAGE_MISMATCH")
         if evidence["image_ref"] != locked_image_alias(lock, image_key):
             raise PlanError("A22N_COMPOSE_IMAGE_ALIAS_MISMATCH")
@@ -1450,9 +1447,8 @@ def validate_plan(plan: dict, lock: dict) -> None:
     for role in (*ROLE_NAMES, "postiz_ui"):
         role_row = cfg[role]
         evidence = service_rows[role_row["service"]]
-        if role_row["image_key"] not in lock["images"] or role_row["image_id"] != lock[
-            "images"
-        ].get(role_row["image_key"]):
+        locked_id = lock["target_descriptor_ids"].get(role_row["image_key"])
+        if locked_id is None or role_row["image_id"] != locked_id:
             raise PlanError("A22N_LOCKED_IMAGE_MISMATCH")
         if any(
             role_row[key] != evidence[key]

@@ -69,9 +69,18 @@ RUNTIME_FILE_INPUT_PATHS = (
     "deployment/e8/Dockerfile.news-opencode-rpc",
     "deployment/e8/serve_news_opencode.py",
     "profiles/news_model_editor.py",
+    "profiles/prompts/NEWS_RU_VERIFY.md",
+    "profiles/prompts/NEWS_RU_DRAFT.md",
+    "profiles/prompts/NEWS_RU_DRAFT_V2.md",
+    "profiles/prompts/NEWS_RU_DRAFT_V3.md",
+    "profiles/prompts/NEWS_RU_DRAFT_V4.md",
+    "profiles/Dockerfile.news-prepare",
+    "profiles/model_gateway_service.py",
     "profiles/news_opencode_native.py",
     "profiles/news_opencode_native_rpc.py",
     "profiles/news_prepare_runner.py",
+    "profiles/news_ru_draft.py",
+    "profiles/news_review_evidence.py",
 )
 SOURCE_CONTRACT_INPUT_PATHS = (
     "deployment/postiz-max/editorial.controller.ts",
@@ -618,7 +627,8 @@ def _network_ownership_graph(config: dict, external_records: list[dict]) -> list
     return graph
 
 
-def _verify_input_provenance(provenance: dict, captured: dict[str, bytes]) -> None:
+def _verify_input_provenance(provenance: dict, captured: dict[str, bytes], *,
+                             alternate_hashes: dict[str, str] | None = None) -> None:
     groups = {
         "generator_inputs": GENERATOR_INPUT_PATHS,
         "contract_artifacts": CONTRACT_ARTIFACT_PATHS,
@@ -634,6 +644,8 @@ def _verify_input_provenance(provenance: dict, captured: dict[str, bytes]) -> No
             f"{group} inventory drift"
         )
         for record in records:
+            if alternate_hashes and record["path"] in alternate_hashes:
+                record = {**record, "sha256": alternate_hashes[record["path"]]}
             _assert_hash_record(record, captured[record["path"]], group)
 
     compose_inputs = provenance["compose_inputs_in_order"]
@@ -643,6 +655,21 @@ def _verify_input_provenance(provenance: dict, captured: dict[str, bytes]) -> No
     assert [record.get("path") for record in source_records] == list(COMPOSE_SOURCE_PATHS)
     for record in source_records:
         _assert_hash_record(record, captured[record["path"]], "compose source")
+
+
+def _verify_vm113_bundle_provenance(manifest, captured, *, pinned_source, compose_binary, version):
+    probe = manifest["vm113_source_bundle_probe"]
+    assert probe["scope"] == "offline-linux-render-only"
+    assert _sha256(pinned_source) == probe["pinned_source_archive_sha256"], "pinned source ZIP drift"
+    _assert_compose_receipt(version, _sha256(compose_binary), probe)
+    alternatives = probe["input_sha256"]
+    assert set(alternatives) == {
+        "deployment/postiz-max/editorial.controller.ts", "pyproject.toml", "requirements-dev.lock",
+        "profiles/Dockerfile.news-prepare", "profiles/prompts/NEWS_RU_VERIFY.md",
+    }, "VM113 alternate input inventory drift"
+    _verify_input_provenance(
+        manifest["offline_full_merge_probe"]["provenance"], captured, alternate_hashes=alternatives,
+    )
 
 
 def _verify_runtime_environment(provenance: dict) -> None:
@@ -1006,12 +1033,15 @@ def test_synthetic_single_project_model_fixture_renders_but_is_not_production(tm
     worker_mounts = {row["target"]: row for row in services["news-prepare"]["volumes"]}
     sidecar_mounts = {row["target"]: row for row in services["news-prepare-opencode"]["volumes"]}
     assert worker_mounts["/srv/editorial/data/opencode-access"]["read_only"] is True
-    assert worker_mounts["/srv/editorial/data/opencode-session"]["read_only"] is True
+    assert "/srv/editorial/data/opencode-session" not in worker_mounts
     assert "/srv/editorial/data/opencode-requests" in worker_mounts
     assert "/srv/editorial/data/opencode-requests" not in sidecar_mounts
     assert sidecar_mounts["/runtime"]["source"] == "news_opencode_runtime"
     assert sidecar_mounts["/opt/opencode-access"]["source"] == "news_opencode_access"
-    assert sidecar_mounts["/srv/editorial/data/opencode-session"].get("read_only", False) is False
+    assert "/srv/editorial/data/opencode-session" not in sidecar_mounts
+    assert "/srv/editorial/data/opencode-session:uid=10001,gid=10001,mode=0700,size=16m" in (
+        services["news-prepare-opencode"]["tmpfs"]
+    )
     assert "madlad_runtime" not in services["news-prepare"].get("networks", {})
     assert services["model-gateway"]["depends_on"]["llama-router"]["condition"] == "service_healthy"
     assert "model_backend" not in config.get("networks", {})
@@ -1091,6 +1121,30 @@ def test_provenance_hash_and_compose_references_fail_closed(tmp_path, monkeypatc
     captured[GENERATOR_INPUT_PATHS[0]] += b"drift"
     with pytest.raises(AssertionError, match="SHA-256 drift"):
         _verify_input_provenance(manifest["offline_full_merge_probe"]["provenance"], captured)
+    prompt_captured = _capture_inputs(tmp_path / "draft-prompt-snapshot")
+    prompt_captured["profiles/prompts/NEWS_RU_DRAFT.md"] += b"drift"
+    with pytest.raises(AssertionError, match="SHA-256 drift"):
+        _verify_input_provenance(
+            manifest["offline_full_merge_probe"]["provenance"], prompt_captured
+        )
+    prompt_v2_captured = _capture_inputs(tmp_path / "draft-v2-prompt-snapshot")
+    prompt_v2_captured["profiles/prompts/NEWS_RU_DRAFT_V2.md"] += b"drift"
+    with pytest.raises(AssertionError, match="SHA-256 drift"):
+        _verify_input_provenance(
+            manifest["offline_full_merge_probe"]["provenance"], prompt_v2_captured
+        )
+    prompt_v3_captured = _capture_inputs(tmp_path / "draft-v3-prompt-snapshot")
+    prompt_v3_captured["profiles/prompts/NEWS_RU_DRAFT_V3.md"] += b"drift"
+    with pytest.raises(AssertionError, match="SHA-256 drift"):
+        _verify_input_provenance(
+            manifest["offline_full_merge_probe"]["provenance"], prompt_v3_captured
+        )
+    prompt_v4_captured = _capture_inputs(tmp_path / "draft-v4-prompt-snapshot")
+    prompt_v4_captured["profiles/prompts/NEWS_RU_DRAFT_V4.md"] += b"drift"
+    with pytest.raises(AssertionError, match="SHA-256 drift"):
+        _verify_input_provenance(
+            manifest["offline_full_merge_probe"]["provenance"], prompt_v4_captured
+        )
 
 
 def test_snapshot_config_hash_normalizes_only_snapshot_root(tmp_path):
@@ -1105,6 +1159,29 @@ def test_snapshot_config_hash_normalizes_only_snapshot_root(tmp_path):
     )
     with pytest.raises(AssertionError, match="outside a path prefix"):
         _normalized_config_hash({"value": f"prefix-{tmp_path / 'run-a'}"}, tmp_path / "run-a")
+
+
+def test_vm113_bundle_provenance_checks_only_declared_alternate_bytes(tmp_path):
+    manifest = json.loads(_read_stable(DEPLOYMENT / "e8/a22n-canonical-input-manifest.json"))
+    probe = manifest["vm113_source_bundle_probe"]
+    captured = _capture_inputs(tmp_path)
+    pinned_source = b"synthetic pinned ZIP"
+    binary = b"synthetic pinned Linux Compose executable"
+    probe["pinned_source_archive_sha256"] = _sha256(pinned_source)
+    probe["compose_plugin_sha256"] = _sha256(binary)
+    for path in probe["input_sha256"]:
+        captured[path] = b"bundle bytes for " + path.encode()
+        probe["input_sha256"][path] = _sha256(captured[path])
+    arguments = dict(pinned_source=pinned_source, compose_binary=binary, version="5.5.1")
+    _verify_vm113_bundle_provenance(manifest, captured, **arguments)
+    with pytest.raises(AssertionError, match="pinned source ZIP drift"):
+        _verify_vm113_bundle_provenance(manifest, captured, **{**arguments, "pinned_source": b"other"})
+    with pytest.raises(AssertionError, match="SHA-256 drift"):
+        _verify_vm113_bundle_provenance(manifest, {**captured, "pyproject.toml": b"other"}, **arguments)
+    with pytest.raises(AssertionError, match="SHA-256 drift"):
+        _verify_vm113_bundle_provenance(
+            manifest, {**captured, "profiles/prompts/NEWS_RU_VERIFY.md": b"other"}, **arguments,
+        )
 
 
 def test_unpinned_platform_skips_before_snapshot_or_cli(monkeypatch, tmp_path):

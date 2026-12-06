@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
 import re
+import socket
 import stat
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
 
 ORIGIN = "http://127.0.0.1:14007"
+NEWS_INSTANCE = "news-ru-template"
+NEWS_TLS_HOST = "postiz-news.vm113.home.arpa"
 HEADERS = {
     "X-Editorial-Contract-Version": "1",
     "X-Editorial-Contract-Digest":
@@ -34,16 +39,18 @@ _FAILURE_STAGE = "init"
 
 def profile_hashes(instance_id: str, record: object, activation: object,
                    bindings: object, rendered_config: object) -> tuple[str, str]:
-    if instance_id not in {f"e3-{profile}" for profile in PROFILES}:
+    news_fixture = instance_id == NEWS_INSTANCE
+    if not news_fixture and instance_id not in {f"e3-{profile}" for profile in PROFILES}:
         raise ValueError("E8_INSTANCE_ID_INVALID")
     if not isinstance(record, dict) or record.get("instance_id") != instance_id:
         raise ValueError("E8_PROFILE_READ_INVALID")
     config = record.get("config")
-    profile = instance_id.removeprefix("e3-")
+    profile = "news" if news_fixture else instance_id.removeprefix("e3-")
+    sources = config.get("sources") if isinstance(config, dict) else None
     if (not isinstance(config, dict) or config.get("instance_id") != instance_id
             or config.get("profile") != profile or config.get("state") != "paused"
             or config.get("approval") != {"mode": "manual"}
-            or config.get("sources") != []):
+            or not isinstance(sources, list) or len(sources) != (2 if news_fixture else 0)):
         raise ValueError("E8_PROFILE_NOT_PAUSED_MANUAL")
     publication = config.get("publication")
     revision = record.get("revision")
@@ -79,18 +86,40 @@ def read_login() -> tuple[str, str]:
     return value["email"], value["password"]
 
 
-def run(instance_id: str, expected_revision: str, expected_config: str) -> dict:
+def run(instance_id: str, expected_revision: str, expected_config: str, *,
+        loopback_certificate: Path | None = None) -> dict:
     global _FAILURE_STAGE
     _FAILURE_STAGE = "validate_input"
-    if (not re.fullmatch(r"e3-(news|recipes|finance|trend-media)", instance_id)
+    if ((instance_id == NEWS_INSTANCE) != (loopback_certificate is not None)
+            or (instance_id != NEWS_INSTANCE
+                and not re.fullmatch(r"e3-(news|recipes|finance|trend-media)", instance_id))
             or not re.fullmatch(r"[a-f0-9]{64}", expected_revision)
             or not re.fullmatch(r"[a-f0-9]{64}", expected_config)):
         raise ValueError("E8_READBACK_EXPECTATION_INVALID")
     email, password = read_login()
     try:
-        from playwright.sync_api import sync_playwright
+        from playwright.sync_api import Error as PlaywrightError, sync_playwright
     except ImportError:
         raise ValueError("E8_PLAYWRIGHT_UNAVAILABLE") from None
+    origin = ORIGIN
+    chrome_args = []
+    if loopback_certificate is not None:
+        from cryptography import x509
+        from cryptography.hazmat.primitives import serialization
+
+        addresses = {info[4][0] for info in socket.getaddrinfo(NEWS_TLS_HOST, 443)}
+        if addresses != {"127.0.0.1"}:
+            raise ValueError("E8_BROWSER_LOOPBACK_REQUIRED")
+        certificate = x509.load_pem_x509_certificate(loopback_certificate.read_bytes())
+        spki = certificate.public_key().public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+        pin = base64.b64encode(hashlib.sha256(spki).digest()).decode("ascii")
+        origin = f"https://{NEWS_TLS_HOST}"
+        chrome_args = ["--no-sandbox", "--no-proxy-server",
+                       f"--host-resolver-rules=MAP {NEWS_TLS_HOST} 127.0.0.1",
+                       f"--ignore-certificate-errors-spki-list={pin}"]
+    expected_origin = urlsplit(origin)
 
     external_blocked = 0
     unexpected_external = 0
@@ -108,7 +137,7 @@ def run(instance_id: str, expected_revision: str, expected_config: str) -> dict:
         nonlocal blocked_mutations, unexpected_mutations
         request = route.request
         parsed = urlsplit(request.url)
-        exact = (parsed.scheme == "http" and parsed.netloc == "127.0.0.1:14007"
+        exact = (parsed.scheme == expected_origin.scheme and parsed.netloc == expected_origin.netloc
                  and parsed.username is None and parsed.password is None)
         if not exact:
             external_blocked += 1
@@ -120,7 +149,7 @@ def run(instance_id: str, expected_revision: str, expected_config: str) -> dict:
             return
         if request.method.upper() not in SAFE_METHODS:
             blocked_mutations += 1
-            if (request.method.upper(), parsed.scheme.lower(), parsed.netloc.lower(), parsed.path) not in KNOWN_BLOCKED:
+            if (request.method.upper(), "http", "127.0.0.1:14007", parsed.path) not in KNOWN_BLOCKED:
                 unexpected_mutations += 1
             route.abort()
             return
@@ -128,12 +157,27 @@ def run(instance_id: str, expected_revision: str, expected_config: str) -> dict:
 
     with sync_playwright() as playwright:
         _FAILURE_STAGE = "launch_browser"
-        browser = playwright.chromium.launch(headless=True, executable_path="/usr/bin/google-chrome")
+        browser = playwright.chromium.launch(headless=True, executable_path="/usr/bin/google-chrome",
+                                             args=chrome_args)
         context = browser.new_context(service_workers="block", viewport={"width": 1440, "height": 960})
         try:
+            if loopback_certificate is not None:
+                _FAILURE_STAGE = "registration_check"
+                deadline = time.monotonic() + 45
+                while time.monotonic() < deadline:
+                    try:
+                        ready = context.request.get(origin + "/api/auth/can-register",
+                                                    max_redirects=0, timeout=3000)
+                        if ready.status == 200 and ready.json().get("register") is False:
+                            break
+                    except PlaywrightError:
+                        pass
+                    time.sleep(1)
+                else:
+                    raise ValueError("E8_BROWSER_REGISTRATION_NOT_READY")
             _FAILURE_STAGE = "login"
             login = context.request.post(
-                ORIGIN + "/api/auth/login",
+                origin + "/api/auth/login",
                 data={"email": email, "password": password, "provider": "LOCAL"},
                 max_redirects=0, timeout=15000,
             )
@@ -143,8 +187,8 @@ def run(instance_id: str, expected_revision: str, expected_config: str) -> dict:
             page = context.new_page()
             page.on("pageerror", note_page_error)
             _FAILURE_STAGE = "open_profiles"
-            response = page.goto(ORIGIN + "/profiles", wait_until="domcontentloaded", timeout=30000)
-            if (response is None or response.status >= 400 or page.url != ORIGIN + "/profiles"):
+            response = page.goto(origin + "/profiles", wait_until="domcontentloaded", timeout=30000)
+            if (response is None or response.status >= 400 or page.url != origin + "/profiles"):
                 raise ValueError("E8_PROFILES_PAGE_FAILED")
             editor = page.get_by_label("JSON конфигурации (state=paused, approval=manual)")
             editor.wait_for(state="visible", timeout=30000)
@@ -224,7 +268,7 @@ def run(instance_id: str, expected_revision: str, expected_config: str) -> dict:
                 "schema": "e8-postiz-paused-browser-readback/v1",
                 "state": "passed", "instance_id": instance_id,
                 "profile_state": "paused", "approval_mode": "manual",
-                "activation_state": "paused", "sources": 0,
+                "activation_state": "paused", "sources": len(record["config"]["sources"]),
                 "publication_targets": 0, "target_bindings": 0,
                 "revision_sha256": revision_sha, "config_sha256": config_sha,
                 "browser_page": "/profiles", "reloads": 1,
@@ -243,9 +287,11 @@ if __name__ == "__main__":
     parser.add_argument("instance_id")
     parser.add_argument("expected_revision_sha256")
     parser.add_argument("expected_config_sha256")
+    parser.add_argument("--loopback-certificate", type=Path)
     args = parser.parse_args()
     try:
-        receipt = run(args.instance_id, args.expected_revision_sha256, args.expected_config_sha256)
+        receipt = run(args.instance_id, args.expected_revision_sha256, args.expected_config_sha256,
+                      loopback_certificate=args.loopback_certificate)
         print(json.dumps(receipt, sort_keys=True, separators=(",", ":")))
     except Exception as error:
         code = (str(error) if isinstance(error, ValueError)

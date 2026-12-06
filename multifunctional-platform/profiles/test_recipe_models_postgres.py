@@ -2,10 +2,14 @@
 
 import json
 import os
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
+from PIL import Image
 import psycopg
 from psycopg.types.json import Jsonb
 import pytest
@@ -24,8 +28,129 @@ from recipe_model_worker import ModelAssets
 from recipe_normalizer_worker import _sha
 from recept_http import CONTRACT_DIR, ReceptHTTPClient
 import state_store_service
-from test_recipe_rules_asset import adapter_for
+from test_recipe_rules_asset import adapter_for, seed_source_asset
 from test_recipe_translator_worker import make_fixture
+
+
+def exercise_approved_planner(dsn, access, roles, journal, ready_input, expected, assets, evidence):
+    """Submit and reconcile real reserve and calendar jobs for the reviewed recipe."""
+    from recipe_advance_worker import task_hash
+    from recipe_planning_worker import run_one
+    from recipe_translator_worker import validated
+
+    relay = access("S02")
+    recipe_id = ready_input["recipe_revision"]["recipe_id"]
+    policy = ready_input["policy"]
+    targets = ready_input["ready_for"]
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    as_of = now.isoformat().replace("+00:00", "Z")
+    holiday_policy = {"events": [], "preparation_lead_days": 14, "publication_lead_days": 7}
+    reserve_key = expected["reserve_id"]
+    calendar_id = "recipe-calendar"
+
+    def submit(label, task_type, resource, payload):
+        envelope = {
+            "task_type": task_type, "contract_version": "1", "policy_version": policy["policy_id"],
+            "recipe_id": recipe_id, "workflow_id": "workflow-" + label, "payload": payload,
+            "job_id": "job-" + label, "operation_id": "op-" + label, "trace_id": "trace-" + label,
+        }
+        envelope["input_hash"] = task_hash(envelope)
+        event = {
+            "resource": resource, "envelope": envelope, "event_id": "event-" + label,
+            "idempotency_key": "idem-" + label, "priority": 4, "available_at": as_of,
+        }
+        with psycopg.connect(dsn) as db:
+            db.execute(
+                "INSERT INTO s03.outbox_event(event_id,idempotency_key,kind,resource_id,"
+                "envelope,available_at,priority) VALUES(%s,%s,%s,%s,%s,%s,4)",
+                (event["event_id"], event["idempotency_key"], resource["kind"], resource["id"],
+                 Jsonb(envelope), as_of),
+            )
+        relay.post("jobs.submit", event)
+        relay.post("state.ack_outbox", {
+            "event_id": event["event_id"], "idempotency_key": event["idempotency_key"],
+            "job_id": envelope["job_id"], "input_hash": envelope["input_hash"],
+        })
+
+    def finish(role, request_id):
+        client = access(role)
+        acknowledgments = {}
+
+        def capture(operation, body):
+            reply = client.post(operation, body)
+            if operation in ("state.write", "jobs.complete"):
+                acknowledgments[operation] = body, reply
+            return reply
+
+        completed = run_one(SimpleNamespace(post=capture), role, roles[role], request_id, journal)
+        assert completed["job"]["state"] == "succeeded"
+        restarted = access(role)
+        assert run_one(restarted, role, roles[role], request_id, journal)["job"] == completed["job"]
+        for operation in ("state.write", "jobs.complete"):
+            body, reply = acknowledgments[operation]
+            assert restarted.post(operation, body) == reply
+        assert run_one(restarted, role, roles[role], request_id + "-new", journal)["state"] == "empty"
+        return completed["job"]["outcome"]["result"]
+
+    refill = {
+        "reserve_id": reserve_key, "expected_revision": 0, "as_of": as_of,
+        "limits": {"policy": policy, "target": 48, "refill_at": 24, "maximum": 72,
+                   "parallel_preparation_limit": 1, "cuisines": [], "categories": []},
+        "ready": [ready_input], "holiday_policy": holiday_policy, "available_sources": [],
+        "counts": dict.fromkeys(("ready", "assigned", "preparing", "rejected", "cancelled", "unknown"), 0),
+    }
+    plan = {
+        "calendar_id": calendar_id, "expected_revision": 0,
+        "plan_day": (now + timedelta(days=1)).date().isoformat(), "timezone": "UTC", "as_of": as_of,
+        "policy": policy, "logical_recipe_plan": 24, "min_recipe_gap_seconds": 3600,
+        "global_paused": False, "global_pause_revision": 0, "holiday_policy": holiday_policy,
+        "ready_recipes": [ready_input], "target_windows": [
+            {"target": target, "paused": False, "pause_revision": 0, "unknown_operations": []}
+            for target in targets
+        ],
+        "reader_quota": {"per_reader_per_day": 1, "plan_percent": 10, "logical_limit": 2,
+                         "reserved": 0, "completed": 0, "requests": []},
+        "ad_policy": {"state": "disabled", "reason": "allocation_undefined"},
+        "ad_candidates": [], "existing_reservations": [],
+    }
+    validated("PrepReserveInput", refill)
+    validated("PrepPlanInput", plan)
+    reserve_resource = {"kind": "reserve", "id": reserve_key}
+    submit("native-reserve", "refill-reserve", reserve_resource, refill)
+    finish("S19", "claim-native-reserve")
+    assert access("S19").post("state.read", {"resource": reserve_resource})["entry"]["record"] == expected
+
+    submit("native-plan", "plan", {"kind": "slot", "id": calendar_id}, plan)
+    slots = finish("S20", "claim-native-plan")["slots"]
+    assert len(slots) == 2 and len({slot["slot_id"] for slot in slots}) == 2
+    assert len({slot["logical_id"] for slot in slots}) == 1
+    assert {tuple(sorted(v["target"].items())) for v in slots} == {tuple(sorted(v.items())) for v in targets}
+    planner = access("S20")
+    reserved = planner.post("state.read", {"resource": reserve_resource})["entry"]["record"]
+    assert reserved == {**expected, "state": "reserved"}
+    for slot in slots:
+        assert slot["recipe_revision"] == ready_input["recipe_revision"]
+        assert slot["snapshot"] == ready_input["sealed_snapshot"]
+        row = planner.post("state.read", {"resource": {"kind": "slot", "id": slot["slot_id"]}})["entry"]
+        assert row["revision"] == 1
+        assert row["record"] == {
+            "slot_id": slot["slot_id"], "snapshot_hash": slot["snapshot"]["sha256"],
+            "logical_id": slot["logical_id"], "publication_type": "recipe",
+            "schedule_at": slot["schedule_at"], "timezone": slot["timezone"],
+            "targets": [slot["target"]], "state": "reserved",
+            "policy_hash": slot["policy"]["sha256"], "evidence": expected["evidence"],
+        }
+        snapshot_bytes = assets.read(slot["snapshot"])
+        assert sha256(snapshot_bytes).hexdigest() == slot["snapshot"]["sha256"]
+        assert json.loads(snapshot_bytes) == evidence
+        assert sha256(assets.read(evidence["review_report"])).hexdigest() == evidence["review_report"]["sha256"]
+        assert sha256(assets.read(evidence["opening_photo"])).hexdigest() == evidence["opening_photo"]["sha256"]
+    with psycopg.connect(dsn) as db:
+        assert db.execute("SELECT kind,count(*) FROM s03.resource_head WHERE kind IN ('reserve','slot') "
+                          "GROUP BY kind ORDER BY kind").fetchall() == [("reserve", 1), ("slot", 2)]
+        assert db.execute("SELECT principal_role,count(*) FROM s03.command_receipt "
+                          "WHERE principal_role IN ('S19','S20') GROUP BY principal_role "
+                          "ORDER BY principal_role").fetchall() == [("S19", 1), ("S20", 1)]
 
 
 @pytest.fixture
@@ -102,6 +227,8 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
         "S12": "review-gateway",
         "S13": "session-agent",
         "S15": "ministral-worker",
+        "S19": "reserve-worker",
+        "S20": "planner",
     }
     tokens = {r: "fixture-token-" + r for r in role_ids}
     creds = [
@@ -231,13 +358,62 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
     from recipe_language_review import policy_version
     from recipe_advance_worker import advance, task_hash
     from recipe_normalizer_worker import RecipeNormalizerWorker, _canonical
+    from recipe_source_rights import _archive_matches, evidence_statement, review_source_rights
     from test_recipe_task_contract import active_claim
     from test_recipe_normalizer import update_recipe_revision
 
     recipe = task["payload"]["english"]
+    source = recipe["source"]
+    image = BytesIO()
+    Image.new("RGB", (12, 8), (40, 100, 30)).save(image, format="PNG")
+    photo_bytes = image.getvalue()
+    photo_url = f"{source['url']}/images/{sha256(photo_bytes).hexdigest()}.png"
+    original_bytes = assets.read(source["original"]) + f"\nOpening photo: {photo_url}\n".encode()
+    source["original"] = seed_source_asset(signed.store, original_bytes)
     settings = review_settings(recipe, assets, opts)
-    lt_rules, source_profile, candidate, _, _, review_pin, _, template = settings
+    lt_rules, source_profile, candidate, _, _, review_pin, current_terms, template = settings
     recipe["source"]["rights_evidence"] = [candidate["text_rights"][k] for k in ("proof", "terms")]
+
+    # S10's review remains text-only. C06 verifies the separate media item on the same archived original.
+    photo_terms = seed_source_asset(signed.store, b"Fixture permission to reproduce the photo", kind="source_terms")
+    photo_rights = {"subject": "photo", "decision": "verified", "scope": ["reproduce"],
+                    "rights_holder": "Fixture", "attribution": "Fixture", "terms": photo_terms,
+                    "license_url": candidate["text_rights"]["license_url"], "restrictions": []}
+    photo_rights["proof"] = seed_source_asset(
+        signed.store, evidence_statement(source["original"], source["url"], "opening-photo", photo_url,
+                                        photo_rights, observed_in_original=True),
+        kind="license_evidence",
+    )
+    photo_refs = [photo_rights["proof"], photo_terms]
+    photo = seed_source_asset(signed.store, photo_bytes, media_type="image/png", kind="photo",
+                              rights_evidence=photo_refs)
+    photo_candidate = {**candidate, "media": [{"media_id": "opening-photo", "kind": "photo",
+                                               "url": photo_url, "observed_in_original": True,
+                                               "rights": photo_rights}]}
+    source_grant = source_profile["sources"][0]["rights"]
+    media_profile = {**source_profile, "sources": [{**source_profile["sources"][0], "rights": {
+        **source_grant, "allowed_uses": [*source_grant["allowed_uses"], "image"],
+        "evidence_hashes": [*source_grant["evidence_hashes"], photo_rights["proof"]["sha256"]],
+    }}]}
+    media_terms = {**current_terms, "opening-photo": photo_terms["sha256"]}
+    archived = assets.adapter.store
+    assert _archive_matches(archived, photo) is True
+    photo_head = archived.head({}, {"asset": photo})
+    assert photo_head["media_type"] == "image/png"
+    assert photo_head["metadata"]["rights_evidence"] == photo_refs
+    assert assets.read(photo) == photo_bytes
+    assert assets.read(photo_candidate["original"]) == original_bytes
+    assert photo_url.encode() in original_bytes
+    rights = review_source_rights(media_profile, photo_candidate, media_terms, archived)
+    assert rights["publishable"] is False
+    assert {item: evidence["decision"] for item, evidence in rights["items"].items()} == {
+        "text": "evidence_checked", "opening-photo": "evidence_checked",
+    }
+    changed = review_source_rights(
+        media_profile, photo_candidate, {**media_terms, "opening-photo": "1" * 64}, archived,
+    )
+    assert changed["items"]["text"]["decision"] == "evidence_checked"
+    assert changed["items"]["opening-photo"]["decision"] == "terms_unconfirmed"
     base_budget = {k: v for k, v in opts["budget"].items() if k != "deadline_at"}
     policy = {
         "scope": "synthetic-recipes-prepare",
@@ -468,3 +644,106 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
         role_assets,
     )
     assert bridge.scan() == 0
+
+    # Read the planner inputs from the committed S10 result, after the independent replay above.
+    from recipe_translator_worker import exact_revision, validated
+
+    with psycopg.connect(dsn[0]) as db:
+        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        ((review_workflow, review_workflow_hash),) = db.execute(
+            "SELECT r.record,r.record_hash FROM s03.resource_revision r "
+            "JOIN s03.command_receipt c USING(command_id) WHERE r.kind='workflow' AND r.resource_id=%s "
+            "AND r.record->>'stage'='review' AND c.principal_role='S10'",
+            (task["workflow_id"],),
+        ).fetchall()
+        assert _sha(review_workflow) == review_workflow_hash
+        assert review_workflow["state"] == ("succeeded" if verdict == "approved" else "rejected")
+        (review_output_ref,) = review_workflow["evidence"]
+        assert review_output_ref["sha256"] == review_workflow["snapshot_hash"]
+        output_raw = assets.read(review_output_ref)
+        assert sha256(output_raw).hexdigest() == review_output_ref["sha256"]
+        review_output = json.loads(output_raw)
+        validated("PrepReviewOutput", review_output)
+        assert review_output["verdict"] == verdict
+
+        translation_output = first["result"]
+        reviewed_recipe = translation_output["candidate"]
+        reviewed_revision = exact_revision(reviewed_recipe)
+        assert reviewed_revision == review_output["russian_revision"] == translation_output["candidate_revision"]
+        assert reviewed_recipe["language"] == "ru"
+        assert reviewed_recipe["source"]["original"] == candidate["original"] == photo_candidate["original"]
+        assert reviewed_recipe["media"] == candidate["media"] == []
+        assert db.execute(
+            "SELECT record,record_hash,revision FROM s03.resource_head WHERE kind='recipe' AND resource_id=%s",
+            (reviewed_revision["recipe_id"],),
+        ).fetchone() == (reviewed_recipe, reviewed_revision["sha256"], reviewed_revision["revision"])
+
+        report_ref = review_output["report"]
+        report_raw = assets.read(report_ref)
+        assert sha256(report_raw).hexdigest() == report_ref["sha256"]
+        report = json.loads(report_raw)
+        assert report_raw == _canonical(report)
+        assert report["contract"] == "recipe-review-result-v1"
+        assert report["target"] == reviewed_revision and report["verdict"] == verdict
+
+        conversion_ref = translation_output["conversion_map"]
+        conversion_raw = _canonical(norm["result"]["conversion_map"]) + b"\n"
+        assert conversion_ref == task["payload"]["conversion_map"]
+        rules_ref = norm["result"]["conversion_evidence"]
+        assert rules_ref != conversion_ref
+        assert sha256(assets.read(rules_ref)).hexdigest() == rules_ref["sha256"]
+        assert assets.read(conversion_ref) == conversion_raw
+        assert sha256(conversion_raw).hexdigest() == conversion_ref["sha256"]
+
+        if verdict == "approved":
+            assert review_output["language"]["status"] == "pass"
+            assert all(gate["status"] == "pass" for gate in review_output["hard_gates"])
+            from recipe_planning import ready_record
+
+            planning_policy = {"policy_id": "fixture", "version": "1", "sha256": _sha(policy)}
+            targets = [{"platform": name, "target_id": "synthetic-" + name}
+                       for name in ("max", "telegram")]
+            snapshot_evidence = {
+                "scope": "synthetic-planner-readback",
+                "recipe_revision": reviewed_revision,
+                "original": photo_candidate["original"],
+                "policy": planning_policy,
+                "ready_for": targets,
+                "review_output": review_output_ref,
+                "review_report": report_ref,
+                "rights_evidence": recipe["source"]["rights_evidence"],
+                "opening_photo": photo,
+                "media_evidence": photo_refs,
+                "conversion_evidence": conversion_ref,
+            }
+            sealed_bytes = _canonical(snapshot_evidence)
+            sealed = assets.save("approved-planner-snapshot", "snapshot", sealed_bytes)[0]
+            assert assets.read(sealed) == sealed_bytes
+            now = datetime.now(timezone.utc).replace(microsecond=0)
+            ready_input = {
+                **{k: v for k, v in snapshot_evidence.items() if k not in ("scope", "original", "review_output")},
+                "sealed_snapshot": sealed,
+                "cuisine": "fixture",
+                "category": "fixture",
+                "not_before": (now - timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
+                "expires_at": (now + timedelta(days=3)).isoformat().replace("+00:00", "Z"),
+            }
+            validated("PrepReadySnapshot", ready_input)
+            ready = ready_record(ready_input)
+            assert ready["recipe_revision"] == report["target"]["revision"]
+            assert ready["snapshot_hash"] == sealed["sha256"]
+            assert ready["evidence"] == [
+                sealed, *ready_input["rights_evidence"], conversion_ref, report_ref, photo, *photo_refs,
+            ]
+            pins = assets.pins(ready_input, "approved-planner-evidence")
+            assert [pin["pin"]["asset"] for pin in pins if pin["pin"]["asset"] == photo] == [photo]
+            assert {pin["pin"]["reference_id"] for pin in pins} == {"approved-planner-evidence"}
+        else:
+            assert review_workflow["blockers"]
+            assert db.execute(
+                "SELECT count(*) FROM s03.resource_head WHERE kind IN ('reserve','slot')"
+            ).fetchone() == (0,)
+    if verdict == "approved":
+        exercise_approved_planner(
+            dsn[0], access, role_ids, tmp_path / "planning.sqlite", ready_input, ready, assets, snapshot_evidence,
+        )

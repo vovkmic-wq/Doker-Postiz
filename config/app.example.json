@@ -40,6 +40,7 @@
       "channel": "chrome",
       "headless": true,
       "operation_timeout_seconds": 120,
+      "worker_lock_proof_required": false,
       "channels": {}
     }
   },

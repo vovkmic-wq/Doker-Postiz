@@ -6,7 +6,8 @@ import json
 
 import pytest
 
-from verify_soak_workload import HOURS, PROFILES, verify
+from guest_capacity_vm113 import VM113_FILESYSTEMS
+from verify_soak_workload import HOURS, PROFILES, verify, verify_vm113_capacity_overlap
 
 
 START = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
@@ -68,6 +69,7 @@ def test_full_coverage_is_distinct_from_a22_acceptance(tmp_path):
     ("mode", "MODE_MISMATCH"),
     ("translate_calls", "NEWS_RU_PREPARATION_INVALID"),
     ("target_revision", "DRAFT_REVISION_MISMATCH"),
+    ("different_body", "NEWS_RU_BODY_MISMATCH"),
     ("missing_hour", "COVERAGE_INCOMPLETE"),
 ])
 def test_news_russian_coverage_is_bound_to_hour_and_exact_revision(tmp_path, defect, code):
@@ -84,6 +86,8 @@ def test_news_russian_coverage_is_bound_to_hour_and_exact_revision(tmp_path, def
         rows[3]["translate_calls"] = 1
     elif defect == "target_revision":
         rows[5]["routes"]["telegram"]["revision"] = 2
+    elif defect == "different_body":
+        rows[5]["routes"]["telegram"]["body_sha256"] = "d" * 64
     elif defect == "missing_hour":
         rows = [row for row in rows if row.get("hour") != 71]
     path = tmp_path / "news-russian.jsonl"
@@ -98,6 +102,49 @@ def test_news_russian_coverage_is_bound_to_hour_and_exact_revision(tmp_path, def
         assert report["full_a22_acceptance"] is False
         with pytest.raises(ValueError, match="E8_WORKLOAD_MODE_MISMATCH"):
             verify(path, digest)
+
+
+@pytest.mark.parametrize(("defect", "error"), [
+    (None, None),
+    ("late_start", "CAPACITY_WINDOW_NOT_COVERED"),
+    ("early_end", "CAPACITY_WINDOW_NOT_COVERED"),
+    ("wrong_vm", "VM113_CAPACITY_SUMMARY_INVALID"),
+    ("incomplete", "VM113_CAPACITY_SUMMARY_INVALID"),
+    ("wrong_hash", "CAPACITY_SUMMARY_HASH_MISMATCH"),
+])
+def test_vm113_capacity_window_must_cover_the_workload(defect, error):
+    end = START + timedelta(hours=HOURS)
+    workload = {"profiles": ["news"], "hours": HOURS, "start_utc": START.isoformat(),
+                "finished_utc": end.isoformat(), "full_a22_acceptance": False}
+    summary = {
+        "schema": "capacity-window-summary-v1", "scope": "capacity_samples_only",
+        "capacity_sample_gate_status": "passed", "window_complete": True,
+        "psi_complete": True, "oom_kills_during_window": 0, "input_sha256": "a" * 64,
+        "start_observed_at": START.isoformat(), "end_observed_at": end.isoformat(),
+        "containerd_storage_identity": {"mountpoint": "/", "data_root": "/var/lib/containerd",
+                                        "mount_uuid": VM113_FILESYSTEMS["/"]},
+        "docker_storage_identity": {"mountpoint": "/srv/editorial-containers",
+                                    "data_root": "/srv/editorial-containers/docker"},
+    }
+    if defect == "late_start":
+        summary["start_observed_at"] = (START + timedelta(seconds=1)).isoformat()
+    elif defect == "early_end":
+        summary["end_observed_at"] = (end - timedelta(seconds=1)).isoformat()
+    elif defect == "wrong_vm":
+        summary["containerd_storage_identity"]["mount_uuid"] = "other"
+    elif defect == "incomplete":
+        summary["window_complete"] = False
+    data = json.dumps(summary).encode()
+    digest = "0" * 64 if defect == "wrong_hash" else hashlib.sha256(data).hexdigest()
+    if error:
+        with pytest.raises(ValueError, match=f"E8_WORKLOAD_{error}"):
+            verify_vm113_capacity_overlap(workload, data, digest)
+    else:
+        assert verify_vm113_capacity_overlap(workload, data, digest) == {
+            "capacity_window_covers_workload": True,
+            "capacity_summary_sha256": digest,
+            "capacity_journal_sha256": "a" * 64,
+        }
 
 
 @pytest.mark.parametrize(

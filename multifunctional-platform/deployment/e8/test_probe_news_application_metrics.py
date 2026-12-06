@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone, tzinfo
 import json
@@ -19,6 +20,52 @@ STAMP = datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
 TOKEN_KEY = b"k" * 32
 SOURCE_ID = "fixture-source"
 PROFILE_REVISION = "sha256:" + "a" * 64
+
+
+@pytest.mark.parametrize("case", ["valid", "tampered", "wrong_boundary", "foreign", "stale"])
+def test_recovery_metrics_require_fresh_signed_scope(tmp_path, monkeypatch, case):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from storage_snapshot_producer import canonical_json
+
+    support_file = tmp_path / "input" / "support.json"
+    key_file = tmp_path / "trust" / "support.pem"
+    key = Ed25519PrivateKey.generate()
+    def stamp(value):
+        return value.isoformat().replace("+00:00", "Z")
+
+    support = {
+        "schema": "storage-support-evidence-v2", "instance_id": INSTANCE, "profile": "news",
+        "policy_sha256": "1" * 64, "boundary_sha256": "2" * 64, "observed_at": stamp(STAMP),
+        "data_class_bytes": {}, "critical_services": {},
+        "backup_receipt_sha256": "3" * 64, "restore_receipt_sha256": "4" * 64,
+        "backup_restore": {"last_verified_backup_at": stamp(STAMP - timedelta(minutes=5)),
+                           "last_restore_test_at": stamp(STAMP - timedelta(minutes=2)),
+                           "last_restore_test_state": "passed"},
+    }
+    support["signature"] = {"algorithm": "Ed25519", "key_id": "test-key",
+                            "value": base64.b64encode(key.sign(canonical_json(support))).decode("ascii")}
+    if case == "tampered":
+        support["backup_receipt_sha256"] = "0" * 64
+    data = {
+        support_file: canonical_json(support),
+        key_file: key.public_key().public_bytes(serialization.Encoding.PEM,
+                                               serialization.PublicFormat.SubjectPublicKeyInfo),
+    }
+    monkeypatch.setattr(probe, "_read_regular_file", lambda path, **_: data[path])
+    args = {
+        "instance_id": "news-other" if case == "foreign" else INSTANCE,
+        "support_file": support_file, "public_key_file": key_file, "key_id": "test-key",
+        "policy_pin": "1" * 64, "boundary_pin": ("5" if case == "wrong_boundary" else "2") * 64,
+        "now": STAMP + timedelta(seconds=91 if case == "stale" else 1),
+    }
+    if case != "valid":
+        with pytest.raises(ValueError):
+            probe.recovery_metrics(**args)
+        return
+    result = probe.recovery_metrics(**args)
+    assert result["verified_backup"]["value"] == {"age_seconds": 300, "receipt_sha256": "3" * 64}
+    assert result["verified_restore"]["value"] == {"age_seconds": 120, "receipt_sha256": "4" * 64}
 
 
 def profile():

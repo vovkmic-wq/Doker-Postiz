@@ -9,6 +9,10 @@ from datetime import datetime
 from typing import Any
 
 from finance_facts import detect_conflicts, freshness_gate, validate_financial_fact
+from finance_cbr_daily import METRIC as CBR_METRIC
+from finance_cbr_daily import PUBLISHER as CBR_PUBLISHER
+from finance_cbr_daily import SOURCE_ID as CBR_SOURCE_ID
+from finance_cbr_daily import SOURCE_URL as CBR_SOURCE_URL
 from storage_admission import valid_durable_admission_receipt
 
 
@@ -453,6 +457,27 @@ def _canonical(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
+def _same_cbr_capture(checked: dict, prior_facts: list[dict], prior_fingerprint: str) -> bool:
+    source = checked["source"]
+    if (
+        checked["availability"] != "historical"
+        or checked["metric"] != CBR_METRIC
+        or checked["venue"] != CBR_SOURCE_ID
+        or source["source_id"] != CBR_SOURCE_ID
+        or source["publisher"] != CBR_PUBLISHER
+        or source["url"] != CBR_SOURCE_URL
+    ):
+        return False
+    for prior in prior_facts:
+        if prior.get("fact_id") != checked["fact_id"]:
+            continue
+        if hashlib.sha256(_canonical(prior).encode("utf-8")).hexdigest() != prior_fingerprint:
+            return False
+        return prior == {**checked, "observed_at": prior.get("observed_at"),
+                         "received_at": prior.get("received_at")}
+    return False
+
+
 def _conflict_ids(semantic_digest: str, conflicts: list[dict[str, Any]]) -> list[str]:
     ids = []
     for entry in conflicts:
@@ -506,7 +531,7 @@ def record_fact(
                 )
                 prior_id = cursor.fetchone()
                 if prior_id:
-                    if prior_id[0] != fingerprint:
+                    if prior_id[0] != fingerprint and not _same_cbr_capture(checked, prior_facts, prior_id[0]):
                         raise FinanceStoreError("FINANCE_FACT_ID_CONFLICT")
                     return {
                         "instance_id": instance_id,

@@ -32,6 +32,17 @@ def test_browser_hash_accepts_only_matching_paused_profile():
     assert len(config) == 64
 
 
+def test_news_ru_readback_allows_two_configured_sources_with_polling_paused():
+    record, activation, bindings, config = sample()
+    for row in (record, activation, config):
+        row["instance_id"] = MODULE.NEWS_INSTANCE
+    config["sources"] = [{"id": "rss-a"}, {"id": "rss-b"}]
+    assert len(MODULE.profile_hashes(MODULE.NEWS_INSTANCE, record, activation, bindings, config)[1]) == 64
+    activation["source_ids"] = ["rss-a"]
+    with pytest.raises(ValueError, match="E8_ACTIVATION_NOT_PAUSED_OR_STALE"):
+        MODULE.profile_hashes(MODULE.NEWS_INSTANCE, record, activation, bindings, config)
+
+
 @pytest.mark.parametrize("change", ["active", "approval", "sources", "targets", "activation",
                                      "stale", "bindings", "ui_config"])
 def test_browser_hash_rejects_unsafe_or_stale_state(change):

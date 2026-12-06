@@ -2,11 +2,17 @@
 
 from datetime import datetime, timedelta, timezone
 import os
+from types import SimpleNamespace
 
 import pytest
 
 from media_generation_store import (
+    G2_MEDIA_AUDIT_ROLE,
+    G2_MEDIA_PREPARER_ROLE,
+    G2_VIDEO_INSTANCE_ID,
+    G2_VIDEO_REQUEST_ID,
     MediaGenerationStoreError,
+    _g2_policy_approval,
     claim_submission,
     initialize,
     load_events,
@@ -67,6 +73,38 @@ def test_snapshot_rejects_unbounded_decimal_before_database_access():
             snapshot=snapshot(estimated_cost={"amount": "1e1000000", "currency": "RUB"}),
             now=NOW,
         )
+
+
+@pytest.mark.parametrize("drift", [None, "permissive", "foreign", "extra", "event_hash"])
+def test_g2_policy_hash_only_comes_from_exact_catalog_predicates(drift):
+    pair = (f"(instance_id = '{G2_VIDEO_INSTANCE_ID}'::text) "
+            f"AND (request_id = '{G2_VIDEO_REQUEST_ID}'::text)")
+    approved = "a" * 64
+    job = (f"({pair} AND (request_sha256 = '{approved}'::text) AND (state = 'prepared'::text) "
+           "AND (revision = 1) AND (remote_job_id IS NULL) AND (result IS NULL))")
+    event = (f"({pair} AND (revision = 1) AND (event_id = 'prepared'::text) AND (state = 'prepared'::text) "
+             f"AND ((payload ->> 'request_sha256'::text) = '{approved}'::text))")
+    readers = [G2_MEDIA_AUDIT_ROLE, G2_MEDIA_PREPARER_ROLE]
+    jobs = ["generation_jobs", "g2_insert_job", "PERMISSIVE", [G2_MEDIA_PREPARER_ROLE], "INSERT", None, job]
+    events = ["generation_events", "g2_insert_event", "PERMISSIVE", [G2_MEDIA_PREPARER_ROLE], "INSERT", None, event]
+    rows = [jobs, events, *(
+        [table, table + "_select_exact", "PERMISSIVE", readers, "SELECT", f"({pair})", None]
+        for table in ("generation_jobs", "generation_events")
+    )]
+    if drift == "permissive":
+        jobs[-1] = "true"
+    elif drift == "foreign":
+        jobs[3].append("different_fixture_writer")
+    elif drift == "extra":
+        rows.append(["generation_jobs", "extra", "PERMISSIVE", readers, "INSERT", None, "true"])
+    elif drift == "event_hash":
+        events[-1] = event.replace(approved, "b" * 64)
+    cursor = SimpleNamespace(execute=lambda query: None, fetchall=lambda: rows)
+    if drift is None:
+        assert _g2_policy_approval(cursor) == approved
+    else:
+        with pytest.raises(MediaGenerationStoreError, match="MEDIA_G2_POLICY_DEFINITION_MISMATCH"):
+            _g2_policy_approval(cursor)
 
 
 @pytest.mark.parametrize(

@@ -37,7 +37,6 @@ _EXPECTED_OWNER_SERVICES = {
     "profile-control-postgres": "owner_control_database",
 }
 _EXPECTED_OWNER_CONTROL_SERVICES = ["profile-control-init", "profile-control-postgres"]
-_EXPECTED_NEWS_CONTROL_SERVICES = ["profile-api"]
 _IMAGE_REF = re.compile(r"^.+@sha256:[a-f0-9]{64}$")
 
 
@@ -230,11 +229,23 @@ def _owner_network(networks: Any, owner_lock: dict[str, Any], policy_network: di
             or pinned["options"] != policy_network["options"]
             or pinned["ipam"] != policy_network["ipam"]):
         _fail("A22N_BIND_OWNER_NETWORK_MISMATCH")
-    # The current owner Compose template delegates subnet selection to Docker;
-    # IPAM policy therefore comes from the independently pinned owner lock.
     raw_ipam = actual.get("ipam")
     if raw_ipam is not None:
-        _fail("A22N_BIND_OWNER_IPAM_SOURCE_UNSUPPORTED")
+        if (
+            owner_lock["project_name"] != "a22n-vm113-control-audit"
+            or not isinstance(raw_ipam, dict) or set(raw_ipam) - {"driver", "config"}
+            or ("driver" in raw_ipam and raw_ipam["driver"] != pinned["ipam"]["driver"])
+            or not isinstance(raw_ipam.get("config"), list)
+            or len(raw_ipam["config"]) != len(pinned["ipam"]["config"])
+        ):
+            _fail("A22N_BIND_OWNER_IPAM_SOURCE_UNSUPPORTED")
+        for configured, observed in zip(raw_ipam["config"], pinned["ipam"]["config"], strict=True):
+            if (
+                not isinstance(configured, dict) or "subnet" not in configured
+                or set(configured) - {"subnet", "gateway", "ip_range", "aux_addresses"}
+                or any(observed[key] != value for key, value in configured.items())
+            ):
+                _fail("A22N_BIND_OWNER_NETWORK_MISMATCH")
 
 
 def _news_networks(networks: Any, news_lock: dict[str, Any], owner_lock: dict[str, Any],
@@ -253,7 +264,7 @@ def _news_networks(networks: Any, news_lock: dict[str, Any], owner_lock: dict[st
             or binding["expected_internal"] is not owner_network["internal"]
             or binding["owner_external"] is not False
             or binding["news_external"] is not True
-            or binding["services"] != ["profile-api"]):
+            or binding["services"] != sorted(canonical.expected_news_control_roles(news_lock["project_name"]))):
         _fail("A22N_BIND_NEWS_EXTERNAL_NETWORK_LOCK_MISMATCH")
     if not isinstance(networks, dict) or "control" not in networks:
         _fail("A22N_BIND_NEWS_EXTERNAL_NETWORK_MISSING")
@@ -309,7 +320,9 @@ def _check_service_inventory(compose: dict[str, Any], lock: dict[str, Any], *, o
             _fail(f"{code}_LOCK_INVALID")
         if service.get("image") != pin["image_ref"]:
             _fail(f"{code}_IMAGE_REF_MISMATCH")
-        if (not _IMAGE_REF.fullmatch(pin["image_ref"])
+        vm113_project = "a22n-vm113-control-audit" if owner else "a22n-vm113-news-audit"
+        direct_vm113_image = lock["project_name"] == vm113_project and pin["image_ref"] == pin["image_id"]
+        if ((not direct_vm113_image and not _IMAGE_REF.fullmatch(pin["image_ref"]))
                 or not isinstance(pin.get("image_id"), str)
                 or not re.fullmatch(r"sha256:[a-f0-9]{64}", pin["image_id"])
                 or any(not re.fullmatch(r"[a-f0-9]{64}", pin.get(field, ""))
@@ -446,7 +459,12 @@ def bind_control_network_candidate(
     if owner_edge_services != _EXPECTED_OWNER_CONTROL_SERVICES:
         _fail("A22N_BIND_OWNER_CONTROL_ATTACHMENT_SET_MISMATCH")
     owner_edge_images = {name: owner_services[name]["image_id"] for name in owner_edge_services}
-    if (policy["owner"]["service_allowlist"] != owner_edge_services
+    expected_owner_endpoints = (
+        ["profile-control-postgres"] if owner_lock["project_name"] == "a22n-vm113-control-audit"
+        else owner_edge_services
+    )
+    owner_edge_images = {name: owner_edge_images[name] for name in expected_owner_endpoints}
+    if (policy["owner"]["service_allowlist"] != expected_owner_endpoints
             or policy["owner"]["service_image_ids"] != owner_edge_images):
         _fail("A22N_BIND_POLICY_OWNER_SERVICE_MAP_MISMATCH")
 
@@ -455,9 +473,10 @@ def bind_control_network_candidate(
         name for name, pin in news_services.items()
         if "control" in _effective_network_names(pin, "A22N_BIND_NEWS_NETWORK_LOCK_INVALID")
     )
-    if news_edge_services != _EXPECTED_NEWS_CONTROL_SERVICES:
+    expected_news_roles = canonical.expected_news_control_roles(news_lock["project_name"])
+    if news_edge_services != sorted(expected_news_roles):
         _fail("A22N_BIND_NEWS_CONTROL_ATTACHMENT_SET_MISMATCH")
-    if news_services["profile-api"]["role"] != "profile_api":
+    if any(news_services[name]["role"] != role for name, role in expected_news_roles.items()):
         _fail("A22N_BIND_NEWS_CONTROL_ROLE_MISMATCH")
     news_edge_images = {name: news_services[name]["image_id"] for name in news_edge_services}
     if policy["news"]["service_image_ids"] != news_edge_images:

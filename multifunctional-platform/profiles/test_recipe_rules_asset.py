@@ -35,7 +35,7 @@ def adapter_for(store):
     return adapter, signing_key
 
 
-def seed_source_asset(store, content: bytes):
+def seed_source_asset(store, content: bytes, *, media_type="text/plain", kind="source_original", rights_evidence=()):
     digest = hashlib.sha256(content).hexdigest()
     operation_id = "synthetic-recipe-source-" + digest[:24]
     begun = store.begin(
@@ -46,13 +46,13 @@ def seed_source_asset(store, content: bytes):
             "trace_id": "synthetic-recipe-source-trace-" + digest[:16],
             "spec": {
                 "byte_length": len(content),
-                "media_type": "text/plain",
+                "media_type": media_type,
                 "sha256": digest,
                 "metadata": {
-                    "kind": "source_original",
+                    "kind": kind,
                     "scope": "preparation",
                     "privacy": "internal",
-                    "rights_evidence": [],
+                    "rights_evidence": list(rights_evidence),
                 },
             },
         },

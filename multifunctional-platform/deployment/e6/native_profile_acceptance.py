@@ -1,12 +1,18 @@
 """Read the combined E5/E6 native Postiz UI in a disposable owner session."""
 
 import argparse
+import base64
+import hashlib
 import json
+import socket
 import sys
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from playwright.sync_api import sync_playwright
+from cryptography import x509
+from cryptography.hazmat.primitives import serialization
+from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "e3"))
 from browser_probe import (
@@ -22,27 +28,45 @@ from browser_probe import (
 )
 
 
-def check(profile, instance, withdrawn=False):
+TLS_FIXTURE_HOST = "postiz-news.vm113.home.arpa"
+
+
+def check(profile, instance, withdrawn=False, *, loopback_certificate=None):
     if instance != "e56-" + profile or profile not in {"recipes", "finance"}:
         raise ValueError("DEDICATED_E56_INSTANCE_REQUIRED")
     credentials = _read_login()
+    origin = BASE_URL
+    chrome_args = ["--no-sandbox"]
+    if loopback_certificate is not None:
+        addresses = {info[4][0] for info in socket.getaddrinfo(TLS_FIXTURE_HOST, 443)}
+        if addresses != {"127.0.0.1"}:
+            raise ValueError("E56_TLS_FIXTURE_LOOPBACK_REQUIRED")
+        certificate = x509.load_pem_x509_certificate(loopback_certificate.read_bytes())
+        spki = certificate.public_key().public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+        pin = base64.b64encode(hashlib.sha256(spki).digest()).decode("ascii")
+        origin = f"https://{TLS_FIXTURE_HOST}"
+        chrome_args += [
+            f"--host-resolver-rules=MAP {TLS_FIXTURE_HOST} 127.0.0.1",
+            f"--ignore-certificate-errors-spki-list={pin}",
+            "--no-proxy-server",
+        ]
     violations = []
     blocked = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(
-            executable_path="/usr/bin/google-chrome", args=["--no-sandbox"]
-        )
+        browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=chrome_args)
         context = browser.new_context(service_workers="block")
 
         def guard(route):
             request = route.request
-            kind = _blocked_background_kind(request.method, request.url)
+            kind = _blocked_background_kind(request.method, request.url, origin)
             path = urlsplit(request.url).path
             if kind:
                 blocked.append(kind)
                 return route.abort()
             if (
-                not _same_origin_url(request.url)
+                not _same_origin_url(request.url, origin)
                 or request.method not in {"GET", "HEAD"}
                 or path in _FORBIDDEN_PATHS
                 or path.startswith(_FORBIDDEN_PREFIXES)
@@ -52,20 +76,32 @@ def check(profile, instance, withdrawn=False):
             route.continue_()
 
         context.route("**/*", guard)
+        if loopback_certificate is not None:
+            deadline = time.monotonic() + 45
+            while time.monotonic() < deadline:
+                try:
+                    ready = context.request.get(origin + "/api/auth/can-register", max_redirects=0, timeout=3000)
+                    if ready.status == 200 and ready.json().get("register") is False:
+                        break
+                except PlaywrightError:
+                    pass
+                time.sleep(1)
+            else:
+                raise ValueError("E56_TLS_FIXTURE_REGISTRATION_NOT_READY")
         login = context.request.post(
-            BASE_URL + LOGIN_PATH,
+            origin + LOGIN_PATH,
             data={"email": credentials[0], "password": credentials[1], "provider": "LOCAL"},
             max_redirects=0,
             timeout=15000,
         )
         if login.status != 200:
-            raise ValueError("NATIVE_LOGIN_FAILED")
+            raise ValueError(f"NATIVE_LOGIN_FAILED_HTTP_{login.status}")
         page = context.new_page()
         page.on("pageerror", lambda _: violations.append(True))
         path = PROFILE_LIST_PATH + "/" + instance
         for attempt in range(2):
-            response = page.goto(BASE_URL + "/profiles") if not attempt else page.reload()
-            assert response and response.ok and page.url == BASE_URL + "/profiles"
+            response = page.goto(origin + "/profiles") if not attempt else page.reload()
+            assert response and response.ok and page.url == origin + "/profiles"
             status, row = _get_json(context, path)
             assert (
                 status == 200
@@ -146,5 +182,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", choices=["finance", "recipes"])
     parser.add_argument("--withdrawn", action="store_true")
+    parser.add_argument("--loopback-certificate", type=Path)
     args = parser.parse_args()
-    print(json.dumps(check(args.profile, "e56-" + args.profile, args.withdrawn)))
+    print(json.dumps(check(args.profile, "e56-" + args.profile, args.withdrawn,
+                           loopback_certificate=args.loopback_certificate)))

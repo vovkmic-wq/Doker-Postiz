@@ -8,7 +8,6 @@ services:
       - ${EDITORIAL_SETTINGS_ROOT:?Set an immutable per-profile settings directory}:/srv/editorial:ro
       - ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}:/run/storage-admission:ro
       - news_opencode_access:/srv/editorial/data/opencode-access:ro
-      - news_opencode_sessions:/srv/editorial/data/opencode-session:ro
       - news_opencode_requests:/srv/editorial/data/opencode-requests
     networks: !override
       - editorial_db
@@ -33,6 +32,7 @@ services:
     pull_policy: never
     entrypoint: ["/opt/venv/bin/python", "-m", "news_opencode_native_rpc"]
     environment:
+      EDITORIAL_OPENCODE_TRANSPORT: service_dns
       NEWS_OPENCODE_RUNTIME_ROOT: /runtime
       NEWS_OPENCODE_ACCESS_ROOT: /opt/opencode-access
       NEWS_OPENCODE_RPC_BIND_IP: ${NEWS_OPENCODE_RPC_BIND_IP:?Set a unique private address from NEWS_OPENCODE_RPC_SUBNET}
@@ -44,7 +44,6 @@ services:
     volumes: !override
       - news_opencode_runtime:/runtime
       - news_opencode_access:/opt/opencode-access
-      - news_opencode_sessions:/srv/editorial/data/opencode-session
     network_mode: !reset null
     networks: !override
       opencode_rpc:
@@ -60,6 +59,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp:uid=10001,gid=10001,mode=1777,size=32m
+      - /srv/editorial/data/opencode-session:uid=10001,gid=10001,mode=0700,size=16m
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
 
@@ -74,5 +74,3 @@ networks:
 volumes:
   news_opencode_access:
     name: ${EDITORIAL_INSTANCE_ID:?Set the isolated profile ID}_news_opencode_access
-  news_opencode_sessions:
-    name: ${EDITORIAL_INSTANCE_ID:?Set the isolated profile ID}_news_opencode_sessions

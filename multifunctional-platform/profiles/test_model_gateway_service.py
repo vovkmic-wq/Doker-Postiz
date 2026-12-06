@@ -114,6 +114,33 @@ def test_gateway_forwards_only_pinned_qwen_template_option():
     assert json.loads(upstream.content) == request
 
 
+def test_gateway_constrains_native_reviewer_json_to_two_fixed_contracts():
+    calls = []
+    gateway_policy = policy()
+    gateway_policy["allowed_models"]["qwen25-coder-7b"] = 4096
+    request = {
+        **completion("qwen25-coder-7b"),
+        "max_tokens": 4096,
+        "response_format": {"type": "json_object"},
+    }
+    with TestClient(create_app(gateway_policy, TOKEN_A, client=fake_upstream(calls))) as client:
+        headers = {"Authorization": f"Bearer {TOKEN_A}"}
+        url = "/v1/chat/completions"
+        assert client.post(url, json=request, headers=headers).status_code == 200
+        assert client.post(url, json={**request, "max_tokens": 32}, headers=headers).status_code == 200
+        supplied = {"type": "json_schema", "json_schema": {"name": "custom", "schema": {}}}
+        assert client.post(url, json={**request, "response_format": supplied}, headers=headers).status_code == 422
+    reviewer, bounded = [json.loads(call.content) for call in calls]
+    assert reviewer["max_tokens"] == 512
+    assert bounded == {**reviewer, "max_tokens": 32}
+    schema = reviewer["response_format"]["json_schema"]
+    assert schema["strict"] is True
+    assert [set(shape["required"]) for shape in schema["schema"]["anyOf"]] == [
+        {"verified", "issues"}, {"language", "confidence", "reason_code"},
+    ]
+    assert all(shape["additionalProperties"] is False for shape in schema["schema"]["anyOf"])
+
+
 @pytest.mark.parametrize("termination", ["complete", "too_large", "drop", "disconnect"])
 def test_sse_delivers_before_upstream_finishes_and_releases_capacity(termination):
     async def verify():

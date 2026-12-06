@@ -1,0 +1,21 @@
+[Unit]
+Description=VM113 Telegram-only proxy using the Happ Xray profile
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=exec
+User=vm113-happ-telegram
+Group=vm113-happ-telegram
+ExecStart=/opt/happ/bin/core/xray run -config /etc/vm113-happ-telegram/config.json
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32
+IPAddressAllow=198.19.64.12/32
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target

@@ -195,6 +195,27 @@ def bundle():
     }
 
 
+def test_vm113_owner_lock_accepts_only_exact_local_ids_and_explicit_matching_subnet(bundle):
+    lock = deepcopy(bundle["owner_lock"])
+    compose = deepcopy(bundle["owner_compose"])
+    lock["project_name"] = "a22n-vm113-control-audit"
+    for name, pin in lock["services"].items():
+        pin["image_ref"] = pin["image_id"]
+        compose["services"][name]["image"] = pin["image_id"]
+    compose["networks"]["control"]["ipam"] = {
+        "config": [{"subnet": row["subnet"]} for row in lock["control_network"]["ipam"]["config"]],
+    }
+    binding._check_service_inventory(compose, lock, owner=True)
+    binding._owner_network(compose["networks"], lock, bundle["policy"]["network"])
+    compose["networks"]["control"]["ipam"]["config"][0]["subnet"] = "198.19.128.48/28"
+    with pytest.raises(binding.ControlNetworkBindingError, match="A22N_BIND_OWNER_NETWORK_MISMATCH"):
+        binding._owner_network(compose["networks"], lock, bundle["policy"]["network"])
+    name = next(iter(lock["services"]))
+    lock["services"][name]["image_ref"] = compose["services"][name]["image"] = "sha256:" + "0" * 64
+    with pytest.raises(binding.ControlNetworkBindingError, match="A22N_BIND_OWNER_SERVICE_IMAGE_RECEIPT_REFERENCE_INVALID"):
+        binding._check_service_inventory(compose, lock, owner=True)
+
+
 def bind(bundle, *, trusted_owner_lock_sha256="default", policy=None,
          owner_lock=None, owner_source_bytes=None, owner_compose=None,
          news_source_bytes=None, news_compose=None, news_lock=None):
@@ -229,6 +250,37 @@ def bind(bundle, *, trusted_owner_lock_sha256="default", policy=None,
         news_lock_bytes=news_lock_bytes,
         policy_sha256=sha(policy_bytes), now=NOW,
     )
+
+
+def test_vm113_binding_matches_three_news_services_and_only_live_owner_endpoint(bundle):
+    owner_project, project = "a22n-vm113-control-audit", "a22n-vm113-news-audit"
+    owner_lock, owner_compose, news_lock, news_compose, policy = (
+        deepcopy(bundle[key]) for key in ("owner_lock", "owner_compose", "news_lock", "news_compose", "policy")
+    )
+    owner_lock["project_name"] = owner_compose["name"] = policy["owner"]["compose_project"] = owner_project
+    news_lock["project_name"] = news_compose["name"] = policy["news"]["compose_project"] = project
+    owner_lock["rendered_compose_sha256"] = sha(canonical_bytes(owner_compose))
+    owner_service = "profile-control-postgres"
+    policy["owner"]["service_allowlist"] = [owner_service]
+    policy["owner"]["service_image_ids"] = {owner_service: owner_lock["services"][owner_service]["image_id"]}
+    for name in ("news-poll-worker", "news-prepare"):
+        news_compose["services"][name]["networks"]["control"] = {}
+        networks = news_lock["services"][name]["effective_config"]["networks"]
+        networks.append({"name": "control", "aliases": [], "ipv4_address": None, "ipv6_address": None})
+        networks.sort(key=lambda row: row["name"])
+    services = ["news-poll-worker", "news-prepare", "profile-api"]
+    news_lock["external_network_bindings"]["control"].update(
+        owner_project=owner_project, owner_lock_sha256=sha(canonical_bytes(owner_lock)), services=services,
+    )
+    policy["news"]["service_image_ids"] = {name: news_lock["services"][name]["image_id"] for name in services}
+    result = bind(bundle, owner_lock=owner_lock, owner_compose=owner_compose,
+                  news_lock=news_lock, news_compose=news_compose, policy=policy)
+    assert result["news_network_services"] == services and result["executable"] is False
+    policy["owner"]["service_allowlist"].append("profile-control-init")
+    policy["owner"]["service_image_ids"]["profile-control-init"] = owner_lock["services"]["profile-control-init"]["image_id"]
+    with pytest.raises(binding.ControlNetworkBindingError, match="A22N_BIND_POLICY_OWNER_SERVICE_MAP_MISMATCH"):
+        bind(bundle, owner_lock=owner_lock, owner_compose=owner_compose,
+             news_lock=news_lock, news_compose=news_compose, policy=policy)
 
 
 def test_synthetic_exact_binding_is_candidate_only_and_execution_stays_denied(bundle):

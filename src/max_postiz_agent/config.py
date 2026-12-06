@@ -157,6 +157,8 @@ class Settings:
         # Обрабатываем ветвь при условии: app['max']['adapter_mode'] == 'browser'.
         if app["max"]["adapter_mode"] == "browser":
             browser = app["max"].get("browser", {})
+            if type(browser.get("worker_lock_proof_required", False)) is not bool:
+                raise AgentError("MAX_BROWSER_AUTHORITY_CONFIGURATION_INVALID")
             profile = browser.get("profile_dir", "data/max-browser")
             # Обрабатываем ветвь при условии: not isinstance(profile, str) or not profile.startswith('data/').
             if not isinstance(profile, str) or not profile.startswith("data/"):

@@ -344,6 +344,22 @@ def test_news_metrics_roles_real_probe_and_observer_on_disposable_loopback_postg
                     "(instance_id,source_id,state,revision) VALUES (%s,%s,%s::jsonb,1)",
                     (instance_id, source_id, json.dumps(poll_state, separators=(",", ":"))),
                 )
+                cursor.executemany(
+                    "INSERT INTO editorial_news.prepare_claims "
+                    "(instance_id,observation_id,claim_id,profile_revision,evidence_sha256,state,updated_at) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,to_timestamp(%s))",
+                    [
+                        (scope, f"fixture-{index}", str(uuid.uuid4()), profile_created["revision"],
+                         "a" * 64, state, now - 120)
+                        for index, (scope, state) in enumerate((
+                            (instance_id, "bound"),
+                            (instance_id, "model_started"),
+                            (instance_id, "blocked_unknown"),
+                            (instance_id, "completed"),
+                            (f"{instance_id}-other", "blocked_unknown"),
+                        ))
+                    ],
+                )
 
         _write_private(control_metrics_file, control_metrics_dsn.encode("utf-8"))
         _write_private(news_metrics_file, news_metrics_dsn.encode("utf-8"))
@@ -380,8 +396,10 @@ def test_news_metrics_roles_real_probe_and_observer_on_disposable_loopback_postg
         assert row["coverage"] == "partial"  # backup/restore and quarantine are intentionally unavailable
         assert row["metrics"]["source_lag"]["state"] == "observed"
         assert row["metrics"]["source_lag"]["value"][0]["source_key"].startswith("src-")
-        assert row["metrics"]["pending_count"]["value"] == 0
-        assert row["metrics"]["unknown_count"]["value"] == 0
+        assert row["metrics"]["pending_count"]["value"] == 2
+        assert row["metrics"]["unknown_count"]["value"] == 1
+        assert row["metrics"]["model_queue_count"]["value"] == 1
+        assert row["metrics"]["model_queue_oldest_age_seconds"]["value"] >= 120
         assert "metrics-fixture.invalid" not in observer_output.read_text(encoding="utf-8")
         assert control_password not in observer_output.read_text(encoding="utf-8")
         assert news_password not in observer_output.read_text(encoding="utf-8")

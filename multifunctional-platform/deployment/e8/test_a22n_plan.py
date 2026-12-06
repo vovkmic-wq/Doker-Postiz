@@ -32,7 +32,7 @@ WORKLOAD_SERVICES = {"postiz_ui": "postiz-ui", "profile_api": "profile-api"}
 def synthetic_lock(monkeypatch):
     """Use obviously synthetic UI/API pins only within pure unit tests."""
     lock = copy.deepcopy(PINNED_LOCK)
-    lock["images"].update(
+    lock["target_descriptor_ids"].update(
         postiz_ui="sha256:" + "a" * 64,
         profile_api="sha256:" + "b" * 64,
         news_opencode_rpc="sha256:" + "c" * 64,
@@ -148,7 +148,7 @@ def bundle(lock):
             }
         compose_services[name] = compose_service
         runtime_services[name] = {
-            "container_id": cid, "image_id": lock["images"][role_keys[name]],
+            "container_id": cid, "image_id": lock["target_descriptor_ids"][role_keys[name]],
             "project": "a22n-news-test",
             "service": name,
             "running": True,
@@ -192,7 +192,7 @@ def bundle(lock):
         "services": {
             service: {
                 "image_key": role_keys[service],
-                "image_id": lock["images"][role_keys[service]],
+                "image_id": lock["target_descriptor_ids"][role_keys[service]],
                 "image_ref": compose_services[service]["image"],
                 "security": copy.deepcopy(security_pin),
                 "network_mode": next(iter(compose_services[service]["networks"])),
@@ -794,6 +794,14 @@ def test_prepare_requires_full_russian_worker_model_readback_contract(
 
     with pytest.raises(plan_builder.PlanError, match="A22N_NEWS_RU_ARGUMENTS_INVALID"):
         assemble(synthetic_lock, remove_flag)
+
+
+def test_llama_router_alias_uses_target_descriptor_instead_of_image_config():
+    alias = plan_builder.locked_image_alias(PINNED_LOCK, "llama_router")
+    descriptor = PINNED_LOCK["target_descriptor_ids"]["llama_router"].removeprefix("sha256:")
+    assert alias == "max-postiz-a22n-llama-router-e8:" + descriptor
+    with pytest.raises(plan_builder.PlanError, match="A22N_LOCKED_IMAGE_KEY_REQUIRED"):
+        plan_builder.locked_image_alias({"config_ids": PINNED_LOCK["config_ids"]}, "llama_router")
 
 
 def test_exact_production_lock_fails_closed_without_postiz_ui_api_pins(

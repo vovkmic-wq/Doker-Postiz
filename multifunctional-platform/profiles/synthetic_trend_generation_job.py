@@ -127,14 +127,22 @@ def _verify_prepared_backend(editorial_root: Path, pin, expected_workflow: dict[
 def _selection_binding(connection, *, instance_id: str, selection_id: str,
                        fixture_root: Path) -> dict[str, Any]:
     fixture = _verify_local_terms(fixture_root)
+    return _read_replayed_selection(connection, instance_id=instance_id, selection_id=selection_id,
+                                    source=fixture, topic_id=EXPECTED_TOPIC_ID,
+                                    topic_label=EXPECTED_TOPIC_LABEL)
+
+
+def _read_replayed_selection(connection, *, instance_id: str, selection_id: str,
+                             source: dict[str, str], topic_id: str, topic_label: str) -> dict[str, Any]:
+    """Reproduce stored receipts using an explicitly verified source binding."""
     receipt = load_selection_receipt(connection, instance_id=instance_id,
                                      selection_id=selection_id)
     replay = replay_selection(connection, instance_id=instance_id,
                               selection_id=selection_id)
     selected = receipt.get("selection", {}).get("selected")
     if (not replay.get("matches_recorded") or not isinstance(selected, list) or len(selected) != 1
-            or selected[0].get("topic_id") != EXPECTED_TOPIC_ID
-            or selected[0].get("topic_label") != EXPECTED_TOPIC_LABEL):
+            or selected[0].get("topic_id") != topic_id
+            or selected[0].get("topic_label") != topic_label):
         raise ValueError("TREND_GENERATION_SELECTION_UNVERIFIED")
     score_id = selected[0].get("snapshot_id")
     score = load_score_snapshot(connection, instance_id=instance_id, snapshot_id=score_id)
@@ -144,9 +152,9 @@ def _selection_binding(connection, *, instance_id: str, selection_id: str,
     observations = score.get("score", {}).get("observation_ids")
     if (not score_replay.get("matches_recorded") or not isinstance(provenance, list)
             or len(provenance) != 3 or not isinstance(observations, list) or len(observations) != 3
-            or any(row.get("content_sha256") != fixture["original_sha256"]
-                   or row.get("terms_sha256") != fixture["terms_sha256"]
-                   or row.get("rights_evidence_sha256") != fixture["rights_evidence_sha256"]
+            or any(row.get("content_sha256") != source["original_sha256"]
+                   or row.get("terms_sha256") != source["terms_sha256"]
+                   or row.get("rights_evidence_sha256") != source["rights_evidence_sha256"]
                    or not row.get("source_url", "").endswith(".fixture.invalid/synthetic-only")
                    for row in provenance)):
         raise ValueError("TREND_GENERATION_SOURCE_BINDING_INVALID")
@@ -155,7 +163,7 @@ def _selection_binding(connection, *, instance_id: str, selection_id: str,
             receipt.get("policy", {}).get("profile_revision") != profile_revision):
         raise ValueError("TREND_GENERATION_PROFILE_REVISION_INVALID")
     return {"receipt": receipt, "selection": selected[0], "score": score,
-            "source": fixture, "profile_revision": profile_revision,
+            "source": source, "profile_revision": profile_revision,
             "selection_receipt_sha256": _sha(_canonical(receipt)),
             "score_receipt_sha256": _sha(_canonical(score)),
             "observation_ids": observations,

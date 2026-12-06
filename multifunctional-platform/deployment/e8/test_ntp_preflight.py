@@ -1,3 +1,5 @@
+import pytest
+
 import ntp_preflight as check
 
 
@@ -11,6 +13,36 @@ Stratum         : 2
 System time     : 0.000024000 seconds fast of NTP time
 Leap status     : Normal
 """
+
+
+@pytest.mark.parametrize(("limit_ms", "passes"), [(25, True), (15, False)])
+def test_vm113_qga_requires_entire_offset_interval_inside_bound(monkeypatch, limit_ms, passes):
+    wall = 1_800_000_000_000_000_000
+    monkeypatch.setattr(check.time, "time_ns", iter([wall, wall + 20_000_000]).__next__)
+    monkeypatch.setattr(check.time, "monotonic_ns", iter([0, 20_000_000]).__next__)
+    monkeypatch.setattr(check, "check_local", lambda *_: {"passed": True})
+
+    def fake_run(command, timeout):
+        assert command[1:4] == ["guest", "exec", "113"]
+        assert command[-2:] == ["/usr/bin/date", "+%s%N"]
+        assert timeout == 10
+        return f'{{"exited":1,"exitcode":0,"out-data":"{wall}"}}', None
+
+    monkeypatch.setattr(check, "_run", fake_run)
+    sample = check.check_vm113_clock(limit_ms)
+    assert sample["offset_lower_ns"] == -20_000_000
+    assert sample["offset_upper_ns"] == 0
+    assert sample["passed"] is passes
+
+
+def test_vm113_qga_skips_guest_when_pve_ntp_failed(monkeypatch):
+    monkeypatch.setattr(check, "check_local", lambda *_: {"passed": False})
+
+    def unexpected_guest_command(*_args, **_kwargs):
+        pytest.fail("guest command must not run when the PVE source is untrusted")
+
+    monkeypatch.setattr(check, "_run", unexpected_guest_command)
+    assert check.check_vm113_clock(25)["reason"] == "qga_host_ntp_failed"
 
 
 def test_chrony_accepts_selected_expected_source_and_normal_leap():

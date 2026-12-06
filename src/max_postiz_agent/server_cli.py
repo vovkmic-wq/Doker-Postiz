@@ -94,7 +94,11 @@ def main(argv=None):
             from .hourly_reserve import PreparationState, ReserveServerCycle
             from .schedule_recovery import ScheduleRecovery
             store.read()
-            worker_lock = nullcontext(True) if args.api_only else store.worker_lock()
+            authority_required = core.settings.app.get("max", {}).get("browser", {}).get(
+                "worker_lock_proof_required", False,
+            )
+            worker_lock = (nullcontext(True) if args.api_only
+                           else store.worker_lock(authority_proof=authority_required))
             with worker_lock as acquired:
                 if not acquired:
                     raise AgentError("EDITORIAL_WORKER_ALREADY_RUNNING", 409)

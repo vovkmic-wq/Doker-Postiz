@@ -19,7 +19,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from pathlib import PurePosixPath
-from typing import Any
+from typing import Any, Callable, Mapping
 from uuid import UUID
 
 from cryptography.exceptions import InvalidSignature
@@ -108,11 +108,11 @@ def _enforce_json_depth(text: str) -> None:
                 _fail("A22N_AUTH_JSON_INVALID")
 
 
-def parse_authorization_json(raw: bytes) -> dict[str, Any]:
+def parse_authorization_json(raw: bytes, *, max_bytes: int = MAX_ENVELOPE_BYTES) -> dict[str, Any]:
     """Parse bounded raw UTF-8 JSON, rejecting deep or duplicate-key input."""
     if not isinstance(raw, bytes):
         _fail("A22N_AUTH_RAW_JSON_REQUIRED")
-    if len(raw) > MAX_ENVELOPE_BYTES:
+    if len(raw) > max_bytes:
         _fail("A22N_AUTH_ENVELOPE_TOO_LARGE")
     try:
         text = raw.decode("utf-8", errors="strict")
@@ -216,10 +216,18 @@ def _mountinfo_has_exact_read_only_mount(
     return matching[0][0] == fd_mount_id and matching[0][2]
 
 
-def _validate_schema(envelope: dict[str, Any]) -> None:
+def _validate_schema(envelope: dict[str, Any], *, vm113: bool = False) -> None:
     try:
         schema_path = Path(__file__).with_name("a22n-create-authorization.schema.json")
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        if vm113:
+            schema["properties"]["schema_version"]["const"] = 2
+            payload_schema = schema["$defs"]["payload"]
+            payload_schema["maxProperties"] += 1
+            name = "vm113_runtime_binding_sha256"
+            payload_schema["required"].append(name)
+            payload_schema["properties"][name] = {"$ref": "#/$defs/sha256"}
+            payload_schema["properties"]["target"]["properties"]["vmid"]["const"] = 113
         Draft202012Validator.check_schema(schema)
         errors = list(Draft202012Validator(schema).iter_errors(envelope))
     except (OSError, json.JSONDecodeError, ValueError):
@@ -240,7 +248,7 @@ def _parse_utc(value: Any, code: str) -> datetime:
     return parsed
 
 
-def _validate_payload(payload: Any, *, now: datetime) -> None:
+def _validate_payload(payload: Any, *, now: datetime, expected_vmid: int = 102) -> None:
     if not isinstance(payload, dict):
         _fail("A22N_AUTH_PAYLOAD_INVALID")
     expected_top = {"authorization_id", "nonce", "issued_at", "expires_at", "target", "bindings", "allowlist", "create_command"}
@@ -260,7 +268,7 @@ def _validate_payload(payload: Any, *, now: datetime) -> None:
 
     target = payload["target"]
     if (not isinstance(target, dict) or set(target) != {"vmid", "host_id", "daemon_id", "instance_id", "project", "agent_version", "volume_uuid"}
-            or target.get("vmid") != 102 or target.get("instance_id") != "news" or target.get("agent_version") != "0.15.28"
+            or target.get("vmid") != expected_vmid or target.get("instance_id") != "news" or target.get("agent_version") != "0.15.28"
             or not all(isinstance(target.get(k), str) and target[k] for k in ("host_id", "daemon_id", "project"))):
         _fail("A22N_AUTH_TARGET_MISMATCH")
     try:
@@ -371,15 +379,7 @@ def _verify_authorization(raw_authorization: bytes, *, now: datetime) -> dict[st
         _fail("A22N_AUTH_ENVELOPE_INVALID")
     _validate_schema(envelope)
     pins = _read_trusted_pins()
-    signature = envelope["signature"]
-    if not isinstance(signature, dict) or set(signature) != {"algorithm", "key_id", "value"} or signature.get("algorithm") != "Ed25519" or signature.get("key_id") != pins["key_id"]:
-        _fail("A22N_AUTH_SIGNER_MISMATCH")
-    try:
-        sig = base64.b64decode(signature["value"], validate=True)
-        key = Ed25519PublicKey.from_public_bytes(pins["public_key"])
-        key.verify(sig, canonical_bytes(envelope["payload"]))
-    except (InvalidSignature, ValueError, TypeError, KeyError):
-        _fail("A22N_AUTH_SIGNATURE_INVALID")
+    _verify_owner_signature(envelope["payload"], envelope["signature"], pins)
     instant = now or datetime.now(timezone.utc)
     if instant.tzinfo != timezone.utc:
         _fail("A22N_AUTH_CLOCK_INVALID")
@@ -388,6 +388,152 @@ def _verify_authorization(raw_authorization: bytes, *, now: datetime) -> dict[st
     if evidence["policy_sha256"] != pins["policy_sha256"] or evidence["owner_lock_sha256"] != pins["owner_lock_sha256"]:
         _fail("A22N_AUTH_OUT_OF_BAND_POLICY_OR_LOCK_PIN_MISMATCH")
     return {"status": "signed_payload_validated_not_artifact_verified", "payload": json.loads(json.dumps(envelope["payload"]))}
+
+
+def _verify_owner_signature(payload: dict, signature: dict, pins: dict) -> None:
+    if not isinstance(signature, dict) or set(signature) != {"algorithm", "key_id", "value"} or signature.get("algorithm") != "Ed25519" or signature.get("key_id") != pins["key_id"]:
+        _fail("A22N_AUTH_SIGNER_MISMATCH")
+    try:
+        sig = base64.b64decode(signature["value"], validate=True)
+        key = Ed25519PublicKey.from_public_bytes(pins["public_key"])
+        key.verify(sig, canonical_bytes(payload))
+    except (InvalidSignature, ValueError, TypeError, KeyError):
+        _fail("A22N_AUTH_SIGNATURE_INVALID")
+
+
+def verify_vm113_runtime_binding(
+    raw_binding: bytes, *, identity: dict, merged_compose: bytes, compose_cli: bytes,
+    target_artifacts: Mapping[str, bytes] | None = None,
+) -> dict:
+    """Compare a separate signed VM113 binding to observed facts and exact artifacts."""
+    envelope = parse_authorization_json(raw_binding)
+    if set(envelope) != {"payload", "signature"}:
+        _fail("A22N_VM113_BINDING_ENVELOPE_INVALID")
+    payload = envelope["payload"]
+    artifacts = {"merged_compose_sha256": merged_compose, "compose_cli_sha256": compose_cli}
+    pin_fields = {"policy_sha256", "owner_lock_sha256"}
+    runtime_fields = {
+        "vmid", "boot_id", "daemon_id", "socket_device", "socket_inode",
+        "socket_peer_pid", "socket_peer_uid", "socket_peer_gid",
+    }
+    if not isinstance(payload, dict):
+        _fail("A22N_VM113_BINDING_PAYLOAD_INVALID")
+    schema = payload.get("schema")
+    if schema == "a22n-vm113-runtime-binding-v2":
+        required = {"owner_compose", "oci_index", "network_inventory", "mount_inventory"}
+        if not isinstance(target_artifacts, Mapping) or target_artifacts.keys() != required:
+            _fail("A22N_VM113_BINDING_TARGET_ARTIFACTS_REQUIRED")
+        artifacts.update({f"{name}_sha256": target_artifacts[name] for name in sorted(required)})
+    elif schema != "a22n-vm113-runtime-binding-v1" or target_artifacts is not None:
+        _fail("A22N_VM113_BINDING_PAYLOAD_INVALID")
+    if (
+        set(payload) != {"schema", "expires_at", "runtime"} | artifacts.keys() | pin_fields
+        or not all(_valid_hash(payload[key]) for key in artifacts.keys() | pin_fields)
+    ):
+        _fail("A22N_VM113_BINDING_PAYLOAD_INVALID")
+    pins = _read_trusted_pins()
+    _verify_owner_signature(payload, envelope["signature"], pins)
+    if any(payload[key] != pins[key] for key in pin_fields):
+        _fail("A22N_AUTH_OUT_OF_BAND_POLICY_OR_LOCK_PIN_MISMATCH")
+    if _parse_utc(payload["expires_at"], "A22N_VM113_BINDING_TIME_INVALID") <= _utc_now():
+        _fail("A22N_VM113_BINDING_EXPIRED")
+    runtime = payload["runtime"]
+    if (
+        not isinstance(runtime, dict)
+        or set(runtime) != runtime_fields
+        or type(runtime["vmid"]) is not int
+        or runtime["vmid"] != 113
+        or not isinstance(runtime["daemon_id"], str)
+        or not 1 <= len(runtime["daemon_id"]) <= 128
+        or type(runtime["socket_peer_uid"]) is not int
+        or runtime["socket_peer_uid"] != 0
+        or any(type(runtime[key]) is not int or runtime[key] < 0 for key in (
+            "socket_device", "socket_inode", "socket_peer_pid", "socket_peer_gid"
+        ))
+        or not runtime["socket_inode"]
+        or not runtime["socket_peer_pid"]
+    ):
+        _fail("A22N_VM113_BINDING_RUNTIME_INVALID")
+    try:
+        if str(UUID(runtime["boot_id"])) != runtime["boot_id"]:
+            raise ValueError
+    except (ValueError, TypeError, AttributeError):
+        _fail("A22N_VM113_BINDING_RUNTIME_INVALID")
+    if (
+        not isinstance(identity, dict)
+        or identity.keys() != runtime.keys()
+        or any(type(identity[key]) is not type(value) or identity[key] != value for key, value in runtime.items())
+    ):
+        _fail("A22N_VM113_BINDING_RUNTIME_MISMATCH")
+    if any(
+        not isinstance(data, bytes) or hashlib.sha256(data).hexdigest() != payload[key]
+        for key, data in artifacts.items()
+    ):
+        _fail("A22N_VM113_BINDING_ARTIFACT_MISMATCH")
+    return {
+        "status": "vm113_runtime_binding_matched_not_authorized",
+        "payload_sha256": hashlib.sha256(canonical_bytes(payload)).hexdigest(),
+    }
+
+
+def verify_vm113_runtime_binding_signature(
+    raw_binding: bytes, *, merged_compose: bytes, compose_cli: bytes,
+    target_artifacts: Mapping[str, bytes],
+) -> dict:
+    """Verify v2 binding signature, pins, expiry and artifact hashes only.
+
+    Runtime values in the signed document remain claims. This function never
+    labels them observed or matched; only the held-socket verifier above can.
+    """
+    envelope = parse_authorization_json(raw_binding)
+    if set(envelope) != {"payload", "signature"}:
+        _fail("A22N_VM113_BINDING_ENVELOPE_INVALID")
+    payload = envelope["payload"]
+    artifacts = {
+        "merged_compose_sha256": merged_compose,
+        "compose_cli_sha256": compose_cli,
+    }
+    pin_fields = {"policy_sha256", "owner_lock_sha256"}
+    runtime_fields = {
+        "vmid", "boot_id", "daemon_id", "socket_device", "socket_inode",
+        "socket_peer_pid", "socket_peer_uid", "socket_peer_gid",
+    }
+    required_target = {"owner_compose", "oci_index", "network_inventory", "mount_inventory"}
+    if not isinstance(payload, dict) or payload.get("schema") != "a22n-vm113-runtime-binding-v2":
+        _fail("A22N_VM113_BINDING_PAYLOAD_INVALID")
+    if not isinstance(target_artifacts, Mapping) or target_artifacts.keys() != required_target:
+        _fail("A22N_VM113_BINDING_TARGET_ARTIFACTS_REQUIRED")
+    artifacts.update({f"{name}_sha256": target_artifacts[name] for name in sorted(required_target)})
+    if (set(payload) != {"schema", "expires_at", "runtime"} | artifacts.keys() | pin_fields
+            or not all(_valid_hash(payload.get(key)) for key in artifacts.keys() | pin_fields)):
+        _fail("A22N_VM113_BINDING_PAYLOAD_INVALID")
+    runtime = payload["runtime"]
+    if (not isinstance(runtime, dict) or set(runtime) != runtime_fields
+            or type(runtime["vmid"]) is not int or runtime["vmid"] != 113
+            or not isinstance(runtime["daemon_id"], str) or not 1 <= len(runtime["daemon_id"]) <= 128
+            or type(runtime["socket_peer_uid"]) is not int or runtime["socket_peer_uid"] != 0
+            or any(type(runtime[key]) is not int or runtime[key] < 0 for key in (
+                "socket_device", "socket_inode", "socket_peer_pid", "socket_peer_gid"
+            )) or not runtime["socket_inode"] or not runtime["socket_peer_pid"]):
+        _fail("A22N_VM113_BINDING_RUNTIME_INVALID")
+    try:
+        if str(UUID(runtime["boot_id"])) != runtime["boot_id"]:
+            raise ValueError
+    except (ValueError, TypeError, AttributeError):
+        _fail("A22N_VM113_BINDING_RUNTIME_INVALID")
+    pins = _read_trusted_pins()
+    _verify_owner_signature(payload, envelope["signature"], pins)
+    if any(payload[key] != pins[key] for key in pin_fields):
+        _fail("A22N_AUTH_OUT_OF_BAND_POLICY_OR_LOCK_PIN_MISMATCH")
+    if _parse_utc(payload["expires_at"], "A22N_VM113_BINDING_TIME_INVALID") <= _utc_now():
+        _fail("A22N_VM113_BINDING_EXPIRED")
+    if any(not isinstance(data, bytes) or hashlib.sha256(data).hexdigest() != payload[key]
+           for key, data in artifacts.items()):
+        _fail("A22N_VM113_BINDING_ARTIFACT_MISMATCH")
+    return {
+        "status": "signed_runtime_binding_validated_not_observed",
+        "payload_sha256": hashlib.sha256(canonical_bytes(payload)).hexdigest(),
+    }
 
 
 def verify_actual_evidence(raw_authorization: bytes, actual: dict[str, Any]) -> dict[str, Any]:
@@ -399,6 +545,100 @@ def verify_actual_evidence(raw_authorization: bytes, actual: dict[str, Any]) -> 
     informational; it does not consume an authorization or enable execution.
     """
     verified = verify_authorization(raw_authorization)
+    return _match_actual_evidence(verified["payload"], actual)
+
+
+def verify_vm113_create_preflight(
+    raw_authorization: bytes, raw_runtime_binding: bytes, actual: dict[str, Any], *,
+    runtime_identity: dict[str, Any], target_artifacts: Mapping[str, bytes],
+) -> dict[str, Any]:
+    """Verify VM113's signed intent and runtime together, without consuming either."""
+    envelope = parse_authorization_json(raw_authorization)
+    if set(envelope) != {"schema_version", "payload", "signature"} or envelope.get("schema_version") != 2:
+        _fail("A22N_AUTH_ENVELOPE_INVALID")
+    _validate_schema(envelope, vm113=True)
+    signed_payload = envelope["payload"]
+    pins = _read_trusted_pins()
+    _verify_owner_signature(signed_payload, envelope["signature"], pins)
+    payload = dict(signed_payload)
+    binding_hash = payload.pop("vm113_runtime_binding_sha256")
+    _validate_payload(payload, now=_utc_now(), expected_vmid=113)
+    evidence = payload["bindings"]
+    if any(evidence[key] != pins[key] for key in ("policy_sha256", "owner_lock_sha256")):
+        _fail("A22N_AUTH_OUT_OF_BAND_POLICY_OR_LOCK_PIN_MISMATCH")
+    if payload["target"]["volume_uuid"] != "53669360-37ee-4259-a109-287c190cb355":
+        _fail("A22N_AUTH_TARGET_MISMATCH")
+    if not isinstance(runtime_identity, dict) or runtime_identity.get("daemon_id") != payload["target"]["daemon_id"]:
+        _fail("A22N_VM113_BINDING_RUNTIME_MISMATCH")
+    if not isinstance(raw_runtime_binding, bytes) or hashlib.sha256(raw_runtime_binding).hexdigest() != binding_hash:
+        _fail("A22N_VM113_AUTH_RUNTIME_BINDING_HASH_MISMATCH")
+    _match_actual_evidence(payload, actual)
+    runtime = verify_vm113_runtime_binding(
+        raw_runtime_binding, identity=runtime_identity, merged_compose=actual["artifacts"]["merged_compose"],
+        compose_cli=actual["artifacts"]["compose_plugin"], target_artifacts=target_artifacts,
+    )
+    merged = parse_authorization_json(actual["artifacts"]["merged_compose"], max_bytes=1024 * 1024)
+    services = merged.get("services")
+    images = payload["allowlist"]["images"]
+    if (
+        merged.get("name") != payload["target"]["project"]
+        or not isinstance(services, dict)
+        or services.keys() != images.keys()
+        or any(
+            not isinstance(service, dict) or service.get("image") != f"sha256:{images[name]}"
+            for name, service in services.items()
+        )
+    ):
+        _fail("A22N_VM113_AUTH_COMPOSE_ALLOWLIST_MISMATCH")
+    return {
+        "status": "vm113_create_preflight_matched_not_executable",
+        "authorization_id": payload["authorization_id"],
+        "runtime_payload_sha256": runtime["payload_sha256"],
+    }
+
+
+def verify_vm113_signed_bundle(
+    raw_authorization: bytes, raw_runtime_binding: bytes, *,
+    artifact_evidence: dict[str, Any], target_artifacts: Mapping[str, bytes],
+) -> dict[str, Any]:
+    """Verify signed authorization and artifact bytes without runtime observations.
+
+    This is deliberately weaker than ``verify_vm113_create_preflight`` and its
+    result must never be treated as a measured VM113 or Docker match.
+    """
+    envelope = parse_authorization_json(raw_authorization)
+    if set(envelope) != {"schema_version", "payload", "signature"} or envelope.get("schema_version") != 2:
+        _fail("A22N_AUTH_ENVELOPE_INVALID")
+    _validate_schema(envelope, vm113=True)
+    pins = _read_trusted_pins()
+    _verify_owner_signature(envelope["payload"], envelope["signature"], pins)
+    payload = dict(envelope["payload"])
+    binding_hash = payload.pop("vm113_runtime_binding_sha256")
+    _validate_payload(payload, now=_utc_now(), expected_vmid=113)
+    bindings = payload["bindings"]
+    if any(bindings[key] != pins[key] for key in ("policy_sha256", "owner_lock_sha256")):
+        _fail("A22N_AUTH_OUT_OF_BAND_POLICY_OR_LOCK_PIN_MISMATCH")
+    if payload["target"]["volume_uuid"] != "53669360-37ee-4259-a109-287c190cb355":
+        _fail("A22N_AUTH_TARGET_MISMATCH")
+    if not isinstance(raw_runtime_binding, bytes) or hashlib.sha256(raw_runtime_binding).hexdigest() != binding_hash:
+        _fail("A22N_VM113_AUTH_RUNTIME_BINDING_HASH_MISMATCH")
+    _match_artifact_evidence(payload, artifact_evidence)
+    runtime = verify_vm113_runtime_binding_signature(
+        raw_runtime_binding,
+        merged_compose=artifact_evidence["artifacts"]["merged_compose"],
+        compose_cli=artifact_evidence["artifacts"]["compose_plugin"],
+        target_artifacts=target_artifacts,
+    )
+    return {
+        "status": "signed_bundle_validated_not_runtime_matched",
+        "authorization_id": payload["authorization_id"],
+        "authorization_sha256": hashlib.sha256(raw_authorization).hexdigest(),
+        "runtime_binding_sha256": hashlib.sha256(raw_runtime_binding).hexdigest(),
+        "runtime_payload_sha256": runtime["payload_sha256"],
+    }
+
+
+def _match_actual_evidence(payload: dict[str, Any], actual: dict[str, Any]) -> dict[str, Any]:
     required = {
         "artifacts", "source_inputs", "compose_files", "image_receipts", "networks", "volume_uuid",
         "vmid", "host_id", "daemon_id", "instance_id", "project", "agent_version",
@@ -406,7 +646,41 @@ def verify_actual_evidence(raw_authorization: bytes, actual: dict[str, Any]) -> 
     }
     if not isinstance(actual, dict) or set(actual) != required:
         _fail("A22N_AUTH_ACTUAL_EVIDENCE_INVALID")
-    payload = verified["payload"]
+    _match_artifact_evidence(payload, {key: actual[key] for key in (
+        "artifacts", "source_inputs", "compose_files", "image_receipts",
+    )})
+    bindings = payload["bindings"]
+
+    if (
+        actual["networks"] != bindings["networks"]
+        or actual["volume_uuid"] != bindings["volume_uuid"]
+        or actual["vmid"] != payload["target"]["vmid"]
+        or actual["host_id"] != payload["target"]["host_id"]
+        or actual["daemon_id"] != payload["target"]["daemon_id"]
+        or actual["instance_id"] != payload["target"]["instance_id"]
+        or actual["project"] != payload["target"]["project"]
+        or actual["agent_version"] != payload["target"]["agent_version"]
+        or actual["services"] != payload["allowlist"]["services"]
+        or actual["images"] != payload["allowlist"]["images"]
+        or actual["tool_paths"] != {
+            "docker_cli": payload["create_command"]["docker_cli_path"],
+            "compose_plugin": payload["create_command"]["compose_plugin_path"],
+        }
+        or actual["tool_versions"] != {
+            "docker_cli": payload["create_command"]["docker_cli_version"],
+            "compose_plugin": payload["create_command"]["compose_plugin_version"],
+        }
+        or actual["create_command"] != payload["create_command"]
+    ):
+        _fail("A22N_AUTH_ACTUAL_STATE_MISMATCH")
+    return {"status": "actual_evidence_matched_not_consumed", "authorization_id": payload["authorization_id"]}
+
+
+def _match_artifact_evidence(payload: dict[str, Any], actual: dict[str, Any]) -> None:
+    """Check only artifact bytes from a bundle; no runtime claim is interpreted."""
+    required = {"artifacts", "source_inputs", "compose_files", "image_receipts"}
+    if not isinstance(actual, dict) or set(actual) != required:
+        _fail("A22N_AUTH_ACTUAL_EVIDENCE_INVALID")
     bindings = payload["bindings"]
 
     def digest(raw: Any) -> str:
@@ -443,29 +717,6 @@ def verify_actual_evidence(raw_authorization: bytes, actual: dict[str, Any]) -> 
             _fail("A22N_AUTH_ACTUAL_ARTIFACT_HASH_MISMATCH")
     if compose_files[payload["create_command"]["merged_compose_path"]] != artifacts["merged_compose"]:
         _fail("A22N_AUTH_ACTUAL_COMPOSE_PATH_MISMATCH")
-    if (
-        actual["networks"] != bindings["networks"]
-        or actual["volume_uuid"] != bindings["volume_uuid"]
-        or actual["vmid"] != payload["target"]["vmid"]
-        or actual["host_id"] != payload["target"]["host_id"]
-        or actual["daemon_id"] != payload["target"]["daemon_id"]
-        or actual["instance_id"] != payload["target"]["instance_id"]
-        or actual["project"] != payload["target"]["project"]
-        or actual["agent_version"] != payload["target"]["agent_version"]
-        or actual["services"] != payload["allowlist"]["services"]
-        or actual["images"] != payload["allowlist"]["images"]
-        or actual["tool_paths"] != {
-            "docker_cli": payload["create_command"]["docker_cli_path"],
-            "compose_plugin": payload["create_command"]["compose_plugin_path"],
-        }
-        or actual["tool_versions"] != {
-            "docker_cli": payload["create_command"]["docker_cli_version"],
-            "compose_plugin": payload["create_command"]["compose_plugin_version"],
-        }
-        or actual["create_command"] != payload["create_command"]
-    ):
-        _fail("A22N_AUTH_ACTUAL_STATE_MISMATCH")
-    return {"status": "actual_evidence_matched_not_consumed", "authorization_id": payload["authorization_id"]}
 
 
 def _consume_fail(code: str) -> None:
@@ -679,19 +930,25 @@ def _poison_consume_journal(poison_fd: int, parent: Path, *, test_mode: bool = F
     _consume_fail("A22N_AUTH_CONSUME_OUTCOME_UNKNOWN")
 
 
+def _verified_consume_payload(raw_authorization: bytes, actual: dict[str, Any]) -> dict[str, Any]:
+    matched = verify_actual_evidence(raw_authorization, actual)
+    payload = parse_authorization_json(raw_authorization)["payload"]
+    if matched["authorization_id"] != payload["authorization_id"]:
+        _consume_fail("A22N_AUTH_CONSUME_VERIFICATION_MISMATCH")
+    return payload
+
+
 def _consume_with_paths(raw_authorization: bytes, actual: dict[str, Any],
                         journal_path: Path, poison_path: Path,
                         *, expected_dev: int | None, test_mode: bool = False,
-                        after_commit_for_test: Any = None) -> dict[str, Any]:
+                        after_commit_for_test: Any = None,
+                        verify_payload: Callable[[bytes, dict[str, Any]], dict[str, Any]] = _verified_consume_payload,
+                        ) -> dict[str, Any]:
     """Consume through a pre-provisioned SQLite DB; no effect executor exists."""
     if _CONSUME_POISONED_IN_PROCESS and not test_mode:
         _consume_fail("A22N_AUTH_CONSUME_JOURNAL_POISONED")
     # This function independently re-verifies raw authorization and runtime evidence.
-    matched = verify_actual_evidence(raw_authorization, actual)
-    verified = verify_authorization(raw_authorization)
-    payload = verified["payload"]
-    if matched["authorization_id"] != payload["authorization_id"]:
-        _consume_fail("A22N_AUTH_CONSUME_VERIFICATION_MISMATCH")
+    payload = verify_payload(raw_authorization, actual)
     if not test_mode:
         _mount, expected_dev, _uuid_dev = _mount_fields(payload["target"]["volume_uuid"])
     if expected_dev is None:
@@ -732,16 +989,12 @@ def _consume_with_paths(raw_authorization: bytes, actual: dict[str, Any],
         # the SQLite writer lock. Re-read only after acquiring that lock.
         _check_consume_poison(poison_fd)
         # Recheck signature, pins, and current expiry while holding the writer lock.
-        matched = verify_actual_evidence(raw_authorization, actual)
-        verified = verify_authorization(raw_authorization)
-        payload = verified["payload"]
+        payload = verify_payload(raw_authorization, actual)
         authorization_id = payload["authorization_id"]
         nonce = payload["nonce"]
         raw_sha = hashlib.sha256(raw_authorization).hexdigest()
         binding_sha = hashlib.sha256(canonical_bytes(payload["bindings"])).hexdigest()
         volume_uuid = payload["target"]["volume_uuid"]
-        if matched["authorization_id"] != authorization_id:
-            _consume_fail("A22N_AUTH_CONSUME_VERIFICATION_MISMATCH")
         if expected_dev is not None and not test_mode:
             _mount, current_dev, _uuid_dev = _mount_fields(volume_uuid)
             if current_dev != expected_dev:
@@ -817,16 +1070,34 @@ def _consume_with_paths(raw_authorization: bytes, actual: dict[str, Any],
 
 def consume_authorization(raw_authorization: bytes, actual: dict[str, Any]) -> dict[str, Any]:
     """Durably consume verified authorization before any effect; never executes it."""
-    verified = verify_actual_evidence(raw_authorization, actual)
-    payload = verify_authorization(raw_authorization)["payload"]
-    if verified["authorization_id"] != payload["authorization_id"]:
-        _consume_fail("A22N_AUTH_CONSUME_VERIFICATION_MISMATCH")
-    mount, expected_dev, _uuid_dev = _mount_fields(payload["target"]["volume_uuid"])
     if CONSUME_JOURNAL_PATH.parent != CONSUME_PRIVATE_DIRECTORY or CONSUME_POISON_PATH.parent != CONSUME_PRIVATE_DIRECTORY:
         _consume_fail("A22N_AUTH_CONSUME_PATH_INVALID")
     return _consume_with_paths(
         raw_authorization, actual, CONSUME_JOURNAL_PATH, CONSUME_POISON_PATH,
-        expected_dev=expected_dev,
+        expected_dev=None,
+    )
+
+
+def consume_vm113_authorization(
+    raw_authorization: bytes, raw_runtime_binding: bytes, actual: dict[str, Any], *,
+    observe_identity: Callable[[], dict[str, Any]], target_artifacts: Mapping[str, bytes],
+) -> dict[str, Any]:
+    """Consume v2 once, reobserving the held Docker connection under the writer lock."""
+    def verify_payload(raw: bytes, evidence: dict[str, Any]) -> dict[str, Any]:
+        receipt = verify_vm113_create_preflight(
+            raw, raw_runtime_binding, evidence,
+            runtime_identity=observe_identity(), target_artifacts=target_artifacts,
+        )
+        payload = parse_authorization_json(raw)["payload"]
+        if receipt["authorization_id"] != payload["authorization_id"]:
+            _consume_fail("A22N_AUTH_CONSUME_VERIFICATION_MISMATCH")
+        return payload
+
+    if CONSUME_JOURNAL_PATH.parent != CONSUME_PRIVATE_DIRECTORY or CONSUME_POISON_PATH.parent != CONSUME_PRIVATE_DIRECTORY:
+        _consume_fail("A22N_AUTH_CONSUME_PATH_INVALID")
+    return _consume_with_paths(
+        raw_authorization, actual, CONSUME_JOURNAL_PATH, CONSUME_POISON_PATH,
+        expected_dev=None, verify_payload=verify_payload,
     )
 
 

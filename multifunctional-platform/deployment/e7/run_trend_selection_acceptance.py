@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import sys
@@ -9,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     script_dir = Path(__file__).resolve().parent
     acceptance = script_dir
     if not (acceptance / "trend_score_integration.py").is_file():
@@ -23,9 +24,16 @@ def main() -> int:
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fixture", choices=module.SELECTION_FIXTURES,
+                        default=module.GLASS_GARDENS_FIXTURE)
+    parser.add_argument("--retain-selection-for", metavar="SYNTHETIC_INSTANCE_ID",
+                        help="retain one fresh G2 selection in new disposable clones")
+    args = parser.parse_args(argv)
     with tempfile.TemporaryDirectory(prefix="trend-selection-acceptance-") as temporary:
         try:
-            result = module.run_registered_score_command_and_replay(Path(temporary))
+            result = module.run_registered_score_command_and_replay(
+                Path(temporary), fixture=args.fixture, standby_instance=args.retain_selection_for)
         except module.AcceptanceSkip as error:
             print(f"skipped: {error}")
             return 2

@@ -122,15 +122,57 @@ def test_container_memory_excludes_gone_and_reassigned_processes(tmp_path):
     result = container_memory(cid, 51, proc=proc, cgroups=root)
     assert result["rss_processes"] == 1 and result["rss_sum_bytes"] == 12 * 1024
     assert result["memory_peak_bytes"] == 45056 and result["oom_kills"] == 0
+    assert "memory_limit_unlimited" not in result and "memory_limit_bytes" not in result
+    assert "memory_events_max" not in result and "memory_swap_current_bytes" not in result
     import pytest
     with pytest.raises(ValueError, match="MISMATCH"):
         container_memory("b" * 64, 51, proc=proc, cgroups=root)
 
 
-def test_guest_pressure_reader_collects_complete_linux_proc_series(tmp_path):
+@pytest.mark.parametrize(("limit", "expected"), [("max", {"memory_limit_unlimited": True}),
+                                                   ("1073741824", {"memory_limit_bytes": 1073741824})])
+def test_container_memory_adds_optional_cgroup_capacity_counters(tmp_path, limit, expected):
+    from guest_capacity import container_memory
+
+    cid = "c" * 64
+    group = "system.slice/docker-" + cid + ".scope"
+    proc, root = tmp_path / "proc", tmp_path / "cgroups"
+    current = proc / "71"
+    current.mkdir(parents=True)
+    (current / "cgroup").write_text("0::/" + group + "\n")
+    (current / "status").write_text("VmRSS:\t20 kB\n")
+    cg = root / group
+    cg.mkdir(parents=True)
+    for name, value in {
+        "memory.stat": (
+            "anon 2048\nfile 4096\ninactive_file 3072\nactive_file 1024\n"
+            "shmem 512\nworkingset_refault_anon 7\nworkingset_refault_file 11\n"
+        ),
+        "memory.events": "oom_kill 0\nmax 2\nhigh 3\noom 1\n",
+        "memory.current": "8192", "memory.peak": "16384", "memory.max": limit,
+        "memory.swap.current": "2048", "cgroup.procs": "71\n",
+    }.items():
+        (cg / name).write_text(value)
+
+    result = container_memory(cid, 71, proc=proc, cgroups=root)
+    assert result["memory_current_bytes"] == 8192
+    assert {key: result[key] for key in expected} == expected
+    assert result["memory_events_max"] == 2
+    assert result["memory_events_high"] == 3
+    assert result["memory_events_oom"] == 1
+    assert result["inactive_file_bytes"] == 3072
+    assert result["active_file_bytes"] == 1024
+    assert result["shmem_bytes"] == 512
+    assert result["workingset_refault_anon_events"] == 7
+    assert result["workingset_refault_file_events"] == 11
+    assert result["memory_swap_current_bytes"] == 2048
+
+
+@pytest.mark.parametrize("cpu_full", ["", "full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"])
+def test_guest_pressure_reader_collects_complete_linux_proc_series(tmp_path, cpu_full):
     from guest_capacity import read_pressure
 
-    (tmp_path / "cpu").write_text("some avg10=1.00 avg60=2.00 avg300=3.00 total=11\n")
+    (tmp_path / "cpu").write_text("some avg10=1.00 avg60=2.00 avg300=3.00 total=11\n" + cpu_full)
     (tmp_path / "memory").write_text(
         "some avg10=4.00 avg60=5.00 avg300=6.00 total=22\n"
         "full avg10=0.10 avg60=0.20 avg300=0.30 total=33\n"

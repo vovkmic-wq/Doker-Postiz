@@ -15,6 +15,8 @@ SECRETS_DIR = "/run/secrets/"
 # Whitelist the Docker inspect fields. Config.Env contains database credentials.
 VIEW = """{"image":{{json .Image}},"running":{{json .State.Running}},
 "networks":{{json .NetworkSettings.Networks}},"mounts":{{json .Mounts}},
+"ports":{{json .NetworkSettings.Ports}},"port_bindings":{{json .HostConfig.PortBindings}},
+"publish_all":{{json .HostConfig.PublishAllPorts}},
 "project":{{json (index .Config.Labels "com.docker.compose.project")}},
 "service":{{json (index .Config.Labels "com.docker.compose.service")}}}"""
 
@@ -35,6 +37,13 @@ def validate_upload_volume(profile, ui_project, mounts, labels):
     if labels.get("org.maxpostiz.e3.instance") != f"e3-{profile}":
         raise ValueError(f"E3_UPLOADS_VOLUME_OWNER_INVALID {profile}")
     return expected_volume
+
+
+def validate_no_published_ports(row, profile, service):
+    ports = row["ports"] or {}
+    bindings = row["port_bindings"] or {}
+    if row["publish_all"] or any(ports.values()) or any(bindings.values()):
+        raise ValueError(f"E3_PUBLISHED_PORT {profile} {service}")
 
 
 def check(profiles, api_image, ui_image):
@@ -62,6 +71,7 @@ def check(profiles, api_image, ui_image):
             if (not row["running"] or (row["project"], row["service"]) != (stack, service)
                     or set(row["networks"]) != expected):
                 raise ValueError(f"E3_CONTAINER_ISOLATION_FAILED {profile} {service}")
+            validate_no_published_ports(row, profile, service)
             pin = {"profile-api": api_image, "postiz": ui_image}.get(service)
             if pin and row["image"] != pin:
                 raise ValueError(f"E3_IMAGE_MISMATCH {profile} {service}")

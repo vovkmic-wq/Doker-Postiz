@@ -7,6 +7,7 @@ import os
 
 import pytest
 
+from finance_cbr_daily import METRIC, PUBLISHER, SOURCE_ID, SOURCE_URL
 from finance_store import (
     DDL,
     _SCHEMA_V3_SHA256,
@@ -243,6 +244,25 @@ def test_fact_store_binds_database_to_one_instance_and_rejects_cross_scope():
             now=NOW,
             ttl_seconds=120,
         )
+
+
+def test_cbr_recapture_preserves_first_observation_and_refuses_changed_provenance():
+    connection = FakeConnection()
+    initial = fact(source_id=SOURCE_ID)
+    initial.update(metric=METRIC, venue=SOURCE_ID, instrument="USD/RUB", availability="historical")
+    initial["source"].update(publisher=PUBLISHER, url=SOURCE_URL)
+    record_fact(connection, instance_id="finance-a", fact=initial, now=NOW, ttl_seconds=120)
+    later = {**initial, "observed_at": "2026-11-26T11:59:30Z",
+             "received_at": "2026-11-26T11:59:40Z"}
+    receipt = record_fact(connection, instance_id="finance-a", fact=later, now=NOW, ttl_seconds=120)
+    assert receipt["state"] == "duplicate" and not receipt["persisted"]
+    stored = connection.facts[("finance-a", initial["fact_id"])]["fact"]
+    assert stored["observed_at"] == initial["observed_at"]
+    assert stored["received_at"] == initial["received_at"]
+    changed = {**later, "source": {**later["source"], "content_sha256": "c" * 64}}
+    with pytest.raises(FinanceStoreError, match="FINANCE_FACT_ID_CONFLICT"):
+        record_fact(connection, instance_id="finance-a", fact=changed, now=NOW, ttl_seconds=120)
+    assert len(connection.facts) == 1
 
 
 def test_schema_forces_rls_and_binds_finance_tables_to_database_identity():

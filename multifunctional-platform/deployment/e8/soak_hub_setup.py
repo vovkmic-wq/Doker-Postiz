@@ -16,17 +16,48 @@ def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def create_tree(source, destination, profile, app_path, *, pinned_news_models=False, pinned_news_russian=False,
-                pinned_finance_models=False, pinned_recipe_models=False):
+def _validated_news_topics(value):
+    if (not isinstance(value, dict) or set(value) != {"include", "exclude", "languages"}
+            or value.get("languages") != ["ru"]):
+        raise ValueError("SOAK_NEWS_TOPICS_INVALID")
+    topics = {}
+    for key in ("include", "exclude"):
+        values = value.get(key)
+        if (not isinstance(values, list) or (key == "include" and not values)
+                or len(values) > 20
+                or any(not isinstance(item, str) or not item.strip() or len(item) > 120
+                       or item != item.strip() or any(ord(char) < 32 for char in item)
+                       for item in values)
+                or len(set(values)) != len(values)):
+            raise ValueError("SOAK_NEWS_TOPICS_INVALID")
+        topics[key] = list(values)
+    topics["languages"] = ["ru"]
+    return topics
+
+
+def check_tree_inputs(source, destination, profile):
     if (profile not in PROFILES or tomllib.loads((source/"pyproject.toml").read_text(encoding="utf-8"))
             ["project"]["version"] != "0.15.28"):
         raise ValueError("SOAK_PIN_INVALID")
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(destination)
+    if not destination.parent.is_dir():
+        raise FileNotFoundError(destination.parent)
+
+
+def create_tree(source, destination, profile, app_path, *, pinned_news_models=False, pinned_news_russian=False,
+                pinned_finance_models=False, pinned_recipe_models=False, news_topics=None):
+    check_tree_inputs(source, destination, profile)
     if pinned_news_models and profile != "news":
         raise ValueError("SOAK_NEWS_MODEL_PROFILE_REQUIRED")
     if pinned_news_russian and profile != "news":
         raise ValueError("SOAK_NEWS_RUSSIAN_PROFILE_REQUIRED")
     if pinned_news_models and pinned_news_russian:
         raise ValueError("SOAK_NEWS_MODEL_MODE_CONFLICT")
+    if news_topics is not None and not pinned_news_russian:
+        raise ValueError("SOAK_NEWS_TOPICS_PROFILE_REQUIRED")
+    if news_topics is not None:
+        news_topics = _validated_news_topics(news_topics)
     if pinned_finance_models and profile != "finance":
         raise ValueError("SOAK_FINANCE_MODEL_PROFILE_REQUIRED")
     if pinned_recipe_models and profile != "recipes":
@@ -60,8 +91,10 @@ def create_tree(source, destination, profile, app_path, *, pinned_news_models=Fa
     main = next(row for row in topic["channels"] if row["id"] == "main")
     title = TITLES[profile]
     keyword = RU_NEWS_TOPIC if pinned_news_russian else TOPIC_KEYWORDS[profile]
+    include_topics = news_topics["include"] if news_topics is not None else [keyword]
+    exclude_topics = news_topics["exclude"] if news_topics is not None else []
     main.update(enabled=True, name=title, theme=title, audience="Читатели тестовой редакции",
-                include_topics=[keyword], exclude_topics=[], content_pillars=[title])
+                include_topics=include_topics, exclude_topics=exclude_topics, content_pillars=[title])
     main["publication"].update(mode="review", max_posts_per_day=24, min_gap_minutes=60)
     if pinned_news_russian:
         main["publication"]["max_chars"] = 360

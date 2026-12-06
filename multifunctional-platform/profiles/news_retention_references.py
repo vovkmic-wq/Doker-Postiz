@@ -31,13 +31,16 @@ def read_news_raw_reference_state(
         cursor.execute(
             "SELECT count(*), count(*) FILTER (WHERE raw_asset_revision IS NULL), "
             "count(*) FILTER (WHERE raw_asset_revision IS NOT NULL AND raw_sha256=%s "
-            "AND raw_size_bytes=%s AND raw_receipt_id=%s) "
+            "AND raw_size_bytes=%s AND raw_receipt_id=%s), "
+            "pg_catalog.row_security_active('editorial_news.source_observations'::pg_catalog.regclass) "
             "FROM editorial_news.source_observations "
             "WHERE instance_id=%s AND raw_asset_id=%s "
             "AND (raw_asset_revision=%s OR raw_asset_revision IS NULL)",
             (asset["sha256"], byte_length, receipt_id, instance_id, asset["asset_id"], asset["revision"]),
         )
-        total, legacy, exact = cursor.fetchone()
+        total, legacy, exact, row_security_active = cursor.fetchone()
+        if row_security_active is not False:
+            raise ValueError("NEWS_RAW_REFERENCE_VISIBILITY_UNPROVEN")
     conflicts = total - legacy - exact
     return {
         "state": "links_present" if total else "no_observation_link",

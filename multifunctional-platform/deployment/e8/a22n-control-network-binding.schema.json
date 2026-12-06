@@ -30,7 +30,7 @@
     "news_project": {"$ref": "#/$defs/project"},
     "network_name": {"type": "string", "minLength": 1, "maxLength": 128},
     "owner_network_services": {"const": ["profile-control-init", "profile-control-postgres"]},
-    "news_network_services": {"const": ["profile-api"]},
+    "news_network_services": {"enum": [["profile-api"], ["news-poll-worker", "news-prepare", "profile-api"]]},
     "source_to_render_verification": {"const": "source_and_render_hashes_bound; rendering_not_replayed"},
     "ipam_binding_scope": {"const": "expected_ipam_from_external_owner_lock_not_static_compose"},
     "owner_source_manifest_sha256": {"$ref": "#/$defs/sha256"},

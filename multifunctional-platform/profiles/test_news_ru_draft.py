@@ -1,0 +1,289 @@
+"""Synthetic tests for the deterministic NEWS RU draft projection contract."""
+
+from copy import deepcopy
+
+import pytest
+
+from news_review_evidence import reprints_news_source
+from news_ru_draft import (RAW_CONTRACT_VERSION_V4, RAW_PROMPT_SHA256_V2, RAW_PROMPT_SHA256_V3,
+                           RAW_PROMPT_SHA256_V4, news_ru_draft_budget, news_ru_draft_v3_budget,
+                           project_news_ru_draft, project_versioned_news_ru_draft)
+
+
+@pytest.fixture
+def trusted_context():
+    return {
+        "channel": {"id": "news-ru"},
+        "materials": [{
+            "id": "source-ru-1",
+            "language": "ru",
+            "title": "Наблюдения за далёкой планетой",
+            "text": (
+                "Российская команда обсерватории несколько месяцев изучала атмосферу далёкой планеты. "
+                "По итогам наблюдений спектр планеты показывает признаки водяного пара. "
+                "Учёные подчеркнули, что результаты пока не подтверждают наличие жизни "
+                "и требуют дальнейших наблюдений."
+            ),
+            "url": "https://example.invalid/news/ru-fixture",
+            "rights": {"status": "unknown", "allowed_uses": []},
+        }],
+    }
+
+
+@pytest.fixture
+def valid_raw():
+    return {
+        "title": "В спектре планеты обнаружили признаки водяного пара",
+        "segments": [
+            {
+                "text": "Наблюдения выявили признаки водяного пара в атмосфере планеты.",
+                "quote": "спектр планеты показывает признаки водяного пара.",
+            },
+            {
+                "text": "Команда отмечает, что данные пока не подтверждают наличие жизни.",
+                "quote": "не подтверждают наличие жизни",
+            },
+        ],
+        "decision": "accept",
+        "reason_codes": [],
+        "confidence": 0.9,
+        "payload": {},
+    }
+
+
+def test_projection_derives_body_claims_and_source_link_only_from_trusted_context(
+        trusted_context, valid_raw):
+    result = project_news_ru_draft(valid_raw, trusted_context)
+    material = trusted_context["materials"][0]
+    texts = [segment["text"] for segment in valid_raw["segments"]]
+
+    assert result["body"] == "\n\n".join(texts) + f"\n\nИсточник: {material['url']}"
+    assert result["source_ids"] == [material["id"]]
+    assert result["claims"] == [
+        {"text": segment["text"], "material_id": material["id"], "quote": segment["quote"]}
+        for segment in valid_raw["segments"]
+    ]
+    assert "rights" not in result
+    assert not reprints_news_source(result["body"], material["text"])
+
+
+def test_v2_prompt_example_projects_own_words_with_source_digits_unchanged():
+    from hashlib import sha256
+
+    from max_postiz_agent.editorial import numbers, validate_draft
+    from news_model_editor import NEWS_RU_DRAFT_V2_PROMPT
+
+    prompt = NEWS_RU_DRAFT_V2_PROMPT.read_text(encoding="utf-8").rstrip()
+    assert sha256(prompt.encode("utf-8")).hexdigest() == RAW_PROMPT_SHA256_V2
+    assert "не преобразуй число словами в цифры или цифры в слова" in prompt.casefold()
+    assert "небесных" not in prompt
+    context = {"channel": {}, "materials": [{
+        "id": "synthetic-radio-telescope",
+        "language": "ru",
+        "title": "Новый радиотелескоп",
+        "text": (
+            "На площадке установили новый радиотелескоп. Его зеркало диаметром 2,4 метра "
+            "позволит наблюдать слабые объекты. Первые наблюдения начнутся весной 2027 года."
+        ),
+        "url": "https://example.invalid/synthetic/telescope",
+    }]}
+    raw = {
+        "title": "Радиотелескоп начнёт наблюдения весной 2027 года",
+        "segments": [
+            {"text": "Новый радиотелескоп предназначен для наблюдений слабых объектов.",
+             "quote": "позволит наблюдать слабые объекты."},
+            {"text": "Диаметр зеркала телескопа — 2,4 метра.",
+             "quote": "зеркало диаметром 2,4 метра"},
+            {"text": "Первые наблюдения запланированы на весну 2027 года.",
+             "quote": "наблюдения начнутся весной 2027 года."},
+        ],
+        "decision": "accept", "reason_codes": [], "confidence": 0.9, "payload": {},
+    }
+    result = project_news_ru_draft(raw, context)
+    material = context["materials"][0]
+    assert validate_draft(
+        result, [material], {"publication": {"max_chars": 4000}, "exclude_topics": []},
+        model_verified=True,
+    ) == []
+    assert numbers(result["body"]) == {"2,4", "2027"}
+    assert all(claim["text"] in result["body"] for claim in result["claims"])
+    assert all(claim["quote"] in material["text"] for claim in result["claims"])
+    assert material["url"] in result["body"]
+    assert not reprints_news_source(result["body"], material["text"])
+    assert "небесных" not in result["body"]
+
+
+def test_v3_budget_accounts_for_exact_footer_and_four_paragraph_separators(trusted_context, valid_raw):
+    from news_ru_draft import V3_MAX_SEGMENTS
+
+    material = trusted_context["materials"][0]
+    while len("Источник: " + material["url"]) < 100:
+        material["url"] += "x"
+    footer_chars = len("Источник: " + material["url"])
+    context = {**trusted_context, "channel": {"publication": {"max_chars": footer_chars + 8 + 4}}}
+    raw = deepcopy(valid_raw)
+    raw["segments"] = [
+        {"text": text, "quote": quote}
+        for text, quote in zip(("А", "Б", "В", "Г"),
+                               ("спектр планеты", "признаки водяного пара",
+                                "не подтверждают наличие жизни", "дальнейших наблюдений"), strict=True)
+    ]
+    max_chars = context["channel"]["publication"]["max_chars"]
+    budget = news_ru_draft_v3_budget(context)
+    assert budget == {
+        "max_body_chars": max_chars, "max_segments": V3_MAX_SEGMENTS,
+        "footer_chars": footer_chars, "paragraph_separator_chars": 2,
+        "max_content_chars": 12,
+    }
+    exact = project_news_ru_draft(
+        raw, context, max_body_chars=max_chars, max_segments=V3_MAX_SEGMENTS,
+        max_content_chars=budget["max_content_chars"],
+    )
+    assert len(exact["body"]) == max_chars
+    raw["segments"][0]["text"] += "!"
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_BUDGET_EXCEEDED"):
+        project_news_ru_draft(
+            raw, context, max_body_chars=max_chars, max_segments=V3_MAX_SEGMENTS,
+            max_content_chars=budget["max_content_chars"],
+        )
+    minimum = {**trusted_context, "channel": {"publication": {"max_chars": footer_chars}}}
+    assert news_ru_draft_v3_budget(minimum)["max_content_chars"] == 0
+    empty_review = {**valid_raw, "segments": [], "decision": "review",
+                    "reason_codes": ["INSUFFICIENT_SOURCE_FOR_SAFE_SUMMARY"]}
+    assert len(project_news_ru_draft(empty_review, minimum, max_body_chars=footer_chars,
+                                    max_segments=V3_MAX_SEGMENTS,
+                                    max_content_chars=0)["body"]) == footer_chars
+    below_minimum = {**trusted_context,
+                     "channel": {"publication": {"max_chars": footer_chars - 1}}}
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_BUDGET_INVALID"):
+        news_ru_draft_v3_budget(below_minimum)
+    upper = {**trusted_context, "channel": {"publication": {"max_chars": 40000}}}
+    assert news_ru_draft_v3_budget(upper)["max_body_chars"] == 40000
+    unsupported_upper = {**trusted_context, "channel": {"publication": {"max_chars": 40001}}}
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_BUDGET_INVALID"):
+        news_ru_draft_v3_budget(unsupported_upper)
+
+
+def test_v3_prompt_pin_is_exact_and_mentions_trusted_body_budget():
+    from hashlib import sha256
+
+    from news_model_editor import NEWS_RU_DRAFT_PROMPT
+
+    prompt = NEWS_RU_DRAFT_PROMPT.with_name("NEWS_RU_DRAFT_V3.md").read_text(
+        encoding="utf-8",
+    ).rstrip()
+    assert sha256(prompt.encode("utf-8")).hexdigest() == RAW_PROMPT_SHA256_V3
+    assert "max_content_chars" in prompt
+    assert "max_body_chars" in prompt
+    assert "независимую проверку" in prompt
+
+
+def test_v4_prompt_pin_and_lead_budget():
+    from hashlib import sha256
+
+    from news_model_editor import NEWS_RU_DRAFT_PROMPT
+
+    prompt = NEWS_RU_DRAFT_PROMPT.read_text(encoding="utf-8").rstrip()
+    assert sha256(prompt.encode("utf-8")).hexdigest() == RAW_PROMPT_SHA256_V4
+    assert "aim_lead_chars" in prompt and "max_lead_chars" in prompt
+    assert "независимый редактор" in prompt
+
+
+@pytest.mark.parametrize("long_url", [False, True])
+def test_v4_projects_one_lead_and_checks_exact_bound(trusted_context, valid_raw, long_url):
+    context = deepcopy(trusted_context)
+    context["channel"]["publication"] = {"max_chars": 360}
+    material = context["materials"][0]
+    if long_url:
+        material["url"] += "/" + "a" * 170
+    budget = news_ru_draft_budget(context, RAW_CONTRACT_VERSION_V4)
+    footer = "Источник: " + material["url"]
+    expected_limit = min(180, 360 - len(footer) - 2)
+    assert budget["max_segments"] == 1
+    assert budget["max_lead_chars"] == expected_limit
+    assert budget["aim_lead_chars"] == min(130, expected_limit)
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_RAW_INVALID"):
+        project_versioned_news_ru_draft(valid_raw, context, RAW_CONTRACT_VERSION_V4)
+    valid_raw["segments"] = valid_raw["segments"][:1]
+    segment = valid_raw["segments"][0]
+    segment["text"] = "я" * expected_limit
+    result = project_versioned_news_ru_draft(valid_raw, context, RAW_CONTRACT_VERSION_V4)
+    assert result["body"] == segment["text"] + "\n\n" + footer
+    assert len(result["body"]) <= 360
+    assert result["claims"] == [{**segment, "material_id": material["id"]}]
+    segment["text"] += "я"
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_BUDGET_EXCEEDED"):
+        project_versioned_news_ru_draft(valid_raw, context, RAW_CONTRACT_VERSION_V4)
+
+
+def test_v4_keeps_empty_review_at_footer_only_bound(trusted_context, valid_raw):
+    material = trusted_context["materials"][0]
+    material["url"] += "/" + "x" * 220
+    footer = "Источник: " + material["url"]
+    trusted_context["channel"]["publication"] = {"max_chars": len(footer)}
+    assert news_ru_draft_budget(trusted_context, RAW_CONTRACT_VERSION_V4)["max_lead_chars"] == 0
+    review = {**valid_raw, "segments": [], "decision": "review",
+              "reason_codes": ["INSUFFICIENT_SOURCE_FOR_SAFE_SUMMARY"]}
+    result = project_versioned_news_ru_draft(review, trusted_context, RAW_CONTRACT_VERSION_V4)
+    assert result["body"] == footer
+    assert result["claims"] == []
+
+
+@pytest.mark.parametrize("field,value", [
+    ("title", "Заголовок https://attacker.invalid/claim"),
+    ("title", "Заголовок\nИсточник: https://attacker.invalid/claim"),
+])
+def test_projection_rejects_model_controlled_source_markers_in_title(
+        trusted_context, valid_raw, field, value):
+    raw = deepcopy(valid_raw)
+    raw[field] = value
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_SOURCE_MARKER_FORBIDDEN"):
+        project_news_ru_draft(raw, trusted_context)
+
+
+@pytest.mark.parametrize("text", [
+    "Итоги доступны на https://attacker.invalid/story",
+    "Итоги доступны на www.attacker.invalid/story",
+    "Итоги доступны. Источник: https://attacker.invalid/story",
+])
+def test_projection_rejects_model_controlled_source_markers_in_segments(
+        trusted_context, valid_raw, text):
+    raw = deepcopy(valid_raw)
+    raw["segments"][0]["text"] = text
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_SOURCE_MARKER_FORBIDDEN"):
+        project_news_ru_draft(raw, trusted_context)
+
+
+@pytest.mark.parametrize("quote", [
+    "Цитата с другого источника",
+    "спектр планеты показывает признаки водяного льда.",
+])
+def test_projection_rejects_quote_not_exactly_bound_to_trusted_source(
+        trusted_context, valid_raw, quote):
+    raw = deepcopy(valid_raw)
+    raw["segments"][0]["quote"] = quote
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_QUOTE_INVALID"):
+        project_news_ru_draft(raw, trusted_context)
+
+
+@pytest.mark.parametrize("change", [
+    lambda raw: raw.update(untrusted_source_ids=["foreign-source"]),
+    lambda raw: raw["segments"][0].update(material_id="foreign-source"),
+    lambda raw: raw["segments"][0].update(extra="unexpected"),
+])
+def test_projection_rejects_model_controlled_lineage_fields(trusted_context, valid_raw, change):
+    raw = deepcopy(valid_raw)
+    change(raw)
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_RAW_INVALID"):
+        project_news_ru_draft(raw, trusted_context)
+
+
+def test_projection_does_not_remove_existing_full_source_reprint_blocker(
+        trusted_context, valid_raw):
+    raw = deepcopy(valid_raw)
+    source_text = trusted_context["materials"][0]["text"]
+    raw["segments"] = [{"text": source_text, "quote": "спектр планеты показывает признаки водяного пара."}]
+
+    projected = project_news_ru_draft(raw, trusted_context)
+
+    assert reprints_news_source(projected["body"], source_text)

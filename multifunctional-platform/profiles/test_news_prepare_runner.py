@@ -172,6 +172,129 @@ def test_prepare_role_is_pinned_to_exact_01528_source():
     assert version("max-postiz-agent") == "0.15.28"
 
 
+def _read_only_prepared_state(monkeypatch, *, body, claim_text, quote):
+    from contextlib import nullcontext
+
+    import news_prepare_runner
+    import news_review_evidence
+    from max_postiz_agent.config import fingerprint
+    from max_postiz_agent.db import Material, Draft, DraftRevision
+
+    material_id = "material-news-ru-fixture"
+    story_id = "story-news-ru-fixture"
+    config_id = "d" * 64
+    source_text = (
+        "Российская команда обсерватории несколько месяцев изучала атмосферу далёкой планеты. "
+        "По итогам наблюдений спектр планеты показывает признаки водяного пара. "
+        "Учёные подчеркнули, что результаты пока не подтверждают наличие жизни "
+        "и требуют дальнейших наблюдений."
+    )
+    source_url = "https://example.invalid/news/ru-fixture"
+    material = Material(
+        id=material_id, source_id="fixture-source", external_id="fixture-item",
+        story_id=story_id, title="Российская команда изучила атмосферу далёкой планеты",
+        text=source_text, url=source_url, text_hash=fingerprint(source_text),
+        published_at=1796144744.0, language="ru",
+    )
+    candidate = {
+        "title": "Наблюдения выявили признаки водяного пара",
+        "body": body,
+        "language": "ru",
+        "source_ids": [material_id],
+        "decision": "accept",
+        "reason_codes": [],
+        "claims": [{"text": claim_text, "material_id": material_id, "quote": quote}],
+        "confidence": 0.9,
+        "payload": {},
+    }
+    current = {**candidate, "checks": []}
+    draft = SimpleNamespace(
+        id="draft-news-ru-fixture", story_id=story_id, config_id=config_id,
+        revision=1, current=current, state="approved",
+    )
+    revision = SimpleNamespace(payload=current)
+
+    class Session:
+        def get(self, model, _key):
+            if model is Draft:
+                return draft
+            if model is DraftRevision:
+                return revision
+            if model is Material:
+                return material
+            raise AssertionError(f"unexpected model lookup: {model}")
+
+        def scalars(self, _statement):
+            return SimpleNamespace(one=lambda: revision)
+
+    channel = {"publication": {"max_chars": 4000}, "exclude_topics": []}
+    core = SimpleNamespace(
+        db=SimpleNamespace(session=lambda: nullcontext(Session())),
+        settings=SimpleNamespace(hash=config_id, channel=lambda _channel_id: channel),
+    )
+    generation_checks = []
+    monkeypatch.setattr(
+        news_review_evidence, "check_generation_rows",
+        lambda _session, _settings, _candidate, _material, _channel, **kwargs:
+            generation_checks.append(kwargs),
+    )
+    result = news_prepare_runner._verify_prepared_draft(
+        core, draft.id, story_id, material_id, russian_only=True,
+    )
+    return result, candidate, material, channel, generation_checks
+
+
+def test_russian_source_reprint_is_fail_closed_with_explicit_reason(monkeypatch):
+    from max_postiz_agent.editorial import validate_draft
+    from news_review_evidence import reprints_news_source
+
+    source = (
+        "Российская команда обсерватории несколько месяцев изучала атмосферу далёкой планеты. "
+        "По итогам наблюдений спектр планеты показывает признаки водяного пара. "
+        "Учёные подчеркнули, что результаты пока не подтверждают наличие жизни "
+        "и требуют дальнейших наблюдений."
+    )
+    url = "https://example.invalid/news/ru-fixture"
+    copied_body = source + "\nИсточник: " + url
+    exact_claim = "Российская команда обсерватории несколько месяцев изучала атмосферу далёкой планеты."
+    result, candidate, material, channel, generation_checks = _read_only_prepared_state(
+        monkeypatch, body=copied_body, claim_text=exact_claim, quote=exact_claim,
+    )
+
+    validation_material = {key: getattr(material, key) for key in ("id", "text", "title", "url")}
+    assert validate_draft(candidate, [validation_material], channel, model_verified=True) == []
+    assert reprints_news_source(candidate["body"], material.text)
+    assert result["state"] == "review_required"
+    assert result["checks"] == ["NEWS_SOURCE_REPRINTED"]
+    assert result["publishable"] is False
+    assert generation_checks == [{"require_verified": False}]
+
+
+def test_russian_standalone_summary_keeps_exact_claim_and_short_origin_quote(monkeypatch):
+    from max_postiz_agent.editorial import validate_draft
+    from news_review_evidence import reprints_news_source
+
+    url = "https://example.invalid/news/ru-fixture"
+    claim = "Наблюдения выявили в спектре далёкой планеты признаки водяного пара"
+    quote = "спектр планеты показывает признаки водяного пара."
+    summary = claim + ". Жизнь пока не подтверждена; нужны дальнейшие наблюдения.\nИсточник: " + url
+    result, candidate, material, channel, generation_checks = _read_only_prepared_state(
+        monkeypatch, body=summary, claim_text=claim, quote=quote,
+    )
+
+    assert claim in candidate["body"]
+    assert quote in material.text and len(quote) < len(material.text)
+    assert material.url in candidate["body"]
+    assert len(candidate["body"]) < len(material.text)
+    validation_material = {key: getattr(material, key) for key in ("id", "text", "title", "url")}
+    assert validate_draft(candidate, [validation_material], channel, model_verified=True) == []
+    assert not reprints_news_source(candidate["body"], material.text)
+    assert result["state"] == "ready"
+    assert result["checks"] == []
+    assert result["publishable"] is False
+    assert generation_checks == [{"require_verified": True}]
+
+
 def test_external_effects_are_rejected_by_the_injected_transports():
     no_effects = _NoExternalEffects()
     for name, args in (("publish", ("destination", "text")),
@@ -856,3 +979,38 @@ def test_active_prepare_claim_reconciliation_is_not_delayed_by_storage_gate(monk
     result = prepare_one(object(), object(), EVENT_CONNECTION, instance_id="e3-news")
     assert result == {"state": "blocked_unknown", "observation_id": observation_id}
     assert len(recovered) == 1 and recovered[0]["claim_id"] == "claim-active"
+def test_unknown_worker_error_reports_phase_without_exception_text(capsys):
+    import json
+    import news_prepare_runner as runner
+
+    try:
+        raise RuntimeError("private diagnostic payload")
+    except RuntimeError as error:
+        runner._report_worker_error(error, phase="cycle")
+
+    output = capsys.readouterr()
+    reason = "NEWS_PREPARATION_INTERRUPTED_UNKNOWN"
+    assert json.loads(output.out) == {"state": "error", "code": reason}
+    assert json.loads(output.err) == {"phase": "cycle", "reason_code": reason, "runner_line": None}
+
+
+def test_topic_binding_mismatch_reports_configuration_conflict():
+    import news_prepare_runner as runner
+
+    url = "https://source.example.invalid/feed"
+    rights_hash = "a" * 64
+    settings = SimpleNamespace(
+        source=lambda _: {"endpoint": url, "channel_ids": ["main"],
+                          "rights": {"evidence_ref": "sha256:" + rights_hash}},
+        channel=lambda _: {"include_topics": ["old"], "exclude_topics": [],
+                           "publication": {"mode": "review"}},
+    )
+    profile = {"profile": "news", "state": "paused", "instance_id": "news-fixture",
+               "topics": {"include": ["new"], "exclude": []},
+               "sources": [{"source_id": "feed-00", "url": url,
+                            "rights": {"evidence_hashes": [rights_hash]}}]}
+    with pytest.raises(AgentError) as caught:
+        runner._profile_source_binding(
+            SimpleNamespace(settings=settings), {"config": profile, "revision": "fixture"}, "feed-00",
+        )
+    assert runner._error_code(caught.value) == "NEWS_PREPARE_PROFILE_BINDING_MISMATCH"

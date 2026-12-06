@@ -188,6 +188,15 @@ def test_source_rights_require_evidence_for_verified_uses():
     validate_profile(profile)
 
 
+def test_unknown_source_rights_cannot_authorize_summary_use():
+    profile = _configured_news()
+    rights = profile["sources"][0]["rights"]
+    assert rights["status"] == "unknown"
+    rights["allowed_uses"] = ["summary"]
+    with pytest.raises(ValueError, match="source uses require verified rights evidence"):
+        validate_profile(profile)
+
+
 def test_license_terms_url_and_pin_are_paired_and_evidence_backed():
     profile = _configured_news()
     rights = profile["sources"][0]["rights"]

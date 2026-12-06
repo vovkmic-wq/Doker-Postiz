@@ -18,7 +18,7 @@ from registry import get_current_profile, provision_instance_metrics_role
 from check_news_reviewer import review_response_format
 from soak_backlog import DATABASE_IDENTITY_SQL, database_scope
 from soak_feed import HOURS, RU_MIRROR_CASE, RU_REJECTION_CASES, identity
-from soak_hub_setup import create_tree, initialize_hub
+from soak_hub_setup import check_tree_inputs, create_tree, initialize_hub
 
 
 def _write_json_secret(directory, filename, payload):
@@ -58,23 +58,61 @@ def _write_fixture_hub_dsn(settings, state):
     return path
 
 
+def _verified_ru_news_topics(pair, instance):
+    """Read the exact synthetic RU profile before its Hub config is initialized."""
+    control_dsn = Path(pair["control_dsn_file"]).read_text(encoding="utf-8").strip()
+    with psycopg.connect(control_dsn) as control:
+        current = get_current_profile(control, instance)
+    if not isinstance(current, dict) or not isinstance(current.get("config"), dict):
+        raise ValueError("SOAK_RU_NEWS_PROFILE_MISSING")
+    config = current["config"]
+    pipeline = config.get("pipeline")
+    if (config.get("instance_id") != instance or config.get("profile") != "news"
+            or config.get("state") != "paused"
+            or not isinstance(pipeline, dict) or pipeline.get("translation") != "none"):
+        raise ValueError("SOAK_RU_NEWS_PROFILE_INVALID")
+    topics = config.get("topics")
+    if (not isinstance(topics, dict) or topics.get("languages") != ["ru"]
+            or not isinstance(current.get("revision"), str) or not current["revision"]):
+        raise ValueError("SOAK_RU_NEWS_PROFILE_INVALID")
+    return {key: topics.get(key) for key in ("include", "exclude", "languages")}, current["revision"]
+
+
+def _initialize_russian_hub(source, state, settings_root, pair, instance):
+    """Bind Hub topics from the registered synthetic profile before DB initialization."""
+    topics, revision = _verified_ru_news_topics(pair, instance)
+    settings = create_tree(source, settings_root, "news", source / "config/app.example.json",
+                           pinned_news_russian=True, news_topics=topics)
+    hub_dsn = _write_fixture_hub_dsn(settings, state)
+    initialize_hub(settings, hub_dsn, state / "inboxes")
+    return settings, hub_dsn, revision
+
+
 def seed(source, state, settings_root, profile="news", hours=1, news_russian=False,
          gateway_token_file=None):
     if profile not in {"news", "finance"}:
         raise ValueError("SOAK_MODEL_FIXTURE_PROFILE_INVALID")
+    if news_russian and profile != "news":
+        raise ValueError("SOAK_NEWS_RUSSIAN_PROFILE_REQUIRED")
     if not 1 <= hours <= HOURS or (profile != "finance" and hours != 1):
         raise ValueError("SOAK_MODEL_FIXTURE_HOURS_INVALID")
-    # Source is the checked E0 archive. All generated files belong to a fresh run.
-    settings = create_tree(source, settings_root, profile, source / "config/app.example.json",
-                           pinned_news_models=profile == "news" and not news_russian,
-                           pinned_news_russian=news_russian,
-                           pinned_finance_models=profile == "finance")
-    hub_dsn = _write_fixture_hub_dsn(settings, state)
-    initialize_hub(settings, hub_dsn, state / "inboxes")
     epoch = int(time.time())
     pair = {role + "_dsn_file": state / (role + ".dsn") for role in ("control", "events")}
-    report = poll_one(profile, pair, epoch, 2, uuid4().hex[:8], state,
-                      news_russian=news_russian, russian_worker_fixture=news_russian)
+    ru_profile_revision = None
+    if news_russian:
+        check_tree_inputs(source, settings_root, profile)
+        # The registry profile is created by the synthetic poll setup. Read its
+        # immutable topic config before the Hub settings hash is initialized.
+        report = poll_one(profile, pair, epoch, 2, uuid4().hex[:8], state,
+                          news_russian=True, russian_worker_fixture=True)
+    else:
+        # Preserve the established setup order and defaults for non-RU callers.
+        settings = create_tree(source, settings_root, profile, source / "config/app.example.json",
+                               pinned_news_models=profile == "news",
+                               pinned_finance_models=profile == "finance")
+        hub_dsn = _write_fixture_hub_dsn(settings, state)
+        initialize_hub(settings, hub_dsn, state / "inboxes")
+        report = poll_one(profile, pair, epoch, 2, uuid4().hex[:8], state)
     expected_unique = 4 if news_russian else 20
     if (report["successful_polls"] != 2 or report["ingestion"]["detected_items"] != expected_unique
             or (news_russian and (report["ingestion"]["duplicate_rows"] != 1
@@ -83,6 +121,9 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
     instance = report["instance"]
     hub_scope = None
     if news_russian:
+        settings, hub_dsn, ru_profile_revision = _initialize_russian_hub(
+            source, state, settings_root, pair, instance,
+        )
         from news_prepare_hub_role import provision_hub_prepare_role
 
         hub_uri = make_url(hub_dsn.read_text(encoding="utf-8").strip())
@@ -108,7 +149,7 @@ def seed(source, state, settings_root, profile="news", hours=1, news_russian=Fal
                 stream.flush()
                 os.fsync(stream.fileno())
             path.chmod(0o600)
-        revision = get_current_profile(control, instance)["revision"]
+        revision = ru_profile_revision or get_current_profile(control, instance)["revision"]
     rejected_cases = []
     duplicate_cases = []
     finance_scope = {}

@@ -137,16 +137,33 @@ class BrowserMax:
         self.settings = settings
 
     # Выполняем ограниченный запрос и проверяем формат ответа.
-    def call(self, action, **payload):
+    def call(self, action, *, _worker_authority=None, **payload):
         request = {"action": action, "config_hash": self.settings.hash, **payload}
         invocation_id = uuid.uuid4().hex if action == "publish" else None
         worker_request = {**request, PUBLISHER_INVOCATION_FIELD: invocation_id} if invocation_id else request
+        browser_options = self.settings.app.get("max", {}).get("browser", {})
+        authority_required = browser_options.get("worker_lock_proof_required", False)
+        if type(authority_required) is not bool:
+            raise AgentError("MAX_BROWSER_AUTHORITY_CONFIGURATION_INVALID", 409)
+        if action == "publish" and authority_required != (_worker_authority is not None):
+            raise AgentError("MAX_BROWSER_AUTHORITY_REQUIRED" if authority_required
+                             else "MAX_BROWSER_AUTHORITY_NOT_CONFIGURED", 409)
+        if _worker_authority is not None:
+            if action != "publish":
+                raise AgentError("MAX_BROWSER_AUTHORITY_PAYLOAD_INVALID", 409)
+            from .max_browser_authority import encode_browser_dispatch_authority
+
+            authority = encode_browser_dispatch_authority(_worker_authority, invocation_id)
+            stdin_payload = {"contract": "max-browser-publisher-ipc-v1",
+                             "request": worker_request, "authority": authority}
+        else:
+            stdin_payload = worker_request
         invoked_at = time.time()
         # Выполняем операцию с отдельной обработкой возможных ошибок.
         try:
             result = subprocess.run(
                 [sys.executable, "-m", "max_postiz_agent.browser_worker", "--root", str(self.settings.root)],
-                input=json.dumps(worker_request, ensure_ascii=True),
+                input=json.dumps(stdin_payload, ensure_ascii=True),
                 text=True, capture_output=True,
                 timeout=self.settings.app["max"]["browser"].get("operation_timeout_seconds", 120) + 60,
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
@@ -199,14 +216,15 @@ class BrowserMax:
         return {"state": "login_window_requested", "pid": process.pid}
 
     # Выполняем отправку и возвращаем подтверждённый либо неопределённый результат.
-    def publish(self, chat_id, text, attachment=None, *, request_id=None):
+    def publish(self, chat_id, text, attachment=None, *, request_id=None, _worker_authority=None):
         # Обрабатываем ветвь при условии: not request_id.
         if not request_id:
             raise AgentError("BROWSER_REQUEST_ID_REQUIRED")
         # Выполняем операцию с отдельной обработкой возможных ошибок.
         try:
             value = self.call("publish", chat_id=chat_id, text=text,
-                              attachment=attachment, request_id=request_id)
+                              attachment=attachment, request_id=request_id,
+                              _worker_authority=_worker_authority)
         except AgentError:
             # Сам по себе код ошибки не доказывает, было ли внешнее нажатие отправки.
             return Delivery("unknown")

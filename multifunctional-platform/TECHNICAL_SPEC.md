@@ -1,5 +1,8 @@
 # Техническое задание: многофункциональная редакционная платформа в Docker
 
+Состояние документа сверено 6 декабря 2026 года; датированные ниже записи
+сохраняют историю соответствующих проверок.
+
 ### E8 A22-N local image IDs under Docker 29 containerd store — 4 December 2026
 
 Read-only VM102 evidence: Docker 29.1.3, Compose 2.40.3, `io.containerd.snapshotter.v1`, namespace `moby`. For each of five images, inspect of the locked OCI target descriptor returned that digest as local `.Id`; config digests were not addressable images and RepoDigests were empty. Runtime lock schema v2 separates `target_descriptor_ids` (local Image IDs for this observed store) from `config_ids` (archive integrity digests). Compose references must be named local aliases derived from the target ID; the runner verifies alias-to-ID readback before `compose config`. Docker operations remain behind the existing closed execution gate; this code change does not authorize loading images or creating containers.
@@ -38,7 +41,7 @@ Linux/POSIX API, правами Windows на символические ссыл
 VM113 или доставку внешним адресатам.
 
 
-Версия документа **1.0.16**, 5 декабря 2026, Europe/Moscow.
+Версия документа **1.0.17**, 5 декабря 2026, Europe/Moscow.
 Статус: спецификация реализации. Основание: поручение владельца, уточнение о
 максимальном переиспользовании кода, [живой аудит](PROJECT_AUDIT.md),
 [правила проекта](../AGENTS.md). Версия документа не является версией Python-пакета.
@@ -1186,6 +1189,15 @@ systemd запускают разовый цикл от отдельного п�
 `storage_recovery_evidence` связывает подкреплённые независимыми SHA
 квитанции копии и изолированного восстановления, сверяет набор компонентов
 и заново читает архивные файлы до передачи фактов подписывающей роли.
+
+Для runtime NEWS prepare worker берёт shared flock на существующем
+`.snapshot.lock` от финальной проверки signed policy/snapshot/ready bytes
+через commit durable claim. Publisher держит тот же inode под exclusive flock
+на протяжении замены snapshot и readiness. Оба процесса работают как
+UID/GID `10001:10001`; lock должен быть существующим regular mode-0600 файлом,
+принадлежащим этому UID на той же Linux filesystem. Отсутствующий, busy или
+небезопасный lock блокирует новую подготовку. Это advisory coordination для
+писателей, использующих publisher protocol; прямые host edits могут обойти flock.
 
 Локальный E8 synthetic fixture требует marker-bound disposable root/store paths
 до открытия SQLite и проверяет копирование одного dry-run
@@ -3877,6 +3889,27 @@ and remains isolated; networked-host checks do not prove guest time. Check its
 time via QGA and use only an owner-approved host-side clock method before a
 72-hour workload. No network or guest clock change is performed by the preflight.
 
+### E8 sealed Compose descriptor probe — 5 December 2026
+
+`deployment/e8/a22n_compose_fd_probe.py` is a non-authorizing Linux probe for
+the Compose-file side of the A22-N handoff. On isolated VM102 it verified the
+exact standalone Compose 5.5.1 binary SHA-256
+`db1889184726840f75c4f9c001048430d4f25b3be3cb084d3ddd762bc0aed576`, placed a
+synthetic Compose document in a sealed `memfd`, passed the descriptor to the
+child as `/proc/self/fd/3`, and received the expected `config --format json`
+service. The guest had zero containers before and after; no daemon endpoint was
+configured and no Docker lifecycle call occurred. Receipt:
+`data/check-runs/a22n-compose-fd-probe-20261205/receipt.json`, SHA-256
+`62dee3b38001c28940ffca19aa73e1edc6e181422579c4e71b155ac9d63e28ff`; probe
+source SHA-256 `9c6313aeca049bc78d500fdda734404f58a4950444e7dcc2e42c49f8df76a5cd`.
+
+This establishes Compose 5.5.1 can consume this sealed inherited file descriptor
+on this Linux guest. It does not bind or identify the Docker socket/daemon, prove
+the production two-project graph, authorize `create`, or establish A22-N. The
+executor must retain `A22N_EXECUTOR_COMPOSE_AND_DOCKER_SOCKET_BINDING_UNPROVEN`
+and the executable allowlist must remain empty until the daemon endpoint and
+the complete immutable execution capsule are independently bound and reviewed.
+
 ### E8 separate-project Compose source/render replay — 4 December 2026
 
 `deployment/e8/a22n_compose_render_replay.py` defines a candidate-only source to
@@ -3986,3 +4019,7 @@ missing `TEST_DATABASE_URL` / monitor PostgreSQL QA; no PostgreSQL gate was
 executed. These checks do not replace the target VM113 72-hour A22-N workload,
 full D12 criteria, PostgreSQL integration, storage/backup restore, or production
 runtime acceptance. A22-N and E9 remain closed.
+
+## Переиспользование сборщика источников NEWS RU
+
+NEWS использует штатный `collect_web` и `SafeHTTP` из пакета 0.15.28. Сборщик сохраняет условные запросы RSS и обработку HTTP 304. JSON API и HTML-профили допускаются после проверки конкретного маршрута, прав и доказательств источника. Нормализация входящих событий Telegram/MAX подключается только к разрешённому транспорту получения событий. Предоставленные файлы содержат 565 записей-кандидатов; каталог не подключён и не проверен на VM113. Прежний счёт 150 — исторический, неполный. При импорте записи остаются выключенными до проверки доступа, прав, языка, географии и дублей.

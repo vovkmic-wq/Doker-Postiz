@@ -8,12 +8,19 @@ WORKDIR /opt/news-prepare
 COPY multifunctional-platform/profiles/news_events.py ./
 COPY multifunctional-platform/profiles/news_filter.py ./
 COPY multifunctional-platform/profiles/news_model_editor.py ./
+COPY multifunctional-platform/profiles/news_ru_draft.py ./
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_DRAFT.md ./prompts/
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_DRAFT_V2.md ./prompts/
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_DRAFT_V3.md ./prompts/
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_DRAFT_V4.md ./prompts/
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_VERIFY.md ./prompts/
 COPY multifunctional-platform/profiles/news_opencode_native.py ./
 COPY multifunctional-platform/profiles/news_pipeline.py ./
 COPY multifunctional-platform/profiles/news_preview.py ./
 COPY multifunctional-platform/profiles/news_prepare_claims.py ./
 COPY multifunctional-platform/profiles/news_prepare_hub_role.py ./
 COPY multifunctional-platform/profiles/news_prepare_schema.py ./
+COPY multifunctional-platform/profiles/news_poll_database_role.py ./
 COPY multifunctional-platform/profiles/news_metrics_role_provision.py ./
 COPY multifunctional-platform/profiles/news_prepare_runner.py ./
 COPY multifunctional-platform/profiles/news_review_evidence.py ./
@@ -34,9 +41,14 @@ COPY multifunctional-platform/profiles/profile.schema.json ./
 COPY multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json /opt/contracts/recipes-v1/specs/integration/
 COPY multifunctional-platform/deployment/e8/check_news_russian_language.py ./
 RUN chmod 0444 /opt/news-prepare/*.py /opt/news-prepare/*.json \
+    /opt/news-prepare/prompts/NEWS_RU_DRAFT.md \
+    /opt/news-prepare/prompts/NEWS_RU_DRAFT_V2.md \
+    /opt/news-prepare/prompts/NEWS_RU_DRAFT_V3.md \
+    /opt/news-prepare/prompts/NEWS_RU_DRAFT_V4.md \
+    /opt/news-prepare/prompts/NEWS_RU_VERIFY.md \
     /opt/contracts/recipes-v1/specs/integration/schemas.json
 
 ENV PYTHONPATH=/opt/news-prepare PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
 USER 10001:10001
-RUN /opt/venv/bin/python -c "import news_prepare_runner; import news_prepare_hub_role; import news_prepare_schema"
+RUN /opt/venv/bin/python -c "import news_prepare_runner; import news_prepare_hub_role; import news_prepare_schema; import news_poll_database_role"
 ENTRYPOINT ["/opt/venv/bin/python", "-m", "news_prepare_runner"]

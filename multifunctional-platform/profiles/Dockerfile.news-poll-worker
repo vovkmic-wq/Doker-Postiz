@@ -15,6 +15,7 @@ COPY multifunctional-platform/profiles/news_preview.py ./
 COPY multifunctional-platform/profiles/news_poll_worker.py ./
 COPY multifunctional-platform/profiles/news_poll_runner.py ./
 COPY multifunctional-platform/profiles/news_poll_reconciliation.py ./
+COPY multifunctional-platform/profiles/news_ru_language.py ./
 COPY multifunctional-platform/profiles/news_store.py ./
 COPY multifunctional-platform/profiles/profile_activation.py ./
 COPY multifunctional-platform/profiles/registry.py ./

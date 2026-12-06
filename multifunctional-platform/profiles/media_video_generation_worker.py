@@ -22,7 +22,7 @@ from comfy_video_adapter import ComfyVideoAdapter
 from comfy_video_workflow_verifier import ComfyVideoWorkflowVerifier, load_pin
 from generated_media_c05_qa import GeneratedMediaC05QAError, persist_and_inspect
 from media_qa_http_client import MediaQAHTTPError, client_from_environment
-from media_video_generation_runner import MediaVideoGenerationRunner, MediaVideoRunnerError
+from media_video_generation_runner import MediaVideoGenerationRunner, MediaVideoRunnerError, g2_execution_hold
 from recept_asset_store import ReceptAssetStore
 from recept_http import ReceptHTTPClient
 
@@ -176,6 +176,8 @@ def _run_one(instance_id: str, request_id: str) -> dict[str, Any]:
                 connection, instance_id=instance_id, request_id=request_id)
             if job is None:
                 raise ValueError("MEDIA_JOB_NOT_FOUND")
+            if (held := g2_execution_hold(job, instance_id=instance_id, request_id=request_id)) is not None:
+                return held
             token = _read_secret("MEDIA_S06_TOKEN_FILE")
             client = ReceptHTTPClient(
                 role="S08", services={"artifact-store": "http://artifact-store:18006"},

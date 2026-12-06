@@ -13,9 +13,13 @@ RUN mkdir -p /opt/opencode-access /srv/editorial/data/opencode-session /runtime/
  && chown -R 10001:10001 /opt/opencode-access /srv/editorial/data/opencode-session /runtime \
  && chmod 0700 /runtime /runtime/data /runtime/data/opencode-runtime \
  && echo '783e0feeaa56dd80899f5402c0de47c4c5d6c0ec587bf6940a7437a06cc1f397  /usr/local/bin/opencode' | sha256sum --check - \
- && echo '7a4ba3f23c4c5bfe7d79056148a4991240d657254944070173f7fc75bcbbab5e  /opt/opencode/serve_news_opencode.py' | sha256sum --check - \
+ && echo 'd499030399293d14cc2ddca8455800b920b90b7b19d87e8286da349617b39023  /opt/opencode/serve_news_opencode.py' | sha256sum --check - \
  && /opt/venv/bin/python -c "from importlib.metadata import version; assert version('max-postiz-agent') == '0.15.28'" \
- && chmod 0444 /usr/local/bin/opencode /opt/opencode/serve_news_opencode.py /opt/news-prepare/news_opencode_native.py /opt/news-prepare/news_opencode_native_rpc.py
+ && chmod 0555 /usr/local/bin/opencode \
+ && chmod 0444 /opt/opencode/serve_news_opencode.py /opt/news-prepare/news_opencode_native.py /opt/news-prepare/news_opencode_native_rpc.py
 ENV PYTHONPATH=/opt/news-prepare PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
 USER 10001:10001
+RUN state="$(mktemp -d /tmp/opencode-version.XXXXXXXX)" \
+ && test "$(HOME="$state" /usr/local/bin/opencode --version)" = "opencode v2.0.17" \
+ && rm -rf -- "$state"
 ENTRYPOINT ["/opt/venv/bin/python", "-m", "news_opencode_native_rpc"]

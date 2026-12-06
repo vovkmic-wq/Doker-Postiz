@@ -86,6 +86,7 @@ docker run "${common[@]}" --add-host state-store:127.0.0.1 -e EDITORIAL_CONTROL_
     -v "$source/profiles/examples/recipes.json:/probe/recipes.json:ro" \
     -v "$source/deployment/e5/normalizer_container_smoke.py:/probe/normalizer_container_smoke.py:ro" \
     -v "$source/deployment/e5/planning_http_vertical.py:/probe/planning_http_vertical.py:ro" \
+    -v "$source/deployment/e8/seed_news_storage_admission.py:/probe/seed_news_storage_admission.py:ro" \
     -v "$source/profiles/state_store_schema.sql:/opt/editorial/profiles/state_store_schema.sql:ro" \
     -v "$source/profiles/job_api_schema.sql:/opt/editorial/profiles/job_api_schema.sql:ro" \
     "$image" /probe/planning_http_vertical.py --seed-e56 /out/view

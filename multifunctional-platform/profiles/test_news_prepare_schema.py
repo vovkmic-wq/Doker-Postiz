@@ -1,6 +1,7 @@
 """Schema runner keeps fresh setup and explicit upgrades fail closed."""
 
 from contextlib import nullcontext
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -11,7 +12,23 @@ from news_store import (
     SCHEMA_V6_DDL_SHA256,
     SCHEMA_V7_DDL_SHA256,
     NewsStoreError,
+    SCHEMA_VERSION,
 )
+
+
+def test_schema_command_reports_the_version_it_migrates(monkeypatch, capsys):
+    import psycopg
+
+    connection = object()
+    observed = []
+    monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "news-fixture")
+    monkeypatch.setattr(schema, "_dsn_from_file", lambda name: name)
+    monkeypatch.setattr(psycopg, "connect", lambda *_args, **_kwargs: nullcontext(connection))
+    monkeypatch.setattr(schema, "migrate", lambda conn, *_args, **_kwargs: observed.append(conn))
+
+    assert schema.main() == 0
+    assert observed == [connection]
+    assert json.loads(capsys.readouterr().out) == {"state": "schema_ready", "version": SCHEMA_VERSION}
 
 
 class Cursor:

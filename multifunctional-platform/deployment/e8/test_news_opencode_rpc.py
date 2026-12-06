@@ -56,6 +56,8 @@ def test_rpc_wrapper_binds_only_the_assigned_private_interface(tmp_path, monkeyp
         (runtime / "data/opencode-runtime/opencode.json").chmod(0o600)
     access = tmp_path / "access"
     access.mkdir()
+    session = tmp_path / "session"
+    session.mkdir(mode=0o700)
     monkeypatch.setattr(serve_news_opencode.os, "getuid", lambda: access.stat().st_uid, raising=False)
     calls = []
 
@@ -77,17 +79,18 @@ def test_rpc_wrapper_binds_only_the_assigned_private_interface(tmp_path, monkeyp
     monkeypatch.setattr(serve_news_opencode.signal, "signal", lambda *_: None)
     assert serve_news_opencode.run(
         runtime, "/usr/local/bin/opencode", "172.31.10.2", "172.31.10.0/28", access,
-        popen=fake_popen, test_only_allow_no_nofollow=True,
+        session_root=session, popen=fake_popen, test_only_allow_no_nofollow=True,
     ) == 0
     command, kwargs = calls[0]
     assert command == [
         "/usr/local/bin/opencode", "serve", "--hostname", "172.31.10.2", "--port", "4108",
     ]
-    assert kwargs["cwd"] == runtime.resolve()
+    assert kwargs["cwd"] == session.resolve()
     assert not any(key.upper().startswith("OPENCODE_CONFIG") for key in kwargs["env"])
     assert kwargs["env"].get("PATH") == original_path
     nested = runtime / "data/opencode-runtime/opencode.json"
-    project = runtime / "opencode.json"
+    project = session / "opencode.json"
+    assert not (runtime / "opencode.json").exists()
     assert project.read_bytes() == nested.read_bytes()
     assert json.loads(project.read_bytes())["permissions"] == [
         {"action": "*", "resource": "*", "effect": "deny"},
@@ -139,12 +142,18 @@ def test_rpc_dockerfile_initializes_runtime_volume_for_nonroot_uid():
     assert "/runtime" in init_line
     assert "chmod 0700 /runtime /runtime/data /runtime/data/opencode-runtime" in init_line
     assert dockerfile.index("chown -R 10001:10001") < dockerfile.index("USER 10001:10001")
+    assert "chmod 0555 /usr/local/bin/opencode" in init_line
+    assert 'mktemp -d /tmp/opencode-version.XXXXXXXX' in dockerfile
+    version_check = 'test "$(HOME="$state" /usr/local/bin/opencode --version)" = "opencode v2.0.17"'
+    assert dockerfile.index("USER 10001:10001") < dockerfile.index(version_check)
 
 
 def test_rpc_compose_dockerfile_and_copy_sources_resolve_from_build_context():
     e8_dir = Path(__file__).resolve().parent
     platform_root = e8_dir.parents[1]
     compose = (e8_dir / "compose.news-ru-opencode-rpc.yaml").read_text(encoding="utf-8")
+    rpc_service = compose.split("\n  news-prepare-opencode:", 1)[1].split("\nnetworks:", 1)[0]
+    assert "      EDITORIAL_OPENCODE_TRANSPORT: service_dns" in rpc_service
     context_match = re.search(r"(?m)^\s+context:\s*(\S+)\s*$", compose)
     dockerfile_match = re.search(r"(?m)^\s+dockerfile:\s*(\S+)\s*$", compose)
     assert context_match and dockerfile_match

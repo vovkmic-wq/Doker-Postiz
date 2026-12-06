@@ -1,5 +1,6 @@
 from datetime import timedelta
 import hashlib
+import json
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 import pytest
@@ -44,8 +45,34 @@ def inputs():
 
 
 @pytest.mark.parametrize("free_bytes,result", [(5000, "STORAGE_ADMISSION_ALLOWED"), (1, "STORAGE_ADMISSION_HARD_FLOOR")])
-def test_snapshot_is_accepted_by_the_normal_admission_verifier(tmp_path, inputs, free_bytes, result):
+@pytest.mark.parametrize("policy_mode", ["normal", "window_exception", "bootstrap", "bootstrap_deferred_peaks"])
+def test_snapshot_is_accepted_by_the_normal_admission_verifier(tmp_path, inputs, free_bytes, result, policy_mode):
     kwargs, support, key, source = inputs
+    instance_id = "news-a"
+    if policy_mode != "normal":
+        instance_id = "news-ru-production-vm113"
+        policy = json.loads(kwargs["policy_bytes"])
+        policy["instance_id"] = instance_id
+        policy["approval"]["window_exception"] = "vm113-news-ru-resource-window-shortfall-v1"
+        policy["approval"]["window_journal_sha256"] = (
+            "62def0cd9f05d7771e862a4b113822e9abb50eab7a4a57119bb80e7c6cbdccb1"
+        )
+        policy["measurement_evidence"]["window_id"] = "d12-vm113-omv-20261201T043009Z"
+        policy["measurement_evidence"]["window_ended_at"] = "2026-11-28T11:59:59.137138Z"
+        if policy_mode.startswith("bootstrap"):
+            policy.update(valid_from="2026-11-28T12:00:00Z", valid_until="2026-11-29T12:00:00Z")
+            policy["approval"]["bootstrap"] = "vm113-news-ru-measure-on-start-v1"
+            policy["measurement_evidence"]["throughput_per_hour"] = None
+        if policy_mode == "bootstrap_deferred_peaks":
+            policy["measurement_evidence"]["volume_peaks"] = None
+            policy["volumes"][0].update(
+                measured_peak_bytes=0, measured_peak_inodes=0, hard_free_bytes=700, hard_free_inodes=250,
+            )
+        del policy["signature"]
+        signed(policy, key_id=POLICY_KEY_ID, private_key=POLICY_PRIVATE_KEY)
+        kwargs["policy_bytes"] = canonical_json(policy)
+        kwargs["policy_pin"] = hashlib.sha256(kwargs["policy_bytes"]).hexdigest()
+        support.update(instance_id=instance_id, policy_sha256=kwargs["policy_pin"])
     source["volumes"][0]["free_bytes"] = free_bytes
     signed(support, key_id=kwargs["support_key_id"], private_key=key)
     receipt = produce_storage_snapshot(**kwargs, support=support)
@@ -69,8 +96,13 @@ def test_snapshot_is_accepted_by_the_normal_admission_verifier(tmp_path, inputs,
         "EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID": SNAPSHOT_KEY_ID,
         "EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE": str(observer_public),
     }
-    decision = check_storage_admission("new_send", instance_id="news-a", profile="news", env=env, now=NOW)
+    operation = "new_send" if policy_mode == "normal" else "new_collection"
+    decision = check_storage_admission(operation, instance_id=instance_id, profile="news", env=env, now=NOW)
     assert decision["reason_code"] == result
+    if policy_mode.startswith("bootstrap"):
+        for operation in ("new_preparation", "new_generation", "new_send"):
+            assert not check_storage_admission(operation, instance_id=instance_id, profile="news",
+                                               env=env, now=NOW)["allowed"]
 
 
 @pytest.mark.parametrize("case,reason", [

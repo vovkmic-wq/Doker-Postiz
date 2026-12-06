@@ -187,6 +187,25 @@ def _separate_devices(monkeypatch, source, archive):
                         lambda root: 11 if root == source.root else 22 if root == archive.root else real(root))
 
 
+def test_news_reference_check_rejects_counts_filtered_by_row_security():
+    from unittest.mock import MagicMock
+
+    from news_retention_references import read_news_raw_reference_state
+
+    connection = MagicMock()
+    cursor = connection.cursor.return_value.__enter__.return_value
+    cursor.fetchone.side_effect = [("test_news", "on"), (0, 0, 0, True)]
+    with pytest.raises(ValueError, match="NEWS_RAW_REFERENCE_VISIBILITY_UNPROVEN"):
+        read_news_raw_reference_state(
+            connection,
+            expected_database="test_news",
+            instance_id="news-fixture",
+            asset={"asset_id": "raw-1", "revision": 1, "sha256": "a" * 64},
+            receipt_id="receipt-1",
+            byte_length=100,
+        )
+
+
 def test_news_archive_preflight_rechecks_current_links_and_sealed_bytes(tmp_path, monkeypatch):
     import psycopg
 

@@ -3,7 +3,7 @@ services:
     image: ${TREND_SCORE_TEST_IMAGE:?Set the locally pinned Docker trend-score acceptance image}
     pull_policy: never
     entrypoint: ["/opt/venv/bin/python"]
-    command: ["/acceptance/run_trend_selection_acceptance.py"]
+    command: ["/acceptance/run_trend_selection_acceptance.py", "--fixture", "${TREND_SELECTION_TEST_FIXTURE:-glass-gardens-v1}"]
     working_dir: /acceptance
     networks:
       - control-test
@@ -19,8 +19,11 @@ services:
     volumes:
       - ./trend_score_integration.py:/acceptance/trend_score_integration.py:ro
       - ./trend_score_fixtures.py:/acceptance/trend_score_fixtures.py:ro
+      - ./synthetic_trend_fixture.py:/opt/trend-score/synthetic_trend_fixture.py:ro
       - ./examples/trend-media.json:/acceptance/examples/trend-media.json:ro
       - ../deployment/e7/run_trend_selection_acceptance.py:/acceptance/run_trend_selection_acceptance.py:ro
+      - ../deployment/e7/trend-synthetic-fixture:/opt/deployment/e7/trend-synthetic-fixture:ro
+      - ../deployment/e7/trend-wan-candidate-fixture:/opt/deployment/e7/trend-wan-candidate-fixture:ro
     secrets:
       - control_test_dsn
       - trend_test_dsn

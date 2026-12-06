@@ -424,6 +424,16 @@ independent. If the publisher never starts or loses write access before clearing
 readiness, expiry of the last observation is still the fallback. Production
 evidence sources and scheduling remain open.
 
+The lock is `.snapshot.lock`, created by the publisher as a regular mode-0600
+file. NEWS consumers mount the admission directory read-only and use a shared
+Linux flock on that same inode from final policy/snapshot/ready-byte recheck
+through durable claim commit. The storage observer runs as UID/GID
+`10001:10001`, matching NEWS prepare and poll workers, so they can open the
+publisher-owned lock. Consumers never create the lock; a missing, busy,
+wrong-owner, wrong-mode, symlink, or non-regular lock blocks new work. This
+coordinates publisher-protocol writers only; direct host edits bypass advisory
+flock and remain outside the guarantee.
+
 The VM100 Docker rehearsal used two actual PostgreSQL 16.15 databases and
 nine measured synthetic component directories. Required-mode admission
 verified the published snapshot. An older support sample, concurrent writer
@@ -1396,3 +1406,130 @@ it does not resolve runtime placement or production inventory gaps.
 ### Recipe planner network and journal scope correction — 29 November 2026
 
 The earlier note that S19/S20 claims had unresolved source placement is superseded: Compose now binds the table's SQLite file to separate S19/S20 per-instance named journals, and registry scope is per_instance. The remaining gap is actual host/device mapping, backup/restore coverage and measured usage. The planner network is now deterministic per instance and guarded as an internal bridge with instance/purpose labels; a second host check requires unique healthy API Compose aliases before a job may run. No helper has been run against a server.
+
+### Linux regression on VM113 — 5 December 2026
+
+32 synthetic tests passed on VM113 in a disposable virtual environment with
+the hash-verified 0.15.28 wheel. The four test modules cover backup catalog
+rotation and interruption recovery, volume metrics, and component metrics.
+The environment was removed after the run. The report is stored locally in
+data/check-runs/news-ru-vm113-retention-linux-tests.txt. Docker/PostgreSQL
+acceptance, repeated ingestion and retention, and physical space reclamation
+remain open.
+
+### PostgreSQL accounting on VM113 — 5 December 2026
+
+The stock collector, run with the pinned 0.15.28 image and a restricted
+observer, measured two disposable databases in one pinned PostgreSQL
+container. The exact table totals were 442,368 and 819,200 bytes, including
+primary-key indexes and TOAST. WAL was sampled once at 16,777,216 bytes
+and carried as a shared cluster value. The observer could not write, and a
+different system identifier was rejected. Both containers used a shared
+loopback with no external network and were removed. Receipt:
+data/check-runs/news-ru-vm113-d10-postgres-fixture.json. Production coverage,
+WAL pressure, repeated archive cycles and physical reclamation remain open.
+
+### WAL pressure on VM113 — 5 December 2026
+
+A disposable PostgreSQL container used a dedicated 96 MiB WAL tmpfs.
+The 0.15.28 collector recorded WAL at 16, 32 and 48 MiB with respectively
+80, 64 and 48 MiB of free space. The synthetic D11 evaluator transitioned
+from ready to warning to blocked and denied new collection and new send
+while 48 MiB remained. This exercised reading and evaluation only.
+The containers were removed. Receipt:
+data/check-runs/news-ru-vm113-d11-wal-pressure.json.
+
+### C05 rehearsal on VM113 — 5 December 2026
+
+The existing fixture ran with the hash-verified 0.15.28 wheel and disposable
+paths on devices 8:32 and 8:0. It rejected a same-device target, resumed
+from a child exit after content finalization and before seal, and restored
+one 800,000-byte asset with its original ID, revision and SHA-256. A corrupted
+archive failed read-back, and the unchanged source remained readable. The
+fixture paths were removed and no C05 purge was invoked. Receipt:
+data/check-runs/news-ru-vm113-c05-archive-rehearsal.json.
+
+### Staging reclamation on VM113 — 5 December 2026
+
+The stock C05 staging reclaim Compose role ran with a verified 0.15.28 base
+and no network. In each of three disposable cycles it removed 32 finalized
+fragments, and the filesystem reported 8,392,704 more free bytes and 33 more
+free inodes. Replay removed zero. The exact finalization receipt and SHA-256
+of each 8 MiB final object survived. The observed reclamation applies to staging
+only. Hot-source purge and full retention throughput remain open. Receipt:
+data/check-runs/news-ru-vm113-c05-staging-reclaim.json.
+
+NEWS reference preflight rejects counts when PostgreSQL row-level security
+filters the observation table for the reader. A disposable VM113 PostgreSQL
+fixture confirmed that a hidden link fails closed and remains present once
+read visibility is restored. This read-only check does not authorize purge.
+
+The complete C05 archive/NEWS preflight test module subsequently passed on
+VM113 (15 passed, zero skips), with an exact 0.15.28 wheel and disposable
+PostgreSQL over a Unix socket. It exercised exact, legacy and conflicting
+NEWS links, excluded foreign-instance observations, checked read-only scope,
+and rejected unavailable archive bytes while preserving the original.
+The database container and fixture directory were removed. Receipt:
+data/check-runs/news-ru-vm113-c05-preflight-postgres.log.
+
+### Linux-регрессия D10–D11 на VM113, 6 декабря 2026
+- На VM113 в изолированном Linux-контейнере 0.15.28 прошли 53 теста
+  D10–D11: формирование и публикация подписанного снимка, допуск по данным
+  о хранилище, ротация резервных копий и восстановление пакета. Включены все
+  10 случаев, которые Windows пропускает из-за symlink и файловых блокировок.
+  Для NEWS poll fixture использован закреплённый снимок исходников 0.15.28.
+  Квитанция в data/check-runs/news-ru-vm113-d10-d11-isolated-5e0ced2e309c.json.
+- Тесты работали без сети на синтетических файловых данных. Политика и тома
+  рабочего стека не затронуты. Приёмка длительной нагрузки и измерение
+  физического освобождения места на рабочем томе остаются отдельными проверками.
+
+### Подготовка совместного восстановления на VM113
+
+На VM113 в одноразовой PostgreSQL без внешней сети и опубликованных портов
+создана схема из закреплённого образа Postiz 2.26.0. Снята выгрузка только
+структуры: 88 таблиц, ноль организаций, 127007 байт. SHA-256 схемы
+`6c21b5fa179e3cc00479616b2a6bcaa20c2a2755f65187dc7250a7c542524baf`
+совпал после переноса. Тестовый контейнер удалён. Рабочие БД не читались
+для создания выгрузки.
+
+Схема включена в кандидатный пакет совместного восстановления с ведомостью
+SHA-256. Квитанция в
+`data/check-runs/d10-vm113-combined-adaptation/vm113-clean-postiz-schema-receipt.json`.
+Совместный прогон ещё не запущен. Ему требуется отдельное Python-окружение
+0.15.28, изолированный набор образов и внехостовый возврат зашифрованного
+архива. Действующее окружение на VM113 сохраняется.
+
+Отдельное окружение восстановления создано на выделенном томе VM113.
+Точный wheel 0.15.28 установлен без сети поверх зависимостей из
+закреплённого Linux-образа. Подтверждены ABI Python 3.12 и импорты
+HTTPX, psycopg, Alembic, cryptography и pytest. Квитанция в
+`data/check-runs/d10-vm113-combined-adaptation/vm113-private-runtime-receipt.json`.
+Рабочее окружение не переустанавливалось. Совместное восстановление
+ещё не запускалось.
+
+Пакет перенесён на VM113 и проверен по ведомости SHA-256. Первый запуск
+остановился при импорте отсутствующего `checkpoint_destination_budget`,
+до создания контейнеров. Пакет дополнен, повторная проверка импортов прошла.
+Пул адресов Docker по умолчанию исчерпан, поэтому для исходника и двух
+восстановлений проверены отдельные непересекающиеся внутренние /28.
+Конфигурация Docker не менялась. Исправленный сценарий совместного
+восстановления запущен. Квитанция
+`data/check-runs/d10-vm113-combined-adaptation/vm113-combined-job-r2.json`.
+
+### Результат совместного восстановления на VM113
+
+На изолированном стенде 0.15.28 зашифрованный архив размером 614 636 байт
+прочитан вне VM113. Контрольная сумма SHA-256 совпала с квитанцией создания.
+Проверенные байты возвращены в гостя, исходная копия удалена до
+восстановления. Финальная квитанция имеет состояние `passed`.
+
+Сошлись черновик Postiz и его адресат, история Temporal, поисковая
+видимость, Redis, SHA загруженного файла, данные редакционной БД и
+закреплённый объект C05 с доказательством прав. Очистка закреплённого
+объекта отклонена. Защита от дублей сработала, исход `unknown` сохранился,
+внешних эффектов ноль. Временные контейнеры тестового проекта и сети удалены.
+
+Финальная квитанция и квитанция возврата находятся в
+`data/check-runs/d10-vm113-combined-adaptation/`. Восстановлены
+синтетические данные. Для постоянного боевого сбора требуется отдельный
+актуальный подписанный снимок состояния хранилища этого экземпляра.

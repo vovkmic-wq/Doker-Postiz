@@ -4,6 +4,45 @@
   "title": "Evidence-bound runtime storage policy",
   "type": "object",
   "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"approval": {"required": ["bootstrap"]}}},
+      "then": {
+        "properties": {
+          "instance_id": {"const": "news-ru-production-vm113"},
+          "profile": {"const": "news"},
+          "measurement_evidence": {"properties": {"throughput_per_hour": {"type": "null"}}}
+        }
+      },
+      "else": {
+        "properties": {
+          "measurement_evidence": {
+            "properties": {
+              "throughput_per_hour": {"type": "integer", "minimum": 1},
+              "volume_peaks": {"type": "array"}
+            }
+          }
+        }
+      }
+    }
+  ],
+  "if": {
+    "required": ["approval"],
+    "properties": {
+      "approval": {"required": ["window_exception"]}
+    }
+  },
+  "then": {
+    "properties": {
+      "instance_id": {"const": "news-ru-production-vm113"},
+      "profile": {"const": "news"},
+      "measurement_evidence": {
+        "properties": {
+          "window_id": {"const": "d12-vm113-omv-20261201T043009Z"}
+        }
+      }
+    }
+  },
   "required": [
     "schema",
     "policy_id",
@@ -169,7 +208,7 @@
           }
         },
         "volume_peaks": {
-          "type": "array",
+          "type": ["array", "null"],
           "minItems": 1,
           "items": {
             "$ref": "#/$defs/volumePeak"
@@ -188,7 +227,7 @@
           "$ref": "#/$defs/digest"
         },
         "throughput_per_hour": {
-          "type": "integer",
+          "type": ["integer", "null"],
           "minimum": 1
         },
         "minimum_guest_elapsed_fraction": {
@@ -201,6 +240,10 @@
     "approval": {
       "type": "object",
       "additionalProperties": false,
+      "dependentRequired": {
+        "window_exception": ["window_journal_sha256"],
+        "window_journal_sha256": ["window_exception"]
+      },
       "required": [
         "decision_id",
         "approval_ref",
@@ -223,6 +266,15 @@
         "approved_by": {
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$"
+        },
+        "window_exception": {
+          "const": "vm113-news-ru-resource-window-shortfall-v1"
+        },
+        "bootstrap": {
+          "const": "vm113-news-ru-measure-on-start-v1"
+        },
+        "window_journal_sha256": {
+          "const": "62def0cd9f05d7771e862a4b113822e9abb50eab7a4a57119bb80e7c6cbdccb1"
         },
         "approved_at": {
           "type": "string",

@@ -111,12 +111,13 @@ def _configuration() -> tuple[str, str, str | None]:
     return instance_id, profile, forbidden
 
 
-def _same_origin_url(url: str) -> bool:
+def _same_origin_url(url: str, origin: str = BASE_ORIGIN) -> bool:
     try:
         parsed = urlsplit(url)
+        expected = urlsplit(origin)
         return (
-            parsed.scheme == "http"
-            and parsed.netloc == "127.0.0.1:14007"
+            parsed.scheme == expected.scheme
+            and parsed.netloc == expected.netloc
             and parsed.username is None
             and parsed.password is None
         )
@@ -180,7 +181,7 @@ def _block_websocket(route: WebSocketRoute, attempts: list[dict[str, str]]) -> N
     route.close(code=1008, reason="E3 browser probe blocks WebSocket")
 
 
-def _blocked_background_kind(method: str, url: str) -> str | None:
+def _blocked_background_kind(method: str, url: str, origin: str = BASE_ORIGIN) -> str | None:
     """Recognize only the exact upstream background requests seen on E3 /profiles.
 
     The browser route always aborts these requests before they reach a network.
@@ -196,7 +197,9 @@ def _blocked_background_kind(method: str, url: str) -> str | None:
             or parsed.query or parsed.fragment):
         return None
     key = (method.upper(), parsed.scheme.lower(), parsed.netloc.lower(), parsed.path)
-    return _BLOCKED_BACKGROUND_EXTERNAL.get(key) or _BLOCKED_BACKGROUND_LOCAL.get(key)
+    if _same_origin_url(url, origin):
+        return _BLOCKED_BACKGROUND_LOCAL.get((key[0], "http", "127.0.0.1:14007", key[3]))
+    return _BLOCKED_BACKGROUND_EXTERNAL.get(key)
 
 
 def _get_json(context: BrowserContext, path: str) -> tuple[int, object]:

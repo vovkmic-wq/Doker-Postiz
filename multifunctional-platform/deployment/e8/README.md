@@ -2,6 +2,75 @@
 
 ## NEWS RU на VM113 — проверки 6 декабря 2026
 
+В отдельном синтетическом прогоне для Санкт-Петербурга и Ленинградской
+области классификация, подготовка и независимое ревью завершились. У всех
+четырёх утверждений подтверждены фрагменты черновика и точные цитаты, ссылка
+на источник совпала, исходник целиком не перепечатан. Hard gate
+`LENGTH_EXCEEDED` оставил ревизию 1 в `review_required`, поэтому сценарий
+остановился до синтетической доставки. Временная сеть удалена, реальных
+отправок не было. Редактирование этой ревизии и повтор её модельного запроса
+не выполнялись. Квитанция в
+`data/check-runs/news-ru-vm113-spb-long-source-live.json`.
+
+Синтетический Hub для этого прогона использовал 360 символов на весь текст со
+ссылкой. В боевом `instance-config/TOPIC.md` VM113 при проверке 6 декабря у
+канала `main` зафиксировано 3500 символов. Значения проверяются от конфигурации
+конкретного экземпляра. Результат прогона относится к синтетическому лимиту.
+
+Изолированный образ подготовки v3 собран на VM113 без доступа сборщика к
+сети из базового образа 0.15.28. В контейнере проверены версия пакета и SHA-256
+компонентов редактора, повторной сверки и трёх версий промпта черновика.
+Квитанция в `data/check-runs/news-ru-vm113-segments-v3-build-result.json`.
+На этом образе начат отдельный синтетический прогон с новым материалом о
+библиотеке Санкт-Петербурга. На момент записи подтверждён запуск обработчика.
+
+На одноразовой PostgreSQL 16.15 прошёл 91 целевой тест текущего кода 0.15.28
+без пропусков. Проверены обработчик, захват заданий, редактор и проекция
+черновиков, включая v3. Кластер остановлен. Отчёт JUnit в
+`data/check-runs/news-ru-segments-v3-postgres-20261206-disposable.xml`.
+
+Полный локальный набор тестов каталога E8 на том же снимке завершился:
+1038 passed, 37 skipped. Причины пропусков включают функции Linux, права на
+создание символических ссылок в Windows и отдельные базы и сервисы.
+Отчёт в `data/check-runs/news-draft-v3-e8.xml`.
+
+Сквозной прогон v3 завершился `NEWS_RU_DRAFT_BUDGET_EXCEEDED` после
+получения ответа редактора, до независимой проверки. Квитанция подтверждает
+наличие ответа на этапе чтения журнала, но не содержит длин сегментов.
+Ревизия для доставки не создана, синтетических и реальных отправок не было.
+Статус в `data/check-runs/news-ru-vm113-spb-v3-live.json`.
+
+V4 предлагает модели одну короткую фразу об основном факте. Предел фразы
+вычисляется из общего лимита за вычетом точной ссылки и разделителя и
+дополнительно ограничен 180 символами. При невозможности кратко передать
+важное условие сценарий переводит материал на рассмотрение. Доказательство
+формируется из той же фразы и точной цитаты. Независимое ревью и прежние
+правила повторной сверки v1–v3 сохранены. 62 целевых теста и проверки
+манифеста прошли локально. Сквозная доставка v4 ещё не подтверждена.
+
+Изолированный образ v4 собран на VM113 из закреплённой базы 0.15.28.
+В контейнере сверены хеши всех четырёх промптов подготовки, промпта ревью
+и кода проекции. На новом образе начат отдельный прогон синтетического
+материала о выставке в Санкт-Петербурге. Квитанции сборки и запуска:
+`news-ru-vm113-segments-v4-build-result.json` и
+`news-ru-vm113-spb-v4-job.json` в `data/check-runs`.
+
+Сквозной прогон v4 завершился успешно. Региональный материал прошёл
+классификацию, подготовку и независимое ревью. Точная ссылка и цитата для
+единственного утверждения подтверждены. Ревизия 1
+`2c9543a76d1ee0ca961a22c3624ab0b435cec68d3dd27ab2915aaed006907f3c`
+дала по одной подтверждённой доставке в синтетические MAX и Telegram.
+Оба чтения вернули одинаковый SHA тела, повтор не создал попыток.
+Вызовов перевода и реальных отправок не было, тестовая сеть удалена.
+Квитанция в `data/check-runs/news-ru-vm113-spb-v4-live.json`.
+
+Общая проверка `scripts/check.py`, начатая 6 декабря в 08:24 МСК на
+предыдущем снимке 0.15.28, завершилась успешно. Прошли 8471 тест,
+216 пропущены по ограничениям Windows и отсутствию отдельных PostgreSQL.
+Отчёт `data/check-runs/20261206T052425Z-586f2f1f/report.json` охватывает
+только снимок той проверки. Поздние изменения NEWS RU и Postiz требуют
+подтверждения на своих снимках.
+
 Предпусковая сводка A22-N хранится в
 `data/check-runs/news-ru-vm113-a22n-unsigned-evidence-index.json`.
 Проверены 18 сервисов и 13 идентификаторов образов, приватная сеть управления,
@@ -35,10 +104,68 @@
 Этот черновик не сохранялся как ревизия Hub. Проверка не включала доставку
 или 72-часовое окно.
 
+Для NEWS RU добавлено отдельное writer guidance: каждый `claims[].text` должен
+совпадать с точной непрерывной подстрокой `body`, а URL и ID должны относиться к
+единственному материалу. Детерминированный `CLAIM_NOT_IN_BODY` не ослаблялся.
+Локальные regressions прошли; VM113 candidate image собран с новым prompt
+SHA-256 `fcfb5348…` и model-editor SHA-256 `3264eb60…`. Повторный синтетический
+сквозной прогон ещё выполняется. E9 остаётся закрытым: требуется отдельно
+одобрить immutable image/build receipt, связанный с exact prompt SHA; текущий
+кандидатный manifest сам по себе такого разрешения не даёт.
+
+### Follow-up: reprint guard — 6 декабря 2026
+
+На синтетической NEWS RU ревизии новая проверка дословных утверждений прошла,
+но независимый deterministic guard обнаружил `NEWS_SOURCE_REPRINTED` и оставил
+материал в `review_required`. Guard сравнивает всю последовательность слов
+источника с последовательностью слов в `body` после NFKC/casefold; он не
+ослаблялся. Writer prompt уточнён: короткое самостоятельное резюме своими
+словами, `claims[].text` остаётся точной подстрокой этого резюме, а `quote` —
+короткое точное доказательство только в поле claim. Новый prompt SHA-256:
+`013c76bfff09aaa8addbaafa7958d8ed21fa7c606e187aecf50c069b0cc25f78`.
+Предыдущий candidate image содержал прежний prompt hash. Build receipt
+`data/check-runs/news-ru-vm113-paraphrase-build-result.json` подтверждает
+через QGA новый изолированный image на VM113 с агентом 0.15.28; одиночная
+повторная синтетическая E2E ещё выполняется. Это не production acceptance и
+не E9 authorization. Ни историческая ревизия, ни отправки не менялись.
+
+После правки промпта отдельный локальный прогон полных модулей
+`test_news_model_editor.py`, `test_news_prepare_runner.py` и
+`test_news_full_merge_inventory.py` завершился с 74 passed и 1 skipped.
+Единственный skip — claims PostgreSQL тест без изолированной тестовой БД.
+Сквозной VM113 результат всё ещё ожидается; этот локальный прогон его не заменяет.
+
 Перед запуском нужны утверждённые подписи допуска и хранилища и свежая
 проба выделенного наблюдателя OMV. Последняя проба выделенного наблюдателя
 завершилась `ssh_auth_denied`. Пробный журнал OMV относится к предыдущей
 загрузке VM113. 72-часовое окно ещё не началось.
+
+Восстановление из внехостового зашифрованного архива `89bc794b…`
+проверено на отдельных контейнерах. Postiz 2.26.0 открыл профиль через HTTPS
+с восстановленными control, NEWS, Postiz, Temporal, Elasticsearch, Redis
+и uploads. После перезагрузки страницы совпала ревизия профиля. Профиль
+оставался на паузе, адресатов и HTTP-изменений не было. Отдельный проход
+из того же архива подтвердил пять PostgreSQL, подпись, права и сохранность
+данных C05. Квитанции хранятся в
+`data/check-runs/news-ru-vm113-a22n-full-offhost-browser.json` и
+`data/check-runs/news-ru-vm113-a22n-joint-offhost-replay.json`.
+
+Образ D11 `max-postiz-storage-governance:0.15.28-126fb6d` собран без сети
+из опубликованных исходников. На VM113 он прочитал два тома только для
+чтения. Одноразовая цепочка с тестовыми ключами опубликовала снимок после
+проверки архива и отозвала готовность после его повреждения. Метрики
+приложения и решение об утверждении политики в этой цепочке были
+тестовыми. Квитанции находятся в
+`data/check-runs/news-ru-vm113-d11-container-volume-usage.json` и
+`data/check-runs/news-ru-vm113-d11-signed-fixture.json`.
+
+Неподписанный Compose с 18 сервисами повторно сверялся после перезагрузки
+с фактическим Docker socket, boot ID и контрольной сетью VM113. Контейнеры
+A22‑N не созданы. Для запуска нужны независимые данные доверия владельца,
+подписанные политика и актуальный снимок хранилища, проверенная привязка
+внешнего наблюдателя и отдельная часовая репетиция на согласованном
+стеке. Короткие синтетические сценарии и восстановление архива не входят
+в непрерывное 72‑часовое окно. Реальных отправок не было.
 
 ## A22-N fixture source hash reconciliation — 5 December 2026
 
@@ -53,6 +180,66 @@ artifacts that are not checked into this source tree; they were not treated as
 missing production source or regenerated. The manifest remains `incomplete`,
 and this reconciliation does not establish image provenance, Compose runtime,
 owner/network receipts, create/read-back, or A22-N acceptance.
+
+## Sealed Compose descriptor probe on VM102 — 5 December 2026
+
+### Docker socket descriptor rehearsal — 5 December 2026
+
+On WSL, standalone Compose 5.5.1 ran `ls --format json` using
+`DOCKER_HOST=unix:///proc/self/fd/N`. The process inherited a Linux
+`O_PATH | O_NOFOLLOW` descriptor opened on a synthetic Unix socket. Before
+launch the original pathname was replaced by a second listening socket.
+The original listener received only `HEAD /_ping` and
+`GET /v1.46/containers/json`; the replacement received no requests.
+No live Docker daemon participated.
+
+The probe also supports a single read-only Compose invocation with both
+descriptors: `a22n_compose_fd_probe.py --compose-binary <pinned-cli>
+--read-only-socket <unix-socket>`. This mode runs `ps --format json` on
+the fixed empty synthetic project, using the sealed YAML as `--file`.
+It rejects a non-socket and any non-empty project result. The synthetic
+socket replacement check also passed for this combined invocation.
+
+The combined probe now reads bounded `GET /info` and Linux peer credentials
+through the held socket descriptor before handing that descriptor to Compose.
+The receipt records daemon ID, socket device/inode and peer PID/UID/GID.
+Descriptor numbers are temporary process-local values. A future signed
+VM113 contract must bind the boot identity and observed socket identity,
+signed Compose and CLI hashes, and daemon ID. The legacy v1 authorization
+continues to target VM102 and must retain its original signature semantics.
+
+The separate `a22n-vm113-runtime-binding-v1` verifier compares those fields
+and peer credentials against a detached Ed25519 signature. It uses the
+independently mounted owner key, policy and owner-lock pins. The signed
+payload also sets an expiry. A match produces
+`vm113_runtime_binding_matched_not_authorized`. An executor still needs to
+supply observations from its own held descriptors and independently verify
+the full VM113 create authorization before any effects.
+
+The create executor still rejects the handoff. Its signed runtime contract
+must bind the trusted VM and socket inode/peer to the daemon identity read
+through the same held descriptor, and carry that descriptor together with
+the sealed Compose input into one invocation. The synthetic read-only
+rehearsal used no production Compose graph or create authorization.
+
+The isolated Linux probe `a22n_compose_fd_probe.py` ran against the exact
+Compose 5.5.1 standalone binary (SHA-256
+`db1889184726840f75c4f9c001048430d4f25b3be3cb084d3ddd762bc0aed576`). It
+rendered one synthetic service from a sealed memfd inherited by the child as
+`/proc/self/fd/3`. The command was limited to `version` and `config --format
+json`, with no Docker endpoint in the environment. VM102 had zero containers
+before and after; temporary files were removed. Receipt:
+`data/check-runs/a22n-compose-fd-probe-20261205/receipt.json`, SHA-256
+`62dee3b38001c28940ffca19aa73e1edc6e181422579c4e71b155ac9d63e28ff`; probe
+source SHA-256 `9c6313aeca049bc78d500fdda734404f58a4950444e7dcc2e42c49f8df76a5cd`.
+The first launch was rejected before config because the SCP scratch binary lacked
+execute mode; after setting mode on that temporary file, the pinned CLI probe
+passed. The failure made no Docker call.
+
+This proves only the Compose input-descriptor behavior on VM102. The Docker
+socket identity and daemon endpoint remain unbound, so the create-only executor
+still rejects before durable intent/authorization consume and A22-N stays
+closed. No VM113 target workload or production acceptance was performed.
 
 ## VM102 dedicated-storage migration and capacity sample — 4 December 2026, 08:56 Europe/Moscow
 
@@ -609,19 +796,28 @@ plus internal `opencode_rpc`; `news-prepare-opencode` has only `opencode_rpc`
 and `profile_model`, with a static private bind address and no published host
 port. The 0.15.28 RPC wrapper writes the Basic-auth endpoint receipt to a
 dedicated access volume; the model-token/config volume stays sidecar-only, the
-request journal stays worker-only, and the exact session workspace path is
-mounted worker-read-only and sidecar-read-write. The [V2 configuration docs](https://opencode.ai/docs/config/)
-specify upward project-config discovery; upstream issues [#36990](https://github.com/anomalyco/opencode/issues/36990)
-and [#48853](https://github.com/anomalyco/opencode/issues/48853) report that V2
-ignores `OPENCODE_CONFIG`. The wrapper verifies the generated nested config
-and atomically publishes identical bytes as `/runtime/opencode.json`; the process
-runs with `cwd=/runtime` and relies on V2's documented upward project-config
-discovery. It removes every inherited environment key whose case-insensitive
-prefix is `OPENCODE_CONFIG` before starting the child. The image pre-creates the protected tree and assigns `/runtime` to
-UID/GID 10001:10001 so a fresh Docker named-volume copy-up inherits writable
-ownership. No pinned 2.0.17 binary is installed on this checkout host, so no
-`debug-config`/effective-config readback was performed; this remains a startup
-acceptance gate, not a claim that V2 loaded the file.
+request journal stays worker-only. The session workspace is a sidecar-only
+tmpfs at `/srv/editorial/data/opencode-session`, owned by UID/GID 10001 with
+mode 0700. The worker passes that exact path in the RPC session request and
+has no mount for it. The wrapper validates the provider config from
+`/runtime/data/opencode-runtime/opencode.json`, publishes identical bytes with
+mode 0600 in the session workspace, and starts OpenCode there. It removes
+inherited `OPENCODE_CONFIG*` selectors. VM113 diagnostics recorded HTTP 503
+with the config outside the requested session workspace, then verified
+independent Qwen and Ministral language results with the config in that
+workspace. The diagnostic used an ephemeral fixture and is separate from
+the canonical Compose acceptance.
+
+The NEWS model gateway constrains the reviewer's `json_object` requests to
+two fixed response shapes: a language decision or an editorial verdict. It
+limits their output to 512 tokens while respecting any lower caller limit.
+Caller-supplied JSON schemas remain rejected. The adapter still validates the
+decision for the current task and binds it to the original input and receipt.
+For NEWS RU without translation, the worker loads
+`profiles/prompts/NEWS_RU_VERIFY.md` from its image. The prompt checks the
+exact draft against the Russian source, including material IDs, claims, dates
+and quotations. History, topic, rights and dispatch policies remain service
+checks. The review journal retains the same task and context format.
 The prior
 `network_mode: service:news-prepare` graph is historical candidate evidence and
 the canonical builder now rejects it. This is still only a rendered candidate:
@@ -765,6 +961,16 @@ Run `verify_soak_workload.py` against the closed controller JSONL and its
 independently retained SHA-256 to check all 288 profile hours and their
 576 synthetic route readbacks.
 
+For NEWS RU on VM113, use `--news-russian` with
+`--capacity-summary PATH --capacity-summary-sha256 SHA256`. Generate the summary
+from the closed external journal with `summarize_capacity_window.py`, using
+`--require-vm113-storage` and the approved capacity thresholds. Retain the
+summary digest independently, alongside the workload digest. Start external
+observation before the controller and keep it running through the controller's
+final record. The verifier checks 72 hourly revisions, 144 synthetic readbacks,
+and coverage of both workload timestamps. The overlap result is one input to
+A22-N acceptance and carries no execution authority.
+
 `a22n_plan.py` is a downstream artifact-only **candidate-plan builder**, not a
 security acceptance gate or permission to start a soak. Its plan schema is
 `a22n-plan.schema.json` with `$id` `a22n-plan-v2.json`, `schema_version=2`, and
@@ -828,6 +1034,13 @@ Archive, sidecar and pinned ZIP inputs must be regular files and are read with
 size bounds before allocation. Verification parses the exact bytes it hashed and
 rejects duplicate JSON object keys; the independently obtained archive SHA remains
 the trust anchor rather than the unsigned sidecar.
+
+The `vm113_source_bundle_probe` manifest record pins the Linux Compose
+binary and exact archived versions of three files. The Postiz controller
+uses Git line endings. The source ZIP carries the original 0.15.28
+`pyproject.toml` and `requirements-dev.lock`, before the addition of
+PyYAML 6.0.3 to the Windows test environment. All other declared inputs
+retain their original hashes. The VM113 check runs only an offline render.
 
 Verify on the receiving host using the commit and archive SHA obtained
 independently from the builder output. Do not take the expected SHA from the
@@ -911,6 +1124,11 @@ and again after restoring an Elasticsearch snapshot into the new target.
 The target mounts the snapshot repository read-only. The source node is stopped
 before starting the target. The checker tears down its containers and retains
 the private receipt and volumes.
+
+For the isolated A22-N NEWS RU rehearsal, add `--news-ru`. This reads the
+visibility mapping from the pinned local Temporal image. The source and restore
+Elasticsearch nodes have no network, and the restore node mounts the snapshot
+repository read-only. A coordinated checkpoint requires separate evidence.
 
 VM113 completed this test with Elasticsearch 7.17.27 and one restored document.
 The E3 news mapping SHA-256 was
@@ -1396,6 +1614,17 @@ ID в ролях профилей. Роли одного контейнера о
 сроку жизни контейнера. Для оценки прогрева сопоставляйте последовательность измерений
 с началом генерации и идентификатором запуска. Пропуск измерения отражается в результате
 прогона. На VM113 применяется cgroup v2.
+
+Запись дополнительно включает `memory_limit_bytes` для конечного `memory.max` либо
+`memory_limit_unlimited: true` при буквальном `max`. Если ядро экспортирует счётчики,
+добавляются `memory_events_max/high/oom`, `inactive_file_bytes`, `active_file_bytes`,
+`shmem_bytes`, `workingset_refault_anon_events` и `workingset_refault_file_events`, а
+также `memory_swap_current_bytes`. Отсутствующие необязательные cgroup-ключи и файлы
+не записываются как нулевые значения. Refault — число событий, не байты. `inactive_file`
+служит индикатором потенциально вытесняемого файлового кеша; сам по себе он не доказывает
+доступный запас памяти. Оценивайте его вместе с гостевым `MemAvailable`, PSI, swap-in/out,
+`memory.events` и рабочей нагрузкой. Существующие RSS/anon/file/current/peak/OOM-поля и
+формат записей `workload_memory` не меняются.
 
 ## Штатный Linux-прогон 0.15.28
 
@@ -2453,3 +2682,161 @@ Windows-vs-POSIX/Linux capabilities, symlink privilege, and unconfigured
 run. These local and targeted Linux tests do not accept D12, A22-N, VM113, model
 inference, backup/restore, or production readiness. VM112 and working servers
 were not changed; no real delivery occurred.
+
+## Локальный прогон всех платформенных тестов на Windows
+
+Тесты в multifunctional-platform используют фикстуры основного пакета
+и локальные модули profiles и E8. Запускайте из корня checkout с
+PYTHONPATH=tests;multifunctional-platform/deployment/e8;multifunctional-platform/profiles
+и аргументом pytest -p conftest. Для --basetemp заранее создайте каталог
+с коротким абсолютным путём вне checkout. Это необходимо для вложенных
+тестовых Git-репозиториев и git clone из локального источника на Windows.
+Основная команда scripts/check.py остаётся отдельной проверкой пакета.
+
+## Браузерное чтение приостановленного NEWS RU на VM113
+
+Сценарий postiz_paused_browser_readback.py принимает news-ru-template
+только с --loopback-certificate. Используйте тот же HTTPS origin, который
+закреплён в образе Postiz. Имя должно разрешаться в 127.0.0.1 только в
+изолированном сетевом пространстве, а сертификат должен быть передан
+Playwright через NODE_EXTRA_CA_CERTS. Сценарий проверяет закрытую
+регистрацию перед входом. Передайте отдельные ожидаемые SHA-256 строки
+ревизии и канонической конфигурации. Проверка сверяет два настроенных
+источника, пустой список активных источников, паузу, отсутствие
+адресатов и точное чтение после reload. Отправитель и модели не нужны.
+
+## Даты проверенного восстановления в метриках NEWS
+
+Для подписанного storage-support-evidence-v2 передайте probe аргументы
+--recovery-support-file, --recovery-public-key-file, --recovery-key-id,
+--recovery-policy-sha256 и --recovery-boundary-sha256 вместе.
+Файл ключа монтируется отдельно от каталога доказательств. При наличии
+свежей подписи для точного экземпляра наблюдатель получит возраст
+и SHA-256 каждой квитанции. Отсутствие действительного подтверждения
+оставляет receipt_unverified. Неподписанный комплект копий не даёт
+этих метрик.
+
+### Контейнер наблюдателя приложения NEWS
+
+Соберите Dockerfile.news-application-observer локально с --network none
+и --pull=false. Для NEWS_POLL_BASE используйте локальный тег, предварительно
+сверенный с закреплённым ID образа сборщика. В
+compose.news-application-observer.yaml задайте полученный ID наблюдателя.
+Две внешние сети Compose должны быть проверенными внутренними сетями
+control и NEWS. В каталоге состояния UID 10001 заранее создайте locks
+и используйте один защищённый каталог для всех конкурирующих запусков.
+Передайте наблюдателю только два read-only DSN, ключ токенизации и открытый
+ключ support через NEWS_OBSERVER_SECRETS_DIR. NEWS_OBSERVER_EVIDENCE_DIR
+содержит support.json. Эта роль наблюдает приложение и дополняет внешний
+монитор ресурсов OMV.
+
+Запускайте Compose через `python3 run_news_application_observer.py`. Передайте
+`NEWS_OBSERVER_PROJECT`, точные ID сетей в
+`NEWS_OBSERVER_CONTROL_NETWORK_ID` и `NEWS_OBSERVER_NEWS_NETWORK_ID`, а также
+ID контейнеров БД в `NEWS_OBSERVER_CONTROL_CONTAINER_ID` и
+`NEWS_OBSERVER_NEWS_CONTAINER_ID`. Сценарий сверяет локальный образ, внутренние
+сети и фактические точки подключения БД перед запуском. Проверку выполняют
+при неизменной топологии Docker на время запуска.
+
+### Проверка сетевых маршрутов боевого NEWS RU на VM113, 6 декабря 2026
+
+Для VM113 добавлены два постоянных TLS-ретранслятора только через vmbr113:
+198.19.64.9:443 → st.max.ru:443 и 198.19.64.10:443 → api.oneme.ru:443.
+В конфигурации моста сохранены дополнительные адреса. Правило nftables
+разрешает их только для VM113, остальной трафик сегмента по-прежнему
+блокируется. На VM113 закреплены адреса пяти отдельных хостов MAX в
+/etc/hosts. Маршрут по умолчанию отсутствует.
+
+Свежий Chrome с временным профилем открыл веб-клиент и публичную карточку
+SPB News 24/7. Карточка содержит точное имя канала. Стартовые ресурсы
+веб-клиента прочитаны, TLS до обоих новых хостов проверен. Ответы 403/404
+на корневой URL этих хостов подтверждают транспорт только. Вход отправителя,
+его права и доступ из будущего контейнера публикации ещё проверяются.
+
+Прямой Telegram TLS не проходит с Proxmox, OMV и рабочей станции.
+Существующий loopback Happ на рабочей станции вернул 302 от Bot API с
+проверкой TLS. Автоматическая проверка разрешений заблокировала временное
+подключение этого прокси к VM113. Постоянный маршрут Telegram не применён,
+публикаций не было. Боевой профиль и сборщик остались в паузе.
+
+На новой синтетической записи исправленный промпт устранил CLAIM_NOT_IN_BODY
+в итоговой проверке. Независимое ревью вернуло accept, но защита от перепечатки
+вернула NEWS_SOURCE_REPRINTED. Ревизия 1 сохранена как review_required и не
+допущена к отправке. Временная сеть удалена, внешних отправок нет. Предыдущий
+отказ и оба черновика сохранены в исходных журналах.
+
+### Реестр боевых адресатов NEWS RU на VM113, 6 декабря 2026
+- На VM113 через штатный HTTPS API реестра закреплены два физических
+  адресата SPB News 24/7 за `news-ru-production-vm113`: MAX
+  `-82060464672925` и Telegram `-1005664639980`. Для обоих получен 201,
+  повторное чтение подтвердило ровно эти ID. Ревизия, пауза профиля и сбора
+  сохранены, активных отправок и новых dispatch нет.
+- Права отправителей не подтверждены. API настройки транспорта вернул
+  `POSTIZ_NOT_CONFIGURED` при регистрации выключенного Telegram-маршрута.
+  В BFF нет загруженных транспортных целей и разрешённых MAX-каналов.
+  Профильная схема 0.15.28 требует хранить физические привязки отдельно
+  от настроек paused-профиля. Публикаций не было.
+
+### Проверка прав отправителей NEWS RU, 6 декабря 2026
+- Для SPB News 24/7 создан выделенный Telegram-бот
+  @spb_news_24_7_postiz_bot. Секрет сохранён в приватном локальном файле.
+  Bot API getMe, getChat и getChatMember подтвердили ID адресата,
+  администратора и право публикации. Независимый флаг управления личными
+  сообщениями снят. API оставляет обязательный для администратора
+  can_manage_chat и разрешённый can_post_messages.
+- В веб-сеансе MAX на рабочей станции виден редактор поста точного канала.
+  Owner Browser у нового NEWS RU в VM113 вернул 404 после аутентификации.
+  Действующий login unit относится к другому каталогу конфигурации.
+  Postiz API-ключ в настройках экземпляра отсутствует. Маршрут Telegram
+  из VM113 и права MAX-сессии самого экземпляра ещё не проверены.
+  Транспортные цели остаются выключенными, публикаций не было.
+
+### Linux-проверка дескрипторов и PostgreSQL на VM113, 6 декабря 2026
+
+- На VM113 в изолированном Linux-контейнере 0.15.28 прошёл весь модуль
+  create executor: 15 тестов. Новый тест проверил реальные запечатанные memfd,
+  удерживаемый inode отдельного Unix-сокета и передачу трёх дескрипторов
+  дочернему процессу. Тестовый CLI сверил SHA и выполнил GET по синтетическому
+  сокету. Реальный Docker socket не подключался, проверка допуска выполнена
+  отдельно. Штатный запуск VM113 остаётся закрытым.
+- Отдельный изолированный PostgreSQL-прогон подготовщика 0.15.28 на VM113
+  прошёл без пропусков: 32 теста, включая фиксацию попытки до модели
+  и сохранение unknown. Временный контейнер удалён.
+- В новой сквозной синтетике проверены хеши фактических промптов подготовки и
+  ревью. Ревизия 1 вновь остановлена проверкой NEWS_SOURCE_REPRINTED.
+  До синтетической доставки тест не дошёл, временная сеть удалена.
+
+### Отклонение короткого RSS-черновика NEWS RU, 6 декабря 2026
+- На VM113 новый короткий синтетический RSS прошёл сбор, подготовку 0.15.28
+  и независимое ревью. Сравнение фактического запроса, сырого результата
+  и итоговых проверок показало: 31 слово в источнике, 36 в исходном
+  черновике, полного совпадения исходной последовательности нет.
+  Все четыре цитаты найдены в источнике, но не все поля claims[].text
+  дословно входят в черновик, отсутствует точный URL. Ревизия 1 сохранена
+  в review_required с CLAIM_NOT_IN_BODY и MISSING_SOURCE_LINK.
+- Временная сеть удалена, синтетической доставки и реальных отправок не
+  было. Квитанция сохраняет хеши и счётчики без исходного текста:
+  data/check-runs/news-ru-vm113-integrated-reprint-baseline-status.json.
+  Снимок памяти получен после выхода задачи и не доказывает пиковый запас
+  для inference или длительную приёмку.
+
+### Замеры памяти router во время синтетического NEWS RU, 6 декабря 2026
+- На VM113 во время синтетической генерации на 0.15.28 измерена память
+  модельного router. Пик достиг ограничения 7 ГиБ. За 27 секунд счётчик
+  memory.events:max вырос с 3436 до 5255 без OOM; при втором замере
+  3,11 ГиБ приходилось на анонимную память и 3,87 ГиБ на файловые страницы.
+  MemAvailable гостя в тот момент составлял 8,29 ГиБ.
+- Снимки в data/check-runs/news-ru-vm113-integrated-few-shot-capacity-*.
+  Нужны сравнение под одной и той же синтетической нагрузкой и непрерывные
+  замеры с финальным составом стека. Ограничения контейнеров не менялись,
+  длительная приёмка и реальные отправки не выполнялись.
+
+### NEWS RU segments v2 — сквозной синтетический цикл VM113, 6 декабря 2026
+
+- VM113, изолированный NEWS RU на агенте 0.15.28, образ sha256:35040ccf20dfad01f953331daf438119abcab85348179a28983ab91abc26557b. Новый синтетический RSS прошёл классификацию, черновик segments v2 и независимое ревью. Точная ссылка, 4 цитаты и числовая проверка подтверждены; полного копирования нет. Оба транспорта подтвердили по одной доставке через синтетическое чтение для ревизии 1; повтор отклонён, переводов и реальных отправок 0. Изолированная сеть удалена.
+- Квитанция: data/check-runs/news-ru-vm113-integrated-segments-v2-status.json, SHA-256 c5994cf6ec696d882de17d6f3e742865220ef5a81917f039d818919a04b65320. Это один сквозной цикл. 72-часовой A22-N и production E9 не выполнялись.
+### Полный Windows check текущей ветки, 6 декабря 2026
+
+- `python scripts/check.py` завершился с кодом 0: 8 521 passed, 230 skipped, 0 failed/errors. Wheel, зависимости, lint, format, JavaScript, браузер и `git diff --check` прошли. Исполнитель Windows/Python 3.12, пакет 0.15.28.
+- PostgreSQL gate не запускался, `TEST_DATABASE_URL` отсутствует. 230 skips включают Linux/POSIX/cgroup, symlink и PostgreSQL-only проверки. Docker daemon недоступен. Этот отчёт подтверждает локальный Windows checkout, не Linux/VM113 runtime, storage admission, A22-N, production или живую доставку.
+- Отчёт: `data/check-runs/20261206T110657Z-e7fc7ad0/report.json`.

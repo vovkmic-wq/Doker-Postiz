@@ -15,6 +15,10 @@
     "postiz": {
       "type": "object",
       "additionalProperties": false,
+      "dependentRequired": {
+        "tls_ca_file_env": ["tls_ca_sha256"],
+        "tls_ca_sha256": ["tls_ca_file_env"]
+      },
       "properties": {
         "maintenance_offline_fixture": {"type": "boolean", "default": false},
         "base_url_env": {
@@ -22,6 +26,18 @@
         },
         "api_key_env": {
           "type": "string"
+        },
+        "api_key_file_env": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$"
+        },
+        "tls_ca_file_env": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$"
+        },
+        "tls_ca_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
         },
         "public_origin_env": {
           "type": "string"

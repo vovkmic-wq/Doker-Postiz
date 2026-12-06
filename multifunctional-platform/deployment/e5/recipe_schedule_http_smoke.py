@@ -2,7 +2,7 @@
 
 import os
 import subprocess
-from tempfile import NamedTemporaryFile
+from tempfile import TemporaryDirectory
 import time
 from pathlib import Path
 import uuid
@@ -16,7 +16,7 @@ from registry import initialize
 from recept_http import ReceptRequestRejected
 
 
-def check_schedule_view(*, dsn, endpoint, s01, recipe_id, profile):
+def check_schedule_view(*, dsn, endpoint, s01, recipe_id, recipe_revision, profile):
     instance_id = profile["instance_id"]
     with psycopg.connect(dsn) as db:
         initialize(db)
@@ -33,10 +33,11 @@ def check_schedule_view(*, dsn, endpoint, s01, recipe_id, profile):
         "X-Editorial-Owner": "fixture-owner",
         "X-Editorial-Organization": "fixture-org",
     }
-    with NamedTemporaryFile(mode="w", encoding="utf-8") as secret:
-        secret.write(s01.token)
-        secret.flush()
-        reader = configured_reader({"RECIPE_SCHEDULE_TOKEN_FILE": secret.name})
+    with TemporaryDirectory(prefix="e5-schedule-") as directory:
+        secret = Path(directory) / "token"
+        with secret.open("x", encoding="utf-8") as stream:
+            stream.write(s01.token)
+        reader = configured_reader({"RECIPE_SCHEDULE_TOKEN_FILE": str(secret)})
     app = create_app(
         object(),
         store=object(),
@@ -89,7 +90,7 @@ def check_schedule_view(*, dsn, endpoint, s01, recipe_id, profile):
         assert (
             len(entries) == 1
             and entries[0]["recipe_id"] == recipe_id
-            and entries[0]["recipe_revision"] == 1
+            and entries[0]["recipe_revision"] == recipe_revision
         )
         assert (
             browser.get(schedule + "/slot", params={"cursor": "/bad"}, headers=headers).status_code

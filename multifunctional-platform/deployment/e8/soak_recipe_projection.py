@@ -133,7 +133,7 @@ def reviewed_translation(db, store, workflow, english, normalized_english, conve
     from soak_recipe_review import verify_committed_review
     verify_committed_review(db, lambda ref:read_asset(store,ref,8_000_000)[1], store, workflow, translated,
                             normalized_english, review, profile, candidate, current_terms)
-    return target, digest(translated), digest(review)
+    return target, digest(translated), digest(review), review["report"]
 
 
 def render(recipe):
@@ -162,6 +162,16 @@ def render(recipe):
 
 
 def project_recipe(state, events, store, record, *, workflow_id, observation_id, candidate_path, instance, epoch):
+    projection, _ = project_recipe_with_evidence(
+        state, events, store, record, workflow_id=workflow_id, observation_id=observation_id,
+        candidate_path=candidate_path, instance=instance, epoch=epoch,
+    )
+    return projection
+
+
+def project_recipe_with_evidence(state, events, store, record, *, workflow_id, observation_id, candidate_path,
+                                 instance, epoch):
+    """Return the E8 projection and the exact C05 references verified for it."""
     if record["config"]["profile"] != "recipes" or record["config"]["instance_id"] != instance:
         raise ValueError("SOAK_RECIPE_INSTANCE_MISMATCH")
     recipe, snapshot, command, prior, conversion = normalized(state, store, workflow_id, epoch)
@@ -188,10 +198,17 @@ def project_recipe(state, events, store, record, *, workflow_id, observation_id,
     if rights["items"]["text"]["decision"] != "evidence_checked":
         raise ValueError("SOAK_RECIPE_GRANT_UNCONFIRMED")
     read_asset(store, candidate["original"], 8_000_000)
-    recipe, translation_hash, review_hash = reviewed_translation(state,store,workflow_id,prior,recipe,conversion,epoch,
-                                                                profile=record["config"], candidate=candidate,
-                                                                current_terms={"text":row[0][1]})
+    recipe, translation_hash, review_hash, review_report = reviewed_translation(
+        state, store, workflow_id, prior, recipe, conversion, epoch,
+        profile=record["config"], candidate=candidate, current_terms={"text":row[0][1]},
+    )
     evidence = {"instance":instance,"revision":record["revision"],"workflow":workflow_id,
                 "snapshot":snapshot,"command":command,"observation":observation_id,"candidate":digest(candidate),
                 "terms":row[0][1],"translation":translation_hash,"review":review_hash}
-    return recipe, grant, row[0][2], row[0][0], evidence
+    references = {
+        "conversion_map": conversion,
+        "review_report": review_report,
+        "text_proof": candidate["text_rights"]["proof"],
+        "text_terms": candidate["text_rights"]["terms"],
+    }
+    return (recipe, grant, row[0][2], row[0][0], evidence), references

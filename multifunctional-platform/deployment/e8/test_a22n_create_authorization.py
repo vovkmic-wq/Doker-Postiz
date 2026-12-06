@@ -140,6 +140,163 @@ def test_signature_pin_and_full_create_bindings_verify_offline():
     assert result["payload"]["create_command"]["argv"][6:] == ["create", "--pull", "never", "--no-build", "news-api"]
 
 
+@pytest.mark.parametrize("wrong_image", [False, True])
+def test_vm113_create_preflight_links_signed_runtime_without_enabling_executor(wrong_image, tmp_path, monkeypatch):
+    volume = "53669360-37ee-4259-a109-287c190cb355"
+    intent = payload()
+    intent["target"].update(vmid=113, volume_uuid=volume)
+    intent["bindings"]["volume_uuid"] = volume
+    compose = authorization.canonical_bytes({
+        "name": intent["target"]["project"],
+        "services": {
+            name: {"image": "sha256:" + (sha_bytes(b"different-image") if wrong_image else digest)}
+            for name, digest in intent["allowlist"]["images"].items()
+        },
+    })
+    intent["bindings"]["merged_compose_sha256"] = sha_bytes(compose)
+    identity = {
+        "vmid": 113, "boot_id": str(UUID(int=113)), "daemon_id": intent["target"]["daemon_id"],
+        "socket_device": 25, "socket_inode": 1214, "socket_peer_pid": 1,
+        "socket_peer_uid": 0, "socket_peer_gid": 0,
+    }
+    artifacts = dict(owner_compose=b"control", oci_index=b"index", network_inventory=b"network", mount_inventory=b"mount")
+    binding = signed({
+        "schema": "a22n-vm113-runtime-binding-v2", "expires_at": intent["expires_at"],
+        "runtime": identity, "policy_sha256": intent["bindings"]["policy_sha256"],
+        "owner_lock_sha256": intent["bindings"]["owner_lock_sha256"],
+        "merged_compose_sha256": intent["bindings"]["merged_compose_sha256"],
+        "compose_cli_sha256": intent["create_command"]["compose_plugin_sha256"],
+        **{f"{name}_sha256": sha_bytes(data) for name, data in artifacts.items()},
+    })
+    del binding["schema_version"]
+    raw_binding = auth_bytes(binding)
+    intent["vm113_runtime_binding_sha256"] = sha_bytes(raw_binding)
+    envelope = signed(intent)
+    envelope["schema_version"] = 2
+    raw = auth_bytes(envelope)
+    actual = actual_evidence(envelope)
+    actual.update(vmid=113, volume_uuid=volume)
+    actual["artifacts"]["merged_compose"] = compose
+    actual["compose_files"][intent["create_command"]["merged_compose_path"]] = compose
+    verify_vm113 = authorization.verify_vm113_create_preflight
+    args = {"runtime_identity": identity, "target_artifacts": artifacts}
+    if wrong_image:
+        with pytest.raises(CreateAuthorizationError, match="A22N_VM113_AUTH_COMPOSE_ALLOWLIST_MISMATCH"):
+            verify_vm113(raw, raw_binding, actual, **args)
+        return
+    assert verify_vm113(raw, raw_binding, actual, **args)["status"] == "vm113_create_preflight_matched_not_executable"
+    with pytest.raises(CreateAuthorizationError, match="A22N_AUTH_ENVELOPE_INVALID"):
+        verify_authorization(raw)
+    with pytest.raises(CreateAuthorizationError, match="A22N_VM113_AUTH_RUNTIME_BINDING_HASH_MISMATCH"):
+        verify_vm113(raw, raw_binding + b" ", actual, **args)
+    with pytest.raises(CreateAuthorizationError, match="A22N_VM113_BINDING_RUNTIME_MISMATCH"):
+        verify_vm113(raw, raw_binding, actual, **{**args, "runtime_identity": {**identity, "socket_inode": 9}})
+    with pytest.raises(CreateAuthorizationError, match="A22N_AUTH_ACTUAL_STATE_MISMATCH"):
+        verify_vm113(raw, raw_binding, {**actual, "vmid": 102}, **args)
+
+    journal, poison = tmp_path / "authorization.sqlite3", tmp_path / "unknown-outcome.poison"
+    authorization._initialize_test_consume_journal(journal, poison)
+    consume_with_paths = authorization._consume_with_paths
+
+    def consume_test_journal(raw_intent, evidence, _journal, _poison, *, expected_dev, verify_payload):
+        assert expected_dev is None
+        return consume_with_paths(
+            raw_intent, evidence, journal, poison, expected_dev=tmp_path.stat().st_dev,
+            test_mode=True, verify_payload=verify_payload,
+        )
+
+    monkeypatch.setattr(authorization, "_consume_with_paths", consume_test_journal)
+    consume = authorization.consume_vm113_authorization
+    observations = iter((identity, {**identity, "socket_inode": 9}))
+    with pytest.raises(CreateAuthorizationError, match="A22N_VM113_BINDING_RUNTIME_MISMATCH"):
+        consume(raw, raw_binding, actual, observe_identity=lambda: next(observations), target_artifacts=artifacts)
+    receipt = consume(raw, raw_binding, actual, observe_identity=lambda: identity, target_artifacts=artifacts)
+    assert receipt["authorization_id"] == intent["authorization_id"]
+    with pytest.raises(authorization.CreateConsumeUnavailable, match="A22N_AUTH_CONSUME_REPLAY_ID"):
+        consume(raw, raw_binding, actual, observe_identity=lambda: identity, target_artifacts=artifacts)
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected"),
+    [
+        ("", None),
+        ("signature", "A22N_AUTH_SIGNATURE_INVALID"),
+        ("socket", "A22N_VM113_BINDING_RUNTIME_MISMATCH"),
+        ("boot", "A22N_VM113_BINDING_RUNTIME_MISMATCH"),
+        ("compose", "A22N_VM113_BINDING_ARTIFACT_MISMATCH"),
+        ("binary", "A22N_VM113_BINDING_ARTIFACT_MISMATCH"),
+        ("owner_lock", "A22N_AUTH_OUT_OF_BAND_POLICY_OR_LOCK_PIN_MISMATCH"),
+        ("expired", "A22N_VM113_BINDING_EXPIRED"),
+        ("v2", None),
+        ("v2_owner_compose", "A22N_VM113_BINDING_ARTIFACT_MISMATCH"),
+        ("v2_oci_index", "A22N_VM113_BINDING_ARTIFACT_MISMATCH"),
+        ("v2_network_inventory", "A22N_VM113_BINDING_ARTIFACT_MISMATCH"),
+        ("v2_mount_inventory", "A22N_VM113_BINDING_ARTIFACT_MISMATCH"),
+        ("v2_missing_inventory", "A22N_VM113_BINDING_TARGET_ARTIFACTS_REQUIRED"),
+        ("v2_extra_inventory", "A22N_VM113_BINDING_TARGET_ARTIFACTS_REQUIRED"),
+    ],
+)
+def test_vm113_binding_reuses_owner_pins_and_requires_exact_runtime(failure, expected):
+    compose, cli = b"compose input", b"standalone CLI"
+    identity = {
+        "vmid": 113, "boot_id": str(UUID(int=113)), "daemon_id": "test-daemon",
+        "socket_device": 25, "socket_inode": 1214, "socket_peer_pid": 1,
+        "socket_peer_uid": 0, "socket_peer_gid": 0,
+    }
+    binding = {
+        "schema": "a22n-vm113-runtime-binding-v1", "expires_at": "2026-12-03T11:00:00Z",
+        "runtime": identity.copy(), "policy_sha256": sha_bytes(b"policy"),
+        "owner_lock_sha256": sha_bytes(b"owner-lock"),
+        "merged_compose_sha256": sha_bytes(compose), "compose_cli_sha256": sha_bytes(cli),
+    }
+    artifacts = None
+    if failure.startswith("v2"):
+        artifacts = {
+            "owner_compose": b"owner render",
+            "oci_index": b"OCI index",
+            "network_inventory": b"actual network IDs",
+            "mount_inventory": b"actual mount devices",
+        }
+        binding["schema"] = "a22n-vm113-runtime-binding-v2"
+        binding.update({f"{name}_sha256": sha_bytes(data) for name, data in artifacts.items()})
+    if failure == "owner_lock":
+        binding["owner_lock_sha256"] = sha_bytes(b"wrong lock")
+    if failure == "expired":
+        binding["expires_at"] = "2026-12-03T09:00:00Z"
+    envelope = signed(binding)
+    del envelope["schema_version"]
+    if failure == "signature":
+        binding["runtime"]["daemon_id"] = "other daemon"
+    if failure == "socket":
+        identity["socket_inode"] += 1
+    if failure == "boot":
+        identity["boot_id"] = str(UUID(int=114))
+    if failure == "compose":
+        compose += b" changed"
+    if failure == "binary":
+        cli += b" changed"
+    if artifacts is not None:
+        artifact = failure.removeprefix("v2_")
+        if artifact in artifacts:
+            artifacts[artifact] += b" changed"
+        elif failure == "v2_missing_inventory":
+            del artifacts["mount_inventory"]
+        elif failure == "v2_extra_inventory":
+            artifacts["unexpected"] = b"unexpected"
+    kwargs = {
+        "identity": identity, "merged_compose": compose, "compose_cli": cli,
+        "target_artifacts": artifacts,
+    }
+    if expected:
+        with pytest.raises(CreateAuthorizationError, match=expected):
+            authorization.verify_vm113_runtime_binding(auth_bytes(envelope), **kwargs)
+        return
+    result = authorization.verify_vm113_runtime_binding(auth_bytes(envelope), **kwargs)
+    assert result["status"] == "vm113_runtime_binding_matched_not_authorized"
+    with pytest.raises(CreateAuthorizationError, match="A22N_AUTH_ENVELOPE_INVALID"):
+        verify(envelope)
+
+
 def test_payload_change_after_signing_fails_signature():
     envelope = signed()
     envelope["payload"]["bindings"]["candidate_sha256"] = sha("0")

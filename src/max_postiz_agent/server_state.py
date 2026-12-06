@@ -241,8 +241,15 @@ class ServerState:
         return self.read()
 
     @contextmanager
-    def worker_lock(self):
+    def worker_lock(self, *, authority_proof=False):
         """Блокировка соединения не истекает во время долгого запроса модели."""
+        if type(authority_proof) is not bool:
+            raise AgentError("MAX_BROWSER_AUTHORITY_PROOF_INVALID", 409)
+        if authority_proof:
+            from .max_browser_authority import worker_lock_with_proof
+            with worker_lock_with_proof(self.core) as acquired:
+                yield acquired
+            return
         if self.core.db.engine.dialect.name != "postgresql":
             with profile_lock(self.core.settings.root / "data/editorial-worker.lock"):
                 yield True

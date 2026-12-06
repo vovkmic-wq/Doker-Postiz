@@ -154,7 +154,9 @@ class FakeRecept:
             "expected_revision": 1,
         }
         grant = {
-            "resource": {"kind": "recipe", "id": env["recipe_id"]},
+            "resource": ({"kind": "reserve", "id": env["payload"]["reserve_id"]}
+                         if env["task_type"] == "refill-reserve"
+                         else {"kind": "slot", "id": env["payload"]["calendar_id"]}),
             "binding_id": f"binding-{self.role.lower()}-fixture",
             "job_id": env["job_id"], "queue_epoch": 4,
             "operation_id": env["operation_id"], "input_hash": env["input_hash"],

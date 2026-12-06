@@ -13,6 +13,14 @@ from media_asset_adapter import adapt_c05_media_asset
 
 
 SCHEMA_VERSION = 1
+# Exact private G2 identity shared with preview and the runtime hold. This does not change the DDL.
+G2_VIDEO_INSTANCE_ID = "trend-synthetic-64bf71a32c09"
+G2_VIDEO_SELECTION_ID = "selection-127771d0f26452da119f657b603effcded5b2a6a"
+G2_VIDEO_REQUEST_ID = "trend-paper-moon-video-" + G2_VIDEO_SELECTION_ID.removeprefix("selection-")
+G2_MEDIA_DATABASE = "e7_media_g2_64bf71a32c09_fixture"
+G2_MEDIA_PREPARER_ROLE = "e7_media_g2_preparer"
+G2_MEDIA_AUDIT_ROLE = "e7_media_g2_audit"
+G2_HELD_BINDING_VERSION = "synthetic-trend-video-g2-held-v1"
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _SHA = re.compile(r"^[a-f0-9]{64}$")
 _STATES = {
@@ -227,6 +235,142 @@ def prepare_job(
     connection, *, instance_id: str, request_id: str, snapshot: dict[str, Any], now: datetime
 ) -> dict[str, Any]:
     """Записать immutable input snapshot до любого внешнего вызова ComfyUI."""
+    if (instance_id, request_id) == (G2_VIDEO_INSTANCE_ID, G2_VIDEO_REQUEST_ID):
+        raise MediaGenerationStoreError("MEDIA_G2_EXPLICIT_PREPARATION_REQUIRED")
+    return _prepare_job(connection, instance_id=instance_id, request_id=request_id, snapshot=snapshot, now=now)
+
+
+_G2_MEDIA_OWNER = "postgres"
+_G2_MEDIA_ROLES = {G2_MEDIA_PREPARER_ROLE, G2_MEDIA_AUDIT_ROLE}
+_G2_INSERT_COLUMNS = {
+    "generation_jobs": set("instance_id request_id request_sha256 state snapshot".split()),
+    "generation_events": set("instance_id request_id revision event_id state payload".split()),
+    "schema_meta": set(),
+}
+_G2_ALL_COLUMNS = {
+    "generation_jobs": _G2_INSERT_COLUMNS["generation_jobs"] | {
+        "revision", "remote_job_id", "result", "created_at", "updated_at",
+    },
+    "generation_events": _G2_INSERT_COLUMNS["generation_events"] | {"recorded_at"},
+    "schema_meta": {"singleton", "version", "ddl_sha256", "initialized_at"},
+}
+
+
+def _g2_policy_approval(cursor) -> str:
+    """Derive approval from the exact policy set installed by the independent DB owner."""
+    cursor.execute(
+        "SELECT tablename, policyname, permissive, roles, cmd, qual, with_check "
+        "FROM pg_catalog.pg_policies WHERE schemaname='editorial_media'"
+    )
+    policies = {(table, policy): (kind, set(roles), command, condition, check)
+                for table, policy, kind, roles, command, condition, check in cursor.fetchall()}
+    scope = (f"(instance_id = '{G2_VIDEO_INSTANCE_ID}'::text) "
+             f"AND (request_id = '{G2_VIDEO_REQUEST_ID}'::text)")
+    jobs = ("generation_jobs", "g2_insert_job")
+    events = ("generation_events", "g2_insert_event")
+    readers = {(table, table + "_select_exact"): ("PERMISSIVE", _G2_MEDIA_ROLES, "SELECT", f"({scope})", None)
+               for table in ("generation_jobs", "generation_events")}
+    if set(policies) != {*readers, jobs, events} or any(policies[key] != value for key, value in readers.items()):
+        raise MediaGenerationStoreError("MEDIA_G2_POLICY_DEFINITION_MISMATCH")
+    insertion = ("PERMISSIVE", {G2_MEDIA_PREPARER_ROLE}, "INSERT", None)
+    if policies[jobs][:4] != insertion or policies[events][:4] != insertion:
+        raise MediaGenerationStoreError("MEDIA_G2_POLICY_DEFINITION_MISMATCH")
+    jobs_prefix = f"({scope} AND (request_sha256 = '"
+    jobs_suffix = "'::text) AND (state = 'prepared'::text) AND (revision = 1) AND (remote_job_id IS NULL) AND (result IS NULL))"
+    check = policies[jobs][4]
+    match = re.fullmatch(re.escape(jobs_prefix) + r"([a-f0-9]{64})" + re.escape(jobs_suffix), check or "")
+    if match is None:
+        raise MediaGenerationStoreError("MEDIA_G2_POLICY_DEFINITION_MISMATCH")
+    approved_sha = match.group(1)
+    event_check = (f"({scope} AND (revision = 1) AND (event_id = 'prepared'::text) AND (state = 'prepared'::text) "
+                   f"AND ((payload ->> 'request_sha256'::text) = '{approved_sha}'::text))")
+    if policies[events][4] != event_check:
+        raise MediaGenerationStoreError("MEDIA_G2_POLICY_DEFINITION_MISMATCH")
+    return approved_sha
+
+
+def _require_g2_column_acl(cursor) -> None:
+    cursor.execute(
+        "SELECT r.rolname, c.relname, a.attname, has_column_privilege(r.oid,c.oid,a.attnum,'SELECT'), "
+        "has_column_privilege(r.oid,c.oid,a.attnum,'INSERT'), "
+        "has_column_privilege(r.oid,c.oid,a.attnum,'UPDATE'), "
+        "has_column_privilege(r.oid,c.oid,a.attnum,'REFERENCES'), "
+        "has_table_privilege(r.oid,c.oid,'DELETE') OR has_table_privilege(r.oid,c.oid,'TRUNCATE') "
+        "OR has_table_privilege(r.oid,c.oid,'TRIGGER') "
+        "FROM pg_catalog.pg_roles r CROSS JOIN pg_catalog.pg_class c "
+        "JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace "
+        "JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid "
+        "WHERE r.rolname::text=ANY(%s) AND n.nspname='editorial_media' "
+        "AND c.relname::text=ANY(%s) AND a.attnum>0 AND NOT a.attisdropped",
+        (sorted(_G2_MEDIA_ROLES), sorted(_G2_ALL_COLUMNS)),
+    )
+    expected = {(role, table, column, True,
+                 role == G2_MEDIA_PREPARER_ROLE and column in _G2_INSERT_COLUMNS[table], False, False, False)
+                for role in _G2_MEDIA_ROLES for table, columns in _G2_ALL_COLUMNS.items() for column in columns}
+    if set(cursor.fetchall()) != expected:
+        raise MediaGenerationStoreError("MEDIA_G2_COLUMN_ACL_MISMATCH")
+
+
+def _require_g2_insert_only_scope(connection) -> str:
+    if (connection.info.dbname != G2_MEDIA_DATABASE or connection.info.user != G2_MEDIA_PREPARER_ROLE):
+        raise MediaGenerationStoreError("MEDIA_G2_PREPARER_SCOPE_INVALID")
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT r.rolname, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls, "
+            "EXISTS (SELECT FROM pg_catalog.pg_auth_members WHERE member=r.oid), "
+            "has_database_privilege(r.oid,current_database(),'CREATE'), "
+            "has_database_privilege(r.oid,current_database(),'TEMP'), "
+            "EXISTS (SELECT FROM pg_catalog.pg_namespace n WHERE has_schema_privilege(r.oid,n.oid,'CREATE')) "
+            "FROM pg_catalog.pg_roles r WHERE r.rolname::text=ANY(%s) "
+            "AND current_user=session_user AND current_user=%s",
+            (sorted(_G2_MEDIA_ROLES), G2_MEDIA_PREPARER_ROLE),
+        )
+        if set(cursor.fetchall()) != {(role, *(False,) * 9) for role in _G2_MEDIA_ROLES}:
+            raise MediaGenerationStoreError("MEDIA_G2_PREPARER_SCOPE_INVALID")
+        cursor.execute(
+            "LOCK TABLE editorial_media.schema_meta, editorial_media.generation_jobs, "
+            "editorial_media.generation_events IN ACCESS SHARE MODE"
+        )
+        cursor.execute(
+            "SELECT d.datdba::regrole::text, n.nspowner::regrole::text "
+            "FROM pg_catalog.pg_database d CROSS JOIN pg_catalog.pg_namespace n "
+            "WHERE d.datname=current_database() AND n.nspname='editorial_media'"
+        )
+        if cursor.fetchone() != (_G2_MEDIA_OWNER, _G2_MEDIA_OWNER):
+            raise MediaGenerationStoreError("MEDIA_G2_OWNER_MISMATCH")
+        cursor.execute(
+            "SELECT c.relname, c.relowner::regrole::text, "
+            "c.relrowsecurity AND c.relforcerowsecurity AND row_security_active(c.oid) "
+            "FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON c.relnamespace=n.oid "
+            "WHERE n.nspname='editorial_media' AND c.relkind IN ('r','p','v','m','f')"
+        )
+        if set(cursor.fetchall()) != {(table, _G2_MEDIA_OWNER, table != "schema_meta")
+                                      for table in _G2_ALL_COLUMNS}:
+            raise MediaGenerationStoreError("MEDIA_G2_INSERT_ONLY_RLS_REQUIRED")
+        _require_g2_column_acl(cursor)
+        approval = _g2_policy_approval(cursor)
+        cursor.execute("SELECT version, ddl_sha256 FROM editorial_media.schema_meta WHERE singleton=true")
+        if cursor.fetchone() != (SCHEMA_VERSION, ddl_sha256()):
+            raise MediaGenerationStoreError("MEDIA_G2_SCHEMA_PIN_MISMATCH")
+        return approval
+
+
+def prepare_held_g2_job(connection, *, snapshot: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """Insert under the already provisioned exact G2 RLS policy, with no transition authority."""
+    parameters = snapshot.get("parameters") if isinstance(snapshot, dict) else None
+    if (not isinstance(parameters, dict) or parameters.get("binding_version") != G2_HELD_BINDING_VERSION
+            or parameters.get("runtime_authorized") is not False):
+        raise MediaGenerationStoreError("MEDIA_G2_HELD_SNAPSHOT_REQUIRED")
+    with connection.transaction():
+        approved_request_sha256 = _require_g2_insert_only_scope(connection)
+        return _prepare_job(
+            connection, instance_id=G2_VIDEO_INSTANCE_ID, request_id=G2_VIDEO_REQUEST_ID,
+            snapshot=snapshot, now=now, approved_g2_hash=approved_request_sha256,
+        )
+
+
+def _prepare_job(connection, *, instance_id: str, request_id: str, snapshot: dict[str, Any],
+                 now: datetime, approved_g2_hash: str | None = None) -> dict[str, Any]:
     instance_id = _identifier(instance_id, "MEDIA_INSTANCE_ID_INVALID")
     request_id = _identifier(request_id, "MEDIA_REQUEST_ID_INVALID")
     now = _timestamp(now)
@@ -281,19 +425,24 @@ def prepare_job(
     }
     encoded = _canonical(normalized)
     request_sha = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    if approved_g2_hash is not None and request_sha != approved_g2_hash:
+        raise MediaGenerationStoreError("MEDIA_G2_SNAPSHOT_APPROVAL_MISMATCH")
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
                 (f"editorial_media:{instance_id}:{request_id}",),
             )
-            cursor.execute(
-                "SELECT request_sha256,state,revision FROM editorial_media.generation_jobs "
-                "WHERE instance_id=%s AND request_id=%s FOR UPDATE",
-                (instance_id, request_id),
-            )
+            query = ("SELECT request_sha256,state,revision FROM editorial_media.generation_jobs "
+                     "WHERE instance_id=%s AND request_id=%s")
+            # The exact G2 writer has INSERT and SELECT only; the advisory key serializes prepares.
+            if approved_g2_hash is None:
+                query += " FOR UPDATE"
+            cursor.execute(query, (instance_id, request_id))
             existing = cursor.fetchone()
             if existing:
+                if approved_g2_hash is not None:
+                    raise MediaGenerationStoreError("MEDIA_G2_EXISTING_REQUEST_RECONCILE_REQUIRED")
                 if existing[0] != request_sha:
                     raise MediaGenerationStoreError("MEDIA_REQUEST_ID_CONFLICT")
                 return {

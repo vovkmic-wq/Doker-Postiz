@@ -6,16 +6,105 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import importlib.metadata
+from ipaddress import ip_address
 import json
 import os
 import re
 import time
 from pathlib import Path
+import stat
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
 from artifact_raw_adapter import C05RawAssetAdapter
 from artifact_store import VolumeAssetStore
 from news_poll_worker import load_poll_authorization, poll_activated_source
+
+
+class _RelaySourceHTTP:
+    """Keep HTTPS verification on the original hostname over a private socket."""
+
+    def __init__(self, config: dict):
+        import httpx
+        from max_postiz_agent.network import SafeHTTP, validate_url
+
+        if (not isinstance(config, dict) or set(config) != {"socket", "address", "urls"}
+                or not isinstance(config["urls"], list) or not 1 <= len(config["urls"]) <= 16
+                or any(not isinstance(url, str) or not url.startswith("https://")
+                       or urlsplit(url).port not in (None, 443) for url in config["urls"])):
+            raise ValueError("NEWS_SOURCE_RELAY_CONFIG_INVALID")
+        hosts = {validate_url(url, resolve=False)[0] for url in config["urls"]}
+        address = ip_address(config["address"])
+        socket_path = Path(config["socket"])
+        if (len(hosts) != 1 or not address.is_global or not socket_path.is_absolute()
+                or socket_path.resolve(strict=True) != socket_path
+                or not stat.S_ISSOCK(socket_path.stat().st_mode)):
+            raise ValueError("NEWS_SOURCE_RELAY_CONFIG_INVALID")
+        self.urls = frozenset(config["urls"])
+        self.host = hosts.pop()
+
+        def resolver(host, port, **_kwargs):
+            if host != self.host or port != 443:
+                raise OSError("NEWS_SOURCE_RELAY_DESTINATION_DENIED")
+            return [(None, None, None, None, (str(address), port))]
+
+        self.http = SafeHTTP(
+            redirects=0, resolver=resolver, transport=httpx.HTTPTransport(uds=str(socket_path), trust_env=False),
+        )
+
+    def get(self, url, headers=None):
+        from max_postiz_agent.config import AgentError
+
+        if url not in self.urls:
+            raise AgentError("NEWS_SOURCE_RELAY_URL_DENIED")
+        return self.http.get(url, headers)
+
+    def close(self):
+        self.http.close()
+
+
+class _RelaySourceRoutes:
+    """Route exact HTTPS URLs to independently configured private sockets."""
+
+    def __init__(self, path: Path):
+        config = json.loads(path.read_bytes())
+        routes = config.get("routes") if isinstance(config, dict) and set(config) == {"routes"} else [config]
+        if not isinstance(routes, list) or not 1 <= len(routes) <= 100:
+            raise ValueError("NEWS_SOURCE_RELAY_CONFIG_INVALID")
+        self.relays = []
+        self.by_url = {}
+        try:
+            for route in routes:
+                relay = _RelaySourceHTTP(route)
+                self.relays.append(relay)
+                if self.by_url.keys() & relay.urls:
+                    raise ValueError("NEWS_SOURCE_RELAY_URL_DUPLICATE")
+                self.by_url.update(dict.fromkeys(relay.urls, relay))
+        except Exception:
+            self.close()
+            raise
+
+    def get(self, url, headers=None):
+        from max_postiz_agent.config import AgentError
+
+        relay = self.by_url.get(url)
+        if relay is None:
+            raise AgentError("NEWS_SOURCE_RELAY_URL_DENIED")
+        return relay.get(url, headers)
+
+    def close(self):
+        for relay in self.relays:
+            relay.close()
+
+
+def _source_http():
+    """Fetch only the exact registered feed or terms URL."""
+    from max_postiz_agent.network import SafeHTTP
+
+    config = os.environ.get("EDITORIAL_SOURCE_HTTPS_RELAY_CONFIG_FILE")
+    if config is not None:
+        return _RelaySourceRoutes(Path(config))
+    return SafeHTTP(redirects=0)
 
 
 def _read_secret(env_name: str) -> str:
@@ -180,8 +269,6 @@ def main(argv: list[str] | None = None) -> int:
         if args.healthcheck:
             return 0
         import psycopg
-        from max_postiz_agent.network import SafeHTTP
-
         instance_id = os.environ["EDITORIAL_INSTANCE_ID"]
         tick_seconds = int(os.environ.get("EDITORIAL_POLL_TICK_SECONDS", "30"))
         _validate_runtime(instance_id, tick_seconds)
@@ -237,7 +324,7 @@ def main(argv: list[str] | None = None) -> int:
                     instance_id=instance_id,
                     control_connect=control_connect,
                     news_connect=news_connect,
-                    http_factory=SafeHTTP,
+                    http_factory=_source_http,
                     raw_store=raw_store,
                     source_root=source_root,
                 )

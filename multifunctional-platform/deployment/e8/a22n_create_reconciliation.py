@@ -120,6 +120,34 @@ def _validate_observed_effective_config(value: Any, expected: dict[str, Any]) ->
         _fail("A22N_RECON_EFFECTIVE_CONFIG_MISMATCH")
 
 
+def _validate_vm113_security(observed: Any, effective: dict, containers: dict, network_names: dict) -> None:
+    expected = effective["security"]
+    if not isinstance(observed, dict) or set(observed) != set(expected) | {
+        "device_requests", "network_mode", "has_port_bindings",
+    }:
+        _fail("A22N_RECON_VM113_SECURITY_MISMATCH")
+    projection = {key: observed[key] for key in expected}
+    for key in ("pid_mode", "uts_mode"):
+        if projection[key] == "":
+            projection[key] = "private"
+    mode = effective["network_mode"]
+    if mode is None:
+        allowed = {network_names[network["name"]] for network in effective["networks"]}
+    elif mode.startswith("service:"):
+        peer = containers.get(mode.removeprefix("service:"), {}).get("id")
+        allowed = {f"container:{peer}"} if isinstance(peer, str) else set()
+    else:
+        allowed = {mode}
+    if (
+        any(type(projection[key]) is not type(value) or projection[key] != value for key, value in expected.items())
+        or observed["device_requests"] != []
+        or observed["has_port_bindings"] is not False
+        or not isinstance(observed["network_mode"], str)
+        or observed["network_mode"] not in allowed
+    ):
+        _fail("A22N_RECON_VM113_SECURITY_MISMATCH")
+
+
 def _validate_runtime_receipt(receipt: dict[str, Any], lock: dict[str, Any]) -> None:
     _expect_keys(receipt, {
         "schema_version", "project_name", "compose_sha256", "service_config_hashes",
@@ -227,6 +255,7 @@ def reconcile_postcreate(
     runtime_receipt_bytes: bytes,
     expected_runtime_receipt_sha256: str,
     source_inputs: dict[str, bytes],
+    expected_vm113_identity: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Reconcile supplied artifacts and return a candidate-only evidence receipt.
 
@@ -288,9 +317,29 @@ def reconcile_postcreate(
         _fail("A22N_RECON_SOURCE_INPUTS_MISMATCH")
 
     observation = _parse(observation_bytes, "A22N_RECON_OBSERVATION_INVALID")
-    _expect_keys(observation, {"schema_version", "project_name", "containers", "networks", "volumes"},
-                 "A22N_RECON_OBSERVATION_INVALID")
-    if (observation["schema_version"] != "a22n-postcreate-observation-v1"
+    observation_keys = {"schema_version", "project_name", "containers", "networks", "volumes"}
+    schema = "a22n-postcreate-observation-v1"
+    if expected_vm113_identity is not None:
+        observation_keys.add("runtime")
+        schema = "a22n-postcreate-observation-v2"
+        runtime = observation.get("runtime")
+        identity_keys = {
+            "vmid", "boot_id", "daemon_id", "socket_device", "socket_inode",
+            "socket_peer_pid", "socket_peer_uid", "socket_peer_gid",
+        }
+        if (
+            not isinstance(expected_vm113_identity, dict)
+            or expected_vm113_identity.keys() != identity_keys
+            or type(expected_vm113_identity["vmid"]) is not int
+            or expected_vm113_identity["vmid"] != 113
+            or not isinstance(runtime, dict)
+            or runtime.keys() != identity_keys
+            or any(type(runtime[key]) is not type(value) or runtime[key] != value
+                   for key, value in expected_vm113_identity.items())
+        ):
+            _fail("A22N_RECON_VM113_RUNTIME_MISMATCH")
+    _expect_keys(observation, observation_keys, "A22N_RECON_OBSERVATION_INVALID")
+    if (observation["schema_version"] != schema
             or observation["project_name"] != lock["project_name"]):
         _fail("A22N_RECON_PROJECT_MISMATCH")
 
@@ -301,10 +350,13 @@ def reconcile_postcreate(
     network_names = {key: value["name"] for key, value in runtime_receipt["networks"].items()}
     observed_container_ids: dict[str, str] = {}
     for service, container in containers.items():
-        _expect_keys(container, {
+        container_keys = {
             "id", "service", "project_name", "state", "running", "image_id", "labels",
             "effective_config", "networks", "mounts",
-        }, "A22N_RECON_CONTAINER_INVALID")
+        }
+        if expected_vm113_identity is not None:
+            container_keys.add("security")
+        _expect_keys(container, container_keys, "A22N_RECON_CONTAINER_INVALID")
         cid = container["id"]
         if not isinstance(cid, str) or OBJECT_ID.fullmatch(cid) is None or cid in container_ids:
             _fail("A22N_RECON_CONTAINER_ID_INVALID")
@@ -317,6 +369,8 @@ def reconcile_postcreate(
         if container["image_id"] != pin["image_id"]:
             _fail("A22N_RECON_IMAGE_ID_MISMATCH")
         _validate_observed_effective_config(container["effective_config"], pin["effective_config"])
+        if expected_vm113_identity is not None:
+            _validate_vm113_security(container["security"], pin["effective_config"], containers, network_names)
         labels = container["labels"]
         if not isinstance(labels, dict) or labels != runtime_receipt["service_labels"][service]:
             _fail("A22N_RECON_COMPOSE_LABEL_MISMATCH")
@@ -435,4 +489,5 @@ def reconcile_postcreate(
         "network_ids": network_ids,
         "volume_names": volume_names_observed,
         "volume_identity_sha256": volume_fingerprints,
+        **({"runtime": dict(expected_vm113_identity)} if expected_vm113_identity is not None else {}),
     }

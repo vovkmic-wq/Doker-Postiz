@@ -4,6 +4,8 @@ import json
 import pytest
 
 from capacity_observer import interval
+from guest_capacity_vm113 import NEWS_MOUNT, VM113_FILESYSTEMS, journal_sample
+from omv_vm113_capacity_probe import _parse_vm113_sample
 from summarize_capacity_window import _read_rows, analyze_capacity_window, main
 
 
@@ -106,6 +108,52 @@ def test_a22n_psi_gate_cannot_pass_without_docker_root_floors():
                      minimum_guest_elapsed_fraction=0.99)
     assert result["capacity_sample_gate_status"] == "not_assessed"
     assert result["required_thresholds_complete"] is False
+
+
+def test_vm113_capacity_requires_independent_containerd_floor_and_stable_device():
+    rows = samples()
+    docker_mount = "/srv/editorial-containers"
+    for index, row in enumerate(rows):
+        row["sample"] = journal_sample({
+            "schema": "linux-capacity-vm113-v1",
+            "news": {**row["sample"], "pressure": psi(index)},
+            "news_mount_uuid": VM113_FILESYSTEMS[NEWS_MOUNT],
+            "docker": {
+                "data_root": docker_mount + "/docker", "mountpoint": docker_mount,
+                "mount_uuid": VM113_FILESYSTEMS[docker_mount], "device": "8:0",
+                "available_bytes": 10000, "available_inodes": 800,
+            },
+            "containerd": {
+                "data_root": "/var/lib/containerd", "mountpoint": "/",
+                "mount_uuid": VM113_FILESYSTEMS["/"], "device": "8:17",
+                "available_bytes": 3000 - index * 100, "available_inodes": 300,
+            },
+        })
+    limits = {
+        "require_vm113_storage": True, "minimum_memory_available_bytes": 1,
+        "minimum_volume_available_bytes": 1, "minimum_volume_available_inodes": 1,
+        "minimum_guest_elapsed_fraction": 0.99, "minimum_docker_root_available_bytes": 1,
+        "minimum_docker_root_available_inodes": 1, "minimum_containerd_available_inodes": 1,
+    }
+    assert analyze(rows, **limits)["capacity_sample_gate_status"] == "not_assessed"
+    passed = analyze(rows, **limits, minimum_containerd_available_bytes=2800)
+    assert passed["capacity_sample_gate_status"] == "passed"
+    assert passed["minimum_containerd_available_bytes"] == 2800
+    valid = {"schema": "linux-capacity-v1", **rows[0]["sample"]}
+    parsed, error = _parse_vm113_sample(json.dumps(valid))
+    assert error is None and parsed["vm113_storage"] == valid["vm113_storage"]
+    corrupted = json.loads(json.dumps(valid))
+    corrupted["vm113_storage"]["containerd"]["device"] = corrupted["device"]
+    assert _parse_vm113_sample(json.dumps(corrupted)) == (None, "guest_vm113_storage_invalid")
+    assert _parse_vm113_sample(json.dumps({**valid, "pressure": {}})) == (
+        None, "guest_vm113_storage_invalid",
+    )
+    duplicate = json.dumps(valid)[:-1] + ', "vm113_storage": {}}'
+    assert _parse_vm113_sample(duplicate) == (None, "guest_output_invalid_json")
+    assert analyze(rows, **limits, minimum_containerd_available_bytes=2801)["capacity_sample_gate_status"] == "failed"
+    rows[2]["sample"]["vm113_storage"]["containerd"]["device"] = "8:18"
+    with pytest.raises(ValueError, match="CAPACITY_WINDOW_VM113_STORAGE_CHANGED"):
+        analyze(rows, **limits, minimum_containerd_available_bytes=2800)
 
 
 @pytest.mark.parametrize("mutate", [

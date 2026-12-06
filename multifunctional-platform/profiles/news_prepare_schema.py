@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import json
 from pathlib import Path
 import re
 
@@ -336,7 +337,7 @@ def main() -> int:
     with psycopg.connect(dsn, connect_timeout=5) as connection:
         migrate(connection, runtime_dsn, metrics_dsn, instance_id=instance_id,
                 connect_factory=psycopg.connect)
-    print('{"state":"schema_ready","version":7}')
+    print(json.dumps({"state": "schema_ready", "version": SCHEMA_VERSION}, separators=(",", ":")))
     return 0
 
 

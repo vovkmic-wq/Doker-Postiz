@@ -7,6 +7,10 @@ const { UPSTREAM_BACKEND_MAIN, UPSTREAM_BACKEND_MAIN_SHA256 } = require('./patch
 const { DEFAULT_ORIGIN_PROFILE, securityForOrigin } = require('./production-origin.cjs');
 const startup = require('./production-startup.cjs');
 const { TextDecoder } = require('node:util');
+const POSTIZ_DIGEST = 'sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395';
+const POSTIZ_BASE = 'ghcr.io/gitroomhq/postiz-app@' + POSTIZ_DIGEST;
+const PAUSED_NEWS_ORIGIN = 'https://postiz-news.vm113.home.arpa';
+const PAUSED_NEWS_TAG = 'max-postiz-linux:news-ru-vm113-2.26.0-paused-candidate-digest';
 
 function sourceHash(bytes) {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -21,7 +25,7 @@ function argumentsFor(args) {
   const options = {};
   for (let index = 0; index < args.length; index++) {
     const key = args[index];
-    if (!['--check', '--build', '--test-only-upstream-candidate', '--origin', '--origin-profile', '--tag', '--source-root'].includes(key) || key in options) throw Error('PRODUCTION_BUILD_ARGUMENTS_INVALID');
+    if (!['--check', '--build', '--test-only-upstream-candidate', '--paused-news-oci-layout', '--paused-news-registry-port', '--origin', '--origin-profile', '--tag', '--source-root'].includes(key) || key in options) throw Error('PRODUCTION_BUILD_ARGUMENTS_INVALID');
     if (key === '--check' || key === '--build' || key === '--test-only-upstream-candidate') options[key] = true;
     else {
       const value = args[++index];
@@ -31,6 +35,16 @@ function argumentsFor(args) {
   }
   if (Boolean(options['--check']) === Boolean(options['--build'])) throw Error('PRODUCTION_BUILD_ARGUMENTS_INVALID');
   if (options['--test-only-upstream-candidate'] && !options['--build']) throw Error('PRODUCTION_BUILD_SECURITY_FLAG_INVALID');
+  if (options['--paused-news-oci-layout'] && (!options['--build'] ||
+      options['--test-only-upstream-candidate'])) throw Error('PRODUCTION_BUILD_SECURITY_FLAG_INVALID');
+  const registryPort = options['--paused-news-registry-port'];
+  if (options['--paused-news-oci-layout'] && !registryPort) {
+    throw Error('PRODUCTION_BUILD_REGISTRY_PORT_REQUIRED');
+  }
+  if (registryPort && (!options['--paused-news-oci-layout'] ||
+      !/^[1-9][0-9]{3,4}$/.test(registryPort) || Number(registryPort) > 65535)) {
+    throw Error('PRODUCTION_BUILD_REGISTRY_PORT_INVALID');
+  }
   if (options['--build'] && (!options['--origin'] || !options['--tag'])) throw Error('PRODUCTION_BUILD_ARGUMENTS_INVALID');
   if (options['--origin-profile'] && !options['--origin']) throw Error('PRODUCTION_BUILD_ARGUMENTS_INVALID');
   if (options['--origin']) {
@@ -46,7 +60,7 @@ function argumentsFor(args) {
 function structuralCheck(adapter, sourceRoot) {
   const upstream = JSON.parse(fs.readFileSync(path.join(adapter, 'source-manifest.json')));
   const editorial = JSON.parse(fs.readFileSync(path.join(adapter, 'editorial-manifest.json')));
-  const pinned = 'ghcr.io/gitroomhq/postiz-app@sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395';
+  const pinned = POSTIZ_BASE;
   const dockerfile = fs.readFileSync(path.join(adapter, 'Dockerfile.production'), 'utf8').replace(/\r\n/g, '\n');
   const maxPatch = fs.readFileSync(path.join(adapter, 'patch-image.cjs'), 'utf8');
   if (upstream.upstream_version !== '2.26.0' ||
@@ -132,11 +146,27 @@ function structuralCheck(adapter, sourceRoot) {
 function main(args, run = spawnSync, adapter = __dirname, environment = process.env) {
   const options = argumentsFor(args), checked = structuralCheck(adapter, options['--source-root']);
   if (options['--check']) return checked; // No Docker, network, files or services are changed.
-  if (!options['--test-only-upstream-candidate']) throw Error('PRODUCTION_BUILD_TEST_ONLY_REQUIRED');
+  const pausedLayout = options['--paused-news-oci-layout'];
+  if (!options['--test-only-upstream-candidate'] && !pausedLayout) throw Error('PRODUCTION_BUILD_TEST_ONLY_REQUIRED');
   if (!options['--source-root']) throw Error('PRODUCTION_BUILD_SOURCE_ROOT_REQUIRED');
   const originHost = new URL(options['--origin']).hostname;
-  if (!['127.0.0.1', '[::1]'].includes(originHost)) throw Error('PRODUCTION_BUILD_TEST_ORIGIN_REQUIRED');
-  if (!/-test-only$/i.test(options['--tag'])) throw Error('PRODUCTION_BUILD_TEST_TAG_REQUIRED');
+  let baseContext = [];
+  if (pausedLayout) {
+    const port = options['--paused-news-registry-port'];
+    if (options['--origin'] !== PAUSED_NEWS_ORIGIN || options['--tag'] !== PAUSED_NEWS_TAG) {
+      throw Error('PRODUCTION_BUILD_PAUSED_NEWS_BINDING_INVALID');
+    }
+    if (!path.posix.isAbsolute(pausedLayout) || !/^\/[A-Za-z0-9._/-]+$/.test(pausedLayout) ||
+        fs.realpathSync(pausedLayout) !== pausedLayout) throw Error('PRODUCTION_BUILD_OCI_LAYOUT_INVALID');
+    const raw = fs.readFileSync(path.join(pausedLayout, 'blobs', 'sha256', POSTIZ_DIGEST.slice(7)));
+    if ('sha256:' + crypto.createHash('sha256').update(raw).digest('hex') !== POSTIZ_DIGEST) {
+      throw Error('PRODUCTION_BUILD_OCI_MANIFEST_MISMATCH');
+    }
+    baseContext = ['--build-context', `${POSTIZ_BASE}=docker-image://127.0.0.1:${port}/gitroomhq/postiz-app@${POSTIZ_DIGEST}`];
+  } else {
+    if (!['127.0.0.1', '[::1]'].includes(originHost)) throw Error('PRODUCTION_BUILD_TEST_ORIGIN_REQUIRED');
+    if (!/-test-only$/i.test(options['--tag'])) throw Error('PRODUCTION_BUILD_TEST_TAG_REQUIRED');
+  }
   const originProfile = options['--origin-profile'] || DEFAULT_ORIGIN_PROFILE;
   const cookieMode = securityForOrigin(options['--origin'], originProfile).not_secured;
   const overrides = new Set(['DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_TLS', 'DOCKER_TLS_VERIFY',
@@ -173,6 +203,7 @@ function main(args, run = spawnSync, adapter = __dirname, environment = process.
   if (absent.status !== 0) throw Error('PRODUCTION_DOCKER_UNAVAILABLE');
   if (absent.stdout.trim()) throw Error('PRODUCTION_TAG_ALREADY_EXISTS');
   const built = run(binary, ['--context', context, 'build', '--builder', 'default', '--network', 'none',
+    ...baseContext,
     '--label', 'org.opencontainers.image.version=2.26.0',
     '--label', 'io.max-postiz.security-status=security-updated-test-candidate',
     '--file', path.join(adapter, 'Dockerfile.production'),

@@ -18,6 +18,7 @@ ACCESS_URL = "http://news-prepare-opencode:4108"
 PORT = 4108
 CONFIG_RELATIVE_PATH = Path("data/opencode-runtime/opencode.json")
 PROJECT_CONFIG_NAME = "opencode.json"
+SESSION_ROOT = Path("/srv/editorial/data/opencode-session")
 
 
 def _bind_address(value: str, subnet_value: str) -> str:
@@ -138,6 +139,11 @@ def _read_config_source(runtime_root: Path, uid: int, *, test_only_allow_no_nofo
 def _publish_project_config(runtime_root: Path, content: bytes, uid: int) -> Path:
     target = runtime_root / PROJECT_CONFIG_NAME
     try:
+        directory = runtime_root.stat()
+        if (runtime_root.absolute() != runtime_root.resolve(strict=True)
+                or not stat.S_ISDIR(directory.st_mode) or directory.st_uid != uid
+                or (os.name != "nt" and stat.S_IMODE(directory.st_mode) != 0o700)):
+            raise ValueError("NEWS_OPENCODE_PROJECT_CONFIG_UNTRUSTED")
         if target.is_symlink():
             raise ValueError("NEWS_OPENCODE_PROJECT_CONFIG_UNTRUSTED")
         if target.exists():
@@ -172,7 +178,8 @@ def _publish_project_config(runtime_root: Path, content: bytes, uid: int) -> Pat
 
 
 def run(runtime: Path, binary: str, bind_address: str, subnet: str, access_root: Path,
-        *, popen=subprocess.Popen, test_only_allow_no_nofollow: bool = False) -> int:
+        *, session_root: Path | None = None, popen=subprocess.Popen,
+        test_only_allow_no_nofollow: bool = False) -> int:
     """Supervise OpenCode, capturing only its generated password line."""
     command = server_argv(binary, bind_address, subnet)
     runtime_path = Path(runtime)
@@ -189,12 +196,13 @@ def run(runtime: Path, binary: str, bind_address: str, subnet: str, access_root:
         raise ValueError("NEWS_OPENCODE_RUNTIME_OWNERSHIP_INVALID")
     config_content = _read_config_source(directory, uid,
                                          test_only_allow_no_nofollow=test_only_allow_no_nofollow)
-    _publish_project_config(directory, config_content, uid)
+    project_root = directory if session_root is None else session_root
+    _publish_project_config(project_root, config_content, uid)
     child_env = {key: value for key, value in os.environ.items()
                  if key.lower() not in {"http_proxy", "https_proxy", "all_proxy"}
                  and not key.upper().startswith("OPENCODE_CONFIG")}
     child = popen(
-        command, cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        command, cwd=project_root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, encoding="utf-8", errors="replace",
         env=child_env,
     )
@@ -224,7 +232,7 @@ def main() -> int:
         address = os.environ.get("NEWS_OPENCODE_RPC_BIND_IP", "")
         subnet = os.environ.get("NEWS_OPENCODE_RPC_SUBNET", "")
         access_root = Path(os.environ.get("NEWS_OPENCODE_ACCESS_ROOT", "/access"))
-        return run(root, binary, address, subnet, access_root)
+        return run(root, binary, address, subnet, access_root, session_root=SESSION_ROOT)
     except (OSError, RuntimeError, ValueError):
         print("NEWS_OPENCODE_RPC_STARTUP_REJECTED", file=sys.stderr)
         return 78

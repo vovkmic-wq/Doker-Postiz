@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 from pathlib import Path
 
-from check_stack_isolation import validate_upload_volume
+from check_stack_isolation import validate_no_published_ports, validate_upload_volume
 
 
 def row(*, name="e3ui-news-postiz-uploads", owner="e3-news", writable=True):
@@ -21,6 +21,24 @@ def row(*, name="e3ui-news-postiz-uploads", owner="e3-news", writable=True):
 def test_e3_uploads_volume_is_bound_to_exact_profile():
     mounts, labels = row()
     assert validate_upload_volume("news", "e3ui-news", mounts, labels) == "e3ui-news-postiz-uploads"
+
+
+def test_e3_allows_container_exposed_ports_without_host_bindings():
+    validate_no_published_ports(
+        {"ports": {"5000/tcp": None}, "port_bindings": None, "publish_all": False},
+        "news",
+        "postiz",
+    )
+
+
+@pytest.mark.parametrize("field", ["ports", "port_bindings", "publish_all"])
+def test_e3_rejects_live_configured_and_automatic_port_publication(field):
+    container = {"ports": {}, "port_bindings": {}, "publish_all": False}
+    container[field] = (
+        True if field == "publish_all" else {"5000/tcp": [{"HostIp": "127.0.0.1", "HostPort": "15000"}]}
+    )
+    with pytest.raises(ValueError, match="E3_PUBLISHED_PORT news postiz"):
+        validate_no_published_ports(container, "news", "postiz")
 
 
 @pytest.mark.parametrize(

@@ -157,7 +157,8 @@ def test_actual_worker_loops_keep_error_codes_and_shutdown(
             return {}
 
         @contextmanager
-        def worker_lock(self):
+        def worker_lock(self, *, authority_proof=False):
+            assert authority_proof is tracked
             yield True
 
         def phase(self, phase, **details):
@@ -168,7 +169,9 @@ def test_actual_worker_loops_keep_error_codes_and_shutdown(
             self.phase(phase, **details)
 
     core = SimpleNamespace(
-        settings=SimpleNamespace(root=tmp_path),
+        settings=SimpleNamespace(root=tmp_path, app={
+            "max": {"browser": {"worker_lock_proof_required": tracked}},
+        }),
         dispatch_tick=lambda: maybe_fail("dispatch_tick"),
         publish_due=lambda **kw: maybe_fail("platform_publish_due"),
         close=lambda: closed.append(True),

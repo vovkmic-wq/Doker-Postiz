@@ -11,6 +11,15 @@ import yaml
 ROOT = Path(__file__).parent
 
 
+def test_news_dispatch_role_loads_the_packaged_worker(monkeypatch):
+    from max_postiz_agent import news_dispatch_worker
+
+    calls = []
+    monkeypatch.setattr(news_dispatch_worker, "main", lambda: calls.append(list(sys.argv)) or 0)
+    assert platform_entry.main(["news-dispatch", "--help"]) == 0
+    assert calls == [["platform:news-dispatch", "--help"]]
+
+
 def test_role_dispatch_is_allowlisted_and_forwards_cli_arguments(monkeypatch):
     received = {}
 
@@ -185,7 +194,8 @@ def test_platform_image_compose_runs_only_the_offline_version_check():
 def test_shared_image_exposes_only_the_documented_role_names():
     assert set(platform_entry.ROLE_MODULES) == {
         "profile-api", "profile-control-init", "profile-control-role-init", "editorial-db-init", "news-poll",
-        "news-prepare",
+        "news-prepare", "news-dispatch",
+        "news-telegram-happ-relay",
         "finance-ingest", "recipe-normalizer",
         "media-qa", "media-qa-service", "media-generation", "media-video-generation",
         "max-bridge", "max-browser", "artifact-store", "state-store",

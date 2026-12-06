@@ -5,7 +5,7 @@ or production evidence and must never be deployed as admission inputs.
 """
 
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import base64
 import json
 from pathlib import Path
@@ -67,6 +67,79 @@ def runtime_policy():
                      "approved_at": "2026-11-28T12:00:00Z"},
     })
     return signed(policy, key_id=POLICY_KEY_ID, private_key=POLICY_PRIVATE_KEY)
+
+
+@pytest.mark.parametrize(("change", "reason"), [
+    ({}, None),
+    ({"instance_id": "news-a"}, "WINDOW_EXCEPTION_INVALID"),
+    ({"window_id": "other-window"}, "WINDOW_EXCEPTION_INVALID"),
+    ({"window_journal_sha256": "0" * 64}, "WINDOW_EXCEPTION_INVALID"),
+    ({"window_journal_sha256": None}, "WINDOW_EXCEPTION_INVALID"),
+    ({"window_ended_at": "2026-11-28T11:59:58.999999Z"}, "WINDOW_EXCEPTION_INVALID"),
+    ({"throughput_per_hour": 0}, "WINDOW_INVALID"),
+])
+def test_vm113_window_exception_is_limited_to_approved_journal(change, reason):
+    policy = runtime_policy()
+    change = change.copy()
+    policy["instance_id"] = change.pop("instance_id", "news-ru-production-vm113")
+    policy["approval"]["window_exception"] = "vm113-news-ru-resource-window-shortfall-v1"
+    digest = change.pop(
+        "window_journal_sha256", "62def0cd9f05d7771e862a4b113822e9abb50eab7a4a57119bb80e7c6cbdccb1",
+    )
+    if digest is not None:
+        policy["approval"]["window_journal_sha256"] = digest
+    policy["measurement_evidence"].update(
+        {"window_id": "d12-vm113-omv-20261201T043009Z", "window_ended_at": "2026-11-28T11:59:59.137138Z"} | change,
+    )
+    schema = json.loads(Path(__file__).with_name("storage-policy-v2.schema.json").read_text(encoding="utf-8"))
+    if "window_ended_at" not in change:
+        assert jsonschema.Draft202012Validator(schema).is_valid(policy) == (reason is None)
+    if reason is None:
+        assert validate_runtime_policy(policy, now=NOW) == policy
+    else:
+        with pytest.raises(ValueError, match=reason):
+            validate_runtime_policy(policy, now=NOW)
+
+
+@pytest.mark.parametrize("defer_peaks", [False, True])
+def test_vm113_bootstrap_limits_operations(defer_peaks):
+    policy = runtime_policy()
+    policy.update(instance_id="news-ru-production-vm113", valid_from="2026-11-28T12:00:00Z",
+                  valid_until="2026-11-29T12:00:00Z")
+    policy["approval"]["bootstrap"] = "vm113-news-ru-measure-on-start-v1"
+    policy["measurement_evidence"]["throughput_per_hour"] = None
+    if defer_peaks:
+        evidence = policy["measurement_evidence"]
+        evidence.update(volume_peaks=None, window_started_at="2026-11-28T11:59:30Z",
+                        sample_count=2, sample_interval_seconds=30)
+        volume = policy["volumes"][0]
+        volume.update(measured_peak_bytes=0, measured_peak_inodes=0, hard_free_bytes=700, hard_free_inodes=250)
+        volume["hard_free_bytes"] = 600
+        with pytest.raises(ValueError, match="BOOTSTRAP_RESERVE_INVALID"):
+            validate_runtime_policy(policy, now=NOW)
+        volume["hard_free_bytes"] = 700
+        evidence["window_started_at"] = "2026-11-28T11:59:31Z"
+        with pytest.raises(ValueError, match="WINDOW_INVALID"):
+            validate_runtime_policy(policy, now=NOW)
+        evidence["window_started_at"] = "2026-11-28T11:59:30Z"
+        policy["approval"]["approved_at"] = "2026-11-28T12:15:01Z"
+        with pytest.raises(ValueError, match="BOOTSTRAP_BASELINE_STALE"):
+            validate_runtime_policy(policy, now=NOW + timedelta(minutes=16))
+        policy["approval"]["approved_at"] = "2026-11-28T12:00:00Z"
+    schema = json.loads(Path(__file__).with_name("storage-policy-v2.schema.json").read_text(encoding="utf-8"))
+    assert jsonschema.Draft202012Validator(schema).is_valid(policy)
+    sample = runtime_snapshot()
+    sample["instance_id"] = sample["metrics"]["instance_id"] = policy["instance_id"]
+    gates = evaluate_runtime_storage(sample, policy, now=NOW)["gates"]
+    assert gates["new_collection"] == "allowed"
+    assert all(gates[key] == "blocked" for key in ("new_preparation", "new_generation", "new_send"))
+    policy["valid_until"] = "2026-11-29T12:00:01Z"
+    with pytest.raises(ValueError, match="BOOTSTRAP_INVALID"):
+        validate_runtime_policy(policy, now=NOW)
+    del policy["approval"]["bootstrap"]
+    assert not jsonschema.Draft202012Validator(schema).is_valid(policy)
+    with pytest.raises(ValueError, match="RESERVE_UNMEASURED" if defer_peaks else "WINDOW_INVALID"):
+        validate_runtime_policy(policy, now=NOW)
 
 
 def runtime_snapshot():

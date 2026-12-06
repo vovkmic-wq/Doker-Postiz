@@ -865,3 +865,12 @@ alter its QGA/guest clock until an isolated method and skew bound are approved.
 - VM102 targeted Linux E8 tests: 259 passed / 0 failed / 0 skipped on Python 3.12.3 under root for POSIX protected-path semantics, using an isolated `/var/tmp` venv and source archive. The synthetic path-swap test fixture was fixed to execute only under `tmp_path`; reviewer PASS; production guard unchanged.
 - Full current-checkout `scripts/check.py`: passed on Python 3.12.0, package 0.15.28, 8,470 passed / 216 skipped / 0 failed; report `data/check-runs/20261204T195236Z-cf323950/report.json`. Skips include Linux/POSIX-vs-Windows, symlink privileges, and missing `TEST_DATABASE_URL`/owned-monitor PostgreSQL QA.
 - No Docker images/services, inference, D12, A22-N or external delivery were launched. VM102 returned to 0 containers. These results do not satisfy VM113/A22-N or production criteria.
+
+### 5 December 2026 — sealed Compose descriptor probe
+
+- Added `deployment/e8/a22n_compose_fd_probe.py` as a non-authorizing probe. On VM102 it verified standalone Compose 5.5.1 SHA-256 `db1889184726840f75c4f9c001048430d4f25b3be3cb084d3ddd762bc0aed576`, passed synthetic YAML by a sealed inherited memfd `/proc/self/fd/3`, and rendered expected `config --format json` output.
+- Receipt: `data/check-runs/a22n-compose-fd-probe-20261205/receipt.json`, SHA-256 `62dee3b38001c28940ffca19aa73e1edc6e181422579c4e71b155ac9d63e28ff`; probe source SHA-256 `9c6313aeca049bc78d500fdda734404f58a4950444e7dcc2e42c49f8df76a5cd`. Containers were 0 before/after; scratch files removed. One initial launch was rejected because SCP had not set execute mode; corrected on the temporary file, with no Docker call. This does not bind Docker socket identity, invoke create, or close A22-N. Keep the existing fail-closed executor and empty allowlist.
+
+## Правила переиспользования сборщика
+
+Используй `collect_web` и `SafeHTTP` пакета 0.15.28, которые уже подключены к NEWS. Эвристика `detect_language` даёт вспомогательный сигнал. Решение о допуске русскоязычного текста принимает действующая политика NEWS. Функция `messenger_items` преобразует уже полученные события. Подключение её к новому источнику требует авторизованного входа и проверки коллектора.

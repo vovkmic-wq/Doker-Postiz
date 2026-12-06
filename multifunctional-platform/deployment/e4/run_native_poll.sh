@@ -24,7 +24,14 @@ cleanup(){
     docker rm -f "$name-feed" "$name-db" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
-cd "$root"; mkdir tls keys raw sources
+cd "$root"; mkdir tls keys raw sources admission
+PYTHONPATH="$here/../e8" python3 - "$root/admission" "$instance" "$profile" <<'PY'
+from pathlib import Path
+import sys
+from seed_news_storage_admission import seed
+
+seed(Path(sys.argv[1]), sys.argv[2], profile=sys.argv[3])
+PY
 docker run -d --rm --name "$name-db" --network none --memory 256m --tmpfs /var/lib/postgresql/data:rw,size=150m \
     -e POSTGRES_HOST_AUTH_METHOD=trust "$pg" >/dev/null
 for ((i=0;i<45;i++)); do
@@ -44,7 +51,7 @@ nsenter -t "$pid" -n ip addr add 93.184.216.34/32 dev lo
 test -z "$(nsenter -t "$pid" -n ip route show default)"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout tls/leaf.key -out tls/leaf.pem \
     -subj /CN=fixture -addext 'subjectAltName=IP:93.184.216.34' 2>/dev/null
-chown -R 10001:10001 tls keys raw
+chown -R 10001:10001 tls keys raw admission
 mkdir -p sources/config/extraction
 printf '%s' '{"title_selector":"h1","body_selector":"article","date_selector":"time"}' > sources/config/extraction/fixture.json
 chmod 755 sources sources/config sources/config/extraction
@@ -66,6 +73,9 @@ done
 poll() {
     local pass=$1
     docker run --rm "${opts[@]}" "${state[@]}" -v "$root/tls/leaf.pem:$ca:ro" \
+        -v "$root/admission:/run/storage-admission:ro" \
+        -e EDITORIAL_STORAGE_ADMISSION_MODE=synthetic_test -e E8_SYNTHETIC_TRANSPORT=1 \
+        -e EDITORIAL_STORAGE_ADMISSION_INPUT_DIR=/run/storage-admission \
         -e EDITORIAL_INSTANCE_ID="$instance" -e EDITORIAL_CONTROL_DSN_FILE=/run/secrets/poll-control \
         -e EDITORIAL_NEWS_DSN_FILE=/run/secrets/news -e EDITORIAL_SOURCE_ROOT=/etc/editorial \
         "$image" --once | tee "$root/$pass.json"

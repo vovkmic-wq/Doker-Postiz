@@ -288,6 +288,39 @@ test('upstream candidate cannot be built without explicit test-only flag, loopba
   ]) assert.throws(() => main(values, () => assert.fail('No Docker for unsafe test build'), __dirname, {}), error);
 });
 
+test('paused NEWS OCI build requires a digest registry, exact HTTPS origin and candidate tag', () => {
+  const original = [
+    '--build', '--paused-news-oci-layout', '/private/fixture/oci',
+    '--source-root', sourceRoot, '--origin', 'https://postiz-news.vm113.home.arpa',
+    '--tag', 'max-postiz-linux:news-ru-vm113-2.26.0-paused-candidate',
+  ];
+  const noDocker = () => assert.fail('Docker must not run for an unbound candidate');
+  const digestBuild = [
+    ...original.slice(0, -1), original.at(-1) + '-digest',
+    '--paused-news-registry-port', '35443',
+  ];
+  assert.throws(() => main(original, noDocker, __dirname, {}),
+    /PRODUCTION_BUILD_REGISTRY_PORT_REQUIRED/);
+  for (const [needle, replacement] of [
+    ['https://postiz-news.vm113.home.arpa', 'https://postiz.example'],
+    ['max-postiz-linux:news-ru-vm113-2.26.0-paused-candidate-digest', 'max-postiz-linux:production'],
+  ]) {
+    assert.throws(() => main(digestBuild.map(value => value === needle ? replacement : value),
+      noDocker, __dirname, {}), /PRODUCTION_BUILD_PAUSED_NEWS_BINDING_INVALID/);
+  }
+  assert.throws(() => argumentsFor([...original, '--test-only-upstream-candidate']),
+    /PRODUCTION_BUILD_SECURITY_FLAG_INVALID/);
+  for (const port of ['0', '443', '65536', '035443', '127.0.0.1:35443', '35443/foo']) {
+    assert.throws(() => argumentsFor([...original, '--paused-news-registry-port', port]),
+      /PRODUCTION_BUILD_REGISTRY_PORT_INVALID/);
+  }
+  assert.throws(() => argumentsFor([...args, '--paused-news-registry-port', '35443']),
+    /PRODUCTION_BUILD_REGISTRY_PORT_INVALID/);
+  assert.equal(argumentsFor(digestBuild)['--paused-news-registry-port'], '35443');
+  assert.throws(() => main([...original, '--paused-news-registry-port', '35443'],
+    noDocker, __dirname, {}), /PRODUCTION_BUILD_PAUSED_NEWS_BINDING_INVALID/);
+});
+
 test('test-only candidate build requires an exact verified source root before Docker', () => {
   const values = args.filter((value, index) => value !== '--source-root' && index !== args.indexOf('--source-root') + 1);
   assert.throws(() => main(values, () => assert.fail('No Docker without source provenance'), __dirname, {}),

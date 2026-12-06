@@ -57,6 +57,31 @@ def _unique_pairs(pairs: list[tuple]) -> dict:
     return value
 
 
+def verify_storage_support_recovery(
+    support: dict, key: Ed25519PublicKey, key_id: str, *, instance_id: str, profile: str,
+    policy_pin: str, boundary_pin: str, now: datetime, max_age_seconds: int,
+) -> tuple[datetime, datetime, datetime]:
+    """Verify the support authority, checkpoint scope, and ordered recovery timestamps."""
+    _verify(support, key, key_id, "STORAGE_PRODUCER_SUPPORT_SIGNATURE_INVALID")
+    if (set(support) != _SUPPORT_FIELDS or support["schema"] != "storage-support-evidence-v2"
+            or support["instance_id"] != instance_id or support["profile"] != profile
+            or support["policy_sha256"] != policy_pin or support["boundary_sha256"] != boundary_pin
+            or any(not isinstance(support[field], str) or not _SHA256.fullmatch(support[field])
+                   for field in ("policy_sha256", "backup_receipt_sha256", "restore_receipt_sha256", "boundary_sha256"))):
+        raise ValueError("STORAGE_PRODUCER_SUPPORT_SCOPE_MISMATCH")
+    support_at = _time(support["observed_at"], "STORAGE_PRODUCER_SUPPORT_TIME_INVALID")
+    if not 0 <= (now - support_at).total_seconds() <= max_age_seconds:
+        raise ValueError("STORAGE_PRODUCER_SUPPORT_TIME_INVALID")
+    recovery = support["backup_restore"]
+    if not isinstance(recovery, dict):
+        raise ValueError("STORAGE_PRODUCER_RECOVERY_INVALID")
+    backup_at = _time(recovery.get("last_verified_backup_at"), "STORAGE_PRODUCER_RECOVERY_INVALID")
+    restore_at = _time(recovery.get("last_restore_test_at"), "STORAGE_PRODUCER_RECOVERY_INVALID")
+    if not backup_at <= restore_at <= support_at or recovery.get("last_restore_test_state") != "passed":
+        raise ValueError("STORAGE_PRODUCER_RECOVERY_INVALID")
+    return support_at, backup_at, restore_at
+
+
 def produce_storage_snapshot(
     *,
     policy_bytes: bytes,
@@ -91,23 +116,11 @@ def produce_storage_snapshot(
         raise ValueError("STORAGE_PRODUCER_KEYS_NOT_SEPARATE")
 
     support = deepcopy(support)
-    _verify(support, support_key, support_key_id, "STORAGE_PRODUCER_SUPPORT_SIGNATURE_INVALID")
-    if (set(support) != _SUPPORT_FIELDS or support["schema"] != "storage-support-evidence-v2"
-            or support["instance_id"] != policy["instance_id"] or support["profile"] != policy["profile"]
-            or support["policy_sha256"] != policy_pin or support["boundary_sha256"] != boundary_pin
-            or any(not isinstance(support[key], str) or not _SHA256.fullmatch(support[key])
-                   for key in ("backup_receipt_sha256", "restore_receipt_sha256", "boundary_sha256"))):
-        raise ValueError("STORAGE_PRODUCER_SUPPORT_SCOPE_MISMATCH")
-    support_at = _time(support["observed_at"], "STORAGE_PRODUCER_SUPPORT_TIME_INVALID")
-    if not 0 <= (started - support_at).total_seconds() <= policy["metric_max_age_seconds"]:
-        raise ValueError("STORAGE_PRODUCER_SUPPORT_TIME_INVALID")
-    recovery = support["backup_restore"]
-    if not isinstance(recovery, dict):
-        raise ValueError("STORAGE_PRODUCER_RECOVERY_INVALID")
-    backup_at = _time(recovery.get("last_verified_backup_at"), "STORAGE_PRODUCER_RECOVERY_INVALID")
-    restore_at = _time(recovery.get("last_restore_test_at"), "STORAGE_PRODUCER_RECOVERY_INVALID")
-    if not backup_at <= restore_at <= support_at or recovery.get("last_restore_test_state") != "passed":
-        raise ValueError("STORAGE_PRODUCER_RECOVERY_INVALID")
+    support_at, _, _ = verify_storage_support_recovery(
+        support, support_key, support_key_id, instance_id=policy["instance_id"], profile=policy["profile"],
+        policy_pin=policy_pin, boundary_pin=boundary_pin, now=started,
+        max_age_seconds=policy["metric_max_age_seconds"],
+    )
 
     evidence = policy["measurement_evidence"]
     if collector != {

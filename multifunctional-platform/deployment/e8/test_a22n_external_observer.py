@@ -2,6 +2,7 @@ import json
 import hashlib
 import os
 from pathlib import Path
+from contextlib import nullcontext
 from subprocess import CompletedProcess
 import sys
 import threading
@@ -9,6 +10,36 @@ import threading
 import pytest
 
 import a22n_external_observer as observer
+import a22n_vm113_forced_probe as forced_probe
+
+
+@pytest.fixture(autouse=True)
+def mock_pve_tcp(monkeypatch):
+    monkeypatch.setattr(observer.socket, "create_connection", lambda *_args, **_kwargs: nullcontext())
+
+
+@pytest.mark.parametrize("command", [
+    "", "qm status 113", "a22n-vm113-capacity 0", "a22n-vm113-capacity 91",
+    "a22n-vm113-capacity 10; id", "a22n-vm113-capacity 10\n",
+])
+def test_vm113_forced_probe_rejects_noncanonical_commands(monkeypatch, command):
+    monkeypatch.setenv("SSH_ORIGINAL_COMMAND", command)
+    monkeypatch.setattr(forced_probe.subprocess, "run", lambda *_a, **_k: pytest.fail("unexpected process"))
+    assert forced_probe.main() == 2
+
+
+def test_vm113_forced_probe_dispatches_only_generated_wrapper(monkeypatch):
+    monkeypatch.setenv("SSH_ORIGINAL_COMMAND", "a22n-vm113-capacity 10")
+    expected = observer._remote_wrapper(10, target_vm113=True)
+
+    def run(argv, **kwargs):
+        assert argv[1:] == ["-B", "-c", expected]
+        assert kwargs["stdin"] == forced_probe.subprocess.DEVNULL
+        assert '"exec", "113"' in expected and '"exec", "102"' not in expected
+        return CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(forced_probe.subprocess, "run", run)
+    assert forced_probe.main() == 0
 
 
 def sample():
@@ -61,6 +92,44 @@ def test_missing_identity_pin_fails_closed(tmp_path, monkeypatch):
     identity, known_hosts = setup_inputs(tmp_path)
     monkeypatch.setattr(observer, "PINNED_IDENTITY_FILE_SHA256", "")
     assert observer._trust_inputs(identity, known_hosts) is False
+
+
+def test_vm113_requires_its_own_pins_and_refuses_other_guests(tmp_path, monkeypatch):
+    identity, known_hosts = setup_inputs(tmp_path)
+    monkeypatch.setattr(observer, "PINNED_IDENTITY_FILE_SHA256", hashlib.sha256(identity.read_bytes()).hexdigest())
+    monkeypatch.setattr(observer, "VM113_IDENTITY_FILE_SHA256", "")
+    monkeypatch.setattr(observer.subprocess, "run", lambda *a, **k: pytest.fail("must not execute"))
+    assert observer.probe_once(
+        identity, known_hosts, host=observer.VM113_PVE_HOST, vmid="112", target_vm113=True,
+    )["probe_failure_code"] == "target_not_allowlisted"
+    assert observer.probe_once(
+        identity, known_hosts, host=observer.VM113_PVE_HOST, vmid="113", target_vm113=True,
+    )["probe_failure_code"] == "ssh_trust_unpinned_or_invalid"
+
+
+def test_vm113_probe_reads_only_its_fixed_host_and_guest(tmp_path, monkeypatch):
+    identity, known_hosts = setup_inputs(tmp_path)
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        if argv[0] == "ip":
+            return CompletedProcess(argv, 0, b"10.20.30.142 dev eth0 src 10.20.30.143", b"")
+        packet = json.dumps({
+            "status": "returned", "returncode": 0, "stdout": "{}",
+            "stderr_nonempty": False,
+        }).encode()
+        return CompletedProcess(argv, 0, packet, b"")
+
+    monkeypatch.setattr(observer, "_trust_inputs", lambda *args: args[-1] is True)
+    monkeypatch.setattr(observer.subprocess, "run", run)
+    row = observer.probe_once(
+        identity, known_hosts, host=observer.VM113_PVE_HOST, vmid="113", target_vm113=True,
+    )
+    assert row["probe_failure_code"] == "guest_output_invalid"
+    assert calls[0] == ["ip", "route", "get", "10.20.30.142"]
+    assert calls[1][-2] == "root@10.20.30.142"
+    assert calls[1][-1] == "a22n-vm113-capacity 60"
 
 
 @pytest.mark.parametrize(
@@ -351,7 +420,6 @@ def test_happy_path_is_sanitized_and_compatible(monkeypatch, tmp_path):
     monkeypatch.setattr(observer, "_trust_inputs", lambda *_: True)
     sequence = [
         CompletedProcess([], 0, b"10.20.30.1 dev eth0 src 10.20.30.2\n", b""),
-        CompletedProcess([], 0, b"", b""),
         CompletedProcess(
             [],
             0,
@@ -387,7 +455,6 @@ def test_invalid_psi_is_not_transferred_to_a22_journal(monkeypatch, tmp_path):
     payload = {**sample(), "pressure": {"schema": "linux-psi-v1", "cpu": {"some": {"avg10": float("nan")}}}}
     sequence = [
         CompletedProcess([], 0, b"10.20.30.1 dev eth0 src 10.20.30.2\n", b""),
-        CompletedProcess([], 0, b"", b""),
         CompletedProcess([], 0, json.dumps({"status": "returned", "returncode": 0,
             "stdout": json.dumps(payload), "stderr_nonempty": False}).encode(), b""),
     ]
@@ -410,7 +477,6 @@ def test_invalid_docker_storage_is_not_transferred_to_a22_journal(monkeypatch, t
                           "full": {"avg10": 1, "avg60": 1, "avg300": 1, "total_us": 10}}}}
     sequence = [
         CompletedProcess([], 0, b"10.20.30.1 dev eth0 src 10.20.30.2\n", b""),
-        CompletedProcess([], 0, b"", b""),
         CompletedProcess([], 0, json.dumps({"status": "returned", "returncode": 0,
             "stdout": json.dumps(payload), "stderr_nonempty": False}).encode(), b""),
     ]
@@ -427,7 +493,6 @@ def test_guest_duplicate_pressure_key_is_rejected(monkeypatch, tmp_path):
     raw = json.dumps(sample())[:-1] + ',"pressure":{"schema":"linux-psi-v1","schema":"linux-psi-v1"}}'
     sequence = [
         CompletedProcess([], 0, b"10.20.30.1 dev eth0 src 10.20.30.2\n", b""),
-        CompletedProcess([], 0, b"", b""),
         CompletedProcess([], 0, json.dumps({"status": "returned", "returncode": 0,
             "stdout": raw, "stderr_nonempty": False}).encode(), b""),
     ]
@@ -450,7 +515,6 @@ def test_ssh_error_codes_never_return_stderr(monkeypatch, tmp_path, stderr, code
     monkeypatch.setattr(observer, "_trust_inputs", lambda *_: True)
     sequence = [
         CompletedProcess([], 0, b"dev eth0", b""),
-        CompletedProcess([], 0, b"", b""),
         CompletedProcess([], 255, b"", stderr),
     ]
     monkeypatch.setattr(observer.subprocess, "run", lambda *a, **k: sequence.pop(0))
@@ -486,7 +550,6 @@ def test_qga_failures_are_classified(monkeypatch, tmp_path, bridge, code):
     monkeypatch.setattr(observer, "_trust_inputs", lambda *_: True)
     sequence = [
         CompletedProcess([], 0, b"dev eth0", b""),
-        CompletedProcess([], 0, b"", b""),
         CompletedProcess([], 0, bridge, b""),
     ]
     monkeypatch.setattr(observer.subprocess, "run", lambda *a, **k: sequence.pop(0))

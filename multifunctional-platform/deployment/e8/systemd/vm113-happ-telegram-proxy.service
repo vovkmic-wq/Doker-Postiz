@@ -1,0 +1,15 @@
+[Unit]
+Description=VM113 private Telegram proxy socket forwarder
+Requires=vm113-happ-telegram.service
+After=vm113-happ-telegram.service
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=8 --exit-idle-time=25s 127.0.0.1:17809
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32

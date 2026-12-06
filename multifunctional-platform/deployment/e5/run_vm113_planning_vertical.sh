@@ -65,6 +65,7 @@ for scenario in plan unknown; do
         -v "$here/recipe_schedule_http_smoke.py:/probe/recipe_schedule_http_smoke.py:ro" \
         -v "$profiles/examples/recipes.json:/probe/recipes.json:ro" \
         -v "$here/planning_http_vertical.py:/probe/planning_http_vertical.py:ro" \
+        -v "$here/../e8/seed_news_storage_admission.py:/probe/seed_news_storage_admission.py:ro" \
         -v "$here/normalizer_container_smoke.py:/probe/normalizer_container_smoke.py:ro" \
         -v "$profiles/state_store_schema.sql:/opt/editorial/profiles/state_store_schema.sql:ro" \
         -v "$profiles/job_api_schema.sql:/opt/editorial/profiles/job_api_schema.sql:ro" \

@@ -1,5 +1,7 @@
 """Read host-level resource counters on Linux for an external capacity observer."""
 
+from __future__ import annotations
+
 import json
 import math
 import os
@@ -7,7 +9,6 @@ import re
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
-import tomllib
 import time
 
 
@@ -27,6 +28,7 @@ STABLE_GUEST_ERROR_CODES = frozenset({
     "CAPACITY_A22N_DOCKER_MOUNT_UUID_MISMATCH", "CAPACITY_A22N_MOUNT_PIN_INVALID",
     "CAPACITY_CGROUP_V2_REQUIRED", "CAPACITY_CONTAINER_CGROUP_MISMATCH",
     "CAPACITY_CONTAINER_ID_INVALID", "CAPACITY_CONTAINER_SAMPLE_CHANGED",
+    "CAPACITY_CONTAINER_MEMORY_MAX_INVALID", "CAPACITY_CONTAINER_SWAP_CURRENT_INVALID",
     "CAPACITY_CONTAINERD_CONFIG_INVALID", "CAPACITY_CONTAINERD_CONFIG_UNAVAILABLE",
     "CAPACITY_CONTAINERD_CONFIG_UNPINNED", "CAPACITY_CONTAINERD_PROCESS_ARGS_UNSUPPORTED",
     "CAPACITY_CONTAINERD_PROCESS_CHANGED", "CAPACITY_CONTAINERD_PROCESS_INVALID",
@@ -78,6 +80,9 @@ def read_pressure(proc=Path("/proc/pressure")):
         parsed = {}
         for line in lines:
             parts = line.split()
+            # Linux may expose a system-wide CPU full line, always zero.
+            if resource == "cpu" and parts == ["full", "avg10=0.00", "avg60=0.00", "avg300=0.00", "total=0"]:
+                continue
             if not parts or parts[0] not in series_names or parts[0] in parsed:
                 raise ValueError("CAPACITY_PSI_INVALID")
             fields = {}
@@ -404,6 +409,8 @@ def _containerd_directory_state(directory):
 
 def _containerd_config_root(raw):
     """Parse the effective containerd dump and require one canonical root path."""
+    import tomllib
+
     try:
         value = tomllib.loads(raw).get("root")
     except (TypeError, tomllib.TOMLDecodeError) as exc:
@@ -548,13 +555,52 @@ def container_memory(cid, pid, *, proc=Path("/proc"), cgroups=Path("/sys/fs/cgro
             counted += 1
     if not counted or (proc / str(pid) / "cgroup").read_text().splitlines() != lines:
         raise ValueError("CAPACITY_CONTAINER_SAMPLE_CHANGED")
-    return {
+    result = {
         "rss_sum_bytes": rss_kib * 1024, "rss_processes": counted,
         "anonymous_bytes": int(stats["anon"]), "file_bytes": int(stats["file"]),
         "memory_current_bytes": int((directory / "memory.current").read_text()),
         "memory_peak_bytes": int((directory / "memory.peak").read_text()),
         "oom_kills": int(events["oom_kill"]),
     }
+    # Keep optional kernel counters absent when the running kernel does not
+    # expose them. In particular, do not turn an unavailable counter into 0.
+    try:
+        memory_max = (directory / "memory.max").read_text().strip()
+    except FileNotFoundError:
+        pass
+    else:
+        if memory_max == "max":
+            result["memory_limit_unlimited"] = True
+        elif memory_max.isdecimal():
+            result["memory_limit_bytes"] = int(memory_max)
+        else:
+            raise ValueError("CAPACITY_CONTAINER_MEMORY_MAX_INVALID")
+
+    for source, target in (
+        ("max", "memory_events_max"),
+        ("high", "memory_events_high"),
+        ("oom", "memory_events_oom"),
+    ):
+        if source in events:
+            result[target] = int(events[source])
+    for source, target in (
+        ("inactive_file", "inactive_file_bytes"),
+        ("active_file", "active_file_bytes"),
+        ("shmem", "shmem_bytes"),
+        ("workingset_refault_anon", "workingset_refault_anon_events"),
+        ("workingset_refault_file", "workingset_refault_file_events"),
+    ):
+        if source in stats:
+            result[target] = int(stats[source])
+    try:
+        swap_current = (directory / "memory.swap.current").read_text().strip()
+    except FileNotFoundError:
+        pass
+    else:
+        if not swap_current.isdecimal():
+            raise ValueError("CAPACITY_CONTAINER_SWAP_CURRENT_INVALID")
+        result["memory_swap_current_bytes"] = int(swap_current)
+    return result
 
 
 if __name__ == "__main__":

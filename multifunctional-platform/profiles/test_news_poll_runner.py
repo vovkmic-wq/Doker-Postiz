@@ -7,7 +7,91 @@ from threading import Barrier, Lock
 
 import pytest
 
-from news_poll_runner import _validate_runtime, main, reconcile_poll_once, run_cycle
+from news_poll_runner import _source_http, _validate_runtime, main, reconcile_poll_once, run_cycle
+
+
+def test_source_http_refuses_redirect_before_requesting_target(monkeypatch):
+    import httpx
+    from max_postiz_agent import network
+    from max_postiz_agent.config import AgentError
+
+    requests = []
+
+    def redirect(request):
+        requests.append(request.url.path)
+        return httpx.Response(302, headers={"Location": "https://192.0.0.9/unapproved"})
+
+    safe_http = network.SafeHTTP
+    monkeypatch.setattr(network, "SafeHTTP", lambda **kwargs: safe_http(
+        transport=httpx.MockTransport(redirect), **kwargs,
+    ))
+    client = _source_http()
+    try:
+        with pytest.raises(AgentError, match="SOURCE_REDIRECT_LIMIT"):
+            client.get("https://192.0.0.9/feed")
+    finally:
+        client.close()
+    assert requests == ["/feed"]
+
+
+@pytest.mark.parametrize("layout", ["legacy", "multiple", "duplicate"])
+def test_source_relay_keeps_origin_tls_identity_and_denies_other_urls(tmp_path, monkeypatch, layout):
+    import httpx
+    import news_poll_runner
+    from max_postiz_agent.config import AgentError
+
+    socket_path = tmp_path.resolve() / "source.sock"
+    socket_path.touch()
+    policy_path = tmp_path / "policy.json"
+    url = "https://feed.example.org/rss"
+    route = {
+        "socket": str(socket_path), "address": "192.0.0.9", "urls": [url],
+    }
+    other_socket = tmp_path.resolve() / "other.sock"
+    other_socket.touch()
+    other_url = "https://district.example.org/feed"
+    other_route = {"socket": str(other_socket), "address": "192.0.0.10", "urls": [other_url]}
+    configs = {
+        "legacy": route,
+        "multiple": {"routes": [route, other_route]},
+        "duplicate": {"routes": [route, route]},
+    }
+    policy_path.write_text(json.dumps(configs[layout]))
+    monkeypatch.setenv("EDITORIAL_SOURCE_HTTPS_RELAY_CONFIG_FILE", str(policy_path))
+    monkeypatch.setattr(news_poll_runner.stat, "S_ISSOCK", lambda _mode: True)
+    requests = []
+
+    def transport(**kwargs):
+        assert kwargs["trust_env"] is False
+
+        def fetch(request):
+            requests.append((
+                kwargs["uds"], request.url.host, request.headers["host"], request.extensions["sni_hostname"],
+            ))
+            return httpx.Response(200, content=b"feed")
+
+        return httpx.MockTransport(fetch)
+
+    monkeypatch.setattr(httpx, "HTTPTransport", transport)
+    if layout == "duplicate":
+        with pytest.raises(ValueError, match="NEWS_SOURCE_RELAY_URL_DUPLICATE"):
+            _source_http()
+        assert not requests
+        return
+    client = _source_http()
+    try:
+        with pytest.raises(AgentError, match="NEWS_SOURCE_RELAY_URL_DENIED"):
+            client.get("https://feed.example.org/other")
+        status, body, _, final_url = client.get(url)
+        assert (status, body, final_url) == (200, b"feed", url)
+        if layout == "multiple":
+            assert client.get(other_url)[3] == other_url
+    finally:
+        client.close()
+    expected = [(str(socket_path), "192.0.0.9", "feed.example.org", "feed.example.org")]
+    if layout == "multiple":
+        expected.append((str(other_socket), "192.0.0.10", "district.example.org", "district.example.org"))
+    assert requests == expected
 
 
 def test_poll_runner_leaves_paused_instance_idle():

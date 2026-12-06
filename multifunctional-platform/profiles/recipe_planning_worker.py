@@ -88,7 +88,10 @@ def run_one(client, role, worker_id, request_id, journal_path):
     ).hexdigest()
     recipe_id = env.get("recipe_id")
     snapshot_key = "ready" if role == "S19" else "ready_recipes"
-    snapshots = env.get("payload", {}).get(snapshot_key, [])
+    payload = env["payload"]
+    snapshots = payload.get(snapshot_key, [])
+    resource = ({"kind": "reserve", "id": payload.get("reserve_id")} if role == "S19"
+                else {"kind": "slot", "id": payload.get("calendar_id")})
     if (
         env["task_type"] != task_type
         or not isinstance(recipe_id, str)
@@ -97,7 +100,7 @@ def run_one(client, role, worker_id, request_id, journal_path):
         or not _validator(payload_schema).is_valid(env["payload"])
         or input_digest != env["input_hash"]
         or grant["worker_id"] != worker_id
-        or grant["resource"] != {"kind": "recipe", "id": recipe_id}
+        or grant["resource"] != resource
         or grant["job_id"] != env["job_id"]
         or proof["job_id"] != env["job_id"]
         or grant["operation_id"] != env["operation_id"]

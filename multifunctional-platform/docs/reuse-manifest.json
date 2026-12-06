@@ -1780,7 +1780,7 @@
     "final_overrides": {
       "multifunctional-platform/profiles/Dockerfile": {
         "origin": "release_checkout",
-        "sha256": "4bcbe44a3e4c6663b9adb62b9e34b324c781273985857668362b22f87e83afe3"
+        "sha256": "01eb89dcb0cce752eb75240ac0e5de2681ae993b605c5c1a3a18ddc085c2c545"
       },
       "multifunctional-platform/profiles/registry.py": {
         "origin": "release_checkout",
@@ -1896,7 +1896,7 @@
       },
       "multifunctional-platform/profiles/Dockerfile.news-poll-worker": {
         "origin": "release_checkout",
-        "sha256": "1f58ceec2c709c3de3a723f39837abe23f37212b8b92a23f3579989a6e058b99"
+        "sha256": "21b6376fd31f39ca124fd75d30b437db6e082d55e79f7376ab985263057a4a7b"
       },
       "multifunctional-platform/profiles/compose.news-poll-worker.yaml": {
         "origin": "release_checkout",
@@ -1904,7 +1904,7 @@
       },
       "multifunctional-platform/profiles/test_news_poll_container.py": {
         "origin": "release_checkout",
-        "sha256": "8e0420c3a072c1331bb4f7f7cb475aeb9c1c7433675b3a4c398a1eb409e5c0c3"
+        "sha256": "438d77333c604723430fc0ae32c36985437eb17746c4c866a101e8e14b455487"
       },
       "multifunctional-platform/profiles/validate_profiles.py": {
         "origin": "release_checkout",
@@ -2008,11 +2008,11 @@
       },
       "multifunctional-platform/profiles/finance_store.py": {
         "origin": "release_checkout",
-        "sha256": "111562e0ab6e2fa6d523dfb2c5be7b8124df2fa4789659c58669db0386cc54d9"
+        "sha256": "d526198028a564a2d84cb92b1b85388439224d9266c2b72d298bc146cac61192"
       },
       "multifunctional-platform/profiles/test_finance_store.py": {
         "origin": "release_checkout",
-        "sha256": "42e0986c7a99383c92ef9b41b3422d0fa3002289cd80005778af560a19ffc3ca"
+        "sha256": "57c43432aa4b8d8ce878a054374908fb5e492696847b092f32bdc208888c9b05"
       },
       "multifunctional-platform/profiles/trend_scoring.py": {
         "origin": "release_checkout",
@@ -2236,7 +2236,7 @@
       },
       "multifunctional-platform/profiles/Dockerfile.finance-ingest": {
         "origin": "release_checkout",
-        "sha256": "d7be9fa66ed696ab6e04cdf1a5b4f79b677c8fd4a078c7e0eb078cddbec092f7"
+        "sha256": "59ffa7427bb7bcfb9e5cd22466a282ecbb8be969a7285d3f8624eb9e915d95cc"
       },
       "multifunctional-platform/profiles/compose.finance-ingest.yaml": {
         "origin": "release_checkout",
@@ -6547,6 +6547,35 @@
         "No approved provider or terms are enabled; the tracked policy template is empty and disabled",
         "No Docker build, VM113/runtime, live market-data, working server, VM112, or external destination was used",
         "D12 capacity soak remained active and was not changed"
+      ]
+    },
+    {
+      "id": "D11-news-poll-capacity-recovery-01528-2026-12-05",
+      "package_version": "0.15.28",
+      "files": {
+        "multifunctional-platform/profiles/test_news_poll_container.py": "a0f89108c48141eee36f83384eeef5f114e5db6ad430e02472097d05cfdba558",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "2a9dfa1ccdd7b6b6e191cfc5e5cf17197fd6d5f58d1276d2b85d802370a5e133"
+      },
+      "checks": {
+        "focused": "184 passed, 2 Windows symlink skips"
+      },
+      "limits": [
+        "Synthetic worker regression, without live polling or publication"
+      ]
+    },
+    {
+      "id": "D11-news-retention-rls-01528-2026-12-05",
+      "package_version": "0.15.28",
+      "files": {
+        "multifunctional-platform/profiles/news_retention_references.py": "f938a4c809d340e461b94c1cd18a0851a3f524876cd4476230dbbb40f796ac19",
+        "multifunctional-platform/deployment/e8/test_storage_c05_archive_fixture.py": "52f590f7f33c26357502e15efa45b7b72138d199a9be31e70d2b13a9e07a14d3"
+      },
+      "checks": {
+        "focused": "30 passed, 1 missing local PostgreSQL DSN",
+        "vm113": "PostgreSQL hidden-reference test passed in a disposable container"
+      },
+      "limits": [
+        "Read-only preflight; C05 purge and production retention remain separate"
       ]
     },
     {

@@ -6,6 +6,7 @@ RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as
 WORKDIR /opt/finance-ingest
 COPY multifunctional-platform/profiles/finance_facts.py ./
 COPY multifunctional-platform/profiles/finance_batch.py ./
+COPY multifunctional-platform/profiles/finance_cbr_daily.py ./
 COPY multifunctional-platform/profiles/finance_source_policy.py ./
 COPY multifunctional-platform/profiles/finance_store.py ./
 COPY multifunctional-platform/profiles/finance_bulletin.py ./

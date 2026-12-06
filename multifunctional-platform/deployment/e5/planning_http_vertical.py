@@ -10,12 +10,14 @@ import threading
 import time
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
 from pathlib import Path
 
 import psycopg
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from cryptography.hazmat.primitives import serialization
+from PIL import Image
 from psycopg.types.json import Jsonb
 import uvicorn
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -24,11 +26,16 @@ import artifact_store_service
 import job_api_service
 import state_store_service
 from normalizer_container_smoke import portion_request
+from recipe_normalizer_worker import _canonical
 from recipe_rules_asset import C05RecipeRulesAdapter
 from recipe_planning import planning_command_id, reserve_key
 from recipe_planning_worker import run_one
+from recipe_source_rights import _archive_matches, evidence_statement, review_source_rights
+from recipe_task_contract import _validator, validate_c07_result
+from recept_asset_store import ReceptAssetStore
 from recept_http import CONTRACT_DIR, ReceptHTTPClient
 from registry import validate_disposable_test_database
+from seed_news_storage_admission import seed as seed_storage
 
 
 @contextmanager
@@ -118,21 +125,26 @@ def smoke(*, test_unknown, retained=None):
             key_id="fixture",
         )
 
-        def asset(name):
+        def asset(name, *, raw=None, kind="source_original", media_type="text/plain", rights=()):
             return adapter._persist_asset(
-                raw=name.encode(),
+                raw=name.encode() if raw is None else raw,
                 operation_id="op-" + name,
                 trace_id="trace-fixture",
-                kind="source_original",
-                media_type="text/plain",
-                rights_evidence=[],
+                kind=kind,
+                media_type=media_type,
+                rights_evidence=list(rights),
                 pin_reference_id="ref-" + name,
             )[0]
 
-        evidence = {
-            key: asset(key)
-            for key in ["original", "snapshot", "rights", "conversion", "review", "photo", "media"]
-        }
+        # The planner contract requires a review reference. This fixture has no S10 run.
+        review_marker = asset("unreviewed-planner-fixture", raw=b"Synthetic planning fixture; S10 not run")
+        image = BytesIO()
+        Image.new("RGB", (12, 8), (40, 100, 30)).save(image, format="PNG")
+        photo_bytes = image.getvalue()
+        article_url = "https://example.invalid/recipe"
+        photo_url = f"{article_url}/images/{hashlib.sha256(photo_bytes).hexdigest()}.png"
+        original_bytes = f"Rice. Serves 2. 100 g rice, 200 ml water. Cook the rice. Opening photo: {photo_url}\n".encode()
+        original = asset("original", raw=original_bytes)
         services["artifact-store"] = stack.enter_context(
             http(
                 artifact_store_service.create_app(
@@ -159,7 +171,20 @@ def smoke(*, test_unknown, retained=None):
                 port=18003,
             )
         )
-        jobs = job_api_service.Jobs(s04, client("S04"), secrets.token_bytes(40), pins)
+        instance_id = "e56-recipes" if retained is not None else "e5-recipes"
+        admission_dir = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="e5-storage-"))).resolve(
+            strict=True
+        )
+        seed_storage(admission_dir, instance_id, profile="recipes")
+        jobs = job_api_service.Jobs(
+            s04, client("S04"), secrets.token_bytes(40), pins,
+            admission_env={
+                "EDITORIAL_INSTANCE_ID": instance_id,
+                "EDITORIAL_STORAGE_ADMISSION_MODE": "synthetic_test",
+                "EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": str(admission_dir),
+                "E8_SYNTHETIC_TRANSPORT": "1",
+            },
+        )
         services["job-api"] = stack.enter_context(
             http(job_api_service.create_app(jobs, [credentials[r] for r in ("S02", "S19", "S20")]))
         )
@@ -178,29 +203,107 @@ def smoke(*, test_unknown, retained=None):
             {"platform": platform, "target_id": "synthetic-" + platform}
             for platform in ("max", "telegram")
         ]
-        recipe = portion_request(evidence["original"])["original"]
+        normalization_request = portion_request(original)
+        recipe = normalization_request["original"]
+        assert recipe["source"]["url"] == article_url
+        config_file = Path(__file__).with_name("recipes.json")
+        if not config_file.is_file():
+            config_file = Path(__file__).parents[2] / "profiles/examples/recipes.json"
+        profile = json.loads(config_file.read_bytes())
+        source_id = recipe["source"]["source_id"]
+        source_grant = {"status": "verified", "basis": "synthetic E5 source grant",
+                        "evidence_hashes": [], "allowed_uses": ["full_translation", "image"]}
+        profile["sources"] = [{"source_id": source_id, "kind": "rss", "enabled": False,
+                               "url": "https://example.invalid/rss", "rights": source_grant,
+                               "collector": {"max_items_per_run": 10, "language_hint": "en", "full_text": True}}]
+
+        def archive_rights(item_id, item_url, subject, scopes):
+            terms = asset(f"terms-{item_id}", raw=f"Synthetic {subject} permission".encode(), kind="source_terms")
+            rights = {"subject": subject, "decision": "verified", "scope": scopes,
+                      "rights_holder": "Fixture author", "attribution": "Fixture author",
+                      "terms": terms, "license_url": "https://example.invalid/terms", "restrictions": []}
+            proof = evidence_statement(original, article_url, item_id, item_url, rights, observed_in_original=True)
+            rights["proof"] = asset(f"proof-{item_id}", raw=proof, kind="license_evidence")
+            source_grant["evidence_hashes"].append(rights["proof"]["sha256"])
+            return rights
+
+        text_rights = archive_rights("text", article_url, "text", ["reproduce", "translate"])
+        photo_rights = archive_rights("opening-photo", photo_url, "photo", ["reproduce"])
+        photo_refs = [photo_rights["proof"], photo_rights["terms"]]
+        photo = asset("opening-photo", raw=photo_bytes, kind="photo", media_type="image/png", rights=photo_refs)
+        photo_item = {"media_id": "opening-photo", "kind": "photo", "url": photo_url,
+                      "observed_in_original": True, "rights": photo_rights}
+        candidate = {"recipe": recipe, "canonical_url": article_url, "source_url": article_url,
+                     "author": "Fixture author", "fetched_at": recipe["source"]["fetched_at"],
+                     "original": original, "media": [photo_item], "text_rights": text_rights,
+                     "extraction": original,
+                     **dict.fromkeys(("source_identity_hash", "content_hash", "recipe_dedup_hash"), original["sha256"])}
+        archived_assets = ReceptAssetStore(reserve)
+        assert _archive_matches(archived_assets, photo) is True
+        photo_head = archived_assets.head({}, {"asset": photo})
+        assert photo_head["media_type"] == "image/png" and photo_head["metadata"]["rights_evidence"] == photo_refs
+        current_terms = {"text": text_rights["terms"]["sha256"], "opening-photo": photo_rights["terms"]["sha256"]}
+        rights_check = review_source_rights(profile, candidate, current_terms, archived_assets)
+        assert rights_check["publishable"] is False
+        assert all(item["decision"] == "evidence_checked" for item in rights_check["items"].values())
+        changed_terms = asset("changed-photo-terms", raw=b"Synthetic photo permission withdrawn", kind="source_terms")
+        changed = review_source_rights(profile, candidate, {**current_terms, "opening-photo": changed_terms["sha256"]},
+                                       archived_assets)
+        assert changed["items"]["opening-photo"]["decision"] == "terms_unconfirmed"
+        assert changed["items"]["text"]["decision"] == "evidence_checked"
+
+        text_refs = [text_rights["proof"], text_rights["terms"]]
+        recipe["source"]["rights_evidence"] = text_refs
+        normalization_request["original_revision"]["sha256"] = state_store_service.digest(recipe)
+        persisted = adapter.normalize_and_persist(normalization_request)
+        normalized = validate_c07_result(persisted["result"])
+        assert normalized["status"] == "normalized"
+        recipe = normalized["recipe"]
+        assert recipe["revision"] == normalization_request["original_revision"]["revision"] + 1
+        assert recipe["servings"] == "4"
+        assert [item["amount"]["quantity"] for item in recipe["ingredients"]] == ["200", "400"]
+        conversion = persisted["asset"]
+        assert _archive_matches(archived_assets, normalized["conversion_evidence"]) is True
+        assert _archive_matches(archived_assets, conversion) is True
+        assert conversion["sha256"] == hashlib.sha256(_canonical(normalized["conversion_map"]) + b"\n").hexdigest()
+
         rh = state_store_service.digest(recipe)
         recipe_id = recipe["recipe_id"]
-        snap = {
-            "recipe_revision": {"recipe_id": recipe_id, "revision": 1, "sha256": rh},
+        revision = {"recipe_id": recipe_id, "revision": recipe["revision"], "sha256": rh}
+        snapshot_bytes = _canonical({
+            "scope": "synthetic-planner-fixture",
+            "recipe_revision": revision,
             "policy": policy,
-            "sealed_snapshot": evidence["snapshot"],
+            "targets": dst,
+            "original": original,
+            "conversion_evidence": conversion,
+            "opening_photo": photo,
+            "rights_evidence": [*text_refs, *photo_refs],
+            "review": {"state": "not_run", "marker": review_marker},
+        })
+        snapshot = asset("synthetic-planner-snapshot", raw=snapshot_bytes)
+        assert _archive_matches(archived_assets, snapshot) is True
+        snap = {
+            "recipe_revision": revision,
+            "policy": policy,
+            "sealed_snapshot": snapshot,
             "ready_for": dst,
             "cuisine": "fixture",
             "category": "fixture",
             "not_before": stamp(now - timedelta(hours=1)),
             "expires_at": stamp(now + timedelta(days=3)),
-            "rights_evidence": [evidence["rights"]],
-            "review_report": evidence["review"],
-            "opening_photo": evidence["photo"],
-            "conversion_evidence": evidence["conversion"],
-            "media_evidence": [evidence["media"]],
+            "rights_evidence": text_refs,
+            "review_report": review_marker,
+            "opening_photo": photo,
+            "conversion_evidence": conversion,
+            "media_evidence": photo_refs,
         }
+        _validator("PrepReadySnapshot").validate(snap)
         with psycopg.connect(s03) as db:
             db.execute(
                 "INSERT INTO s03.resource_head(kind,resource_id,revision,record_hash,record) "
-                "VALUES('recipe',%s,1,%s,%s)",
-                (recipe_id, rh, Jsonb(recipe)),
+                "VALUES('recipe',%s,%s,%s,%s)",
+                (recipe_id, recipe["revision"], rh, Jsonb(recipe)),
             )
 
         def submit(label, task_type, resource, payload):
@@ -298,6 +401,8 @@ def smoke(*, test_unknown, retained=None):
             "ad_candidates": [],
             "existing_reservations": [],
         }
+        _validator("PrepReserveInput").validate(refill)
+        _validator("PrepPlanInput").validate(plan)
         reserve_env = submit("reserve", "refill-reserve", {"kind": "reserve", "id": rkey}, refill)
         assert run_one(planner, "S20", "planner", "claim-empty", journal)["state"] == "empty"
         assert (
@@ -332,6 +437,12 @@ def smoke(*, test_unknown, retained=None):
             slots = finished["job"]["outcome"]["result"]["slots"]
             assert len(slots) == 2 and len({s["slot_id"] for s in slots}) == 2
             assert len({s["logical_id"] for s in slots}) == 1
+            assert {tuple(sorted(slot["target"].items())) for slot in slots} == {
+                tuple(sorted(target.items())) for target in dst
+            }
+            for slot in slots:
+                assert slot["recipe_revision"] == snap["recipe_revision"]
+                assert slot["snapshot"] == snap["sealed_snapshot"]
             for op in ("state.write", "jobs.complete"):
                 body, reply = logged[op]
                 assert planner.post(op, body) == reply
@@ -343,18 +454,23 @@ def smoke(*, test_unknown, retained=None):
                     == 2
                 )
                 assert db.execute("SELECT count(*) FROM s03.command_receipt").fetchone()[0] == 2
-            assert (
-                planner.post("state.read", {"resource": {"kind": "reserve", "id": rkey}})["entry"][
-                    "record"
-                ]["state"]
-                == "reserved"
-            )
+            reserved = planner.post("state.read", {"resource": {"kind": "reserve", "id": rkey}})[
+                "entry"
+            ]["record"]
+            assert reserved["state"] == "reserved"
+            assert reserved["recipe_id"] == snap["recipe_revision"]["recipe_id"]
+            assert reserved["recipe_revision"] == snap["recipe_revision"]["revision"]
+            assert reserved["snapshot_hash"] == snap["sealed_snapshot"]["sha256"]
+            assert reserved["evidence"] == [
+                snap["sealed_snapshot"],
+                *snap["rights_evidence"],
+                snap["conversion_evidence"],
+                snap["review_report"],
+                snap["opening_photo"],
+                *snap["media_evidence"],
+            ]
             from recipe_schedule_http_smoke import check_schedule_view
 
-            config_file = Path(__file__).with_name("recipes.json")
-            if not config_file.is_file():
-                config_file = Path(__file__).parents[2] / "profiles/examples/recipes.json"
-            profile = json.loads(config_file.read_bytes())
             if retained is not None:
                 profile["instance_id"] = "e56-recipes"
                 password = secrets.token_hex(32)
@@ -383,6 +499,7 @@ def smoke(*, test_unknown, retained=None):
                 endpoint=lambda app: stack.enter_context(http(app, 18092)),
                 s01=client("S01"),
                 recipe_id=recipe_id,
+                recipe_revision=recipe["revision"],
                 profile=profile,
             )
             return {
