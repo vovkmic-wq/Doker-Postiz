@@ -1,3 +1,20 @@
+## 1.3.1185 — 2026-12-06, Europe/Moscow
+
+- Проверены signed A22-N capacity policy/receipt validator, plan-bound expected filesystem inventory, exact-int VMID/path guards и offline regression suite. Targeted: 69 passed. Полный `python scripts/check.py`: 8,521 passed, 230 skipped, 0 failed; все этапы включая diff-check прошли. Отчет: `data/check-runs/20261206T151128Z-86905f4f/report.json`. Пропуски — Linux/POSIX-only проверки, symlink privilege на Windows и отсутствующая отдельная PostgreSQL test DB; это не подтверждает Linux runtime или live VM. Исполнительный gate остаётся пустым: внешний inventory и trust keys не имеют закреплённого live adapter, validator не подключён к prestart/executor. VM113, D12 и отправки не трогались.
+
+## 1.3.1184 — 2026-12-06, Europe/Moscow
+
+- Ужесточена standalone capacity validation: `vmid` требует точный integer 113, canonical filesystem paths отклоняют NUL/C0/DEL. JSON Schema уточняет integer VMID и базовую форму path; полную cross-field, signature, freshness, inventory и reserve validation выполняет Python validator. Обновлены E8 README и TECHNICAL_SPEC. Тесты не запускались, executor/prestart не подключён.
+
+## 1.3.1183 — 2026-12-06, Europe/Moscow
+
+- Дополнен standalone A22-N capacity validator: обязательный внешний plan-bound expected filesystem inventory exact-сверяется с signed policy, включая полный перечень путей, `/`, Docker data-root, UUID/device/mountpoint и ограничения canonical/overlap paths. Это блокирует omission root/Docker/DB-WAL/archive mounts только при условии полноты внешнего inventory; источник inventory пока не аутентифицирован, поэтому prestart/executor не подключены и gate пуст. Обновлены schema и docs. Тесты не запускались.
+
+## 1.3.1182 — 2026-12-06, Europe/Moscow
+
+- Добавлены signed A22-N capacity policy/receipt contract и standalone fail-closed validator: проверяются точные policy/plan hashes, свежесть двух последовательных наблюдений, observer/guest boot/Docker identity, уникальные filesystem identities, свободные байты и inode против значений подписанной policy. Возвращаемый SHA-256 относится к точным байтам последнего receipt и предназначен для будущей signed authorization binding. Добавлены описание в E8 README и TECHNICAL_SPEC. Проверки не запускались по согласованию API с test writer; тесты ещё не исполнены. В текущий prestart/executor validator не подключён, executable plan statuses пусты: отсутствуют утверждённые текущий live measurement adapter и trust-key interface. VM, стеки и отправители не запускались.
+- Добавлены offline targeted tests для подписанной A22-N capacity preflight квитанции: Ed25519 и exact raw SHA, freshness, observer/guest/Docker identity, mount UUID/device/path, отдельные byte/inode floors, неполное покрытие и пустой executable allowlist. Production code не менялся. Тесты намеренно не запускались по координации.
+
 ## 1.3.1181 — 2026-12-06, Europe/Moscow
 
 - Read-only QGA `timedatectl` VM113 около 17:48 МСК: synchronized=yes, NTP active, Europe/Moscow, RTC not local. Offset-to-PVE/source receipt отсутствует; A22-N clock preflight остается незакрытым. No VM or network changes.

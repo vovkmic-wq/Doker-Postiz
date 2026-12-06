@@ -1,3 +1,19 @@
+## 1.0.1630 — 2026-12-06, Europe/Moscow
+
+- Проверен standalone A22-N signed-capacity validator после независимого ревью и закрепления внешнего plan-bound filesystem inventory. Целевой набор: 69 passed. Полный `python scripts/check.py`: 8,521 passed, 230 skipped, 0 failed; environment/dependencies/wheel/lint/format/JS/browser/pytest/diff этапы прошли. Отчет: `data/check-runs/20261206T151128Z-86905f4f/report.json`; pytest 4,502.375 s. Skips: Linux-only POSIX/cgroup/descriptor/process behavior, недоступная Windows symlink privilege и отсутствующая отдельная `TEST_DATABASE_URL` DB. A22-N executor/prestart не подключён, executable gate пуст. VM113/контейнеры не менялись.
+
+## 1.0.1629 — 2026-12-06, Europe/Moscow
+
+- Ужесточена runtime-валидация A22-N capacity inventory: VMID проверяется как точный Python `int` со значением 113; filesystem path отклоняет NUL/C0/DEL. JSON Schema уточнена как envelope/field-shape aid с integer VMID и базовой нормализацией пути; cross-field и security checks выполняет только Python validator. Обновлены E8 README и TECHNICAL_SPEC. Тесты не запускались; executor не подключён.
+
+## 1.0.1628 — 2026-12-06, Europe/Moscow
+
+- Усилен capacity receipt preflight: обязательный внешний `expected_filesystems` inventory должен быть привязан к SHA плана и независимо перечислять полный набор путей/mount identities. Policy сверяется с ним без пропусков и дополнений; обязательны `/` и Docker `data_root`, проверяются нормализация и вложенные mount overlaps. Это предотвращает исключение обязательного FS из самоподписанной policy, но не аутентифицирует источник inventory. Обновлены schema и техническая документация; executor не подключён и gate пуст. Тесты не запускались.
+
+## 1.0.1627 — 2026-12-06, Europe/Moscow
+
+- Добавлен standalone signed A22-N capacity policy/receipt validator и JSON Schema. Он проверяет freshness двух подписанных измерений, exact policy/plan SHA, VM113 boot ID, Docker daemon/data-root, дедуплицированные path→mount UUID/device identities и подписанные пороги свободных bytes/inodes; возвращает SHA точных байтов свежего receipt со статусом только `matched_not_authorized`. Контракт описан в E8 README и TECHNICAL_SPEC. Тесты не запускались; executor/prestart не подключён, executable gate остаётся пустым до появления проверенного live measurement adapter и independently pinned trust keys. VM, стеки и отправители не запускались.
+
 ## 1.0.1626 — 2026-12-06, Europe/Moscow
 
 - Через QGA `timedatectl` на VM113 около 17:48 МСК прочитано: system clock synchronized=yes, NTP service=active, timezone Europe/Moscow, RTC not in local TZ. Это не содержит измеренного смещения относительно PVE или trusted source receipt, поэтому не заменяет A22-N clock preflight. Без изменений времени/сети/VM.

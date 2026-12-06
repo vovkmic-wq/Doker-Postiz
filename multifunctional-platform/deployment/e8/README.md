@@ -2835,6 +2835,39 @@ SPB News 24/7. Карточка содержит точное имя канал�
 
 - VM113, изолированный NEWS RU на агенте 0.15.28, образ sha256:35040ccf20dfad01f953331daf438119abcab85348179a28983ab91abc26557b. Новый синтетический RSS прошёл классификацию, черновик segments v2 и независимое ревью. Точная ссылка, 4 цитаты и числовая проверка подтверждены; полного копирования нет. Оба транспорта подтвердили по одной доставке через синтетическое чтение для ревизии 1; повтор отклонён, переводов и реальных отправок 0. Изолированная сеть удалена.
 - Квитанция: data/check-runs/news-ru-vm113-integrated-segments-v2-status.json, SHA-256 c5994cf6ec696d882de17d6f3e742865220ef5a81917f039d818919a04b65320. Это один сквозной цикл. 72-часовой A22-N и production E9 не выполнялись.
+
+### A22-N point-in-time capacity receipt contract — 6 декабря 2026
+
+`a22n_capacity_receipt.py` defines a standalone validator for separately signed
+capacity policy and measurement envelopes. It requires two fresh, signed samples
+for the same pinned plan, policy, observer, VM113 boot ID, Docker daemon/data-root,
+and each distinct filesystem identity. Each filesystem groups every observed path
+on that mount and binds mountpoint, UUID, device, free bytes and free inodes to
+policy-provided minimums. Policy age and reserve values are signed inputs; this
+contract invents no operational floors.
+
+The validator returns `capacity_preflight_matched_not_authorized` and the SHA-256
+of the exact final receipt bytes. A future create authorization must include that
+digest. It is not currently bound into create authorization or the executor:
+there is no reviewed live VM113 measurement adapter or pinned trust-key interface
+for it yet, and the executable plan status set remains empty. No test, VM, stack,
+or sender was run for this change.
+
+#### Independent plan inventory requirement — 6 December 2026
+
+The caller must also supply `expected_filesystems`, derived independently from
+the exact plan/Compose/storage inventory and carrying the same plan SHA-256. It
+contains `filesystems` rows with `paths`, `mountpoint`, `mount_uuid`, and
+`device`. The validator compares this complete inventory exactly with the
+signed policy rows, requires `/` and the exact Docker `data_root`, and rejects
+noncanonical or overlapping path mappings. Repeated paths or duplicate
+mount UUID/device identities are refused instead of being counted twice. The
+signed policy alone cannot define which filesystems must be present.
+
+The JSON Schema checks envelope and field shape only. Cross-field policy versus
+inventory equality, freshness, signature validity, byte/inode reserves, path
+normalization, control-character rejection and overlap checks are enforced by
+`a22n_capacity_receipt.py`; passing JSON Schema alone is not validation.
 ### Полный Windows check текущей ветки, 6 декабря 2026
 
 - `python scripts/check.py` завершился с кодом 0: 8 521 passed, 230 skipped, 0 failed/errors. Wheel, зависимости, lint, format, JavaScript, браузер и `git diff --check` прошли. Исполнитель Windows/Python 3.12, пакет 0.15.28.

@@ -4046,3 +4046,53 @@ NEWS использует штатный `collect_web` и `SafeHTTP` из пак
 ### Guest clock synchronization read-back — 6 December 2026, approximately 17:48 MSK
 
 `qm guest exec 113 /usr/bin/timedatectl` returned `System clock synchronized: yes`, `NTP service: active`, `Time zone: Europe/Moscow (MSK, +0300)`, and `RTC in local TZ: no`. This is a guest status read-back only; it does not identify the selected NTP peer or measure offset to the Proxmox host, so the pinned NTP preflight receipt and skew gate remain open.
+
+## A22-N signed point-in-time capacity receipt contract — 6 December 2026
+
+`deployment/e8/a22n_capacity_receipt.py` defines an evidence-only validator for a
+signed capacity policy and two sequential signed observations. Both signatures
+cover canonical JSON payload bytes using the existing A22-N Ed25519/canonical
+JSON helper. The validator requires trusted public keys from an independently
+pinned, read-only trust source; caller-supplied owner claims are not a substitute
+for a fresh observation. The signed policy supplies expiration, maximum receipt
+age, exact plan SHA-256, observer identity, VMID and boot ID, Docker daemon ID and
+data-root, and per-filesystem minimum free bytes and inodes. No numeric age or
+capacity floor is embedded in code.
+
+Every filesystem record binds all paths on that filesystem to mountpoint, UUID,
+device and measured free bytes/inodes. Equal mount UUID/device identities must be
+represented once, with all associated paths grouped in that record. Missing or
+changed mounts, duplicate filesystem identities, stale/future receipts, policy
+or plan hash mismatch, changed guest/daemon identity, either reserve shortfall,
+or a missing/failed second observation fail closed. The returned receipt digest
+is SHA-256 over the exact final observation bytes and is intended to be included
+in a future signed create authorization.
+
+This contract is not yet wired to A22-N prestart or authorization consumption.
+No reviewed live measurement adapter and independently pinned capacity trust-key
+interface are present, so the validator's status is only
+`capacity_preflight_matched_not_authorized`; executable plan statuses remain
+empty. The D12 window summary and owner-signed asserted values are not accepted as
+fresh capacity measurements. This change has not been tested or run on VM113.
+
+#### Independent plan-bound filesystem inventory — 6 December 2026
+
+The validator also requires the caller to provide `expected_filesystems`, an
+inventory derived independently from the exact plan and its mount/path
+configuration. The inventory includes the same plan SHA-256 and every path the
+plan will use, grouped by mount UUID/device, mountpoint, and path list. Its
+coverage must exactly equal the signed policy filesystem coverage; `/` and the
+exact Docker `data_root` are mandatory. Canonical absolute paths are required;
+duplicate path assignments, duplicated mount identities, and overlapping paths
+that imply an unobserved nested mount fail closed. This blocks a signed but
+incomplete policy from omitting a required filesystem such as root, Docker,
+database/WAL, or archive storage. Completeness still depends on the independent
+plan inventory itself being authoritative and complete; this API does not yet
+derive or authenticate that inventory, so no executor integration is allowed.
+
+The JSON Schema is intentionally an envelope and field-shape aid; it is not the
+acceptance validator. In particular, JSON Schema's numeric `integer` semantics
+may accept a mathematically integral JSON number such as `113.0`. The Python
+validator requires `type(vmid) is int` and performs signature, freshness,
+cross-field, inventory coverage, byte/inode reserve, canonical path and overlap
+checks. NUL, C0 and DEL control characters are rejected in filesystem paths.
