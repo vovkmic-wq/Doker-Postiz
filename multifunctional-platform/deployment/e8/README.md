@@ -2352,6 +2352,12 @@ Its current bytes and digest were not independently read back in this session.
 This owner waiver counts the observation window only; it does not accept all
 D12/A22 thresholds or substitute for the separate 72-hour A22-N workload window.
 
+6 декабря журнал повторно прочитан напрямую с OMV. Подтверждены 2161 успешная
+проба, 2160 непрерывных интервалов, OOM=0 и 259199,137138 секунды между первой
+и последней пробами. SHA-256 исходных байтов
+`62def0cd9f05d7771e862a4b113822e9abb50eab7a4a57119bb80e7c6cbdccb1`.
+Локальная квитанция `data/check-runs/news-ru-vm113-d12-original-omv-verified.json`.
+
 ## Read-only Proxmox target recheck — 4 December 2026, 22:10 Europe/Moscow
 
 SSH to Inspur `10.20.30.69` succeeded with strict host-key checking and the
