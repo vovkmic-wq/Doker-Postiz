@@ -1,3 +1,15 @@
+## 1.3.1181 — 2026-12-06, Europe/Moscow
+
+- Read-only QGA `timedatectl` VM113 около 17:48 МСК: synchronized=yes, NTP active, Europe/Moscow, RTC not local. Offset-to-PVE/source receipt отсутствует; A22-N clock preflight остается незакрытым. No VM or network changes.
+
+## 1.3.1180 — 2026-12-06, Europe/Moscow
+
+- Read-only `docker system df` на VM113: images 209/71 active, 69.17 GB size / 24.04 GB reclaimable; containers 333/22 active, 740.1 MB / 737.3 MB reclaimable; volumes 167/122 active, 5.953 GB / 128.8 MB reclaimable; build cache 2,004/0 active, 43.38 GB / 370 MB reclaimable. Reported reclaimable space is not a deletion plan; no prune/remove action was run. Root filesystem remains 96% full and A22-N is not accepted.
+
+## 1.3.1179 — 2026-12-06, Europe/Moscow
+
+- Свежий read-only QGA срез VM113 около 17:40 МСК: видны NEWS RU/Postiz и сервисы профилей 0.15.28. `df /`: `/dev/sda1` 120,791,536 KiB, свободно 5,270,928 KiB, 96%; `df /srv/max-postiz-e1`: `/dev/sdc` 51,290,592 KiB, свободно 7,781,888 KiB, 85%; `df /srv/editorial-containers`: `/dev/sdb` 164,029,204 KiB, свободно 39,343,960 KiB, 75%. Root volume near-full prevents safe 72-hour A22-N start until reviewed and remediated. Срез не является A22-N или production acceptance. VM не менялась, отправок не было.
+
 ## 1.3.1178 — 2026-12-06, Europe/Moscow
 
 - Записан свежий read-only инвентарь VM113 из Proxmox UI (`10.20.30.142`, VE 9.2.32): running, 2 vCPU, 15 GiB RAM, диски 120/160/50 GiB и `net0` на `vmbr113`; сводка около 17:24 МСК показывала адреса гостя `198.19.64.2` и `198.18.26.33`, использование 9.59 GiB RAM и 11.78% CPU. Отдельный read-only QGA-запрос через PVE node shell около 17:27 МСК (`qm agent 113 ping && qm agent 113 get-osinfo`) подтвердил доступность QGA, Ubuntu 24.04.5 LTS (Noble, x86_64) и kernel 6.8.0-147-generic. Это supersedes прежнее утверждение об отсутствии `net0` только для текущего наблюдения. Проверены только QGA ping/get-osinfo: guest exec/Docker, guest routes/egress, каналы, NTP и A22-N не проверены. VM/сеть не менялись; `qm help guest` не использовалась для мутаций, VM112 не включалась. Код и тесты не менялись.

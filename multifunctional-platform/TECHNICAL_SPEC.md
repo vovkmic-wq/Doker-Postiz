@@ -4031,3 +4031,18 @@ NEWS использует штатный `collect_web` и `SafeHTTP` из пак
 Около 17:27 МСК через PVE node shell выполнен только read-only запрос `qm agent 113 ping && qm agent 113 get-osinfo`: QGA доступен; гостевая ОС — Ubuntu 24.04.5 LTS (Noble, x86_64), kernel `6.8.0-147-generic`. Это не SSH и не гостевой shell; подтверждены только QGA ping/get-osinfo, guest exec/Docker не проверялись. `qm help guest` не использовали для мутаций.
 
 В дереве ресурсов VM112 не имела индикатора `running`, VM109 имела; никакие действия над ними не выполнялись. Этот снимок supersedes прежние сообщения «VM113 без NIC/сети» только для текущего отображения конфигурации в Proxmox. QGA не проверяет маршруты или egress внутри гостя, Docker-контейнеры и фактический runtime, доступность источников/моделей/каналов, синхронизацию часов гостя, storage admission или состояние A22-N. Команды изменения состояния VM или сети не запускались. Изменений VM/Proxmox, тестов и отправок в рамках снимка не было. Для дальнейшей приёмки нужны независимые guest-exec read-back и runtime receipts.
+
+## Актуальный read-only QGA runtime/storage срез VM113 — 6 декабря 2026, около 17:40 МСК
+
+Через авторизованную Proxmox node shell выполнены только гостевые read-only команды `qm guest exec 113 /usr/bin/free`, `qm guest exec 113 /usr/bin/docker ps` и `df` для `/`, `/srv/max-postiz-e1`, `/srv/editorial-containers`. Видимые строки Docker включали NEWS RU Postiz/Elasticsearch/Temporal/Redis/PostgreSQL и API-профили NEWS, recipes, finance, trend-media с тегом агента `0.15.28`; срез не фиксирует полный список/точные image IDs и не проверяет API/UI, состояние очереди, паузу/права отправителя, маршруты/egress или живую доставку.
+
+`df` read-back: `/dev/sda1` на `/` — 120,791,536 KiB всего, 115,504,224 KiB использовано, 5,270,928 KiB доступно (96%); `/dev/sdc` на `/srv/max-postiz-e1` — 51,290,592 KiB всего, 43,492,320 KiB использовано, 7,781,888 KiB доступно (85%); `/dev/sdb` на `/srv/editorial-containers` — 164,029,204 KiB всего, 116,280,252 KiB использовано, 39,343,960 KiB доступно (75%). Малый остаток root volume — текущий блокер для 72-часового A22-N и дополнительного накопления данных; не очищать или переносить файлы без штатного отчёта, проверенного архива и разрешённой процедуры.
+
+Это read-only моментальный срез. Он не подтверждает готовность боевого NEWS, состояние хранения/бэкапа, синхронизацию времени, A22-N или E9. Контейнеры и VM не перезапускались, конфигурация не менялась, внешние отправки не выполнялись. VM112 не включалась.
+
+### Docker storage accounting — same VM113 read-only window
+
+`docker system df` reported 209 images (71 active), 69.17 GB size / 24.04 GB reclaimable; 333 containers (22 active), 740.1 MB / 737.3 MB reclaimable; 167 local volumes (122 active), 5.953 GB / 128.8 MB reclaimable; and 2,004 build-cache entries (0 active), 43.38 GB / 370 MB reclaimable. These are daemon estimates, not an approved prune plan and not proof of actual bytes returned to any filesystem. No Docker cleanup was run. Inventory was collected around 17:46 Moscow time.
+### Guest clock synchronization read-back — 6 December 2026, approximately 17:48 MSK
+
+`qm guest exec 113 /usr/bin/timedatectl` returned `System clock synchronized: yes`, `NTP service: active`, `Time zone: Europe/Moscow (MSK, +0300)`, and `RTC in local TZ: no`. This is a guest status read-back only; it does not identify the selected NTP peer or measure offset to the Proxmox host, so the pinned NTP preflight receipt and skew gate remain open.

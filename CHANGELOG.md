@@ -1,3 +1,15 @@
+## 1.0.1626 — 2026-12-06, Europe/Moscow
+
+- Через QGA `timedatectl` на VM113 около 17:48 МСК прочитано: system clock synchronized=yes, NTP service=active, timezone Europe/Moscow, RTC not in local TZ. Это не содержит измеренного смещения относительно PVE или trusted source receipt, поэтому не заменяет A22-N clock preflight. Без изменений времени/сети/VM.
+
+## 1.0.1625 — 2026-12-06, Europe/Moscow
+
+- Дополнен read-only storage inventory VM113 через `docker system df`: 209 images / 71 active, 69.17 GB total / 24.04 GB reported reclaimable; 333 containers / 22 active, 740.1 MB / 737.3 MB reclaimable; 167 volumes / 122 active, 5.953 GB / 128.8 MB reclaimable; 2,004 build-cache entries / 0 active, 43.38 GB / 370 MB reclaimable. Это Docker daemon inventory, не разрешение на prune/delete; root FS всё ещё 96% занят. VM/контейнеры не менялись.
+
+## 1.0.1624 — 2026-12-06, Europe/Moscow
+
+- Через read-only QGA VM113 около 17:40 МСК проверены `free`, `docker ps` и `df`: наблюдались службы NEWS RU и API-профили 0.15.28; корень `/dev/sda1` 120,791,536 KiB, свободно 5,270,928 KiB (96% занято), отдельный `/srv/max-postiz-e1` на `/dev/sdc` 51,290,592 KiB, свободно 7,781,888 KiB (85%), Docker `/srv/editorial-containers` на `/dev/sdb` 164,029,204 KiB, свободно 39,343,960 KiB (75%). Малый остаток root volume блокирует безопасную длительную нагрузочную приёмку. Срез контейнеров не доказывает сквозную готовность, паузу доставки или A22-N; отправок и изменений VM не было. Код/тесты не менялись.
+
 ## 1.0.1623 — 2026-12-06, Europe/Moscow
 
 - Добавлен актуальный read-only снимок оборудования VM113 из Proxmox UI: 2 vCPU, 15 GiB RAM, диски 120/160/50 GiB, `net0` на `vmbr113`; панель около 17:24 МСК показывала guest IP `198.19.64.2` и `198.18.26.33`. Отдельный read-only QGA-запрос через PVE node shell около 17:27 МСК (`qm agent 113 ping && qm agent 113 get-osinfo`) подтвердил доступность QGA и Ubuntu 24.04.5 LTS (Noble, x86_64), kernel 6.8.0-147-generic. Это обновляет прежнее описание отсутствия сетевого адаптера только для текущего наблюдения; guest exec/Docker и guest egress не проверялись. VM/сеть не менялись; `qm help guest` не использовалась для мутаций. Код и тесты не менялись.
