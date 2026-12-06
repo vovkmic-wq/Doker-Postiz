@@ -2840,3 +2840,9 @@ SPB News 24/7. Карточка содержит точное имя канал�
 - `python scripts/check.py` завершился с кодом 0: 8 521 passed, 230 skipped, 0 failed/errors. Wheel, зависимости, lint, format, JavaScript, браузер и `git diff --check` прошли. Исполнитель Windows/Python 3.12, пакет 0.15.28.
 - PostgreSQL gate не запускался, `TEST_DATABASE_URL` отсутствует. 230 skips включают Linux/POSIX/cgroup, symlink и PostgreSQL-only проверки. Docker daemon недоступен. Этот отчёт подтверждает локальный Windows checkout, не Linux/VM113 runtime, storage admission, A22-N, production или живую доставку.
 - Отчёт: `data/check-runs/20261206T110657Z-e7fc7ad0/report.json`.
+
+### Актуальная read-only инвентаризация VM113 — 6 декабря 2026
+
+Около 17:24 МСК через Proxmox UI (`10.20.30.142`, VE 9.2.32) наблюдалась `max-postiz-cas-clone` VM113 со статусом `running`. В аппаратной конфигурации UI указаны 2 vCPU, 15 GiB RAM, boot disk 120 GiB, второй диск 160 GiB, отдельный 50-GiB disk `MAXPOSTIZ-E0-113` и NIC `virtio=02:00:00:00:01:13` на `vmbr113`. Summary показывала 9.59/15 GiB RAM, 11.78% CPU и guest IP `198.19.64.2` и `198.18.26.33`.
+
+VM112 отображалась без маркера running, VM109 — с маркером running; состояния не менялись. Это read-only снимок Proxmox UI, а не SSH и не гостевой shell. Около 17:27 МСК через PVE node shell отдельно выполнен read-only `qm agent 113 ping && qm agent 113 get-osinfo`: QGA доступен, гостевая ОС Ubuntu 24.04.5 LTS (Noble, x86_64), kernel `6.8.0-147-generic`. Проверены только QGA ping/get-osinfo; guest exec и Docker не проверялись. `qm help guest` не использовали для мутаций. Эти сведения заменяют только прежнее утверждение об отсутствии сетевого интерфейса для текущего отображения конфигурации. Фактические guest routes/egress, Docker-контейнеры и образы, NEWS/Postiz готовность, источники, модели, каналы, guest NTP и статус 72-часового A22-N не проверены. Никаких изменений VM/сети и реальных отправок не было.
