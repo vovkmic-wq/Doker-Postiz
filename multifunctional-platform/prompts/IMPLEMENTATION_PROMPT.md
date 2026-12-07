@@ -1463,3 +1463,30 @@ a final check runs immediately before Docker create, and competing writes are
 bounded or isolated. Capacity success remains non-authorizing. Current local
 tests are synthetic Windows checks only; they do not prove Linux, VM113, live
 capacity, production trust provisioning, Docker effects, or the 72-hour window.
+
+#### Nonce-bound capacity verifier extension — 7 December 2026
+
+The isolated E8 helper `deployment/e8/a22n_capacity_challenge.py` and static
+Draft 2020-12 schemas define challenge v1 and signed receipt v2. A challenge is
+bound to VMID 113, UUID request ID, 32 cryptographically random nonce bytes,
+policy/plan/owner-runtime-binding hashes and a UTC expiry no more than 30 seconds
+after creation. The receipt must bind that exact challenge, carry a signed
+observer sequence and fresh timestamp, match the independently pinned observer
+and key identities, guest boot and Docker identity, and exactly match the
+already-verified filesystem inventory and byte/inode floors. Reuse the existing
+E8 inventory validator; require canonical challenge bytes and explicit
+caller-supplied replay snapshots. The signed receipt must bind SHA-256 of the
+exact challenge bytes and use canonical Base64 signature encoding. The verifier cannot prove challenge
+provenance, so the trusted caller must pass the exact bytes returned by its
+local generator. Hash the canonical signed envelope so JSON formatting cannot
+vary its digest. Reject duplicate JSON keys,
+unknown fields, integral floats where exact integers are required, and
+nonce/digest/sequence replays. The verifier does not atomically consume or
+advance replay state; callers must serialize and durably commit it.
+
+This is verifier-only code. Do not add a signer/private-key endpoint, observer
+network client, automatic retry, executor/authorization integration or allowlist
+entry as part of this extension. A future caller must own durable replay state
+and complete an independently reviewed final measurement/create handoff first.
+Keep the executable allowlist empty; local tests do not establish live capacity
+or A22-N acceptance.

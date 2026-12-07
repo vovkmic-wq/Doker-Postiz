@@ -4164,3 +4164,36 @@ authorization/preflight/consume logic only. No live observer key, Linux mount,
 VM113 measurement, Docker create, workload, or 72-hour A22-N acceptance was
 performed. The VM113 v3 trust/mount inventory still needs independent Linux
 review and a fresh signed operational observation before it can be used.
+
+## E8 nonce-bound capacity challenge verifier — 7 December 2026
+
+`deployment/e8/a22n_capacity_challenge.py` is an isolated, non-authorizing
+verifier. Challenge v1 binds VMID 113, a UUID request ID, 32 random bytes encoded
+as lowercase hex, the exact policy/plan/runtime-binding SHA-256 values, and a
+UTC creation/expiry window no longer than 30 seconds. It contains no endpoint,
+hostname, command or client-selected trust key. Signed receipt v2 binds the
+same request ID, nonce and hashes, observer ID, a strictly increasing positive
+sequence, SHA-256 of the exact canonical challenge bytes, observation time,
+VM113 boot ID, Docker daemon/data root, and the exact filesystem rows and
+byte/inode floors from the already-verified context. The
+Ed25519 public key and its key ID are separate internal inputs pinned by the
+owner trust path; observer identity is checked independently from signing-key
+identity. Duplicate JSON keys, unknown fields, wrong numeric types, stale/future
+timestamps, replayed nonce/digest/sequence, mismatched mounts, and low reserves
+fail closed. Filesystem canonicalization and mount coverage reuse the existing
+E8 plan-bound inventory validator. The verifier requires canonical challenge
+bytes; it cannot prove their origin, so the trusted caller must preserve and pass
+the exact bytes returned by the local generator. Explicit caller-supplied
+replay-state snapshots are required; there are no empty defaults. Receipt
+signatures require canonical Base64 encoding, and receipt digests cover the
+canonical signed envelope, independent of JSON whitespace or key order. The
+read-only verifier does not atomically consume or advance this state, so a
+caller must serialize and durably commit nonce/digest/sequence consumption.
+
+This module does not contact an observer, create/sign a receipt, persist nonce,
+sequence or digest state, perform a second measurement, or authorize Docker.
+Any future caller must atomically persist accepted replay state before a
+separate final pre-create measurement and must keep the executable A22-N
+allowlist empty until the independent observer/service boundary and complete
+atomic handoff are reviewed. This implementation is local synthetic code only;
+no live observer, VM113 measurement, runtime, or A22-N execution was tested.

@@ -1,3 +1,8 @@
+## 1.3.1232 — 2026-12-07, Europe/Moscow
+
+- Добавлен изолированный nonce-bound VM113 capacity verifier: challenge v1 с 256-битным nonce и TTL до 30 секунд; signed receipt v2 включает SHA-256 точных байтов challenge и проверяет Ed25519 по отдельно owner-pinned ключу, раздельные observer/key identities, последовательность, canonical Base64 и envelope digest, replay nonce/digest, policy/plan/runtime hashes, guest/Docker identity, точные mounts и byte/inode floors. Filesystem coverage переиспользует E8 inventory validator; challenge provenance обеспечивает вызывающий код, replay snapshots обязательны, но не атомарно consume-ятся.
+- Добавлены статические Draft 2020-12 схемы challenge/receipt и synthetic regression tests. Проверка после независимых code/security reviews: targeted suite — 50 passed; полный `python scripts/check.py` — 8,521 passed, 230 skipped, 0 failed, все 9 этапов прошли (отчёт `data/check-runs/20261207T133228Z-29a065b7/report.json`). Skips: недоступные на Windows Linux/POSIX/cgroup/symlink capabilities и отсутствие `TEST_DATABASE_URL`; Postgres режим не запускался. Ruff и `git diff --check` прошли. Verifier не создаёт подписи, не связывается с observer, не хранит replay state, не подключён к executor; allowlist пуст. VM, Docker, authorization, VM102 v1 и VM113 v3 не менялись; live measurement не выполнялась. Пакет 0.15.28.
+
 ## 1.3.1231 — 2026-12-07, Europe/Moscow
 
 - Документирован остаточный TOCTOU capacity gate: проверка внутри consume повторно валидирует прежние байты, но не делает новое измерение. Для A22-N оставлен пустой executable allowlist до появления nonce-bound observer, durable receipt digest, финального pre-create замера и ограничения конкурирующих writers.

@@ -2992,3 +2992,20 @@ listed local receipt files: every SHA-256 matches. The index records coordinated
 restore verified, but no signed checkpoint boundary and no published runtime
 snapshot. The approved bootstrap option permits starting measurement after a
 valid snapshot; it does not bypass the production signature chain.
+
+### Nonce-bound capacity verifier v1/v2 — local primitive only
+
+`a22n_capacity_challenge.py` issues a VM113 challenge with a random 256-bit
+nonce and a validity window capped at 30 seconds. It verifies a signed v2
+receipt against a separately owner-pinned public key, observer/key identities,
+strictly increasing sequence, exact policy/plan/runtime hashes, guest and
+Docker identity, mount inventory, and byte/inode reserve floors. Replay state
+is a mandatory explicit caller input, the receipt binds SHA-256 of exact
+challenge bytes, and signature Base64 must be canonical. Challenge bytes must
+be canonical, and the trusted caller must pass the exact bytes returned by the local generator
+(the verifier cannot prove their origin). The receipt digest covers the
+canonical signed envelope. Verification does not atomically consume or advance
+replay state; the caller must serialize and durably commit it. The module has no network client,
+observer signer, durable transaction, fresh remeasurement, or Docker create
+authority. The executable allowlist stays empty; this local synthetic primitive
+does not satisfy live capacity admission or A22-N acceptance.

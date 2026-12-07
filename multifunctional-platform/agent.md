@@ -922,3 +922,28 @@ receipt, its digest is durably stored, capacity is checked again immediately
 before Docker create, and competing writes are bounded or isolated. A valid
 capacity preflight remains non-authorizing. Local synthetic tests are not
 Linux/VM113 or live workload acceptance.
+
+### E8 nonce-bound capacity verifier — 7 December 2026
+
+`deployment/e8/a22n_capacity_challenge.py` and its static challenge-v1 and
+receipt-v2 Draft 2020-12 schemas implement only an offline verifier. Challenge
+v1 uses a random 32-byte nonce, request UUID, VMID 113, exact policy/plan/runtime
+binding hashes and a maximum 30-second UTC window. Receipt v2 is Ed25519-signed
+and checked against a separately supplied owner-pinned public key/key ID; its
+observer ID remains a distinct identity. The verifier checks exact challenge
+bindings, fresh observation time, guest/Docker identities, monotonic sequence,
+caller-provided replay snapshots, plan-bound filesystem identities and both
+capacity floors. Replay snapshots are mandatory inputs and receipt digests use
+the canonical signed envelope, and its payload binds SHA-256 of exact challenge
+bytes. Canonical Base64 signature encoding is required. Canonical challenge form is checked, but the
+verifier cannot prove challenge provenance; a trusted caller must pass the exact
+bytes returned by the local generator. Verification does not atomically
+consume/advance replay state; the caller must serialize and durably commit that
+state. It reuses the established E8 mount inventory validator.
+
+Do not treat this as an observer service or live measurement. It does not create
+private keys, fetch receipts, persist replay state, call Docker or authorize
+execution. Its return status is explicitly non-authorizing. Keep the executable
+allowlist empty; no VM/runtime, historic schema, executor or authorization path
+was changed. Targeted synthetic tests passed 50 cases; no VM113 or Linux live
+measurement was run.
