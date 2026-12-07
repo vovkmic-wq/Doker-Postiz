@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+
 import pytest
 
 import storage_component_metrics as metrics
@@ -31,4 +33,74 @@ def test_component_path_cannot_escape_pinned_mount(monkeypatch):
         "components": [{"component_id": "postiz", "volume_id": "data", "path": "/srv/data-other/postiz"}],
     }
     with pytest.raises(ValueError, match="STORAGE_COMPONENT_OUTSIDE_MOUNT"):
+        metrics.collect_component_metrics(layout, max_entries=100, budget_seconds=1)
+
+
+def test_v2_component_scan_bind_uses_same_device_and_preserves_volume_accounting(monkeypatch):
+    owner = {
+        "volume_id": "docker-data", "mount_path": "/srv/docker", "mount_root": "/",
+        "device": "8:32", "consumers": ["docker"],
+    }
+    monkeypatch.setattr(metrics, "_validated_targets", lambda _layout: {"docker-data": owner})
+    measured = {"component_id": "postiz", "volume_id": "docker-data", "path": "/scan/postiz"}
+    bound = {
+        **measured,
+        "scan_mount": {
+            "mount_path": "/scan/postiz", "mount_root": "/var/lib/docker/volumes/postiz/_data",
+            "device": "8:32",
+        },
+    }
+    calls = []
+    verified_owner_targets = []
+
+    def verify_owner(target):
+        verified_owner_targets.append(target)
+        return nullcontext()
+
+    def measure(path, target, max_entries, deadline):
+        calls.append((path, target.copy()))
+        assert target["volume_id"] == owner["volume_id"]
+        assert target["device"] == owner["device"]
+        assert target["mount_path"] == "/scan/postiz"
+        assert target["mount_root"] == bound["scan_mount"]["mount_root"]
+        return 8192, 4
+
+    monkeypatch.setattr(metrics, "_measure_component", measure)
+    monkeypatch.setattr(metrics, "_verified_mount", verify_owner)
+    layout = {"schema": "storage-component-layout-v2", "volumes": [owner], "components": [bound]}
+    result = metrics.collect_component_metrics(layout, max_entries=100, budget_seconds=1)
+    assert calls == [("/scan/postiz", {
+        **owner, "mount_path": "/scan/postiz", "mount_root": bound["scan_mount"]["mount_root"],
+    })]
+    assert result == [{**measured, "state": "measured", "bytes": 8192, "inodes": 4}]
+    assert "scan_mount" not in result[0]
+    assert verified_owner_targets == [owner]
+
+
+def test_v2_component_scan_bind_rejects_different_device_before_scan(monkeypatch):
+    owner = {"mount_path": "/srv/docker", "device": "8:32"}
+    monkeypatch.setattr(metrics, "_validated_targets", lambda _layout: {"docker-data": owner})
+    layout = {
+        "schema": "storage-component-layout-v2", "volumes": [],
+        "components": [{
+            "component_id": "postiz", "volume_id": "docker-data", "path": "/scan/postiz",
+            "scan_mount": {"mount_path": "/scan", "mount_root": "/postiz", "device": "8:48"},
+        }],
+    }
+    monkeypatch.setattr(metrics, "_measure_component", lambda *_args, **_kwargs: pytest.fail("must not scan"))
+    with pytest.raises(ValueError, match="STORAGE_COMPONENT_SCAN_DEVICE_MISMATCH"):
+        metrics.collect_component_metrics(layout, max_entries=100, budget_seconds=1)
+
+
+def test_v1_layout_does_not_accept_bind_metadata(monkeypatch):
+    owner = {"mount_path": "/srv/docker"}
+    monkeypatch.setattr(metrics, "_validated_targets", lambda _layout: {"docker-data": owner})
+    layout = {
+        "schema": "storage-component-layout-v1", "volumes": [],
+        "components": [{
+            "component_id": "postiz", "volume_id": "docker-data", "path": "/srv/docker/postiz",
+            "scan_mount": {"mount_path": "/scan", "mount_root": "/postiz", "device": "8:32"},
+        }],
+    }
+    with pytest.raises(ValueError, match="STORAGE_COMPONENT_LAYOUT_INVALID"):
         metrics.collect_component_metrics(layout, max_entries=100, budget_seconds=1)

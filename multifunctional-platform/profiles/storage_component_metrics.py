@@ -73,34 +73,65 @@ def _measure_component(
 def collect_component_metrics(layout: object, *, max_entries: int, budget_seconds: int) -> list[dict]:
     """Return one row per declared component, with no partial counters on scan failure."""
     if (not isinstance(layout, dict) or set(layout) != {"schema", "volumes", "components"}
-            or layout["schema"] != "storage-component-layout-v1"
+            or not isinstance(layout["schema"], str)
+            or layout["schema"] not in {"storage-component-layout-v1", "storage-component-layout-v2"}
             or not isinstance(layout["components"], list) or not 1 <= len(layout["components"]) <= 9
             or type(max_entries) is not int or not 1 <= max_entries <= 1_000_000
             or type(budget_seconds) is not int or not 1 <= budget_seconds <= 300):
         raise ValueError("STORAGE_COMPONENT_LAYOUT_INVALID")
+    schema = layout["schema"]
     targets = _validated_targets({"schema": "storage-volume-layout-v1", "volumes": layout["volumes"]})
     seen = set()
     deadline = time.monotonic() + budget_seconds
     rows = []
     for component in layout["components"]:
-        if (not isinstance(component, dict) or set(component) != {"component_id", "volume_id", "path"}
+        base_fields = {"component_id", "volume_id", "path"}
+        valid_shape = isinstance(component, dict) and (
+            set(component) == base_fields
+            or schema == "storage-component-layout-v2" and set(component) == base_fields | {"scan_mount"}
+        )
+        if (not valid_shape
                 or not isinstance(component["component_id"], str)
                 or component["component_id"] not in _REQUIRED_COMPONENTS or component["component_id"] in seen
                 or not isinstance(component["volume_id"], str) or component["volume_id"] not in targets
                 or not _absolute_path(component["path"])):
             raise ValueError("STORAGE_COMPONENT_LAYOUT_INVALID")
-        target = targets[component["volume_id"]]
-        mount = target["mount_path"]
+        volume_target = targets[component["volume_id"]]
+        target = volume_target
+        mount = volume_target["mount_path"]
         path = component["path"]
+        if "scan_mount" in component:
+            scan_mount = component["scan_mount"]
+            if (not isinstance(scan_mount, dict) or set(scan_mount) != {"mount_path", "mount_root", "device"}
+                    or not _absolute_path(scan_mount["mount_path"])
+                    or not _absolute_path(scan_mount["mount_root"])):
+                raise ValueError("STORAGE_COMPONENT_SCAN_MOUNT_INVALID")
+            if scan_mount["device"] != volume_target["device"]:
+                raise ValueError("STORAGE_COMPONENT_SCAN_DEVICE_MISMATCH")
+            target = {
+                **volume_target,
+                "mount_path": scan_mount["mount_path"],
+                "mount_root": scan_mount["mount_root"],
+                "device": scan_mount["device"],
+            }
+            mount = scan_mount["mount_path"]
         if path != mount and not path.startswith(mount.rstrip("/") + "/"):
             raise ValueError("STORAGE_COMPONENT_OUTSIDE_MOUNT")
         seen.add(component["component_id"])
         try:
-            allocated_bytes, inodes = _measure_component(path, target, max_entries, deadline)
+            if "scan_mount" in component:
+                # Bind and owner are separately verified; they must resolve to
+                # the same pinned device even when the owner root is not traversable.
+                with _verified_mount(volume_target):
+                    allocated_bytes, inodes = _measure_component(path, target, max_entries, deadline)
+            else:
+                allocated_bytes, inodes = _measure_component(path, target, max_entries, deadline)
         except (OSError, ValueError):
-            rows.append({**component, "state": "unavailable", "bytes": None, "inodes": None})
+            rows.append({**{key: value for key, value in component.items() if key != "scan_mount"},
+                         "state": "unavailable", "bytes": None, "inodes": None})
         else:
-            rows.append({**component, "state": "measured", "bytes": allocated_bytes, "inodes": inodes})
+            rows.append({**{key: value for key, value in component.items() if key != "scan_mount"},
+                         "state": "measured", "bytes": allocated_bytes, "inodes": inodes})
     return rows
 
 

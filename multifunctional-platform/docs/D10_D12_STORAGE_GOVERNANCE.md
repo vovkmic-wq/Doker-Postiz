@@ -363,6 +363,24 @@ This is a live metadata scan. Overlapping views, shared extents and open-but-del
 files can make their totals differ from the actual mounted-volume counters.
 Use mounted-volume free space as authoritative for admission. The collector
 produces only the `components` fragment.
+
+For a component bind that exposes a path on an already-counted shared volume,
+`storage-component-layout-v2` may add an optional `scan_mount` object to that
+component: exact `mount_path`, `mount_root` and `device` pins. The component
+path must be within that scan mount, and its device must exactly equal the
+declared owning `volume_id` device. The collector verifies the bind mount
+through `storage_mount_identity`; it does not add a second capacity-volume row,
+and it omits `scan_mount` from the storage snapshot component row. Version v1
+keeps its original exact fields and same-mount behavior; it rejects the v2
+metadata. The signed collector config still binds the exact layout bytes, so
+any v2 adoption needs a newly reviewed config pin.
+
+This v2 bind metadata is currently supported by `storage_component_metrics`
+only. `storage_class_metrics` still scans policy paths through the owning
+volume mount, and the G2 `trend_storage_preflight` validator still accepts only
+layout v1. Do not use v2 for class-budget collection or a preflight path that
+has not been separately updated and tested; those consumers must add their own
+versioned bind validation before deployment.
 [Python 3.12 filesystem interfaces](https://docs.python.org/3.12/library/os.html)
 
 On VM100, the exact 0.15.28 storage image measured 8 KiB and five unique inodes
