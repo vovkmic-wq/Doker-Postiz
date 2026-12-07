@@ -1,0 +1,10 @@
+# Use together with compose.news-poll-https-relay.yaml for the regional SPB socket.
+services:
+  news-poll-worker:
+    volumes:
+      - type: bind
+        source: ${EDITORIAL_SPB_HTTPS_SOCKET_DIR:?Set the dedicated St Petersburg NEWS socket directory}
+        target: /run/news-spb-source
+        read_only: true
+        bind:
+          create_host_path: false

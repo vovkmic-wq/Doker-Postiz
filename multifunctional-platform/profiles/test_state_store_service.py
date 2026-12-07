@@ -102,8 +102,10 @@ def test_s03_compose_requires_signed_storage_inputs_and_bundles_evaluator():
     assert environment["EDITORIAL_STORAGE_ADMISSION_INPUT_DIR"] == "/run/storage-admission"
     assert environment["EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE"] == "/run/secrets/s03_storage_policy_public_key"
     assert environment["EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE"] == "/run/secrets/s03_storage_snapshot_public_key"
-    assert any(entry.endswith(":/run/storage-admission:ro")
-               for entry in service_config["volumes"])
+    admission_mount = next(entry for entry in service_config["volumes"]
+                           if isinstance(entry, dict) and entry.get("target") == "/run/storage-admission")
+    assert admission_mount["type"] == "bind" and admission_mount["read_only"] is True
+    assert admission_mount["bind"] == {"create_host_path": False}
     assert "s03_storage_policy_public_key" in service_config["secrets"]
     assert "s03_storage_snapshot_public_key" in service_config["secrets"]
     dockerfile = (root / "profiles/Dockerfile.state-store").read_text()

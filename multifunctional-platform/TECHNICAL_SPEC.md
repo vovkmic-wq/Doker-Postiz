@@ -359,6 +359,17 @@ worker закрывает lease только после подтверждённ
 тот же pause command и записывает `paused`, когда все leases стали terminal.
 Unknown commit, потеря процесса или ошибка закрытия lease оставляют его активным
 без TTL и блокируют подтверждение паузы до сверки точного poll_id.
+Перед новым poll lease worker запрашивает profile-scoped assertion у отдельного
+issuer по internal worker/issuer сети. Issuer независимо проверяет текущие
+подписанные и закреплённые storage inputs под snapshot lock; worker не получает
+issuer DB DSN и не передаёт receipt в lease SQL. Registry v7 связывает короткий
+one-time assertion с poll/source/activation/profile revisions и потребляет его
+атомарно с lease/event. Точный JSONB receipt хранится в immutable lease event,
+и worker обязан прочитать/проверить его до HTTP fetch. Missing/invalid read-back
+оставляет lease неизвестным и запрещает fetch. Reissue допустим только после
+доказательства PostgreSQL, что lease отсутствует. v6→v7 применяется явной
+миграцией, исторические события не изменяются; issuer port не публикуется, RPC
+защищён отдельным bearer secret.
 Внутренний `news_poll_reconciliation.reconcile_poll_lease` читает control lease
 и NEWS events по точным instance/source/poll ID, проверяет состояние события и
 канонический state hash и вызывает существующую scoped-функцию завершения только
@@ -1198,6 +1209,33 @@ UID/GID `10001:10001`; lock должен быть существующим regul
 принадлежащим этому UID на той же Linux filesystem. Отсутствующий, busy или
 небезопасный lock блокирует новую подготовку. Это advisory coordination для
 писателей, использующих publisher protocol; прямые host edits могут обойти flock.
+
+**P2: защита пути до lock.** Общий каталог admission должен быть выделенным
+реальным каталогом на закреплённом mount, принадлежать точному UID publisher и
+consumer и иметь режим `0700`. До любого открытия или создания `.snapshot.lock`
+publisher и consumer проверяют fail-closed всю цепочку от закреплённой trusted
+boundary: запрещают symlink traversal и незащищённые owner/write permissions,
+сверяют directory identity и device/mount identity с deployment-provisioned pin.
+Для каждого Compose service в `required` mode обязательны
+`STORAGE_ADMISSION_DEVICE` (`major:minor`), `STORAGE_ADMISSION_MOUNT_ROOT`
+(точный decoded root из mountinfo) и
+`STORAGE_ADMISSION_DIRECTORY_INODE` (inode конечного каталога). Эти значения
+проверяются до чтения `policy.json`, `snapshot.json` и `snapshot.ready.json`, а
+затем повторно после flock; directory, lock и data files должны принадлежать
+точно тому же runtime mount ID. Сам mount ID не является постоянным pin между
+запусками. Изменение device/root/inode требует явной перепроверки и repin
+оператором; автоматическое enrollment запрещено. Compose admission bind mounts
+используют `create_host_path: false`, чтобы отсутствующий источник не создавался
+молчаливо. Сначала проверяются
+каталог и родители, затем выполняется операция с lock; небезопасный или изменившийся
+путь не должен оставлять созданный lock. Требования к `0700` каталога и parent
+chain не заменяются проверкой самого файла `0600`.
+
+В inventory общего D10/D11 окна отдельно закрепляются путь admission-каталога,
+mount/device identity, UID/mode, trusted boundary и полный writer roster. Эта
+запись не заменяет отдельный обязательный компонент C05, его pin и роль писателя
+в общем checkpoint. Это контракт для реализации; текущие локальные проверки и
+описание lock-файла сами по себе не подтверждают runtime соблюдение P2.
 
 Локальный E8 synthetic fixture требует marker-bound disposable root/store paths
 до открытия SQLite и проверяет копирование одного dry-run
@@ -3884,10 +3922,12 @@ each D12/A22-N window, retain read-only `ntp_preflight.py` receipts using its
 required target policy: `omv-observer` accepts any synchronized chrony upstream;
 `pve-host` and `networked-host` require `.143`. Arbitrary source overrides are
 not exposed. A failed or missing receipt blocks the window. Docker containers
-inherit host kernel time and must not run a separate NTP client. VM113 has no NIC
-and remains isolated; networked-host checks do not prove guest time. Check its
-time via QGA and use only an owner-approved host-side clock method before a
-72-hour workload. No network or guest clock change is performed by the preflight.
+inherit host kernel time and must not run a separate NTP client. An earlier note
+said VM113 had no NIC; a later read-only Proxmox screen showed `net0` on
+`vmbr113`. The conflict does not establish guest identity, routes, or egress;
+networked-host checks do not prove guest time. Check its time via QGA and use
+only an owner-approved host-side clock method before a 72-hour workload. No
+network or guest clock change is performed by the preflight.
 
 ### E8 sealed Compose descriptor probe — 5 December 2026
 

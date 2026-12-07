@@ -24,6 +24,7 @@ from profile_activation import compile_source_activation
 from rss_update_metadata import attach_rss_updated_at
 from source_observation import RawCaptureHTTP, build_source_observation
 from source_polling import poll_due, record_poll_outcome, source_poll_policy
+from storage_admission import SnapshotAdmissionLockError, snapshot_admission_lock
 
 
 def load_poll_authorization(connection, instance_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -196,6 +197,7 @@ def poll_activated_source(
     source_id: str,
     activation_reader: Callable[[], dict[str, Any]],
     poll_lease_begin: Callable[..., dict[str, Any]] | None = None,
+    poll_admission_request: Callable[..., dict[str, Any]] | None = None,
     connection,
     http,
     raw_store,
@@ -224,7 +226,6 @@ def poll_activated_source(
     if not _poll_lock(connection, instance_id=profile["instance_id"], source_id=source_id, acquire=True):
         return {"status": "busy", "source_id": source_id}
 
-    poll_id = str(uuid.uuid4())
     capture_http = RawCaptureHTTP(http, raw_store)
     try:
         snapshot = load_source_poll_snapshot(connection, profile=profile, source_id=source_id)
@@ -238,51 +239,112 @@ def poll_activated_source(
                     "next_poll_at": due["next_poll_at"], "delay_seconds": due["delay_seconds"],
                     "poll_lag_seconds": due["lag_seconds"]}
 
+        # A retry after a lost issuer/lease response must address the same
+        # durable request. A successful poll advances poll_revision, producing
+        # a new key for the next due cycle.
+        poll_key = ":".join((profile["instance_id"], source_id,
+                              str(activation_revision), profile_revision,
+                              str(snapshot["poll_revision"]),
+                              str(snapshot["cursor_revision"])))
+        poll_id = str(uuid.uuid5(uuid.NAMESPACE_URL, "max-postiz-news-poll:" + poll_key))
+
         active = activation_reader()
         if not _same_activation(activation, active):
             return {"status": "activation_changed", "source_id": source_id,
                     "poll_lag_seconds": due["lag_seconds"]}
-        from storage_admission import check_storage_admission
-
-        admission = check_storage_admission(
-            "new_collection", instance_id=profile["instance_id"], profile=profile["profile"],
-        )
-        if not admission["allowed"]:
+        if not callable(poll_admission_request):
             return {"status": "storage_blocked", "source_id": source_id,
-                    "error_code": admission["reason_code"],
+                    "error_code": "POLL_ADMISSION_ISSUER_UNAVAILABLE",
                     "poll_lag_seconds": due["lag_seconds"]}
-        durable_admission = None
-        if admission["state"] in {"allowed", "warning"}:
-            from storage_admission import valid_durable_admission_receipt
-
-            if not valid_durable_admission_receipt(
-                    admission, operation="new_collection", instance_id=profile["instance_id"],
-                    profile=profile["profile"]):
-                return {"status": "storage_blocked", "source_id": source_id,
-                        "error_code": "STORAGE_ADMISSION_RECEIPT_INVALID",
+        def request_and_begin_lease():
+            """Keep the shared snapshot lock until the durable poll claim commits."""
+            try:
+                assertion = poll_admission_request(
+                    request_id=poll_id, poll_id=poll_id, source_id=source_id,
+                    activation=activation,
+                )
+            except Exception:
+                # The issuer may have committed before its response was lost. Keep
+                # this deterministic request key; the next cycle performs strict
+                # same-ID readback and cannot fetch without a confirmed lease.
+                return {"status": "storage_admission_unknown", "source_id": source_id,
+                        "error_code": "POLL_ADMISSION_ISSUER_UNKNOWN",
                         "poll_lag_seconds": due["lag_seconds"]}
-            durable_admission = admission
-        elif admission["state"] != "disabled":
+            if not isinstance(assertion, dict) or assertion.get("status") != "issued":
+                status = assertion.get("status") if isinstance(assertion, dict) else None
+                if status == "lease_unknown":
+                    reason_code = assertion.get("reason_code")
+                    error_code = (reason_code if isinstance(reason_code, str)
+                                  and re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", reason_code)
+                                  else "POLL_ADMISSION_LEASE_UNKNOWN")
+                    return {"status": "lease_unknown", "source_id": source_id,
+                            "error_code": error_code, "poll_id": poll_id,
+                            "poll_lag_seconds": due["lag_seconds"]}
+                return {"status": "storage_blocked", "source_id": source_id,
+                        "error_code": status if isinstance(status, str)
+                        else "POLL_ADMISSION_ASSERTION_INVALID",
+                        "poll_lag_seconds": due["lag_seconds"]}
+            assertion_id = assertion.get("assertion_id")
+            try:
+                uuid.UUID(assertion_id)
+            except (TypeError, ValueError, AttributeError):
+                return {"status": "storage_admission_unknown", "source_id": source_id,
+                        "error_code": "POLL_ADMISSION_ASSERTION_UNKNOWN",
+                        "poll_lag_seconds": due["lag_seconds"]}
+            try:
+                lease = poll_lease_begin(
+                    instance_id=profile["instance_id"], activation=activation,
+                    source_id=source_id, poll_id=poll_id, assertion_id=assertion_id,
+                )
+            except Exception:
+                return {"status": "lease_unknown", "source_id": source_id,
+                        "error_code": "POLL_LEASE_RESULT_UNKNOWN", "poll_id": poll_id,
+                        "poll_lag_seconds": due["lag_seconds"]}
+            return assertion, lease
+
+        try:
+            with snapshot_admission_lock():
+                admission_result = request_and_begin_lease()
+        except SnapshotAdmissionLockError as exc:
             return {"status": "storage_blocked", "source_id": source_id,
-                    "error_code": "STORAGE_ADMISSION_DECISION_INVALID",
-                    "poll_lag_seconds": due["lag_seconds"]}
+                    "error_code": exc.code, "poll_lag_seconds": due["lag_seconds"]}
+        if isinstance(admission_result, dict):
+            return admission_result
+        assertion, lease = admission_result
 
         def with_admission_warning(result: dict[str, Any]) -> dict[str, Any]:
-            if admission["state"] == "warning":
-                result["storage_admission"] = {"state": "warning",
-                                                "reason_code": admission["reason_code"],
-                                                "policy_id": admission["policy_id"],
-                                                "policy_revision": admission["policy_revision"]}
+            if assertion.get("admission_state") == "warning":
+                result["storage_admission"] = {
+                    "state": "warning", "reason_code": assertion.get("reason_code"),
+                }
             return result
 
-        lease = poll_lease_begin(
-            instance_id=profile["instance_id"], activation=activation,
-            source_id=source_id, poll_id=poll_id,
-        )
         if lease.get("status") != "leased":
-            return with_admission_warning({"status": lease.get("status", "lease_rejected"),
+            lease_status = lease.get("status", "lease_rejected")
+            return with_admission_warning({"status": lease_status,
+                                           "error_code": lease.get("error_code"),
                                            "source_id": source_id,
+                                           "poll_id": lease.get("poll_id") or poll_id,
                                            "poll_lag_seconds": due["lag_seconds"]})
+
+        durable_admission = lease.get("admission_receipt")
+        from storage_admission import valid_durable_admission_receipt
+
+        if not valid_durable_admission_receipt(
+                durable_admission, operation="new_collection",
+                instance_id=profile["instance_id"], profile="news"):
+            # The DB lease is durable, but its exact receipt could not be read
+            # back. Keep the lease unresolved and do not fetch or advance state.
+            return {"status": "lease_unknown", "source_id": source_id,
+                    "error_code": "POLL_ADMISSION_RECEIPT_READBACK_INVALID",
+                    "poll_id": poll_id, "poll_lag_seconds": due["lag_seconds"]}
+
+        def with_admission_warning(result: dict[str, Any]) -> dict[str, Any]:
+            if durable_admission["state"] == "warning":
+                result["storage_admission"] = {
+                    "state": "warning", "reason_code": durable_admission["reason_code"],
+                }
+            return result
 
         def complete(outcome: str, result: dict[str, Any]) -> dict[str, Any]:
             return {**with_admission_warning(result),

@@ -1,0 +1,7 @@
+table inet postiz_lan_access {
+    chain input {
+        type filter hook input priority -110; policy accept;
+        iifname "vmbr0" ip daddr 10.20.30.142 ip saddr 10.20.30.0/24 tcp dport 443 counter accept comment "Postiz HTTPS from LAN only"
+        ip daddr 10.20.30.142 tcp dport 443 counter drop comment "Deny non-LAN Postiz HTTPS"
+    }
+}

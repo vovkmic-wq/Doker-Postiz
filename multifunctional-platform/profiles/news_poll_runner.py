@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+import hashlib
 import importlib.metadata
 from ipaddress import ip_address
 import json
@@ -21,27 +22,75 @@ from artifact_store import VolumeAssetStore
 from news_poll_worker import load_poll_authorization, poll_activated_source
 
 
+def _validate_relay_route(config: Any) -> dict[str, Any]:
+    """Validate one exact route without opening a client or sending a request."""
+    from max_postiz_agent.network import validate_url
+
+    if (
+        not isinstance(config, dict)
+        or set(config) != {"socket", "address", "urls"}
+        or not isinstance(config["urls"], list)
+        or not 1 <= len(config["urls"]) <= 16
+        or any(
+            not isinstance(url, str)
+            or not url.startswith("https://")
+            or urlsplit(url).port not in (None, 443)
+            for url in config["urls"]
+        )
+    ):
+        raise ValueError("NEWS_SOURCE_RELAY_CONFIG_INVALID")
+    hosts = {validate_url(url, resolve=False)[0] for url in config["urls"]}
+    address = ip_address(config["address"])
+    socket_path = Path(config["socket"])
+    if (
+        len(hosts) != 1
+        or not address.is_global
+        or not socket_path.is_absolute()
+        or socket_path.resolve(strict=True) != socket_path
+        or not stat.S_ISSOCK(socket_path.stat().st_mode)
+    ):
+        raise ValueError("NEWS_SOURCE_RELAY_CONFIG_INVALID")
+    return {
+        "urls": frozenset(config["urls"]),
+        "host": hosts.pop(),
+        "address": address,
+        "socket_path": socket_path,
+    }
+
+
+def _parse_relay_policy(policy_bytes: bytes) -> list[dict[str, Any]]:
+    """Parse and validate the policy with the same rules used by the poll client."""
+    try:
+        config = json.loads(policy_bytes)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise ValueError("NEWS_SOURCE_RELAY_CONFIG_INVALID") from None
+    routes = config.get("routes") if isinstance(config, dict) and set(config) == {"routes"} else [config]
+    if not isinstance(routes, list) or not 1 <= len(routes) <= 100:
+        raise ValueError("NEWS_SOURCE_RELAY_CONFIG_INVALID")
+    validated = []
+    seen_urls = set()
+    for route in routes:
+        parsed = _validate_relay_route(route)
+        if seen_urls & parsed["urls"]:
+            raise ValueError("NEWS_SOURCE_RELAY_URL_DUPLICATE")
+        seen_urls.update(parsed["urls"])
+        validated.append(parsed)
+    return validated
+
+
 class _RelaySourceHTTP:
     """Keep HTTPS verification on the original hostname over a private socket."""
 
-    def __init__(self, config: dict):
+    def __init__(self, route: dict[str, Any]):
         import httpx
-        from max_postiz_agent.network import SafeHTTP, validate_url
+        from max_postiz_agent.network import SafeHTTP
 
-        if (not isinstance(config, dict) or set(config) != {"socket", "address", "urls"}
-                or not isinstance(config["urls"], list) or not 1 <= len(config["urls"]) <= 16
-                or any(not isinstance(url, str) or not url.startswith("https://")
-                       or urlsplit(url).port not in (None, 443) for url in config["urls"])):
-            raise ValueError("NEWS_SOURCE_RELAY_CONFIG_INVALID")
-        hosts = {validate_url(url, resolve=False)[0] for url in config["urls"]}
-        address = ip_address(config["address"])
-        socket_path = Path(config["socket"])
-        if (len(hosts) != 1 or not address.is_global or not socket_path.is_absolute()
-                or socket_path.resolve(strict=True) != socket_path
-                or not stat.S_ISSOCK(socket_path.stat().st_mode)):
-            raise ValueError("NEWS_SOURCE_RELAY_CONFIG_INVALID")
-        self.urls = frozenset(config["urls"])
-        self.host = hosts.pop()
+        urls = route["urls"]
+        host = route["host"]
+        address = route["address"]
+        socket_path = route["socket_path"]
+        self.urls = urls
+        self.host = host
 
         def resolver(host, port, **_kwargs):
             if host != self.host or port != 443:
@@ -66,19 +115,13 @@ class _RelaySourceHTTP:
 class _RelaySourceRoutes:
     """Route exact HTTPS URLs to independently configured private sockets."""
 
-    def __init__(self, path: Path):
-        config = json.loads(path.read_bytes())
-        routes = config.get("routes") if isinstance(config, dict) and set(config) == {"routes"} else [config]
-        if not isinstance(routes, list) or not 1 <= len(routes) <= 100:
-            raise ValueError("NEWS_SOURCE_RELAY_CONFIG_INVALID")
+    def __init__(self, policy_bytes: bytes):
         self.relays = []
         self.by_url = {}
         try:
-            for route in routes:
+            for route in _parse_relay_policy(policy_bytes):
                 relay = _RelaySourceHTTP(route)
                 self.relays.append(relay)
-                if self.by_url.keys() & relay.urls:
-                    raise ValueError("NEWS_SOURCE_RELAY_URL_DUPLICATE")
                 self.by_url.update(dict.fromkeys(relay.urls, relay))
         except Exception:
             self.close()
@@ -102,9 +145,56 @@ def _source_http():
     from max_postiz_agent.network import SafeHTTP
 
     config = os.environ.get("EDITORIAL_SOURCE_HTTPS_RELAY_CONFIG_FILE")
-    if config is not None:
-        return _RelaySourceRoutes(Path(config))
+    expected = os.environ.get("EDITORIAL_SOURCE_HTTPS_RELAY_POLICY_SHA256")
+    if config is not None or expected is not None:
+        return _RelaySourceRoutes(_read_pinned_relay_policy(config))
     return SafeHTTP(redirects=0)
+
+
+def _read_pinned_relay_policy(path_value: str | None = None) -> bytes:
+    """Read the mounted relay policy once and require its launch-lock SHA pin."""
+    path_value = path_value or os.environ.get("EDITORIAL_SOURCE_HTTPS_RELAY_CONFIG_FILE")
+    expected = os.environ.get("EDITORIAL_SOURCE_HTTPS_RELAY_POLICY_SHA256")
+    if not isinstance(path_value, str) or not path_value:
+        raise RuntimeError("NEWS_SOURCE_RELAY_POLICY_PATH_MISSING")
+    if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise RuntimeError("NEWS_SOURCE_RELAY_POLICY_PIN_INVALID")
+    path = Path(path_value)
+    if not path.is_absolute():
+        raise RuntimeError("NEWS_SOURCE_RELAY_POLICY_PATH_INVALID")
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        descriptor = os.open(path, flags)
+    except OSError:
+        raise RuntimeError("NEWS_SOURCE_RELAY_POLICY_UNAVAILABLE") from None
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise RuntimeError("NEWS_SOURCE_RELAY_POLICY_INVALID")
+        chunks = []
+        total = 0
+        while True:
+            chunk = os.read(descriptor, min(65536, 262145 - total))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > 262144:
+                raise RuntimeError("NEWS_SOURCE_RELAY_POLICY_TOO_LARGE")
+            chunks.append(chunk)
+        policy_bytes = b"".join(chunks)
+    finally:
+        os.close(descriptor)
+    if hashlib.sha256(policy_bytes).hexdigest() != expected:
+        raise RuntimeError("NEWS_SOURCE_RELAY_POLICY_SHA256_MISMATCH")
+    return policy_bytes
+
+
+def _validate_relay_policy_at_startup() -> None:
+    """Reject partial relay setup and validate a configured policy before work."""
+    config = os.environ.get("EDITORIAL_SOURCE_HTTPS_RELAY_CONFIG_FILE")
+    expected = os.environ.get("EDITORIAL_SOURCE_HTTPS_RELAY_POLICY_SHA256")
+    if config is None and expected is None:
+        return
+    _parse_relay_policy(_read_pinned_relay_policy(config))
 
 
 def _read_secret(env_name: str) -> str:
@@ -120,11 +210,13 @@ def _read_secret(env_name: str) -> str:
     return secret
 
 
-def _validate_runtime(instance_id: str, tick_seconds: int) -> None:
+def _validate_runtime(instance_id: str, tick_seconds: int, max_concurrency: int) -> None:
     if not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id):
         raise ValueError("EDITORIAL_INSTANCE_ID_INVALID")
     if type(tick_seconds) is not int or not 5 <= tick_seconds <= 300:
         raise ValueError("EDITORIAL_POLL_TICK_INVALID")
+    if type(max_concurrency) is not int or not 1 <= max_concurrency <= 16:
+        raise ValueError("EDITORIAL_POLL_MAX_CONCURRENCY_INVALID")
 
 
 def run_cycle(
@@ -135,6 +227,8 @@ def run_cycle(
     http_factory: Callable[[], Any],
     raw_store,
     source_root: Path,
+    poll_admission_request: Callable[..., dict[str, Any]] | None = None,
+    launch_max_concurrency: int | None = None,
     authorization_loader=load_poll_authorization,
     poll=poll_activated_source,
 ) -> list[dict[str, Any]]:
@@ -146,17 +240,18 @@ def run_cycle(
 
     freshness = profile_record.get("config", {}).get("freshness", {})
     max_workers = freshness.get("poll_concurrency", 1)
-    if type(max_workers) is not int or not 1 <= max_workers <= 16:
+    if (type(launch_max_concurrency) is not int or not 1 <= launch_max_concurrency <= 16
+            or type(max_workers) is not int or not 1 <= max_workers <= launch_max_concurrency):
         raise ValueError("NEWS_POLL_CONCURRENCY_INVALID")
+    # This read-only hint only limits parallel load. Durable authority is
+    # issued by the separate service and consumed by the DB lease function.
     from storage_admission import check_storage_admission
 
-    # A soft-floor sample limits this cycle to one source at a time. Each source
-    # still performs a fresh gate at the lease/fetch boundary in the worker.
     admission_hint = check_storage_admission(
         "new_collection", instance_id=instance_id,
         profile=profile_record.get("config", {}).get("profile"),
     )
-    if admission_hint["state"] == "warning":
+    if admission_hint.get("state") == "warning":
         max_workers = 1
     source_ids = activation.get("source_ids", [])
 
@@ -195,6 +290,7 @@ def run_cycle(
                     source_id=source_id,
                     activation_reader=current_activation,
                     poll_lease_begin=poll_lease_begin,
+                    poll_admission_request=poll_admission_request,
                     activation_fence=activation_fence,
                     connection=news,
                     http=http,
@@ -266,12 +362,25 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--preview-observation and --revision must be supplied together")
     try:
         _pinned_runtime()
+        _validate_relay_policy_at_startup()
         if args.healthcheck:
+            instance_id = os.environ.get("EDITORIAL_INSTANCE_ID", "")
+            tick_seconds = int(os.environ.get("EDITORIAL_POLL_TICK_SECONDS", "30"))
+            max_concurrency = int(os.environ["EDITORIAL_POLL_MAX_CONCURRENCY"])
+            _validate_runtime(instance_id, tick_seconds, max_concurrency)
+            admission_url = os.environ.get("EDITORIAL_STORAGE_ADMISSION_ISSUER_URL", "")
+            admission_token_file = os.environ.get("EDITORIAL_POLL_ADMISSION_ISSUER_TOKEN_FILE", "")
+            from news_poll_admission_client import issuer_ready
+
+            if not issuer_ready(admission_url, token_file=admission_token_file,
+                                instance_id=instance_id):
+                return 1
             return 0
         import psycopg
         instance_id = os.environ["EDITORIAL_INSTANCE_ID"]
         tick_seconds = int(os.environ.get("EDITORIAL_POLL_TICK_SECONDS", "30"))
-        _validate_runtime(instance_id, tick_seconds)
+        max_concurrency = int(os.environ["EDITORIAL_POLL_MAX_CONCURRENCY"])
+        _validate_runtime(instance_id, tick_seconds, max_concurrency)
         control_dsn = _read_secret("EDITORIAL_CONTROL_DSN_FILE")
         news_dsn = _read_secret("EDITORIAL_NEWS_DSN_FILE")
         if args.reconcile_poll:
@@ -317,6 +426,21 @@ def main(argv: list[str] | None = None) -> int:
         def news_connect():
             return psycopg.connect(news_dsn)
 
+        admission_url = os.environ.get("EDITORIAL_STORAGE_ADMISSION_ISSUER_URL")
+        if not admission_url:
+            raise RuntimeError("POLL_ADMISSION_ISSUER_URL_MISSING")
+        admission_token_file = os.environ.get("EDITORIAL_POLL_ADMISSION_ISSUER_TOKEN_FILE")
+        if not admission_token_file:
+            raise RuntimeError("POLL_ADMISSION_ISSUER_TOKEN_FILE_MISSING")
+
+        def poll_admission_request(**kwargs):
+            from news_poll_admission_client import request_admission_assertion
+
+            return request_admission_assertion(
+                admission_url, token_file=admission_token_file,
+                instance_id=instance_id, **kwargs,
+            )
+
         while True:
             cycle_failed = False
             try:
@@ -327,6 +451,8 @@ def main(argv: list[str] | None = None) -> int:
                     http_factory=_source_http,
                     raw_store=raw_store,
                     source_root=source_root,
+                    poll_admission_request=poll_admission_request,
+                    launch_max_concurrency=max_concurrency,
                 )
                 for outcome in outcomes:
                     print(json.dumps(outcome, sort_keys=True, separators=(",", ":")), flush=True)

@@ -327,7 +327,7 @@ REVOKE ALL ON FUNCTION editorial_control.finish_source_poll_lease(uuid,text,uuid
 REVOKE ALL ON FUNCTION editorial_control.request_source_poll_pause(uuid,uuid,text,text,bigint,text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION editorial_control.complete_source_poll_pause(uuid,uuid,text,bigint) FROM PUBLIC;
 """
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 7
 SCHEMA_V1_DDL_SHA256 = "aab68fee9018c137d77ca1c7eaf6bd32938673308d420074b1a78ae86d637fd2"
 SCHEMA_V2_DDL_SHA256 = "fa9514cec9c0f97d1282516c3cda803b503193ac97240c0bd5cebc1a8d583d8b"
 SCHEMA_V3_DDL_SHA256 = "8413962609051ba9344e3d57f0b99a4cc19e8c8726c75b61777dca608486779f"
@@ -494,6 +494,370 @@ REVOKE ALL ON FUNCTION editorial_control.current_instance_id() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION editorial_control.current_instance_id() TO PUBLIC;
 """
 
+# Additive v5 -> v6 contract. Historical lease events retain NULL here; every
+# new poll-worker lease goes through the receipt-bearing overload below.
+POLL_ADMISSION_RECEIPT_DDL = """
+ALTER TABLE editorial_control.source_poll_lease_events
+    ADD COLUMN IF NOT EXISTS admission_receipt jsonb;
+ALTER TABLE editorial_control.source_poll_lease_events
+    DROP CONSTRAINT IF EXISTS source_poll_lease_admission_receipt_shape;
+ALTER TABLE editorial_control.source_poll_lease_events
+    ADD CONSTRAINT source_poll_lease_admission_receipt_shape
+    CHECK (admission_receipt IS NULL OR jsonb_typeof(admission_receipt)='object');
+CREATE OR REPLACE FUNCTION editorial_control.create_source_poll_lease(
+    p_event_id uuid, p_instance_id text, p_poll_id uuid, p_source_id text,
+    p_activation_revision bigint, p_profile_revision text, p_admission_receipt jsonb
+) RETURNS text LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, editorial_control AS $$
+DECLARE
+    scoped_instance text;
+    receipt_keys integer;
+BEGIN
+    scoped_instance := editorial_control.current_instance_id();
+    IF scoped_instance IS NULL OR scoped_instance <> p_instance_id THEN
+        RAISE EXCEPTION 'POLL_LEASE_SCOPE_DENIED';
+    END IF;
+    IF p_admission_receipt IS NULL OR jsonb_typeof(p_admission_receipt) <> 'object' THEN
+        RAISE EXCEPTION 'POLL_ADMISSION_RECEIPT_INVALID';
+    END IF;
+    receipt_keys := jsonb_object_length(p_admission_receipt);
+    IF receipt_keys NOT IN (10, 11)
+       OR p_admission_receipt - ARRAY[
+            'allowed','state','reason_code','policy_id','policy_revision',
+            'policy_sha256','snapshot_sha256','ready_sha256',
+            'operation','profile','instance_id'
+          ] <> '{}'::jsonb
+       OR (p_admission_receipt->'allowed') IS DISTINCT FROM 'true'::jsonb
+       OR jsonb_typeof(p_admission_receipt->'state') IS DISTINCT FROM 'string'
+       OR p_admission_receipt->>'state' NOT IN ('allowed','warning')
+       OR jsonb_typeof(p_admission_receipt->'reason_code') IS DISTINCT FROM 'string'
+       OR p_admission_receipt->>'reason_code' <> CASE
+            WHEN p_admission_receipt->>'state'='allowed' THEN 'STORAGE_ADMISSION_ALLOWED'
+            ELSE 'STORAGE_ADMISSION_WARNING' END
+       OR jsonb_typeof(p_admission_receipt->'operation') IS DISTINCT FROM 'string'
+       OR p_admission_receipt->>'operation' <> 'new_collection'
+       OR jsonb_typeof(p_admission_receipt->'profile') IS DISTINCT FROM 'string'
+       OR p_admission_receipt->>'profile' <> 'news'
+       OR jsonb_typeof(p_admission_receipt->'instance_id') IS DISTINCT FROM 'string'
+       OR p_admission_receipt->>'instance_id' <> p_instance_id
+       OR jsonb_typeof(p_admission_receipt->'policy_id') IS DISTINCT FROM 'string'
+       OR coalesce(p_admission_receipt->>'policy_id','') = ''
+       OR jsonb_typeof(p_admission_receipt->'policy_revision') IS DISTINCT FROM 'number'
+       OR (p_admission_receipt->>'policy_revision') !~ '^[1-9][0-9]{0,18}$'
+       OR jsonb_typeof(p_admission_receipt->'policy_sha256') IS DISTINCT FROM 'string'
+       OR p_admission_receipt->>'policy_sha256' !~ '^[a-f0-9]{64}$'
+       OR jsonb_typeof(p_admission_receipt->'snapshot_sha256') IS DISTINCT FROM 'string'
+       OR p_admission_receipt->>'snapshot_sha256' !~ '^[a-f0-9]{64}$'
+       OR (p_admission_receipt ? 'ready_sha256') <> (receipt_keys=11)
+       OR (p_admission_receipt ? 'ready_sha256'
+           AND (jsonb_typeof(p_admission_receipt->'ready_sha256') IS DISTINCT FROM 'string'
+                OR p_admission_receipt->>'ready_sha256' !~ '^[a-f0-9]{64}$')) THEN
+        RAISE EXCEPTION 'POLL_ADMISSION_RECEIPT_INVALID';
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended(p_instance_id, 0));
+    IF EXISTS (SELECT 1 FROM editorial_control.source_poll_pause_requests
+               WHERE instance_id=p_instance_id AND state='pending') THEN
+        RETURN 'pause_pending';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM editorial_control.profile_activation_state a
+        WHERE a.instance_id=p_instance_id AND a.state='polling'
+          AND a.activation_revision=p_activation_revision
+          AND a.profile_revision=p_profile_revision AND a.source_ids @> jsonb_build_array(p_source_id)
+    ) THEN
+        RETURN 'activation_changed';
+    END IF;
+    IF EXISTS (SELECT 1 FROM editorial_control.source_poll_leases
+               WHERE instance_id=p_instance_id AND source_id=p_source_id AND state='active') THEN
+        RETURN 'lease_unknown';
+    END IF;
+    INSERT INTO editorial_control.source_poll_leases
+        (instance_id,poll_id,source_id,activation_revision,profile_revision,state)
+    VALUES (p_instance_id,p_poll_id,p_source_id,p_activation_revision,p_profile_revision,'active');
+    INSERT INTO editorial_control.source_poll_lease_events
+        (event_id,instance_id,poll_id,state,admission_receipt)
+    VALUES (p_event_id,p_instance_id,p_poll_id,'active',p_admission_receipt);
+    RETURN 'leased';
+END;
+$$;
+REVOKE ALL ON FUNCTION editorial_control.create_source_poll_lease(
+    uuid,text,uuid,text,bigint,text,jsonb) FROM PUBLIC;
+"""
+
+# Additive v6 -> v7 issuer trust boundary. Assertions have no runtime table
+# grants; only the separately provisioned issuer SECURITY DEFINER function can
+# create them, and only the poll lease function can consume them. The stored
+# JSONB receipt is the authoritative value; no hash-only trust claim is made.
+POLL_ADMISSION_ASSERTION_DDL = """
+CREATE TABLE IF NOT EXISTS editorial_control.poll_admission_issuer_role_instances (
+    role_name name PRIMARY KEY,
+    instance_id text NOT NULL REFERENCES editorial_control.instances(instance_id),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS editorial_control.poll_admission_assertions (
+    assertion_id uuid PRIMARY KEY,
+    instance_id text NOT NULL REFERENCES editorial_control.instances(instance_id),
+    request_id uuid NOT NULL,
+    poll_id uuid NOT NULL,
+    reissue_of uuid REFERENCES editorial_control.poll_admission_assertions(assertion_id),
+    source_id text NOT NULL,
+    activation_revision bigint NOT NULL CHECK (activation_revision >= 1),
+    profile_revision text NOT NULL CHECK (profile_revision ~ '^sha256:[a-f0-9]{64}$'),
+    operation text NOT NULL CHECK (operation='new_collection'),
+    profile text NOT NULL CHECK (profile='news'),
+    admission_receipt jsonb NOT NULL CHECK (jsonb_typeof(admission_receipt)='object'),
+    issued_at timestamptz NOT NULL,
+    expires_at timestamptz NOT NULL,
+    consumed_at timestamptz,
+    expired_at timestamptz,
+    UNIQUE(instance_id, request_id),
+    CHECK (expires_at > issued_at AND expires_at <= issued_at + interval '2 minutes'),
+    CHECK (consumed_at IS NULL OR consumed_at >= issued_at),
+    CHECK (expired_at IS NULL OR expired_at >= expires_at),
+    CHECK (consumed_at IS NULL OR expired_at IS NULL)
+);
+REVOKE ALL ON editorial_control.poll_admission_issuer_role_instances FROM PUBLIC;
+REVOKE ALL ON editorial_control.poll_admission_assertions FROM PUBLIC;
+CREATE OR REPLACE FUNCTION editorial_control.reject_poll_assertion_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP='DELETE' THEN RAISE EXCEPTION 'POLL_ADMISSION_ASSERTION_IMMUTABLE'; END IF;
+    IF (to_jsonb(NEW) - ARRAY['consumed_at','expired_at'])
+           IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['consumed_at','expired_at'])
+       OR (OLD.consumed_at IS NOT NULL AND NEW.consumed_at IS DISTINCT FROM OLD.consumed_at)
+       OR (OLD.consumed_at IS NULL AND NEW.consumed_at IS NOT NULL
+           AND NEW.consumed_at < OLD.issued_at) THEN
+        RAISE EXCEPTION 'POLL_ADMISSION_ASSERTION_IMMUTABLE';
+    END IF;
+    IF (OLD.expired_at IS NOT NULL AND NEW.expired_at IS DISTINCT FROM OLD.expired_at)
+       OR (OLD.expired_at IS NULL AND NEW.expired_at IS NOT NULL
+           AND NEW.expired_at < OLD.expires_at)
+       OR (OLD.consumed_at IS NULL AND NEW.consumed_at IS NOT NULL
+           AND OLD.expired_at IS NULL AND NEW.expired_at IS NOT NULL) THEN
+        RAISE EXCEPTION 'POLL_ADMISSION_ASSERTION_IMMUTABLE';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS poll_admission_assertions_immutable
+    ON editorial_control.poll_admission_assertions;
+CREATE TRIGGER poll_admission_assertions_immutable
+BEFORE UPDATE OR DELETE ON editorial_control.poll_admission_assertions
+FOR EACH ROW EXECUTE FUNCTION editorial_control.reject_poll_assertion_mutation();
+CREATE OR REPLACE FUNCTION editorial_control.reject_poll_lease_event_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'POLL_LEASE_EVENT_IMMUTABLE';
+END;
+$$;
+DROP TRIGGER IF EXISTS source_poll_lease_events_immutable
+    ON editorial_control.source_poll_lease_events;
+CREATE TRIGGER source_poll_lease_events_immutable
+BEFORE UPDATE OR DELETE ON editorial_control.source_poll_lease_events
+FOR EACH ROW EXECUTE FUNCTION editorial_control.reject_poll_lease_event_mutation();
+CREATE OR REPLACE FUNCTION editorial_control.issue_source_poll_admission_assertion(
+    p_request_id uuid, p_poll_id uuid, p_source_id text,
+    p_activation_revision bigint, p_profile_revision text,
+    p_admission_receipt jsonb, p_reissue_of uuid
+) RETURNS TABLE(status text, assertion_id uuid, admission_state text,
+                reason_code text) LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, editorial_control AS $$
+DECLARE
+    scoped_instance text;
+    prior editorial_control.poll_admission_assertions%ROWTYPE;
+    new_id uuid;
+    issued timestamptz := clock_timestamp();
+BEGIN
+    SELECT instance_id INTO scoped_instance
+      FROM editorial_control.poll_admission_issuer_role_instances
+      WHERE role_name=session_user::name;
+    IF scoped_instance IS NULL THEN RAISE EXCEPTION 'POLL_ADMISSION_ISSUER_SCOPE_DENIED'; END IF;
+    IF p_request_id IS NULL OR p_poll_id IS NULL OR p_source_id IS NULL
+       OR p_source_id !~ '^[a-z][a-z0-9-]{1,47}$'
+       OR p_activation_revision IS NULL OR p_activation_revision < 1
+       OR p_profile_revision IS NULL OR p_profile_revision !~ '^sha256:[a-f0-9]{64}$'
+       OR p_admission_receipt IS NULL OR jsonb_typeof(p_admission_receipt) IS DISTINCT FROM 'object'
+       OR jsonb_object_length(p_admission_receipt) NOT IN (10,11)
+       OR p_admission_receipt - ARRAY['allowed','state','reason_code','policy_id','policy_revision',
+             'policy_sha256','snapshot_sha256','ready_sha256','operation','profile','instance_id']
+             IS DISTINCT FROM '{}'::jsonb
+       OR jsonb_typeof(p_admission_receipt->'allowed') IS DISTINCT FROM 'boolean'
+       OR p_admission_receipt->'allowed' IS DISTINCT FROM 'true'::jsonb
+       OR jsonb_typeof(p_admission_receipt->'operation') IS DISTINCT FROM 'string'
+       OR p_admission_receipt->>'operation' IS DISTINCT FROM 'new_collection'
+       OR jsonb_typeof(p_admission_receipt->'profile') IS DISTINCT FROM 'string'
+       OR p_admission_receipt->>'profile' IS DISTINCT FROM 'news'
+       OR jsonb_typeof(p_admission_receipt->'instance_id') IS DISTINCT FROM 'string'
+       OR p_admission_receipt->>'instance_id' IS DISTINCT FROM scoped_instance
+       OR jsonb_typeof(p_admission_receipt->'state') IS DISTINCT FROM 'string'
+       OR p_admission_receipt->>'state' NOT IN ('allowed','warning')
+       OR jsonb_typeof(p_admission_receipt->'reason_code') IS DISTINCT FROM 'string'
+       OR p_admission_receipt->>'reason_code' IS DISTINCT FROM CASE
+            WHEN p_admission_receipt->>'state'='allowed' THEN 'STORAGE_ADMISSION_ALLOWED'
+            ELSE 'STORAGE_ADMISSION_WARNING' END THEN
+        RAISE EXCEPTION 'POLL_ADMISSION_ASSERTION_INVALID';
+    END IF;
+    IF jsonb_typeof(p_admission_receipt->'policy_id') IS DISTINCT FROM 'string'
+       OR p_admission_receipt->>'policy_id' IS NULL OR p_admission_receipt->>'policy_id'=''
+       OR jsonb_typeof(p_admission_receipt->'policy_revision') IS DISTINCT FROM 'number'
+       OR (p_admission_receipt->>'policy_revision') !~ '^[1-9][0-9]{0,18}$'
+       OR jsonb_typeof(p_admission_receipt->'policy_sha256') IS DISTINCT FROM 'string'
+       OR p_admission_receipt->>'policy_sha256' !~ '^[a-f0-9]{64}$'
+       OR jsonb_typeof(p_admission_receipt->'snapshot_sha256') IS DISTINCT FROM 'string'
+       OR p_admission_receipt->>'snapshot_sha256' !~ '^[a-f0-9]{64}$'
+       OR ((p_admission_receipt ? 'ready_sha256') <> (jsonb_object_length(p_admission_receipt)=11))
+       OR (p_admission_receipt ? 'ready_sha256' AND
+           (jsonb_typeof(p_admission_receipt->'ready_sha256') IS DISTINCT FROM 'string'
+            OR p_admission_receipt->>'ready_sha256' !~ '^[a-f0-9]{64}$')) THEN
+        RAISE EXCEPTION 'POLL_ADMISSION_ASSERTION_INVALID';
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended(scoped_instance || ':' || p_source_id, 0));
+    SELECT * INTO prior FROM editorial_control.poll_admission_assertions a
+     WHERE a.instance_id=scoped_instance AND a.request_id=p_request_id FOR UPDATE;
+    IF FOUND THEN
+        IF prior.poll_id<>p_poll_id OR prior.source_id<>p_source_id
+           OR prior.activation_revision<>p_activation_revision
+           OR prior.profile_revision<>p_profile_revision THEN
+            RAISE EXCEPTION 'POLL_ADMISSION_REQUEST_ID_CONFLICT';
+        END IF;
+        IF prior.expired_at IS NOT NULL THEN
+            RETURN QUERY SELECT 'reissue_required'::text, prior.assertion_id,
+                prior.admission_receipt->>'state', prior.admission_receipt->>'reason_code';
+        ELSIF prior.expires_at<=clock_timestamp() AND prior.consumed_at IS NULL THEN
+            IF EXISTS (SELECT 1 FROM editorial_control.source_poll_leases l
+                       WHERE l.instance_id=scoped_instance AND l.poll_id=prior.poll_id) THEN
+                RETURN QUERY SELECT 'lease_unknown'::text, prior.assertion_id,
+                    prior.admission_receipt->>'state', prior.admission_receipt->>'reason_code';
+            ELSE
+                UPDATE editorial_control.poll_admission_assertions SET expired_at=clock_timestamp()
+                  WHERE assertion_id=prior.assertion_id AND expired_at IS NULL AND consumed_at IS NULL;
+                RETURN QUERY SELECT 'reissue_required'::text, prior.assertion_id,
+                    prior.admission_receipt->>'state', prior.admission_receipt->>'reason_code';
+            END IF;
+        ELSIF prior.admission_receipt IS DISTINCT FROM p_admission_receipt THEN
+            RETURN QUERY SELECT 'assertion_receipt_changed'::text, prior.assertion_id,
+                prior.admission_receipt->>'state', prior.admission_receipt->>'reason_code';
+        ELSE
+            RETURN QUERY SELECT 'issued'::text, prior.assertion_id,
+                prior.admission_receipt->>'state', prior.admission_receipt->>'reason_code';
+        END IF;
+        RETURN;
+    END IF;
+    IF p_reissue_of IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM editorial_control.poll_admission_assertions parent
+        WHERE parent.assertion_id=p_reissue_of AND parent.instance_id=scoped_instance
+          AND parent.poll_id=p_poll_id AND parent.source_id=p_source_id
+          AND parent.activation_revision=p_activation_revision
+          AND parent.profile_revision=p_profile_revision AND parent.expired_at IS NOT NULL
+          AND parent.consumed_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM editorial_control.source_poll_leases l
+                          WHERE l.instance_id=parent.instance_id AND l.poll_id=parent.poll_id)
+    ) THEN
+        RAISE EXCEPTION 'POLL_ADMISSION_REISSUE_NOT_PROVEN';
+    END IF;
+    IF p_reissue_of IS NULL AND EXISTS (
+        SELECT 1 FROM editorial_control.poll_admission_assertions old
+        WHERE old.instance_id=scoped_instance AND old.poll_id=p_poll_id
+    ) THEN
+        RAISE EXCEPTION 'POLL_ADMISSION_REISSUE_REQUIRED';
+    END IF;
+    IF p_reissue_of IS NOT NULL AND EXISTS (
+        SELECT 1 FROM editorial_control.poll_admission_assertions child
+        WHERE child.instance_id=scoped_instance AND child.reissue_of=p_reissue_of
+    ) THEN
+        RAISE EXCEPTION 'POLL_ADMISSION_REISSUE_CONFLICT';
+    END IF;
+    IF EXISTS (SELECT 1 FROM editorial_control.source_poll_leases l
+               WHERE l.instance_id=scoped_instance AND l.poll_id=p_poll_id) THEN
+        RETURN QUERY SELECT 'lease_unknown'::text, NULL::uuid, NULL::text, NULL::text;
+        RETURN;
+    END IF;
+    IF EXISTS (SELECT 1 FROM editorial_control.source_poll_leases l
+               WHERE l.instance_id=scoped_instance AND l.source_id=p_source_id AND l.state='active')
+       OR EXISTS (SELECT 1 FROM editorial_control.poll_admission_assertions a
+                  WHERE a.instance_id=scoped_instance AND a.source_id=p_source_id
+                    AND a.consumed_at IS NULL AND a.expired_at IS NULL) THEN
+        RETURN QUERY SELECT 'source_busy'::text, NULL::uuid, NULL::text, NULL::text;
+        RETURN;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM editorial_control.profile_activation_state a
+        WHERE a.instance_id=scoped_instance AND a.state='polling'
+          AND a.activation_revision=p_activation_revision
+          AND a.profile_revision=p_profile_revision AND a.source_ids @> jsonb_build_array(p_source_id)
+    ) THEN
+        RETURN QUERY SELECT 'activation_changed'::text, NULL::uuid, NULL::text, NULL::text;
+        RETURN;
+    END IF;
+    new_id := p_request_id;
+    INSERT INTO editorial_control.poll_admission_assertions(
+        assertion_id,instance_id,request_id,poll_id,reissue_of,source_id,activation_revision,
+        profile_revision,operation,profile,admission_receipt,
+        issued_at,expires_at)
+    VALUES (new_id,scoped_instance,p_request_id,p_poll_id,p_reissue_of,p_source_id,p_activation_revision,
+        p_profile_revision,'new_collection','news',p_admission_receipt,
+        issued,issued + interval '60 seconds');
+    RETURN QUERY SELECT 'issued'::text, new_id,
+        p_admission_receipt->>'state', p_admission_receipt->>'reason_code';
+END;
+$$;
+CREATE OR REPLACE FUNCTION editorial_control.create_source_poll_lease(
+    p_event_id uuid, p_instance_id text, p_poll_id uuid, p_source_id text,
+    p_activation_revision bigint, p_profile_revision text, p_assertion_id uuid
+) RETURNS text LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, editorial_control AS $$
+DECLARE
+    scoped_instance text;
+    admission editorial_control.poll_admission_assertions%ROWTYPE;
+    prior_state text;
+BEGIN
+    scoped_instance := editorial_control.current_instance_id();
+    IF scoped_instance IS NULL OR scoped_instance<>p_instance_id THEN
+        RAISE EXCEPTION 'POLL_LEASE_SCOPE_DENIED';
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended(p_instance_id, 0));
+    SELECT state INTO prior_state FROM editorial_control.source_poll_leases
+      WHERE instance_id=p_instance_id AND poll_id=p_poll_id FOR UPDATE;
+    IF FOUND THEN RETURN 'lease_unknown'; END IF;
+    SELECT * INTO admission FROM editorial_control.poll_admission_assertions a
+      WHERE a.assertion_id=p_assertion_id AND a.instance_id=p_instance_id FOR UPDATE;
+    IF NOT FOUND OR admission.poll_id<>p_poll_id OR admission.source_id<>p_source_id
+       OR admission.operation<>'new_collection' OR admission.profile<>'news'
+       OR admission.activation_revision<>p_activation_revision
+       OR admission.profile_revision<>p_profile_revision OR admission.consumed_at IS NOT NULL
+       OR admission.expires_at<=clock_timestamp() THEN
+        RAISE EXCEPTION 'POLL_ADMISSION_ASSERTION_INVALID';
+    END IF;
+    IF EXISTS (SELECT 1 FROM editorial_control.source_poll_pause_requests
+               WHERE instance_id=p_instance_id AND state='pending') THEN RETURN 'pause_pending'; END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM editorial_control.profile_activation_state a
+        WHERE a.instance_id=p_instance_id AND a.state='polling'
+          AND a.activation_revision=p_activation_revision
+          AND a.profile_revision=p_profile_revision AND a.source_ids @> jsonb_build_array(p_source_id)
+    ) THEN RETURN 'activation_changed'; END IF;
+    IF EXISTS (SELECT 1 FROM editorial_control.source_poll_leases
+               WHERE instance_id=p_instance_id AND source_id=p_source_id AND state='active') THEN
+        RETURN 'lease_unknown';
+    END IF;
+    INSERT INTO editorial_control.source_poll_leases
+        (instance_id,poll_id,source_id,activation_revision,profile_revision,state)
+    VALUES (p_instance_id,p_poll_id,p_source_id,p_activation_revision,p_profile_revision,'active');
+    INSERT INTO editorial_control.source_poll_lease_events
+        (event_id,instance_id,poll_id,state,admission_receipt)
+    VALUES (p_event_id,p_instance_id,p_poll_id,'active',admission.admission_receipt);
+    UPDATE editorial_control.poll_admission_assertions SET consumed_at=clock_timestamp()
+      WHERE assertion_id=p_assertion_id AND consumed_at IS NULL;
+    IF NOT FOUND THEN RAISE EXCEPTION 'POLL_ADMISSION_ASSERTION_CONSUME_CONFLICT'; END IF;
+    RETURN 'leased';
+END;
+$$;
+REVOKE ALL ON FUNCTION editorial_control.issue_source_poll_admission_assertion(
+    uuid,uuid,text,bigint,text,jsonb,uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION editorial_control.create_source_poll_lease(
+    uuid,text,uuid,text,bigint,text,uuid) FROM PUBLIC;
+"""
+
 
 class RegistryError(ValueError):
     """A rejected registry command with a stable machine-readable code."""
@@ -551,7 +915,8 @@ def initialize(connection) -> None:
     ddl_digest = hashlib.sha256(
         (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
          + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
-         + POLL_METRICS_ROLE_DDL).encode("utf-8")
+         + POLL_METRICS_ROLE_DDL + "\n" + POLL_ADMISSION_RECEIPT_DDL + "\n"
+         + POLL_ADMISSION_ASSERTION_DDL).encode("utf-8")
     ).hexdigest()
     with connection.transaction():
         with connection.cursor() as cursor:
@@ -570,6 +935,8 @@ def initialize(connection) -> None:
             cursor.execute(POLL_LEASE_DDL)
             cursor.execute(POLL_LEASE_RLS_DDL)
             cursor.execute(POLL_METRICS_ROLE_DDL)
+            cursor.execute(POLL_ADMISSION_RECEIPT_DDL)
+            cursor.execute(POLL_ADMISSION_ASSERTION_DDL)
             if existing is None:
                 cursor.execute("INSERT INTO editorial_control.schema_meta(singleton, version, ddl_sha256) "
                                "VALUES (true, %s, %s)", (SCHEMA_VERSION, ddl_digest))
@@ -735,6 +1102,110 @@ def migrate_v4_to_v5(connection) -> None:
                 raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
 
 
+def migrate_v5_to_v6(connection) -> None:
+    """Bind new durable poll-lease events to their storage admission receipt."""
+    previous_digest = hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
+         + POLL_METRICS_ROLE_DDL).encode("utf-8")
+    ).hexdigest()
+    current_digest = hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
+         + POLL_METRICS_ROLE_DDL + "\n" + POLL_ADMISSION_RECEIPT_DDL).encode("utf-8")
+    ).hexdigest()
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(SCHEMA_META_DDL)
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('editorial_control_schema', 0))")
+            cursor.execute(
+                "SELECT version, ddl_sha256 FROM editorial_control.schema_meta "
+                "WHERE singleton=true FOR UPDATE"
+            )
+            existing = cursor.fetchone()
+            if existing == (6, current_digest):
+                return
+            if existing != (5, previous_digest):
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+            cursor.execute("SELECT to_regclass('editorial_control.source_poll_lease_events')")
+            if cursor.fetchone()[0] is None:
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+            cursor.execute(POLL_ADMISSION_RECEIPT_DDL)
+            from psycopg import sql
+
+            cursor.execute("SELECT role_name FROM editorial_control.poll_role_instances")
+            for (role_name,) in cursor.fetchall():
+                identifier = sql.Identifier(role_name)
+                cursor.execute(sql.SQL(
+                    "REVOKE ALL ON FUNCTION editorial_control.{} FROM {}"
+                ).format(sql.SQL("create_source_poll_lease(uuid,text,uuid,text,bigint,text)"), identifier))
+                cursor.execute(sql.SQL(
+                    "GRANT EXECUTE ON FUNCTION editorial_control.{} TO {}"
+                ).format(sql.SQL(
+                    "create_source_poll_lease(uuid,text,uuid,text,bigint,text,jsonb)"
+                ), identifier))
+            cursor.execute(
+                "UPDATE editorial_control.schema_meta SET version=6, ddl_sha256=%s "
+                "WHERE singleton=true AND version=5 AND ddl_sha256=%s",
+                (current_digest, previous_digest),
+            )
+            if cursor.rowcount != 1:
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+
+
+def migrate_v6_to_v7(connection) -> None:
+    """Move poll admission from worker-supplied JSON to issuer assertions."""
+    base = (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
+            + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
+            + POLL_METRICS_ROLE_DDL)
+    previous_digest = hashlib.sha256((base + "\n" + POLL_ADMISSION_RECEIPT_DDL).encode("utf-8")).hexdigest()
+    current_digest = hashlib.sha256(
+        (base + "\n" + POLL_ADMISSION_RECEIPT_DDL + "\n"
+         + POLL_ADMISSION_ASSERTION_DDL).encode("utf-8")
+    ).hexdigest()
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(SCHEMA_META_DDL)
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('editorial_control_schema', 0))")
+            cursor.execute(
+                "SELECT version, ddl_sha256 FROM editorial_control.schema_meta "
+                "WHERE singleton=true FOR UPDATE"
+            )
+            existing = cursor.fetchone()
+            if existing == (7, current_digest):
+                return
+            if existing != (6, previous_digest):
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+            cursor.execute("SELECT to_regclass('editorial_control.source_poll_lease_events')")
+            if cursor.fetchone()[0] is None:
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+            cursor.execute(POLL_ADMISSION_ASSERTION_DDL)
+            from psycopg import sql
+
+            cursor.execute("SELECT role_name FROM editorial_control.poll_role_instances")
+            for (role_name,) in cursor.fetchall():
+                identifier = sql.Identifier(role_name)
+                for signature in (
+                    "create_source_poll_lease(uuid,text,uuid,text,bigint,text)",
+                    "create_source_poll_lease(uuid,text,uuid,text,bigint,text,jsonb)",
+                ):
+                    cursor.execute(sql.SQL(
+                        "REVOKE ALL ON FUNCTION editorial_control.{} FROM {}"
+                    ).format(sql.SQL(signature), identifier))
+                cursor.execute(sql.SQL(
+                    "GRANT EXECUTE ON FUNCTION editorial_control.{} TO {}"
+                ).format(sql.SQL(
+                    "create_source_poll_lease(uuid,text,uuid,text,bigint,text,uuid)"
+                ), identifier))
+            cursor.execute(
+                "UPDATE editorial_control.schema_meta SET version=7, ddl_sha256=%s "
+                "WHERE singleton=true AND version=6 AND ddl_sha256=%s",
+                (current_digest, previous_digest),
+            )
+            if cursor.rowcount != 1:
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+
+
 def api_role_name(instance_id: str) -> str:
     """Return the deterministic least-privilege DB login for one profile instance."""
     if not isinstance(instance_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id):
@@ -852,6 +1323,13 @@ def poll_worker_role_name(instance_id: str) -> str:
     if not isinstance(instance_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id):
         raise RegistryError("INSTANCE_ID_INVALID")
     return "poll_" + instance_id.replace("-", "_")
+
+
+def poll_admission_issuer_role_name(instance_id: str) -> str:
+    """Return the separate per-instance database login for admission issuance."""
+    if not isinstance(instance_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id):
+        raise RegistryError("INSTANCE_ID_INVALID")
+    return "admit_" + instance_id.replace("-", "_")
 
 
 def metrics_role_name(instance_id: str) -> str:
@@ -1027,17 +1505,102 @@ def provision_instance_poll_worker_role(connection, *, instance_id: str, passwor
                 raise RegistryError("POLL_WORKER_ROLE_MAPPING_CONFLICT")
             cursor.execute(sql.SQL("GRANT USAGE ON SCHEMA editorial_control TO {}").format(
                 sql.Identifier(role_name)))
+            for signature in (
+                "create_source_poll_lease(uuid,text,uuid,text,bigint,text)",
+                "create_source_poll_lease(uuid,text,uuid,text,bigint,text,jsonb)",
+            ):
+                cursor.execute(sql.SQL(
+                    "REVOKE ALL ON FUNCTION editorial_control.{} FROM {}"
+                ).format(sql.SQL(signature), sql.Identifier(role_name)))
             for table in ("instances", "profile_revisions", "profile_activation_state",
                           "profile_activation_events", "source_poll_leases", "source_poll_lease_events",
                           "source_poll_pause_requests", "source_poll_pause_events"):
                 cursor.execute(sql.SQL("GRANT SELECT ON editorial_control.{} TO {}").format(
                     sql.Identifier(table), sql.Identifier(role_name)))
             for signature in (
-                "create_source_poll_lease(uuid,text,uuid,text,bigint,text)",
+                "create_source_poll_lease(uuid,text,uuid,text,bigint,text,uuid)",
                 "finish_source_poll_lease(uuid,text,uuid,text)",
             ):
                 cursor.execute(sql.SQL("GRANT EXECUTE ON FUNCTION editorial_control.{} TO {}").format(
                     sql.SQL(signature), sql.Identifier(role_name)))
+    return role_name
+
+
+def provision_instance_poll_admission_issuer_role(connection, *, instance_id: str,
+                                                   password: str) -> str:
+    """Provision an issuer-only login with no table privileges or worker membership."""
+    from psycopg import sql
+
+    role_name = poll_admission_issuer_role_name(instance_id)
+    if not isinstance(password, str) or len(password) < 32 or "\n" in password or "\r" in password:
+        raise RegistryError("POLL_ADMISSION_ISSUER_ROLE_PASSWORD_INVALID")
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT role_name FROM editorial_control.poll_admission_issuer_role_instances "
+                "WHERE instance_id=%s", (instance_id,),
+            )
+            mapped = cursor.fetchone()
+            if mapped is not None and mapped[0] != role_name:
+                raise RegistryError("POLL_ADMISSION_ISSUER_ROLE_MAPPING_CONFLICT")
+            cursor.execute("SELECT rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls "
+                           "FROM pg_roles WHERE rolname=%s", (role_name,))
+            existing = cursor.fetchone()
+            if existing:
+                cursor.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_shdepend WHERE refclassid='pg_authid'::regclass "
+                    "AND refobjid=(SELECT oid FROM pg_roles WHERE rolname=%s) AND deptype='o')",
+                    (role_name,),
+                )
+                if cursor.fetchone()[0]:
+                    raise RegistryError("POLL_ADMISSION_ISSUER_ROLE_OWNS_OBJECT")
+            command = "ALTER ROLE" if existing else "CREATE ROLE"
+            cursor.execute(sql.SQL(
+                "{} {} LOGIN PASSWORD {} NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
+                "NOREPLICATION NOBYPASSRLS"
+            ).format(sql.SQL(command), sql.Identifier(role_name), sql.Literal(password)))
+            cursor.execute(
+                "SELECT granted.rolname,member.rolname FROM pg_auth_members m "
+                "JOIN pg_roles granted ON granted.oid=m.roleid "
+                "JOIN pg_roles member ON member.oid=m.member "
+                "WHERE member.rolname=%s OR granted.rolname=%s", (role_name, role_name),
+            )
+            for granted, member in cursor.fetchall():
+                if member == role_name:
+                    cursor.execute(sql.SQL("REVOKE {} FROM {}").format(
+                        sql.Identifier(granted), sql.Identifier(role_name)))
+                else:
+                    cursor.execute(sql.SQL("REVOKE {} FROM {}").format(
+                        sql.Identifier(role_name), sql.Identifier(member)))
+            cursor.execute("SELECT current_database()")
+            database_name = cursor.fetchone()[0]
+            cursor.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role_name)))
+            cursor.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
+                sql.Identifier(database_name), sql.Identifier(role_name)))
+            cursor.execute(
+                "INSERT INTO editorial_control.poll_admission_issuer_role_instances(role_name,instance_id) "
+                "VALUES (%s,%s) ON CONFLICT(role_name) DO UPDATE SET instance_id=EXCLUDED.instance_id "
+                "WHERE editorial_control.poll_admission_issuer_role_instances.instance_id=EXCLUDED.instance_id",
+                (role_name, instance_id),
+            )
+            if cursor.rowcount != 1:
+                raise RegistryError("POLL_ADMISSION_ISSUER_ROLE_MAPPING_CONFLICT")
+            cursor.execute(sql.SQL(
+                "GRANT EXECUTE ON FUNCTION editorial_control.{} TO {}"
+            ).format(sql.SQL(
+                "issue_source_poll_admission_assertion(uuid,uuid,text,bigint,text,jsonb,uuid)"
+            ), sql.Identifier(role_name)))
+            cursor.execute(
+                "SELECT has_schema_privilege(%s,'editorial_control','CREATE'), "
+                "has_database_privilege(%s,current_database(),'CREATE'), "
+                "has_schema_privilege(%s,'public','CREATE'), "
+                "has_table_privilege(%s,'editorial_control.poll_admission_assertions','SELECT'), "
+                "has_table_privilege(%s,'editorial_control.poll_admission_assertions','INSERT'), "
+                "has_table_privilege(%s,'editorial_control.poll_admission_assertions','UPDATE')",
+                (role_name, role_name, role_name, role_name, role_name, role_name),
+            )
+            if cursor.fetchone() != (False, False, False, False, False, False):
+                raise RegistryError("POLL_ADMISSION_ISSUER_PRIVILEGE_INVALID")
     return role_name
 
 
@@ -1364,11 +1927,68 @@ def get_source_polling_activation(connection, instance_id: str) -> dict[str, Any
             "active_poll_leases": active_leases}
 
 
+def issue_source_poll_admission_assertion(connection, *, request_id: str, poll_id: str,
+                                          source_id: str, activation: dict[str, Any],
+                                          admission_receipt: dict[str, Any],
+                                          reissue_of: str | None = None) -> dict[str, Any]:
+    """Persist the issuer's verified admission as a short-lived, idempotent assertion."""
+    try:
+        normalized_request_id = str(uuid.UUID(request_id))
+        normalized_poll_id = str(uuid.UUID(poll_id))
+    except (TypeError, ValueError, AttributeError):
+        raise RegistryError("POLL_ADMISSION_REQUEST_ID_INVALID") from None
+    normalized_parent = None
+    if reissue_of is not None:
+        try:
+            normalized_parent = str(uuid.UUID(reissue_of))
+        except (TypeError, ValueError, AttributeError):
+            raise RegistryError("POLL_ADMISSION_REISSUE_ID_INVALID") from None
+        expected_child = str(uuid.uuid5(
+            uuid.NAMESPACE_URL, "max-postiz-news-poll-reissue:" + normalized_parent))
+        if normalized_request_id != expected_child:
+            raise RegistryError("POLL_ADMISSION_REISSUE_ID_INVALID")
+    elif normalized_request_id != normalized_poll_id:
+        raise RegistryError("POLL_ADMISSION_REQUEST_BINDING_INVALID")
+    if (not isinstance(source_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{1,47}", source_id)
+            or not isinstance(activation, dict)
+            or type(activation.get("activation_revision")) is not int
+            or activation["activation_revision"] < 1
+            or not isinstance(activation.get("profile_revision"), str)
+            or not re.fullmatch(r"sha256:[a-f0-9]{64}", activation["profile_revision"])):
+        raise RegistryError("POLL_ADMISSION_REQUEST_INVALID")
+    from storage_admission import valid_durable_admission_receipt
+
+    receipt_instance = (admission_receipt.get("instance_id")
+                        if isinstance(admission_receipt, dict) else None)
+    if (not isinstance(receipt_instance, str)
+            or not valid_durable_admission_receipt(
+                admission_receipt, operation="new_collection", instance_id=receipt_instance,
+                profile="news")):
+        raise RegistryError("POLL_ADMISSION_RECEIPT_INVALID")
+    receipt_raw = json.dumps(admission_receipt, ensure_ascii=False, sort_keys=True,
+                             separators=(",", ":"), allow_nan=False)
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT status,assertion_id,admission_state,reason_code "
+                "FROM editorial_control.issue_source_poll_admission_assertion("
+                "%s,%s,%s,%s,%s,%s::jsonb,%s)",
+                (normalized_request_id, normalized_poll_id, source_id,
+                 activation["activation_revision"], activation["profile_revision"],
+                 receipt_raw, normalized_parent),
+            )
+            status, assertion_id, admission_state, reason_code = cursor.fetchone()
+    return {"status": status, "assertion_id": str(assertion_id) if assertion_id else None,
+            "request_id": normalized_request_id, "poll_id": normalized_poll_id,
+            "admission_state": admission_state, "reason_code": reason_code}
+
+
 def begin_source_poll_lease(connection, *, instance_id: str, activation: dict[str, Any],
-                            source_id: str, poll_id: str) -> dict[str, Any]:
-    """Durably fence one source poll before fetch; pending pauses deny new leases."""
+                            source_id: str, poll_id: str, assertion_id: str) -> dict[str, Any]:
+    """Consume a scoped issuer assertion atomically with the durable lease."""
     try:
         normalized_poll_id = str(uuid.UUID(poll_id))
+        normalized_assertion_id = str(uuid.UUID(assertion_id))
     except (TypeError, ValueError, AttributeError):
         raise RegistryError("POLL_LEASE_ID_INVALID") from None
     if (not isinstance(source_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{1,47}", source_id)
@@ -1381,13 +2001,45 @@ def begin_source_poll_lease(connection, *, instance_id: str, activation: dict[st
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT editorial_control.create_source_poll_lease(%s,%s,%s,%s,%s,%s)",
+                "SELECT editorial_control.create_source_poll_lease(%s,%s,%s,%s,%s,%s,%s)",
                 (str(uuid.uuid4()), instance_id, normalized_poll_id, source_id,
-                 activation.get("activation_revision"), activation.get("profile_revision")),
+                 activation.get("activation_revision"), activation.get("profile_revision"),
+                 normalized_assertion_id),
             )
             status = cursor.fetchone()[0]
-    return {"status": status, "poll_id": normalized_poll_id if status == "leased" else None,
-            "instance_id": instance_id}
+            if status == "leased":
+                cursor.execute(
+                    "SELECT admission_receipt FROM editorial_control.source_poll_lease_events "
+                    "WHERE instance_id=%s AND poll_id=%s AND state='active'",
+                    (instance_id, normalized_poll_id),
+                )
+                rows = cursor.fetchall()
+                receipt = rows[0][0] if len(rows) == 1 else None
+                if isinstance(receipt, str):
+                    try:
+                        receipt = json.loads(receipt)
+                    except (TypeError, ValueError):
+                        receipt = None
+                from storage_admission import valid_durable_admission_receipt
+
+                if not valid_durable_admission_receipt(
+                        receipt, operation="new_collection", instance_id=instance_id,
+                        profile="news"):
+                    status = "lease_unknown"
+                    error_code = "POLL_ADMISSION_RECEIPT_READBACK_INVALID"
+                else:
+                    error_code = None
+            else:
+                receipt = None
+                error_code = None
+    result = {"status": status,
+              "poll_id": normalized_poll_id if status in {"leased", "lease_unknown"} else None,
+              "instance_id": instance_id}
+    if status == "leased":
+        result["admission_receipt"] = receipt
+    if error_code is not None:
+        result["error_code"] = error_code
+    return result
 
 
 def finish_source_poll_lease(connection, *, instance_id: str, poll_id: str,

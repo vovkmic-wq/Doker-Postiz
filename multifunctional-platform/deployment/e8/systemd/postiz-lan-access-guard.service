@@ -1,0 +1,15 @@
+[Unit]
+Description=Fail closed Postiz LAN relay if the expected nftables ACL disappears
+After=postiz-lan-access-firewall.service
+OnFailure=postiz-lan-access-fail-closed.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/libexec/postiz-lan-access-guard.py
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN

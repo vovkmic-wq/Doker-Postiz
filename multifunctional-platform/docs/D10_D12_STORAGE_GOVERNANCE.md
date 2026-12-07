@@ -144,6 +144,20 @@ single-generation allowance until reconciliation.
 The shared adapter still returns its legacy unset-mode compatibility result,
 but both Trend Media runners reject it because it is not an admission receipt.
 Tests inject an explicit synthetic receipt; unset mode is not a production option.
+NEWS source polling uses a separate registry-v7 admission issuer. It reads and
+verifies the live signed policy, snapshot and ready marker itself while holding
+the snapshot lock, then asks PostgreSQL for one short-lived, per-instance
+assertion. The poll worker cannot submit receipt JSON or call the issuer DB
+function. The DB consumes the assertion atomically with the durable lease and
+copies the exact receipt JSONB into an immutable lease event. The worker must
+read that event back and validate its exact scope before fetching the source;
+an absent or invalid receipt is `lease_unknown` with no network fetch. Issuer
+RPC has no published port, uses a dedicated internal worker/issuer network and
+a profile-specific bearer secret. Its HTTP concurrency and socket time are
+bounded. Registry v6→v7 migration is explicit and leaves prior rows unchanged.
+This implementation has local checks only; PostgreSQL migration/grants and
+VM113 runtime acceptance remain open. No signed production snapshot is issued
+by this change.
 Recipe job claims now use the same runtime adapter at the S04 C04 boundary. A new
 accepted Recipe job is checked after selection and before claim-request insertion,
 state transition, or C03 bind. Admission receipt is stored on the durable
@@ -433,6 +447,37 @@ publisher-owned lock. Consumers never create the lock; a missing, busy,
 wrong-owner, wrong-mode, symlink, or non-regular lock blocks new work. This
 coordinates publisher-protocol writers only; direct host edits bypass advisory
 flock and remain outside the guarantee.
+
+**Required P2 path-privacy gate:** the shared admission directory must be a
+dedicated real directory on its declared storage mount, owned by the exact
+publisher/consumer service UID and mode `0700`. Before either process opens or
+creates `.snapshot.lock`, it must fail closed unless the complete path from the
+configured trusted boundary has been checked for symlink traversal, untrusted
+ownership/write access, and identity drift. Pin the trusted boundary and the
+admission directory identity (including its storage/device identity); compare
+the opened directory identity with that pin before the lock operation. Check
+the directory and parent chain before any lock side effect. A valid `0600`
+lock inode does not compensate for an unsafe directory or ancestor.
+
+Every production Compose consumer using `required` mode must receive three
+deployment-provisioned pins: `STORAGE_ADMISSION_DEVICE` as canonical
+`major:minor`, `STORAGE_ADMISSION_MOUNT_ROOT` as the exact decoded mountinfo
+root, and `STORAGE_ADMISSION_DIRECTORY_INODE` as the admission directory inode.
+The reader checks them before reading policy, snapshot or readiness bytes and
+again after acquiring the lock. The directory, lock and data files must have
+the same current mount ID; that dynamic ID is not a reboot-stable pin. Any
+device/root/inode change requires explicit operator review and repinning.
+Compose bind declarations use `create_host_path: false`; a missing host path
+must fail before Docker can create it. This contract does not protect against a
+privileged host remount after the final check.
+
+Record the admission-directory path, mount/device identity, owner/mode, trusted
+boundary and writer roster in the D10/D11 storage-window inventory. This is
+separate from the data/component inventory: it does not replace the required
+C05 database/checkpoint entry, its pin, or its writer in the coordinated
+checkpoint. Treat this paragraph as a required contract until implementation
+and matching runtime evidence exist; it is not acceptance of current publisher
+behavior.
 
 The VM100 Docker rehearsal used two actual PostgreSQL 16.15 databases and
 nine measured synthetic component directories. Required-mode admission

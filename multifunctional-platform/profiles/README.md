@@ -409,6 +409,121 @@ provisioning and retain redacted evidence of that lifecycle. Actual
 PostgreSQL privilege/RLS checks remain pending disposable DB acceptance; these
 manifests do not represent a completed live setup.
 
+#### NEWS poll admission issuer, registry v7
+
+The poll worker never sends a caller-built storage receipt to a lease function.
+The separate `news-poll-admission-issuer` service reads the current signed and
+pinned policy/snapshot/ready files, evaluates `new_collection` under the
+snapshot publication lock, and persists one short-lived assertion through its
+own per-instance DB login. The worker has no issuer DB DSN and receives only a
+per-instance bearer token for the assertion RPC. The RPC is available only on
+the internal `poll_admission` network joined by that worker and issuer; the
+issuer has no published port and bounds concurrent requests and socket time.
+The token is a Docker secret and must never be copied into an environment file,
+logs, or tracked configuration.
+
+Registry v7 is additive and explicit. For an existing v6 control registry,
+back up and verify the DB, then run:
+
+```sh
+docker compose -f compose.control-plane.yaml run --rm profile-control-init --migrate-v6-to-v7
+```
+
+If the database is v5, first run the explicit v5-to-v6 migration, then v6-to-v7.
+The normal initializer refuses to guess or skip versions. Provision the
+separate `{instance}/poll_admission_issuer_control_dsn` alongside the API,
+poll-worker and metrics DSNs; it can execute only the scoped assertion function
+and has no direct table access. The poll-worker role can consume that assertion
+atomically with its durable lease but cannot issue one or mutate activation.
+The exact JSONB receipt is copied to an immutable lease event and read back
+before any source request; missing or invalid read-back leaves the lease
+unknown and performs no fetch. A repeated request uses the same poll ID; an
+expired assertion can be reissued only after DB proof that no lease exists.
+Historical v6 lease rows retain their existing NULL admission evidence and are
+not backfilled.
+
+For a verified 0.15.28 worker image, include both Compose files. The worker
+joins its profile's `editorial` network for source access, the internal
+`poll_admission` network for the issuer RPC, and the external `control`
+network for its profile-scoped activation/lease database connection. The issuer
+joins only `poll_admission` and `control`. The control network must be the same
+pre-created network used by `compose.control-plane.yaml`; the admission network
+is internal and dedicated to this worker/issuer pair. Pin both its IPv4 CIDR
+and issuer address with `EDITORIAL_ADMISSION_SUBNET` and
+`EDITORIAL_ADMISSION_ISSUER_IPV4`; Compose assigns that address only to the
+issuer on `poll_admission`, and the listener binds only to it. Its healthcheck
+also probes that address. The issuer has no listener on the shared control
+interface. Neither service publishes ports.
+
+The supported start command is run from the repository root, after the
+control-plane and profile networks exist and the exact per-instance secrets and
+signed admission files are staged:
+
+```sh
+docker compose \
+  --project-name "${EDITORIAL_INSTANCE_ID:?Set the validated unique profile instance ID}" \
+  -f multifunctional-platform/profiles/compose.news-poll-worker.yaml \
+  -f multifunctional-platform/profiles/compose.news-poll-admission-issuer.yaml \
+  up -d
+```
+
+Set `EDITORIAL_INSTANCE_ID` to the validated profile instance ID and use it as
+the Compose project name exactly as shown. This gives the worker's named
+`news_raw_assets` volume a per-instance namespace, preventing profile stacks
+from sharing it. The isolated admission network name is derived as
+`poll-admission-${EDITORIAL_INSTANCE_ID}` (at most 63 characters for the
+validated 48-character ID limit); no operator-supplied network name can
+accidentally make two profile pairs share this RPC segment. Set
+`EDITORIAL_CONTROL_NETWORK_NAME` to the same value used when starting the
+control plane. The poll worker itself must have its
+profile-scoped control DSN secret; the issuer has a separate, narrower issuer
+DSN secret. The worker's issuer URL and the issuer's `poll-issuer-${EDITORIAL_INSTANCE_ID}`
+DNS alias are bound to that same instance ID, and the alias exists only on the
+derived internal admission network; clients reject the shared Compose service
+name and another instance's alias before sending the bearer token. The render-set command emits
+`compose-overlays/news-poll-admission.json`, which hashes the worker, issuer,
+HTTPS relay, and SPB regional relay Compose inputs and records their exact merge
+order. The supported launch requires all four resource pins from the
+owner-reviewed launch lock (`EDITORIAL_POLL_CPU_LIMIT`,
+`EDITORIAL_POLL_MEMORY_LIMIT`, `EDITORIAL_POLL_PIDS_LIMIT`, and
+`EDITORIAL_POLL_MAX_CONCURRENCY`); none has a production default. The profile's
+`poll_concurrency` may not exceed that launch cap. Before creating the stack,
+retain an owner receipt bound to the lock hash and exact external network ID,
+showing `internal=true`, the expected driver/subnet, and the exact authorized
+endpoint set. A Compose filename or external network name alone is not proof
+of isolation. Do not start the SPB socket overlay without the HTTPS relay
+policy/socket overlay in the manifest's prescribed merge order.
+The field `invocation_template_from_repository_root` is not a JSON argv vector:
+expand its required `EDITORIAL_INSTANCE_ID` variable in a shell using the
+validated instance ID, as in the command above. The descriptor is covered by
+`plan.json`'s `compose_sha256` map. Verify the source hashes against the current
+files before deployment.
+
+Before `up -d`, inventory all existing Docker network subnets on the target
+host and the host's route tables, choose an `EDITORIAL_ADMISSION_SUBNET` wholly
+inside one RFC1918 range with no overlap, and pin a usable host address from
+that subnet as `EDITORIAL_ADMISSION_ISSUER_IPV4`:
+
+```sh
+docker network inspect $(docker network ls -q) \
+  --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}'
+ip route show table all
+```
+
+Compare every listed Docker subnet and host route with the selected CIDR and
+stop on any overlap, including VPN routes.
+Compose config validation confirms the configured IPAM subnet and static
+address only; it cannot inspect all live Docker networks or prove runtime
+binding/isolation. That requires read-only inventory on the target Docker host
+and a separate runtime acceptance check.
+
+The `docker compose ... config -q` form validates the merged configuration
+only. `up -d` starts the two services, but does not migrate a database, validate
+signed production inputs or prove an RSS readback.
+The actual required-mode stack remains fail-closed until a current signed
+storage snapshot and its pins are independently verified. No VM113 runtime
+acceptance has been performed for registry v7.
+
 “Read-only” here means no persistent application-data writes by the probe. PostgreSQL
 normally grants database `TEMP` to `PUBLIC`, so a login may still create temporary
 tables unless that database ACL is explicitly changed. Do not treat these credentials
@@ -444,6 +559,15 @@ receipt, candidate/event rows, cursor CAS and poll event use the existing single
 transaction boundary. This is an opt-in callable adapter, not an active worker:
 it does not fetch, enable sources, verify source rights, prepare drafts or publish.
 PostgreSQL acceptance remains unverified without the isolated NEWS test DSN.
+
+The user-provided 565-entry Saint Petersburg/Leningrad Oblast catalog is stored
+as an inert import in [`source-candidates/README.md`](source-candidates/README.md).
+It is a discovery/reference catalog only: no endpoint is admitted, enabled, or
+polled by the runtime registry. Its historical checks do not prove current
+access, collection/publication rights, freshness, or editorial uniqueness.
+Telegram/MAX/VK entries are channel references and do not provide collectors.
+Production polling still requires a separately reviewed source policy and
+current signed storage admission.
 
 For RSS/Atom, `rss_update_metadata.py` reuses feedparser on the same captured
 bytes after `RawCaptureHTTP` has verified and persisted the C05 receipt. It adds
@@ -1036,6 +1160,26 @@ candidate documented in `deployment/e3/README.md`; the historical 2.25.1 runtime
 receipt is not its acceptance.
 
 #### D11 runtime storage admission for Trend Media
+
+The shared admission directory is a separate, real directory on its pinned
+storage mount, owned by the exact publisher/consumer service UID with mode
+`0700`. Before any `.snapshot.lock` open/create, both publisher and consumer
+must verify the full path from the configured trusted boundary, reject symlink
+traversal or untrusted-writable parents, and compare the directory and
+mount/device identity with the deployment pin. A failed or changed check blocks
+before lock side effects. The lock itself remains a regular `0600` file owned by
+that UID. This is a required contract, not evidence that the present runtime
+implements or passes it. The directory/path entry is separate from the storage
+component inventory and never replaces the required C05 checkpoint component.
+
+Every Compose consumer with `EDITORIAL_STORAGE_ADMISSION_MODE=required` also
+requires deployment-provisioned `STORAGE_ADMISSION_DEVICE` (`major:minor`),
+`STORAGE_ADMISSION_MOUNT_ROOT` (decoded mountinfo root), and
+`STORAGE_ADMISSION_DIRECTORY_INODE` pins. The checks run before input reads and
+after flock. Admission directory, lock, and policy/snapshot/readiness files
+must resolve to the same current mount ID; the mount ID itself is dynamic and
+is not reused as a reboot-stable pin. Pin drift requires explicit operator
+review and repinning. All admission bind mounts use `create_host_path: false`.
 
 The production Compose image and video workers require runtime storage admission
 before their durable ComfyUI submit claim. Compose sets

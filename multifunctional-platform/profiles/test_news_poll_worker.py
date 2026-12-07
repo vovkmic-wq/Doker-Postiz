@@ -43,9 +43,29 @@ assert tomllib.loads((PINNED_SOURCE / "pyproject.toml").read_text(encoding="utf-
 
 
 def poll_activated_source(**kwargs):
-    """Supply a synthetic durable-lease boundary for one-shot worker tests."""
-    kwargs.setdefault("poll_lease_begin", lambda **_lease: {"status": "leased"})
-    return _poll_activated_source(**kwargs)
+    """Supply synthetic issuer and durable-lease boundaries for one-shot tests."""
+    from unittest.mock import patch
+
+    def lease(**request):
+        return {
+            "status": "leased",
+            "admission_receipt": {
+                "allowed": True, "state": "allowed", "reason_code": "STORAGE_ADMISSION_ALLOWED",
+                "policy_id": "synthetic-policy", "policy_revision": 1,
+                "policy_sha256": "a" * 64, "snapshot_sha256": "b" * 64,
+                "operation": "new_collection", "profile": "news",
+                "instance_id": request["instance_id"],
+            },
+        }
+
+    kwargs.setdefault("poll_lease_begin", lease)
+    kwargs.setdefault("poll_admission_request", lambda **request: {
+        "status": "issued", "assertion_id": request["request_id"],
+        "request_id": request["request_id"], "admission_state": "allowed",
+        "reason_code": "STORAGE_ADMISSION_ALLOWED",
+    })
+    with patch("news_poll_worker.snapshot_admission_lock", nullcontext):
+        return _poll_activated_source(**kwargs)
 
 
 NOW = 1795694400.0
@@ -754,3 +774,71 @@ def test_worker_does_not_commit_fetched_batch_when_pause_wins_before_fence(monke
     assert result["status"] == "activation_changed"
     assert result["raw_receipts_retained"] == 1
     assert len(fixture.requests) == 1
+
+
+@pytest.mark.parametrize(("issuer_status", "reason_code", "expected_status", "expected_error"), [
+    ("lease_unknown", "POLL_ADMISSION_RECEIPT_READBACK_INVALID",
+     "lease_unknown", "POLL_ADMISSION_RECEIPT_READBACK_INVALID"),
+    ("STORAGE_ADMISSION_DENIED", "STORAGE_ADMISSION_DENIED",
+     "storage_blocked", "STORAGE_ADMISSION_DENIED"),
+])
+def test_worker_preserves_issuer_lease_unknown_and_fails_closed_on_denial(
+        monkeypatch, issuer_status, reason_code, expected_status, expected_error):
+    import news_poll_worker as worker
+
+    record = profile_record()
+    activation = activation_for(record)
+    current_snapshot = snapshot()
+    monkeypatch.setattr(worker, "load_source_poll_snapshot",
+                        lambda *_args, **_kwargs: current_snapshot)
+    fixture, http = make_http()
+    issued_requests = []
+
+    def request_admission(**request):
+        issued_requests.append(request)
+        return {
+            "status": issuer_status,
+            "assertion_id": None,
+            "request_id": request["request_id"],
+            "admission_state": None,
+            "reason_code": reason_code,
+        }
+
+    def forbidden_lease(**_request):
+        pytest.fail("a non-issued assertion must not start a poll lease")
+
+    def forbidden_collect(*_args, **_kwargs):
+        pytest.fail("a non-issued assertion must not fetch or parse source data")
+
+    def poll_once():
+        return poll_activated_source(
+            profile_record=record, activation=activation, source_id="feed-one",
+            activation_reader=lambda: activation,
+            poll_lease_begin=forbidden_lease, poll_admission_request=request_admission,
+            activation_fence=lambda: nullcontext(activation),
+            connection=LockConnection(), http=http, raw_store=object(), root=ROOT,
+            collector=forbidden_collect, now=lambda: NOW,
+        )
+
+    first = poll_once()
+    second = poll_once()
+    first_id, second_id = (request["poll_id"] for request in issued_requests)
+    assert first_id == second_id
+
+    current_snapshot["poll_revision"] += 1
+    third = poll_once()
+    third_id = issued_requests[-1]["poll_id"]
+    http.close()
+
+    assert first["status"] == second["status"] == third["status"] == expected_status
+    assert first["error_code"] == second["error_code"] == third["error_code"] == expected_error
+    assert first["source_id"] == second["source_id"] == third["source_id"] == "feed-one"
+    assert len(issued_requests) == 3
+    assert all(request["poll_id"] == request["request_id"] for request in issued_requests)
+    assert third_id != first_id
+    assert fixture.requests == []
+    if issuer_status == "lease_unknown":
+        assert first["poll_id"] == second["poll_id"] == first_id
+        assert third["poll_id"] == third_id
+    else:
+        assert all("poll_id" not in result for result in (first, second, third))

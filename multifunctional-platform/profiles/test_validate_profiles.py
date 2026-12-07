@@ -1,6 +1,7 @@
 """Tests for the inert E3 profile templates."""
 
 import copy
+import hashlib
 import json
 from pathlib import Path
 
@@ -349,8 +350,9 @@ def test_compose_set_uses_one_immutable_pin_for_every_service():
     pin = "registry.example:5443/editorial/platform:0.15.28@sha256:" + "b" * 64
     postgres = "docker.io/library/postgres:17@sha256:" + "d" * 64
     rendered = render_compose_set(ROOT / "examples", pin, postgres)
-    assert len(rendered) == 13
-    assert all(pin in content for content in rendered.values())
+    assert len(rendered) == 14
+    assert all(pin in content for name, content in rendered.items()
+               if name != "compose-overlays/news-poll-admission.json")
     assert all("EDITORIAL_PLATFORM_IMAGE" not in content for content in rendered.values())
     assert all("RENDER_REQUIRED_" not in content for content in rendered.values())
     assert all(postgres in content for name, content in rendered.items()
@@ -359,7 +361,7 @@ def test_compose_set_uses_one_immutable_pin_for_every_service():
     assert "pg_isready -h 127.0.0.1 " in control["services"]["profile-control-postgres"]["healthcheck"]["test"][1]
     assert control["services"]["platform-image-check"]["image"] == pin
     for name, content in rendered.items():
-        if name == "control-plane.yaml":
+        if name in {"control-plane.yaml", "compose-overlays/news-poll-admission.json"}:
             continue
         compose = yaml.safe_load(content)
         if name.endswith("/provision-role.yaml"):
@@ -382,7 +384,85 @@ def test_compose_set_writer_records_hashes_and_refuses_existing_content(tmp_path
     assert record["postgres_image"] == postgres
     plan = json.loads((output / "plan.json").read_text(encoding="utf-8"))
     assert plan == record
-    assert len(record["compose_sha256"]) == 13
+    assert len(record["compose_sha256"]) == 14
+    overlay_path = "compose-overlays/news-poll-admission.json"
+    overlay_manifest = json.loads((output / overlay_path).read_text(encoding="utf-8"))
+    assert overlay_manifest["format"] == "news-poll-admission-compose-v5"
+    assert record["compose_sha256"][overlay_path]
+    assert overlay_manifest["invocation_template_from_repository_root"] == (
+        'docker compose --project-name "${EDITORIAL_INSTANCE_ID:?Set the validated unique profile instance ID}" '
+        "-f multifunctional-platform/profiles/compose.news-poll-worker.yaml "
+        "-f multifunctional-platform/profiles/compose.news-poll-admission-issuer.yaml "
+        "-f multifunctional-platform/profiles/compose.news-poll-https-relay.yaml "
+        "-f multifunctional-platform/profiles/compose.news-poll-spb-relay.yaml up -d"
+    )
+    assert "shell template, not argv" in overlay_manifest["warning"]
+    assert overlay_manifest["required_instance_environment"] == "EDITORIAL_INSTANCE_ID"
+    assert "EDITORIAL_CONTROL_NETWORK_NAME" in overlay_manifest["required_external_networks"]
+    assert overlay_manifest["isolated_network_name_template"] == "poll-admission-${EDITORIAL_INSTANCE_ID}"
+    assert overlay_manifest["issuer_alias_template"] == "poll-issuer-${EDITORIAL_INSTANCE_ID}"
+    assert overlay_manifest["required_admission_network_pins"] == {
+        "subnet_env": "EDITORIAL_ADMISSION_SUBNET",
+        "issuer_ipv4_env": "EDITORIAL_ADMISSION_ISSUER_IPV4",
+        "constraints": [
+            "strict IPv4 CIDR wholly contained in RFC1918 space",
+            "issuer IPv4 is a usable host inside that CIDR",
+            "compare CIDR against Docker network subnets and all host routes before up; reject any overlap",
+        ],
+        "read_only_preflight_commands": [
+            "docker network inspect $(docker network ls -q) --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}'",
+            "ip route show table all",
+        ],
+    }
+    for relative, digest in overlay_manifest["compose_inputs"].items():
+        source = ROOT / Path(relative).name
+        assert hashlib.sha256(source.read_bytes()).hexdigest() == digest
+    base = yaml.safe_load((ROOT / "compose.news-poll-worker.yaml").read_text())
+    overlay = yaml.safe_load((ROOT / "compose.news-poll-admission-issuer.yaml").read_text())
+    worker_networks = set(base["services"]["news-poll-worker"]["networks"])
+    worker_networks.update(overlay["services"]["news-poll-worker"]["networks"])
+    issuer_networks = set(overlay["services"]["news-poll-admission-issuer"]["networks"])
+    assert worker_networks == {"editorial", "control", "poll_admission"}
+    assert issuer_networks == {"control", "poll_admission"}
+    expected_host = "poll-issuer-${EDITORIAL_INSTANCE_ID:?Set one isolated profile instance ID}"
+    assert overlay["services"]["news-poll-worker"]["environment"][
+        "EDITORIAL_STORAGE_ADMISSION_ISSUER_URL"
+    ] == f"http://{expected_host}:8091/v1/assertions"
+    issuer_poll_network = overlay["services"]["news-poll-admission-issuer"]["networks"]["poll_admission"]
+    assert issuer_poll_network["aliases"] == [expected_host]
+    assert "aliases" not in overlay["services"]["news-poll-admission-issuer"]["networks"]["control"]
+    assert overlay["networks"]["poll_admission"] == {
+        "internal": True,
+        "name": "poll-admission-${EDITORIAL_INSTANCE_ID:?Set one validated isolated profile instance ID}",
+        "ipam": {
+            "config": [{
+                "subnet": "${EDITORIAL_ADMISSION_SUBNET:?Set the pinned private subnet for this poller/issuer pair}",
+            }],
+        },
+    }
+    issuer_poll_network = overlay["services"]["news-poll-admission-issuer"]["networks"]["poll_admission"]
+    assert issuer_poll_network["ipv4_address"] == (
+        "${EDITORIAL_ADMISSION_ISSUER_IPV4:?Set the pinned issuer IPv4 inside the admission subnet}"
+    )
+    assert overlay["services"]["news-poll-admission-issuer"]["environment"][
+        "EDITORIAL_POLL_ADMISSION_ISSUER_BIND"
+    ] == issuer_poll_network["ipv4_address"]
+    assert "ipv4_address" not in overlay["services"]["news-poll-admission-issuer"]["networks"]["control"]
+    ipam_subnet = overlay["networks"]["poll_admission"]["ipam"]["config"][0]["subnet"]
+    assert ipam_subnet == "${EDITORIAL_ADMISSION_SUBNET:?Set the pinned private subnet for this poller/issuer pair}"
+    healthcheck = " ".join(overlay["services"]["news-poll-admission-issuer"]["healthcheck"]["test"])
+    assert healthcheck.endswith("news-poll-admission-issuer --healthcheck")
+    assert "EDITORIAL_POLL_ADMISSION_ISSUER_BIND" not in healthcheck
+    assert "127.0.0.1" not in healthcheck
+    assert len("poll-admission-" + "x" * 48) == 63
+    assert len("poll-issuer-" + "x" * 48) == 60
+    assert "news-poll-admission-issuer" not in overlay["services"]["news-poll-worker"][
+        "environment"]["EDITORIAL_STORAGE_ADMISSION_ISSUER_URL"]
+    assert overlay["services"]["news-poll-worker"]["depends_on"] == {
+        "news-poll-admission-issuer": {"condition": "service_healthy"},
+    }
+    for service in (*base["services"].values(), *overlay["services"].values()):
+        assert "ports" not in service
     with pytest.raises(ValueError, match="NOT_EMPTY"):
         write_compose_set(ROOT / "examples", pin, postgres, output)
 
@@ -461,7 +541,7 @@ def test_role_provision_compose_is_separate_scoped_and_opt_in():
     assert service["depends_on"]["profile-control-init"]["condition"] == "service_completed_successfully"
     assert set(service["secrets"]) == {
         "profile_control_admin_dsn", "profile_control_api_dsn", "profile_control_poll_worker_dsn",
-        "profile_control_metrics_dsn",
+        "profile_control_metrics_dsn", "profile_control_poll_admission_issuer_dsn",
     }
     assert "news-template/profile_control_dsn" in compose["secrets"]["profile_control_api_dsn"]["file"]
     assert "news-template/poll_worker_control_dsn" in compose["secrets"]["profile_control_poll_worker_dsn"]["file"]

@@ -32,8 +32,11 @@ def test_prepare_compose_keeps_gateway_off_database_and_worker_off_sender_routes
     assert "EDITORIAL_INSTANCE_ID" in worker["environment"]
     assert worker["environment"]["EDITORIAL_STORAGE_ADMISSION_MODE"] == "required"
     assert worker["environment"]["EDITORIAL_STORAGE_ADMISSION_INPUT_DIR"] == "/run/storage-admission"
-    assert any(value.endswith(":/run/storage-admission:ro")
-               for value in worker["volumes"])
+    admission_mount = next(value for value in worker["volumes"]
+                           if isinstance(value, dict) and value.get("target") == "/run/storage-admission")
+    assert admission_mount["source"].startswith("${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:")
+    assert admission_mount["read_only"] is True
+    assert admission_mount["bind"] == {"create_host_path": False}
     assert "profile_id" not in gateway["environment"]
 
 

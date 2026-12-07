@@ -626,8 +626,14 @@ def test_video_worker_isolated_compose_and_allowlisted_role():
     assert service["environment"]["EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE"] == "/run/secrets/storage_snapshot_public_key"
     assert "storage_policy_public_key" in service["secrets"]
     assert "storage_snapshot_public_key" in service["secrets"]
-    assert any(v == "${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}:/run/storage-admission:ro"
-               for v in service["volumes"])
+    admission_mount = next(v for v in service["volumes"]
+                           if isinstance(v, dict) and v.get("target") == "/run/storage-admission")
+    assert admission_mount == {
+        "type": "bind",
+        "source": "${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}",
+        "target": "/run/storage-admission", "read_only": True,
+        "bind": {"create_host_path": False},
+    }
     assert service["restart"] == "no" and service["read_only"] is True
     assert "ports" not in service
     assert service["networks"] == ["editorial", "recept", "mediaqa"]

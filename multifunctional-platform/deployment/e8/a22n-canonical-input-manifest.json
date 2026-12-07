@@ -21,7 +21,7 @@
   "fixture_compose_inputs_in_merge_order": [
     {
       "path": "multifunctional-platform/profiles/compose.news-prepare.yaml",
-      "sha256": "23a9007fc7f88698f584219bd5ec100054edc0cb72abc9a2d6434385610cfe5a"
+      "sha256": "1ef749030a0b542c3f0e3a1aa8199bb08f89c52afb1c066127e0f55ad4ed7397"
     },
     {
       "path": "multifunctional-platform/deployment/e2/compose.llama-router.yaml",
@@ -612,12 +612,12 @@
         {
           "kind": "source",
           "path": "profiles/compose.news-poll-worker.yaml",
-          "sha256": "932eae70851146d931962f44b1328f29dc0ee40621c4e9a85c352324f6507917"
+          "sha256": "a991cd7d1162df831da751f67b2358ffa53c00bdf57c08e0c15d540168c0a3d0"
         },
         {
           "kind": "source",
           "path": "profiles/compose.news-prepare.yaml",
-          "sha256": "23a9007fc7f88698f584219bd5ec100054edc0cb72abc9a2d6434385610cfe5a"
+          "sha256": "1ef749030a0b542c3f0e3a1aa8199bb08f89c52afb1c066127e0f55ad4ed7397"
         },
         {
           "kind": "source",

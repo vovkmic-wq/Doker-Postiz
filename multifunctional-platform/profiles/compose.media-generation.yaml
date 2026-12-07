@@ -44,6 +44,9 @@ services:
       EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set one isolated editorial instance ID}
       EDITORIAL_STORAGE_ADMISSION_MODE: required
       EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
+      STORAGE_ADMISSION_DEVICE: ${STORAGE_ADMISSION_DEVICE:?Set trusted admission mount major:minor pin}
+      STORAGE_ADMISSION_MOUNT_ROOT: ${STORAGE_ADMISSION_MOUNT_ROOT:?Set trusted admission mount root pin}
+      STORAGE_ADMISSION_DIRECTORY_INODE: ${STORAGE_ADMISSION_DIRECTORY_INODE:?Set trusted admission directory inode pin}
       EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the reviewed storage-policy-v2 SHA-256 pin}
       EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the trusted storage policy signer key ID}
       EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/secrets/storage_policy_public_key
@@ -65,7 +68,11 @@ services:
       storage_policy_public_key, storage_snapshot_public_key]
     volumes:
       - ${MEDIA_EDITORIAL_ROOT:?Set the verified instance root directory}:/srv/editorial:ro
-      - ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}:/run/storage-admission:ro
+      - type: bind
+        source: ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}
+        target: /run/storage-admission
+        read_only: true
+        bind: {create_host_path: false}
       - type: bind
         source: ${MEDIA_IMAGE_PIN_ROOT:-/run/max-postiz/unconfigured-image-pin}
         target: /run/pins
@@ -108,6 +115,9 @@ services:
       EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set one isolated editorial instance ID}
       EDITORIAL_STORAGE_ADMISSION_MODE: required
       EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
+      STORAGE_ADMISSION_DEVICE: ${STORAGE_ADMISSION_DEVICE:?Set trusted admission mount major:minor pin}
+      STORAGE_ADMISSION_MOUNT_ROOT: ${STORAGE_ADMISSION_MOUNT_ROOT:?Set trusted admission mount root pin}
+      STORAGE_ADMISSION_DIRECTORY_INODE: ${STORAGE_ADMISSION_DIRECTORY_INODE:?Set trusted admission directory inode pin}
       EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the reviewed storage-policy-v2 SHA-256 pin}
       EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the trusted storage policy signer key ID}
       EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/secrets/storage_policy_public_key
@@ -129,7 +139,11 @@ services:
       storage_policy_public_key, storage_snapshot_public_key]
     volumes:
       - ${MEDIA_EDITORIAL_ROOT:?Set the verified instance root directory}:/srv/editorial:ro
-      - ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}:/run/storage-admission:ro
+      - type: bind
+        source: ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}
+        target: /run/storage-admission
+        read_only: true
+        bind: {create_host_path: false}
       - type: bind
         source: ${MEDIA_VIDEO_PIN_ROOT:-/run/max-postiz/unconfigured-video-pin}
         target: /run/pins

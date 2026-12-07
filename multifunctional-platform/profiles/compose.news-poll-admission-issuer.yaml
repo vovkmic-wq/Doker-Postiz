@@ -1,0 +1,92 @@
+services:
+  news-poll-worker:
+    environment:
+      EDITORIAL_STORAGE_ADMISSION_ISSUER_URL: http://poll-issuer-${EDITORIAL_INSTANCE_ID:?Set one isolated profile instance ID}:8091/v1/assertions
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set one isolated profile instance ID}
+      EDITORIAL_POLL_ADMISSION_ISSUER_TOKEN_FILE: /run/secrets/poll_admission_issuer_token
+    secrets:
+      - poll_admission_issuer_token
+    networks:
+      - poll_admission
+      - control
+    depends_on:
+      news-poll-admission-issuer:
+        condition: service_healthy
+
+  news-poll-admission-issuer:
+    image: max-postiz-news-poll-admission-issuer:0.15.28
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.news-poll-admission-issuer
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}
+    environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set one isolated profile instance ID}
+      EDITORIAL_POLL_ADMISSION_ISSUER_DSN_FILE: /run/secrets/poll_admission_issuer_dsn
+      EDITORIAL_POLL_ADMISSION_ISSUER_TOKEN_FILE: /run/secrets/poll_admission_issuer_token
+      EDITORIAL_ADMISSION_SUBNET: ${EDITORIAL_ADMISSION_SUBNET:?Set the pinned private subnet for this poller/issuer pair}
+      EDITORIAL_POLL_ADMISSION_ISSUER_BIND: ${EDITORIAL_ADMISSION_ISSUER_IPV4:?Set the pinned issuer IPv4 inside the admission subnet}
+      PROFILE_CONTROL_DATABASE_NAME: editorial_control
+      PROFILE_CONTROL_DATABASE_HOST: profile-control-postgres
+      EDITORIAL_STORAGE_ADMISSION_MODE: required
+      EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
+      STORAGE_ADMISSION_DEVICE: ${STORAGE_ADMISSION_DEVICE:?Set trusted admission mount major:minor pin}
+      STORAGE_ADMISSION_MOUNT_ROOT: ${STORAGE_ADMISSION_MOUNT_ROOT:?Set trusted admission mount root pin}
+      STORAGE_ADMISSION_DIRECTORY_INODE: ${STORAGE_ADMISSION_DIRECTORY_INODE:?Set trusted admission directory inode pin}
+      EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the reviewed storage policy SHA-256 pin}
+      EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the trusted policy signer key ID}
+      EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/secrets/storage_policy_public_key
+      EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID:?Set the trusted observer key ID}
+      EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE: /run/secrets/storage_snapshot_public_key
+    secrets:
+      - poll_admission_issuer_dsn
+      - poll_admission_issuer_token
+      - storage_policy_public_key
+      - storage_snapshot_public_key
+    volumes:
+      - type: bind
+        source: ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance signed policy and snapshot directory}
+        target: /run/storage-admission
+        read_only: true
+        bind: {create_host_path: false}
+    networks:
+      poll_admission:
+        aliases:
+          - poll-issuer-${EDITORIAL_INSTANCE_ID:?Set one isolated profile instance ID}
+        ipv4_address: ${EDITORIAL_ADMISSION_ISSUER_IPV4:?Set the pinned issuer IPv4 inside the admission subnet}
+      control: {}
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -m, platform_entry, news-poll-admission-issuer, --healthcheck]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=8m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  poll_admission:
+    internal: true
+    name: poll-admission-${EDITORIAL_INSTANCE_ID:?Set one validated isolated profile instance ID}
+    ipam:
+      config:
+        - subnet: ${EDITORIAL_ADMISSION_SUBNET:?Set the pinned private subnet for this poller/issuer pair}
+  control:
+    external: true
+    name: ${EDITORIAL_CONTROL_NETWORK_NAME:?Set the separate control-plane network}
+
+secrets:
+  poll_admission_issuer_dsn:
+    file: ${EDITORIAL_POLL_ADMISSION_ISSUER_DSN_SECRET_FILE:?Set ignored per-instance issuer DSN file}
+  poll_admission_issuer_token:
+    file: ${EDITORIAL_POLL_ADMISSION_ISSUER_TOKEN_SECRET_FILE:?Set a private per-instance bearer-token file}
+  storage_policy_public_key:
+    file: ${EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_HOST_FILE:?Set the reviewed runtime policy signer public key}
+  storage_snapshot_public_key:
+    file: ${EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_HOST_FILE:?Set the pinned storage observer public key}

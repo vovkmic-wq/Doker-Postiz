@@ -8,7 +8,8 @@ from pathlib import Path
 import re
 import sys
 
-from registry import api_role_name, metrics_role_name, poll_worker_role_name
+from registry import (api_role_name, metrics_role_name,
+                      poll_admission_issuer_role_name, poll_worker_role_name)
 from validate_profiles import validate_directory
 
 
@@ -288,6 +289,7 @@ def render_role_provision_compose(instance_id: str, platform_image: str) -> str:
     api_role_name(instance_id)  # validates the explicit instance identifier
     poll_worker_role_name(instance_id)
     metrics_role_name(instance_id)
+    poll_admission_issuer_role_name(instance_id)
     return f'''services:
   profile-control-role-init:
     logging: &bounded_logs
@@ -304,6 +306,7 @@ def render_role_provision_compose(instance_id: str, platform_image: str) -> str:
       PROFILE_CONTROL_API_DATABASE_URL_FILE: /run/secrets/profile_control_api_dsn
       PROFILE_CONTROL_POLL_WORKER_DATABASE_URL_FILE: /run/secrets/profile_control_poll_worker_dsn
       PROFILE_CONTROL_METRICS_DATABASE_URL_FILE: /run/secrets/profile_control_metrics_dsn
+      PROFILE_CONTROL_POLL_ADMISSION_ISSUER_DATABASE_URL_FILE: /run/secrets/profile_control_poll_admission_issuer_dsn
       PROFILE_CONTROL_DATABASE_NAME: editorial_control
       PROFILE_CONTROL_DATABASE_HOST: profile-control-postgres
     secrets:
@@ -311,6 +314,7 @@ def render_role_provision_compose(instance_id: str, platform_image: str) -> str:
       - profile_control_api_dsn
       - profile_control_poll_worker_dsn
       - profile_control_metrics_dsn
+      - profile_control_poll_admission_issuer_dsn
     networks:
       - control
     depends_on:
@@ -331,19 +335,136 @@ secrets:
     file: ${{EDITORIAL_INSTANCE_SECRET_ROOT:?Set a private per-instance secret root}}/{instance_id}/poll_worker_control_dsn
   profile_control_metrics_dsn:
     file: ${{EDITORIAL_INSTANCE_SECRET_ROOT:?Set a private per-instance secret root}}/{instance_id}/metrics_control_dsn
+  profile_control_poll_admission_issuer_dsn:
+    file: ${{EDITORIAL_INSTANCE_SECRET_ROOT:?Set a private per-instance secret root}}/{instance_id}/poll_admission_issuer_control_dsn
 '''
+
+
+def render_poll_admission_overlay_manifest() -> str:
+    """Pin the supported NEWS poll-worker Compose overlay inputs and invocation."""
+    profile_root = Path(__file__).parent
+    repository_root = profile_root.parent.parent
+    inputs = (
+        "multifunctional-platform/profiles/compose.news-poll-worker.yaml",
+        "multifunctional-platform/profiles/compose.news-poll-admission-issuer.yaml",
+        "multifunctional-platform/profiles/compose.news-poll-https-relay.yaml",
+        "multifunctional-platform/profiles/compose.news-poll-spb-relay.yaml",
+    )
+    hashes = {
+        relative: hashlib.sha256((profile_root / Path(relative).name).read_bytes()).hexdigest()
+        for relative in inputs
+    }
+    dockerfiles = (
+        "multifunctional-platform/profiles/Dockerfile.news-poll-worker",
+        "multifunctional-platform/profiles/Dockerfile.news-poll-admission-issuer",
+    )
+    image_build_inputs: dict[str, str] = {}
+    for dockerfile in dockerfiles:
+        dockerfile_path = repository_root / dockerfile
+        dockerfile_bytes = dockerfile_path.read_bytes()
+        image_build_inputs[dockerfile] = hashlib.sha256(dockerfile_bytes).hexdigest()
+        for line in dockerfile_bytes.decode("utf-8").splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and parts[0] == "COPY":
+                for source in parts[1:-1]:
+                    if source.startswith("multifunctional-platform/"):
+                        source_path = repository_root / source
+                        image_build_inputs[source] = hashlib.sha256(source_path.read_bytes()).hexdigest()
+    manifest = {
+        "format": "news-poll-admission-compose-v5",
+        "compose_inputs": hashes,
+        "image_build_inputs": image_build_inputs,
+        "runtime_mount_identity": {
+            "required_proc_paths": ["/proc/self/fdinfo/<descriptor>", "/proc/self/mountinfo"],
+            "findmnt_binary_required": False,
+            "unavailable_proc_metadata_fails_closed": True,
+        },
+        "invocation_template_from_repository_root": (
+            "docker compose --project-name \"${EDITORIAL_INSTANCE_ID:?Set the validated unique profile instance ID}\" "
+            + " ".join(f"-f {relative}" for relative in inputs)
+            + " up -d"
+        ),
+        "required_instance_environment": "EDITORIAL_INSTANCE_ID",
+        "required_external_networks": [
+            "EDITORIAL_INTERNAL_NETWORK",
+            "EDITORIAL_CONTROL_NETWORK_NAME",
+        ],
+        "required_launch_lock_pins": {
+            "cpu_limit_env": "EDITORIAL_POLL_CPU_LIMIT",
+            "memory_limit_env": "EDITORIAL_POLL_MEMORY_LIMIT",
+            "pids_limit_env": "EDITORIAL_POLL_PIDS_LIMIT",
+            "max_concurrency_env": "EDITORIAL_POLL_MAX_CONCURRENCY",
+            "constraints": [
+                "all four values are mandatory and have no production defaults",
+                "values must match the owner-reviewed launch lock exactly",
+                "profile poll_concurrency must be no greater than max_concurrency",
+            ],
+        },
+        "regional_relay_requirements": {
+            "compose_overlays_in_order": [inputs[2], inputs[3]],
+            "effective_config_path": "/run/news-source-policy.json",
+            "policy_file_mount_target": "/run/news-source-policy.json",
+            "policy_file_source_env": "EDITORIAL_SOURCE_HTTPS_RELAY_POLICY",
+            "required_env_pins": [
+                "EDITORIAL_SOURCE_HTTPS_RELAY_POLICY",
+                "EDITORIAL_SOURCE_HTTPS_RELAY_POLICY_SHA256",
+                "EDITORIAL_SOURCE_HTTPS_SOCKET_DIR",
+                "EDITORIAL_SPB_HTTPS_SOCKET_DIR",
+            ],
+            "required_launch_lock_fields": [
+                "exact_registered_url_set",
+                "per-route_public_ipv4_destination",
+                "policy_file_sha256",
+                "socket_directory_paths",
+            ],
+            "hashes_and_paths_must_match_owner_reviewed_launch_lock": True,
+            "policy_routes_must_bind_exact_registered_urls_to_pinned_socket_and_global_ipv4": True,
+            "network_receipt_required_before_create": True,
+        },
+        "external_network_receipt": {
+            "required_before_create": True,
+            "must_bind_owner_lock_sha256_and_exact_network_id": True,
+            "assertions": [
+                "Docker network inspect reports internal=true",
+                "driver and subnet match the owner-reviewed launch lock",
+                "endpoint set is exact and contains only authorized profile services",
+            ],
+            "filename_alone_is_not_evidence": True,
+        },
+        "isolated_network_name_template": "poll-admission-${EDITORIAL_INSTANCE_ID}",
+        "issuer_alias_template": "poll-issuer-${EDITORIAL_INSTANCE_ID}",
+        "required_admission_network_pins": {
+            "subnet_env": "EDITORIAL_ADMISSION_SUBNET",
+            "issuer_ipv4_env": "EDITORIAL_ADMISSION_ISSUER_IPV4",
+            "constraints": [
+                "strict IPv4 CIDR wholly contained in RFC1918 space",
+                "issuer IPv4 is a usable host inside that CIDR",
+                "compare CIDR against Docker network subnets and all host routes before up; reject any overlap",
+            ],
+            "read_only_preflight_commands": [
+                "docker network inspect $(docker network ls -q) --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}'",
+                "ip route show table all",
+            ],
+        },
+        "warning": "The invocation is a shell template, not argv. Require the exact owner-reviewed launch lock and network receipt before create; the external network name alone proves neither internal isolation nor attachment identity.",
+    }
+    return json.dumps(manifest, sort_keys=True, indent=2) + "\n"
 
 
 def render_compose_set(directory: Path, platform_image: str, postgres_image: str) -> dict[str, str]:
     """Сформировать словарь Compose-файлов для control plane и всех профилей.
 
-    Все сервисы используют переданные digest; профили остаются приостановленными,
-    файлы только рендерятся и не применяются.
+    Compose для сервисов использует переданные digest; дополнительно создаётся
+    хешированный deployment-дескриптор NEWS poll overlay. Файлы только
+    рендерятся и не применяются.
     """
     validate_platform_image(platform_image)
     validate_postgres_image(postgres_image)
     plan = build_plan(directory)
-    result = {"control-plane.yaml": render_control_plane_compose(platform_image, postgres_image)}
+    result = {
+        "control-plane.yaml": render_control_plane_compose(platform_image, postgres_image),
+        "compose-overlays/news-poll-admission.json": render_poll_admission_overlay_manifest(),
+    }
     for row in plan["instances"]:
         result[f"{row['instance_id']}/compose.yaml"] = render_instance_compose(
             directory, row["instance_id"], platform_image, postgres_image,
@@ -377,7 +498,7 @@ def write_compose_set(
         target.write_text(content, encoding="utf-8", newline="\n")
         digests[relative] = hashlib.sha256(content.encode("utf-8")).hexdigest()
     plan = {
-        "plan_version": 1,
+        "plan_version": 2,
         "platform_image": platform_image,
         "postgres_image": postgres_image,
         "profile_plan_revision": build_plan(directory)["plan_revision"],

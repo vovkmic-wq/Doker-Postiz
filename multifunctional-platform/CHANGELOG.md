@@ -1,3 +1,162 @@
+## 1.3.1228 — 2026-12-07, Europe/Moscow
+
+- В VM113 access page добавлен client-side route conflict из read-only `Find-NetRoute`: Windows выбирает `remote-laptop` (metric 0), хотя есть Wi-Fi route `10.20.30.0/24` через `10.20.30.93` (metric 256). Это вероятное, но не доказанное объяснение Edge/Playwright timeout без bind и не server failure. Зафиксированы неизменённые маршруты и успешный curl с Wi-Fi bind.
+- Проверка: `git diff --check`; маршруты, VM, сертификаты и runtime не менялись. Версия 0.15.28.
+
+## 1.3.1227 — 2026-12-07, Europe/Moscow
+
+- Обновлены VM113 access page и NEWS RU runbook по переданному read-only Wi-Fi HTTPS probe: 307/200/200, `ssl_verify_result=0`, точный Windows Root CA thumbprint и leaf file SHA-256. Зафиксировано, что `--ssl-no-revoke` понадобился после `CRYPT_E_NO_REVOCATION_CHECK`; revocation status не проверен. Результат не считается визуальной проверкой браузером или подтверждением с других устройств; Root CA без Name Constraints нельзя экспортировать/распространять.
+- Проверка: `git diff --check`. VM, сертификаты, Windows store и runtime не менялись; live probe не повторялся. 0.15.28.
+
+## 1.3.1226 — 2026-12-07, Europe/Moscow
+
+- Fail-closed systemd action больше не остаётся active после успешного oneshot: повторные periodic guard failures могут снова запустить конфликтующее действие и остановить relay. Добавлена регрессия для отсутствия `RemainAfterExit`.
+- Проверка: целевой `test_news_ru_vm113_https.py` — 28 passed; Ruff и `git diff --check` прошли. VM/runtime не менялись, код 0.15.28.
+
+## 1.3.1225 — 2026-12-07, Europe/Moscow
+
+- README, prompt, agent.md, TECHNICAL_SPEC и D12 runbook помечают прежнее «VM113 без NIC» как историческую запись/предложение и сохраняют расхождение с read-only Proxmox `net0=vmbr113`; фактические guest routes/egress не утверждаются без отдельного read-only read-back. Предыдущий зелёный полный прогон обозначен как исторический, добавлен актуальный результат.
+- Проверка: полный локальный `scripts/check.py` на коде 0.15.28 — 8,521 passed, 230 skipped, 0 failed; девять этапов успешны. PostgreSQL пропущен без test DSN; POSIX/Linux и symlink проверки ограничены средой Windows. VM113 и production RSS не проверялись.
+
+## 1.3.1224 — 2026-12-07, Europe/Moscow
+
+- LAN relay теперь требует активный guard timer и проверяет точную семантику nftables ACL до bind порта 443. Остановка timer связывает остановку relay; периодический отказ guard запускает отдельный конфликтующий fail-closed unit без shell-зависимости от вызова `systemctl`.
+- Проверка: целевой `test_news_ru_vm113_https.py` — 28 passed; Ruff и `git diff --check` прошли. VM/runtime не менялись; код 0.15.28.
+
+## 1.3.1223 — 2026-12-07, Europe/Moscow
+
+- Исправлено окно гонки NEWS poll admission: shared snapshot lock удерживается на стороне poll worker от финальной issuer admission до durable lease claim. Добавлен focused regression, моделирующий попытку publisher заблокировать snapshot между assertion и commit lease; unknown/retry semantics не изменены.
+- Проверка: targeted pytest по admission, worker, storage admission и container контрактам — 79 passed, 9 skipped (`EDITORIAL_CONTROL_TEST_DSN` отсутствует; Windows не поддерживает POSIX no-follow/symlink проверки); Ruff прошёл. Полный `scripts/check.py`, PostgreSQL gate и VM/runtime не выполнялись; версия 0.15.28.
+
+## 1.3.1222 — 2026-12-07, Europe/Moscow
+
+- Закреплён одобренный SHA-256 входного каталога 565 источников в генераторе кандидатов; изменённый каталог требует обновления pin после проверки. Некорректные endpoint/evidence URL теперь блокируются, а не теряются при преобразовании.
+- Проверка: целевой `test_source_catalog_import.py` — 4 passed; Ruff и `git diff --check` прошли. Все источники сохранены как disabled/unverified, без сетевого опроса и активации; VM113, БД и реальные отправки не менялись. Код 0.15.28.
+
+## 1.3.1211 — 2026-12-07, Europe/Moscow
+
+- Независимо повторены целевые тесты NEWS poll admission, storage mount identity, worker Compose и runner после закрытия двух блокеров: 91 passed, 8 skipped; Ruff и `git diff --check` прошли.
+- Пропуски: отдельная PostgreSQL test DB отсутствует (`EDITORIAL_CONTROL_TEST_DSN`), Windows не поддерживает POSIX no-follow/permission проверки. Запущен отдельный финальный полный `scripts/check.py`; Docker image build, VM113 и runtime остаются непроверенными. Версия агента 0.15.28.
+
+## 1.3.1210 — 2026-12-07, Europe/Moscow
+
+- Исправлена import closure required storage admission: mount identity helpers перенесены в dependency-light модуль, включённый в worker/issuer images. Удалено неявное подтягивание `storage_volume_metrics`, governance CLI и retention proposal, включая внешнюю `findmnt` dependency. SPB overlay наследует строго `/run/news-source-policy.json` и не позволяет host env переопределить путь.
+- Проверка: targeted pytest — 40 passed, 2 Windows skips для symlink creation; Ruff и `git diff --check` прошли. Manifest v5 фиксирует hashes двух Dockerfiles и каждого COPY input, 0.15.28 guards, обязательные `/proc` metadata и отсутствие зависимости от findmnt. Image build и runtime `/proc` readback не выполнялись; рабочие контейнеры не менялись.
+
+## 1.3.1209 — 2026-12-07, Europe/Moscow
+
+- Уникализированы номера новых changelog-записей после обнаружения прежней записи с тем же номером; старые записи не переписывались. Повторная локальная проверка затронутых файлов: 90 passed, 8 Windows/PostgreSQL skips; Ruff и `git diff --check` прошли.
+- Полный `scripts/check.py` (8 521 passed, 230 skipped) относится к снимку до последних hardening-правок; его необходимо повторить для полного текущего diff. PostgreSQL gate, VM113 и runtime-приёмка не подтверждены. Код версии 0.15.28.
+
+## 1.3.1208 — 2026-12-07, Europe/Moscow
+
+- Compose healthcheck admission issuer заменён с inline token `read_text`/urllib на scoped CLI helper. Helper использует безопасное descriptor-чтение токена и client без redirects; проверяется только instance-specific issuer alias.
+- Проверка: targeted security/Compose tests — 12 passed, 3 Windows skips на непереносимых O_NOFOLLOW/POSIX mode checks; Ruff и `git diff --check` прошли. Полный check оставлен владельцу; VM, сеть, БД и runtime не менялись, секреты не выводились, пакет 0.15.28.
+
+## 1.3.1207 — 2026-12-07, Europe/Moscow
+
+- NEWS admission bearer redirect отвергается до повторного запроса; 3xx возвращает отдельный bounded protocol error. Token и DSN issuer/client читаются ограниченным однократным чтением через `O_NOFOLLOW`/`fstat`, без path `lstat`/`read_text`. Public-key fd сверяется с `lstat` по device/inode и проверяется на regular file, размер, владельца и отсутствие group/world write.
+- Проверка: targeted security tests — 10 passed, 3 skipped на Windows только для неподдерживаемых O_NOFOLLOW/POSIX mode checks; Ruff и `git diff --check` прошли. Полный check отложен владельцу; без VM, сети, БД и runtime, версия 0.15.28.
+
+## 1.3.1204 — 2026-12-07, Europe/Moscow
+
+- Runbook разделяет однократный разрешённый preflight `spb-governor-news` (точный relay, URL/terms hash, poll permission revision 1) от неработающего постоянного сборщика: preflight не создавал production observation/cursor и не активировал расписание. Каталог 565 остаётся отдельно отключённым.
+- Проверка: сопоставлены production receipt и разделы runbook; `git diff --check` прошёл. Только документация, без VM, сети, Docker, БД или отправок; агент 0.15.28.
+
+## 1.3.1203 — 2026-12-07, Europe/Moscow
+
+- Исправлена неточная формулировка VM113 runbook: отдельный timer для RSS не требуется, так как `news_poll_runner` использует долгоживущий цикл. Worker Compose отсутствует; production admission, активная конфигурация источника и подтверждённая DB-запись остаются необходимыми.
+- Проверка: сверено с runner/Compose и production read-only receipt; `git diff --check` прошёл. Только документация, без VM/runtime/БД и внешней сети; агент 0.15.28.
+
+## 1.3.1202 — 2026-12-07, Europe/Moscow
+
+- Добавлены ссылки на inert-каталог 565 источников в профильный README и E8 runbook; указаны точные SHA-256 входа и generated candidate artifact. Источники остаются выключенными, а доступ, права, свежесть и допустимость сбора не считаются подтверждёнными.
+- Проверка: `git diff --check` прошёл; изменена только документация. Live polling, база, VM и отправки не выполнялись. Полный текущий `scripts/check.py` ещё не завершён; версия агента 0.15.28.
+
+## 1.3.1201 — 2026-12-07, Europe/Moscow
+
+- Зафиксирован результат завершившегося `scripts/check.py` session 65579: 8 521 passed, 230 skipped, 0 failed, 1 Starlette/httpx deprecation warning; прошли все девять этапов отчёта. Продолжительность — около 75 минут. Полный JUnit не включает новые `test_poll_admission_assertions.py` и `test_source_catalog_import.py`, поэтому он относится к предыдущему снимку.
+- Проверка: report `data/check-runs/20261206T233307Z-9dbdeca0/report.json`, JUnit `tests.xml`; skips — без `TEST_DATABASE_URL`/PostgreSQL и из-за Linux/POSIX/symlink ограничений Windows. Для нового source catalog целевой тест текущего снимка: 2 passed. PostgreSQL gate и VM/runtime acceptance остаются открыты. Пакет 0.15.28.
+
+## 1.3.1200 — 2026-12-07, Europe/Moscow
+
+- Каноническая запись после параллельного добавления записей с одинаковым номером 1.3.1199: импорт сохраняет все list-valued URL и индексы, включая alternate VK/MAX и regional pages; 565 кандидатов disabled/unverified. Candidate SHA-256 `b896f1e1b3282bdf5cdd1cfb501999597e3fdae36854d26bcefa8bdbe566e29a`. Исторические записи не переписывались; текущая запись имеет новый уникальный номер.
+- Проверка: целевой pytest — 2 passed; Ruff, независимый review и генерация с разными hash seeds подтвердили результат. Полный session 65579 оставался активен примерно на 94% и стартовал до этих файлов; он не доказывает текущий полный снимок. Никаких сетевых/VM/runtime изменений; пакет 0.15.28.
+
+## 1.3.1199 — 2026-12-07, Europe/Moscow
+
+- Уточнение к 1.3.1198: полный `scripts/check.py` ранее был запущен (session 65579, `data/check-runs/20261206T233307Z-9dbdeca0`) и на 03:39 МСК продолжался примерно на 75%. Он стартовал до каталога кандидатов и не покрывает последние правки; завершённого полного отчёта для текущего working tree пока нет.
+- Проверка: прочитан активный pytest session и его текущий `tests.log`; прогон не перезапускался и не останавливался. Новая запись исправляет статус проверки без переписывания предыдущей истории.
+
+## 1.3.1199 — 2026-12-07, Europe/Moscow
+
+- Исправлена потеря list-valued URL в inert каталоге: `alternate_vk`, `alternate_max`, `regional_pages` сохраняются в исходном порядке с field/index provenance; региональные страницы обозначены как reference-only. Тест сравнивает URL по всем импортируемым полям каждой из 565 строк.
+- Проверка: целевой pytest — 2 passed; Ruff прошёл. Добавлены 25 URL из list fields; источники остаются disabled/unverified, сеть, VM, runtime и полный check не запускались. Candidate SHA-256 `b896f1e1b3282bdf5cdd1cfb501999597e3fdae36854d26bcefa8bdbe566e29a`; версия 0.15.28.
+
+## 1.3.1198 — 2026-12-07, Europe/Moscow
+
+- Добавлен детерминированный inert import каталога СПб/ЛО: исходный JSON сохранён побайтно, 565 строк преобразованы в отключённые кандидаты с исходными ID, SHA-256 строк, URL и историческими датами проверки. Ни один URL не запрашивался; все права, допуски и polling выключены.
+- Проверка: целевой pytest — 2 passed; генератор дважды выдаёт одинаковые байты и проверяет 565 записей без сети. Свежесть, права и доступность источников не проверялись; активный профиль и `schemas/sources.json` не менялись. Полный `scripts/check.py` не запускался по поручению; версия пакета 0.15.28.
+
+## 1.3.1197 — 2026-12-07, Europe/Moscow
+
+- В E8 эксплуатационный runbook добавлен точечный read-only снимок Proxmox UI: VM113 running, 15 GiB RAM allocated, 10.37 GiB used (69.12%), CPU 7.02% of 2 vCPUs; VM112 stopped. Отделено от guest PSI/OOM/inode и workload A22-N acceptance.
+- Проверка: данные прочитаны из Proxmox UI; VM/контейнеры/сети и база не менялись, реальных отправок не было. Полный `scripts/check.py` ещё выполняется и не покрывает последние правки. Пакет остаётся 0.15.28.
+
+## 1.3.1196 — 2026-12-07, Europe/Moscow
+
+- Усилен NEWS RSS admission path: отдельный issuer выдаёт durable lease receipt только после проверки подписанного допуска; worker проверяет привязанный instance endpoint и использует отдельную внутреннюю Compose-сеть с фиксированным RFC1918 IPv4 bind. Render-план хеширует оба Compose-файла и overlay, закрепляет уникальный Compose project и содержит read-only preflight проверки сетевых пересечений. Потеря или невалидность receipt блокирует fetch.
+- Проверка: целевой набор — 138 passed, 17 skipped (15 PostgreSQL-сценариев без `EDITORIAL_CONTROL_TEST_DSN`, 2 symlink-сценария недоступны на Windows); `docker compose config -q` и статическая проверка topology прошли, published ports отсутствуют; `git diff --check` прошёл. Полный `scripts/check.py` запущен до последних правок и не подтверждает текущий снимок; PostgreSQL gate и VM runtime не выполнены. На VM113 текущий production admission и worker отсутствуют; RSS-сбор и отправки не запускались. Пакет остаётся 0.15.28.
+
+## 1.3.1195 — 2026-12-07, Europe/Moscow
+
+- Добавлен отдельный Compose overlay для read-only bind mount регионального SPB HTTPS socket (`/run/news-spb-source`), чтобы poll-worker мог использовать изолированный маршрут `.11` без публикации портов, секретов или изменения сетей. Добавлена статическая проверка overlay.
+- Проверка: профильные Compose-тесты — 3 passed; `git diff --check` прошёл. Полный `test_news_poll_container.py` дал 5 passed / 1 failed: Windows-тест admission lock завершился `STORAGE_ADMISSION_LOCK_UNSUPPORTED`; новый тест overlay прошёл. Read-only QGA/SQL подтвердили VM113 running, VM112 stopped, DB `paused=true`, revision 1, source cursor rows 0, Postiz integrations 0; отдельный Telegram Bot API read вернул `administrator`/`can_post_messages=true`, MAX не подтверждён. Полный `scripts/check.py` остаётся в работе. Overlay и RSS-worker на VM113 не развёртывались: подписанного storage admission нет, сбор и запись в production БД не запускались. Реальных публикаций не было; версия агента 0.15.28.
+
+## 1.3.1194 — 2026-12-07, Europe/Moscow
+
+- Добавлен строгий Python verifier LAN ACL на PVE: анализируется полный JSON ruleset, ровно одна таблица/цепочка и два ordered verdicts с точными интерфейсом, адресами и портом; отклоняются лишние правила/цепочки, изменение условий/verdict, ошибка nft/JSON. Runbooks явно отмечают, что усиленный helper ещё не развернут, а активный на PVE guard остаётся прежней fragment-check версией.
+- Проверка: targeted `test_news_ru_vm113_https.py` — 26 passed, включая mutation verdict, extra rules, изменённые interface/source/destination/ports, chain/order, nft error, пустой/битый JSON, timeout и динамические handles/counters; `ruff check`, `compileall`, helper format-check прошли. Полный `scripts/check.py` пока выполняется. Новый helper на PVE не установлен; out-of-band изменение nftables имеет до 5 секунд задержки обнаружения, перед ручной заменой таблицы relay останавливается. Реальных отправок не было; агент 0.15.28.
+
+## 1.3.1193 — 2026-12-07, Europe/Moscow
+
+- Добавлен fail-closed guard PVE для Postiz LAN relay: 5-секундный timer проверяет наличие ACL на `vmbr0`/`10.20.30.0/24`, разрешающего правила и deny для остальных источников. При нарушении relay останавливается; после восстановления ACL запускается снова. Уточнена инструкция о сертификатном доверии на новых устройствах.
+- Проверка: `test_news_ru_vm113_https.py` — 8 passed; контролируемое удаление ACL остановило relay, восстановление nftables вернуло relay и guard timer в active. Полный `scripts/check.py`, браузерный UI readback и подключение второго клиента ещё не подтверждены. Отправок не было, VM112 и рабочие серверы не менялись; версия агента 0.15.28.
+
+## 1.3.1192 — 2026-12-07, Europe/Moscow
+
+- VM113 Postiz доступен из LAN через `https://10.20.30.142/`. PVE ACL привязан к `vmbr0` и `10.20.30.0/24`; TLS relay запущен как `postiz-relay` с минимальной capability, лимитами 32 соединения/300 секунд. Compose overlay очищает host-port mappings, оставляя `127.0.0.1:443` штатному socket bridge. Полный nginx runtime config теперь сохранён в `deployment/e8/nginx.news-ru-vm113-lan.conf`; публичный leaf и SHA внесены в deployment. Документация описывает сертификат, маршрут клиента и откат.
+- Проверка: 7 целевых тестов прошли; VM113 Compose config прошёл тихий render, Postiz пересоздан только с тем же закреплённым image ID и стал healthy; `/auth` и API ответили HTTP 200 по Wi-Fi интерфейсу. Полный `scripts/check.py`, browser UI readback и отдельный клиент не проверены. У владельца Windows route table перекрыт VPN, нужен `/32` маршрут с правами администратора. Установленный в его профиле широкоспектральный CA не распространять; direct-leaf trust на других ОС не подтверждён. Реальных публикаций не выполнялось, VM112 и рабочие серверы не менялись.
+
+## 1.3.1191 — 2026-12-06, Europe/Moscow
+
+- NEWS poll worker держит общий snapshot lock publisher-а от финальной `check_storage_admission("new_collection")` до durable poll lease commit; feed/license HTTP выполняется уже после release. Точная bounded receipt записывается в immutable `source_poll_lease_events`. Добавлен явный registry schema v5→v6 переход с receipt-bearing lease-функцией; существующая история lease events сохраняется без переписывания, а poll-роли теряют право на прежний receipt-less lease entry point.
+- Проверка: targeted `test_news_poll_worker.py`, `test_storage_admission.py`, `test_registry.py` — 56 passed, 12 skipped (10 PostgreSQL cases: `EDITORIAL_CONTROL_TEST_DSN` отсутствует; 2 symlink cases недоступны на Windows). Ruff, `compileall` и `git diff --check` прошли. PostgreSQL migration execution и full suite в этом срезе не запускались; VM/runtime/Docker не трогались. Пакет остаётся 0.15.28.
+
+## 1.3.1190 — 2026-12-06, Europe/Moscow
+
+- Задокументированы подтверждённые точки доступа Proxmox и VM113, состояние сетевой изоляции, UFW и PVE relay-портов в `docs/VM113_ACCESS.md`; ссылка добавлена в README. Пароль, токены и закрытые ключи в Git не помещались.
+- Проверка: read-only SSH к Proxmox, `qm config 113`, API списка VM-firewall rules, nftables и QGA guest `id`/UFW/listeners. Изменений VM, сетевых правил, VM112 и рабочих серверов не выполнялось. Это инвентаризация, не приёмка production.
+
+## 1.3.1189 — 2026-12-06, Europe/Moscow
+
+- Для всех production Compose consumers в `required` mode добавлены обязательные deployment pins `STORAGE_ADMISSION_DEVICE` (`major:minor`), `STORAGE_ADMISSION_MOUNT_ROOT` и `STORAGE_ADMISSION_DIRECTORY_INODE`; reader проверяет их до чтения policy/snapshot/ready, а lock/data проверяются на тот же текущий mount ID. Publisher использует descriptor-relative `O_NOFOLLOW` операции и теперь закрывает dirfd даже при ошибке создания/открытия lock. Admission bind mounts фиксируют `create_host_path: false`.
+- Targeted profile suite: 152 passed, 20 skipped, 1 warning. Skips: Linux-only mount/flock/path races и symlink creation unavailable на Windows. Ruff, `compileall` и `git diff --check` прошли. Offline full-merge regression остановилась до render на ранее существовавшем runtime provenance drift `profiles/news_prepare_runner.py` (manifest SHA `bca24a…`, current bytes `d35cd2…`); он не менялся в этом срезе. Compose source hash regression прошла; полный candidate snapshot/effective-config receipt не подтверждён. Manifest остаётся `incomplete`, production pins не выданы; runtime/VM не запускались. Пакет остаётся 0.15.28.
+
+## 1.3.1188 — 2026-12-06, Europe/Moscow
+
+- Reader и snapshot publisher теперь применяют единый Linux private-directory gate непосредственно на `.snapshot.lock`: no-follow descriptor walk каждого компонента, trusted owner/mode parent chain, финальный euid-owned `0700` каталог и сравнение всей цепочки dev/inode до/после flock. Проверки publisher+consumer дополняют lock mode/owner/inode validation и отклоняют replacement пути даже при сохранённом inode lock.
+- Добавлены synthetic first-publish success и failure-before-ready после snapshot rename; readiness остаётся удалённой при ошибке. Проверки: два targeted profile-модуля — 18 passed, 12 skipped на Windows из-за Linux-only flock/path-security сценариев; Ruff, `py_compile`, `git diff --check` прошли. Полный check перед этим изменением: 8,521 passed, 230 skipped, 0 failed; повторно не запускался. Версия 0.15.28, production/runtime admission и publisher на VM не запускались.
+
+## 1.3.1187 — 2026-12-06, Europe/Moscow
+
+- Синхронизированы D10/D11 storage docs: `.snapshot.lock` теперь описан вместе с обязательной приватностью admission-каталога (`0700`, owner UID publisher/consumer), trusted parent-chain проверкой и закреплённой directory/mount identity до операций lock. Инвентарь общего окна фиксирует admission path отдельно и сохраняет C05 как самостоятельный обязательный checkpoint component.
+- Обновлены D10_D12_STORAGE_GOVERNANCE, TECHNICAL_SPEC, profiles README, agent.md и IMPLEMENTATION_PROMPT. Проверка — сверка текста с текущим publisher diff; тесты не запускались. Не заявляется implementation/runtime acceptance, VM/receipt/runtime не менялись.
+
+## 1.3.1186 — 2026-12-06, Europe/Moscow
+
+- Усилен D11 snapshot publisher: `.snapshot.lock` проверяется на обычный файл, владельца текущего пользователя, точный режим `0600` и совпадение inode между именем и открытым дескриптором до/после flock. Первый lock создаётся через `O_CREAT|O_EXCL` с проверкой созданного inode; unsafe существующие файлы отклоняются. Добавлены cross-platform проверки метаданных и Linux-only lifecycle regressions. Версия агента 0.15.28 не менялась. Целевой модуль и полный `scripts/check.py` ожидают завершения; подписанные production-входы VM113 отсутствуют, live публикация не выполнялась.
+
 ## 1.3.1185 — 2026-12-06, Europe/Moscow
 
 - Проверены signed A22-N capacity policy/receipt validator, plan-bound expected filesystem inventory, exact-int VMID/path guards и offline regression suite. Targeted: 69 passed. Полный `python scripts/check.py`: 8,521 passed, 230 skipped, 0 failed; все этапы включая diff-check прошли. Отчет: `data/check-runs/20261206T151128Z-86905f4f/report.json`. Пропуски — Linux/POSIX-only проверки, symlink privilege на Windows и отсутствующая отдельная PostgreSQL test DB; это не подтверждает Linux runtime или live VM. Исполнительный gate остаётся пустым: внешний inventory и trust keys не имеют закреплённого live adapter, validator не подключён к prestart/executor. VM113, D12 и отправки не трогались.
@@ -11775,3 +11934,64 @@
 ## 1.3.1175 — 2026-12-06, Europe/Moscow
 
 - Полный локальный `python scripts/check.py` прошёл на Windows/Python 3.12 для агента 0.15.28: 8 521 тест прошёл, 230 пропущено, ошибок нет. Пропуски включают Linux/POSIX, PostgreSQL QA и отсутствие `TEST_DATABASE_URL`. Docker daemon недоступен. Отчёт `data/check-runs/20261206T110657Z-e7fc7ad0/report.json`; Linux, PostgreSQL и VM113 приёмка этим запуском не подтверждены.
+## 1.3.1205 — 2026-12-07, Europe/Moscow
+
+- NEWS poll Compose теперь fail-closed требует CPU, memory, PID и maximum concurrency из owner-reviewed launch lock без production defaults; runner отклоняет профильную конкуррентность выше закреплённого cap. Manifest закрепляет точный merge worker + issuer + HTTPS relay + SPB relay и требует перед create owner receipt точной внешней сети с ID, `internal=true` и точным набором endpoints. README описывает границу доказательств.
+- Проверка: целевые profile тесты — 107 passed, 2 Windows symlink skips; Ruff и `git diff --check` прошли. Полный suite не перезапускался. Ресурсные значения не назначались; сетевой receipt и merged Compose на VM не проверялись, runtime не запускался. Агент 0.15.28.
+
+\r\n
+## 1.3.1212 — 2026-12-07, Europe/Moscow
+
+- В E8 production runbook и README добавлен read-only QGA/Docker/PostgreSQL срез VM113: три source IDs записаны в activation revision 4, но poll-worker отсутствует и NEWS cursor/poll-state/observation counts равны нулю. Отдельно записаны mount bytes/inodes, Docker data-root и точные ограничения проверки.
+- Проверка: live данные считаны без записей через `qm`/QGA, `docker ps/images/system df` и PostgreSQL SELECT. VM, контейнеры, сеть и БД не менялись; RSS и публикации не выполнялись. Полный local `scripts/check.py` ещё исполняет pytest; финальный результат ожидается. Код 0.15.28.
+
+## 1.3.1213 — 2026-12-07, Europe/Moscow
+
+- Полный canonical Windows `scripts/check.py` на Python 3.12 и коде 0.15.28 завершился: 8,521 passed, 230 skipped, 0 failed; все стадии отчёта прошли. Точные skips и границы доказательства записаны в E8 README, полный JSON: `data/check-runs/20261207T023355Z-7837377a/report.json`.
+- PostgreSQL gate не запускался (`TEST_DATABASE_URL` отсутствует); Linux runtime, Docker image build, VM workload, live delivery и A22-N этим тестом не подтверждены.
+## 1.3.1214 — 2026-12-07, Europe/Moscow
+
+- В E8 README/runbook внесены результаты завершённого полного Windows `scripts/check.py` (8,521 passed / 230 skipped / 0 failed) и повторного VM113 read-only QGA/SQL состояния в 06:51 МСК.
+- Worker, точный canonical image tag и production signed admission по-прежнему не подтверждены; RSS/DB read-back отсутствуют. PostgreSQL gate, Docker/Linux runtime, live delivery и A22-N не входят в доказательство этого Windows прогона. 0.15.28.
+## 1.3.1215 — 2026-12-07, Europe/Moscow
+
+- Built current NEWS poll worker on VM113 as isolated candidate `sha256:ffe0cd15edd232956e3e0bd0366aeebace2b7efec2acb0d51e4db44bcef244d1` from a 30-file manifest-verified context (SHA-256 `218b3d4258ca71ea37d9302b7339ae72659314d6d8aa60ee25a1dd6e88e8ebe2`). A one-shot smoke with `--network none` imported the runner, worker and storage-admission modules at 0.15.28.
+- Read-only QGA at 07:06 MSK confirmed the canonical worker tag and service remain absent. Current free space: root 5.1 GiB (96% used), Docker data-root 38 GiB (75%), project volume 7.5 GiB (85%). Production signed policy/snapshot/ready admission is still missing, so the recurring worker was not started and no production RSS rows were written.
+- Telegram Bot API read-only check from the workstation confirmed `@spb_news_24_7_postiz_bot` is administrator with `can_post_messages=true`; this does not prove VM113 egress or Postiz integration. MAX browser CDP timed out. No posts were sent. Production services, databases and networks were not changed; package remains 0.15.28.
+
+## 1.3.1216 — 2026-12-07, Europe/Moscow
+
+- Verified the four local receipts referenced by `news-ru-vm113-storage-admission-input-index.json` against their indexed SHA-256 values: coordinated capture, external restore, system mount and running-container mount read-backs all match. The same index records `coordinated_restore_verified=true`, but `boundary_signed=false` and `runtime_snapshot_published=false`.
+- Remaining admission inputs are the authorized signed checkpoint boundary and trusted policy/observer signatures plus the runtime snapshot. Bootstrap mode does not remove these gates. No signatures were generated and no production runtime state changed.
+- Проверка: локальный hash read-back и `git diff --check`; пакет 0.15.28.
+
+## 1.3.1217 — 2026-12-07, Europe/Moscow
+
+- NEWS poll worker сохраняет ответ issuer `lease_unknown` как сверку/неизвестный результат с исходным детерминированным `poll_id`, не начиная lease, HTTP fetch или commit. Обычный admission denial продолжает возвращать fail-closed `storage_blocked`; правила повтора и lease не изменены.
+- Проверка: `test_news_poll_worker.py` и `test_poll_admission_assertions.py` — 45 passed, 7 skipped; Ruff и `git diff --check` прошли. Пять PostgreSQL тестов пропущено без `EDITORIAL_CONTROL_TEST_DSN`, две POSIX проверки — из-за отсутствия `O_NOFOLLOW` в Windows.
+- Предшествующий полный `scripts/check.py` завершился 8,521 passed / 230 skipped / 0 failed (`data/check-runs/20261207T042624Z-2ba74391/report.json`); полный прогон после этой точечной правки не выполнялся. Live issuer, PostgreSQL и VM/runtime не проверялись. Версия 0.15.28.
+
+## 1.3.1218 — 2026-12-07, Europe/Moscow
+
+- Усилена регрессия stable poll identity: два одинаковых снимка профиля/активации/источника и ревизий возвращают один UUIDv5 `poll_id`; после увеличения `poll_revision` появляется новый ID. Для каждого `lease_unknown` lease и HTTP fetch не запускаются; обычный admission denial остаётся fail-closed.
+- Проверка: `test_news_poll_worker.py` и `test_poll_admission_assertions.py` — 45 passed, 7 skipped; Ruff и `git diff --check` прошли. Пять PostgreSQL тестов пропущено без `EDITORIAL_CONTROL_TEST_DSN`, две POSIX проверки — из-за отсутствия `O_NOFOLLOW` в Windows. Полный набор после этого дополнения не запускался; live issuer/VM/PostgreSQL не проверялись. Версия 0.15.28.
+
+## 1.3.1219 — 2026-12-07, Europe/Moscow
+
+- NEWS relay policy теперь сверяется с обязательным runtime SHA-256 pin до health/readiness и перед созданием HTTP client; байты policy читаются через bounded no-follow descriptor. LAN Nginx candidate использует exact Host allowlist по реальным TLS/loopback listener ports и default-deny, перезаписывает входной XFF адресом peer, применяет 2 MiB default и 12 MiB только к `/api/media/upload-server`.
+- Проверка: `test_news_poll_runner.py`, `test_news_poll_container.py`, `test_news_ru_vm113_https.py` — 62 passed; Ruff и `git diff --check` прошли. Полный check ранее прошёл 8,521 passed / 230 skipped / 0 failed до этой правки. Nginx parser отсутствует, поэтому синтаксис runtime и nginx reload не проверены; кандидат не развертывался. VM, Docker, базы и отправки не менялись; версия агента 0.15.28.
+
+## 1.3.1220 — 2026-12-07, Europe/Moscow
+
+- Relay startup/healthcheck теперь парсит и проверяет закреплённые SHA-256 policy bytes тем же pure validator, который используется при создании routes: schema, exact URLs, HTTPS/port/host, public IPv4, existing canonical Unix socket, route limit и duplicate URLs. Неверный JSON или недопустимый route завершает healthcheck fail-closed до issuer/readiness HTTP запроса.
+- Проверка: `test_news_poll_runner.py`, `test_news_poll_container.py`, `test_news_ru_vm113_https.py` — 65 passed; Ruff и `git diff --check` прошли. Полный `scripts/check.py` был намеренно отменён до pytest владельцем/координатором, это не failure. VM/DB/runtime не менялись; код 0.15.28.
+
+## 1.3.1221 — 2026-12-07, Europe/Moscow
+
+- Runbook NEWS RU дополнен свежим read-only инвентарём VM113 и расхождением имени/примечания с hardware/network view, состоянием неполного A22-N candidate, отсутствующими подписями storage admission и фактом, что RSS worker/DB read-back/права отправителя из VM113 не подтверждены.
+- Зафиксирован full-check результат 8,520 passed / 1 failed / 230 skipped, диагностический focused rerun 3/3 passed и ограничение: original Pikabu browser exception не сохранён, PostgreSQL DSN отсутствует. Это не production acceptance.
+- Проверка: `git diff --check`; пакет 0.15.28, VM/DB/runtime и внешние отправки не затрагивались.
+## 1.3.1225 — 2026-12-07, Europe/Moscow
+
+- Документация помечает прежнее «VM113 без NIC» как историческую запись и сохраняет расхождение с read-only Proxmox `net0=vmbr113`; фактические guest routes/egress не утверждаются без отдельного read-only read-back. Предыдущий зелёный полный прогон обозначен как исторический, добавлен актуальный результат.
+- Проверка: полный локальный `scripts/check.py` на коде 0.15.28 — 8,521 passed, 230 skipped, 0 failed; девять этапов успешны. PostgreSQL пропущен без test DSN; POSIX/Linux и symlink проверки ограничены средой Windows. VM113 и production RSS не проверялись.

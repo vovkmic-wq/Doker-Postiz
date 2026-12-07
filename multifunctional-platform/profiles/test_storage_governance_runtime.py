@@ -8,6 +8,8 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import base64
 import json
+import os
+import stat
 from pathlib import Path
 
 import jsonschema
@@ -262,6 +264,64 @@ def test_signed_documents_are_invalidated_by_any_payload_change(tmp_path):
     sample["coverage"]["missing_components"] = ["postgres_wal"]
     with pytest.raises(ValueError, match="STORAGE_RUNTIME_SNAPSHOT_COVERAGE_INCOMPLETE"):
         evaluate_runtime_storage(sample, runtime_policy(), now=NOW)
+
+
+def test_public_key_reader_rejects_opened_inode_mismatch(tmp_path, monkeypatch):
+    import storage_admission
+
+    policy = runtime_policy()
+    key_path = tmp_path / "trusted-policy.pem"
+    alternate_path = tmp_path / "alternate-policy.pem"
+    input_directory = tmp_path / "inputs"
+    input_directory.mkdir()
+    pem = public_key_pem(POLICY_PRIVATE_KEY)
+    key_path.write_bytes(pem)
+    alternate_path.write_bytes(pem)
+    env = {"EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID": POLICY_KEY_ID,
+           "EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE": str(key_path)}
+    original_open = os.open
+
+    def swapped_open(path, flags, *args, **kwargs):
+        if Path(path) == key_path:
+            return original_open(alternate_path, flags, *args, **kwargs)
+        return original_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(storage_admission.os, "open", swapped_open)
+    with pytest.raises(ValueError, match="STORAGE_ADMISSION_POLICY_SIGNATURE_INVALID"):
+        storage_admission._verify_runtime_signature(
+            policy, env=env, input_directory=input_directory,
+            key_id_env="EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID",
+            key_file_env="EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE",
+            failure_code="STORAGE_ADMISSION_POLICY_SIGNATURE_INVALID",
+        )
+
+
+def test_public_key_reader_rejects_group_or_world_writable_mode(tmp_path):
+    import storage_admission
+
+    if os.name != "posix":
+        pytest.skip("POSIX permission bits are not meaningful on this platform")
+
+    policy = runtime_policy()
+    key_path = tmp_path / "trusted-policy.pem"
+    input_directory = tmp_path / "inputs"
+    input_directory.mkdir()
+    key_path.write_bytes(public_key_pem(POLICY_PRIVATE_KEY))
+    try:
+        key_path.chmod(0o666)
+    except OSError:
+        pytest.skip("file permission changes are unavailable on this platform")
+    if not stat.S_IMODE(key_path.stat().st_mode) & 0o022:
+        pytest.skip("POSIX group/world write bits are unavailable on this platform")
+    env = {"EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID": POLICY_KEY_ID,
+           "EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE": str(key_path)}
+    with pytest.raises(ValueError, match="STORAGE_ADMISSION_POLICY_SIGNATURE_INVALID"):
+        storage_admission._verify_runtime_signature(
+            policy, env=env, input_directory=input_directory,
+            key_id_env="EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID",
+            key_file_env="EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE",
+            failure_code="STORAGE_ADMISSION_POLICY_SIGNATURE_INVALID",
+        )
 
 
 def test_v2_schemas_are_valid_and_accept_only_test_fixture_contract_shape():

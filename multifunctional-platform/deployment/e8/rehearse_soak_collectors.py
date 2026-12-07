@@ -62,7 +62,7 @@ def poll_one(profile, pair, epoch, sources, run, raw_root, news_russian=False,
                                                "write_scopes": ["source"]})
     result = run_cycle(instance_id=instance, control_connect=lambda: psycopg.connect(poll_control),
                        news_connect=lambda: psycopg.connect(events), http_factory=http, raw_store=with_state,
-                       source_root=raw_root)
+                       source_root=raw_root, launch_max_concurrency=1)
     with psycopg.connect(events) as e:
         receipt = read_hour(e, instance, profile, epoch, 0, 60, news_russian=news_russian,
                             russian_worker_fixture=russian_worker_fixture)

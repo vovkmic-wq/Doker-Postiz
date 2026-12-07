@@ -60,6 +60,9 @@ def _storage_env(tmp_path, *, stale=False):
     return {
         "EDITORIAL_STORAGE_ADMISSION_MODE": "required",
         "EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": str(root),
+        "STORAGE_ADMISSION_DEVICE": "8:1",
+        "STORAGE_ADMISSION_MOUNT_ROOT": "/",
+        "STORAGE_ADMISSION_DIRECTORY_INODE": "1",
         "EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256": hashlib.sha256(policy_file.read_bytes()).hexdigest(),
         "EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID": POLICY_KEY_ID,
         "EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE": str(trust / "policy.pem"),
@@ -103,6 +106,12 @@ class Db:
 
 
 def _fixture(monkeypatch, *, existing=None, rls=(False, False), schema=True):
+    import storage_admission
+
+    # This candidate-only fixture validates signed policy semantics. Actual
+    # Linux mount and device pins are tested at the descriptor boundary.
+    monkeypatch.setattr(storage_admission, "_read_directory_file",
+                        lambda directory, filename, _env: (directory / filename).read_bytes())
     trend, control = Db(), Db()
     audit = Db(dbname=candidate.MEDIA_DATABASE, user=candidate.MEDIA_AUDIT_ROLE, rls=rls, schema=schema)
     preview = {"prompt": "The original scene", "workflow_sha256": "2" * 64, "model_id": "pinned-wan",

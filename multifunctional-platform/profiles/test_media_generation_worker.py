@@ -180,8 +180,10 @@ def test_compose_worker_and_qa_service_are_isolated_and_socket_free():
     assert worker["environment"]["EDITORIAL_STORAGE_ADMISSION_INPUT_DIR"] == "/run/storage-admission"
     assert "storage_policy_public_key" in worker["secrets"]
     assert "storage_snapshot_public_key" in worker["secrets"]
-    assert any("/run/storage-admission:ro" in str(mount)
-               for mount in worker["volumes"])
+    admission_mount = next(mount for mount in worker["volumes"]
+                           if isinstance(mount, dict) and mount.get("target") == "/run/storage-admission")
+    assert admission_mount["read_only"] is True
+    assert admission_mount["bind"] == {"create_host_path": False}
     assert worker["volumes"][-1].endswith(":ro") is False
     assert platform_entry.ROLE_MODULES["media-generation"] == "media_generation_worker"
     assert platform_entry.ROLE_MODULES["media-qa-service"] == "media_qa_service"

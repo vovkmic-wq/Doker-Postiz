@@ -324,6 +324,23 @@ pin плюс Ed25519-подписи от ключей, provisioned вне input-
 runtime policy включать только после доверенной проверки происхождения и полного
 D12/restore gate.
 
+До runtime D11 также требуется P2 path gate: выделенный реальный admission
+каталог на pinned mount, владелец — точный общий UID publisher/consumer, mode
+`0700`; вся цепочка от закреплённой trusted boundary без symlink и
+untrusted-writable parents; directory и mount/device identity сверены с pin.
+Fail closed до любого open/create `.snapshot.lock`; сам lock — regular `0600`
+того же UID. В inventory общего окна закрепи путь, identity и writer roster,
+сохраняя C05 отдельным обязательным компонентом. Документальное требование не
+означает, что код или runtime уже прошли эту проверку.
+
+Для всех Compose consumers в `required` mode deployment должен provision-ить
+`STORAGE_ADMISSION_DEVICE` (`major:minor`), `STORAGE_ADMISSION_MOUNT_ROOT`
+(decoded mountinfo root) и `STORAGE_ADMISSION_DIRECTORY_INODE`. Проверяй pins
+до чтения входов и после flock; directory, lock, policy, snapshot и ready bytes
+должны иметь один текущий mount ID. Не закрепляй dynamic mount ID между
+перезапусками. Drift device/root/inode требует явной операторской проверки и
+repin. Admission bind mounts обязаны задавать `create_host_path: false`.
+
 Для E6 финансового импорта используй `finance-fact-batch-v2` и отдельный
 per-instance `finance-source-policy-v1`, закреплённый canonical SHA-256. До
 открытия БД сверяй exact policy ID/revision/hash, точный URL или шаблон по
@@ -569,6 +586,16 @@ metadata; query, credentials, cookies и payload не сохранять.
    потеря процесса и ошибка фиксации lease удерживают pause pending; TTL не
    снимает защиту. Короткий advisory fence сериализует штатных writer'ов, HTTP
    fetch не выполняется под ним.
+   Перед новым poll lease используй отдельный profile-scoped admission issuer:
+   он сам проверяет подпись/пины текущего snapshot, а worker не получает его DB
+   credential и не может передать свободно сформированный receipt. RPC доступен
+   только worker/issuer на отдельной internal сети и требует profile bearer
+   secret. DB атомарно связывает one-time assertion с poll/source/activation и
+   точным immutable JSONB lease receipt. Worker обязан прочитать receipt из DB
+   event до fetch; missing/invalid/unknown означает ноль fetch и lease остаётся
+   unresolved. Не переиздавай истёкший assertion, пока БД не доказала отсутствие
+   lease. Schema v6→v7 применяется только явной миграцией; старые NULL события не
+   переписывай.
 3. Exact snapshot включает текст, формат, медиа, дату и адресата. Postiz DRAFT,
    QUEUE, доступ к каналу и owner_attested не являются подтверждённой доставкой.
 4. Не повторять Send или неизвестную генерацию после таймаута. `unknown` сохранять.
@@ -834,7 +861,7 @@ Reject duplicate JSON object keys and require one complete, bounded journal boun
 - D12: владелец засчитал ресурсное окно с измеренной длительностью 259199.137138 с (на 0.862862 с меньше строгой границы) только по observation-duration; 2161/2161 probe, 2160 интервалов, OOM=0. Исходный JSONL сохранять без редактирования. Полная D12/A22 приёмка и отдельный A22-N soak не приняты.
 - Compose: фиксированная Linux x86_64 версия 5.5.1 отрендерила синтетические 18 сервисов на VM102 и совпала по portable canonical hash. Установленный 2.40.3 падает на duplicate `security_opt`. Только `config`: контейнеры не создавались.
 - A22-N остаётся fail-closed. Не хватает trusted owner-lock SHA, актуальных image/runtime pins, реальных owner-network и observer receipts и проверенного atomic create handoff.
-- VM113 не имеет сетевого интерфейса. Не добавлять NIC/маршруты. Предложенный вариант — NTP-синхронизированный PVE host, QGA `sync-time-on-resume=1`, контролируемый resume перед workload и read-only guest/host skew samples во время окна; это не непрерывная коррекция и требует согласованного skew-порога и одобрения владельца. До одобрения не менять QGA config и guest clock. VM113 production NEWS RU paused runtime не развёрнут; E9/реальные отправки запрещены до отдельной авторизации.
+- Историческая запись 4 декабря утверждала, что у VM113 нет сетевого интерфейса. Более поздний read-only экран Proxmox показывает `net0` на `vmbr113`; это не подтверждает identity гостя, его маршруты или egress. Сохранять изоляцию и не менять NIC/маршруты; перед сетевыми выводами требуется отдельный read-only guest identity/route read-back. Предложенный вариант NTP-синхронизации через PVE/QGA `sync-time-on-resume=1` остаётся неодобренным и неприменённым; до одобрения не менять QGA config и guest clock. VM113 production NEWS RU paused runtime не развёрнут; E9/реальные отправки запрещены до отдельной авторизации.
 ### NTP gates for D12/A22-N — 4 December 2026
 
 Before a new window, run `deployment/e8/ntp_preflight.py` on OMV, each PVE host,
@@ -843,8 +870,11 @@ journal. Use targets `omv-observer`, `pve-host`, and `networked-host` respective
 Only OMV may use any synchronized upstream; PVE and networked Linux guests must
 select `10.20.30.143`. Containers inherit host clock. A missing/failed receipt
 blocks start.
-VM113 has no NIC: preserve isolation; guest clock comparison is via read-only QGA,
-and any clock correction needs owner approval.
+An earlier note said VM113 had no NIC; a later read-only Proxmox screen showed
+`net0` on `vmbr113`. This conflict does not establish guest identity, routes, or
+egress. Preserve isolation and require a separate read-only guest identity/route
+check before network conclusions. Guest clock comparison is via read-only QGA;
+any clock correction needs owner approval.
 
 ### NTP infrastructure handoff — 4 December 2026
 

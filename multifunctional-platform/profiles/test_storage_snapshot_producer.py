@@ -46,7 +46,13 @@ def inputs():
 
 @pytest.mark.parametrize("free_bytes,result", [(5000, "STORAGE_ADMISSION_ALLOWED"), (1, "STORAGE_ADMISSION_HARD_FLOOR")])
 @pytest.mark.parametrize("policy_mode", ["normal", "window_exception", "bootstrap", "bootstrap_deferred_peaks"])
-def test_snapshot_is_accepted_by_the_normal_admission_verifier(tmp_path, inputs, free_bytes, result, policy_mode):
+def test_snapshot_is_accepted_by_the_normal_admission_verifier(
+        tmp_path, inputs, free_bytes, result, policy_mode, monkeypatch):
+    import storage_admission
+
+    # This fixture validates signed governance behavior, not a Linux mount.
+    monkeypatch.setattr(storage_admission, "_read_directory_file",
+                        lambda directory, filename, _env: (directory / filename).read_bytes())
     kwargs, support, key, source = inputs
     instance_id = "news-a"
     if policy_mode != "normal":
@@ -90,6 +96,8 @@ def test_snapshot_is_accepted_by_the_normal_admission_verifier(tmp_path, inputs,
     observer_public.write_bytes(public_key_pem(SNAPSHOT_PRIVATE_KEY))
     env = {
         "EDITORIAL_STORAGE_ADMISSION_MODE": "required", "EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": str(root),
+        "STORAGE_ADMISSION_DEVICE": "8:1", "STORAGE_ADMISSION_MOUNT_ROOT": "/",
+        "STORAGE_ADMISSION_DIRECTORY_INODE": "1",
         "EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256": kwargs["policy_pin"],
         "EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID": POLICY_KEY_ID,
         "EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE": str(policy_public),

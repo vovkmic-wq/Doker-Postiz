@@ -18,10 +18,15 @@ from registry import (DDL, SCHEMA_META_DDL, SCHEMA_VERSION, RegistryError, apply
                       SCHEMA_V2_DDL_SHA256, api_role_name, poll_worker_role_name,
                       metrics_role_name, provision_instance_metrics_role,
                       provision_instance_api_role, provision_instance_poll_worker_role,
+                      provision_instance_poll_admission_issuer_role,
+                      poll_admission_issuer_role_name,
                       INSTANCE_RLS_DDL, POLL_LEASE_DDL, POLL_LEASE_RLS_DDL,
-                      POLL_METRICS_ROLE_DDL,
+                      POLL_METRICS_ROLE_DDL, POLL_ADMISSION_RECEIPT_DDL,
+                      POLL_ADMISSION_ASSERTION_DDL,
                       SCHEMA_V3_DDL_SHA256, begin_source_poll_lease, finish_source_poll_lease,
-                      migrate_v3_to_v4, migrate_v4_to_v5, set_source_polling_activation,
+                      migrate_v3_to_v4, migrate_v4_to_v5, migrate_v5_to_v6, migrate_v6_to_v7,
+                      issue_source_poll_admission_assertion,
+                      set_source_polling_activation,
                       source_polling_commit_fence,
                       validate_disposable_test_database)
 
@@ -31,6 +36,15 @@ EXAMPLES = Path(__file__).parent / "examples"
 
 def example(name="news.json"):
     return json.loads((EXAMPLES / name).read_text(encoding="utf-8"))
+
+
+def admission_receipt(instance_id: str) -> dict:
+    return {
+        "allowed": True, "state": "allowed", "reason_code": "STORAGE_ADMISSION_ALLOWED",
+        "policy_id": "test-news-policy", "policy_revision": 1,
+        "policy_sha256": "a" * 64, "snapshot_sha256": "b" * 64,
+        "operation": "new_collection", "profile": "news", "instance_id": instance_id,
+    }
 
 
 def test_revision_hash_is_canonical_and_tracks_content():
@@ -67,10 +81,26 @@ def test_malformed_activation_is_rejected_before_database_access():
         )
 
 
+def test_poll_lease_requires_a_well_formed_assertion_id_before_database_access():
+    activation = {"activation_revision": 1, "profile_revision": "sha256:" + "a" * 64}
+    with pytest.raises(RegistryError, match="POLL_LEASE_ID_INVALID"):
+        begin_source_poll_lease(
+            None, instance_id="news-template", activation=activation,
+            source_id="feed-one", poll_id=str(uuid.uuid4()),
+            assertion_id="not-a-uuid",
+        )
+    with pytest.raises(RegistryError, match="POLL_ADMISSION_REQUEST_ID_INVALID"):
+        issue_source_poll_admission_assertion(
+            None, request_id="not-a-uuid", poll_id=str(uuid.uuid4()), source_id="feed-one",
+            activation=activation, admission_receipt=admission_receipt("news-template"),
+        )
+
+
 class SchemaMetaCursor:
     def __init__(self, connection):
         self.connection = connection
         self.result = None
+        self.rows = []
         self.rowcount = 0
 
     def __enter__(self):
@@ -81,15 +111,24 @@ class SchemaMetaCursor:
 
     def execute(self, statement, params=None):
         self.connection.statements.append(statement)
-        if statement.startswith("SELECT version, ddl_sha256"):
+        statement_text = str(statement)
+        self.rows = []
+        if statement_text == "SELECT role_name FROM editorial_control.poll_role_instances":
+            self.rows = list(self.connection.poll_roles)
+        if statement_text == "SELECT role_name FROM editorial_control.poll_admission_issuer_role_instances":
+            self.rows = list(getattr(self.connection, "issuer_roles", ()))
+        if statement_text.startswith("SELECT version, ddl_sha256"):
             self.result = self.connection.meta
-        elif statement.startswith("SELECT to_regclass"):
+        elif statement_text.startswith("SELECT to_regclass"):
             self.result = (("editorial_control.instances" if self.connection.existing_tables else None),)
-        elif statement.startswith("INSERT INTO editorial_control.schema_meta"):
+        elif statement_text.startswith("INSERT INTO editorial_control.schema_meta"):
             self.connection.meta = (params[0], params[1])
-        elif statement.startswith("UPDATE editorial_control.schema_meta"):
-            target_version = (2 if "SET version=2" in statement else 3 if "SET version=3" in statement
-                              else 4 if "SET version=4" in statement else 5)
+        elif statement_text.startswith("UPDATE editorial_control.schema_meta"):
+            target_version = (2 if "SET version=2" in statement_text else
+                              3 if "SET version=3" in statement_text else
+                              4 if "SET version=4" in statement_text else
+                              5 if "SET version=5" in statement_text else
+                              6 if "SET version=6" in statement_text else 7)
             self.connection.meta = (target_version, params[0])
             self.rowcount = 1
 
@@ -97,13 +136,15 @@ class SchemaMetaCursor:
         return self.result
 
     def fetchall(self):
-        return []
+        return self.rows
 
 
 class SchemaMetaConnection:
-    def __init__(self, meta=None, existing_tables=False):
+    def __init__(self, meta=None, existing_tables=False, poll_roles=(), issuer_roles=()):
         self.meta = meta
         self.existing_tables = existing_tables
+        self.poll_roles = poll_roles
+        self.issuer_roles = issuer_roles
         self.statements = []
 
     def transaction(self):
@@ -119,7 +160,8 @@ def test_schema_initializer_is_idempotent_and_refuses_implicit_upgrade():
     expected_digest = hashlib.sha256(
         (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
          + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
-         + POLL_METRICS_ROLE_DDL).encode("utf-8")
+         + POLL_METRICS_ROLE_DDL + "\n" + POLL_ADMISSION_RECEIPT_DDL + "\n"
+         + POLL_ADMISSION_ASSERTION_DDL).encode("utf-8")
     ).hexdigest()
     assert connection.meta == (SCHEMA_VERSION, expected_digest)
     inserts = sum(statement.startswith("INSERT INTO editorial_control.schema_meta")
@@ -130,6 +172,8 @@ def test_schema_initializer_is_idempotent_and_refuses_implicit_upgrade():
     assert sum(statement == DDL for statement in connection.statements) == 2
     assert sum(statement == INSTANCE_RLS_DDL for statement in connection.statements) == 2
     assert sum(statement == POLL_METRICS_ROLE_DDL for statement in connection.statements) == 2
+    assert sum(statement == POLL_ADMISSION_RECEIPT_DDL for statement in connection.statements) == 2
+    assert sum(statement == POLL_ADMISSION_ASSERTION_DDL for statement in connection.statements) == 2
 
     incompatible = SchemaMetaConnection((SCHEMA_VERSION, "old-digest"))
     with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_REQUIRED"):
@@ -179,6 +223,71 @@ def test_registry_v4_to_v5_migration_adds_metrics_identity_mapping():
     with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_SOURCE_MISMATCH"):
         migrate_v4_to_v5(incompatible)
     assert POLL_METRICS_ROLE_DDL not in incompatible.statements
+
+
+def test_registry_v5_to_v6_migration_adds_receipt_bound_poll_events():
+    previous_digest = hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
+         + POLL_METRICS_ROLE_DDL).encode("utf-8")
+    ).hexdigest()
+    connection = SchemaMetaConnection((5, previous_digest), existing_tables=True,
+                                      poll_roles=(("poll_news",),))
+    migrate_v5_to_v6(connection)
+    migrate_v5_to_v6(connection)
+    current_digest = hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
+         + POLL_METRICS_ROLE_DDL + "\n" + POLL_ADMISSION_RECEIPT_DDL).encode("utf-8")
+    ).hexdigest()
+    assert connection.meta == (6, current_digest)
+    assert connection.statements.count(POLL_ADMISSION_RECEIPT_DDL) == 1
+    assert "admission_receipt jsonb" in POLL_ADMISSION_RECEIPT_DDL
+    assert "POLL_ADMISSION_RECEIPT_INVALID" in POLL_ADMISSION_RECEIPT_DDL
+    assert "uuid,text,uuid,text,bigint,text,jsonb" in POLL_ADMISSION_RECEIPT_DDL
+    migration_sql = [repr(statement) for statement in connection.statements]
+    assert any("REVOKE ALL ON FUNCTION" in statement
+               and "create_source_poll_lease(uuid,text,uuid,text,bigint,text)" in statement
+               and "poll_news" in statement for statement in migration_sql)
+    assert any("GRANT EXECUTE ON FUNCTION" in statement
+               and "create_source_poll_lease(uuid,text,uuid,text,bigint,text,jsonb)" in statement
+               and "poll_news" in statement for statement in migration_sql)
+
+    incompatible = SchemaMetaConnection((5, "f" * 64), existing_tables=True)
+    with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_SOURCE_MISMATCH"):
+        migrate_v5_to_v6(incompatible)
+    assert POLL_ADMISSION_RECEIPT_DDL not in incompatible.statements
+
+
+def test_registry_v6_to_v7_migration_adds_assertion_trust_boundary():
+    previous_digest = hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
+         + POLL_METRICS_ROLE_DDL + "\n" + POLL_ADMISSION_RECEIPT_DDL).encode("utf-8")
+    ).hexdigest()
+    connection = SchemaMetaConnection((6, previous_digest), existing_tables=True,
+                                      poll_roles=(("poll_news",),))
+    migrate_v6_to_v7(connection)
+    migrate_v6_to_v7(connection)
+    current_digest = hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
+         + POLL_METRICS_ROLE_DDL + "\n" + POLL_ADMISSION_RECEIPT_DDL + "\n"
+         + POLL_ADMISSION_ASSERTION_DDL).encode("utf-8")
+    ).hexdigest()
+    assert connection.meta == (7, current_digest)
+    assert connection.statements.count(POLL_ADMISSION_ASSERTION_DDL) == 1
+    migration_sql = [repr(statement) for statement in connection.statements]
+    assert any("create_source_poll_lease(uuid,text,uuid,text,bigint,text,jsonb)" in statement
+               and "poll_news" in statement and "REVOKE ALL" in statement
+               for statement in migration_sql)
+    assert any("create_source_poll_lease(uuid,text,uuid,text,bigint,text,uuid)" in statement
+               and "poll_news" in statement and "GRANT EXECUTE" in statement
+               for statement in migration_sql)
+    incompatible = SchemaMetaConnection((6, "f" * 64), existing_tables=True)
+    with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_SOURCE_MISMATCH"):
+        migrate_v6_to_v7(incompatible)
+    assert POLL_ADMISSION_ASSERTION_DDL not in incompatible.statements
 
 
 def test_registry_v1_to_v2_migration_requires_pinned_source_and_updates_digest():
@@ -286,14 +395,17 @@ def pg_connection():
 
 
 @contextmanager
-def temporary_scoped_login(admin, dsn, instance_id, *, worker=False):
+def temporary_scoped_login(admin, dsn, instance_id, *, worker=False, issuer=False):
     """Provision a fresh scoped login in the already validated disposable database."""
     from psycopg import sql
     from psycopg.conninfo import make_conninfo
 
-    role = (poll_worker_role_name if worker else api_role_name)(instance_id)
-    provision = provision_instance_poll_worker_role if worker else provision_instance_api_role
-    mapping = "poll_role_instances" if worker else "api_role_instances"
+    role = (poll_admission_issuer_role_name if issuer else
+            poll_worker_role_name if worker else api_role_name)(instance_id)
+    provision = (provision_instance_poll_admission_issuer_role if issuer else
+                 provision_instance_poll_worker_role if worker else provision_instance_api_role)
+    mapping = ("poll_admission_issuer_role_instances" if issuer else
+               "poll_role_instances" if worker else "api_role_instances")
     password = secrets.token_hex(32)
     with admin.transaction(), admin.cursor() as cursor:
         cursor.execute("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=%s)", (role,))
@@ -316,9 +428,10 @@ def scoped_login(pg_connection):
 
     dsn = os.environ["EDITORIAL_CONTROL_TEST_DSN"]
     with ExitStack() as cleanup:
-        def login(instance_id, *, worker=False):
+        def login(instance_id, *, worker=False, issuer=False):
             admin = cleanup.enter_context(psycopg.connect(dsn))
-            return cleanup.enter_context(temporary_scoped_login(admin, dsn, instance_id, worker=worker))
+            return cleanup.enter_context(temporary_scoped_login(
+                admin, dsn, instance_id, worker=worker, issuer=issuer))
 
         yield login
 
@@ -581,12 +694,25 @@ def test_pg_poll_worker_role_is_read_and_lease_scoped(pg_connection):
             "SELECT has_table_privilege(%s, 'editorial_control.profile_activation_state', 'UPDATE'), "
             "has_table_privilege(%s, 'editorial_control.source_poll_leases', 'UPDATE'), "
             "has_function_privilege(%s, "
+            "'editorial_control.create_source_poll_lease(uuid,text,uuid,text,bigint,text)', 'EXECUTE'), "
+            "has_function_privilege(%s, "
+            "'editorial_control.create_source_poll_lease(uuid,text,uuid,text,bigint,text,jsonb)', 'EXECUTE'), "
+            "has_function_privilege(%s, "
+            "'editorial_control.create_source_poll_lease(uuid,text,uuid,text,bigint,text,uuid)', 'EXECUTE'), "
+            "has_function_privilege(%s, "
+            "'editorial_control.issue_source_poll_admission_assertion(uuid,uuid,text,bigint,text,jsonb,uuid)', 'EXECUTE'), "
+            "has_table_privilege(%s, 'editorial_control.poll_admission_assertions', 'INSERT'), "
+            "has_table_privilege(%s, 'editorial_control.poll_admission_assertions', 'UPDATE'), "
+            "has_table_privilege(%s, 'editorial_control.poll_admission_assertions', 'DELETE'), "
+            "has_function_privilege(%s, "
             "'editorial_control.finish_source_poll_lease(uuid,text,uuid,text)', 'EXECUTE'), "
             "has_function_privilege(%s, "
             "'editorial_control.request_source_poll_pause(uuid,uuid,text,text,bigint,text)', 'EXECUTE')",
-            (role_name, role_name, role_name, role_name),
+            (role_name, role_name, role_name, role_name, role_name, role_name,
+             role_name, role_name, role_name, role_name, role_name),
         )
-        assert cursor.fetchone() == (False, False, True, False)
+        assert cursor.fetchone() == (False, False, False, False, True, False,
+                                     False, False, False, True, False)
     admin = pg_connection.info
     dsn = (f"host={admin.host} port={admin.port} dbname={admin.dbname} "
            f"user={role_name} password={password}")
@@ -704,11 +830,14 @@ def test_pg_metrics_role_is_select_only_and_instance_scoped(pg_connection):
                 "has_database_privilege(%s,current_database(),'CREATE'), "
                 "has_function_privilege(%s,'editorial_control.create_source_poll_lease("
                 "uuid,text,uuid,text,bigint,text)','EXECUTE'), "
+                "has_function_privilege(%s,'editorial_control.create_source_poll_lease("
+                "uuid,text,uuid,text,bigint,text,jsonb)','EXECUTE'), "
                 "has_function_privilege(%s,'editorial_control.finish_source_poll_lease("
                 "uuid,text,uuid,text)','EXECUTE')",
-                (role_name, role_name, role_name, role_name, role_name, role_name, role_name),
+                (role_name, role_name, role_name, role_name, role_name, role_name,
+                 role_name, role_name),
             )
-            assert cursor.fetchone() == (True, False, False, False, False, False, False)
+            assert cursor.fetchone() == (True, False, False, False, False, False, False, False)
             cursor.execute("SELECT count(*) FROM pg_auth_members WHERE member=%s::regrole "
                            "OR roleid=%s::regrole", (role_name, role_name))
             assert cursor.fetchone() == (0,)
@@ -988,6 +1117,7 @@ def test_pg_pause_pending_blocks_new_leases_until_confirmed_poll_commit(scoped_l
     config["instance_id"] = "news-lease-test"
     api_dsn = scoped_login(config["instance_id"])
     worker_dsn = scoped_login(config["instance_id"], worker=True)
+    issuer_dsn = scoped_login(config["instance_id"], issuer=True)
     config["sources"] = [{
         "source_id": "source-one", "kind": "rss", "url": "https://example.org/feed.xml",
         "enabled": False,
@@ -995,25 +1125,55 @@ def test_pg_pause_pending_blocks_new_leases_until_confirmed_poll_commit(scoped_l
         "rights": {"status": "verified", "basis": "synthetic test rights",
                    "evidence_hashes": ["a" * 64], "allowed_uses": ["summary"]},
     }]
+    second_source = {**config["sources"][0], "source_id": "source-two",
+                     "url": "https://example.org/second.xml"}
+    config["sources"].append(second_source)
     with (psycopg.connect(api_dsn, autocommit=True) as api,
-          psycopg.connect(worker_dsn, autocommit=True) as worker):
+          psycopg.connect(worker_dsn, autocommit=True) as worker,
+          psycopg.connect(issuer_dsn, autocommit=True) as issuer):
         created = apply_profile_command(api, command_id=str(uuid.uuid4()), actor="test-owner",
                                         config=config, expected_revision=None)
         revision = created["revision"]
         active = set_source_polling_activation(
             api, command_id=str(uuid.uuid4()), actor="test-owner",
             instance_id=config["instance_id"], expected_profile_revision=revision,
-            expected_activation_revision=0, state="polling", source_ids=["source-one"],
+            expected_activation_revision=0, state="polling", source_ids=["source-one", "source-two"],
         )
         poll_id = str(uuid.uuid4())
+        second_poll_id = str(uuid.uuid4())
+        first_assertion = issue_source_poll_admission_assertion(
+            issuer, request_id=poll_id, poll_id=poll_id, source_id="source-one",
+            activation=active, admission_receipt=admission_receipt(config["instance_id"]),
+        )
+        pending_assertion = issue_source_poll_admission_assertion(
+            issuer, request_id=second_poll_id, poll_id=second_poll_id, source_id="source-two",
+            activation=active, admission_receipt=admission_receipt(config["instance_id"]),
+        )
+        assert first_assertion["status"] == pending_assertion["status"] == "issued"
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            with worker.cursor() as cursor:
+                cursor.execute(
+                    "SELECT editorial_control.create_source_poll_lease(%s,%s,%s,%s,%s,%s,%s::jsonb)",
+                    (str(uuid.uuid4()), config["instance_id"], poll_id, "source-one",
+                     active["activation_revision"], active["profile_revision"], "{}"),
+                )
         lease = begin_source_poll_lease(
             worker, instance_id=config["instance_id"], activation=active,
             source_id="source-one", poll_id=poll_id,
+            assertion_id=first_assertion["assertion_id"],
         )
         assert lease["status"] == "leased"
+        with worker.cursor() as cursor:
+            cursor.execute(
+                "SELECT admission_receipt FROM editorial_control.source_poll_lease_events "
+                "WHERE instance_id=%s AND poll_id=%s AND state='active'",
+                (config["instance_id"], poll_id),
+            )
+            assert cursor.fetchone()[0] == admission_receipt(config["instance_id"])
         duplicate_attempt = begin_source_poll_lease(
             worker, instance_id=config["instance_id"], activation=active,
-            source_id="source-one", poll_id=str(uuid.uuid4()),
+            source_id="source-one", poll_id=poll_id,
+            assertion_id=first_assertion["assertion_id"],
         )
         assert duplicate_attempt["status"] == "lease_unknown"
 
@@ -1034,8 +1194,15 @@ def test_pg_pause_pending_blocks_new_leases_until_confirmed_poll_commit(scoped_l
         assert observed["active_poll_leases"][0]["source_id"] == "source-one"
         assert begin_source_poll_lease(
             worker, instance_id=config["instance_id"], activation=active,
-            source_id="source-one", poll_id=str(uuid.uuid4()),
+            source_id="source-two", poll_id=second_poll_id,
+            assertion_id=pending_assertion["assertion_id"],
         )["status"] == "pause_pending"
+        with api.cursor() as cursor:
+            cursor.execute(
+                "SELECT consumed_at FROM editorial_control.poll_admission_assertions "
+                "WHERE assertion_id=%s", (pending_assertion["assertion_id"],),
+            )
+            assert cursor.fetchone()[0] is None
 
         completed = finish_source_poll_lease(
             worker, instance_id=config["instance_id"], poll_id=poll_id, outcome="success",

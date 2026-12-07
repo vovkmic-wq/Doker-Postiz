@@ -2619,8 +2619,11 @@ address or a matching `ServerName` alone fails closed). Before each
 new D12/A22-N window, save separate JSON receipts from OMV, both Proxmox hosts,
 and networked guest hosts. Block the start on any failed preflight. Docker
 containers use the host kernel clock; do not configure an NTP client inside
-them. VM113 has no NIC, so a host pass does not prove guest clock accuracy. The
-proposed isolated policy is PVE-host NTP plus QGA `sync-time-on-resume=1`, a
+them. The historical note that VM113 had no NIC conflicts with the later
+read-only Proxmox screen showing `net0` on `vmbr113`. Neither establishes guest
+identity, guest routes, or egress; a separate read-only guest identity/route
+check is required. A PVE-host NTP pass alone does not prove guest clock accuracy.
+The proposed isolated policy is PVE-host NTP plus QGA `sync-time-on-resume=1`, a
 controlled resume before workload, and read-only external guest/host time-skew
 samples during the window. It does not continuously discipline the guest; an
 approved skew limit and owner approval are required before use. This remains a
@@ -2645,8 +2648,11 @@ owner-reported configuration and probe results, not a fresh verification in
 this session; rerun the read-only per-host preflight before each D12/A22-N
 window. The preflight remains pinned to `.143` for PVE/networked hosts.
 
-VM113 has no network interface and `.143` is unreachable from the guest. Do not
-add a NIC or route to solve time synchronization. Its proposed PVE/QGA
+The historical claim that VM113 had no network interface and `.143` was
+unreachable from the guest is not established by a current guest read-back. The
+later read-only Proxmox screen shows `net0` on `vmbr113`, but guest identity and
+routes have not been independently confirmed; do not infer egress. Do not add a
+NIC or route to solve time synchronization. Its proposed PVE/QGA
 resume-time method is still unapproved and unapplied; agree an allowed skew and
 obtain explicit owner approval before changing QGA settings, resuming for a
 workload, or adjusting guest time.
@@ -2890,3 +2896,70 @@ VM112 отображалась без маркера running, VM109 — с ма�
 
 `docker system df` в том же read-only окне сообщил: images 209 всего / 71 active, 69.17 GB / 24.04 GB reported reclaimable; containers 333 / 22, 740.1 MB / 737.3 MB; local volumes 167 / 122, 5.953 GB / 128.8 MB; build cache 2,004 / 0, 43.38 GB / 370 MB. Эти оценки Docker не определяют, какие образы/данные можно удалить, и не подтверждают фактическое освобождение на root FS. Никаких prune/remove операций не выполнялось.
 Clock read-back from the same window: QGA `timedatectl` reported `System clock synchronized: yes`, NTP service active, timezone `Europe/Moscow`, and RTC not in local TZ. The selected peer and measured offset against PVE were not collected; this does not close the A22-N clock preflight.
+
+### SPb/LO source catalog — inert candidates only
+
+The imported 565-entry user catalog is documented at
+[`profiles/source-candidates/README.md`](../../profiles/source-candidates/README.md).
+Its source and generated-candidate hashes are pinned there. The catalog is not
+an active source registry: no feed was fetched or enabled by the import, and
+historical endpoint checks do not establish current access, rights, freshness,
+or permission for collection/publication. Do not schedule RSS or messaging
+polling from this catalog until each exact endpoint has a reviewed policy and
+the production storage admission is present and valid.
+
+### VM113 live poll read-back — 7 December 2026
+
+The 05:52–06:20 MSK read-only Proxmox/QGA inspection and direct PostgreSQL
+counts are recorded in
+[`VM113_NEWS_RU_PRODUCTION.md`](VM113_NEWS_RU_PRODUCTION.md#read-only-qga-and-news-poll-status--7-december-2026-0552-0620-msk).
+The control database says revision 4 is polling three approved RSS sources, but
+the NEWS database has zero source cursors, poll-state rows, and observations,
+and the poll-worker container is absent. Treat activation state alone as an
+authorization record, not proof of collection. The canonical worker image tag
+and signed runtime storage admission were not present/confirmed, so collection
+remained fail-closed. No feed was fetched and no message was sent.
+
+### Historical canonical Windows check — 7 December 2026, 02:35 UTC
+
+`python scripts/check.py` completed for package 0.15.28 on Python 3.12.0: **8,521 passed, 230 skipped, 0 failed**. All nine reported stages passed: dependency locks, installed-wheel checks, Ruff, configured format paths, both JavaScript interfaces, isolated browser, pytest, and diff check. Report: [`data/check-runs/20261207T023355Z-7837377a/report.json`](../../../data/check-runs/20261207T023355Z-7837377a/report.json).
+
+The 230 skips include Linux/POSIX-only filesystem, descriptor, process and cgroup semantics; unavailable Windows symlink privileges; and absent PostgreSQL test DSN (`TEST_DATABASE_URL` was not configured). `--postgres` was not requested. The report explicitly says live delivery was not checked; Docker build, Linux runtime, VM workload, PostgreSQL acceptance and A22-N are not established by this Windows run.
+
+### Latest full Windows check — 7 December 2026, 08:02 UTC (11:02 MSK)
+
+The latest `scripts/check.py` report confirms package 0.15.28 / Python 3.12.0:
+8,521 passed, 230 skipped, 0 failed; all nine stages passed. Report:
+[`data/check-runs/20261207T080227Z-245e88d7/report.json`](../../../data/check-runs/20261207T080227Z-245e88d7/report.json).
+Skips include Linux/POSIX-only behavior, unavailable Windows symlink privileges,
+and PostgreSQL tests without `TEST_DATABASE_URL`; `--postgres` was not requested.
+This Windows check does not prove VM113 runtime, live RSS, DB acceptance, or
+publication readiness. The earlier 06:51 MSK QGA read-back remains a separate,
+older observation: it found no worker container, no exact
+`max-postiz-news-poll-worker:0.15.28` tag, and zero production NEWS
+cursor/poll-state/observation rows.
+
+### VM113 candidate poll-worker build and sender permission status — 7 December 2026
+
+The current 0.15.28 NEWS poll-worker was built on VM113 under a candidate-only
+tag from a 30-file manifest-verified context (SHA-256
+`218b3d4258ca71ea37d9302b7339ae72659314d6d8aa60ee25a1dd6e88e8ebe2`). The
+candidate image is `sha256:ffe0cd15edd232956e3e0bd0366aeebace2b7efec2acb0d51e4db44bcef244d1`;
+an isolated `--network none` smoke confirmed 0.15.28 imports. This is not a
+running service. At 07:06 MSK, read-only QGA found no worker container or
+canonical `max-postiz-news-poll-worker:0.15.28` tag. The production signed
+storage admission (policy, observer snapshot and ready/publisher evidence) is
+missing, so RSS collection and production DB writes remain blocked.
+
+Space at that check: root 5.1 GiB free (96% used), Docker data-root 38 GiB free
+(75%), project volume 7.5 GiB free (85%). Telegram Bot API, checked read-only
+from the workstation, confirmed the SPB News bot is an administrator with
+`can_post_messages=true`; VM113 network reachability and Postiz integration were
+not proven. MAX CDP inspection timed out. No live RSS entry or new first-post
+draft was produced, and no external message was sent.
+
+The unsigned input-index status was independently checked against the four
+listed local receipt files: every SHA-256 matches. The index records coordinated
+restore verified, but no signed checkpoint boundary and no published runtime
+snapshot. The approved bootstrap option permits starting measurement after a
+valid snapshot; it does not bypass the production signature chain.

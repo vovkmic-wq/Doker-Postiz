@@ -17,7 +17,17 @@ import tempfile
 import psycopg
 from cryptography.hazmat.primitives import serialization
 
-from storage_admission import SNAPSHOT_READY_FILE, SNAPSHOT_READY_SCHEMA, _input_directory, _read_only_json
+from storage_admission import (
+    _OpenedAdmissionDirectory,
+    SNAPSHOT_READY_FILE,
+    SNAPSHOT_READY_SCHEMA,
+    _input_directory,
+    _open_private_input_directory,
+    _private_input_directory_identity,
+    _parse_read_only_json_bytes,
+    _validate_admission_child_mount,
+    _read_only_json,
+)
 from storage_component_metrics import collect_component_metrics
 from storage_governance_runtime import _time
 from storage_postgres_metrics import collect_postgres_metrics, connect_postgres_observer
@@ -43,6 +53,62 @@ def _read_bytes(path: Path, maximum: int, *, private: bool = False) -> bytes:
     if len(payload) > maximum:
         raise ValueError("STORAGE_PUBLISH_INPUT_INVALID")
     return payload
+
+
+def _read_bytes_at(directory: _OpenedAdmissionDirectory, filename: str, maximum: int,
+                   *, private: bool = False) -> bytes:
+    if Path(filename).name != filename or filename in {"", ".", ".."}:
+        raise ValueError("STORAGE_PUBLISH_INPUT_INVALID")
+    try:
+        before = os.stat(filename, dir_fd=directory.descriptor, follow_symlinks=False)
+    except OSError:
+        raise ValueError("STORAGE_PUBLISH_INPUT_INVALID") from None
+    if not stat.S_ISREG(before.st_mode) or before.st_size > maximum:
+        raise ValueError("STORAGE_PUBLISH_INPUT_INVALID")
+    flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK
+    try:
+        descriptor = os.open(filename, flags, dir_fd=directory.descriptor)
+    except OSError:
+        raise ValueError("STORAGE_PUBLISH_INPUT_INVALID") from None
+    try:
+        metadata = os.fstat(descriptor)
+        if (not stat.S_ISREG(metadata.st_mode) or metadata.st_size > maximum
+                or (metadata.st_dev, metadata.st_ino) != (before.st_dev, before.st_ino)
+                or private and (stat.S_IMODE(metadata.st_mode) & 0o077
+                                or metadata.st_uid not in {0, os.geteuid()})):
+            raise ValueError("STORAGE_PUBLISH_INPUT_INVALID")
+        _validate_admission_child_mount(descriptor, directory)
+        payload = bytearray()
+        while len(payload) <= maximum:
+            part = os.read(descriptor, min(65536, maximum + 1 - len(payload)))
+            if not part:
+                break
+            payload.extend(part)
+        if len(payload) > maximum:
+            raise ValueError("STORAGE_PUBLISH_INPUT_INVALID")
+    finally:
+        os.close(descriptor)
+    try:
+        after = os.stat(filename, dir_fd=directory.descriptor, follow_symlinks=False)
+    except OSError:
+        raise ValueError("STORAGE_PUBLISH_INPUT_INVALID") from None
+    if (after.st_dev, after.st_ino) != (metadata.st_dev, metadata.st_ino):
+        raise ValueError("STORAGE_PUBLISH_INPUT_INVALID")
+    return bytes(payload)
+
+
+def _read_only_json_at(directory: _OpenedAdmissionDirectory, filename: str) -> tuple[object, str]:
+    return _parse_read_only_json_bytes(_read_bytes_at(directory, filename, 2 * 1024 * 1024))
+
+
+def _directory_file_exists(directory_fd: int, filename: str) -> bool:
+    try:
+        os.stat(filename, dir_fd=directory_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return True
 
 
 def _postgres_connector(target: dict, key_root: Path):
@@ -88,7 +154,57 @@ def _sync_directory(directory: Path) -> None:
         os.close(descriptor)
 
 
-def _replace_document(directory: Path, filename: str, payload: bytes) -> None:
+def _sync_directory_fd(descriptor: int) -> None:
+    os.fsync(descriptor)
+
+
+def _validate_publication_lock(metadata: os.stat_result, *, owner_uid: int,
+                               expected_identity: tuple[int, int] | None = None) -> None:
+    """Require the publisher lock inode to match the consumer's private-lock contract."""
+    if (not stat.S_ISREG(metadata.st_mode)
+            or metadata.st_uid != owner_uid
+            or stat.S_IMODE(metadata.st_mode) != (stat.S_IRUSR | stat.S_IWUSR)
+            or (expected_identity is not None
+                and (metadata.st_dev, metadata.st_ino) != expected_identity)):
+        raise ValueError("STORAGE_PUBLISH_LOCK_INVALID")
+
+
+def _replace_document(directory: Path, filename: str, payload: bytes, *,
+                      directory_fd: int | None = None,
+                      mount_directory: _OpenedAdmissionDirectory | None = None) -> None:
+    if directory_fd is not None and mount_directory is not None:
+        import secrets
+
+        if Path(filename).name != filename or filename in {"", ".", ".."}:
+            raise ValueError("STORAGE_PUBLISH_OUTPUT_INVALID")
+        temporary_name = f".snapshot-{secrets.token_hex(12)}"
+        descriptor = os.open(temporary_name,
+                             os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC | os.O_NOFOLLOW,
+                             0o600, dir_fd=directory_fd)
+        try:
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode):
+                raise ValueError("STORAGE_PUBLISH_OUTPUT_INVALID")
+            _validate_admission_child_mount(descriptor, mount_directory)
+            remaining = memoryview(payload)
+            while remaining:
+                written = os.write(descriptor, remaining)
+                if written <= 0:
+                    raise OSError("STORAGE_PUBLISH_OUTPUT_WRITE_FAILED")
+                remaining = remaining[written:]
+            os.fsync(descriptor)
+            os.close(descriptor)
+            descriptor = -1
+            os.replace(temporary_name, filename, src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
+            _sync_directory_fd(directory_fd)
+        finally:
+            if descriptor >= 0:
+                os.close(descriptor)
+            try:
+                os.unlink(temporary_name, dir_fd=directory_fd)
+            except FileNotFoundError:
+                pass
+        return
     path = None
     try:
         with tempfile.NamedTemporaryFile(dir=directory, prefix=".snapshot-", delete=False) as stream:
@@ -104,32 +220,101 @@ def _replace_document(directory: Path, filename: str, payload: bytes) -> None:
 
 
 @contextmanager
-def _publication_lock(inputs: Path):
+def _publication_lock(inputs: Path, env=None):
     import fcntl
 
+    env = os.environ if env is None else env
+    try:
+        opened_directory = _open_private_input_directory(inputs, env)
+    except (OSError, RuntimeError, TypeError, ValueError):
+        raise ValueError("STORAGE_PUBLISH_INPUT_DIR_INVALID") from None
     flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
-    with os.fdopen(os.open(inputs / ".snapshot.lock", flags, 0o600), "rb+") as lock:
-        if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
-            raise ValueError("STORAGE_PUBLISH_LOCK_INVALID")
+    lock_name = ".snapshot.lock"
+    descriptor = None
+    locked = False
+    try:
         try:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            descriptor = os.open(lock_name, flags | os.O_EXCL, 0o600, dir_fd=opened_directory.descriptor)
+        except FileExistsError:
+            try:
+                named_before = os.stat(lock_name, dir_fd=opened_directory.descriptor, follow_symlinks=False)
+            except OSError:
+                raise ValueError("STORAGE_PUBLISH_LOCK_INVALID") from None
+            owner_uid = os.geteuid()
+            _validate_publication_lock(named_before, owner_uid=owner_uid)
+            try:
+                descriptor = os.open(lock_name, flags, dir_fd=opened_directory.descriptor)
+            except OSError:
+                raise ValueError("STORAGE_PUBLISH_LOCK_INVALID") from None
+        except OSError:
+            raise ValueError("STORAGE_PUBLISH_LOCK_INVALID") from None
+        else:
+            named_before = os.fstat(descriptor)
+        owner_uid = os.geteuid()
+        _validate_publication_lock(named_before, owner_uid=owner_uid)
+        opened = os.fstat(descriptor)
+        _validate_publication_lock(
+            opened, owner_uid=owner_uid, expected_identity=(named_before.st_dev, named_before.st_ino),
+        )
+        _validate_admission_child_mount(descriptor, opened_directory)
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("STORAGE_PUBLISH_BUSY") from None
-        yield
+        locked = True
+        try:
+            current_directory_identity = _private_input_directory_identity(inputs, env)
+        except (OSError, RuntimeError, TypeError, ValueError):
+            raise ValueError("STORAGE_PUBLISH_INPUT_DIR_INVALID") from None
+        if current_directory_identity != opened_directory.identity:
+            raise ValueError("STORAGE_PUBLISH_INPUT_DIR_CHANGED")
+        try:
+            named_after = os.stat(lock_name, dir_fd=opened_directory.descriptor, follow_symlinks=False)
+        except OSError:
+            raise ValueError("STORAGE_PUBLISH_LOCK_INVALID") from None
+        _validate_publication_lock(
+            named_after, owner_uid=owner_uid, expected_identity=(opened.st_dev, opened.st_ino),
+        )
+        _validate_admission_child_mount(descriptor, opened_directory)
+        yield opened_directory
+    finally:
+        try:
+            if descriptor is not None:
+                try:
+                    if locked:
+                        fcntl.flock(descriptor, fcntl.LOCK_UN)
+                finally:
+                    os.close(descriptor)
+        finally:
+            os.close(opened_directory.descriptor)
 
 
 def _suspend_publication(inputs: Path) -> None:
-    with _publication_lock(inputs):
-        (inputs / SNAPSHOT_READY_FILE).unlink(missing_ok=True)
-        _sync_directory(inputs)
+    with _publication_lock(inputs) as opened_directory:
+        if opened_directory is None:
+            (inputs / SNAPSHOT_READY_FILE).unlink(missing_ok=True)
+            _sync_directory(inputs)
+        else:
+            try:
+                os.unlink(SNAPSHOT_READY_FILE, dir_fd=opened_directory.descriptor)
+            except FileNotFoundError:
+                pass
+            _sync_directory_fd(opened_directory.descriptor)
 
 
 def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: str, image_digest: str,
                      boundary_pin: str, support_pin: str) -> str:
-    with _publication_lock(inputs):
+    with _publication_lock(inputs) as opened_directory:
         # A crash or failure anywhere after this point leaves admission closed.
-        (inputs / SNAPSHOT_READY_FILE).unlink(missing_ok=True)
-        _sync_directory(inputs)
+        if opened_directory is None:
+            (inputs / SNAPSHOT_READY_FILE).unlink(missing_ok=True)
+            _sync_directory(inputs)
+        else:
+            try:
+                os.unlink(SNAPSHOT_READY_FILE, dir_fd=opened_directory.descriptor)
+            except FileNotFoundError:
+                pass
+            _sync_directory_fd(opened_directory.descriptor)
         config, config_sha = _read_only_json(evidence, "collector.json")
         if (not isinstance(config, dict) or set(config) != _CONFIG_FIELDS
                 or config["schema"] != "storage-collector-config-v1"):
@@ -137,7 +322,8 @@ def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: st
         support, support_sha = _read_only_json(evidence, "support.json")
         if support_sha != support_pin:
             raise ValueError("STORAGE_PUBLISH_SUPPORT_PIN_MISMATCH")
-        policy_bytes = _read_bytes(inputs / "policy.json", 2 * 1024 * 1024)
+        policy_bytes = (_read_bytes(inputs / "policy.json", 2 * 1024 * 1024) if opened_directory is None
+                        else _read_bytes_at(opened_directory, "policy.json", 2 * 1024 * 1024))
         observer_key = serialization.load_pem_private_key(_read_bytes(keys / "observer.pem", 4096, private=True), None)
         snapshot = produce_storage_snapshot(
             policy_bytes=policy_bytes, policy_pin=policy_pin, boundary_pin=boundary_pin, support=support,
@@ -150,9 +336,12 @@ def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: st
             collect=lambda: _collect(config, keys),
         )
         try:
-            previous, _ = _read_only_json(inputs, "snapshot.json")
+            previous, _ = (_read_only_json(inputs, "snapshot.json") if opened_directory is None
+                           else _read_only_json_at(opened_directory, "snapshot.json"))
         except ValueError:
-            if os.path.lexists(inputs / "snapshot.json"):
+            exists = (os.path.lexists(inputs / "snapshot.json") if opened_directory is None else
+                      _directory_file_exists(opened_directory.descriptor, "snapshot.json"))
+            if exists:
                 raise ValueError("STORAGE_PUBLISH_PREVIOUS_INVALID") from None
         else:
             _verify(previous, observer_key.public_key(), config["observer_key_id"], "STORAGE_PUBLISH_PREVIOUS_INVALID")
@@ -162,13 +351,18 @@ def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: st
                     > _time(snapshot["observed_at"], "STORAGE_PUBLISH_PREVIOUS_INVALID")
                     or previous["policy_revision"] > snapshot["policy_revision"]):
                 raise ValueError("STORAGE_PUBLISH_OLDER_SNAPSHOT")
-        if hashlib.sha256(_read_bytes(inputs / "policy.json", 2 * 1024 * 1024)).hexdigest() != policy_pin:
+        current_policy = (_read_bytes(inputs / "policy.json", 2 * 1024 * 1024) if opened_directory is None
+                          else _read_bytes_at(opened_directory, "policy.json", 2 * 1024 * 1024))
+        if hashlib.sha256(current_policy).hexdigest() != policy_pin:
             raise ValueError("STORAGE_PUBLISH_POLICY_CHANGED")
         payload = canonical_json(snapshot)
-        _replace_document(inputs, "snapshot.json", payload)
+        _replace_document(inputs, "snapshot.json", payload,
+                          directory_fd=None if opened_directory is None else opened_directory.descriptor,
+                          mount_directory=opened_directory)
         _replace_document(inputs, SNAPSHOT_READY_FILE, canonical_json({
             "schema": SNAPSHOT_READY_SCHEMA, "snapshot_sha256": hashlib.sha256(payload).hexdigest(),
-        }))
+        }), directory_fd=None if opened_directory is None else opened_directory.descriptor,
+            mount_directory=opened_directory)
         return snapshot["snapshot_id"]
 
 

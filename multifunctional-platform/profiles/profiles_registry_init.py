@@ -7,7 +7,8 @@ import argparse
 from pathlib import Path
 
 from registry import (RegistryError, initialize, migrate_v1_to_v2, migrate_v2_to_v3,
-                      migrate_v3_to_v4, migrate_v4_to_v5,
+                      migrate_v3_to_v4, migrate_v4_to_v5, migrate_v5_to_v6,
+                      migrate_v6_to_v7,
                       validate_database_conninfo)
 
 
@@ -21,9 +22,14 @@ def main() -> int:
                         help="explicitly add durable source-poll leases to the verified v3 registry")
     parser.add_argument("--migrate-v4-to-v5", action="store_true",
                         help="explicitly add the isolated SELECT-only metrics identity mapping")
+    parser.add_argument("--migrate-v5-to-v6", action="store_true",
+                        help="explicitly bind new NEWS poll lease events to storage admission receipts")
+    parser.add_argument("--migrate-v6-to-v7", action="store_true",
+                        help="explicitly add private issuer assertions for NEWS poll admission")
     args = parser.parse_args()
     migrations = [args.migrate_v1_to_v2, args.migrate_v2_to_v3,
-                  args.migrate_v3_to_v4, args.migrate_v4_to_v5]
+                  args.migrate_v3_to_v4, args.migrate_v4_to_v5, args.migrate_v5_to_v6,
+                  args.migrate_v6_to_v7]
     if sum(migrations) > 1:
         parser.error("select one explicit migration at a time")
     import psycopg
@@ -54,9 +60,15 @@ def main() -> int:
         elif args.migrate_v4_to_v5:
             migrate_v4_to_v5(connection)
             schema_version = 5
+        elif args.migrate_v5_to_v6:
+            migrate_v5_to_v6(connection)
+            schema_version = 6
+        elif args.migrate_v6_to_v7:
+            migrate_v6_to_v7(connection)
+            schema_version = 7
         else:
             initialize(connection)
-            schema_version = 5
+            schema_version = 7
     print(f"PROFILE_CONTROL_SCHEMA_READY:v{schema_version}")
     return 0
 

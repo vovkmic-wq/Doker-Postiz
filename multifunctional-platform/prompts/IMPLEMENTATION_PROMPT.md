@@ -336,6 +336,17 @@ commit. Пауза сначала фиксирует `pause_pending` и блок
 pause command после того, как все leases стали terminal, и фиксирует `paused`.
 Не снимай lease по TTL; неизвестный NEWS commit, потеря процесса или ошибка
 закрытия lease блокируют новую обработку и требуют сверки точного `poll_id`.
+Для нового poll до lease запроси assertion у отдельного per-instance issuer.
+Issuer сам перепроверяет актуальные подписанные storage policy/snapshot/ready
+под snapshot lock; worker не получает issuer DB DSN, таблицу assertions или
+возможность передать самодельный receipt. Используй internal-only RPC сеть
+только между worker и issuer с отдельным profile bearer secret. Registry v7
+потребляет assertion атомарно с lease/event, сохраняет точный immutable JSONB
+receipt и возвращает его worker только через read-back durable event до fetch.
+Если assertion/lease/receipt имеют unknown или read-back отсутствует, fetch
+запрещён. Не создавай другой poll ID и не повторяй внешнее действие. Истечение
+допускает reissue лишь после доказательства в БД, что lease отсутствует.
+Миграция v6→v7 явная, без изменения исторических событий.
 Для bounded reconciliation используй `news_poll_reconciliation.reconcile_poll_lease`:
 прочитай control lease и immutable NEWS event по точным instance/source/poll ID,
 проверь state schema/hash и закрывай только активный lease с одним допустимым
@@ -527,6 +538,29 @@ Temporal, native visibility, Redis и uploads. Закрепи состав пи�
 Проверь ссылки на права и запрет удаления закреплённой ревизии в клоне.
 В плане D11 для такого checkpoint явно закрепи C05 в составе компонентов
 и писателей. Проверь отказ, если новый подписанный план пропустит C05.
+
+До D11 runtime admission реализуй отдельный P2 path gate для общего каталога
+с `.snapshot.lock`: это выделенный реальный каталог на точном закреплённом
+storage mount, владелец — точный общий UID publisher/consumer, режим `0700`.
+От закреплённой trusted boundary проверь каждый компонент пути без symlink,
+недоверенного владельца или untrusted-writable directory; закрепи и сравни
+directory identity и mount/device identity. Проверяй каталог и parent chain
+до любого открытия или создания lock; при ошибке не должно быть lock side
+effect. Оставь сам lock regular, владельцем того же UID и `0600`.
+В инвентаре общего D10/D11 окна отдельно укажи admission path, mount/device,
+owner/mode, boundary и всех писателей. Это не заменяет отдельное включение C05,
+его pin и writer в общий checkpoint. Пока код и runtime receipt не подтверждают
+эти условия, P2 считается незакрытым; локальная фикстура и документальный контракт
+не являются runtime acceptance.
+
+Для каждого Compose consumer с `required` mode добавь deployment pins
+`STORAGE_ADMISSION_DEVICE` (`major:minor`), `STORAGE_ADMISSION_MOUNT_ROOT`
+(decoded mountinfo root) и `STORAGE_ADMISSION_DIRECTORY_INODE`. Они должны
+проверяться до чтения файлов admission и после lock; файлы и lock обязаны иметь
+тот же текущий mount ID, что и каталог. Dynamic mount ID не является pin между
+boot. Не разрешай auto-repin и используй `bind.create_host_path: false` для
+каждого admission mount. Код без настоящего deployment pin fail-closed.
+
 Подними штатную схему PostgreSQL 0.15.28 миграциями Alembic. Создай
 fixture через обычный Hub с локальными синтетическими inbox. После
 возврата архива сверь связи материала, черновика, ревизии, согласования,
@@ -1297,10 +1331,13 @@ production readiness. Do not transfer VM102 network IDs/receipts to VM113.
 The owner accepted the OMV D12 observation window despite a `0.862862 s`
 shortfall solely for resource-observation duration (2161/2161 successful probes,
 2160 continuous intervals, OOM=0). Preserve the source JSONL unchanged; do not
-extend this waiver to full D12/A22 or A22-N. VM113 has no NIC. Preserve isolation;
-QGA time-setting from the NTP-synchronized hypervisor is only a proposal until
-owner approval. No real sends; keep production NEWS RU paused until all applicable
-pins, backup/restore, UI/API and access gates are met.
+extend this waiver to full D12/A22 or A22-N. The earlier note that VM113 had no
+NIC is historical: a later read-only Proxmox screen showed `net0` on `vmbr113`.
+This does not establish guest identity, routes, or egress; require separate
+read-only guest identity/route confirmation before drawing network conclusions.
+Preserve isolation; QGA time-setting from the NTP-synchronized hypervisor is only
+a proposal until owner approval. No real sends; keep production NEWS RU paused
+until all applicable pins, backup/restore, UI/API and access gates are met.
 
 ### Offline two-project Compose render/replay — candidate only
 
@@ -1335,9 +1372,12 @@ and retain separate read-only JSON receipts. The OMV observer's chrony must be
 synchronized; every Proxmox host must select `10.20.30.143` and report normal
 leap status; every networked Linux VM/Docker host must report timesyncd/chrony
 synchronized to `.143`. Any missing/failed receipt blocks the start. Containers
-inherit the host clock; do not add container-level NTP. VM113 has no NIC: do not
-add routes or adapters. Proposed isolated policy: use the NTP-synchronized PVE
-host with QGA `sync-time-on-resume=1`, perform one controlled resume before the
+inherit the host clock; do not add container-level NTP. A later read-only
+Proxmox screen shows VM113 `net0` on `vmbr113`, conflicting with the historical
+no-NIC note; neither record establishes guest routes or egress. Do not infer
+connectivity until a separate read-only guest identity/route check. Proposed
+isolated policy: use the NTP-synchronized PVE host with QGA
+`sync-time-on-resume=1`, perform one controlled resume before the
 workload, then collect read-only guest/host time skew and QGA RTT during the
 window. This does not continuously discipline guest time; pin an allowed skew
 before use and fail the window if it is exceeded. This proposal is not approved
@@ -1377,9 +1417,11 @@ OMV serves `10.20.30.143:123/UDP` (`lan-ntp` Compose at
 Stratum 2 / Leap Normal. Both PVE hosts and networked VM100/101/102/109 were
 reported selecting `.143`, with old PVE upstreams retained as fallback. Treat
 this as an infrastructure record, not a substitute for fresh receipts before a
-window. Containers inherit host time. Keep VM113 disconnected; its PVE/QGA
-resume-time proposal is not approved or applied. Do not change QGA, resume
-state, guest time, adapters, or routes until the owner agrees to the skew bound
+window. Containers inherit host time. Proxmox later showed VM113 `net0` on
+`vmbr113`, conflicting with the historical disconnected/no-NIC note; guest
+identity and routes remain unconfirmed. Its PVE/QGA resume-time proposal is not
+approved or applied. Do not change QGA, resume state, guest time, adapters, or
+routes until the owner agrees to the skew bound
 and method.
 
 

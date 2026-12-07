@@ -64,6 +64,9 @@ def _write_runtime_bundle(directory: Path, trusted: Path, *, snapshot_mutator=No
     env = {
         "EDITORIAL_STORAGE_ADMISSION_MODE": "required",
         "EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": str(directory),
+        "STORAGE_ADMISSION_DEVICE": "8:1",
+        "STORAGE_ADMISSION_MOUNT_ROOT": "/",
+        "STORAGE_ADMISSION_DIRECTORY_INODE": "1",
         "EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256": hashlib.sha256(policy_bytes).hexdigest(),
         "EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID": POLICY_KEY_ID,
         "EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE": str(policy_key),
@@ -78,6 +81,12 @@ def _install_prepare_fixture(monkeypatch, *, begin_claim):
     import news_preview
     import news_store
     import registry
+    import storage_admission
+
+    # These integration cases validate signed admission ordering and bytes.
+    # Linux mount identity has a separate descriptor-boundary suite.
+    monkeypatch.setattr(storage_admission, "_read_directory_file",
+                        lambda directory, filename, _env: (directory / filename).read_bytes())
 
     profile = {"instance_id": INSTANCE_ID, "profile": "news",
                "topics": {"languages": ["ru"]},

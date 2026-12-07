@@ -18,6 +18,9 @@ services:
       EDITORIAL_PROFILE: ${EDITORIAL_PROFILE:?Set the isolated editorial profile}
       EDITORIAL_STORAGE_ADMISSION_MODE: required
       EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
+      STORAGE_ADMISSION_DEVICE: ${STORAGE_ADMISSION_DEVICE:?Set trusted admission mount major:minor pin}
+      STORAGE_ADMISSION_MOUNT_ROOT: ${STORAGE_ADMISSION_MOUNT_ROOT:?Set trusted admission mount root pin}
+      STORAGE_ADMISSION_DIRECTORY_INODE: ${STORAGE_ADMISSION_DIRECTORY_INODE:?Set trusted admission directory inode pin}
       EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the signed runtime policy SHA-256}
       EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the trusted policy key ID}
       EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/secrets/s03_storage_policy_public_key
@@ -33,7 +36,11 @@ services:
       - s03_storage_policy_public_key
       - s03_storage_snapshot_public_key
     volumes:
-      - ${S03_STORAGE_ADMISSION_INPUT_HOST_DIR:?Set the read-only signed policy and snapshot directory}:/run/storage-admission:ro
+      - type: bind
+        source: ${S03_STORAGE_ADMISSION_INPUT_HOST_DIR:?Set the read-only signed policy and snapshot directory}
+        target: /run/storage-admission
+        read_only: true
+        bind: {create_host_path: false}
     networks:
       - editorial_storage
     init: true

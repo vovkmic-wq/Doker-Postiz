@@ -3,6 +3,7 @@ services:
   news-poll-worker:
     environment:
       EDITORIAL_SOURCE_HTTPS_RELAY_CONFIG_FILE: /run/news-source-policy.json
+      EDITORIAL_SOURCE_HTTPS_RELAY_POLICY_SHA256: ${EDITORIAL_SOURCE_HTTPS_RELAY_POLICY_SHA256:?Set the exact NEWS HTTPS relay policy SHA-256 pin}
     volumes:
       - type: bind
         source: ${EDITORIAL_SOURCE_HTTPS_RELAY_POLICY:?Set the exact NEWS HTTPS relay policy file}

@@ -26,6 +26,18 @@ def inputs(tmp_path, *, policy=None, snapshot=None):
             "E8_SYNTHETIC_TRANSPORT": "1"}
 
 
+def _install_required_file_read_test_seam(monkeypatch):
+    """Keep signature tests independent of the host mount layout.
+
+    Mount/device enforcement is covered by the Linux descriptor-boundary
+    tests. This seam only substitutes file reads for portable signature tests.
+    """
+    import storage_admission
+
+    monkeypatch.setattr(storage_admission, "_read_directory_file",
+                        lambda directory, filename, _env: (directory / filename).read_bytes())
+
+
 def test_unset_mode_preserves_non_compose_harnesses_without_reading_inputs():
     result = check_storage_admission("new_collection", instance_id="news-a", profile="news", env={})
     assert result == {"allowed": True, "state": "disabled", "reason_code": "STORAGE_ADMISSION_MODE_UNSET",
@@ -49,9 +61,25 @@ def test_configured_input_without_mode_fails_closed():
     assert result["reason_code"] == "STORAGE_ADMISSION_MODE_REQUIRED" and not result["allowed"]
 
 
-def test_required_mode_rejects_synthetic_policy_and_legacy_runtime_policy(tmp_path):
+def test_required_mode_missing_mount_pin_blocks_before_reading_any_input(tmp_path, monkeypatch):
+    import storage_admission
+
     env = inputs(tmp_path)
     env["EDITORIAL_STORAGE_ADMISSION_MODE"] = "required"
+    env.pop("E8_SYNTHETIC_TRANSPORT")
+    monkeypatch.setattr(storage_admission, "_read_directory_file",
+                        lambda *_args: pytest.fail("missing mount pin must block before input reads"))
+    result = check_storage_admission("new_preparation", instance_id="news-a", profile="news", env=env)
+    assert result["reason_code"] == "STORAGE_ADMISSION_MOUNT_PIN_REQUIRED"
+    assert not result["allowed"]
+
+
+def test_required_mode_rejects_synthetic_policy_and_legacy_runtime_policy(tmp_path, monkeypatch):
+    _install_required_file_read_test_seam(monkeypatch)
+    env = inputs(tmp_path)
+    env["EDITORIAL_STORAGE_ADMISSION_MODE"] = "required"
+    env.update(STORAGE_ADMISSION_DEVICE="8:1", STORAGE_ADMISSION_MOUNT_ROOT="/",
+               STORAGE_ADMISSION_DIRECTORY_INODE="1")
     env.pop("E8_SYNTHETIC_TRANSPORT")
     synthetic = check_storage_admission("new_preparation", instance_id="news-a", profile="news", env=env)
     runtime_policy = {"schema": "storage-policy-v1", "policy_id": "news-live", "revision": 1,
@@ -63,7 +91,8 @@ def test_required_mode_rejects_synthetic_policy_and_legacy_runtime_policy(tmp_pa
     assert not synthetic["allowed"] and not unsupported["allowed"]
 
 
-def test_required_runtime_v2_requires_exact_deployment_policy_pin(tmp_path):
+def test_required_runtime_v2_requires_exact_deployment_policy_pin(tmp_path, monkeypatch):
+    _install_required_file_read_test_seam(monkeypatch)
     from test_storage_governance_runtime import (
         POLICY_KEY_ID, POLICY_PRIVATE_KEY, SNAPSHOT_KEY_ID, SNAPSHOT_PRIVATE_KEY,
         public_key_pem, runtime_policy, runtime_snapshot,
@@ -79,6 +108,8 @@ def test_required_runtime_v2_requires_exact_deployment_policy_pin(tmp_path):
     (trusted_dir / "snapshot-public.pem").write_bytes(public_key_pem(SNAPSHOT_PRIVATE_KEY))
     env = {"EDITORIAL_STORAGE_ADMISSION_MODE": "required",
            "EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": str(tmp_path),
+           "STORAGE_ADMISSION_DEVICE": "8:1", "STORAGE_ADMISSION_MOUNT_ROOT": "/",
+           "STORAGE_ADMISSION_DIRECTORY_INODE": "1",
            "EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID": POLICY_KEY_ID,
            "EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE": str(trusted_dir / "policy-public.pem"),
            "EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID": SNAPSHOT_KEY_ID,
@@ -359,6 +390,7 @@ def test_poll_runner_caps_concurrency_at_one_for_warning(monkeypatch):
         instance_id="news-channel", control_connect=lambda: nullcontext(object()),
         news_connect=lambda: nullcontext(object()), http_factory=HTTP, raw_store=object(),
         source_root=Path("."), authorization_loader=lambda *_: (record, activation), poll=poll,
+        launch_max_concurrency=2,
     )
     releaser.join(timeout=2)
     assert not releaser.is_alive()
@@ -368,8 +400,8 @@ def test_poll_runner_caps_concurrency_at_one_for_warning(monkeypatch):
 def test_poll_success_carries_sanitized_warning_receipt(monkeypatch, tmp_path):
     from contextlib import nullcontext
     import test_news_poll_worker as fixtures
-    import storage_admission
     import news_poll_worker as worker
+    monkeypatch.setattr(worker, "snapshot_admission_lock", nullcontext)
 
     record = fixtures.profile_record()
     activation = fixtures.activation_for(record)
@@ -387,11 +419,18 @@ def test_poll_success_carries_sanitized_warning_receipt(monkeypatch, tmp_path):
         "policy_sha256": "d" * 64, "snapshot_sha256": "e" * 64,
         "operation": "new_collection", "profile": "news", "instance_id": "news-template",
     }
-    monkeypatch.setattr(storage_admission, "check_storage_admission", lambda *_a, **_kw: decision)
+    assertion_id = "00000000-0000-4000-8000-000000000001"
+    def request_admission(**kwargs):
+        return {"status": "issued", "assertion_id": assertion_id,
+                "request_id": kwargs["request_id"], "admission_state": "warning",
+                "reason_code": "STORAGE_ADMISSION_WARNING"}
+
     _fixture, http = fixtures.make_http(status=304, body=b"")
     result = worker.poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
-        activation_reader=lambda: activation, poll_lease_begin=lambda **_kw: {"status": "leased"},
+        activation_reader=lambda: activation,
+        poll_lease_begin=lambda **_kw: {"status": "leased", "admission_receipt": decision},
+        poll_admission_request=request_admission,
         activation_fence=lambda: nullcontext(activation), connection=fixtures.LockConnection(),
         http=http, raw_store=object(), root=fixtures.ROOT, collector=fixtures.collectors.collect_web,
         now=lambda: fixtures.NOW,
@@ -400,30 +439,99 @@ def test_poll_success_carries_sanitized_warning_receipt(monkeypatch, tmp_path):
     assert result["status"] == "not_modified"
     assert result["storage_admission"] == {
         "state": "warning", "reason_code": "STORAGE_ADMISSION_WARNING",
-        "policy_id": "synthetic-policy", "policy_revision": 4,
     }
     assert persisted["storage_admission"] == decision
     from news_poll_snapshot import _validate_poll_state
     _validate_poll_state(persisted, instance_id="news-template", profile="news")
 
-    # The explicitly supported legacy mode has no source hashes and therefore
-    # must not add an invalid admission receipt to the durable poll state.
-    decision.clear()
-    decision.update({"allowed": True, "state": "disabled",
-                     "reason_code": "STORAGE_ADMISSION_MODE_UNSET",
-                     "policy_id": None, "policy_revision": None})
-    persisted.clear()
-    _fixture, http = fixtures.make_http(status=304, body=b"")
+
+def test_required_poll_reads_back_durable_receipt_before_fetch(monkeypatch):
+    from contextlib import nullcontext
+    import test_news_poll_worker as fixtures
+    import news_poll_worker as worker
+    import httpx
+    monkeypatch.setattr(worker, "snapshot_admission_lock", nullcontext)
+
+    record = fixtures.profile_record()
+    activation = fixtures.activation_for(record)
+    current = fixtures.snapshot()
+    current["cursor"] = {"etag": '"feed-v1"', "last_modified": None}
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *_a, **_kw: current)
+    receipt = {
+        "allowed": True, "state": "allowed", "reason_code": "STORAGE_ADMISSION_ALLOWED",
+        "policy_id": "poll-policy", "policy_revision": 3,
+        "policy_sha256": "a" * 64, "snapshot_sha256": "b" * 64,
+        "ready_sha256": "c" * 64, "operation": "new_collection",
+        "profile": "news", "instance_id": record["config"]["instance_id"],
+    }
+    events = []
+    assertion_id = "00000000-0000-4000-8000-000000000002"
+
+    def request_admission(**kwargs):
+        events.append("admission")
+        return {"status": "issued", "assertion_id": assertion_id,
+                "request_id": kwargs["request_id"], "admission_state": "allowed",
+                "reason_code": "STORAGE_ADMISSION_ALLOWED"}
+
+    def begin_lease(**kwargs):
+        assert kwargs["assertion_id"] == assertion_id
+        events.append("lease")
+        return {"status": "leased", "admission_receipt": receipt}
+
+    def fetch(request):
+        events.append("fetch")
+        return httpx.Response(304, request=request)
+
+    monkeypatch.setattr(worker, "commit_source_poll_outcome", lambda *_a, **_kw: {"revision": 1})
+    http = fixtures.network.SafeHTTP(
+        transport=httpx.MockTransport(fetch),
+        resolver=lambda _host, port, **_kwargs: [(None, None, None, None, ("93.184.216.34", port))],
+    )
     result = worker.poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
-        activation_reader=lambda: activation, poll_lease_begin=lambda **_kw: {"status": "leased"},
+        activation_reader=lambda: activation, poll_lease_begin=begin_lease,
+        poll_admission_request=request_admission,
         activation_fence=lambda: nullcontext(activation), connection=fixtures.LockConnection(),
-        http=http, raw_store=object(), root=fixtures.ROOT, collector=fixtures.collectors.collect_web,
-        now=lambda: fixtures.NOW,
+        http=http, raw_store=object(), root=fixtures.ROOT,
+        collector=fixtures.collectors.collect_web, now=lambda: fixtures.NOW,
     )
     http.close()
     assert result["status"] == "not_modified"
-    assert "storage_admission" not in persisted
+    assert events == ["admission", "lease", "fetch"]
+
+
+def test_required_poll_admission_block_never_creates_lease_or_fetch(monkeypatch):
+    from contextlib import nullcontext
+    import test_news_poll_worker as fixtures
+    import news_poll_worker as worker
+    import httpx
+    monkeypatch.setattr(worker, "snapshot_admission_lock", nullcontext)
+
+    record = fixtures.profile_record()
+    activation = fixtures.activation_for(record)
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *_a, **_kw: fixtures.snapshot())
+    leases = []
+    fetches = []
+    blocked = {"status": "STORAGE_ADMISSION_HARD_FLOOR", "assertion_id": None,
+               "admission_state": None, "reason_code": "STORAGE_ADMISSION_HARD_FLOOR"}
+    http = fixtures.network.SafeHTTP(
+        transport=httpx.MockTransport(lambda request: fetches.append(request)
+                                      or httpx.Response(200, content=fixtures.FEED, request=request)),
+        resolver=lambda _host, port, **_kwargs: [(None, None, None, None, ("93.184.216.34", port))],
+    )
+    result = worker.poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation,
+        poll_admission_request=lambda **_kwargs: blocked,
+        poll_lease_begin=lambda **kwargs: leases.append(kwargs) or {"status": "leased"},
+        activation_fence=lambda: nullcontext(activation), connection=fixtures.LockConnection(),
+        http=http, raw_store=object(), root=fixtures.ROOT,
+        collector=fixtures.collectors.collect_web, now=lambda: fixtures.NOW,
+    )
+    assert result["status"] == "storage_blocked"
+    assert result["error_code"] == "STORAGE_ADMISSION_HARD_FLOOR"
+    assert leases == [] and fetches == []
+    http.close()
 
 
 def test_prepare_review_result_carries_sanitized_warning_receipt(monkeypatch):

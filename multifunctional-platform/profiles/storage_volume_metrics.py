@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -13,11 +12,16 @@ import sys
 
 from storage_governance import _ID
 from storage_governance_cli import _read_input
+import storage_mount_identity as _mount_identity
+
+_mount_id = _mount_identity._mount_id
+_mount_path = _mount_identity._mount_path
+_open_directory = _mount_identity._open_directory
+_verified_mount = _mount_identity._verified_mount
 
 
 _DEVICE = re.compile(r"(0|[1-9][0-9]{0,9}):(0|[1-9][0-9]{0,9})")
 _EXT4_UUID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
-_ESCAPE = re.compile(rb"\\(040|011|012|134)")
 
 
 def _absolute_path(value: object) -> bool:
@@ -27,56 +31,6 @@ def _absolute_path(value: object) -> bool:
             and all(ord(character) >= 32 for character in value)
         )
     )
-
-
-@contextmanager
-def _open_directory(path: str):
-    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW
-    descriptor = os.open("/", flags)
-    try:
-        for component in path[1:].split("/") if path != "/" else ():
-            child = os.open(component, flags, dir_fd=descriptor)
-            os.close(descriptor)
-            descriptor = child
-        yield descriptor
-    finally:
-        os.close(descriptor)
-
-
-def _mount_id(descriptor: int) -> bytes:
-    fields = Path(f"/proc/self/fdinfo/{descriptor}").read_bytes().splitlines()
-    ids = [line.partition(b":")[2].strip() for line in fields if line.startswith(b"mnt_id:")]
-    if len(ids) != 1 or not ids[0].isdigit():
-        raise ValueError("STORAGE_MOUNT_ID_UNAVAILABLE")
-    return ids[0]
-
-
-def _mount_path(value: bytes) -> str:
-    return os.fsdecode(_ESCAPE.sub(lambda match: bytes([int(match[1], 8)]), value))
-
-
-@contextmanager
-def _verified_mount(target: dict):
-    path = target["mount_path"]
-    with _open_directory(path) as descriptor:
-        mount_id = _mount_id(descriptor)
-        mountinfo = Path("/proc/self/mountinfo").read_bytes().splitlines()
-        rows = [line.split(b" ") for line in mountinfo if line.startswith(mount_id + b" ")]
-        if len(rows) != 1 or len(rows[0]) < 10:
-            raise ValueError("STORAGE_MOUNT_ID_UNAVAILABLE")
-        _, _, device, root, mountpoint, *_ = rows[0]
-        if _mount_path(mountpoint) != path:
-            raise ValueError("STORAGE_MOUNT_REQUIRED")
-        if device != target["device"].encode() or _mount_path(root) != target["mount_root"]:
-            raise ValueError("STORAGE_MOUNT_IDENTITY_MISMATCH")
-        stat = os.fstat(descriptor)
-        if f"{os.major(stat.st_dev)}:{os.minor(stat.st_dev)}".encode() != device:
-            raise ValueError("STORAGE_MOUNT_IDENTITY_MISMATCH")
-        yield descriptor, mount_id
-        with _open_directory(path) as reopened:
-            current = os.fstat(reopened)
-            if _mount_id(reopened) != mount_id or not os.path.samestat(stat, current):
-                raise ValueError("STORAGE_MOUNT_CHANGED")
 
 
 def _measure(target: dict) -> dict:

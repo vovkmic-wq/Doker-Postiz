@@ -920,6 +920,15 @@ HTTP 503 предыдущего примера оставлен в его жур
 SNI и не переходит по редиректам. Политика и каталог сокета монтируются для
 чтения поверх изолированной сети. Подключение на VM113 ещё не выполнено.
 
+Для отдельного регионального SPB маршрута `.11` добавлен
+`profiles/compose.news-poll-spb-relay.yaml`, который монтирует только
+`EDITORIAL_SPB_HTTPS_SOCKET_DIR` read-only в `/run/news-spb-source`.
+Его требуется использовать вместе с общим relay overlay и отдельной
+строго ограниченной JSON-политикой, где socket path и каждый URL совпадают
+с разрешённой записью источника. Overlay добавлен в checkout, но на VM113
+не установлен и не применён; Vasileostrovsky URL без точной политики
+допустимости этим не активирован.
+
 Связь через Unix-сокет на VM113 проверена из контейнера 0.15.28
 с `--network none` и текущим runner, примонтированным для чтения.
 Исходные HTTPS URL RSS и условий Банка России вернули HTTP 200.
@@ -1407,3 +1416,285 @@ Compose и CLI, манифест образов, сеть, том, иденти�
 ## HTTPS-маршрут Ленинградской области
 
 `198.19.64.13:443` — закреплённый адрес прокси на `vmbr113`. Правило `vm113-lenobl-https` разрешает подключение только с `198.19.64.2`, адреса VM113. Прокси направляет TLS на публичный адрес `185.65.148.54:443` с проверкой имени `lenobl.ru` клиентом. Публичный IP провайдера может измениться. В таком случае нужно перепроверить DNS, TLS и точные URL до обновления закреплённого адреса. Откат выполняется остановкой и отключением `vm113-news-lenobl-source-https.socket` на VM113 и `vm113-lenobl-source-relay.service` на Proxmox. Служба удаляет собственную адресную привязку и правило.
+
+## LAN-доступ владельца к Postiz, 2026-12-06/07
+
+LAN endpoint Postiz настроен по адресу `https://10.20.30.142/` для клиентов
+`10.20.30.0/24`. HTTP/TLS проверены с одного Wi-Fi клиента, но визуальный
+browser-readback и второй LAN-клиент не подтверждены. На Windows владельца
+VPN-маршрут перехватывает локальный адрес; браузеру нужен host route через
+Wi-Fi с правами администратора. PVE listener привязан к LAN IP; nftables допускает только
+вход через `vmbr0` и TCP/443 от этой подсети. PVE relay работает от
+непривилегированного пользователя с capability только для bind 443 и лимитом
+32 соединения/300 с idle timeout. Отдельный гостевой relay принимает только
+соединение от bridge `198.19.64.1` и передаёт TLS на штатный Postiz loopback
+`127.0.0.1:443`. В госте loopback systemd socket намеренно запускает
+проверяющий закреплённые image/network bridge к контейнеру на внутреннем 5443;
+Docker host port не опубликован. NIC, default route, NTP и исходящие правила
+изолированной VM113 не менялись. Настройки роутера не менялись.
+
+На PVE включён timer guard с периодом 5 секунд. Предыдущая runtime-версия
+проверяла только текстовые фрагменты ACL; контролируемое удаление таблицы
+остановило listener, но semantic drift правил этой версией не проверялся.
+Новый строгий verifier пока только в checkout —
+`deployment/e8/systemd/postiz_lan_access_guard.py`; его целевой SHA-256
+`1a918e61cb1c4cb75138c0a62957e7e6a058fe6ebfd75416b0bfee98186a3e7b`.
+Перед включением на PVE нужно установить этот файл как
+`/usr/local/libexec/postiz-lan-access-guard.py` (root:root, 0755), обновить unit,
+сверить runtime SHA и проверить семантический отказ на одноразовом ruleset.
+Пока это не сделано, старый guard остаётся runtime-конфигурацией. Штатный
+systemd restart ACL сначала останавливает relay через `Requires`/`PartOf`;
+прямое out-of-band изменение nftables оставляет максимум 5 секунд до следующей
+timer-пробы, поэтому перед ручным изменением ruleset остановить relay.
+Правила изоляции VM113 не менялись.
+
+Для доверия клиенту распространяется только leaf-сертификат
+`postiz-vm113-lan-leaf.cer` из deployment. SHA-256 DER:
+`F9:69:88:E9:94:C6:64:8A:33:8C:42:DE:D2:A2:D0:36:AF:71:0B:44:62:4E:2E:B1:FA:A8:BC:CD:AB:10:6B:50`.
+Проверка Windows владельца использовала уже существующее доверие операторского
+профиля. Leaf-only trust на другом Windows-устройстве и импорт на Android/iOS
+не подтверждены; широкий локальный CA не распространять и не обходить
+предупреждения TLS. Сертификат привязан к SAN `10.20.30.142` и
+`postiz-news.vm113.home.arpa`; срок действия до 6 декабря 2027 года. Корневой
+CA не распространять. Ранее импортированный широкий CA пока остаётся в
+`CurrentUser\Root` этого Windows-профиля; автоматизированная сессия не смогла
+удалить его. В нём нет `Name Constraints`; не переносить этот CA на другие
+устройства. Текущая проверка Windows использовала его доверие, поэтому прямой
+leaf pin на другом устройстве не подтверждён; Android/iOS отдельно не
+проверялись. После настройки клиентского доверия открывать
+`https://10.20.30.142/`; обходить предупреждения сертификата не следует.
+
+Приложение 2.26.0 сериализует старый backend hostname в страницу входа даже
+при новом runtime `NEXT_PUBLIC_BACKEND_URL`. Для LAN-адреса добавлен узкий
+`text/html` rewrite из внутреннего hostname на IP, описанный в
+полный `deployment/e8/nginx.news-ru-vm113-lan.conf`; фрагмент
+`postiz-news-ru-vm113-lan-origin.nginx.conf` оставлен для описания rewrite.
+В HTTP-проверке с Wi-Fi клиента
+`10.20.30.93` корень вернул 307 к `/auth`, страница `/auth` — 200, а
+`/api/auth/can-register` — 200 по IP; HTML содержит API origin
+`https://10.20.30.142/api`. Визуальный browser-readback автоматизированным
+браузером не завершился, но TLS, HTML и API проверены обычным HTTPS-клиентом.
+
+Перед пересозданием Postiz read-only запрос подтвердил ноль интеграций и ноль
+постов. Пересоздан только контейнер Postiz с прежним image ID; PostgreSQL,
+Redis, Temporal и Elasticsearch сохранили свои container ID. Пауза NEWS RU
+сохранена, реальные отправки не выполнялись, VM112 не включалась.
+
+Быстрый откат UI: восстановить резервный `https-nginx/nginx.conf.pre-lan-20261206`
+и, если нужна смена сертификата, предварительно сверить его public-key SHA-256
+с текущим `tls.key`. TLS private key при LAN-настройке не менялся. Не применять
+`compose.news-ru-vm113-https.yaml.pre-lan-20261206`: он может вернуть host-port
+443 и конфликтовать с socket bridge. Сохранить текущий overlay с
+`ports: !override []`, затем пересоздать только Postiz.
+Чтобы полностью закрыть LAN-доступ, остановить и отключить PVE
+`postiz-lan-access-guard.timer`, `postiz-lan-access.service` и
+`postiz-lan-access-firewall.service` и гостевой
+`news-ru-vm113-lan-relay.service`; исходные nftables-правила изоляции оставить.
+
+## Read-only сверка RSS и прав целей, 2026-12-07
+
+Свежая QGA-проверка подтвердила: VM113 запущена, VM112 остановлена; Postiz
+и профильные базы healthy, но контейнер Compose `news-poll-worker` не создан.
+Его штатный runner сам выполняет постоянный цикл с внутренней паузой; отдельный
+systemd/timer для опроса не требуется. В production DB `editorial_control`
+вернула `paused=true`, revision `1`, а `source_cursors` — `0` строк. В текущей
+Postiz DB таблица `Integration` также содержит `0` строк. Поэтому новая запись
+из живой ленты в production DB пока не подтверждена, и права MAX из VM113
+проверить через подключённый sender невозможно.
+
+Production Compose требует signed storage admission с закреплёнными policy,
+snapshot, ready/publisher evidence и pins mount. В каталоге гостя найдена только
+публичная staging-папка с ключами/trust-candidate; актуальных подписанных
+policy/snapshot/ready файлов в production admission path нет. Admission под
+`a22n-ru-rss.*` относится к отдельным одноразовым тестам и не может быть
+перенесён в production. Poll-worker остаётся fail-closed; подписывать или
+подменять текущий допуск автоматически нельзя.
+
+Изолированное сетевое подтверждение Telegram Bot API с рабочей станции
+владельца (без отправки сообщения) вернуло bot `@spb_news_24_7_postiz_bot`,
+chat `-1005664639980`, status `administrator`, `can_post_messages=true`.
+Это не доказывает доступность Bot API из VM113 и не создаёт Postiz integration.
+Проверка MAX через авторизованный браузер не завершилась: CDP timeout, окно
+MAX было свёрнуто. Право MAX остаётся неподтверждённым. Реальных сообщений не
+отправляли.
+
+Это не отменяет проверенный разовый маршрут источника: `spb-governor-news`
+зарегистрирован выключенным с закреплёнными URL/хешем условий, для него
+зафиксировано разрешение опроса revision 1; отдельный контейнер 0.15.28
+прочитал RSS и условия через точный relay, а запрос к постороннему URL был
+отклонён. Такой preflight не активировал расписание и не сохранил наблюдение
+или курсор в production БД. Каталог из 565 кандидатных источников остаётся
+отдельным inert-импортом и не подключён к этой проверенной записи.
+
+## Read-only Proxmox resource snapshot, 2026-12-07 03:30 MSK
+
+В Proxmox UI для VM113 (`max-postiz-cas-clone`, узел `pve`) отображалось состояние
+`running`, uptime около 1 дня 2 ч 39 мин, 2 vCPU, 15.00 GiB RAM allocated,
+10.37 GiB RAM used (69.12%), CPU 7.02%; VM112 отображалась остановленной.
+VM109 отображалась включённой; действий с ней не выполнялось. Это экранный
+point-in-time snapshot, не гостевой замер `MemAvailable`, PSI, swap, OOM/cgroup,
+диска/inodes или Docker data-root и не workload/A22-N acceptance. До запуска
+длительной или модельной нагрузки нужны отдельные свежие гостевые замеры и
+проверка storage admission. VM, контейнеры, сети и публикации не менялись.
+
+## Read-only QGA and NEWS poll status — 7 December 2026, 05:52–06:20 MSK
+
+SSH to the Proxmox node used the existing strict known-host check; all guest
+inspection was read-only through QGA. VM113 was running with 2 vCPU and 15,360
+MiB RAM; VM112 was stopped. Guest QGA reported Ubuntu 24.04.5. At 05:52:23
+guest time, `free -h` showed 14 GiB total, 3.4 GiB used, 11 GiB available,
+and 781 MiB swap used. No PSI/OOM sample was taken in this window.
+
+The production Postiz container was healthy; the NEWS profile API and the
+production/control PostgreSQL containers were running. No `news-poll-worker`
+container existed (`docker ps -a --filter name=news-poll-worker` returned no
+rows). Production NEWS database read-only counts were zero for
+`editorial_news.source_cursors`, `editorial_news.source_poll_state`, and
+`editorial_news.observations`.
+
+The control database held profile `news-ru-production-vm113`, current profile
+revision `sha256:c299741b1b3d049aa56e82546e12861f4d53f8f2ce44941d79821c3ff3479e8f3`,
+and activation `polling`, revision 4, updated 6 December at 10:57:23 UTC. The
+three selected source IDs were `spb-governor-news`,
+`spb-vasileostrovsky-news`, and `lenobl-government-news`. Their current profile
+entries record verified policy evidence and allow only independent summaries
+and links. This activation row is not evidence that a worker fetched a feed;
+the empty NEWS tables and absent worker container show that polling had not
+produced a durable observation.
+
+The exact canonical image tag `max-postiz-news-poll-worker:0.15.28` was absent
+from the guest image listing; only candidate-specific 0.15.28 tags were present.
+The inspected `storage-admission-public-staging-v1` directory contained public
+keys and a trust candidate, not a signed policy/snapshot. No worker was started
+and no runtime storage admission was asserted. A production signed admission
+must be read back and verified before enabling the collector.
+
+Storage and capacity were measured separately. `/` (`/dev/sda1`) had 5.1 GiB
+free of 116 GiB (96% used). Docker data-root was `/srv/editorial-containers/docker`
+on `/dev/sdb`, with 38 GiB free of 157 GiB (75% used); the project volume
+`/srv/max-postiz-e1` (`/dev/sdc`) had 7.5 GiB free of 49 GiB (85% used). Inode
+use was 18%, 11%, and 4% respectively. Docker reported 209 images / 69.17 GB,
+333 containers / 739.5 MB, 167 volumes / 5.953 GB, and 2,004 build-cache
+records / 43.38 GB; reported reclaimable build cache was only 370 MB. These
+Docker categories may share layers and must not be added as physical usage.
+
+This checkpoint confirms no recurring RSS result, no source read-back in the
+NEWS database, and no channel permission test from inside VM113. It did not
+fetch a live feed, change VM/container/network state, or send messages.
+
+## QGA/RSS blocker recheck — 7 December 2026, 06:51 MSK
+
+A second read-only SSH-to-Proxmox/QGA inspection confirmed VM113 `running` and
+VM112 `stopped`. The NEWS poll worker was still absent, and the canonical image
+tag `max-postiz-news-poll-worker:0.15.28` was still absent. A direct read-only
+query again returned zero rows in `editorial_news.source_cursors`,
+`editorial_news.source_poll_state`, and `editorial_news.observations`. The
+inspected public staging directory still held only public key files and
+`trust-candidate.json`; this is not a signed production admission. No feed was
+fetched and no container, VM, database, network, or channel state was changed.
+
+The full Windows `scripts/check.py` had completed successfully before this
+recheck: 8,521 passed, 230 skipped, 0 failed. Its report does not include live
+delivery, PostgreSQL acceptance, Docker image build, Linux runtime, or A22-N.
+See the canonical report and skip reasons recorded in the E8 README.
+## Candidate worker build and sender checks — 7 December 2026, 06:55–07:07 MSK
+
+The current 0.15.28 NEWS poll worker was built on VM113 from the locally
+manifested 30-file context. Local context SHA-256:
+`218b3d4258ca71ea37d9302b7339ae72659314d6d8aa60ee25a1dd6e88e8ebe2`;
+the guest verified every manifest entry before building. The exact build used
+`--network=none`, `--pull=false`, and the pinned E1 base image. Candidate image
+ID is `sha256:ffe0cd15edd232956e3e0bd0366aeebace2b7efec2acb0d51e4db44bcef244d1`.
+A read-only, no-network smoke imported the 0.15.28 runner, worker, storage
+admission and mount identity modules. The canonical `max-postiz-news-poll-worker:0.15.28`
+tag remains absent; the candidate-specific tag is not production deployment.
+
+At 07:06 MSK, read-only QGA confirmed the worker container is absent. Free space
+was 5.1 GiB on `/` (96% used), 38 GiB on Docker data-root (75%), and 7.5 GiB on
+the project volume (85%). The production poller requires signed runtime
+`storage-policy-v2`, observer-signed storage snapshot, current ready/publisher
+evidence, trusted signer pins, and exact admission-mount identity. The guest has
+only public staging trust files; those signed production artifacts are absent.
+The worker therefore remains fail-closed. No live feed request or write to the
+production NEWS database was made after this check; no Postiz integration or
+sender service was changed.
+
+The local read-only Telegram Bot API check confirmed
+`@spb_news_24_7_postiz_bot` is administrator in `-1005664639980` and
+`can_post_messages=true`. This was a workstation check, not an egress or
+Postiz-integration check from VM113. The production Postiz Integration count
+was zero in an earlier read-only SQL inventory. MAX permission could not
+be inspected because the browser CDP connection timed out. No messages were
+sent. Consequently there is no newly collected production item from which to
+prepare a first-post approval draft.
+
+## Storage admission evidence-index verification — 7 December 2026
+
+The local ignored index
+`data/check-runs/news-ru-vm113-storage-admission-input-index.json` was checked
+against all four named files by SHA-256. Coordinated capture read-back,
+coordinated external restore, system mount read-back, and running-container
+mount read-back all match their indexed hashes. The index reports
+`coordinated_restore_verified=true`, `boundary_signed=false`, and
+`runtime_snapshot_published=false`.
+
+This verifies the listed local receipts, not the production admission. The
+signed `storage-checkpoint-boundary-v1`, approved runtime `storage-policy-v2`,
+observer signature, and published `snapshot.ready.json` are still missing from
+the production path. The already-approved bootstrap mode allows measurement to
+begin after a valid snapshot; it does not waive the signed boundary or snapshot
+requirements. No signer key was available in the verified input set, so no
+signature was created and the production worker remains stopped.
+
+## Read-only recheck — 7 December 2026, 10:20 MSK
+
+The authenticated Proxmox UI for `10.20.30.142` showed VM 113 running as
+`max-postiz-cas-clone`, with 2 vCPU and 15 GiB RAM. Displayed memory use was
+14.34/15.00 GiB (95.62%). Hardware listed a 120 GiB boot disk, a 160 GiB
+disk, a separate 50 GiB disk with serial `MAXPOSTIZ-E0-113`, and `net0` on
+`vmbr113`. The VM notes still describe an isolated clone from VM112 for MAX
+CAS and say it has no NIC. That note conflicts with the hardware view; reconcile
+VM identity and network attachment before any egress or production workload
+change. No VM setting was changed.
+
+The local candidate evidence remains non-production: the source archive
+`b4b2111e…` is verified at 41,519,553 bytes but is not extracted and has
+`execution_authorized=false`; the canonical manifest remains `incomplete`,
+production Compose is `not_established`, and the trusted owner-lock and owner
+snapshot are absent. No signed `storage-checkpoint-boundary-v1`, approved
+runtime `storage-policy-v2`, trusted observer signature, or published
+`snapshot.ready.json` was created. The production RSS worker was not started;
+no fresh source observation or database read-back was verified. MAX and
+Telegram sender permissions from inside VM113 remain unverified. No post was
+prepared from a production observation or sent.
+
+The full Windows `scripts/check.py` run
+`data/check-runs/20261207T055357Z-7556e4bd/` completed with 8,520 passed,
+1 failed, and 230 skipped. The single failure was
+`test_changed_authorization_during_final_image_readback_never_clicks[TARGET_PAUSED]`;
+its durable fixture journal showed `PIKABU_BROWSER_OPERATION_UNKNOWN`,
+`clicks=0`, with no verified upload/read-back. A focused rerun of all three
+authorization variants passed (3 passed in 6.36 s). The original browser
+exception was not captured, so this is not a proven code defect or a proven
+environment-only failure. PostgreSQL tests were skipped because
+`TEST_DATABASE_URL` was not configured; full DB acceptance remains open. See
+`data/check-runs/20261207T055357Z-7556e4bd/report.json` and
+`data/check-runs/20261207T1017Z-pikabu-focused/tests.xml`.
+
+## Read-only LAN HTTPS recheck — 7 December 2026
+
+Переданный свежий Windows Wi-Fi probe использовал interface `10.20.30.93`,
+`--noproxy '*'`, hostname mapping
+`--resolve postiz-news.vm113.home.arpa:443:10.20.30.142`, and
+`--ssl-no-revoke`. Hostname `/` returned 307, `/auth` returned HTTP 200
+(68,895 bytes), and `/api/auth/can-register` returned HTTP 200. The same IP URL
+returned 307/200. TLS `ssl_verify_result=0`; the hostname and chain verified,
+but curl had to disable revocation checking after `CRYPT_E_NO_REVOCATION_CHECK`,
+so revocation status was not checked. This is an HTTP/TLS client check, not a
+visual browser acceptance and not evidence of access from other devices.
+
+The operator Windows `CurrentUser\Root` contains `Postiz VM113 LAN Root CA 2026`,
+thumbprint `8BA75AC57A63D9B94491929F534EA8C14D5FC9DF`. The leaf file SHA-256 is
+`f96988e994c6648a338c42ded2a2d036af710b44624e2eb1faa8bccdab106b50`. The root
+CA has no `Name Constraints`; do not export or distribute it. No certificate,
+Windows store, VM, or runtime changes were made for this probe.

@@ -25,8 +25,15 @@ services:
     entrypoint: ["/opt/venv/bin/python", "-m", "storage_snapshot_publish"]
     command: ["--inputs", "/run/admission", "--suspend"]
     network_mode: none
+    environment:
+      STORAGE_ADMISSION_DEVICE: ${STORAGE_ADMISSION_DEVICE:?Set trusted admission mount major:minor pin}
+      STORAGE_ADMISSION_MOUNT_ROOT: ${STORAGE_ADMISSION_MOUNT_ROOT:?Set trusted admission mount root pin}
+      STORAGE_ADMISSION_DIRECTORY_INODE: ${STORAGE_ADMISSION_DIRECTORY_INODE:?Set trusted admission directory inode pin}
     volumes:
-      - ${STORAGE_ADMISSION_DIR:?Set the per-instance admission directory}:/run/admission
+      - type: bind
+        source: ${STORAGE_ADMISSION_DIR:?Set the per-instance admission directory}
+        target: /run/admission
+        bind: {create_host_path: false}
 
   storage-observation-classes:
     <<: *observer
@@ -58,9 +65,16 @@ services:
   storage-observation-publish:
     <<: *observer
     entrypoint: ["/opt/venv/bin/python", "-m", "storage_snapshot_publish"]
+    environment:
+      STORAGE_ADMISSION_DEVICE: ${STORAGE_ADMISSION_DEVICE:?Set trusted admission mount major:minor pin}
+      STORAGE_ADMISSION_MOUNT_ROOT: ${STORAGE_ADMISSION_MOUNT_ROOT:?Set trusted admission mount root pin}
+      STORAGE_ADMISSION_DIRECTORY_INODE: ${STORAGE_ADMISSION_DIRECTORY_INODE:?Set trusted admission directory inode pin}
     networks: [postgres]
     volumes:
-      - ${STORAGE_ADMISSION_DIR:?Set the per-instance admission directory}:/run/admission
+      - type: bind
+        source: ${STORAGE_ADMISSION_DIR:?Set the per-instance admission directory}
+        target: /run/admission
+        bind: {create_host_path: false}
       - ${STORAGE_EVIDENCE_DIR:?Set the publisher evidence directory}:/run/evidence:ro
       - ${STORAGE_PUBLISHER_KEYS:?Set the observer key directory}:/run/keys:ro
       - ${STORAGE_DATA_VIEW:?Set the read-only per-instance data view}:${STORAGE_DATA_VIEW_TARGET:?Set the target of the data view}:ro

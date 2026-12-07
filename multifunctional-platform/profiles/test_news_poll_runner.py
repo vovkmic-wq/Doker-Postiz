@@ -1,6 +1,7 @@
 """Container-cycle tests using synthetic authorization and source dependencies."""
 
 from contextlib import contextmanager, nullcontext
+import hashlib
 import json
 from pathlib import Path
 from threading import Barrier, Lock
@@ -56,8 +57,10 @@ def test_source_relay_keeps_origin_tls_identity_and_denies_other_urls(tmp_path, 
         "multiple": {"routes": [route, other_route]},
         "duplicate": {"routes": [route, route]},
     }
-    policy_path.write_text(json.dumps(configs[layout]))
+    policy_bytes = json.dumps(configs[layout]).encode("utf-8")
+    policy_path.write_bytes(policy_bytes)
     monkeypatch.setenv("EDITORIAL_SOURCE_HTTPS_RELAY_CONFIG_FILE", str(policy_path))
+    monkeypatch.setenv("EDITORIAL_SOURCE_HTTPS_RELAY_POLICY_SHA256", hashlib.sha256(policy_bytes).hexdigest())
     monkeypatch.setattr(news_poll_runner.stat, "S_ISSOCK", lambda _mode: True)
     requests = []
 
@@ -94,6 +97,76 @@ def test_source_relay_keeps_origin_tls_identity_and_denies_other_urls(tmp_path, 
     assert requests == expected
 
 
+@pytest.mark.parametrize("pin", [None, "not-a-sha256", "0" * 64])
+def test_source_relay_fails_closed_when_runtime_policy_pin_is_missing_or_wrong(
+    tmp_path, monkeypatch, pin,
+):
+    import news_poll_runner
+
+    policy_path = tmp_path / "policy.json"
+    policy_bytes = b'{"routes": []}'
+    policy_path.write_bytes(policy_bytes)
+    monkeypatch.setenv("EDITORIAL_SOURCE_HTTPS_RELAY_CONFIG_FILE", str(policy_path))
+    if pin is None:
+        monkeypatch.delenv("EDITORIAL_SOURCE_HTTPS_RELAY_POLICY_SHA256", raising=False)
+        expected_error = "NEWS_SOURCE_RELAY_POLICY_PIN_INVALID"
+    else:
+        monkeypatch.setenv("EDITORIAL_SOURCE_HTTPS_RELAY_POLICY_SHA256", pin)
+        expected_error = (
+            "NEWS_SOURCE_RELAY_POLICY_PIN_INVALID" if pin == "not-a-sha256"
+            else "NEWS_SOURCE_RELAY_POLICY_SHA256_MISMATCH"
+        )
+
+    with pytest.raises(RuntimeError, match=expected_error):
+        news_poll_runner._read_pinned_relay_policy()
+
+
+def test_relay_policy_sha_is_checked_before_healthcheck(monkeypatch, tmp_path):
+    import news_poll_runner
+
+    policy_path = tmp_path / "policy.json"
+    policy_path.write_bytes(b'{"routes": []}')
+    monkeypatch.setenv("EDITORIAL_SOURCE_HTTPS_RELAY_CONFIG_FILE", str(policy_path))
+    monkeypatch.setenv("EDITORIAL_SOURCE_HTTPS_RELAY_POLICY_SHA256", "0" * 64)
+    monkeypatch.setattr(news_poll_runner, "_pinned_runtime", lambda: None)
+    issuer_calls = []
+    monkeypatch.setattr("news_poll_admission_client.issuer_ready", lambda *_args, **_kwargs: issuer_calls.append(1))
+
+    assert news_poll_runner.main(["--healthcheck"]) == 1
+    assert issuer_calls == []
+
+
+@pytest.mark.parametrize("policy_bytes", [
+    b"{not-json",
+    b'{"routes": []}',
+    b'{"socket":"/tmp/source.sock","address":"192.0.2.1","urls":["https://feed.example.org/rss"]}',
+])
+def test_healthcheck_rejects_hash_pinned_invalid_relay_policy(monkeypatch, tmp_path, policy_bytes):
+    import news_poll_runner
+
+    policy_path = tmp_path / "policy.json"
+    policy_path.write_bytes(policy_bytes)
+    monkeypatch.setenv("EDITORIAL_SOURCE_HTTPS_RELAY_CONFIG_FILE", str(policy_path))
+    monkeypatch.setenv("EDITORIAL_SOURCE_HTTPS_RELAY_POLICY_SHA256", hashlib.sha256(policy_bytes).hexdigest())
+    monkeypatch.setattr(news_poll_runner, "_pinned_runtime", lambda: None)
+    issuer_calls = []
+    monkeypatch.setattr("news_poll_admission_client.issuer_ready", lambda *_args, **_kwargs: issuer_calls.append(1))
+
+    assert news_poll_runner.main(["--healthcheck"]) == 1
+    assert issuer_calls == []
+
+
+def test_relay_policy_startup_rejects_a_sha_pin_without_policy_file(monkeypatch):
+    import news_poll_runner
+
+    monkeypatch.delenv("EDITORIAL_SOURCE_HTTPS_RELAY_CONFIG_FILE", raising=False)
+    monkeypatch.setenv("EDITORIAL_SOURCE_HTTPS_RELAY_POLICY_SHA256", "0" * 64)
+    with pytest.raises(RuntimeError, match="NEWS_SOURCE_RELAY_POLICY_PATH_MISSING"):
+        news_poll_runner._validate_relay_policy_at_startup()
+    with pytest.raises(RuntimeError, match="NEWS_SOURCE_RELAY_POLICY_PATH_MISSING"):
+        news_poll_runner._source_http()
+
+
 def test_poll_runner_leaves_paused_instance_idle():
     touched = []
     outcomes = run_cycle(
@@ -102,6 +175,7 @@ def test_poll_runner_leaves_paused_instance_idle():
         news_connect=lambda: touched.append("news") or nullcontext(object()),
         http_factory=lambda: touched.append("http"),
         raw_store=object(), source_root=Path("."),
+        launch_max_concurrency=1,
         authorization_loader=lambda connection, instance_id: (
             {"config": {}, "revision": "unused"},
             {"state": "paused", "source_ids": []},
@@ -162,7 +236,7 @@ def test_poll_runner_reads_activation_and_passes_commit_fence(monkeypatch):
         control_connect=lambda: nullcontext(object()),
         news_connect=news_connect,
         http_factory=HTTP, raw_store=object(), source_root=Path("."),
-        authorization_loader=loader, poll=poll,
+        authorization_loader=loader, poll=poll, launch_max_concurrency=1,
     )
     assert outcomes == [{"status": "success", "source_id": "source-one"}]
     assert touched == [("authorization", "news-channel"),
@@ -202,6 +276,7 @@ def test_poll_runner_keeps_lease_if_news_connection_commit_is_unknown(monkeypatc
             instance_id="news-channel", control_connect=lambda: nullcontext(object()),
             news_connect=broken_news_connection, http_factory=HTTP, raw_store=object(),
             source_root=Path("."),
+            launch_max_concurrency=1,
             authorization_loader=lambda _connection, _instance: (
                 {"config": {}, "revision": "pinned"}, activation,
             ),
@@ -245,7 +320,7 @@ def test_poll_runner_uses_bounded_parallelism_and_preserves_receipt_order():
             {"config": {"freshness": {"poll_concurrency": 2}}, "revision": "pinned"},
             activation,
         ),
-        poll=poll,
+        poll=poll, launch_max_concurrency=2,
     )
     assert peak == 2
     assert [outcome["source_id"] for outcome in outcomes] == activation["source_ids"]
@@ -255,7 +330,20 @@ def test_poll_runner_uses_bounded_parallelism_and_preserves_receipt_order():
 @pytest.mark.parametrize("instance_id,tick", [("UPPER", 30), ("valid-id", 4), ("valid-id", 301)])
 def test_poll_runner_rejects_invalid_instance_or_tick(instance_id, tick):
     with pytest.raises(ValueError):
-        _validate_runtime(instance_id, tick)
+        _validate_runtime(instance_id, tick, 1)
+
+
+def test_poll_runner_rejects_profile_concurrency_above_launch_lock():
+    activation = {"state": "polling", "source_ids": ["one"]}
+    with pytest.raises(ValueError, match="NEWS_POLL_CONCURRENCY_INVALID"):
+        run_cycle(
+            instance_id="news-channel", control_connect=lambda: nullcontext(object()),
+            news_connect=lambda: nullcontext(object()), http_factory=lambda: object(),
+            raw_store=object(), source_root=Path("."), launch_max_concurrency=1,
+            authorization_loader=lambda *_: (
+                {"config": {"freshness": {"poll_concurrency": 2}}, "revision": "pinned"}, activation,
+            ), poll=lambda **_: pytest.fail("over-cap profile must not poll"),
+        )
 
 
 def test_reconcile_poll_once_uses_a_separate_fresh_control_connection(monkeypatch):
@@ -296,6 +384,7 @@ def test_reconcile_poll_once_uses_a_separate_fresh_control_connection(monkeypatc
 def test_runner_reconciliation_cli_has_structured_single_shot_exit(status, expected, monkeypatch, capsys):
     monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "news-channel")
     monkeypatch.setenv("EDITORIAL_POLL_TICK_SECONDS", "30")
+    monkeypatch.setenv("EDITORIAL_POLL_MAX_CONCURRENCY", "1")
     monkeypatch.setattr("news_poll_runner._read_secret", lambda name: name)
     monkeypatch.setattr("news_poll_runner.reconcile_poll_once", lambda **_kwargs: {"status": status})
     assert main([

@@ -1,9 +1,403 @@
 from contextlib import nullcontext
+import json
 from pathlib import Path
+import stat
+import sys
+from types import SimpleNamespace
 
 import pytest
 
 import storage_snapshot_publish as publisher
+
+
+def _pinned_directory_env(monkeypatch, inputs):
+    import storage_admission
+
+    metadata = inputs.stat()
+    device = f"{publisher.os.major(metadata.st_dev)}:{publisher.os.minor(metadata.st_dev)}"
+    expected_device, expected_root = device, "/"
+    env = {
+        "EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": str(inputs),
+        "STORAGE_ADMISSION_DEVICE": device,
+        "STORAGE_ADMISSION_MOUNT_ROOT": "/",
+        "STORAGE_ADMISSION_DIRECTORY_INODE": str(metadata.st_ino),
+    }
+    real_mount_id = storage_admission._mount_id_for_fd
+
+    # This seam fakes only mountinfo rows for a private tmpdir. The code still
+    # opens paths with Linux dir_fd/O_NOFOLLOW and takes the real flock.
+    monkeypatch.setattr(
+        storage_admission, "_mount_info_for_fd",
+        lambda descriptor, directory, pin: (
+            real_mount_id(descriptor), expected_device, expected_root, str(directory)),
+    )
+    return env
+
+
+def test_publisher_lock_contract_matches_consumer_owner_mode_and_inode():
+    mode = stat.S_IFREG | stat.S_IRUSR | stat.S_IWUSR
+    metadata = SimpleNamespace(st_mode=mode, st_uid=10001, st_dev=8, st_ino=42)
+    publisher._validate_publication_lock(metadata, owner_uid=10001, expected_identity=(8, 42))
+
+    for candidate in (
+        SimpleNamespace(st_mode=mode, st_uid=10002, st_dev=8, st_ino=42),
+        SimpleNamespace(st_mode=mode | stat.S_IWGRP, st_uid=10001, st_dev=8, st_ino=42),
+        SimpleNamespace(st_mode=stat.S_IFLNK | stat.S_IRUSR | stat.S_IWUSR,
+                        st_uid=10001, st_dev=8, st_ino=42),
+        SimpleNamespace(st_mode=mode, st_uid=10001, st_dev=8, st_ino=43),
+    ):
+        with pytest.raises(ValueError, match="STORAGE_PUBLISH_LOCK_INVALID"):
+            publisher._validate_publication_lock(candidate, owner_uid=10001, expected_identity=(8, 42))
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="publisher flock lifecycle is Linux-only")
+def test_publisher_creates_private_lock_for_first_snapshot(tmp_path, monkeypatch):
+    pytest.importorskip("fcntl")
+    inputs = tmp_path / "inputs"
+    inputs.mkdir(mode=0o700)
+    inputs.chmod(0o700)
+    lock_path = inputs / ".snapshot.lock"
+    assert not lock_path.exists()
+
+    env = _pinned_directory_env(monkeypatch, inputs)
+    with publisher._publication_lock(inputs, env):
+        metadata = lock_path.stat()
+        assert stat.S_ISREG(metadata.st_mode)
+        assert metadata.st_uid == publisher.os.geteuid()
+        assert stat.S_IMODE(metadata.st_mode) == 0o600
+
+    with publisher._publication_lock(inputs, env):
+        assert lock_path.stat().st_ino
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="publisher flock lifecycle is Linux-only")
+def test_publisher_rejects_unsafe_preexisting_lock(tmp_path, monkeypatch):
+    inputs = tmp_path / "inputs"
+    inputs.mkdir(mode=0o700)
+    inputs.chmod(0o700)
+    lock_path = inputs / ".snapshot.lock"
+    lock_path.write_bytes(b"")
+    lock_path.chmod(0o640)
+
+    env = _pinned_directory_env(monkeypatch, inputs)
+    with pytest.raises(ValueError, match="STORAGE_PUBLISH_LOCK_INVALID"):
+        with publisher._publication_lock(inputs, env):
+            pytest.fail("unsafe publication lock was accepted")
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="descriptor cleanup check is Linux-only")
+def test_publisher_closes_admission_dirfd_when_lock_open_fails(monkeypatch, tmp_path):
+    inputs = tmp_path / "inputs"
+    inputs.mkdir(mode=0o700)
+    inputs.chmod(0o700)
+    env = _pinned_directory_env(monkeypatch, inputs)
+    real_open = publisher.os.open
+    before = len(list(Path("/proc/self/fd").iterdir()))
+
+    def fail_lock_open(path, flags, *args, **kwargs):
+        if path == ".snapshot.lock":
+            raise PermissionError("synthetic lock open failure")
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(publisher.os, "open", fail_lock_open)
+    with pytest.raises(ValueError, match="STORAGE_PUBLISH_LOCK_INVALID"):
+        with publisher._publication_lock(inputs, env):
+            pytest.fail("publisher yielded after lock open failed")
+    assert len(list(Path("/proc/self/fd").iterdir())) == before
+    assert not (inputs / ".snapshot.lock").exists()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="private directory contract is Linux-only")
+@pytest.mark.parametrize("mutation", ["final_mode", "parent_mode", "parent_symlink"])
+def test_reader_and_publisher_reject_untrusted_input_directory(tmp_path, monkeypatch, mutation):
+    from storage_admission import SNAPSHOT_LOCK_FILE, SnapshotAdmissionLockError, snapshot_admission_lock
+
+    parent = tmp_path / "parent"
+    parent.mkdir(mode=0o700)
+    parent.chmod(0o700)
+    inputs = parent / "inputs"
+    inputs.mkdir(mode=0o700)
+    inputs.chmod(0o700)
+    if mutation == "final_mode":
+        inputs.chmod(0o750)
+    elif mutation == "parent_mode":
+        parent.chmod(0o770)
+    else:
+        alias = tmp_path / "parent-alias"
+        alias.symlink_to(parent, target_is_directory=True)
+        inputs = alias / "inputs"
+    env = _pinned_directory_env(monkeypatch, inputs if mutation != "parent_symlink" else parent / "inputs")
+    env["EDITORIAL_STORAGE_ADMISSION_INPUT_DIR"] = str(inputs)
+
+    with pytest.raises(SnapshotAdmissionLockError) as reader_error:
+        with snapshot_admission_lock(env):
+            pytest.fail("reader accepted an untrusted input directory")
+    assert reader_error.value.code == "STORAGE_ADMISSION_LOCK_UNSAFE"
+    assert not (inputs / SNAPSHOT_LOCK_FILE).exists()
+
+    with pytest.raises(ValueError, match="STORAGE_PUBLISH_INPUT_DIR_INVALID"):
+        with publisher._publication_lock(inputs, env):
+            pytest.fail("publisher accepted an untrusted input directory")
+    assert not (inputs / SNAPSHOT_LOCK_FILE).exists()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="directory replacement race is Linux-only")
+@pytest.mark.parametrize(("lock_side", "expected"), [
+    ("reader", "STORAGE_ADMISSION_LOCK_UNSAFE"),
+    ("publisher", "STORAGE_PUBLISH_INPUT_DIR_INVALID"),
+])
+def test_lock_boundaries_detect_directory_replacement_even_when_lock_inode_is_preserved(
+        monkeypatch, tmp_path, lock_side, expected):
+    import fcntl
+    import os
+
+    inputs = tmp_path / "inputs"
+    inputs.mkdir(mode=0o700)
+    inputs.chmod(0o700)
+    lock_path = inputs / ".snapshot.lock"
+    if lock_side == "reader":
+        lock_path.touch(mode=0o600)
+        lock_path.chmod(0o600)
+    backup = tmp_path / "old-inputs"
+    env = _pinned_directory_env(monkeypatch, inputs)
+    real_flock = fcntl.flock
+    swapped = False
+
+    def replace_directory_after_flock(descriptor, operation):
+        nonlocal swapped
+        result = real_flock(descriptor, operation)
+        wanted = fcntl.LOCK_SH if lock_side == "reader" else fcntl.LOCK_EX
+        if not swapped and operation & wanted:
+            swapped = True
+            inputs.rename(backup)
+            inputs.mkdir(mode=0o700)
+            inputs.chmod(0o700)
+            os.link(backup / ".snapshot.lock", inputs / ".snapshot.lock")
+        return result
+
+    monkeypatch.setattr(fcntl, "flock", replace_directory_after_flock)
+    if lock_side == "reader":
+        from storage_admission import SnapshotAdmissionLockError, snapshot_admission_lock
+
+        with pytest.raises(SnapshotAdmissionLockError) as error:
+            with snapshot_admission_lock(env):
+                pytest.fail("reader accepted a replaced input directory")
+        assert error.value.code == expected
+    else:
+        with pytest.raises(ValueError, match=expected):
+            with publisher._publication_lock(inputs, env):
+                pytest.fail("publisher accepted a replaced input directory")
+    assert swapped
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="lock inode replacement race is Linux-only")
+@pytest.mark.parametrize(("lock_side", "expected"), [
+    ("reader", "STORAGE_ADMISSION_LOCK_UNSAFE"),
+    ("publisher", "STORAGE_PUBLISH_LOCK_INVALID"),
+])
+def test_lock_boundaries_detect_named_lock_inode_replacement_after_flock(
+        monkeypatch, tmp_path, lock_side, expected):
+    import fcntl
+
+    inputs = tmp_path / "inputs"
+    inputs.mkdir(mode=0o700)
+    inputs.chmod(0o700)
+    lock_path = inputs / ".snapshot.lock"
+    if lock_side == "reader":
+        lock_path.touch(mode=0o600)
+        lock_path.chmod(0o600)
+    env = _pinned_directory_env(monkeypatch, inputs)
+    old_lock = inputs / ".snapshot.lock.old"
+    real_flock = fcntl.flock
+    replaced = False
+
+    def replace_named_lock_after_flock(descriptor, operation):
+        nonlocal replaced
+        result = real_flock(descriptor, operation)
+        wanted = fcntl.LOCK_SH if lock_side == "reader" else fcntl.LOCK_EX
+        if not replaced and operation & wanted:
+            replaced = True
+            lock_path.rename(old_lock)
+            lock_path.touch(mode=0o600)
+            lock_path.chmod(0o600)
+        return result
+
+    monkeypatch.setattr(fcntl, "flock", replace_named_lock_after_flock)
+    if lock_side == "reader":
+        from storage_admission import SnapshotAdmissionLockError, snapshot_admission_lock
+
+        with pytest.raises(SnapshotAdmissionLockError) as error:
+            with snapshot_admission_lock(env):
+                pytest.fail("reader accepted a replaced lock inode")
+        assert error.value.code == expected
+    else:
+        with pytest.raises(ValueError, match=expected):
+            with publisher._publication_lock(inputs, env):
+                pytest.fail("publisher accepted a replaced lock inode")
+    assert replaced
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="pinned mount identity is Linux-only")
+@pytest.mark.parametrize("bad_pin", ["device", "mount_root", "inode"])
+def test_wrong_mount_pin_fails_before_reader_or_publisher_lock_side_effect(
+        tmp_path, monkeypatch, bad_pin):
+    from storage_admission import SNAPSHOT_LOCK_FILE, SnapshotAdmissionLockError, snapshot_admission_lock
+
+    inputs = tmp_path / "inputs"
+    inputs.mkdir(mode=0o700)
+    inputs.chmod(0o700)
+    env = _pinned_directory_env(monkeypatch, inputs)
+    if bad_pin == "device":
+        env["STORAGE_ADMISSION_DEVICE"] = "0:0"
+    elif bad_pin == "mount_root":
+        env["STORAGE_ADMISSION_MOUNT_ROOT"] = "/wrong-root"
+    else:
+        env["STORAGE_ADMISSION_DIRECTORY_INODE"] = str(inputs.stat().st_ino + 1)
+
+    with pytest.raises(SnapshotAdmissionLockError):
+        with snapshot_admission_lock(env):
+            pytest.fail("reader accepted an untrusted mount pin")
+    with pytest.raises(ValueError, match="STORAGE_PUBLISH_INPUT_DIR_INVALID"):
+        with publisher._publication_lock(inputs, env):
+            pytest.fail("publisher accepted an untrusted mount pin")
+    assert not (inputs / SNAPSHOT_LOCK_FILE).exists()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mount generation is Linux-only")
+@pytest.mark.parametrize(("side", "expected"), [
+    ("reader", "STORAGE_ADMISSION_LOCK_UNSAFE"),
+    ("publisher", "STORAGE_PUBLISH_INPUT_DIR_CHANGED"),
+])
+def test_mount_generation_change_after_lock_is_rejected(monkeypatch, tmp_path, side, expected):
+    import storage_admission
+    from storage_admission import SnapshotAdmissionLockError, snapshot_admission_lock
+
+    inputs = tmp_path / "inputs"
+    inputs.mkdir(mode=0o700)
+    inputs.chmod(0o700)
+    if side == "reader":
+        lock_path = inputs / ".snapshot.lock"
+        lock_path.touch(mode=0o600)
+        lock_path.chmod(0o600)
+    env = _pinned_directory_env(monkeypatch, inputs)
+    actual = storage_admission._mount_info_for_fd
+    calls = 0
+
+    def drift_after_open(descriptor, directory, pin):
+        nonlocal calls
+        calls += 1
+        mount = actual(descriptor, directory, pin)
+        return (mount[0] if calls == 1 else str(int(mount[0]) + 1), *mount[1:])
+
+    monkeypatch.setattr(storage_admission, "_mount_info_for_fd", drift_after_open)
+    if side == "reader":
+        with pytest.raises(SnapshotAdmissionLockError) as error:
+            with snapshot_admission_lock(env):
+                pytest.fail("reader accepted changed mount generation")
+        assert error.value.code == expected
+    else:
+        with pytest.raises(ValueError, match=expected):
+            with publisher._publication_lock(inputs, env):
+                pytest.fail("publisher accepted changed mount generation")
+    assert calls >= 2
+
+
+def _install_publish_snapshot_fixture(monkeypatch, inputs, *, fail_ready=False):
+    policy_bytes = b"synthetic signed policy bytes"
+    (inputs / "policy.json").write_bytes(policy_bytes)
+    config = {name: None for name in publisher._CONFIG_FIELDS}
+    config["schema"] = "storage-collector-config-v1"
+    support = {"schema": "storage-support-evidence-v2"}
+    snapshot = {
+        "snapshot_id": "snapshot-synthetic-first",
+        "instance_id": "news-synthetic",
+        "profile": "news",
+        "policy_id": "policy-synthetic",
+        "policy_revision": 1,
+        "observed_at": "2026-12-06T12:00:00Z",
+    }
+
+    def read_json(directory, name):
+        if name == "collector.json":
+            return config, "1" * 64
+        if name == "support.json":
+            return support, "2" * 64
+        if name == "snapshot.json":
+            raise ValueError("STORAGE_PUBLISH_SNAPSHOT_MISSING")
+        raise AssertionError(name)
+
+    class _UnusedKey:
+        def public_key(self):
+            return object()
+
+    monkeypatch.setattr(publisher, "_read_only_json", read_json)
+    monkeypatch.setattr(publisher, "_read_bytes", lambda *_args, **_kwargs: policy_bytes)
+    monkeypatch.setattr(publisher.serialization, "load_pem_private_key", lambda *_a, **_k: _UnusedKey())
+    monkeypatch.setattr(publisher.serialization, "load_pem_public_key", lambda *_a, **_k: object())
+    monkeypatch.setattr(publisher, "produce_storage_snapshot", lambda **_kwargs: snapshot)
+    if fail_ready:
+        replace_document = publisher._replace_document
+
+        def fail_ready_write(directory, filename, payload, **kwargs):
+            if filename == publisher.SNAPSHOT_READY_FILE:
+                raise OSError("synthetic ready write failure")
+            replace_document(directory, filename, payload, **kwargs)
+
+        monkeypatch.setattr(publisher, "_replace_document", fail_ready_write)
+    return policy_bytes, snapshot
+
+
+def test_first_snapshot_publication_writes_snapshot_then_ready(monkeypatch, tmp_path):
+    inputs = tmp_path / "inputs"
+    inputs.mkdir(mode=0o700)
+    inputs.chmod(0o700)
+    evidence, keys = tmp_path / "evidence", tmp_path / "keys"
+    evidence.mkdir()
+    keys.mkdir()
+    # Exercise the publisher transaction independently of Linux flock; its
+    # real directory/lock contract has separate POSIX-only regressions above.
+    monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
+    policy_bytes, snapshot = _install_publish_snapshot_fixture(monkeypatch, inputs)
+
+    snapshot_id = publisher.publish_snapshot(
+        inputs=inputs, evidence=evidence, keys=keys,
+        policy_pin=publisher.hashlib.sha256(policy_bytes).hexdigest(), image_digest="sha256:" + "4" * 64,
+        boundary_pin="5" * 64, support_pin="2" * 64,
+    )
+
+    snapshot_bytes = (inputs / "snapshot.json").read_bytes()
+    ready = json.loads((inputs / publisher.SNAPSHOT_READY_FILE).read_bytes())
+    assert snapshot_id == snapshot["snapshot_id"]
+    assert json.loads(snapshot_bytes) == snapshot
+    assert ready == {
+        "schema": publisher.SNAPSHOT_READY_SCHEMA,
+        "snapshot_sha256": publisher.hashlib.sha256(snapshot_bytes).hexdigest(),
+    }
+
+
+def test_ready_write_failure_after_snapshot_rename_leaves_admission_closed(monkeypatch, tmp_path):
+    inputs = tmp_path / "inputs"
+    inputs.mkdir(mode=0o700)
+    inputs.chmod(0o700)
+    evidence, keys = tmp_path / "evidence", tmp_path / "keys"
+    evidence.mkdir()
+    keys.mkdir()
+    old_ready = b'{"schema":"storage-snapshot-ready-v1","snapshot_sha256":"old"}'
+    (inputs / publisher.SNAPSHOT_READY_FILE).write_bytes(old_ready)
+    monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
+    policy_bytes, snapshot = _install_publish_snapshot_fixture(monkeypatch, inputs, fail_ready=True)
+
+    with pytest.raises(OSError, match="synthetic ready write failure"):
+        publisher.publish_snapshot(
+            inputs=inputs, evidence=evidence, keys=keys,
+            policy_pin=publisher.hashlib.sha256(policy_bytes).hexdigest(), image_digest="sha256:" + "4" * 64,
+            boundary_pin="5" * 64, support_pin="2" * 64,
+        )
+
+    assert json.loads((inputs / "snapshot.json").read_bytes()) == snapshot
+    assert not (inputs / publisher.SNAPSHOT_READY_FILE).exists()
 
 
 def test_publisher_refuses_replaced_support_before_collecting(monkeypatch, tmp_path):
@@ -76,3 +470,49 @@ def test_storage_observer_compose_uses_news_consumer_lock_identity():
     compose = Path(__file__).with_name("compose.storage-observer.yaml").read_text(encoding="utf-8")
     assert 'user: "10001:10001"' in compose
     assert "STORAGE_OBSERVER_UID_GID" not in compose
+
+
+def test_every_required_storage_consumer_requires_all_three_admission_mount_pins():
+    import yaml
+
+    root = Path(__file__).parent
+    compose_files = (
+        "compose.news-prepare.yaml", "compose.news-poll-worker.yaml", "compose.finance-ingest.yaml",
+        "compose.job-api.yaml", "compose.media-generation.yaml", "compose.state-store.yaml",
+    )
+    required_pins = {
+        "STORAGE_ADMISSION_DEVICE", "STORAGE_ADMISSION_MOUNT_ROOT",
+        "STORAGE_ADMISSION_DIRECTORY_INODE",
+    }
+    consumers = set()
+    for filename in compose_files:
+        document = yaml.safe_load((root / filename).read_text(encoding="utf-8"))
+        for service_name, service in document["services"].items():
+            environment = service.get("environment", {})
+            if isinstance(environment, list):
+                environment = {entry.partition("=")[0]: entry for entry in environment}
+            if environment.get("EDITORIAL_STORAGE_ADMISSION_MODE") == "required":
+                assert required_pins <= environment.keys(), (filename, service_name)
+                target = environment["EDITORIAL_STORAGE_ADMISSION_INPUT_DIR"]
+                mount = next((entry for entry in service.get("volumes", [])
+                              if isinstance(entry, dict) and entry.get("target") == target), None)
+                assert mount is not None, (filename, service_name)
+                assert mount.get("type") == "bind" and mount.get("bind") == {"create_host_path": False}
+                assert mount.get("read_only") is True
+                consumers.add((filename, service_name))
+    assert consumers == {
+        ("compose.news-prepare.yaml", "news-prepare"),
+        ("compose.news-poll-worker.yaml", "news-poll-worker"),
+        ("compose.finance-ingest.yaml", "finance-ingest"),
+        ("compose.job-api.yaml", "job-api"),
+        ("compose.media-generation.yaml", "media-generation-worker"),
+        ("compose.media-generation.yaml", "media-video-generation-worker"),
+        ("compose.state-store.yaml", "state-store"),
+    }
+    observer = yaml.safe_load((root / "compose.storage-observer.yaml").read_text(encoding="utf-8"))
+    for service_name in ("storage-observation-suspend", "storage-observation-publish"):
+        environment = observer["services"][service_name]["environment"]
+        assert required_pins <= environment.keys()
+        mount = next(entry for entry in observer["services"][service_name]["volumes"]
+                     if isinstance(entry, dict) and entry.get("target") == "/run/admission")
+        assert mount.get("bind") == {"create_host_path": False}

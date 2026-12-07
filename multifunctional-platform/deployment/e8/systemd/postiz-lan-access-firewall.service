@@ -1,0 +1,17 @@
+[Unit]
+Description=LAN-only firewall ACL for the VM113 Postiz TLS passthrough
+Before=postiz-lan-access.service
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/sbin/nft -c -f /etc/nftables.d/postiz-lan-access.nft
+ExecStart=/usr/sbin/nft -f /etc/nftables.d/postiz-lan-access.nft
+ExecStop=-/usr/sbin/nft delete table inet postiz_lan_access
+RemainAfterExit=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_NETLINK
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
