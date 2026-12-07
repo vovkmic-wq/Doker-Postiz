@@ -165,6 +165,35 @@ def test_lost_commit_ack_is_reconciled_from_reopened_database(tmp_path):
         _consume(path, request, receipt)
 
 
+def test_identity_change_at_reconciliation_return_boundary_is_unknown(tmp_path, monkeypatch):
+    path = _ledger(tmp_path)
+    request, receipt = _issue()
+    original_require_identity = replay._require_path_identity
+    checks = 0
+
+    def reject_identity_change(path_arg, expected):
+        nonlocal checks
+        checks += 1
+        if checks == 3:
+            raise replay.CapacityReplayUnavailable("A22N_CAPACITY_REPLAY_PATH_REPLACED")
+        original_require_identity(path_arg, expected)
+
+    monkeypatch.setattr(replay, "_require_path_identity", reject_identity_change)
+
+    def commit_then_lose_ack(connection):
+        connection.commit()
+        raise sqlite3.OperationalError("synthetic lost commit acknowledgement")
+
+    with pytest.raises(replay.CapacityReplayUnavailable, match="A22N_CAPACITY_REPLAY_OUTCOME_UNKNOWN"):
+        replay._consume_for_test(
+            request, receipt, replay_path=path, verifier_args=_args(), commit=commit_then_lose_ack,
+        )
+    assert checks == 3
+    assert len(_rows(path)) == 1
+    with pytest.raises(CapacityChallengeError, match="A22N_CHALLENGE_NONCE_REPLAY"):
+        _consume(path, request, receipt)
+
+
 def test_post_commit_validation_error_reconciles_only_after_valid_fresh_readback(tmp_path, monkeypatch):
     path = _ledger(tmp_path)
     request, receipt = _issue()

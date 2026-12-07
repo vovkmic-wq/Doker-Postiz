@@ -230,8 +230,10 @@ def _reconcile_commit(path: Path, *, expected_row: tuple[Any, ...], observer_id:
             (observer_id, key_id),
         ).fetchone()
         if row == expected_row and current is not None and current[0] >= sequence:
+            _require_path_identity(path, path_identity)
             return "committed"
         if row is None and (current is None or current[0] < sequence):
+            _require_path_identity(path, path_identity)
             return "not_committed"
         return "unknown"
     except (CapacityReplayUnavailable, sqlite3.DatabaseError, OSError):

@@ -1698,3 +1698,54 @@ thumbprint `8BA75AC57A63D9B94491929F534EA8C14D5FC9DF`. The leaf file SHA-256 is
 `f96988e994c6648a338c42ded2a2d036af710b44624e2eb1faa8bccdab106b50`. The root
 CA has no `Name Constraints`; do not export or distribute it. No certificate,
 Windows store, VM, or runtime changes were made for this probe.
+
+## E9 first-start preflight — 7 December 2026, 21:40 MSK
+
+This is a read-only VM113 preflight, not a production start or an E9 delivery.
+VM113 is running with 2 vCPU/15 GiB RAM. QGA reported 11 GiB MemAvailable,
+780 MiB swap used, memory PSI zero and `/proc/vmstat oom_kill=0`. The root
+filesystem has 5.1 GiB free (96% used), `/srv/max-postiz-e1` has 7.5 GiB free
+(85% used), and `/srv/editorial-containers` has 38 GiB free (75% used). Guest
+cgroup-root `memory.events` was absent, so per-cgroup OOM evidence is unavailable.
+
+The guest is `198.19.64.2/28` with no default route. Route lookup to OMV
+`10.20.30.143` returns Network is unreachable. Proxmox `inet vm113_egress`
+allows VM113 only to fixed relay addresses/ports and drops forwarding. From the
+guest root shell (not the worker container), TLS-verified one-shot GETs returned
+HTTP 200 for the Governor RSS feed (307,558 bytes), its publication-conditions
+page (61,453 bytes), and the Lenobl RSS feed (64,483 bytes). No recurring
+collector ran and no observation/cursor was written to the NEWS database.
+
+The model API returned HTTP 200 from `/v1/models` with `qwen35-9b`,
+`ministral3-8b`, and compatibility alias `qwen25-coder-7b`; `/health/ready`
+returned 404. No inference was run. Happ and the local proxy socket are active;
+a token-free Telegram root request through the proxy returned HTTP 302 to the
+Bot API documentation. This proves neither bot authorization nor sender rights.
+
+Read-only database state: profile `news-ru-production-vm113` is `paused/manual`,
+translation is disabled, language is RU, all four profile source entries are
+disabled, and publication targets are zero. Separate polling activation is at
+revision 44 for three selected sources, but NEWS cursors, poll states, and
+observations are all zero. There are no active poll leases, Postiz integrations,
+canonical `max-postiz-news-poll-worker:0.15.28` image, poll-worker container,
+or sender container. Physical MAX and Telegram channel IDs are configured in
+existing records but are not attached to Postiz integrations; sender permission
+from VM113 is unverified.
+
+The signed production storage admission is still blocked: no trusted
+`storage-policy-v2`, signed boundary, observer signature, or published
+`snapshot.ready.json` exists in the searched VM paths. The local ignored
+storage-admission evidence index is not a production signature. No signature or
+admission snapshot was fabricated. Owner approval to measure at service start
+does not substitute for the required signer/observer evidence. A22-N was not
+started and is not passed; the earlier owner exception applies only to the
+specific D12 resource-observation window, not workload acceptance.
+
+E9 is therefore started at read-only preflight only. To proceed through the
+normal release path, first install the trusted signed storage admission, deploy
+the canonical worker image/Compose service, obtain a fresh NEWS DB read-back,
+attach and verify real sender integrations/rights for both channels, then build
+a post from a fresh source observation and pass exact-source/claim/review gates.
+The exact text, source URL, Moscow publication time, and both targets must be
+presented for approval before any real send. No publication was sent, no VM or
+network settings were changed, and VM112 remains stopped.

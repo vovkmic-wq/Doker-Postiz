@@ -1,3 +1,14 @@
+## 1.3.1239 — 2026-12-07, Europe/Moscow
+
+- Обновлены текущие README и runbook NEWS RU по read-only снимку VM113 от 21:40 МСК и предпусковой проверке E9: ресурсы/тома, сетевые ограничения, разовые доступы к трём RSS URL, состояние profile/DB, модельного API и отсутствие production worker/интеграций/подписанного storage admission. Явно отмечено, что A22-N не запускался и не пройден.
+- Проверка: `git diff --check` выполнен после обновления. Проверки VM были только read-only; RSS URL проверялись разовыми GET из гостевой ОС, не из worker. Нет live RSS-записи в DB, прав реальных отправителей, точного поста для согласования или отправок. Подписанный допуск не выпускался, поскольку доверенные policy-authority/observer подписи отсутствуют. Пакет остаётся 0.15.28.
+
+## 1.3.1238 — 2026-12-07, Europe/Moscow
+
+- Добавлена проверка `_require_path_identity` непосредственно перед детерминированными возвратами `committed` и `not_committed` из reconciliation. Изменение identity в этой границе превращает результат в `OUTCOME_UNKNOWN`.
+- Проверка: целевые capacity challenge/replay/create-authorization тесты — 144 passed, 1 Windows-only skip; Ruff replay-файлов и `git diff --check` прошли. Новая регрессия инъецирует обнаружение смены identity на последней точке reconciliation и подтверждает, что последующий consume отклоняет тот же nonce.
+- Ограничение: проверка является контрольной точкой по device/inode, а не атомарной привязкой открытого SQLite-дескриптора; production integration не менялась. Версия пакета 0.15.28.
+
 ## 1.3.1237 — 2026-12-07, Europe/Moscow
 
 - Уточнена граница path identity guard в capacity replay ledger и добавлена проверка после read-back, непосредственно перед успешным возвратом. Только identity change, замеченный на контрольной точке, даёт unknown; это best-effort под неизменяемым root-owned каталогом 0700, не race-free привязка SQLite connection к inode. Исправление также явно запрещает production use без безопасной привязки пути к БД, внешнего monotonic anti-rollback checkpoint и проверенной restore/reconciliation процедуры. Эта запись уточняет формулировку предыдущей записи 1.3.1236, не изменяя её.
