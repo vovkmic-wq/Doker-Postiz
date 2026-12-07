@@ -22,9 +22,12 @@ from registry import (DDL, SCHEMA_META_DDL, SCHEMA_VERSION, RegistryError, apply
                       poll_admission_issuer_role_name,
                       INSTANCE_RLS_DDL, POLL_LEASE_DDL, POLL_LEASE_RLS_DDL,
                       POLL_METRICS_ROLE_DDL, POLL_ADMISSION_RECEIPT_DDL,
-                      POLL_ADMISSION_ASSERTION_DDL,
+                      POLL_ADMISSION_ASSERTION_DDL, POLL_ADMISSION_RECEIPT_DDL_V8,
+                      POLL_ADMISSION_ASSERTION_DDL_V8,
+                      SCHEMA_V7_DDL_SHA256,
                       SCHEMA_V3_DDL_SHA256, begin_source_poll_lease, finish_source_poll_lease,
                       migrate_v3_to_v4, migrate_v4_to_v5, migrate_v5_to_v6, migrate_v6_to_v7,
+                      migrate_v7_to_v8,
                       issue_source_poll_admission_assertion,
                       set_source_polling_activation,
                       source_polling_commit_fence,
@@ -128,7 +131,8 @@ class SchemaMetaCursor:
                               3 if "SET version=3" in statement_text else
                               4 if "SET version=4" in statement_text else
                               5 if "SET version=5" in statement_text else
-                              6 if "SET version=6" in statement_text else 7)
+                              6 if "SET version=6" in statement_text else
+                              7 if "SET version=7" in statement_text else 8)
             self.connection.meta = (target_version, params[0])
             self.rowcount = 1
 
@@ -160,8 +164,8 @@ def test_schema_initializer_is_idempotent_and_refuses_implicit_upgrade():
     expected_digest = hashlib.sha256(
         (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
          + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
-         + POLL_METRICS_ROLE_DDL + "\n" + POLL_ADMISSION_RECEIPT_DDL + "\n"
-         + POLL_ADMISSION_ASSERTION_DDL).encode("utf-8")
+         + POLL_METRICS_ROLE_DDL + "\n" + POLL_ADMISSION_RECEIPT_DDL_V8 + "\n"
+         + POLL_ADMISSION_ASSERTION_DDL_V8).encode("utf-8")
     ).hexdigest()
     assert connection.meta == (SCHEMA_VERSION, expected_digest)
     inserts = sum(statement.startswith("INSERT INTO editorial_control.schema_meta")
@@ -172,8 +176,8 @@ def test_schema_initializer_is_idempotent_and_refuses_implicit_upgrade():
     assert sum(statement == DDL for statement in connection.statements) == 2
     assert sum(statement == INSTANCE_RLS_DDL for statement in connection.statements) == 2
     assert sum(statement == POLL_METRICS_ROLE_DDL for statement in connection.statements) == 2
-    assert sum(statement == POLL_ADMISSION_RECEIPT_DDL for statement in connection.statements) == 2
-    assert sum(statement == POLL_ADMISSION_ASSERTION_DDL for statement in connection.statements) == 2
+    assert sum(statement == POLL_ADMISSION_RECEIPT_DDL_V8 for statement in connection.statements) == 2
+    assert sum(statement == POLL_ADMISSION_ASSERTION_DDL_V8 for statement in connection.statements) == 2
 
     incompatible = SchemaMetaConnection((SCHEMA_VERSION, "old-digest"))
     with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_REQUIRED"):
@@ -289,6 +293,54 @@ def test_registry_v6_to_v7_migration_adds_assertion_trust_boundary():
         migrate_v6_to_v7(incompatible)
     assert POLL_ADMISSION_ASSERTION_DDL not in incompatible.statements
 
+
+def test_registry_v8_replaces_invalid_postgres16_jsonb_contract_operations():
+    assert "jsonb_object_length" not in POLL_ADMISSION_RECEIPT_DDL_V8
+    assert "jsonb_object_length" not in POLL_ADMISSION_ASSERTION_DDL_V8
+    assert "SELECT count(*) INTO receipt_keys FROM jsonb_object_keys(p_admission_receipt)" in (
+        POLL_ADMISSION_ASSERTION_DDL_V8
+    )
+    assert "IS DISTINCT FROM (CASE" in POLL_ADMISSION_ASSERTION_DDL_V8
+
+
+def test_pg_v7_to_v8_migration_preserves_exact_function_execute_scope(pg_connection, scoped_login):
+    instance_id = "news-v8-migrate-" + uuid.uuid4().hex[:8]
+    apply_profile_command(
+        pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
+        config={**example(), "instance_id": instance_id}, expected_revision=None,
+    )
+    worker_dsn = scoped_login(instance_id, worker=True)
+    issuer_dsn = scoped_login(instance_id, issuer=True)
+    assert worker_dsn and issuer_dsn
+    with pg_connection.transaction(), pg_connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE editorial_control.schema_meta SET version=7,ddl_sha256=%s WHERE singleton=true",
+            (SCHEMA_V7_DDL_SHA256,),
+        )
+    migrate_v7_to_v8(pg_connection)
+    with pg_connection.transaction(), pg_connection.cursor() as cursor:
+        cursor.execute("SELECT version FROM editorial_control.schema_meta WHERE singleton=true")
+        assert cursor.fetchone() == (8,)
+
+    extra_role = "codex_registry_extra_" + uuid.uuid4().hex[:10]
+    from psycopg import sql
+    with pg_connection.transaction(), pg_connection.cursor() as cursor:
+        cursor.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(sql.Identifier(extra_role)))
+        cursor.execute(sql.SQL(
+            "GRANT EXECUTE ON FUNCTION editorial_control.create_source_poll_lease "
+            "(uuid,text,uuid,text,bigint,text,uuid) TO {}"
+        ).format(sql.Identifier(extra_role)))
+        cursor.execute(
+            "UPDATE editorial_control.schema_meta SET version=7,ddl_sha256=%s WHERE singleton=true",
+            (SCHEMA_V7_DDL_SHA256,),
+        )
+    with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_SOURCE_MISMATCH"):
+        migrate_v7_to_v8(pg_connection)
+    with pg_connection.transaction(), pg_connection.cursor() as cursor:
+        cursor.execute("SELECT version FROM editorial_control.schema_meta WHERE singleton=true")
+        assert cursor.fetchone() == (7,)
+        cursor.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(extra_role)))
+        cursor.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(extra_role)))
 
 def test_registry_v1_to_v2_migration_requires_pinned_source_and_updates_digest():
     connection = SchemaMetaConnection((1, SCHEMA_V1_DDL_SHA256), existing_tables=True)
@@ -1110,14 +1162,12 @@ def test_pg_pause_waits_for_short_news_commit_fence(pg_connection, scoped_login)
     assert get_source_polling_activation(pg_connection, config["instance_id"])["state"] == "paused"
 
 
-def test_pg_pause_pending_blocks_new_leases_until_confirmed_poll_commit(scoped_login):
+def test_pg_pause_pending_blocks_new_leases_until_confirmed_poll_commit(pg_connection, scoped_login):
     import psycopg
 
     config = example()
     config["instance_id"] = "news-lease-test"
     api_dsn = scoped_login(config["instance_id"])
-    worker_dsn = scoped_login(config["instance_id"], worker=True)
-    issuer_dsn = scoped_login(config["instance_id"], issuer=True)
     config["sources"] = [{
         "source_id": "source-one", "kind": "rss", "url": "https://example.org/feed.xml",
         "enabled": False,
@@ -1128,12 +1178,15 @@ def test_pg_pause_pending_blocks_new_leases_until_confirmed_poll_commit(scoped_l
     second_source = {**config["sources"][0], "source_id": "source-two",
                      "url": "https://example.org/second.xml"}
     config["sources"].append(second_source)
-    with (psycopg.connect(api_dsn, autocommit=True) as api,
-          psycopg.connect(worker_dsn, autocommit=True) as worker,
-          psycopg.connect(issuer_dsn, autocommit=True) as issuer):
+    with ExitStack() as stack:
+        api = stack.enter_context(psycopg.connect(api_dsn, autocommit=True))
         created = apply_profile_command(api, command_id=str(uuid.uuid4()), actor="test-owner",
                                         config=config, expected_revision=None)
         revision = created["revision"]
+        worker_dsn = scoped_login(config["instance_id"], worker=True)
+        issuer_dsn = scoped_login(config["instance_id"], issuer=True)
+        worker = stack.enter_context(psycopg.connect(worker_dsn, autocommit=True))
+        issuer = stack.enter_context(psycopg.connect(issuer_dsn, autocommit=True))
         active = set_source_polling_activation(
             api, command_id=str(uuid.uuid4()), actor="test-owner",
             instance_id=config["instance_id"], expected_profile_revision=revision,
@@ -1197,7 +1250,7 @@ def test_pg_pause_pending_blocks_new_leases_until_confirmed_poll_commit(scoped_l
             source_id="source-two", poll_id=second_poll_id,
             assertion_id=pending_assertion["assertion_id"],
         )["status"] == "pause_pending"
-        with api.cursor() as cursor:
+        with pg_connection.transaction(), pg_connection.cursor() as cursor:
             cursor.execute(
                 "SELECT consumed_at FROM editorial_control.poll_admission_assertions "
                 "WHERE assertion_id=%s", (pending_assertion["assertion_id"],),

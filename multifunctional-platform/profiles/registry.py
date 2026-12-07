@@ -327,10 +327,16 @@ REVOKE ALL ON FUNCTION editorial_control.finish_source_poll_lease(uuid,text,uuid
 REVOKE ALL ON FUNCTION editorial_control.request_source_poll_pause(uuid,uuid,text,text,bigint,text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION editorial_control.complete_source_poll_pause(uuid,uuid,text,bigint) FROM PUBLIC;
 """
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 SCHEMA_V1_DDL_SHA256 = "aab68fee9018c137d77ca1c7eaf6bd32938673308d420074b1a78ae86d637fd2"
 SCHEMA_V2_DDL_SHA256 = "fa9514cec9c0f97d1282516c3cda803b503193ac97240c0bd5cebc1a8d583d8b"
 SCHEMA_V3_DDL_SHA256 = "8413962609051ba9344e3d57f0b99a4cc19e8c8726c75b61777dca608486779f"
+# Historical source hashes are immutable migration contracts. PostgreSQL 16
+# cannot compile the v6/v7 JSONB validation functions, so v8 migrates directly
+# from these pinned states using corrected DDL below.
+SCHEMA_V5_DDL_SHA256 = "8b9aed55b553fd0aef8e65211fa61e522a14f94961230a891cb32882d95d5068"
+SCHEMA_V6_DDL_SHA256 = "7afd4345bbf183d33c877006b1632494f680215f0e029c87142005f306958f76"
+SCHEMA_V7_DDL_SHA256 = "40dcaadb49adeffd8092db5248f9208db0d5bb2d5ffaf2e6c16320286065f837"
 SCHEMA_META_DDL = """
 CREATE SCHEMA IF NOT EXISTS editorial_control;
 CREATE TABLE IF NOT EXISTS editorial_control.schema_meta (
@@ -583,6 +589,32 @@ $$;
 REVOKE ALL ON FUNCTION editorial_control.create_source_poll_lease(
     uuid,text,uuid,text,bigint,text,jsonb) FROM PUBLIC;
 """
+
+
+def _replace_contract_fragment(source: str, old: str, new: str) -> str:
+    """Apply one explicit additive schema-contract correction to a snapshot."""
+    if source.count(old) != 1:
+        raise RuntimeError("REGISTRY_DDL_SNAPSHOT_FRAGMENT_MISMATCH")
+    return source.replace(old, new, 1)
+
+
+# Keep POLL_ADMISSION_RECEIPT_DDL byte-for-byte as the v6 migration snapshot.
+# Its live replacement is v8: count jsonb_object_keys (there is no
+# jsonb_object_length in PostgreSQL 16) and parenthesize CASE expressions in
+# PL/pgSQL conditions.
+POLL_ADMISSION_RECEIPT_DDL_V8 = _replace_contract_fragment(
+    _replace_contract_fragment(
+        POLL_ADMISSION_RECEIPT_DDL,
+        "receipt_keys := jsonb_object_length(p_admission_receipt);",
+        "SELECT count(*) INTO receipt_keys FROM jsonb_object_keys(p_admission_receipt);",
+    ),
+    "p_admission_receipt->>'reason_code' <> CASE\n"
+    "            WHEN p_admission_receipt->>'state'='allowed' THEN 'STORAGE_ADMISSION_ALLOWED'\n"
+    "            ELSE 'STORAGE_ADMISSION_WARNING' END",
+    "p_admission_receipt->>'reason_code' <> (CASE\n"
+    "            WHEN p_admission_receipt->>'state'='allowed' THEN 'STORAGE_ADMISSION_ALLOWED'\n"
+    "            ELSE 'STORAGE_ADMISSION_WARNING' END)",
+)
 
 # Additive v6 -> v7 issuer trust boundary. Assertions have no runtime table
 # grants; only the separately provisioned issuer SECURITY DEFINER function can
@@ -859,6 +891,55 @@ REVOKE ALL ON FUNCTION editorial_control.create_source_poll_lease(
 """
 
 
+def _replace_contract_fragments(source: str, replacements: tuple[tuple[str, str], ...]) -> str:
+    for old, new in replacements:
+        source = _replace_contract_fragment(source, old, new)
+    return source
+
+
+POLL_ADMISSION_ASSERTION_DDL_V8 = _replace_contract_fragments(
+    POLL_ADMISSION_ASSERTION_DDL,
+    (
+        (
+            "    new_id uuid;\n",
+            "    new_id uuid;\n    receipt_keys integer;\n",
+        ),
+        (
+            "    IF scoped_instance IS NULL THEN RAISE EXCEPTION 'POLL_ADMISSION_ISSUER_SCOPE_DENIED'; END IF;\n",
+            "    IF scoped_instance IS NULL THEN RAISE EXCEPTION 'POLL_ADMISSION_ISSUER_SCOPE_DENIED'; END IF;\n"
+            "    IF p_admission_receipt IS NULL OR jsonb_typeof(p_admission_receipt) IS DISTINCT FROM 'object' THEN\n"
+            "        RAISE EXCEPTION 'POLL_ADMISSION_ASSERTION_INVALID';\n"
+            "    END IF;\n"
+            "    SELECT count(*) INTO receipt_keys FROM jsonb_object_keys(p_admission_receipt);\n",
+        ),
+        (
+            "       OR p_admission_receipt IS NULL OR jsonb_typeof(p_admission_receipt) IS DISTINCT FROM 'object'\n"
+            "       OR jsonb_object_length(p_admission_receipt) NOT IN (10,11)\n",
+            "       OR receipt_keys NOT IN (10,11)\n",
+        ),
+        (
+            "OR ((p_admission_receipt ? 'ready_sha256') <> (jsonb_object_length(p_admission_receipt)=11))",
+            "OR ((p_admission_receipt ? 'ready_sha256') <> (receipt_keys=11))",
+        ),
+        (
+            "UPDATE editorial_control.poll_admission_assertions SET expired_at=clock_timestamp()\n"
+            "                  WHERE assertion_id=prior.assertion_id AND expired_at IS NULL AND consumed_at IS NULL;",
+            "UPDATE editorial_control.poll_admission_assertions AS assertion\n"
+            "                  SET expired_at=clock_timestamp()\n"
+            "                  WHERE assertion.assertion_id=prior.assertion_id\n"
+            "                    AND assertion.expired_at IS NULL AND assertion.consumed_at IS NULL;",
+        ),
+        (
+            "p_admission_receipt->>'reason_code' IS DISTINCT FROM CASE\n"
+            "            WHEN p_admission_receipt->>'state'='allowed' THEN 'STORAGE_ADMISSION_ALLOWED'\n"
+            "            ELSE 'STORAGE_ADMISSION_WARNING' END THEN",
+            "p_admission_receipt->>'reason_code' IS DISTINCT FROM (CASE\n"
+            "            WHEN p_admission_receipt->>'state'='allowed' THEN 'STORAGE_ADMISSION_ALLOWED'\n"
+            "            ELSE 'STORAGE_ADMISSION_WARNING' END) THEN",
+        ),
+    ),
+)
+
 class RegistryError(ValueError):
     """A rejected registry command with a stable machine-readable code."""
 
@@ -915,8 +996,8 @@ def initialize(connection) -> None:
     ddl_digest = hashlib.sha256(
         (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
          + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
-         + POLL_METRICS_ROLE_DDL + "\n" + POLL_ADMISSION_RECEIPT_DDL + "\n"
-         + POLL_ADMISSION_ASSERTION_DDL).encode("utf-8")
+         + POLL_METRICS_ROLE_DDL + "\n" + POLL_ADMISSION_RECEIPT_DDL_V8 + "\n"
+         + POLL_ADMISSION_ASSERTION_DDL_V8).encode("utf-8")
     ).hexdigest()
     with connection.transaction():
         with connection.cursor() as cursor:
@@ -935,8 +1016,8 @@ def initialize(connection) -> None:
             cursor.execute(POLL_LEASE_DDL)
             cursor.execute(POLL_LEASE_RLS_DDL)
             cursor.execute(POLL_METRICS_ROLE_DDL)
-            cursor.execute(POLL_ADMISSION_RECEIPT_DDL)
-            cursor.execute(POLL_ADMISSION_ASSERTION_DDL)
+            cursor.execute(POLL_ADMISSION_RECEIPT_DDL_V8)
+            cursor.execute(POLL_ADMISSION_ASSERTION_DDL_V8)
             if existing is None:
                 cursor.execute("INSERT INTO editorial_control.schema_meta(singleton, version, ddl_sha256) "
                                "VALUES (true, %s, %s)", (SCHEMA_VERSION, ddl_digest))
@@ -1104,16 +1185,8 @@ def migrate_v4_to_v5(connection) -> None:
 
 def migrate_v5_to_v6(connection) -> None:
     """Bind new durable poll-lease events to their storage admission receipt."""
-    previous_digest = hashlib.sha256(
-        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
-         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
-         + POLL_METRICS_ROLE_DDL).encode("utf-8")
-    ).hexdigest()
-    current_digest = hashlib.sha256(
-        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
-         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
-         + POLL_METRICS_ROLE_DDL + "\n" + POLL_ADMISSION_RECEIPT_DDL).encode("utf-8")
-    ).hexdigest()
+    previous_digest = SCHEMA_V5_DDL_SHA256
+    current_digest = SCHEMA_V6_DDL_SHA256
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(SCHEMA_META_DDL)
@@ -1155,14 +1228,8 @@ def migrate_v5_to_v6(connection) -> None:
 
 def migrate_v6_to_v7(connection) -> None:
     """Move poll admission from worker-supplied JSON to issuer assertions."""
-    base = (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
-            + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
-            + POLL_METRICS_ROLE_DDL)
-    previous_digest = hashlib.sha256((base + "\n" + POLL_ADMISSION_RECEIPT_DDL).encode("utf-8")).hexdigest()
-    current_digest = hashlib.sha256(
-        (base + "\n" + POLL_ADMISSION_RECEIPT_DDL + "\n"
-         + POLL_ADMISSION_ASSERTION_DDL).encode("utf-8")
-    ).hexdigest()
+    previous_digest = SCHEMA_V6_DDL_SHA256
+    current_digest = SCHEMA_V7_DDL_SHA256
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(SCHEMA_META_DDL)
@@ -1204,6 +1271,145 @@ def migrate_v6_to_v7(connection) -> None:
             )
             if cursor.rowcount != 1:
                 raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+
+
+def _schema_v8_digest() -> str:
+    return hashlib.sha256(
+        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
+         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
+         + POLL_METRICS_ROLE_DDL + "\n" + POLL_ADMISSION_RECEIPT_DDL_V8 + "\n"
+         + POLL_ADMISSION_ASSERTION_DDL_V8).encode("utf-8")
+    ).hexdigest()
+
+
+def _validate_function_execute_scope(cursor, signature: str, expected_roles: set[str]) -> None:
+    cursor.execute(
+        "SELECT p.oid, pg_get_userbyid(p.proowner) FROM pg_proc p "
+        "WHERE p.oid=to_regprocedure(%s)", (signature,),
+    )
+    function = cursor.fetchone()
+    if function is None:
+        raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+    function_oid, owner = function
+    cursor.execute(
+        "SELECT x.grantee, r.rolname, x.privilege_type FROM pg_proc p "
+        "CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) AS x "
+        "LEFT JOIN pg_roles r ON r.oid=x.grantee "
+        "WHERE p.oid=%s",
+        (function_oid,),
+    )
+    for grantee_oid, grantee, privilege in cursor.fetchall():
+        if privilege != "EXECUTE":
+            raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+        if grantee_oid == 0 or grantee not in expected_roles | {owner}:
+            raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+    cursor.execute(
+        "SELECT rolname FROM pg_roles WHERE NOT rolsuper "
+        "AND has_function_privilege(oid, %s, 'EXECUTE')",
+        (function_oid,),
+    )
+    effective_roles = {row[0] for row in cursor.fetchall()}
+    if effective_roles - expected_roles - {owner}:
+        raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+    if not expected_roles.issubset(effective_roles):
+        raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+
+
+def _migrate_registry_to_v8(connection, *, expected_version: int, expected_digest: str) -> None:
+    """Apply corrected admission functions directly to a pinned v5/v6/v7 schema."""
+    from psycopg import sql
+
+    current_digest = _schema_v8_digest()
+    with connection.transaction():
+        with connection.cursor() as cursor:
+            cursor.execute(SCHEMA_META_DDL)
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('editorial_control_schema', 0))")
+            cursor.execute(
+                "SELECT version, ddl_sha256 FROM editorial_control.schema_meta "
+                "WHERE singleton=true FOR UPDATE"
+            )
+            existing = cursor.fetchone()
+            if existing == (8, current_digest):
+                return
+            if existing != (expected_version, expected_digest):
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+            for relation in (
+                "editorial_control.instances",
+                "editorial_control.source_poll_lease_events",
+                "editorial_control.poll_role_instances",
+            ):
+                cursor.execute("SELECT to_regclass(%s)", (relation,))
+                if cursor.fetchone()[0] is None:
+                    raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+            cursor.execute(POLL_ADMISSION_RECEIPT_DDL_V8)
+            cursor.execute(POLL_ADMISSION_ASSERTION_DDL_V8)
+            cursor.execute("SELECT role_name FROM editorial_control.poll_role_instances")
+            poll_roles = {role_name for (role_name,) in cursor.fetchall()}
+            for role_name in sorted(poll_roles):
+                identifier = sql.Identifier(role_name)
+                for signature in (
+                    "create_source_poll_lease(uuid,text,uuid,text,bigint,text)",
+                    "create_source_poll_lease(uuid,text,uuid,text,bigint,text,jsonb)",
+                ):
+                    cursor.execute(sql.SQL(
+                        "REVOKE ALL ON FUNCTION editorial_control.{} FROM {}"
+                    ).format(sql.SQL(signature), identifier))
+                cursor.execute(sql.SQL(
+                    "GRANT EXECUTE ON FUNCTION editorial_control.{} TO {}"
+                ).format(sql.SQL(
+                    "create_source_poll_lease(uuid,text,uuid,text,bigint,text,uuid)"
+                ), identifier))
+            cursor.execute(
+                "SELECT role_name FROM editorial_control.poll_admission_issuer_role_instances"
+            )
+            issuer_roles = {role_name for (role_name,) in cursor.fetchall()}
+            for role_name in sorted(issuer_roles):
+                cursor.execute(sql.SQL(
+                    "GRANT EXECUTE ON FUNCTION editorial_control.{} TO {}"
+                ).format(sql.SQL(
+                    "issue_source_poll_admission_assertion(uuid,uuid,text,bigint,text,jsonb,uuid)"
+                ), sql.Identifier(role_name)))
+            _validate_function_execute_scope(
+                cursor, "editorial_control.create_source_poll_lease(uuid,text,uuid,text,bigint,text,uuid)",
+                poll_roles,
+            )
+            _validate_function_execute_scope(
+                cursor, "editorial_control.issue_source_poll_admission_assertion(uuid,uuid,text,bigint,text,jsonb,uuid)",
+                issuer_roles,
+            )
+            for legacy_signature in (
+                "editorial_control.create_source_poll_lease(uuid,text,uuid,text,bigint,text)",
+                "editorial_control.create_source_poll_lease(uuid,text,uuid,text,bigint,text,jsonb)",
+            ):
+                _validate_function_execute_scope(cursor, legacy_signature, set())
+            cursor.execute(
+                "UPDATE editorial_control.schema_meta SET version=8, ddl_sha256=%s "
+                "WHERE singleton=true AND version=%s AND ddl_sha256=%s",
+                (current_digest, expected_version, expected_digest),
+            )
+            if cursor.rowcount != 1:
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+
+
+def migrate_v5_to_v8(connection) -> None:
+    """Upgrade a verified v5 registry directly, avoiding PostgreSQL-incompatible v6/v7 DDL."""
+    _migrate_registry_to_v8(
+        connection, expected_version=5, expected_digest=SCHEMA_V5_DDL_SHA256,
+    )
+
+
+def migrate_v6_to_v8(connection) -> None:
+    """Upgrade a verified v6 registry while preserving its historical rows and roles."""
+    _migrate_registry_to_v8(
+        connection, expected_version=6, expected_digest=SCHEMA_V6_DDL_SHA256,
+    )
+
+
+def migrate_v7_to_v8(connection) -> None:
+    """Upgrade a verified v7 registry while preserving its assertions and role grants."""
+    _migrate_registry_to_v8(
+        connection, expected_version=7, expected_digest=SCHEMA_V7_DDL_SHA256,
+    )
 
 
 def api_role_name(instance_id: str) -> str:
@@ -2001,7 +2207,7 @@ def begin_source_poll_lease(connection, *, instance_id: str, activation: dict[st
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT editorial_control.create_source_poll_lease(%s,%s,%s,%s,%s,%s,%s)",
+                "SELECT editorial_control.create_source_poll_lease(%s,%s,%s,%s,%s,%s,%s::uuid)",
                 (str(uuid.uuid4()), instance_id, normalized_poll_id, source_id,
                  activation.get("activation_revision"), activation.get("profile_revision"),
                  normalized_assertion_id),

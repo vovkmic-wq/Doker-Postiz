@@ -442,6 +442,27 @@ expired assertion can be reissued only after DB proof that no lease exists.
 Historical v6 lease rows retain their existing NULL admission evidence and are
 not backfilled.
 
+#### Registry v8 migration for PostgreSQL 16
+
+Registry v8 replaces the invalid `jsonb_object_length(jsonb)` calls and
+parenthesizes `CASE` expressions in the admission functions. The old v5/v6/v7
+DDL snapshots and their hashes remain immutable. On PostgreSQL 16, use the
+explicit direct migration from the database's exact pinned version; do not run
+the historical v5-to-v6 or v6-to-v7 DDL first:
+
+```sh
+docker compose -f compose.control-plane.yaml run --rm profile-control-init --migrate-v5-to-v8
+docker compose -f compose.control-plane.yaml run --rm profile-control-init --migrate-v6-to-v8
+docker compose -f compose.control-plane.yaml run --rm profile-control-init --migrate-v7-to-v8
+```
+
+Run only the command matching the verified `schema_meta` version and hash,
+after a verified backup. Each route is transactional and refuses a mismatched
+source. It preserves lease/assertion rows, reapplies the v8 functions, restores
+the exact mapped worker/issuer grants, and fails closed if direct or effective
+function execution is visible to an unmapped non-owner role. The normal
+initializer remains non-upgrading and reports the current schema version.
+
 For a verified 0.15.28 worker image, include both Compose files. The worker
 joins its profile's `editorial` network for source access, the internal
 `poll_admission` network for the issuer RPC, and the external `control`

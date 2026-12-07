@@ -311,7 +311,9 @@ pass-through профиль использует `topics.languages=["ru"]` и
 `language=ru`, `reason_code=RU_CONFIRMED`, confidence не ниже 0.95. Сохрани
 каждую native completion квитанцию и хеши контекста/результата в immutable claim
 event сразу после соответствующего ответа и обязательно до следующего model call
-и `HubService.ingest`; schema v7 migration должна быть hash-pinned. Не считай
+и `HubService.ingest`; schema v5/v6/v7-to-v8 migrations должны быть hash-pinned
+и идти прямым явным маршрутом, где PostgreSQL не принимает исторический DDL.
+Не считай
 заявленную моделью confidence калиброванной точностью. Разногласие и низкую
 уверенность фиксируй как terminal `review_required`, сбой/неполное доказательство —
 как `blocked_unknown`; не запускай ingestion или draft. Статический `language_hint`

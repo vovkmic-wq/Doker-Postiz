@@ -8,7 +8,8 @@ from pathlib import Path
 
 from registry import (RegistryError, initialize, migrate_v1_to_v2, migrate_v2_to_v3,
                       migrate_v3_to_v4, migrate_v4_to_v5, migrate_v5_to_v6,
-                      migrate_v6_to_v7,
+                      migrate_v6_to_v7, migrate_v5_to_v8, migrate_v6_to_v8,
+                      migrate_v7_to_v8, SCHEMA_VERSION,
                       validate_database_conninfo)
 
 
@@ -26,10 +27,17 @@ def main() -> int:
                         help="explicitly bind new NEWS poll lease events to storage admission receipts")
     parser.add_argument("--migrate-v6-to-v7", action="store_true",
                         help="explicitly add private issuer assertions for NEWS poll admission")
+    parser.add_argument("--migrate-v5-to-v8", action="store_true",
+                        help="explicitly migrate a verified v5 registry directly to PostgreSQL-16-compatible v8")
+    parser.add_argument("--migrate-v6-to-v8", action="store_true",
+                        help="explicitly migrate a verified v6 registry directly to PostgreSQL-16-compatible v8")
+    parser.add_argument("--migrate-v7-to-v8", action="store_true",
+                        help="explicitly migrate a verified v7 registry to PostgreSQL-16-compatible v8")
     args = parser.parse_args()
     migrations = [args.migrate_v1_to_v2, args.migrate_v2_to_v3,
                   args.migrate_v3_to_v4, args.migrate_v4_to_v5, args.migrate_v5_to_v6,
-                  args.migrate_v6_to_v7]
+                  args.migrate_v6_to_v7, args.migrate_v5_to_v8, args.migrate_v6_to_v8,
+                  args.migrate_v7_to_v8]
     if sum(migrations) > 1:
         parser.error("select one explicit migration at a time")
     import psycopg
@@ -66,9 +74,18 @@ def main() -> int:
         elif args.migrate_v6_to_v7:
             migrate_v6_to_v7(connection)
             schema_version = 7
+        elif args.migrate_v5_to_v8:
+            migrate_v5_to_v8(connection)
+            schema_version = 8
+        elif args.migrate_v6_to_v8:
+            migrate_v6_to_v8(connection)
+            schema_version = 8
+        elif args.migrate_v7_to_v8:
+            migrate_v7_to_v8(connection)
+            schema_version = 8
         else:
             initialize(connection)
-            schema_version = 7
+            schema_version = SCHEMA_VERSION
     print(f"PROFILE_CONTROL_SCHEMA_READY:v{schema_version}")
     return 0
 

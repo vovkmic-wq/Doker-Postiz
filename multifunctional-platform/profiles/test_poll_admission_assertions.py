@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import uuid
@@ -15,15 +14,16 @@ import pytest
 from registry import (
     DDL,
     INSTANCE_RLS_DDL,
-    POLL_ADMISSION_RECEIPT_DDL,
+    POLL_ADMISSION_RECEIPT_DDL_V8,
     POLL_LEASE_DDL,
     POLL_LEASE_RLS_DDL,
     POLL_METRICS_ROLE_DDL,
     SCHEMA_META_DDL,
     RegistryError,
+    SCHEMA_V6_DDL_SHA256,
     apply_profile_command,
     begin_source_poll_lease,
-    migrate_v6_to_v7,
+    migrate_v6_to_v8,
     issue_source_poll_admission_assertion,
     set_source_polling_activation,
 )
@@ -87,24 +87,26 @@ def test_pg_poll_admission_assertion_is_scoped_immutable_and_consumed_once(pg_co
         for field, value in (("operation", "new_preparation"), ("profile", "recipes")):
             invalid_receipt = admission_receipt(instance_id)
             invalid_receipt[field] = value
+            malformed_request_id = str(uuid.uuid4())
             with pytest.raises(RegistryError, match="POLL_ADMISSION_RECEIPT_INVALID"):
                 issue_source_poll_admission_assertion(
-                    issuer, request_id=str(uuid.uuid4()), poll_id=str(uuid.uuid4()),
+                    issuer, request_id=malformed_request_id, poll_id=malformed_request_id,
                     source_id="source-one", activation=activation,
                     admission_receipt=invalid_receipt,
                 )
 
         # A caller-supplied receipt for another instance is rejected by the
         # role-scoped SECURITY DEFINER issuer, even though its JSON shape is valid.
+        foreign_request_id = str(uuid.uuid4())
         with pytest.raises(psycopg.errors.RaiseException, match="POLL_ADMISSION_ASSERTION_INVALID"):
             issue_source_poll_admission_assertion(
-                issuer, request_id=str(uuid.uuid4()), poll_id=str(uuid.uuid4()),
+                issuer, request_id=foreign_request_id, poll_id=foreign_request_id,
                 source_id="source-one", activation=activation,
                 admission_receipt=admission_receipt("news-other-instance"),
             )
         with pytest.raises(psycopg.errors.RaiseException, match="POLL_ADMISSION_REQUEST_ID_CONFLICT"):
             issue_source_poll_admission_assertion(
-                issuer, request_id=poll_id, poll_id=str(uuid.uuid4()), source_id="source-one",
+                issuer, request_id=poll_id, poll_id=poll_id, source_id="source-two",
                 activation=activation, admission_receipt=admission_receipt(instance_id),
             )
 
@@ -173,7 +175,7 @@ def test_pg_poll_admission_assertion_is_scoped_immutable_and_consumed_once(pg_co
             worker, instance_id=instance_id, activation=activation,
             source_id="source-one", poll_id=poll_id, assertion_id=issued["assertion_id"],
         )["status"] == "lease_unknown"
-        with worker.cursor() as cursor:
+        with pg_connection.transaction(), pg_connection.cursor() as cursor:
             cursor.execute(
                 "SELECT consumed_at IS NOT NULL FROM editorial_control.poll_admission_assertions "
                 "WHERE assertion_id=%s", (issued["assertion_id"],),
@@ -249,13 +251,15 @@ def test_pg_activation_change_rejects_lease_without_consuming_assertion(pg_conne
     instance_id = "news-revision-" + uuid.uuid4().hex[:10]
     config = _configured(instance_id)
     activation = _activate(pg_connection, config)
+    api_dsn = scoped_login(instance_id)
     issuer_dsn = scoped_login(instance_id, issuer=True)
     worker_dsn = scoped_login(instance_id, worker=True)
-    with (psycopg.connect(issuer_dsn, autocommit=True) as issuer,
+    with (psycopg.connect(api_dsn, autocommit=True) as api,
+          psycopg.connect(issuer_dsn, autocommit=True) as issuer,
           psycopg.connect(worker_dsn, autocommit=True) as worker):
         assertion = _issue(issuer, instance_id, activation)
         paused = set_source_polling_activation(
-            pg_connection, command_id=str(uuid.uuid4()), actor="test-owner",
+            api, command_id=str(uuid.uuid4()), actor="test-owner",
             instance_id=instance_id, expected_profile_revision=activation["profile_revision"],
             expected_activation_revision=activation["activation_revision"],
             state="paused", source_ids=[],
@@ -336,22 +340,18 @@ def test_pg_expired_assertion_reissues_only_after_proven_no_lease(pg_connection,
         assert reissue["assertion_id"] != parent["assertion_id"]
 
 
-def test_pg_v6_to_v7_migration_preserves_historical_null_receipts(pg_connection):
-    # Rebuild a v6 schema inside the already validated disposable test database,
-    # seed one exact historical lease event, then apply only the explicit migration.
+def test_pg_v6_to_v8_migration_preserves_historical_null_receipts(pg_connection):
+    # The v6 snapshot's historical DDL cannot compile on PostgreSQL 16. Seed its
+    # corrected equivalent with the pinned v6 source digest, then test direct v8.
     with pg_connection.transaction(), pg_connection.cursor() as cursor:
         cursor.execute("DROP SCHEMA editorial_control CASCADE")
         for statement in (SCHEMA_META_DDL, DDL, INSTANCE_RLS_DDL, POLL_LEASE_DDL,
                           POLL_LEASE_RLS_DDL, POLL_METRICS_ROLE_DDL,
-                          POLL_ADMISSION_RECEIPT_DDL):
+                          POLL_ADMISSION_RECEIPT_DDL_V8):
             cursor.execute(statement)
-        base = (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
-                + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
-                + POLL_METRICS_ROLE_DDL)
-        digest = hashlib.sha256((base + "\n" + POLL_ADMISSION_RECEIPT_DDL).encode("utf-8")).hexdigest()
         cursor.execute(
             "INSERT INTO editorial_control.schema_meta(singleton,version,ddl_sha256) VALUES(true,6,%s)",
-            (digest,),
+            (SCHEMA_V6_DDL_SHA256,),
         )
     config = _configured("news-migration-" + uuid.uuid4().hex[:8])
     revision = apply_profile_command(
@@ -380,7 +380,7 @@ def test_pg_v6_to_v7_migration_preserves_historical_null_receipts(pg_connection)
     assert before == (uuid.UUID(event_id), config["instance_id"], uuid.UUID(poll_id),
                       "active", None, None)
 
-    migrate_v6_to_v7(pg_connection)
+    migrate_v6_to_v8(pg_connection)
     with pg_connection.cursor() as cursor:
         cursor.execute(
             "SELECT event_id,instance_id,poll_id,state,outcome,admission_receipt "
@@ -393,6 +393,8 @@ def test_pg_v6_to_v7_migration_preserves_historical_null_receipts(pg_connection)
             (config["instance_id"],),
         )
         assert cursor.fetchone()[0] == 0
+        cursor.execute("SELECT version FROM editorial_control.schema_meta WHERE singleton=true")
+        assert cursor.fetchone() == (8,)
     assert after == before
 
 

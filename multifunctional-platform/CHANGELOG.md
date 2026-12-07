@@ -1,3 +1,9 @@
+## 1.3.1242 — 2026-12-07, Europe/Moscow
+
+- Исправлена PostgreSQL 16 несовместимость NEWS control registry: live schema v8 считает ключи через `jsonb_object_keys`, parenthesizes `CASE`-выражения и квалифицирует изменяемую assertion-строку. Исторические v5/v6/v7 DDL и SHA-256 snapshots сохранены неизменными; добавлены hash-pinned прямые миграции v5/v6/v7→v8, CLI-команды и fail-closed проверка прямых ACL и эффективных прав worker/issuer перед фиксацией версии схемы. Синтетические проверки покрывают повторный init/migration, out-of-band grants, сохранение старых NULL receipts, точную привязку запроса, issuer→lease, rollback/concurrency и паузу.
+- Проверка: на PostgreSQL 16.15, в disposable `editorial_control_test`, `test_registry.py test_profiles_api.py test_poll_admission_assertions.py` — 67 passed, 2 skips (Windows не предоставляет `O_NOFOLLOW`), 1 предупреждение Starlette/httpx. CLI `--help`, Ruff для четырёх затронутых Python-файлов и `git diff --check` прошли. Независимый CLI smoke на свежей disposable PG16.15 DB под non-superuser `profile_control` подтвердил direct v5→v8 и повторную штатную инициализацию (`PROFILE_CONTROL_SCHEMA_READY:v8`).
+- Ограничение: миграции проверены только на одноразовых локальных БД PostgreSQL 16.15; production DB и живой профиль не изменялись. На реальном обновлении требуется проверенный backup и выбор direct migration строго по точным version/hash. Package remains 0.15.28.
+
 ## 1.3.1241 — 2026-12-07, Europe/Moscow
 
 - E0 catalog importer now rejects duplicate JSON object keys at any nesting depth while keeping the reviewed 565-source input and deterministic disabled output unchanged. Added synthetic duplicate-key cases with each input's SHA explicitly pinned in the test, and pinned the generated candidate artifact hash to the existing value.
