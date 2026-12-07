@@ -1749,3 +1749,23 @@ a post from a fresh source observation and pass exact-source/claim/review gates.
 The exact text, source URL, Moscow publication time, and both targets must be
 presented for approval before any real send. No publication was sent, no VM or
 network settings were changed, and VM112 remains stopped.
+
+## E9 — входы издателя допуска
+
+Четыре квитанции из локального индекса повторно сверены по SHA-256:
+захват общего архива, внешнее восстановление, системные точки монтирования
+и точки монтирования контейнеров. Индекс по-прежнему содержит
+`boundary_signed=false` и `runtime_snapshot_published=false`.
+
+Штатный запуск `run_storage_observation_cycle.py` принимает подписанный
+манифест с хешами политики, таблиц, плана readiness, плана поддержки,
+backup, restore и boundary. Издатель поддержки сверяет подпись boundary,
+формирует `support.json` своим ключом, затем наблюдатель собирает свежие
+метрики и выпускает снимок своим ключом. Для первого боевого запуска
+нужно отдельно подтвердить доверенные ключи этих ролей и наблюдаемый том
+внешнего архива. Результат изолированного прогона на VM113
+(63 теста с тестовыми ключами) подтверждает проверенные контракты,
+но рабочая подпись и `snapshot.ready.json` ещё не получены.
+
+A22-N не пройдена и пропущена по отдельному исключению владельца для
+этого запуска. Решение о зачёте окна ресурсов D12 фиксируется отдельно.
