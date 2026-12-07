@@ -611,6 +611,13 @@ resumed and all fixture containers and volumes were removed. The 21-test
 Linux suite also passed, including rejection of decreasing timestamps and
 capture or writer-recovery errors.
 
+On VM113, the same coordinator captured a synthetic PostgreSQL component at
+23:42:36.869380–23:42:36.970802 MSK on 7 December 2026 using disposable
+networkless containers. The original fixture writer resumed. A separate
+PostgreSQL container returned the expected row after restore, and the
+fixture containers and volumes were removed. The resulting capture state
+was `captured_unsigned`. No production writer or archive was used.
+
 **Production capture interface remains incomplete.** The D10 orchestrator
 must be wired to the authoritative per-instance maintenance lock and the
 approved, hash-pinned complete writer roster; it must suspend competing

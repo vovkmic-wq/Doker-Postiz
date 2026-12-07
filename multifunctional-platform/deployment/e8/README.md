@@ -2976,6 +2976,13 @@ older observation: it found no worker container, no exact
 `max-postiz-news-poll-worker:0.15.28` tag, and zero production NEWS
 cursor/poll-state/observation rows.
 
+The later Windows `scripts/check.py --postgres` run passed all nine stages:
+8,719 passed, 43 skipped, 0 failed. Remaining skips include Linux-only
+checks, unavailable Windows symlink privileges, and owned-monitor PostgreSQL
+QA without its separate configuration. The report
+`data/check-runs/20261207T185516Z-557f7680/report.json` has SHA-256
+`3af5432aebd96201f8c2b8bbc483c267d5c63c344e5f2d3862a136caa1284055`.
+
 ### VM113 candidate poll-worker build and sender permission status — 7 December 2026
 
 The current 0.15.28 NEWS poll-worker was built on VM113 under a candidate-only
