@@ -168,3 +168,19 @@ Exact package 0.15.28 local tests: 12 passed. The browser result establishes
 the paused management UI and profile readback for the four synthetic E3 stacks;
 it does not establish a live publishing transport or change the acceptance of
 other E3 workflows.
+
+## VM113 — восстановленный NEWS UI, 7 декабря 2026
+
+Штатный селектор подтвердил том `e8-uploadrestore-news-75db7f8d` по
+независимо сохранённому SHA квитанции. API перед запуском вернул
+`safe_to_start_postiz` с точными хешами NEWS из таблицы выше. Обе сети
+контейнера подтверждены как внутренние. В 22:40 МСК запущен образ
+`sha256:b6d97b1ab260cc218fd02887f81ce2bcee5f7bb5575f8fea3adb3c70b45c9bd9`
+с восстановленным томом на `/uploads` и `restart: no`.
+
+Закреплённый браузерный сценарий из сети контейнера вернул `passed`.
+После загрузки и одного reload совпали конфигурация и ревизия. Профиль и
+активация остались на паузе, согласование ручное, источников, адресатов и
+привязок нет. Изменений профиля и неожиданных внешних запросов не было;
+четыре известных фоновых запроса заблокированы до сети. Проверка относится
+к NEWS. Recipes, Finance и Trend Media с восстановленными томами ещё открыты.
