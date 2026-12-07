@@ -1315,6 +1315,32 @@ def _validate_function_execute_scope(cursor, signature: str, expected_roles: set
         raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
 
 
+def _validate_v8_function_execute_scopes(cursor, poll_roles: set[str], issuer_roles: set[str]) -> None:
+    _validate_function_execute_scope(
+        cursor, "editorial_control.create_source_poll_lease(uuid,text,uuid,text,bigint,text,uuid)",
+        poll_roles,
+    )
+    _validate_function_execute_scope(
+        cursor, "editorial_control.issue_source_poll_admission_assertion(uuid,uuid,text,bigint,text,jsonb,uuid)",
+        issuer_roles,
+    )
+    for legacy_signature in (
+        "editorial_control.create_source_poll_lease(uuid,text,uuid,text,bigint,text)",
+        "editorial_control.create_source_poll_lease(uuid,text,uuid,text,bigint,text,jsonb)",
+    ):
+        _validate_function_execute_scope(cursor, legacy_signature, set())
+
+
+def _poll_function_roles(cursor) -> tuple[set[str], set[str]]:
+    cursor.execute("SELECT role_name FROM editorial_control.poll_role_instances")
+    poll_roles = {role_name for (role_name,) in cursor.fetchall()}
+    cursor.execute(
+        "SELECT role_name FROM editorial_control.poll_admission_issuer_role_instances"
+    )
+    issuer_roles = {role_name for (role_name,) in cursor.fetchall()}
+    return poll_roles, issuer_roles
+
+
 def _migrate_registry_to_v8(connection, *, expected_version: int, expected_digest: str) -> None:
     """Apply corrected admission functions directly to a pinned v5/v6/v7 schema."""
     from psycopg import sql
@@ -1322,7 +1348,9 @@ def _migrate_registry_to_v8(connection, *, expected_version: int, expected_diges
     current_digest = _schema_v8_digest()
     with connection.transaction():
         with connection.cursor() as cursor:
-            cursor.execute(SCHEMA_META_DDL)
+            cursor.execute("SELECT to_regclass('editorial_control.schema_meta')")
+            if cursor.fetchone()[0] is None:
+                raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
             cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('editorial_control_schema', 0))")
             cursor.execute(
                 "SELECT version, ddl_sha256 FROM editorial_control.schema_meta "
@@ -1330,6 +1358,8 @@ def _migrate_registry_to_v8(connection, *, expected_version: int, expected_diges
             )
             existing = cursor.fetchone()
             if existing == (8, current_digest):
+                poll_roles, issuer_roles = _poll_function_roles(cursor)
+                _validate_v8_function_execute_scopes(cursor, poll_roles, issuer_roles)
                 return
             if existing != (expected_version, expected_digest):
                 raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
@@ -1369,19 +1399,7 @@ def _migrate_registry_to_v8(connection, *, expected_version: int, expected_diges
                 ).format(sql.SQL(
                     "issue_source_poll_admission_assertion(uuid,uuid,text,bigint,text,jsonb,uuid)"
                 ), sql.Identifier(role_name)))
-            _validate_function_execute_scope(
-                cursor, "editorial_control.create_source_poll_lease(uuid,text,uuid,text,bigint,text,uuid)",
-                poll_roles,
-            )
-            _validate_function_execute_scope(
-                cursor, "editorial_control.issue_source_poll_admission_assertion(uuid,uuid,text,bigint,text,jsonb,uuid)",
-                issuer_roles,
-            )
-            for legacy_signature in (
-                "editorial_control.create_source_poll_lease(uuid,text,uuid,text,bigint,text)",
-                "editorial_control.create_source_poll_lease(uuid,text,uuid,text,bigint,text,jsonb)",
-            ):
-                _validate_function_execute_scope(cursor, legacy_signature, set())
+            _validate_v8_function_execute_scopes(cursor, poll_roles, issuer_roles)
             cursor.execute(
                 "UPDATE editorial_control.schema_meta SET version=8, ddl_sha256=%s "
                 "WHERE singleton=true AND version=%s AND ddl_sha256=%s",

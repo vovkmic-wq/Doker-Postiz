@@ -24,6 +24,7 @@ from registry import (DDL, SCHEMA_META_DDL, SCHEMA_VERSION, RegistryError, apply
                       POLL_METRICS_ROLE_DDL, POLL_ADMISSION_RECEIPT_DDL,
                       POLL_ADMISSION_ASSERTION_DDL, POLL_ADMISSION_RECEIPT_DDL_V8,
                       POLL_ADMISSION_ASSERTION_DDL_V8,
+                      _schema_v8_digest,
                       SCHEMA_V7_DDL_SHA256,
                       SCHEMA_V3_DDL_SHA256, begin_source_poll_lease, finish_source_poll_lease,
                       migrate_v3_to_v4, migrate_v4_to_v5, migrate_v5_to_v6, migrate_v6_to_v7,
@@ -330,6 +331,27 @@ def test_pg_v7_to_v8_migration_preserves_exact_function_execute_scope(pg_connect
             "GRANT EXECUTE ON FUNCTION editorial_control.create_source_poll_lease "
             "(uuid,text,uuid,text,bigint,text,uuid) TO {}"
         ).format(sql.Identifier(extra_role)))
+        cursor.execute(
+            "SELECT proacl::text, prosrc FROM pg_proc "
+            "WHERE oid=to_regprocedure('editorial_control.create_source_poll_lease(uuid,text,uuid,text,bigint,text,uuid)')"
+        )
+        before = cursor.fetchone()
+    with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_SOURCE_MISMATCH"):
+        migrate_v7_to_v8(pg_connection)
+    with pg_connection.transaction(), pg_connection.cursor() as cursor:
+        cursor.execute("SELECT version,ddl_sha256 FROM editorial_control.schema_meta WHERE singleton=true")
+        assert cursor.fetchone() == (8, _schema_v8_digest())
+        cursor.execute(
+            "SELECT proacl::text, prosrc FROM pg_proc "
+            "WHERE oid=to_regprocedure('editorial_control.create_source_poll_lease(uuid,text,uuid,text,bigint,text,uuid)')"
+        )
+        assert cursor.fetchone() == before
+        cursor.execute(
+            "SELECT has_function_privilege(%s, "
+            "'editorial_control.create_source_poll_lease(uuid,text,uuid,text,bigint,text,uuid)', 'EXECUTE')",
+            (extra_role,),
+        )
+        assert cursor.fetchone() == (True,)
         cursor.execute(
             "UPDATE editorial_control.schema_meta SET version=7,ddl_sha256=%s WHERE singleton=true",
             (SCHEMA_V7_DDL_SHA256,),
