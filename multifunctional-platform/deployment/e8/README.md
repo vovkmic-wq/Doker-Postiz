@@ -2949,6 +2949,14 @@ authorization record, not proof of collection. The canonical worker image tag
 and signed runtime storage admission were not present/confirmed, so collection
 remained fail-closed. No feed was fetched and no message was sent.
 
+The local 0.15.28 regression on disposable PostgreSQL 16.15 passed all 22
+`test_news_store.py` cases. It verified atomic observation/cursor updates,
+durable revision-guarded poll history and rollback when the poll-state
+write fails. The disposable container and volume were removed. The test
+did not fetch a live feed or write to VM113. JUnit
+`data/check-runs/news-ru-poll-postgres-atomicity.xml`, SHA-256
+`d7b89d3bcdc0df637cd0ac88b923a757168005561830fd63dc40f8e80633d6d7`.
+
 ### Historical canonical Windows check — 7 December 2026, 02:35 UTC
 
 `python scripts/check.py` completed for package 0.15.28 on Python 3.12.0: **8,521 passed, 230 skipped, 0 failed**. All nine reported stages passed: dependency locks, installed-wheel checks, Ruff, configured format paths, both JavaScript interfaces, isolated browser, pytest, and diff check. Report: [`data/check-runs/20261207T023355Z-7837377a/report.json`](../../../data/check-runs/20261207T023355Z-7837377a/report.json).

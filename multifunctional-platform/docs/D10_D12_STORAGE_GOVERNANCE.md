@@ -572,6 +572,61 @@ and after captures. It leaves stopped writers offline. The coordinator must
 invalidate the checkpoint on any failed check and resume only through the
 ordinary ownership and reconciliation procedure.
 
+`checkpoint_capture_coordinator.hold_cooperative_checkpoint_capture` now
+acquires a persistent Linux `flock` on a verified per-instance lock path and
+holds it around `hold_checkpoint_writers_multi`. Kernel process exit releases
+the lock; the lock file is never unlinked. It rechecks parent/file inode
+identity around the capture and causes a second caller using the same path to
+fail before Docker inspection or mutation. This is only a cooperative local
+lock: lifecycle controllers that do not use that same lock path are outside
+its guarantee. It does not expose a signed fence ID or owner-generation
+evidence. The lock in `run_storage_observation_cycle.py` still serializes only
+observer cycles, and `storage_snapshot_publish._publication_lock` protects
+storage-admission publication; neither is an authoritative lifecycle lock.
+
+The local WSL Docker rehearsal stopped a networkless PostgreSQL 16.15
+fixture using its normal `SIGINT`. The process exited with code 0,
+the coordinator resumed the exact container, and `pg_isready` succeeded
+after restart. The fixture and volume were removed. A separate shell fixture
+required its own `SIGTERM` because the PostgreSQL image's default `SIGINT`
+caused the shell to exit with code 130 and the fence rejected that state.
+The three NEWS RU PostgreSQL containers on VM113 declare `SIGINT`.
+Their lifecycle was inspected through QGA without stopping them.
+
+A separate WSL Docker rehearsal used a synthetic writer and two networkless
+PostgreSQL 16.15 containers. Under the cooperative lock, the coordinator
+verified the writer's stopped state around `pg_dump` on 7 December 2026,
+23:34:01.286069–23:34:01.832578 MSK. The 1,941-byte dump had SHA-256
+`29936004fd3ae322884b977d18185c01fa8cb1c738f1c50760b68b975ec4e00a`.
+The original writer resumed. `pg_restore` on the separate instance returned
+the exact fixture row. All three containers and their volumes were removed.
+This exercised one database component without issuing a signed boundary.
+
+The `capture_checkpoint_components` entry checked the same fence before
+and after each of two database dumps in a second local WSL Docker run,
+23:39:26.868253–23:39:28.004446 MSK. The receipt recorded the exact synthetic
+Control and NEWS component set as `captured_unsigned`. Both restores passed
+SQL read-back in a separate PostgreSQL 16.15 instance. The original writer
+resumed and all fixture containers and volumes were removed. The 21-test
+Linux suite also passed, including rejection of decreasing timestamps and
+capture or writer-recovery errors.
+
+**Production capture interface remains incomplete.** The D10 orchestrator
+must be wired to the authoritative per-instance maintenance lock and the
+approved, hash-pinned complete writer roster; it must suspend competing
+lifecycle controllers and collect the helper's exact writer/container/image/
+network and host-boot observations for the whole capture interval. It must
+obtain source and restored owner generations from authoritative ownership and
+recovery receipts, never infer or mint them. The orchestrator then binds the
+actual UTC open/close times, fence identity, approved roster, component capture
+intervals and matching backup/restore receipt digests into the boundary input.
+An independent checkpoint authority may sign only after verifying that
+assembled evidence; the existing coordinated-recovery verifier remains the
+acceptance check for the linked recovery pair. The new helper and its synthetic
+tests do not establish this authority integration or production deployment.
+Current archived VM113 receipts therefore do not prove a fresh writer-fenced
+capture or authorize a signed checkpoint boundary.
+
 On VM100 this guard stopped three active fixture writer containers. Their
 files remained unchanged across capture of PostgreSQL, Redis and uploads,
 and the storage verifier accepted the resulting signed interval. An
@@ -1241,6 +1296,43 @@ record. Reconcile it against the trusted pin issuer before resuming.
 Suspend admission before replacing an older observer and provision the
 v2 plan and a successor v2 pin bundle. Previously signed v1 documents
 remain historical receipts. The new cycle rejects a v1 bundle.
+
+#### Offline v2 pin issuance
+
+Use `profiles/storage_cycle_pins_issue.py` only after a separate approval
+channel has provided the SHA-256 of an exact
+`storage-cycle-pins-approval-v1` document. That document fixes the project,
+instance, profile, image digest, sequence, UTC validity window, policy key ID,
+pin-authority key ID/public-key fingerprint, and raw SHA-256 values for exactly
+seven files: `policy.json`, `tables.json`, `readiness.json`, `plan.json`,
+`backup.json`, `restore.json`, and `boundary.json`. Keep those files alone in
+the inputs directory. The supplied `pins.pub.pem` and private key must be a
+separate Ed25519 pin-authority identity; pass its expected key ID and
+fingerprint explicitly. The command no-follow reads bounded inputs, matches
+every digest and scope field, signs canonical JSON, verifies the result with
+the trusted public key and existing v2 verifier, then atomically creates a new
+`cycle-pins.json` without replacing an existing file. It never generates keys.
+Do not invoke it with deployment/staged keys unless the separately approved
+issuance itself has been authorized.
+
+Example invocation (all paths and expected values come from the approved
+offline issuance record):
+
+```sh
+python3 multifunctional-platform/profiles/storage_cycle_pins_issue.py \
+  --documents-dir /secure/approved-documents \
+  --approval-file /secure/approval/pins-approval.json \
+  --approval-sha256 <out-of-band-approved-sha256> \
+  --private-key /secure/pin-authority/pins.key.pem \
+  --trust-dir /secure/pin-authority-trust \
+  --key-id <approved-key-id> \
+  --public-fingerprint-sha256 <approved-raw-ed25519-key-sha256> \
+  --output-dir /secure/pins-output \
+  --project <project> --instance <instance> --profile <profile> \
+  --image sha256:<64-hex-digest> --sequence <positive-sequence> \
+  --issued-at <approved-utc-time> --expires-at <approved-utc-expiry> \
+  --policy-key-id <approved-policy-key-id>
+```
 
 Use distinct absolute directories for `STORAGE_ADMISSION_DIR`,
 `STORAGE_MEASUREMENT_INPUTS`, `STORAGE_MEASUREMENT_KEYS`,

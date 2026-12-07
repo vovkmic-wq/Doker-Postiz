@@ -797,3 +797,15 @@ e3-vm113-compose-read-isolation.txt и e3-vm113-compose-cross-write.txt.
 контейнеров тестового стенда. Данные и квитанции сохранены. Список
 запущенных контейнеров вне стенда совпал до и после. VM112 выключена.
 Квитанция в data/check-runs/e3-vm113-compose-stand-stop.txt.
+
+### Проверка реестра на отдельной PostgreSQL 16.15, 7 декабря 2026
+
+Тест `test_existing_postiz_auth_cas_history_and_target_ownership` на коде
+0.15.28 прошёл на временной PostgreSQL 16.15. В предыдущем локальном прогоне
+он пропускался без тестовой DSN. Тест проверил авторизацию владельца,
+историю и конфликт устаревшей ревизии, отказ при обращении к чужому
+профилю и уникальность владельца адресата. Временная БД удалена.
+Этот локальный прогон не проверял Postiz или Docker-сети на VM113.
+
+JUnit `data/check-runs/e3-current-registry-postgres-readback.xml`,
+SHA-256 `bdf7d6e2a194f063b5dd872b79e3be8777cbae02282084966567ba0dd67cf070`.
