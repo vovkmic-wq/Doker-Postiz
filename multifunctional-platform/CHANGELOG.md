@@ -1,3 +1,8 @@
+## 1.3.1233 — 2026-12-07, Europe/Moscow
+
+- Добавлена текущая контрольная точка NEWS RU в README по сохранённым read-only данным VM113 от 7 декабря. Раздел отделяет локальную проверку кода от live-приёмки, фиксирует отсутствие worker/DB read-back/подписанного допуска, высокий расход RAM, неразрешённое расхождение идентичности VM и состояние A22-N; срез 1 декабря явно помечен историческим.
+- Проверка: документ сверён с последними доступными записями runbook; `git diff --check` прошёл. VM и серверы не проверялись повторно и не менялись; RSS-сбор и отправки не запускались. Пакет 0.15.28.
+
 ## 1.3.1232 — 2026-12-07, Europe/Moscow
 
 - Добавлен изолированный nonce-bound VM113 capacity verifier: challenge v1 с 256-битным nonce и TTL до 30 секунд; signed receipt v2 включает SHA-256 точных байтов challenge и проверяет Ed25519 по отдельно owner-pinned ключу, раздельные observer/key identities, последовательность, canonical Base64 и envelope digest, replay nonce/digest, policy/plan/runtime hashes, guest/Docker identity, точные mounts и byte/inode floors. Filesystem coverage переиспользует E8 inventory validator; challenge provenance обеспечивает вызывающий код, replay snapshots обязательны, но не атомарно consume-ятся.
