@@ -135,6 +135,9 @@ def test_two_signed_fresh_observations_return_exact_raw_reobservation_digest():
     result = _verify(bundle)
     assert result == {
         "status": "capacity_preflight_matched_not_authorized",
+        "observer_id": "omv-observer-synthetic",
+        "guest": GUEST,
+        "docker": DOCKER,
         "policy_sha256": hashlib.sha256(bundle[0]).hexdigest(),
         "capacity_receipt_sha256": hashlib.sha256(bundle[2]).hexdigest(),
         "plan_sha256": PLAN_SHA256,

@@ -904,3 +904,21 @@ alter its QGA/guest clock until an isolated method and skew bound are approved.
 ## Правила переиспользования сборщика
 
 Используй `collect_web` и `SafeHTTP` пакета 0.15.28, которые уже подключены к NEWS. Эвристика `detect_language` даёт вспомогательный сигнал. Решение о допуске русскоязычного текста принимает действующая политика NEWS. Функция `messenger_items` преобразует уже полученные события. Подключение её к новому источнику требует авторизованного входа и проверки коллектора.
+
+## E8 capacity gate for VM113 — 7 December 2026
+
+VM113 A22-N create authorization is version 3 and binds exact capacity-policy
+and final-observation hashes. Leave VM102 schema v1 unchanged. The observer
+key must come from the owner-signed runtime-binding v3, never from ordinary
+caller input. The verified filesystem inventory must be owner-bound to the
+exact plan and cover `/`, Docker data root and absolute Compose bind sources.
+Verify two fresh sequential signed observations and guest, daemon, mount, plan,
+byte and inode bindings before consume; the consume callback repeats that
+verification immediately before durable commit. Both validations currently
+reuse the same signed observation bytes; they do not take a new measurement, and
+the age limit does not close the capacity TOCTOU window. Keep the executable
+allowlist empty until a trusted nonce-bound observer produces a fresh signed
+receipt, its digest is durably stored, capacity is checked again immediately
+before Docker create, and competing writes are bounded or isolated. A valid
+capacity preflight remains non-authorizing. Local synthetic tests are not
+Linux/VM113 or live workload acceptance.

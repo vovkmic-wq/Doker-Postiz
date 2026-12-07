@@ -1,3 +1,19 @@
+## 1.0.1675 — 2026-12-07, Europe/Moscow
+
+- Clarified that VM113 consume currently revalidates the same signed capacity receipts rather than taking a fresh observation. Documented the resulting capacity TOCTOU risk and the required nonce-bound observer, durable fresh-receipt digest, final pre-create check and bounded competing writers; executable allowlist stays empty.
+- Проверка: A22-N authorization/executor/capacity tests — 161 passed, 1 Linux-only skip; RSS issuer tests — 27 passed, 7 PostgreSQL/Windows skips. Full `scripts/check.py` report 20261207T113129Z-af98a572 — 8,521 passed, 230 skipped, 0 failed on the same code; it predates only this documentation clarification. Current `git diff --check` passes. VM/runtime не менялись; package 0.15.28.
+
+## 1.0.1674 — 2026-12-07, Europe/Moscow
+
+- A22-N schema versions are now immutable artifacts: VM102 v1 remains unchanged, historical VM113 v2 is preserved separately, and the VM113 v3 validator loads its own static schema instead of mutating the v1 document at runtime.
+- Проверка: targeted A22-N tests — 161 passed, 1 Linux-only skip; полный `scripts/check.py` — 8,521 passed, 230 skipped, 0 failed, все 9 этапов успешны (`data/check-runs/20261207T113129Z-af98a572/report.json`). Skips: PostgreSQL DSN не задан, Linux/POSIX и symlink-возможности недоступны на Windows. Ruff и `git diff --check` прошли. VM/runtime не менялись; live delivery не проверялась. Пакет 0.15.28.
+## 1.0.1673 — 2026-12-07, Europe/Moscow
+
+- Добавлена VM113-only версия подписанного A22-N create authorization v3: owner-signed runtime binding закрепляет ключ capacity observer, а authorization связывает точные хеши capacity policy и финального наблюдения. Перед durable consume и повторно в consume callback проверяются две свежие подписи, полный owner-bound mount inventory, план, guest/Docker identity, свободные байты и inode. Контракт VM102 v1 и пустой executable allowlist сохранены.
+- Проверка: targeted A22-N authorization/executor/capacity pytest — 160 passed, 1 Linux-only skip на Windows. Дополнены TECHNICAL_SPEC, IMPLEMENTATION_PROMPT, agent.md и E8 README. VM/Docker/runtime не менялись; live capacity и A22-N остаются непроверенными.
+- В том же наборе admission issuer отклоняет JSON с повторяющимися ключами до проверки схемы; добавлена регрессия для дублирующегося `source_id`. Проверка issuer: 27 passed, 7 skipped (PostgreSQL DSN и POSIX O_NOFOLLOW недоступны на Windows); Ruff и `git diff --check` прошли.
+- Остаток: требуется независимый Linux review, live VM113 observer receipt и интеграция exact v3 artifacts в новый prestart/owner workflow до любого runtime применения.
+
 ## 1.0.1672 — 2026-12-07, Europe/Moscow
 
 - VM113_ACCESS дополнен read-only `Find-NetRoute`: Windows выбрал `remote-laptop` (metric 0) при параллельном Wi-Fi route `10.20.30.0/24` через `10.20.30.93` (metric 256). Зафиксировано как client-side route conflict и лишь вероятное объяснение Edge/Playwright timeout без bind; точная причина не доказана. Отмечено, что routes не менялись, а curl с Wi-Fi bind успешен.

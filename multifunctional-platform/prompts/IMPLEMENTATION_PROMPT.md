@@ -1439,3 +1439,27 @@ A22-N, full D12, PostgreSQL, backup/restore and target runtime proof open.
 ## Сбор источников NEWS RU
 
 Переиспользуй установленный `max_postiz_agent.collectors.collect_web` и `SafeHTTP` версии 0.15.28, включая ETag, Last-Modified и обработку 304. Сверяй внешний код по точному коммиту. Сначала сравни файлы, затем переноси только недостающую логику. Для Telegram/MAX нормализуй события после подключения авторизованного входа. Предоставленные файлы содержат 565 записей-кандидатов; каталог не подключён и не проверен на VM113. Прежний счёт 150 — исторический, неполный. Пропускай кандидатов в подготовку только через действующие проверки источника, прав, свежести, языка, происхождения и дедупликации.
+
+### E8 capacity gate for VM113 — 7 December 2026
+
+Use the immutable `deployment/e8/a22n-vm113-create-authorization-v3.schema.json`
+to bind the capacity policy SHA-256 and exact final signed observation SHA-256.
+Preserve the historical VM113 v2 schema as a separate file; the base
+`a22n-create-authorization.schema.json` remains VM102 v1 and must never be mutated
+to represent another contract version. Keep VM102 authorization
+schema v1 unchanged. Trust the observer public key only when pinned inside the
+owner-signed VM113 runtime-binding v3; never accept caller-supplied trusted keys
+or expected filesystem identities. Derive mount coverage from the exact
+owner-bound mount inventory and verify it covers root, Docker data root and all
+absolute bind sources in the exact merged Compose. Revalidate two sequential
+fresh signed observations, observer, plan, guest boot, Docker daemon/data root,
+byte and inode reserves, and exact digests immediately before durable consume,
+then revalidate again inside its consume callback. This currently rechecks the
+same signed bytes; it does not obtain a new measurement, so `max_receipt_age`
+does not close the capacity TOCTOU window. Do not describe this as fresh capacity
+at consume time. Keep the executable A22-N allowlist empty until a trusted
+nonce-bound observer produces a new signed receipt, its digest is durably stored,
+a final check runs immediately before Docker create, and competing writes are
+bounded or isolated. Capacity success remains non-authorizing. Current local
+tests are synthetic Windows checks only; they do not prove Linux, VM113, live
+capacity, production trust provisioning, Docker effects, or the 72-hour window.

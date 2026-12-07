@@ -4136,3 +4136,31 @@ may accept a mathematically integral JSON number such as `113.0`. The Python
 validator requires `type(vmid) is int` and performs signature, freshness,
 cross-field, inventory coverage, byte/inode reserve, canonical path and overlap
 checks. NUL, C0 and DEL control characters are rejected in filesystem paths.
+
+## E8 VM113 capacity binding in create preflight — 7 December 2026
+
+The VM113-only signed create contract is now schema version 3. VM102 remains on
+the unchanged version 1 contract. VM113 authorization binds both the capacity
+policy SHA-256 and exact second-observation SHA-256. Its owner-signed
+`a22n-vm113-runtime-binding-v3` pins the capacity observer ID, key ID, raw
+Ed25519 public key and its SHA-256; the binding itself remains pinned by the
+owner-signed authorization. The capacity observer key is therefore not supplied
+as an ordinary executor argument.
+
+Before create authorization can be durably consumed, the executor rechecks the
+signed policy and both sequential observations. The verifier derives expected
+filesystem rows from the exact mount-inventory artifact whose digest is bound
+by the owner runtime binding, verifies that inventory covers `/`, Docker data
+root and every absolute Compose bind source, and compares guest boot ID, Docker
+daemon ID/data root, observer ID, plan hash, policy hash and final receipt hash.
+The same verification runs again inside the durable consume callback. A22-N create remains blocked: both checks currently reuse the exact same observation bytes; the second check verifies signature, age and bindings but does not obtain a new measurement. The configured maximum age therefore cannot prove that free bytes/inodes remain above reserve at consume time. A nonce-bound observer protocol, durable digest of its challenged receipt, immediate pre-create recheck and bounded/isolation controls for competing writers are required before enabling any executable status. Keep the executable allowlist empty. A missing,
+stale, altered, low-byte/low-inode, mismatched observer, guest, daemon, mount,
+plan or signed digest fails before consume or create. A valid capacity result is
+still only `capacity_preflight_matched_not_authorized`.
+
+The shared executable plan allowlist remains empty and the create path remains
+blocked pending other A22-N gates. These are synthetic Windows checks of
+authorization/preflight/consume logic only. No live observer key, Linux mount,
+VM113 measurement, Docker create, workload, or 72-hour A22-N acceptance was
+performed. The VM113 v3 trust/mount inventory still needs independent Linux
+review and a fresh signed operational observation before it can be used.

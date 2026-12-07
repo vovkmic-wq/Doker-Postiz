@@ -21,7 +21,7 @@ from typing import Any, Protocol
 import a22n_create_authorization as authorization
 from a22n_execution_gate import require_news_russian_executable_plan
 from a22n_compose_fd_probe import (
-    _candidate_services, _daemon_identity, _sealed_compose_cli, held_docker_socket,
+    _candidate_services, _read_docker_json, _sealed_compose_cli, held_docker_socket,
     read_project_container_ids, sealed_compose_input,
 )
 
@@ -340,8 +340,11 @@ def execute_create_only(
 def execute_vm113_create_only(
     raw_authorization: bytes, raw_runtime_binding: bytes, actual: dict[str, Any], *,
     plan: dict[str, Any], target_artifacts: dict[str, bytes],
+    raw_capacity_policy: bytes | None = None,
+    raw_capacity_first_observation: bytes | None = None,
+    raw_capacity_second_observation: bytes | None = None,
 ) -> dict[str, Any]:
-    """Run one create through the sealed VM113 handoff after durable consumption."""
+    """Run one create after fresh signed capacity proof and durable consumption."""
     require_news_russian_executable_plan(plan)
     if sys.platform != "linux" or not hasattr(os, "memfd_create"):
         raise CreateExecutionError("A22N_EXECUTOR_LINUX_MEMFD_REQUIRED")
@@ -367,11 +370,32 @@ def execute_vm113_create_only(
         }}
 
         def observe_identity():
-            return {"vmid": 113, **identity, **_daemon_identity(docker)}
+            daemon_info, peer = _read_docker_json(
+                docker, "/info",
+                expected_peer={key: identity[key] for key in (
+                    "socket_peer_pid", "socket_peer_uid", "socket_peer_gid",
+                )},
+            )
+            data_root = daemon_info.get("DockerRootDir") if isinstance(daemon_info, dict) else None
+            daemon_id = daemon_info.get("ID") if isinstance(daemon_info, dict) else None
+            if (not isinstance(data_root, str) or not isinstance(daemon_id, str)
+                    or not 1 <= len(daemon_id) <= 128):
+                raise CreateExecutionError("A22N_EXECUTOR_VM113_DOCKER_IDENTITY_INVALID")
+            return {
+                "vmid": 113, **identity, "daemon_id": daemon_id,
+                "socket_peer_pid": peer["socket_peer_pid"],
+                "socket_peer_uid": peer["socket_peer_uid"],
+                "socket_peer_gid": peer["socket_peer_gid"],
+                "docker_data_root": data_root,
+            }
 
+        initial_runtime_identity = observe_identity()
         receipt = authorization.verify_vm113_create_preflight(
             raw_authorization, raw_runtime_binding, evidence,
-            runtime_identity=observe_identity(), target_artifacts=target_artifacts,
+            runtime_identity=initial_runtime_identity, target_artifacts=target_artifacts,
+            raw_capacity_policy=raw_capacity_policy,
+            raw_capacity_first_observation=raw_capacity_first_observation,
+            raw_capacity_second_observation=raw_capacity_second_observation,
         )
         if read_project_container_ids(docker, project):
             raise CreateExecutionError("A22N_EXECUTOR_VM113_PROJECT_NOT_EMPTY")
@@ -381,6 +405,9 @@ def execute_vm113_create_only(
         consumed = authorization.consume_vm113_authorization(
             raw_authorization, raw_runtime_binding, evidence,
             observe_identity=observe_identity, target_artifacts=target_artifacts,
+            raw_capacity_policy=raw_capacity_policy,
+            raw_capacity_first_observation=raw_capacity_first_observation,
+            raw_capacity_second_observation=raw_capacity_second_observation,
         )
         if (consumed.get("status") != "consumed_before_effect_no_executor"
                 or consumed.get("authorization_id") != receipt["authorization_id"]):
@@ -395,7 +422,7 @@ def execute_vm113_create_only(
         }
 
         def runner(args, *, cwd, env, timeout):
-            if observe_identity() != {"vmid": 113, **identity}:
+            if observe_identity() != initial_runtime_identity:
                 raise CreateExecutionError("A22N_EXECUTOR_VM113_DAEMON_CHANGED")
             return subprocess.run(
                 args, cwd=cwd, env=env, pass_fds=(cli, config, docker), check=False,

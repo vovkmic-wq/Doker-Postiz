@@ -10,7 +10,6 @@ from __future__ import annotations
 import base64
 from datetime import datetime, timezone
 import hashlib
-import json
 from pathlib import PurePosixPath
 import re
 import unicodedata
@@ -312,6 +311,9 @@ def verify_capacity_preflight(
         _fail("A22N_CAPACITY_REOBSERVATION_INVALID")
     return {
         "status": "capacity_preflight_matched_not_authorized",
+        "observer_id": policy["observer"]["observer_id"],
+        "guest": policy["guest"],
+        "docker": policy["docker"],
         "policy_sha256": policy_sha256,
         "capacity_receipt_sha256": hashlib.sha256(raw_reobservation).hexdigest(),
         "plan_sha256": expected_plan_sha256,

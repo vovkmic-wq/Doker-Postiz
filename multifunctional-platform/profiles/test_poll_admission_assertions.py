@@ -647,6 +647,11 @@ def test_http_client_rejects_shared_or_neighbor_issuer_hostname_before_sending_t
 
 @pytest.mark.parametrize("body", [
     b"not-json", b"{}",
+    (b'{"request_id":"00000000-0000-0000-0000-000000000001",'
+     b'"poll_id":"00000000-0000-0000-0000-000000000001",'
+     b'"source_id":"source-one","source_id":"source-two",'
+     b'"activation_revision":1,"profile_revision":"sha256:' + b"e" * 64
+     + b'","reissue_of":null}'),
     json.dumps({"request_id": str(uuid.uuid4()), "poll_id": str(uuid.uuid4()),
                 "source_id": "source-one", "activation_revision": True,
                 "profile_revision": "sha256:" + "e" * 64, "reissue_of": None}).encode(),

@@ -23,6 +23,15 @@ RFC1918_NETWORKS = tuple(ip_network(value) for value in (
 ))
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("POLL_ADMISSION_REQUEST_INVALID")
+        result[key] = value
+    return result
+
+
 def _read_secret_file(path: str, *, maximum: int, code: str) -> str:
     flags = (os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
              | getattr(os, "O_NONBLOCK", 0))
@@ -81,7 +90,7 @@ def _read_issuer_token() -> str:
 
 def _issue(body: bytes) -> dict[str, Any]:
     try:
-        request = json.loads(body)
+        request = json.loads(body, object_pairs_hook=_reject_duplicate_json_keys)
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise ValueError("POLL_ADMISSION_REQUEST_INVALID") from None
     keys = {"request_id", "poll_id", "source_id", "activation_revision", "profile_revision",

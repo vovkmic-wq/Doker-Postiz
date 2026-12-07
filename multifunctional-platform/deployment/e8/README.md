@@ -2874,6 +2874,35 @@ The JSON Schema checks envelope and field shape only. Cross-field policy versus
 inventory equality, freshness, signature validity, byte/inode reserves, path
 normalization, control-character rejection and overlap checks are enforced by
 `a22n_capacity_receipt.py`; passing JSON Schema alone is not validation.
+
+### VM113 create authorization capacity binding — 7 December 2026
+
+VM113 uses the immutable `a22n-vm113-create-authorization-v3.schema.json`;
+the prior VM113 contract is retained as `a22n-vm113-create-authorization-v2.schema.json`,
+and VM102 continues to use the unchanged `a22n-create-authorization.schema.json` v1.
+The verifier selects a static schema file and never mutates a historical schema in memory. The signed VM113 authorization binds the capacity policy hash and
+exact final-observation hash. Its owner-signed runtime-binding v3 pins the
+observer identity and Ed25519 public key, so executor callers cannot inject a
+trusted key. The exact owner-bound mount-inventory artifact supplies the
+filesystem mapping; preflight verifies `/`, Docker data root and all absolute
+Compose bind sources are covered, then validates two sequential signed
+observations against that inventory and the measured guest/Docker identity.
+The executor repeats this validation inside the durable authorization-consume
+callback immediately before consumption. Both checks currently reuse the same
+signed observation bytes; they do not obtain a new measurement, so the age limit
+does not close the capacity TOCTOU window. This code is not sufficient for an
+executable A22-N plan. Missing or invalid proof stops before consume and before
+any Docker create call.
+
+This remains a non-authorizing integration: the validator status is
+`capacity_preflight_matched_not_authorized`, and the A22-N executable status
+allowlist is still empty. Keep it empty until a nonce-bound fresh observer receipt
+is obtained during consume, its digest is durably stored, capacity is checked
+again immediately before Docker create, and competing writers are bounded or
+isolated. Targeted Windows synthetic checks passed 160 tests;
+one Linux sealed-descriptor test is skipped on Windows. No live VM113 capacity
+measurement, production observer key, Docker effect, or A22-N window has been
+verified. A fresh signed measurement and independent Linux review remain needed.
 ### Полный Windows check текущей ветки, 6 декабря 2026
 
 - `python scripts/check.py` завершился с кодом 0: 8 521 passed, 230 skipped, 0 failed/errors. Wheel, зависимости, lint, format, JavaScript, браузер и `git diff --check` прошли. Исполнитель Windows/Python 3.12, пакет 0.15.28.

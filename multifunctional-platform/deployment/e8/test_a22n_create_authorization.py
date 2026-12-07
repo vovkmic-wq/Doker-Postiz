@@ -38,6 +38,11 @@ NOW = datetime(2026, 12, 3, 10, 0, tzinfo=timezone.utc)
 PRIVATE = Ed25519PrivateKey.generate()
 PUBLIC = PRIVATE.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
 KEY_ID = "a22n-test-owner-v1"
+CAPACITY_KEY_ID = "a22n-capacity-test-v1"
+CAPACITY_PRIVATE = Ed25519PrivateKey.generate()
+CAPACITY_PUBLIC = CAPACITY_PRIVATE.public_key().public_bytes(
+    serialization.Encoding.Raw, serialization.PublicFormat.Raw,
+)
 
 
 def sha(char: str) -> str:
@@ -46,6 +51,27 @@ def sha(char: str) -> str:
 
 def sha_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def test_authorization_schemas_are_immutable_versioned_contracts() -> None:
+    schema_dir = Path(authorization.__file__).parent
+    v1 = json.loads((schema_dir / "a22n-create-authorization.schema.json").read_text(encoding="utf-8"))
+    v2 = json.loads((schema_dir / "a22n-vm113-create-authorization-v2.schema.json").read_text(encoding="utf-8"))
+    v3 = json.loads((schema_dir / "a22n-vm113-create-authorization-v3.schema.json").read_text(encoding="utf-8"))
+
+    assert v1["$id"].endswith("a22n-create-authorization-v1.json")
+    assert v1["properties"]["schema_version"]["const"] == 1
+    assert v1["$defs"]["payload"]["properties"]["target"]["properties"]["vmid"]["const"] == 102
+    assert v2["properties"]["schema_version"]["const"] == 2
+    assert "vm113_runtime_binding_sha256" in v2["$defs"]["payload"]["required"]
+    assert v2["$defs"]["payload"]["properties"]["target"]["properties"]["vmid"]["const"] == 113
+    assert v3["properties"]["schema_version"]["const"] == 3
+    assert {"capacity_policy_sha256", "capacity_receipt_sha256"} <= set(
+        v3["$defs"]["payload"]["properties"]["bindings"]["required"]
+    )
+    assert v3["$defs"]["payload"]["properties"]["target"]["properties"]["vmid"]["const"] == 113
+    for schema in (v1, v2, v3):
+        authorization.Draft202012Validator.check_schema(schema)
 
 
 def payload() -> dict:
@@ -85,6 +111,63 @@ def signed(payload_value: dict | None = None) -> dict:
         "payload": body,
         "signature": {"algorithm": "Ed25519", "key_id": KEY_ID, "value": base64.b64encode(PRIVATE.sign(canonical_bytes(body))).decode("ascii")},
     }
+
+
+def _capacity_sign(payload_value: dict) -> bytes:
+    return json.dumps({
+        "payload": payload_value,
+        "signature": {
+            "algorithm": "Ed25519", "key_id": CAPACITY_KEY_ID,
+            "value": base64.b64encode(CAPACITY_PRIVATE.sign(canonical_bytes(payload_value))).decode("ascii"),
+        },
+    }, separators=(",", ":")).encode("utf-8")
+
+
+def _capacity_evidence(intent: dict, identity: dict):
+    import a22n_capacity_receipt as capacity
+
+    plan_sha = intent["bindings"]["candidate_sha256"]
+    filesystems = [
+        {"paths": ["/"], "mountpoint": "/", "mount_uuid": str(UUID(int=101)), "device": "8:1",
+         "minimum_available_bytes": 1000, "minimum_available_inodes": 100},
+        {"paths": ["/srv/a22n/docker"], "mountpoint": "/srv/a22n",
+         "mount_uuid": str(UUID(int=102)), "device": "8:32",
+         "minimum_available_bytes": 1000, "minimum_available_inodes": 100},
+    ]
+    raw_inventory = canonical_bytes({
+        "schema": "a22n-vm113-filesystem-inventory-v1", "plan_sha256": plan_sha,
+        "filesystems": [{key: row[key] for key in ("paths", "mountpoint", "mount_uuid", "device")}
+                        for row in filesystems],
+    })
+    raw_policy = _capacity_sign({
+        "schema": capacity.CAPACITY_POLICY_SCHEMA, "policy_id": "synthetic-vm113-capacity",
+        "policy_version": "test-v1", "issued_at": "2026-12-03T09:00:00Z",
+        "expires_at": "2026-12-03T11:00:00Z", "max_receipt_age_seconds": 900,
+        "plan_sha256": plan_sha, "observer": {"observer_id": "synthetic-observer"},
+        "guest": {"vmid": 113, "boot_id": identity["boot_id"]},
+        "docker": {"daemon_id": intent["target"]["daemon_id"], "data_root": "/srv/a22n/docker"},
+        "filesystems": filesystems,
+    })
+    policy_sha = sha_bytes(raw_policy)
+
+    def observation(observed_at):
+        return _capacity_sign({
+            "schema": capacity.CAPACITY_RECEIPT_SCHEMA, "policy_sha256": policy_sha,
+            "plan_sha256": plan_sha, "observed_at": observed_at,
+            "observer_id": "synthetic-observer",
+            "guest": {"vmid": 113, "boot_id": identity["boot_id"]},
+            "docker": {"daemon_id": intent["target"]["daemon_id"], "data_root": "/srv/a22n/docker"},
+            "filesystems": [
+                {key: row[key] for key in ("paths", "mountpoint", "mount_uuid", "device")}
+                | {"available_bytes": 5000, "available_inodes": 500}
+                for row in filesystems
+            ],
+        })
+
+    first, second = observation("2026-12-03T09:59:00Z"), observation("2026-12-03T09:59:30Z")
+    intent["bindings"]["capacity_policy_sha256"] = policy_sha
+    intent["bindings"]["capacity_receipt_sha256"] = sha_bytes(second)
+    return raw_policy, first, second, raw_inventory
 
 
 def auth_bytes(envelope: dict | None = None) -> bytes:
@@ -146,6 +229,13 @@ def test_vm113_create_preflight_links_signed_runtime_without_enabling_executor(w
     intent = payload()
     intent["target"].update(vmid=113, volume_uuid=volume)
     intent["bindings"]["volume_uuid"] = volume
+    identity = {
+        "vmid": 113, "boot_id": str(UUID(int=113)), "daemon_id": intent["target"]["daemon_id"],
+        "docker_data_root": "/srv/a22n/docker",
+        "socket_device": 25, "socket_inode": 1214, "socket_peer_pid": 1,
+        "socket_peer_uid": 0, "socket_peer_gid": 0,
+    }
+    raw_capacity_policy, raw_capacity_first, raw_capacity_second, raw_inventory = _capacity_evidence(intent, identity)
     compose = authorization.canonical_bytes({
         "name": intent["target"]["project"],
         "services": {
@@ -154,37 +244,53 @@ def test_vm113_create_preflight_links_signed_runtime_without_enabling_executor(w
         },
     })
     intent["bindings"]["merged_compose_sha256"] = sha_bytes(compose)
-    identity = {
-        "vmid": 113, "boot_id": str(UUID(int=113)), "daemon_id": intent["target"]["daemon_id"],
-        "socket_device": 25, "socket_inode": 1214, "socket_peer_pid": 1,
-        "socket_peer_uid": 0, "socket_peer_gid": 0,
-    }
-    artifacts = dict(owner_compose=b"control", oci_index=b"index", network_inventory=b"network", mount_inventory=b"mount")
+    artifacts = dict(owner_compose=b"control", oci_index=b"index", network_inventory=b"network", mount_inventory=raw_inventory)
     binding = signed({
-        "schema": "a22n-vm113-runtime-binding-v2", "expires_at": intent["expires_at"],
+        "schema": "a22n-vm113-runtime-binding-v3", "expires_at": intent["expires_at"],
         "runtime": identity, "policy_sha256": intent["bindings"]["policy_sha256"],
         "owner_lock_sha256": intent["bindings"]["owner_lock_sha256"],
         "merged_compose_sha256": intent["bindings"]["merged_compose_sha256"],
         "compose_cli_sha256": intent["create_command"]["compose_plugin_sha256"],
+        "capacity_observer_id": "synthetic-observer", "capacity_observer_key_id": CAPACITY_KEY_ID,
+        "capacity_observer_public_key_b64": base64.b64encode(CAPACITY_PUBLIC).decode("ascii"),
+        "capacity_observer_public_key_sha256": sha_bytes(CAPACITY_PUBLIC),
         **{f"{name}_sha256": sha_bytes(data) for name, data in artifacts.items()},
     })
     del binding["schema_version"]
     raw_binding = auth_bytes(binding)
     intent["vm113_runtime_binding_sha256"] = sha_bytes(raw_binding)
     envelope = signed(intent)
-    envelope["schema_version"] = 2
+    envelope["schema_version"] = 3
     raw = auth_bytes(envelope)
     actual = actual_evidence(envelope)
     actual.update(vmid=113, volume_uuid=volume)
     actual["artifacts"]["merged_compose"] = compose
     actual["compose_files"][intent["create_command"]["merged_compose_path"]] = compose
     verify_vm113 = authorization.verify_vm113_create_preflight
-    args = {"runtime_identity": identity, "target_artifacts": artifacts}
+    args = {
+        "runtime_identity": identity, "target_artifacts": artifacts,
+        "raw_capacity_policy": raw_capacity_policy,
+        "raw_capacity_first_observation": raw_capacity_first,
+        "raw_capacity_second_observation": raw_capacity_second,
+    }
     if wrong_image:
         with pytest.raises(CreateAuthorizationError, match="A22N_VM113_AUTH_COMPOSE_ALLOWLIST_MISMATCH"):
             verify_vm113(raw, raw_binding, actual, **args)
         return
     assert verify_vm113(raw, raw_binding, actual, **args)["status"] == "vm113_create_preflight_matched_not_executable"
+    different_observer_binding = json.loads(raw_binding)["payload"]
+    different_observer_binding["capacity_observer_id"] = "different-observer"
+    signed_binding = signed(different_observer_binding)
+    del signed_binding["schema_version"]
+    raw_different_binding = auth_bytes(signed_binding)
+    different_intent = deepcopy(envelope["payload"])
+    different_intent["vm113_runtime_binding_sha256"] = sha_bytes(raw_different_binding)
+    signed_intent = signed(different_intent)
+    signed_intent["schema_version"] = 3
+    with pytest.raises(CreateAuthorizationError, match="A22N_VM113_CAPACITY_OBSERVER_BINDING_MISMATCH"):
+        verify_vm113(
+            auth_bytes(signed_intent), raw_different_binding, actual, **args,
+        )
     with pytest.raises(CreateAuthorizationError, match="A22N_AUTH_ENVELOPE_INVALID"):
         verify_authorization(raw)
     with pytest.raises(CreateAuthorizationError, match="A22N_VM113_AUTH_RUNTIME_BINDING_HASH_MISMATCH"):
@@ -193,6 +299,28 @@ def test_vm113_create_preflight_links_signed_runtime_without_enabling_executor(w
         verify_vm113(raw, raw_binding, actual, **{**args, "runtime_identity": {**identity, "socket_inode": 9}})
     with pytest.raises(CreateAuthorizationError, match="A22N_AUTH_ACTUAL_STATE_MISMATCH"):
         verify_vm113(raw, raw_binding, {**actual, "vmid": 102}, **args)
+    with pytest.raises(CreateAuthorizationError, match="A22N_VM113_CAPACITY_EVIDENCE_REQUIRED"):
+        verify_vm113(raw, raw_binding, actual, runtime_identity=identity, target_artifacts=artifacts)
+    changed_observation = json.loads(raw_capacity_second)
+    changed_observation["payload"]["observed_at"] = "2026-12-03T08:00:00Z"
+    stale = _capacity_sign(changed_observation["payload"])
+    with pytest.raises(CreateAuthorizationError, match="A22N_CAPACITY_RECEIPT_STALE"):
+        verify_vm113(
+            raw, raw_binding, actual, runtime_identity=identity, target_artifacts=artifacts,
+            raw_capacity_policy=raw_capacity_policy,
+            raw_capacity_first_observation=raw_capacity_first,
+            raw_capacity_second_observation=stale,
+        )
+    changed_second = json.loads(raw_capacity_second)
+    changed_second["payload"]["filesystems"][0]["available_bytes"] = 4999
+    digest_mismatch = _capacity_sign(changed_second["payload"])
+    with pytest.raises(CreateAuthorizationError, match="A22N_VM113_CAPACITY_BINDING_MISMATCH"):
+        verify_vm113(
+            raw, raw_binding, actual, runtime_identity=identity, target_artifacts=artifacts,
+            raw_capacity_policy=raw_capacity_policy,
+            raw_capacity_first_observation=raw_capacity_first,
+            raw_capacity_second_observation=digest_mismatch,
+        )
 
     journal, poison = tmp_path / "authorization.sqlite3", tmp_path / "unknown-outcome.poison"
     authorization._initialize_test_consume_journal(journal, poison)
@@ -207,13 +335,41 @@ def test_vm113_create_preflight_links_signed_runtime_without_enabling_executor(w
 
     monkeypatch.setattr(authorization, "_consume_with_paths", consume_test_journal)
     consume = authorization.consume_vm113_authorization
+    low = json.loads(raw_capacity_second)
+    low["payload"]["filesystems"][0]["available_inodes"] = 1
+    low_capacity = _capacity_sign(low["payload"])
+    with pytest.raises(CreateAuthorizationError, match="A22N_CAPACITY_BELOW_RESERVE"):
+        consume(
+            raw, raw_binding, actual, observe_identity=lambda: identity, target_artifacts=artifacts,
+            raw_capacity_policy=raw_capacity_policy,
+            raw_capacity_first_observation=raw_capacity_first,
+            raw_capacity_second_observation=low_capacity,
+        )
+    with sqlite3.connect(journal) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM consumed_authorizations").fetchone()[0] == 0
+    assert poison.read_bytes() == b"0"
     observations = iter((identity, {**identity, "socket_inode": 9}))
     with pytest.raises(CreateAuthorizationError, match="A22N_VM113_BINDING_RUNTIME_MISMATCH"):
-        consume(raw, raw_binding, actual, observe_identity=lambda: next(observations), target_artifacts=artifacts)
-    receipt = consume(raw, raw_binding, actual, observe_identity=lambda: identity, target_artifacts=artifacts)
+        consume(
+            raw, raw_binding, actual, observe_identity=lambda: next(observations), target_artifacts=artifacts,
+            raw_capacity_policy=raw_capacity_policy,
+            raw_capacity_first_observation=raw_capacity_first,
+            raw_capacity_second_observation=raw_capacity_second,
+        )
+    receipt = consume(
+        raw, raw_binding, actual, observe_identity=lambda: identity, target_artifacts=artifacts,
+        raw_capacity_policy=raw_capacity_policy,
+        raw_capacity_first_observation=raw_capacity_first,
+        raw_capacity_second_observation=raw_capacity_second,
+    )
     assert receipt["authorization_id"] == intent["authorization_id"]
     with pytest.raises(authorization.CreateConsumeUnavailable, match="A22N_AUTH_CONSUME_REPLAY_ID"):
-        consume(raw, raw_binding, actual, observe_identity=lambda: identity, target_artifacts=artifacts)
+        consume(
+            raw, raw_binding, actual, observe_identity=lambda: identity, target_artifacts=artifacts,
+            raw_capacity_policy=raw_capacity_policy,
+            raw_capacity_first_observation=raw_capacity_first,
+            raw_capacity_second_observation=raw_capacity_second,
+        )
 
 
 @pytest.mark.parametrize(

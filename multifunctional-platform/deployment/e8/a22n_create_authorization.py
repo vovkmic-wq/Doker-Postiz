@@ -139,6 +139,15 @@ def _valid_hash(value: Any) -> bool:
     return isinstance(value, str) and HASH_RE.fullmatch(value) is not None
 
 
+def _canonical_vm113_path(value: Any) -> bool:
+    return (
+        isinstance(value, str) and value.startswith("/") and "//" not in value
+        and "\\" not in value and str(PurePosixPath(value)) == value
+        and not any(part in {".", ".."} for part in value.split("/"))
+        and not any(ord(char) < 32 or ord(char) == 127 for char in value)
+    )
+
+
 def _read_trusted_pins() -> dict[str, Any]:
     """Read pins from the fixed root-owned, read-only Linux secret mount."""
     if os.name != "posix" or TRUST_PINS_PATH.parent != Path(TRUST_MOUNTPOINT):
@@ -218,16 +227,12 @@ def _mountinfo_has_exact_read_only_mount(
 
 def _validate_schema(envelope: dict[str, Any], *, vm113: bool = False) -> None:
     try:
-        schema_path = Path(__file__).with_name("a22n-create-authorization.schema.json")
+        schema_name = (
+            "a22n-vm113-create-authorization-v3.schema.json"
+            if vm113 else "a22n-create-authorization.schema.json"
+        )
+        schema_path = Path(__file__).with_name(schema_name)
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
-        if vm113:
-            schema["properties"]["schema_version"]["const"] = 2
-            payload_schema = schema["$defs"]["payload"]
-            payload_schema["maxProperties"] += 1
-            name = "vm113_runtime_binding_sha256"
-            payload_schema["required"].append(name)
-            payload_schema["properties"][name] = {"$ref": "#/$defs/sha256"}
-            payload_schema["properties"]["target"]["properties"]["vmid"]["const"] = 113
         Draft202012Validator.check_schema(schema)
         errors = list(Draft202012Validator(schema).iter_errors(envelope))
     except (OSError, json.JSONDecodeError, ValueError):
@@ -277,10 +282,17 @@ def _validate_payload(payload: Any, *, now: datetime, expected_vmid: int = 102) 
         _fail("A22N_AUTH_VOLUME_INVALID")
 
     bindings = payload["bindings"]
-    if not isinstance(bindings, dict) or set(bindings) != REQUIRED_BINDINGS:
+    expected_bindings = REQUIRED_BINDINGS
+    if expected_vmid == 113:
+        expected_bindings = REQUIRED_BINDINGS | {"capacity_policy_sha256", "capacity_receipt_sha256"}
+    if not isinstance(bindings, dict) or set(bindings) != expected_bindings:
         _fail("A22N_AUTH_BINDINGS_INVALID")
     if any(not _valid_hash(bindings.get(k)) for k in ("candidate_sha256", "lock_sha256", "manifest_sha256", "merged_compose_sha256", "policy_sha256", "owner_lock_sha256")):
         _fail("A22N_AUTH_BINDINGS_INVALID")
+    if expected_vmid == 113 and any(
+        not _valid_hash(bindings.get(k)) for k in ("capacity_policy_sha256", "capacity_receipt_sha256")
+    ):
+        _fail("A22N_AUTH_CAPACITY_BINDING_INVALID")
     for field in ("source_inputs", "image_receipts"):
         records = bindings[field]
         if not isinstance(records, dict) or not records or any(not isinstance(k, str) or not _valid_hash(v) for k, v in records.items()):
@@ -419,18 +431,42 @@ def verify_vm113_runtime_binding(
     if not isinstance(payload, dict):
         _fail("A22N_VM113_BINDING_PAYLOAD_INVALID")
     schema = payload.get("schema")
-    if schema == "a22n-vm113-runtime-binding-v2":
+    if schema in {"a22n-vm113-runtime-binding-v2", "a22n-vm113-runtime-binding-v3"}:
         required = {"owner_compose", "oci_index", "network_inventory", "mount_inventory"}
         if not isinstance(target_artifacts, Mapping) or target_artifacts.keys() != required:
             _fail("A22N_VM113_BINDING_TARGET_ARTIFACTS_REQUIRED")
         artifacts.update({f"{name}_sha256": target_artifacts[name] for name in sorted(required)})
     elif schema != "a22n-vm113-runtime-binding-v1" or target_artifacts is not None:
         _fail("A22N_VM113_BINDING_PAYLOAD_INVALID")
+    if schema == "a22n-vm113-runtime-binding-v3":
+        runtime_fields = runtime_fields | {"docker_data_root"}
+        capacity_trust_fields = {
+            "capacity_observer_id", "capacity_observer_key_id",
+            "capacity_observer_public_key_b64", "capacity_observer_public_key_sha256",
+        }
+    else:
+        capacity_trust_fields = set()
     if (
-        set(payload) != {"schema", "expires_at", "runtime"} | artifacts.keys() | pin_fields
+        set(payload) != {"schema", "expires_at", "runtime"} | artifacts.keys() | pin_fields | capacity_trust_fields
         or not all(_valid_hash(payload[key]) for key in artifacts.keys() | pin_fields)
     ):
         _fail("A22N_VM113_BINDING_PAYLOAD_INVALID")
+    capacity_public_key = None
+    if schema == "a22n-vm113-runtime-binding-v3":
+        try:
+            capacity_public_key = base64.b64decode(payload["capacity_observer_public_key_b64"], validate=True)
+        except (ValueError, TypeError, KeyError):
+            _fail("A22N_VM113_CAPACITY_TRUST_INVALID")
+        if (
+            not isinstance(payload["capacity_observer_id"], str)
+            or not payload["capacity_observer_id"]
+            or not isinstance(payload["capacity_observer_key_id"], str)
+            or re.fullmatch(r"[A-Za-z0-9._-]{1,96}", payload["capacity_observer_key_id"]) is None
+            or len(capacity_public_key) != 32
+            or not _valid_hash(payload["capacity_observer_public_key_sha256"])
+            or hashlib.sha256(capacity_public_key).hexdigest() != payload["capacity_observer_public_key_sha256"]
+        ):
+            _fail("A22N_VM113_CAPACITY_TRUST_INVALID")
     pins = _read_trusted_pins()
     _verify_owner_signature(payload, envelope["signature"], pins)
     if any(payload[key] != pins[key] for key in pin_fields):
@@ -452,6 +488,8 @@ def verify_vm113_runtime_binding(
         ))
         or not runtime["socket_inode"]
         or not runtime["socket_peer_pid"]
+        or schema == "a22n-vm113-runtime-binding-v3"
+        and not _canonical_vm113_path(runtime["docker_data_root"])
     ):
         _fail("A22N_VM113_BINDING_RUNTIME_INVALID")
     try:
@@ -470,10 +508,18 @@ def verify_vm113_runtime_binding(
         for key, data in artifacts.items()
     ):
         _fail("A22N_VM113_BINDING_ARTIFACT_MISMATCH")
-    return {
+    result = {
         "status": "vm113_runtime_binding_matched_not_authorized",
         "payload_sha256": hashlib.sha256(canonical_bytes(payload)).hexdigest(),
+        "runtime_identity": runtime,
     }
+    if capacity_public_key is not None:
+        result["capacity_trust"] = {
+            "observer_id": payload["capacity_observer_id"],
+            "key_id": payload["capacity_observer_key_id"],
+            "public_key": capacity_public_key,
+        }
+    return result
 
 
 def verify_vm113_runtime_binding_signature(
@@ -499,14 +545,36 @@ def verify_vm113_runtime_binding_signature(
         "socket_peer_pid", "socket_peer_uid", "socket_peer_gid",
     }
     required_target = {"owner_compose", "oci_index", "network_inventory", "mount_inventory"}
-    if not isinstance(payload, dict) or payload.get("schema") != "a22n-vm113-runtime-binding-v2":
+    if not isinstance(payload, dict) or payload.get("schema") not in {
+        "a22n-vm113-runtime-binding-v2", "a22n-vm113-runtime-binding-v3",
+    }:
         _fail("A22N_VM113_BINDING_PAYLOAD_INVALID")
     if not isinstance(target_artifacts, Mapping) or target_artifacts.keys() != required_target:
         _fail("A22N_VM113_BINDING_TARGET_ARTIFACTS_REQUIRED")
     artifacts.update({f"{name}_sha256": target_artifacts[name] for name in sorted(required_target)})
-    if (set(payload) != {"schema", "expires_at", "runtime"} | artifacts.keys() | pin_fields
+    capacity_trust_fields = ({
+        "capacity_observer_id", "capacity_observer_key_id",
+        "capacity_observer_public_key_b64", "capacity_observer_public_key_sha256",
+    } if payload["schema"] == "a22n-vm113-runtime-binding-v3" else set())
+    if capacity_trust_fields:
+        runtime_fields = runtime_fields | {"docker_data_root"}
+    if (set(payload) != {"schema", "expires_at", "runtime"} | artifacts.keys() | pin_fields | capacity_trust_fields
             or not all(_valid_hash(payload.get(key)) for key in artifacts.keys() | pin_fields)):
         _fail("A22N_VM113_BINDING_PAYLOAD_INVALID")
+    if capacity_trust_fields:
+        try:
+            capacity_public_key = base64.b64decode(payload["capacity_observer_public_key_b64"], validate=True)
+        except (ValueError, TypeError, KeyError):
+            _fail("A22N_VM113_CAPACITY_TRUST_INVALID")
+        if (
+            not isinstance(payload["capacity_observer_id"], str) or not payload["capacity_observer_id"]
+            or not isinstance(payload["capacity_observer_key_id"], str)
+            or re.fullmatch(r"[A-Za-z0-9._-]{1,96}", payload["capacity_observer_key_id"]) is None
+            or len(capacity_public_key) != 32
+            or not _valid_hash(payload["capacity_observer_public_key_sha256"])
+            or hashlib.sha256(capacity_public_key).hexdigest() != payload["capacity_observer_public_key_sha256"]
+        ):
+            _fail("A22N_VM113_CAPACITY_TRUST_INVALID")
     runtime = payload["runtime"]
     if (not isinstance(runtime, dict) or set(runtime) != runtime_fields
             or type(runtime["vmid"]) is not int or runtime["vmid"] != 113
@@ -514,7 +582,8 @@ def verify_vm113_runtime_binding_signature(
             or type(runtime["socket_peer_uid"]) is not int or runtime["socket_peer_uid"] != 0
             or any(type(runtime[key]) is not int or runtime[key] < 0 for key in (
                 "socket_device", "socket_inode", "socket_peer_pid", "socket_peer_gid"
-            )) or not runtime["socket_inode"] or not runtime["socket_peer_pid"]):
+            )) or not runtime["socket_inode"] or not runtime["socket_peer_pid"]
+            or capacity_trust_fields and not _canonical_vm113_path(runtime["docker_data_root"])):
         _fail("A22N_VM113_BINDING_RUNTIME_INVALID")
     try:
         if str(UUID(runtime["boot_id"])) != runtime["boot_id"]:
@@ -530,10 +599,139 @@ def verify_vm113_runtime_binding_signature(
     if any(not isinstance(data, bytes) or hashlib.sha256(data).hexdigest() != payload[key]
            for key, data in artifacts.items()):
         _fail("A22N_VM113_BINDING_ARTIFACT_MISMATCH")
-    return {
+    result = {
         "status": "signed_runtime_binding_validated_not_observed",
         "payload_sha256": hashlib.sha256(canonical_bytes(payload)).hexdigest(),
+        "runtime_identity_claim": runtime,
     }
+    if capacity_trust_fields:
+        result["capacity_trust"] = {
+            "observer_id": payload["capacity_observer_id"],
+            "key_id": payload["capacity_observer_key_id"],
+            "public_key": capacity_public_key,
+        }
+    return result
+
+
+def _verify_vm113_capacity_preflight(
+    raw_policy: bytes | None,
+    raw_first_observation: bytes | None,
+    raw_second_observation: bytes | None,
+    *,
+    runtime_binding: dict[str, Any],
+    bindings: dict[str, Any],
+    mount_inventory: bytes,
+    merged_compose: bytes,
+) -> dict[str, str]:
+    """Reverify capacity proof from owner-pinned observer key and signed inventory."""
+    if any(not isinstance(raw, bytes) for raw in (
+        raw_policy, raw_first_observation, raw_second_observation, mount_inventory,
+    )):
+        _fail("A22N_VM113_CAPACITY_EVIDENCE_REQUIRED")
+    trust = runtime_binding.get("capacity_trust")
+    if not isinstance(trust, dict) or set(trust) != {"observer_id", "key_id", "public_key"}:
+        _fail("A22N_VM113_CAPACITY_TRUST_INVALID")
+    if hashlib.sha256(raw_policy).hexdigest() != bindings.get("capacity_policy_sha256"):
+        _fail("A22N_VM113_CAPACITY_POLICY_BINDING_MISMATCH")
+    try:
+        inventory_payload = parse_authorization_json(mount_inventory, max_bytes=256 * 1024)
+    except CreateAuthorizationError:
+        _fail("A22N_VM113_CAPACITY_INVENTORY_INVALID")
+    if (
+        set(inventory_payload) != {"schema", "plan_sha256", "filesystems"}
+        or inventory_payload.get("schema") != "a22n-vm113-filesystem-inventory-v1"
+        or inventory_payload.get("plan_sha256") != bindings.get("candidate_sha256")
+        or not isinstance(inventory_payload.get("filesystems"), list)
+        or not inventory_payload["filesystems"]
+        or len(inventory_payload["filesystems"]) > 64
+    ):
+        _fail("A22N_VM113_CAPACITY_INVENTORY_INVALID")
+    for row in inventory_payload["filesystems"]:
+        if (
+            not isinstance(row, dict)
+            or set(row) != {"paths", "mountpoint", "mount_uuid", "device"}
+            or not isinstance(row.get("paths"), list)
+            or not row["paths"]
+            or any(not isinstance(path, str) for path in row["paths"])
+        ):
+            _fail("A22N_VM113_CAPACITY_INVENTORY_INVALID")
+    try:
+        compose_model = parse_authorization_json(merged_compose, max_bytes=1024 * 1024)
+    except CreateAuthorizationError:
+        _fail("A22N_VM113_CAPACITY_COMPOSE_INVALID")
+    services = compose_model.get("services")
+    if not isinstance(services, dict) or not services:
+        _fail("A22N_VM113_CAPACITY_COMPOSE_INVALID")
+    required_paths = {"/"}
+    for service in services.values():
+        if not isinstance(service, dict):
+            _fail("A22N_VM113_CAPACITY_COMPOSE_INVALID")
+        mounts = service.get("volumes", [])
+        if not isinstance(mounts, list):
+            _fail("A22N_VM113_CAPACITY_COMPOSE_INVALID")
+        for mount in mounts:
+            if isinstance(mount, dict):
+                if mount.get("type") == "bind":
+                    source = mount.get("source")
+                    if not isinstance(source, str) or not source.startswith("/"):
+                        _fail("A22N_VM113_CAPACITY_COMPOSE_INVALID")
+                    required_paths.add(source)
+            elif isinstance(mount, str):
+                source = mount.split(":", 1)[0]
+                if source.startswith("/"):
+                    required_paths.add(source)
+                elif source in {".", ".."} or source.startswith(("./", "../")):
+                    _fail("A22N_VM113_CAPACITY_COMPOSE_INVALID")
+            else:
+                _fail("A22N_VM113_CAPACITY_COMPOSE_INVALID")
+    inventory_paths = {
+        path for row in inventory_payload["filesystems"]
+        if isinstance(row, dict) and isinstance(row.get("paths"), list)
+        for path in row["paths"]
+    }
+    if not required_paths.issubset(inventory_paths):
+        _fail("A22N_VM113_CAPACITY_INVENTORY_INCOMPLETE")
+    try:
+        from a22n_capacity_receipt import verify_capacity_preflight
+
+        receipt = verify_capacity_preflight(
+            raw_policy, raw_first_observation, raw_second_observation,
+            trusted_keys={trust["key_id"]: trust["public_key"]},
+            expected_plan_sha256=bindings["candidate_sha256"],
+            expected_filesystems={
+                "plan_sha256": inventory_payload["plan_sha256"],
+                "filesystems": inventory_payload["filesystems"],
+            },
+            now=_utc_now(),
+        )
+    except (ValueError, TypeError, KeyError) as exc:
+        code = str(exc)
+        if code.startswith("A22N_CAPACITY_"):
+            _fail(code)
+        _fail("A22N_VM113_CAPACITY_PREFLIGHT_INVALID")
+    runtime_identity = runtime_binding.get("runtime_identity") or runtime_binding.get("runtime_identity_claim")
+    if not isinstance(runtime_identity, dict):
+        _fail("A22N_VM113_CAPACITY_RUNTIME_BINDING_INVALID")
+    expected_guest = {key: runtime_identity.get(key) for key in ("vmid", "boot_id")}
+    expected_docker = {
+        "daemon_id": runtime_identity.get("daemon_id"),
+        "data_root": runtime_identity.get("docker_data_root"),
+    }
+    if (
+        receipt.get("status") != "capacity_preflight_matched_not_authorized"
+        or receipt.get("observer_id") != trust["observer_id"]
+        or receipt.get("guest") != expected_guest
+        or receipt.get("docker") != expected_docker
+        or receipt.get("plan_sha256") != bindings.get("candidate_sha256")
+        or receipt.get("policy_sha256") != bindings.get("capacity_policy_sha256")
+        or receipt.get("capacity_receipt_sha256") != bindings.get("capacity_receipt_sha256")
+    ):
+        if receipt.get("observer_id") != trust["observer_id"]:
+            _fail("A22N_VM113_CAPACITY_OBSERVER_BINDING_MISMATCH")
+        if receipt.get("guest") != expected_guest or receipt.get("docker") != expected_docker:
+            _fail("A22N_VM113_CAPACITY_RUNTIME_BINDING_MISMATCH")
+        _fail("A22N_VM113_CAPACITY_BINDING_MISMATCH")
+    return receipt
 
 
 def verify_actual_evidence(raw_authorization: bytes, actual: dict[str, Any]) -> dict[str, Any]:
@@ -551,10 +749,13 @@ def verify_actual_evidence(raw_authorization: bytes, actual: dict[str, Any]) -> 
 def verify_vm113_create_preflight(
     raw_authorization: bytes, raw_runtime_binding: bytes, actual: dict[str, Any], *,
     runtime_identity: dict[str, Any], target_artifacts: Mapping[str, bytes],
+    raw_capacity_policy: bytes | None = None,
+    raw_capacity_first_observation: bytes | None = None,
+    raw_capacity_second_observation: bytes | None = None,
 ) -> dict[str, Any]:
-    """Verify VM113's signed intent and runtime together, without consuming either."""
+    """Verify VM113's signed intent, live capacity proof and runtime without consuming."""
     envelope = parse_authorization_json(raw_authorization)
-    if set(envelope) != {"schema_version", "payload", "signature"} or envelope.get("schema_version") != 2:
+    if set(envelope) != {"schema_version", "payload", "signature"} or envelope.get("schema_version") != 3:
         _fail("A22N_AUTH_ENVELOPE_INVALID")
     _validate_schema(envelope, vm113=True)
     signed_payload = envelope["payload"]
@@ -577,6 +778,11 @@ def verify_vm113_create_preflight(
         raw_runtime_binding, identity=runtime_identity, merged_compose=actual["artifacts"]["merged_compose"],
         compose_cli=actual["artifacts"]["compose_plugin"], target_artifacts=target_artifacts,
     )
+    capacity = _verify_vm113_capacity_preflight(
+        raw_capacity_policy, raw_capacity_first_observation, raw_capacity_second_observation,
+        runtime_binding=runtime, bindings=evidence, mount_inventory=target_artifacts["mount_inventory"],
+        merged_compose=actual["artifacts"]["merged_compose"],
+    )
     merged = parse_authorization_json(actual["artifacts"]["merged_compose"], max_bytes=1024 * 1024)
     services = merged.get("services")
     images = payload["allowlist"]["images"]
@@ -594,12 +800,17 @@ def verify_vm113_create_preflight(
         "status": "vm113_create_preflight_matched_not_executable",
         "authorization_id": payload["authorization_id"],
         "runtime_payload_sha256": runtime["payload_sha256"],
+        "capacity_policy_sha256": capacity["policy_sha256"],
+        "capacity_receipt_sha256": capacity["capacity_receipt_sha256"],
     }
 
 
 def verify_vm113_signed_bundle(
     raw_authorization: bytes, raw_runtime_binding: bytes, *,
     artifact_evidence: dict[str, Any], target_artifacts: Mapping[str, bytes],
+    raw_capacity_policy: bytes | None = None,
+    raw_capacity_first_observation: bytes | None = None,
+    raw_capacity_second_observation: bytes | None = None,
 ) -> dict[str, Any]:
     """Verify signed authorization and artifact bytes without runtime observations.
 
@@ -607,7 +818,7 @@ def verify_vm113_signed_bundle(
     result must never be treated as a measured VM113 or Docker match.
     """
     envelope = parse_authorization_json(raw_authorization)
-    if set(envelope) != {"schema_version", "payload", "signature"} or envelope.get("schema_version") != 2:
+    if set(envelope) != {"schema_version", "payload", "signature"} or envelope.get("schema_version") != 3:
         _fail("A22N_AUTH_ENVELOPE_INVALID")
     _validate_schema(envelope, vm113=True)
     pins = _read_trusted_pins()
@@ -629,12 +840,19 @@ def verify_vm113_signed_bundle(
         compose_cli=artifact_evidence["artifacts"]["compose_plugin"],
         target_artifacts=target_artifacts,
     )
+    capacity = _verify_vm113_capacity_preflight(
+        raw_capacity_policy, raw_capacity_first_observation, raw_capacity_second_observation,
+        runtime_binding=runtime, bindings=bindings, mount_inventory=target_artifacts["mount_inventory"],
+        merged_compose=artifact_evidence["artifacts"]["merged_compose"],
+    )
     return {
         "status": "signed_bundle_validated_not_runtime_matched",
         "authorization_id": payload["authorization_id"],
         "authorization_sha256": hashlib.sha256(raw_authorization).hexdigest(),
         "runtime_binding_sha256": hashlib.sha256(raw_runtime_binding).hexdigest(),
         "runtime_payload_sha256": runtime["payload_sha256"],
+        "capacity_policy_sha256": capacity["policy_sha256"],
+        "capacity_receipt_sha256": capacity["capacity_receipt_sha256"],
     }
 
 
@@ -1081,12 +1299,18 @@ def consume_authorization(raw_authorization: bytes, actual: dict[str, Any]) -> d
 def consume_vm113_authorization(
     raw_authorization: bytes, raw_runtime_binding: bytes, actual: dict[str, Any], *,
     observe_identity: Callable[[], dict[str, Any]], target_artifacts: Mapping[str, bytes],
+    raw_capacity_policy: bytes,
+    raw_capacity_first_observation: bytes,
+    raw_capacity_second_observation: bytes,
 ) -> dict[str, Any]:
-    """Consume v2 once, reobserving the held Docker connection under the writer lock."""
+    """Consume v3 once after rechecking capacity and held Docker identity under lock."""
     def verify_payload(raw: bytes, evidence: dict[str, Any]) -> dict[str, Any]:
         receipt = verify_vm113_create_preflight(
             raw, raw_runtime_binding, evidence,
             runtime_identity=observe_identity(), target_artifacts=target_artifacts,
+            raw_capacity_policy=raw_capacity_policy,
+            raw_capacity_first_observation=raw_capacity_first_observation,
+            raw_capacity_second_observation=raw_capacity_second_observation,
         )
         payload = parse_authorization_json(raw)["payload"]
         if receipt["authorization_id"] != payload["authorization_id"]:

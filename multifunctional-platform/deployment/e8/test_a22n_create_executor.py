@@ -20,6 +20,14 @@ import a22n_create_executor as executor
 from a22n_execution_gate import ExecutionGateError
 
 
+SYNTHETIC_DAEMON_IDENTITY = {
+    "boot_id": "00000000-0000-0000-0000-000000000113",
+    "socket_device": 25, "socket_inode": 1214,
+    "socket_peer_pid": 1, "socket_peer_uid": 0, "socket_peer_gid": 0,
+    "daemon_id": "test",
+}
+
+
 def _write_marker(marker: Path, contents: bytes) -> None:
     marker.write_bytes(contents)
     if os.name == "posix":
@@ -93,6 +101,53 @@ def test_vm113_create_remains_subject_to_execution_gate():
         executor.execute_vm113_create_only(b"", b"", {}, plan={}, target_artifacts={})
 
 
+def test_vm113_capacity_preflight_failure_stops_before_readback_consume_or_effect(monkeypatch):
+    payload, _receipt = _payload()
+    project = "a22n-vm113-news-audit"
+    payload["target"]["project"] = project
+    payload["create_command"]["argv"][2:4] = ["--project-name", project]
+    payload["create_command"]["compose_plugin_path"] = "/test/compose"
+    raw = json.dumps({"payload": payload}).encode()
+    compose = json.dumps({
+        "name": project,
+        "services": {name: {"image": "sha256:" + "a" * 64, "pull_policy": "never"}
+                     for name in payload["allowlist"]["services"]},
+    }).encode()
+    calls = []
+    monkeypatch.setattr(executor, "require_news_russian_executable_plan", lambda _plan: None)
+    monkeypatch.setattr(executor.sys, "platform", "linux")
+    monkeypatch.setattr(executor.os, "memfd_create", lambda *_args: None, raising=False)
+    monkeypatch.setattr(executor, "_sealed_compose_cli", lambda _binary: nullcontext(17))
+    monkeypatch.setattr(executor, "sealed_compose_input", lambda _compose: nullcontext(18))
+    monkeypatch.setattr(executor, "held_docker_socket", lambda _path: nullcontext((19, SYNTHETIC_DAEMON_IDENTITY)))
+    monkeypatch.setattr(executor, "_read_docker_json", lambda *_args, **_kwargs: (
+        {"DockerRootDir": "/srv/a22n/docker", "ID": "test"},
+        {key: SYNTHETIC_DAEMON_IDENTITY[key] for key in ("socket_peer_pid", "socket_peer_uid", "socket_peer_gid")},
+    ))
+    monkeypatch.setattr(executor, "read_project_container_ids", lambda *_args: calls.append("read-project"))
+    monkeypatch.setattr(Path, "read_bytes", lambda path: compose if path.name == "18" else b"cli")
+
+    def reject_capacity(*_args, **_kwargs):
+        calls.append("capacity-preflight")
+        raise executor.authorization.CreateAuthorizationError("A22N_CAPACITY_BELOW_RESERVE")
+
+    monkeypatch.setattr(executor.authorization, "verify_vm113_create_preflight", reject_capacity)
+    monkeypatch.setattr(
+        executor.authorization, "consume_vm113_authorization",
+        lambda *_args, **_kwargs: calls.append("consume"),
+    )
+    monkeypatch.setattr(executor, "_reserve_intent", lambda *_args: calls.append("reserve"))
+    monkeypatch.setattr(executor.subprocess, "run", lambda *_args, **_kwargs: calls.append("create"))
+
+    with pytest.raises(executor.authorization.CreateAuthorizationError, match="A22N_CAPACITY_BELOW_RESERVE"):
+        executor.execute_vm113_create_only(
+            raw, b"binding", {"artifacts": {"merged_compose": compose}}, plan={}, target_artifacts={},
+            raw_capacity_policy=b"policy", raw_capacity_first_observation=b"first",
+            raw_capacity_second_observation=b"second",
+        )
+    assert calls == ["capacity-preflight"]
+
+
 @pytest.mark.parametrize("durable", [True, False])
 def test_vm113_create_handoff_uses_only_held_descriptors_after_consume(monkeypatch, durable):
     payload, _ = _payload()
@@ -112,8 +167,11 @@ def test_vm113_create_handoff_uses_only_held_descriptors_after_consume(monkeypat
     monkeypatch.setattr(executor.os, "memfd_create", lambda *_args: None, raising=False)
     monkeypatch.setattr(executor, "_sealed_compose_cli", lambda _binary: nullcontext(17))
     monkeypatch.setattr(executor, "sealed_compose_input", lambda _compose: nullcontext(18))
-    monkeypatch.setattr(executor, "held_docker_socket", lambda _path: nullcontext((19, {"daemon_id": "test"})))
-    monkeypatch.setattr(executor, "_daemon_identity", lambda _fd: {"daemon_id": "test"})
+    monkeypatch.setattr(executor, "held_docker_socket", lambda _path: nullcontext((19, SYNTHETIC_DAEMON_IDENTITY)))
+    monkeypatch.setattr(executor, "_read_docker_json", lambda *_args, **_kwargs: (
+        {"DockerRootDir": "/srv/a22n/docker", "ID": "test"},
+        {key: SYNTHETIC_DAEMON_IDENTITY[key] for key in ("socket_peer_pid", "socket_peer_uid", "socket_peer_gid")},
+    ))
     monkeypatch.setattr(executor, "read_project_container_ids", lambda _fd, _project: [])
     monkeypatch.setattr(Path, "read_bytes", lambda path: compose if path.name == "18" else b"cli")
     def preflight(*_args, **_kwargs):

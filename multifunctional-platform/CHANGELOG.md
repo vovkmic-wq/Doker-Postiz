@@ -1,3 +1,19 @@
+## 1.3.1231 — 2026-12-07, Europe/Moscow
+
+- Документирован остаточный TOCTOU capacity gate: проверка внутри consume повторно валидирует прежние байты, но не делает новое измерение. Для A22-N оставлен пустой executable allowlist до появления nonce-bound observer, durable receipt digest, финального pre-create замера и ограничения конкурирующих writers.
+- Проверка: A22-N authorization/executor/capacity tests — 161 passed, 1 Linux-only skip; RSS issuer tests — 27 passed, 7 PostgreSQL/Windows skips. Full `scripts/check.py` report 20261207T113129Z-af98a572 — 8,521 passed, 230 skipped, 0 failed on the same code; it predates only this documentation clarification. Current `git diff --check` passes. VM/runtime не менялись; package 0.15.28.
+
+## 1.3.1230 — 2026-12-07, Europe/Moscow
+
+- A22-N schema versions are now immutable artifacts: VM102 v1 remains unchanged, historical VM113 v2 is preserved separately, and VM113 v3 uses its own static JSON Schema for capacity bindings.
+- Проверка: targeted A22-N tests — 161 passed, 1 Linux-only skip; полный `scripts/check.py` — 8,521 passed, 230 skipped, 0 failed, все 9 этапов успешны (`data/check-runs/20261207T113129Z-af98a572/report.json`). Skips: PostgreSQL DSN не задан, Linux/POSIX и symlink-возможности недоступны на Windows. Ruff и `git diff --check` прошли. VM/runtime не менялись; live delivery не проверялась. Пакет 0.15.28.
+## 1.3.1229 — 2026-12-07, Europe/Moscow
+
+- Связан signed point-in-time capacity verifier с VM113 create authorization/executor через новый schema v3. Owner-signed runtime-binding pin-ит observer key; authorization фиксирует SHA policy и точные bytes последней квитанции. Проверка выводит filesystem coverage из owner-bound mount inventory и сверяет root, Docker data root, bind sources, guest boot, daemon и observer. Перед durable consume и внутри callback повторно валидируются подписи, freshness и byte/inode floors. VM102 v1 контракт не изменён; executable allowlist остаётся пустым.
+- Проверка: targeted `test_a22n_create_authorization.py`, `test_a22n_create_executor.py`, `test_a22n_capacity_receipt.py`: 160 passed, 1 Linux sealed-descriptor skip на Windows; Ruff и `git diff --check` прошли. Только синтетическая локальная проверка; VM113, Docker, observer key и live A22-N не запускались.
+- В том же наборе RSS admission issuer отклоняет повторяющиеся JSON-ключи до валидации запроса; регрессия проверяет конфликтующий `source_id`. Проверка issuer: 27 passed, 7 skipped без PostgreSQL DSN и Windows `O_NOFOLLOW`; Ruff и `git diff --check` прошли.
+- Ограничения: нужна независимая Linux review, live measurements от штатного подписанного observer и связывание v3 bundle с актуальным prestart owner workflow; текущая реализация не делает A22-N executable.
+
 ## 1.3.1228 — 2026-12-07, Europe/Moscow
 
 - В VM113 access page добавлен client-side route conflict из read-only `Find-NetRoute`: Windows выбирает `remote-laptop` (metric 0), хотя есть Wi-Fi route `10.20.30.0/24` через `10.20.30.93` (metric 256). Это вероятное, но не доказанное объяснение Edge/Playwright timeout без bind и не server failure. Зафиксированы неизменённые маршруты и успешный curl с Wi-Fi bind.
