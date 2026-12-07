@@ -3009,3 +3009,37 @@ replay state; the caller must serialize and durably commit it. The module has no
 observer signer, durable transaction, fresh remeasurement, or Docker create
 authority. The executable allowlist stays empty; this local synthetic primitive
 does not satisfy live capacity admission or A22-N acceptance.
+
+### Atomic capacity replay state — local-only primitive
+
+`a22n_capacity_replay.py::consume_capacity_receipt` uses its own
+`a22n-capacity-replay-v1` SQLite schema. It atomically verifies and persists
+nonce, canonical payload digest, canonical signed-envelope digest, raw envelope
+digest, request ID, observer/key scope and sequence. The transaction is
+serialized by SQLite and advances sequence only for the exact observer/key
+pair. The replay DB is not the create-authorization consume ledger; no
+automatic migration or downgrade is provided. Missing, corrupt, unavailable,
+or wrong-version state fails closed. It returns the existing
+`nonce_bound_capacity_receipt_verified_not_authorized` status and has no
+observer, signer, Docker, authorization, or executor side effects. Local
+synthetic cases cover reopen/replay, changed input, sequence scope,
+rollback, lost commit acknowledgement followed by fresh-connection read-back,
+corruption, concurrency, and invalid/stale/below-floor receipts leaving state
+untouched. No VM, Linux private-volume setup, or live observer was used;
+production provisioning and Linux durability review remain outstanding.
+After any commit exception, the implementation reconciles the exact durable
+row and sequence through a fresh connection. It reports a verified result only
+when that read-back proves commit; an unresolved result is explicitly unknown
+and has no downstream executor or sender to invoke.
+The complete `sqlite_master` inventory must match the two tables and expected
+automatic indexes exactly. Extra triggers, views, indexes, or objects fail
+before consume; the post-commit read-back also requires a valid full inventory.
+Parent/file device and inode are rechecked after open, before commit, after
+read-back, and during reconciliation. An identity change detected at these
+checks yields unknown. This is best-effort path validation, not race-free binding
+of the SQLite connection to the exact inode; it assumes an immutable root-owned
+`0700` directory with no concurrent privileged path writer.
+There is no independent monotonic anti-rollback anchor: restoring an older valid
+SQLite copy can rewind replay state. Do not use this ledger in production or
+resume acceptance after restore until a trusted external checkpoint and explicit
+reconciliation procedure are implemented and tested.

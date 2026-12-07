@@ -1490,3 +1490,30 @@ entry as part of this extension. A future caller must own durable replay state
 and complete an independently reviewed final measurement/create handoff first.
 Keep the executable allowlist empty; local tests do not establish live capacity
 or A22-N acceptance.
+
+#### Atomic receipt replay-state consume — 7 December 2026
+
+Use only `deployment/e8/a22n_capacity_replay.py` for durable receipt replay
+state. It is an isolated versioned SQLite ledger, separate from the existing
+create-authorization ledger; do not migrate that production v1 store. Keep the
+single atomic transaction and durable nonce, canonical payload digest, raw
+envelope digest, request ID, observer/key scope, and monotonic sequence. Reject
+unknown/corrupt schema and storage failures without empty-state defaults or
+automatic repair. Preserve `nonce_bound_capacity_receipt_verified_not_authorized`.
+If SQLite commit acknowledgement is lost, reopen and reconcile the exact row
+and sequence against a fully valid ledger. Validate the entire `sqlite_master`
+inventory and reject added triggers, views, indexes, or other objects. Any
+post-commit exception must reconcile; return explicit outcome-unknown when the
+read-back cannot prove a committed valid ledger or proven absence.
+Do not connect this primitive to an observer, signer, create authorization,
+Docker, or an executor. Its local synthetic tests do not establish Linux or
+VM113 acceptance; provision and review a private Linux store separately before
+any caller can rely on it.
+The current ledger has no independently trusted anti-rollback anchor. Replacing
+it with an older valid SQLite copy can rewind consumed nonces and sequences;
+production use is prohibited until an external monotonic checkpoint and explicit
+restore/reconciliation procedure are implemented and tested. Recheck parent and
+database device/inode at consume boundaries; describe this as best-effort under
+an immutable root-owned `0700` directory, not race-free binding or restore
+protection. Production also requires a reviewed method to bind SQLite to the
+exact checked database inode and to prevent concurrent privileged path swaps.

@@ -1,3 +1,25 @@
+## 1.3.1237 — 2026-12-07, Europe/Moscow
+
+- Уточнена граница path identity guard в capacity replay ledger и добавлена проверка после read-back, непосредственно перед успешным возвратом. Только identity change, замеченный на контрольной точке, даёт unknown; это best-effort под неизменяемым root-owned каталогом 0700, не race-free привязка SQLite connection к inode. Исправление также явно запрещает production use без безопасной привязки пути к БД, внешнего monotonic anti-rollback checkpoint и проверенной restore/reconciliation процедуры. Эта запись уточняет формулировку предыдущей записи 1.3.1236, не изменяя её.
+- Проверка: целевые challenge/replay/create-authorization suites — 158 passed, 2 skipped; полный `python scripts/check.py` прошёл все 9 этапов — 8,521 passed, 230 skipped, 0 failed (`data/check-runs/20261207T164932Z-41222e04/report.json`). Skips: Linux/POSIX/cgroup/symlink capability ограничения Windows и отсутствующий `TEST_DATABASE_URL`; Postgres режим не запускался. Ruff, форматирование и diff-check прошли. Пакет 0.15.28; VM, Docker и observer не задействованы.
+
+## 1.3.1236 — 2026-12-07, Europe/Moscow
+
+- Добавлены per-consume проверки identity каталога/файла по device+inode после открытия, перед commit и при сверке потерянного подтверждения; замена пути в ходе попытки возвращает unknown. Документировано production-ограничение: локальный SQLite ledger не имеет внешнего anti-rollback anchor, поэтому restore старой валидной копии блокирует дальнейшее принятие квитанций до доверенной монотонной сверки.
+- Проверка: целевые challenge/replay/create-authorization suites — 158 passed, 2 skipped; один skip — path rename открытой SQLite БД недоступен на Windows, второй — Linux-only memfd/sealed descriptor executor gate. Полный `python scripts/check.py` прошёл все 9 этапов: 8,521 passed, 230 skipped, 0 failed (`data/check-runs/20261207T152741Z-dd69f517/report.json`). Skips: Linux/POSIX/cgroup/symlink ограничения Windows и отсутствующий `TEST_DATABASE_URL`; Postgres режим не запускался. Ruff и `git diff --check` прошли. Пакет остаётся 0.15.28; VM, Docker и observer не задействованы.
+
+## 1.3.1235 — 2026-12-07, Europe/Moscow
+
+- Ужесточена проверка отдельного capacity replay ledger: полный `sqlite_master` inventory должен точно совпадать с двумя таблицами и autoindex, любые triggers/views/лишние объекты блокируют consume. Любое исключение после начала commit проходит свежий read-back; verified возвращается только при точной записи и валидном ledger, доказанное отсутствие маркируется отдельно, невозможная/противоречивая сверка остаётся `OUTCOME_UNKNOWN`.
+- Проверка: targeted capacity challenge/replay и create-authorization suites — 143 passed; новые регрессии проверяют history-deleting trigger до insert, validation error после фактического commit, валидную reconciliation и блокировку повреждённого ledger. Ruff и `git diff --check` прошли. Пакет остаётся 0.15.28.
+- Ограничения: только локальный synthetic SQLite на Windows; VM, Docker, observer и Linux durability не проверялись.
+
+## 1.3.1234 — 2026-12-07, Europe/Moscow
+
+- Добавлен отдельный `a22n-capacity-replay-v1` SQLite ledger для атомарного consume nonce-bound capacity receipts. Durable state содержит nonce, canonical semantic payload digest, canonical envelope digest, raw envelope digest, request_id, observer/key scope и sequence; последовательность обновляется транзакционно на пару observer/key. Существующий authorization consume ledger не мигрируется и не изменяется. Результат сохраняет `nonce_bound_capacity_receipt_verified_not_authorized`; observer, signer, authorization, Docker и executor не подключены.
+- Проверка: capacity challenge/replay и существующие create-authorization suites — 140 passed; Ruff для новых Python-файлов и `git diff --check` прошли. Синтетические регрессии проверяют reopen/replay, altered envelope/nonce, sequence/scope, rollback, lost commit acknowledgement с read-back через новое соединение, corrupt/unavailable DB, конкурентный consume и отсутствие consume для invalid/stale/below-floor receipts. Неоднозначный read-back выдаёт явный outcome-unknown.
+- Ограничения: только локальный Windows synthetic SQLite; root-owned private Linux path, durability на VM113 и live observer не проверялись. Нет автоматического schema migration/downgrade. Пакет остаётся 0.15.28.
+
 ## 1.3.1233 — 2026-12-07, Europe/Moscow
 
 - Добавлена текущая контрольная точка NEWS RU в README по сохранённым read-only данным VM113 от 7 декабря. Раздел отделяет локальную проверку кода от live-приёмки, фиксирует отсутствие worker/DB read-back/подписанного допуска, высокий расход RAM, неразрешённое расхождение идентичности VM и состояние A22-N; срез 1 декабря явно помечен историческим.

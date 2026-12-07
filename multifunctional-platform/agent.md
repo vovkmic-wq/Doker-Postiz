@@ -947,3 +947,29 @@ execution. Its return status is explicitly non-authorizing. Keep the executable
 allowlist empty; no VM/runtime, historic schema, executor or authorization path
 was changed. Targeted synthetic tests passed 50 cases; no VM113 or Linux live
 measurement was run.
+
+### E8 atomic capacity receipt replay consume — 7 December 2026
+
+`deployment/e8/a22n_capacity_replay.py` stores verified capacity-receipt replay
+state in a separate schema-versioned SQLite database. It atomically records
+nonce, canonical semantic payload digest, canonical signed-envelope digest,
+raw envelope digest, request ID, observer/key identity and sequence. A writer
+transaction serializes consume and updates the monotonic sequence per
+observer/key scope. This store is separate from the production authorization
+consume ledger; never auto-migrate or share its v1 schema. It fails closed for
+missing, corrupt, unavailable or wrong-version state and returns only
+`nonce_bound_capacity_receipt_verified_not_authorized`. No observer, signing,
+authorization, Docker or executor action is connected. Linux provisioning,
+ownership, filesystem durability and live VM113 checks remain unverified. A
+lost commit acknowledgement is reconciled from a fresh connection using the
+exact receipt row and sequence; failed or conflicting read-back is explicitly
+unknown and never authorizes downstream work. Full `sqlite_master` inventory
+is exact: triggers, views, added indexes, and any unrecognized object fail
+closed before insertion.
+Parent/file device and inode are rechecked after open, before commit, after
+read-back and during lost-ack reconciliation. An identity change detected at
+these points yields unknown; this is best-effort, not race-free connection/inode
+binding, and assumes an immutable root-owned `0700` directory with no concurrent
+privileged writer. The ledger has no anti-rollback anchor, so production stays
+blocked until secure path binding, a trusted monotonic checkpoint and tested
+restore reconciliation exist.

@@ -4197,3 +4197,49 @@ separate final pre-create measurement and must keep the executable A22-N
 allowlist empty until the independent observer/service boundary and complete
 atomic handoff are reviewed. This implementation is local synthetic code only;
 no live observer, VM113 measurement, runtime, or A22-N execution was tested.
+
+## E8 atomic capacity receipt replay consume — 7 December 2026
+
+`deployment/e8/a22n_capacity_replay.py` adds a separate versioned SQLite
+replay ledger (`a22n-capacity-replay-v1`); it does not migrate or extend the
+create-authorization consume ledger. A single `BEGIN IMMEDIATE` transaction
+reads the committed replay snapshot, invokes the existing owner-key-pinned
+receipt verifier, then atomically writes the nonce, canonical payload digest,
+canonical signed-envelope digest, raw envelope digest, request ID, observer ID,
+key ID, and sequence while advancing the sequence for that observer/key scope.
+Nonce, semantic digest, canonical-envelope digest, and request ID are unique;
+sequence is monotonic per observer/key. SQLite writer serialization plus a
+sequence compare-and-set makes concurrent receipt acceptance single-winner.
+Corrupt, missing, wrong-version, or unavailable storage fails closed; schema
+versions are never auto-migrated. The returned status remains
+`nonce_bound_capacity_receipt_verified_not_authorized`.
+If `commit()` raises, a fresh connection reconciles the exact row and sequence;
+an exact committed row is reported as verified, proven absence is a distinct
+not-committed error, and failed/contradictory read-back is explicit
+`A22N_CAPACITY_REPLAY_OUTCOME_UNKNOWN`.
+
+This is a local replay-state primitive only: no observer calls, signing,
+authorization creation/consumption, Docker operation, or executor integration
+is performed. Its separately provisioned production path and owner-only
+permissions have not been established on Linux. Synthetic tests exercise
+reopen/replay, altered envelope/nonce, sequence/scope isolation, rollback,
+corruption/unavailability, and concurrent SQLite transactions. These checks do
+not establish live observer, Linux durability, VM113, Docker, or A22-N acceptance.
+The schema validator compares the complete `sqlite_master` inventory against
+the two exact tables and their automatic indexes; extra indexes, triggers,
+views, tables or other objects invalidate the ledger before consume. Every
+exception from the commit attempt through final verification triggers a fresh
+connection reconciliation. It reports committed only when exact receipt bytes
+and sequence are found in a still-valid ledger; proven absence is not-committed,
+and invalid/unreadable/contradictory read-back is outcome-unknown.
+The path's parent/file device and inode are rechecked after open, before commit,
+after read-back, and during reconciliation; an identity change detected at one
+of these checks is outcome-unknown. This is best-effort path validation, not a
+race-free binding between the SQLite connection and inode; it assumes an
+immutable root-owned `0700` directory with no concurrent privileged path writer.
+The ledger also has no trusted anti-rollback anchor: replacing it with an older
+valid copy can rewind consumed nonces and sequences. Production use remains
+prohibited until secure connection/path binding, an independently trusted
+monotonic checkpoint, and a tested restore/reconciliation procedure are
+implemented. Never resume receipt acceptance from a restored ledger without
+that reconciliation.
