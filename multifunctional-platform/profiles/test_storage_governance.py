@@ -481,3 +481,9 @@ def test_storage_governance_image_includes_non_executable_retention_proposal_con
     assert "COPY multifunctional-platform/profiles/retention_proposal.py ./" in dockerfile
     assert "COPY multifunctional-platform/profiles/retention-review-proposal.schema.json ./" in dockerfile
     assert 'ENTRYPOINT ["/opt/venv/bin/python", "-m", "storage_governance_cli"]' in dockerfile
+
+
+def test_storage_governance_image_includes_mount_identity_dependency():
+    dockerfile = (Path(__file__).parent / "Dockerfile.storage-governance").read_text(encoding="utf-8")
+
+    assert "COPY multifunctional-platform/profiles/storage_mount_identity.py ./" in dockerfile

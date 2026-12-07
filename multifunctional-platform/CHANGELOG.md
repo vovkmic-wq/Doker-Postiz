@@ -1,3 +1,13 @@
+## 1.3.1265 — 2026-12-07, Europe/Moscow
+
+- D11, агент 0.15.28. В Docker-образ наблюдателя добавлен отсутствующий модуль `storage_mount_identity.py`. Пересборка на VM113 прошла, четыре хеша модулей совпали с исходниками. Одноразовый запуск прочитал байты и inode двух томов и отклонил неверное устройство. Добавлена регрессия упаковки. Постоянный наблюдатель и подписанный допуск пока не запущены.
+
+## 1.3.1264 — 2026-12-07, Europe/Moscow
+
+- D10: добавлен read-only `verify_owner_generation_pair` для двух canonical Ed25519 receipts source/restored. Проверяются отдельно закреплённый authority public key, owner-lock/fence/checkpoint/instance/profile, role, общий deployment hash, независимые и различающиеся source/restored runtime hashes, restore receipt SHA, source receipt linkage и независимый sequence floor. Возвращаются SHA-256 точных canonical raw receipts как generation values. Runtime digest трактуется как точный environment identity readback и сам по себе не доказывает изолированный restore. Signer, admission и persistence отсутствуют.
+- Проверка: `test_storage_owner_generation.py` — 20 passed, включая синтетические подписанные случаи wrong authority root, runtime digest mismatch и повторяющийся source/restored runtime. Целевой Ruff прошёл. Использовались только синтетические тестовые ключи. VM и внешние действия не запускались.
+- Ограничение: floor caller-supplied и не предотвращает rollback; identity readback не заменяет проверку изолированного restore; authority provisioning, signed boundary issuance и runtime admission не выполняются.
+
 ## 1.3.1263 — 2026-12-07, Europe/Moscow
 
 - D10/E8, агент 0.15.28. На VM113 прошла изолированная репетиция захвата, возобновления писателя и чтения из восстановленной тестовой PostgreSQL. Полный `scripts/check.py --postgres` прошёл все девять этапов: 8 719 тестов прошли, 43 пропущены, ошибок нет. Рабочий захват и допуск VM113 ещё не выполнены.
