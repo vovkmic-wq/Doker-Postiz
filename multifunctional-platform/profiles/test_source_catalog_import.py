@@ -28,6 +28,10 @@ def test_bundled_catalog_import_is_deterministic_and_fully_inert(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", forbidden)
     candidate_bytes, provenance_bytes = catalog_import.build_artifacts()
     assert (candidate_bytes, provenance_bytes) == catalog_import.build_artifacts()
+    assert candidate_bytes == catalog_import.OUTPUT.read_bytes()
+    assert hashlib.sha256(candidate_bytes).hexdigest() == (
+        "b896f1e1b3282bdf5cdd1cfb501999597e3fdae36854d26bcefa8bdbe566e29a"
+    )
 
     candidates = json.loads(candidate_bytes)
     provenance = json.loads(provenance_bytes)
@@ -117,4 +121,21 @@ def test_malformed_endpoint_is_rejected_after_reviewed_digest_is_updated(tmp_pat
     monkeypatch.setattr(catalog_import, "APPROVED_INPUT_SHA256",
                         hashlib.sha256(changed_bytes).hexdigest())
     with pytest.raises(ValueError, match="CATALOG_ENDPOINT_INVALID"):
+        catalog_import.build_artifacts(changed)
+
+
+@pytest.mark.parametrize("first_row", [
+    '{"id":1,"id":1}',
+    '{"id":1,"nested":{"level":{"duplicate":1,"duplicate":2}}}',
+])
+def test_duplicate_json_keys_at_any_depth_are_rejected_after_synthetic_sha_pin(
+    first_row, tmp_path, monkeypatch,
+):
+    raw = ("[" + first_row + "," + ",".join(
+        json.dumps({"id": row_id}, separators=(",", ":")) for row_id in range(2, 566)
+    ) + "]").encode("utf-8")
+    changed = tmp_path / catalog_import.INPUT.name
+    changed.write_bytes(raw)
+    monkeypatch.setattr(catalog_import, "APPROVED_INPUT_SHA256", hashlib.sha256(raw).hexdigest())
+    with pytest.raises(ValueError, match="CATALOG_DUPLICATE_JSON_KEY"):
         catalog_import.build_artifacts(changed)

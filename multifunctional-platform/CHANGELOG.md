@@ -1,3 +1,9 @@
+## 1.3.1241 — 2026-12-07, Europe/Moscow
+
+- E0 catalog importer now rejects duplicate JSON object keys at any nesting depth while keeping the reviewed 565-source input and deterministic disabled output unchanged. Added synthetic duplicate-key cases with each input's SHA explicitly pinned in the test, and pinned the generated candidate artifact hash to the existing value.
+- Проверка: `python -m pytest multifunctional-platform/profiles/test_source_catalog_import.py -q` — 6 passed; Ruff and `git diff --check` passed. Full regression was not run or restarted; catalog/source activation and VM state were not touched.
+- Ограничение: проверены синтетические duplicate-key inputs and the existing local artifact hash only; this does not change catalog admission or source permissions. Package remains 0.15.28.
+
 ## 1.3.1240 — 2026-12-07, Europe/Moscow
 
 - E9 NEWS RU 0.15.28. В runbook уточнены входы штатного издателя и отдельно зафиксирован статус A22-N по исключению владельца.

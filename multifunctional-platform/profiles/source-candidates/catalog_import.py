@@ -53,6 +53,16 @@ def _row_bytes(row: dict[str, Any]) -> bytes:
     return json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject duplicate members at every nesting depth during JSON parsing."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("CATALOG_DUPLICATE_JSON_KEY")
+        result[key] = value
+    return result
+
+
 def _endpoint(field: str, url: str, *, index: int | None = None) -> dict[str, Any]:
     parts = urlsplit(url)
     # This records syntax only. Even HTTPS is not runtime-approved.
@@ -79,7 +89,7 @@ def build_artifacts(input_path: Path = INPUT) -> tuple[bytes, bytes]:
     source_sha = hashlib.sha256(raw).hexdigest()
     if source_sha != APPROVED_INPUT_SHA256:
         raise ValueError("CATALOG_DIGEST_UNAPPROVED")
-    rows = json.loads(raw.decode("utf-8-sig"))
+    rows = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique_json_object)
     if not isinstance(rows, list) or len(rows) != 565:
         raise ValueError("CATALOG_EXPECTED_565_ROWS")
 
