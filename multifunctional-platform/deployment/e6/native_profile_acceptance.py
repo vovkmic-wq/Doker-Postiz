@@ -4,6 +4,7 @@ import argparse
 import base64
 import hashlib
 import json
+import stat
 import socket
 import sys
 import time
@@ -29,11 +30,97 @@ from browser_probe import (
 
 
 TLS_FIXTURE_HOST = "postiz-news.vm113.home.arpa"
+EXPECTED_SCHEDULE_SCHEMA = "E5NativeScheduleExpectation/v1"
 
 
-def check(profile, instance, withdrawn=False, *, loopback_certificate=None):
+def load_expected_schedule(path, instance):
+    """Load a bounded, non-authoritative E5 row-ID receipt from a read-only bind."""
+    if path is None:
+        return None
+    file_path = Path(path)
+    info = file_path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_size > 16_384:
+        raise ValueError("NATIVE_SCHEDULE_EXPECTATION_FILE_INVALID")
+    raw = file_path.read_bytes()
+
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("NATIVE_SCHEDULE_EXPECTATION_INVALID")
+            result[key] = value
+        return result
+
+    try:
+        value = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("NATIVE_SCHEDULE_EXPECTATION_INVALID") from exc
+    fields = {
+        "schema", "instance_id", "recipe_id", "recipe_revision", "reserve_id",
+        "slot_ids", "slot_targets", "snapshot_sha256", "seed_kind",
+    }
+    if not isinstance(value, dict) or set(value) != fields:
+        raise ValueError("NATIVE_SCHEDULE_EXPECTATION_INVALID")
+    if (value["schema"] != EXPECTED_SCHEDULE_SCHEMA or value["instance_id"] != instance
+            or not isinstance(value["recipe_id"], str) or not value["recipe_id"]
+            or len(value["recipe_id"]) > 128
+            or type(value["recipe_revision"]) is not int or value["recipe_revision"] < 1
+            or not isinstance(value["reserve_id"], str) or not value["reserve_id"]
+            or len(value["reserve_id"]) > 128
+            or not isinstance(value["slot_ids"], list) or len(value["slot_ids"]) != 2
+            or any(not isinstance(item, str) or not item or len(item) > 128 for item in value["slot_ids"])
+            or len(set(value["slot_ids"])) != 2
+            or not isinstance(value["slot_targets"], list) or len(value["slot_targets"]) != 2
+            or not isinstance(value["snapshot_sha256"], str)
+            or len(value["snapshot_sha256"]) != 64
+            or any(char not in "0123456789abcdef" for char in value["snapshot_sha256"])
+            or not isinstance(value["seed_kind"], str)
+            or value["seed_kind"] not in {"planner-fixture-no-s10", "approved-s10-c05"}):
+        raise ValueError("NATIVE_SCHEDULE_EXPECTATION_INVALID")
+    slot_targets = value["slot_targets"]
+    if any(not isinstance(item, dict) or set(item) != {"slot_id", "platform", "target_id"}
+           or item["slot_id"] not in value["slot_ids"]
+           or not isinstance(item["platform"], str)
+           or item["platform"] not in {"max", "telegram"}
+           or not isinstance(item["target_id"], str) or not item["target_id"]
+           or len(item["target_id"]) > 128 for item in slot_targets):
+        raise ValueError("NATIVE_SCHEDULE_EXPECTATION_INVALID")
+    if ({item["slot_id"] for item in slot_targets} != set(value["slot_ids"])
+            or {(item["platform"], item["target_id"]) for item in slot_targets}
+            != {("max", "synthetic-max"), ("telegram", "synthetic-telegram")}):
+        raise ValueError("NATIVE_SCHEDULE_EXPECTATION_INVALID")
+    return value
+
+
+def verify_expected_schedule(expected, slots, reserves):
+    if expected is None:
+        return
+    if len(slots) != 2 or len(reserves) != 1:
+        raise ValueError("NATIVE_SCHEDULE_EXPECTATION_MISMATCH")
+    if {entry.get("slot_id") for entry in slots} != set(expected["slot_ids"]):
+        raise ValueError("NATIVE_SCHEDULE_EXPECTATION_MISMATCH")
+    if any(entry.get("logical_id") != expected["recipe_id"] for entry in slots):
+        raise ValueError("NATIVE_SCHEDULE_EXPECTATION_MISMATCH")
+    observed_targets = {
+        (entry.get("slot_id"), target.get("platform"), target.get("target_id"))
+        for entry in slots for target in entry.get("targets", [])
+    }
+    if observed_targets != {
+        (item["slot_id"], item["platform"], item["target_id"])
+        for item in expected["slot_targets"]
+    }:
+        raise ValueError("NATIVE_SCHEDULE_EXPECTATION_MISMATCH")
+    reserve = reserves[0]
+    if (reserve.get("reserve_id") != expected["reserve_id"]
+            or reserve.get("recipe_id") != expected["recipe_id"]
+            or reserve.get("recipe_revision") != expected["recipe_revision"]):
+        raise ValueError("NATIVE_SCHEDULE_EXPECTATION_MISMATCH")
+
+
+def check(profile, instance, withdrawn=False, *, loopback_certificate=None, expected_schedule=None):
     if instance != "e56-" + profile or profile not in {"recipes", "finance"}:
         raise ValueError("DEDICATED_E56_INSTANCE_REQUIRED")
+    expected = load_expected_schedule(expected_schedule, instance) if profile == "recipes" else None
     credentials = _read_login()
     origin = BASE_URL
     chrome_args = ["--no-sandbox"]
@@ -117,6 +204,7 @@ def check(profile, instance, withdrawn=False, *, loopback_certificate=None):
                 name="Рецептурное расписание" if profile == "recipes" else "Финансовая сводка",
             )
             if profile == "recipes":
+                observed = {}
                 for kind, label, size in [
                     ("slot", "Показать слоты", 2),
                     ("reserve", "Показать резерв", 1),
@@ -127,6 +215,7 @@ def check(profile, instance, withdrawn=False, *, loopback_certificate=None):
                         and data["instance_id"] == instance
                         and len(data["entries"]) == size
                     )
+                    observed[kind] = data["entries"]
                     region.get_by_role("button", name=label).click()
                     if kind == "slot":
                         for slot in data["entries"]:
@@ -138,6 +227,7 @@ def check(profile, instance, withdrawn=False, *, loopback_certificate=None):
                     else:
                         region.get_by_text(data["entries"][0]["recipe_id"], exact=False).wait_for()
                     assert region.get_by_role("listitem").count() == size
+                verify_expected_schedule(expected, observed["slot"], observed["reserve"])
             else:
                 status, data = _get_json(context, path + "/finance-digest")
                 assert (
@@ -183,6 +273,8 @@ if __name__ == "__main__":
     parser.add_argument("profile", choices=["finance", "recipes"])
     parser.add_argument("--withdrawn", action="store_true")
     parser.add_argument("--loopback-certificate", type=Path)
+    parser.add_argument("--expected-schedule", type=Path)
     args = parser.parse_args()
     print(json.dumps(check(args.profile, "e56-" + args.profile, args.withdrawn,
-                           loopback_certificate=args.loopback_certificate)))
+                           loopback_certificate=args.loopback_certificate,
+                           expected_schedule=args.expected_schedule)))

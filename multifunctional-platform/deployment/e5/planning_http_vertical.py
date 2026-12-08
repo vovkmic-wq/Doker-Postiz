@@ -494,6 +494,25 @@ def smoke(*, test_unknown, retained=None):
                     path = retained / filename
                     path.write_text(value)
                     path.chmod(0o400)
+                # This bounded, non-authoritative receipt lets the existing native
+                # Postiz readback prove it is showing these exact S19/S20 rows.
+                expected_schedule = {
+                    "schema": "E5NativeScheduleExpectation/v1",
+                    "instance_id": "e56-recipes",
+                    "recipe_id": recipe_id,
+                    "recipe_revision": recipe["revision"],
+                    "reserve_id": reserved["reserve_id"],
+                    "slot_ids": sorted(slot["slot_id"] for slot in slots),
+                    "slot_targets": sorted(
+                        ({"slot_id": slot["slot_id"], **slot["target"]} for slot in slots),
+                        key=lambda item: item["slot_id"],
+                    ),
+                    "snapshot_sha256": snap["sealed_snapshot"]["sha256"],
+                    "seed_kind": "planner-fixture-no-s10",
+                }
+                expected_path = retained / "native-schedule-expected.json"
+                expected_path.write_text(json.dumps(expected_schedule, sort_keys=True) + "\n")
+                expected_path.chmod(0o400)
             check_schedule_view(
                 dsn=dsn,
                 endpoint=lambda app: stack.enter_context(http(app, 18092)),

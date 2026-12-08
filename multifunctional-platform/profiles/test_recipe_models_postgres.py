@@ -151,6 +151,65 @@ def exercise_approved_planner(dsn, access, roles, journal, ready_input, expected
         assert db.execute("SELECT principal_role,count(*) FROM s03.command_receipt "
                           "WHERE principal_role IN ('S19','S20') GROUP BY principal_role "
                           "ORDER BY principal_role").fetchall() == [("S19", 1), ("S20", 1)]
+    return {
+        "recipe_id": recipe_id,
+        "recipe_revision": expected["recipe_revision"],
+        "reserve_id": expected["reserve_id"],
+        "slot_ids": sorted(slot["slot_id"] for slot in slots),
+        "slot_targets": sorted(
+            ({"slot_id": slot["slot_id"], **slot["target"]} for slot in slots),
+            key=lambda item: item["slot_id"],
+        ),
+        "snapshot_sha256": ready_input["sealed_snapshot"]["sha256"],
+        "seed_kind": "approved-s10-c05",
+    }
+
+
+def export_native_schedule_expectation(expectation):
+    """Opt-in export for a later native readback; normal pytest runs write nothing."""
+    destination = os.getenv("E5_NATIVE_SCHEDULE_EXPECTATION_FILE")
+    if not destination:
+        return
+    output = Path(destination)
+    if not output.parent.is_dir() or output.exists() or output.is_symlink():
+        raise ValueError("NATIVE_SCHEDULE_EXPECTATION_OUTPUT_INVALID")
+    document = {
+        "schema": "E5NativeScheduleExpectation/v1",
+        "instance_id": "e56-recipes",
+        **expectation,
+    }
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    descriptor = os.open(output, flags, 0o400)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+        json.dump(document, stream, sort_keys=True, separators=(",", ":"))
+        stream.write("\n")
+
+
+def test_native_schedule_expectation_export_is_opt_in_and_no_overwrite(tmp_path, monkeypatch):
+    expectation = {
+        "recipe_id": "recipe-s10-42", "recipe_revision": 3,
+        "reserve_id": "reserve-s20-42", "slot_ids": ["slot-max-42", "slot-telegram-42"],
+        "slot_targets": [
+            {"slot_id": "slot-max-42", "platform": "max", "target_id": "synthetic-max"},
+            {"slot_id": "slot-telegram-42", "platform": "telegram", "target_id": "synthetic-telegram"},
+        ],
+        "snapshot_sha256": "a" * 64, "seed_kind": "approved-s10-c05",
+    }
+    monkeypatch.delenv("E5_NATIVE_SCHEDULE_EXPECTATION_FILE", raising=False)
+    export_native_schedule_expectation(expectation)
+    output = tmp_path / "native-schedule-expected.json"
+    monkeypatch.setenv("E5_NATIVE_SCHEDULE_EXPECTATION_FILE", str(output))
+    export_native_schedule_expectation(expectation)
+    assert json.loads(output.read_text("utf-8")) == {
+        "schema": "E5NativeScheduleExpectation/v1", "instance_id": "e56-recipes", **expectation,
+    }
+    with pytest.raises(ValueError, match="NATIVE_SCHEDULE_EXPECTATION_OUTPUT_INVALID"):
+        export_native_schedule_expectation(expectation)
+    if os.name == "nt":
+        pytest.skip("Windows does not preserve POSIX file permission bits")
+    assert output.stat().st_mode & 0o777 == 0o400
 
 
 @pytest.fixture
@@ -744,6 +803,7 @@ def test_real_postgres_recipe_models_with_native_clients_and_captured_synthetic_
                 "SELECT count(*) FROM s03.resource_head WHERE kind IN ('reserve','slot')"
             ).fetchone() == (0,)
     if verdict == "approved":
-        exercise_approved_planner(
+        expectation = exercise_approved_planner(
             dsn[0], access, role_ids, tmp_path / "planning.sqlite", ready_input, ready, assets, snapshot_evidence,
         )
+        export_native_schedule_expectation(expectation)

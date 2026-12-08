@@ -13,6 +13,13 @@ test "$(docker inspect --format '{{.Image}}' "$ui")" = "$image"
 project=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$ui")
 tls=()
 args=()
+expected=()
+if [[ "$profile" = recipes && -n ${E56_EXPECTED_SCHEDULE_FILE:-} ]]; then
+    expected_file=$(realpath -e "$E56_EXPECTED_SCHEDULE_FILE")
+    [[ -f "$expected_file" ]]
+    expected=(-v "$expected_file:/opt/e56/data/native-schedule-expected.json:ro")
+    args+=(--expected-schedule /opt/e56/data/native-schedule-expected.json)
+fi
 if [[ -n ${E56_LOOPBACK_CERTIFICATE:-} ]]; then
     [[ "$profile" = recipes && "$project" = e56-ui-recipes-current ]]
     certificate=$(realpath -e "$E56_LOOPBACK_CERTIFICATE")
@@ -31,6 +38,7 @@ docker run --rm --pull never --network "container:$ui" --read-only --cap-drop AL
     --shm-size=160m -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e E3_TEST_LOGIN_FILE=/opt/e56/data/login.json \
     "${tls[@]}" \
     -v "$login:/opt/e56/data/login.json:ro" \
+    "${expected[@]}" \
     -v "$here/../e3/browser_probe.py:/opt/e56/multifunctional-platform/deployment/e3/browser_probe.py:ro" \
     -v "$here/native_profile_acceptance.py:/opt/e56/multifunctional-platform/deployment/e6/native_profile_acceptance.py:ro" \
     --entrypoint /opt/venv/bin/python "$base" /opt/e56/multifunctional-platform/deployment/e6/native_profile_acceptance.py "$profile" "${args[@]}"
