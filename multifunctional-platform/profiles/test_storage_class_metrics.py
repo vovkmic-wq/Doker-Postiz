@@ -129,6 +129,30 @@ def test_v2_class_aliases_use_readonly_bind_and_keep_inode_dedup(inputs, monkeyp
     assert events[1:] == ["/scan/postiz", "/scan/search"]
 
 
+@pytest.mark.parametrize("missing_path", [False, True])
+def test_vm113_class_only_mounts_use_verified_physical_scope(inputs, monkeypatch, missing_path):
+    policy, config, bindings, keys = _v2_alias_inputs(inputs)
+    policy.update(instance_id="news-ru-production-vm113", profile="news")
+    policy["volumes"] = [{**policy["volumes"][0], "mount_path": "/var/lib/docker"}]
+    config["schema"] = "storage-collector-config-v2"
+    bindings.update(schema="storage-class-tables-v2", path_aliases=[
+        {key: value for key, value in row.items() if key != "component_id"}
+        for row in config["components"]["components"]
+    ])
+    config["components"]["components"] = []
+    monkeypatch.setattr(metrics, "_collect_policy_bound_volumes", lambda *_args, **_kw: policy["volumes"])
+    monkeypatch.setattr(metrics, "_verified_mount", lambda _target: nullcontext())
+    monkeypatch.setattr(metrics, "_postgres_connector", lambda *_args: object())
+    monkeypatch.setattr(metrics, "collect_relation_bytes", lambda **_kwargs: {"editorial_news.observations": 1})
+    monkeypatch.setattr(metrics, "_measure_component", lambda *_args, **_kwargs: (2, 1))
+    if missing_path:
+        bindings["path_aliases"].pop()
+        with pytest.raises(ValueError, match="STORAGE_CLASS_SCAN_BINDING_INVALID"):
+            metrics.collect_class_bytes(policy, config, bindings, keys)
+    else:
+        assert metrics.collect_class_bytes(policy, config, bindings, keys) == {"raw": 5}
+
+
 def test_v2_duplicate_alias_is_rejected_before_metrics(inputs, monkeypatch):
     policy, config, bindings, keys = _v2_alias_inputs(inputs)
     config["components"]["components"][1]["scan_mount"]["policy_root"] = \

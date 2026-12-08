@@ -20,7 +20,7 @@ from storage_governance import _REQUIRED_COMPONENTS
 from storage_governance_runtime import validate_runtime_policy
 from storage_postgres_metrics import collect_relation_bytes
 from storage_snapshot_producer import _verify
-from storage_snapshot_publish import _postgres_connector, _read_bytes
+from storage_snapshot_publish import _collect_policy_bound_volumes, _postgres_connector, _read_bytes
 from storage_volume_metrics import _absolute_path, _validated_targets, _verified_mount
 
 
@@ -28,7 +28,7 @@ def _under_path(path: str, root: str) -> bool:
     return path == root or path.startswith(root.rstrip("/") + "/")
 
 
-def _component_scan_aliases(layout: object, volumes: dict[str, dict]) -> list[dict]:
+def _component_scan_aliases(layout: object, volumes: dict[str, dict], *, class_paths: bool = False) -> list[dict]:
     """Validate v2 path aliases; v1 remains the original direct-volume contract."""
     if not isinstance(layout, dict):
         raise ValueError("STORAGE_CLASS_CONFIG_INVALID")
@@ -43,7 +43,8 @@ def _component_scan_aliases(layout: object, volumes: dict[str, dict]) -> list[di
             raise ValueError("STORAGE_CLASS_COMPONENT_LAYOUT_INVALID")
         return []
     if (schema != "storage-component-layout-v2" or set(layout) != {"schema", "volumes", "components"}
-            or not isinstance(layout["components"], list) or not 1 <= len(layout["components"]) <= 9):
+            or not isinstance(layout["components"], list)
+            or not 1 <= len(layout["components"]) <= (256 if class_paths else 9)):
         raise ValueError("STORAGE_CLASS_COMPONENT_LAYOUT_INVALID")
 
     aliases = []
@@ -52,7 +53,8 @@ def _component_scan_aliases(layout: object, volumes: dict[str, dict]) -> list[di
     for row in layout["components"]:
         if (not isinstance(row, dict)
                 or frozenset(row) not in {frozenset(base_fields), frozenset(base_fields | {"scan_mount"})}
-                or not isinstance(row["component_id"], str) or row["component_id"] not in _REQUIRED_COMPONENTS
+                or not isinstance(row["component_id"], str)
+                or not class_paths and row["component_id"] not in _REQUIRED_COMPONENTS
                 or row["component_id"] in seen_components
                 or not isinstance(row["volume_id"], str) or row["volume_id"] not in volumes
                 or not _absolute_path(row["path"])):
@@ -104,23 +106,47 @@ def collect_class_bytes(policy: dict, config: dict, bindings: object, keys: Path
     """Return all class totals or fail without publishing partial budgets."""
     volumes = _validated_targets({"schema": "storage-volume-layout-v1", "volumes": config["components"]["volumes"]})
     expected_volumes = {item["volume_id"]: (item["mount_path"], set(item["consumers"])) for item in policy["volumes"]}
-    if {key: (item["mount_path"], set(item["consumers"])) for key, item in volumes.items()} != expected_volumes:
+    scope_rows = volumes.values()
+    if config.get("schema") == "storage-collector-config-v2":
+        if (policy.get("instance_id"), policy.get("profile")) != ("news-ru-production-vm113", "news"):
+            raise ValueError("STORAGE_CLASS_CONFIG_INVALID")
+        scope_rows = _collect_policy_bound_volumes(config, host_docker_enabled=True)
+    if {item["volume_id"]: (item["mount_path"], set(item["consumers"])) for item in scope_rows} != expected_volumes:
         raise ValueError("STORAGE_CLASS_VOLUME_SCOPE_MISMATCH")
     if (type(config["budget_seconds"]) is not int or not 1 <= config["budget_seconds"] <= 300
             or type(config["max_entries"]) is not int or not 1 <= config["max_entries"] <= 1_000_000):
         raise ValueError("STORAGE_CLASS_CONFIG_INVALID")
-    if (not isinstance(bindings, dict) or set(bindings) != {"schema", "tables"}
-            or bindings["schema"] != "storage-class-tables-v1" or not isinstance(bindings["tables"], list)):
+    if not isinstance(bindings, dict) or not isinstance(bindings.get("tables"), list):
         raise ValueError("STORAGE_CLASS_TABLE_BINDINGS_INVALID")
 
     data_classes = policy.get("data_classes")
     if not isinstance(data_classes, list):
         raise ValueError("STORAGE_CLASS_POLICY_INVALID")
-    aliases = _component_scan_aliases(config["components"], volumes)
     path_references = {
         location["reference"] for data_class in data_classes for location in data_class["locations"]
         if location["kind"] == "path"
     }
+    if bindings.get("schema") == "storage-class-tables-v1" and set(bindings) == {"schema", "tables"}:
+        aliases = _component_scan_aliases(config["components"], volumes)
+    elif (bindings.get("schema") == "storage-class-tables-v2"
+          and set(bindings) == {"schema", "tables", "path_aliases"}
+          and config.get("schema") == "storage-collector-config-v2"):
+        paths = bindings["path_aliases"]
+        if (not isinstance(paths, list) or len(paths) != len(path_references)
+                or any(not isinstance(row, dict) or set(row) != {"volume_id", "path", "scan_mount"}
+                       or not isinstance(row["scan_mount"], dict)
+                       or not isinstance(row["scan_mount"].get("policy_root"), str) for row in paths)):
+            raise ValueError("STORAGE_CLASS_SCAN_BINDING_INVALID")
+        rows = [{"component_id": row["scan_mount"]["policy_root"], **row} for row in paths]
+        aliases = _component_scan_aliases({**config["components"], "components": rows}, volumes, class_paths=True)
+        if {alias["policy_root"] for alias in aliases} != path_references:
+            raise ValueError("STORAGE_CLASS_SCAN_BINDING_INVALID")
+        for alias in aliases:
+            owner = next(volume for volume in policy["volumes"] if volume["volume_id"] == alias["volume_id"])
+            if not _under_path(alias["policy_root"], owner["mount_path"]):
+                raise ValueError("STORAGE_CLASS_SCAN_BINDING_INVALID")
+    else:
+        raise ValueError("STORAGE_CLASS_TABLE_BINDINGS_INVALID")
     path_plans = {}
     for reference in path_references:
         if not _absolute_path(reference):
@@ -215,7 +241,8 @@ def main(argv: list[str] | None = None) -> int:
         config, config_pin = _read_only_json(inputs, "collector.json")
         if config_pin != policy["measurement_evidence"]["observer_config_sha256"]:
             raise ValueError("STORAGE_CLASS_CONFIG_PIN_MISMATCH")
-        if not isinstance(config, dict) or config.get("schema") != "storage-collector-config-v1":
+        if not isinstance(config, dict) or config.get("schema") not in {
+                "storage-collector-config-v1", "storage-collector-config-v2"}:
             raise ValueError("STORAGE_CLASS_CONFIG_INVALID")
         bindings, tables_pin = _read_only_json(inputs, "class-tables.json")
         if tables_pin != args.tables_pin:

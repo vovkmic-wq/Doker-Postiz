@@ -1,8 +1,8 @@
 # Host udev records let findmnt resolve the UUIDs of the four read-only
-# bind mounts without exposing block devices to the publisher.
+# bind mounts without exposing block devices to the observers.
 services:
   storage-observation-publish:
-    volumes:
+    volumes: &uuid-metadata
       - type: bind
         source: /run/udev/data/b8:1
         target: /run/udev/data/b8:1
@@ -23,3 +23,5 @@ services:
         target: /run/udev/data/b8:48
         read_only: true
         bind: {create_host_path: false}
+  storage-observation-classes:
+    volumes: *uuid-metadata
