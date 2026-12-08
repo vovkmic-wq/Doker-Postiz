@@ -1,3 +1,8 @@
+## 1.0.1689 — 2026-12-09, Europe/Moscow
+
+- E8 runtime evidence: добавлен точечный read-only снимок из PVE UI для VM113 на 01:34 МСК — VM running, 15 GiB RAM, 2 vCPU, четыре диска и `net0` на `vmbr113`; VM112 отображалась остановленной. Снимок не подменяет гостевые метрики, Docker read-back, сетевые маршруты или capacity receipt.
+- Проверка: факт сверён в авторизованной вкладке Proxmox; VM и настройки не менялись. Полный `scripts/check.py` остаётся успешным на коде; обновлены только документы и хеши reuse-manifest.
+
 ## 1.0.1688 — 2026-12-09, Europe/Moscow
 
 - NEWS RU, агент 0.15.28. Полный обязательный `scripts/check.py` прошёл после исправления передачи `article_url_policy` через legacy adapter и синхронизации reuse manifest.

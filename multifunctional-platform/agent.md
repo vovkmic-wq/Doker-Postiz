@@ -943,6 +943,17 @@ before Docker create, and competing writes are bounded or isolated. A valid
 capacity preflight remains non-authorizing. Local synthetic tests are not
 Linux/VM113 or live workload acceptance.
 
+### VM113 read-only Proxmox UI snapshot — 9 December 2026, 01:34 Europe/Moscow
+
+The authenticated PVE UI at `10.20.30.142:8006` displayed PVE 9.2.32 and VM113
+`max-postiz-cas-clone` as running, with 15 GiB configured RAM, 2 vCPU, disks
+120/160/50/8 GiB, and `net0` on `vmbr113`. VM112 appeared stopped. This is a
+read-only hypervisor UI observation only: it does not report guest
+`MemAvailable`/PSI/OOM, mounted filesystem identity/free bytes, Docker state,
+guest routes/egress, source collection, or model workload capacity. It is not a
+fresh capacity receipt, a network-policy approval, or A22-N acceptance. No VM,
+network, Docker, service, or guest state was changed.
+
 ### E8 nonce-bound capacity verifier — 7 December 2026
 
 `deployment/e8/a22n_capacity_challenge.py` and its static challenge-v1 and

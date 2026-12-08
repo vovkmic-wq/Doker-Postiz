@@ -1,5 +1,16 @@
 # E8 source bundle
 
+## Read-only Proxmox UI snapshot of VM113 — 9 December 2026, 01:34 Europe/Moscow
+
+The authenticated PVE UI at `10.20.30.142:8006` displayed PVE 9.2.32 and VM113
+`max-postiz-cas-clone` as running, with 15 GiB configured RAM, 2 vCPU, disks
+120/160/50/8 GiB, and `net0` on `vmbr113`. VM112 appeared stopped. This is a
+read-only hypervisor UI observation only; it does not report guest
+`MemAvailable`/PSI/OOM, mounted filesystem identity/free bytes, Docker state,
+guest routes/egress, source collection, or model workload capacity. It is not a
+fresh capacity receipt, a network-policy approval, or A22-N acceptance. No VM,
+network, Docker, service, or guest state was changed.
+
 ## NEWS RU на VM113 — проверки 6 декабря 2026
 
 В отдельном синтетическом прогоне для Санкт-Петербурга и Ленинградской

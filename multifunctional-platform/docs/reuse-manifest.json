@@ -6601,12 +6601,12 @@
       "classification": "project_authored_news_ru_source_guard_and_current_poll_source_matrix_reconciliation",
       "hash_algorithm": "sha256-lf-normalized",
       "files": {
-        "multifunctional-platform/CHANGELOG.md": "1b1d5dc5f2cf9a8407be998990bfe36f5c26f5b433683a7060510651e1736095",
+        "multifunctional-platform/CHANGELOG.md": "f048598033be3d1e4eea52e70b65574dbe06d817f70075896bc8f43de39e1c77",
         "multifunctional-platform/README.md": "7cc3245619a9ab21962a73fa06f207682f2367f60fa6963d9d5a6d0988ad3583",
         "multifunctional-platform/TECHNICAL_SPEC.md": "9aa98e0bf127f898cc2151180e02e527f9262323a2b2b08d3d32f3aafc9ca437",
-        "multifunctional-platform/agent.md": "7a6c21f79015a65d627ef193248b8363a2ca5d5db8d14014de6b9c04b6536e80",
+        "multifunctional-platform/agent.md": "45bc75329c17b57180203c55427413fa013532ecb2a558baa1fb4b72009eca11",
         "multifunctional-platform/deployment/e8/NEWS_LANGUAGE_ACCEPTANCE.md": "5218800f9f6e2673497f9c5bdd4e22b87cc86ec58f11fcb6aea320b9d23aaf24",
-        "multifunctional-platform/deployment/e8/README.md": "a59dbbbaba844d89fa5baea817f2d8ff2edf3fa9b8f9f2616f0ef6d1048b7e9f",
+        "multifunctional-platform/deployment/e8/README.md": "22079788e29d4a699fee930be7daae1bd9e63a49bec94ac409cf5db9c5bce730",
         "multifunctional-platform/docs/REUSE_MANIFEST.md": "effa3ad63b0284335899a6dbd08b59afb020abc4f97875bbfbc8007a9e6357a2",
         "multifunctional-platform/profiles/README.md": "0cc4779625329181394dc1cd237d1dec55de2b806ee1626d2332c445cfeb5d09",
         "multifunctional-platform/profiles/examples/news-ru-no-translation.json": "bccb62e376c105e22edd5db61eb61d34827f0b6f1c219bbe92bb4527f2d8fb86",
@@ -6641,7 +6641,7 @@
         "No external sends; VM112 remains off; working servers unchanged"
       ],
       "working_tree_files": {
-        "CHANGELOG.md": "aca8310634047e38dd76da7e3aa30449e18dbe5415130b783aa684ba5b0a6507",
+        "CHANGELOG.md": "dd82f964e6558478f941f54620a4a10733f6ba23d842f79e41f1878f56da354c",
         "config/science_sources.example.json": "a1feb22262fa3b40ee0f4d2bde86ab89e74d3f711197fa5312ab21ce1318fb6a",
         "schemas/sources.schema.json": "518002ebd6c91da803fa2eab09caae3d9c1fb103a31a32b450f757b26dd2f51a",
         "src/max_postiz_agent/collectors.py": "04a71edb7020910e8e81bc4f63a8c727721ba5678bf7b0c786ffa01248a879e5",
