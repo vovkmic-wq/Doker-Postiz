@@ -2451,3 +2451,23 @@ the NEWS DB was not queried for a fresh observation. This is a runtime status
 receipt, not a reuse claim or E8 acceptance. Exact document hashes are recorded
 in the `E8-vm113-readonly-runtime-refresh-2026-12-09` addendum of
 `reuse-manifest.json`.
+
+### E8 VM113 storage-trust reconciliation — 9 December 2026
+
+The exact owner-lock candidate hash and initial ledger head match the values
+provided in the owner handoff. The local checkpoint-boundary and owner-generation
+public PEM fingerprints match the supplied abbreviated fingerprints. The
+owner-lock intake remains `candidate`; the cycle-pins signature verifies, but
+its key remains a local candidate, not an independent trust anchor. The staged
+pin approval expires at `2026-12-08T23:13:30Z`. The current trust preflight still
+reports `admission_authority=false`, pending policy/boundary/owner-generation/
+observer/support trust, and missing fresh signed boundary/cycle-pins approval
+fresh coordinated capture with matching isolated restore, and complete current
+collector evidence. No storage admission was issued or consumed.
+The owner-generation receipt is `verified_not_authorized` with
+`rollback_protection=not_provided` and `runtime_admission=not_performed`; the
+owner's RSS launch confirmation remains a local audit record requiring runtime
+revalidation. The `pin-approval` fingerprint hashes raw public-key bytes while
+preflight hashes the PEM encoding of that same key; this encoding difference
+does not establish an independent trust anchor. See the dated production
+runbook read-back for evidence scope and limits.

@@ -4,13 +4,17 @@
 агент 0.15.28, только русскоязычные источники, независимое ревью и ручное
 согласование точной ревизии для MAX и Telegram. Перевод и MADLAD выключены.
 
-## Текущее состояние стенда
+## Исторический срез состояния стенда на 5 декабря 2026
+
+Сведения ниже относятся к этому датированному срезу. Более поздние наблюдения
+и их ограничения указаны в конце runbook; этот блок не описывает текущий runtime.
 
 На VM113 работают восемь контейнеров NEWS RU в трёх отдельных Compose
 проектах. Семь сервисов имеют статус healthy. Профильный API отвечает на
 внутренний health, штатный Docker healthcheck для него отсутствует.
 Postiz доступен на VM через временный HTTPS socket proxy `127.0.0.1:443`.
-У VM нет NIC. Вход и BFF проверены с тестовым владельцем. В профиле
+В этом историческом наблюдении гостевой интерфейс не был доступен; более поздняя
+PVE-конфигурация показывает `net0` на `vmbr113`. Вход и BFF проверены с тестовым владельцем. В профиле
 `news-ru-production-vm113` сохранена ревизия
 `sha256:dd6f677974825daa37a9fa52a2eaa81e07f14e1e075ff8ce1f84d38b3cf144f8`:
 пауза, одна выключенная лента, ноль активных источников и адресатов.
@@ -418,6 +422,11 @@ DPAPI CurrentUser и зависит от профиля Windows.
 актуальные очереди, leases и способ отката. Первый выпуск требует точных
 адресатов MAX и Telegram, согласованного текста и времени. Результат по каждому
 каналу подтверждается чтением опубликованной записи.
+
+Позднее владелец отдельно разрешил пропустить A22-N для этого запуска. Его
+статус остаётся «не пройдена, пропущена по исключению», а не «пройдена».
+Исключение не заменяет подписанный допуск хранилища и не отменяет остальные
+предпусковые проверки.
 
 ### Предпусковая сверка синтетического NEWS RU с новыми образами
 
@@ -1965,3 +1974,64 @@ NEWS есть доступ к первой функции, второй пров
 `observer-control-postiz-rollback-result.json` находятся в том же каталоге.
 Перед запуском проверить фактический вход каждой роли из контейнера
 наблюдателя и считать WAL один раз на кластер.
+
+## Текущая read-only сверка VM113 — 9 декабря 2026, 01:51–01:53 МСК
+
+Через SSH на узел Proxmox и QGA VM113 наблюдалась `running`, с 2 vCPU и
+15 GiB настроенной RAM. QGA ping прошёл. Имя PVE — `max-postiz-cas-clone`,
+hostname гостя — `max-postiz-editorial`; их соответствие целевому экземпляру
+требует явного подтверждения. PVE показывает `net0` на `vmbr113`; guest routes
+и доступность из LAN в этой сверке не проверялись. Это исправляет только
+историческую формулировку об отсутствии NIC, не подтверждая доступность сети.
+
+В госте: MemTotal 15,345,532 kB, MemAvailable 11,487,476 kB; SwapTotal
+4,194,300 kB, SwapFree 3,380,716 kB. Memory PSI some/full avg10/60/300 — 0.00.
+При этом `/proc/vmstat` показывает `oom_kill=3`; kernel journal подтверждает
+три Python cgroup OOM kill 8 декабря в 04:46, 04:49 и 07:52 МСК. Их контейнеры
+и причина не установлены; текущий нулевой PSI не закрывает инциденты.
+
+`df -B1`: `/` — 123,690,532,864 B total, 118,426,218,496 B used,
+5,247,537,152 B available (96%); `/srv/editorial-containers` —
+167,965,904,896 B total, 119,096,205,312 B used, 40,262,987,776 B available
+(75%); `/srv/max-postiz-e1` — 52,521,566,208 B total, 44,588,797,952 B used,
+7,915,991,040 B available (85%); `/srv/news-ru-checkpoint-archive` —
+8,350,298,112 B total, 2,199,552 B used, 7,901,827,072 B available (1%).
+Этот снимок не измерял inode или безопасный пик сборки/backup.
+
+Полный read-only `docker ps` показал Postiz, базы, профильные API и artifact
+store; workers polling/prepare и роли OpenCode/llama/router/model-gateway не
+запущены. Свежая RSS observation из production NEWS DB не читалась. Ранее
+сохранённый DB read-back показывал нулевые source cursors, poll states и
+observations; он не заменяет текущую пробу. RSS worker остаётся незапущенным.
+
+Проверка локальных подписных кандидатов уточнила цепочку, но не выпустила
+допуск: SHA-256 owner-lock candidate и начальная голова журнала совпали с
+переданными владельцем значениями; локальные candidate public PEM для
+checkpoint-boundary и owner-generation имеют fingerprints, соответствующие
+переданным сокращённым отпечаткам.
+Candidate owner-lock remains `candidate`; this digest match does not establish an
+installed owner-lock artifact or an independently trusted current ledger head.
+The owner-generation receipt is `verified_not_authorized`; its reservation says
+`rollback_protection=not_provided` and `runtime_admission=not_performed`. The RSS
+launch confirmation is a local audit record, not cryptographic authorization;
+it says `runtime_started=false` and `runtime_revalidation_required=true`.
+
+The cycle-pins signature verifies cryptographically and the local private key
+matches its public key, but the approval JSON is unsigned and the pin authority
+remains a local `candidate`, not an independent trust anchor. The pin-approval
+fingerprint is over raw public-key bytes while preflight hashes PEM bytes; these
+are different encodings of the same key and do not establish independent trust.
+The pin approval expires at `2026-12-08T23:13:30Z`; do not use it after that
+instant.
+`storage-trust-inputs.preflight.json` по-прежнему
+отмечает `admission_authority=false`, незакрытые роли policy, boundary,
+owner-generation, observer и support, а также отсутствие свежего signed
+boundary/cycle-pins approval, свежего coordinated capture с matching isolated
+restore и полного актуального collector evidence.
+На VM read-back 8 декабря обнаружил 0 `snapshot.ready.json`; подписанный
+production storage admission не подтверждён.
+
+Вывод: текущие данные не разрешают считать RSS работающим или запускать его
+в обход admission gate. Они не подтверждают A22-N workload acceptance.
+Команды были read-only; VM, контейнеры, сети, тома и БД не менялись. Реальных
+отправок не было.

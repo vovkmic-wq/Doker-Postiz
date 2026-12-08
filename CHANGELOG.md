@@ -1,3 +1,8 @@
+## 1.0.1691 — 2026-12-09, Europe/Moscow
+
+- E8: дополнил production runbook свежим read-only срезом VM113 и исторически ограничил статус от 5 декабря. Зафиксированы расхождение PVE/guest identity, три OOM, бюджеты томов, отсутствие RSS/model workers и незавершённое доверие storage signer chain.
+- Проверка: сверены точный SHA owner-lock candidate и ledger head, два предоставленных fingerprint префикса/суффикса, подпись cycle-pins и expiry; admission остаётся закрытым. Только документация и локальные read-only проверки, VM/runtime не менялись.
+
 ## 1.0.1690 — 2026-12-09, Europe/Moscow
 
 - E8 runtime evidence: refreshed VM113 through read-only Proxmox/QGA at 01:51–01:53 MSK. Recorded guest RAM/PSI, four filesystem budgets, current Docker inventory and three unresolved Python cgroup OOM events; flagged the PVE/guest name mismatch and absent polling/model workers.

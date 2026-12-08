@@ -6679,6 +6679,34 @@
         "A22-N workload acceptance not started or accepted",
         "No VM, container, volume, network, or external destination was changed"
       ]
+    },
+    {
+      "id": "E8-vm113-storage-trust-reconciliation-2026-12-09",
+      "baseline_commit": "81e01da992fbbeb5c1dc7803071284061c7cdd2d",
+      "package_version": "0.15.28",
+      "classification": "read_only_storage_trust_chain_audit",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "3a375aef503a863da83c7e5b81aaaeff54c3f267213c6614e8e0f1350a18c5a1",
+        "multifunctional-platform/CHANGELOG.md": "4088f2b5bde44ed391efa4e5cf6bb636a966687fb54ea66eaeb7d2ef20af331b",
+        "multifunctional-platform/deployment/e8/VM113_NEWS_RU_PRODUCTION.md": "27491d93877500b07a1e86e5225a5c4807bef0335ae3c77926ed1f77cfdb6b0a",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "e7121d634ac4c05dec6cf0958c788b1a22c7b3be994ee35f453e121e70101943"
+      },
+      "checks": {
+        "owner_lock_candidate": "candidate hash matches owner handoff; actual trusted owner-lock artifact is absent",
+        "ledger": "candidate intake records owner-provided initial ledger head; current reservation head is not independently anchored",
+        "owner_generation": "verified_not_authorized; rollback_protection=not_provided; runtime_admission=not_performed",
+        "cycle_pins": "Ed25519 signature valid against adjacent public key; key remains candidate and pin-approval JSON is unsigned",
+        "fingerprints": "owner-generation/checkpoint-boundary PEM fingerprints match supplied abbreviated fingerprints; raw-key and PEM hashes for cycle-pins are distinct encodings of the same key",
+        "launch_confirmation": "local audit record; runtime_started=false; runtime_revalidation_required=true",
+        "admission_authority": "false; snapshot.ready.json absent in the VM read-back dated 2026-12-08"
+      },
+      "limits": [
+        "Pin approval expires at 2026-12-08T23:13:30Z and must not be used after expiry",
+        "Policy, boundary, observer, support and independent cycle-pins trust are not installed",
+        "No signed production storage admission was issued or consumed",
+        "RSS worker remains stopped; no real collection or publication was performed"
+      ]
     }
   ]
 }

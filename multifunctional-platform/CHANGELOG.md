@@ -1,3 +1,8 @@
+## 1.3.1398 — 2026-12-09, Europe/Moscow
+
+- E8: production runbook получил текущую read-only сверку и явное разделение исторических показаний. Добавлены расхождение имени VM, OOM-эvidence, свободное место четырёх томов, отсутствующие worker/model контейнеры и факт, что RSS DB read-back и storage admission не подтверждены.
+- Проверка: локально подтверждены owner-lock candidate hash/ledger head; cycle-pins подпись проверяется, но её ключ и admission остаются candidate/untrusted. Точный срок pin approval приведён в UTC. VM/контейнеры/БД не менялись; отправок не было.
+
 ## 1.3.1397 — 2026-12-09, Europe/Moscow
 
 - E8: добавлен свежий read-only QGA/Docker срез VM113 с ресурсами, занятостью томов, отсутствующими polling/model workers и тремя OOM событиями; зафиксировано расхождение имени VM в PVE и hostname гостя.
