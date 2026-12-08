@@ -4,18 +4,22 @@ import hashlib
 import io
 import json
 from copy import deepcopy
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import select
 
 from conftest import write_topic
 from test_hub import approve, variants
+from test_monitor_browser import fixture_browser as fixture_browser
 from max_postiz_agent.adapters import Delivery
 from max_postiz_agent.config import AgentError, Settings, fingerprint
 from max_postiz_agent.db import Audit, now
 from max_postiz_agent.hub import HubService
+from max_postiz_agent.hub_api import hub_app
 from max_postiz_agent.hub_models import Dispatch, Target, TargetApproval, Variant
 from max_postiz_agent.platform_management import evidence, inspect_target, preflight, reconcile
 from max_postiz_agent.telegram_publisher import TelegramPublisher
@@ -162,6 +166,63 @@ def test_four_platform_dispatch_uses_each_exact_snapshot_once(four_hub, monkeypa
                 assert events[0].details["evidence"]["fixture"] is True
                 assert events[0].details["verified"] is False
                 assert events[0].details["snapshot_hash"] == dispatch.snapshot_hash
+
+
+@pytest.mark.parametrize("unknown_platform", ["max", "telegram"])
+def test_dual_delivery_keeps_partial_outcome_and_target_pauses(four_hub, monkeypatch, unknown_platform, fixture_browser):
+    ids = variants(four_hub)
+    dispatches = {platform: approve(four_hub, ids[platform]) for platform in ("max", "telegram")}
+    calls = []
+
+    def max_publish(*args, **kwargs):
+        calls.append("max")
+        return Delivery("unknown" if unknown_platform == "max" else "confirmed", "max-fixture-message")
+
+    monkeypatch.setattr(four_hub.publisher, "publish", max_publish)
+    telegram = four_hub.fixture_publishers["telegram"]
+    telegram.result_state = "unknown" if unknown_platform == "telegram" else "confirmed"
+    assert four_hub.publish_due() == 1
+    assert four_hub.publish_due() == 0
+    four_hub.pause_target("max", True)
+    four_hub.pause_target("telegram", True)
+    assert four_hub.publish_due() == 0
+    assert calls == ["max"] and len(telegram.publications) == 1
+
+    owner = {"Authorization": "Bearer isolated-four-platform-fixture"}
+    with TestClient(hub_app(four_hub)) as client:
+        state = client.get("/api/hub/state", headers=owner)
+        assert state.status_code == 200
+        rows = {row["id"]: row for row in state.json()["dispatches"]}
+        targets = {row["id"]: row for row in state.json()["targets"]}
+        for platform, dispatch_id in dispatches.items():
+            assert rows[dispatch_id]["state"] == ("unknown" if platform == unknown_platform else "published")
+            assert rows[dispatch_id]["attempts"] == 1
+            assert targets[platform]["paused"] is True
+
+        def offline_read(route):
+            url = urlsplit(route.request.url)
+            if (url.netloc != "fixture.invalid" or route.request.method != "GET"
+                    or (url.path not in {"/hub", "/api/hub/state", "/api/hub/reddit"}
+                        and not url.path.startswith("/hub-assets/"))):
+                route.abort()
+                return
+            response = client.get(url.path, headers=owner)
+            route.fulfill(status=response.status_code, body=response.content,
+                          content_type=response.headers["content-type"])
+
+        page = fixture_browser.new_page()
+        try:
+            page.route("**/*", offline_read)
+            page.goto("http://fixture.invalid/hub")
+            for platform in dispatches:
+                delivery_state = "unknown" if platform == unknown_platform else "published"
+                card = page.locator("#dispatches article").filter(has_text=f"{platform} · {delivery_state}")
+                card.wait_for()
+                assert card.get_by_role("button", name="Сверить результат").count() == (delivery_state == "unknown")
+                page.locator("#targets").get_by_text(f"{platform} · {platform}", exact=False).filter(
+                    has_text="на паузе").wait_for()
+        finally:
+            page.close()
 
 
 @pytest.mark.parametrize("platform", DIRECT)

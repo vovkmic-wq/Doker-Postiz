@@ -1,3 +1,15 @@
+## 1.0.1678 — 2026-12-08, Europe/Moscow
+
+- Агент 0.15.28. После добавления сценариев частичного исхода A15 прошли все 49 тестов модуля Hub. Зафиксировано предупреждение Starlette о совместимости TestClient с httpx. Проверка использовала синтетический транспорт.
+
+## 1.0.1677 — 2026-12-08, Europe/Moscow
+
+- Агент 0.15.28. Два сценария частичного исхода A15 проверены в Chromium через штатную панель Hub. Состояния `published` и `unknown` отобразились отдельно, обе паузы видны, сверка предложена только для неопределённой доставки. Все запросы ограничены тестовым приложением. Внешних отправок не было.
+
+## 1.0.1676 — 2026-12-08, Europe/Moscow
+
+- Агент 0.15.28. Добавлена синтетическая проверка A15 для обоих частичных исходов MAX и Telegram. Подтверждены отдельные состояния API, сохранение пауз и отсутствие повторной отправки. Два целевых теста прошли. Живые адресаты и браузерный UI не проверялись.
+
 ## 1.0.1675 — 2026-12-07, Europe/Moscow
 
 - Clarified that VM113 consume currently revalidates the same signed capacity receipts rather than taking a fresh observation. Documented the resulting capacity TOCTOU risk and the required nonce-bound observer, durable fresh-receipt digest, final pre-create check and bounded competing writers; executable allowlist stays empty.
