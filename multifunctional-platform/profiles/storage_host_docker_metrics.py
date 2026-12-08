@@ -1,3 +1,4 @@
+#!/usr/bin/python3 -Es
 """Bounded host-side allocated-space scan for VM113's Docker data root."""
 
 from __future__ import annotations
