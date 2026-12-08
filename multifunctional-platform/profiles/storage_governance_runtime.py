@@ -294,6 +294,9 @@ def evaluate_runtime_storage(snapshot: Any, policy: Any, *, now: datetime | None
     )}
     core.update({"schema": "storage-policy-v1", "mode": "dry_run", "synthetic_only": True})
     report = evaluate_storage(metrics, core, now=now)
+    if any(row["component_id"] in _REQUIRED_COMPONENTS and row["state"] == "not_applicable"
+           for row in report["components"]):
+        raise ValueError("STORAGE_RUNTIME_SNAPSHOT_COVERAGE_INCOMPLETE")
     if "bootstrap" in policy["approval"]:
         for operation in ("new_preparation", "new_generation", "new_send"):
             report["gates"][operation] = "blocked"

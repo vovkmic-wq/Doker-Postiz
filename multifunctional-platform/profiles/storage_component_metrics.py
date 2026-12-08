@@ -128,6 +128,13 @@ def collect_component_metrics(layout: object, *, max_entries: int, budget_second
             mount = scan_mount["mount_path"]
         if path != mount and not path.startswith(mount.rstrip("/") + "/"):
             raise ValueError("STORAGE_COMPONENT_OUTSIDE_MOUNT")
+        report_row = {key: value for key, value in component.items() if key != "scan_mount"}
+        if "scan_mount" in component and "policy_root" in scan_mount and scan_mount.get("read_only") is True:
+            owner_mount = volume_target["mount_path"].rstrip("/")
+            policy_path = scan_mount["policy_root"]
+            if policy_path != volume_target["mount_path"] and not policy_path.startswith(owner_mount + "/"):
+                raise ValueError("STORAGE_COMPONENT_POLICY_PATH_OUTSIDE_MOUNT")
+            report_row["path"] = policy_path
         seen.add(component["component_id"])
         try:
             if "scan_mount" in component:
@@ -138,11 +145,9 @@ def collect_component_metrics(layout: object, *, max_entries: int, budget_second
             else:
                 allocated_bytes, inodes = _measure_component(path, target, max_entries, deadline)
         except (OSError, ValueError):
-            rows.append({**{key: value for key, value in component.items() if key != "scan_mount"},
-                         "state": "unavailable", "bytes": None, "inodes": None})
+            rows.append({**report_row, "state": "unavailable", "bytes": None, "inodes": None})
         else:
-            rows.append({**{key: value for key, value in component.items() if key != "scan_mount"},
-                         "state": "measured", "bytes": allocated_bytes, "inodes": inodes})
+            rows.append({**report_row, "state": "measured", "bytes": allocated_bytes, "inodes": inodes})
     return rows
 
 

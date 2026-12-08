@@ -241,6 +241,14 @@ def test_collector_and_component_coverage_must_match_approved_evidence():
         evaluate_runtime_storage(sample, runtime_policy(), now=NOW)
 
 
+def test_required_docker_cannot_be_marked_not_applicable_in_complete_snapshot():
+    sample = runtime_snapshot()
+    docker = next(row for row in sample["metrics"]["components"] if row["component_id"] == "docker")
+    docker.update(state="not_applicable", bytes=None, inodes=None)
+    with pytest.raises(ValueError, match="STORAGE_RUNTIME_SNAPSHOT_COVERAGE_INCOMPLETE"):
+        evaluate_runtime_storage(sample, runtime_policy(), now=NOW)
+
+
 def test_signed_documents_are_invalidated_by_any_payload_change(tmp_path):
     from storage_admission import _verify_runtime_signature
 

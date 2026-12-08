@@ -36,7 +36,8 @@ def test_component_path_cannot_escape_pinned_mount(monkeypatch):
         metrics.collect_component_metrics(layout, max_entries=100, budget_seconds=1)
 
 
-def test_v2_component_scan_bind_uses_same_device_and_preserves_volume_accounting(monkeypatch):
+@pytest.mark.parametrize("policy_root", [None, "/srv/docker/volumes/postiz", "/srv/docker-other/postiz"])
+def test_v2_component_scan_bind_uses_same_device_and_preserves_volume_accounting(monkeypatch, policy_root):
     owner = {
         "volume_id": "docker-data", "mount_path": "/srv/docker", "mount_root": "/",
         "device": "8:32", "consumers": ["docker"],
@@ -50,6 +51,8 @@ def test_v2_component_scan_bind_uses_same_device_and_preserves_volume_accounting
             "device": "8:32",
         },
     }
+    if policy_root is not None:
+        bound["scan_mount"].update(policy_root=policy_root, read_only=True)
     calls = []
     verified_owner_targets = []
 
@@ -68,11 +71,20 @@ def test_v2_component_scan_bind_uses_same_device_and_preserves_volume_accounting
     monkeypatch.setattr(metrics, "_measure_component", measure)
     monkeypatch.setattr(metrics, "_verified_mount", verify_owner)
     layout = {"schema": "storage-component-layout-v2", "volumes": [owner], "components": [bound]}
+    if policy_root == "/srv/docker-other/postiz":
+        with pytest.raises(ValueError, match="STORAGE_COMPONENT_POLICY_PATH_OUTSIDE_MOUNT"):
+            metrics.collect_component_metrics(layout, max_entries=100, budget_seconds=1)
+        assert not calls and not verified_owner_targets
+        return
     result = metrics.collect_component_metrics(layout, max_entries=100, budget_seconds=1)
-    assert calls == [("/scan/postiz", {
+    expected_target = {
         **owner, "mount_path": "/scan/postiz", "mount_root": bound["scan_mount"]["mount_root"],
-    })]
-    assert result == [{**measured, "state": "measured", "bytes": 8192, "inodes": 4}]
+    }
+    if policy_root is not None:
+        expected_target["read_only"] = True
+    assert calls == [("/scan/postiz", expected_target)]
+    assert result == [{**measured, "path": policy_root or measured["path"],
+                       "state": "measured", "bytes": 8192, "inodes": 4}]
     assert "scan_mount" not in result[0]
     assert verified_owner_targets == [owner]
 
