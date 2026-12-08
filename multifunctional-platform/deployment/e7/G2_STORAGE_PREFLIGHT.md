@@ -119,3 +119,23 @@ admission or model submission is claimed by this offline preflight.
 Only `postiz`, `temporal`, and `search` can be declared absent, with fixed component-to-service mappings. The verifier rejects a matching Compose service, a matching inventory container, stale/incomplete inventory, unexpected services, changed hashes, duplicate container IDs, or mismatched host/daemon. Its `not_applicable` rows are candidate evidence only: `snapshot_rows_emitted=false`, `usable_by_snapshot_publisher=false`, `runtime_admission` is not changed, and the existing full-nine-component/full-four-critical-service requirement remains unchanged.
 
 The verifier does not assess G2 job API or durable attempt-journal readiness. In particular, the generic S04 job API `/health/ready` response is not evidence that the video job route or durable attempts work. No trusted real declaration/inventory keys, source/Compose pins, or live observer receipt are installed; no runtime wiring or storage admission is enabled. Full media/C05 backup and restore support, all four critical-service evidence, D11 support, snapshot publication, and model-gate readback remain outstanding.
+
+## Локальная проверка восстановления, 8 декабря 2026 года
+
+В PostgreSQL 16.15 с агентом 0.15.28 создан синтетический журнал с
+состоянием `submit_unknown`. После `pg_dump` и `pg_restore` в чистую базу
+совпали запись задания и все три события. Повторный claim распознан как
+дубликат, состояние журнала сохранилось, вызовов генератора не было.
+Локальная квитанция находится в игнорируемом
+`data/check-runs/e7-media-journal-restore/restore-readback.json`.
+
+Тот же архив проверен по SHA-256 и восстановлен на VM113 в отдельной
+PostgreSQL без сетевого доступа. Штатный контейнер генерации 0.15.28
+подтвердил `submit_unknown` и три события. Повторный claim не изменил их.
+Квитанция VM113 сохранена рядом с тестовым архивом. Временная база удалена.
+
+Отдельно 44 теста C05 прошли в Linux-контейнере без сети. Проверены экспорт,
+запечатывание восстановленного checkpoint и сохранение ID, метаданных и байтов.
+Другие тесты проверили передачу байтов C05 на техническую проверку. Эти прогоны
+покрывают отдельные механизмы. Общий снимок для точного экземпляра G2,
+подписанный допуск и запуск генератора остаются открытыми.

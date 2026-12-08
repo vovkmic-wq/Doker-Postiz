@@ -120,6 +120,14 @@ remain on the VM in `/srv/max-postiz-e1/e3-uploads-acceptance.srBeLmeO/`.
 
 ## Сохранённые локальные отчёты
 
+8 декабря 2026 года на VM113 отдельно проверены TCP-маршруты к PostgreSQL
+из контейнеров четырёх тестовых редакций. Каждая редакция подключилась к
+своей БД, все 12 перекрёстных подключений отклонены. Четыре сети внутренние
+и разные, опубликованных портов PostgreSQL нет. SQL-запросы в этой проверке
+не выполнялись. Результат подтверждает сетевую изоляцию и дополняет прежние
+проверки API, BFF и ролей PostgreSQL. Отчёт сохранён локально в игнорируемом
+`data/check-runs/vm113-storage-observer-draft/e3-four-live-network-matrix.json`.
+
 Подробные JSON receipts и файлы синтетических login/config лежат только в ignored VM path `/srv/max-postiz-e1/e3-browser/data/`. Они не добавлены в Git. Итоговые receipts: `e3-{news,recipes,finance,trend-media}-browser-rwr-*`, `e3-{news,recipes,finance,trend-media}-cross-profile-readonly-v2.json` и `e3-news-to-recipes-crosswrite-v1.json`.
 
 ## Ограничения
