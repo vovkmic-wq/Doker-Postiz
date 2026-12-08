@@ -448,6 +448,102 @@ def test_publisher_connects_all_three_collectors_and_binds_passfile(monkeypatch,
         publisher._collect(config, tmp_path)
 
 
+def test_host_v2_temporal_oid_guard_uses_scoped_read_only_target(monkeypatch):
+    target = {"cluster_id": "postiz", "system_identifier": 42, "role": "storage_observer_postiz",
+              "databases": ["postiz", "temporal"], "host": "news-ru-vm113-postiz-postiz-db-1",
+              "port": 5432, "passfile": "storage-postiz.pgpass"}
+
+    class Cursor:
+        def __init__(self, oid):
+            self.results = [("storage_observer", "storage_observer", "temporal", 42, False, False, False),
+                            (oid,)]
+            self.sql = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def execute(self, sql):
+            self.sql.append(sql)
+
+        def fetchone(self):
+            return self.results.pop(0)
+
+    class Connection:
+        def __init__(self, cursor):
+            self.value = cursor
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def cursor(self):
+            return self.value
+
+    cursor = Cursor(17775)
+    monkeypatch.setattr(publisher, "_require_observer_session", lambda cur, **kwargs: (
+        cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"), cur.fetchone()
+    ))
+    publisher._verify_temporal_database_oid(target, lambda database: Connection(cursor))
+    assert cursor.sql[-1] == (
+        "SELECT oid FROM pg_catalog.pg_database "
+        "WHERE datname = pg_catalog.current_database()"
+    )
+
+    wrong = Cursor(17776)
+    monkeypatch.setattr(publisher, "_require_observer_session", lambda cur, **kwargs: (
+        cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"), cur.fetchone()
+    ))
+    with pytest.raises(ValueError, match="STORAGE_PUBLISH_TEMPORAL_DATABASE_OID_MISMATCH"):
+        publisher._verify_temporal_database_oid(target, lambda database: Connection(wrong))
+
+
+def test_host_v2_temporal_oid_guard_requires_exact_scoped_target():
+    with pytest.raises(ValueError, match="STORAGE_PUBLISH_TEMPORAL_DATABASE_TARGET_MISSING"):
+        publisher._verify_temporal_database_oid(
+            {"cluster_id": "other", "system_identifier": 42, "role": "observer", "databases": ["temporal"]},
+            lambda _database: pytest.fail("connected to an unpinned cluster"),
+        )
+
+
+def test_host_v2_collect_uses_only_four_local_rows_and_rejects_host_overlap(monkeypatch, tmp_path):
+    local = [
+        {"component_id": component, "volume_id": volume, "path": f"/srv/{component}",
+         "state": "measured", "bytes": 20, "inodes": 2}
+        for component, volume in (("postiz", "news-project"), ("search", "docker-data"),
+                                  ("c05_media_raw", "archive-data"), ("backup_archive", "archive-data"))
+    ]
+    config = {
+        "components": {"schema": "storage-component-layout-v2", "volumes": [],
+                       "components": [{"component_id": row["component_id"], "volume_id": row["volume_id"],
+                                       "path": row["path"]} for row in local]},
+        "host_docker_receipt": {"helper_config": {"schema": "storage-host-docker-config-v2"}},
+        "postgres": [{"cluster_id": "postiz", "system_identifier": 42,
+                      "role": "storage_observer", "databases": ["postiz", "temporal"],
+                      "host": "db", "port": 5432, "passfile": "pg.pass"}],
+        "max_entries": 100, "budget_seconds": 5,
+    }
+    monkeypatch.setattr(publisher, "_collect_policy_bound_volumes", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(publisher, "collect_component_metrics", lambda *_args, **_kwargs: list(local))
+    monkeypatch.setattr(publisher, "_read_bytes", lambda *_args, **_kwargs: b"passfile")
+    monkeypatch.setattr(publisher, "collect_postgres_metrics", lambda **_kwargs: [])
+    oid_targets = []
+    monkeypatch.setattr(publisher, "_verify_temporal_database_oid", lambda target, _connect: oid_targets.append(target))
+    measured = publisher._collect(config, tmp_path, host_docker_enabled=True)
+    assert measured["components"] == local
+    assert len(oid_targets) == 1 and oid_targets[0]["cluster_id"] == "postiz"
+
+    monkeypatch.setattr(publisher, "collect_component_metrics", lambda *_args, **_kwargs:
+                        [*local, {"component_id": "temporal", "volume_id": "docker-data",
+                                  "path": "/srv/temporal", "state": "measured", "bytes": 1, "inodes": 1}])
+    with pytest.raises(ValueError, match="STORAGE_PUBLISH_HOST_COMPONENT_LOCAL_SOURCE_PRESENT"):
+        publisher._collect(config, tmp_path, host_docker_enabled=True)
+
+
 def test_v2_volume_aliases_verify_uuid_device_and_publish_policy_paths(monkeypatch):
     observer_rows = []
     aliases = []

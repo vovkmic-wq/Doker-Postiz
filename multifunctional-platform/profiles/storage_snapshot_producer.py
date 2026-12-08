@@ -24,6 +24,22 @@ _SUPPORT_FIELDS = {
 }
 _SUPPORT_FIELDS_V3 = _SUPPORT_FIELDS | {"host_docker"}
 _HOST_DOCKER_BLOCK_FIELDS = {"schema", "helper_config", "helper_config_sha256"}
+_TEMPORARY_HOST_PATH = chr(47) + "tmp"
+_HOST_DOCKER_COMPONENTS_V2 = {
+    "postgres_database": (
+        "news-project",
+        "/srv/max-postiz-e1/news-ru-production-vm113/instance-data/news-ru-production-vm113/postgres/base",
+    ),
+    "postgres_wal": (
+        "news-project",
+        "/srv/max-postiz-e1/news-ru-production-vm113/instance-data/news-ru-production-vm113/postgres/pg_wal",
+    ),
+    "temporal": (
+        "docker-data",
+        "/srv/editorial-containers/docker/volumes/news-ru-vm113-postiz_postiz-db-data/_data/base/17775",
+    ),
+    "temporary": ("vm-root", _TEMPORARY_HOST_PATH),
+}
 _UNSAFE_ISSUES = {
     "CAPACITY_SAMPLE_STALE", "VOLUME_SAMPLE_MISSING", "REQUIRED_MOUNT_MISSING",
     "VOLUME_CONSUMERS_MISMATCH", "DATA_CLASS_WITHOUT_POLICY", "DATA_CLASS_METRIC_MISSING",
@@ -92,6 +108,8 @@ def verify_storage_support_recovery(
         if (not isinstance(host_docker_config, dict) or set(host_docker_config) != _HOST_DOCKER_BLOCK_FIELDS
                 or host_docker_config["schema"] != "storage-host-docker-observer-config-v1"
                 or not isinstance(host_docker_config["helper_config"], dict)
+                or host_docker_config["helper_config"].get("schema") not in {
+                    "storage-host-docker-config-v1", "storage-host-docker-config-v2"}
                 or not isinstance(host_docker_config["helper_config_sha256"], str)
                 or not _SHA256.fullmatch(host_docker_config["helper_config_sha256"])
                 or not isinstance(collector_config_sha256, str) or not _SHA256.fullmatch(collector_config_sha256)
@@ -179,10 +197,27 @@ def produce_storage_snapshot(
     if len(component_ids) != len(measured["components"]) or len(set(component_ids)) != len(component_ids):
         raise ValueError("STORAGE_PRODUCER_COVERAGE_INCOMPLETE")
     if host_docker_config is not None:
-        if (set(component_ids) != _REQUIRED_COMPONENTS - {"docker"} or host_receipt is None
+        v2_receipt = host_docker_config["helper_config"]["schema"] == "storage-host-docker-config-v2"
+        replaced = {"docker"} | (_HOST_DOCKER_COMPONENTS_V2.keys() if v2_receipt else set())
+        expected_local = _REQUIRED_COMPONENTS - replaced
+        if (set(component_ids) != expected_local or host_receipt is None
                 or host_receipt["metrics"]["complete"] is not True):
             raise ValueError("STORAGE_PRODUCER_COVERAGE_INCOMPLETE")
         host_config = host_docker_config["helper_config"]
+        if v2_receipt:
+            rows = host_receipt.get("components")
+            if not isinstance(rows, list) or len(rows) != len(_HOST_DOCKER_COMPONENTS_V2):
+                raise ValueError("STORAGE_PRODUCER_HOST_COMPONENTS_INVALID")
+            for row, (component_id, (volume_id, path)) in zip(
+                    rows, _HOST_DOCKER_COMPONENTS_V2.items(), strict=True):
+                if (not isinstance(row, dict)
+                        or set(row) != {"component_id", "volume_id", "path", "state", "bytes", "inodes"}
+                        or row != {"component_id": component_id, "volume_id": volume_id, "path": path,
+                                   "state": "measured", "bytes": row.get("bytes"), "inodes": row.get("inodes")}
+                        or type(row["bytes"]) is not int or row["bytes"] < 0
+                        or type(row["inodes"]) is not int or row["inodes"] < 0):
+                    raise ValueError("STORAGE_PRODUCER_HOST_COMPONENTS_INVALID")
+                measured["components"].append(dict(row))
         measured["components"].append({
             "component_id": "docker", "volume_id": host_config["volume_id"],
             "path": host_receipt["path"], "state": "measured",

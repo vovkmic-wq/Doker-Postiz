@@ -95,14 +95,19 @@ def test_manifest_change_during_run_blocks_publication():
     assert calls == ["suspend", "classes", "readiness", "support"]
 
 
-def test_host_docker_receipt_is_nonce_pinned_and_sent_only_to_support():
+@pytest.mark.parametrize(("config_schema", "receipt_schema"), [
+    ("storage-host-docker-config-v1", "storage-host-docker-receipt-v1"),
+    ("storage-host-docker-config-v2", "storage-host-docker-receipt-v2"),
+])
+def test_host_docker_receipt_is_nonce_pinned_and_sent_only_to_support(config_schema, receipt_schema):
     calls = []
     staged = []
     config_bytes = b'{"collector":"pinned"}'
-    host = {"schema": "storage-host-docker-observer-config-v1", "helper_config": {},
+    host = {"schema": "storage-host-docker-observer-config-v1",
+            "helper_config": {"schema": config_schema},
             "helper_config_sha256": "a" * 64}
     receipt_base = {
-        "schema": "storage-host-docker-receipt-v1", "instance_id": "news-ru-production-vm113",
+        "schema": receipt_schema, "instance_id": "news-ru-production-vm113",
         "profile": "news", "policy_sha256": PINS["policy"],
         "collector_config_sha256": hashlib.sha256(config_bytes).hexdigest(),
         "image_digest": OPTIONS["image"], "component_id": "docker", "volume_id": "docker-data",
@@ -150,7 +155,8 @@ def test_host_docker_receipt_is_nonce_pinned_and_sent_only_to_support():
 def test_host_docker_receipt_replay_nonce_blocks_support():
     calls = []
     config_bytes = b'{"collector":"pinned"}'
-    host = {"schema": "storage-host-docker-observer-config-v1", "helper_config": {},
+    host = {"schema": "storage-host-docker-observer-config-v1",
+            "helper_config": {"schema": "storage-host-docker-config-v1"},
             "helper_config_sha256": "a" * 64}
     receipt = {"schema": "storage-host-docker-receipt-v1", "nonce": "0" * 64}
 
@@ -169,9 +175,9 @@ def test_host_docker_receipt_replay_nonce_blocks_support():
     assert calls == ["suspend"]
 
 
-def _host_config_fixture():
+def _host_config_fixture(helper_schema="storage-host-docker-config-v1"):
     helper_config = {
-        "schema": "storage-host-docker-config-v1", "instance_id": "news-ru-production-vm113",
+        "schema": helper_schema, "instance_id": "news-ru-production-vm113",
         "profile": "news", "component_id": "docker", "volume_id": "docker-data",
         "policy_path": "/etc/max-postiz/storage-observer/storage-policy.json",
         "expected_device": {"major": 8, "minor": 16}, "max_age_seconds": 300,
@@ -196,8 +202,9 @@ def _host_config_fixture():
     return config
 
 
-def test_v2_collector_config_binds_fixed_host_helper_and_volume_aliases(tmp_path):
-    config = _host_config_fixture()
+@pytest.mark.parametrize("helper_schema", ["storage-host-docker-config-v1", "storage-host-docker-config-v2"])
+def test_v2_collector_config_binds_fixed_host_helper_and_volume_aliases(tmp_path, helper_schema):
+    config = _host_config_fixture(helper_schema)
     raw = cycle._canonical_json(config)
     (tmp_path / "collector.json").write_bytes(raw)
     loaded, host = cycle._load_host_docker_config(tmp_path)

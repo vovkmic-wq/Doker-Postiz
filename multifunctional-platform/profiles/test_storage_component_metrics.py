@@ -37,11 +37,16 @@ def test_component_path_cannot_escape_pinned_mount(monkeypatch):
 
 
 @pytest.mark.parametrize("policy_root", [None, "/srv/docker/volumes/postiz", "/srv/docker-other/postiz"])
-def test_v2_component_scan_bind_uses_same_device_and_preserves_volume_accounting(monkeypatch, policy_root):
+@pytest.mark.parametrize("alias_owner", [False, True])
+def test_v2_component_scan_bind_uses_same_device_and_preserves_volume_accounting(monkeypatch, policy_root, alias_owner):
     owner = {
         "volume_id": "docker-data", "mount_path": "/srv/docker", "mount_root": "/",
         "device": "8:32", "consumers": ["docker"],
     }
+    kwargs = {}
+    if alias_owner:
+        owner["mount_path"] = "/volume/docker"
+        kwargs["policy_mount_paths"] = {"docker-data": "/srv/docker"}
     monkeypatch.setattr(metrics, "_validated_targets", lambda _layout: {"docker-data": owner})
     measured = {"component_id": "postiz", "volume_id": "docker-data", "path": "/scan/postiz"}
     bound = {
@@ -53,6 +58,8 @@ def test_v2_component_scan_bind_uses_same_device_and_preserves_volume_accounting
     }
     if policy_root is not None:
         bound["scan_mount"].update(policy_root=policy_root, read_only=True)
+    if alias_owner:
+        bound["scan_mount"]["mount_root"] = "/volumes/postiz"
     calls = []
     verified_owner_targets = []
 
@@ -73,10 +80,10 @@ def test_v2_component_scan_bind_uses_same_device_and_preserves_volume_accounting
     layout = {"schema": "storage-component-layout-v2", "volumes": [owner], "components": [bound]}
     if policy_root == "/srv/docker-other/postiz":
         with pytest.raises(ValueError, match="STORAGE_COMPONENT_POLICY_PATH_OUTSIDE_MOUNT"):
-            metrics.collect_component_metrics(layout, max_entries=100, budget_seconds=1)
+            metrics.collect_component_metrics(layout, max_entries=100, budget_seconds=1, **kwargs)
         assert not calls and not verified_owner_targets
         return
-    result = metrics.collect_component_metrics(layout, max_entries=100, budget_seconds=1)
+    result = metrics.collect_component_metrics(layout, max_entries=100, budget_seconds=1, **kwargs)
     expected_target = {
         **owner, "mount_path": "/scan/postiz", "mount_root": bound["scan_mount"]["mount_root"],
     }

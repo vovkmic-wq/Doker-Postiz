@@ -25,6 +25,7 @@ _PINS = ("policy", "tables", "readiness", "plan", "backup", "restore", "boundary
 _HOST_DOCKER_HELPER = "/usr/local/libexec/max-postiz-storage-docker-stat"
 _HOST_DOCKER_CONFIG = "/etc/max-postiz/storage-observer/docker-host.json"
 _HOST_DOCKER_RECEIPT_SCHEMA = "storage-host-docker-receipt-v1"
+_HOST_DOCKER_RECEIPT_SCHEMA_V2 = "storage-host-docker-receipt-v2"
 
 
 def _canonical_json(value: object) -> bytes:
@@ -77,6 +78,8 @@ def _load_host_docker_config(measurement_inputs: Path) -> tuple[bytes, dict | No
             or not isinstance(host["helper_config_sha256"], str)
             or not _SHA.fullmatch(host["helper_config_sha256"])
             or hashlib.sha256(_canonical_json(host["helper_config"])).hexdigest() != host["helper_config_sha256"]
+            or host["helper_config"].get("schema") not in {
+                "storage-host-docker-config-v1", "storage-host-docker-config-v2"}
             or host["helper_config"].get("instance_id") != "news-ru-production-vm113"
             or host["helper_config"].get("profile") != "news"
             or host["helper_config"].get("component_id") != "docker"
@@ -180,7 +183,11 @@ def run_stages(run_role, stage_file, *, load_pins, image: str,
                 raise ValueError("STORAGE_CYCLE_DOCKER_HOST_RECEIPT_INVALID") from exc
             if (not isinstance(receipt_bytes, bytes) or not isinstance(receipt, dict)
                     or _canonical_json(receipt) != receipt_bytes
-                    or receipt.get("schema") != _HOST_DOCKER_RECEIPT_SCHEMA
+                    or receipt.get("schema") != (
+                        _HOST_DOCKER_RECEIPT_SCHEMA_V2
+                        if host_docker["helper_config"]["schema"] == "storage-host-docker-config-v2"
+                        else _HOST_DOCKER_RECEIPT_SCHEMA
+                    )
                     or receipt.get("nonce") != nonce):
                 raise ValueError("STORAGE_CYCLE_DOCKER_HOST_RECEIPT_INVALID")
             host_receipt_name = f"host-docker-{nonce}.json"

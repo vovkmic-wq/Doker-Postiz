@@ -70,7 +70,8 @@ def _measure_component(
     return bytes_used, len(visited) - before
 
 
-def collect_component_metrics(layout: object, *, max_entries: int, budget_seconds: int) -> list[dict]:
+def collect_component_metrics(layout: object, *, max_entries: int, budget_seconds: int,
+                              policy_mount_paths: dict[str, str] | None = None) -> list[dict]:
     """Return one row per declared component, with no partial counters on scan failure."""
     if (not isinstance(layout, dict) or set(layout) != {"schema", "volumes", "components"}
             or not isinstance(layout["schema"], str)
@@ -81,6 +82,10 @@ def collect_component_metrics(layout: object, *, max_entries: int, budget_second
         raise ValueError("STORAGE_COMPONENT_LAYOUT_INVALID")
     schema = layout["schema"]
     targets = _validated_targets({"schema": "storage-volume-layout-v1", "volumes": layout["volumes"]})
+    if policy_mount_paths is not None and (
+            schema != "storage-component-layout-v2" or set(policy_mount_paths) != set(targets)
+            or any(not _absolute_path(path) for path in policy_mount_paths.values())):
+        raise ValueError("STORAGE_COMPONENT_POLICY_MOUNTS_INVALID")
     seen = set()
     deadline = time.monotonic() + budget_seconds
     rows = []
@@ -130,10 +135,16 @@ def collect_component_metrics(layout: object, *, max_entries: int, budget_second
             raise ValueError("STORAGE_COMPONENT_OUTSIDE_MOUNT")
         report_row = {key: value for key, value in component.items() if key != "scan_mount"}
         if "scan_mount" in component and "policy_root" in scan_mount and scan_mount.get("read_only") is True:
-            owner_mount = volume_target["mount_path"].rstrip("/")
+            owner_path = (volume_target["mount_path"] if policy_mount_paths is None
+                          else policy_mount_paths[component["volume_id"]])
+            owner_mount = owner_path.rstrip("/")
             policy_path = scan_mount["policy_root"]
-            if policy_path != volume_target["mount_path"] and not policy_path.startswith(owner_mount + "/"):
+            if policy_path != owner_path and not policy_path.startswith(owner_mount + "/"):
                 raise ValueError("STORAGE_COMPONENT_POLICY_PATH_OUTSIDE_MOUNT")
+            if policy_mount_paths is not None:
+                scoped_root = owner_mount + scan_mount["mount_root"].rstrip("/")
+                if policy_path != (scoped_root or "/") or path != scan_mount["mount_path"]:
+                    raise ValueError("STORAGE_COMPONENT_POLICY_PATH_BINDING_MISMATCH")
             report_row["path"] = policy_path
         seen.add(component["component_id"])
         try:

@@ -1,4 +1,5 @@
 from datetime import timedelta
+from copy import deepcopy
 import hashlib
 import json
 
@@ -100,6 +101,99 @@ def _host_opt_in(inputs):
     support["policy_sha256"] = kwargs["policy_pin"]
     support["host_docker"] = {"receipt_sha256": hashlib.sha256(canonical_json(receipt)).hexdigest(),
                               "helper_config_sha256": helper_config_sha, "receipt": receipt}
+    signed(support, key_id=kwargs["support_key_id"], private_key=support_key)
+    return kwargs, support, support_key, source, host_block
+
+
+def _host_opt_in_v2(inputs):
+    kwargs, support, support_key, source, host_block = _host_opt_in(inputs)
+    policy = json.loads(kwargs["policy_bytes"])
+    base_volume = deepcopy(policy["volumes"][0])
+    volume_mounts = {
+        "news-data": "/srv/news", "news-project": "/srv/max-postiz-e1",
+        "docker-data": "/srv/editorial-containers", "vm-root": "/",
+        "checkpoint-archive": "/srv/archive",
+    }
+    policy["volumes"] = []
+    source["volumes"] = []
+    for volume_id, mount_path in volume_mounts.items():
+        volume = deepcopy(base_volume)
+        volume.update(volume_id=volume_id, mount_path=mount_path)
+        policy["volumes"].append(volume)
+        source["volumes"].append({
+            "volume_id": volume_id, "mount_path": mount_path, "mounted": True,
+            "consumers": volume["consumers"], "total_bytes": 10000, "free_bytes": 5000,
+            "total_inodes": 10000, "free_inodes": 5000,
+        })
+    evidence = policy["measurement_evidence"]
+    evidence["volume_ids"] = list(volume_mounts)
+    evidence["volume_peaks"] = [{"volume_id": volume_id, "measured_peak_bytes": 1000,
+                                 "measured_peak_inodes": 1000} for volume_id in volume_mounts]
+    policy["measurement_evidence"]["observer_config_sha256"] = "0" * 64
+    source["components"] = [row for row in source["components"] if row["component_id"] in {
+        "postiz", "search", "c05_media_raw", "backup_archive",
+    }]
+    local_paths = {
+        "postiz": ("docker-data", "/srv/editorial-containers/docker/volumes/postiz-uploads"),
+        "search": ("docker-data", "/srv/editorial-containers/docker/volumes/search"),
+        "c05_media_raw": ("docker-data", "/srv/editorial-containers/docker/volumes/artifact-store"),
+        "backup_archive": ("checkpoint-archive", "/srv/archive/news"),
+    }
+    source["components"] = [
+        {**row, "volume_id": local_paths[row["component_id"]][0],
+         "path": local_paths[row["component_id"]][1]} for row in source["components"]
+    ]
+    helper_config = dict(host_block["helper_config"], schema="storage-host-docker-config-v2", volume_id="docker-data")
+    helper_config_sha = hashlib.sha256(canonical_json(helper_config)).hexdigest()
+    host_block = {"schema": "storage-host-docker-observer-config-v1", "helper_config": helper_config,
+                  "helper_config_sha256": helper_config_sha}
+    # Keep the collector pin exact and shared by the signed policy and host receipt.
+    config = {"schema": "storage-collector-config-v2", "observer_id": "fixture-observer",
+              "observer_version": "test-only", "postgres": [],
+              "components": {"volumes": [{"volume_id": volume_id, "mount_path": f"/observer/{index}",
+                                               "mount_root": "/", "device": f"8:{index + 16}",
+                                               "consumers": ["test"]}
+                                             for index, volume_id in enumerate(volume_mounts)]},
+              "max_entries": 100, "budget_seconds": 5,
+              "policy_key_id": POLICY_KEY_ID, "support_key_id": kwargs["support_key_id"],
+              "observer_key_id": SNAPSHOT_KEY_ID,
+              "host_docker_receipt": host_block,
+              "volume_aliases": []}
+    config_pin = hashlib.sha256(canonical_json(config)).hexdigest()
+    evidence["observer_config_sha256"] = config_pin
+    del policy["signature"]
+    signed(policy, key_id=POLICY_KEY_ID, private_key=POLICY_PRIVATE_KEY)
+    kwargs["policy_bytes"] = canonical_json(policy)
+    kwargs["policy_pin"] = hashlib.sha256(kwargs["policy_bytes"]).hexdigest()
+    kwargs["collector"]["config_sha256"] = config_pin
+    kwargs["host_docker_config"] = host_block
+    kwargs["collect"] = lambda: {"volumes": source["volumes"], "postgres": source["postgres"],
+                                 "components": [dict(row) for row in source["components"]]}
+    receipt = support["host_docker"]["receipt"]
+    receipt.update({
+        "schema": "storage-host-docker-receipt-v2", "helper_config_sha256": helper_config_sha,
+        "volume_id": "docker-data",
+        "policy_sha256": kwargs["policy_pin"], "collector_config_sha256": config_pin,
+        "components": [
+            {"component_id": "postgres_database", "volume_id": "news-project",
+             "path": "/srv/max-postiz-e1/news-ru-production-vm113/instance-data/news-ru-production-vm113/postgres/base",
+             "state": "measured", "bytes": 1200, "inodes": 30},
+            {"component_id": "postgres_wal", "volume_id": "news-project",
+             "path": "/srv/max-postiz-e1/news-ru-production-vm113/instance-data/news-ru-production-vm113/postgres/pg_wal",
+             "state": "measured", "bytes": 300, "inodes": 5},
+            {"component_id": "temporal", "volume_id": "docker-data",
+             "path": "/srv/editorial-containers/docker/volumes/news-ru-vm113-postiz_postiz-db-data/_data/base/17775",
+             "state": "measured", "bytes": 200, "inodes": 40},
+            {"component_id": "temporary", "volume_id": "vm-root", "path": chr(47) + "tmp",
+             "state": "measured", "bytes": 100, "inodes": 8},
+        ],
+    })
+    support["host_docker"].update(
+        receipt_sha256=hashlib.sha256(canonical_json(receipt)).hexdigest(),
+        helper_config_sha256=helper_config_sha,
+    )
+    support["policy_sha256"] = kwargs["policy_pin"]
+    support.pop("signature", None)
     signed(support, key_id=kwargs["support_key_id"], private_key=support_key)
     return kwargs, support, support_key, source, host_block
 
@@ -226,6 +320,38 @@ def test_host_docker_v3_adds_exactly_one_policy_bound_measured_component(inputs)
     assert docker == [{"component_id": "docker", "volume_id": "news-data",
                        "path": "/srv/editorial-containers/docker", "state": "measured",
                        "bytes": 793, "inodes": 45}]
+
+
+def test_host_docker_v2_replaces_four_local_rows_with_exact_signed_bundle(inputs):
+    kwargs, support, _, _, _ = _host_opt_in_v2(inputs)
+    result = produce_storage_snapshot(**kwargs, support=support)
+    rows = {row["component_id"]: row for row in result["metrics"]["components"]}
+    assert set(rows) == {
+        "docker", "postgres_database", "postgres_wal", "temporal", "temporary",
+        "postiz", "search", "c05_media_raw", "backup_archive",
+    }
+    assert rows["postgres_database"]["bytes"] == 1200
+    assert rows["postgres_wal"]["inodes"] == 5
+    assert rows["temporal"]["path"].endswith("/base/17775")
+    assert rows["temporary"]["path"] == chr(47) + "tmp"
+
+
+def test_host_docker_v2_rejects_any_local_host_component(inputs):
+    kwargs, support, _, _, _ = _host_opt_in_v2(inputs)
+    base_collect = kwargs["collect"]
+
+    def collect_with_duplicate():
+        measured = base_collect()
+        measured["components"].append({
+            "component_id": "temporal", "volume_id": "docker-data", "path":
+            "/srv/editorial-containers/docker/volumes/news-ru-vm113-postiz_postiz-db-data/_data/base/17775",
+            "state": "measured", "bytes": 200, "inodes": 40,
+        })
+        return measured
+
+    kwargs["collect"] = collect_with_duplicate
+    with pytest.raises(ValueError, match="STORAGE_PRODUCER_COVERAGE_INCOMPLETE"):
+        produce_storage_snapshot(**kwargs, support=support)
 
 
 @pytest.mark.parametrize("case,reason", [

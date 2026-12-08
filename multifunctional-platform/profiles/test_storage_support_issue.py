@@ -52,20 +52,35 @@ def issue(kwargs, facts, *, pin=None):
     return issuer.issue_storage_support(**kwargs, application_pin=pin or hashlib.sha256(payload).hexdigest())
 
 
-def prepare_host_docker_v3(issue_inputs):
+def prepare_host_docker_v3(issue_inputs, *, v2=False):
     kwargs, facts, signer = issue_inputs
     inputs = kwargs["inputs"]
     policy = runtime_policy()
     policy["instance_id"] = "news-ru-production-vm113"
-    policy["volumes"][0]["mount_path"] = "/srv/editorial-containers"
+    if not v2:
+        policy["volumes"][0]["mount_path"] = "/srv/editorial-containers"
+    else:
+        base_volume = dict(policy["volumes"][0])
+        mounts = {"news-project": "/srv/max-postiz-e1", "docker-data": "/srv/editorial-containers",
+                  "vm-root": "/"}
+        policy["volumes"] = []
+        for volume_id, mount_path in mounts.items():
+            row = dict(base_volume, volume_id=volume_id, mount_path=mount_path)
+            policy["volumes"].append(row)
+        policy["measurement_evidence"]["volume_ids"] = list(mounts)
+        policy["measurement_evidence"]["volume_peaks"] = [
+            {"volume_id": volume_id, "measured_peak_bytes": 1000, "measured_peak_inodes": 1000}
+            for volume_id in mounts
+        ]
     plan = json.loads((inputs / "recovery-plan.json").read_bytes())
     plan["instance_id"] = policy["instance_id"]
     plan_bytes = canonical_json(plan)
     (inputs / "recovery-plan.json").write_bytes(plan_bytes)
     kwargs["plan_pin"] = hashlib.sha256(plan_bytes).hexdigest()
     helper_config = {
-        "schema": "storage-host-docker-config-v1", "instance_id": policy["instance_id"], "profile": "news",
-        "component_id": "docker", "volume_id": "news-data",
+        "schema": "storage-host-docker-config-v2" if v2 else "storage-host-docker-config-v1",
+        "instance_id": policy["instance_id"], "profile": "news",
+        "component_id": "docker", "volume_id": "docker-data" if v2 else "news-data",
         "policy_path": "/etc/max-postiz/storage-observer/storage-policy.json",
         "expected_device": {"major": 8, "minor": 16}, "max_age_seconds": 300,
         "max_entries": 5_000_000, "deadline_seconds": 120,
@@ -74,18 +89,34 @@ def prepare_host_docker_v3(issue_inputs):
         "helper_id": "storage-docker-stat", "helper_version": "1.0.0", "helper_sha256": "a" * 64,
     }
     helper_config_sha = hashlib.sha256(canonical_json(helper_config)).hexdigest()
-    observer_volume = {"mount_path": "/volume/news-data", "mount_root": "/", "device": "8:16",
-                       "consumers": policy["volumes"][0]["consumers"]}
+    if v2:
+        alias_specs = [("news-project", "/srv/max-postiz-e1", "/volume/project", "8:32"),
+                       ("docker-data", "/srv/editorial-containers", "/volume/docker", "8:16"),
+                       ("vm-root", "/", "/volume/root", "8:1")]
+        volume_rows, aliases = [], []
+        for volume_id, policy_path, observer_path, device in alias_specs:
+            observer = {"mount_path": observer_path, "mount_root": "/", "device": device,
+                        "consumers": [volume_id]}
+            volume_rows.append({"volume_id": volume_id, **observer})
+            aliases.append({"volume_id": volume_id, "filesystem_uuid": "aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb",
+                            "policy_mount_path": policy_path, "observer": observer})
+        observer_volume = {"mount_path": "/volume/docker", "mount_root": "/", "device": "8:16",
+                           "consumers": ["docker-data"]}
+    else:
+        observer_volume = {"mount_path": "/volume/news-data", "mount_root": "/", "device": "8:16",
+                           "consumers": policy["volumes"][0]["consumers"]}
+        volume_rows = [{"volume_id": "news-data", **observer_volume}]
+        aliases = [{"volume_id": "news-data", "filesystem_uuid": "a" * 8 + "-1111-2222-3333-" + "b" * 12,
+                    "policy_mount_path": "/srv/editorial-containers", "observer": observer_volume}]
     config = {"schema": "storage-collector-config-v2", "observer_id": "fixture-observer",
               "observer_version": "test-only", "postgres": [],
-              "components": {"volumes": [{"volume_id": "news-data", **observer_volume}]}, "max_entries": 100,
+              "components": {"volumes": volume_rows}, "max_entries": 100,
               "budget_seconds": 5, "policy_key_id": POLICY_KEY_ID, "support_key_id": "support",
               "observer_key_id": "observer",
               "host_docker_receipt": {"schema": "storage-host-docker-observer-config-v1",
                                       "helper_config": helper_config,
                                       "helper_config_sha256": helper_config_sha},
-              "volume_aliases": [{"volume_id": "news-data", "filesystem_uuid": "a" * 8 + "-1111-2222-3333-" + "b" * 12,
-                                  "policy_mount_path": "/srv/editorial-containers", "observer": observer_volume}]}
+              "volume_aliases": aliases}
     config_bytes = canonical_json(config)
     config_pin = hashlib.sha256(config_bytes).hexdigest()
     policy["measurement_evidence"]["observer_config_sha256"] = config_pin
@@ -99,17 +130,33 @@ def prepare_host_docker_v3(issue_inputs):
     (inputs / "application.json").write_bytes(canonical_json(facts))
     nonce = "9" * 64
     receipt = {
-        "schema": "storage-host-docker-receipt-v1", "instance_id": policy["instance_id"], "profile": "news",
+        "schema": "storage-host-docker-receipt-v2" if v2 else "storage-host-docker-receipt-v1",
+        "instance_id": policy["instance_id"], "profile": "news",
         "helper_config_sha256": helper_config_sha, "policy_sha256": policy_pin,
         "collector_config_sha256": config_pin, "image_digest": policy["measurement_evidence"]["observer_image_digest"],
         "nonce": nonce, "observed_at": facts["observed_at"], "expires_at": "2026-11-28T12:05:00Z",
-        "component_id": "docker", "volume_id": "news-data", "path": "/srv/editorial-containers/docker",
+        "component_id": "docker", "volume_id": "docker-data" if v2 else "news-data",
+        "path": "/srv/editorial-containers/docker",
         "device": {"major": 8, "minor": 16, "mount_id": "42", "mount_root": "/"},
         "metrics": {"allocated_bytes": 793, "allocated_inodes": 45, "entries_scanned": 50,
                     "elapsed_ms": 4, "complete": True},
         "nested_mounts": {"policy_sha256": hashlib.sha256(canonical_json(host_metrics._OVERLAY_POLICY)).hexdigest(),
                            "excluded_count": 23, "excluded_digest": "b" * 64},
     }
+    if v2:
+        receipt["components"] = [
+            {"component_id": "postgres_database", "volume_id": "news-project",
+             "path": "/srv/max-postiz-e1/news-ru-production-vm113/instance-data/news-ru-production-vm113/postgres/base",
+             "state": "measured", "bytes": 1200, "inodes": 30},
+            {"component_id": "postgres_wal", "volume_id": "news-project",
+             "path": "/srv/max-postiz-e1/news-ru-production-vm113/instance-data/news-ru-production-vm113/postgres/pg_wal",
+             "state": "measured", "bytes": 300, "inodes": 5},
+            {"component_id": "temporal", "volume_id": "docker-data",
+             "path": "/srv/editorial-containers/docker/volumes/news-ru-vm113-postiz_postiz-db-data/_data/base/17775",
+             "state": "measured", "bytes": 200, "inodes": 40},
+            {"component_id": "temporary", "volume_id": "vm-root", "path": chr(47) + "tmp",
+             "state": "measured", "bytes": 100, "inodes": 8},
+        ]
     receipt_bytes = canonical_json(receipt)
     receipt_name = f"host-docker-{nonce}.json"
     (inputs / receipt_name).write_bytes(receipt_bytes)
@@ -146,8 +193,9 @@ def test_issues_only_after_independent_recovery_verification(monkeypatch, issue_
     assert support["boundary_sha256"] == kwargs["boundary_pin"]
 
 
-def test_v3_support_signs_exact_fresh_docker_receipt_without_new_signer(monkeypatch, issue_inputs):
-    kwargs, facts, signer = prepare_host_docker_v3(issue_inputs)
+@pytest.mark.parametrize("v2", [False, True])
+def test_v3_support_signs_exact_fresh_docker_receipt_without_new_signer(monkeypatch, issue_inputs, v2):
+    kwargs, facts, signer = prepare_host_docker_v3(issue_inputs, v2=v2)
 
     def verified(**params):
         return {
@@ -163,6 +211,7 @@ def test_v3_support_signs_exact_fresh_docker_receipt_without_new_signer(monkeypa
     assert support["schema"] == "storage-support-evidence-v3"
     assert support["host_docker"]["receipt_sha256"] == kwargs["docker_receipt_pin"]
     assert support["host_docker"]["receipt"]["nonce"] == kwargs["docker_receipt_nonce"]
+    assert len(support["host_docker"]["receipt"].get("components", [])) == (4 if v2 else 0)
 
 
 @pytest.mark.parametrize("change,reason", [

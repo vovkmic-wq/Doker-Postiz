@@ -30,7 +30,7 @@ from storage_admission import (
 )
 from storage_component_metrics import collect_component_metrics
 from storage_governance_runtime import _time
-from storage_postgres_metrics import collect_postgres_metrics, connect_postgres_observer
+from storage_postgres_metrics import _require_observer_session, collect_postgres_metrics, connect_postgres_observer
 from storage_snapshot_producer import _verify, canonical_json, produce_storage_snapshot
 from storage_volume_metrics import collect_volume_metrics, resolve_pinned_ext4_layout
 
@@ -40,6 +40,9 @@ _CONFIG_FIELDS = {"schema", "observer_id", "observer_version", "postgres", "comp
                   "max_entries", "budget_seconds", "policy_key_id", "support_key_id", "observer_key_id"}
 _CONFIG_FIELDS_V2 = _CONFIG_FIELDS | {"host_docker_receipt", "volume_aliases"}
 _HOST_DOCKER_BLOCK_FIELDS = {"schema", "helper_config", "helper_config_sha256"}
+_HOST_DOCKER_COMPONENTS_V2 = {
+    "postgres_database", "postgres_wal", "temporal", "temporary",
+}
 _VOLUME_ALIAS_FIELDS = {"volume_id", "filesystem_uuid", "policy_mount_path", "observer"}
 _VOLUME_ALIAS_OBSERVER_FIELDS = {"mount_path", "mount_root", "device", "consumers"}
 _EXT4_UUID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
@@ -127,6 +130,27 @@ def _postgres_connector(target: dict, key_root: Path):
                    role=target["role"], passfile=str(passfile))
 
 
+def _verify_temporal_database_oid(target: dict, connect) -> None:
+    if (target.get("cluster_id") != "postiz"
+            or target.get("host") != "news-ru-vm113-postiz-postiz-db-1"
+            or target.get("port") != 5432
+            or target.get("role") != "storage_observer_postiz"
+            or target.get("passfile") != "storage-postiz.pgpass"
+            or "temporal" not in target.get("databases", [])):
+        raise ValueError("STORAGE_PUBLISH_TEMPORAL_DATABASE_TARGET_MISSING")
+    with connect("temporal") as connection, connection.cursor() as cursor:
+        _require_observer_session(
+            cursor, role=target["role"], database="temporal",
+            system_identifier=target["system_identifier"],
+        )
+        cursor.execute(
+            "SELECT oid FROM pg_catalog.pg_database "
+            "WHERE datname = pg_catalog.current_database()"
+        )
+        if cursor.fetchone() != (17775,):
+            raise ValueError("STORAGE_PUBLISH_TEMPORAL_DATABASE_OID_MISMATCH")
+
+
 def _collect_policy_bound_volumes(config: dict, *, host_docker_enabled: bool) -> list[dict]:
     layout = config["components"]
     if not host_docker_enabled:
@@ -189,18 +213,28 @@ def _collect(config: dict, key_root: Path, *, host_docker_enabled: bool = False)
     if not isinstance(layout, dict) or "volumes" not in layout:
         raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
     volumes = _collect_policy_bound_volumes(config, host_docker_enabled=host_docker_enabled)
-    components = collect_component_metrics(layout, max_entries=config["max_entries"],
-                                           budget_seconds=config["budget_seconds"])
+    component_args = {"max_entries": config["max_entries"], "budget_seconds": config["budget_seconds"]}
     if host_docker_enabled:
-        docker_rows = [row for row in components if row["component_id"] == "docker"]
-        if len(docker_rows) != 1 or docker_rows[0]["state"] != "unavailable":
-            raise ValueError("STORAGE_PUBLISH_DOCKER_LOCAL_SOURCE_PRESENT")
-        components = [row for row in components if row["component_id"] != "docker"]
+        component_args["policy_mount_paths"] = {row["volume_id"]: row["mount_path"] for row in volumes}
+    components = collect_component_metrics(layout, **component_args)
+    if host_docker_enabled:
+        host_config = config["host_docker_receipt"]["helper_config"]
+        if host_config.get("schema") == "storage-host-docker-config-v2":
+            replaced = {"docker"} | _HOST_DOCKER_COMPONENTS_V2
+            if any(row["component_id"] in replaced for row in components):
+                raise ValueError("STORAGE_PUBLISH_HOST_COMPONENT_LOCAL_SOURCE_PRESENT")
+        else:
+            docker_rows = [row for row in components if row["component_id"] == "docker"]
+            if len(docker_rows) != 1 or docker_rows[0]["state"] != "unavailable":
+                raise ValueError("STORAGE_PUBLISH_DOCKER_LOCAL_SOURCE_PRESENT")
+            replaced = {"docker"}
+            components = [row for row in components if row["component_id"] not in replaced]
     postgres = []
     seen = set()
     targets = config["postgres"]
     if not isinstance(targets, list) or not 1 <= len(targets) <= 64:
         raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
+    temporal_oid_verified = False
     for target in targets:
         connect = _postgres_connector(target, key_root)
         if target["cluster_id"] in seen:
@@ -210,6 +244,15 @@ def _collect(config: dict, key_root: Path, *, host_docker_enabled: bool = False)
             cluster_id=target["cluster_id"], system_identifier=target["system_identifier"],
             role=target["role"], databases=target["databases"], connect=connect,
         ))
+        host_config = (config.get("host_docker_receipt", {}).get("helper_config", {})
+                       if host_docker_enabled else {})
+        if host_config.get("schema") == "storage-host-docker-config-v2" and target["cluster_id"] == "postiz":
+            _verify_temporal_database_oid(target, connect)
+            temporal_oid_verified = True
+    if (host_docker_enabled
+            and config["host_docker_receipt"]["helper_config"].get("schema") == "storage-host-docker-config-v2"
+            and not temporal_oid_verified):
+        raise ValueError("STORAGE_PUBLISH_TEMPORAL_DATABASE_TARGET_MISSING")
     return {"volumes": volumes, "components": components, "postgres": postgres}
 
 
@@ -396,6 +439,8 @@ def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: st
             if (not isinstance(host_block, dict) or set(host_block) != _HOST_DOCKER_BLOCK_FIELDS
                     or host_block["schema"] != "storage-host-docker-observer-config-v1"
                     or not isinstance(host_block["helper_config"], dict)
+                    or host_block["helper_config"].get("schema") not in {
+                        "storage-host-docker-config-v1", "storage-host-docker-config-v2"}
                     or not isinstance(host_block["helper_config_sha256"], str)
                     or not re.fullmatch(r"[0-9a-f]{64}", host_block["helper_config_sha256"])
                     or hashlib.sha256(canonical_json(host_block["helper_config"])).hexdigest()
