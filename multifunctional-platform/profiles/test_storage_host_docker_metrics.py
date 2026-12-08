@@ -1,3 +1,4 @@
+import copy
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -37,6 +38,17 @@ def config():
     }
 
 
+def config_v2():
+    value = config()
+    value.update(
+        {
+            "schema": "storage-host-docker-config-v2",
+            "volume_id": "docker-data",
+        }
+    )
+    return value
+
+
 def receipt():
     return {
         "schema": "storage-host-docker-receipt-v1",
@@ -68,6 +80,47 @@ def receipt():
     }
 
 
+def receipt_v2():
+    value = copy.deepcopy(receipt())
+    value["schema"] = "storage-host-docker-receipt-v2"
+    value["volume_id"] = "docker-data"
+    value["components"] = [
+        {
+            "component_id": "postgres_database",
+            "volume_id": "news-project",
+            "path": metrics._COMPONENT_SCANS[0]["path"],
+            "state": "measured",
+            "bytes": 1024,
+            "inodes": 3,
+        },
+        {
+            "component_id": "postgres_wal",
+            "volume_id": "news-project",
+            "path": metrics._COMPONENT_SCANS[1]["path"],
+            "state": "measured",
+            "bytes": 512,
+            "inodes": 2,
+        },
+        {
+            "component_id": "temporal",
+            "volume_id": "docker-data",
+            "path": metrics._COMPONENT_SCANS[2]["path"],
+            "state": "measured",
+            "bytes": 4096,
+            "inodes": 4,
+        },
+        {
+            "component_id": "temporary",
+            "volume_id": "vm-root",
+            "path": metrics._TEMPORARY_PRIMARY_PATH,
+            "state": "measured",
+            "bytes": 256,
+            "inodes": 1,
+        },
+    ]
+    return value
+
+
 def validate(value=None, **overrides):
     args = {
         "expected_config": config(),
@@ -83,6 +136,26 @@ def validate(value=None, **overrides):
     }
     args.update(overrides)
     return metrics.validate_host_docker_receipt(receipt() if value is None else value, **args)
+
+
+def validate_v2(value=None, **overrides):
+    args = {
+        "expected_config": config_v2(),
+        "instance_id": "news-ru-production-vm113",
+        "profile": "news",
+        "helper_config_sha256": HELPER_CONFIG_SHA,
+        "policy_sha256": POLICY_SHA,
+        "collector_config_sha256": COLLECTOR_SHA,
+        "image_digest": IMAGE_DIGEST,
+        "nonce": NONCE,
+        "now": NOW,
+        "max_age_seconds": 180,
+    }
+    args.update(overrides)
+    return metrics.validate_host_docker_receipt(
+        receipt_v2() if value is None else value,
+        **args,
+    )
 
 
 def test_config_pins_news_vm113_docker_root_and_exact_overlay_exclusion():
@@ -110,9 +183,121 @@ def test_cli_config_path_is_fixed_to_root_owned_observer_file():
     assert metrics._CONFIG_PATH == "/etc/max-postiz/storage-observer/docker-host.json"
 
 
+def test_v2_config_is_opt_in_and_keeps_exact_v1_field_set():
+    value = config_v2()
+    assert set(value) == set(config())
+    assert metrics._validate_config(value) is value
+    value["volume_id"] = "vm113-root-storage"
+    with pytest.raises(ValueError, match="STORAGE_HOST_CONFIG_PIN_MISMATCH"):
+        metrics._validate_config(value)
+
+
 def test_receipt_validator_accepts_complete_exact_scope():
     value = receipt()
     assert validate(value) is value
+
+
+def test_v2_receipt_accepts_exact_four_fixed_component_rows():
+    value = receipt_v2()
+    assert validate_v2(value) is value
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "missing",
+        "extra",
+        "swapped",
+        "wrong_path",
+        "wrong_volume",
+        "not_measured",
+        "bool_bytes",
+        "negative_inodes",
+        "extra_field",
+    ],
+)
+def test_v2_receipt_rejects_component_scope_or_counter_mutation(mutation):
+    value = receipt_v2()
+    components = value["components"]
+    if mutation == "missing":
+        components.pop()
+    elif mutation == "extra":
+        components.append(copy.deepcopy(components[-1]))
+    elif mutation == "swapped":
+        components[0], components[1] = components[1], components[0]
+    elif mutation == "wrong_path":
+        components[0]["path"] = "/not-a-component"
+    elif mutation == "wrong_volume":
+        components[2]["volume_id"] = "vm-root"
+    elif mutation == "not_measured":
+        components[3]["state"] = "unavailable"
+    elif mutation == "bool_bytes":
+        components[0]["bytes"] = True
+    elif mutation == "negative_inodes":
+        components[1]["inodes"] = -1
+    elif mutation == "extra_field":
+        components[0]["debug"] = "not allowed"
+    with pytest.raises(ValueError, match="STORAGE_HOST_COMPONENTS_INVALID"):
+        validate_v2(value)
+
+
+def test_v2_component_scanner_uses_exact_owner_device_and_rejects_nested_mounts():
+    calls = []
+    temp_seen = None
+
+    def fake_scan(_config, **kwargs):
+        nonlocal temp_seen
+        calls.append(kwargs)
+        temp_paths = {item["path"] for item in metrics._TEMPORARY_SCANS}
+        if kwargs["path"] in temp_paths:
+            assert kwargs["visited_inodes"] is not None
+            assert kwargs["excluded_mount_policy"] is None
+            if kwargs["path"] == metrics._TEMPORARY_SCANS[0]["path"]:
+                temp_seen = kwargs["visited_inodes"]
+                temp_seen.add((8, 1))
+                amount = 100
+                inodes = 1
+            else:
+                assert kwargs["visited_inodes"] is temp_seen
+                assert (8, 1) in temp_seen
+                amount = 0
+                inodes = 0
+        else:
+            assert kwargs.get("visited_inodes") is None
+            assert kwargs["excluded_mount_policy"] is None
+            amount = 1000
+            inodes = 2
+        return {"allocated_bytes": amount, "allocated_inodes": inodes}, [], "0" * 64, "1", "/"
+
+    rows = metrics._collect_v2_component_rows(
+        config_v2(), deadline_at=100.0, scan_budget={"entries": 0}, scan_fn=fake_scan
+    )
+    assert [row["component_id"] for row in rows] == list(metrics._COMPONENT_ROW_IDS)
+    assert rows[-1]["path"] == metrics._TEMPORARY_PRIMARY_PATH
+    assert rows[-1]["bytes"] == 100
+    assert rows[-1]["inodes"] == 1
+    assert [
+        (call["path"], call["owner_mount_path"], call["expected_device"]) for call in calls
+    ] == [
+        (row["path"], row["owner_mount_path"], row["expected_device"])
+        for row in metrics._COMPONENT_SCANS
+    ] + [
+        (row["path"], row["owner_mount_path"], row["expected_device"])
+        for row in metrics._TEMPORARY_SCANS
+    ]
+
+
+def test_v2_policy_requires_exact_filesystem_owners():
+    policy = {
+        "volumes": [
+            {"volume_id": volume_id, "mount_path": mount_path}
+            for volume_id, mount_path in metrics._V2_POLICY_VOLUMES.items()
+        ]
+    }
+    metrics._validate_v2_policy_volumes(policy)
+    policy["volumes"][0]["mount_path"] = "/srv/other"
+    with pytest.raises(ValueError, match="STORAGE_HOST_POLICY_SCOPE_MISMATCH"):
+        metrics._validate_v2_policy_volumes(policy)
 
 
 @pytest.mark.parametrize(

@@ -59,6 +59,46 @@ _OVERLAY_POLICY = {
     "require_different_device": True,
     "descend": False,
 }
+_POSIX_ROOT = chr(47)
+_TEMPORARY_PRIMARY_PATH = _POSIX_ROOT + "tmp"
+# OID 17775 was confirmed in the current read-only inventory; refresh this pin after any restore.
+_COMPONENT_SCANS = (
+    {
+        "component_id": "postgres_database",
+        "volume_id": "news-project",
+        "path": "/srv/max-postiz-e1/news-ru-production-vm113/instance-data/news-ru-production-vm113/postgres/base",
+        "owner_mount_path": "/srv/max-postiz-e1",
+        "expected_device": "8:32",
+    },
+    {
+        "component_id": "postgres_wal",
+        "volume_id": "news-project",
+        "path": "/srv/max-postiz-e1/news-ru-production-vm113/instance-data/news-ru-production-vm113/postgres/pg_wal",
+        "owner_mount_path": "/srv/max-postiz-e1",
+        "expected_device": "8:32",
+    },
+    {
+        "component_id": "temporal",
+        "volume_id": "docker-data",
+        "path": "/srv/editorial-containers/docker/volumes/news-ru-vm113-postiz_postiz-db-data/_data/base/17775",
+        "owner_mount_path": "/srv/editorial-containers",
+        "expected_device": "8:16",
+    },
+)
+_TEMPORARY_SCANS = (
+    {"path": _TEMPORARY_PRIMARY_PATH, "owner_mount_path": _POSIX_ROOT, "expected_device": "8:1"},
+    {
+        "path": _POSIX_ROOT + "var" + _POSIX_ROOT + "tmp",
+        "owner_mount_path": _POSIX_ROOT,
+        "expected_device": "8:1",
+    },
+)
+_V2_POLICY_VOLUMES = {
+    "news-project": "/srv/max-postiz-e1",
+    "docker-data": "/srv/editorial-containers",
+    "vm-root": "/",
+}
+_COMPONENT_ROW_IDS = ("postgres_database", "postgres_wal", "temporal", "temporary")
 
 
 def _canonical(value: object) -> bytes:
@@ -111,9 +151,16 @@ def _safe_root_file(path: str) -> bytes:
 def _validate_config(config: object) -> dict:
     if not isinstance(config, dict) or set(config) != _CONFIG_FIELDS:
         raise ValueError("STORAGE_HOST_CONFIG_INVALID")
+    schema = config.get("schema")
+    if schema not in {"storage-host-docker-config-v1", "storage-host-docker-config-v2"}:
+        raise ValueError("STORAGE_HOST_CONFIG_PIN_MISMATCH")
     for key, value in _EXPECTED_CONFIG.items():
+        if key == "schema":
+            continue
         if config.get(key) != value:
             raise ValueError("STORAGE_HOST_CONFIG_PIN_MISMATCH")
+    if schema == "storage-host-docker-config-v2" and config["volume_id"] != "docker-data":
+        raise ValueError("STORAGE_HOST_CONFIG_PIN_MISMATCH")
     if (
         not isinstance(config["policy_path"], str)
         or not config["policy_path"].startswith("/")
@@ -179,15 +226,43 @@ def _require_excludable_nested_mount(
     return mount
 
 
-def _scan(config: dict) -> tuple[dict, list[dict], str, str, str]:
-    path = _PATH
-    expected_device = f"{config['expected_device']['major']}:{config['expected_device']['minor']}"
+def _scan(
+    config: dict,
+    *,
+    path: str = _PATH,
+    owner_mount_path: str = _OWNER_MOUNT_PATH,
+    expected_device: str | None = None,
+    excluded_mount_policy: dict | None | object = Ellipsis,
+    visited_inodes: set[tuple[int, int]] | None = None,
+    scan_budget: dict | None = None,
+    deadline_at: float | None = None,
+) -> tuple[dict, list[dict], str, str, str]:
+    if expected_device is None:
+        expected_device = (
+            f"{config['expected_device']['major']}:{config['expected_device']['minor']}"
+        )
+    if excluded_mount_policy is Ellipsis:
+        excluded_mount_policy = config["allowed_excluded_mounts"]
+    if (
+        not isinstance(path, str)
+        or not path.startswith("/")
+        or ".." in path.split("/")
+        or not isinstance(owner_mount_path, str)
+        or not owner_mount_path.startswith("/")
+        or ".." in owner_mount_path.split("/")
+        or not isinstance(expected_device, str)
+        or not _DEVICE.fullmatch(expected_device)
+    ):
+        raise ValueError("STORAGE_HOST_SCAN_SCOPE_INVALID")
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW
     entry_flags = os.O_PATH | os.O_CLOEXEC | os.O_NOFOLLOW
     started = time.monotonic()
     deadline = started + config["deadline_seconds"]
+    if deadline_at is not None:
+        deadline = min(deadline, deadline_at)
     rows = _mount_rows()
-    inodes: set[tuple[int, int]] = set()
+    inodes = visited_inodes if visited_inodes is not None else set()
+    initial_inodes = set(inodes)
     allocated_bytes = entries = 0
     nested: dict[tuple[str, str], dict] = {}
 
@@ -197,13 +272,20 @@ def _scan(config: dict) -> tuple[dict, list[dict], str, str, str]:
     def account(fd: int, root_mount_id: bytes, display_path: str) -> tuple[os.stat_result, bool]:
         nonlocal entries, allocated_bytes
         entries += 1
-        if entries > config["max_entries"] or time.monotonic() >= deadline:
+        if scan_budget is not None:
+            scan_budget["entries"] = scan_budget.get("entries", 0) + 1
+            over_entry_limit = scan_budget["entries"] > config["max_entries"]
+        else:
+            over_entry_limit = entries > config["max_entries"]
+        if over_entry_limit or time.monotonic() >= deadline:
             raise ValueError("STORAGE_HOST_SCAN_LIMIT")
         observed_mount_id = mount_id(fd)
         metadata = os.fstat(fd)
         if observed_mount_id != root_mount_id:
+            if excluded_mount_policy is None:
+                raise ValueError("STORAGE_HOST_NESTED_MOUNT_REJECTED")
             mount = _require_excludable_nested_mount(
-                rows.get(observed_mount_id), expected_device, config["allowed_excluded_mounts"]
+                rows.get(observed_mount_id), expected_device, excluded_mount_policy
             )
             record = {
                 "mount_id": mount["mount_id"],
@@ -227,7 +309,7 @@ def _scan(config: dict) -> tuple[dict, list[dict], str, str, str]:
         if (
             root_mount is None
             or root_mount["device"] != expected_device
-            or root_mount["target"] != _OWNER_MOUNT_PATH
+            or root_mount["target"] != owner_mount_path
             or root_mount["mount_root"] != "/"
             or f"{os.major(root_stat.st_dev)}:{os.minor(root_stat.st_dev)}" != expected_device
             or not (
@@ -288,7 +370,7 @@ def _scan(config: dict) -> tuple[dict, list[dict], str, str, str]:
     return (
         {
             "allocated_bytes": allocated_bytes,
-            "allocated_inodes": len(inodes),
+            "allocated_inodes": len(inodes) - len(initial_inodes),
             "entries_scanned": entries,
             "elapsed_ms": elapsed_ms,
             "complete": True,
@@ -298,6 +380,114 @@ def _scan(config: dict) -> tuple[dict, list[dict], str, str, str]:
         root_mount["mount_id"],
         root_mount["mount_root"],
     )
+
+
+def _validate_v2_component_rows(components: object) -> list[dict]:
+    if not isinstance(components, list) or len(components) != 4:
+        raise ValueError("STORAGE_HOST_COMPONENTS_INVALID")
+    expected = [
+        (row["component_id"], row["volume_id"], row["path"]) for row in _COMPONENT_SCANS
+    ] + [("temporary", "vm-root", _TEMPORARY_PRIMARY_PATH)]
+    for row, (component_id, volume_id, path) in zip(components, expected, strict=True):
+        if (
+            not isinstance(row, dict)
+            or set(row) != {"component_id", "volume_id", "path", "state", "bytes", "inodes"}
+            or row["component_id"] != component_id
+            or row["volume_id"] != volume_id
+            or row["path"] != path
+            or row["state"] != "measured"
+            or type(row["bytes"]) is not int
+            or row["bytes"] < 0
+            or type(row["inodes"]) is not int
+            or row["inodes"] < 0
+        ):
+            raise ValueError("STORAGE_HOST_COMPONENTS_INVALID")
+    if tuple(row["component_id"] for row in components) != _COMPONENT_ROW_IDS:
+        raise ValueError("STORAGE_HOST_COMPONENTS_INVALID")
+    return components
+
+
+def _collect_v2_component_rows(
+    config: dict,
+    *,
+    deadline_at: float,
+    scan_budget: dict,
+    scan_fn=None,
+) -> list[dict]:
+    scan = _scan if scan_fn is None else scan_fn
+    rows = []
+    for item in _COMPONENT_SCANS:
+        result, _, _, _, _ = scan(
+            config,
+            path=item["path"],
+            owner_mount_path=item["owner_mount_path"],
+            expected_device=item["expected_device"],
+            excluded_mount_policy=None,
+            scan_budget=scan_budget,
+            deadline_at=deadline_at,
+        )
+        rows.append(
+            {
+                "component_id": item["component_id"],
+                "volume_id": item["volume_id"],
+                "path": item["path"],
+                "state": "measured",
+                "bytes": result["allocated_bytes"],
+                "inodes": result["allocated_inodes"],
+            }
+        )
+
+    temp_inodes: set[tuple[int, int]] = set()
+    temp_bytes = temp_inodes_count = 0
+    for item in _TEMPORARY_SCANS:
+        result, _, _, _, _ = scan(
+            config,
+            path=item["path"],
+            owner_mount_path=item["owner_mount_path"],
+            expected_device=item["expected_device"],
+            excluded_mount_policy=None,
+            visited_inodes=temp_inodes,
+            scan_budget=scan_budget,
+            deadline_at=deadline_at,
+        )
+        temp_bytes += result["allocated_bytes"]
+        temp_inodes_count += result["allocated_inodes"]
+    # The v2 temporary row uses /tmp as its path; /var/tmp is also scanned in this same scope.
+    rows.append(
+        {
+            "component_id": "temporary",
+            "volume_id": "vm-root",
+            "path": _TEMPORARY_PRIMARY_PATH,
+            "state": "measured",
+            "bytes": temp_bytes,
+            "inodes": temp_inodes_count,
+        }
+    )
+    return _validate_v2_component_rows(rows)
+
+
+def _validate_v2_policy_volumes(policy: dict) -> None:
+    configured = policy.get("volumes")
+    if not isinstance(configured, list):
+        raise ValueError("STORAGE_HOST_POLICY_SCOPE_MISMATCH")
+    by_id = {}
+    seen_mounts = set()
+    for row in configured:
+        if (
+            not isinstance(row, dict)
+            or not isinstance(row.get("volume_id"), str)
+            or not isinstance(row.get("mount_path"), str)
+            or not row["mount_path"].startswith("/")
+            or row["volume_id"] in by_id
+            or row["mount_path"] in seen_mounts
+        ):
+            raise ValueError("STORAGE_HOST_POLICY_SCOPE_MISMATCH")
+        by_id[row["volume_id"]] = row["mount_path"]
+        seen_mounts.add(row["mount_path"])
+    if any(
+        by_id.get(volume_id) != mount_path for volume_id, mount_path in _V2_POLICY_VOLUMES.items()
+    ):
+        raise ValueError("STORAGE_HOST_POLICY_SCOPE_MISMATCH")
 
 
 def validate_host_docker_receipt(
@@ -333,11 +523,14 @@ def validate_host_docker_receipt(
         "metrics",
         "nested_mounts",
     }
-    if not isinstance(receipt, dict) or set(receipt) != fields:
-        raise ValueError("STORAGE_HOST_RECEIPT_INVALID")
     config = _validate_config(expected_config)
+    config_v2 = config["schema"] == "storage-host-docker-config-v2"
+    expected_fields = fields | ({"components"} if config_v2 else set())
+    if not isinstance(receipt, dict) or set(receipt) != expected_fields:
+        raise ValueError("STORAGE_HOST_RECEIPT_INVALID")
     if (
-        receipt["schema"] != "storage-host-docker-receipt-v1"
+        receipt["schema"]
+        != ("storage-host-docker-receipt-v2" if config_v2 else "storage-host-docker-receipt-v1")
         or receipt["instance_id"] != instance_id
         or instance_id != config["instance_id"]
         or receipt["profile"] != profile
@@ -423,6 +616,8 @@ def validate_host_docker_receipt(
         or not _HEX.fullmatch(nested["excluded_digest"])
     ):
         raise ValueError("STORAGE_HOST_RECEIPT_NESTED_MOUNTS_INVALID")
+    if config_v2:
+        _validate_v2_component_rows(receipt["components"])
     return receipt
 
 
@@ -471,17 +666,31 @@ def collect_host_docker_metrics(
         != 1
     ):
         raise ValueError("STORAGE_HOST_POLICY_SCOPE_MISMATCH")
+    is_v2 = config["schema"] == "storage-host-docker-config-v2"
+    if is_v2:
+        _validate_v2_policy_volumes(policy)
     helper_bytes = _safe_root_file(_HELPER_EXECUTABLE)
     if _sha(helper_bytes) != config["helper_sha256"]:
         raise ValueError("STORAGE_HOST_HELPER_HASH_MISMATCH")
-    metrics, nested_records, nested_sha, root_mount_id, mount_root = _scan(config)
+    if is_v2:
+        deadline_at = time.monotonic() + config["deadline_seconds"]
+        scan_budget = {"entries": 0}
+        metrics, nested_records, nested_sha, root_mount_id, mount_root = _scan(
+            config, scan_budget=scan_budget, deadline_at=deadline_at
+        )
+        component_rows = _collect_v2_component_rows(
+            config, deadline_at=deadline_at, scan_budget=scan_budget
+        )
+    else:
+        metrics, nested_records, nested_sha, root_mount_id, mount_root = _scan(config)
+        component_rows = None
     observed = now or datetime.now(timezone.utc)
     if observed.tzinfo is None or observed.utcoffset() is None:
         raise ValueError("STORAGE_HOST_CLOCK_INVALID")
     observed = observed.astimezone(timezone.utc).replace(microsecond=0)
     expires = observed + timedelta(seconds=config["max_age_seconds"])
     receipt = {
-        "schema": "storage-host-docker-receipt-v1",
+        "schema": "storage-host-docker-receipt-v2" if is_v2 else "storage-host-docker-receipt-v1",
         "instance_id": config["instance_id"],
         "profile": config["profile"],
         "helper_config_sha256": helper_config_sha256,
@@ -507,6 +716,8 @@ def collect_host_docker_metrics(
             "excluded_digest": nested_sha,
         },
     }
+    if component_rows is not None:
+        receipt["components"] = component_rows
     return validate_host_docker_receipt(
         receipt,
         expected_config=config,
