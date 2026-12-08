@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import hashlib
 from pathlib import PurePosixPath
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -7,6 +8,7 @@ import pytest
 import storage_coordinated_recovery as proof
 from storage_snapshot_producer import canonical_json
 from test_storage_governance_runtime import signed
+from test_storage_owner_generation import _case
 
 
 @pytest.fixture
@@ -61,3 +63,48 @@ def test_refuses_unfenced_capture_or_unchanged_clone_generation(inputs, changes,
     key, value = inputs
     with pytest.raises(ValueError, match=reason):
         verify(key, {**value, **changes})
+
+
+@pytest.mark.parametrize("change", [None, "generation", "authority"])
+def test_boundary_requires_exact_independent_owner_generations_when_supplied(monkeypatch, inputs, change):
+    key, boundary = inputs
+    authority_private, authority, pem, restore, source, restored, pins = _case()
+    backup = b'{"checkpoint_id":"checkpoint-113-4"}'
+    boundary.update(
+        instance_id="vm113", checkpoint_id=pins["expected_checkpoint_id"],
+        fence_id=pins["expected_fence_id"], backup_sha256=hashlib.sha256(backup).hexdigest(),
+        restore_sha256=hashlib.sha256(restore).hexdigest(),
+        source_owner_generation=hashlib.sha256(source).hexdigest(),
+        restored_owner_generation=hashlib.sha256(restored).hexdigest(),
+    )
+    if change == "generation":
+        boundary["source_owner_generation"] = "0" * 64
+    if change == "authority":
+        # A boundary signed by the same authority is refused even under another key ID.
+        key = authority_private
+    evidence = proof.OwnerGenerationEvidence(
+        source, restored, pem, pins["authority_key_id"],
+        hashlib.sha256(authority.public_bytes_raw()).hexdigest(),
+        pins["expected_owner_lock_sha256"], pins["expected_deployment_sha256"],
+        pins["expected_source_runtime_sha256"], pins["expected_restored_runtime_sha256"],
+        pins["sequence_floor"],
+    )
+    monkeypatch.setattr(proof, "verify_storage_recovery", lambda **_: {
+        "backup_restore": {"last_verified_backup_at": "2026-12-01T10:01:00Z"},
+    })
+
+    def run():
+        return proof.verify_coordinated_recovery(
+            boundary_bytes=canonical_json(signed(boundary, key_id="checkpoint-witness", private_key=key)),
+            boundary_key=key.public_key(), boundary_key_id="checkpoint-witness",
+            expected_writers={"editorial", "postiz"}, required_components={"hub", "uploads"},
+            backup_bytes=backup, restore_bytes=restore, instance_id="vm113", profile="news",
+            archive=PurePosixPath("/archive"), now=datetime(2026, 12, 1, 10, 5, tzinfo=timezone.utc),
+            owner_generation_evidence=evidence,
+        )
+    if change:
+        code = ("OWNER_GENERATION_MISMATCH" if change == "generation" else "OWNER_AUTHORITY_NOT_INDEPENDENT")
+        with pytest.raises(ValueError, match=code):
+            run()
+    else:
+        assert run()["restored_owner_generation"] == hashlib.sha256(restored).hexdigest()

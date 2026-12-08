@@ -1113,6 +1113,31 @@ no keys at the time of this check. A separate
 hash under the same key name in two distinct logical databases. This seed and its
 clone run on isolated containers. These RDBs have their own capture times.
 
+### NEWS file and Redis checkpoint callbacks
+
+`news_checkpoint_capture.py` builds callable component handlers for the
+existing `capture_checkpoint_components` contract. The orchestrator supplies
+the exact component roster, canonical source paths, archive directory on a
+separately mounted device, and a fresh Redis runtime pin (container/image IDs,
+Compose project/service, network mode, volume name and host source path).
+These are inputs from independently reviewed runtime evidence; the adapter
+contains no VM113 paths or credentials.
+
+File callbacks reuse `volume_checkpoint.inventory` and `make_archive`, compare
+the complete source inventory before and after the archive, and publish with
+no-overwrite semantics. The Redis callback uses `docker inspect` on the full
+container ID, checks the exact `/data` named-volume binding and runtime pins,
+requires a single connected client for its INFO probe, exports with
+`redis-cli --rdb -`, and records the RDB header and SHA-256. It captures bytes;
+logical Redis restore/read-back remains a separate recovery-verifier step.
+Redis must remain available for the RDB command while the coordinator holds
+the approved writer/quiescence window. Any missing identity, extra Redis
+client, source change, reused artifact path or unavailable separate archive
+mount fails closed. This adapter does not acquire the writer fence, stop or
+restart services, prove that uncooperative writers were absent, or issue a
+signed checkpoint boundary. Local tests use synthetic files and mocked Docker
+responses; no live service is contacted.
+
 ### Temporal visibility snapshot
 
 On VM113, run `python3 check_e3_search_restore.py /absolute/path/to/compose.search-storage.yaml`
@@ -3058,3 +3083,137 @@ There is no independent monotonic anti-rollback anchor: restoring an older valid
 SQLite copy can rewind replay state. Do not use this ledger in production or
 resume acceptance after restore until a trusted external checkpoint and explicit
 reconciliation procedure are implemented and tested.
+
+## Unified NEWS coordinated capture driver
+
+`news_checkpoint_driver.py` joins the existing PostgreSQL artifact callback,
+NEWS file/Redis callback builder, Temporal search snapshot callback, and
+`checkpoint_capture_coordinator.capture_checkpoint_components`. It accepts a
+declarative `news-coordinated-capture-plan-v1`; the plan must contain the full
+Docker writer roster (`projects`, each exact `writers` list and matching
+`expected_services`) and exactly these 14 component IDs:
+`news-roles`, `news-0`, `control-roles`, `control-0`, `postiz-roles`,
+`postiz-0`, `postiz-1`, `hourly-articles`, `logs`, `media`, `state`,
+`uploads`, `redis`, and `elastic-repo`. Omissions, extra/mismatched component
+IDs, duplicate JSON keys, incomplete service rosters, or unknown component
+kinds fail before the coordinator changes writer state. Plans carry only
+allowlisted target data; they cannot provide shell commands or import names.
+
+The operator-facing Python entry is `capture_to_path(plan_path=...,
+evidence_path=..., approved_plan_sha256=..., supervisor=..., read_boot_id=...,
+check_quiescence=...)`. The caller must supply a locally constructed
+`supervisor` implementing the exact API consumed by
+`checkpoint_writer_fence`, and a separate callable `check_quiescence` which
+returns literal `True` only while the independently pinned databases and other
+writers remain quiescent. For PostgreSQL, reuse
+`build_docker_exec_psql_quiescence_probe` with independently read-back
+container aliases, full IDs, role/database and system-identifier pins. The
+driver rechecks this callable before and after each component while the
+coordinator holds its cooperative lock and writer fence. It returns and writes
+only `captured_unsigned` evidence; the receipt explicitly states that boundary
+signature and owner-generation evidence are absent. It does not sign, verify
+restore, or authorize a production capture. The evidence destination must be a
+new file in an existing private directory; capture outputs are no-overwrite.
+
+Provide `approved_plan_sha256` through a separate trusted configuration after
+independent review of the capture inventory. Review the exact container IDs,
+database and repository names, volume sources, archive mount and writer
+roster. Hash the complete plan as UTF-8 JSON with sorted object keys, compact
+separators and no trailing newline. Preserve array order. The driver checks
+this pin before consulting the supervisor or constructing capture callbacks.
+The operator entry always constructs the built-in capture callbacks from the
+verified plan. The caller cannot replace them through an entry point argument.
+PostgreSQL, Redis and Search callbacks use the same local Docker binding as
+the quiescence probe. The binding selects `unix:///var/run/docker.sock`
+explicitly and rejects environment overrides for the Docker host, context or
+TLS settings before a capture starts.
+
+Example operator integration (runtime-specific supervisor and current
+readbacks are injected, not loaded from an untrusted plan):
+
+```python
+from pathlib import Path
+from news_checkpoint_driver import capture_to_path, load_plan
+from postgres_quiescence_probe import build_docker_exec_psql_quiescence_probe
+from checkpoint_capture_supervisor import PinnedCaptureSupervisor, read_linux_boot_id
+import docker_supervisor as e2_docker_supervisor
+
+plan = load_plan(Path("/etc/editorial/checkpoint-plan.json"))
+supervisor = PinnedCaptureSupervisor(
+    approved_projects=independently_read_back_full_writer_roster,
+    backend=e2_docker_supervisor,
+)
+probe = build_docker_exec_psql_quiescence_probe(targets=independently_pinned_db_clusters)
+evidence, evidence_sha256 = capture_to_path(
+    plan_path=Path("/etc/editorial/checkpoint-plan.json"),
+    evidence_path=Path("/mnt/checkpoint/checkpoint.receipt.json"),
+    approved_plan_sha256=independently_approved_plan_sha256,
+    supervisor=supervisor,
+    read_boot_id=read_linux_boot_id,
+    check_quiescence=probe,
+)
+```
+
+The E2 backend delegates exact Docker Engine GET/readback and the cgroup/drained
+proof to its existing functions. `PinnedCaptureSupervisor` restricts its
+mutations to `stop --time 10` and `start` on independently approved full writer
+IDs, rejects all other Docker methods, requires the backend's literal local
+Unix-socket endpoint, and allows only GET of the exact approved Compose roster
+filters. The module has no Docker `kill`, `exec`, create, remove, or engine
+write permission. `approved_projects` must come from a fresh trusted runtime
+readback and match the plan byte-for-field before any fence action; the plan
+cannot grant itself authority. The code path has only synthetic local
+integration coverage and is not a VM113 or production checkpoint receipt.
+Run the operator module with both immutable code directories on `PYTHONPATH`
+(`deployment/e8` and `deployment/e2`); hash-verify that bundle before import.
+
+## PostgreSQL checkpoint quiescence callback
+
+`postgres_quiescence_probe.PostgreSQLQuiescenceProbe` implements the existing
+`check_quiescence()` callback contract used by
+`capture_checkpoint_components`: it returns the literal `True` only if every
+configured PostgreSQL target is still the exact independently pinned container,
+the read-only probe session has its pinned database role/database/system
+identifier and complete statistics visibility, and the cluster has zero other
+client backends and zero prepared transactions. It checks container identity
+before and after each read-only transaction. Connection factories must use a
+bounded connect timeout and a dedicated observer role; failures are redacted
+and fail closed.
+
+The probe keeps only aggregate counts and reason codes in memory
+(`observations`/`last_summary`); it never returns session addresses, PIDs,
+application names, query text, credentials, or exception text. The coordinator
+continues to require `check_quiescence() is True`, so the adapter does not alter
+the capture-evidence-v2 contract. Supply fresh container IDs, PostgreSQL system
+identifiers, and probe-role pins from independently checked readbacks. The
+existing point-in-time `checkpoint-live-postgres-clients.json` is only an
+aggregate by client container name and does not provide current client-session
+addresses or application roles; the draft writer roster is not an approved
+complete roster. Neither artifact alone is enough to authorize a live capture.
+Only synthetic tests were run for this adapter; no VM or live database was
+queried.
+
+### Docker `psql` quiescence adapter
+
+`build_docker_exec_psql_quiescence_probe` is the production-shaped transport
+for the same coordinator callback. For each pinned PostgreSQL cluster it checks
+the alias resolves to the exact pinned container ID, then runs one
+`docker exec <exact-id> psql` command over the container's local Unix socket.
+The command is a single explicit `BEGIN READ ONLY` / `COMMIT` transaction that
+returns only the fixed identity fields and aggregate counts consumed by the
+shared quiescence validator. It checks container identity again after the query.
+The Docker CLI is forced to `/var/run/docker.sock`; non-empty
+`DOCKER_HOST`, `DOCKER_CONTEXT`, `DOCKER_TLS_VERIFY` and `DOCKER_CERT_PATH`
+environment overrides are rejected. `psql` is forced to the container's local
+socket and uses `--no-password`. No shell, network connection, DSN, password,
+or psycopg object is used. stderr is discarded and every command has a bounded
+timeout.
+
+Supply fresh independently pinned rows for alias, full container ID, probe
+role, database, and PostgreSQL system identifier from
+`checkpoint-live-pg-probe-identity.json`. The adapter uses the pinned role and
+system identity in every result check; `pg_stat_activity` visibility must be
+complete. The saved receipt is point-in-time evidence, not a durable runtime
+admission or approval. Synthetic tests exercise the exact Docker argv and
+read-only SQL shape with a fake subprocess runner; they do not execute Docker or
+query VM113.

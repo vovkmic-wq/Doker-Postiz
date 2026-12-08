@@ -16,6 +16,7 @@ COPY multifunctional-platform/profiles/storage_admission.py ./
 COPY multifunctional-platform/profiles/storage_snapshot_publish.py ./
 COPY multifunctional-platform/profiles/storage_recovery_evidence.py ./
 COPY multifunctional-platform/profiles/storage_coordinated_recovery.py ./
+COPY multifunctional-platform/profiles/storage_owner_generation.py ./
 COPY multifunctional-platform/profiles/storage_support_issue.py ./
 COPY multifunctional-platform/profiles/storage_class_metrics.py ./
 COPY multifunctional-platform/profiles/storage_application_evidence.py ./
@@ -38,4 +39,5 @@ COPY multifunctional-platform/deployment/e8/soak_c05_reader.py ./
 
 ENV PYTHONPATH=/opt/storage-governance PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
 USER 10001:10001
+RUN /opt/venv/bin/python -B -c "import storage_support_issue"
 ENTRYPOINT ["/opt/venv/bin/python", "-m", "storage_governance_cli"]

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import storage_mount_identity
 import storage_volume_metrics as metrics
 
 
@@ -36,6 +37,18 @@ def test_volume_layout_rejects_noncanonical_mounts(monkeypatch, value):
 def test_mountinfo_decodes_kernel_escapes_once():
     assert metrics._mount_path(rb"/srv/editorial\040data") == "/srv/editorial data"
     assert metrics._mount_path(rb"/srv/editorial\134040data") == r"/srv/editorial\040data"
+
+
+def test_readonly_bind_pin_requires_kernel_mount_option():
+    row = [b"37", b"24", b"8:32", b"/data", b"/scan/postiz", b"ro,relatime"]
+    storage_mount_identity._require_readonly_mount(row, {"read_only": True})
+    with pytest.raises(ValueError, match="STORAGE_MOUNT_READ_ONLY_REQUIRED"):
+        storage_mount_identity._require_readonly_mount(
+            [b"37", b"24", b"8:32", b"/data", b"/scan/postiz", b"rw,relatime"],
+            {"read_only": True},
+        )
+    with pytest.raises(ValueError, match="STORAGE_MOUNT_READ_ONLY_PIN_INVALID"):
+        storage_mount_identity._require_readonly_mount(row, {"read_only": False})
 
 
 @pytest.mark.parametrize("observed_change", [

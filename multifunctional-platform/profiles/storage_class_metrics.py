@@ -16,11 +16,88 @@ from cryptography.hazmat.primitives import serialization
 
 from storage_admission import _input_directory, _read_only_json
 from storage_component_metrics import _measure_component
+from storage_governance import _REQUIRED_COMPONENTS
 from storage_governance_runtime import validate_runtime_policy
 from storage_postgres_metrics import collect_relation_bytes
 from storage_snapshot_producer import _verify
 from storage_snapshot_publish import _postgres_connector, _read_bytes
-from storage_volume_metrics import _absolute_path, _validated_targets
+from storage_volume_metrics import _absolute_path, _validated_targets, _verified_mount
+
+
+def _under_path(path: str, root: str) -> bool:
+    return path == root or path.startswith(root.rstrip("/") + "/")
+
+
+def _component_scan_aliases(layout: object, volumes: dict[str, dict]) -> list[dict]:
+    """Validate v2 path aliases; v1 remains the original direct-volume contract."""
+    if not isinstance(layout, dict):
+        raise ValueError("STORAGE_CLASS_CONFIG_INVALID")
+    schema = layout.get("schema", "storage-component-layout-v1")
+    if schema == "storage-component-layout-v1":
+        if "schema" in layout and (
+            set(layout) != {"schema", "volumes", "components"}
+            or not isinstance(layout["components"], list)
+            or any(not isinstance(row, dict) or set(row) != {"component_id", "volume_id", "path"}
+                   for row in layout["components"])
+        ):
+            raise ValueError("STORAGE_CLASS_COMPONENT_LAYOUT_INVALID")
+        return []
+    if (schema != "storage-component-layout-v2" or set(layout) != {"schema", "volumes", "components"}
+            or not isinstance(layout["components"], list) or not 1 <= len(layout["components"]) <= 9):
+        raise ValueError("STORAGE_CLASS_COMPONENT_LAYOUT_INVALID")
+
+    aliases = []
+    seen_components = set()
+    base_fields = {"component_id", "volume_id", "path"}
+    for row in layout["components"]:
+        if (not isinstance(row, dict)
+                or frozenset(row) not in {frozenset(base_fields), frozenset(base_fields | {"scan_mount"})}
+                or not isinstance(row["component_id"], str) or row["component_id"] not in _REQUIRED_COMPONENTS
+                or row["component_id"] in seen_components
+                or not isinstance(row["volume_id"], str) or row["volume_id"] not in volumes
+                or not _absolute_path(row["path"])):
+            raise ValueError("STORAGE_CLASS_COMPONENT_LAYOUT_INVALID")
+        seen_components.add(row["component_id"])
+        if "scan_mount" not in row:
+            continue
+        scan = row["scan_mount"]
+        required_scan_fields = {"mount_path", "mount_root", "device", "policy_root", "read_only"}
+        if (not isinstance(scan, dict) or set(scan) != required_scan_fields
+                or not all(_absolute_path(scan[field]) for field in ("mount_path", "mount_root", "policy_root"))
+                or scan["read_only"] is not True
+                or scan["device"] != volumes[row["volume_id"]]["device"]
+                or not _under_path(row["path"], scan["mount_path"])):
+            raise ValueError("STORAGE_CLASS_SCAN_BINDING_INVALID")
+        owner = volumes[row["volume_id"]]
+        target = {
+            **owner, "mount_path": scan["mount_path"], "mount_root": scan["mount_root"],
+            "device": scan["device"], "read_only": True,
+        }
+        aliases.append({
+            "component_id": row["component_id"], "volume_id": row["volume_id"],
+            "policy_root": scan["policy_root"], "scan_path": row["path"],
+            "owner_target": owner, "scan_target": target,
+        })
+    return aliases
+
+
+def _resolve_class_path(reference: str, volumes: dict[str, dict], aliases: list[dict]) -> dict:
+    matching = [alias for alias in aliases if _under_path(reference, alias["policy_root"])]
+    if matching:
+        longest = max(len(alias["policy_root"]) for alias in matching)
+        specific = [alias for alias in matching if len(alias["policy_root"]) == longest]
+        if len(specific) != 1:
+            raise ValueError("STORAGE_CLASS_SCAN_BINDING_AMBIGUOUS")
+        alias = specific[0]
+        suffix = reference[len(alias["policy_root"]):].lstrip("/")
+        path = alias["scan_path"] if not suffix else alias["scan_path"].rstrip("/") + "/" + suffix
+        return {"path": path, "target": alias["scan_target"], "alias": alias}
+
+    candidates = [target for target in volumes.values() if _under_path(reference, target["mount_path"])]
+    if not candidates:
+        raise ValueError("STORAGE_CLASS_PATH_UNBOUND")
+    owned = max(candidates, key=lambda target: len(target["mount_path"]))
+    return {"path": reference, "target": owned, "alias": None}
 
 
 def collect_class_bytes(policy: dict, config: dict, bindings: object, keys: Path) -> dict[str, int]:
@@ -36,7 +113,33 @@ def collect_class_bytes(policy: dict, config: dict, bindings: object, keys: Path
             or bindings["schema"] != "storage-class-tables-v1" or not isinstance(bindings["tables"], list)):
         raise ValueError("STORAGE_CLASS_TABLE_BINDINGS_INVALID")
 
-    tables = {location["reference"] for data_class in policy["data_classes"]
+    data_classes = policy.get("data_classes")
+    if not isinstance(data_classes, list):
+        raise ValueError("STORAGE_CLASS_POLICY_INVALID")
+    aliases = _component_scan_aliases(config["components"], volumes)
+    path_references = {
+        location["reference"] for data_class in data_classes for location in data_class["locations"]
+        if location["kind"] == "path"
+    }
+    path_plans = {}
+    for reference in path_references:
+        if not _absolute_path(reference):
+            raise ValueError("STORAGE_CLASS_PATH_INVALID")
+        path_plans[reference] = _resolve_class_path(reference, volumes, aliases)
+    verified_aliases = {}
+    for plan in path_plans.values():
+        alias = plan["alias"]
+        if alias is None or alias["component_id"] in verified_aliases:
+            continue
+        # Fail before any PostgreSQL or directory size query if a bind or its
+        # owner is stale, on a different device, or no longer read-only.
+        with _verified_mount(alias["owner_target"]):
+            pass
+        with _verified_mount(alias["scan_target"]):
+            pass
+        verified_aliases[alias["component_id"]] = alias
+
+    tables = {location["reference"] for data_class in data_classes
               for location in data_class["locations"] if location["kind"] == "table"}
     by_database: dict[tuple[str, str], list[str]] = defaultdict(list)
     declared = set()
@@ -70,7 +173,7 @@ def collect_class_bytes(policy: dict, config: dict, bindings: object, keys: Path
         ))
 
     result = {}
-    for data_class in policy["data_classes"]:
+    for data_class in data_classes:
         visited: set[tuple[int, int]] = set()
         total_bytes = 0
         locations = {(item["kind"], item["reference"]) for item in data_class["locations"]}
@@ -78,14 +181,10 @@ def collect_class_bytes(policy: dict, config: dict, bindings: object, keys: Path
             if kind == "table":
                 total_bytes += relation_bytes[reference]
                 continue
-            if not _absolute_path(reference):
-                raise ValueError("STORAGE_CLASS_PATH_INVALID")
-            candidates = [target for target in volumes.values()
-                          if reference == target["mount_path"] or reference.startswith(target["mount_path"].rstrip("/") + "/")]
-            if not candidates:
-                raise ValueError("STORAGE_CLASS_PATH_UNBOUND")
-            owned = max(candidates, key=lambda target: len(target["mount_path"]))
-            allocated, _ = _measure_component(reference, owned, config["max_entries"], deadline, visited_inodes=visited)
+            plan = path_plans[reference]
+            allocated, _ = _measure_component(
+                plan["path"], plan["target"], config["max_entries"], deadline, visited_inodes=visited,
+            )
             total_bytes += allocated
         result[data_class["class_id"]] = total_bytes
     if time.monotonic() >= deadline:

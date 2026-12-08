@@ -1252,3 +1252,67 @@ control DB. It verifies that statement/password-bearing SQL cannot be logged by
 the configured PostgreSQL statement/error/parameter settings and refuses any
 shared/session/local preload libraries before role provisioning. Neither skip nor
 local success is VM113 or production acceptance.
+
+#### D11 class metrics through read-only scan binds
+
+For `storage-component-layout-v2`, a class path may be mapped through a
+component's `scan_mount` only when that bind includes an exact `policy_root`
+and `read_only: true`. `policy_root` is the original absolute path named by
+the signed storage policy; a reference at or below it maps by the same relative
+suffix under the component scan path. The collector config hash in the signed
+policy pins these aliases. The bind and owning `volume_id` are independently
+verified, must use the same device, and the kernel mount options must include
+`ro`. Missing, ambiguous, or mismatched mappings fail before PostgreSQL or
+directory metrics are queried. Inode dedup remains within each class. Layout
+v1 retains its existing direct-volume path behavior. The owner capacity volume
+is measured once in the normal volume collector; scan aliases do not add a
+capacity-volume record. These checks do not claim class-metric acceptance on
+VM113 or production deployment.
+
+#### Offline owner-generation pair issuer
+
+`storage_owner_generation_issuer.py` accepts a separately pinned request through
+`reserve_owner_generation_pair`, durably reserving its exact source/restored
+payloads and both sequence slots before a signer can run. The caller must retain
+the returned ledger-head digest outside this SQLite file before calling
+`commit_reserved_owner_generation_pair`. Commit signs only the reserved canonical
+payloads, derives the restored receipt's source link from the signed source,
+verifies the pair with `storage_owner_generation.verify_owner_generation_pair`,
+and stores the exact byte-stable result. Reusing the request ID with changed
+inputs, sequences, or pins fails; exact retries return the stored result. The
+ledger permits only one outstanding reservation globally; a different request
+is rejected in the same writer transaction until the exact pending ID is
+committed and its head is retained. This avoids advancing the ledger past a
+pending signing request.
+high-water scope is global to `(authority_key_id, instance_id, profile)`, across
+fence/checkpoint changes. The fixed ledger directory must be pre-provisioned
+outside VM113 and restore payloads with root-only permissions. SQLite and the
+head digest are rollbackable if their independent off-host pin is lost; this
+issuer does not authenticate pin provenance, prove isolated restore, or admit
+runtime. Returned status remains `verified_not_authorized`.
+
+Public head reads and structural checks use one SQLite read snapshot. The
+global pending reservation must still match the recomputed head before replay
+or signing. Issued results retain their byte-stable replay behavior.
+
+#### Offline checkpoint boundary issuer
+
+`storage_checkpoint_boundary_issue.py` issues the existing signed
+`storage-checkpoint-boundary-v1` plus a separately signed
+`storage-checkpoint-boundary-issuance-v1` companion. Before signing, it checks
+the exact pinned capture-evidence-v2 bytes, caller-pinned writer-roster bytes,
+component-set digest, instance/profile/checkpoint/fence, per-component
+quiescence rows, complete backup/restore receipts and archive artifacts, and
+the independently keyed source/restored owner-generation pair. The companion
+binds the raw hashes of the boundary, capture evidence, roster, recovery
+receipts, and owner generations, along with their sequence numbers. The
+boundary-v1 payload itself remains unchanged for existing verifiers.
+
+The caller must source all expected hashes, IDs, roster, component set, and
+fence confirmation from independent trusted inputs. The issuer reports
+`trusted_pin_provenance=caller_supplied_unverified` and
+`external_writer_exclusion=not_proven`: a cooperative fence ID and capture
+checks do not establish that uncooperative writers were absent. This offline
+tool does not sign owner-generation receipts, authorize a runtime, deploy, or
+establish production readiness. Windows synthetic tests stub the POSIX archive
+verifier; the actual artifact read-back integration test is POSIX-only.

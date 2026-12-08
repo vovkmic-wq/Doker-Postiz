@@ -110,6 +110,7 @@ class MultiProjectSupervisor:
         }
         self.events = []
         self.fail_start = False
+        self.stop_exit_code = 0
 
     def docker(self, *args):
         ident = args[-1]
@@ -121,7 +122,7 @@ class MultiProjectSupervisor:
             self.events.append(("stop", ident))
             assert args == ("stop", "--time", "10", ident)
             container["State"].update(Status="exited", Pid=0, Running=False,
-                                      ExitCode=0, FinishedAt=f"stopped-{ident[0]}")
+                                      ExitCode=self.stop_exit_code, FinishedAt=f"stopped-{ident[0]}")
             return ""
         if args[0] == "start":
             self.events.append(("start", ident))
@@ -209,6 +210,17 @@ def test_multi_project_exception_restores_unchanged_writer_but_not_generation_dr
     assert [ident for action, ident in supervisor.events if action == "start"] == ["1" * 64]
     assert supervisor.containers["1" * 64]["State"]["Running"] is True
     assert supervisor.containers["2" * 64]["State"]["Running"] is False
+
+
+@pytest.mark.parametrize("exit_code", [130, 137])
+def test_ungraceful_stop_denies_capture_but_resumes_original_writer(multi_inputs, exit_code):
+    supervisor = multi_inputs["supervisor"]
+    supervisor.stop_exit_code = exit_code
+    with pytest.raises(ValueError, match="STORAGE_FENCE_WRITER_NOT_DRAINED"):
+        with hold_checkpoint_writers_multi(**multi_inputs):
+            pytest.fail("capture started after ungraceful stop")
+    assert [ident for action, ident in supervisor.events if action == "start"] == ["1" * 64]
+    assert all(row["State"]["Running"] for row in supervisor.containers.values())
 
 
 def test_multi_project_surfaces_recovery_failure_on_successful_capture(multi_inputs):

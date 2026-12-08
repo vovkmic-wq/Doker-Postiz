@@ -1,0 +1,12 @@
+ARG EDITORIAL_PROFILE_BASE
+ARG EDITORIAL_PROFILE_V8
+FROM ${EDITORIAL_PROFILE_V8} AS profile_v8
+FROM ${EDITORIAL_PROFILE_BASE}
+
+# Keep the platform_entry dispatcher and user expected by the VM113 Compose service.
+COPY --from=profile_v8 /opt/profile-api/profiles/ /opt/editorial/profiles/
+COPY --from=profile_v8 /opt/profile-api/contracts/recipes-v1/specs/integration/ /opt/editorial/contracts/recipes-v1/specs/integration/
+COPY multifunctional-platform/profiles/profiles_registry_role_init.py /opt/editorial/profiles/
+RUN /opt/venv/bin/python -B -c "import registry, profiles_api_entry, profiles_registry_init; assert registry.SCHEMA_VERSION == 8" \
+    && /opt/venv/bin/python -B -c "import profiles_registry_role_init" \
+    && /opt/venv/bin/python -B -m platform_entry version-check

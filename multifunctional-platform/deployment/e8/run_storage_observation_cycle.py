@@ -139,6 +139,19 @@ def _verify_environment(env: dict) -> dict[str, Path]:
     return directories
 
 
+def _cycle_networks(env: dict) -> tuple[list[str], bool]:
+    networks = [env["STORAGE_POSTGRES_NETWORK"], env["STORAGE_HEALTH_NETWORK"]]
+    additional = [env.get("STORAGE_CONTROL_POSTGRES_NETWORK"), env.get("STORAGE_POSTIZ_POSTGRES_NETWORK")]
+    multicluster = any(name is not None for name in additional)
+    if multicluster:
+        if not all(additional):
+            raise ValueError("STORAGE_CYCLE_NETWORK_SCOPE_INVALID")
+        networks.extend(additional)
+    if len(set(networks)) != len(networks) or any(not _NAME.fullmatch(name) for name in networks):
+        raise ValueError("STORAGE_CYCLE_NETWORK_SCOPE_INVALID")
+    return networks, multicluster
+
+
 def main() -> int:
     if not sys.platform.startswith("linux"):
         print("STORAGE_CYCLE_LINUX_REQUIRED", file=sys.stderr)
@@ -157,16 +170,17 @@ def main() -> int:
                 or not _ID.fullmatch(key_id) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance)
                 or profile not in {"news", "recipes", "finance", "trend_media", "science_legacy"}):
             raise ValueError("STORAGE_CYCLE_SCOPE_INVALID")
-        networks = [env["STORAGE_POSTGRES_NETWORK"], env["STORAGE_HEALTH_NETWORK"]]
-        if len(set(networks)) != 2 or any(not _NAME.fullmatch(name) for name in networks):
-            raise ValueError("STORAGE_CYCLE_NETWORK_SCOPE_INVALID")
+        networks, multicluster = _cycle_networks(env)
         for network in networks:
             result = subprocess.run(["docker", "network", "inspect", network], capture_output=True, check=True, timeout=10)
             rows = json.loads(result.stdout)
             if len(rows) != 1 or rows[0]["Name"] != network or rows[0]["Internal"] is not True or rows[0]["Driver"] != "bridge":
                 raise ValueError("STORAGE_CYCLE_NETWORK_SCOPE_INVALID")
         compose = Path(__file__).resolve().parents[2] / "profiles" / "compose.storage-observer.yaml"
-        base = ["docker", "compose", "--project-name", project, "--file", str(compose), "--profile", "storage-observation"]
+        base = ["docker", "compose", "--project-name", project, "--file", str(compose)]
+        if multicluster:
+            base.extend(("--file", str(compose.with_name("compose.storage-observer.multicluster.yaml"))))
+        base.extend(("--profile", "storage-observation"))
         invocation = uuid.uuid4().hex[:12]
 
         def run_role(role, *args):

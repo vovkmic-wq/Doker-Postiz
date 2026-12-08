@@ -179,6 +179,7 @@ def capture_checkpoint_components(
     *, maintenance_lock: Path, supervisor, projects: list[dict], read_boot_id,
     instance_id: str, profile: str, checkpoint_id: str,
     approved_components: set[str], capture_callbacks: dict[str, object],
+    fence_id: str | None = None, check_quiescence=None,
 ) -> dict:
     """Capture the exact approved component set under the cooperative writer fence.
 
@@ -186,6 +187,10 @@ def capture_checkpoint_components(
     JSON facts with a matching ``component_id``. This function returns an
     unsigned receipt only after every callback, fence recheck, and normal
     recovery of originally running writer containers succeeds.
+
+    V2 records an externally allocated fence ID and requires the caller's
+    quiescence check immediately before and after every capture. The receipt
+    retains the cooperative fence's limited authority.
     """
     identifiers = (instance_id, profile, checkpoint_id)
     if (any(not isinstance(value, str) or not _IDENTIFIER.fullmatch(value) for value in identifiers)
@@ -194,11 +199,18 @@ def capture_checkpoint_components(
             or not isinstance(capture_callbacks, dict) or set(capture_callbacks) != approved_components
             or any(not callable(callback) for callback in capture_callbacks.values())):
         raise ValueError("STORAGE_CAPTURE_PLAN_INVALID")
+    if (fence_id is None and check_quiescence is not None
+            or fence_id is not None and (
+                not isinstance(fence_id, str) or not _IDENTIFIER.fullmatch(fence_id)
+                or not callable(check_quiescence)
+            )):
+        raise ValueError("STORAGE_CAPTURE_FENCE_PLAN_INVALID")
     roster = _capture_roster(projects)
     if not roster:
         raise ValueError("STORAGE_CAPTURE_PLAN_INVALID")
 
     captures = []
+    quiescence_checks = []
     opened_at = None
     closed_at = None
     previous_finished = None
@@ -207,6 +219,8 @@ def capture_checkpoint_components(
         read_boot_id=read_boot_id,
     ) as check_capture:
         for component_id in sorted(approved_components):
+            if fence_id is not None and check_quiescence() is not True:
+                raise ValueError("STORAGE_CAPTURE_WRITERS_NOT_QUIESCENT")
             started_at = check_capture()
             started = _utc_datetime(started_at)
             if previous_finished is not None and started < previous_finished:
@@ -214,6 +228,8 @@ def capture_checkpoint_components(
             if opened_at is None:
                 opened_at = started_at
             facts = _capture_facts(component_id, capture_callbacks[component_id]())
+            if fence_id is not None and check_quiescence() is not True:
+                raise ValueError("STORAGE_CAPTURE_WRITERS_NOT_QUIESCENT")
             finished_at = check_capture()
             finished = _utc_datetime(finished_at)
             if finished < started:
@@ -224,6 +240,11 @@ def capture_checkpoint_components(
                 "component_id": component_id, "started_at": started_at,
                 "finished_at": finished_at, "facts": facts,
             })
+            if fence_id is not None:
+                quiescence_checks.extend((
+                    {"component_id": component_id, "phase": "before", "checked_at": started_at},
+                    {"component_id": component_id, "phase": "after", "checked_at": finished_at},
+                ))
 
     if opened_at is None or closed_at is None or {row["component_id"] for row in captures} != approved_components:
         raise ValueError("STORAGE_CAPTURE_COMPONENTS_INCOMPLETE")
@@ -247,6 +268,9 @@ def capture_checkpoint_components(
         "boundary_signature": "absent",
         "owner_generation_evidence": "absent",
     }
+    if fence_id is not None:
+        evidence.update(schema="storage-checkpoint-capture-evidence-v2",
+                        fence_id=fence_id, quiescence_checks=quiescence_checks)
     try:
         encoded = json.dumps(evidence, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
     except (TypeError, ValueError, RecursionError):

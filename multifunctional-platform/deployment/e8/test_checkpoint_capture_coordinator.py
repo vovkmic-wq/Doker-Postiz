@@ -202,6 +202,43 @@ def test_capture_entry_returns_only_unsigned_exact_component_facts(tmp_path, cap
     assert capture_inputs["supervisor"].container["State"]["Running"] is True
 
 
+@pytest.mark.parametrize("writer_returns", [False, True])
+def test_v2_capture_checks_external_quiescence_inside_fence(tmp_path, capture_inputs, writer_returns):
+    supervisor = capture_inputs["supervisor"]
+    checks = []
+
+    def quiescent():
+        assert supervisor.container["State"]["Running"] is False
+        checks.append(True)
+        return len(checks) == 1 or not writer_returns
+
+    def capture():
+        return capture_checkpoint_components(
+            maintenance_lock=tmp_path / "instance-maintenance.lock",
+            supervisor=supervisor, projects=capture_inputs["projects"],
+            read_boot_id=capture_inputs["read_boot_id"], instance_id="vm113", profile="news",
+            checkpoint_id="capture-001", fence_id="fence-001", check_quiescence=quiescent,
+            approved_components={"postgres"}, capture_callbacks={
+                "postgres": lambda: _capture_facts("postgres", "a"),
+            },
+        )
+
+    if writer_returns:
+        with pytest.raises(ValueError, match="STORAGE_CAPTURE_WRITERS_NOT_QUIESCENT"):
+            capture()
+    else:
+        result = capture()
+        assert result["schema"] == "storage-checkpoint-capture-evidence-v2"
+        assert result["fence_id"] == "fence-001"
+        row, = result["captures"]
+        assert result["quiescence_checks"] == [
+            {"component_id": "postgres", "phase": "before", "checked_at": row["started_at"]},
+            {"component_id": "postgres", "phase": "after", "checked_at": row["finished_at"]},
+        ]
+    assert checks == [True, True]
+    assert supervisor.container["State"]["Running"] is True
+
+
 def test_capture_entry_rejects_nonmatching_component_plan_before_fence(tmp_path, capture_inputs):
     callbacks = {"postgres": lambda: _capture_facts("postgres", "a")}
     with pytest.raises(ValueError, match="STORAGE_CAPTURE_PLAN_INVALID"):

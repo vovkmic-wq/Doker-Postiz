@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -9,6 +10,7 @@ from pathlib import Path
 
 from storage_governance import _ID
 from storage_governance_runtime import _time
+from storage_owner_generation import verify_owner_generation_pair
 from storage_recovery_evidence import verify_storage_recovery
 from storage_snapshot_producer import _unique_pairs, _verify
 
@@ -19,10 +21,27 @@ _FIELDS = {"schema", "instance_id", "profile", "checkpoint_id", "backup_sha256",
 _CAPTURE_FIELDS = {"component_id", "started_at", "finished_at"}
 
 
+@dataclass(frozen=True)
+class OwnerGenerationEvidence:
+    """Signed receipts and pins read from the independently trusted authority."""
+
+    source_receipt_bytes: bytes
+    restored_receipt_bytes: bytes
+    authority_public_key_bytes: bytes
+    authority_key_id: str
+    authority_public_key_sha256: str
+    owner_lock_sha256: str
+    deployment_sha256: str
+    source_runtime_sha256: str
+    restored_runtime_sha256: str
+    sequence_floor: int
+
+
 def verify_coordinated_recovery(
     *, boundary_bytes: bytes, boundary_key, boundary_key_id: str, expected_writers: set[str],
     required_components: set[str], backup_bytes: bytes, restore_bytes: bytes, instance_id: str,
     profile: str, archive: Path, now: datetime | None = None,
+    owner_generation_evidence: OwnerGenerationEvidence | None = None,
 ) -> dict:
     """Bind the byte-verified recovery pair to one independently held source fence."""
     if not isinstance(boundary_bytes, bytes) or len(boundary_bytes) > 1024 * 1024:
@@ -56,6 +75,35 @@ def verify_coordinated_recovery(
         finished = _time(row["finished_at"], "STORAGE_CHECKPOINT_TIME_INVALID")
         if not opened <= started <= finished <= closed:
             raise ValueError("STORAGE_CHECKPOINT_CAPTURE_OUTSIDE_FENCE")
+
+    if owner_generation_evidence is not None:
+        evidence = owner_generation_evidence
+        if (evidence.authority_key_id == boundary_key_id
+                or evidence.authority_public_key_sha256 == hashlib.sha256(
+                    boundary_key.public_bytes_raw()
+                ).hexdigest()):
+            raise ValueError("STORAGE_CHECKPOINT_OWNER_AUTHORITY_NOT_INDEPENDENT")
+        generation = verify_owner_generation_pair(
+            source_receipt_bytes=evidence.source_receipt_bytes,
+            restored_receipt_bytes=evidence.restored_receipt_bytes,
+            restore_receipt_bytes=restore_bytes,
+            expected_restore_receipt_sha256=boundary["restore_sha256"],
+            authority_public_key_bytes=evidence.authority_public_key_bytes,
+            authority_key_id=evidence.authority_key_id,
+            authority_public_key_sha256=evidence.authority_public_key_sha256,
+            expected_owner_lock_sha256=evidence.owner_lock_sha256,
+            expected_fence_id=boundary["fence_id"],
+            expected_checkpoint_id=boundary["checkpoint_id"],
+            expected_instance_id=instance_id,
+            expected_profile=profile,
+            expected_deployment_sha256=evidence.deployment_sha256,
+            expected_source_runtime_sha256=evidence.source_runtime_sha256,
+            expected_restored_runtime_sha256=evidence.restored_runtime_sha256,
+            sequence_floor=evidence.sequence_floor,
+        )
+        if any(boundary[field] != generation[field]
+               for field in ("source_owner_generation", "restored_owner_generation")):
+            raise ValueError("STORAGE_CHECKPOINT_OWNER_GENERATION_MISMATCH")
 
     recovery = verify_storage_recovery(
         backup_bytes=backup_bytes, backup_pin=boundary["backup_sha256"],

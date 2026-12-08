@@ -41,6 +41,15 @@ def _mount_path(value: bytes) -> str:
     return os.fsdecode(_ESCAPE.sub(lambda match: bytes([int(match[1], 8)]), value))
 
 
+def _require_readonly_mount(row: list[bytes], target: dict) -> None:
+    if "read_only" not in target:
+        return
+    if target["read_only"] is not True:
+        raise ValueError("STORAGE_MOUNT_READ_ONLY_PIN_INVALID")
+    if len(row) < 6 or b"ro" not in row[5].split(b","):
+        raise ValueError("STORAGE_MOUNT_READ_ONLY_REQUIRED")
+
+
 @contextmanager
 def _verified_mount(target: dict):
     path = target["mount_path"]
@@ -51,6 +60,7 @@ def _verified_mount(target: dict):
         if len(rows) != 1 or len(rows[0]) < 10:
             raise ValueError("STORAGE_MOUNT_ID_UNAVAILABLE")
         _, _, device, root, mountpoint, *_ = rows[0]
+        _require_readonly_mount(rows[0], target)
         if _mount_path(mountpoint) != path:
             raise ValueError("STORAGE_MOUNT_REQUIRED")
         if device != target["device"].encode() or _mount_path(root) != target["mount_root"]:

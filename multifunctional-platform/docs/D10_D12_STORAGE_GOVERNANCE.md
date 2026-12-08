@@ -1161,6 +1161,16 @@ pins from the approved authorities:
 - `recovery-plan.json` uses `storage-recovery-plan-v2` with expected
   `instance_id`, `profile`, `required_components`, `policy_key_id` and
   `support_key_id`, plus `expected_writers` and `boundary_key_id`.
+- `storage-recovery-plan-v3` adds `owner_generation` with
+  `authority_key_id`, `authority_public_key_sha256`, `owner_lock_sha256`,
+  `deployment_sha256`, `source_runtime_sha256`, `restored_runtime_sha256`
+  and `sequence_floor`. The inputs directory supplies `owner-source.json`
+  and `owner-restored.json`. The keys directory supplies
+  `owner-generation.pub.pem`, independently pinned by the SHA-256 of the
+  raw Ed25519 public key. Both receipts must match the signed boundary and
+  exact restore receipt. Use a separate authority from policy, boundary and
+  support signing. The pinned plan records the independently established
+  sequence floor. The verifier alone provides no anti-rollback state.
 - `application.json` uses `storage-application-evidence-v1` with
   `instance_id`, `profile`, `policy_sha256`, `observed_at`,
   `data_class_bytes` and `critical_services`. The app receiver must publish

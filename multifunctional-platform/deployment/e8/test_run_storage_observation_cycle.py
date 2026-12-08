@@ -3,11 +3,22 @@ import json
 
 import pytest
 
-from run_storage_observation_cycle import _check_sequence, run_stages
+from run_storage_observation_cycle import _check_sequence, _cycle_networks, run_stages
 
 
 PINS = {field: "4" * 64 for field in ("policy", "tables", "readiness", "plan", "backup", "restore", "boundary")}
 OPTIONS = {"load_pins": lambda: {"pins": PINS, "policy_key_id": "test-key"}, "image": "sha256:" + "5" * 64}
+
+
+def test_observation_networks_enable_overlay_only_with_both_distinct_database_networks():
+    base = {"STORAGE_POSTGRES_NETWORK": "news", "STORAGE_HEALTH_NETWORK": "health"}
+    assert _cycle_networks(base) == (["news", "health"], False)
+    optional = {"STORAGE_CONTROL_POSTGRES_NETWORK": "control", "STORAGE_POSTIZ_POSTGRES_NETWORK": "postiz"}
+    assert _cycle_networks(base | optional) == (["news", "health", "control", "postiz"], True)
+    for rejected in ({"STORAGE_CONTROL_POSTGRES_NETWORK": "control"},
+                     optional | {"STORAGE_POSTIZ_POSTGRES_NETWORK": "news"}):
+        with pytest.raises(ValueError, match="STORAGE_CYCLE_NETWORK_SCOPE_INVALID"):
+            _cycle_networks(base | rejected)
 
 
 def test_observation_cycle_pins_exact_stage_bytes():

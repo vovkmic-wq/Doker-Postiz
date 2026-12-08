@@ -350,9 +350,10 @@ def render_poll_admission_overlay_manifest() -> str:
         "multifunctional-platform/profiles/compose.news-poll-https-relay.yaml",
         "multifunctional-platform/profiles/compose.news-poll-spb-relay.yaml",
     )
+    lenobl_overlay = "multifunctional-platform/profiles/compose.news-poll-lenobl-relay.yaml"
     hashes = {
         relative: hashlib.sha256((profile_root / Path(relative).name).read_bytes()).hexdigest()
-        for relative in inputs
+        for relative in (*inputs, lenobl_overlay)
     }
     dockerfiles = (
         "multifunctional-platform/profiles/Dockerfile.news-poll-worker",
@@ -370,8 +371,10 @@ def render_poll_admission_overlay_manifest() -> str:
                     if source.startswith("multifunctional-platform/"):
                         source_path = repository_root / source
                         image_build_inputs[source] = hashlib.sha256(source_path.read_bytes()).hexdigest()
+    compose_prefix = 'docker compose --project-name "${EDITORIAL_INSTANCE_ID:?Set the validated unique profile instance ID}" '
+    compose_inputs = " ".join(f"-f {relative}" for relative in inputs)
     manifest = {
-        "format": "news-poll-admission-compose-v5",
+        "format": "news-poll-admission-compose-v6",
         "compose_inputs": hashes,
         "image_build_inputs": image_build_inputs,
         "runtime_mount_identity": {
@@ -379,11 +382,13 @@ def render_poll_admission_overlay_manifest() -> str:
             "findmnt_binary_required": False,
             "unavailable_proc_metadata_fails_closed": True,
         },
-        "invocation_template_from_repository_root": (
-            "docker compose --project-name \"${EDITORIAL_INSTANCE_ID:?Set the validated unique profile instance ID}\" "
-            + " ".join(f"-f {relative}" for relative in inputs)
-            + " up -d"
-        ),
+        "invocation_template_from_repository_root": f"{compose_prefix}{compose_inputs} up -d",
+        "lenobl_relay": {
+            "overlay": lenobl_overlay,
+            "socket_directory_env": "EDITORIAL_LENOBL_HTTPS_SOCKET_DIR",
+            "mount_target": "/run/news-lenobl-source",
+            "invocation_template_from_repository_root": f"{compose_prefix}{compose_inputs} -f {lenobl_overlay} up -d",
+        },
         "required_instance_environment": "EDITORIAL_INSTANCE_ID",
         "required_external_networks": [
             "EDITORIAL_INTERNAL_NETWORK",

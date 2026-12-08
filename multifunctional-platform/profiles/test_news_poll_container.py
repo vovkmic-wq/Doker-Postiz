@@ -214,11 +214,17 @@ def test_poll_overlay_manifest_requires_exact_merged_relay_and_network_receipt()
     from instance_plan import render_poll_admission_overlay_manifest
 
     manifest = json.loads(render_poll_admission_overlay_manifest())
-    assert manifest["format"] == "news-poll-admission-compose-v5"
+    assert manifest["format"] == "news-poll-admission-compose-v6"
     command = manifest["invocation_template_from_repository_root"]
     for overlay in ("compose.news-poll-https-relay.yaml", "compose.news-poll-spb-relay.yaml"):
         assert command.count(overlay) == 1
     assert command.index("compose.news-poll-https-relay.yaml") < command.index("compose.news-poll-spb-relay.yaml")
+    lenobl = manifest["lenobl_relay"]
+    assert lenobl["overlay"] in manifest["compose_inputs"]
+    assert lenobl["overlay"] not in command
+    assert lenobl["invocation_template_from_repository_root"].endswith(f" -f {lenobl['overlay']} up -d")
+    assert lenobl["socket_directory_env"] == "EDITORIAL_LENOBL_HTTPS_SOCKET_DIR"
+    assert lenobl["mount_target"] == "/run/news-lenobl-source"
     assert manifest["regional_relay_requirements"]["network_receipt_required_before_create"] is True
     assert manifest["regional_relay_requirements"]["effective_config_path"] == (
         "/run/news-source-policy.json"

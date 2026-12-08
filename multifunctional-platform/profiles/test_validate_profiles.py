@@ -387,7 +387,7 @@ def test_compose_set_writer_records_hashes_and_refuses_existing_content(tmp_path
     assert len(record["compose_sha256"]) == 14
     overlay_path = "compose-overlays/news-poll-admission.json"
     overlay_manifest = json.loads((output / overlay_path).read_text(encoding="utf-8"))
-    assert overlay_manifest["format"] == "news-poll-admission-compose-v5"
+    assert overlay_manifest["format"] == "news-poll-admission-compose-v6"
     assert record["compose_sha256"][overlay_path]
     assert overlay_manifest["invocation_template_from_repository_root"] == (
         'docker compose --project-name "${EDITORIAL_INSTANCE_ID:?Set the validated unique profile instance ID}" '

@@ -47,11 +47,12 @@ def _verify_roster(supervisor, project: str, expected: dict[str, str]) -> None:
         raise ValueError("STORAGE_FENCE_WRITER_ROSTER_CHANGED")
 
 
-def _offline_generation(supervisor, container: dict, group: Path | None) -> tuple:
+def _offline_generation(supervisor, container: dict, group: Path | None, *, recovery_only: bool = False) -> tuple:
     state = container["State"]
     if (state["Status"] != "exited" or state["Pid"] != 0
             or any(state[key] for key in ("Running", "Restarting", "Paused", "Dead", "OOMKilled"))
-            or state["ExitCode"] not in {0, 143} or state["Error"]):
+            or type(state["ExitCode"]) is not int or not 0 <= state["ExitCode"] <= 255
+            or (not recovery_only and state["ExitCode"] not in {0, 143}) or state["Error"]):
         raise ValueError("STORAGE_FENCE_WRITER_NOT_DRAINED")
     if group is not None:
         supervisor.check_drained(container, group)
@@ -125,7 +126,18 @@ def _stop_and_capture(supervisor, plan: dict, attempted_stops: set[str] | None =
                     plan.setdefault("recovery_errors", []).append("STORAGE_FENCE_WRITER_RECOVERY_FAILED")
                 raise
         state = _inspect_writer(supervisor, plan["project"], row)
-        generations[role] = _offline_generation(supervisor, state, plan["groups"].get(role))
+        if role in plan["groups"]:
+            # A successful stop can drain the original generation with an exit
+            # code that disqualifies capture. Record it for compensation only.
+            terminal = _offline_generation(supervisor, state, plan["groups"][role], recovery_only=True)
+            if terminal[0] != current["State"]["StartedAt"] or terminal[3] != current["RestartCount"]:
+                raise ValueError("STORAGE_FENCE_WRITER_CHANGED")
+            plan.setdefault("generations", {})[role] = terminal
+            if terminal[2] not in {0, 143}:
+                raise ValueError("STORAGE_FENCE_WRITER_NOT_DRAINED")
+        else:
+            terminal = _offline_generation(supervisor, state, None)
+        generations[role] = terminal
         plan.setdefault("generations", {})[role] = generations[role]
         if generations[role][0] != current["State"]["StartedAt"]:
             raise ValueError("STORAGE_FENCE_WRITER_CHANGED")
@@ -178,7 +190,7 @@ def _recover_originally_running(supervisor, plans: list[dict], read_boot_id, boo
                         or current["RestartCount"] != original["restart_count"]):
                     failures.append("STORAGE_FENCE_WRITER_CHANGED")
                     continue
-                terminal = _offline_generation(supervisor, current, plan["groups"].get(role))
+                terminal = _offline_generation(supervisor, current, plan["groups"].get(role), recovery_only=True)
                 if plan.get("generations", {}).get(role) != terminal:
                     failures.append("STORAGE_FENCE_WRITER_CHANGED")
                     continue

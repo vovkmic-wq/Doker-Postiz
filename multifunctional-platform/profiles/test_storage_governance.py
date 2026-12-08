@@ -487,3 +487,9 @@ def test_storage_governance_image_includes_mount_identity_dependency():
     dockerfile = (Path(__file__).parent / "Dockerfile.storage-governance").read_text(encoding="utf-8")
 
     assert "COPY multifunctional-platform/profiles/storage_mount_identity.py ./" in dockerfile
+
+
+def test_storage_governance_image_includes_owner_generation_dependency():
+    dockerfile = (Path(__file__).parent / "Dockerfile.storage-governance").read_text(encoding="utf-8")
+    assert "COPY multifunctional-platform/profiles/storage_owner_generation.py ./" in dockerfile
+    assert 'RUN /opt/venv/bin/python -B -c "import storage_support_issue"' in dockerfile

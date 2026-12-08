@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import time
@@ -15,16 +16,19 @@ INDEX = "temporal_visibility_v1_dev"
 REPO = "/mnt/search-repository"
 
 
-def docker(*args, payload=None):
+def docker(*args, payload=None, docker_cli=None):
     data = json.dumps(payload).encode() if payload is not None else None
-    return subprocess.run(["docker", *args], input=data, capture_output=True, check=True, timeout=120).stdout
+    argv = ["docker", *args]
+    if docker_cli is not None:
+        return docker_cli(argv, input=data, capture_output=True, check=True, timeout=120).stdout
+    return subprocess.run(argv, input=data, capture_output=True, check=True, timeout=120).stdout
 
 
-def api(cid, path, *, method="GET", body=None):
+def api(cid, path, *, method="GET", body=None, docker_cli=None):
     args = ["exec", "-i", cid, "curl", "--fail", "--silent", "--show-error", "--max-time", "90", "-X", method]
     if body is not None:
         args.extend(["-H", "Content-Type: application/json", "--data-binary", "@-"])
-    return json.loads(docker(*args, "http://127.0.0.1:9200/" + path, payload=body))
+    return json.loads(docker(*args, "http://127.0.0.1:9200/" + path, payload=body, docker_cli=docker_cli))
 
 
 def wait_for_search(cid):
@@ -43,9 +47,18 @@ def capture_visibility(cid):
     """Capture the exact visibility index in the isolated snapshot repository."""
     api(cid, "_snapshot/rehearsal", method="PUT",
         body={"type": "fs", "settings": {"location": REPO}})
-    snap = api(cid, "_snapshot/rehearsal/before?wait_for_completion=true", method="PUT",
-               body={"indices": INDEX, "include_global_state": False})["snapshot"]
+    return capture_visibility_in_repository(cid, repository="rehearsal", snapshot="before")
+
+
+def capture_visibility_in_repository(cid, *, repository, snapshot, docker_cli=None):
+    """Capture only the pinned visibility index in an existing repository."""
+    if any(not isinstance(value, str) or re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", value) is None
+           for value in (repository, snapshot)):
+        raise ValueError("E8_SEARCH_SNAPSHOT_NAME_INVALID")
+    snap = api(cid, f"_snapshot/{repository}/{snapshot}?wait_for_completion=true", method="PUT",
+               body={"indices": INDEX, "include_global_state": False}, docker_cli=docker_cli)["snapshot"]
     if (snap["state"] != "SUCCESS" or snap["indices"] != [INDEX]
+            or not isinstance(snap.get("uuid"), str) or not snap["uuid"]
             or snap["shards"]["failed"] != 0 or snap["shards"]["successful"] < 1):
         raise ValueError("E8_SEARCH_SNAPSHOT_INCOMPLETE")
     return snap

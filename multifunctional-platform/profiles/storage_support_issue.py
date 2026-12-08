@@ -16,8 +16,8 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 from storage_admission import _input_directory, _read_only_json
-from storage_coordinated_recovery import verify_coordinated_recovery
-from storage_governance import _ID
+from storage_coordinated_recovery import OwnerGenerationEvidence, verify_coordinated_recovery
+from storage_governance import _ID, _SHA256
 from storage_governance_runtime import _identity, _time, validate_runtime_policy
 from storage_snapshot_producer import _verify, canonical_json
 from storage_snapshot_publish import _read_bytes, _replace_document, _sync_directory
@@ -27,6 +27,8 @@ _APPLICATION_FIELDS = {"schema", "instance_id", "profile", "policy_sha256", "obs
                        "data_class_bytes", "critical_services"}
 _PLAN_FIELDS = {"schema", "instance_id", "profile", "required_components", "policy_key_id", "support_key_id",
                 "boundary_key_id", "expected_writers"}
+_OWNER_PIN_FIELDS = {"authority_key_id", "authority_public_key_sha256", "owner_lock_sha256",
+                     "deployment_sha256", "source_runtime_sha256", "restored_runtime_sha256", "sequence_floor"}
 _CRITICAL_SERVICES = {"editorial_db", "job_api", "artifact_store", "durable_attempt_journal"}
 
 
@@ -39,7 +41,11 @@ def issue_storage_support(
     plan, plan_sha = _read_only_json(inputs, "recovery-plan.json")
     if plan_sha != plan_pin:
         raise ValueError("STORAGE_SUPPORT_PLAN_PIN_MISMATCH")
-    if not isinstance(plan, dict) or set(plan) != _PLAN_FIELDS or plan["schema"] != "storage-recovery-plan-v2":
+    if not isinstance(plan, dict) or (
+        (plan.get("schema"), set(plan))
+        not in (("storage-recovery-plan-v2", _PLAN_FIELDS),
+                ("storage-recovery-plan-v3", _PLAN_FIELDS | {"owner_generation"}))
+    ):
         raise ValueError("STORAGE_SUPPORT_PLAN_INVALID")
     for field in ("required_components", "expected_writers"):
         ids = plan[field]
@@ -82,6 +88,23 @@ def issue_storage_support(
     if not isinstance(boundary_key, Ed25519PublicKey) or boundary_key.public_bytes_raw() == policy_key.public_bytes_raw():
         raise ValueError("STORAGE_SUPPORT_BOUNDARY_KEY_INVALID")
     boundary_key_id = _identity(plan["boundary_key_id"], "STORAGE_SUPPORT_BOUNDARY_KEY_INVALID")
+    owner_evidence = None
+    if plan["schema"] == "storage-recovery-plan-v3":
+        pins = plan["owner_generation"]
+        if (not isinstance(pins, dict) or set(pins) != _OWNER_PIN_FIELDS
+                or not isinstance(pins["authority_key_id"], str) or not _ID.fullmatch(pins["authority_key_id"])
+                or any(not isinstance(pins[field], str) or not _SHA256.fullmatch(pins[field])
+                       for field in _OWNER_PIN_FIELDS - {"authority_key_id", "sequence_floor"})
+                or type(pins["sequence_floor"]) is not int or pins["sequence_floor"] < 1):
+            raise ValueError("STORAGE_SUPPORT_OWNER_PINS_INVALID")
+        if pins["authority_public_key_sha256"] == hashlib.sha256(policy_key.public_bytes_raw()).hexdigest():
+            raise ValueError("STORAGE_SUPPORT_OWNER_KEY_NOT_INDEPENDENT")
+        owner_evidence = OwnerGenerationEvidence(
+            source_receipt_bytes=_read_bytes(inputs / "owner-source.json", 256 * 1024),
+            restored_receipt_bytes=_read_bytes(inputs / "owner-restored.json", 256 * 1024),
+            authority_public_key_bytes=_read_bytes(keys / "owner-generation.pub.pem", 4096),
+            **pins,
+        )
     recovery = verify_coordinated_recovery(
         boundary_bytes=boundary, boundary_key=boundary_key, boundary_key_id=boundary_key_id,
         expected_writers=set(plan["expected_writers"]),
@@ -89,6 +112,7 @@ def issue_storage_support(
         restore_bytes=_read_bytes(inputs / "restore.json", 1_048_576),
         instance_id=policy["instance_id"], profile=policy["profile"],
         required_components=set(plan["required_components"]), archive=archive, now=observed,
+        owner_generation_evidence=owner_evidence,
     )
     if (recovery["backup_receipt_sha256"], recovery["restore_receipt_sha256"]) != (backup_pin, restore_pin):
         raise ValueError("STORAGE_SUPPORT_RECOVERY_PIN_MISMATCH")
@@ -107,6 +131,10 @@ def issue_storage_support(
     if (not isinstance(signer, Ed25519PrivateKey) or signer.public_key().public_bytes_raw() in
             {policy_key.public_bytes_raw(), boundary_key.public_bytes_raw()}):
         raise ValueError("STORAGE_SUPPORT_SIGNER_INVALID")
+    if (owner_evidence is not None
+            and hashlib.sha256(signer.public_key().public_bytes_raw()).hexdigest()
+            == owner_evidence.authority_public_key_sha256):
+        raise ValueError("STORAGE_SUPPORT_OWNER_KEY_NOT_INDEPENDENT")
     evidence = {field: recovery[field] for field in
                 ("backup_restore", "backup_receipt_sha256", "restore_receipt_sha256", "boundary_sha256")}
     payload = {**facts, **evidence, "schema": "storage-support-evidence-v2"}

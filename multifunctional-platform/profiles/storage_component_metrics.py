@@ -102,9 +102,18 @@ def collect_component_metrics(layout: object, *, max_entries: int, budget_second
         path = component["path"]
         if "scan_mount" in component:
             scan_mount = component["scan_mount"]
-            if (not isinstance(scan_mount, dict) or set(scan_mount) != {"mount_path", "mount_root", "device"}
+            base_scan_fields = {"mount_path", "mount_root", "device"}
+            valid_scan_fields = isinstance(scan_mount, dict) and (
+                set(scan_mount) == base_scan_fields
+                or frozenset(scan_mount) in {frozenset(base_scan_fields | {"policy_root"}),
+                                             frozenset(base_scan_fields | {"read_only"}),
+                                             frozenset(base_scan_fields | {"policy_root", "read_only"})}
+            )
+            if (not valid_scan_fields
                     or not _absolute_path(scan_mount["mount_path"])
-                    or not _absolute_path(scan_mount["mount_root"])):
+                    or not _absolute_path(scan_mount["mount_root"])
+                    or "policy_root" in scan_mount and not _absolute_path(scan_mount["policy_root"])
+                    or "read_only" in scan_mount and scan_mount["read_only"] is not True):
                 raise ValueError("STORAGE_COMPONENT_SCAN_MOUNT_INVALID")
             if scan_mount["device"] != volume_target["device"]:
                 raise ValueError("STORAGE_COMPONENT_SCAN_DEVICE_MISMATCH")
@@ -114,6 +123,8 @@ def collect_component_metrics(layout: object, *, max_entries: int, budget_second
                 "mount_root": scan_mount["mount_root"],
                 "device": scan_mount["device"],
             }
+            if scan_mount.get("read_only") is True:
+                target["read_only"] = True
             mount = scan_mount["mount_path"]
         if path != mount and not path.startswith(mount.rstrip("/") + "/"):
             raise ValueError("STORAGE_COMPONENT_OUTSIDE_MOUNT")

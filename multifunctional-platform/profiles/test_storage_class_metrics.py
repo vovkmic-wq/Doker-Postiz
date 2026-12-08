@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+
 import pytest
 
 import storage_class_metrics as metrics
@@ -53,3 +55,135 @@ def test_missing_or_foreign_relation_scope_refused(inputs, changes, reason):
     inputs[2]["tables"] = changes
     with pytest.raises(ValueError, match=reason):
         metrics.collect_class_bytes(*inputs)
+
+
+def _v2_alias_inputs(inputs):
+    policy, config, bindings, keys = inputs
+    volume = policy["volumes"][0]
+    volume.clear()
+    volume.update({
+        "volume_id": "vol", "mount_path": "/srv/news", "mount_root": "/",
+        "device": "8:32", "consumers": ["postgres", "docker"],
+    })
+    policy["data_classes"][0]["locations"] = [
+        {"kind": "table", "reference": "editorial_news.observations"},
+        {"kind": "path", "reference": "/var/lib/docker/volumes/postiz/_data"},
+        {"kind": "path", "reference": "/var/lib/docker/volumes/search/_data"},
+    ]
+    config["components"] = {
+        "schema": "storage-component-layout-v2",
+        "volumes": [volume],
+        "components": [
+            {
+                "component_id": "postiz", "volume_id": "vol", "path": "/scan/postiz",
+                "scan_mount": {
+                    "mount_path": "/scan/postiz", "mount_root": "/var/lib/docker/volumes/postiz/_data",
+                    "device": "8:32", "policy_root": "/var/lib/docker/volumes/postiz/_data",
+                    "read_only": True,
+                },
+            },
+            {
+                "component_id": "search", "volume_id": "vol", "path": "/scan/search",
+                "scan_mount": {
+                    "mount_path": "/scan/search", "mount_root": "/var/lib/docker/volumes/search/_data",
+                    "device": "8:32", "policy_root": "/var/lib/docker/volumes/search/_data",
+                    "read_only": True,
+                },
+            },
+        ],
+    }
+    return policy, config, bindings, keys
+
+
+def test_v2_class_aliases_use_readonly_bind_and_keep_inode_dedup(inputs, monkeypatch):
+    policy, config, bindings, keys = _v2_alias_inputs(inputs)
+    events = []
+    verified = []
+
+    def verify_mount(target):
+        verified.append(target.copy())
+        if "read_only" in target:
+            assert target["read_only"] is True
+        return nullcontext()
+
+    def relations(**kwargs):
+        events.append("postgres")
+        return {"editorial_news.observations": 100}
+
+    def directory(path, target, _max_entries, _deadline, *, visited_inodes):
+        events.append(path)
+        assert target["read_only"] is True
+        inode = (8, 320)
+        if inode in visited_inodes:
+            return 0, 0
+        visited_inodes.add(inode)
+        return 512, 1
+
+    monkeypatch.setattr(metrics, "_verified_mount", verify_mount)
+    monkeypatch.setattr(metrics, "_postgres_connector", lambda *_args: object())
+    monkeypatch.setattr(metrics, "collect_relation_bytes", relations)
+    monkeypatch.setattr(metrics, "_measure_component", directory)
+    assert metrics.collect_class_bytes(policy, config, bindings, keys) == {"raw": 612}
+    assert len(verified) == 4  # owner and read-only scan mount for each alias
+    assert events[0] == "postgres"
+    assert events[1:] == ["/scan/postiz", "/scan/search"]
+
+
+def test_v2_duplicate_alias_is_rejected_before_metrics(inputs, monkeypatch):
+    policy, config, bindings, keys = _v2_alias_inputs(inputs)
+    config["components"]["components"][1]["scan_mount"]["policy_root"] = \
+        config["components"]["components"][0]["scan_mount"]["policy_root"]
+    policy["data_classes"][0]["locations"] = [
+        {"kind": "table", "reference": "editorial_news.observations"},
+        {"kind": "path", "reference": "/var/lib/docker/volumes/postiz/_data"},
+    ]
+    calls = []
+    monkeypatch.setattr(metrics, "collect_relation_bytes", lambda **_kwargs: calls.append("postgres"))
+    monkeypatch.setattr(metrics, "_measure_component", lambda *_args, **_kwargs: calls.append("path"))
+    with pytest.raises(ValueError, match="STORAGE_CLASS_SCAN_BINDING_AMBIGUOUS"):
+        metrics.collect_class_bytes(policy, config, bindings, keys)
+    assert calls == []
+
+
+@pytest.mark.parametrize("change,reason", [
+    ("missing_scan_binding", "STORAGE_CLASS_PATH_UNBOUND"),
+    ("device", "STORAGE_CLASS_SCAN_BINDING_INVALID"),
+    ("not_read_only", "STORAGE_CLASS_SCAN_BINDING_INVALID"),
+])
+def test_v2_missing_or_mismatched_bindings_fail_before_metrics(inputs, monkeypatch, change, reason):
+    policy, config, bindings, keys = _v2_alias_inputs(inputs)
+    calls = []
+    if change == "missing_scan_binding":
+        config["components"]["components"] = [config["components"]["components"][1]]
+    elif change == "device":
+        config["components"]["components"][0]["scan_mount"]["device"] = "8:48"
+    else:
+        config["components"]["components"][0]["scan_mount"]["read_only"] = False
+    monkeypatch.setattr(metrics, "collect_relation_bytes", lambda **_kwargs: calls.append("postgres"))
+    monkeypatch.setattr(metrics, "_measure_component", lambda *_args, **_kwargs: calls.append("path"))
+    with pytest.raises(ValueError, match=reason):
+        metrics.collect_class_bytes(policy, config, bindings, keys)
+    assert calls == []
+
+
+def test_v2_actual_writable_scan_mount_fails_before_postgres_metrics(inputs, monkeypatch):
+    policy, config, bindings, keys = _v2_alias_inputs(inputs)
+    calls = []
+
+    def reject_writable(target):
+        if target.get("read_only"):
+            raise ValueError("STORAGE_MOUNT_READ_ONLY_REQUIRED")
+        return nullcontext()
+
+    monkeypatch.setattr(metrics, "_verified_mount", reject_writable)
+    monkeypatch.setattr(metrics, "collect_relation_bytes", lambda **_kwargs: calls.append("postgres"))
+    with pytest.raises(ValueError, match="STORAGE_MOUNT_READ_ONLY_REQUIRED"):
+        metrics.collect_class_bytes(policy, config, bindings, keys)
+    assert calls == []
+
+
+def test_v1_component_layout_rejects_v2_scan_metadata(inputs):
+    policy, config, bindings, keys = _v2_alias_inputs(inputs)
+    config["components"]["schema"] = "storage-component-layout-v1"
+    with pytest.raises(ValueError, match="STORAGE_CLASS_COMPONENT_LAYOUT_INVALID"):
+        metrics.collect_class_bytes(policy, config, bindings, keys)
