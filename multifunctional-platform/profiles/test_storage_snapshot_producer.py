@@ -7,6 +7,7 @@ import pytest
 
 from storage_admission import SNAPSHOT_READY_FILE, SNAPSHOT_READY_SCHEMA, check_storage_admission
 from storage_snapshot_producer import canonical_json, produce_storage_snapshot
+import storage_host_docker_metrics as host_metrics
 from test_storage_governance import snapshot
 from test_storage_governance_runtime import (
     NOW, POLICY_KEY_ID, POLICY_PRIVATE_KEY, SNAPSHOT_KEY_ID, SNAPSHOT_PRIVATE_KEY,
@@ -42,6 +43,65 @@ def inputs():
         "clock": lambda: NOW,
     }
     return kwargs, support, support_key, source
+
+
+def _host_opt_in(inputs):
+    kwargs, support, support_key, source = inputs
+    policy = json.loads(kwargs["policy_bytes"])
+    policy["instance_id"] = "news-ru-production-vm113"
+    policy["volumes"][0]["mount_path"] = "/srv/editorial-containers"
+    source["instance_id"] = policy["instance_id"]
+    source["volumes"][0]["mount_path"] = "/srv/editorial-containers"
+    for row in source["components"]:
+        row["path"] = row["path"].replace("/srv/news", "/srv/editorial-containers", 1)
+    source["components"] = [row for row in source["components"] if row["component_id"] != "docker"]
+    helper_config = {
+        "schema": "storage-host-docker-config-v1", "instance_id": policy["instance_id"], "profile": "news",
+        "component_id": "docker", "volume_id": "news-data",
+        "policy_path": "/etc/max-postiz/storage-observer/storage-policy.json",
+        "expected_device": {"major": 8, "minor": 16}, "max_age_seconds": 300,
+        "max_entries": 5_000_000, "deadline_seconds": 120,
+        "allowed_excluded_mounts": {"mode": "exclude-nested", "allowed_fstypes": ["overlay"],
+                                    "require_different_device": True, "descend": False},
+        "helper_id": "storage-docker-stat", "helper_version": "1.0.0", "helper_sha256": "a" * 64,
+    }
+    helper_config_sha = hashlib.sha256(canonical_json(helper_config)).hexdigest()
+    host_block = {"schema": "storage-host-docker-observer-config-v1", "helper_config": helper_config,
+                  "helper_config_sha256": helper_config_sha}
+    config = {"schema": "storage-collector-config-v2", "observer_id": "fixture-observer",
+              "observer_version": "test-only", "postgres": [], "components": {}, "max_entries": 100,
+              "budget_seconds": 5, "policy_key_id": POLICY_KEY_ID,
+              "support_key_id": "independent-support-test", "observer_key_id": SNAPSHOT_KEY_ID,
+              "host_docker_receipt": host_block}
+    config_pin = hashlib.sha256(canonical_json(config)).hexdigest()
+    policy["measurement_evidence"]["observer_config_sha256"] = config_pin
+    del policy["signature"]
+    signed(policy, key_id=POLICY_KEY_ID, private_key=POLICY_PRIVATE_KEY)
+    kwargs["policy_bytes"] = canonical_json(policy)
+    kwargs["policy_pin"] = hashlib.sha256(kwargs["policy_bytes"]).hexdigest()
+    kwargs["collector"]["config_sha256"] = config_pin
+    kwargs["host_docker_config"] = host_block
+    kwargs["collect"] = lambda: {"volumes": source["volumes"], "postgres": source["postgres"],
+                                 "components": [row for row in source["components"] if row["component_id"] != "docker"]}
+    receipt = {
+        "schema": "storage-host-docker-receipt-v1", "instance_id": policy["instance_id"], "profile": "news",
+        "helper_config_sha256": helper_config_sha, "policy_sha256": kwargs["policy_pin"],
+        "collector_config_sha256": config_pin, "image_digest": kwargs["collector"]["image_digest"],
+        "nonce": "9" * 64, "observed_at": "2026-11-28T12:00:00Z", "expires_at": "2026-11-28T12:05:00Z",
+        "component_id": "docker", "volume_id": "news-data", "path": "/srv/editorial-containers/docker",
+        "device": {"major": 8, "minor": 16, "mount_id": "42", "mount_root": "/"},
+        "metrics": {"allocated_bytes": 793, "allocated_inodes": 45, "entries_scanned": 50,
+                    "elapsed_ms": 4, "complete": True},
+        "nested_mounts": {"policy_sha256": hashlib.sha256(canonical_json(host_metrics._OVERLAY_POLICY)).hexdigest(),
+                           "excluded_count": 23, "excluded_digest": "b" * 64},
+    }
+    support["schema"] = "storage-support-evidence-v3"
+    support["instance_id"] = policy["instance_id"]
+    support["policy_sha256"] = kwargs["policy_pin"]
+    support["host_docker"] = {"receipt_sha256": hashlib.sha256(canonical_json(receipt)).hexdigest(),
+                              "helper_config_sha256": helper_config_sha, "receipt": receipt}
+    signed(support, key_id=kwargs["support_key_id"], private_key=support_key)
+    return kwargs, support, support_key, source, host_block
 
 
 @pytest.mark.parametrize("free_bytes,result", [(5000, "STORAGE_ADMISSION_ALLOWED"), (1, "STORAGE_ADMISSION_HARD_FLOOR")])
@@ -80,6 +140,7 @@ def test_snapshot_is_accepted_by_the_normal_admission_verifier(
         kwargs["policy_pin"] = hashlib.sha256(kwargs["policy_bytes"]).hexdigest()
         support.update(instance_id=instance_id, policy_sha256=kwargs["policy_pin"])
     source["volumes"][0]["free_bytes"] = free_bytes
+    support.pop("signature", None)
     signed(support, key_id=kwargs["support_key_id"], private_key=key)
     receipt = produce_storage_snapshot(**kwargs, support=support)
     root = tmp_path / "inputs"
@@ -155,4 +216,47 @@ def test_observer_key_cannot_also_authorize_support_evidence(inputs):
     kwargs["support_key"] = SNAPSHOT_PRIVATE_KEY.public_key()
     signed(support, key_id=kwargs["support_key_id"], private_key=SNAPSHOT_PRIVATE_KEY)
     with pytest.raises(ValueError, match="STORAGE_PRODUCER_KEYS_NOT_SEPARATE"):
+        produce_storage_snapshot(**kwargs, support=support)
+
+
+def test_host_docker_v3_adds_exactly_one_policy_bound_measured_component(inputs):
+    kwargs, support, _, _, _ = _host_opt_in(inputs)
+    receipt = produce_storage_snapshot(**kwargs, support=support)
+    docker = [row for row in receipt["metrics"]["components"] if row["component_id"] == "docker"]
+    assert docker == [{"component_id": "docker", "volume_id": "news-data",
+                       "path": "/srv/editorial-containers/docker", "state": "measured",
+                       "bytes": 793, "inodes": 45}]
+
+
+@pytest.mark.parametrize("case,reason", [
+    ("missing_opt_in", "STORAGE_PRODUCER_SUPPORT_SCOPE_MISMATCH"),
+    ("bad_component", "STORAGE_HOST_RECEIPT_SCOPE_MISMATCH"),
+    ("stale_receipt", "STORAGE_HOST_RECEIPT_STALE"),
+    ("duplicate_component", "STORAGE_PRODUCER_COVERAGE_INCOMPLETE"),
+])
+def test_host_docker_receipt_fails_closed(inputs, case, reason):
+    kwargs, support, key, source, host_block = _host_opt_in(inputs)
+    if case == "missing_opt_in":
+        kwargs.pop("host_docker_config")
+    elif case == "bad_component":
+        support["host_docker"]["receipt"]["volume_id"] = "neighbor"
+        support["host_docker"]["receipt_sha256"] = hashlib.sha256(
+            canonical_json(support["host_docker"]["receipt"]),
+        ).hexdigest()
+    elif case == "stale_receipt":
+        support["host_docker"]["receipt"]["observed_at"] = "2026-11-28T11:00:00Z"
+        support["host_docker"]["receipt"]["expires_at"] = "2026-11-28T11:05:00Z"
+        support["host_docker"]["receipt_sha256"] = hashlib.sha256(
+            canonical_json(support["host_docker"]["receipt"]),
+        ).hexdigest()
+    elif case == "duplicate_component":
+        duplicate = {"component_id": "docker", "volume_id": "news-data",
+                     "path": "/srv/editorial-containers/docker", "state": "unavailable",
+                     "bytes": None, "inodes": None}
+        kwargs["collect"] = lambda: {"volumes": source["volumes"], "postgres": source["postgres"],
+                                     "components": [row for row in source["components"] if row["component_id"] != "docker"]
+                                     + [duplicate]}
+    support.pop("signature", None)
+    signed(support, key_id=kwargs["support_key_id"], private_key=key)
+    with pytest.raises(ValueError, match=reason):
         produce_storage_snapshot(**kwargs, support=support)

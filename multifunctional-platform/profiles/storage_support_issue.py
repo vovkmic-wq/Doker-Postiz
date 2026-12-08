@@ -15,12 +15,13 @@ import sys
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
-from storage_admission import _input_directory, _read_only_json
+from storage_admission import _input_directory, _parse_read_only_json_bytes, _read_only_json
 from storage_coordinated_recovery import OwnerGenerationEvidence, verify_coordinated_recovery
 from storage_governance import _ID, _SHA256
 from storage_governance_runtime import _identity, _time, validate_runtime_policy
 from storage_snapshot_producer import _verify, canonical_json
 from storage_snapshot_publish import _read_bytes, _replace_document, _sync_directory
+from storage_host_docker_metrics import validate_host_docker_receipt
 
 
 _APPLICATION_FIELDS = {"schema", "instance_id", "profile", "policy_sha256", "observed_at",
@@ -30,11 +31,16 @@ _PLAN_FIELDS = {"schema", "instance_id", "profile", "required_components", "poli
 _OWNER_PIN_FIELDS = {"authority_key_id", "authority_public_key_sha256", "owner_lock_sha256",
                      "deployment_sha256", "source_runtime_sha256", "restored_runtime_sha256", "sequence_floor"}
 _CRITICAL_SERVICES = {"editorial_db", "job_api", "artifact_store", "durable_attempt_journal"}
+_HOST_DOCKER_FIELDS = {"schema", "helper_config", "helper_config_sha256"}
+_HOST_DOCKER_RECEIPT_NAME = re.compile(r"host-docker-[0-9a-f]{64}\.json\Z")
 
 
 def issue_storage_support(
     *, inputs: Path, keys: Path, archive: Path, policy_pin: str, plan_pin: str,
     application_pin: str, backup_pin: str, restore_pin: str, boundary_pin: str,
+    collector_config_pin: str | None = None, image_digest: str | None = None,
+    docker_receipt_name: str | None = None, docker_receipt_pin: str | None = None,
+    docker_receipt_nonce: str | None = None,
     clock=lambda: datetime.now(timezone.utc),
 ) -> dict:
     """Verify all inputs before signing the support envelope used by the snapshot producer."""
@@ -62,6 +68,100 @@ def issue_storage_support(
     validate_runtime_policy(policy, now=now)
     if (plan["instance_id"], plan["profile"]) != (policy["instance_id"], policy["profile"]):
         raise ValueError("STORAGE_SUPPORT_PLAN_SCOPE_MISMATCH")
+
+    host_docker_enabled = all(value is not None for value in (
+        collector_config_pin, image_digest, docker_receipt_name, docker_receipt_pin, docker_receipt_nonce,
+    ))
+    if any(value is not None for value in (
+            collector_config_pin, image_digest, docker_receipt_name, docker_receipt_pin, docker_receipt_nonce
+    )) != host_docker_enabled:
+        raise ValueError("STORAGE_SUPPORT_DOCKER_ARGUMENTS_INVALID")
+    if not host_docker_enabled:
+        collector_path = inputs / "collector.json"
+        if collector_path.exists():
+            try:
+                staged_collector, _ = _read_only_json(inputs, "collector.json")
+            except (OSError, ValueError):
+                raise ValueError("STORAGE_SUPPORT_DOCKER_CONFIG_INVALID") from None
+            if (isinstance(staged_collector, dict)
+                    and (staged_collector.get("schema") == "storage-collector-config-v2"
+                         or "host_docker_receipt" in staged_collector)):
+                raise ValueError("STORAGE_SUPPORT_DOCKER_RECEIPT_REQUIRED")
+    host_docker_config = None
+    helper_config_sha256 = None
+    receipt = None
+    receipt_sha256 = None
+    if host_docker_enabled:
+        if (policy["profile"] != "news" or policy["instance_id"] != "news-ru-production-vm113"
+                or not isinstance(collector_config_pin, str) or not _SHA256.fullmatch(collector_config_pin)
+                or not isinstance(image_digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", image_digest)
+                or not isinstance(docker_receipt_name, str) or not _HOST_DOCKER_RECEIPT_NAME.fullmatch(docker_receipt_name)
+                or not isinstance(docker_receipt_pin, str) or not _SHA256.fullmatch(docker_receipt_pin)
+                or not isinstance(docker_receipt_nonce, str) or not _SHA256.fullmatch(docker_receipt_nonce)):
+            raise ValueError("STORAGE_SUPPORT_DOCKER_ARGUMENTS_INVALID")
+        collector_config, collector_sha = _read_only_json(inputs, "collector.json")
+        if (collector_sha != collector_config_pin
+                or collector_sha != policy["measurement_evidence"]["observer_config_sha256"]
+                or not isinstance(collector_config, dict)
+                or set(collector_config) != {"schema", "observer_id", "observer_version", "postgres", "components",
+                                             "max_entries", "budget_seconds", "policy_key_id", "support_key_id",
+                                             "observer_key_id", "host_docker_receipt", "volume_aliases"}
+                or collector_config["schema"] != "storage-collector-config-v2"
+                or collector_config["policy_key_id"] != plan["policy_key_id"]
+                or collector_config["support_key_id"] != plan["support_key_id"]):
+            raise ValueError("STORAGE_SUPPORT_DOCKER_CONFIG_PIN_MISMATCH")
+        aliases = collector_config["volume_aliases"]
+        volume_layout = collector_config["components"].get("volumes") if isinstance(collector_config["components"], dict) else None
+        if (not isinstance(aliases, list) or not isinstance(volume_layout, list) or not aliases
+                or any(not isinstance(item, dict) for item in volume_layout)
+                or {item.get("volume_id") for item in aliases if isinstance(item, dict)}
+                != {item.get("volume_id") for item in volume_layout if isinstance(item, dict)}):
+            raise ValueError("STORAGE_SUPPORT_VOLUME_ALIASES_INVALID")
+        policy_volumes = policy.get("volumes")
+        if not isinstance(policy_volumes, list):
+            raise ValueError("STORAGE_SUPPORT_VOLUME_ALIASES_INVALID")
+        policy_paths = {item["volume_id"]: item["mount_path"] for item in policy_volumes}
+        alias_ids, alias_paths = set(), set()
+        for alias in aliases:
+            observer = alias.get("observer") if isinstance(alias, dict) else None
+            if (not isinstance(alias, dict) or set(alias) != {"volume_id", "filesystem_uuid", "policy_mount_path", "observer"}
+                    or not isinstance(alias["volume_id"], str) or not _ID.fullmatch(alias["volume_id"])
+                    or not isinstance(alias["filesystem_uuid"], str)
+                    or not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", alias["filesystem_uuid"])
+                    or not isinstance(alias["policy_mount_path"], str) or not alias["policy_mount_path"].startswith("/")
+                    or ".." in alias["policy_mount_path"].split("/")
+                    or not isinstance(observer, dict) or set(observer) != {"mount_path", "mount_root", "device", "consumers"}
+                    or alias["volume_id"] in alias_ids or alias["policy_mount_path"] in alias_paths):
+                raise ValueError("STORAGE_SUPPORT_VOLUME_ALIASES_INVALID")
+            layout_target = next((row for row in volume_layout if row["volume_id"] == alias["volume_id"]), None)
+            if (layout_target is None
+                    or layout_target != {"volume_id": alias["volume_id"], **observer}
+                    or policy_paths.get(alias["volume_id"]) != alias["policy_mount_path"]):
+                raise ValueError("STORAGE_SUPPORT_VOLUME_ALIAS_MISMATCH")
+            alias_ids.add(alias["volume_id"])
+            alias_paths.add(alias["policy_mount_path"])
+        host_block = collector_config["host_docker_receipt"]
+        if (not isinstance(host_block, dict) or set(host_block) != _HOST_DOCKER_FIELDS
+                or host_block["schema"] != "storage-host-docker-observer-config-v1"
+                or not isinstance(host_block["helper_config"], dict)
+                or not isinstance(host_block["helper_config_sha256"], str)
+                or not _SHA256.fullmatch(host_block["helper_config_sha256"])
+                or hashlib.sha256(canonical_json(host_block["helper_config"])).hexdigest()
+                != host_block["helper_config_sha256"]):
+            raise ValueError("STORAGE_SUPPORT_DOCKER_CONFIG_INVALID")
+        host_docker_config = host_block["helper_config"]
+        helper_config_sha256 = host_block["helper_config_sha256"]
+        if (not isinstance(policy.get("volumes"), list)
+                or sum(1 for volume in policy["volumes"] if isinstance(volume, dict)
+                       and volume.get("volume_id") == host_docker_config.get("volume_id")
+                       and volume.get("mount_path") == "/srv/editorial-containers") != 1):
+            raise ValueError("STORAGE_SUPPORT_DOCKER_VOLUME_MISMATCH")
+        receipt_raw = _read_bytes(inputs / docker_receipt_name, 65_536)
+        receipt, receipt_sha256 = _parse_read_only_json_bytes(receipt_raw)
+        if receipt_sha256 != docker_receipt_pin or canonical_json(receipt) != receipt_raw:
+            raise ValueError("STORAGE_SUPPORT_DOCKER_RECEIPT_PIN_MISMATCH")
+        if image_digest != policy["measurement_evidence"]["observer_image_digest"]:
+            raise ValueError("STORAGE_SUPPORT_DOCKER_IMAGE_MISMATCH")
 
     facts, facts_sha = _read_only_json(inputs, "application.json")
     if facts_sha != application_pin:
@@ -126,6 +226,18 @@ def issue_storage_support(
         if not 0 <= (finished - verified).total_seconds() <= policy[limit]:
             raise ValueError("STORAGE_SUPPORT_RECOVERY_TIME_INVALID")
 
+    if host_docker_enabled:
+        validate_host_docker_receipt(
+            receipt, expected_config=host_docker_config, instance_id=policy["instance_id"],
+            profile=policy["profile"], helper_config_sha256=helper_config_sha256,
+            policy_sha256=policy_pin, collector_config_sha256=collector_config_pin,
+            image_digest=image_digest, nonce=docker_receipt_nonce, now=finished,
+            max_age_seconds=host_docker_config["max_age_seconds"],
+        )
+        receipt_observed = _time(receipt["observed_at"], "STORAGE_SUPPORT_DOCKER_RECEIPT_TIME_INVALID")
+        if receipt_observed > observed:
+            raise ValueError("STORAGE_SUPPORT_DOCKER_RECEIPT_ORDER_INVALID")
+
     signer_id = _identity(plan["support_key_id"], "STORAGE_SUPPORT_SIGNER_INVALID")
     signer = serialization.load_pem_private_key(_read_bytes(keys / "support.pem", 4096, private=True), None)
     if (not isinstance(signer, Ed25519PrivateKey) or signer.public_key().public_bytes_raw() in
@@ -138,6 +250,15 @@ def issue_storage_support(
     evidence = {field: recovery[field] for field in
                 ("backup_restore", "backup_receipt_sha256", "restore_receipt_sha256", "boundary_sha256")}
     payload = {**facts, **evidence, "schema": "storage-support-evidence-v2"}
+    if host_docker_enabled:
+        payload.update({
+            "schema": "storage-support-evidence-v3",
+            "host_docker": {
+                "receipt_sha256": receipt_sha256,
+                "helper_config_sha256": helper_config_sha256,
+                "receipt": receipt,
+            },
+        })
     return {**payload, "signature": {"algorithm": "Ed25519", "key_id": signer_id,
                                     "value": base64.b64encode(signer.sign(canonical_json(payload))).decode("ascii")}}
 
@@ -147,6 +268,11 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("inputs", "keys", "archive", "output", "policy-pin", "plan-pin",
                  "application-pin", "backup-pin", "restore-pin", "boundary-pin"):
         parser.add_argument("--" + name, required=True)
+    parser.add_argument("--collector-config-pin")
+    parser.add_argument("--image-digest")
+    parser.add_argument("--docker-receipt-name")
+    parser.add_argument("--docker-receipt-pin")
+    parser.add_argument("--docker-receipt-nonce")
     args = parser.parse_args(argv)
     if not sys.platform.startswith("linux"):
         print("STORAGE_SUPPORT_LINUX_REQUIRED", file=sys.stderr)
@@ -174,6 +300,9 @@ def main(argv: list[str] | None = None) -> int:
                 inputs=inputs, keys=keys, archive=archive,
                 policy_pin=args.policy_pin, plan_pin=args.plan_pin, application_pin=args.application_pin,
                 backup_pin=args.backup_pin, restore_pin=args.restore_pin, boundary_pin=args.boundary_pin,
+                collector_config_pin=args.collector_config_pin, image_digest=args.image_digest,
+                docker_receipt_name=args.docker_receipt_name, docker_receipt_pin=args.docker_receipt_pin,
+                docker_receipt_nonce=args.docker_receipt_nonce,
             )
             payload = canonical_json(signed)
             _replace_document(output, "support.json", payload)

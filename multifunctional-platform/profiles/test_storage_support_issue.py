@@ -8,6 +8,7 @@ import pytest
 
 import storage_support_issue as issuer
 from storage_snapshot_producer import _verify, canonical_json
+import storage_host_docker_metrics as host_metrics
 from test_storage_governance import snapshot
 from test_storage_governance_runtime import NOW, POLICY_KEY_ID, POLICY_PRIVATE_KEY, public_key_pem, runtime_policy, signed
 from test_storage_owner_generation import _receipt
@@ -51,6 +52,75 @@ def issue(kwargs, facts, *, pin=None):
     return issuer.issue_storage_support(**kwargs, application_pin=pin or hashlib.sha256(payload).hexdigest())
 
 
+def prepare_host_docker_v3(issue_inputs):
+    kwargs, facts, signer = issue_inputs
+    inputs = kwargs["inputs"]
+    policy = runtime_policy()
+    policy["instance_id"] = "news-ru-production-vm113"
+    policy["volumes"][0]["mount_path"] = "/srv/editorial-containers"
+    plan = json.loads((inputs / "recovery-plan.json").read_bytes())
+    plan["instance_id"] = policy["instance_id"]
+    plan_bytes = canonical_json(plan)
+    (inputs / "recovery-plan.json").write_bytes(plan_bytes)
+    kwargs["plan_pin"] = hashlib.sha256(plan_bytes).hexdigest()
+    helper_config = {
+        "schema": "storage-host-docker-config-v1", "instance_id": policy["instance_id"], "profile": "news",
+        "component_id": "docker", "volume_id": "news-data",
+        "policy_path": "/etc/max-postiz/storage-observer/storage-policy.json",
+        "expected_device": {"major": 8, "minor": 16}, "max_age_seconds": 300,
+        "max_entries": 5_000_000, "deadline_seconds": 120,
+        "allowed_excluded_mounts": {"mode": "exclude-nested", "allowed_fstypes": ["overlay"],
+                                    "require_different_device": True, "descend": False},
+        "helper_id": "storage-docker-stat", "helper_version": "1.0.0", "helper_sha256": "a" * 64,
+    }
+    helper_config_sha = hashlib.sha256(canonical_json(helper_config)).hexdigest()
+    observer_volume = {"mount_path": "/volume/news-data", "mount_root": "/", "device": "8:16",
+                       "consumers": policy["volumes"][0]["consumers"]}
+    config = {"schema": "storage-collector-config-v2", "observer_id": "fixture-observer",
+              "observer_version": "test-only", "postgres": [],
+              "components": {"volumes": [{"volume_id": "news-data", **observer_volume}]}, "max_entries": 100,
+              "budget_seconds": 5, "policy_key_id": POLICY_KEY_ID, "support_key_id": "support",
+              "observer_key_id": "observer",
+              "host_docker_receipt": {"schema": "storage-host-docker-observer-config-v1",
+                                      "helper_config": helper_config,
+                                      "helper_config_sha256": helper_config_sha},
+              "volume_aliases": [{"volume_id": "news-data", "filesystem_uuid": "a" * 8 + "-1111-2222-3333-" + "b" * 12,
+                                  "policy_mount_path": "/srv/editorial-containers", "observer": observer_volume}]}
+    config_bytes = canonical_json(config)
+    config_pin = hashlib.sha256(config_bytes).hexdigest()
+    policy["measurement_evidence"]["observer_config_sha256"] = config_pin
+    del policy["signature"]
+    signed(policy, key_id=POLICY_KEY_ID, private_key=POLICY_PRIVATE_KEY)
+    policy_bytes = canonical_json(policy)
+    policy_pin = hashlib.sha256(policy_bytes).hexdigest()
+    (inputs / "policy.json").write_bytes(policy_bytes)
+    facts.update(instance_id=policy["instance_id"], policy_sha256=policy_pin)
+    (inputs / "collector.json").write_bytes(config_bytes)
+    (inputs / "application.json").write_bytes(canonical_json(facts))
+    nonce = "9" * 64
+    receipt = {
+        "schema": "storage-host-docker-receipt-v1", "instance_id": policy["instance_id"], "profile": "news",
+        "helper_config_sha256": helper_config_sha, "policy_sha256": policy_pin,
+        "collector_config_sha256": config_pin, "image_digest": policy["measurement_evidence"]["observer_image_digest"],
+        "nonce": nonce, "observed_at": facts["observed_at"], "expires_at": "2026-11-28T12:05:00Z",
+        "component_id": "docker", "volume_id": "news-data", "path": "/srv/editorial-containers/docker",
+        "device": {"major": 8, "minor": 16, "mount_id": "42", "mount_root": "/"},
+        "metrics": {"allocated_bytes": 793, "allocated_inodes": 45, "entries_scanned": 50,
+                    "elapsed_ms": 4, "complete": True},
+        "nested_mounts": {"policy_sha256": hashlib.sha256(canonical_json(host_metrics._OVERLAY_POLICY)).hexdigest(),
+                           "excluded_count": 23, "excluded_digest": "b" * 64},
+    }
+    receipt_bytes = canonical_json(receipt)
+    receipt_name = f"host-docker-{nonce}.json"
+    (inputs / receipt_name).write_bytes(receipt_bytes)
+    return kwargs | {
+        "policy_pin": policy_pin, "collector_config_pin": config_pin,
+        "image_digest": policy["measurement_evidence"]["observer_image_digest"],
+        "docker_receipt_name": receipt_name, "docker_receipt_pin": hashlib.sha256(receipt_bytes).hexdigest(),
+        "docker_receipt_nonce": nonce,
+    }, facts, signer
+
+
 def test_issues_only_after_independent_recovery_verification(monkeypatch, issue_inputs):
     kwargs, facts, signer = issue_inputs
 
@@ -74,6 +144,42 @@ def test_issues_only_after_independent_recovery_verification(monkeypatch, issue_
     assert support["backup_receipt_sha256"] == kwargs["backup_pin"]
     assert support["restore_receipt_sha256"] == kwargs["restore_pin"]
     assert support["boundary_sha256"] == kwargs["boundary_pin"]
+
+
+def test_v3_support_signs_exact_fresh_docker_receipt_without_new_signer(monkeypatch, issue_inputs):
+    kwargs, facts, signer = prepare_host_docker_v3(issue_inputs)
+
+    def verified(**params):
+        return {
+            "backup_receipt_sha256": kwargs["backup_pin"], "restore_receipt_sha256": kwargs["restore_pin"],
+            "boundary_sha256": kwargs["boundary_pin"],
+            "backup_restore": {"last_verified_backup_at": facts["observed_at"],
+                               "last_restore_test_at": facts["observed_at"], "last_restore_test_state": "passed"},
+        }
+
+    monkeypatch.setattr(issuer, "verify_coordinated_recovery", verified)
+    support = issuer.issue_storage_support(**kwargs, application_pin=hashlib.sha256(canonical_json(facts)).hexdigest())
+    _verify(support, signer.public_key(), "support", "BAD_SUPPORT_SIGNATURE")
+    assert support["schema"] == "storage-support-evidence-v3"
+    assert support["host_docker"]["receipt_sha256"] == kwargs["docker_receipt_pin"]
+    assert support["host_docker"]["receipt"]["nonce"] == kwargs["docker_receipt_nonce"]
+
+
+@pytest.mark.parametrize("change,reason", [
+    ({"collector_config_pin": "0" * 64}, "STORAGE_SUPPORT_DOCKER_CONFIG_PIN_MISMATCH"),
+    ({"docker_receipt_nonce": "0" * 64}, "STORAGE_HOST_RECEIPT_SCOPE_MISMATCH"),
+])
+def test_v3_refuses_unbound_host_receipt_before_signing(monkeypatch, issue_inputs, change, reason):
+    kwargs, facts, _ = prepare_host_docker_v3(issue_inputs)
+    kwargs.update(change)
+    monkeypatch.setattr(issuer, "verify_coordinated_recovery", lambda **_params: {
+        "backup_receipt_sha256": kwargs["backup_pin"], "restore_receipt_sha256": kwargs["restore_pin"],
+        "boundary_sha256": kwargs["boundary_pin"],
+        "backup_restore": {"last_verified_backup_at": facts["observed_at"],
+                           "last_restore_test_at": facts["observed_at"], "last_restore_test_state": "passed"},
+    })
+    with pytest.raises(ValueError, match=reason):
+        issuer.issue_storage_support(**kwargs, application_pin=hashlib.sha256(canonical_json(facts)).hexdigest())
 
 
 def test_refuses_boundary_substitution(issue_inputs):

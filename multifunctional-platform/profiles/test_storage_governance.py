@@ -487,6 +487,7 @@ def test_storage_governance_image_includes_mount_identity_dependency():
     dockerfile = (Path(__file__).parent / "Dockerfile.storage-governance").read_text(encoding="utf-8")
 
     assert "COPY multifunctional-platform/profiles/storage_mount_identity.py ./" in dockerfile
+    assert "COPY multifunctional-platform/profiles/storage_host_docker_metrics.py ./" in dockerfile
 
 
 def test_storage_governance_image_includes_owner_generation_dependency():

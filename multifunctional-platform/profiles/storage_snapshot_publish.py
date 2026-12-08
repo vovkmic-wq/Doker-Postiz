@@ -32,12 +32,17 @@ from storage_component_metrics import collect_component_metrics
 from storage_governance_runtime import _time
 from storage_postgres_metrics import collect_postgres_metrics, connect_postgres_observer
 from storage_snapshot_producer import _verify, canonical_json, produce_storage_snapshot
-from storage_volume_metrics import collect_volume_metrics
+from storage_volume_metrics import collect_volume_metrics, resolve_pinned_ext4_layout
 
 
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
 _CONFIG_FIELDS = {"schema", "observer_id", "observer_version", "postgres", "components",
                   "max_entries", "budget_seconds", "policy_key_id", "support_key_id", "observer_key_id"}
+_CONFIG_FIELDS_V2 = _CONFIG_FIELDS | {"host_docker_receipt", "volume_aliases"}
+_HOST_DOCKER_BLOCK_FIELDS = {"schema", "helper_config", "helper_config_sha256"}
+_VOLUME_ALIAS_FIELDS = {"volume_id", "filesystem_uuid", "policy_mount_path", "observer"}
+_VOLUME_ALIAS_OBSERVER_FIELDS = {"mount_path", "mount_root", "device", "consumers"}
+_EXT4_UUID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 _PG_FIELDS = {"cluster_id", "system_identifier", "role", "databases", "host", "port", "passfile"}
 
 
@@ -122,13 +127,75 @@ def _postgres_connector(target: dict, key_root: Path):
                    role=target["role"], passfile=str(passfile))
 
 
-def _collect(config: dict, key_root: Path) -> dict:
+def _collect_policy_bound_volumes(config: dict, *, host_docker_enabled: bool) -> list[dict]:
+    layout = config["components"]
+    if not host_docker_enabled:
+        return collect_volume_metrics({"schema": "storage-volume-layout-v1", "volumes": layout["volumes"]})
+    aliases = config["volume_aliases"]
+    if (not isinstance(aliases, list) or not isinstance(layout["volumes"], list)
+            or len(aliases) != len(layout["volumes"])):
+        raise ValueError("STORAGE_PUBLISH_VOLUME_ALIASES_INVALID")
+    by_id = {}
+    policy_paths = {}
+    for alias in aliases:
+        if (not isinstance(alias, dict) or set(alias) != _VOLUME_ALIAS_FIELDS
+                or not isinstance(alias["volume_id"], str) or not _NAME.fullmatch(alias["volume_id"])
+                or not isinstance(alias["filesystem_uuid"], str) or not _EXT4_UUID.fullmatch(alias["filesystem_uuid"])
+                or not isinstance(alias["policy_mount_path"], str)
+                or not alias["policy_mount_path"].startswith("/")
+                or ".." in alias["policy_mount_path"].split("/")
+                or not isinstance(alias["observer"], dict)
+                or set(alias["observer"]) != _VOLUME_ALIAS_OBSERVER_FIELDS
+                or alias["volume_id"] in by_id or alias["policy_mount_path"] in policy_paths.values()):
+            raise ValueError("STORAGE_PUBLISH_VOLUME_ALIASES_INVALID")
+        by_id[alias["volume_id"]] = alias
+        policy_paths[alias["volume_id"]] = alias["policy_mount_path"]
+    target_by_id = {row.get("volume_id"): row for row in layout["volumes"] if isinstance(row, dict)}
+    if len(target_by_id) != len(layout["volumes"]) or set(target_by_id) != set(by_id):
+        raise ValueError("STORAGE_PUBLISH_VOLUME_ALIASES_INVALID")
+    pinned = {"schema": "storage-volume-ext4-uuid-layout-v1", "volumes": []}
+    for volume_id, alias in by_id.items():
+        observer = alias["observer"]
+        target = target_by_id[volume_id]
+        if (set(target) != _VOLUME_ALIAS_OBSERVER_FIELDS | {"volume_id"}
+                or target != {"volume_id": volume_id, **observer}):
+            raise ValueError("STORAGE_PUBLISH_VOLUME_ALIAS_MISMATCH")
+        pinned["volumes"].append({
+            "volume_id": volume_id, "mount_path": observer["mount_path"],
+            "mount_root": observer["mount_root"], "uuid": alias["filesystem_uuid"],
+            "consumers": observer["consumers"],
+        })
+    resolved = resolve_pinned_ext4_layout(pinned)
+    resolved_by_id = {row["volume_id"]: row for row in resolved["volumes"]}
+    if set(resolved_by_id) != set(by_id) or any(
+            resolved_by_id[volume_id] != {"volume_id": volume_id, **alias["observer"]}
+            for volume_id, alias in by_id.items()):
+        raise ValueError("STORAGE_PUBLISH_VOLUME_ALIAS_MISMATCH")
+    rows = collect_volume_metrics(resolved)
+    if {row["volume_id"] for row in rows} != set(by_id):
+        raise ValueError("STORAGE_PUBLISH_VOLUME_ALIAS_INCOMPLETE")
+    mapped = []
+    for row in rows:
+        alias = by_id[row["volume_id"]]
+        observer = alias["observer"]
+        if row["mount_path"] != observer["mount_path"] or row["consumers"] != observer["consumers"]:
+            raise ValueError("STORAGE_PUBLISH_VOLUME_ALIAS_MISMATCH")
+        mapped.append({**row, "mount_path": alias["policy_mount_path"]})
+    return mapped
+
+
+def _collect(config: dict, key_root: Path, *, host_docker_enabled: bool = False) -> dict:
     layout = config["components"]
     if not isinstance(layout, dict) or "volumes" not in layout:
         raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
-    volumes = collect_volume_metrics({"schema": "storage-volume-layout-v1", "volumes": layout["volumes"]})
+    volumes = _collect_policy_bound_volumes(config, host_docker_enabled=host_docker_enabled)
     components = collect_component_metrics(layout, max_entries=config["max_entries"],
                                            budget_seconds=config["budget_seconds"])
+    if host_docker_enabled:
+        docker_rows = [row for row in components if row["component_id"] == "docker"]
+        if len(docker_rows) != 1 or docker_rows[0]["state"] != "unavailable":
+            raise ValueError("STORAGE_PUBLISH_DOCKER_LOCAL_SOURCE_PRESENT")
+        components = [row for row in components if row["component_id"] != "docker"]
     postgres = []
     seen = set()
     targets = config["postgres"]
@@ -316,8 +383,26 @@ def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: st
                 pass
             _sync_directory_fd(opened_directory.descriptor)
         config, config_sha = _read_only_json(evidence, "collector.json")
-        if (not isinstance(config, dict) or set(config) != _CONFIG_FIELDS
-                or config["schema"] != "storage-collector-config-v1"):
+        if not isinstance(config, dict):
+            raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
+        host_docker_config = None
+        if config.get("schema") == "storage-collector-config-v1":
+            if set(config) != _CONFIG_FIELDS:
+                raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
+        elif config.get("schema") == "storage-collector-config-v2":
+            if set(config) != _CONFIG_FIELDS_V2:
+                raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
+            host_block = config["host_docker_receipt"]
+            if (not isinstance(host_block, dict) or set(host_block) != _HOST_DOCKER_BLOCK_FIELDS
+                    or host_block["schema"] != "storage-host-docker-observer-config-v1"
+                    or not isinstance(host_block["helper_config"], dict)
+                    or not isinstance(host_block["helper_config_sha256"], str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", host_block["helper_config_sha256"])
+                    or hashlib.sha256(canonical_json(host_block["helper_config"])).hexdigest()
+                    != host_block["helper_config_sha256"]):
+                raise ValueError("STORAGE_PUBLISH_DOCKER_CONFIG_INVALID")
+            host_docker_config = host_block
+        else:
             raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
         support, support_sha = _read_only_json(evidence, "support.json")
         if support_sha != support_pin:
@@ -333,7 +418,8 @@ def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: st
             support_key_id=config["support_key_id"], observer_key=observer_key, observer_key_id=config["observer_key_id"],
             collector={"observer_id": config["observer_id"], "observer_version": config["observer_version"],
                        "image_digest": image_digest, "config_sha256": config_sha},
-            collect=lambda: _collect(config, keys),
+            host_docker_config=host_docker_config,
+            collect=lambda: _collect(config, keys, host_docker_enabled=host_docker_config is not None),
         )
         try:
             previous, _ = (_read_only_json(inputs, "snapshot.json") if opened_directory is None

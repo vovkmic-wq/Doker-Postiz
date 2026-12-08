@@ -448,6 +448,60 @@ def test_publisher_connects_all_three_collectors_and_binds_passfile(monkeypatch,
         publisher._collect(config, tmp_path)
 
 
+def test_v2_volume_aliases_verify_uuid_device_and_publish_policy_paths(monkeypatch):
+    observer_rows = []
+    aliases = []
+    resolved_rows = []
+    sampled_rows = []
+    for index in range(4):
+        volume_id = f"volume-{index}"
+        observer = {"mount_path": f"/volume/{index}", "mount_root": f"/root/{index}",
+                    "device": f"8:{index + 16}", "consumers": [f"consumer-{index}"]}
+        observer_rows.append({"volume_id": volume_id, **observer})
+        aliases.append({"volume_id": volume_id, "filesystem_uuid": f"0000000{index}-1111-2222-3333-44444444444{index}",
+                        "policy_mount_path": f"/srv/policy/{index}", "observer": observer})
+        resolved_rows.append({"volume_id": volume_id, **observer})
+        sampled_rows.append({"volume_id": volume_id, "mount_path": observer["mount_path"],
+                             "consumers": observer["consumers"], "mounted": True,
+                             "total_bytes": 1000, "free_bytes": 500,
+                             "total_inodes": 100, "free_inodes": 50})
+    config = {"components": {"volumes": observer_rows}, "volume_aliases": aliases}
+    pinned_layout = {}
+
+    def resolve(layout):
+        pinned_layout.update(layout)
+        return {"schema": "storage-volume-layout-v1", "volumes": resolved_rows}
+
+    monkeypatch.setattr(publisher, "resolve_pinned_ext4_layout", resolve)
+    monkeypatch.setattr(publisher, "collect_volume_metrics", lambda layout: sampled_rows)
+    measured = publisher._collect_policy_bound_volumes(config, host_docker_enabled=True)
+    assert pinned_layout["schema"] == "storage-volume-ext4-uuid-layout-v1"
+    assert {row["volume_id"] for row in pinned_layout["volumes"]} == {row["volume_id"] for row in aliases}
+    assert [(row["volume_id"], row["mount_path"]) for row in measured] == [
+        (f"volume-{index}", f"/srv/policy/{index}") for index in range(4)
+    ]
+
+
+def test_v2_volume_aliases_reject_device_mismatch_before_measurement(monkeypatch):
+    observer = {"mount_path": "/volume/docker", "mount_root": "/", "device": "8:16",
+                "consumers": ["docker"]}
+    alias = {"volume_id": "docker-data", "filesystem_uuid": "aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb",
+             "policy_mount_path": "/srv/editorial-containers", "observer": observer}
+    config = {"components": {"volumes": [{"volume_id": "docker-data", **observer}]},
+              "volume_aliases": [alias]}
+
+    def wrong_device(_layout):
+        return {"schema": "storage-volume-layout-v1", "volumes": [{
+            "volume_id": "docker-data", "mount_path": "/volume/docker", "mount_root": "/",
+            "device": "8:17", "consumers": ["docker"],
+        }]}
+
+    monkeypatch.setattr(publisher, "resolve_pinned_ext4_layout", wrong_device)
+    monkeypatch.setattr(publisher, "collect_volume_metrics", lambda _layout: pytest.fail("measured mismatched mount"))
+    with pytest.raises(ValueError, match="STORAGE_PUBLISH_VOLUME_ALIAS_MISMATCH"):
+        publisher._collect_policy_bound_volumes(config, host_docker_enabled=True)
+
+
 def test_failed_atomic_replace_keeps_previous_bytes_and_cleans_temp(monkeypatch, tmp_path):
     final = tmp_path / "snapshot.json"
     final.write_bytes(b"previous")

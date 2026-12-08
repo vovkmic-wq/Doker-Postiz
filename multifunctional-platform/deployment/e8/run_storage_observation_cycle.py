@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import stat
 import subprocess
 import sys
@@ -21,6 +22,113 @@ _ROLES = ("suspend", "pins", "classes", "readiness", "support", "publish")
 _DIRS = ("ADMISSION_DIR", "MEASUREMENT_INPUTS", "MEASUREMENT_KEYS", "ISSUER_INPUTS", "ISSUER_KEYS",
          "ISSUER_ARCHIVE", "EVIDENCE_DIR", "PUBLISHER_KEYS", "DATA_VIEW", "PINS_DIR", "PINS_TRUST_DIR")
 _PINS = ("policy", "tables", "readiness", "plan", "backup", "restore", "boundary")
+_HOST_DOCKER_HELPER = "/usr/local/libexec/max-postiz-storage-docker-stat"
+_HOST_DOCKER_CONFIG = "/etc/max-postiz/storage-observer/docker-host.json"
+_HOST_DOCKER_RECEIPT_SCHEMA = "storage-host-docker-receipt-v1"
+
+
+def _canonical_json(value: object) -> bytes:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def _unique_pairs(pairs: list[tuple]) -> dict:
+    value = {}
+    for key, item in pairs:
+        if key in value:
+            raise ValueError("STORAGE_CYCLE_CONFIG_DUPLICATE_KEY")
+        value[key] = item
+    return value
+
+
+def _read_bounded_regular(path: Path, maximum: int) -> bytes:
+    flags = (os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+             | getattr(os, "O_CLOEXEC", 0))
+    descriptor = os.open(path, flags)
+    with os.fdopen(descriptor, "rb") as stream:
+        metadata = os.fstat(stream.fileno())
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > maximum:
+            raise ValueError("STORAGE_CYCLE_CONFIG_INVALID")
+        payload = stream.read(maximum + 1)
+    if len(payload) > maximum or len(payload) != metadata.st_size:
+        raise ValueError("STORAGE_CYCLE_CONFIG_INVALID")
+    return payload
+
+
+def _load_host_docker_config(measurement_inputs: Path) -> tuple[bytes, dict | None]:
+    raw = _read_bounded_regular(measurement_inputs / "collector.json", 1_048_576)
+    try:
+        config = json.loads(raw, object_pairs_hook=_unique_pairs)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("STORAGE_CYCLE_CONFIG_INVALID") from exc
+    base = {"schema", "observer_id", "observer_version", "postgres", "components",
+            "max_entries", "budget_seconds", "policy_key_id", "support_key_id", "observer_key_id"}
+    if not isinstance(config, dict):
+        raise ValueError("STORAGE_CYCLE_CONFIG_INVALID")
+    if config.get("schema") == "storage-collector-config-v1":
+        if set(config) != base:
+            raise ValueError("STORAGE_CYCLE_CONFIG_INVALID")
+        return raw, None
+    if config.get("schema") != "storage-collector-config-v2" or set(config) != base | {"host_docker_receipt", "volume_aliases"}:
+        raise ValueError("STORAGE_CYCLE_CONFIG_INVALID")
+    host = config["host_docker_receipt"]
+    if (not isinstance(host, dict) or set(host) != {"schema", "helper_config", "helper_config_sha256"}
+            or host["schema"] != "storage-host-docker-observer-config-v1"
+            or not isinstance(host["helper_config"], dict)
+            or not isinstance(host["helper_config_sha256"], str)
+            or not _SHA.fullmatch(host["helper_config_sha256"])
+            or hashlib.sha256(_canonical_json(host["helper_config"])).hexdigest() != host["helper_config_sha256"]
+            or host["helper_config"].get("instance_id") != "news-ru-production-vm113"
+            or host["helper_config"].get("profile") != "news"
+            or host["helper_config"].get("component_id") != "docker"
+            or host["helper_config"].get("expected_device") != {"major": 8, "minor": 16}
+            or not isinstance(host["helper_config"].get("volume_id"), str)):
+        raise ValueError("STORAGE_CYCLE_DOCKER_HOST_CONFIG_INVALID")
+    aliases = config["volume_aliases"]
+    component_volumes = config["components"].get("volumes") if isinstance(config["components"], dict) else None
+    if (not isinstance(aliases, list) or not isinstance(component_volumes, list) or not aliases
+            or any(not isinstance(row, dict) or set(row) != {"volume_id", "mount_path", "mount_root", "device", "consumers"}
+                   for row in component_volumes)
+            or {row.get("volume_id") for row in aliases if isinstance(row, dict)}
+            != {row["volume_id"] for row in component_volumes}):
+        raise ValueError("STORAGE_CYCLE_VOLUME_ALIASES_INVALID")
+    seen_ids, seen_paths = set(), set()
+    expected_observer = {"mount_path", "mount_root", "device", "consumers"}
+    for alias in aliases:
+        observer = alias.get("observer") if isinstance(alias, dict) else None
+        if (not isinstance(alias, dict) or set(alias) != {"volume_id", "filesystem_uuid", "policy_mount_path", "observer"}
+                or not isinstance(alias["volume_id"], str) or not _ID.fullmatch(alias["volume_id"])
+                or not isinstance(alias["filesystem_uuid"], str)
+                or not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", alias["filesystem_uuid"])
+                or not isinstance(alias["policy_mount_path"], str) or not alias["policy_mount_path"].startswith("/")
+                or ".." in alias["policy_mount_path"].split("/")
+                or not isinstance(observer, dict) or set(observer) != expected_observer
+                or alias["volume_id"] in seen_ids or alias["policy_mount_path"] in seen_paths):
+            raise ValueError("STORAGE_CYCLE_VOLUME_ALIASES_INVALID")
+        layout_target = next((row for row in component_volumes if row["volume_id"] == alias["volume_id"]), None)
+        if (layout_target is None
+                or any(observer[field] != layout_target.get(field) for field in expected_observer)):
+            raise ValueError("STORAGE_CYCLE_VOLUME_ALIAS_MISMATCH")
+        seen_ids.add(alias["volume_id"])
+        seen_paths.add(alias["policy_mount_path"])
+    if not any(row["volume_id"] == host["helper_config"]["volume_id"]
+               and row["policy_mount_path"] == "/srv/editorial-containers" for row in aliases):
+        raise ValueError("STORAGE_CYCLE_DOCKER_VOLUME_ALIAS_MISMATCH")
+    return raw, host
+
+
+def _measure_host_docker(*, policy_sha256: str, collector_config_sha256: str,
+                         image_digest: str, nonce: str) -> bytes:
+    args = ["/usr/bin/sudo", "-n", _HOST_DOCKER_HELPER, "--config", _HOST_DOCKER_CONFIG,
+            "--policy-sha256", policy_sha256, "--collector-config-sha256", collector_config_sha256,
+            "--image-digest", image_digest, "--nonce", nonce]
+    try:
+        completed = subprocess.run(args, capture_output=True, timeout=360,
+                                   env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"})
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("STORAGE_CYCLE_DOCKER_HOST_TIMEOUT") from exc
+    if completed.returncode != 0 or len(completed.stdout) > 65_536:
+        raise ValueError("STORAGE_CYCLE_DOCKER_HOST_FAILED")
+    return completed.stdout
 
 
 def _atomic_stage(path: Path, payload: bytes) -> str:
@@ -43,22 +151,57 @@ def _atomic_stage(path: Path, payload: bytes) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
-def run_stages(run_role, stage_file, *, load_pins, image: str) -> dict:
+def run_stages(run_role, stage_file, *, load_pins, image: str,
+               load_host_docker_config=None, measure_host_docker=None) -> dict:
     """Keep admission closed until all four observation stages finish."""
     run_role("suspend")
     verified = load_pins()
     pins = verified["pins"]
     policy_pin = pins["policy"]
+    host_docker = None
+    host_receipt_name = None
+    host_receipt_pin = None
+    collector_config_pin = None
+    if load_host_docker_config is not None:
+        collector_config_bytes, host_docker = load_host_docker_config()
+        if host_docker is not None:
+            if measure_host_docker is None or not isinstance(collector_config_bytes, bytes):
+                raise ValueError("STORAGE_CYCLE_DOCKER_HOST_CONFIG_INVALID")
+            collector_config_pin = hashlib.sha256(collector_config_bytes).hexdigest()
+            stage_file("collector", collector_config_bytes)
+            nonce = secrets.token_hex(32)
+            receipt_bytes = measure_host_docker(
+                policy_sha256=policy_pin, collector_config_sha256=collector_config_pin,
+                image_digest=image, nonce=nonce,
+            )
+            try:
+                receipt = json.loads(receipt_bytes)
+            except (UnicodeDecodeError, json.JSONDecodeError, TypeError) as exc:
+                raise ValueError("STORAGE_CYCLE_DOCKER_HOST_RECEIPT_INVALID") from exc
+            if (not isinstance(receipt_bytes, bytes) or not isinstance(receipt, dict)
+                    or _canonical_json(receipt) != receipt_bytes
+                    or receipt.get("schema") != _HOST_DOCKER_RECEIPT_SCHEMA
+                    or receipt.get("nonce") != nonce):
+                raise ValueError("STORAGE_CYCLE_DOCKER_HOST_RECEIPT_INVALID")
+            host_receipt_name = f"host-docker-{nonce}.json"
+            host_receipt_pin = stage_file("docker-host", receipt_bytes, name=host_receipt_name)
     shared = ("--inputs", "/run/measurement", "--keys", "/run/keys",
               "--policy-pin", policy_pin, "--policy-key-id", verified["policy_key_id"])
     classes = run_role("classes", *shared, "--tables-pin", pins["tables"])
     classes_pin = stage_file("classes", classes)
     application = run_role("readiness", *shared, "--classes-pin", classes_pin, "--readiness-plan-pin", pins["readiness"])
     application_pin = stage_file("application", application)
-    support = run_role("support", "--inputs", "/run/issuer-inputs", "--keys", "/run/keys", "--archive", "/run/archive",
-                       "--output", "/run/evidence", "--policy-pin", policy_pin, "--plan-pin", pins["plan"],
-                       "--application-pin", application_pin, "--backup-pin", pins["backup"], "--restore-pin", pins["restore"],
-                       "--boundary-pin", pins["boundary"])
+    support_args = ["--inputs", "/run/issuer-inputs", "--keys", "/run/keys", "--archive", "/run/archive",
+                    "--output", "/run/evidence", "--policy-pin", policy_pin, "--plan-pin", pins["plan"],
+                    "--application-pin", application_pin, "--backup-pin", pins["backup"], "--restore-pin", pins["restore"],
+                    "--boundary-pin", pins["boundary"]]
+    if host_docker is not None:
+        support_args.extend(("--collector-config-pin", collector_config_pin,
+                             "--image-digest", image,
+                             "--docker-receipt-name", host_receipt_name,
+                             "--docker-receipt-pin", host_receipt_pin,
+                             "--docker-receipt-nonce", nonce))
+    support = run_role("support", *support_args)
     support_pin = support.decode("ascii").strip()
     if not _SHA.fullmatch(support_pin):
         raise ValueError("STORAGE_CYCLE_SUPPORT_OUTPUT_INVALID")
@@ -180,6 +323,10 @@ def main() -> int:
         base = ["docker", "compose", "--project-name", project, "--file", str(compose)]
         if multicluster:
             base.extend(("--file", str(compose.with_name("compose.storage-observer.multicluster.yaml"))))
+        if (instance, profile) == ("news-ru-production-vm113", "news"):
+            _, host_docker = _load_host_docker_config(dirs["MEASUREMENT_INPUTS"])
+            if host_docker is not None:
+                base.extend(("--file", str(compose.with_name("compose.storage-observer.vm113.yaml"))))
         base.extend(("--profile", "storage-observation"))
         invocation = uuid.uuid4().hex[:12]
 
@@ -208,12 +355,20 @@ def main() -> int:
                 raise ValueError("STORAGE_CYCLE_" + role.upper() + "_FAILED")
             return completed.stdout
 
-        def stage_file(kind, payload):
+        def stage_file(kind, payload, *, name=None):
             value = json.loads(payload)
             if not isinstance(value, dict):
                 raise ValueError("STORAGE_CYCLE_STAGE_OUTPUT_INVALID")
-            path = (dirs["MEASUREMENT_INPUTS"] / "class-metrics.json" if kind == "classes"
-                    else dirs["ISSUER_INPUTS"] / "application.json")
+            if kind == "classes":
+                path = dirs["MEASUREMENT_INPUTS"] / "class-metrics.json"
+            elif kind == "application":
+                path = dirs["ISSUER_INPUTS"] / "application.json"
+            elif kind == "collector":
+                path = dirs["ISSUER_INPUTS"] / "collector.json"
+            elif kind == "docker-host" and isinstance(name, str) and re.fullmatch(r"host-docker-[0-9a-f]{64}\.json", name):
+                path = dirs["ISSUER_INPUTS"] / name
+            else:
+                raise ValueError("STORAGE_CYCLE_STAGE_OUTPUT_INVALID")
             return _atomic_stage(path, payload)
 
         def load_pins():
@@ -230,7 +385,11 @@ def main() -> int:
                 fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise ValueError("STORAGE_CYCLE_BUSY") from None
-            result = run_stages(run_role, stage_file, load_pins=load_pins, image=image)
+            result = run_stages(
+                run_role, stage_file, load_pins=load_pins, image=image,
+                load_host_docker_config=lambda: _load_host_docker_config(dirs["MEASUREMENT_INPUTS"]),
+                measure_host_docker=_measure_host_docker,
+            )
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         message = str(exc)
         print(message if re.fullmatch(r"STORAGE_[A-Z0-9_]+", message) else "STORAGE_CYCLE_FAILED", file=sys.stderr)
