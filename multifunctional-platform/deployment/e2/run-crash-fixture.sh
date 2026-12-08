@@ -41,9 +41,7 @@ for attempt in $(seq 1 25); do
     sleep 1
 done
 docker logs "$container" 2>&1 | grep -q "^$ready_marker$"
-if [ "$mode" = before-effect ]; then
-    run_worker --rm contend-before-effect
-fi
+run_worker --rm "contend-$mode"
 docker kill --signal KILL "$container" >/dev/null
 test "$(docker wait "$container")" = 137
 echo E2_SIGKILL_EXIT_137

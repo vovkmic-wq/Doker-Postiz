@@ -77,7 +77,7 @@ def crash_before_effect(core):
     raise AssertionError("worker returned without external SIGKILL")
 
 
-def contend_before_effect(core):
+def contend(core, *, expected_synthetic_effects):
     """Run a second real worker process while the first holds a live send lease."""
     calls = []
 
@@ -96,9 +96,9 @@ def contend_before_effect(core):
         row = session.get(Dispatch, FIXTURE_ID)
         events = session.scalars(select(Audit).where(Audit.entity == FIXTURE_ID)).all()
         assert row is not None and row.state == "sending" and row.attempts == 1
-        assert not any(event.action == "synthetic_send_effect" for event in events)
+        assert sum(event.action == "synthetic_send_effect" for event in events) == expected_synthetic_effects
     assert not calls
-    print("E2_CONCURRENT_SENDER_OK state=sending attempts=1 synthetic_effects=0 transport_calls=0")
+    print(f"E2_CONCURRENT_SENDER_OK state=sending attempts=1 synthetic_effects={expected_synthetic_effects} transport_calls=0")
 
 
 def recover(core, *, expected_synthetic_effects=1):
@@ -128,12 +128,13 @@ def recover(core, *, expected_synthetic_effects=1):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=["crash", "crash-before-effect", "contend-before-effect",
+    parser.add_argument("phase", choices=["crash", "crash-before-effect", "contend-before-effect", "contend-after-effect",
                                            "recover", "recover-before-effect"])
     with fixture_core() as core:
         phase = parser.parse_args().phase
         if phase == "recover-before-effect":
             recover(core, expected_synthetic_effects=0)
+        elif phase in {"contend-before-effect", "contend-after-effect"}:
+            contend(core, expected_synthetic_effects=int(phase == "contend-after-effect"))
         else:
-            {"crash": crash, "crash-before-effect": crash_before_effect,
-             "contend-before-effect": contend_before_effect, "recover": recover}[phase](core)
+            {"crash": crash, "crash-before-effect": crash_before_effect, "recover": recover}[phase](core)
