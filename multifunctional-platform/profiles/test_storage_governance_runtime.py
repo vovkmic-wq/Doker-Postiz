@@ -348,6 +348,19 @@ def test_v2_schemas_are_valid_and_accept_only_test_fixture_contract_shape():
     assert not jsonschema.Draft202012Validator(policy_schema).is_valid(invalid)
 
 
+@pytest.mark.parametrize(
+    ("mount_path", "valid"),
+    [("/", True), ("/srv/news", True), ("relative", False), ("/../srv", False),
+     ("/srv/../news", False), ("/srv/..", False)],
+)
+def test_policy_mount_path_schema_accepts_root_and_rejects_parent_segments(mount_path, valid):
+    profiles = Path(__file__).parent
+    for schema_name in ("storage-policy.schema.json", "storage-policy-v2.schema.json"):
+        schema = json.loads((profiles / schema_name).read_text(encoding="utf-8"))
+        path_rule = schema["$defs"]["volume"]["properties"]["mount_path"]
+        assert jsonschema.Draft202012Validator(path_rule).is_valid(mount_path) is valid
+
+
 @pytest.mark.parametrize("ratio", [0, 1.01, True, "0.99"])
 def test_v2_schema_rejects_invalid_guest_uptime_fraction(ratio):
     profiles = Path(__file__).parent

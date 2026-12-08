@@ -25,7 +25,7 @@
       "required": ["volume_id", "mount_path", "sharing_scope", "consumers", "hard_free_bytes", "soft_free_bytes", "hard_free_inodes", "soft_free_inodes", "wal_peak_bytes", "temporary_peak_bytes", "restore_reserve_bytes", "log_reserve_bytes", "backup_build_reserve_bytes", "measured_peak_bytes", "temporary_peak_inodes", "restore_reserve_inodes", "log_reserve_inodes", "backup_build_reserve_inodes", "measured_peak_inodes"],
       "properties": {
         "volume_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$"},
-        "mount_path": {"type": "string", "pattern": "^/(?!.*(?:^|/)\\.\\.(?:/|$)).+"},
+        "mount_path": {"type": "string", "pattern": "^(?!.*?/\\.\\.(?:/|$))/"},
         "sharing_scope": {"enum": ["instance", "shared"]},
         "consumers": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}},
         "hard_free_bytes": {"$ref": "#/$defs/nonNegative"},
