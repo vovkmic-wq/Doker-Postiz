@@ -1,3 +1,17 @@
+## E8 NEWS RU intake source guards and profile adapter — 9 December 2026
+
+NEWS RU intake now applies exact HTTPS origin/path policy before material or model
+work. The profile activation compiler requires that policy before issuing a durable
+poll lease, and the 0.15.28 adapter carries it into the existing collector. Russian
+language evidence remains a preliminary heuristic; it is not represented as a
+calibrated classifier. Quarantines remain append-only observations so retention
+and audit policy can measure their actual growth without collapsing history.
+
+Local targeted coverage passed: 103 tests in 3.74 seconds for collector URL scope, language checks,
+source activation, and poll-worker adapter behavior. The canonical `scripts/check.py`
+is rerunning after the review found and fixed the adapter omission. PostgreSQL URL is
+not configured; no VM/live source acceptance or external sends are claimed.
+
 ## E6 finance source policy v1 and batch v2 — 30 ноября 2026
 
 Implemented a per-instance finance source policy contract with exact canonical

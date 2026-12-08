@@ -8,6 +8,10 @@
       "type": "html",
       "name": "NOIRLab: научный текст недели",
       "endpoint": "https://noirlab.edu/public/images/iotw/",
+      "article_url_policy": {
+        "origin": "https://noirlab.edu",
+        "path_prefixes": ["/public/images"]
+      },
       "external_chat_id": null,
       "channel_ids": ["main"],
       "language_hint": "en",
@@ -37,6 +41,10 @@
       "type": "html",
       "name": "ESA/Hubble: научный текст недели",
       "endpoint": "https://esahubble.org/images/potw/",
+      "article_url_policy": {
+        "origin": "https://esahubble.org",
+        "path_prefixes": ["/images"]
+      },
       "external_chat_id": null,
       "channel_ids": ["main"],
       "language_hint": "en",

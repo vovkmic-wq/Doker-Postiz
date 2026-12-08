@@ -12,7 +12,13 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from .adapters import MaxAPI, OpenCode
-from .collectors import collect_web, detect_language, messenger_items
+from .collectors import (
+    collect_web,
+    detect_language,
+    detect_language_evidence,
+    messenger_items,
+    validate_item_source_url,
+)
 from .config import AgentError, fingerprint
 from .db import (
     Approval,
@@ -256,6 +262,51 @@ class Service:
         # Обрабатываем ветвь при условии: not source['enabled'] or not source['rights']['verified'].
         if not source["enabled"] or not source["rights"]["verified"]:
             raise AgentError("SOURCE_DISABLED")
+        bounded_items = items[: source["max_items_per_run"]]
+        news_ru = source.get("purpose") == "news" and str(source.get("language_hint", "")).lower().startswith("ru")
+        prepared_items = []
+        for item in bounded_items:
+            article_url = item.url
+            if source["type"] in {"rss", "html", "json_api"}:
+                article_url = validate_item_source_url(source, item.url)
+            reason = None
+            if news_ru:
+                supplied_language = getattr(item, "language", "auto")
+                title_evidence = detect_language_evidence(
+                    item.title,
+                    supplied_language,
+                    min_text_chars=6,
+                    min_russian_markers=1,
+                )
+                body_evidence = detect_language_evidence(item.text, supplied_language)
+                evidence = detect_language_evidence(
+                    str(item.title or "") + "\n" + str(item.text or ""), supplied_language
+                )
+                evidence["title"] = title_evidence
+                evidence["body"] = body_evidence
+                extra_evidence = getattr(item, "language_evidence", {})
+                if isinstance(extra_evidence, dict):
+                    evidence["source_language_hint"] = extra_evidence.get(
+                        "source_language_hint", "auto"
+                    )
+                title_letters = title_evidence["letter_count"]
+                title_invalid = (
+                    title_evidence["language"] != "ru"
+                    or title_evidence["non_russian_cyrillic"]
+                    or (title_letters >= 6 and title_evidence["cyrillic_share"] < 0.8)
+                )
+                if body_evidence["language"] != "ru":
+                    reason = ("SOURCE_LANGUAGE_UNCERTAIN" if body_evidence["language"] == "und"
+                              else "SOURCE_LANGUAGE_NOT_RU")
+                elif title_invalid:
+                    reason = ("SOURCE_LANGUAGE_NOT_RU"
+                              if title_evidence["language"] not in {"ru", "und"}
+                              or title_evidence["non_russian_cyrillic"]
+                              or (title_letters >= 6 and title_evidence["cyrillic_share"] < 0.8)
+                              else "SOURCE_LANGUAGE_UNCERTAIN")
+            else:
+                evidence = {}
+            prepared_items.append((item, article_url, evidence, reason))
         accepted = 0
         semantic_matches = {}
         # Обрабатываем ветвь при условии: self.editor.mode == 'live'.
@@ -273,7 +324,9 @@ class Service:
                     .limit(20)
                 ).all()
             # Последовательно обрабатываем элементы: items[:source['max_items_per_run']].
-            for item in items[: source["max_items_per_run"]]:
+            for item, _article_url, _evidence, reason in prepared_items:
+                if reason:
+                    continue
                 normalized = " ".join(item.text.casefold().split())
                 text_hash = fingerprint(normalized)
                 # Удерживаем контекст ресурсов или транзакции до завершения этого блока.
@@ -305,13 +358,18 @@ class Service:
         # Удерживаем контекст ресурсов или транзакции до завершения этого блока.
         with self.db.session.begin() as session:
             # Последовательно обрабатываем элементы: items[:source['max_items_per_run']].
-            for item in items[: source["max_items_per_run"]]:
+            for item, article_url, evidence, reason in prepared_items:
+                if reason:
+                    self.db.audit(session, "collector", "source_language_quarantined",
+                                  "sha256:" + fingerprint(str(item.external_id)), source_id=source_id,
+                                  reason_code=reason, language_evidence=evidence)
+                    continue
                 # Обрабатываем ветвь при условии: not item.text.strip() or not item.external_id.
                 if not item.text.strip() or not item.external_id:
                     continue
-                # Обрабатываем ветвь при условии: item.url.
-                if item.url:
-                    validate_url(item.url, resolve=False)
+                # The source URL policy was checked before clustering or persistence.
+                if article_url:
+                    validate_url(article_url, resolve=False)
                 normalized = " ".join(item.text.casefold().split())
                 text_hash = fingerprint(normalized)
                 existing = session.scalar(
@@ -339,15 +397,19 @@ class Service:
                     story_id=story.id,
                     title=item.title,
                     text=item.text,
-                    url=item.url,
+                    url=article_url,
                     text_hash=text_hash,
                     published_at=item.published_at,
-                    language=(
+                    language="ru" if news_ru else (
                         detect_language(item.text) if item.language == "auto" else item.language
                     ),
                 )
                 session.add(material)
                 session.flush()
+                if news_ru:
+                    self.db.audit(session, "collector", "source_language_verified",
+                                  "sha256:" + fingerprint(str(item.external_id)), source_id=source_id,
+                                  language_evidence=evidence)
                 # Обрабатываем ветвь при условии: source['rights'].get('allow_media').
                 if source["rights"].get("allow_media"):
                     # Последовательно обрабатываем элементы: item.media[:5].

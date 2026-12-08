@@ -1606,6 +1606,29 @@ reconciliation stop; this inspection does not authorize a retry.
 
 ### Проверка языка русского NEWS после D12 окна
 
+Это post-soak model diagnostic; он не заменяет intake-gate. Для любого включённого
+RSS/HTML/JSON-источника до сбора задайте проверенный
+`article_url_policy` (`origin` и непустые `path_prefixes`). Старый включённый
+web-source без политики требует явной миграции и может быть отклонён при загрузке
+конфигурации до опроса; collector дополнительно fail-closed с
+`SOURCE_ARTICLE_URL_POLICY_REQUIRED`. Статья вне точного HTTPS origin/path scope
+получает `SOURCE_ARTICLE_URL_OUTSIDE_POLICY`. RU intake сохраняет
+язык парсера и статический source hint отдельно; до dedup/material/preparation writes
+неопределённые записи получают аудируемый `SOURCE_LANGUAGE_UNCERTAIN`, явный
+нерусский язык или нерусская кириллица — `SOURCE_LANGUAGE_NOT_RU`. Title и body
+оцениваются отдельно: title требует 6 букв, одного русского маркера и 80% кириллицы;
+body — 30 букв, двух маркеров и 80% кириллицы. Preview использует
+`NEWS_RU_TITLE_LANGUAGE_UNCERTAIN` или `NEWS_RU_TITLE_NOT_RUSSIAN` для заголовка.
+Intake и preview используют общий classifier/script helper; audit entity ID хранится
+как SHA-256 fingerprint, parser language — как короткий нормализованный base tag.
+Отсутствующий, некорректный, `auto` или `und` parser tag означает отсутствие сигнала,
+а не нерусский язык; достаточные независимые title/body признаки могут подтвердить
+русский текст. Явный конфликт тега и текста остаётся неопределённым; неоднозначный
+текст карантинируется.
+Проверяйте эти
+reason codes и наличие `source_language_quarantined` / `source_language_verified`
+отдельно от результатов модельного harness.
+
 Для четырёх синтетических языковых примеров подготовлен
 [`NEWS_LANGUAGE_ACCEPTANCE.md`](NEWS_LANGUAGE_ACCEPTANCE.md). Harness использует
 оба production model alias, но не касается БД, черновиков или адресатов. Запускайте

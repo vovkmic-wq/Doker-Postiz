@@ -163,7 +163,9 @@ def test_json_api_offset_and_credentials(monkeypatch, tmp_path):
                      "date": "2026-10-11T12:00:00Z"} for n in range(3)]
             return 200, json.dumps({"items": rows}).encode(), {}, url
     source = {"endpoint": "https://example.org/api", "access_ref": "SOURCE_KEY", "max_items_per_run": 2,
-              "language_hint": "ru", "api": {"items_path": "items", "fields": {"id": "id", "text": "text",
+              "language_hint": "ru", "article_url_policy": {
+                  "origin": "https://example.org", "path_prefixes": ["/0", "/1", "/2"]},
+              "api": {"items_path": "items", "fields": {"id": "id", "text": "text",
               "title": "title", "url": "url", "published_at": "date"}}}
     first, cursor = collect_json(source, {}, HTTP(), tmp_path)
     second, _ = collect_json(source, cursor, HTTP(), tmp_path)

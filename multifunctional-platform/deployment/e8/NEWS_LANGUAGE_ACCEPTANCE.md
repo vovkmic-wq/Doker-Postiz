@@ -1,5 +1,37 @@
 # NEWS Russian language model acceptance
 
+This post-soak model diagnostic is separate from the pre-ingestion source gate.
+Every enabled RSS/HTML/JSON source must have a reviewed
+`article_url_policy: {"origin":"https://host.example","path_prefixes":["/spb/news"]}`.
+Disabled candidates may omit it; active legacy sources without a policy require a
+reviewed migration and may be rejected at configuration load before collection.
+The collector also fails closed for a missing policy
+(`SOURCE_ARTICLE_URL_POLICY_REQUIRED`); article URLs outside its normalized HTTPS origin/path scope use
+`SOURCE_ARTICLE_URL_OUTSIDE_POLICY`.
+The validated canonical article URL is retained in the collected item/material.
+
+Before a NEWS RU item can reach deduplication, material or preparation-job writes,
+the collector retains parser language and source `language_hint` separately from
+actual-title/body evidence and classifies title/body separately. A title needs at
+least six letters, one Russian marker and 80% Cyrillic; the body needs at least 30
+letters, two Russian markers and 80% Cyrillic. An uncertain/short title is audited as
+`source_language_quarantined` / `SOURCE_LANGUAGE_UNCERTAIN`; explicit non-Russian
+or mixed title/body, including non-Russian Cyrillic script, is audited as
+`source_language_quarantined` / `SOURCE_LANGUAGE_NOT_RU`. Accepted intake evidence
+is retained as `source_language_verified`. These records are distinct from the
+model receipts exercised by the diagnostic below.
+Audit entity IDs use a SHA-256 fingerprint rather than the raw external ID, and
+parser-language evidence is normalized to a bounded base tag. Intake and preview
+share the same classifier/script evidence helper. Missing, invalid, `auto` and `und`
+tags mean parser language is unknown, not that the item is non-Russian. In that case
+confident independent title/body text evidence may pass. An explicit tag that
+conflicts with the material remains uncertain and is rejected; ambiguous text stays
+quarantined.
+
+If the same persisted item is evaluated by preview, an uncertain/short title returns
+`NEWS_RU_TITLE_LANGUAGE_UNCERTAIN` and an explicitly non-Russian title returns
+`NEWS_RU_TITLE_NOT_RUSSIAN`. The durable intake reasons remain unchanged.
+
 `check_news_russian_language.py` is a post-soak diagnostic for a synthetic NEWS
 instance. It uses the `NewsModelEditor` already included in the exact 0.15.28
 prepare image and calls Qwen35 and Ministral through the profile's native OpenCode

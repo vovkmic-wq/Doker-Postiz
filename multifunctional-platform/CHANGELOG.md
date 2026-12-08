@@ -1,3 +1,54 @@
+## 1.3.1395 — 2026-12-09, Europe/Moscow
+
+- NEWS RU 0.15.28: завершён полный canonical `scripts/check.py` после устранения пропуска профильного URL scope в collector adapter и актуализации manifest.
+- Проверка: 8,526 passed / 0 failed / 0 errors / 230 skipped; wheel 4/4; lint, format, JS, isolated browser и diff check прошли. Пропуски относятся к Linux/POSIX и symlink-возможностям Windows, а также не настроенным PostgreSQL URL/QA. Это локальная проверка; VM113, live RSS и Docker runtime acceptance остаются открытыми.
+
+## 1.3.1394 — 2026-12-09, Europe/Moscow
+
+- NEWS RU 0.15.28: `article_url_policy` теперь проходит из точной профильной ревизии в legacy collector; scope без политики отклоняется до durable lease и fetch. Повторные языковые quarantine observations сохраняются append-only ради истории, без конкурентно небезопасного dedup audit rows.
+- Проверка: объединённые NEWS/source/activation/adapter suites — 103 passed за 3.74 с; exact 0.15.28 worker проверяет pass-through policy, а reuse-manifest сверяет актуальные source hashes. Предыдущий полный suite был прерван для исправления reviewer finding; canonical `scripts/check.py` запускается заново. PostgreSQL/live/VM-приёмка не заявлена.
+
+## 1.3.1393 — 2026-12-09, Europe/Moscow
+
+- NEWS RU 0.15.28: лексический Cyrillic gate явно обозначен в ТЗ, prompt и agent.md как предварительная эвристика с риском совпадения общих слов у другого языка; измеренная точность не заявляется. Требуются разрешённый точный источник, карантин неопределённых случаев и независимые языковые проверки до черновика.
+- Проверка: targeted NEWS/source tests — 74 passed; Ruff, JSON parse и diff check выполняются. Full suite после fixture/code fixes ожидается; PostgreSQL/live/VM acceptance не заявлена.
+
+## 1.3.1392 — 2026-12-08, Europe/Moscow
+
+- NEWS RU 0.15.28: языковой анализ запускается только для RU-news источников, а не для каждого профиля; добавлена регрессия и assertion на canonical HTML article URL.
+- Проверка: добавлены schema tests на fail-closed для активных источников и совместимость отключённых кандидатов; targeted pytest, Ruff и полный `scripts/check.py` ожидаются. PostgreSQL/live/VM-приёмка не заявлена.
+
+## 1.3.1391 — 2026-12-08, Europe/Moscow
+
+- NEWS RU 0.15.28: исправлены оставшиеся synthetic fixture-конфигурации из full run: example science sources получили exact origin/path scope, example.org RSS fixture включает `/video`. Политика production для enabled web sources остаётся строгой.
+- Проверка: предыдущий полный прогон 8,521 passed / 2 failed / 230 skipped / 0 errors; оба ранее упавших теста повторены и прошли отдельно (2 passed), дополнительно NEWS tests 44 passed. Ruff, JSON parse, diff check успешны. Полный повтор не запускался после узких fixture-only изменений; PostgreSQL/live acceptance не выполнена.
+
+## 1.3.1390 — 2026-12-08, Europe/Moscow
+
+- NEWS RU 0.15.28: актуальные правила синхронизированы в TECHNICAL_SPEC, IMPLEMENTATION_PROMPT, agent.md, profile/project README и E8 runbooks: `auto`/`und`/missing parser hints не считаются языком; фактические title/body evidence подтверждают русский, явный конфликт остаётся fail-closed. Версионированный исторический acceptance snapshot не переписан.
+- Проверка: 71 source/language focused test passed за 2.56 с, целевой Ruff и diff check прошли; перед этим 186 config/workflow/source tests прошли до добавления одного conflict-case. Полный suite ожидает последнего прогона; PostgreSQL gate без `TEST_DATABASE_URL` не запускался. Live/VM acceptance не заявлена.
+
+## 1.3.1389 — 2026-12-08, Europe/Moscow
+
+- NEWS RU 0.15.28: отсутствующий/невалидный parser tag, `auto` и `und` рассматриваются как отсутствие сигнала. Сильные раздельные title/body признаки могут подтвердить русский текст; явный конфликт языка и неоднозначное содержимое блокируются. Принцип синхронизирован для intake и preview и отражён в актуальных runbook/spec/prompt.
+- Проверка: 186 целевых тестов прошли за 97.52 с; 4 PostgreSQL-сценария пропущены без `TEST_DATABASE_URL`, одно предупреждение Starlette. Целевой Ruff и diff check прошли. Полный suite был остановлен до 1% для устранения reviewer finding; VM/live-приёмка не заявлена.
+
+## 1.3.1388 — 2026-12-08, Europe/Moscow
+
+- NEWS RU 0.15.28: профиль и intake используют единый валидатор языковых тегов и одинаковый набор отличительных кириллических символов. Синтетические source fixtures получили отдельные конечные URL-политики для RSS/HTML/JSON; production-схема не ослаблялась.
+- Проверка: объединённые целевые suite прошли — 94 passed за 19.51 с, одно предупреждение Starlette. Полный suite до миграции fixtures завершился с 5,437 passed, 331 failed, 2,907 errors, 78 skipped; ошибки `CONFIG_SCHEMA_INVALID` вызваны fixture без `article_url_policy`. Полный повтор ожидается; PostgreSQL/live приемка отсутствует, VM113 и рабочие сервисы не менялись.
+
+## 1.3.1387 — 2026-12-08, Europe/Moscow
+
+- NEWS RU 0.15.28: исправлено сохранение канонического URL HTML-кандидата; intake и профильный RU gate используют одинаковые отличительные кириллические признаки и нормализуют корректные языковые теги. События аудита хранят SHA-256 внешнего ID вместо URL и ограниченную нормализованную языковую метку.
+- Проверка: целевые source/language suite — 69 passed за 3.25 с; целевой Ruff и `git diff --check` прошли. Полный `scripts/check.py` выполняется, его результат ещё неизвестен. Live-контур VM113 не менялся и не проверялся.
+
+## 1.3.1386 — 2026-12-08, Europe/Moscow
+
+- NEWS RU 0.15.28: документированы fail-closed правила `article_url_policy` для включённых RSS/HTML/JSON источников, нормализация HTTPS origin и ограничение путей по границе сегмента. Канонический URL статьи сохраняется в `Item`/материале. Intake и preview используют общий language/script evidence helper; title и body имеют отдельные пороги, audit сохраняет hashed external ID и ограниченный нормализованный parser-language tag. Уточнены `source_language_quarantined` / `source_language_verified` и точные intake/preview reason codes. Schema field остаётся необязательным для disabled-кандидатов; активные legacy источники требуют явной аудируемой миграции.
+- Обновлены TECHNICAL_SPEC, IMPLEMENTATION_PROMPT, agent.md, профили README/schema example, E8 NEWS language runbook и статусный README. Добавленный `.invalid` feed выключен и не подтверждает реальный endpoint или права; 565-кандидатный импорт остаётся неактивным. Исторические snapshots не переписывались.
+- Проверка: целевые NEWS source/language suites — 69 passed за 2.64 с; `git diff --check` прошёл. Полный `scripts/check.py` ожидает запуска. Нет VM/live source acceptance или миграции активного реестра.
+
 ## 1.3.1385 — 2026-12-08, Europe/Moscow
 
 - NEWS RU на VM113, агент 0.15.28. Выпущены политика допуска ревизии 2 для схемы v8 и комплект входов последовательности 2. Таймер возобновлён и создал подписанный снимок в 09:32:33 МСК. Точный образ RSS-сборщика подтвердил разрешение сбора и блокировку подготовки, генерации и отправки. Штатный инициализатор создал отдельную роль выдачи допуска без прямого чтения или записи таблицы утверждений. Активных аренд опроса нет. Постоянные RSS-контейнеры пока не запускались.

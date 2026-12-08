@@ -191,19 +191,54 @@ sets `EDITORIAL_NEWS_TRANSLATION_MODE=none` and removes the worker's MADLAD netw
 It requires Docker Compose v2.24.4 or later for `!override`/`!reset`. Pair it only
 with the paused template `examples/news-ru-no-translation.json`; the worker checks
 the active registry revision is NEWS, RU-only and `translation=none`. The legacy
-`examples/news.json` remains the separate multilingual template. The RU mode still
-requires source-rights evidence and independent review. The preliminary gate derives
-a per-item parser signal and requires a Cyrillic-letter ratio of at least 80% among
-all Unicode letters in both actual title and body rather than trusting a feed's
-static language hint. Before Hub ingestion or draft, independent
-`proxmox/qwen35-9b` and `proxmox/qwen25-coder-7b` calls must both return RU_CONFIRMED
-with confidence >= 0.95. Each native completion receipt and its context/result hashes
+`examples/news.json` remains the separate multilingual template. The NEWS RU example
+contains only a disabled `.invalid` placeholder to show the policy shape; it proves
+neither a real endpoint nor permission to collect. The RU mode still
+requires source-rights evidence and independent review. Every enabled RSS/HTML/JSON
+source must set `article_url_policy: {"origin":"https://host.example","path_prefixes":["/spb/news"]}`;
+disabled candidates may omit it. The field is optional in the schemas to preserve
+disabled candidates. A selected web source without it is rejected while compiling
+the activation plan, before a durable poll lease or network fetch. The profile-to-0.15.28
+adapter passes the exact policy to the collector; the collector also fails closed with
+`SOURCE_ARTICLE_URL_POLICY_REQUIRED` if the policy is absent.
+The origin is an exact HTTPS origin on default port 443, normalized to lowercase
+hostname without a trailing dot plus effective port. Article paths are decoded once
+and checked on a segment boundary. Missing/malformed policy fails closed; an
+off-origin/off-prefix or ambiguous path,
+including traversal, encoded separators/backslashes or double percent-encoding, uses
+`SOURCE_ARTICLE_URL_OUTSIDE_POLICY`. `/` cannot act as a catch-all. Feed access and
+article rights remain separate decisions.
+The validated canonical article URL is preserved in the collected `Item` and
+material; it is not replaced with the feed/page URL.
+
+RU intake retains parser language, configured source hint, and title/body/combined
+evidence separately. Intake and preview reuse the same language/script evidence
+helper and distinctive non-Russian Cyrillic set, so tag normalization and script
+classification stay aligned. It checks title and body independently; combined evidence is
+audit-only and cannot override an uncertain/non-Russian field. A title needs at least
+6 letters, one Russian marker and 80% Cyrillic; the body needs at least 30 letters,
+two Russian markers and 80% Cyrillic. Distinctive non-Russian Cyrillic letters do not
+pass. A short/ambiguous title or insufficient evidence is audited as
+`source_language_quarantined` / `SOURCE_LANGUAGE_UNCERTAIN`; an explicit non-Russian
+or mixed title/body uses `SOURCE_LANGUAGE_NOT_RU`. These checks precede dedup,
+material and preparation-job writes. Accepted intake evidence is recorded as
+`source_language_verified`. Audit entity IDs are stored as SHA-256 fingerprints of
+the external item ID rather than raw IDs; parser-language evidence is normalized to
+a bounded base tag before retention. Missing, invalid, `auto` and `und` parser tags
+mean there is no parser signal; confident Russian title and body evidence may pass,
+while ambiguous evidence remains quarantined. An explicit parser/text conflict is
+rejected as uncertain. Independent `proxmox/qwen35-9b` and
+`proxmox/qwen25-coder-7b` checks still apply before preparing a draft and must both
+return RU_CONFIRMED with confidence >= 0.95. Each native completion receipt and its context/result hashes
 are appended to the claim journal immediately after that response, before the next
-model call or Hub ingestion. Schema v7 adds the `language_check` event and performs
+model call or draft write. Schema v7 adds the `language_check` event and performs
 an exact hash-guarded v6-to-v7 migration. Disagreement becomes terminal
-`review_required`; call or evidence failure becomes `blocked_unknown`. The script gate does not reliably
-distinguish all Cyrillic languages, and model confidence is not calibrated; live
-model accuracy and VM113 end-to-end acceptance remain open.
+`review_required`; call or evidence failure becomes `blocked_unknown`. The intake gate
+is conservative, not a calibrated accuracy estimate; model confidence is also not
+calibrated. Live model accuracy and VM113 end-to-end acceptance remain open.
+Preview maps uncertain/short titles to `NEWS_RU_TITLE_LANGUAGE_UNCERTAIN` and explicit
+non-Russian titles to `NEWS_RU_TITLE_NOT_RUSSIAN`; these do not overwrite the durable
+intake audit.
 
 In the instance-local settings tree for a fresh NEWS RU setup, use
 `../prompts/NEWS_MODEL_EVIDENCE.md` as `prompts/EDITOR_AGENT_PROMPT.md`.

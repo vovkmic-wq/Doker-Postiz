@@ -95,6 +95,17 @@
           "source_id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$"},
           "kind": {"enum": ["rss", "api", "html"]},
           "url": {"type": "string", "format": "uri", "maxLength": 2048},
+          "article_url_policy": {
+            "type": "object", "additionalProperties": false,
+            "required": ["origin", "path_prefixes"],
+            "properties": {
+              "origin": {"type": "string", "format": "uri", "pattern": "^https://[^/]+/?$"},
+              "path_prefixes": {
+                "type": "array", "minItems": 1, "uniqueItems": true,
+                "items": {"type": "string", "pattern": "^/[^?#]*$"}
+              }
+            }
+          },
           "enabled": {"const": false},
           "publisher_group": {"type": "string", "pattern": "^[a-z][a-z0-9._-]{1,63}$"},
           "publisher_group_evidence_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},

@@ -305,22 +305,60 @@ E9 согласуется отдельно.
 Первой доведи до изолированной приёмки редакцию NEWS. Отдельный русский
 pass-through профиль использует `topics.languages=["ru"]` и
 `pipeline.translation="none"`; многоязычный режим остаётся отдельным вариантом.
-До Hub ingestion и черновика проверь сигнал парсера, длину и письменность фактических
-заголовка/текста, затем потребуй два независимых классификатора: `proxmox/qwen35-9b`
-и `proxmox/qwen25-coder-7b`. Оба должны вернуть строгое JSON-представление
-`language=ru`, `reason_code=RU_CONFIRMED`, confidence не ниже 0.95. Сохрани
-каждую native completion квитанцию и хеши контекста/результата в immutable claim
-event сразу после соответствующего ответа и обязательно до следующего model call
-и `HubService.ingest`; schema v5/v6/v7-to-v8 migrations должны быть hash-pinned
-и идти прямым явным маршрутом, где PostgreSQL не принимает исторический DDL.
+До Hub ingestion сначала выполни deterministic source-intake gate из следующего
+раздела: проверь policy точного URL и независимо оцени фактические title/body. Только
+принятый intake-кандидат допускается к обычной NEWS-подготовке; перед draft потребуй
+два независимых классификатора `proxmox/qwen35-9b` и `proxmox/qwen25-coder-7b`.
+Оба должны вернуть строгое JSON-представление `language=ru`,
+`reason_code=RU_CONFIRMED`, confidence не ниже 0.95. Сохрани каждую native completion
+квитанцию и хеши контекста/результата в immutable claim event сразу после ответа и
+обязательно до следующего model call и draft write; schema v5/v6/v7-to-v8 migrations
+должны быть hash-pinned и идти прямым явным маршрутом, где PostgreSQL не принимает
+исторический DDL.
 Не считай
 заявленную моделью confidence калиброванной точностью. Разногласие и низкую
 уверенность фиксируй как terminal `review_required`, сбой/неполное доказательство —
-как `blocked_unknown`; не запускай ingestion или draft. Статический `language_hint`
-источника не является per-item доказательством. Script gate проверяет в каждом поле
-title/body долю кириллических букв среди всех Unicode-букв и отклоняет материал,
-если хотя бы одно поле ниже 80%; он не распознаёт самостоятельно другие языки с
-кириллическим письмом.
+как `blocked_unknown`; не запускай draft. Статический `language_hint`
+источника храни отдельно от сигнала парсера и per-item evidence. Каждый enabled
+RSS/HTML/JSON source обязан иметь `article_url_policy: {origin, path_prefixes}`;
+disabled candidates могут не иметь его. Старые активные источники без policy не
+считать совместимыми: проверка конфигурации/activation может остановить запуск до
+collection; требуй отдельную аудируемую миграцию. Origin — точный HTTPS origin на
+порту 443; сравнивай lowercase hostname без конечной точки и эффективный порт.
+Проверяй URL каждой статьи по одному decoded path и segment-boundary prefix.
+Защитная проверка collector возвращает `SOURCE_ARTICLE_URL_POLICY_REQUIRED` для
+источника без policy. URL за пределами origin/prefix, traversal, encoded
+separators/backslash и двойное percent-кодирование отклоняй как
+`SOURCE_ARTICLE_URL_OUTSIDE_POLICY`. Не разрешай `/` catch-all. Доступность feed URL
+не подтверждает права на статью; проверяй rights и условия отдельно. После проверки
+сохраняй canonical article URL в Item/material, не заменяя его URL feed/страницы.
+
+Для NEWS RU оценивай фактические title и body отдельно; сохраняй сигнал парсера,
+source hint, отдельные признаки каждого поля и combined evidence раздельно.
+Переиспользуй общий language/script evidence helper и набор distinctive non-Russian
+Cyrillic characters для intake и preview; нормализуй язык к ограниченному base tag.
+Combined evidence нужно только для аудита и не отменяет неизвестный/нерусский
+результат title или body. Title требует минимум 6 букв, один русский лексический
+маркер и 80% кириллицы; body — минимум 30 букв, два русских маркера и 80%
+кириллицы. Отличительные буквы других кириллических языков не считай русским.
+Этот лексический intake gate — предварительная эвристика, а не полноценный или
+калиброванный языковой классификатор: общие кириллические слова могут встречаться
+в других языках. Не заявляй его точность без adversarial-приёмки; положительный
+результат не заменяет проверку конкретного разрешённого источника и независимые
+языковые проверки до черновика. При сомнении оставляй материал в карантине.
+Неопределённый/короткий title и недостаточные данные фиксируй как
+`SOURCE_LANGUAGE_UNCERTAIN`; явный нерусский или смешанный title/body и нерусская
+кириллическая письменность — как `SOURCE_LANGUAGE_NOT_RU`. Отсутствующий parser
+tag и нормализованные `auto`/`und` — только отсутствие parser сигнала; тогда
+решай по положительным раздельным title/body evidence. Явный конфликт parser/text
+должен оставаться неопределённым. Запиши
+`source_language_quarantined` с точной причиной и evidence до deduplication,
+материала и задания подготовки; успешный intake запиши как
+`source_language_verified`. Не создавай материал, dedup-результат или draft для
+quarantined item. В audit entity записывай SHA-256 fingerprint внешнего ID, не raw
+ID; parser-language evidence нормализуй и ограничивай длину перед сохранением. В preview используй `NEWS_RU_TITLE_LANGUAGE_UNCERTAIN` для
+неопределённого/короткого title и `NEWS_RU_TITLE_NOT_RUSSIAN` для явно нерусского
+title, не перезаписывая intake evidence. Сохраняй audit evidence.
 Причину preview gate отказа сохраняй в terminal claim с точной observation и
 revision; не пересматривай тот же неподходящий материал в каждом цикле.
 Нерусский, смешанный, короткий или неопределённый материал не должен создать

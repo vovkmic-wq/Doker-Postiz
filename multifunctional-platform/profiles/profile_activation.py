@@ -77,6 +77,10 @@ def compile_source_activation(
             raise ValueError("ACTIVATION_SOURCE_RIGHTS_UNVERIFIED")
         if not _TEXT_USES.intersection(rights["allowed_uses"]):
             raise ValueError("ACTIVATION_SOURCE_TEXT_USE_NOT_ALLOWED")
+        if source["kind"] in {"rss", "api", "html"} and not isinstance(
+            source.get("article_url_policy"), dict
+        ):
+            raise ValueError("ACTIVATION_SOURCE_URL_POLICY_REQUIRED")
         # Keep the stored revision unchanged. This copy is explicitly runtime
         # scope and cannot be re-saved as a profile revision.
         selected.append({"source_id": source_id, "source_config_sha256": hashlib.sha256(

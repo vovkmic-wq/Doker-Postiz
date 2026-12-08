@@ -29,9 +29,38 @@ def test_rejects_non_russian_mixed_or_short_content(title, text, hint, reason):
     assert result == {"accepted": False, "reason_code": reason}
 
 
-def test_unknown_parser_signal_is_not_inferred_from_ru_domain_or_text():
-    result = validate_russian_material("Заголовок новости сегодня", "Русский текст достаточно длинный для проверки материала.", "unknown")
-    assert result == {"accepted": False, "reason_code": "NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED"}
+def test_missing_parser_signal_does_not_override_ambiguous_content():
+    result = validate_russian_material("Краткий заголовок новости", "Несколько слов без языковых маркеров.", "unknown")
+    assert result == {"accepted": False, "reason_code": "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN"}
+
+
+def test_explicit_non_russian_parser_signal_conflicts_with_russian_text():
+    result = validate_russian_material(
+        "Российская обсерватория обнаружила новую планету",
+        "Российские астрономы сообщили о новой планете после наблюдений в течение нескольких месяцев.",
+        "bg-BG",
+    )
+    assert result == {
+        "accepted": False,
+        "reason_code": "NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED",
+    }
+
+
+def test_missing_or_malformed_parser_tag_uses_actual_russian_text_evidence():
+    text = "Российские астрономы сообщили о новой планете после наблюдений в течение нескольких месяцев."
+    title = "Российская обсерватория обнаружила новую планету"
+    from max_postiz_agent.collectors import normalize_language_tag
+
+    for parser_language in ("auto", "und", "ru;ignored", "ru-" + ("x" * 80)):
+        assert normalize_language_tag(parser_language) == ""
+        result = validate_russian_material(title, text, parser_language)
+        assert result["accepted"] is True
+
+    from max_postiz_agent.collectors import detect_language_evidence
+
+    evidence = detect_language_evidence(text, parser_language="auto")
+    assert evidence["language"] == "ru"
+    assert evidence["parser_language"] == ""
 
 
 @pytest.mark.parametrize(("title", "text"), [
@@ -44,10 +73,162 @@ def test_unknown_parser_signal_is_not_inferred_from_ru_domain_or_text():
      "Хората очакват повече подробности за събитието."),
     ("Абвгдеёжзийклмнопрстуфхцчшщъыьэюя", ("Абвгдеёжзийклмнопрстуфхцчшщъыьэюя " * 3)),
 ])
-def test_preliminary_script_gate_defers_non_russian_cyrillic_to_models(title, text):
+def test_language_gate_rejects_ambiguous_or_non_russian_cyrillic(title, text):
     result = validate_russian_material(title, text, "ru")
-    assert result["accepted"] is True
-    assert result["language"] == "ru"  # Provisional parser/script gate only; worker model consensus is still mandatory.
+    assert result["accepted"] is False
+    assert result["reason_code"] in {
+        "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN",
+        "NEWS_RU_TITLE_NOT_RUSSIAN",
+        "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN",
+    }
+
+
+def test_russian_looking_title_with_bulgarian_body_is_rejected():
+    result = validate_russian_material(
+        "В Петербурге сегодня открыли новый объект",
+        "Това е много важна новина, която беше съобщена от институциите. "
+        "Хората очакват повече подробности за събитието.",
+        "ru",
+    )
+    assert result == {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"}
+
+
+def test_short_ambiguous_title_does_not_pass_on_body_language_alone():
+    result = validate_russian_material(
+        "Событие",
+        "Сегодня в Петербурге сообщили о новой городской инициативе для жителей района.",
+        "ru",
+    )
+    assert result == {"accepted": False, "reason_code": "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN"}
+
+
+def test_language_tags_are_normalized_and_uzbek_tajik_characters_are_rejected():
+    russian = validate_russian_material(
+        "Российская обсерватория обнаружила новую планету",
+        "Российские астрономы сообщили о новой планете после наблюдений в течение нескольких месяцев.",
+        "ru-RU",
+    )
+    assert russian["accepted"] is True
+
+    from max_postiz_agent.collectors import detect_language_evidence
+
+    non_russian = detect_language_evidence(
+        "Ғоялар ва маълумотлар ҳақида муҳим хабар берилди. Қишлоқ аҳолиси янги қарорни кутмоқда.",
+        parser_language="ru",
+    )
+    assert non_russian["language"] == "non_ru_cyrillic"
+    assert non_russian["non_russian_cyrillic"]
+
+    rejected = validate_russian_material(
+        "Ғоялар ҳақида муҳим хабар берилди",
+        "Ғоялар ва маълумотлар ҳақида муҳим хабар берилди. Қишлоқ аҳолиси янги қарорни кутмоқда.",
+        "ru-RU",
+    )
+    assert rejected == {
+        "accepted": False,
+        "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN",
+    }
+
+
+@pytest.mark.parametrize(("title", "text", "reason"), [
+    (
+        "Това е важна новина за хората",
+        "Това е много важна новина, която беше съобщена от институциите. "
+        "Хората очакват повече подробности за събитието.",
+        "SOURCE_LANGUAGE_NOT_RU",
+    ),
+    (
+        "В Петербурге сегодня открыли новый объект",
+        "Това е много важна новина, която беше съобщена от институциите. "
+        "Хората очакват повече подробности за събитието.",
+        "SOURCE_LANGUAGE_NOT_RU",
+    ),
+    (
+        "Событие",
+        "Сегодня в Петербурге сообщили о новой городской инициативе для жителей района.",
+        "SOURCE_LANGUAGE_UNCERTAIN",
+    ),
+])
+def test_non_russian_or_ambiguous_material_is_quarantined_before_preparation(title, text, reason):
+    from types import SimpleNamespace
+
+    from max_postiz_agent.collectors import Item, detect_language_evidence
+    from max_postiz_agent.service import Service
+
+    evidence = detect_language_evidence(
+        "Това е важна новина за хората. Институциите съобщиха подробности за събитието.",
+        parser_language="ru",
+    )
+
+    assert evidence["language"] == "bg"
+    assert evidence["heuristic_language"] == "bg"
+
+    audit = []
+
+    class Session:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def get(self, model, _key):
+            assert model.__name__ == "Cursor"
+            return SimpleNamespace(last_success=None, next_due=None, status=None, data=None)
+
+        def add(self, _value):
+            pytest.fail("a quarantined non-Russian item must not create material, story or job")
+
+        def flush(self):
+            pytest.fail("a quarantined non-Russian item must not flush database rows")
+
+        def scalar(self, *_args):
+            pytest.fail("a quarantined non-Russian item must not enter deduplication/preparation")
+
+    class SessionAccessor:
+        def __call__(self):
+            return Session()
+
+        def begin(self):
+            return Session()
+
+    class FakeDB:
+        session = SessionAccessor()
+
+        @staticmethod
+        def audit(_session, _actor, action, _subject, **details):
+            audit.append((action, details))
+
+    source = {
+        "enabled": True,
+        "rights": {"verified": True},
+        "purpose": "news",
+        "language_hint": "ru",
+        "type": "rss",
+        "max_items_per_run": 10,
+        "article_url_policy": {"origin": "https://news.example.test", "path_prefixes": ["/spb"]},
+        "channel_ids": [],
+        "interval_seconds": 3600,
+    }
+    service = Service.__new__(Service)
+    service.settings = SimpleNamespace(source=lambda _source_id: source)
+    service.db = FakeDB()
+    service.editor = SimpleNamespace(mode="dry_run")
+    item = Item(
+        external_id="bg-1",
+        title=title,
+        text=text,
+        url="https://news.example.test/spb/event-1",
+        published_at=1_798_000_000,
+        language="ru",
+    )
+
+    assert service.ingest("spb-feed", [item]) == 0
+    assert len(audit) == 1
+    assert audit[0][0] == "source_language_quarantined"
+    assert audit[0][1]["reason_code"] == reason
+    evidence = audit[0][1]["language_evidence"]
+    assert evidence["title"]["language"] != "ru" or evidence["body"]["language"] != "ru"
 
 
 def test_preliminary_script_gate_rejects_distinctively_ukrainian_characters():
@@ -84,10 +265,9 @@ def test_script_ratio_boundary_is_per_field_and_includes_exact_eighty_percent():
         "Кирилл宇宇", "аб" * 20, "ru"
     )
 
-    assert at_boundary["accepted"] is True  # 32 of 40 Unicode letters are Cyrillic.
+    assert at_boundary == {"accepted": False, "reason_code": "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN"}
     assert below_boundary_in_body == {
-        "accepted": False,
-        "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN",
+        "accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"
     }
     assert below_boundary_in_title == {
         "accepted": False,

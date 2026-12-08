@@ -6593,6 +6593,65 @@
         "Source declarations only; physical Docker volume identity is checked at runtime",
         "The registry remains synthetic and partial and does not authorize cleanup"
       ]
+    },
+    {
+      "id": "E8-news-ru-source-url-language-guards-01528-2026-12-09",
+      "baseline_commit": "eb1bb4dcc092b8775572317dd4a953eec4b7315d",
+      "package_version": "0.15.28",
+      "classification": "project_authored_news_ru_source_guard_and_current_poll_source_matrix_reconciliation",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/CHANGELOG.md": "1b1d5dc5f2cf9a8407be998990bfe36f5c26f5b433683a7060510651e1736095",
+        "multifunctional-platform/README.md": "7cc3245619a9ab21962a73fa06f207682f2367f60fa6963d9d5a6d0988ad3583",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "9aa98e0bf127f898cc2151180e02e527f9262323a2b2b08d3d32f3aafc9ca437",
+        "multifunctional-platform/agent.md": "7a6c21f79015a65d627ef193248b8363a2ca5d5db8d14014de6b9c04b6536e80",
+        "multifunctional-platform/deployment/e8/NEWS_LANGUAGE_ACCEPTANCE.md": "5218800f9f6e2673497f9c5bdd4e22b87cc86ec58f11fcb6aea320b9d23aaf24",
+        "multifunctional-platform/deployment/e8/README.md": "a59dbbbaba844d89fa5baea817f2d8ff2edf3fa9b8f9f2616f0ef6d1048b7e9f",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "effa3ad63b0284335899a6dbd08b59afb020abc4f97875bbfbc8007a9e6357a2",
+        "multifunctional-platform/profiles/README.md": "0cc4779625329181394dc1cd237d1dec55de2b806ee1626d2332c445cfeb5d09",
+        "multifunctional-platform/profiles/examples/news-ru-no-translation.json": "bccb62e376c105e22edd5db61eb61d34827f0b6f1c219bbe92bb4527f2d8fb86",
+        "multifunctional-platform/profiles/legacy_collector_adapter.py": "840856eb2a0997fab28ce054ed4d2747324824b8566d4c6e7700ca236f607bb7",
+        "multifunctional-platform/profiles/news_ru_language.py": "cecd79aa7cbe464e50363147ed302920e41e067210859aec48f0d6d1d7f12d8d",
+        "multifunctional-platform/profiles/profile.schema.json": "1d471d4e6b8d84baffa3d246a5aa0eb709af68fce07ce5a7dddbf0f58d666771",
+        "multifunctional-platform/profiles/profile_activation.py": "a84a836f85c75cd13f515d1cd2f58931acc496148f8db65c539a27718daba1f5",
+        "multifunctional-platform/profiles/source-candidates/README.md": "88d3511c57203eaffecfd2d88fa99a824a10ec4b249787ad18871cfc9fbfb5f7",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "cd57c42a526f30144ba7e07cce47ae687629c15586bea5850ba51d984912ae1c",
+        "multifunctional-platform/profiles/test_news_poll_worker.py": "2a1deb2df4fb8aaf4db70f1a3265c446e3716dca90497d41ade6e03494dd1d8a",
+        "multifunctional-platform/profiles/test_news_ru_language.py": "58c5f485eaabfce50ebd4bc01acc51911a8901765590a47ce2fa314d72095889",
+        "multifunctional-platform/profiles/test_profile_activation.py": "6b15a40b6315d8f92a0bcd1ceff3e68b7ef44689ec92805f43ce84e5d9480edf",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "c74df0860ef41118243c09e4c12e4301b16a048a07e1fb1f00277ba6f3f30820",
+        "multifunctional-platform/profiles/news_poll_worker.py": "8bea96f6ea18747d2761b25929409056f60409dcf0c1902dfe6eec27573252da",
+        "multifunctional-platform/profiles/news_poll_runner.py": "ad59864828aac34be58fe43f5aa997d868a7228a726a9134c18c4e75fa10193d",
+        "multifunctional-platform/profiles/test_news_poll_runner.py": "69233561cdfd402b0e3e5f6a7c3c82c54bc00c92569bced42d3ef028ec2a6835",
+        "multifunctional-platform/profiles/Dockerfile.news-poll-worker": "1ced37bb193ae18312b9825ed497f23683e9645c49476ad1a91197aa6029a7ea",
+        "multifunctional-platform/profiles/compose.news-poll-worker.yaml": "570bab10bbd3a332539f17528346f7e76f107996f7c8d2064c11507e0d4427d9",
+        "multifunctional-platform/profiles/test_news_poll_container.py": "0c9baed26f2ee90063bd27cea2d559ad99736b5c34827aa86c9f9254ef24f7d9",
+        "multifunctional-platform/profiles/test_validate_profiles.py": "57ee386278516c146da222c552b84f29bb444c8b63c41010fb68706037a83583",
+        "multifunctional-platform/deployment/e4/README.md": "69fc0386a758d9214f353ffa0a9447feffe6190ea6bbf19b607ffd9e45bb7578",
+        "multifunctional-platform/deployment/e4/run_native_poll.sh": "df850454d8433053703e1f03f707c14ca9168da3578d0da61cecd349b7074b6c"
+      },
+      "checks": {
+        "focused": "103 NEWS/source/activation/adapter tests passed in 3.74s; exact pinned worker pass-through and reuse-manifest source comparison included",
+        "canonical_scripts_check": "passed; data/check-runs/20261208T211518Z-1eb9d915/report.json; 8,526 passed / 0 failed / 0 errors / 230 skipped; wheel 4/4; 4,452.985s; local Windows run, PostgreSQL and VM/live acceptance not covered",
+        "postgres": "not run; TEST_DATABASE_URL is unset"
+      },
+      "limits": [
+        "No VM113/live source acceptance or Docker runtime verification in this change",
+        "RU lexical intake evidence is heuristic and not calibrated; independent checks remain required",
+        "No external sends; VM112 remains off; working servers unchanged"
+      ],
+      "working_tree_files": {
+        "CHANGELOG.md": "aca8310634047e38dd76da7e3aa30449e18dbe5415130b783aa684ba5b0a6507",
+        "config/science_sources.example.json": "a1feb22262fa3b40ee0f4d2bde86ab89e74d3f711197fa5312ab21ce1318fb6a",
+        "schemas/sources.schema.json": "518002ebd6c91da803fa2eab09caae3d9c1fb103a31a32b450f757b26dd2f51a",
+        "src/max_postiz_agent/collectors.py": "04a71edb7020910e8e81bc4f63a8c727721ba5678bf7b0c786ffa01248a879e5",
+        "src/max_postiz_agent/json_source.py": "358bcddab2bcf3085252aa7cb5dd6b3588e0ba37664891dfd57141ce76573e74",
+        "src/max_postiz_agent/service.py": "0f8cfacf89c3fb5b407a26fd189a4923a720f165c6a04e1eab39c8dfd47ca4fd",
+        "tests/conftest.py": "0143bda33ad3b2ad3635f0334b9cc9e8beda19c907482371ceb58b7495f19112",
+        "tests/test_editorial_catalog_profiles.py": "bdccc26d7a266dc18c2b7cc181a9a1306610a4e2e2bf75b28f5ddecccebc4976",
+        "tests/test_hub.py": "e5760538e8207b200d09be3be4e7a4e7665735de56df1ee243f050282e89f05e",
+        "tests/test_network_collectors.py": "fd4bb761dc7ad5ebb2b55b14f3eb3e8a497c6e63a8525c4c35e99c1854b2c7ff"
+      }
     }
   ]
 }

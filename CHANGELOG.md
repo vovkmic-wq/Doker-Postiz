@@ -1,4 +1,52 @@
-## 1.0.1678 — 2026-12-08, Europe/Moscow
+## 1.0.1688 — 2026-12-09, Europe/Moscow
+
+- NEWS RU, агент 0.15.28. Полный обязательный `scripts/check.py` прошёл после исправления передачи `article_url_policy` через legacy adapter и синхронизации reuse manifest.
+- Проверка: 8,526 passed / 0 failed / 0 errors / 230 skipped; wheel — 4/4; зависимости, lint, format, оба JS-интерфейса, изолированный browser и `git diff --check` прошли. Тесты заняли 4,452.985 с. Пропуски включают Linux-only/POSIX и symlink-сценарии, отсутствие `TEST_DATABASE_URL` и PostgreSQL QA; VM113, Docker runtime и live sources не проверялись.
+
+## 1.0.1687 — 2026-12-09, Europe/Moscow
+
+- NEWS RU, агент 0.15.28. Исправлен сквозной блокер: профильная `article_url_policy` передаётся адаптером в установленный RSS/HTML/JSON collector; активация polling отклоняет web-источник без scope до lease и сетевого запроса. Quarantine audit оставлен append-only — повторные observations не склеиваются и не удаляют историю.
+- Проверка: объединённые NEWS/source/activation/adapter suites — 103 passed за 3.74 с; root Ruff по затронутым путям, JSON parse и `git diff --check` прошли. Точный 0.15.28 poll worker тестировал передачу exact scope; reuse-manifest source matrix синхронизирован для текущего набора. Полный `scripts/check.py` ожидается далее; PostgreSQL URL не настроен; VM/live не проверялись.
+
+## 1.0.1686 — 2026-12-09, Europe/Moscow
+
+- NEWS RU, агент 0.15.28. В spec, implementation prompt и agent.md явно отмечено, что лексический Cyrillic gate — предварительная эвристика, не подтверждение точности; общие слова могут совпадать у других языков. Для выпуска обязательны точные разрешённые источники, карантин сомнений и независимые языковые проверки.
+- Проверка: targeted NEWS/source tests — 74 passed; профильный Ruff, JSON parse и `git diff --check` ожидаются далее. Full `scripts/check.py` после текущих fixture/code fixes ещё не запускался. PostgreSQL/live/VM-приёмка не заявлена.
+
+## 1.0.1685 — 2026-12-08, Europe/Moscow
+
+- NEWS RU, агент 0.15.28. Языковые evidence теперь вычисляются только для RU-news intake; остальные профили не тратят три прохода на классификатор. Добавлена регрессия для этого ограничения и проверка канонического URL HTML-материала.
+- Проверка: добавлены schema tests на отказ включённого web-source без policy и допуск отключённого кандидата без неё; ожидаются targeted pytest, `ruff check` и новый полный `scripts/check.py`. PostgreSQL gate без `TEST_DATABASE_URL` отсутствует; VM/live не проверялись.
+
+## 1.0.1684 — 2026-12-08, Europe/Moscow
+
+- NEWS RU, агент 0.15.28. Два fixture-контура, выявленные полным suite, мигрированы к точным URL-политикам: добавлены scoped policies для отключённых science examples и `/video` только в example.org test allowlist. Production schema/валидация не ослаблялись.
+- Проверка: предшествующий полный `scripts/check.py` — 8,521 passed / 2 failed / 230 skipped / 0 errors; оба точных failing tests затем прошли отдельно (2 passed), NEWS профильные тесты — 44 passed; Ruff, JSON parse и `git diff --check` прошли. Полный повтор после fixture-only правок не выполнялся. PostgreSQL gate без `TEST_DATABASE_URL` отсутствует; VM/live не проверялись.
+
+## 1.0.1683 — 2026-12-08, Europe/Moscow
+
+- NEWS RU, агент 0.15.28. В действующие spec/prompt/runbooks добавлено правило: пустые, невалидные, `auto` и `und` parser tags — отсутствие сигнала; текст оценивается по отдельным title/body признакам, а явный конфликт языка блокируется. Исторический acceptance snapshot 29 ноября оставлен без изменений.
+- Проверка: 71 focused source/language test passed за 2.56 с; целевой Ruff и `git diff --check` прошли. Более широкие 186 config/workflow/source tests прошли до добавления одного дополнительного conflict-case; PostgreSQL gate остаётся пропущен без `TEST_DATABASE_URL`. Полный check повторно ожидается; live/VM не проверялись.
+
+## 1.0.1682 — 2026-12-08, Europe/Moscow
+
+- NEWS RU, агент 0.15.28. Отсутствующие `auto`/`und` parser tags теперь обозначают отсутствие сигнала; фактические title/body evidence могут подтвердить русский язык, а короткий/неопределённый материал остаётся заблокированным. Невалидный тег не может маскироваться под `ru`; одинаковая нормализация используется в intake и preview.
+- Проверка: 186 целевых тестов прошли за 97.52 с, 4 PostgreSQL-теста пропущены из-за отсутствующего `TEST_DATABASE_URL`, одно предупреждение Starlette; целевой Ruff и `git diff --check` прошли. Полный suite остановлен в начале после finding независимого ревью; финальный полный прогон ожидает запуска. Live/VM не проверялись.
+
+## 1.0.1681 — 2026-12-08, Europe/Moscow
+
+- NEWS RU, агент 0.15.28. Общая нормализация языковых тегов теперь используется intake и профильным gate; невалидный/слишком длинный тег не считается `ru`. Тестовые конфигурации мигрированы на конечные URL-политики, включая HTML и JSON API. Production-схема остаётся fail-closed для включённых веб-источников без политики.
+- Проверка: 94 целевых теста прошли за 19.51 с (синтетика; одно предупреждение Starlette). Полный прогон до фикса fixtures завершился 5,437 passed / 331 failed / 2,907 errors / 78 skipped; массовые ошибки начинались с `CONFIG_SCHEMA_INVALID` из-за отсутствующей политики в тестовом fixture. Нужен новый полный прогон; PostgreSQL gate не выполнялся (`TEST_DATABASE_URL` не настроен). Live/VM не проверялись.
+
+## 1.0.1680 — 2026-12-08, Europe/Moscow
+
+- NEWS RU, агент 0.15.28. Исправлена раскладка HTML `Item`: проверенный канонический URL хранится как URL материала, исходный URL ответа остаётся идентификатором. Общий набор отличительных кириллических символов применяется в intake и NEWS gate; языковой тег нормализуется, повреждённая или слишком длинная метка игнорируется. В аудитных событиях языка внешний ID заменён на SHA-256, чтобы не сохранять query-параметры URL.
+- Проверка: четыре целевых синтетических файла — 69 passed за 3.25 с; целевой `ruff check` прошёл; `git diff --check` прошёл. Полный `scripts/check.py` запущен, результат ожидается. VM/live интеграция не проверялась.
+
+## 1.0.1679 — 2026-12-08, Europe/Moscow
+
+- NEWS RU source gates hardened and documented: enabled web sources require reviewed `article_url_policy`; canonical article URLs are retained; title/body use the shared language/script evidence helper with separate gates; quarantine audit uses a hashed external ID and bounded normalized parser tag. The disabled `.invalid` example and 565-source catalog are not live inputs. Active legacy sources need a reviewed migration; no VM or live source acceptance is claimed.
+- Проверка: целевые NEWS source/language suites — 69 passed за 2.64 с; `git diff --check` прошёл. Полный `scripts/check.py` остаётся pending. Версия агента 0.15.28.
 
 - Агент 0.15.28. После добавления сценариев частичного исхода A15 прошли все 49 тестов модуля Hub. Зафиксировано предупреждение Starlette о совместимости TestClient с httpx. Проверка использовала синтетический транспорт.
 

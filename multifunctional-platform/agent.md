@@ -396,15 +396,35 @@ MAX и Telegram. Основная панель — Postiz; действующи�
 
 Текущий приоритет — NEWS как первый кандидат на выпуск, включая отдельный RU
 pass-through (`topics.languages=["ru"]`, `pipeline.translation="none"`). Его
-языковой intake не доверяет статическому `language_hint`: после предварительной
-проверки parser signal, длины и письменности до ingestion/draft два независимых
-моделя (`proxmox/qwen35-9b` и `proxmox/qwen25-coder-7b`) должны подтвердить русский
-язык с reason `RU_CONFIRMED` и confidence не ниже 0.95. Обе native completion
-квитанции и хеши сохраняются в claim; расхождение становится terminal
-`review_required`, ошибка вызова/доказательства — `blocked_unknown`. Число confidence
-не калибровано и не доказывает точность. Script gate сам по себе не классифицирует
-болгарский или бессмыслицу; source registry и точные правила допуска остаются
-обязательны.
+языковой intake хранит `language_hint` источника отдельно от сигнала парсера и
+признаков конкретной записи. Web-источник должен иметь `article_url_policy` с
+HTTPS-origin и `path_prefixes`; без неё сбор завершается
+`SOURCE_ARTICLE_URL_POLICY_REQUIRED`, а недопустимая статья получает
+`SOURCE_ARTICLE_URL_OUTSIDE_POLICY`. Проверяются точный нормализованный origin,
+стандартный HTTPS-порт и префикс пути по границе сегмента; traversal, неоднозначное
+percent-кодирование и `/` catch-all запрещены. Права источника проверяются отдельно.
+Проверенный canonical article URL сохраняется в `Item` и связанном материале.
+До deduplication и создания материалов RU intake оценивает title и body отдельно;
+объединённое evidence сохраняется только для аудита и не отменяет отказ любого
+поля. Title требует не менее 6 букв, одного русского маркера и 80% кириллицы; body
+— не менее 30 букв, двух русских маркеров и 80% кириллицы. Неопределённый или
+короткий title сохраняется в `source_language_quarantined` с причиной
+`SOURCE_LANGUAGE_UNCERTAIN`; явный нерусский или смешанный title/body — с
+`SOURCE_LANGUAGE_NOT_RU`. Для принятых записей сохраняется `source_language_verified`.
+Пустой parser tag, `auto`, `und`, malformed или слишком длинный тег не задаёт язык;
+в таком случае решение принимается по положительным title/body evidence. Явный
+конфликт parser tag с фактическим текстом остаётся неопределённым.
+В preview неопределённый/короткий title получает `NEWS_RU_TITLE_LANGUAGE_UNCERTAIN`,
+явно нерусский title — `NEWS_RU_TITLE_NOT_RUSSIAN`. Эти terminal причины не меняют
+историю intake. До черновика два независимых model-вызова (`proxmox/qwen35-9b` и
+`proxmox/qwen25-coder-7b`) по-прежнему должны подтвердить оба поля как русский язык
+с reason `RU_CONFIRMED` и confidence не ниже 0.95. Обе native completion квитанции
+и хеши сохраняются в claim; расхождение становится terminal `review_required`,
+ошибка вызова/доказательства — `blocked_unknown`. Confidence не калибровано;
+лексический intake gate тоже эвристический и может совпасть на общих словах другого
+кириллического языка. Он не подтверждает измеренную точность; сохраняй карантин при
+сомнении, проверяй exact source policy и требуй независимые языковые проверки до
+черновика. Source registry, права и точные правила допуска остаются обязательны.
 При отказе preview сохраняй terminal claim с точной observation/revision/reason,
 чтобы не повторять проверку старого материала на каждом цикле. Для RU-пути
 подтверждай ноль вызовов перевода. Рецепты,

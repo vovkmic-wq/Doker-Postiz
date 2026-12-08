@@ -31,6 +31,13 @@ def compile_collector_source(source: dict[str, Any]) -> dict[str, Any]:
         "language_hint": collector["language_hint"],
         "full_text": collector["full_text"],
     }
+    article_url_policy = source.get("article_url_policy")
+    if not isinstance(article_url_policy, dict):
+        raise ValueError("SOURCE_ARTICLE_URL_POLICY_REQUIRED")
+    compiled["article_url_policy"] = {
+        "origin": article_url_policy.get("origin"),
+        "path_prefixes": list(article_url_policy.get("path_prefixes", [])),
+    }
     if kind == "html":
         compiled["extraction_profile"] = collector["extraction_profile"]
     if kind == "api":

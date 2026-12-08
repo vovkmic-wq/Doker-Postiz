@@ -5,6 +5,7 @@ import calendar
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from urllib.parse import unquote, urlsplit
 
 import feedparser
 from bs4 import BeautifulSoup
@@ -23,6 +24,7 @@ class Item:
     published_at: float | None = None
     language: str = "auto"
     media: list = field(default_factory=list)
+    language_evidence: dict = field(default_factory=dict)
 
 
 # Извлекаем текст без исполняемой разметки.
@@ -40,6 +42,148 @@ def detect_language(text):
     ru = len(re.findall("[а-яА-ЯёЁ]", text))
     latin = len(re.findall("[a-zA-Z]", text))
     return "ru" if ru > latin else "en"
+
+
+_RU_MARKERS = frozenset(
+    {
+        "астрономы", "будет", "будут", "было", "были", "вместе", "вновь", "глава",
+        "городе", "городской", "который", "которая", "которые", "месяцев", "наблюдений",
+        "находится", "новую", "области", "однако", "петербург", "петербурге",
+        "петербурга", "планету",
+        "пояснили", "после", "российские", "сообщает", "сообщили", "согласно", "сегодня",
+        "также", "тысяч", "течение", "уточнили", "чтобы", "является",
+    }
+)
+_NON_RU_CYRILLIC = {
+    "uk": frozenset("іїєґ"),
+    "be": frozenset("ўі"),
+    "sr": frozenset("јљњћџ"),
+    "mk": frozenset("ѓќѕ"),
+    "uz_tg": frozenset("ғқҳ"),
+}
+# Shared by intake and profile gates so both reject the same Cyrillic scripts.
+NON_RUSSIAN_CYRILLIC_CHARS = frozenset().union(*_NON_RU_CYRILLIC.values())
+_BG_MARKERS = frozenset(
+    {"това", "важна", "хората", "съобщиха", "съобщена", "беше", "институциите", "очакват"}
+)
+
+
+def normalize_language_tag(value):
+    """Return a bounded base language tag or an empty string for invalid hints."""
+    if not isinstance(value, str) or len(value) > 64:
+        return ""
+    normalized = value.strip().replace("_", "-").lower()
+    if not re.fullmatch(r"[a-z]{2,3}(?:-[a-z0-9]{2,8})*", normalized):
+        return ""
+    base = normalized.split("-", 1)[0]
+    return "" if base in {"auto", "und"} else base
+
+
+def detect_language_evidence(
+    text, parser_language="auto", *, min_text_chars=30, min_russian_markers=2
+):
+    """Return conservative language evidence; script majority alone is inconclusive."""
+    text = re.sub(r"https?://\S+", "", text if isinstance(text, str) else "")
+    letters = [char for char in text if char.isalpha()]
+    cyrillic = sum("\u0400" <= char <= "\u04ff" for char in letters)
+    latin = sum("a" <= char.lower() <= "z" for char in letters)
+    other_letters = len(letters) - cyrillic - latin
+    words = set(re.findall(r"[а-яё]+", text.casefold()))
+    markers = sorted(words & _RU_MARKERS)
+    bg_markers = sorted(words & _BG_MARKERS)
+    text_chars = set(text.casefold())
+    distinctive = sorted(
+        {
+            language: sorted(text_chars & chars)
+            for language, chars in _NON_RU_CYRILLIC.items()
+            if text_chars & chars
+        }.items()
+    )
+    parser_tag = normalize_language_tag(parser_language)
+    total = len(letters)
+    share = cyrillic / total if total else 0.0
+    # Russian-specific vocabulary is required; a Cyrillic/Latin ratio cannot
+    # distinguish Russian from Ukrainian, Bulgarian, Serbian or other scripts.
+    if distinctive:
+        heuristic = "non_ru_cyrillic"
+    elif total >= 30 and len(bg_markers) >= 2:
+        heuristic = "bg"
+    elif total >= min_text_chars and share >= 0.8 and len(markers) >= min_russian_markers:
+        heuristic = "ru"
+    elif total >= 30 and latin / total >= 0.8:
+        heuristic = "en"
+    else:
+        heuristic = "und"
+    if parser_tag and len(parser_tag) in {2, 3} and parser_tag not in {"ru", "en"}:
+        language = parser_tag
+    elif parser_tag and heuristic in {"ru", "en"} and parser_tag != heuristic:
+        language = "und"
+    else:
+        language = heuristic
+    return {
+        "language": language,
+        "parser_language": parser_tag,
+        "parser_language_normalized": parser_tag,
+        "heuristic_language": heuristic,
+        "cyrillic_chars": cyrillic,
+        "latin_chars": latin,
+        "other_letters": other_letters,
+        "letter_count": total,
+        "cyrillic_share": round(share, 4),
+        "russian_markers": markers,
+        "bulgarian_markers": bg_markers,
+        "non_russian_cyrillic": distinctive,
+    }
+
+
+def validate_item_source_url(source, url):
+    """Bind a collected article URL to its source's explicit origin/path allowlist."""
+    policy = source.get("article_url_policy") if isinstance(source, dict) else None
+    if (not isinstance(policy, dict) or set(policy) != {"origin", "path_prefixes"}
+            or not isinstance(policy.get("origin"), str)
+            or not isinstance(policy.get("path_prefixes"), list)
+            or not policy["path_prefixes"]):
+        raise AgentError("SOURCE_ARTICLE_URL_POLICY_REQUIRED", 409)
+    try:
+        origin = urlsplit(policy["origin"])
+        if (origin.scheme != "https" or not origin.hostname or origin.username or origin.password
+                or origin.port not in {None, 443} or origin.path not in {"", "/"}
+                or origin.query or origin.fragment):
+            raise ValueError
+        allowed_origin = (
+            origin.scheme.lower(), origin.hostname.rstrip(".").lower(), origin.port or 443
+        )
+        parsed = urlsplit(url)
+        actual_origin = (
+            parsed.scheme.lower(), parsed.hostname.rstrip(".").lower(), parsed.port or 443
+        )
+        if (parsed.username or parsed.password or parsed.fragment or actual_origin != allowed_origin
+                or not parsed.path.startswith("/") or not isinstance(url, str)):
+            raise ValueError
+        prefixes = policy["path_prefixes"]
+        if any(
+            not isinstance(prefix, str)
+            or not prefix.startswith("/")
+            or prefix.startswith("//")
+            or prefix.rstrip("/") == ""
+            or "?" in prefix
+            or "#" in prefix
+            or "\\" in prefix
+            or any(part in {".", ".."} for part in unquote(prefix).split("/"))
+            for prefix in prefixes
+        ):
+            raise ValueError
+        decoded_path = unquote(parsed.path)
+        if ("\\" in decoded_path or re.search(r"%2e|%2f|%5c|%25", parsed.path, re.IGNORECASE)
+                or any(part in {".", ".."} for part in decoded_path.split("/"))):
+            raise ValueError
+        if not any(decoded_path == prefix.rstrip("/")
+                   or decoded_path.startswith(prefix.rstrip("/") + "/")
+                   for prefix in prefixes):
+            raise ValueError
+        return canonical_url(url)
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise AgentError("SOURCE_ARTICLE_URL_OUTSIDE_POLICY", 409) from exc
 
 
 # Собираем материалы разрешённого веб-источника.
@@ -84,19 +228,22 @@ def collect_web(source, cursor, http, root):
             if time is None:
                 time = entry.get("updated_parsed")
             published = calendar.timegm(time) if time else None
+            article_url = validate_item_source_url(source, canonical_url(link))
+            parser_language = entry.get("language") or feed.feed.get("language") or "auto"
             items.append(
                 Item(
                     str(entry.get("id", link)),
                     entry.get("title", ""),
                     text,
-                    canonical_url(link),
+                    article_url,
                     published,
-                    source["language_hint"],
+                    parser_language,
                     [
                         {"url": e.get("href", ""), "mime": e.get("type", "")}
                         for e in entry.get("enclosures", [])
                         if e.get("type", "").startswith("video/")
                     ],
+                    {"source_language_hint": source.get("language_hint", "auto")},
                 )
             )
     # Обрабатываем ветвь при условии: source['type'] == 'html'.
@@ -132,14 +279,16 @@ def collect_web(source, cursor, http, root):
                 # Обрабатываем ValueError и выбираем допустимый исход.
                 except ValueError:
                     published = None
+        article_url = validate_item_source_url(source, url)
         items.append(
             Item(
                 url,
                 clean_html(str(title)),
                 clean_html(str(body)),
-                url,
+                article_url,
                 published,
-                source["language_hint"],
+                "auto",
+                language_evidence={"source_language_hint": source.get("language_hint", "auto")},
             )
         )
     else:

@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -36,11 +37,16 @@ def test_article_profile_ignores_global_header(source_id, markup):
     items, _ = collect_web(
         {"type": "html", "endpoint": entry["sample_url"], "full_text": True,
          "language_hint": "en", "max_items_per_run": 1,
-         "extraction_profile": entry["extraction_profile"]},
+         "extraction_profile": entry["extraction_profile"],
+         "article_url_policy": {
+             "origin": "https://" + urlsplit(entry["sample_url"]).hostname,
+             "path_prefixes": [urlsplit(entry["sample_url"]).path],
+         }},
         {}, CapturedHTTP(), root,
     )
     assert len(items) == 1
     assert items[0].title == title
+    assert items[0].url == entry["sample_url"]
     assert "Generic institution heading" not in items[0].text
     assert body.strip() in items[0].text
     assert entry["automatic_publication_enabled"] is False

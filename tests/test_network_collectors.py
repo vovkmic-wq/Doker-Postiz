@@ -4,8 +4,8 @@ import socket
 import httpx
 import pytest
 
-from max_postiz_agent.collectors import clean_html, collect_web
-from max_postiz_agent.config import AgentError
+from max_postiz_agent.collectors import Item, clean_html, collect_web
+from max_postiz_agent.config import AgentError, Settings
 from max_postiz_agent.network import SafeHTTP, canonical_url, validate_url
 
 
@@ -126,6 +126,10 @@ def test_rss_and_304(service):
             return 200, rss, {"etag": "v1"}, "https://example.org"
 
     source = service.settings.sources["sources"][0]
+    source["article_url_policy"] = {
+        "origin": "https://example.org",
+        "path_prefixes": ["/a"],
+    }
     items, cursor = collect_web(source, {}, HTTP(), service.settings.root)
     assert len(items) == 1 and items[0].external_id == "x" and cursor["etag"] == "v1"
 
@@ -136,6 +140,47 @@ def test_rss_and_304(service):
             return 304, b"", {}, "https://example.org"
 
     assert collect_web(source, cursor, NotModified(), service.settings.root) == ([], cursor)
+
+
+def test_enabled_web_source_requires_article_url_policy(project):
+    path = project / "config/sources.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    source = data["sources"][0]
+    source.pop("article_url_policy")
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    with pytest.raises(AgentError, match="CONFIG_SCHEMA_INVALID"):
+        Settings.load(project)
+
+
+def test_disabled_web_candidate_does_not_require_article_url_policy(project):
+    path = project / "config/sources.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    source = data["sources"][0]
+    source["enabled"] = False
+    source.pop("article_url_policy")
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    assert Settings.load(project).sources["sources"][0]["enabled"] is False
+
+
+def test_non_news_ingest_skips_ru_language_classifier(service, monkeypatch):
+    source = service.settings.sources["sources"][0]
+    source["purpose"] = "ideas"
+
+    def unexpected_language_check(*args, **kwargs):
+        raise AssertionError("non-news ingestion must not run the NEWS RU classifier")
+
+    monkeypatch.setattr(
+        "max_postiz_agent.service.detect_language_evidence", unexpected_language_check
+    )
+    item = Item(
+        "article-no-ru-gate",
+        "A short English title",
+        "An English source text that is not subject to NEWS RU language screening.",
+        "https://example.org/a",
+    )
+    assert service.ingest("example_rss", [item]) == 1
 
 
 # Проверяем сценарий: html profile.
@@ -149,6 +194,10 @@ def test_html_profile(project, service):
         **service.settings.sources["sources"][0],
         "type": "html",
         "extraction_profile": "article",
+        "article_url_policy": {
+            "origin": "https://example.org",
+            "path_prefixes": ["/news"],
+        },
     }
 
     # Структура HTTP объединяет связанные данные и операции модуля.
@@ -159,7 +208,7 @@ def test_html_profile(project, service):
                 200,
                 b"<h1>Video</h1><article>Text<script>evil()</script></article>",
                 {},
-                "https://example.org",
+                "https://example.org/news/story",
             )
 
     items, _ = collect_web(source, {}, HTTP(), project)

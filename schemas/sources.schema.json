@@ -60,6 +60,27 @@
             "mixed"
           ]
         },
+        "article_url_policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["origin", "path_prefixes"],
+          "properties": {
+            "origin": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://[^/]+/?$"
+            },
+            "path_prefixes": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^/[^?#]*$"
+              }
+            }
+          }
+        },
         "id": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_-]{0,63}$"
@@ -276,6 +297,18 @@
         }
       },
       "allOf": [
+        {
+          "if": {
+            "properties": {
+              "enabled": {"const": true},
+              "type": {"enum": ["rss", "html", "json_api"]}
+            },
+            "required": ["enabled", "type"]
+          },
+          "then": {
+            "required": ["article_url_policy"]
+          }
+        },
         {
           "if": {
             "properties": {

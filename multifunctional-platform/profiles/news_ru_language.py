@@ -4,8 +4,14 @@ from __future__ import annotations
 
 import unicodedata
 
+from max_postiz_agent.collectors import (
+    NON_RUSSIAN_CYRILLIC_CHARS,
+    detect_language_evidence,
+    normalize_language_tag,
+)
 
-_NON_RUSSIAN_CYRILLIC = frozenset("ієїґўғқҳђћќњљѓѕј")
+
+_NON_RUSSIAN_CYRILLIC = NON_RUSSIAN_CYRILLIC_CHARS
 
 
 def _script_ratio(text: str) -> tuple[int, float]:
@@ -15,25 +21,34 @@ def _script_ratio(text: str) -> tuple[int, float]:
 
 
 def validate_russian_material(title: str, text: str, parser_language: str) -> dict[str, object]:
-    """Apply the preliminary script gate before two-model language classification.
-
-    Short, mixed-script, or text with distinctively non-Russian Cyrillic letters is
-    rejected. This gate is not a language classifier: Bulgarian and gibberish with
-    ordinary Cyrillic must be classified by the independent models before ingestion or draft.
-    """
+    """Require both Russian script proportions and conservative lexical evidence."""
     if not isinstance(title, str) or not isinstance(text, str):
         return {"accepted": False, "reason_code": "NEWS_RU_LANGUAGE_TEXT_INVALID"}
     title = unicodedata.normalize("NFKC", title)
     text = unicodedata.normalize("NFKC", text)
     title_count, title_ratio = _script_ratio(title)
     body_count, body_ratio = _script_ratio(text)
-    if parser_language != "ru":
+    parser_tag = normalize_language_tag(parser_language)
+    if parser_tag and parser_tag != "ru":
         return {"accepted": False, "reason_code": "NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED"}
     if title_count < 6 or body_count < 30:
         return {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_TOO_SHORT"}
     if title_ratio < 0.8 or body_ratio < 0.8:
         return {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"}
     if any(char.casefold() in _NON_RUSSIAN_CYRILLIC for char in title + text):
+        return {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"}
+    title_evidence = detect_language_evidence(
+        title, parser_language=parser_language, min_text_chars=6, min_russian_markers=1
+    )
+    if title_evidence["language"] != "ru":
+        reason = (
+            "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN"
+            if title_evidence["language"] == "und"
+            else "NEWS_RU_TITLE_NOT_RUSSIAN"
+        )
+        return {"accepted": False, "reason_code": reason}
+    body_evidence = detect_language_evidence(text, parser_language=parser_language)
+    if body_evidence["language"] != "ru":
         return {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"}
     return {"accepted": True, "language": "ru", "title_cyrillic_ratio": title_ratio,
             "body_cyrillic_ratio": body_ratio}

@@ -120,6 +120,7 @@ def profile_record(source=None):
         encoding="utf-8"))
     profile["sources"] = [source or {
         "source_id": "feed-one", "kind": "rss", "url": FEED_URL, "enabled": False,
+        "article_url_policy": {"origin": "https://news.example.test", "path_prefixes": ["/1"]},
         "collector": {"max_items_per_run": 10, "language_hint": "en", "full_text": False},
         "rights": {"status": "verified", "basis": "synthetic test grant",
                    "evidence_hashes": ["a" * 64], "allowed_uses": ["summary"]},
@@ -173,6 +174,7 @@ def test_one_shot_worker_uses_pinned_collector_and_commits_c05_receipt(monkeypat
                    "read_scopes": ["source"]},
     )
     seen = {}
+    compiled_source = {}
     fence_held = False
     monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: snapshot())
 
@@ -191,13 +193,17 @@ def test_one_shot_worker_uses_pinned_collector_and_commits_c05_receipt(monkeypat
         return {"page": {"cursor_revision": 1}, "candidates": [{"persisted": True}],
                 "poll": {"revision": 1}}
 
+    def collect(source, cursor, client, root):
+        compiled_source.update(source)
+        return collectors.collect_web(source, cursor, client, root)
+
     monkeypatch.setattr(worker, "commit_legacy_poll_batch", commit)
     connection = LockConnection()
     result = poll_activated_source(
         profile_record=record, activation=activation, source_id="feed-one",
         activation_reader=lambda: activation,
         activation_fence=fence, connection=connection, http=http,
-        raw_store=raw, root=ROOT, collector=collectors.collect_web, now=lambda: NOW,
+        raw_store=raw, root=ROOT, collector=collect, now=lambda: NOW,
     )
     http.close()
 
@@ -212,6 +218,9 @@ def test_one_shot_worker_uses_pinned_collector_and_commits_c05_receipt(monkeypat
     assert len(seen["raw_pages"]) == 1
     assert seen["raw_receipt"]["sha256"] == seen["source_observation"]["raw_hash"].removeprefix("sha256:")
     assert seen["items"][0].external_id == "news-1"
+    assert compiled_source["article_url_policy"] == {
+        "origin": "https://news.example.test", "path_prefixes": ["/1"]
+    }
     assert connection.calls.count("SELECT pg_advisory_unlock(hashtextextended(%s, 0))") == 1
 
 
@@ -376,6 +385,7 @@ def test_worker_commits_every_page_receipt_for_pinned_json_pagination(monkeypatc
     source = {
         "source_id": "feed-one", "kind": "api", "url": "https://api.example.test/items",
         "enabled": False,
+        "article_url_policy": {"origin": "https://news.example.test", "path_prefixes": ["/1", "/2"]},
         "collector": {
             "max_items_per_run": 10, "language_hint": "en", "full_text": False,
             "api": {"items_path": "items", "next_path": "next", "cursor_param": "cursor",
@@ -458,6 +468,7 @@ def test_worker_retains_captured_pages_after_later_page_failure_without_cursor_a
     source = {
         "source_id": "feed-one", "kind": "api", "url": "https://api.example.test/items",
         "enabled": False,
+        "article_url_policy": {"origin": "https://news.example.test", "path_prefixes": ["/1", "/2"]},
         "collector": {
             "max_items_per_run": 10, "language_hint": "en", "full_text": False,
             "api": {"items_path": "items", "next_path": "next", "cursor_param": "cursor",
@@ -691,6 +702,104 @@ def test_worker_rejects_public_redirect_outside_registered_source_url(
     else:
         assert committed["raw_pages"] == []
     assert result["cursor_revision"] == 0
+
+
+def test_item_url_must_match_the_approved_source_origin_and_path_scope():
+    from max_postiz_agent.collectors import validate_item_source_url
+    from max_postiz_agent.config import AgentError
+
+    validate = validate_item_source_url
+    source = {
+        "article_url_policy": {
+            "origin": "https://news.example.test",
+            "path_prefixes": ["/spb", "/lenoblast/news"],
+        },
+    }
+
+    assert validate(source, "https://news.example.test/spb/event-1") == (
+        "https://news.example.test/spb/event-1"
+    )
+    assert validate(source, "https://news.example.test/lenoblast/news") == (
+        "https://news.example.test/lenoblast/news"
+    )
+    for outside in (
+        "https://mirror.example.test/spb/event-1",
+        "https://news.example.test/newspaper/event-1",
+        "https://news.example.test/other/event-1",
+        "https://news.example.test/spb/../outside",
+        "https://news.example.test/spb/%2e%2e/outside",
+        "https://news.example.test/spb%2foutside/event-1",
+        "https://news.example.test/spb%5coutside/event-1",
+    ):
+        with pytest.raises(AgentError) as error:
+            validate(source, outside)
+        assert error.value.code == "SOURCE_ARTICLE_URL_OUTSIDE_POLICY"
+
+    catch_all = {
+        "article_url_policy": {
+            "origin": "https://news.example.test",
+            "path_prefixes": ["/"],
+        },
+    }
+    with pytest.raises(AgentError) as error:
+        validate(catch_all, "https://news.example.test/spb/event-1")
+    assert error.value.code == "SOURCE_ARTICLE_URL_OUTSIDE_POLICY"
+
+
+def test_item_url_without_source_scope_policy_fails_closed():
+    from max_postiz_agent.collectors import validate_item_source_url
+    from max_postiz_agent.config import AgentError
+
+    with pytest.raises(AgentError) as error:
+        validate_item_source_url(
+            {"url": "https://news.example.test/rss"},
+            "https://news.example.test/spb/event-1",
+        )
+    assert error.value.code == "SOURCE_ARTICLE_URL_POLICY_REQUIRED"
+
+
+def test_ingest_rejects_item_url_outside_approved_scope_before_database_access():
+    from types import SimpleNamespace
+
+    from max_postiz_agent.collectors import Item
+    from max_postiz_agent.config import AgentError
+    from max_postiz_agent.service import Service
+
+    source = {
+        "enabled": True,
+        "rights": {"verified": True},
+        "purpose": "news",
+        "language_hint": "ru",
+        "type": "rss",
+        "max_items_per_run": 10,
+        "article_url_policy": {
+            "origin": "https://news.example.test",
+            "path_prefixes": ["/spb"],
+        },
+        "channel_ids": [],
+        "interval_seconds": 3600,
+    }
+
+    class ForbiddenSession:
+        def __call__(self):
+            pytest.fail("out-of-scope item must be rejected before database access")
+
+    service = Service.__new__(Service)
+    service.settings = SimpleNamespace(source=lambda _source_id: source)
+    service.db = SimpleNamespace(session=ForbiddenSession())
+    service.editor = SimpleNamespace(mode="dry_run")
+    item = Item(
+        external_id="foreign-1",
+        title="Российская городская новость",
+        text="Сегодня городской комитет сообщил о решении для жителей Петербурга.",
+        url="https://news.example.test/other/event-1",
+        published_at=1_798_000_000,
+        language="ru",
+    )
+
+    with pytest.raises(AgentError) as error:
+        service.ingest("spb-feed", [item])
+    assert error.value.code == "SOURCE_ARTICLE_URL_OUTSIDE_POLICY"
 
 
 def test_worker_304_commits_not_modified_without_raw_asset(monkeypatch):

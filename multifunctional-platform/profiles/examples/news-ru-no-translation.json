@@ -6,7 +6,29 @@
   "state": "paused",
   "approval": {"mode": "manual"},
   "topics": {"include": ["тема-заполнить"], "exclude": [], "languages": ["ru"]},
-  "sources": [],
+  "sources": [
+    {
+      "source_id": "example-feed-disabled",
+      "kind": "rss",
+      "url": "https://news.example.invalid/feed.xml",
+      "article_url_policy": {
+        "origin": "https://news.example.invalid",
+        "path_prefixes": ["/spb/news"]
+      },
+      "enabled": false,
+      "collector": {
+        "max_items_per_run": 20,
+        "language_hint": "ru",
+        "full_text": false
+      },
+      "rights": {
+        "status": "unknown",
+        "basis": "Example only; review the exact source before use",
+        "evidence_hashes": [],
+        "allowed_uses": []
+      }
+    }
+  ],
   "pipeline": {"translation": "none", "independent_review": "required"},
   "freshness": {"poll_interval_seconds": 300, "max_publish_age_seconds": 7200},
   "publication": {"min_delivery_interval_seconds": 3600, "missed_slot_policy": "skip", "route_mode": "independent", "targets": []},

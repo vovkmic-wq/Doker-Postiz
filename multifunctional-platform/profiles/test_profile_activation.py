@@ -20,6 +20,7 @@ def profile_with_source():
         "source_id": "source-one",
         "kind": "rss",
         "url": "https://example.org/feed.xml",
+        "article_url_policy": {"origin": "https://example.org", "path_prefixes": ["/news"]},
         "enabled": False,
         "collector": {"max_items_per_run": 20, "language_hint": "auto", "full_text": True},
         "rights": {"status": "verified", "basis": "synthetic test evidence",
@@ -90,4 +91,11 @@ def test_source_rights_must_cover_content_use(rights, error):
     profile = profile_with_source()
     profile["sources"][0]["rights"] = rights
     with pytest.raises(ValueError, match=error):
+        request(profile)
+
+
+def test_source_poll_activation_requires_article_url_policy():
+    profile = profile_with_source()
+    profile["sources"][0].pop("article_url_policy")
+    with pytest.raises(ValueError, match="ACTIVATION_SOURCE_URL_POLICY_REQUIRED"):
         request(profile)

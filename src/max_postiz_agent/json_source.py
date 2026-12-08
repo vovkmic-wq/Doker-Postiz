@@ -4,7 +4,7 @@ import os
 from datetime import UTC, datetime
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
-from .collectors import Item, clean_html
+from .collectors import Item, clean_html, validate_item_source_url
 from .config import AgentError
 from .network import canonical_url
 
@@ -67,6 +67,7 @@ def collect_json(source, cursor, http, root):
             if not isinstance(link, str) or not link:
                 raise AgentError("SOURCE_ITEM_URL_REQUIRED")
             link = canonical_url(urljoin(source["endpoint"], link))
+            link = validate_item_source_url(source, link)
             published = field(row, fields.get("published_at", ""))
             stamp = None
             if published is not None:
@@ -80,7 +81,8 @@ def collect_json(source, cursor, http, root):
             title = field(row, fields.get("title", ""), "")
             if not isinstance(title, str):
                 raise AgentError("SOURCE_ITEM_INVALID")
-            items.append(Item(str(ident), title, clean_html(body), link, stamp, source["language_hint"]))
+            items.append(Item(str(ident), title, clean_html(body), link, stamp, "auto",
+                              language_evidence={"source_language_hint": source.get("language_hint", "auto")}))
         offset = 0
         next_value = field(data, config.get("next_path", "")) if config.get("next_path") else None
         if next_value in (None, "", False):

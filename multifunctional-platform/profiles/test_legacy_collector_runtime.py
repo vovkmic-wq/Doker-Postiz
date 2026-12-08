@@ -295,6 +295,7 @@ def test_exact_01528_rss_parser_persists_raw_through_c05_and_synthetic_transport
         "E8-news-archive-reference-preflight-01528-2026-12-01",
         "E8-c05-reference-writer-barrier-01528-2026-12-01",
         "D11-news-poll-capacity-recovery-01528-2026-12-05",
+        "E8-news-ru-source-url-language-guards-01528-2026-12-09",
     ):
         entry = addenda[addendum_id]
         assert entry["package_version"] == "0.15.28"
@@ -332,6 +333,7 @@ def test_exact_01528_rss_parser_persists_raw_through_c05_and_synthetic_transport
         "source_id": "feed-1",
         "kind": "rss",
         "url": url,
+        "article_url_policy": {"origin": "https://news.example.test", "path_prefixes": ["/1"]},
         "enabled": False,
         "collector": {"max_items_per_run": 10, "language_hint": "en", "full_text": False},
     }
@@ -392,6 +394,9 @@ def test_exact_01528_atom_update_time_is_bound_to_durable_raw_receipt(tmp_path):
     )
     source = {
         "source_id": "feed-atom", "kind": "rss", "url": url, "enabled": False,
+        "article_url_policy": {
+            "origin": "https://news.example.test", "path_prefixes": ["/story-1"]
+        },
         "collector": {"max_items_per_run": 10, "language_hint": "en", "full_text": False},
     }
     capture = RawCaptureHTTP(client, raw)
@@ -436,6 +441,7 @@ def test_exact_01528_html_parser_uses_bounded_fixture_profile(tmp_path):
         "source_id": "html-1",
         "kind": "html",
         "url": url,
+        "article_url_policy": {"origin": "https://news.example.test", "path_prefixes": ["/latest"]},
         "enabled": False,
         "collector": {
             "max_items_per_run": 1,
@@ -472,6 +478,9 @@ def test_exact_01528_json_parser_persists_all_pages_through_c05(tmp_path):
         "source_id": "api-1",
         "kind": "api",
         "url": base,
+        "article_url_policy": {
+            "origin": "https://api.example.test", "path_prefixes": ["/a", "/b"]
+        },
         "enabled": False,
         "collector": {
             "max_items_per_run": 4,

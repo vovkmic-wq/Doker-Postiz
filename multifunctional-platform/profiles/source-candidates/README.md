@@ -33,6 +33,11 @@ not establish access, rights, freshness, editorial uniqueness, redirect safety,
 or permission to collect or publish. No source was fetched, admitted, activated,
 or added to an active profile or `schemas/sources.json`.
 
+This import is a disabled candidate catalog, not an enabled web-source registry;
+its rows therefore need not carry `article_url_policy`. Before enabling or polling
+any RSS/HTML/JSON source, add and review its exact HTTPS origin and non-root article
+path prefixes. A feed's own URL does not grant scope over every article it links to.
+
 Regenerate locally with:
 
 ```powershell

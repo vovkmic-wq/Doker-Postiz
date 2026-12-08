@@ -44,6 +44,10 @@ def project(tmp_path, monkeypatch):
     sources = json.loads((ROOT / "config/sources.example.json").read_text(encoding="utf-8-sig"))
     source = sources["sources"][0]
     source["enabled"] = True
+    source["article_url_policy"] = {
+        "origin": "https://example.org",
+        "path_prefixes": ["/a", "/ru", "/en", "/video"],
+    }
     source["rights"].update(
         {
             "verified": True,
