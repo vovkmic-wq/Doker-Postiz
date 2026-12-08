@@ -6652,6 +6652,33 @@
         "tests/test_hub.py": "e5760538e8207b200d09be3be4e7a4e7665735de56df1ee243f050282e89f05e",
         "tests/test_network_collectors.py": "fd4bb761dc7ad5ebb2b55b14f3eb3e8a497c6e63a8525c4c35e99c1854b2c7ff"
       }
+    },
+    {
+      "id": "E8-vm113-readonly-runtime-refresh-2026-12-09",
+      "baseline_commit": "ef7066c2962fd7f4ae7148b709f44e08ee935dc4",
+      "package_version": "0.15.28",
+      "classification": "read_only_live_runtime_observation",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "a08a93952d918e22c4bb09be60803834cc1cd076ac88e655d83dc1c7591940fb",
+        "multifunctional-platform/CHANGELOG.md": "17f6c21b8d04c38a5266fc91d5e55023c47040c38050f02efbe8aabd73bcd1a2",
+        "multifunctional-platform/deployment/e8/README.md": "ce63846b392f810f563b89f11d30ed4fdb6754d4ae55b3d2d64f101d00ebd7d6",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "46e947b1ba55b23d3aa0a54b8b0beaa526c6f0d514815724e0e11c28c3b6bf03"
+      },
+      "checks": {
+        "pve": "VM113 running; PVE-configured 2 vCPU/15 GiB; QGA ping succeeded; PVE VM name differs from guest hostname",
+        "guest": "15,345,532 kB total RAM; 11,487,476 kB available; PSI avg10/60/300 all 0.00; oom_kill=3",
+        "storage": "df -B1 read-only on root, editorial, E1, and archive mounts; root 96% used, E1 85% used",
+        "docker": "complete docker ps read-only inventory; no poll/prepare/OpenCode/llama/router/model-gateway worker present",
+        "kernel_journal": "three Python cgroup OOM kill events on 2026-12-08 04:46, 04:49, 07:52 MSK; identity/cause unresolved",
+        "ssh": "read-only Proxmox session closed after capture"
+      },
+      "limits": [
+        "No RSS feed was fetched and no NEWS database row was read back",
+        "Storage admission and signed snapshot were not revalidated in this observation",
+        "A22-N workload acceptance not started or accepted",
+        "No VM, container, volume, network, or external destination was changed"
+      ]
     }
   ]
 }

@@ -2439,3 +2439,15 @@ external delivery. D12 remains active and was not disturbed.
 pin, ссылки на права или новой ревизии. При удалении учитывается
 родительскую ревизию незавершённой загрузки. Точные исходники и тесты
 закреплены в дополнении `E8-c05-reference-writer-barrier-01528-2026-12-01`.
+
+### E8 VM113 current runtime observation — 9 December 2026
+
+Read-only Proxmox/QGA evidence now records current guest memory and PSI,
+filesystem free bytes, running Docker inventory and three unresolved Python
+cgroup OOM kills. PVE configuration name `max-postiz-cas-clone` differs from
+guest hostname `max-postiz-editorial`; reconcile before production identity is
+accepted. The current inventory has no NEWS poll/prepare or model worker, and
+the NEWS DB was not queried for a fresh observation. This is a runtime status
+receipt, not a reuse claim or E8 acceptance. Exact document hashes are recorded
+in the `E8-vm113-readonly-runtime-refresh-2026-12-09` addendum of
+`reuse-manifest.json`.

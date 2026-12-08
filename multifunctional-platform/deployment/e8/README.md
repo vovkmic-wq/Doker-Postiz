@@ -3251,3 +3251,36 @@ complete. The saved receipt is point-in-time evidence, not a durable runtime
 admission or approval. Synthetic tests exercise the exact Docker argv and
 read-only SQL shape with a fake subprocess runner; they do not execute Docker or
 query VM113.
+
+## VM113 read-only QGA/Docker refresh — 9 December 2026, 01:51–01:53 MSK
+
+Through the existing root SSH session to Proxmox `10.20.30.142`, the host
+reported VM113 `running`, 2 vCPU and 15 GiB configured RAM; QGA ping succeeded.
+Guest hostname was `max-postiz-editorial`, while the PVE config name is
+`max-postiz-cas-clone`. Reconcile this identity before treating the VM as the
+intended production target.
+
+Guest RAM was 15,345,532 kB total and 11,487,476 kB available; swap was
+4,194,300 kB total and 3,380,716 kB free. Memory PSI some/full avg10/60/300
+was 0.00. `/proc/vmstat` still reports `oom_kill=3`; read-only kernel journal
+read-back shows three Python cgroup OOM kills on 8 December at 04:46, 04:49
+and 07:52 MSK. Their container identities and cause remain unresolved. Low
+current PSI does not clear these events.
+
+`df -B1` reported root `/` 123,690,532,864 B total / 118,426,218,496 B used /
+5,247,537,152 B available (96%); `/srv/editorial-containers` 167,965,904,896 B
+total / 119,096,205,312 B used / 40,262,987,776 B available (75%);
+`/srv/max-postiz-e1` 52,521,566,208 B total / 44,588,797,952 B used /
+7,915,991,040 B available (85%); and
+`/srv/news-ru-checkpoint-archive` 8,350,298,112 B total / 2,199,552 B used /
+7,901,827,072 B available (1%). No files or volumes were changed.
+
+The complete `docker ps` read-back showed the Postiz stack, profile APIs,
+databases and artifact store running; several reported healthy. No running
+container with a poll-worker, prepare-worker, OpenCode, llama, model-router or
+model-gateway role appeared in the inventory. Postiz ports were container-only
+in this output; host proxy and LAN reachability were not tested. No fresh RSS
+row was read from the NEWS database. The last documented storage-admission
+check (7 December, 07:06 MSK) lacked the signed production snapshot; this
+read-only refresh did not revalidate or issue that admission. A22-N was not
+started or accepted. No publication or other external send was made.

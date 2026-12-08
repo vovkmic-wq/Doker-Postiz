@@ -1,3 +1,8 @@
+## 1.0.1690 — 2026-12-09, Europe/Moscow
+
+- E8 runtime evidence: refreshed VM113 through read-only Proxmox/QGA at 01:51–01:53 MSK. Recorded guest RAM/PSI, four filesystem budgets, current Docker inventory and three unresolved Python cgroup OOM events; flagged the PVE/guest name mismatch and absent polling/model workers.
+- Проверка: PVE status/config, QGA, `/proc`, `df`, `docker ps` and kernel journal were read only; SSH session closed. No files/containers/VM settings changed and no external sends were made. A22-N, storage admission, live RSS/database read-back and production acceptance remain unverified.
+
 ## 1.0.1689 — 2026-12-09, Europe/Moscow
 
 - E8 runtime evidence: добавлен точечный read-only снимок из PVE UI для VM113 на 01:34 МСК — VM running, 15 GiB RAM, 2 vCPU, четыре диска и `net0` на `vmbr113`; VM112 отображалась остановленной. Снимок не подменяет гостевые метрики, Docker read-back, сетевые маршруты или capacity receipt.
